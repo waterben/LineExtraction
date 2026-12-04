@@ -46,18 +46,20 @@ Interactive plotting widget for Qt applications.
 
 ### [`qplot3d/`](qplot3d/README.md)
 
-**QCustomPlot3D - GPL v3**
+**QwtPlot3D (zlib) with bundled GL2PS (LGPL v2+ or GL2PS License)**
 
-3D visualization extension for QCustomPlot.
+QwtPlot3D by Michael Bieber, adapted to Qt5, used for 3D surface plots. It is
+not a QCustomPlot extension.
 
-- **License:** GNU General Public License v3.0
-- **Based on:** QCustomPlot by Emanuel Eichhammer
+- **License:** zlib for the `qwt3d_*` files; LGPL v2 or later, or the GL2PS
+  License, for `gl2ps.c` / `gl2ps.h`
 
 **Used by:**
 
 - `apps/line_analyzer/` - 3D visualizations (if enabled)
 
-⚠️ **Same GPL v3 restrictions as QCustomPlot apply.**
+The Line Analyzer is GPL v3 because it links QCustomPlot, not because of
+`qplot3d`.
 
 [📄 See qplot3d/README.md for details](qplot3d/README.md)
 
@@ -68,9 +70,9 @@ Interactive plotting widget for Qt applications.
 | `contrib/matlab_coder` | Academic (MATLAB) | ❌ No | - | - |
 | `contrib/lsd_external/lsd_fgioi` | **AGPL v3** | ⚠️ Complex | ✅ Yes | ✅ Strong |
 | `contrib/lsd_external/edlines` | BSD-style | ✅ Yes | ❌ No | ❌ No |
-| `contrib/lsd_external/kht` | Academic | ⚠️ Check | ❌ No | ❌ No |
 | `qplot` | **GPL v3** | ⚠️ No* | ✅ Yes | ✅ Strong |
-| `qplot3d` | **GPL v3** | ⚠️ No* | ✅ Yes | ✅ Strong |
+| `qplot3d` (QwtPlot3D) | zlib | ✅ Yes | ❌ No | ❌ No |
+| `qplot3d` (GL2PS) | LGPL v2+ or GL2PS License | ✅ Yes | ⚠️ LGPL: library changes only | ⚠️ Weak (LGPL) |
 
 *Commercial licenses available from original authors
 
