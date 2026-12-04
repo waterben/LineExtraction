@@ -148,7 +148,8 @@ build:debug --copt=-DDEBUG
 # Release configuration
 build:release --compilation_mode=opt
 build:release --cxxopt=-O3
-build:release --cxxopt=-ffast-math
+# No -ffast-math: it breaks NaN/Inf checks and compensated sums that robust
+# estimation and bundle adjustment depend on.
 build:release --cxxopt=-DNDEBUG
 build:release --strip=always
 

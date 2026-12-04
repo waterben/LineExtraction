@@ -25,8 +25,8 @@ optimization routines:
 - **Camera** — pinhole camera model (intrinsics + pose)
 - **CameraHom** — homogeneous camera (projection matrix)
 - **CameraPluecker** — Pluecker line camera (line projection)
-- **Camera2P** — 2-point camera (vanishing point projection)
-- **CameraCV** — OpenCV-compatible camera (projection + distortion)
+- **Camera2P** — projects 3D lines by projecting two of their points
+- **CameraCV** — projection through OpenCV (`cv::projectPoints`), no distortion
 
 Images are passed as NumPy arrays and automatically converted to/from `cv::Mat`.
 
@@ -414,11 +414,11 @@ u, v = cam_h.project(x, y, z)
 cam_p = geo.CameraPluecker(focal_x=500, focal_y=500, cx=320, cy=240)
 line2d = cam_p.project_line(line3d)
 
-# Camera2P: 2-point vanishing point projection
+# Camera2P: projects a 3D line through two of its points
 cam_2p = geo.Camera2P(focal_x=500, focal_y=500, cx=320, cy=240)
 line2d = cam_2p.project_line(line3d)
 
-# CameraCV: OpenCV-compatible camera with distortion
+# CameraCV: projection through OpenCV, no distortion
 cam_cv = geo.CameraCV(focal_x=500, focal_y=500, cx=320, cy=240)
 u, v = cam_cv.project(x, y, z)
 ```
