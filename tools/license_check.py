@@ -2,9 +2,10 @@
 """Check that no core target depends on non-permissive third-party code.
 
 Core targets are every target under ``//libs/...`` that is not tagged
-``contrib``, plus the ``//python:lsfm_wheel`` wheel. The check asks Bazel for
-their transitive dependencies and fails if any of them is one of the
-non-permissive targets listed in ``FORBIDDEN``. See docs/LICENSES.md for the
+``contrib``, plus the ``//python:lsfm_wheel`` wheel. The check asks Bazel
+(``cquery``, for the host platform) for their transitive dependencies and
+fails if any of them is one of the non-permissive targets listed in
+``FORBIDDEN``. A query error fails the check too. See docs/LICENSES.md for the
 rule and the ledger behind the list.
 
 Usage (from the workspace root)::
@@ -56,7 +57,7 @@ def build_query() -> str:
 
 
 def run_query(bazel: str, query: str) -> list[str]:
-    """Run ``bazel query`` and return the labels it prints.
+    """Run ``bazel cquery`` and return the labels it prints.
 
     :param bazel: Bazel executable.
     :type bazel: str
@@ -66,18 +67,25 @@ def run_query(bazel: str, query: str) -> list[str]:
     :rtype: list[str]
     :raises subprocess.CalledProcessError: If the query fails.
     """
+    # cquery, not query: query also follows select() branches for other
+    # platforms (OpenCV's Android code needs an NDK) and then only succeeds
+    # with --keep_going, which also hides real loading errors and would let a
+    # partial graph pass. cquery resolves selects for the host platform, the
+    # one the wheel is built for, and fails on any error.
     result = subprocess.run(
-        [bazel, "query", "--keep_going", "--output=label", query],
+        [bazel, "cquery", "--output=label", query],
         check=False,
         capture_output=True,
         text=True,
     )
-    # --keep_going returns 3 when some packages could not be loaded but the
-    # query still produced a result; anything else non-zero is a failure.
-    if result.returncode not in (0, 3):
+    if result.returncode != 0:
         sys.stderr.write(result.stderr)
         raise subprocess.CalledProcessError(result.returncode, result.args)
-    return sorted(line for line in result.stdout.splitlines() if line.strip())
+    # cquery prints "label (configuration)"; keep the label.
+    labels = {
+        line.split(" ", 1)[0] for line in result.stdout.splitlines() if line.strip()
+    }
+    return sorted(labels)
 
 
 def explain(bazel: str, label: str) -> str:
@@ -91,12 +99,14 @@ def explain(bazel: str, label: str) -> str:
     :rtype: str
     """
     result = subprocess.run(
-        [bazel, "query", "--keep_going", f"somepath({CORE}, {label})"],
+        [bazel, "cquery", "--output=label", f"somepath({CORE}, {label})"],
         check=False,
         capture_output=True,
         text=True,
     )
-    return result.stdout.strip()
+    return "\n".join(
+        line.split(" ", 1)[0] for line in result.stdout.splitlines() if line.strip()
+    )
 
 
 def main() -> int:
