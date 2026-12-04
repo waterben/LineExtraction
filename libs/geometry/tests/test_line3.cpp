@@ -51,3 +51,28 @@ TEST(LineSegment3Test, LengthAndFlip) {
   EXPECT_NEAR(s.startPoint().x(), 5.f, 1e-6f);
   EXPECT_NEAR(s.endPoint().x(), 0.f, 1e-6f);
 }
+
+TEST(Line3Test, RotateRodriguesAroundPivotMatchesMatrixOverload) {
+  const Vec3f rot(0.f, 0.f, 1.5707963f);  // 90 degrees about z
+  const Vec3f pivot(1.f, 0.f, 0.f);
+  Line3f a(Vec3f(2.f, 0.f, 0.f), Vec3f(0.f, 0.f, 1.f));
+  Line3f b = a;
+  a.rotate(rot, pivot);
+  b.rotate(lsfm::rodrigues(rot), pivot);
+  EXPECT_NEAR(a.origin().x(), b.origin().x(), 1e-5f);
+  EXPECT_NEAR(a.origin().y(), b.origin().y(), 1e-5f);
+  EXPECT_NEAR(a.origin().z(), b.origin().z(), 1e-5f);
+  // (2,0,0) rotated by 90 degrees about z around (1,0,0) is (1,1,0).
+  EXPECT_NEAR(a.origin().x(), 1.f, 1e-5f);
+  EXPECT_NEAR(a.origin().y(), 1.f, 1e-5f);
+}
+
+TEST(Line3Test, RotateDirectionRodriguesKeepsOrigin) {
+  Line3f l(Vec3f(1.f, 2.f, 3.f), Vec3f(1.f, 0.f, 0.f));
+  l.rotateDirection(Vec3f(0.f, 0.f, 1.5707963f));
+  EXPECT_NEAR(l.origin().x(), 1.f, 1e-6f);
+  EXPECT_NEAR(l.origin().y(), 2.f, 1e-6f);
+  EXPECT_NEAR(l.origin().z(), 3.f, 1e-6f);
+  EXPECT_NEAR(l.direction().x(), 0.f, 1e-5f);
+  EXPECT_NEAR(l.direction().y(), 1.f, 1e-5f);
+}

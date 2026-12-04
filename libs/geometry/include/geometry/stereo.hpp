@@ -26,10 +26,11 @@ namespace lsfm {
 /// @param focal Focal lengths (fx, fy).
 /// @param offset Principal point (cx, cy).
 /// @param p 2D pixel coordinates.
-/// @return 3D point on camera plane at z = focal.x().
+/// @return 3D point on camera plane at z = focal.x(). The y offset is scaled
+/// by fx / fy, so the point lies on the viewing ray also when fx != fy.
 template <class FT>
 inline Vec3<FT> pixel2Cam3dPoint(const Vec2<FT>& focal, const Vec2<FT>& offset, const Vec2<FT>& p) {
-  return Vec3<FT>(p.x() - offset.x(), p.y() - offset.y(), focal.x());
+  return Vec3<FT>(p.x() - offset.x(), (p.y() - offset.y()) * focal.x() / focal.y(), focal.x());
 }
 
 /// @brief Convert pixel to 3D point on camera image plane (isotropic focal).
@@ -48,10 +49,13 @@ inline Vec3<FT> pixel2Cam3dPoint(FT focal, const Vec2<FT>& offset, const Vec2<FT
 /// @param focal Focal lengths (fx, fy).
 /// @param offset Principal point (cx, cy).
 /// @param l 2D line.
-/// @return 3D line on camera plane (z-direction = 0).
+/// @return 3D line on camera plane (z-direction = 0). The y components are
+/// scaled by fx / fy, consistent with pixel2Cam3dPoint(), and the direction
+/// is normalized.
 template <class FT>
 inline Line3<FT> line2Cam3dLine(const Vec2<FT>& focal, const Vec2<FT>& offset, const Line<FT>& l) {
-  return Line3<FT>(pixel2Cam3dPoint(focal, offset, l.origin()), Vec3<FT>(l.directionX(), l.directionY(), 0), true);
+  return Line3<FT>(pixel2Cam3dPoint(focal, offset, l.origin()),
+                   Vec3<FT>(l.directionX(), l.directionY() * focal.x() / focal.y(), 0));
 }
 
 /// @brief Convert 2D line to 3D line on camera image plane (isotropic focal).
