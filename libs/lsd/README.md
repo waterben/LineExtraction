@@ -11,6 +11,13 @@ The `lsd` library provides implementations of various line segment detection alg
 - **FGioi (LsdFGioi)** - Fusion of Global and Local Information with NFA-based validation
 - **Burns (LsdBurns)** - Classic gradient-based line extraction with directional partitioning
 
+> **License note:** `LsdEDLZ` (`lsd/lsd_edlz.hpp`) and `LsdFGioi`
+> (`lsd/lsd_fgioi.hpp`) wrap third-party code that is not MIT licensed
+> (EDLines, and the AGPL-3.0 LSD by Grompone von Gioi). They are in the
+> separate target `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`);
+> `lib_lsd` does not link them. See
+> [third-party/contrib/lsd_external](../../third-party/contrib/lsd_external/README.md).
+
 ### LSD Pipeline
 
 All detectors follow a common pipeline, differing in how each stage is implemented:
@@ -145,7 +152,8 @@ const IndexVector& indexes() const;
 
 #### EDLines (LsdEDLZ)
 
-Edge Drawing Lines algorithm - high-precision edge-based detection.
+Edge Drawing Lines algorithm - high-precision edge-based detection. Needs
+`//libs/lsd:lib_lsd_contrib` (third-party code, see the license note above).
 
 ```cpp
 #include <lsd/lsd_edlz.hpp>
@@ -198,7 +206,8 @@ for (size_t i = 0; i < imageData.size(); ++i) {
 
 #### FGioi/PLSD (LsdFGioi)
 
-Probabilistic Line Segment Detector using global and local information.
+Probabilistic Line Segment Detector using global and local information. Needs
+`//libs/lsd:lib_lsd_contrib` (wraps AGPL-3.0 code, see the license note above).
 
 ```cpp
 #include <lsd/lsd_fgioi.hpp>

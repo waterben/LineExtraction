@@ -25,7 +25,8 @@ PYBIND11_MODULE(le_imgproc, m) {
       "LineExtraction image processing module.\n\n"
       "Provides Python bindings for image filter interfaces and concrete\n"
       "implementations including gradient (Sobel, Scharr, Prewitt) and\n"
-      "Laplacian filters.\n\n"
+      "Laplacian filters. SusanGradient and the RCMGradient classes wrap\n"
+      "third-party code and are in le_imgproc_contrib.\n\n"
       "Multiple pixel type presets are available:\n\n"
       "  - Default (uint8):  SobelGradient, ScharrGradient, ...\n"
       "  - 16-bit unsigned:  SobelGradient_16u, ScharrGradient_16u, ...\n"
@@ -57,16 +58,9 @@ PYBIND11_MODULE(le_imgproc, m) {
   // Image operators (non-templated: blur, noise, resize, etc.).
   lsfm::python::bind_image_operators(m);
 
-  // SUSAN gradient (uchar only).
-  lsfm::python::bind_susan_gradient(m);
-
-  // RCMG color gradient (uchar, 3-channel).
-  lsfm::python::bind_rcmg_gradient_color(m);
-
   // Default preset: 8-bit unsigned (no suffix — backwards compatible).
   lsfm::python::bind_filter_preset<uchar, short, float, float, int>(m, "");
   lsfm::python::bind_laplace_preset<uchar, int>(m, "");
-  lsfm::python::bind_rcmg_gradient_gray<uchar, short, int, float>(m, "");
   lsfm::python::bind_geometric_operators<float>(m, "");
   lsfm::python::bind_quadrature_preset<uchar, float>(m, "");
 
@@ -77,13 +71,11 @@ PYBIND11_MODULE(le_imgproc, m) {
   // 32-bit float preset.
   lsfm::python::bind_filter_preset<float, float, float, float, float>(m, "_f32");
   lsfm::python::bind_laplace_preset<float, float>(m, "_f32");
-  lsfm::python::bind_rcmg_gradient_gray<float, float, float, float>(m, "_f32");
   lsfm::python::bind_quadrature_preset<float, float>(m, "_f32");
 
   // 64-bit double preset.
   lsfm::python::bind_filter_preset<double, double, double, double, double>(m, "_f64");
   lsfm::python::bind_laplace_preset<double, double>(m, "_f64");
-  lsfm::python::bind_rcmg_gradient_gray<double, double, double, double>(m, "_f64");
   lsfm::python::bind_geometric_operators<double>(m, "_f64");
   lsfm::python::bind_quadrature_preset<double, double>(m, "_f64");
 }

@@ -14,6 +14,14 @@ The `imgproc` library provides foundational image processing components:
 - **Phase Congruency**: Multi-scale edge detection invariant to contrast
 - **Special Filters**: SUSAN, RCMG color gradient, steerable filters
 
+> **License note:** `rcmg.hpp` (RCMG: all rights reserved), `susan.hpp`
+> (SUSAN: Crown Copyright, research use only) and `pc_matlab.hpp` (MATLAB
+> Coder phase congruency: academic license) wrap third-party code that is not
+> MIT licensed. They are in the separate target
+> `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`);
+> `lib_imgproc` does not link them. See
+> [third-party/contrib](../../third-party/contrib/README.md).
+
 ### Gradient Pipeline
 
 ```
@@ -238,7 +246,8 @@ log.process(image);
 
 ### RCMG Color Gradient
 
-Robust Color Morphological Gradient for multi-channel images.
+Robust Color Morphological Gradient for multi-channel images. Needs
+`//libs/imgproc:lib_imgproc_contrib` (third-party code, see the license note above).
 
 ```cpp
 #include <imgproc/rcmg.hpp>
@@ -325,7 +334,7 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 | `phase_congruency.hpp` | Phase congruency interface |
 | `pc_lgf.hpp` | Log-Gabor phase congruency |
 | `pc_sqf.hpp` | Steerable phase congruency |
-| `pc_matlab.hpp` | MATLAB-compatible phase congruency |
+| `pc_matlab.hpp` | MATLAB-compatible phase congruency (`lib_imgproc_contrib`) |
 
 ### Utilities
 
@@ -340,8 +349,8 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 
 | Header | Description |
 |--------|-------------|
-| `rcmg.hpp` | Robust Color Morphological Gradient |
-| `susan.hpp` | SUSAN edge/corner detector |
+| `rcmg.hpp` | Robust Color Morphological Gradient (`lib_imgproc_contrib`) |
+| `susan.hpp` | SUSAN edge/corner detector (`lib_imgproc_contrib`) |
 | `steerable.hpp` | Steerable filter basis functions |
 | `image_operator.hpp` | Generic image operators |
 | `gradient_adapter.hpp` | Gradient adapter for other filters |

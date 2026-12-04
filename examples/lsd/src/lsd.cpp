@@ -44,7 +44,6 @@
 
 // #include <lsd/lsd_hough.hpp>
 // #include <lsd/lsd_ransac.hpp>
-// #include <lsd/lsd_kht.hpp>
 // #include <lsd/lsd_ph.hpp>
 // #include <lsd/lsd_rh.hpp>
 

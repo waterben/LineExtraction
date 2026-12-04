@@ -84,7 +84,9 @@ le_add_executable(app_line_analyzer
     DEPS
         lib_algorithm
         lib_lsd
+        lib_lsd_contrib
         lib_imgproc
+        lib_imgproc_contrib
         lib_qplot
         lib_qplot3d
         ${OPENGL_LIBRARIES}

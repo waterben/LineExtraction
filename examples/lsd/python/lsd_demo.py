@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 import le_lsd
+import le_lsd_contrib  # LsdFGioi, LsdEDLZ: non-MIT third-party code
 import matplotlib
 import numpy as np
 from PIL import Image
@@ -323,7 +324,7 @@ def main() -> None:
     suffix = preset["suffix"]
     cls_name = detector_info["class"] + suffix
 
-    cls = getattr(le_lsd, cls_name)
+    cls = getattr(le_lsd, cls_name, None) or getattr(le_lsd_contrib, cls_name)
     det = cls()
 
     print(f"\n{'─' * 50}")

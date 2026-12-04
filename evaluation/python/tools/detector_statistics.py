@@ -58,6 +58,7 @@ import numpy as np
 _le_algorithm: Any = None
 _le_geometry: Any = None
 _le_lsd: Any = None
+_le_lsd_contrib: Any = None
 _cv2: Any = None
 
 
@@ -67,7 +68,7 @@ def _import_modules() -> None:
     Avoids import errors when the script is analysed by linters or
     run outside of the Bazel environment.
     """
-    global _le_algorithm, _le_geometry, _le_lsd  # noqa: PLW0603
+    global _le_algorithm, _le_geometry, _le_lsd, _le_lsd_contrib  # noqa: PLW0603
     if _le_algorithm is not None:
         return
     import le_algorithm  # type: ignore[import-untyped]
@@ -77,6 +78,33 @@ def _import_modules() -> None:
     _le_algorithm = le_algorithm
     _le_geometry = le_geometry
     _le_lsd = le_lsd
+
+    # LsdFGioi and LsdEDLZ wrap non-MIT third-party code and live in the
+    # optional le_lsd_contrib module.
+    try:
+        import le_lsd_contrib  # type: ignore[import-untyped]
+    except ImportError:
+        _le_lsd_contrib = None
+    else:
+        _le_lsd_contrib = le_lsd_contrib
+
+
+def _detector_class(cls_name: str) -> Any:
+    """Look up a detector class in ``le_lsd``, then in ``le_lsd_contrib``.
+
+    :param cls_name: Python class name, e.g. ``"LsdCC_f64"``.
+    :type cls_name: str
+    :return: The detector class.
+    :raises AttributeError: If neither module provides the class.
+    """
+    if hasattr(_le_lsd, cls_name):
+        return getattr(_le_lsd, cls_name)
+    if _le_lsd_contrib is not None and hasattr(_le_lsd_contrib, cls_name):
+        return getattr(_le_lsd_contrib, cls_name)
+    raise AttributeError(
+        f"{cls_name} is in neither le_lsd nor le_lsd_contrib"
+        " (le_lsd_contrib holds the non-MIT detectors and is optional)"
+    )
 
 
 def _ensure_cv2() -> Any:
@@ -406,7 +434,7 @@ def detect_with_strategy(
     :return: Tuple of (detected_segments, detection_time_ms).
     :rtype: tuple[list, float]
     """
-    detector_cls = getattr(_le_lsd, cls_name)
+    detector_cls = _detector_class(cls_name)
     det = detector_cls()
 
     if strategy == "profile":

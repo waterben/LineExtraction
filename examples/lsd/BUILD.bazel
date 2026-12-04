@@ -21,7 +21,7 @@ cc_binary(
     name = "lsd",
     srcs = ["src/lsd.cpp"],
     data = _TEST_DATA,
-    deps = _LSD_DEPS,
+    deps = _LSD_DEPS + ["//libs/lsd:lib_lsd_contrib"],
 )
 
 cc_binary(

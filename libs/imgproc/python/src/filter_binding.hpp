@@ -119,20 +119,6 @@ template <class IT, class LT>
 void bind_laplace_preset(py::module_& m, const std::string& suffix);
 
 // ============================================================================
-// Extra gradient operators (gradient_extra_binding.cpp)
-// ============================================================================
-
-/// @brief Bind SusanGradient (uchar only, non-templated call).
-void bind_susan_gradient(py::module_& m);
-
-/// @brief Bind RCMGradient<uchar,3,...> (3-channel color RCMG).
-void bind_rcmg_gradient_color(py::module_& m);
-
-/// @brief Bind RCMGradient<IT,1,...> (single-channel RCMG).
-template <class IT, class GT, class MT, class DT>
-void bind_rcmg_gradient_gray(py::module_& m, const std::string& suffix);
-
-// ============================================================================
 // ImageOperator hierarchy (image_operator_binding.cpp)
 // ============================================================================
 

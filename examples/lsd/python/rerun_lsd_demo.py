@@ -29,6 +29,7 @@ import sys
 from typing import Any
 
 import le_lsd
+import le_lsd_contrib  # LsdFGioi, LsdEDLZ: non-MIT third-party code
 import numpy as np
 
 try:
@@ -359,7 +360,7 @@ def main() -> None:
     for step, det_key in enumerate(detector_keys):
         det_info = DETECTORS[det_key]
         cls_name = det_info["class"]
-        cls = getattr(le_lsd, cls_name)
+        cls = getattr(le_lsd, cls_name, None) or getattr(le_lsd_contrib, cls_name)
         det = cls()
 
         print(f"\n{'─' * 50}")

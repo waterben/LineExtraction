@@ -10,7 +10,7 @@ This module exposes the image filter interface hierarchy to Python:
 - **Abstract interfaces**: `FilterI`, `GradientI`, `LaplaceI`
 - **Gradient filters**: `SobelGradient`, `ScharrGradient`, `PrewittGradient`
 - **Laplacian filters**: `LaplaceSimple`, `LoG`, `LaplaceCV`
-- **Extra gradients**: `SusanGradient`, `RCMGradientColor`, `RCMGradient`
+- **Extra gradients** in the separate module `le_imgproc_contrib`: `SusanGradient`, `RCMGradientColor`, `RCMGradient`. They wrap third-party code that is not MIT licensed (SUSAN, RCMG)
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
 
@@ -45,7 +45,7 @@ le_geometry.draw_lines_random_inplace(canvas, det.line_segments())
 cv2.imwrite("result.png", canvas)
 ```
 
-**Note:** `cv2` is not a declared dependency of this project (it arrives transitively via `ultralytics`). In Bazel Python environments it may not be available; use PIL/Pillow or pure NumPy for image loading instead, and call `np.array()` rather than `np.asarray()` to ensure writability.
+**Note:** `cv2` (`opencv-python`) is a dependency of the uv development environment only, not of the Bazel Python toolchain. In Bazel Python environments it is not available; use PIL/Pillow or pure NumPy for image loading instead, and call `np.array()` rather than `np.asarray()` to ensure writability.
 
 ## Quick Start
 
@@ -80,9 +80,9 @@ results = grad.results()       # {"gx": FilterData, "gy": ..., "mag": ..., "dir"
 | `SobelGradient` | Sobel derivative gradient (3x3, 5x5, 7x7) | `grad_kernel_size` |
 | `ScharrGradient` | Scharr derivative gradient (3x3, more accurate) | — |
 | `PrewittGradient` | Prewitt derivative gradient (3x3) | — |
-| `SusanGradient` | SUSAN edge/corner gradient | `grad_kernel_size`, `grad_susan_t` |
-| `RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_rcmg_mask_size`, `grad_rcmg_rejection`, `grad_rcmg_colnorm` |
-| `RCMGradient` | RCMG + derivative direction (1-channel) | Same as `RCMGradientColor` + derivative params |
+| `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_kernel_size`, `grad_susan_t` |
+| `le_imgproc_contrib.RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_rcmg_mask_size`, `grad_rcmg_rejection`, `grad_rcmg_colnorm` |
+| `le_imgproc_contrib.RCMGradient` | RCMG + derivative direction (1-channel) | Same as `RCMGradientColor` + derivative params |
 
 ### Laplacian Operators
 
@@ -206,13 +206,16 @@ python/
 │   ├── filter_binding.hpp           # Binding function declarations
 │   ├── filter_binding.cpp           # Core types + gradient bindings
 │   ├── laplace_binding.cpp          # Laplacian filter bindings
-│   ├── gradient_extra_binding.cpp   # SUSAN, RCMG gradient bindings
+│   ├── gradient_extra_binding.hpp   # SUSAN, RCMG binding declarations
+│   ├── gradient_extra_binding.cpp   # SUSAN, RCMG bindings (le_imgproc_contrib)
 │   ├── image_operator_binding.cpp   # Image operator bindings
 │   ├── quadrature_binding.cpp       # Quadrature filter bindings
-│   └── module_le_imgproc.cpp        # PYBIND11_MODULE entry point
+│   ├── module_le_imgproc.cpp        # PYBIND11_MODULE entry point
+│   └── module_le_imgproc_contrib.cpp # le_imgproc_contrib entry point
 ├── tests/
 │   ├── test_filter_binding.cpp      # C++ unit tests
-│   └── test_le_imgproc.py           # Python integration tests
+│   ├── test_le_imgproc.py           # Python integration tests
+│   └── test_le_imgproc_contrib.py   # Tests of le_imgproc_contrib
 ├── BUILD.bazel
 └── README.md
 ```

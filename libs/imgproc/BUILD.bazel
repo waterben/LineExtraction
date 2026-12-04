@@ -5,6 +5,23 @@ load("//tools/bazel:copts.bzl", "LE_COPTS")
 
 package(default_visibility = ["//visibility:public"])
 
+# Headers that wrap code under third-party/contrib (non-MIT licenses):
+# RCMG (Evans, all rights reserved), SUSAN (Crown Copyright, research only)
+# and the MATLAB Coder phase congruency (academic license).
+_CONTRIB_HDRS = [
+    "include/imgproc/pc_matlab.hpp",
+    "include/imgproc/rcmg.hpp",
+    "include/imgproc/susan.hpp",
+]
+
+# Tests that exercise the contrib wrappers.
+_CONTRIB_TESTS = [
+    "tests/test_pc_variants.cpp",
+    "tests/test_phase_cong.cpp",
+    "tests/test_rcmg.cpp",
+    "tests/test_susan.cpp",
+]
+
 cc_library(
     name = "lib_imgproc",
     srcs = glob(
@@ -22,6 +39,7 @@ cc_library(
             "src/*.h",
         ],
         allow_empty = True,
+        exclude = _CONTRIB_HDRS,
     ),
     copts = LE_COPTS,
     includes = [
@@ -31,10 +49,26 @@ cc_library(
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/utility:lib_utility",
+        "@opencv",
+        "@opencv//:photo",
+    ],
+)
+
+# Wrappers around third-party code that is not MIT licensed. Only comparison
+# tools, evaluation and tests may depend on this target; core libraries must
+# not. See third-party/contrib/imgproc_external/README.md and
+# third-party/contrib/matlab_coder/README.md.
+cc_library(
+    name = "lib_imgproc_contrib",
+    hdrs = _CONTRIB_HDRS,
+    copts = LE_COPTS,
+    includes = ["include"],
+    tags = ["contrib"],
+    deps = [
+        ":lib_imgproc",
         "//third-party/contrib:imgproc_external",
         "//third-party/contrib:matlab_coder",
         "@opencv",
-        "@opencv//:photo",
     ],
 )
 
@@ -45,12 +79,12 @@ cc_library(
         size = "small",
         srcs = [test_file],
         copts = LE_COPTS,
+        tags = ["contrib"] if test_file in _CONTRIB_TESTS else [],
         deps = [
             ":lib_imgproc",
-            "//third-party/contrib:matlab_coder",
             "@googletest//:gtest",
             "@googletest//:gtest_main",
-        ],
+        ] + ([":lib_imgproc_contrib"] if test_file in _CONTRIB_TESTS else []),
     )
     for test_file in glob(["tests/test_*.cpp"])
 ]

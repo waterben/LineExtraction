@@ -19,6 +19,7 @@ cc_binary(
     deps = [
         "//libs/edge:lib_edge",
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )
@@ -38,6 +39,7 @@ cc_binary(
     srcs = ["src/filter_results.cpp"],
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )
@@ -47,6 +49,7 @@ cc_binary(
     srcs = ["src/gradient_noise.cpp"],
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )
@@ -58,6 +61,7 @@ cc_binary(
         "//libs/edge:lib_edge",
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )
@@ -80,6 +84,7 @@ cc_binary(
     srcs = ["src/phase_dc.cpp"],
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )

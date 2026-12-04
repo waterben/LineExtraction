@@ -68,3 +68,53 @@ py_test(
         "@pip//pytest",
     ],
 )
+
+# =============================================================================
+# le_lsd_contrib: detectors that wrap non-MIT third-party code (LsdFGioi wraps
+# the AGPL-3.0 LSD, LsdEDLZ wraps EDLines). Kept out of le_lsd and the MIT
+# wheel; see third-party/contrib/lsd_external/README.md.
+# =============================================================================
+
+pybind_library(
+    name = "lsd_contrib_python_pybind",
+    srcs = ["src/lsd_contrib_binding.cpp"],
+    hdrs = ["src/lsd_contrib_binding.hpp"],
+    copts = LE_PYBIND_COPTS,
+    includes = ["src"],
+    tags = ["contrib"],
+    deps = [
+        "//libs/geometry:lib_geometry",
+        "//libs/lsd:lib_lsd",
+        "//libs/lsd:lib_lsd_contrib",
+        "@cvnp",
+    ],
+)
+
+le_pybind_module(
+    name = "le_lsd_contrib",
+    srcs = ["src/module_le_lsd_contrib.cpp"],
+    copts = LE_PYBIND_COPTS,
+    generate_stubs = True,
+    py_deps = [":le_lsd_lib"],
+    stub_deps = [
+        ":le_lsd.so",
+        "//libs/imgproc/python:le_imgproc.so",
+        "//libs/edge/python:le_edge.so",
+        "//libs/geometry/python:le_geometry.so",
+    ],
+    tags = ["contrib"],
+    deps = [":lsd_contrib_python_pybind"],
+)
+
+py_test(
+    name = "test_le_lsd_contrib",
+    srcs = ["tests/test_le_lsd_contrib.py"],
+    main = "tests/test_le_lsd_contrib.py",
+    tags = ["contrib"],
+    deps = [
+        ":le_lsd_contrib_lib",
+        ":le_lsd_lib",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)

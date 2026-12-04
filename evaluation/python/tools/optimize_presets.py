@@ -74,6 +74,7 @@ def _ensure_cv2() -> Any:
 _le_algorithm = None
 _le_geometry = None
 _le_lsd = None
+_le_lsd_contrib = None
 
 
 def _import_modules() -> None:
@@ -82,7 +83,7 @@ def _import_modules() -> None:
     This avoids import errors when the script is analyzed by linters
     or run outside of the Bazel environment.
     """
-    global _le_algorithm, _le_geometry, _le_lsd  # noqa: PLW0603
+    global _le_algorithm, _le_geometry, _le_lsd, _le_lsd_contrib  # noqa: PLW0603
     if _le_algorithm is not None:
         return
     import le_algorithm
@@ -92,6 +93,33 @@ def _import_modules() -> None:
     _le_algorithm = le_algorithm
     _le_geometry = le_geometry
     _le_lsd = le_lsd
+
+    # LsdFGioi and LsdEDLZ wrap non-MIT third-party code and live in the
+    # optional le_lsd_contrib module.
+    try:
+        import le_lsd_contrib  # type: ignore[import-untyped]
+    except ImportError:
+        _le_lsd_contrib = None
+    else:
+        _le_lsd_contrib = le_lsd_contrib
+
+
+def _detector_class(cls_name: str) -> Any:
+    """Look up a detector class in ``le_lsd``, then in ``le_lsd_contrib``.
+
+    :param cls_name: Python class name, e.g. ``"LsdCC_f64"``.
+    :type cls_name: str
+    :return: The detector class.
+    :raises AttributeError: If neither module provides the class.
+    """
+    if hasattr(_le_lsd, cls_name):
+        return getattr(_le_lsd, cls_name)
+    if _le_lsd_contrib is not None and hasattr(_le_lsd_contrib, cls_name):
+        return getattr(_le_lsd_contrib, cls_name)
+    raise AttributeError(
+        f"{cls_name} is in neither le_lsd nor le_lsd_contrib"
+        " (le_lsd_contrib holds the non-MIT detectors and is optional)"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -483,7 +511,7 @@ def optimize_detector(
     :return: Dictionary with optimization results.
     :rtype: dict[str, Any]
     """
-    detector_cls = getattr(_le_lsd, detector_def.cls_name)
+    detector_cls = _detector_class(detector_def.cls_name)
     space = build_param_ranges(detector_def)
     detect_fn = make_detect_fn(detector_cls, refine=refine)
 

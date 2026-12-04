@@ -7,7 +7,10 @@ Python bindings for the `libs/lsd` C++ library using [pybind11](https://pybind11
 This module provides a comprehensive collection of line segment detection
 algorithms with a unified interface:
 
-- **9 detector implementations** — CC, CP, Burns, FBW, FGioi, EDLines, EL, EP, HoughP
+- **7 detector implementations** — CC, CP, Burns, FBW, EL, EP, HoughP
+- **2 more in `le_lsd_contrib`** — FGioi and EDLines wrap third-party code
+  that is not MIT licensed (the AGPL-3.0 LSD, EDLines) and are in that
+  separate module, `//libs/lsd/python:le_lsd_contrib`
 - **Unified API** — all detectors share `.detect()`, `.line_segments()`, `.lines()`
 - **Runtime tuning** — parameter access via `ValueManager` interface
 - **Auxiliary data** — gradient maps, edge maps, segment labels
@@ -53,8 +56,8 @@ for seg in segments:
 | `LsdCP` | Connected Pairs | (defaults) |
 | `LsdBurns` | Burns gradient regions | `th_low`, `th_high`, `min_pix`, `part_num`, `flags` |
 | `LsdFBW` | Fast region growing | `flags` |
-| `LsdFGioi` | Grompone di Gioi (LSD/PLSD) | `quant`, `ang_th`, `log_eps`, `density_th`, `n_bins` |
-| `LsdEDLZ` | EDLines | `gradient_threshold`, `anchor_threshold`, `min_line_len` |
+| `le_lsd_contrib.LsdFGioi` | Grompone di Gioi (LSD/PLSD), AGPL-3.0 | `quant`, `ang_th`, `log_eps`, `density_th`, `n_bins` |
+| `le_lsd_contrib.LsdEDLZ` | EDLines, third-party license | `gradient_threshold`, `anchor_threshold`, `min_line_len` |
 | `LsdEL` | Edge Linking | `th_low`, `th_high`, `min_pix`, `dist`, `min_len` |
 | `LsdEP` | Edge Pattern | `th_low`, `th_high`, `min_pix`, `dist`, `min_len` |
 | `LsdHoughP` | Probabilistic Hough | `th_low`, `th_high`, `vote_threshold`, `min_length`, `max_gap` |
@@ -140,10 +143,13 @@ det.detect(img)
 
 ### LsdFGioi — Statistical Validation (à la Gioi)
 
-Based on the well-known LSD algorithm with a contrario validation:
+Based on the well-known LSD algorithm with a contrario validation. It wraps
+the AGPL-3.0 LSD and lives in `le_lsd_contrib`:
 
 ```python
-det = le_lsd.LsdFGioi(
+import le_lsd_contrib
+
+det = le_lsd_contrib.LsdFGioi(
     quant=3.0,
     ang_th=30.0,
     log_eps=1.0,
@@ -156,10 +162,10 @@ segments = det.line_segments()
 
 ### LsdEDLZ — EDLines
 
-Fast anchor-based detection:
+Fast anchor-based detection, in `le_lsd_contrib`:
 
 ```python
-det = le_lsd.LsdEDLZ(
+det = le_lsd_contrib.LsdEDLZ(
     gradient_threshold=20,
     anchor_threshold=10,
     min_line_len=15,
@@ -247,6 +253,7 @@ le_lsd.EP_USE_PRECISE_SPE  # 2 — precise sub-pixel estimation (EP)
 """Detect and visualize line segments on a test image."""
 import numpy as np
 import le_lsd
+import le_lsd_contrib
 import le_geometry as geo
 
 # Create a synthetic test image
@@ -257,9 +264,9 @@ img[80:120, 80:120] = 50            # dark inner square
 # Detect with multiple algorithms
 detectors = {
     "CC": le_lsd.LsdCC(),
-    "FGioi": le_lsd.LsdFGioi(),
+    "FGioi": le_lsd_contrib.LsdFGioi(),
     "Burns": le_lsd.LsdBurns(),
-    "EDLines": le_lsd.LsdEDLZ(),
+    "EDLines": le_lsd_contrib.LsdEDLZ(),
 }
 
 for name, det in detectors.items():

@@ -22,6 +22,7 @@ py_binary(
     deps = [
         "//libs/algorithm/python:le_algorithm_lib",
         "//libs/geometry/python:le_geometry_lib",
+        "//libs/lsd/python:le_lsd_contrib_lib",
         "//libs/lsd/python:le_lsd_lib",
         "@pip//numpy",
         "@pip//pillow",
@@ -89,6 +90,7 @@ py_binary(
     deps = [
         "//libs/algorithm/python:le_algorithm_lib",
         "//libs/geometry/python:le_geometry_lib",
+        "//libs/lsd/python:le_lsd_contrib_lib",
         "//libs/lsd/python:le_lsd_lib",
         "@pip//numpy",
         "@pip//pillow",

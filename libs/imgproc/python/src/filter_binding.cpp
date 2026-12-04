@@ -193,8 +193,29 @@ void bind_core_types(py::module_& m) {
           "set_float", [](ValueManager& vm, const std::string& n, double v) { vm.value(n, Value(v)); }, py::arg("name"),
           py::arg("value"), "Set float parameter by name.")
       .def(
+          "set_double", [](ValueManager& vm, const std::string& n, double v) { vm.value(n, Value(v)); },
+          py::arg("name"), py::arg("value"), "Set floating-point parameter by name (same as set_float).")
+      .def(
+          "set_bool", [](ValueManager& vm, const std::string& n, bool v) { vm.value(n, Value(v)); }, py::arg("name"),
+          py::arg("value"), "Set boolean parameter by name.")
+      .def(
           "set_string", [](ValueManager& vm, const std::string& n, const std::string& v) { vm.value(n, Value(v)); },
-          py::arg("name"), py::arg("value"), "Set string parameter by name.");
+          py::arg("name"), py::arg("value"), "Set string parameter by name.")
+      .def(
+          "get_int", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getInt(); }, py::arg("name"),
+          "Get parameter by name as integer.")
+      .def(
+          "get_float", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getDouble(); },
+          py::arg("name"), "Get parameter by name as float.")
+      .def(
+          "get_double", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getDouble(); },
+          py::arg("name"), "Get parameter by name as float (same as get_float).")
+      .def(
+          "get_bool", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getBool(); },
+          py::arg("name"), "Get parameter by name as bool.")
+      .def(
+          "get_string", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getString(); },
+          py::arg("name"), "Get parameter by name as string.");
 }
 
 // ============================================================================

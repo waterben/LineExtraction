@@ -1,6 +1,11 @@
 /// @file gradient_extra_binding.cpp
 /// @brief pybind11 bindings for SusanGradient and RCMGradient.
 ///
+/// Both wrap third-party code under third-party/contrib/imgproc_external that
+/// is not MIT licensed (SUSAN: Crown Copyright, research use; RCMG: Evans,
+/// all rights reserved), so they are built into le_imgproc_contrib and not
+/// into le_imgproc.
+///
 /// Binds the two non-derivative gradient operators. These types have
 /// magnitude types (MT) that differ from the standard filter presets, so
 /// they are bound with ValueManager as the pybind11 base rather than
@@ -13,6 +18,8 @@
 ///   | RCMGradient             | uchar  | short | int   | float | (none) |
 ///   | RCMGradient_f32         | float  | float | float | float | _f32   |
 ///   | RCMGradient_f64         | double | double| double| double| _f64   |
+
+#include "gradient_extra_binding.hpp"
 
 #include "filter_binding.hpp"
 #include <cvnp/cvnp.h>

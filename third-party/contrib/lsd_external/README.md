@@ -19,11 +19,6 @@ This library contains external implementations of Line Segment Detection (LSD) a
 - **Files:** `lsd_edlz_impl.cpp`, `lsd_edlz.hpp`
 - **License:** BSD-style with academic citation requirement
 
-### Academic License - KHT
-
-- **Files:** `kht_impl.cpp`, `kht.h`
-- **License:** Academic use with citation requirement
-
 ## Implementations
 
 ### 1. LSD - Line Segment Detector (Grompone von Gioi)
@@ -105,45 +100,6 @@ Pattern Recognition Letters, vol. 32, no. 13, pp. 1633-1642, 2011
 }
 ```
 
-### 3. KHT - Kernel-based Hough Transform
-
-**Original Authors:** Leandro A. F. Fernandes, Manuel M. Oliveira
-
-**Reference:**
-
-```
-"Real-time line detection through an improved Hough transform voting scheme"
-Pattern Recognition, vol. 41, no. 1, pp. 299-314, 2008
-```
-
-**License:** Academic use with citation requirement
-
-**Implementation:**
-
-- `kht_impl.cpp` - KHT algorithm
-- `kht.h` - Interface definitions
-
-**Key Features:**
-
-- Improved voting scheme
-- Real-time performance
-- Memory efficient
-- Cluster-based detection
-
-**Citation Required:**
-
-```bibtex
-@article{kht,
-  title={Real-time line detection through an improved Hough transform voting scheme},
-  author={Fernandes, L. A. F. and Oliveira, M. M.},
-  journal={Pattern Recognition},
-  volume={41},
-  number={1},
-  pages={299--314},
-  year={2008}
-}
-```
-
 ## Build Configuration
 
 The library suppresses warnings common in research code:
@@ -159,7 +115,13 @@ This is intentional to avoid modifying original algorithms.
 
 This library is used by:
 
-- `libs/lsd` - Line Segment Detection library (algorithm implementations)
+- `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`): `lsd/lsd_fgioi.hpp`
+  and `lsd/lsd_edlz.hpp`, and through it the `le_lsd_contrib` Python module.
+  The core `lib_lsd` target and `le_lsd` module do not link this library.
+
+The Kernel-based Hough Transform (KHT) by Fernandes and Oliveira used to live
+here. No detector, benchmark or test used it, and its source carried a GPL-3.0
+header, so it was removed.
 
 ## Usage Notes
 
@@ -170,7 +132,7 @@ This library is used by:
    - Strong copyleft - derived works must be AGPL
    - May not be suitable for proprietary/commercial use without separate licensing
 
-2. **Academic Licenses (EDLines, KHT):**
+2. **Academic Licenses (EDLines):**
    - Require citation in published research
    - Check original license files for commercial use restrictions
 
@@ -184,7 +146,7 @@ This library is used by:
 For commercial applications:
 
 1. **lsd_fgioi (AGPL):** Contact original authors for commercial license or avoid using
-2. **EDLines/KHT:** Review original license terms, may require separate agreement
+2. **EDLines:** Review original license terms, may require separate agreement
 
 Consider using alternative implementations from `libs/lsd` that use MIT-compatible licenses.
 
@@ -192,7 +154,6 @@ Consider using alternative implementations from `libs/lsd` that use MIT-compatib
 
 - **LSD:** <http://www.ipol.im/pub/art/2012/gjmr-lsd/>
 - **EDLines:** <http://ceng.anadolu.edu.tr/cv/EDLines/>
-- **KHT:** <https://www.inf.ufrgs.br/~oliveira/pubs_files/RT_line_detection.html>
 
 ## Modifications
 
