@@ -48,14 +48,13 @@ std::ostream& operator<<(std::ostream& os, const StringTable& table) {
     ++col;
     if (col < 8) {
       if (cell.size() > 15) cell = cell.substr(0, 15);
-      std::cout << cell << (cell.size() < 8 ? "\t\t" : "\t");
+      os << cell << (cell.size() < 8 ? "\t\t" : "\t");
     }
     if (col == table.cols()) {
       col = 0;
-      std::cout << "#" << std::endl;
+      os << "#" << std::endl;
     }
   });
-  // std::cout << std::endl;
   return os;
 }
 }  // namespace lsfm

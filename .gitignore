@@ -7,7 +7,8 @@ extern/
 .cache/
 images/
 thesis/
-resources/datasets/
+resources/datasets/*
+!resources/datasets/BUILD.bazel
 docs/generated/
 dist/
 

@@ -12,6 +12,8 @@
 #include <gtest/gtest.h>
 
 #include <fstream>
+#include <sstream>
+#include <string>
 
 using lsfm::StringTable;
 
@@ -81,4 +83,16 @@ TEST(StringTableTest, EmptyTable) {
   EXPECT_EQ(t.cols(), 0u);
   EXPECT_TRUE(t.row(0).empty());
   EXPECT_TRUE(t.col(0).empty());
+}
+
+TEST(StringTableTest, StreamOperatorWritesToGivenStream) {
+  StringTable table(1, 2);
+  table(0, 0) = "x";
+  table(0, 1) = "y";
+  std::ostringstream os;
+  os << table;
+  const std::string out = os.str();
+  EXPECT_NE(out.find('x'), std::string::npos);
+  EXPECT_NE(out.find('y'), std::string::npos);
+  EXPECT_NE(out.find('#'), std::string::npos);
 }

@@ -79,3 +79,13 @@ class TestOracleMatch:
         matches = oracle_match(detected_views, gt, 0, 1)
         # Should have matches for shared 3D lines
         assert isinstance(matches, list)
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

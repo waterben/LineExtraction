@@ -443,7 +443,7 @@ void bind_polygon(py::module_& m, const std::string& suffix) {
             return py::make_tuple(getX(pv), getY(pv));
           },
           "Get pivot point as (x, y) tuple.")
-      .def(
+      .def_property_readonly(
           "vertices",
           [](const PolyT& p) {
             py::list result;

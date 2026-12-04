@@ -161,3 +161,13 @@ class TestSceneGroundTruth:
         gt = SceneGroundTruth(scene, rig)
         assert gt.width == pytest.approx(640.0)
         assert gt.height == pytest.approx(480.0)
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

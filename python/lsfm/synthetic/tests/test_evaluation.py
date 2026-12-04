@@ -104,3 +104,13 @@ class TestEvaluationSummary:
         assert "det_precision" in result
         assert "match_precision" in result
         assert "recon_dist_mean" in result
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

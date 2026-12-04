@@ -109,3 +109,13 @@ class TestPyramid3D:
         for face in faces:
             for idx in face:
                 assert 0 <= idx < 5
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

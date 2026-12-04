@@ -119,7 +119,7 @@ class Plane {
 
   /// @brief Get a point on the plane (closest to origin).
   /// @return The point on the plane nearest to the coordinate origin.
-  inline const Vec3<FT>& origin() const { return n_ * d_; }
+  inline Vec3<FT> origin() const { return n_ * d_; }
 
   /// @brief Get the signed distance from origin to plane.
   /// @return Signed distance along the normal direction.

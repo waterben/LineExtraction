@@ -133,3 +133,13 @@ class TestCameraRig:
         up = np.array([0.0, 1.0, 0.0])
         cam = _make_camera(eye, target, up, 500.0, 320.0, 240.0, 640, 480)
         np.testing.assert_allclose(cam.origin, eye, atol=1e-6)
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

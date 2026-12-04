@@ -122,7 +122,7 @@ void bind_line3(py::module_& m, const std::string& suffix) {
           py::arg("rz"), "Rotate line around origin (Rodrigues vector) in-place.")
 
       // --- Cayley representation ---
-      .def(
+      .def_property_readonly(
           "cayley",
           [](const L3& l) {
             auto c = l.cayley();
