@@ -40,7 +40,7 @@ py_wheel(
     author = "Benjamin Wassermann",
     distribution = "lsfm",
     homepage = "https://github.com/waterben/LineExtraction",
-    license = "BSD-3-Clause",
+    license = "MIT",
     platform = "linux_x86_64",
     python_requires = ">=3.10",
     python_tag = "cp312",
@@ -67,6 +67,9 @@ py_wheel(
         ":_wheel_py_typed",
 
         # ── Native extension modules (.so) ─────────────────────────────
+        # MIT code only. le_lsd_contrib and le_imgproc_contrib wrap non-MIT
+        # third-party code (third-party/contrib) and are deliberately not
+        # part of this wheel.
         "//libs/algorithm/python:le_algorithm",
         "//libs/imgproc/python:le_imgproc",
         "//libs/edge/python:le_edge",

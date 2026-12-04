@@ -10,6 +10,12 @@
 # Reference: Huang et al., "Learning to Parse Wireframes in Images of
 #            Man-Made Environments", CVPR 2018
 #
+# License: No dataset license stated by the authors; cite Huang et al. 2018.
+#   The data is not part of LineExtraction, is not covered by its MIT
+#   license and is never committed. Check the current terms at
+#   https://github.com/huangkuns/wireframe before using it, and in particular
+#   before publishing results or using it commercially.
+#
 # The dataset contains 5462 images with vectorized wireframe annotations
 # (junctions + edges). This script downloads the test split (462 images)
 # by default for evaluation purposes.
@@ -35,6 +41,10 @@
 # =============================================================================
 
 set -euo pipefail
+
+echo "NOTE: this dataset is third-party data, not covered by LineExtraction's"
+echo "      MIT license. Terms: No dataset license stated by the authors; cite Huang et al. 2018."
+echo "      Check https://github.com/huangkuns/wireframe before use."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"

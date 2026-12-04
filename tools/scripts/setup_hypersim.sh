@@ -13,6 +13,12 @@
 # Reference: Roberts et al., "Hypersim: A Photorealistic Synthetic Dataset
 #   for Holistic Indoor Scene Understanding", ICCV 2021.
 #
+# License: CC BY-SA 3.0 (attribution, share-alike). The scene meshes are not included and are sold separately.
+#   The data is not part of LineExtraction, is not covered by its MIT
+#   license and is never committed. Check the current terms at
+#   https://github.com/apple/ml-hypersim before using it, and in particular
+#   before publishing results or using it commercially.
+#
 # Requires: Python 3 with requests, numpy (and optionally h5py for camera
 #   metadata).  The project .venv is used automatically.
 #
@@ -33,6 +39,10 @@
 # =============================================================================
 
 set -euo pipefail
+
+echo "NOTE: this dataset is third-party data, not covered by LineExtraction's"
+echo "      MIT license. Terms: CC BY-SA 3.0 (attribution, share-alike). The scene meshes are not included and are sold separately."
+echo "      Check https://github.com/apple/ml-hypersim before use."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
