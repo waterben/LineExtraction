@@ -4,7 +4,8 @@ Tests cover:
   - Module import and core types
   - Line and LineSegment geometry types
   - LdBase / LsdBase abstract interfaces
-  - Concrete detectors (CC, CP, Burns, FBW, FGioi, EDLZ, EL, EP, HoughP)
+  - Concrete detectors (CC, CP, Burns, FBW, EL, EP, HoughP); the FGioi and
+    EDLZ wrappers around third-party code are tested in test_le_lsd_contrib.py
   - Multi-preset support (float default, double _f64)
   - DataDescriptorEntry properties
   - Flag constants
@@ -61,7 +62,9 @@ class TestModuleImport:
     def test_import_module(self) -> None:
         assert hasattr(le_lsd, "LsdCC")
         assert hasattr(le_lsd, "LsdBurns")
-        assert hasattr(le_lsd, "LsdFGioi")
+        # Detectors wrapping non-MIT third-party code live in le_lsd_contrib.
+        assert not hasattr(le_lsd, "LsdFGioi")
+        assert not hasattr(le_lsd, "LsdEDLZ")
 
     def test_core_types(self) -> None:
         assert hasattr(le_lsd, "Line")
@@ -240,8 +243,6 @@ class TestDetectorConstruction:
             "LsdCP",
             "LsdBurns",
             "LsdFBW",
-            "LsdFGioi",
-            "LsdEDLZ",
             "LsdEL",
             "LsdEP",
             "LsdHoughP",
@@ -259,8 +260,6 @@ class TestDetectorConstruction:
             "LsdCP_f64",
             "LsdBurns_f64",
             "LsdFBW_f64",
-            "LsdFGioi_f64",
-            "LsdEDLZ_f64",
             "LsdEL_f64",
             "LsdEP_f64",
             "LsdHoughP_f64",
@@ -286,18 +285,6 @@ class TestValueManager:
         val = det.get_int("edge_min_pixels")
         assert val == 20
 
-    def test_lsd_fgioi_set_value(self) -> None:
-        det = le_lsd.LsdFGioi()
-        det.set_double("angle_th", 30.0)
-        val = det.get_double("angle_th")
-        assert val == pytest.approx(30.0)
-
-    def test_lsd_edlz_set_value(self) -> None:
-        det = le_lsd.LsdEDLZ()
-        det.set_int("min_len", 20)
-        val = det.get_int("min_len")
-        assert val == 20
-
     def test_lsd_houghp_set_value(self) -> None:
         det = le_lsd.LsdHoughP()
         det.set_double("hough_rho", 2.0)
@@ -320,8 +307,6 @@ class TestDetectionDefault:
             "LsdCP",
             "LsdBurns",
             "LsdFBW",
-            "LsdFGioi",
-            "LsdEDLZ",
             "LsdEL",
             "LsdEP",
             "LsdHoughP",
@@ -346,8 +331,6 @@ class TestDetectionDefault:
             "LsdCP",
             "LsdBurns",
             "LsdFBW",
-            "LsdFGioi",
-            "LsdEDLZ",
             "LsdEL",
             "LsdEP",
             "LsdHoughP",
@@ -370,8 +353,6 @@ class TestDetectionDefault:
             "LsdCP",
             "LsdBurns",
             "LsdFBW",
-            "LsdFGioi",
-            "LsdEDLZ",
             "LsdEL",
             "LsdEP",
             "LsdHoughP",
@@ -394,18 +375,6 @@ class TestDetectionQuality:
         det.detect(square_image_u8)
         segments = det.line_segments()
         assert len(segments) > 0, "LsdCC should detect segments in a square image"
-
-    def test_lsd_fgioi_finds_segments(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdFGioi()
-        det.detect(square_image_u8)
-        segments = det.line_segments()
-        assert len(segments) > 0, "LsdFGioi should detect segments in a square image"
-
-    def test_lsd_edlz_finds_segments(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdEDLZ()
-        det.detect(square_image_u8)
-        segments = det.line_segments()
-        assert len(segments) > 0, "LsdEDLZ should detect segments in a square image"
 
     def test_segment_properties(self, square_image_u8: np.ndarray) -> None:
         det = le_lsd.LsdCC()
@@ -454,13 +423,6 @@ class TestImageData:
         # Each element should be a numpy array (cv::Mat)
         assert data[0].shape[0] > 0
 
-    def test_lsd_edlz_image_data(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdEDLZ()
-        det.detect(square_image_u8)
-        desc = det.image_data_descriptor()
-        data = det.image_data()
-        assert len(desc) == len(data)
-
 
 # ============================================================================
 # Double precision (f64) preset tests
@@ -477,18 +439,6 @@ class TestF64Preset:
         assert isinstance(segments, list)
         if len(segments) > 0:
             assert isinstance(segments[0], le_lsd.LineSegment_f64)
-
-    def test_lsd_fgioi_f64(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdFGioi_f64()
-        det.detect(square_image_u8)
-        segments = det.line_segments()
-        assert isinstance(segments, list)
-
-    def test_lsd_edlz_f64(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdEDLZ_f64()
-        det.detect(square_image_u8)
-        segments = det.line_segments()
-        assert isinstance(segments, list)
 
 
 # ============================================================================
@@ -509,22 +459,6 @@ class TestCustomParams:
 
     def test_lsd_burns_custom(self, square_image_u8: np.ndarray) -> None:
         det = le_lsd.LsdBurns(th_low=0.01, th_high=0.03, min_pix=3, part_num=16)
-        det.detect(square_image_u8)
-        segments = det.line_segments()
-        assert isinstance(segments, list)
-
-    def test_lsd_fgioi_custom(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdFGioi(
-            quant=3.0, ang_th=30.0, log_eps=1.0, density_th=0.5, n_bins=512
-        )
-        det.detect(square_image_u8)
-        segments = det.line_segments()
-        assert isinstance(segments, list)
-
-    def test_lsd_edlz_custom(self, square_image_u8: np.ndarray) -> None:
-        det = le_lsd.LsdEDLZ(
-            gradient_threshold=15.0, anchor_threshold=3.0, min_line_len=10
-        )
         det.detect(square_image_u8)
         segments = det.line_segments()
         assert isinstance(segments, list)
@@ -560,3 +494,13 @@ class TestCustomParams:
         det.detect(square_image_u8)
         segments = det.line_segments()
         assert isinstance(segments, list)
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

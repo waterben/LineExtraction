@@ -156,7 +156,12 @@ class TestProjectionSanity:
         assert px[1] == pytest.approx(240.0, abs=1.0)
 
     def test_point_right_projects_right(self) -> None:
-        """A point to the right in world should project to the right."""
+        """A point to the camera's right should project to the right.
+
+        The world is right-handed with Y up and the camera looks along +Z,
+        so the camera's right is world -X (x = y_cam x z_cam with the image
+        y axis pointing down). A world +X point therefore appears left.
+        """
         eye = np.array([0.0, 0.0, -10.0])
         target = np.array([0.0, 0.0, 0.0])
         up = np.array([0.0, 1.0, 0.0])
@@ -164,9 +169,10 @@ class TestProjectionSanity:
         proj = le_geometry.CameraPluecker_f64(cam)
 
         center = proj.project_point(0.0, 0.0, 0.0)
-        right = proj.project_point(1.0, 0.0, 0.0)
-        # +X world → +X image (right)
+        right = proj.project_point(-1.0, 0.0, 0.0)
+        left = proj.project_point(1.0, 0.0, 0.0)
         assert right[0] > center[0]
+        assert left[0] < center[0]
 
     def test_point_above_projects_up(self) -> None:
         """A point higher in world (Y-up) should project upward (lower Y)."""
@@ -515,3 +521,13 @@ class TestFullPipelineSmoke:
         gt_lines = scene.ground_truth_lines()
         recon_met = evaluate_reconstruction(gt_lines, gt_lines)
         assert recon_met.distance_mean < 1e-3
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

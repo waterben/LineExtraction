@@ -21,7 +21,7 @@ Examples demonstrating line segment matching and feature descriptors for stereo 
 | `test_lfd_pair` | [pair_test.cpp](src/pair_test.cpp) | Pairwise matching: nearest neighbor, ratio test, bidirectional check |
 | `test_lfd_match` | [match_test.cpp](src/match_test.cpp) | Full pipeline: LSD → LBD → global rotation filtering → pairwise matching *(+line_descriptor)* |
 | `test_lfd_motion_match` | [motion_match_test.cpp](src/motion_match_test.cpp) | Motion-based line matching between consecutive video frames |
-| `test_lfd_video_match` | [video_match_test.cpp](src/video_match_test.cpp) | Stereo video: rectification, motion filtering, 3D line triangulation |
+| `test_lfd_video_match` | [video_match_test.cpp](src/video_match_test.cpp) | Stereo video: rectification, stereo and motion line matching (no triangulation) |
 
 ### OpenCV Integration *(requires SuperLU + opencv_contrib line_descriptor)*
 

@@ -7,11 +7,16 @@ le_add_library(lib_imgproc
         lib_utility
         lib_geometry
         le::opencv
-        contrib_imgproc_external  # RCMG/SUSAN core algorithms (external copyrights)
-        contrib_matlab_coder  # MATLAB Coder generated code
     PUBLIC_INCLUDES
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     TEST_DEPS
         ${CMAKE_THREAD_LIBS_INIT}
-        contrib_matlab_coder  # Tests need direct access to PhaseCong.hpp
+        lib_imgproc_contrib  # test_rcmg, test_susan, test_phase_cong, test_pc_variants
 )
+
+# rcmg.hpp, susan.hpp and pc_matlab.hpp wrap non-MIT code from
+# third-party/contrib (RCMG: all rights reserved; SUSAN: research use only;
+# MATLAB Coder phase congruency: academic license). Only comparison tools,
+# evaluation and tests link this target; core libraries must not.
+add_library(lib_imgproc_contrib INTERFACE)
+target_link_libraries(lib_imgproc_contrib INTERFACE lib_imgproc contrib_imgproc_external contrib_matlab_coder)

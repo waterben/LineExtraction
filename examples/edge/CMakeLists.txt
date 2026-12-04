@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.5...3.27)
 
 add_executable(test_edge_nms src/nms_test.cpp)
-target_link_libraries(test_edge_nms lib_edge lib_imgproc le::opencv)
+target_link_libraries(test_edge_nms lib_edge lib_imgproc lib_imgproc_contrib le::opencv)
 
 add_executable(test_edge_nms_variants src/nms_variant_test.cpp)
 target_link_libraries(test_edge_nms_variants lib_edge lib_imgproc le::opencv)
@@ -22,4 +22,4 @@ add_executable(test_edge_pattern src/pattern_test.cpp)
 target_link_libraries(test_edge_pattern lib_edge le::opencv)
 
 add_executable(test_edge_precision src/edge_precision.cpp)
-target_link_libraries(test_edge_precision lib_edge le::opencv )
+target_link_libraries(test_edge_precision lib_edge lib_imgproc_contrib le::opencv)

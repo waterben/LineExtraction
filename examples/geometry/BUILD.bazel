@@ -32,6 +32,7 @@ cc_binary(
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )

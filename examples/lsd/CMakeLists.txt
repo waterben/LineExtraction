@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.5...3.27)
 
 # LSD Examples using standard CMake (can be converted to le_add_example later)
 add_executable(test_lsd src/lsd.cpp)
-target_link_libraries(test_lsd lib_lsd le::opencv)
+target_link_libraries(test_lsd lib_lsd lib_lsd_contrib le::opencv)
 
 add_executable(test_lsd_edge src/lsd_edge.cpp)
 target_link_libraries(test_lsd_edge lib_lsd le::opencv)

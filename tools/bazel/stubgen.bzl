@@ -19,7 +19,8 @@ def le_pybind_stubgen(
         name,
         extension,
         stub_deps = [],
-        visibility = None):
+        visibility = None,
+        tags = []):
     """Generate a .pyi type stub from a pybind11 .so extension module.
 
     Creates a genrule that:
@@ -34,6 +35,7 @@ def le_pybind_stubgen(
             load time (needed so pybind11-stubgen can resolve cross-module
             references, e.g. ``le_lsd`` needs ``le_edge.so``).
         visibility: Bazel visibility for the generated stub.
+        tags: Bazel tags for the generated stub (e.g. ``["contrib"]``).
     """
 
     # genrule srcs: the .so file + any dependency .so files
@@ -62,5 +64,6 @@ def le_pybind_stubgen(
         outs = [name + ".pyi"],
         cmd = cmd,
         tools = ["//tools/bazel:run_stubgen"],
+        tags = tags,
         visibility = visibility if visibility else ["//visibility:public"],
     )

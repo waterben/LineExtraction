@@ -3,7 +3,8 @@ default_stages: [pre-commit]  # run hooks on commit unless specified otherwise
 exclude: |
   (?x)(
     ^bazel-*|
-    ^external/.*
+    ^external/.*|
+    ^tools/bazel/registry/.*/(patches|overlay)/.*
   )
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

@@ -15,6 +15,12 @@
 # Reference: Schops et al., "A Multi-View Stereo Benchmark with
 #   High-Resolution Images and Multi-Camera Videos", CVPR 2017.
 #
+# License: CC BY-NC-SA 4.0: non-commercial use only, share-alike.
+#   The data is not part of LineExtraction, is not covered by its MIT
+#   license and is never committed. Check the current terms at
+#   https://www.eth3d.net/ before using it, and in particular
+#   before publishing results or using it commercially.
+#
 # Usage:
 #   ./tools/scripts/setup_eth3d.sh [OPTIONS]
 #
@@ -35,6 +41,10 @@
 # =============================================================================
 
 set -euo pipefail
+
+echo "NOTE: this dataset is third-party data, not covered by LineExtraction's"
+echo "      MIT license. Terms: CC BY-NC-SA 4.0: non-commercial use only, share-alike."
+echo "      Check https://www.eth3d.net/ before use."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"

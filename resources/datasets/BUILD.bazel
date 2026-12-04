@@ -1,0 +1,80 @@
+"""Downloaded datasets, exposed to Bazel targets as data.
+
+The data itself is never committed: tools/scripts/setup_*.sh download it into
+this directory, which .gitignore excludes except for this file. Every glob
+allows an empty match, so a fresh clone builds and the targets that need a
+dataset fail at run time with a missing-file message instead of at analysis.
+See docs/LICENSES.md for each dataset's terms.
+"""
+
+package(default_visibility = ["//visibility:public"])
+
+# Ground-truth CSVs written by the conversion scripts.
+filegroup(
+    name = "ground_truth",
+    srcs = glob(
+        ["ground_truth/**"],
+        allow_empty = True,
+    ),
+)
+
+# tools/scripts/setup_hpatches.sh
+filegroup(
+    name = "hpatches",
+    srcs = glob(
+        ["HPatches/**"],
+        allow_empty = True,
+    ),
+)
+
+# tools/scripts/setup_mdb_dataset.sh (full, half and quarter resolution)
+filegroup(
+    name = "mdb_f",
+    srcs = glob(
+        ["MDB/MiddEval3-F/**"],
+        allow_empty = True,
+    ),
+)
+
+filegroup(
+    name = "mdb_h",
+    srcs = glob(
+        ["MDB/MiddEval3-H/**"],
+        allow_empty = True,
+    ),
+)
+
+filegroup(
+    name = "mdb_q",
+    srcs = glob(
+        ["MDB/MiddEval3-Q/**"],
+        allow_empty = True,
+    ),
+)
+
+# Noise test images used by examples/edge and examples/imgproc.
+filegroup(
+    name = "noise",
+    srcs = glob(
+        ["noise/**"],
+        allow_empty = True,
+    ),
+)
+
+# tools/scripts/setup_wireframe.sh
+filegroup(
+    name = "wireframe",
+    srcs = glob(
+        ["Wireframe/**"],
+        allow_empty = True,
+    ),
+)
+
+# tools/scripts/setup_york_urban.sh
+filegroup(
+    name = "york_urban",
+    srcs = glob(
+        ["YorkUrban/**"],
+        allow_empty = True,
+    ),
+)

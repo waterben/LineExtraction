@@ -18,6 +18,12 @@
 #
 # Source: https://vision.middlebury.edu/stereo/data/scenes2014/
 #
+# License: No license stated by the authors; cite the Middlebury papers.
+#   The data is not part of LineExtraction, is not covered by its MIT
+#   license and is never committed. Check the current terms at
+#   https://vision.middlebury.edu/stereo/data/ before using it, and in particular
+#   before publishing results or using it commercially.
+#
 # Usage:
 #   ./tools/scripts/setup_mdb_dataset.sh [--resolution Q|H|F|all]
 #
@@ -32,6 +38,10 @@
 # =============================================================================
 
 set -euo pipefail
+
+echo "NOTE: this dataset is third-party data, not covered by LineExtraction's"
+echo "      MIT license. Terms: No license stated by the authors; cite the Middlebury papers."
+echo "      Check https://vision.middlebury.edu/stereo/data/ before use."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"

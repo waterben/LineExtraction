@@ -816,7 +816,8 @@ class TestPose:
         hm = np.array(pose.hom_matrix(), dtype=np.float64)
         bh = np.array(pose.base_h_matrix(), dtype=np.float64)
         product = bh @ hm
-        np.testing.assert_allclose(product, np.eye(4), atol=1e-10)
+        # Pose is the float32 preset, so the product is exact to float precision.
+        np.testing.assert_allclose(product, np.eye(4), atol=1e-6)
 
     def test_translate(self) -> None:
         pose = le_geometry.Pose()
@@ -1128,8 +1129,8 @@ class TestStereo:
         cam_l, cam_r = self._make_stereo_pair()
         s = le_geometry.Stereo(cam_l, cam_r)
         # Create horizontal lines at y=100, with different x-intercepts
-        line_l = le_geometry.Line.from_normal(0, 1, -100)
-        line_r = le_geometry.Line.from_normal(0, 1, -100)
+        line_l = le_geometry.Line(0.0, 1.0, 100.0)
+        line_r = le_geometry.Line(0.0, 1.0, 100.0)
         line3 = s.triangulate_line(line_l, line_r)
         # Even if degenerate for horizontal (normalX ~ 0), check API works
         assert hasattr(line3, "direction")
@@ -1309,3 +1310,13 @@ class TestStereoF64:
 
     def test_stereo_cv_f64(self) -> None:
         assert hasattr(le_geometry, "StereoCV_f64")
+
+
+if __name__ == "__main__":
+    import sys
+
+    import pytest
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

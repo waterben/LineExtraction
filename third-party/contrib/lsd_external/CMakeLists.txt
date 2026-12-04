@@ -6,7 +6,6 @@ cmake_minimum_required(VERSION 3.5...3.27)
 # Contains implementations from external sources with various licenses:
 # - lsd_fgioi_impl.cpp: Grompone von Gioi's LSD (AGPL)
 # - lsd_edlz_impl.cpp: EDLines Zero
-# - kht_impl.cpp: Kernel-based Hough Transform
 #
 # See README.md for detailed information about sources and licensing.
 # ============================================================================

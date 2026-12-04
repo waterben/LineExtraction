@@ -353,7 +353,7 @@ The core LineExtraction library and tools are licensed under MIT. However, the p
 
 ### Library Dependencies
 
-- **OpenCV** ([BSD 3-Clause License](https://opencv.org/license/)) - Image processing library
+- **OpenCV** ([Apache License 2.0](https://opencv.org/license/), since OpenCV 4.5.0; this project uses 4.12.0) - Image processing library
   - Used throughout libs/ for image operations
   - License terms acknowledged in project dependencies
 
@@ -367,7 +367,6 @@ The core LineExtraction library and tools are licensed under MIT. However, the p
 - **`third-party/contrib/lsd_external/`** - External LSD implementations ([Mixed Licenses](third-party/contrib/lsd_external/README.md))
   - LSD by Grompone von Gioi: **AGPL v3.0** (strong copyleft, requires source disclosure)
   - EDLines Zero: BSD-style with citation requirement
-  - KHT: Academic license with citation requirement
 
 - **`third-party/contrib/imgproc_external/`** - External image processing implementations ([Various Licenses](third-party/contrib/imgproc_external/README.md))
   - RCMG: All rights reserved (no open-source license granted)
@@ -380,9 +379,9 @@ The core LineExtraction library and tools are licensed under MIT. However, the p
   - **GPL v3** requires derivative works to be GPL-licensed
   - Commercial licensing available from QCustomPlot author
 
-- **`third-party/qplot3d/`** - QCustomPlot3D extension ([GPL v3](third-party/qplot3d/README.md))
-  - 3D visualization extension
-  - Same GPL v3 restrictions as QCustomPlot
+- **`third-party/qplot3d/`** - QwtPlot3D adapted to Qt5 ([zlib, bundled GL2PS under LGPL v2+ or the GL2PS License](third-party/qplot3d/README.md))
+  - 3D surface plots in the Line Analyzer
+  - Not a QCustomPlot extension
 
 - **`apps/line_analyzer/`** - Line Analyzer GUI application
   - Uses **Qt5** framework (LGPL v3 / GPL v2/v3 / Commercial)
@@ -407,10 +406,10 @@ The Line Analyzer application uses Qt5, which offers multiple licensing options:
 | `contrib/matlab_coder` | Academic | ❌ No | - | MATLAB restrictions |
 | `contrib/lsd_external/lsd_fgioi` | **AGPL v3** | ⚠️ Complex | ✅ Yes | Strong copyleft |
 | `contrib/lsd_external/edlines` | BSD-style | ✅ Yes | ❌ No | Citation required |
-| `contrib/lsd_external/kht` | Academic | ⚠️ Check terms | ❌ No | Citation required |
 | `contrib/imgproc_external/rcmg` | All rights reserved | ❌ No | ❌ No | No open-source license |
 | `contrib/imgproc_external/susan` | Crown Copyright | ❌ No | ❌ No | Research only |
-| `qplot` / `qplot3d` | **GPL v3** | ⚠️ No* | ✅ Yes | *Unless commercial license |
+| `qplot` | **GPL v3** | ⚠️ No* | ✅ Yes | *Unless commercial license |
+| `qplot3d` | zlib (QwtPlot3D), LGPL v2+ or GL2PS License (GL2PS) | ✅ Yes | ⚠️ LGPL parts only | QwtPlot3D, not QCustomPlot |
 | `apps/line_analyzer` | **GPL v3** | ⚠️ No* | ✅ Yes | Due to QCustomPlot |
 | Qt5 Framework | LGPL v3 / GPL / Commercial | ✅ Yes* | ⚠️ LGPL: Dynamic only | *Depends on license chosen |
 
@@ -420,7 +419,14 @@ If you need to use this project in proprietary/commercial software:
 
 1. **Option 1: Use MIT components only**
    - Use core libraries (`libs/edge`, `libs/geometry`, `libs/imgproc`, etc.)
-   - Avoid `third-party/contrib/` components with restrictive licenses
+   - The core targets (`lib_lsd`, `lib_imgproc`, ...) and the Python modules
+     `le_lsd`, `le_imgproc`, ... do not link `third-party/contrib/`. The
+     wrappers around contrib code are separate targets that only comparison
+     tools, evaluation and tests use: `//libs/lsd:lib_lsd_contrib`
+     (`LsdFGioi`, `LsdEDLZ`), `//libs/imgproc:lib_imgproc_contrib`
+     (`RCMGradient`, `SusanGradient`, `PCMatlab`) and the Python modules
+     `le_lsd_contrib` and `le_imgproc_contrib`. They carry the Bazel tag
+     `contrib`, so `bazel build //... --build_tag_filters=-contrib` skips them
    - Build custom visualization (avoid QCustomPlot/Line Analyzer)
 
 2. **Option 2: Obtain commercial licenses**
@@ -435,3 +441,5 @@ If you need to use this project in proprietary/commercial software:
    - Accept GPL restrictions
 
 **See individual README files in [`third-party/`](third-party/) for detailed licensing information and usage restrictions.**
+
+**[docs/LICENSES.md](docs/LICENSES.md) is the full ledger** of vendored code, dependencies and datasets, and `python3 tools/license_check.py` checks that no core target depends on non-permissive code.

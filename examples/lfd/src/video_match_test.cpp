@@ -6,7 +6,6 @@
 /// - Motion-based line filtering (MotionLineFilter)
 /// - Motion descriptor for temporal consistency
 /// - StereoLineMatcher for cross-view matching
-/// - 3D line triangulation from stereo matches
 ///
 /// @usage ./video_match_test [intrinsic_file] [extrinsic_file] [video_left] [video_right]
 /// @param intrinsic_file Camera intrinsic calibration file

@@ -712,34 +712,6 @@ void drawMatch(cv::Mat& img,
   }
 }
 
-/*
-    void drawMatch(cv::Mat& img, cv::Mat& limg, cv::Mat& rimg, const cv::KeyPoint pl, const cv::KeyPoint pr,
-                   const cv::Scalar& color = cv::Scalar(0, 0, 255), const std::string &id = std::string(), bool connect
-= false) {
-
-//        inline void line(cv::Mat& img, const Vec<int,4>& l, const cv::Scalar& color = cv::Scalar(0, 0, 255),
-//            int thickness = 1, int lineType = 8)
-
-        Vec<int,4> l(pl.pt.x, pl.pt.y, pr.pt.x + img.cols / 2, pr.pt.y);
-        line(img, l, color);
-
-        // TODO: Implement connection logic
-        // if (connect) {
-        //     line(limg, ll, color);
-        //     line(rimg, lr, color);
-        //     PT<FT> tmp = lr.centerPoint();
-        //     getX(tmp) += FT(limg.cols);
-        //     LineSegment<FT,PT> c(ll.centerPoint(), tmp);
-        //     line(img, c, id, color);
-        }
-        else {
-            line(limg, ll, id, color);
-            line(rimg, lr, id, color);
-        }
-*/
-/*    }
- */
-
 /// @brief Draw stereo line matches between two images.
 /// @tparam FT Floating-point type.
 /// @tparam DM Match descriptor type.

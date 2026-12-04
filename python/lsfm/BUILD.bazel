@@ -7,16 +7,27 @@ package(default_visibility = ["//visibility:public"])
 # Export py.typed for PEP 561 (used by wheel packaging)
 exports_files(["py.typed"])
 
+# The package's __init__.py on its own, so that lsfm.synthetic can depend on it
+# without a cycle. Without it, rules_python adds an empty python/lsfm/__init__.py
+# to the runfiles of targets that reach lsfm.synthetic only, and running those
+# tests truncated the source file (seen with Bazel 8.4.2 and
+# --reuse_sandbox_directories).
+py_library(
+    name = "package_init",
+    srcs = ["__init__.py"],
+    imports = [".."],
+)
+
 py_library(
     name = "lsfm",
     srcs = [
-        "__init__.py",
         "data.py",
         "notebook.py",
         "reconstruction.py",
     ],
     imports = [".."],
     deps = [
+        ":package_init",
         "//libs/geometry/python:le_geometry_lib",
         "//libs/lfd/python:le_lfd_lib",
         "//libs/lsd/python:le_lsd_lib",

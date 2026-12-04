@@ -32,7 +32,7 @@ cc_binary(
     srcs = ["src/grad_test.cpp"],
     copts = LE_COPTS_COMPAT,
     data = _TEST_DATA,
-    deps = _IMGPROC_DEPS,
+    deps = _IMGPROC_DEPS + ["//libs/imgproc:lib_imgproc_contrib"],
 )
 
 cc_binary(
@@ -40,7 +40,7 @@ cc_binary(
     srcs = ["src/step_line_test.cpp"],
     copts = LE_COPTS_COMPAT,
     data = _TEST_DATA,
-    deps = _IMGPROC_DEPS,
+    deps = _IMGPROC_DEPS + ["//libs/imgproc:lib_imgproc_contrib"],
 )
 
 cc_binary(

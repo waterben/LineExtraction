@@ -11,7 +11,6 @@ dependencies = [
     "numpy>=1.24.0",
     "Pillow>=10.0.0",
     "pybind11-stubgen==2.5.4",
-    "pynput==1.8.1",
     "pyserial==3.5",
     "pytest>=8.0.0",
     "pyyaml==6.0.2",
@@ -27,12 +26,21 @@ dependencies = [
     "ipywidgets>=8.1.0",
     "ipympl>=0.9.0",
     "scikit-image>=0.21.0",
+    # OpenCV for the dev-environment tools (evaluation/python, tools/scripts,
+    # lsfm.reconstruction). It used to arrive only through ultralytics.
+    "opencv-python>=4.10.0",
     # Rerun.io visualization
     "rerun-sdk[notebook]>=0.29.0",
     # PyTorch ecosystem for deep learning demos
     "torch>=2.0.0",
     "torchvision>=0.15.0",
-    # Segmentation models
+]
+
+[project.optional-dependencies]
+# Segmentation models for examples/notebooks/demo_pytorch_esd.ipynb only.
+# Not installed by default: ultralytics is AGPL-3.0, and nothing outside that
+# notebook uses either package. Install with `uv sync --extra segmentation`.
+segmentation = [
     "segment-anything>=1.0",
     "ultralytics>=8.0.0",
 ]

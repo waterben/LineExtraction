@@ -10,6 +10,12 @@
 # Reference: Balntas et al., "HPatches: A benchmark and evaluation of
 #            handcrafted and learned local descriptors", CVPR 2017
 #
+# License: No license stated by the authors; cite the original image sources.
+#   The data is not part of LineExtraction, is not covered by its MIT
+#   license and is never committed. Check the current terms at
+#   https://github.com/hpatches/hpatches-dataset before using it, and in particular
+#   before publishing results or using it commercially.
+#
 # The dataset contains 116 sequences (57 illumination + 59 viewpoint changes),
 # each with 6 images and 5 ground-truth homographies.
 #
@@ -31,6 +37,10 @@
 # =============================================================================
 
 set -euo pipefail
+
+echo "NOTE: this dataset is third-party data, not covered by LineExtraction's"
+echo "      MIT license. Terms: No license stated by the authors; cite the original image sources."
+echo "      Check https://github.com/hpatches/hpatches-dataset before use."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"

@@ -13,7 +13,6 @@ pybind_library(
     name = "imgproc_python_pybind",
     srcs = [
         "src/filter_binding.cpp",
-        "src/gradient_extra_binding.cpp",
         "src/image_operator_binding.cpp",
         "src/laplace_binding.cpp",
         "src/quadrature_binding.cpp",
@@ -61,6 +60,51 @@ py_test(
     srcs = ["tests/test_le_imgproc.py"],
     main = "tests/test_le_imgproc.py",
     deps = [
+        ":le_imgproc_lib",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+# =============================================================================
+# le_imgproc_contrib: gradient operators that wrap non-MIT third-party code
+# (SUSAN, RCMG). Kept out of le_imgproc and the MIT wheel; see
+# third-party/contrib/imgproc_external/README.md.
+# =============================================================================
+
+pybind_library(
+    name = "imgproc_contrib_python_pybind",
+    srcs = ["src/gradient_extra_binding.cpp"],
+    hdrs = ["src/gradient_extra_binding.hpp"],
+    copts = LE_PYBIND_COPTS,
+    includes = ["src"],
+    tags = ["contrib"],
+    deps = [
+        ":imgproc_python_pybind",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
+        "@cvnp",
+    ],
+)
+
+le_pybind_module(
+    name = "le_imgproc_contrib",
+    srcs = ["src/module_le_imgproc_contrib.cpp"],
+    copts = LE_PYBIND_COPTS,
+    generate_stubs = True,
+    py_deps = [":le_imgproc_lib"],
+    stub_deps = [":le_imgproc.so"],
+    tags = ["contrib"],
+    deps = [":imgproc_contrib_python_pybind"],
+)
+
+py_test(
+    name = "test_le_imgproc_contrib",
+    srcs = ["tests/test_le_imgproc_contrib.py"],
+    main = "tests/test_le_imgproc_contrib.py",
+    tags = ["contrib"],
+    deps = [
+        ":le_imgproc_contrib_lib",
         ":le_imgproc_lib",
         "@pip//numpy",
         "@pip//pytest",

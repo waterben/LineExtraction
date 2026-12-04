@@ -24,6 +24,7 @@ def le_pybind_module(
         generate_stubs = False,
         stub_deps = [],
         visibility = None,
+        tags = [],
         **kwargs):
     """Create a pybind11 extension module with a corresponding py_library target.
 
@@ -44,6 +45,9 @@ def le_pybind_module(
             at load time (needed so stubgen can resolve cross-module references).
             Only relevant when generate_stubs = True.
         visibility: Bazel visibility for the targets.
+        tags: Bazel tags applied to every generated target. Modules that wrap
+            non-MIT code under third-party/contrib use ``["contrib"]``, so
+            ``--build_tag_filters=-contrib`` builds the MIT part only.
         **kwargs: Additional keyword arguments passed to pybind_extension.
     """
 
@@ -56,6 +60,7 @@ def le_pybind_module(
         name = name,
         srcs = srcs,
         deps = deps,
+        tags = tags,
         visibility = visibility,
         **kwargs
     )
@@ -69,6 +74,7 @@ def le_pybind_module(
             name = name,
             extension = ":" + name + ".so",
             stub_deps = stub_deps,
+            tags = tags,
             visibility = visibility,
         )
         lib_data.append(":" + name + "_pyi")
@@ -79,5 +85,6 @@ def le_pybind_module(
         data = lib_data,
         deps = py_deps,
         imports = ["."],
+        tags = tags,
         visibility = visibility if visibility else ["//visibility:public"],
     )

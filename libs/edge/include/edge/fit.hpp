@@ -6,8 +6,8 @@
 //*****************************************************************************************
 /// @file fit.hpp
 /// @brief Curve fitting algorithms for edge segments.
-/// Provides methods to fit various curve models (lines, conic sections, splines)
-/// to detected edge segments using least squares and robust estimation techniques.
+/// Provides line fitting for detected edge segments: least-squares regression
+/// (RegressionFit) and total least squares via eigen decomposition (EigenFit).
 
 #pragma once
 

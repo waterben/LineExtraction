@@ -210,44 +210,65 @@ FeatureFilter (base filtering)
 
 ### Basic Line Matching
 
+LBD descriptors, brute-force matching gated by a global rotation filter, then
+pairwise geometric consistency (see `examples/lfd/src/match_test.cpp`):
+
 ```cpp
 #include <lfd/FeatureDescriptorLBD.hpp>
+#include <lfd/GlobalRotationFilter.hpp>
 #include <lfd/PairwiseLineMatcher.hpp>
 
-// Compute descriptors
-auto desc1 = computeLBD(lines1, image1);
-auto desc2 = computeLBD(lines2, image2);
+using Seg = LsdCC<float>::LineSegment;
+using Interp = FastRoundNearestInterpolator<float, short>;
 
-// Match
-PairwiseLineMatcher matcher;
-auto matches = matcher.match(desc1, desc2);
+FdcLBD<float, Seg, short, Interp> fdc1(gx1, gy1), fdc2(gx2, gy2);  // gradient images
+std::vector<FdLBD<float>> lbd1, lbd2;
+fdc1.createList(lines1, lbd1);
+fdc2.createList(lines2, lbd2);
+
+GlobalRotationFilter<float, LsdCC<float>::LineSegmentVector> rf;
+rf.train(lines1, lines2);
+
+std::vector<DescriptorMatch<float>> candidates, matches;
+FmBruteForce<float, FdLBD<float>> bf;
+bf.train(lbd1, lbd2, rf);
+bf.match(lbd1, lbd2, rf, candidates);
+
+PairwiseLineMatcher<float, FdLBD<float>> pairwise;
+pairwise.match1D(lines1, lines2, lbd1, lbd2, candidates, matches);
 ```
 
 ### Stereo Line Matching
 
+For **rectified** stereo pairs: `StereoLineFilter` proposes candidates on
+corresponding rows with similar orientation and vertical overlap, then
+descriptors decide with a left-right check (see `examples/lfd/src/dsc_test.cpp`).
+Unrectified (essential or fundamental matrix) matching is not implemented.
+
 ```cpp
 #include <lfd/StereoLineMatcher.hpp>
-#include <lfd/StereoLineFilter.hpp>
 
-// Create matchers with epipolar constraint
-StereoLineMatcher stereo_matcher;
-stereo_matcher.setEssentialMatrix(E);  // Epipolar geometry
+using Fdc = FdcGenericLR<float, LsdCC<float>::LineSegment, GchGradImgInterpolate<float>>;
+cv::Ptr<Fdc> fdcL = /* descriptor creator on the left image */;
+cv::Ptr<Fdc> fdcR = /* descriptor creator on the right image */;
 
-// Match and filter
-auto stereo_matches = stereo_matcher.matchStereo(lines_left, lines_right);
+StereoLineMatcher<float, LsdCC<float>::LineSegmentVector> matcher(fdcL, fdcR, left_image.rows);
+StereoLineMatcher<float, LsdCC<float>::LineSegmentVector>::match_vector matches;
+matcher.match(lines_left, lines_right, matches);
 ```
 
 ### Motion-Based Matching
 
+Consecutive frames, with candidates gated by an average image motion
+(see `examples/lfd/src/motion_match_test.cpp`):
+
 ```cpp
 #include <lfd/MotionLineMatcher.hpp>
 
-// Create motion matcher
-MotionLineMatcher motion_matcher;
-motion_matcher.setOpticalFlowField(flow);
-
-// Match consecutive frames
-auto motion_matches = motion_matcher.matchMotion(lines_frame1, lines_frame2);
+MotionLineMatcher<float, LsdCC<float>::LineSegmentVector> matcher(fdcNew, fdcPrev, width, height);
+MotionLineMatcher<float, LsdCC<float>::LineSegmentVector>::match_vector matches;
+std::pair<float, float> avg_motion(dx, dy);  // expected shift in pixels
+matcher.match(lines_now, lines_before, avg_motion, matches);
 ```
 
 ## Type Support

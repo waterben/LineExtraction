@@ -8,8 +8,8 @@
 /// @brief OpenCV-based camera projection implementation.
 ///
 /// Provides CameraCV class that uses OpenCV's cv::projectPoints()
-/// for 3D-to-2D projection. Offers better accuracy for distorted
-/// projections while maintaining interface compatibility.
+/// for 3D-to-2D projection while keeping the CameraHom interface.
+/// Distortion is not modeled.
 
 #pragma once
 
@@ -22,8 +22,9 @@ namespace lsfm {
 /// @brief Camera using OpenCV projection methods.
 ///
 /// Uses cv::projectPoints() for point projection, providing compatibility
-/// with OpenCV's camera model and distortion handling. Projects lines
-/// using two-point method through OpenCV's projection pipeline.
+/// with OpenCV's camera model. No distortion coefficients are passed, so
+/// the model is an undistorted pinhole. Projects lines using the two-point
+/// method through OpenCV's projection pipeline.
 /// @tparam FT Floating-point type.
 template <class FT>
 class CameraCV : public CameraHom<FT> {

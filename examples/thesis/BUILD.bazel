@@ -35,6 +35,7 @@ cc_binary(
         "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
         "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
         "//libs/utility:lib_utility",
         "@opencv",
         "@opencv_contrib//:ximgproc",
@@ -65,16 +66,5 @@ cc_binary(
         "//libs/imgproc:lib_imgproc",
         "//libs/utility:lib_utility",
         "@opencv",
-    ],
-)
-
-# OpenCV feature detection and matching demo (AKAZE, xfeatures2d)
-cc_binary(
-    name = "thesis_opencv_features",
-    srcs = ["src/opencv_features.cpp"],
-    copts = LE_COPTS_COMPAT,
-    deps = [
-        "@opencv",
-        "@opencv_contrib//:xfeatures2d",
     ],
 )

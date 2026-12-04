@@ -3,6 +3,6 @@
   "integrity": "sha256-QZdyK0xe1CtHbULim+sppStrJcNOx7TVicOuUUX+6Y4=",
   "strip_prefix": "opencv_contrib-4.12.0",
   "overlay": {
-    "BUILD.bazel": "sha256-HMkW+zELNnIvptBZyHrYa7hoUwZaeu452Fy5BySrGHQ="
+    "BUILD.bazel": "sha256-RduethW5Uq46CUC5qNVvMGYPw1H7BOezlMyy9wrhTJI="
   }
 }

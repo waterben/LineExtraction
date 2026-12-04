@@ -16,6 +16,7 @@ py_library(
         "//libs/geometry/python:le_geometry_lib",
         "//libs/lfd/python:le_lfd_lib",
         "//libs/lsd/python:le_lsd_lib",
+        "//python/lsfm:package_init",
         "@pip//numpy",
         "@pip//pillow",
     ],
@@ -125,9 +126,9 @@ py_test(
     deps = [
         ":synthetic",
         "//libs/geometry/python:le_geometry_lib",
+        "//tools/bazel/third_party:rerun_sdk",
         "@pip//numpy",
         "@pip//pytest",
-        "@pip//rerun_sdk",
     ],
 )
 

@@ -26,8 +26,8 @@ lsfm::
   │   └── Camera<FT>         Pinhole camera (intrinsics + extrinsics)
   │       ├── CameraHom<FT>  Cached 3×4 projection matrix
   │       │   ├── CameraPluecker<FT>  + Plücker line projection
-  │       │   └── CameraLens<FT>      + distortion model
-  │       └── CameraCV<FT>   OpenCV-backed projection
+  │       │   ├── Camera2P<FT>        + two-point line projection
+  │       │   └── CameraCV<FT>        OpenCV-backed projection (no distortion)
   │
   ├── Stereo<FT>             Ray-intersection triangulation
   │   └── StereoPlane<FT>    Interpretation-plane triangulation
@@ -186,10 +186,12 @@ auto pose2 = pose.concat(other);  // composition
 
 ```
   Camera<FT>           Pinhole (intrinsics + extrinsics, no distortion)
-    ├── CameraHom<FT>       + cached 3×4 projection matrix (batch-efficient)
-    │   ├── CameraPluecker<FT>  + projects 3D lines to 2D lines
-    │   └── CameraLens<FT>      + lens distortion model
-    └── CameraCV<FT>        OpenCV-backed solvePnP / projectPoints
+    └── CameraHom<FT>       + cached 3×4 projection matrix (batch-efficient)
+        ├── CameraPluecker<FT>  + projects 3D lines to 2D lines (Plücker)
+        ├── Camera2P<FT>        + projects 3D lines via two projected points
+        └── CameraCV<FT>        projection through cv::projectPoints (no distortion)
+
+Lens distortion, calibration and PnP are not implemented yet.
 ```
 
 ```cpp

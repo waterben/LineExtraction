@@ -108,15 +108,6 @@ class MotionLineMatcher : public OptionManager {
     this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
   }
 
-  /*
-          template <class GV3>
-          void match(const geometric_vector& newLines, const GV3& models, const cv::Mat * projMat, const
-     descriptor_vector& dscL, const descriptor_vector& dscR, match_vector &matches) { match_vector candidates;
-              geometric_vector projections;
-              mlf.create(newLines, models, projMat, candidates, projections);
-              final(newLines, previousLines, dscL, dscR, candidates, matches);
-          }
-          */
   /// @brief Match with pre-computed descriptors and average motion estimate.
   /// @param newLines Current frame lines
   /// @param previousLines Previous frame lines

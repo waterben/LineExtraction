@@ -22,7 +22,7 @@ cc_binary(
     name = "edge_precision",
     srcs = ["src/edge_precision.cpp"],
     data = _TEST_DATA,
-    deps = _EDGE_DEPS,
+    deps = _EDGE_DEPS + ["//libs/imgproc:lib_imgproc_contrib"],
 )
 
 cc_binary(
@@ -43,7 +43,7 @@ cc_binary(
     name = "nms_test",
     srcs = ["src/nms_test.cpp"],
     data = _TEST_DATA,
-    deps = _EDGE_DEPS,
+    deps = _EDGE_DEPS + ["//libs/imgproc:lib_imgproc_contrib"],
 )
 
 cc_binary(

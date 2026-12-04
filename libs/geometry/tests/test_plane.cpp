@@ -51,3 +51,17 @@ TEST(PlaneTest, PlaneIntersection) {
   EXPECT_NEAR(line.direction().y(), 0.f, 1e-6f);
   EXPECT_NEAR(line.direction().z(), 0.f, 1e-6f);
 }
+
+TEST(PlaneTest, OriginAndTranslate) {
+  // Plane z = 2 with normal +Z.
+  Planef p(2.f, Vec3f(0, 0, 1));
+  const Vec3f o = p.origin();
+  EXPECT_NEAR(o.x(), 0.f, 1e-6f);
+  EXPECT_NEAR(o.y(), 0.f, 1e-6f);
+  EXPECT_NEAR(o.z(), 2.f, 1e-6f);
+
+  // Translating along the normal moves the plane; sideways does not.
+  p.translate(Vec3f(3, -1, 5));
+  EXPECT_NEAR(p.dist2origin(), 7.f, 1e-6f);
+  EXPECT_NEAR(p.origin().z(), 7.f, 1e-6f);
+}

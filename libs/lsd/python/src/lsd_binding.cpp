@@ -19,11 +19,9 @@
 #include <lsd/lsd_burns.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <lsd/lsd_cp.hpp>
-#include <lsd/lsd_edlz.hpp>
 #include <lsd/lsd_el.hpp>
 #include <lsd/lsd_ep.hpp>
 #include <lsd/lsd_fbw.hpp>
-#include <lsd/lsd_fgioi.hpp>
 #include <lsd/lsd_hcv.hpp>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -146,8 +144,17 @@ void bind_lsd_base(py::module_& m, const std::string& suffix) {
                                            .c_str())
       .def("line_segments", &Base::lineSegments, py::return_value_policy::reference_internal,
            "Get detected line segments with full geometric information.")
-      .def("end_points", &Base::endPoints, py::return_value_policy::reference_internal,
-           "Get line endpoints as Vec4 vectors (x1, y1, x2, y2).")
+      .def(
+          "end_points",
+          [](const Base& det) {
+            // lsfm::Vec4 has no pybind11 type caster; return plain tuples.
+            py::list out;
+            for (const auto& ep : det.endPoints()) {
+              out.append(py::make_tuple(ep[0], ep[1], ep[2], ep[3]));
+            }
+            return out;
+          },
+          "Get line endpoints as (x1, y1, x2, y2) tuples.")
       .def("lines", &Base::lines, py::return_value_policy::reference_internal,
            "Get detected lines (converted from segments).");
 }
@@ -181,7 +188,6 @@ void bind_lsd_cc(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -218,7 +224,6 @@ void bind_lsd_cp(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -253,7 +258,6 @@ void bind_lsd_burns(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -288,79 +292,6 @@ void bind_lsd_fbw(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
-      .def("lines", &Det::lines, py::return_value_policy::reference_internal)
-      .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
-      .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
-           py::return_value_policy::reference_internal);
-}
-
-// ============================================================================
-// LsdFGioi<FT>
-// ============================================================================
-
-template <class FT>
-void bind_lsd_fgioi(py::module_& m, const std::string& suffix) {
-  using Det = LsdFGioi<FT>;
-  using Base = LsdBase<FT, Vec2>;
-  const std::string cls = "LsdFGioi" + suffix;
-
-  py::class_<Det, Base>(m, cls.c_str(),
-                        ("FGioi/PLSD probabilistic line segment detector" + suffix +
-                         ".\n\n"
-                         "Uses Number of False Alarms (NFA) principle for\n"
-                         "statistical validation of line segments.\n\n"
-                         "Parameters (via set_value):\n"
-                         "    'quant_error': Gradient quantization error\n"
-                         "    'angle_th': Gradient angle tolerance (degrees)\n"
-                         "    'log_eps': NFA epsilon (logarithmic)\n"
-                         "    'density_th': Min density of aligned region\n"
-                         "    'bins': Number of gradient magnitude bins")
-                            .c_str())
-      .def(py::init<FT, FT, FT, FT, int>(), py::arg("quant") = static_cast<FT>(2),
-           py::arg("ang_th") = static_cast<FT>(22.5), py::arg("log_eps") = static_cast<FT>(0),
-           py::arg("density_th") = static_cast<FT>(0.7), py::arg("n_bins") = 1024,
-           "Construct FGioi detector with parameters.")
-      .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
-      .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
-      .def("lines", &Det::lines, py::return_value_policy::reference_internal);
-}
-
-// ============================================================================
-// LsdEDLZ<FT> — non-copyable, needs special handling
-// ============================================================================
-
-template <class FT>
-void bind_lsd_edlz(py::module_& m, const std::string& suffix) {
-  using Det = LsdEDLZ<FT>;
-  using Base = LsdBase<FT, Vec2>;
-  const std::string cls = "LsdEDLZ" + suffix;
-
-  // LsdEDLZ is non-copyable (raw pointer member), so we use
-  // std::unique_ptr as the holder type.
-  py::class_<Det, Base, std::unique_ptr<Det>>(m, cls.c_str(),
-                                              ("EDLines line segment detector" + suffix +
-                                               ".\n\n"
-                                               "Uses Edge Drawing algorithm for edge detection\n"
-                                               "followed by line segment fitting and NFA validation.\n\n"
-                                               "Parameters (via set_value):\n"
-                                               "    'grad_th': Gradient threshold\n"
-                                               "    'anchor_th': Anchor threshold\n"
-                                               "    'scan_int': Scan intervals\n"
-                                               "    'min_len': Minimum line length\n"
-                                               "    'fit_error': Line fit error threshold\n"
-                                               "    'validate': Use NFA validation")
-                                                  .c_str())
-      .def(py::init<FT, FT, int, int, FT, bool>(), py::arg("gradient_threshold") = static_cast<FT>(10),
-           py::arg("anchor_threshold") = static_cast<FT>(2), py::arg("scan_intervals") = 2,
-           py::arg("min_line_len") = 15, py::arg("line_fit_err_threshold") = static_cast<FT>(2),
-           py::arg("validate") = false, "Construct EDLines detector with parameters.")
-      .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
-      .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -398,7 +329,6 @@ void bind_lsd_el(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -439,7 +369,6 @@ void bind_lsd_ep(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -477,7 +406,6 @@ void bind_lsd_houghp(py::module_& m, const std::string& suffix) {
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
            "Detect line segments in a grayscale image.")
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
-      .def("end_points", &Det::endPoints, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
@@ -496,8 +424,6 @@ void bind_lsd_preset(py::module_& m, const std::string& suffix) {
   bind_lsd_cp<FT>(m, suffix);
   bind_lsd_burns<FT>(m, suffix);
   bind_lsd_fbw<FT>(m, suffix);
-  bind_lsd_fgioi<FT>(m, suffix);
-  bind_lsd_edlz<FT>(m, suffix);
   bind_lsd_el<FT>(m, suffix);
   bind_lsd_ep<FT>(m, suffix);
   bind_lsd_houghp<FT>(m, suffix);
@@ -514,8 +440,6 @@ template void bind_lsd_cc<float>(py::module_&, const std::string&);
 template void bind_lsd_cp<float>(py::module_&, const std::string&);
 template void bind_lsd_burns<float>(py::module_&, const std::string&);
 template void bind_lsd_fbw<float>(py::module_&, const std::string&);
-template void bind_lsd_fgioi<float>(py::module_&, const std::string&);
-template void bind_lsd_edlz<float>(py::module_&, const std::string&);
 template void bind_lsd_el<float>(py::module_&, const std::string&);
 template void bind_lsd_ep<float>(py::module_&, const std::string&);
 template void bind_lsd_houghp<float>(py::module_&, const std::string&);
@@ -528,8 +452,6 @@ template void bind_lsd_cc<double>(py::module_&, const std::string&);
 template void bind_lsd_cp<double>(py::module_&, const std::string&);
 template void bind_lsd_burns<double>(py::module_&, const std::string&);
 template void bind_lsd_fbw<double>(py::module_&, const std::string&);
-template void bind_lsd_fgioi<double>(py::module_&, const std::string&);
-template void bind_lsd_edlz<double>(py::module_&, const std::string&);
 template void bind_lsd_el<double>(py::module_&, const std::string&);
 template void bind_lsd_ep<double>(py::module_&, const std::string&);
 template void bind_lsd_houghp<double>(py::module_&, const std::string&);

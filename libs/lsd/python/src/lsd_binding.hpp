@@ -93,20 +93,6 @@ void bind_lsd_burns(py::module_& m, const std::string& suffix);
 template <class FT>
 void bind_lsd_fbw(py::module_& m, const std::string& suffix);
 
-/// @brief Bind LsdFGioi<FT> — FGioi/PLSD algorithm detector.
-/// @tparam FT Floating-point type
-/// @param m The pybind11 module
-/// @param suffix Python class name suffix
-template <class FT>
-void bind_lsd_fgioi(py::module_& m, const std::string& suffix);
-
-/// @brief Bind LsdEDLZ<FT> — EDLines algorithm detector.
-/// @tparam FT Floating-point type
-/// @param m The pybind11 module
-/// @param suffix Python class name suffix
-template <class FT>
-void bind_lsd_edlz(py::module_& m, const std::string& suffix);
-
 /// @brief Bind LsdEL<FT> — Edge Linking detector.
 /// @tparam FT Floating-point type
 /// @param m The pybind11 module

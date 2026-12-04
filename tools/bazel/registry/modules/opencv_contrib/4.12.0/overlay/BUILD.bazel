@@ -4,7 +4,8 @@ This BUILD file compiles OpenCV contrib modules (without CUDA support).
 Configured to match the CMake setup in tools/cmake/extern_opencv.cmake
 
 Standard Contrib Components:
-- xfeatures2d: Extra 2D features (SIFT, SURF, FREAK, etc.)
+- xfeatures2d: Extra 2D features (FREAK, DAISY, etc.). Built without
+  OPENCV_ENABLE_NONFREE, so the patented SURF is not available
 - line_descriptor: Binary line descriptors (LBD, BinBoost)
 - ximgproc: Extended image processing (structured forests, superpixels, etc.)
 """
@@ -36,7 +37,6 @@ cc_library(
         "-std=c++11",
         "-fPIC",
         "-ffast-math",
-        "-DOPENCV_ENABLE_NONFREE",
         "-D__OPENCV_BUILD",  # Allow access to private OpenCV headers
     ],
     includes = [

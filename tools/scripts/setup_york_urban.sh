@@ -10,6 +10,12 @@
 # Source: https://www.elderlab.yorku.ca/resources/york-urban-line-segment-database/
 # Reference: Denis, Elder & Estrada, ECCV 2008
 #
+# License: No license stated by the authors; cite Denis et al. 2008.
+#   The data is not part of LineExtraction, is not covered by its MIT
+#   license and is never committed. Check the current terms at
+#   https://www.elderlab.yorku.ca/resources/york-urban-line-segment-database/ before using it, and in particular
+#   before publishing results or using it commercially.
+#
 # The dataset contains 102 urban images (640x480) with hand-labelled line
 # segments satisfying the Manhattan assumption.
 #
@@ -27,6 +33,10 @@
 # =============================================================================
 
 set -euo pipefail
+
+echo "NOTE: this dataset is third-party data, not covered by LineExtraction's"
+echo "      MIT license. Terms: No license stated by the authors; cite Denis et al. 2008."
+echo "      Check https://www.elderlab.yorku.ca/resources/york-urban-line-segment-database/ before use."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"

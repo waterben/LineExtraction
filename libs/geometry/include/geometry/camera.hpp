@@ -13,7 +13,9 @@
 /// parameters (position and orientation via Pose).
 /// Main classes:
 /// - Camera: Base pinhole camera with no distortion
-/// - CameraLens: Pinhole camera with polynomial lens distortion
+/// - CameraHom: Camera with a cached 3x4 projection matrix
+/// - CameraPluecker, Camera2P: line projection via Plücker matrices or two points
+/// Lens distortion is not modeled.
 /// The cameras support:
 /// - Forward projection (world to image)
 /// - Inverse projection (image to ray)

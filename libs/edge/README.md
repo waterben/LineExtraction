@@ -129,9 +129,8 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 
 **Curve Fitting** (`fit.hpp`):
 
-- Line fitting to edge segments
-- Conic section fitting
-- Robust estimation via RANSAC
+- Line fitting to edge segments: least-squares regression (`RegressionFit`)
+  and total least squares via eigen decomposition (`EigenFit`)
 
 **Validation** (`nfa.hpp`):
 

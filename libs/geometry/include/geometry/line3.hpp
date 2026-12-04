@@ -261,7 +261,7 @@ class Line3 {
   /// @brief Rotate direction around line origin using Rodrigues vector.
   /// @param rot Rodrigues rotation vector.
   /// @return Reference to this line for chaining.
-  inline Line3<FT>& rotateDirection(const Vec3<FT>& rot) { return rotate(rodrigues(rot)); }
+  inline Line3<FT>& rotateDirection(const Vec3<FT>& rot) { return rotateDirection(rodrigues(rot)); }
 
   /// @brief Rotate line around coordinate origin.
   ///
@@ -293,7 +293,7 @@ class Line3 {
   /// @param rot Rodrigues rotation vector.
   /// @param pivot Pivot point for rotation.
   /// @return Reference to this line for chaining.
-  inline Line3<FT>& rotate(const Vec3<FT>& rot, const Vec3<FT>& pivot) { return rotate(rodrigues(rot)); }
+  inline Line3<FT>& rotate(const Vec3<FT>& rot, const Vec3<FT>& pivot) { return rotate(rodrigues(rot), pivot); }
 
   /// @brief Translate line by a vector.
   /// @param trans Translation vector.

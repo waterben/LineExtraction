@@ -18,7 +18,7 @@ Auto-generated C++ code from MATLAB implementations of:
 
 **License:** Academic License (MATLAB Coder)
 **Restrictions:** Academic use only, subject to MATLAB Coder license terms
-**Used by:** `libs/imgproc` (phase congruency features)
+**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`pc_matlab.hpp`, `PCMatlab`)
 
 [📄 Full Documentation](matlab_coder/README.md)
 
@@ -26,7 +26,7 @@ Auto-generated C++ code from MATLAB implementations of:
 
 ### [`lsd_external/`](lsd_external/README.md)
 
-**External LSD Implementations - Mixed Licenses (AGPL, BSD, Academic)**
+**External LSD Implementations - Mixed Licenses (AGPL, BSD-style)**
 
 Research implementations of Line Segment Detection algorithms:
 
@@ -34,9 +34,8 @@ Research implementations of Line Segment Detection algorithms:
 |----------------|---------|---------|-------|
 | **LSD** | Grompone von Gioi et al. | **AGPL v3.0** | ⚠️ Strong copyleft - source disclosure required |
 | **EDLines Zero** | Akinlar & Topal | BSD-style | Citation required |
-| **KHT** | Fernandes & Oliveira | Academic | Citation required |
 
-**Used by:** `libs/lsd` (algorithm implementations)
+**Used by:** `//libs/lsd:lib_lsd_contrib` (`LsdFGioi`, `LsdEDLZ`) and the `le_lsd_contrib` Python module
 
 [📄 Full Documentation](lsd_external/README.md)
 
@@ -53,7 +52,7 @@ Core algorithm implementations extracted from research papers:
 | **RCMG** | Adrian N. Evans (U. Bath) | All rights reserved | No open-source license |
 | **SUSAN** | Stephen Smith (FMRIB) | Crown Copyright | Research only, must not be sold |
 
-**Used by:** `libs/imgproc` (edge detection features)
+**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`RCMGradient`, `SusanGradient`) and the `le_imgproc_contrib` Python module
 
 [📄 Full Documentation](imgproc_external/README.md)
 
@@ -64,9 +63,25 @@ Core algorithm implementations extracted from research papers:
 | `matlab_coder/` | Academic (MATLAB) | ❌ No | ⚠️ Depends | ⚠️ Check terms |
 | `lsd_external/lsd_fgioi` | **AGPL v3.0** | ⚠️ Complex | ✅ Yes (network use) | ✅ Yes |
 | `lsd_external/edlines` | BSD-style | ✅ Generally yes | ❌ No | ✅ Yes |
-| `lsd_external/kht` | Academic | ⚠️ Check terms | ❌ No | ✅ Yes |
 
 **Main LineExtraction:** MIT License ✅ (commercial-friendly, minimal restrictions)
+
+## Who may depend on this directory
+
+Core libraries and general tooling never link code from here. The wrappers in
+`libs/` that need it are split into separate targets, and only comparison
+tools (`apps/line_analyzer`), evaluation, examples and tests depend on those:
+
+| Wrapper target | Headers | Links |
+|----------------|---------|-------|
+| `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`) | `lsd/lsd_fgioi.hpp`, `lsd/lsd_edlz.hpp` | `lsd_external` |
+| `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`) | `imgproc/rcmg.hpp`, `imgproc/susan.hpp`, `imgproc/pc_matlab.hpp` | `imgproc_external`, `matlab_coder` |
+| `//libs/lsd/python:le_lsd_contrib` | Python `LsdFGioi`, `LsdEDLZ` | `lib_lsd_contrib` |
+| `//libs/imgproc/python:le_imgproc_contrib` | Python `SusanGradient`, `RCMGradient*` | `lib_imgproc_contrib` |
+
+Every one of these targets, and every test that uses them, carries the Bazel
+tag `contrib`, so `bazel build //... --build_tag_filters=-contrib` and
+`bazel test //... --test_tag_filters=-contrib` leave them out.
 
 ## Integration
 
@@ -113,10 +128,10 @@ cmake --build . --target contrib_lsd_external
 ### Bazel
 
 ```python
-# In BUILD.bazel
+# In BUILD.bazel: depend on the wrapper target, not on contrib directly
 deps = [
-    "//third-party/contrib/matlab_coder",
-    "//third-party/contrib/lsd_external",
+    "//libs/imgproc:lib_imgproc_contrib",
+    "//libs/lsd:lib_lsd_contrib",
 ]
 ```
 
@@ -125,8 +140,8 @@ deps = [
 ```cmake
 # In CMakeLists.txt
 target_link_libraries(my_target
-    contrib_matlab_coder
-    contrib_lsd_external
+    lib_imgproc_contrib
+    lib_lsd_contrib
 )
 ```
 
@@ -145,7 +160,7 @@ target_link_libraries(my_target
    - Contact original authors for commercial licensing
    - **Alternative:** Use other LSD implementations in `libs/lsd`
 
-3. **Academic Licenses** (EDLines, KHT):
+3. **Academic Licenses** (EDLines):
    - Review original license terms
    - Typically require citation in publications
    - May restrict commercial use without permission
