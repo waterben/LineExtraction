@@ -7,7 +7,7 @@
 -        strip_include_prefix = prefix + "/src",
 +        includes = [prefix + "/src"],
      )
-
+ 
      simd_extra_headers = []
 @@ -417,7 +417,7 @@
                                      "//conditions:default": [],
@@ -26,7 +26,7 @@
 +        includes = [prefix + "/src"],
          deps = [":" + name + "_generated_headers"],
      )
-
+ 
 @@ -523,7 +523,7 @@
                                  "//conditions:default": [],
                              }),
