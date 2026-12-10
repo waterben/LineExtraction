@@ -1,5 +1,5 @@
 # folders
-build*/
+/build*/
 bin/
 lib/
 doc/
@@ -29,7 +29,7 @@ CTestTestfile.cmake
 
 # bazel related settings
 MODULE.bazel.lock
-bazel-*
+/bazel-*
 external
 .bazelrc.user
 .user.bazelrc
@@ -41,6 +41,8 @@ docker/devenv/custom/**/*
 **/temp
 **/*.log
 **/*.env
+# The pinned toolchain versions, which CI and the dev image read.
+!containers/packages/*.env
 **/*.pyi
 
 # other
