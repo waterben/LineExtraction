@@ -4,17 +4,6 @@ load("@pybind11_bazel//:build_defs.bzl", "pybind_extension")
 load("@rules_python//python:defs.bzl", "py_library")
 load("//tools/bazel:stubgen.bzl", "le_pybind_stubgen")
 
-def _python_tag_select():
-    """Select the Python ABI tag based on the configured Python version."""
-    return select({
-        "@rules_python//python/config_settings:is_python_3.8": "cp38",
-        "@rules_python//python/config_settings:is_python_3.9": "cp39",
-        "@rules_python//python/config_settings:is_python_3.10": "cp310",
-        "@rules_python//python/config_settings:is_python_3.11": "cp311",
-        "@rules_python//python/config_settings:is_python_3.12": "cp312",
-        "//conditions:default": "cp311",
-    })
-
 def le_pybind_module(
         name,
         srcs,

@@ -23,6 +23,21 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Other
 
+- **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
+  so a target's `includes` reach its dependents as system paths and their
+  headers' warnings stay hidden. Without it, `-Werror` rejects
+  `libs/lfd/include/lfd/MotionLineFilter.hpp`, `MotionLineMatcher.hpp` and
+  `PairwiseLineMatcher.hpp` (sign comparisons, unused parameters and
+  variables) and the hidden `OptionManager::setOptionImpl` overloads. Fix the
+  headers, then drop the feature.
+- **`setOptionImpl(FT)` does not override for `float`.** `GlobalRotationFilter`,
+  `StereoLineMatcher` and the other `OptionManager` subclasses declare
+  `setOptionImpl(const std::string&, FT)`, while the base's virtual takes
+  `double`. For `FT = float` the subclass method is an overload, not an
+  override, so an option set through the base may never reach it. A
+  using-declaration keeps both visible; decide whether the subclasses should
+  take `double`.
+
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

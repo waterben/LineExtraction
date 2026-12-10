@@ -22,7 +22,7 @@ bazel run //apps/line_analyzer:app_line_analyzer
 
 ## Prerequisites
 
-- **Bazel 8.4.2+** (managed via `.bazelversion`)
+- **Bazel 9.3.0** (pinned in `.bazelversion`; Bazelisk picks it up)
 - **GCC or Clang** compiler
 - **System libraries** (optional, for GUI features):
   - Qt5 (`libqt5-dev`)
@@ -168,7 +168,7 @@ LineExtraction/
 ├── MODULE.bazel              # Bzlmod dependencies (BCR)
 ├── .bazelrc                  # Global Bazel configuration
 ├── .bazelrc.user             # Local settings (git-ignored, auto-generated)
-├── .bazelversion             # Bazel version (8.4.2)
+├── .bazelversion             # Bazel version (9.3.0)
 ├── BUILD.bazel               # Root BUILD file
 ├── bazel/
 │   ├── BUILD.bazel           # Feature flags (bool_flag, config_setting)
@@ -498,11 +498,8 @@ sudo apt install libgl1-mesa-dev libglu1-mesa-dev freeglut3-dev
 # Clear Bazel cache
 bazel clean --expunge
 
-# Remove disk cache
-rm -rf ~/.cache/bazel/line_extraction
-
-# Build without using disk cache (for a single build)
-bazel build --config=nocache //...
+# A disk cache is not configured by the repository; if your
+# ~/.bazelrc or .bazelrc.user sets --disk_cache, remove that directory too
 ```
 
 ### Query available targets
@@ -673,7 +670,7 @@ It uses `py_wheel` from `@rules_python//python:packaging.bzl`.
 # Parallel builds (auto-configured)
 bazel build --jobs=auto //...
 
-# Disk cache (enabled by default in .bazelrc)
+# Disk cache: not set by the repository, add it to .bazelrc.user if wanted
 build --disk_cache=~/.cache/bazel/line_extraction
 
 # Keep going on errors

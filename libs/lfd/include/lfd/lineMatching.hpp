@@ -374,7 +374,7 @@ cv::Mat drawKeyLineMatches(const cv::Mat& img1,
 inline std::vector<DMatch> lineMatchingLsdAndCV(cv::Mat lsd_descr0,
                                                 cv::Mat lsd_descr1,
                                                 cv::Mat mask = cv::Mat::ones(0, 0, CV_8UC1)) {
-  if (mask.rows = 0 && mask.cols == 0) mask = cv::Mat::ones(lsd_descr0.rows, lsd_descr1.rows, CV_8UC1);
+  if (mask.rows == 0 && mask.cols == 0) mask = cv::Mat::ones(lsd_descr0.rows, lsd_descr1.rows, CV_8UC1);
 
   /* create a BinaryDescriptorMatcher object */
   Ptr<BinaryDescriptorMatcher> bdm = BinaryDescriptorMatcher::createBinaryDescriptorMatcher();
@@ -406,7 +406,7 @@ inline std::vector<DMatch> lineMatchingLsdAndCV(cv::Mat lsd_descr0,
 template <class LSV>
 inline std::vector<DMatch> lineMatchingLsdAndCV(
     cv::Mat cam0gray, cv::Mat cam1gray, LSV lines0, LSV lines1, cv::Mat mask = cv::Mat::ones(0, 0, CV_8UC1)) {
-  if (mask.rows = 0 && mask.cols == 0) mask = cv::Mat::ones(lines0.size(), lines1.size(), CV_8UC1);
+  if (mask.rows == 0 && mask.cols == 0) mask = cv::Mat::ones(lines0.size(), lines1.size(), CV_8UC1);
 
   std::vector<KeyLine> klV0, klV1;
   klV0 = lineSegment2KeyLine(lines0, cam0gray);
@@ -433,7 +433,7 @@ template <class MATCH>
 inline std::vector<MATCH> leftRightCheck(std::vector<MATCH> mVec1, std::vector<MATCH> mVec2) {
   std::vector<MATCH> lrMatches;
 
-  for (int i = 0; i < mVec1.size(); ++i) {
+  for (int i = 0; i < static_cast<int>(mVec1.size()); ++i) {
     if (std::find_if(mVec2.begin(), mVec2.end(), [&](const DMatch& arg) {
           return arg.trainIdx == mVec1[i].queryIdx && arg.queryIdx == mVec1[i].trainIdx;
         }) != mVec2.end()) {

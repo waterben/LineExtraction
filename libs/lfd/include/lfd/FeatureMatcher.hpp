@@ -132,7 +132,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
-      for (int j = 0; j != ms; ++j, ++miter)
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter)
         if (mMask[j]) *(dend++) = match_type(i, j, iter->distance(*miter));
       // sort by distance
       std::sort(diter, dend);
@@ -177,7 +177,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (ff.filter(i, j)) continue;
         *(dend++) = match_type(i, j, iter->distance(*miter));
       }
@@ -237,7 +237,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (!mMask[j] || ff.filter(i, j)) continue;
         *(dend++) = match_type(i, j, iter->distance(*miter));
       }
@@ -447,7 +447,7 @@ class FmBruteForce : public OptionManager {
       auto miter = mDsc.begin();
       mt = match_type(i, 0, iter->distance(*miter));
       ++miter;
-      for (int j = 1; j != ms; ++j, ++miter) {
+      for (int j = 1; j != static_cast<int>(ms); ++j, ++miter) {
         dst = iter->distance(*miter);
         // std::cout << i << ", " << j << ": " << dst << std::endl;
         // std::cout << " (" << iter->data[0] << "," << iter->data[1] << "," << iter->data[2] << "," << iter->data[3] <<
@@ -486,7 +486,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       mt = match_type();
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (ff.filter(i, j)) continue;
         dst = iter->distance(*miter);
         if (dst < mt.distance) mt = match_type(i, j, dst);
@@ -524,7 +524,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       mt = match_type();
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (!mMask[j]) continue;
         dst = iter->distance(*miter);
         if (dst < mt.distance) mt = match_type(i, j, dst);
@@ -564,7 +564,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       mt = match_type();
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (!mMask[j] || ff.filter(i, j)) continue;
         dst = iter->distance(*miter);
         if (dst < mt.distance) mt = match_type(i, j, dst);

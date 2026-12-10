@@ -28,7 +28,6 @@ CTestTestfile.cmake
 .vscode/.last_debug_test
 
 # bazel related settings
-MODULE.bazel.lock
 bazel-*
 external
 .bazelrc.user

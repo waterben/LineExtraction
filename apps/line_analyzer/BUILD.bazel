@@ -171,6 +171,7 @@ cc_binary(
         "-I$(GENDIR)/apps/line_analyzer",  # For ui_*.h files
     ],
     data = [
+        "README.md",
         "//resources:office",
         "//resources:presets",
         "//resources:step_line",
@@ -179,7 +180,6 @@ cc_binary(
         "//resources:windmill",
         "//resources/datasets:ground_truth",
     ] + glob([
-        "README.md",
         "extensions/*/README.md",
     ]),
     linkopts = [

@@ -14,6 +14,8 @@ The generated documentation includes:
 Documentation output: docs/generated/html/index.html
 """
 
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
 # Doxygen documentation generation
 # Note: This requires doxygen to be installed on the host system
 # Uses 'bazel run' to execute in the workspace directory
