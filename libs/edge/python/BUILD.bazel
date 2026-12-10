@@ -1,14 +1,11 @@
 """lib_edge Python bindings"""
 
-load("@pybind11_bazel//:build_defs.bzl", "pybind_library")
-load("@rules_python//python:defs.bzl", "py_test")
-load("//tools/bazel:copts.bzl", "LE_PYBIND_COPTS")
-load("//tools/bazel:pybind.bzl", "le_pybind_module")
+load("//tools/bazel:pybind.bzl", "project_pybind_library", "project_pybind_module", "project_pybind_tests")
 
 package(default_visibility = ["//visibility:public"])
 
 # Reusable C++ binding library (can be linked by other pybind modules)
-pybind_library(
+project_pybind_library(
     name = "edge_python_pybind",
     srcs = [
         "src/edge_binding.cpp",
@@ -16,7 +13,6 @@ pybind_library(
     hdrs = [
         "src/edge_binding.hpp",
     ],
-    copts = LE_PYBIND_COPTS,
     includes = ["src"],
     deps = [
         "//libs/edge:lib_edge",
@@ -26,15 +22,13 @@ pybind_library(
 )
 
 # Python extension module: import le_edge
-le_pybind_module(
+project_pybind_module(
     name = "le_edge",
     srcs = [
         "src/module_le_edge.cpp",
     ],
-    copts = LE_PYBIND_COPTS,
-    generate_stubs = True,
     py_deps = [
-        "//libs/imgproc/python:le_imgproc_lib",
+        "//libs/imgproc/python:le_imgproc_py",
     ],
     stub_deps = [
         "//libs/imgproc/python:le_imgproc.so",
@@ -46,12 +40,10 @@ le_pybind_module(
 )
 
 # Python integration test
-py_test(
-    name = "test_le_edge",
+project_pybind_tests(
     srcs = ["tests/test_le_edge.py"],
-    main = "tests/test_le_edge.py",
     deps = [
-        ":le_edge_lib",
+        ":le_edge_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

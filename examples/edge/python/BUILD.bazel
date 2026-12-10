@@ -11,7 +11,7 @@ py_binary(
         "//resources:windmill",
     ],
     deps = [
-        "//libs/edge/python:le_edge_lib",
+        "//libs/edge/python:le_edge_py",
         "//python/lsfm",
         "@pip//matplotlib",
         "@pip//numpy",

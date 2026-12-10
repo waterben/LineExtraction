@@ -11,6 +11,7 @@ Install in a virtualenv:
 """
 
 load("@rules_python//python:packaging.bzl", "py_wheel")
+load("//tools/bazel:pybind.bzl", "PYTHON_TAG")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -36,14 +37,17 @@ filegroup(
 
 py_wheel(
     name = "lsfm_wheel",
-    abi = "cp312",
+    abi = PYTHON_TAG,
     author = "Benjamin Wassermann",
     distribution = "lsfm",
     homepage = "https://github.com/waterben/LineExtraction",
     license = "MIT",
-    platform = "linux_x86_64",
+    platform = select({
+        "@platforms//cpu:aarch64": "linux_aarch64",
+        "//conditions:default": "linux_x86_64",
+    }),
     python_requires = ">=3.10",
-    python_tag = "cp312",
+    python_tag = PYTHON_TAG,
     requires = [
         "numpy>=1.24.0",
     ],
@@ -58,7 +62,7 @@ py_wheel(
         "python",
     ],
     summary = "Line detection and analysis library with edge, LSD, and LFD algorithms",
-    version = "0.0.0.dev0",
+    version = "$(PROJECT_VERSION)",
     deps = [
         # ── Python package ─────────────────────────────────────────────
         "//python/lsfm",

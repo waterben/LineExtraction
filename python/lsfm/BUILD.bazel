@@ -28,9 +28,9 @@ py_library(
     imports = [".."],
     deps = [
         ":package_init",
-        "//libs/geometry/python:le_geometry_lib",
-        "//libs/lfd/python:le_lfd_lib",
-        "//libs/lsd/python:le_lsd_lib",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
         "//python/lsfm/synthetic",
         "@pip//numpy",
     ],

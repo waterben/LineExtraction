@@ -52,6 +52,15 @@ build:clang --repo_env=CC=clang --repo_env=CXX=clang++ --define=COMPILER=clang
 build:clang --per_file_copt=^(?!external/).*@-Wno-cast-align,-Wno-c11-extensions
 build:gcc --repo_env=CC=gcc --repo_env=CXX=g++
 
+# ── Warnings ───────────────────────────────────────────────────────────────
+# Every warning, for the repository's own packages: the project_cc_* and
+# project_pybind_* macros (tools/bazel/cc.bzl) add them, and never to a
+# dependency. `--config=werror` turns them into errors, and every build here
+# takes it, as every build always has; `--//tools/bazel:werror=false` lifts
+# it for one command.
+build:werror --//tools/bazel:werror
+build --config=werror
+
 # ── Sanitizers: available, never on by default ─────────────────────────────
 # `make sanitize-cpp SANITIZER=asan` runs the C++ suites under one of them.
 build:asan --copt=-fsanitize=address --copt=-fno-omit-frame-pointer --linkopt=-fsanitize=address
@@ -112,6 +121,12 @@ test:ci --local_test_jobs=4
 # bcr.bazel.build and GitHub's source archives; the downloader reads the
 # registry from its GitHub copy instead (see the file for what it rewrites).
 common:online --downloader_config=tools/bazel/online-downloader.cfg
+
+# ── Versions ───────────────────────────────────────────────────────────────
+# The version the wheel carries (python/BUILD.bazel). Nothing committed names
+# a real one: a release passes --define=PROJECT_VERSION=<version>, which wins
+# over this line.
+build --define=PROJECT_VERSION=0.0.0
 
 # A person's own settings -- a disk cache, a feature flag, a compiler -- never
 # belong in version control.

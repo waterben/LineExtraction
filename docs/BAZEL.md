@@ -215,31 +215,31 @@ Managed via Bzlmod (`MODULE.bazel`):
 ### Python Dependencies (pip)
 
 Python packages used by Bazel `py_test` and `py_binary` targets are managed via
-a **requirements lockfile** (`tools/bazel/requirements_lock.txt`).  The lockfile
-is auto-generated from `tools/bazel/requirements.in` — **never edit it by hand**.
+a **requirements lockfile** (`tools/bazel/python/requirements_lock.txt`).  The lockfile
+is auto-generated from `tools/bazel/python/requirements.in` — **never edit it by hand**.
 
 #### Files
 
 | File | Role |
 |------|------|
 | `pyproject.toml` | All project Python deps — used by the local `.venv/` (via `uv`) |
-| `tools/bazel/requirements.in` | Direct deps for Bazel targets (subset of `pyproject.toml`) |
-| `tools/bazel/requirements_lock.txt` | Auto-generated lockfile consumed by `pip.parse` in `MODULE.bazel` |
+| `tools/bazel/python/requirements.in` | Direct deps for Bazel targets (subset of `pyproject.toml`) |
+| `tools/bazel/python/requirements_lock.txt` | Auto-generated lockfile consumed by `pip.parse` in `MODULE.bazel` |
 
 #### Adding a new pip dependency
 
-1. Add the package to **both** `pyproject.toml` and `tools/bazel/requirements.in`:
+1. Add the package to **both** `pyproject.toml` and `tools/bazel/python/requirements.in`:
 
    ```bash
    # pyproject.toml  →  project.dependencies
-   # tools/bazel/requirements.in  →  new line
+   # tools/bazel/python/requirements.in  →  new line
    ```
 
 2. Regenerate the Bazel lockfile:
 
    ```bash
-   uv pip compile tools/bazel/requirements.in \
-       -o tools/bazel/requirements_lock.txt \
+   uv pip compile tools/bazel/python/requirements.in \
+       -o tools/bazel/python/requirements_lock.txt \
        --python-version 3.12
    ```
 

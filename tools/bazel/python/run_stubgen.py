@@ -2,7 +2,7 @@
 
 Invoked as a Bazel tool (py_binary) during the build to generate .pyi
 type stubs from compiled .so extensions.  Not intended for direct use;
-called automatically by the ``le_pybind_stubgen`` genrule in pybind.bzl.
+called automatically by the stub genrule ``project_pybind_module`` defines in pybind.bzl.
 
 Usage (by Bazel genrule only)::
 

@@ -11,7 +11,7 @@ py_binary(
         "//resources:windmill",
     ],
     deps = [
-        "//libs/imgproc/python:le_imgproc_lib",
+        "//libs/imgproc/python:le_imgproc_py",
         "//python/lsfm",
         "@pip//matplotlib",
         "@pip//numpy",
