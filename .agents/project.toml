@@ -46,9 +46,9 @@ grant = "toolchain"
 
 [[checks]]
 paths = ["MODULE.bazel", "third-party/**", "libs/**/BUILD.bazel", "python/BUILD.bazel", "docs/LICENSES.md", "tools/license_check.py"]
-run = ["python3 tools/license_check.py", "bazel build --build_tag_filters=-contrib //libs/..."]
+run = ["make license-check", "make core-build"]
 why = "the MIT core must build, and must not reach a non-permissive target"
-ci = false
+ci = true
 
 # A hard stop: a change touching `paths` stops for a person. Without `grant`
 # the stop is never grantable; with one, the named class is accepted in

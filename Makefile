@@ -64,6 +64,19 @@ SHELL_SCRIPTS += \
 	tools/agents/tests/openspec_skills_test.sh \
 	tools/agents/tests/openspec_schemas_test.sh
 SHELL_SCRIPTS += tools/release/build.sh
+SHELL_SCRIPTS += \
+	.vscode/find_debug_executables.sh \
+	.vscode/find_debug_targets.sh \
+	tools/scripts/check_dev_status.sh \
+	tools/scripts/detect_bazel_features.sh \
+	tools/scripts/generate_doxygen.sh \
+	tools/scripts/generate_stubs.sh \
+	tools/scripts/setup_eth3d.sh \
+	tools/scripts/setup_hpatches.sh \
+	tools/scripts/setup_hypersim.sh \
+	tools/scripts/setup_mdb_dataset.sh \
+	tools/scripts/setup_wireframe.sh \
+	tools/scripts/setup_york_urban.sh
 
 # Every target is a verb, not a file. The aggregate verbs -- setup, lint,
 # format, format-check, typecheck, test, build -- run the targets listed in
@@ -96,7 +109,7 @@ LINT += lint-cpp
 FORMAT += format-cpp
 FORMAT_CHECK += format-check-cpp
 TYPECHECK += typecheck-cpp
-TESTS += test-cpp cpp-roots-check
+TESTS += test-cpp cpp-roots-check py-test-exit-check license-check core-build
 BUILD += build-cpp
 PHONY += wheel bindings-lock
 PHONY += bindings-env
@@ -402,6 +415,18 @@ skill-refs-check: ## Check that every make target, build label and path a skill 
 
 hollow-tests-check: ## Fail on a test that cannot fail, beyond the baseline that only shrinks
 	python3 -m tools.quality.hollow_tests
+
+# The repository's own checks, which .agents/project.toml names too.
+.PHONY: py-test-exit-check license-check core-build
+py-test-exit-check: ## Fail on a Bazel py_test whose main drops pytest's exit status
+	python3 -m tools.quality.py_test_exit
+
+license-check: ## Fail when a core target reaches non-permissive code (docs/LICENSES.md)
+	python3 tools/license_check.py --bazel "$(BAZEL)"
+
+core-build: ## Build and test the MIT core alone, without the contrib targets
+	$(BAZEL) build --build_tag_filters=-contrib //libs/... //python/...
+	$(BAZEL) test --build_tag_filters=-contrib --test_tag_filters=-contrib //libs/... //python/...
 
 consent-check: ## Check that AGENTS.md states the commit, push and pull-request rules once, and nothing else copies them
 	$(UV) run python -m tools.agents.consent_rules

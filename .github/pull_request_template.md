@@ -1,14 +1,19 @@
-# Pull Request
+### Summary
 
-_Please add your summary below_
+*A sentence or two on what changes for a reader or a user.*
 
-## Changes
+### What has been done?
 
-_Please describe what was changed in this PR._
+*What changed and why. Help reviewers understand the motivation and approach.*
 
-## Tests
+### Validation
 
-_Please describe how this PR was tested and how to execute the tests._
+*The checks you ran, with their result, and anything left to CI.*
 
-- [ ] Unit tests.
-- [ ] Manual tests.
+### Checklist
+
+- [ ] Follows the working rules in `AGENTS.md`
+- [ ] Tests added or updated for the changed behavior
+- [ ] The affected tracked document under `docs/` was updated in this same
+      change
+- [ ] Nothing here cites planning material that does not survive the merge

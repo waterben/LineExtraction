@@ -1,15 +1,67 @@
-# See: https://github.com/actions/labeler
+---
+# Labels actions/labeler applies from a pull request's branch name and the
+# paths it changes (https://github.com/actions/labeler). The CI labels --
+# ci:full, ci:skip and any ci:<area> -- are applied by a person or by an
+# agent following `make ci-covers`, never from here: a path rule that skipped
+# or narrowed CI would be a way to merge less tested.
 
 bugfix:
-  - head-branch: ['^bugfix\/']
+  - head-branch: ['^.*fix/', '^.*patch/']
 
 feature:
-  - head-branch: ['^feature\/']
+  - head-branch: ['^feature/', '^feat/']
+
+maintenance:
+  - head-branch: ['^cleanup/', '^maintenance/', '^refactor/', '^chore/']
 
 ci_cd:
   - changed-files:
-      - any-glob-to-any-file: ['.github/**/*', 'docker/**/*']
+      - any-glob-to-any-file:
+          - 'containers/**'
+          - '.devcontainer/**'
+          - '.github/**'
 
 documentation:
   - changed-files:
-      - any-glob-to-any-file: ['**/*.md', 'documentation/*']
+      - any-glob-to-any-file:
+          - '**/*.md'
+          - 'docs/**'
+
+agent-tooling:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.agents/**'
+          - '.claude/**'
+          - 'openspec/**'
+          - 'AGENTS.md'
+          - 'CLAUDE.md'
+
+toolchain:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'containers/packages/toolchain.env'
+          - 'tools/dev/**'
+          - 'uv.lock'
+          - 'tools/openspec/package-lock.json'
+          - 'containers/packages/ubuntu-cpp.txt'
+          - '.bazelversion'
+          - 'MODULE.bazel.lock'
+
+python:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'python/**'
+          - 'pyproject.toml'
+
+cpp:
+  - changed-files:
+      - any-glob-to-any-file:
+          # cpp-roots:begin
+          - 'libs/**'
+          # cpp-roots:end
+          - 'tools/bazel/**'
+          - 'tools/cpp/**'
+          - 'MODULE.bazel'
+          - '.bazelrc'
+          - '.clang-format'
+          - '.clang-tidy'

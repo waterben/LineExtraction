@@ -1,0 +1,258 @@
+---
+name: CI
+
+"on":
+  # Labels are read when a run starts; adding or removing one starts nothing.
+  # A label-started run that skipped its job would cancel the run in flight
+  # and leave a skipped check in its place, which reads as passing. A label
+  # takes effect on the next push, on ready_for_review, or on closing and
+  # reopening the pull request. Re-running a run does not pick one up: a
+  # re-run replays the original event, labels and draft state included.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  # The scheduled runs: the weekly run, Sundays at 03:17 UTC, and the monthly
+  # full run, the 1st at 03:17 UTC, the cron .github/ci.toml's [schedule]
+  # names as `full`. The scaffold's `init --schedule` (none, monthly or
+  # weekly) makes them live or leaves them commented out, and its `update
+  # --schedule` changes the answer later. Without them, a pull request and the
+  # push to main check what they change, and a run started by hand checks
+  # everything (docs/development/ci.md, "The scheduled runs").
+  # schedule:
+  #   - cron: "17 3 * * 0"
+  #   - cron: "17 3 1 * *"
+  # A manual run reads no proof: it runs the full gate.
+  workflow_dispatch:
+
+# A second push to the same branch supersedes the first; a run on main that has
+# started is never cancelled, so it finishes. GitHub keeps one running and one
+# pending run per group, and a newer run replaces the pending one. The
+# scheduled runs, where a repository turns them on, therefore share a group of their own, and a manual run has one
+# per ref: on a Sunday the 1st one scheduled run runs while the other waits,
+# neither cancelled; a push can never replace either while it waits, and a
+# manual run on another branch can never cancel a manual run on main.
+concurrency:
+  group: ci-${{ github.event_name == 'schedule' && 'schedule' || github.event_name == 'workflow_dispatch' && format('workflow_dispatch-{0}', github.ref) || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    # Decides what every job of the run checks, before anything is installed:
+    # make prints each step's leaf targets without a toolchain, and
+    # tools/ci/scope.py, the standard library alone, reads them to compare
+    # with the commit's proof. What each gate step runs is its decision:
+    # everything, or lint and formatting only on a draft without ci:full.
+    # A ready pull request an area label narrows runs less.
+    # A valid CI-Verified proof in the commit message also drops the targets
+    # it covers, except on a scheduled or manual run or under ci:full. A push
+    # to main honors a proof for exactly the merged tree unless
+    # .github/ci.toml, read from main before the merge, says "full", or the
+    # pushed commit's first parent is not the commit main pointed at before
+    # the push. docs/development/ci.md says what runs when.
+    #
+    # ci:skip skips the job on a pull request, and with it every job that
+    # needs it, the gate included: the gate runs under always() but not for
+    # a plan that was skipped. The push to main after the merge is where the
+    # pull request is checked, less what a valid proof for exactly the merged
+    # tree covers.
+    if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'ci:skip')
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    # What the gate reads: one output per step the plan steers, and the mode,
+    # which a plan that succeeded never leaves empty, so the gate can tell a
+    # plan that printed nothing from one that left nothing to run. The changed
+    # files, a one-line JSON list, are empty for a run of the whole tree. The
+    # step prints more -- the areas and the reason -- which the run's summary and
+    # the step's log show. Each slow job's targets, job_<name>, are mapped
+    # here too, inside the block of the module that brings the job; an
+    # unmapped one reads as empty, and its job never runs.
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      agents: ${{ steps.scope.outputs.agents }}
+      setup: ${{ steps.scope.outputs.setup }}
+      lint: ${{ steps.scope.outputs.lint }}
+      format: ${{ steps.scope.outputs.format }}
+      typecheck: ${{ steps.scope.outputs.typecheck }}
+      test: ${{ steps.scope.outputs.test }}
+      build: ${{ steps.scope.outputs.build }}
+      changed: ${{ steps.scope.outputs.changed }}
+      job_dev-image: ${{ steps.scope.outputs.job_dev-image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The checked-out commit and its parents. A pull request's merge
+          # commit, its base, from which the plan reads the changed files, and
+          # its second parent, the pull request's head, whose message carries
+          # the proof. A push's commit and its first parent, which is what main
+          # pointed at before the push for a merge, a squash or a one-commit
+          # push; the plan reads the changed files and the proof setting from
+          # it, and treats both as unknown when it is not.
+          fetch-depth: 2
+
+      # The decision, the proof's tree, the steps it skipped and every proof
+      # line it ignored are in the run's summary.
+      - name: Decide what runs
+        id: scope
+        run: |
+          make -s --no-print-directory ci-steps > "$RUNNER_TEMP/ci-steps.txt"
+          steps=(--steps "$RUNNER_TEMP/ci-steps.txt")
+          python3 -m tools.ci.scope plan \
+            --event-name "$GITHUB_EVENT_NAME" --event-path "$GITHUB_EVENT_PATH" \
+            "${steps[@]}" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > "$RUNNER_TEMP/scope.txt"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/scope.txt"
+          grep '^reason=' "$RUNNER_TEMP/scope.txt" | cut -d= -f2- >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    # The whole local gate, in the order a developer runs it. Split into named
+    # steps rather than one `make check` so a failure names itself in the
+    # summary instead of hiding inside a composite target. Each step runs what
+    # the plan job named for it.
+    needs: plan
+    # Whatever plan's result, but for a plan that was skipped: a gate skipped
+    # because plan failed would be a required check that reads as passing, so
+    # the gate runs and its first step fails it instead. always() and not
+    # !cancelled(): under !cancelled() a cancelled plan could leave a skipped
+    # gate, which a required check also reads as a pass.
+    # A pull request labeled ci:skip skips the plan job, and the gate with it.
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    env:
+      # The schema contract skips itself where the OpenSpec CLI is missing;
+      # here a skip is a failure, so the gate never passes on one.
+      LINEEXTRACTION_REQUIRE_OPENSPEC: "1"
+    steps:
+      # Before anything else: a plan that failed or was cancelled leaves its
+      # outputs empty, which would skip every step into a pass. A plan that
+      # succeeded always sets the mode, so an empty one fails the gate too.
+      - name: Plan succeeded
+        if: needs.plan.result != 'success' || needs.plan.outputs.mode == ''
+        env:
+          RESULT: ${{ needs.plan.result }}
+        run: echo "::error::The plan job ended as $RESULT or set no mode, so nothing says what the gate runs; its log says why."; exit 1
+
+      # The gate reads no history: the plan job has already read it. Skipped,
+      # like the setup action, when a proof leaves nothing to run.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: needs.plan.outputs.setup != ''
+
+      # The pinned toolchain from containers/packages/toolchain.env, then the
+      # locked dependency syncs; skipped when a proof leaves nothing to run.
+      - uses: ./.github/actions/setup
+        if: needs.plan.outputs.setup != ''
+
+      # The generated tree is checked before anything else: a stale .claude
+      # adapter means every later step is reading instructions that do not match
+      # the committed skills. A proof that names agents-check skips it.
+      - name: Generated artifacts reproduce
+        if: needs.plan.outputs.agents != ''
+        run: make agents-check
+
+      # Each step runs the targets the plan named for it, if any; the targets
+      # are make target names from the scope file, never label text. A narrowed
+      # run also hands the linters the changed files as a file: the list holds
+      # file names a pull request chose, so it reaches the script as an
+      # environment value, never interpolated into it.
+      - name: Lint
+        if: needs.plan.outputs.lint != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.lint }}
+          CHANGED_JSON: ${{ needs.plan.outputs.changed }}
+        run: |
+          if [ -n "$CHANGED_JSON" ]; then
+            printf '%s' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
+            set -- "CHANGED_FILES=$RUNNER_TEMP/changed.json"
+          else
+            set --
+          fi
+          read -ra targets <<< "$TARGETS" && make "$@" "${targets[@]}"
+
+      - name: Formatting
+        if: needs.plan.outputs.format != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.format }}
+        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"
+
+      # The same list narrows typecheck-cpp to the translation units the
+      # changed files reach, and only typecheck-cpp, as in the Tests step.
+      - name: Types
+        if: needs.plan.outputs.typecheck != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.typecheck }}
+          CHANGED_JSON: ${{ needs.plan.outputs.changed }}
+        run: |
+          read -ra targets <<< "$TARGETS"
+          whole=()
+          narrowed=()
+          for target in "${targets[@]}"; do
+            if [ "$target" = typecheck-cpp ] && [ -n "$CHANGED_JSON" ]; then
+              narrowed+=("$target")
+            else
+              whole+=("$target")
+            fi
+          done
+          if [ "${#whole[@]}" -gt 0 ]; then
+            make "${whole[@]}"
+          fi
+          if [ "${#narrowed[@]}" -gt 0 ]; then
+            printf '%s' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
+            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+          fi
+
+      # The same list narrows test-cpp to the tests the changed files reach,
+      # and only test-cpp: make exports a command-line variable into every
+      # recipe and nested make, and the Python suites test the narrowing
+      # itself, so they run in a make of their own without it.
+      - name: Tests
+        if: needs.plan.outputs.test != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.test }}
+          CHANGED_JSON: ${{ needs.plan.outputs.changed }}
+        run: |
+          read -ra targets <<< "$TARGETS"
+          whole=()
+          narrowed=()
+          for target in "${targets[@]}"; do
+            if [ "$target" = test-cpp ] && [ -n "$CHANGED_JSON" ]; then
+              narrowed+=("$target")
+            else
+              whole+=("$target")
+            fi
+          done
+          if [ "${#whole[@]}" -gt 0 ]; then
+            make "${whole[@]}"
+          fi
+          if [ "${#narrowed[@]}" -gt 0 ]; then
+            printf '%s' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
+            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+          fi
+
+      - name: Build
+        if: needs.plan.outputs.build != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.build }}
+        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"
+
+  dev-image:
+    # containers/dev.Dockerfile, built, then the gate run inside it: the gate
+    # provisions with tools/dev/install-tools.sh directly and never builds the
+    # image, so a broken one would otherwise surface only when someone next
+    # opens the dev container. It runs the targets the plan job named for it
+    # from .github/ci.toml's dev-image table, as the gate's steps run theirs,
+    # and is skipped when the plan named none. The target needs only Docker,
+    # which the runner has, so the job installs nothing and runs no setup
+    # action.
+    needs: plan
+    if: needs.plan.outputs.job_dev-image != ''
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Dev image check
+        env:
+          TARGETS: ${{ needs.plan.outputs.job_dev-image }}
+        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"

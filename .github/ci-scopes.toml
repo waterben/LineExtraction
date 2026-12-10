@@ -1,0 +1,125 @@
+# What a pull request labeled `ci:<area>` checks: the gate narrowed to the
+# labeled areas, and to every area a changed file falls under. Read by
+# tools/ci/scope.py, which the plan job of .github/workflows/ci.yml runs
+# before the gate, and by `make ci-labels`, which creates each area's label;
+# run it again after adding an area. docs/development/ci-scopes.md explains
+# the rules. An area narrows only the gate: a slow job of ci.yml runs by its
+# own paths in .github/ci.toml.
+#
+# Each area names the paths it covers and, for each of the gate's steps --
+# lint, format, typecheck, test, build -- the make targets that check them.
+# A path is a glob over the repository-relative path: `**` matches across
+# directories (`**/` also none), `*` and `?` within one, and it must match
+# the whole path. A changed file under no area's paths, or under a path in
+# [widen], makes the run the full gate.
+
+# What every narrowed run checks, whatever the areas: the linters with no
+# stack, the contract checks, which are quick, and the Python suites. The
+# repository's tooling tests read the tree itself -- the skills, the
+# registries, the schemas, the documents, and in the template every file
+# the scaffold renders -- so no path is safe to leave them out for.
+[always]
+lint = ["lint-shell", "lint-yaml", "lint-actions", "lint-spell"]
+test = [
+  "test-py", "models-check", "project-check", "adr-check", "architecture-check", "proposals-check",
+  "skill-refs-check", "hollow-tests-check", "consent-check",
+]
+
+# What every check runs on: the build itself, the toolchain and its pins,
+# the Python environment's lock and settings, CI, and the gate's own
+# configuration. A change to any of them is checked in full.
+[widen]
+paths = [
+  "Makefile",
+  ".github/**",
+  ".devcontainer/**",
+  "containers/dev.Dockerfile",
+  "containers/packages/**",
+  "tools/dev/**",
+  "tools/quality/**",
+  "tools/ci/**",
+  "pyproject.toml",
+  "uv.lock",
+  ".python-version",
+  ".nvmrc",
+  ".pre-commit-config.yaml",
+]
+
+# The repository's own Python: the tooling under tools/, with the packages
+# under python/ when the Python stack is on.
+[areas.python]
+description = "CI: check the Python code, and what else the change touches"
+paths = [
+  "python/**",
+  "tools/**",
+  "conftest.py",
+  ".ruff.toml",
+]
+lint = ["lint-py"]
+format = ["format-check-py"]
+typecheck = ["typecheck-py"]
+
+# Prose, and the agent instructions and skills, which the adapter check and
+# the spelling and contract checks every run keeps already cover.
+[areas.docs]
+description = "CI: check the documentation, and what else the change touches"
+paths = [
+  "docs/**",
+  "**/*.md",
+  ".agents/**",
+  ".claude/**",
+  ".codespellignore",
+  ".editorconfig",
+  ".gitignore",
+  ".yamllint.yml",
+  ".dockerignore",
+  ".vscode/**",
+]
+
+[areas.openspec]
+description = "CI: check the OpenSpec changes and specs, and what else the change touches"
+paths = [
+  "openspec/**",
+  "tools/openspec/**",
+  "tools/planning/**",
+  ".agents/preferences.toml",
+  ".agents/workflow.toml",
+]
+test = [
+  "task-format-check",
+  "workflow-check",
+  "preferences-check",
+  "openspec-validate",
+]
+
+[areas.cpp]
+description = "CI: check the C++ packages, and what else the change touches"
+paths = [
+  # cpp-roots:begin
+  "libs/**",
+  # cpp-roots:end
+  "tools/bazel/**",
+  "tools/cpp/**",
+  "MODULE.bazel",
+  "MODULE.bazel.lock",
+  "REPO.bazel",
+  ".bazelrc",
+  ".bazelversion",
+  ".clang-format",
+  ".clang-tidy",
+  "Doxyfile",
+]
+lint = ["lint-cpp"]
+format = ["format-check-cpp"]
+typecheck = ["typecheck-cpp"]
+test = ["test-cpp", "cpp-roots-check"]
+build = [
+  "build-cpp",
+  "docs-cpp",
+]
+
+[areas.notebooks]
+description = "CI: check the notebooks, and what else the change touches"
+paths = ["notebooks/**", "tools/notebooks/**"]
+format = ["format-check-notebooks"]
+test = ["test-notebooks"]

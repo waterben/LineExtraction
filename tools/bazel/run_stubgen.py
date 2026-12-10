@@ -36,7 +36,7 @@ def main() -> None:
             sys.path.insert(0, abs_d)
 
     # Invoke pybind11-stubgen via its main() entry point (parses argv)
-    from pybind11_stubgen import main as stubgen_main  # type: ignore[import-untyped]
+    from pybind11_stubgen import main as stubgen_main
 
     stubgen_argv = [
         module_name,

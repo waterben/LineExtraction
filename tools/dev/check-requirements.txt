@@ -1,0 +1,27 @@
+# What a make target needs beyond its own program, for
+# tools/dev/check-available.sh: one target per line, then a command that must
+# be on the PATH, or `docker` for a Docker daemon that answers; several
+# commands may follow, and each must be there. A target not
+# listed needs only `make` and what `make setup` installs.
+# tools/dev/tests/test_check_available.py fails on a target the Makefile does
+# not have.
+dev-image-check docker
+lint-cpp buildifier
+format-check-cpp bazel
+typecheck-cpp bazel
+test-cpp bazel
+sanitize-cpp bazel
+sanitize-cpp-asan bazel
+sanitize-cpp-ubsan bazel
+sanitize-cpp-tsan bazel
+coverage-cpp bazel
+bench-cpp bazel
+build-cpp bazel
+prefetch-cpp bazel git
+docs-cpp doxygen
+wheel bazel
+bindings-lock bazel
+# The Python suites and mypy build the extensions first, through bindings-env.
+bindings-env bazel
+test-py bazel
+typecheck-py bazel

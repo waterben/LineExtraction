@@ -1,0 +1,5 @@
+# Line-coverage floors for the C++ packages, in percent: one
+# `<package directory> <floor>` per line, for every package under the C++
+# roots (tools/cpp/roots.txt). tools/cpp/coverage_check.py reads it;
+# `make coverage-cpp` runs the check.
+libs/lineextraction 100

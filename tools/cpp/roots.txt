@@ -1,0 +1,11 @@
+# The directories this repository's own C++ packages live under, one per
+# line, relative to the repository root. Every C++ tool reads them through
+# tools/cpp/roots.py: clang-tidy, the compile database, the sanitizer and
+# coverage runs, the coverage floors, the benchmarks, the wheels and the API
+# reference. A directory not listed here is not this repository's C++ --
+# a vendored library, say -- and none of them analyze, sanitize or measure it.
+#
+# After changing this list, run `make cpp-roots`: it rewrites the path lists
+# in the pull-request labeler and the scoped-CI areas, and
+# `make cpp-roots-check` fails until it has.
+libs

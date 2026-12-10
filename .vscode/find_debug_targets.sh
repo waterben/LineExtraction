@@ -12,5 +12,5 @@ elif [[ "$type" == "task" ]]; then
   bazel query 'kind('"$target"', ...)' --output label
 else
   echo "Invalid type '$type', must be 'launch' or 'task'"
-  exit -1
+  exit 1
 fi

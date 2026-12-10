@@ -168,6 +168,7 @@ mkdir -p "${MDB_DIR}/MiddEval3-F"
 
 # Temporary directory for downloads
 TMP_DIR=$(mktemp -d)
+# shellcheck disable=SC2064 # TMP_DIR is fixed, so expanding it now is intended
 trap "rm -rf ${TMP_DIR}" EXIT
 
 download_scene() {
@@ -215,7 +216,7 @@ download_scene() {
     fi
 
     # Extract im0.png, im1.png, and calib.txt
-    if unzip -l "$zip_file" | grep -q "im0.png"; then
+    if grep -q "im0.png" <<<"$(unzip -l "$zip_file")"; then
         local extract_dir="${TMP_DIR}/extract_${scene}"
         mkdir -p "$extract_dir"
         unzip -q -o "$zip_file" -d "$extract_dir"
@@ -279,7 +280,6 @@ log_info "Resolutions: ${res_list[*]}"
 log_info "Target: ${MDB_DIR}"
 echo ""
 
-total_scenes=${#SCENES[@]}
 downloaded=0
 failed=0
 

@@ -1,0 +1,68 @@
+---
+name: Security
+
+# Secret scanning on every pull request and on main, plus a weekly run so a
+# rule update in the scanner reaches history nobody is pushing to.
+"on":
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch: {}
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    # gitleaks runs from its own image, pinned by digest in
+    # containers/packages/toolchain.env, rather than through
+    # gitleaks-action, which refuses to run in a repository an organization
+    # owns without a paid license key. A pull request scans its own commits;
+    # every other run scans the whole history, so a rule update in the scanner
+    # reaches commits nobody is pushing to. Findings are redacted and stay in
+    # the job log.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          image="$(sed -n 's/^GITLEAKS_IMAGE=//p' containers/packages/toolchain.env)"
+          log_opts=(--all)
+          if [[ -n "$BASE_SHA" ]]; then
+            log_opts=(--no-merges --first-parent "$BASE_SHA..$HEAD_SHA")
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --volume "$PWD:/repo" --env GIT_CONFIG_COUNT=1 \
+            --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/repo \
+            "$image" git --no-banner --redact --verbose \
+            --log-opts="${log_opts[*]}" /repo
+
+  # Needs the dependency graph, which a private repository has only with
+  # GitHub Advanced Security: there it answers "Dependency review is not
+  # supported on this repository". So it runs on public repositories alone,
+  # and is one visibility or plan change away from running on a private one.
+  dependency-review:
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high

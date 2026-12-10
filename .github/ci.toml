@@ -1,0 +1,172 @@
+# Settings for the CI workflow in .github/workflows/ci.yml, read by
+# tools/ci/scope.py when it decides what a run checks. A missing file means
+# the default proof setting and no slow job; a table, a key or a value it does not
+# know is an error, so a typo cannot leave a protection off.
+# A push reads
+# [proof] alone from the pushed commit's first parent, `main` as it was before
+# the merge, so a change to it applies only once it has landed. That holds when
+# the first parent is the commit `main` pointed at before the push (a merge
+# commit, a squash merge, a push of one commit); otherwise, as on a rebase
+# merge or a push with no first parent, the full gate and every slow job
+# run.
+# The [jobs] tables are read from the tree under test, like the
+# workflow they configure. An optional [schedule] table says which scheduled
+# run is the full one: `full`, the cron expression ci.yml uses for it, and
+# `weekly` and `monthly`, lists of slow-job names ([jobs] tables) that the
+# weekly run runs or leaves to the full run; a job named in both, or a name with
+# no [jobs] table, is an error, and without the table every scheduled run is a
+# full run. docs/development/ci.md explains the rules.
+
+# How the gate and the slow jobs treat a `CI-Verified:` proof, a line in a
+# commit message that says a local run already checked a tree.
+[proof]
+# What a push to `main` does with a proof. A proof counts only for exactly the
+# merged tree, whether the pushed commit or its second parent carries it.
+#
+#   "trust"  honor it: the push skips the steps and the slow-job targets the
+#            proof names (the default).
+#   "full"   ignore every proof: each push to `main` runs the full gate, and
+#            every target of each slow job its changes reach.
+#   "skip-proven"
+#            a merge commit whose second parent, the merged pull request's
+#            head, carries a proof for any tree runs nothing: no gate step, no
+#            slow job, even when `main` moved after the verification. Any
+#            other push reads the proof as "trust" does. For a small team
+#            whose runners are the bottleneck; two pull requests that pass
+#            alone but break together are then caught by the next full run.
+#
+# Choose "full" for a public repository whose merged commits can carry lines
+# an outside contributor wrote. Every merge method carries them into what
+# `main` receives: a merge commit, the merged commit itself (the plan job
+# reads HEAD^2); a rebase, the replayed commits (HEAD); a squash, the squashed body.
+# "trust" would then take their word for what was checked.
+main = "trust"
+
+# Which scheduled run is the full one, and which slow jobs the weekly run runs.
+# `full` is the cron expression ci.yml, coverage.yml, sanitizers.yml and
+# template-matrix.yml, where a repository has them, use for the monthly full
+# run; the lint contract holds them to it, and the scaffold's `init --schedule`
+# reads it to make the crons live or leave them commented out (none by
+# default). `weekly` names the slow jobs the
+# weekly run runs when nothing moved, and `monthly` the ones it leaves to the
+# full run.
+[schedule]
+full = "17 3 1 * *"
+monthly = ["dev-image"]
+
+# The slow jobs of ci.yml beside the gate. Each runs its `targets`, make
+# targets no other job names, in a full run, which reads no proof, and
+# otherwise when a changed file matches one of its `paths` or the changed
+# files cannot be listed, less what a valid proof names
+# (docs/development/ci.md). A path is a glob over the repository-relative
+# path, where `**` matches across directories (`**/` also none), `*` and `?`
+# within one, and it must match the whole path. A table takes no other key.
+
+
+# The dev image: built from containers/dev.Dockerfile, then the gate runs
+# inside it. Its paths are everything that image is made from, and the two
+# files that define the job; the production images under containers/ are not
+# among them. `tools/dev/*` takes the scripts the image installs and runs, and
+# leaves out tools/dev/tests/, which never reach the image: the gate runs them.
+[jobs.dev-image]
+paths = [
+  "containers/dev.Dockerfile",
+  "containers/packages/**",
+  "tools/dev/*",
+  ".devcontainer/**",
+  ".dockerignore",
+  ".github/workflows/ci.yml",
+  ".github/ci.toml",
+]
+targets = ["dev-image-check"]
+
+# The workflows beside ci.yml that run on a pull request by their own `paths:`
+# filter and skip a pull request labeled `ci:skip`. No local proof covers them,
+# so a change to a path they watch is left to CI whatever the label says. This
+# repository lists none: every check that depends on paths is a job of ci.yml,
+# behind the plan. A project that adds a path-filtered workflow with a
+# `ci:skip` guard lists it here. A workflow with such a filter and guard that
+# is not listed, and a listed one that does not exist, fail the lint contract.
+# The only key is `workflows`, a list of repository-relative workflow paths.
+[ci_only]
+workflows = []
+
+# How a pull request, and a push to `main`, is narrowed to the files it
+# changes: a proof removes the leaves it covers, and the rest run narrowed. The
+# plan job lists those files as its `changed` output, for a draft as for a
+# ready pull request, and for a push against the commit `main` pointed at
+# before it; the linters that read one file at a time lint only them, and
+# test-cpp and typecheck-cpp run only what they reach. `changed` stays empty,
+# and every linter reads the whole tree, on the schedule, a manual run, a push
+# of several commits or a rebase merge, a pull request labeled `ci:full`, one whose changed files cannot be listed,
+# one that changes more than `max_files` files, one that changes a file whose
+# name holds a control character, a line separator, a backslash or bytes that
+# are not UTF-8, one whose list would take more than 64 KiB, and one that
+# changes a file under `widen`. Without this table no run is narrowed; an empty
+# `widen` narrows with no widening path. The table takes no other key.
+#
+# `widen` lists the files that decide what a linter says about a file it did
+# not change, which tests a narrowed test-cpp runs, or what clang-tidy says: each linter's
+# configuration, the lockfiles and pins that decide a tool's version, the C++
+# compiler's among them, the Makefile that runs them, the workflow files, and
+# the code that does this narrowing. A path is a glob, as in the job tables
+# above, and it must match the whole path. A project that adds a linter, a
+# configuration one reads, or an input every C++ test depends on lists the file
+# here.
+[narrow]
+max_files = 200
+widen = [
+  # The linters' configuration, and the lockfiles and pins of what installs them.
+  "**/.ruff.toml",
+  "**/ruff.toml",
+  "**/pyproject.toml",
+  "uv.lock",
+  ".python-version",
+  ".nvmrc",
+  ".yamllint.yml",
+  "**/.shellcheckrc",
+  "**/shellcheckrc",
+  ".codespellrc",
+  ".codespellignore",
+  "setup.cfg",
+  ".gitignore",
+  # What runs a linter, what pins its tools, and the narrowing itself.
+  "Makefile",
+  ".github/**",
+  "containers/packages/toolchain.env",
+  "tools/dev/install-tools.sh",
+  "tools/quality/**",
+  "tools/ci/**",
+  ".clang-format",
+  ".clang-tidy",
+  ".bazelrc",
+  ".bazelversion",
+  "MODULE.bazel",
+  "MODULE.bazel.lock",
+  "REPO.bazel",
+  "tools/cpp/sources.py",
+  "tools/cpp/affected.py",
+  "tools/cpp/roots.py",
+  "tools/cpp/roots.txt",
+  ".bazelignore",
+  # The host compiler Bazel builds with, which the setup action installs.
+  "containers/packages/ubuntu-cpp.txt",
+]
+
+# A condition a project joins to a gate step's own, for a step it wants to run
+# only in some repositories or on some events. The keys are the gate's outputs:
+# `agents` (the adapter check), `setup` (the setup action and the gate's
+# checkout), `lint`, `format`, `typecheck`, `test` and `build`; any other key,
+# and a value that is not a non-empty single-line string, is an error. A value
+# is a GitHub expression, written without `${{ }}`, and one that could loosen
+# the step is an error too: unbalanced parentheses, a `${{` or `}}`, an
+# unclosed literal, a `#`, a status function such as always(), or a control
+# character (docs/development/ci.md says why). For a key named here, the step
+# in .github/workflows/ci.yml must read
+# `if: <the plan's condition> && (<value>)`, where the plan's condition is
+# `needs.plan.outputs.<key> != ''`; for a key not named, exactly the plan's
+# condition. tools/quality/lint_contract_test.sh builds each expected `if:`
+# line from this table and fails on a step whose line differs, so the workflow
+# and this table cannot drift apart. The table is empty here: every step runs
+# whenever the plan names it.
+[gate.conditions]
