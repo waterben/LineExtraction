@@ -18,6 +18,9 @@ compile_commands.json
 .vscode/.last_debug
 .vscode/.last_debug_test
 
+# Installed packages, such as the OpenSpec CLI's under tools/openspec.
+node_modules/
+
 # bazel related settings
 /bazel-*
 external
