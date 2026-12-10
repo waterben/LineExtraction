@@ -120,6 +120,6 @@ build = [
 
 [areas.notebooks]
 description = "CI: check the notebooks, and what else the change touches"
-paths = ["notebooks/**", "tools/notebooks/**"]
+paths = ["examples/notebooks/**", "tools/notebooks/**"]
 format = ["format-check-notebooks"]
 test = ["test-notebooks"]

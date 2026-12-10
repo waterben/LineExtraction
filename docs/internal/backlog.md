@@ -39,6 +39,15 @@ come; each one would have caught a bug that was fixed by hand instead.
   explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
   `.clang-tidy`'s exclusions.
 
+- **Notebooks that no longer run.** `make test-notebooks` runs each notebook
+  under `examples/notebooks/` in a fresh kernel. Nine predate that check and
+  fail, so `tools/notebooks/not-run.txt` leaves them out, each with its
+  reason: four use `LsdFGioi` or `SusanGradient`, which moved to the
+  `le_lsd_contrib` and `le_imgproc_contrib` modules; three need the MDB or
+  BSDS500 images, which a fresh checkout does not have (a notebook in the
+  gate needs no download, so these either ship a small sample or move to
+  `docs/untracked/`); two call the bindings in ways they no longer support.
+  Fix one, then remove its line.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

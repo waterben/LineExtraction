@@ -17,6 +17,7 @@ Usage::
 
 from __future__ import annotations
 
+from importlib import metadata
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -30,7 +31,12 @@ if TYPE_CHECKING:
     le_lfd: ModuleType
     le_lsd: ModuleType
 
-__version__ = "0.0.0.dev0"
+# The installed wheel's version, which a release stamps; a checkout that
+# imports the package from source reports 0.0.0.
+try:
+    __version__ = metadata.version("lsfm")
+except metadata.PackageNotFoundError:
+    __version__ = "0.0.0"
 
 _NATIVE_MODULES = frozenset(
     {

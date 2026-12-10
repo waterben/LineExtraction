@@ -25,8 +25,6 @@ external
 .user.bazelrc
 
 # user specific customization
-docker/devenv/custom/**/*
-.devcontainer/scripts/custom
 **/tmp
 **/temp
 **/*.log

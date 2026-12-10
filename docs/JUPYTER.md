@@ -13,7 +13,7 @@ Interactive Jupyter Notebooks for learning and exploring the LineExtraction libr
 2. **Python environment active** — the `.venv` must be set up (includes Jupyter):
 
    ```bash
-   # Already done if you ran setup_local_dev.sh
+   # Already done if you ran tools/dev/bootstrap.sh or make setup
    source .venv/bin/activate
 
    # Verify Jupyter is available
@@ -122,15 +122,15 @@ bazel build //libs/...
 
 ### Local Development
 
-Jupyter is installed automatically by `setup_local_dev.sh` via `pyproject.toml` dependencies:
+Jupyter is installed by `make setup` from `uv.lock` (`tools/dev/bootstrap.sh` runs it):
 
 ```bash
-sudo ./tools/scripts/setup_local_dev.sh
+make setup
 ```
 
-### Docker / DevContainer
+### Dev container
 
-Jupyter is included in the Docker image via the same `pyproject.toml`. After opening the DevContainer:
+The dev container runs `make setup` when it is created, so Jupyter is there. After opening it:
 
 ```bash
 jupyter lab
@@ -225,5 +225,5 @@ import le_imgproc, le_edge, le_geometry, le_eval, le_lsd, le_lfd, le_algorithm
 - [le_lsd API](../libs/lsd/python/README.md)
 - [le_lfd API](../libs/lfd/python/README.md)
 - [le_algorithm API](../libs/algorithm/python/README.md)
-- [Docker Setup](DOCKER.md)
+- [Setting up locally](development/local-setup.md)
 - [WSL Setup](WSL.md)

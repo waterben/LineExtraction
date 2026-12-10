@@ -41,7 +41,7 @@ namespace lsfm {
 /// @brief Utility class for resolving test image paths.
 ///
 /// Searches for images in standard locations:
-/// - Bazel: via runfiles (@bsds500, //resources/datasets)
+/// - Bazel: via runfiles (`@bsds500`, `//resources/datasets`)
 /// - Standalone: resources/datasets/, ../resources/datasets/, etc.
 ///
 /// Supported datasets: windmill, BSDS500, MDB stereo, noise,

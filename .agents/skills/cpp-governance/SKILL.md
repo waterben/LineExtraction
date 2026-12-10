@@ -96,9 +96,10 @@ namespace <pkg> {
 - **Include what you use.** Every header includes its own dependencies and
   compiles on its own.
 - **A comment on every public declaration** saying what it does and what it
-  throws, and one on the package's namespace. Write it after `///`, as plain
-  prose whose first sentence is the summary: no `@param`, `\brief` or other
-  Doxygen command, which says less than the sentence would.
+  throws, and one on the package's namespace. Write it after `///` in the
+  library's Doxygen style: `@brief` with a one-sentence summary, then
+  `@param`, `@tparam` and `@return` for each that is not obvious from its
+  name, and `@throws` for what it throws.
 - **`[[nodiscard]]`** where ignoring the result is a bug
   (`modernize-use-nodiscard`). A test that only expects a throw discards it
   explicitly: `EXPECT_THROW((void)greet(""), std::invalid_argument);`.

@@ -65,12 +65,8 @@ SHELL_SCRIPTS += \
 	tools/agents/tests/openspec_schemas_test.sh
 SHELL_SCRIPTS += tools/release/build.sh
 SHELL_SCRIPTS += \
-	.vscode/find_debug_executables.sh \
 	.vscode/find_debug_targets.sh \
-	tools/scripts/check_dev_status.sh \
 	tools/scripts/detect_bazel_features.sh \
-	tools/scripts/generate_doxygen.sh \
-	tools/scripts/generate_stubs.sh \
 	tools/scripts/setup_eth3d.sh \
 	tools/scripts/setup_hpatches.sh \
 	tools/scripts/setup_hypersim.sh \
@@ -352,8 +348,9 @@ wheel: ## Build the Python wheels of the C++ bindings
 bindings-env: ## Make the C++ bindings importable from the uv environment
 	$(UV) run python -m tools.bazel.python.bridge --bazel $(BAZEL) $(BAZEL_FLAGS)
 
-# The Python suites and mypy always see the extensions the current C++ builds.
-test-py typecheck-py: bindings-env
+# The Python suites, mypy and the notebooks always see the extensions the
+# current C++ builds.
+test-py typecheck-py test-notebooks: bindings-env
 
 # The Bazel Python targets' own lock, which uv writes but Bazel reads.
 bindings-lock: ## Re-lock tools/bazel/python/requirements.in after editing it

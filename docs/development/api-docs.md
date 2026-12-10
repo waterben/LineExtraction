@@ -30,25 +30,27 @@ The reference is a package's public API, nothing else:
 
 ## How a comment is written
 
-A comment starts with `///` and is plain prose. Its first sentence is the
-summary; the rest says what the declaration returns, what it throws and
-anything a caller has to know. Markdown works, so code is in backticks.
+A comment starts with `///`. Its summary is the `@brief` sentence; the rest
+says what the declaration returns, what it throws and anything a caller has
+to know. Markdown works, so code is in backticks.
 
 ```cpp
-/// A greeting, built, tested and documented the way every package here is.
-namespace lineextraction {
+/// @brief Edge detection, linking and thresholding.
+namespace lsfm {
 
-/// Returns a greeting for `name`, without its surrounding whitespace.
-///
-/// Throws std::invalid_argument when `name` is blank.
-[[nodiscard]] std::string greet(std::string_view name);
+/// @brief Estimate a threshold from an image's gradient histogram.
+/// @param mag Gradient magnitude image.
+/// @return The threshold, in the units of `mag`.
+/// @throws std::invalid_argument when `mag` is empty.
+[[nodiscard]] double estimateThreshold(const cv::Mat& mag);
 
-}  // namespace lineextraction
+}  // namespace lsfm
 ```
 
-No `@param`, `\brief` or other Doxygen command: a sentence naming the
-argument says the same and reads as well in the header as in the reference.
-`cpp-governance` states the rule with the rest of the header conventions.
+The library's headers use Doxygen's commands: `@brief` with a one-sentence
+summary, then `@param`, `@tparam`, `@return` and `@throws` where the name
+alone does not say it. `cpp-governance` states the rule with the rest of the
+header conventions.
 
 Each package's namespace carries one comment, in any of its headers. It is
 required, not decoration: without it Doxygen leaves everything in the
@@ -71,6 +73,24 @@ things, and names the file and line of each:
 
 A friend declaration needs no comment of its own; the function it names
 does.
+
+## The baseline
+
+The library's headers predate the check, so
+`tools/cpp/api-docs-baseline.txt` lists the declarations it accepts without
+a comment, one `<file>: <kind> <name>` per line. A line carries no line
+number, so an edit above a declaration does not move it, and overloads of
+one name share a line. The check fails on an undocumented declaration the
+list does not name, and on a listed one that now has its comment, so the
+list only shrinks: document a declaration, remove its line. Never add a
+line by hand;
+
+```bash
+uv run python -m tools.cpp.api_docs --write-baseline
+```
+
+rewrites the list from the current headers, for the rare change that moves
+or renames many declarations at once.
 
 ## Publishing it
 

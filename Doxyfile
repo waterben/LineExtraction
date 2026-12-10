@@ -1,0 +1,48 @@
+# The C++ API reference. `make docs-cpp` runs Doxygen on this file and then
+# fails on any public declaration without a comment; see
+# docs/development/api-docs.md. Only the settings that differ from Doxygen's
+# defaults, or that this repository depends on, are listed.
+
+PROJECT_NAME           = "LineExtraction"
+PROJECT_BRIEF          = "Line detection and analysis: C++ API reference"
+OUTPUT_DIRECTORY       = build/doxygen
+
+# A package's public API is its include/<pkg>/ headers; sources, tests,
+# benchmarks, command-line front ends and bindings are not part of it. The
+# packages are under the C++ roots, which `make docs-cpp` (tools/cpp/api_docs.py)
+# passes in from tools/cpp/roots.txt.
+INPUT                  = $(CPP_ROOTS)
+FILE_PATTERNS          = *.h *.hpp
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */src/* */tests/* */benchmarks/* */python/*
+EXCLUDE_SYMBOLS        = *::detail
+STRIP_FROM_INC_PATH    = $(CPP_ROOTS)
+FULL_PATH_NAMES        = YES
+
+# A comment is plain prose after `///`: its first sentence is the summary.
+JAVADOC_AUTOBRIEF      = YES
+QT_AUTOBRIEF           = YES
+MARKDOWN_SUPPORT       = YES
+# The headers' \f$ formulas render in the browser, so no LaTeX is needed.
+USE_MATHJAX            = YES
+BUILTIN_STL_SUPPORT    = YES
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+
+# Doxygen fails on a malformed comment. An undocumented declaration is
+# reported by tools/cpp/api_docs.py from the XML instead, because Doxygen
+# says nothing about a member of a namespace that has no comment of its own.
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+GENERATE_HTML          = YES
+GENERATE_XML           = YES
+XML_PROGRAMLISTING     = NO
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+SEARCHENGINE           = YES
