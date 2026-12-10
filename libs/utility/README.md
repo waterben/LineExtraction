@@ -198,7 +198,7 @@ cmake --build build --target lib_utility
 - OpenCV (core, imgproc, calib3d)
 - OpenCV highgui (only for lib_utility_gui)
 - Eigen3
-- C++17 standard library
+- C++20 standard library
 
 ## See Also
 
