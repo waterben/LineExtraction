@@ -62,6 +62,8 @@ py_wheel(
         "python",
     ],
     summary = "Line detection and analysis library with edge, LSD, and LFD algorithms",
+    # A sanitized build cannot load the extensions into the host Python.
+    tags = ["no-sanitizers"],
     version = "$(PROJECT_VERSION)",
     deps = [
         # ── Python package ─────────────────────────────────────────────

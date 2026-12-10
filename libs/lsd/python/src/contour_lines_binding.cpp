@@ -55,7 +55,7 @@ static std::vector<Vec2i> numpy_to_points(py::array_t<std::int32_t> arr) {
 /// @brief Run RamerSplit + EigenFit on contour points → LineSegments.
 /// @tparam FT Floating-point precision for line fitting
 template <class FT>
-static std::vector<LineSegment<FT, Vec2>> contour_to_line_segments_impl(py::array_t<std::int32_t> points_array,
+static std::vector<LineSegment<FT, Vec2>> contour_to_line_segments_impl(const py::array_t<std::int32_t>& points_array,
                                                                         FT split_distance,
                                                                         int min_pixels,
                                                                         bool closed) {

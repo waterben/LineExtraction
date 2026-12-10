@@ -307,13 +307,6 @@ bazel test //libs/edge:all
 bazel test //libs/edge:test_nms
 ```
 
-For CMake (legacy, not recommended):
-
-```bash
-cd build
-cmake --build . --target edge
-ctest -R edge
-```
 
 ## Design Patterns
 

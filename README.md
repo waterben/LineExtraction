@@ -61,14 +61,8 @@ This installs all dependencies, sets up Python environment, git hooks, and detec
 
 ### Build
 
-The project uses **Bazel** as the primary build system, with legacy **CMake** support.
-
-| Build System | Status | Documentation | Recommended For |
-|--------------|--------|---------------|-----------------|
-| **Bazel** | **Primary** | [`docs/BAZEL.md`](docs/BAZEL.md) | All development, hermetic builds, dependency management |
-| **CMake** | Legacy | [`docs/CMAKE.md`](docs/CMAKE.md) | Legacy projects, specific integrations |
-
-#### Bazel (Primary Build System)
+The project builds with **Bazel** only ([`docs/BAZEL.md`](docs/BAZEL.md)); the
+Makefile's targets (`make help`) call it.
 
 ```bash
 # One-time: detect available features (Qt5, OpenGL, CUDA)
@@ -96,17 +90,6 @@ bazel run //libs/edge:bench_edge   # Edge detection benchmarks
 - Automatic dependency management via Bazel Central Registry (no complex download scripts)
 - Built-in caching for faster incremental builds
 - Consistent behavior across different machines
-
-#### CMake (Legacy Support)
-
-```bash
-mkdir build && cd build
-cmake ..
-cmake --build . -j$(nproc)
-ctest
-```
-
-CMake is maintained for compatibility but Bazel is recommended for new development.
 
 ## Applications
 
@@ -317,7 +300,6 @@ All dependencies are automatically managed by both build systems:
 | Document | Description |
 |----------|-------------|
 | [`docs/BAZEL.md`](docs/BAZEL.md) | Bazel build system, feature flags, targets |
-| [`docs/CMAKE.md`](docs/CMAKE.md) | CMake build system, options, dependencies |
 | [`docs/DOCKER.md`](docs/DOCKER.md) | Docker/DevContainer development environment |
 | [`docs/WSL.md`](docs/WSL.md) | Windows Subsystem for Linux setup |
 | [`docs/JUPYTER.md`](docs/JUPYTER.md) | Jupyter Notebook tutorials and Python onboarding |
@@ -331,9 +313,6 @@ Generate API documentation with Doxygen:
 ```bash
 # Bazel
 bazel run //:doxygen
-
-# CMake
-cmake -DBUILD_DOC=ON .. && cmake --build . --target doc
 
 # Direct script
 ./tools/scripts/generate_doxygen.sh

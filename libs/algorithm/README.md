@@ -783,21 +783,11 @@ bazel build //libs/algorithm/...
 bazel test //libs/algorithm/...
 ```
 
-### CMake (legacy)
-
-```bash
-mkdir build && cd build
-cmake ..
-cmake --build . --target lib_algorithm
-ctest -R test_algorithm
-```
-
 ## Directory Structure
 
 ```
 libs/algorithm/
-├── BUILD.bazel                              # Bazel build (cc_library + cc_test)
-├── CMakeLists.txt                           # CMake build (legacy)
+├── BUILD.bazel                              # Bazel build (project_cc_* macros)
 ├── README.md                                # This file
 ├── include/algorithm/
 │   ├── accuracy_measure.hpp                 # AccuracyMeasure, AccuracyResult

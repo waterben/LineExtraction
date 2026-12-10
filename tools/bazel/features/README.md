@@ -1,12 +1,12 @@
 # Bazel Feature Flags
 
-This directory contains feature flags and configuration for conditional compilation, similar to CMake's `option()` command.
+This directory contains the feature flags for conditional compilation: Qt5, OpenGL and CUDA.
 
 ## Available Features
 
 ### Qt5 Support
 
-- **Flag**: `--//bazel:enable_qt5=true/false`
+- **Flag**: `--//tools/bazel/features:qt5=true/false`
 - **Default**: `false`
 - **Description**: Enable Qt5-dependent libraries and applications
 - **Affects**:
@@ -16,14 +16,14 @@ This directory contains feature flags and configuration for conditional compilat
 
 ### CUDA Support
 
-- **Flag**: `--//bazel:enable_cuda=true/false`
+- **Flag**: `--//tools/bazel/features:cuda=true/false`
 - **Default**: `false`
 - **Description**: Enable CUDA acceleration (future use)
 - **Affects**: OpenCV CUDA modules (when available)
 
 ### OpenGL Support
 
-- **Flag**: `--//bazel:enable_opengl=true/false`
+- **Flag**: `--//tools/bazel/features:opengl=true/false`
 - **Default**: `false`
 - **Description**: Enable OpenGL-dependent features
 - **Affects**:
@@ -48,7 +48,7 @@ bazel test //...
 ### Build with Qt5 support
 
 ```bash
-bazel build --//bazel:enable_qt5=true --//bazel:enable_opengl=true //apps/line_analyzer:app_line_analyzer
+bazel build --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true //apps/line_analyzer:app_line_analyzer
 ```
 
 ### Build specific library tests
@@ -70,8 +70,8 @@ You can create a `.bazelrc.user` file (git-ignored) to set your preferred defaul
 ```bash
 # .bazelrc.user
 # Enable Qt5 by default on this machine
-build --//bazel:enable_qt5=true
-build --//bazel:enable_opengl=true
+build --//tools/bazel/features:qt5=true
+build --//tools/bazel/features:opengl=true
 
 # Or disable Qt5 targets entirely
 build --build_tag_filters=-qt5
@@ -95,14 +95,14 @@ To add a new feature flag:
 
 ```python
 bool_flag(
-    name = "enable_my_feature",
+    name = "my_feature",
     build_setting_default = False,
 )
 
 config_setting(
     name = "my_feature_enabled",
     flag_values = {
-        ":enable_my_feature": "true",
+        ":my_feature": "true",
     },
 )
 ```
@@ -112,7 +112,7 @@ config_setting(
 ```python
 def if_my_feature_enabled(if_true, if_false = []):
     return select({
-        "//bazel:my_feature_enabled": if_true,
+        "//tools/bazel/features:my_feature_enabled": if_true,
         "//conditions:default": if_false,
     })
 ```
@@ -120,7 +120,7 @@ def if_my_feature_enabled(if_true, if_false = []):
 1. Use it in your BUILD files:
 
 ```python
-load("//bazel:features.bzl", "if_my_feature_enabled")
+load("//tools/bazel/features:features.bzl", "if_my_feature_enabled")
 
 cc_library(
     name = "my_lib",
@@ -140,7 +140,7 @@ cc_library(
 
 The packages under `libs/` take their warnings from the `project_cc_*` macros
 in `tools/bazel/cc.bzl`; code outside `libs/` uses the derived sets in
-`tools/bazel/copts.bzl`, such as `LE_COPTS`. [docs/BAZEL.md](../docs/BAZEL.md)
+`tools/bazel/copts.bzl`, such as `LE_COPTS`. [docs/BAZEL.md](../../../docs/BAZEL.md)
 describes both.
 
 ### External Headers
@@ -149,12 +149,3 @@ External headers (OpenCV, Eigen) are treated as system includes (`-isystem`) via
 a patched OpenCV module in the local registry (`opencv 4.12.0.bcr.1-LE`). This
 means strict warnings like `-Weffc++`, `-Wconversion`, etc. only apply to your
 code, not to external libraries.
-
-## Migration from CMake
-
-| CMake Option | Bazel Flag | Notes |
-|-------------|------------|-------|
-| `ENABLE_QT` | `--//bazel:enable_qt5` | Qt5 support |
-| `ENABLE_CUDA` | `--//bazel:enable_cuda` | CUDA support (TBD) |
-| `WITH_OPENGL` | `--//bazel:enable_opengl` | OpenGL support |
-| N/A | N/A | OpenCV photo module is always enabled |

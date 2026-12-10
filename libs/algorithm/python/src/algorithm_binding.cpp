@@ -255,7 +255,9 @@ void bind_search_strategy(py::module_& m) {
       .value("RECALL", OptimMetric::RECALL, "Recall only.");
 
   // SearchStrategy base class (abstract — not directly constructible)
-  py::class_<SearchStrategy>(m, "SearchStrategy", "Abstract base class for search strategies.");
+  // The py::class_ registers the type with the module; nothing else names it.
+  py::class_<SearchStrategy>(m, "SearchStrategy",  // NOLINT(bugprone-unused-raii)
+                             "Abstract base class for search strategies.");
 
   // GridSearchStrategy
   py::class_<GridSearchStrategy, SearchStrategy>(m, "GridSearchStrategy",
@@ -805,13 +807,13 @@ void bind_preset_store(py::module_& m) {
       .def("num_detectors", &PresetStore::num_detectors, "Get the number of detectors with presets.")
       // Constants
       .def_property_readonly_static(
-          "FAST", [](py::object) { return PresetStore::FAST; },
+          "FAST", [](const py::object&) { return PresetStore::FAST; },
           "Default preset name: 'fast' (optimized for Precision).")
       .def_property_readonly_static(
-          "BALANCED", [](py::object) { return PresetStore::BALANCED; },
+          "BALANCED", [](const py::object&) { return PresetStore::BALANCED; },
           "Default preset name: 'balanced' (optimized for F1).")
       .def_property_readonly_static(
-          "ACCURATE", [](py::object) { return PresetStore::ACCURATE; },
+          "ACCURATE", [](const py::object&) { return PresetStore::ACCURATE; },
           "Default preset name: 'accurate' (optimized for Recall).")
       .def("__repr__", [](const PresetStore& s) {
         std::ostringstream os;

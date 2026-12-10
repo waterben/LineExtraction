@@ -77,14 +77,14 @@ TEST_F(ValueTest, StringConstructors) {
 
 TEST_F(ValueTest, CopyConstructor) {
   Value original(42.5);
-  Value copy(original);
+  Value copy(original);  // NOLINT(performance-unnecessary-copy-initialization): the copy is under test
 
   EXPECT_EQ(copy.type(), Value::FLOAT);
   EXPECT_DOUBLE_EQ(copy.get<double>(), 42.5);
 
   // Test string copy
   Value str_original("test");
-  Value str_copy(str_original);
+  Value str_copy(str_original);  // NOLINT(performance-unnecessary-copy-initialization): the copy is under test
   EXPECT_EQ(str_copy.type(), Value::STRING);
   EXPECT_STREQ(str_copy.get<const char*>(), "test");
 }

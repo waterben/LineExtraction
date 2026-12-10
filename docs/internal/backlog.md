@@ -10,13 +10,6 @@ CI runs `make check` on every ready pull request (see
 the `py_test` exit-status check among its steps. These checks are still to
 come; each one would have caught a bug that was fixed by hand instead.
 
-- **Sanitizers.** An ASan/UBSan job over the C++ and Python tests. A dangling
-  reference in `Plane::origin()` crashed the Python tests and went unnoticed in
-  C++.
-- **CMake build.** The CMake build is maintained beside Bazel but was not
-  built when the contrib targets were split (`lib_lsd_contrib`,
-  `lib_imgproc_contrib`); build it once in CI.
-- **Qt build.** Build `//apps/line_analyzer` where Qt5 is available.
 - **`-ffast-math` removal.** Release builds no longer use `-ffast-math`. Run the
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
@@ -37,6 +30,14 @@ come; each one would have caught a bug that was fixed by hand instead.
   override, so an option set through the base may never reach it. A
   using-declaration keeps both visible; decide whether the subclasses should
   take `double`.
+- **Virtual calls from constructors.** The quadrature and phase-congruency
+  filters in `libs/imgproc` (`QuadratureS`, `QuadratureSF`, `QuadratureG2`,
+  `QuadratureLGF`, `PCLgf`, `PCMatlab`, `PCLSq`) and the LBD, OpenCV LBD and
+  generic LR descriptor creators in `libs/lfd` call their own virtual
+  `process()`, `odd()`, `even()`, `create_kernels()` or `setData()` from a
+  constructor. Qualify those calls with the class name (same behavior, made
+  explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
+  `.clang-tidy`'s exclusions.
 
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`

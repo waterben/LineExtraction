@@ -291,7 +291,7 @@ sanitize-cpp: ## Run the C++ suites under a sanitizer (SANITIZER=asan|ubsan|tsan
 # on, so the paths the flags switch are checked too; tools/quality/lint_contract_test.sh
 # holds this line to that file. A caller's BAZEL_FLAGS is kept.
 sanitize-cpp-asan: ## Run every suite under AddressSanitizer, with every feature flag on
-	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=asan BAZEL_FLAGS="$(BAZEL_FLAGS) --//tools/bazel/features:strict_names=true"
+	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=asan BAZEL_FLAGS="$(BAZEL_FLAGS) --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true --//tools/bazel/features:cuda=true"
 
 sanitize-cpp-ubsan: ## Run every suite under UndefinedBehaviorSanitizer
 	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=ubsan BAZEL_FLAGS="$(BAZEL_FLAGS)"

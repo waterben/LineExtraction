@@ -5,10 +5,10 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file test_images.hpp
-/// @brief Utility for resolving test image paths across Bazel and CMake builds.
+/// @brief Utility for resolving test image paths under Bazel and in standalone runs.
 ///
 /// This header provides a simple way to locate test images in examples and tests.
-/// It supports both Bazel builds (via runfiles) and CMake builds (relative paths).
+/// It supports Bazel runs (via runfiles) and standalone runs (relative paths).
 ///
 /// @code
 /// #include <utility/test_images.hpp>
@@ -42,7 +42,7 @@ namespace lsfm {
 ///
 /// Searches for images in standard locations:
 /// - Bazel: via runfiles (@bsds500, //resources/datasets)
-/// - CMake: resources/datasets/, ../resources/datasets/, etc.
+/// - Standalone: resources/datasets/, ../resources/datasets/, etc.
 ///
 /// Supported datasets: windmill, BSDS500, MDB stereo, noise,
 /// York Urban, Wireframe.
@@ -157,7 +157,7 @@ class TestImages {
       }
     }
 
-    // CMake / standalone: search relative to working directory and executable
+    // Standalone: search relative to working directory and executable
     std::vector<std::string> relative_paths = {
         "resources",       "resources/datasets",       "../resources",       "../resources/datasets",
         "../../resources", "../../resources/datasets", "../../../resources", "../../../resources/datasets",
