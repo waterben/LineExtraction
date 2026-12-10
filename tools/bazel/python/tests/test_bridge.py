@@ -146,7 +146,7 @@ def test_runs_the_bazel_it_is_given_and_shows_its_errors(
 
 def _imports_the_example(root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(root / ".venv" / "bin" / "python"), "-c", "import lineextraction_native"],
+        [str(root / ".venv" / "bin" / "python"), "-c", "import le_geometry"],
         cwd=root,
         capture_output=True,
         text=True,
@@ -157,7 +157,7 @@ def _imports_the_example(root: Path) -> subprocess.CompletedProcess[str]:
 def test_make_bindings_env_imports_the_example(repo_root: Path) -> None:
     subprocess.run(["make", "bindings-env"], cwd=repo_root, check=True)
     names = {p.name for p in (repo_root / "build" / "bindings").iterdir()}
-    assert {"lineextraction_native.pyi", "lineextraction_native.so"} <= names
+    assert {"le_geometry.pyi", "le_geometry.so"} <= names
     result = _imports_the_example(repo_root)
     assert result.returncode == 0, result.stderr
 
@@ -170,7 +170,7 @@ def test_the_venv_imports_copies_not_the_build(repo_root: Path) -> None:
     dest = (repo_root / "build" / "bindings").resolve()
     (pth,) = (repo_root / ".venv" / "lib").glob(f"python3*/site-packages/{bridge.PTH}")
     assert pth.read_text() == f"{dest}\n"
-    for name in ("lineextraction_native.so", "lineextraction_native.pyi"):
+    for name in ("le_geometry.so", "le_geometry.pyi"):
         copy = dest / name
         assert copy.is_file()
         assert not copy.is_symlink()
@@ -219,9 +219,7 @@ def test_ci_setup_builds_no_bindings(repo_root: Path) -> None:
 def test_mypy_rejects_a_wrong_argument_type(repo_root: Path, tmp_path: Path) -> None:
     subprocess.run(["make", "bindings-env"], cwd=repo_root, check=True)
     caller = tmp_path / "caller.py"
-    caller.write_text(
-        "import lineextraction_native\n\nlineextraction_native.greet(1)\n"
-    )
+    caller.write_text("import le_geometry\n\nle_geometry.create_nms_color(1)\n")
     result = subprocess.run(
         [sys.executable, "-m", "mypy", "--config-file", "pyproject.toml", str(caller)],
         cwd=repo_root,

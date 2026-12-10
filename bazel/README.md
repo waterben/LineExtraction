@@ -138,26 +138,10 @@ cc_library(
 
 ## Compiler Options
 
-The project uses strict compiler warnings configured in `tools/bazel/copts.bzl`:
-
-### LE_COPTS (Recommended)
-
-Full strict warnings matching CMake configuration:
-
-- `-Wall -Wextra -Wpedantic -Weffc++ -Wconversion -Wsign-conversion`
-- `-Wzero-as-null-pointer-constant -Wold-style-cast -Werror`
-- External headers are automatically treated as system includes
-
-**Usage:**
-
-```python
-load("//tools/bazel:copts.bzl", "LE_COPTS")
-cc_library(
-    name = "my_lib",
-    copts = LE_COPTS,
-    ...
-)
-```
+The packages under `libs/` take their warnings from the `project_cc_*` macros
+in `tools/bazel/cc.bzl`; code outside `libs/` uses the derived sets in
+`tools/bazel/copts.bzl`, such as `LE_COPTS`. [docs/BAZEL.md](../docs/BAZEL.md)
+describes both.
 
 ### External Headers
 

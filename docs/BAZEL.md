@@ -131,27 +131,33 @@ bazel test --config=tsan //libs/...
 
 **Note:** Sanitizer builds are slower and use more memory. Don't combine multiple sanitizers.
 
-### Warning Configuration
+### Package Macros and Warnings
 
-The project uses strict compiler warnings matching CMake configuration (see `tools/bazel/copts.bzl`):
-
-- **LE_COPTS**: Full warning set with `-Werror` (used for project code)
-- **LE_THIRD_PARTY_COPTS**: Reduced warnings for third-party C++ code
-- **LE_THIRD_PARTY_C_COPTS**: Reduced warnings for third-party C code
-
-Warning flags include: `-Wall -Wextra -Wconversion -Weffc++ -Werror` and more.
-
-For libraries with strict warnings, use LE_COPTS directly:
+Every package under `libs/` builds through the `project_cc_*` macros in
+`tools/bazel/cc.bzl`, never `cc_library` and its siblings directly:
 
 ```python
-load("//tools/bazel:copts.bzl", "LE_COPTS")
+load("//tools/bazel:cc.bzl", "project_cc_benchmarks", "project_cc_library", "project_cc_tests")
 
-cc_library(
-    name = "my_lib",
-    copts = LE_COPTS,
-    # ...
+project_cc_library(
+    name = "lib_my",           # srcs from src/, headers from include/
+    deps = ["//libs/utility:lib_utility"],
 )
+
+project_cc_tests(deps = [":lib_my"])        # one cc_test per tests/test_*.cpp
+project_cc_benchmarks(deps = [":lib_my"])   # one binary per benchmarks/bench_*.cpp
 ```
+
+The macros add the strict warning set (`WARNINGS` in `cc.bzl`: `-Wall -Wextra
+-Wpedantic -Wconversion -Wsign-conversion -Weffc++ -Wold-style-cast` and more)
+and `-Werror`, which `.bazelrc` turns on for every build through
+`--config=werror`; `--//tools/bazel:werror=false` lifts it for one command.
+A test or benchmark that links non-MIT code is listed in the macro's
+`contrib` argument and gets the `contrib` tag.
+
+Code outside `libs/` -- examples, the app, evaluation and `third-party/` --
+uses the sets in `tools/bazel/copts.bzl` (`LE_COPTS`, `LE_COPTS_COMPAT`,
+`LE_THIRD_PARTY_COPTS`, `LE_THIRD_PARTY_C_COPTS`), derived from the same lists.
 
 ### External Header Warnings
 
@@ -521,13 +527,13 @@ bazel query 'rdeps(//..., //libs/utility:lib_utility)'
 ## Type Stubs (.pyi)
 
 Type stubs are generated **automatically at build time** using `pybind11-stubgen`.
-Each Python binding module with `generate_stubs = True` in its `le_pybind_module()`
-call gets a corresponding `.pyi` file generated as a Bazel genrule — no manual steps
+Each extension a `project_pybind_module()` call (`tools/bazel/pybind.bzl`) defines
+gets a corresponding `.pyi` file generated as a Bazel genrule — no manual steps
 or committed files needed.
 
 ### How It Works
 
-The stub generation pipeline is defined in `tools/bazel/stubgen.bzl`:
+The stub generation pipeline is defined in `tools/bazel/pybind.bzl`:
 
 1. Bazel builds the `.so` extension module
 2. A genrule runs `pybind11-stubgen` inside the sandbox with the `.so` on `sys.path`
@@ -550,13 +556,13 @@ bazel build //libs/imgproc/python:le_imgproc_pyi
 
 ### IDE Support
 
-Generated stubs live in `bazel-bin/` and are not committed to the repository.
-For IDE autocomplete (Pylance/Pyright), you have two options:
-
-1. **Recommended:** Configure `python.analysis.extraPaths` in `.vscode/settings.json`
-   to include `bazel-bin/libs/*/python`
-2. **Alternative:** Run `./tools/scripts/generate_stubs.sh` to copy stubs into the
-   source tree (files are `.gitignore`d)
+Generated stubs are not committed to the repository. `make bindings-env` builds
+every extension, copies it and its stub into the gitignored `build/bindings/`, and
+names that directory in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
+mypy, notebooks and an editor on the `.venv` import `le_*` modules with full
+types. `make test-py` and `make typecheck-py` run it first.
+`./tools/scripts/generate_stubs.sh` still copies the stubs into the source tree
+for editors that do not use the `.venv`.
 
 ## Python Wheel Package
 
@@ -643,18 +649,10 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
 
 ### Platform and Python Version
 
-The current wheel is built for **CPython 3.12 on Linux x86_64**. To support other
-platforms or Python versions, edit the `py_wheel` target in `python/BUILD.bazel`:
-
-```starlark
-py_wheel(
-    name = "lsfm_wheel",
-    python_tag = "cp312",   # Change for other Python versions
-    abi = "cp312",          # Must match python_tag for native modules
-    platform = "linux_x86_64",  # Change for other platforms
-    ...
-)
-```
+The wheel is built for the CPython that `PYTHON_TAG` in `tools/bazel/pybind.bzl`
+names (`cp312`, the interpreter `MODULE.bazel` pins), on Linux x86_64 or aarch64,
+whichever machine builds it. Its version is `0.0.0` from `.bazelrc`; a release
+passes `--define=PROJECT_VERSION=<version>`.
 
 **Note:** Native `.so` modules are platform-specific. Cross-platform wheels require
 rebuilding on each target platform.
