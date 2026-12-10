@@ -157,14 +157,14 @@ void patternSources(const LSD* lsd, ImageSources& src) {
 //! Implement custom Detector to change default behavior
 template <class LSD>
 struct DetectorT : public Detector {
-  DetectorT<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorT(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 };
 
 template <class LSD>
 struct DetectorG : public Detector {
-  DetectorG<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorG(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 
@@ -177,7 +177,7 @@ struct DetectorG : public Detector {
 
 template <class LSD>
 struct DetectorGS : public Detector {
-  DetectorGS<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorGS(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 
@@ -192,7 +192,7 @@ struct DetectorGS : public Detector {
 
 template <class LSD>
 struct DetectorGSP : public Detector {
-  DetectorGSP<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorGSP(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 
@@ -208,7 +208,7 @@ struct DetectorGSP : public Detector {
 
 template <class LSD>
 struct DetectorE : public Detector {
-  DetectorE<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorE(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 
@@ -222,7 +222,7 @@ struct DetectorE : public Detector {
 
 template <class LSD>
 struct DetectorES : public Detector {
-  DetectorES<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorES(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 
@@ -238,7 +238,7 @@ struct DetectorES : public Detector {
 
 template <class LSD>
 struct DetectorESP : public Detector {
-  DetectorESP<LSD>(const QString& n = QString(), int f = 0) : Detector(n, f) {}
+  DetectorESP(const QString& n = QString(), int f = 0) : Detector(n, f) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 
@@ -255,7 +255,7 @@ struct DetectorESP : public Detector {
 //! no data
 template <class LSD>
 struct DetectorND : public Detector {
-  DetectorND<LSD>(const QString& n = QString()) : Detector(n) {}
+  DetectorND(const QString& n = QString()) : Detector(n) {}
 
   void create() { this->lsd = LsdPtr(new LSD); }
 

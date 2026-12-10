@@ -110,9 +110,9 @@ HelpViewer::HelpViewer(QWidget* parent)
   auto* esc = new QShortcut(QKeySequence(Qt::Key_Escape), this);
   connect(esc, &QShortcut::activated, this, &QDialog::close);
 
-  auto* shortcut_back = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Left), this);
+  auto* shortcut_back = new QShortcut(QKeySequence(static_cast<int>(Qt::ALT) | static_cast<int>(Qt::Key_Left)), this);
   connect(shortcut_back, &QShortcut::activated, this, &HelpViewer::goBack);
-  auto* shortcut_fwd = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Right), this);
+  auto* shortcut_fwd = new QShortcut(QKeySequence(static_cast<int>(Qt::ALT) | static_cast<int>(Qt::Key_Right)), this);
   connect(shortcut_fwd, &QShortcut::activated, this, &HelpViewer::goForward);
 
   auto* shortcut_backspace = new QShortcut(QKeySequence(Qt::Key_Backspace), this);

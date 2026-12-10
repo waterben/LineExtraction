@@ -27,7 +27,7 @@ class POFuncPlot : public LATool {
     float_type mean_param, scale;
     typename lsfm::MeanHelper<float_type, cv::Point_>::func_type mean_op;
 
-    LinePrecOpiFunction<mat_type>(
+    LinePrecOpiFunction(
         Qwt3D::SurfacePlot& pw,
         const cv::Mat& m = cv::Mat(),
         const LineSegment& l = LineSegment(),
