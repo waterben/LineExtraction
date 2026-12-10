@@ -1,6 +1,6 @@
 ---
 name: cpp-design
-description: "C++17 design patterns and architecture guidance for the repository's C++ packages, under the C++ roots in tools/cpp/roots.txt. Use when: C++ API design, refactoring C++ code, architecture review of a C++ package, reducing a library's public surface, C++ code smells, value semantics, composition over inheritance, concepts, CRTP, type erasure, std::variant and visitors, strong types, splitting a package."
+description: "C++20 design patterns and architecture guidance for the repository's C++ packages, under the C++ roots in tools/cpp/roots.txt. Use when: C++ API design, refactoring C++ code, architecture review of a C++ package, reducing a library's public surface, C++ code smells, value semantics, composition over inheritance, concepts, CRTP, type erasure, std::variant and visitors, strong types, splitting a package."
 paths: ["**/*.cpp", "**/*.hpp", "**/*.cc", "**/*.h"]
 metadata:
   module: cpp
@@ -8,10 +8,8 @@ metadata:
 
 # C++ design patterns & architecture
 
-Design guidance for the C++17 packages under the C++ roots
-(`tools/cpp/roots.txt`, `libs/` here). The pattern sketches use C++20; write
-their C++17 form here (SFINAE or a `static_assert` for a concept, a
-pointer and a size for `std::span`, a hand-written comparison for `<=>`). The banned-API,
+Design guidance for the C++20 packages under the C++ roots
+(`tools/cpp/roots.txt`, `libs/` here). The banned-API,
 naming and formatting rules live in `cpp-governance`, and the package layout
 in `bazel-patterns`; this skill is about shape.
 

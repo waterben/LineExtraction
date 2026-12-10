@@ -9,11 +9,8 @@ metadata:
 # C++ governance rules
 
 Banned APIs, required patterns and coding standards for the C++ under the
-C++ roots (`tools/cpp/roots.txt`, `libs/` here), built as C++17
-(`.bazelrc`'s `-std=c++17`). Where a rule names a C++20 facility --
-`std::span`, a concept, ranges -- use its C++17 counterpart: a pointer and a
-size (or the container itself), SFINAE or a `static_assert`, the
-`<algorithm>` overloads. See
+C++ roots (`tools/cpp/roots.txt`, `libs/` here), built as
+C++20. See
 [rationale and alternatives](../../../.agents/skills/cpp-governance/references/rationale.md)
 for the reasoning behind each rule.
 
