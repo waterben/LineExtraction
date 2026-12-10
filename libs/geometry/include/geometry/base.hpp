@@ -67,8 +67,8 @@ FT getScalar(FT val) {
 /// @tparam rows Number of rows.
 /// @tparam _cols Number of columns.
 // note -> use Eigen::DontAlign for eigen matrix to prevent align problems, eg. transpose etc.
-// eigen seems to have problems wiht stl vector -> Eigen::aligned_allocator has to be used or
-// EIGEN_DEFINE_STL_VECTOR_SPECIALIZATION or best swith off alignment?!
+// eigen seems to have problems with stl vector -> Eigen::aligned_allocator has to be used or
+// EIGEN_DEFINE_STL_VECTOR_SPECIALIZATION or best switch off alignment?!
 template <int rows, int _cols>
 struct Major {
   enum {

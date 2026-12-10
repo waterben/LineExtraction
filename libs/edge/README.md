@@ -393,4 +393,4 @@ Implementation and enhancements by Benjamin Wassermann. Licensed under BSD licen
 
 ---
 
-**Note**: For C++ coding standards, see `.github/instructions/cpp.instructions.md` for Doxygen documentation style and coding conventions used throughout this library.
+**Note**: For C++ coding standards, see the `cpp-governance` skill (`.agents/skills/cpp-governance/SKILL.md`) for the Doxygen documentation style and coding conventions used throughout this library.

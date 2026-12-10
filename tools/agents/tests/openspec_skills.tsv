@@ -1,0 +1,11 @@
+openspec-explore	explore	auto
+openspec-propose	propose	user
+openspec-update	update	auto
+openspec-apply	apply	user
+openspec-verify	verify	auto
+openspec-archive	archive	user
+openspec-walkthrough	walkthrough	user
+openspec-ship	ship	user
+openspec-refine	refine	user
+openspec-grill	grill	user
+openspec-configure	configure	user

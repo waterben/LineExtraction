@@ -1,14 +1,18 @@
+# line-length stays a warning: the single-sourced column-width convention in
+# .editorconfig covers only C/C++ and Python, not YAML.
 yaml-files:
   - "*.yaml"
   - "*.yml"
   - .yamllint
 
-# These rules are compatible with the auto-formatting applied by the VS code extension redhat.vscode-yaml
-# Run locally with: yamllint --strict -c .yamllint.yml <files>
+# Single-sourced from .gitignore rather than repeated here, so an ignored
+# directory never has to be added twice. Dependency trees carry other
+# projects' YAML, which is not ours to lint or reformat.
+ignore-from-file: .gitignore
+
 rules:
   braces: enable
   brackets: enable
-  # difference to PACE: allow arbitrary number of spaces after ":", because some like vertical alignment of arguments.
   colons: {max-spaces-before: 0, max-spaces-after: -1}
   commas: enable
   comments:
@@ -27,13 +31,12 @@ rules:
     check-multi-line-strings: false
   key-duplicates: enable
   key-ordering: disable
-  # difference to PACE: 150 instead of 120. Rationale: YAML files often contain longer path strings.
   line-length:
-    max: 210
+    max: 300
     level: warning
   new-line-at-end-of-file: enable
   new-lines: enable
   octal-values: disable
   quoted-strings: disable
   trailing-spaces: enable
-  truthy: disable  # difference to PACE: disable instead of warning
+  truthy: disable

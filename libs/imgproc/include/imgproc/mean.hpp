@@ -43,7 +43,7 @@ struct Mean {
   static inline FT process(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
     CV_Assert(cv::DataType<MT>::type == mag.type());
 
-    // make sure line is not ouside of mat
+    // make sure line is not outside of mat
     LineSegment<FT, PT> tl = l;
     tl.trim2Box(static_cast<FT>(mag.cols - IP::BorderEnd), static_cast<FT>(mag.rows - IP::BorderEnd),
                 static_cast<FT>(IP::BorderStart), static_cast<FT>(IP::BorderStart));
@@ -77,7 +77,7 @@ struct Mean {
   static inline FT process(FT& variance, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
     CV_Assert(cv::DataType<MT>::type == mag.type());
 
-    // make sure line is not ouside of mat
+    // make sure line is not outside of mat
     LineSegment<FT, PT> tl = l;
     tl.trim2Box(static_cast<FT>(mag.cols - IP::BorderEnd), static_cast<FT>(mag.rows - IP::BorderEnd),
                 static_cast<FT>(IP::BorderStart), static_cast<FT>(IP::BorderStart));
@@ -119,7 +119,7 @@ struct Mean {
   static inline void process(V& ret, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
     CV_Assert(cv::DataType<MT>::type == mag.type());
 
-    // make sure line is not ouside of mat
+    // make sure line is not outside of mat
     LineSegment<FT, PT> tl = l;
     tl.trim2Box(static_cast<FT>(mag.cols - IP::BorderEnd), static_cast<FT>(mag.rows - IP::BorderEnd),
                 static_cast<FT>(IP::BorderStart), static_cast<FT>(IP::BorderStart));
@@ -223,7 +223,7 @@ struct FastMean {
     int n = 0, cols = mag.cols - IP::BorderEnd, rows = mag.rows - IP::BorderEnd,
         matStepY = static_cast<int>(mag.step[0] / sizeof(MT));
     LineSegment<FT, PT> tl = l;
-    // make sure line is not ouside of box
+    // make sure line is not outside of box
     tl.trim2Box(cols, rows, IP::BorderStart, IP::BorderStart);
     PT<FT> start = l.startPoint(), end = l.endPoint();
 

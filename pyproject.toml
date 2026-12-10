@@ -44,3 +44,50 @@ segmentation = [
     "segment-anything>=1.0",
     "ultralytics>=8.0.0",
 ]
+
+# The linters and the tooling's test runner live here, so every machine runs
+# the versions uv.lock pins.
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.14",
+    "mypy>=1.13",
+    "codespell>=2.3",
+    "yamllint>=1.35",
+    "pre-commit>=4.0",
+    # The clang-format `make format-cpp` and `make format-check-cpp` run:
+    # exactly LLVM 18.1.3, the release Ubuntu 24.04 ships, so a machine with
+    # another one installed still formats as CI does.
+    "clang-format==18.1.3",
+]
+# What `make test-notebooks` runs the notebooks with.
+notebooks = [
+    "ipykernel>=6.29",
+    "nbclient>=0.10",
+    "nbformat>=5.10",
+]
+
+[tool.pytest.ini_options]
+# `python/` is on the path so each package imports by its own name; the root
+# is on it so the repository tooling imports as `tools.<pkg>`.
+pythonpath = ["python", "."]
+testpaths = ["python", "tools"]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = ["python", "build/bindings"]
+strict = true
+warn_unreachable = true
+enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code"]
+
+[[tool.mypy.overrides]]
+module = ["*.tests.*"]
+disallow_untyped_defs = false
+
+# The lsfm package predates the strict setting and is not yet typed to it.
+[[tool.mypy.overrides]]
+module = ["lsfm", "lsfm.*"]
+ignore_errors = true

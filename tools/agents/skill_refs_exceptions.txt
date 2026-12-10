@@ -1,0 +1,7 @@
+# References a read skill or guide keeps although they do not resolve: an
+# illustrative path in an example, never a real file. One per line, as
+# `<file>: <reference>`; `make skill-refs-check` reads it.
+docs/development/task-format.md: tools/x/tests/test_report.py
+docs/development/task-format.md: tools/x/report.py
+docs/development/agent-tooling.md: //tools/research:lint
+docs/development/scaffold.md: .agents/selection.toml

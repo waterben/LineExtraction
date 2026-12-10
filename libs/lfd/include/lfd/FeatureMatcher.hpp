@@ -86,7 +86,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(ms)) dend = diter + static_cast<std::ptrdiff_t>(k_);
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && ms > 0 && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -138,7 +138,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -185,7 +185,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -245,7 +245,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -308,7 +308,7 @@ class FmBruteForce : public OptionManager {
           std::sort(diter, dend);
           // check if we have set k nearest neighbors, if so, resize to k
           if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-          // check if we have set a serach radius, if so, sort out distances > radius
+          // check if we have set a search radius, if so, sort out distances > radius
           if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
             dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
           // get max distance in this set
@@ -331,7 +331,7 @@ class FmBruteForce : public OptionManager {
         std::sort(diter, dend);
         // check if we have set k nearest neighbors, if so, resize to k
         if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-        // check if we have set a serach radius, if so, sort out distances > radius
+        // check if we have set a search radius, if so, sort out distances > radius
         if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
           dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
         // get max distance in this set

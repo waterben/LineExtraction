@@ -40,7 +40,7 @@ using namespace cv;
 
 
 //! Calculates the width of the black border on each side of the image, order: top, bottom, left, right
-//! Function has to be changed if any of the Borders reach more than one quater of the width/height into the image
+//! Function has to be changed if any of the Borders reach more than one quarter of the width/height into the image
 template <class MTYPE>
 void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
   cv::Mat upper = img(Rect(img.size().width / 4, 0, img.size().width / 2, img.size().height / 2));

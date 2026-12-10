@@ -1,59 +1,117 @@
+# Mirrors `make lint` and `make format-check` -- never the source of truth
+# (see AGENTS.md). Optional: nothing in `make check` requires pre-commit to be
+# installed. Install with `make setup`.
+#
+# Every local hook is `language: system`: it resolves the same binary the
+# Makefile and CI already invoke, rather than pre-commit's own per-hook
+# virtualenv, which would install a second, unpinned copy of each tool and
+# drift from the container and CI.
 ---
-default_stages: [pre-commit]  # run hooks on commit unless specified otherwise
+default_stages: [pre-commit]
+
+# tools/quality/format-exclusions.txt is the single source of truth this list
+# mirrors; tools/quality/lint_contract_test.sh asserts every entry there is
+# covered here. It is the default for every hook below, and actionlint opts
+# back out with its own `exclude: "^$"`: a workflow file is
+# repository-authored everywhere in the tree, so there is no characterized
+# behavior for a reformat to disturb.
 exclude: |
-  (?x)(
-    ^bazel-*|
-    ^external/.*|
-    ^tools/bazel/registry/.*/(patches|overlay)/.*
-  )
+  (?x)^(
+    tests/golden/.*|
+    tests/fixtures/.*|
+    third-party/.*|
+    tools/bazel/registry/.*|
+    bazel-.*|
+    external/.*
+  )$
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
+      # --markdown-linebreak-ext=md preserves a Markdown hard line break (a
+      # line ending in two spaces) instead of stripping it. The byte-exact
+      # data homes are covered by the top-level `exclude`.
       - id: trailing-whitespace
+        args: ["--markdown-linebreak-ext=md"]
       - id: end-of-file-fixer
-      - id: check-added-large-files
       - id: check-merge-conflict
+      - id: forbid-submodules
+      - id: check-added-large-files
+        # A file past this is a database or a binary that belongs outside
+        # the repository.
+        args: ["--maxkb=2000"]
   - repo: local
     hooks:
+      - id: shellcheck
+        name: Lint shell scripts (shellcheck)
+        entry: shellcheck
+        language: system
+        types: [shell]
+        # -x matches the Makefile's lint-shell: follow sourced files so a script
+        # reading containers/packages/toolchain.env is checked against it.
+        args: [-x]
+      - id: ruff-check
+        name: ruff check
+        entry: ruff
+        language: system
+        # As `make lint` and `make format` do, ruff reads notebooks too.
+        types_or: [python, jupyter]
+        args: [check, --force-exclude]
+      - id: ruff-format
+        name: ruff format
+        entry: ruff
+        language: system
+        # As `make lint` and `make format` do, ruff reads notebooks too.
+        types_or: [python, jupyter]
+        args: [format, --force-exclude]
+      - id: yamllint
+        name: Lint YAML files (yamllint)
+        entry: yamllint
+        language: system
+        types: [yaml]
+        args: [-c, .yamllint.yml]
+      # Quoted spans and the words inside URLs are not spell-checked: a
+      # quotation is never "corrected".
+      # The Makefile's lint-spell passes the same flags, and
+      # lint_contract_test.sh holds the two to each other.
+      - id: codespell
+        name: Lint common misspellings (codespell)
+        entry: codespell
+        language: system
+        # Wider than Markdown so a misspelled identifier or docstring is
+        # caught too; the Makefile's lint-spell covers the same file types
+        # tree-wide, while this hook sees only what is staged.
+        types_or: [markdown, python]
+        args:
+          - "--ignore-words=.codespellignore"
+          - '--ignore-regex="[^"]*"'
+          - "--uri-ignore-words-list=*"
+      # The .claude tree is generated from .agents/skills. A commit that
+      # changes a skill without regenerating leaves the two trees disagreeing,
+      # and the Claude Code mirror then answers with stale instructions.
+      - id: agents-adapters
+        name: Keep .claude adapters in step with .agents/skills
+        entry: bash tools/agents/tests/skills_contract_test.sh
+        language: system
+        files: "^(\\.agents/skills/|\\.claude/)"
+        pass_filenames: false
       - id: buildifier
-        name: Format Bazel/Starlark files (buildifier)
-        description: Format starlark code with buildifier
+        name: Format Bazel files (buildifier)
         entry: buildifier
         language: system
         types: [bazel]
       - id: clang-format
-        name: Format C++ files
+        name: Format C++ files (clang-format)
         entry: clang-format
         language: system
         types_or: [c, c++]
         args: [-i, -Werror, -fallback-style=none]
-        exclude: ^(tools/conan/conan-index)
-      - id: yamllint
-        name: Lint YAML files
-        description: This hook runs yamllint.
-        entry: yamllint
-        language: system
-        types: [yaml]
-        args: [--format, parsable, --strict, -c, .yamllint.yml]
       - id: actionlint
-        name: Lint GitHub Workflows
-        description: Runs actionlint to lint GitHub Actions workflow files
+        name: Lint GitHub workflows (actionlint)
+        entry: actionlint
         language: system
         types: [yaml]
         files: "^.github/workflows/"
-        entry: env SHELLCHECK_OPTS='--severity=warning --exclude=SC2215' actionlint
-      - id: ruff-check
-        name: ruff check
-        description: "Run 'ruff check'"
-        entry: ruff
-        language: system
-        types_or: [python]
-        args: [check, --force-exclude]
-      - id: ruff-format
-        name: ruff format
-        description: "Run 'ruff format'"
-        entry: ruff
-        language: system
-        types_or: [python]
-        args: [format, --force-exclude]
+        # Structural, not content: see the top-level `exclude` comment.
+        exclude: "^$"

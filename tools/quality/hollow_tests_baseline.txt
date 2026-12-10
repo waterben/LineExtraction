@@ -1,0 +1,3 @@
+# Tests that cannot fail, held until they are fixed: <path>::<test>, one per line.
+# `make hollow-tests-check` fails on a test not listed here and on an entry that is
+# no longer hollow, so this file only shrinks.

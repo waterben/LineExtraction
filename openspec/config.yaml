@@ -1,0 +1,118 @@
+---
+# The project's default schema for a new change. openspec/schemas/ holds
+# three: lean (proposal, specs, tasks.md grouped into work packages), poc
+# (proposal and tasks.md, no spec deltas) and strict (the stock spec-driven
+# schema plus a workpackages artifact). openspec-propose picks one with
+# `openspec new change --schema <name>`; a change keeps the schema its own
+# .openspec.yaml names. The rules below are one map for every schema:
+# OpenSpec shows a rule only with the artifact of that id.
+schema: lean
+
+context: |
+  TODO: describe the project in two or three sentences -- what it does, its
+  main components and the languages they are written in -- so every artifact
+  starts from the same picture. AGENTS.md at the repository root is the
+  authority on every rule stated here; where the two disagree, AGENTS.md wins
+  and this file is corrected in the change that notices.
+
+  Ground rules for every artifact:
+  - One change fits one branch and one pull request.
+  - The Makefile is the entry point for every build, test and check; a test is
+    named by a Makefile target or by its runner's own id -- for pytest,
+    `path/to/test_file.py::test_name` -- never by a vague location.
+  - A recorded contract -- a golden file, a fixture a test compares byte for
+    byte, a published expected value -- changes only in a change that plans
+    it, with the diff explained. A change never loosens a tolerance, rounds an
+    expected value or marks a test xfail to get a green run.
+  - Fixtures are synthetic; a credential value is never printed or committed;
+    generated build trees, virtual environments and node_modules are never
+    committed.
+  - A derived file is generated and checked, never hand-written: the .claude
+    adapters, the /opsx commands and prompts, and any document stating a fact
+    another tracked file already defines.
+  - Write in American English.
+  - Nothing that survives the merge -- code, comments, tests, or a tracked
+    document under docs/ -- may cite this change's folder name. A capability's
+    spec under openspec/specs/ is not planning material and may be cited freely
+    once merged.
+
+rules:
+  proposal:
+    - "One change fits one branch and one pull request. If the work needs
+       several ordered steps, crosses a gate such as a re-baseline of a
+       recorded contract or a migration step, or changes a component
+       boundary, do not stop and do not route it elsewhere: split it into an
+       ordered sequence of changes, each fitting one branch and one pull
+       request, with any gate between two of them, and write only the
+       current one. Name the change this one depends on, if any."
+    - "State non-goals as explicitly as goals."
+    - "Run tools/agents/doc_impact.py, as `uv run python -m
+       tools.agents.doc_impact` from the repository root, with --path for
+       every path the change plans to touch and --term for every name a
+       reader would search for (a Makefile target, a flag, a command
+       name). A changed skill is found by its --path, not as a term. Pass
+       a term that starts with - in the --term=<term> form, a flag as
+       --term=--flag, because argparse rejects a separate value. Every
+       document it lists that the change would leave describing old
+       behavior goes on the Impact list as made stale and is updated by a
+       task in the work package whose behavior it describes, never
+       collected into a final documentation work package; one still
+       accurate is left out or named only as staying accurate. Record the
+       terms you passed on a Lister terms: line in the Impact list, so
+       later runs use the same ones."
+    - "On lean and poc, a ## Decisions section replaces design.md. A
+       decision that constrains work after the change merges is an ADR,
+       docs/adr/NNNN-<slug>.md, written by a task of the change and linked
+       from the section; one that does not is a line there."
+  specs:
+    # The tooling- prefix is the template's own: its specs describe the agent
+    # and planning tooling. A project adds a prefix per component it owns
+    # (for example core-, api- or web-) to this rule, in the change that
+    # adds the component's first capability.
+    - "One capability per folder, named in kebab-case after what it does,
+       prefixed by the owning component: tooling-, or a component prefix
+       this rule lists."
+    - "Every requirement contains SHALL or MUST."
+    - "Every requirement has at least one #### Scenario: block precise enough
+       that one test can prove it."
+  design:
+    - "Name exact repository paths and Makefile targets, never a vague
+       location."
+    - "A change to a parser or a writer for a recorded data format names the
+       golden or fixture test that proves it against the recorded input."
+    - "A change that alters a recorded expected value names the value, the
+       reason it moves, and the test that asserts it."
+  workpackages:
+    - "Every document the proposal's Impact list names as made stale
+       (whether found by tools/agents/doc_impact.py or not) is updated by
+       a task in the work package whose behavior it describes, never
+       collected into a final documentation work package."
+    - "Every work package follows docs/development/task-format.md, which
+       defines its sections and its task blocks; make task-format-check
+       holds it to tasks.md."
+    - "One task is one commit, written test-first and reviewed by the task
+       loop at the change's own cadence."
+  tasks:
+    - "A judgment a run makes for itself goes in the change's decisions.md as
+       an open entry, reviewed by openspec-walkthrough before the change is
+       archived, never into a task's prose."
+    - "Every task follows docs/development/task-format.md, and make
+       task-format-check enforces it. On the strict schema, tasks.md is the
+       one-line index of the work packages: a group `## N. WP-NNN <title>`
+       per work package and `- [ ] N.M <title>` per task block, with no
+       sub-bullet. On lean and poc, each group is a work package,
+       `## N. WP-NNN <title>`, followed by a `Depends:` line and, on lean, a
+       `Covers:` line naming the requirements it implements -- none on a
+       lean change that sets skip_specs: true -- then
+       optionally a `Touches:` line naming, in backticks, the paths or globs
+       the work package changes: every path on its tasks' Change: lines must
+       be covered by it, and a work package without it never runs in
+       parallel. On lean, poc and spec-driven, each `- [ ] N.M <title>`
+       carries Test:, Change: and Validate: sub-bullets, no nested
+       checkboxes."
+    - "Plan validation in proportion: each task's Validate: names the
+       smallest existing command that covers its change and the change's
+       direct consumers -- a pytest node id or file, or a Makefile target --
+       or none -- <reason> when no check covers it. `make check` in a task
+       needs a reason in the change. Never add a work package that only
+       repeats evidence other tasks produce."

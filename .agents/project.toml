@@ -1,0 +1,95 @@
+# The repository's own rules: its hard stops, the paths a change must not
+# touch lightly, the checks a change runs beyond its task's Validate line, its
+# review priorities, its security surfaces and how it spells the commands the
+# skills name. Read by
+# tools/agents/project_overlay.py, which the skills that plan, review and audit
+# changes call rather than matching globs themselves. `make project-check`
+# holds this file to the keys, types and globs the tool accepts.
+# docs/development/agent-tooling.md describes each key. The file is tracked
+# with no local override, since a personal file could weaken a stop for one
+# person's runs where nobody reviews it.
+#
+# Every list ships empty. A repository fills it in; the commented examples
+# below show the shape of each entry.
+
+# Paths a change touching is planned on the strict schema; recorded contracts,
+# which the recorded-contract stop covers by path; and derived files that are
+# never hand-edited.
+[paths]
+strict = []
+recorded = []
+generated = ["python/lsfm/**/*.pyi"]
+
+# Items the task review and code-review add after their own order, most
+# important first.
+[review]
+priorities = [
+  "a core target (under libs/, not tagged contrib) that reaches third-party/contrib or a contrib wrapper",
+  "an algorithm reimplemented in Python or with raw OpenCV where libs/ or an le_* binding already has it",
+  "a new dependency missing from docs/LICENSES.md",
+  "a C++ member left out of both a default member initializer and the constructor's init list: -Weffc++ makes it an error",
+  "a public C++ declaration without its /// @brief, @param and @return Doxygen comment",
+]
+
+# Vendored and non-permissive code: what the MIT core may never depend on.
+[[stops]]
+id = "vendored-code"
+why = "third-party code carries its own license; a change there can pull a non-permissive dependency into the MIT core"
+paths = ["third-party/**"]
+
+# The patched dependency modules the build reads first.
+[[stops]]
+id = "local-registry"
+why = "the local Bazel registry pins and patches OpenCV, dlib, ARPACK++ and SuperLU for every build"
+paths = ["tools/bazel/registry/**"]
+grant = "toolchain"
+
+[[checks]]
+paths = ["MODULE.bazel", "third-party/**", "libs/**/BUILD.bazel", "python/BUILD.bazel", "docs/LICENSES.md", "tools/license_check.py"]
+run = ["python3 tools/license_check.py", "bazel build --build_tag_filters=-contrib //libs/..."]
+why = "the MIT core must build, and must not reach a non-permissive target"
+ci = false
+
+# A hard stop: a change touching `paths` stops for a person. Without `grant`
+# the stop is never grantable; with one, the named class is accepted in
+# advance, as a `grants:` line accepts it. The class is one of toolchain,
+# recorded-contract, scope, architecture or compatibility.
+#
+# [[stops]]
+# id = "sample-runs"
+# why = "the sample runs are byte-compared against recorded output"
+# paths = ["samples/**"]
+# grant = "recorded-contract"
+
+# A validation area: a change touching `paths` also runs each `run` command,
+# beyond its task's own Validate line. `ci = true` says a CI job runs them too.
+#
+# [[checks]]
+# paths = ["deploy/**"]
+# run = ["make smoke"]
+# why = "a change to the deployment files must pass the smoke test"
+# ci = false
+
+# A security surface, most valuable first. Without any, security-audit derives
+# its surfaces from the tree.
+#
+# [[surfaces]]
+# name = "ingest"
+# why = "untrusted files are parsed here, the first place an attacker writes"
+# paths = ["src/ingest/**"]
+
+# How this repository runs the commands the skills name. A skill writes the
+# template's spelling, `make <target>` or `uv run python -m <module>`; where
+# this table maps one, an agent runs the mapped command instead, and
+# `uv run python -m tools.agents.project_overlay command -- <command>` prints
+# it. `module` is the form a tool module runs in, with {module} (dotted) or
+# {path} (its file); a `make` entry's {NAME} or {NAME:default} takes the
+# skill's NAME=value. Once `make` maps any target, `make skill-refs-check` holds
+# every target a skill names to the Makefile or this table.
+#
+# [commands]
+# module = "python3 {path}"
+#
+# [commands.make]
+# check = "bazel test //..."
+# research-lint = "bazel run //tools/research:lint -- {DOC}"

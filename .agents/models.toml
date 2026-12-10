@@ -1,0 +1,475 @@
+# Which model each agent step runs on, per harness and profile. Read by
+# tools/agents/step_models.py; see docs/development/agent-tooling.md.
+#
+# A role's model is chosen per invocation, highest first: a flag on the
+# command, an override stated earlier in the session, the gitignored
+# .agents/models.local.toml, then the profile (`--profile`,
+# the change's own `profile:` line,
+# the local file's `profile`, or `default_profile`).
+# `--selected` keeps the session's own model.
+#
+# `delegate` is whether a harness that can start a subagent on a model of
+# its own runs the task loop's implementer, and verify and archive inside
+# a run, in one (`auto`), or in the conversation itself (`off`). The
+# reviewer and `drive` are subagents either way. A person's
+# .agents/models.local.toml may set it too, and wins.
+#
+# A role is an OpenSpec step, or one of the task loop's two parts.
+# `refine` judges a proposed change; `grill` interviews a person about a
+# plan and takes explore's. `configure` interviews a person about the
+# repository's defaults. The loop's parts:
+# `implement` runs each task's red, green, tick and stage steps and `review`
+# the fresh-context review of the diff its cadence names. `drive` is the
+# subagent that diagnoses and fixes a failing check on a full-unattended
+# run's pull request.
+#
+# Aliases are the names a harness takes for a subagent's model. Prices are
+# USD per million tokens, input and output, as of `checked`.
+#
+# `opt_in = true` marks a model no step ever recommends: Fable, and GPT
+# Astra in the Codex and Copilot catalogs. A step runs on one only because a
+# person asked for it:
+# only `frontier` may name one, reached by `--profile frontier` or
+# `--set <role>=fable` on the command, an override earlier in the session,
+# a `frontier` line the change chose while it was planned,
+# or their local file.
+#
+# `avoid` lists the model IDs a harness's steps must not run on, and a
+# catalog entry's `fallback` lists the older IDs that stand in for that
+# entry's model, best first. A repository owns its own `avoid`; the
+# template owns the `fallback` chains and ships `avoid = []` for Claude.
+# `fable` falls back to Opus because it has no older model of its own.
+# The chains were confirmed on 2026-11-09, each ID run through Claude
+# Code that day; `claude-haiku-5` does not exist.
+#
+# `checked` is the day the catalogs were last looked at. On 2026-10-19 the
+# Codex and Copilot catalogs were taken from OpenAI's API pricing page and
+# GitHub's supported-models and models-and-pricing references. The Claude
+# model IDs were confirmed on 2026-10-11 against Claude Code's list of
+# current models; its prices were carried over from the sibling
+# repository's registry of 2026-10-04 and not re-confirmed, so they are
+# the entries to check first.
+
+checked = 2026-10-19
+default_profile = "guarded"
+delegate = "auto"
+roles = [
+  "configure",
+  "explore",
+  "propose",
+  "refine",
+  "grill",
+  "update",
+  "implement",
+  "review",
+  "drive",
+  "verify",
+  "walkthrough",
+  "archive",
+]
+
+[claude]
+avoid = []
+
+[claude.catalog.fable]
+model = "claude-fable-5-1"
+vendor = "anthropic"
+price = [10.0, 50.0]
+opt_in = true
+fallback = ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-7"]
+
+[claude.catalog.opus]
+model = "claude-opus-5-5"
+vendor = "anthropic"
+price = [4.0, 20.0]
+fallback = ["claude-opus-5", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"]
+
+[claude.catalog.sonnet]
+model = "claude-sonnet-5-5"
+vendor = "anthropic"
+price = [2.0, 10.0]
+fallback = ["claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5"]
+
+[claude.catalog.haiku]
+model = "claude-haiku-5-5"
+vendor = "anthropic"
+price = [1.0, 5.0]
+fallback = ["claude-haiku-4-5"]
+
+# For a change whose tasks are mechanical and fully specified: Haiku types
+# them and does the conversational steps, Sonnet refines, reviews and verifies.
+[claude.profiles.light]
+configure = { model = "haiku", effort = "medium" }
+explore = { model = "haiku", effort = "high" }
+grill = { model = "haiku", effort = "high" }
+propose = { model = "haiku", effort = "high" }
+refine = { model = "sonnet", effort = "medium" }
+update = { model = "haiku", effort = "high" }
+implement = { model = "haiku", effort = "high" }
+review = { model = "sonnet", effort = "high" }
+drive = { model = "haiku", effort = "high" }
+verify = { model = "sonnet", effort = "medium" }
+walkthrough = { model = "haiku", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+# For an ordinary low-risk change: Sonnet for the conversation and the
+# checks, Haiku for the typing, and Opus to review.
+[claude.profiles.economy]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "sonnet", effort = "high" }
+grill = { model = "sonnet", effort = "high" }
+propose = { model = "sonnet", effort = "high" }
+refine = { model = "sonnet", effort = "high" }
+update = { model = "haiku", effort = "high" }
+implement = { model = "haiku", effort = "high" }
+review = { model = "opus", effort = "low" }
+drive = { model = "haiku", effort = "high" }
+verify = { model = "sonnet", effort = "high" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+# The default: a cheap implementer guarded by strong checks. Haiku types the
+# tasks; Opus refines, reviews and verifies them.
+[claude.profiles.guarded]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "sonnet", effort = "high" }
+grill = { model = "sonnet", effort = "high" }
+propose = { model = "sonnet", effort = "high" }
+refine = { model = "opus", effort = "high" }
+update = { model = "sonnet", effort = "medium" }
+implement = { model = "haiku", effort = "high" }
+review = { model = "opus", effort = "high" }
+drive = { model = "sonnet", effort = "high" }
+verify = { model = "opus", effort = "high" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+# For a change whose implementation is hard -- an intricate algorithm,
+# concurrency, a parser, a data change -- so Sonnet types it, with Opus
+# proposing, reviewing and verifying. A change already proposed on
+# `balanced` runs on this reworked profile from then on.
+[claude.profiles.balanced]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "sonnet", effort = "high" }
+grill = { model = "sonnet", effort = "high" }
+propose = { model = "opus", effort = "medium" }
+refine = { model = "opus", effort = "medium" }
+update = { model = "sonnet", effort = "high" }
+implement = { model = "sonnet", effort = "high" }
+review = { model = "opus", effort = "high" }
+drive = { model = "sonnet", effort = "high" }
+verify = { model = "opus", effort = "medium" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+# The former `balanced`, with Sonnet on configure, update and
+# walkthrough and Haiku on archive: Opus plans, reviews and verifies, for
+# new behavior across several modules or capabilities.
+[claude.profiles.strong]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "opus", effort = "high" }
+grill = { model = "opus", effort = "high" }
+propose = { model = "opus", effort = "high" }
+refine = { model = "opus", effort = "high" }
+update = { model = "sonnet", effort = "high" }
+implement = { model = "sonnet", effort = "high" }
+review = { model = "opus", effort = "high" }
+drive = { model = "sonnet", effort = "high" }
+verify = { model = "opus", effort = "high" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+# For a change whose design is the risk: the strongest recommended model,
+# at its highest effort, on the steps that decide what gets built and
+# whether it is right.
+[claude.profiles.best]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "opus", effort = "xhigh" }
+grill = { model = "opus", effort = "xhigh" }
+propose = { model = "opus", effort = "xhigh" }
+refine = { model = "opus", effort = "xhigh" }
+update = { model = "opus", effort = "high" }
+implement = { model = "opus", effort = "high" }
+review = { model = "opus", effort = "xhigh" }
+drive = { model = "opus", effort = "high" }
+verify = { model = "opus", effort = "xhigh" }
+walkthrough = { model = "sonnet", effort = "high" }
+archive = { model = "haiku", effort = "medium" }
+
+# Opt-in only: `best` with Fable on the steps that decide what gets built
+# and whether it is right. Never the default and never recommended.
+# A change carries it only when the person named it while planning.
+[claude.profiles.frontier]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "fable", effort = "high" }
+grill = { model = "fable", effort = "high" }
+propose = { model = "fable", effort = "xhigh" }
+refine = { model = "fable", effort = "xhigh" }
+update = { model = "opus", effort = "high" }
+implement = { model = "opus", effort = "high" }
+review = { model = "fable", effort = "high" }
+drive = { model = "opus", effort = "high" }
+verify = { model = "opus", effort = "xhigh" }
+walkthrough = { model = "sonnet", effort = "high" }
+archive = { model = "haiku", effort = "medium" }
+
+# Codex runs OpenAI's models. Its profiles follow Claude's tier for tier:
+# Sol where Claude has Opus or Sonnet, the effort telling them apart, Luna
+# where it has Haiku. GPT Astra is opt-in, like Fable.
+# Only `frontier` names it.
+# The alias is what `codex -m` and a config's `model` take.
+[codex.catalog.astra]
+model = "gpt-6-astra"
+vendor = "openai"
+price = [10.0, 50.0]
+opt_in = true
+
+[codex.catalog.sol]
+model = "gpt-6.1-sol"
+vendor = "openai"
+price = [2.0, 10.0]
+
+[codex.catalog.luna]
+model = "gpt-6-luna"
+vendor = "openai"
+price = [0.1, 0.5]
+
+[codex.profiles.light]
+configure = { model = "luna", effort = "medium" }
+explore = { model = "luna", effort = "high" }
+grill = { model = "luna", effort = "high" }
+propose = { model = "luna", effort = "high" }
+refine = { model = "sol", effort = "medium" }
+update = { model = "luna", effort = "high" }
+implement = { model = "luna", effort = "high" }
+review = { model = "sol", effort = "high" }
+drive = { model = "luna", effort = "high" }
+verify = { model = "sol", effort = "medium" }
+walkthrough = { model = "luna", effort = "medium" }
+archive = { model = "luna", effort = "medium" }
+
+[codex.profiles.economy]
+configure = { model = "sol", effort = "medium" }
+explore = { model = "sol", effort = "high" }
+grill = { model = "sol", effort = "high" }
+propose = { model = "sol", effort = "high" }
+refine = { model = "sol", effort = "high" }
+update = { model = "luna", effort = "high" }
+implement = { model = "luna", effort = "high" }
+review = { model = "sol", effort = "low" }
+drive = { model = "luna", effort = "high" }
+verify = { model = "sol", effort = "high" }
+walkthrough = { model = "sol", effort = "medium" }
+archive = { model = "luna", effort = "medium" }
+
+[codex.profiles.guarded]
+configure = { model = "sol", effort = "medium" }
+explore = { model = "sol", effort = "high" }
+grill = { model = "sol", effort = "high" }
+propose = { model = "sol", effort = "high" }
+refine = { model = "sol", effort = "high" }
+update = { model = "sol", effort = "medium" }
+implement = { model = "luna", effort = "high" }
+review = { model = "sol", effort = "high" }
+drive = { model = "sol", effort = "high" }
+verify = { model = "sol", effort = "high" }
+walkthrough = { model = "sol", effort = "medium" }
+archive = { model = "luna", effort = "medium" }
+
+[codex.profiles.balanced]
+configure = { model = "sol", effort = "medium" }
+explore = { model = "sol", effort = "high" }
+grill = { model = "sol", effort = "high" }
+propose = { model = "sol", effort = "medium" }
+refine = { model = "sol", effort = "medium" }
+update = { model = "sol", effort = "high" }
+implement = { model = "sol", effort = "high" }
+review = { model = "sol", effort = "high" }
+drive = { model = "sol", effort = "high" }
+verify = { model = "sol", effort = "medium" }
+walkthrough = { model = "sol", effort = "medium" }
+archive = { model = "luna", effort = "medium" }
+
+[codex.profiles.strong]
+configure = { model = "sol", effort = "medium" }
+explore = { model = "sol", effort = "high" }
+grill = { model = "sol", effort = "high" }
+propose = { model = "sol", effort = "high" }
+refine = { model = "sol", effort = "high" }
+update = { model = "sol", effort = "high" }
+implement = { model = "sol", effort = "high" }
+review = { model = "sol", effort = "high" }
+drive = { model = "sol", effort = "high" }
+verify = { model = "sol", effort = "high" }
+walkthrough = { model = "sol", effort = "medium" }
+archive = { model = "luna", effort = "medium" }
+
+[codex.profiles.best]
+configure = { model = "sol", effort = "medium" }
+explore = { model = "sol", effort = "xhigh" }
+grill = { model = "sol", effort = "xhigh" }
+propose = { model = "sol", effort = "xhigh" }
+refine = { model = "sol", effort = "xhigh" }
+update = { model = "sol", effort = "high" }
+implement = { model = "sol", effort = "high" }
+review = { model = "sol", effort = "xhigh" }
+drive = { model = "sol", effort = "high" }
+verify = { model = "sol", effort = "xhigh" }
+walkthrough = { model = "sol", effort = "high" }
+archive = { model = "luna", effort = "medium" }
+
+[codex.profiles.frontier]
+configure = { model = "sol", effort = "medium" }
+explore = { model = "astra", effort = "high" }
+grill = { model = "astra", effort = "high" }
+propose = { model = "astra", effort = "xhigh" }
+refine = { model = "astra", effort = "xhigh" }
+update = { model = "sol", effort = "high" }
+implement = { model = "sol", effort = "high" }
+review = { model = "astra", effort = "high" }
+drive = { model = "sol", effort = "high" }
+verify = { model = "sol", effort = "xhigh" }
+walkthrough = { model = "sol", effort = "high" }
+archive = { model = "luna", effort = "medium" }
+
+# Copilot offers both vendors' models; the model ID is the name its model
+# picker and a custom agent's `model:` take. Its profiles run Claude's
+# models, as Claude Code's do, with Haiku 4.5, the newest Haiku Copilot
+# lists. Sol and Luna are there for an override; GPT Astra and Fable are
+# opt-in, and
+# only `frontier` names either.
+# Copilot sets no effort, so the efforts are a recommendation it does not apply.
+[copilot.catalog.fable]
+model = "Claude Fable 5.1"
+vendor = "anthropic"
+price = [10.0, 50.0]
+opt_in = true
+
+[copilot.catalog.astra]
+model = "GPT-6 Astra"
+vendor = "openai"
+price = [10.0, 50.0]
+opt_in = true
+
+[copilot.catalog.opus]
+model = "Claude Opus 5.5"
+vendor = "anthropic"
+price = [4.0, 20.0]
+
+[copilot.catalog.sonnet]
+model = "Claude Sonnet 5.5"
+vendor = "anthropic"
+price = [2.0, 10.0]
+
+[copilot.catalog.haiku]
+model = "Claude Haiku 4.5"
+vendor = "anthropic"
+price = [1.0, 5.0]
+
+[copilot.catalog.sol]
+model = "GPT-6.1 Sol"
+vendor = "openai"
+price = [2.0, 10.0]
+
+[copilot.catalog.luna]
+model = "GPT-6 Luna"
+vendor = "openai"
+price = [0.1, 0.5]
+
+[copilot.profiles.light]
+configure = { model = "haiku", effort = "medium" }
+explore = { model = "haiku", effort = "high" }
+grill = { model = "haiku", effort = "high" }
+propose = { model = "haiku", effort = "high" }
+refine = { model = "sonnet", effort = "medium" }
+update = { model = "haiku", effort = "high" }
+implement = { model = "haiku", effort = "high" }
+review = { model = "sonnet", effort = "high" }
+drive = { model = "haiku", effort = "high" }
+verify = { model = "sonnet", effort = "medium" }
+walkthrough = { model = "haiku", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+[copilot.profiles.economy]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "sonnet", effort = "high" }
+grill = { model = "sonnet", effort = "high" }
+propose = { model = "sonnet", effort = "high" }
+refine = { model = "sonnet", effort = "high" }
+update = { model = "haiku", effort = "high" }
+implement = { model = "haiku", effort = "high" }
+review = { model = "opus", effort = "low" }
+drive = { model = "haiku", effort = "high" }
+verify = { model = "sonnet", effort = "high" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+[copilot.profiles.guarded]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "sonnet", effort = "high" }
+grill = { model = "sonnet", effort = "high" }
+propose = { model = "sonnet", effort = "high" }
+refine = { model = "opus", effort = "high" }
+update = { model = "sonnet", effort = "medium" }
+implement = { model = "haiku", effort = "high" }
+review = { model = "opus", effort = "high" }
+drive = { model = "sonnet", effort = "high" }
+verify = { model = "opus", effort = "high" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+[copilot.profiles.balanced]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "sonnet", effort = "high" }
+grill = { model = "sonnet", effort = "high" }
+propose = { model = "opus", effort = "medium" }
+refine = { model = "opus", effort = "medium" }
+update = { model = "sonnet", effort = "high" }
+implement = { model = "sonnet", effort = "high" }
+review = { model = "opus", effort = "high" }
+drive = { model = "sonnet", effort = "high" }
+verify = { model = "opus", effort = "medium" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+[copilot.profiles.strong]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "opus", effort = "high" }
+grill = { model = "opus", effort = "high" }
+propose = { model = "opus", effort = "high" }
+refine = { model = "opus", effort = "high" }
+update = { model = "sonnet", effort = "high" }
+implement = { model = "sonnet", effort = "high" }
+review = { model = "opus", effort = "high" }
+drive = { model = "sonnet", effort = "high" }
+verify = { model = "opus", effort = "high" }
+walkthrough = { model = "sonnet", effort = "medium" }
+archive = { model = "haiku", effort = "medium" }
+
+[copilot.profiles.best]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "opus", effort = "xhigh" }
+grill = { model = "opus", effort = "xhigh" }
+propose = { model = "opus", effort = "xhigh" }
+refine = { model = "opus", effort = "xhigh" }
+update = { model = "opus", effort = "high" }
+implement = { model = "opus", effort = "high" }
+review = { model = "opus", effort = "xhigh" }
+drive = { model = "opus", effort = "high" }
+verify = { model = "opus", effort = "xhigh" }
+walkthrough = { model = "sonnet", effort = "high" }
+archive = { model = "haiku", effort = "medium" }
+
+[copilot.profiles.frontier]
+configure = { model = "sonnet", effort = "medium" }
+explore = { model = "fable", effort = "high" }
+grill = { model = "fable", effort = "high" }
+propose = { model = "fable", effort = "xhigh" }
+refine = { model = "fable", effort = "xhigh" }
+update = { model = "opus", effort = "high" }
+implement = { model = "opus", effort = "high" }
+review = { model = "fable", effort = "high" }
+drive = { model = "opus", effort = "high" }
+verify = { model = "opus", effort = "xhigh" }
+walkthrough = { model = "sonnet", effort = "high" }
+archive = { model = "haiku", effort = "medium" }

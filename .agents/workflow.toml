@@ -1,0 +1,71 @@
+# How this repository runs its OpenSpec changes by default. Read by
+# tools/planning/workflow.py and tools/planning/change_settings.py; see
+# docs/development/agent-tooling.md.
+#
+# The workflows are the three speed tiers, `fast`, `standard` and `strict`.
+# `default` names the tier whose values apply. A tier applies to a change on
+# its own `schema` only: for such a change, a setting the change does not
+# name comes from here before the schema's default -- flag, session, change,
+# tier, schema. A change on another schema keeps its schema's defaults.
+# `plan` and `poc` are accepted as aliases of `standard` and `fast`, and
+# `spec` is refused; `make workflow-check` reports a table named after one.
+#
+# A tier may set `loop`, `autonomy`, `testing`, `refine` and `parallel`; one
+# it leaves out falls through to the schema's default. `profile` names a
+# model profile from .agents/models.toml, which `workflow write` puts into a
+# change's `profile:` line; the resolver does not read it. `decisions`,
+# `open` or `defaulted`, is written into the change the same way, and no
+# tier sets it. `grants` lists the hard-stop classes a change on the tier
+# accepts in advance, such as ["toolchain"]; a change with no `grants:` line
+# takes it, and a change's own line replaces it rather than adding to it. An
+# empty list is a value: the change grants nothing and refine does not ask.
+# A tier without the key leaves the question to refine. A change may name its
+# tier on a `workflow:` line instead of taking the default.
+#
+# A `[commands.<group>]` table maps a command name to a skill, which
+# `make agents` turns into `/<group>:<name>`. A command passes no tier, so it
+# runs the default one.
+# The default model profile and `delegate` live in .agents/models.toml.
+# `make workflow-check` holds this file to its shape, and
+# `/opsx:configure` walks a person through it.
+
+default = "standard"
+
+# A proof of concept changes no specified behavior, so nothing is reviewed.
+[workflows.fast]
+description = "Proof of concept: no review, run unattended, test after, the cheapest models."
+schema = "poc"
+loop = "none"
+autonomy = "unattended"
+testing = "test-after"
+refine = "off"
+profile = "economy"
+grants = []
+
+[workflows.standard]
+description = "An ordinary change: review each work package, run unattended, test first, guarded models."
+schema = "lean"
+loop = "per-wp"
+autonomy = "unattended"
+testing = "tdd"
+profile = "guarded"
+grants = []
+
+[workflows.strict]
+description = "Legacy behavior or a migration: review each task, supervised, test first, the best models."
+schema = "strict"
+loop = "per-task"
+autonomy = "supervised"
+testing = "tdd"
+profile = "best"
+grants = []
+
+# `/plan:<name>` in Claude Code and `/plan-<name>` in Copilot: the default
+# flow's own names for the steps, each running the skill it maps to.
+[commands.plan]
+proposal = "write-proposal"
+plan = "openspec-propose"
+refine = "openspec-refine"
+implement = "openspec-apply"
+review = "openspec-verify"
+archive = "openspec-archive"

@@ -1,0 +1,14 @@
+# The single source of truth for the paths this repository never reformats,
+# lints or spell-checks. .ruff.toml's extend-exclude, the top-level `exclude`
+# in .pre-commit-config.yaml and the --skip list in the Makefile's lint-spell
+# all mirror this file, and tools/quality/lint_contract_test.sh asserts they
+# agree.
+#
+# These are the homes for byte-exact data: a recorded input a parser must
+# read as it is, or an approved output a test compares against. A formatter
+# touching one is a silent test failure. Add a path here, never a per-tool
+# exclusion.
+tests/golden/
+tests/fixtures/
+third-party/
+tools/bazel/registry/

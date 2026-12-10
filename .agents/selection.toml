@@ -1,0 +1,9 @@
+# The modules this repository keeps, for its own tools: the agent
+# rules, the ADR index and the skill checks read it. Never edit it by
+# hand; it is rewritten each time the repository is updated.
+name = "lineextraction"
+display = "LineExtraction"
+modules = ["advanced-runs", "agents", "bindings", "change-archive", "ci-proof", "ci-scopes", "core", "cpp", "doxygen", "notebooks", "openspec", "python", "release"]
+template_adrs = []
+cpp_root = "libs"
+schedule = "none"

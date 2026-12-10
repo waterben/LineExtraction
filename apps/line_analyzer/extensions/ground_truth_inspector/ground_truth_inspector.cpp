@@ -299,7 +299,7 @@ void LineAnalyser2D::loadCLineInfo() {
  * @brief   LineAnalyser2D::showCLines
  *          Shows selected CLines in Plot Window and Table
  * @param   y   Table Row
- * @param   x   Table Colum
+ * @param   x   Table Column
  */
 void LineAnalyser2D::showCLines(int y, int /*x*/) {
   // (1) Load and Select Table Information
@@ -333,7 +333,7 @@ void LineAnalyser2D::showSelectedCLine(int row) { this->showSelectedCLine(row, 0
  * @brief   LineAnalyser2D::showSelectedCLine
  *          Shows the selected CLine
  * @param   y   Table row
- * @param   x   Table colum
+ * @param   x   Table column
  */
 void LineAnalyser2D::showSelectedCLine(int y, int /*x*/) {
   CLData* clTemp = &gtDataTemp->clData.at(static_cast<size_t>(y));
@@ -484,7 +484,7 @@ bool LineAnalyser2D::checkMiscalculation(const lsfm::LineSegment2d& gtline,
 
 /**
  * @brief   LineAnalyser2D::clearOtherLines
- *          Sets the visibility of all layers to invisibile
+ *          Sets the visibility of all layers to invisible
  *          (Button function/signal "Clear All")
  */
 void LineAnalyser2D::clearOtherLines() {
@@ -1633,7 +1633,7 @@ void LineAnalyser2D::loadPercentageVarianceHeader(QTextStream& outStream) {
 
 /**
  * @brief   LineAnalyser2D::loadPercentageVarianceContent
- *          Wirtes the percentage variance into a file
+ *          Writes the percentage variance into a file
  * @param   outStream
  * @param   i
  */

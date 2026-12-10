@@ -303,7 +303,7 @@ struct PreciseNMS {
     return processf(gxf, gyf, mag, low, high, seeds, dmap, border);
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     const cv::Mat& low,
@@ -455,7 +455,7 @@ template <class GT, class MT, class DT = float>
 struct FastNMS8 {
   static constexpr int NUM_DIR = 8;
   /// @brief Compute non-maximum suppression from gradient and magnitude maps.
-  // compute non maxima supression by given derivative maps and magnitude map
+  // compute non maxima suppression by given derivative maps and magnitude map
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -529,7 +529,7 @@ struct FastNMS8 {
     return mag_max;
   }
 
-  // compute non maxima supression by given derivative maps and magnitude map
+  // compute non maxima suppression by given derivative maps and magnitude map
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -604,7 +604,7 @@ struct FastNMS8 {
     return mag_max;
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     MT low,
@@ -630,7 +630,7 @@ struct FastNMS8 {
       return processRotFull(dir, mag, low, high, r_size, dmap.template ptr<char>(), seeds, border);
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     const cv::Mat& low,
@@ -922,7 +922,7 @@ template <class GT, class MT, class DT = float>
 struct FastNMS4 {
   static constexpr int NUM_DIR = 4;
   /// @brief Compute non-maximum suppression from gradient and magnitude maps.
-  // compute non maxima supression by given derivative maps and magnitude map
+  // compute non maxima suppression by given derivative maps and magnitude map
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -996,7 +996,7 @@ struct FastNMS4 {
     return mag_max;
   }
 
-  // compute non maxima supression by given derivative maps and magnitude map
+  // compute non maxima suppression by given derivative maps and magnitude map
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -1071,7 +1071,7 @@ struct FastNMS4 {
     return mag_max;
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     MT low,
@@ -1097,7 +1097,7 @@ struct FastNMS4 {
       return processRotFull(dir, mag, low, high, r_size, dmap.template ptr<char>(), seeds, border);
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     const cv::Mat& low,
@@ -1559,21 +1559,21 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.direction(), grad.magnitude(), low, high, dr.lower, dr.upper);
   }
 
-  // compute non maxima supression by given derivative maps and magnitude map
+  // compute non maxima suppression by given derivative maps and magnitude map
   inline MT process(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& mag, MT low, MT high) {
     mag_max_ = NMS::process(gx.isContinuous() ? gx : gx.clone(), gy.isContinuous() ? gy : gy.clone(),
                             mag.isContinuous() ? mag : mag.clone(), low, high, seeds_, dmap_, border_);
     return mag_max_;
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   inline MT process(const cv::Mat& dir, const cv::Mat& mag, MT low, MT high, DT r_low, DT r_high) {
     mag_max_ = NMS::process(dir.isContinuous() ? dir : dir.clone(), mag.isContinuous() ? mag : mag.clone(), low, high,
                             r_low, r_high, seeds_, dmap_, border_);
     return mag_max_;
   }
 
-  // compute non maxima supression by given derivative maps and magnitude map
+  // compute non maxima suppression by given derivative maps and magnitude map
   inline MT process(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& mag, const cv::Mat& low, const cv::Mat& high) {
     mag_max_ = NMS::process(gx.isContinuous() ? gx : gx.clone(), gy.isContinuous() ? gy : gy.clone(),
                             mag.isContinuous() ? mag : mag.clone(), low.isContinuous() ? low : low.clone(),
@@ -1581,7 +1581,7 @@ class NonMaximaSuppression : public ValueManager {
     return mag_max_;
   }
 
-  // compute non maxima supression by given direction map and magnitude map
+  // compute non maxima suppression by given direction map and magnitude map
   inline MT process(
       const cv::Mat& dir, const cv::Mat& mag, const cv::Mat& low, const cv::Mat& high, DT r_low, DT r_high) {
     mag_max_ = NMS::process(dir.isContinuous() ? dir : dir.clone(), mag.isContinuous() ? mag : mag.clone(),
