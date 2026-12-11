@@ -145,7 +145,15 @@ def test_the_gate_runs_inside_the_image(
     calls = _calls(env)
     builds = [c for c in calls if c.startswith("build ")]
     assert len(builds) == 1
-    assert "--file containers/dev.Dockerfile" in builds[0]
+    # The image is built from the staged copy, under a tag of its own, and
+    # runs that same tag.
+    build = builds[0].split()
+    context = build[-1]
+    assert context.endswith("/src")
+    assert f"--file {context}/containers/dev.Dockerfile" in builds[0]
+    tag = build[build.index("--tag") + 1]
+    assert tag.startswith("dev-image-check:")
+    assert tag != "dev-image-check:local"
     runs = [c for c in calls if c.startswith("run ")]
     assert len(runs) == 1
     run = runs[0]
@@ -155,6 +163,7 @@ def test_the_gate_runs_inside_the_image(
     assert "npm_config_store_dir=/tmp/" in run
     assert "LINEEXTRACTION_REQUIRE_OPENSPEC=1" in run
     assert ":/workspace" in run
+    assert tag in run
     setup, doctor, check = (
         run.find("make setup-deps"),
         run.find("make doctor"),

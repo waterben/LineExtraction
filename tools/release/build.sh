@@ -57,7 +57,10 @@ fi
 # are looked for under the C++ roots, tools/cpp/roots.txt, and python/.
 echo "=== Bindings wheels ${wheel_version} ==="
 universe="$(python3 -m tools.cpp.roots --universe) + //python/..."
-mapfile -t wheels < <(bazel query "kind(\"^py_wheel rule\$\", $universe)")
+# The query runs as a command of its own, so its failure stops the release
+# instead of leaving the list empty and shipping no bindings.
+query="$(bazel query "kind(\"^py_wheel rule\$\", $universe)")"
+mapfile -t wheels < <(printf '%s\n' "$query" | sed '/^$/d')
 if [[ ${#wheels[@]} -gt 0 ]]; then
   define="--define=PROJECT_VERSION=${wheel_version}"
   bazel build "$define" "${wheels[@]}"
