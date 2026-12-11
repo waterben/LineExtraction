@@ -10,13 +10,6 @@ CI runs `make check` on every ready pull request (see
 the `py_test` exit-status check among its steps. These checks are still to
 come; each one would have caught a bug that was fixed by hand instead.
 
-- **Sanitizers.** An ASan/UBSan job over the C++ and Python tests. A dangling
-  reference in `Plane::origin()` crashed the Python tests and went unnoticed in
-  C++.
-- **CMake build.** The CMake build is maintained beside Bazel but was not
-  built when the contrib targets were split (`lib_lsd_contrib`,
-  `lib_imgproc_contrib`); build it once in CI.
-- **Qt build.** Build `//apps/line_analyzer` where Qt5 is available.
 - **`-ffast-math` removal.** Release builds no longer use `-ffast-math`. Run the
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
@@ -37,7 +30,35 @@ come; each one would have caught a bug that was fixed by hand instead.
   override, so an option set through the base may never reach it. A
   using-declaration keeps both visible; decide whether the subclasses should
   take `double`.
+- **Virtual calls from constructors.** The quadrature and phase-congruency
+  filters in `libs/imgproc` (`QuadratureS`, `QuadratureSF`, `QuadratureG2`,
+  `QuadratureLGF`, `PCLgf`, `PCMatlab`, `PCLSq`) and the LBD, OpenCV LBD and
+  generic LR descriptor creators in `libs/lfd` call their own virtual
+  `process()`, `odd()`, `even()`, `create_kernels()` or `setData()` from a
+  constructor. Qualify those calls with the class name (same behavior, made
+  explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
+  `.clang-tidy`'s exclusions.
 
+- **Notebooks that no longer run.** `make test-notebooks` runs each notebook
+  under `examples/notebooks/` in a fresh kernel. Nine predate that check and
+  fail, so `tools/notebooks/not-run.txt` leaves them out, each with its
+  reason: four use `LsdFGioi` or `SusanGradient`, which moved to the
+  `le_lsd_contrib` and `le_imgproc_contrib` modules; three need the MDB or
+  BSDS500 images, which a fresh checkout does not have (a notebook in the
+  gate needs no download, so these either ship a small sample or move to
+  `docs/untracked/`); two call the bindings in ways they no longer support.
+  Fix one, then remove its line.
+- **Headers that do not compile on their own.** `make doc-check-cpp` parses
+  every header alone, and eight fail: `edge/segment_sampler.hpp` (pointer and
+  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp`,
+  `lfd/MotionPointMatcher.hpp`, `lfd/PairwiseLineMatcher.hpp` and the
+  `lsd_edlz`, `lsd_edta`, `lsd_ep` and `lsd_fgioi` headers (missing includes
+  or contrib dependencies). Each is in `tools/cpp/doc-comments-baseline.txt`
+  as "clang could not parse this header"; make one self-contained, then
+  remove its line.
+- **Doc comments the check does not accept yet.** About 1,700 findings in
+  `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
+  and parameters without `@param`. Fix a header's, then rewrite the list.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

@@ -22,7 +22,7 @@
 lint = ["lint-shell", "lint-yaml", "lint-actions", "lint-spell"]
 test = [
   "test-py", "models-check", "project-check", "adr-check", "architecture-check", "proposals-check",
-  "skill-refs-check", "hollow-tests-check", "consent-check",
+  "skill-refs-check", "hollow-tests-check", "consent-check", "py-test-exit-check",
 ]
 
 # What every check runs on: the build itself, the toolchain and its pins,
@@ -111,15 +111,16 @@ paths = [
 ]
 lint = ["lint-cpp"]
 format = ["format-check-cpp"]
-typecheck = ["typecheck-cpp"]
-test = ["test-cpp", "cpp-roots-check"]
+typecheck = ["typecheck-cpp", "doc-check-cpp"]
+test = ["test-cpp", "cpp-roots-check", "license-check"]
 build = [
   "build-cpp",
+  "core-build",
   "docs-cpp",
 ]
 
 [areas.notebooks]
 description = "CI: check the notebooks, and what else the change touches"
-paths = ["notebooks/**", "tools/notebooks/**"]
+paths = ["examples/notebooks/**", "tools/notebooks/**"]
 format = ["format-check-notebooks"]
 test = ["test-notebooks"]

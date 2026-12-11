@@ -1,7 +1,6 @@
 """lib_imgproc - Image processing library"""
 
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("//tools/bazel:copts.bzl", "LE_COPTS")
+load("//tools/bazel:cc.bzl", "HDRS", "project_cc_library", "project_cc_tests")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -22,30 +21,13 @@ _CONTRIB_TESTS = [
     "tests/test_susan.cpp",
 ]
 
-cc_library(
+project_cc_library(
     name = "lib_imgproc",
-    srcs = glob(
-        [
-            "src/*.cpp",
-        ],
-        allow_empty = True,
-    ),
     hdrs = glob(
-        [
-            "include/imgproc/*.hpp",
-            "include/imgproc/*.h",
-            "include/imgproc/impl/*.hpp",
-            "include/imgproc/impl/*.h",
-            "src/*.h",
-        ],
+        HDRS,
         allow_empty = True,
         exclude = _CONTRIB_HDRS,
     ),
-    copts = LE_COPTS,
-    includes = [
-        "include",
-        "src",
-    ],
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/utility:lib_utility",
@@ -54,15 +36,10 @@ cc_library(
     ],
 )
 
-# Wrappers around third-party code that is not MIT licensed. Only comparison
-# tools, evaluation and tests may depend on this target; core libraries must
-# not. See third-party/contrib/imgproc_external/README.md and
-# third-party/contrib/matlab_coder/README.md.
-cc_library(
+project_cc_library(
     name = "lib_imgproc_contrib",
+    srcs = [],
     hdrs = _CONTRIB_HDRS,
-    copts = LE_COPTS,
-    includes = ["include"],
     tags = ["contrib"],
     deps = [
         ":lib_imgproc",
@@ -72,19 +49,8 @@ cc_library(
     ],
 )
 
-# Tests
-[
-    cc_test(
-        name = test_file[len("tests/"):-len(".cpp")],
-        size = "small",
-        srcs = [test_file],
-        copts = LE_COPTS,
-        tags = ["contrib"] if test_file in _CONTRIB_TESTS else [],
-        deps = [
-            ":lib_imgproc",
-            "@googletest//:gtest",
-            "@googletest//:gtest_main",
-        ] + ([":lib_imgproc_contrib"] if test_file in _CONTRIB_TESTS else []),
-    )
-    for test_file in glob(["tests/test_*.cpp"])
-]
+project_cc_tests(
+    contrib = _CONTRIB_TESTS,
+    contrib_deps = [":lib_imgproc_contrib"],
+    deps = [":lib_imgproc"],
+)

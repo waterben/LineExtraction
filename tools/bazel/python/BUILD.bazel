@@ -1,0 +1,15 @@
+# The Python tools the bindings macros in tools/bazel/pybind.bzl run inside
+# the build, and the lock their dependencies come from.
+load("@rules_python//python:defs.bzl", "py_binary")
+
+exports_files(["requirements_lock.txt"])
+
+py_binary(
+    name = "run_stubgen",
+    srcs = ["run_stubgen.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@pip//numpy",
+        "@pip//pybind11_stubgen",
+    ],
+)

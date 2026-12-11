@@ -52,7 +52,9 @@ class Line3 {
   /// @brief Construct line from point and direction without normalization.
   /// @param pnt Origin point on the line.
   /// @param vec Direction vector (used as-is, not normalized).
-  /// @param[in] (unnamed) Tag parameter to distinguish from normalizing constructor.
+  ///
+  /// The third, unnamed parameter is a tag that tells this constructor apart
+  /// from the normalizing one.
   Line3(const Vec3<FT>& pnt, const Vec3<FT>& vec, bool) : p_(pnt), v_(vec) {}
 
   /// @brief Construct line from point and direction with normalization.

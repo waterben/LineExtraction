@@ -52,6 +52,15 @@ build:clang --repo_env=CC=clang --repo_env=CXX=clang++ --define=COMPILER=clang
 build:clang --per_file_copt=^(?!external/).*@-Wno-cast-align,-Wno-c11-extensions
 build:gcc --repo_env=CC=gcc --repo_env=CXX=g++
 
+# ── Warnings ───────────────────────────────────────────────────────────────
+# Every warning, for the repository's own packages: the project_cc_* and
+# project_pybind_* macros (tools/bazel/cc.bzl) add them, and never to a
+# dependency. `--config=werror` turns them into errors, and every build here
+# takes it, as every build always has; `--//tools/bazel:werror=false` lifts
+# it for one command.
+build:werror --//tools/bazel:werror
+build --config=werror
+
 # ── Sanitizers: available, never on by default ─────────────────────────────
 # `make sanitize-cpp SANITIZER=asan` runs the C++ suites under one of them.
 build:asan --copt=-fsanitize=address --copt=-fno-omit-frame-pointer --linkopt=-fsanitize=address
@@ -63,6 +72,10 @@ test:ubsan --test_env=UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 # ThreadSanitizer, for code that starts threads. Not combinable with asan.
 build:tsan --copt=-fsanitize=thread --copt=-O1 --copt=-g --linkopt=-fsanitize=thread
 test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1
+# OpenCV's pthreads pool reads a worker's flags without a lock, a race its
+# own source works around only for Clang builds; one OpenCV thread keeps
+# the report on this repository's code.
+test:tsan --test_env=OPENCV_FOR_THREADS_NUM=1
 # A target that loads instrumented code into an uninstrumented process, such
 # as a Python test of an extension module, can neither build nor run under
 # any of them, and carries the `no-sanitizers` tag.
@@ -103,6 +116,9 @@ build:ci --curses=no
 build:ci --show_timestamps
 build:ci --show_progress_rate_limit=10
 build:ci --terminal_columns=143
+# CI installs Qt5 and OpenGL (containers/packages/ubuntu-cpp.txt), so it
+# builds the line analyzer and the Qt examples too.
+build:ci --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true
 # A runner's memory, not its core count, is the limit under instrumentation.
 test:ci --local_test_jobs=4
 
@@ -112,6 +128,12 @@ test:ci --local_test_jobs=4
 # bcr.bazel.build and GitHub's source archives; the downloader reads the
 # registry from its GitHub copy instead (see the file for what it rewrites).
 common:online --downloader_config=tools/bazel/online-downloader.cfg
+
+# ── Versions ───────────────────────────────────────────────────────────────
+# The version the wheel carries (python/BUILD.bazel). Nothing committed names
+# a real one: a release passes --define=PROJECT_VERSION=<version>, which wins
+# over this line.
+build --define=PROJECT_VERSION=0.0.0
 
 # A person's own settings -- a disk cache, a feature flag, a compiler -- never
 # belong in version control.

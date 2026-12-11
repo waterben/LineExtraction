@@ -1,11 +1,11 @@
 """qplot3d - Qt 3D plotting library
 
 Note: This library requires Qt5 and OpenGL.
-Build with --//bazel:enable_qt5=true --//bazel:enable_opengl=true to include it.
+Build with --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true to include it.
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
-load("//bazel:features.bzl", "if_opengl_enabled", "if_qt5_enabled")
+load("//tools/bazel/features:features.bzl", "if_opengl_enabled", "if_qt5_enabled")
 load("//tools/bazel:copts.bzl", "LE_THIRD_PARTY_COPTS", "LE_THIRD_PARTY_C_COPTS")
 load("//tools/bazel:qt5.bzl", "qt5_moc")
 
@@ -42,12 +42,12 @@ qt5_moc(
 cc_library(
     name = "gl2ps",
     srcs = select({
-        "//bazel:qt5_enabled": ["src/gl2ps.c"],
+        "//tools/bazel/features:qt5_enabled": ["src/gl2ps.c"],
         "//conditions:default": [],
     }),
     hdrs = if_qt5_enabled(["include/qplot3d/gl2ps.h"]),
     copts = select({
-        "//bazel:qt5_enabled": ["-fPIC"] + LE_THIRD_PARTY_C_COPTS,
+        "//tools/bazel/features:qt5_enabled": ["-fPIC"] + LE_THIRD_PARTY_C_COPTS,
         "//conditions:default": [],
     }),
     includes = ["include"],
@@ -64,7 +64,7 @@ cc_library(
 cc_library(
     name = "lib_qplot3d",
     srcs = select({
-        "//bazel:qt5_enabled": [
+        "//tools/bazel/features:qt5_enabled": [
             "src/qwt3d_autoscaler.cpp",
             "src/qwt3d_axis.cpp",
             "src/qwt3d_color.cpp",
@@ -99,7 +99,7 @@ cc_library(
         ]),
     ),
     copts = select({
-        "//bazel:qt5_enabled": QT5_COPTS + LE_THIRD_PARTY_COPTS,
+        "//tools/bazel/features:qt5_enabled": QT5_COPTS + LE_THIRD_PARTY_COPTS,
         "//conditions:default": [],
     }),
     includes = ["include"],

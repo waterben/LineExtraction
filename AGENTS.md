@@ -345,6 +345,7 @@ make test-py            # the Python suites
 make lint-cpp           # buildifier, over the Bazel files
 make format-check-cpp   # clang-format and buildifier
 make typecheck-cpp      # clang-tidy, every source under the C++ roots
+make doc-check-cpp      # the headers' Doxygen comments: @brief, @param, @return
 make test-cpp           # every Bazel test
 make sanitize-cpp       # the C++ suites under SANITIZER=asan, ubsan or tsan
 make coverage-cpp       # line coverage against tools/cpp/coverage-floors.txt

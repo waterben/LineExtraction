@@ -102,7 +102,7 @@ done
 
 if [[ ! -x "$VENV_PYTHON" ]]; then
     log_error "Python venv not found at ${VENV_PYTHON}"
-    log_error "Run ./tools/scripts/setup_local_dev.sh first."
+    log_error "Run make setup first."
     exit 1
 fi
 

@@ -106,7 +106,7 @@ class FdcObjI {
   /// @brief Create descriptors in geometric object vector.
   /// Updates descriptor field directly in each geometric object.
   /// @tparam GV Geometric vector container template
-  /// @tparam Args Additional template arguments for GV
+  /// @tparam Args1 Additional template arguments for GV
   /// @param input Geometric object container with descriptor fields
   template <template <class, class...> class GV, class... Args1>
   void createList(GV<GT, Args1...>& input) {
@@ -126,8 +126,7 @@ class FdcObjI {
   template <template <class, class...> class GV,
             class... Args1,
             class MV,
-            template <class, class...>
-            class DV,
+            template <class, class...> class DV,
             class... Args2>
   void createList(const GV<GT, Args1...>& input, const MV& mask, DV<DT, Args2...>& dst) {
     dst.resize(input.size());

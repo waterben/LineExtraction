@@ -18,7 +18,7 @@ The `imgproc` library provides foundational image processing components:
 > (SUSAN: Crown Copyright, research use only) and `pc_matlab.hpp` (MATLAB
 > Coder phase congruency: academic license) wrap third-party code that is not
 > MIT licensed. They are in the separate target
-> `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`);
+> `//libs/imgproc:lib_imgproc_contrib`;
 > `lib_imgproc` does not link them. See
 > [third-party/contrib](../../third-party/contrib/README.md).
 
@@ -379,9 +379,6 @@ Most classes are templated for flexibility:
 # Bazel
 bazel build //libs/imgproc:lib_imgproc
 bazel test //libs/imgproc:test_gradient
-
-# CMake
-cmake --build build --target lib_imgproc
 ```
 
 ## Dependencies

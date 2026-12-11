@@ -1,104 +1,55 @@
 {
-  // For specifications see https://containers.dev/implementors/json_reference/
-  "image": "${localEnv:USER}-devcontainer-line-extraction-devenv",
-  "runArgs": [
-    "-v",
-    "/var/run/docker.sock:/var/run/docker.sock",
-    "--name",
-    "vscode-devenv-${localWorkspaceFolderBasename}-${localEnv:USER}-${devcontainerId}",
-    // Debugging c/c++ code
-    "--cap-add=SYS_PTRACE",
-    "--env-file",
-    "${localWorkspaceFolder}/.devcontainer/.env",
-    "--network",
-    "host"
-  ],
-  "overrideCommand": true,
-  // Define where the workspace is actually located in the container
-  "workspaceFolder": "/workspace/${localWorkspaceFolderBasename}",
-  "workspaceMount": "src=${localWorkspaceFolder},dst=${containerWorkspaceFolder},type=bind,consistency=cached",
-  "remoteUser": "${localEnv:USER}",
+  // The development container. It builds containers/dev.Dockerfile, which installs
+  // every pinned tool from containers/packages/toolchain.env.
+  //
+  // Deliberately absent, and held absent by tools/quality/lint_contract_test.sh:
+  // the host's Docker socket, ~/.ssh or credential files, --privileged, extra
+  // capabilities and host networking. A container that can reach the host's
+  // daemon or keys is not an isolation boundary.
+  "name": "lineextraction",
+  "build": {
+    "dockerfile": "../containers/dev.Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "dev",
+  "workspaceFolder": "/workspace",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
   "mounts": [
-    // see https://code.visualstudio.com/remote/advancedcontainers/persist-bash-history
-    // owned in entrypoint.sh
-    {
-      "source": "vscode-devcontainer-${devcontainerId}_bash_history",
-      "target": "/home/${localEnv:USER}/.cmd_history",
-      "type": "volume"
-    },
-    // Local time
-    {
-      "source": "/etc/timezone",
-      "target": "/etc/timezone",
-      "type": "bind"
-    },
-    {
-      "source": "/etc/localtime",
-      "target": "/etc/localtime",
-      "type": "bind"
-    },
-    // CCache
-    {
-      "source": "vscode-devcontainer-${devcontainerId}_ccache_cache",
-      "target": "/home/${localEnv:USER}/.ccache",
-      "type": "volume"
-    },
-    // SSH, get git working, use creadentials of host system
-    {
-      "source": "${localEnv:HOME}/.ssh",
-      "target": "/home/${localEnv:USER}/.ssh",
-      "type": "bind"
-    },
-    {
-      "source": "${localEnv:HOME}/.netrc",
-      "target": "/home/${localEnv:USER}/.netrc",
-      "type": "bind"
-    }
+    "source=lineextraction-${devcontainerId}-cache,target=/home/dev/.cache,type=volume",
+    "source=lineextraction-${devcontainerId}-history,target=/home/dev/.cmd_history,type=volume"
   ],
-  // Setup host environment before container launch
-  "initializeCommand": [
-    ".devcontainer/scripts/initialize.sh"
-  ],
-  // Use 'postCreateCommand' to run commands after the container is created.
-  //"postCreateCommand": [],
-  // Setup container environment after launch
-  "postStartCommand": [
-    ".devcontainer/scripts/post_start.sh"
-  ],
-  "userEnvProbe": "none",
+  "postCreateCommand": "make setup",
+  "postStartCommand": "bash .devcontainer/on-start.sh",
+  // Without waitFor, the editor releases the UI before `make setup` finishes,
+  // and the first command hits a missing dependency.
+  "waitFor": "postCreateCommand",
   "customizations": {
     "vscode": {
-      "settings": {
-        "terminal.integrated.shell.linux": "${localEnv:SHELL}",
-        "http.proxyStrictSSL": false,
-        // Override python path for Docker (in devcontainer, python is in /opt/venv/deps/python)
-        "python.defaultInterpreterPath": "/opt/venv/deps/python/bin/python",
-        "python.autoComplete.extraPaths": [
-          "/opt/venv/deps/python/lib/python/site-packages"
-        ],
-        "cmake.configureOnOpen": false,
-        "cmake.configureOnEdit": false,
-        "cmake.automaticReconfigure": false
-      },
+      // The stacks' extensions, then LineExtraction's own: Doxygen comment
+      // stubs, GoogleTest discovery, mixed Python/C++ debugging.
       "extensions": [
-        "openai.chatgpt",
-        "github.copilot",
-        "github.copilot-chat",
-        "augustocdias.tasks-shell-input",
+        "anthropic.claude-code",
         "BazelBuild.vscode-bazel",
-        "cschlosser.doxdocgen",
+        "charliermarsh.ruff",
         "DavidAnson.vscode-markdownlint",
         "llvm-vs-code-extensions.vscode-clangd",
-        "matepek.vscode-catch2-test-adapter",
+        "ms-python.mypy-type-checker",
+        "ms-python.python",
+        "ms-toolsai.jupyter",
         "ms-vscode.cpptools",
-        "notskm.clang-tidy",
+        "redhat.vscode-yaml",
         "streetsidesoftware.code-spell-checker",
-        "vscode-icons-team.vscode-icons",
-        "ZainChen.json",
+        "timonwong.shellcheck",
+        "augustocdias.tasks-shell-input",
         "benjamin-simmonds.pythoncpp-debug",
-        "charliermarsh.ruff",
-        "ms-vscode.cmake-tools",
-        "ms-python.python"
+        "cschlosser.doxdocgen",
+        "github.copilot",
+        "github.copilot-chat",
+        "matepek.vscode-catch2-test-adapter",
+        "notskm.clang-tidy",
+        "openai.chatgpt",
+        "vscode-icons-team.vscode-icons",
+        "ZainChen.json"
       ]
     }
   }

@@ -2,7 +2,7 @@
 
 module(
     name = "line_extraction",
-    version = "0.0.0.dev0",
+    version = "0.0.0",
 )
 
 # Bazel Skylib - utilities
@@ -77,7 +77,7 @@ pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 pip.parse(
     hub_name = "pip",
     python_version = "3.12",
-    requirements_lock = "//tools/bazel:requirements_lock.txt",
+    requirements_lock = "//tools/bazel/python:requirements_lock.txt",
 )
 use_repo(pip, "pip")
 

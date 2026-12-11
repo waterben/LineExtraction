@@ -73,34 +73,14 @@
       120
     ]
   },
-  // Python interpreter path
-  // In Docker: Overridden by devcontainer.json -> /opt/venv/deps/python
-  // In WSL/local: Uses .venv
+  // Python interpreter: the project's .venv, in the dev container and natively.
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
-  // Python analysis: add binding .so paths and .pyi stub paths for IDE support
+  // The bindings' extensions and stubs, copied there by `make bindings-env`.
   "python.analysis.extraPaths": [
-    "${workspaceFolder}/libs/imgproc/python",
-    "${workspaceFolder}/libs/edge/python",
-    "${workspaceFolder}/libs/geometry/python",
-    "${workspaceFolder}/libs/eval/python",
-    "${workspaceFolder}/libs/lsd/python",
-    "${workspaceFolder}/bazel-bin/libs/imgproc/python",
-    "${workspaceFolder}/bazel-bin/libs/edge/python",
-    "${workspaceFolder}/bazel-bin/libs/geometry/python",
-    "${workspaceFolder}/bazel-bin/libs/eval/python",
-    "${workspaceFolder}/bazel-bin/libs/lsd/python"
+    "${workspaceFolder}/build/bindings"
   ],
-  // Disable VS Code's automatic venv activation - we handle it in .project_env
-  "python.terminal.activateEnvironment": false,
-  "cmake.configureOnOpen": false,
-  "cmake.configureOnEdit": false,
-  "cmake.buildBeforeRun": false,
   "terminal.integrated.scrollback": 100000,
-  // Auto-source .project_env in new terminals via shellIntegration
   "terminal.integrated.shellIntegration.enabled": true,
-  "terminal.integrated.env.linux": {
-    "LE_PROJECT_DIR": "${workspaceFolder}"
-  },
   "github.copilot.chat.agent.autoExecute": true,
   "github.copilot.chat.agent.confirmationRequired": false,
   "github.copilot.chat.agent.allowCommandExecution": true,

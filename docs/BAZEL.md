@@ -1,8 +1,8 @@
 # Bazel Build System for LineExtraction
 
-Bazel is the **primary build system** for LineExtraction. It provides hermetic builds,
+Bazel is LineExtraction's only build system. It provides hermetic builds,
 automatic dependency management via the Bazel Central Registry (BCR), and reproducible
-builds across different machines. CMake is maintained for legacy support.
+builds across different machines.
 
 ## Quick Start
 
@@ -37,10 +37,13 @@ The project includes automatic feature detection. Run once after setup:
 ```
 
 This creates `.bazelrc.user` with detected features (Qt5, OpenGL, CUDA).
+`make setup` runs it once, when there is no `.bazelrc.user` yet, and CI's
+setup action runs it on every job, so the Qt app and the OpenGL paths are
+built and tested there too.
 After running, you can build without explicit flags:
 
 ```bash
-# Before: bazel build --//bazel:enable_qt5=true //apps/line_analyzer:app_line_analyzer
+# Before: bazel build --//tools/bazel/features:qt5=true //apps/line_analyzer:app_line_analyzer
 # After:  bazel build //apps/line_analyzer:app_line_analyzer
 ```
 
@@ -50,9 +53,9 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 
 | Feature | Flag | Default | Description |
 |---------|------|---------|-------------|
-| Qt5 | `--//bazel:enable_qt5` | `false` | GUI applications (line_analyzer, qplot) |
-| OpenGL | `--//bazel:enable_opengl` | `false` | 3D visualization (qplot3d, geometry_gl) |
-| CUDA | `--//bazel:enable_cuda` | `false` | GPU acceleration |
+| Qt5 | `--//tools/bazel/features:qt5` | `false` | GUI applications (line_analyzer, qplot) |
+| OpenGL | `--//tools/bazel/features:opengl` | `false` | 3D visualization (qplot3d, geometry_gl) |
+| CUDA | `--//tools/bazel/features:cuda` | `false` | GPU acceleration |
 
 **Note:** OpenCV photo module is always available (requires opencv >= 4.12.0.bcr.1 in [MODULE.bazel](../MODULE.bazel)).
 
@@ -62,8 +65,8 @@ Create or edit `.bazelrc.user` (git-ignored):
 
 ```bash
 # Enable Qt5 and OpenGL on this machine
-build --//bazel:enable_qt5=true
-build --//bazel:enable_opengl=true
+build --//tools/bazel/features:qt5=true
+build --//tools/bazel/features:opengl=true
 
 # Or exclude Qt5 targets entirely
 build --build_tag_filters=-qt5
@@ -131,35 +134,41 @@ bazel test --config=tsan //libs/...
 
 **Note:** Sanitizer builds are slower and use more memory. Don't combine multiple sanitizers.
 
-### Warning Configuration
+### Package Macros and Warnings
 
-The project uses strict compiler warnings matching CMake configuration (see `tools/bazel/copts.bzl`):
-
-- **LE_COPTS**: Full warning set with `-Werror` (used for project code)
-- **LE_THIRD_PARTY_COPTS**: Reduced warnings for third-party C++ code
-- **LE_THIRD_PARTY_C_COPTS**: Reduced warnings for third-party C code
-
-Warning flags include: `-Wall -Wextra -Wconversion -Weffc++ -Werror` and more.
-
-For libraries with strict warnings, use LE_COPTS directly:
+Every package under `libs/` builds through the `project_cc_*` macros in
+`tools/bazel/cc.bzl`, never `cc_library` and its siblings directly:
 
 ```python
-load("//tools/bazel:copts.bzl", "LE_COPTS")
+load("//tools/bazel:cc.bzl", "project_cc_benchmarks", "project_cc_library", "project_cc_tests")
 
-cc_library(
-    name = "my_lib",
-    copts = LE_COPTS,
-    # ...
+project_cc_library(
+    name = "lib_my",           # srcs from src/, headers from include/
+    deps = ["//libs/utility:lib_utility"],
 )
+
+project_cc_tests(deps = [":lib_my"])        # one cc_test per tests/test_*.cpp
+project_cc_benchmarks(deps = [":lib_my"])   # one binary per benchmarks/bench_*.cpp
 ```
+
+The macros add the strict warning set (`WARNINGS` in `cc.bzl`: `-Wall -Wextra
+-Wpedantic -Wconversion -Wsign-conversion -Weffc++ -Wold-style-cast` and more)
+and `-Werror`, which `.bazelrc` turns on for every build through
+`--config=werror`; `--//tools/bazel:werror=false` lifts it for one command.
+A test or benchmark that links non-MIT code is listed in the macro's
+`contrib` argument and gets the `contrib` tag.
+
+Code outside `libs/` -- examples, the app, evaluation and `third-party/` --
+uses the sets in `tools/bazel/copts.bzl` (`LE_COPTS`, `LE_COPTS_COMPAT`,
+`LE_THIRD_PARTY_COPTS`, `LE_THIRD_PARTY_C_COPTS`), derived from the same lists.
 
 ### External Header Warnings
 
 External headers (OpenCV, Eigen) are treated as system includes via the patched
 OpenCV module in the local registry (`opencv 4.12.0.bcr.1-LE`). This uses
-`-isystem` like CMake does, so strict warnings only apply to project code.
+`-isystem`, so strict warnings only apply to project code.
 
-See `bazel/README.md` for details on compiler options.
+See `tools/bazel/features/README.md` for details on compiler options.
 
 ## Project Structure
 
@@ -215,31 +224,31 @@ Managed via Bzlmod (`MODULE.bazel`):
 ### Python Dependencies (pip)
 
 Python packages used by Bazel `py_test` and `py_binary` targets are managed via
-a **requirements lockfile** (`tools/bazel/requirements_lock.txt`).  The lockfile
-is auto-generated from `tools/bazel/requirements.in` — **never edit it by hand**.
+a **requirements lockfile** (`tools/bazel/python/requirements_lock.txt`).  The lockfile
+is auto-generated from `tools/bazel/python/requirements.in` — **never edit it by hand**.
 
 #### Files
 
 | File | Role |
 |------|------|
 | `pyproject.toml` | All project Python deps — used by the local `.venv/` (via `uv`) |
-| `tools/bazel/requirements.in` | Direct deps for Bazel targets (subset of `pyproject.toml`) |
-| `tools/bazel/requirements_lock.txt` | Auto-generated lockfile consumed by `pip.parse` in `MODULE.bazel` |
+| `tools/bazel/python/requirements.in` | Direct deps for Bazel targets (subset of `pyproject.toml`) |
+| `tools/bazel/python/requirements_lock.txt` | Auto-generated lockfile consumed by `pip.parse` in `MODULE.bazel` |
 
 #### Adding a new pip dependency
 
-1. Add the package to **both** `pyproject.toml` and `tools/bazel/requirements.in`:
+1. Add the package to **both** `pyproject.toml` and `tools/bazel/python/requirements.in`:
 
    ```bash
    # pyproject.toml  →  project.dependencies
-   # tools/bazel/requirements.in  →  new line
+   # tools/bazel/python/requirements.in  →  new line
    ```
 
 2. Regenerate the Bazel lockfile:
 
    ```bash
-   uv pip compile tools/bazel/requirements.in \
-       -o tools/bazel/requirements_lock.txt \
+   uv pip compile tools/bazel/python/requirements.in \
+       -o tools/bazel/python/requirements_lock.txt \
        --python-version 3.12
    ```
 
@@ -308,7 +317,7 @@ The following opencv_contrib modules are available for use:
 
 | Target | Status | Notes |
 |--------|--------|-------|
-| `//third-party/qplot` | ✅ | Requires `--//bazel:enable_qt5=true` |
+| `//third-party/qplot` | ✅ | Requires `--//tools/bazel/features:qt5=true` |
 | `//third-party/qplot3d` | ✅ | Requires Qt5 + OpenGL |
 
 ### Applications
@@ -398,7 +407,7 @@ The Middlebury Stereo Dataset requires manual download due to size (~1GB):
 int main(int argc, char** argv) {
     auto runfiles = lsfm::Runfiles::Create(argv[0]);
 
-    // Automatic path resolution (Bazel or CMake)
+    // Automatic path resolution (Bazel runfiles or a standalone run)
     std::string bsds_path = runfiles->Rlocation("bsds500/BSDS500/data/images/train");
     std::string mdb_path = runfiles->Rlocation("line_extraction/resources/datasets/MDB/MiddEval3-Q");
 }
@@ -408,26 +417,26 @@ int main(int argc, char** argv) {
 
 To add a new feature flag:
 
-1. Add `bool_flag` and `config_setting` in `bazel/BUILD.bazel`:
+1. Add `bool_flag` and `config_setting` in `tools/bazel/features/BUILD.bazel`:
 
 ```python
 bool_flag(
-    name = "enable_my_feature",
+    name = "my_feature",
     build_setting_default = False,
 )
 
 config_setting(
     name = "my_feature_enabled",
-    flag_values = {":enable_my_feature": "true"},
+    flag_values = {":my_feature": "true"},
 )
 ```
 
-1. Add helper function in `bazel/features.bzl`:
+1. Add helper function in `tools/bazel/features/features.bzl`:
 
 ```python
 def if_my_feature_enabled(if_true, if_false = []):
     return select({
-        "//bazel:my_feature_enabled": if_true,
+        "//tools/bazel/features:my_feature_enabled": if_true,
         "//conditions:default": if_false,
     })
 ```
@@ -435,7 +444,7 @@ def if_my_feature_enabled(if_true, if_false = []):
 1. Use in BUILD files:
 
 ```python
-load("//bazel:features.bzl", "if_my_feature_enabled")
+load("//tools/bazel/features:features.bzl", "if_my_feature_enabled")
 
 cc_library(
     name = "my_lib",
@@ -443,31 +452,6 @@ cc_library(
     deps = if_my_feature_enabled(["@feature_dep//:lib"]),
 )
 ```
-
-## CMake Comparison
-
-| Feature | Bazel (Primary) | CMake (Legacy) |
-|---------|----------------|----------------|
-| **Dependency Management** | Automatic via BCR | Manual download scripts (complex, error-prone) |
-| **Build Hermeticity** | Fully hermetic | System-dependent |
-| **Caching** | Built-in distributed cache | Limited |
-| **Configure** | Automatic (`.bazelrc`) | `cmake -B build` |
-| **Build** | `bazel build //...` | `cmake --build build` |
-| **Tests** | `bazel test //...` | `ctest` |
-| **Run** | `bazel run //app:app` | `./build/bin/app` |
-| **Clean** | `bazel clean` | `rm -rf build` |
-| **Full clean** | `bazel clean --expunge` | - |
-| **Qt5 Support** | Optional (auto-detected) | Optional (auto-detected) |
-| **OpenCV Photo** | ✅ Always (BCR >= 4.12.0.bcr.1) | ✅ Always |
-
-**Why Bazel is preferred:**
-
-- **Simpler dependencies:** All managed via `MODULE.bazel` - no complex download scripts
-- **Reproducible:** Same inputs → same outputs, regardless of machine
-- **Faster:** Intelligent caching and incremental builds
-- **Modern:** Active development and growing ecosystem
-
-Both build systems can be used in parallel, but Bazel is recommended for all new development.
 
 ## Troubleshooting
 
@@ -521,13 +505,13 @@ bazel query 'rdeps(//..., //libs/utility:lib_utility)'
 ## Type Stubs (.pyi)
 
 Type stubs are generated **automatically at build time** using `pybind11-stubgen`.
-Each Python binding module with `generate_stubs = True` in its `le_pybind_module()`
-call gets a corresponding `.pyi` file generated as a Bazel genrule — no manual steps
+Each extension a `project_pybind_module()` call (`tools/bazel/pybind.bzl`) defines
+gets a corresponding `.pyi` file generated as a Bazel genrule — no manual steps
 or committed files needed.
 
 ### How It Works
 
-The stub generation pipeline is defined in `tools/bazel/stubgen.bzl`:
+The stub generation pipeline is defined in `tools/bazel/pybind.bzl`:
 
 1. Bazel builds the `.so` extension module
 2. A genrule runs `pybind11-stubgen` inside the sandbox with the `.so` on `sys.path`
@@ -550,13 +534,12 @@ bazel build //libs/imgproc/python:le_imgproc_pyi
 
 ### IDE Support
 
-Generated stubs live in `bazel-bin/` and are not committed to the repository.
-For IDE autocomplete (Pylance/Pyright), you have two options:
-
-1. **Recommended:** Configure `python.analysis.extraPaths` in `.vscode/settings.json`
-   to include `bazel-bin/libs/*/python`
-2. **Alternative:** Run `./tools/scripts/generate_stubs.sh` to copy stubs into the
-   source tree (files are `.gitignore`d)
+Generated stubs are not committed to the repository. `make bindings-env` builds
+every extension, copies it and its stub into the gitignored `build/bindings/`, and
+names that directory in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
+mypy, notebooks and an editor on the `.venv` import `le_*` modules with full
+types. `make test-py` and `make typecheck-py` run it first. VS Code's
+`python.analysis.extraPaths` names `build/bindings` too.
 
 ## Python Wheel Package
 
@@ -643,18 +626,10 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
 
 ### Platform and Python Version
 
-The current wheel is built for **CPython 3.12 on Linux x86_64**. To support other
-platforms or Python versions, edit the `py_wheel` target in `python/BUILD.bazel`:
-
-```starlark
-py_wheel(
-    name = "lsfm_wheel",
-    python_tag = "cp312",   # Change for other Python versions
-    abi = "cp312",          # Must match python_tag for native modules
-    platform = "linux_x86_64",  # Change for other platforms
-    ...
-)
-```
+The wheel is built for the CPython that `PYTHON_TAG` in `tools/bazel/pybind.bzl`
+names (`cp312`, the interpreter `MODULE.bazel` pins), on Linux x86_64 or aarch64,
+whichever machine builds it. Its version is `0.0.0` from `.bazelrc`; a release
+passes `--define=PROJECT_VERSION=<version>`.
 
 **Note:** Native `.so` modules are platform-specific. Cross-platform wheels require
 rebuilding on each target platform.
@@ -687,37 +662,24 @@ bazel build --subcommands //libs/utility:lib_utility
 Qt5 and OpenGL are system dependencies, not hermetically built. This means:
 
 - Builds may differ across machines with different Qt5/OpenGL versions
-- For reproducible builds, use the Docker development environment
+- For reproducible builds, use the development container (`containers/dev.Dockerfile`)
 
 ## API Documentation
 
-Generate Doxygen documentation:
-
 ```bash
-# Generate documentation
-bazel run //:doxygen
-
-# Or run the script directly
-./tools/scripts/generate_doxygen.sh
-
-# View documentation
-# Output: build/doc/html/index.html
+make docs-cpp     # writes build/doxygen/html/index.html
 ```
 
-**Requirements:** Doxygen must be installed on the host system:
-
-```bash
-sudo apt install doxygen graphviz
-```
-
-**Note:** Uses `bazel run` (not `bazel build`) to execute in the workspace directory
-and persist the output to `build/doc/html/`.
+It runs Doxygen on the `Doxyfile` over the public headers under `libs/` and
+fails on a malformed comment or on an undocumented declaration that
+`tools/cpp/api-docs-baseline.txt` does not list. Doxygen is installed with
+the rest of the C++ toolchain (`containers/packages/ubuntu-cpp.txt`).
+[The C++ API reference](development/api-docs.md) has the details.
 
 ## Further Reading
 
 - [Bazel Documentation](https://bazel.build/docs)
 - [Bzlmod Migration Guide](https://bazel.build/external/migration)
 - [Bazel Central Registry](https://registry.bazel.build/)
-- [CMake Build System](CMAKE.md)
-- [Docker Setup](DOCKER.md)
+- [Setting up locally](development/local-setup.md)
 - [WSL Setup](WSL.md)

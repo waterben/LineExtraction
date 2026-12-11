@@ -31,8 +31,8 @@ gate, the make targets that check them:
 | `python` | `tools/`, `conftest.py`, `.ruff.toml`, and `python/` when the Python stack is on | `lint-py`, `format-check-py`, `typecheck-py` |
 | `docs` | `docs/`, every `.md` file, `.agents/`, `.claude/`, the editor and ignore files | none |
 | `openspec` | `openspec/`, `tools/openspec/`, `tools/planning/`, `.agents/preferences.toml`, `.agents/workflow.toml` | `task-format-check`, `workflow-check`, `preferences-check`, `openspec-validate` |
-| `cpp` | the C++ roots (`native/` unless `tools/cpp/roots.txt` lists others), `tools/bazel/`, `tools/cpp/`, the Bazel module and settings, the clang settings, `Doxyfile` | `lint-cpp`, `format-check-cpp`, `typecheck-cpp`, `test-cpp`, `cpp-roots-check`, `build-cpp`, `docs-cpp` with the API reference |
-| `notebooks` | `notebooks/`, `tools/notebooks/` | `format-check-notebooks`, `test-notebooks` |
+| `cpp` | the C++ roots (`native/` unless `tools/cpp/roots.txt` lists others), `tools/bazel/`, `tools/cpp/`, the Bazel module and settings, the clang settings, `Doxyfile` | `lint-cpp`, `format-check-cpp`, `typecheck-cpp`, `doc-check-cpp`, `test-cpp`, `cpp-roots-check`, `build-cpp`, `docs-cpp` with the API reference |
+| `notebooks` | `examples/notebooks/`, `tools/notebooks/` | `format-check-notebooks`, `test-notebooks` |
 
 An area is listed only when its module is selected. Every narrowed run
 keeps the adapter check, the linters with no stack -- `lint-shell`,

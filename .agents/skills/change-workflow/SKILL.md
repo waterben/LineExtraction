@@ -362,9 +362,9 @@ rule: the implement loop's, a `commit` standing answer's and a
   For Python the manifest and lockfile are `pyproject.toml` and `uv.lock`.
   For C++ they are `MODULE.bazel` and `MODULE.bazel.lock`, refreshed with
   `bazel mod deps --lockfile_mode=update`; Bazel's version is
-  `toolchain.env`'s, copied into `.bazelversion`, the compilers and
-  clang-tidy are `containers/packages/ubuntu-cpp.txt`'s, and clang-format is
-  pinned in `pyproject.toml`'s dev group and `uv.lock`.
+  `toolchain.env`'s, copied into `.bazelversion`, the compilers are
+  `containers/packages/ubuntu-cpp.txt`'s, and clang-format and clang-tidy
+  are pinned in `pyproject.toml`'s dev group and `uv.lock`.
 - **A dependency whose license forbids redistribution is never vendored,
   never baked into an image, and never added to a lockfile.** A change that
   pulls one into the dependency graph is not a toolchain change to validate
