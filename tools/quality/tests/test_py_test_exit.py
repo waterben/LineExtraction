@@ -59,3 +59,21 @@ def test_a_missing_main_is_named(tmp_path: Path) -> None:
     (root / "pkg/tests/test_a.py").unlink()
     problems = py_test_exit.findings(root, ["pkg/BUILD.bazel"])
     assert problems[0] == "pkg/tests/test_a.py: the py_test main is missing"
+
+
+def test_a_commented_out_wrapper_does_not_count(tmp_path: Path) -> None:
+    root = _tree(
+        tmp_path,
+        "# sys.exit(pytest.main([__file__]))\npytest.main([__file__])\n",
+        'HELP = "raise SystemExit(pytest.main([__file__]))"\npytest.main([__file__])\n',
+    )
+    assert len(py_test_exit.findings(root, ["pkg/BUILD.bazel"])) == 2
+
+
+def test_a_wrapper_inside_a_main_guard_counts(tmp_path: Path) -> None:
+    root = _tree(
+        tmp_path,
+        'if __name__ == "__main__":\n    sys.exit(pytest.main([__file__]))\n',
+        'if __name__ == "__main__":\n    raise SystemExit(pytest.main(["-q", __file__]))\n',
+    )
+    assert py_test_exit.findings(root, ["pkg/BUILD.bazel"]) == []

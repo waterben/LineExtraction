@@ -37,6 +37,9 @@ The project includes automatic feature detection. Run once after setup:
 ```
 
 This creates `.bazelrc.user` with detected features (Qt5, OpenGL, CUDA).
+`make setup` runs it once, when there is no `.bazelrc.user` yet, and CI's
+setup action runs it on every job, so the Qt app and the OpenGL paths are
+built and tested there too.
 After running, you can build without explicit flags:
 
 ```bash
@@ -535,9 +538,8 @@ Generated stubs are not committed to the repository. `make bindings-env` builds
 every extension, copies it and its stub into the gitignored `build/bindings/`, and
 names that directory in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
 mypy, notebooks and an editor on the `.venv` import `le_*` modules with full
-types. `make test-py` and `make typecheck-py` run it first.
-`./tools/scripts/generate_stubs.sh` still copies the stubs into the source tree
-for editors that do not use the `.venv`.
+types. `make test-py` and `make typecheck-py` run it first. VS Code's
+`python.analysis.extraPaths` names `build/bindings` too.
 
 ## Python Wheel Package
 
@@ -660,36 +662,24 @@ bazel build --subcommands //libs/utility:lib_utility
 Qt5 and OpenGL are system dependencies, not hermetically built. This means:
 
 - Builds may differ across machines with different Qt5/OpenGL versions
-- For reproducible builds, use the Docker development environment
+- For reproducible builds, use the development container (`containers/dev.Dockerfile`)
 
 ## API Documentation
 
-Generate Doxygen documentation:
-
 ```bash
-# Generate documentation
-bazel run //:doxygen
-
-# Or run the script directly
-./tools/scripts/generate_doxygen.sh
-
-# View documentation
-# Output: build/doc/html/index.html
+make docs-cpp     # writes build/doxygen/html/index.html
 ```
 
-**Requirements:** Doxygen must be installed on the host system:
-
-```bash
-sudo apt install doxygen graphviz
-```
-
-**Note:** Uses `bazel run` (not `bazel build`) to execute in the workspace directory
-and persist the output to `build/doc/html/`.
+It runs Doxygen on the `Doxyfile` over the public headers under `libs/` and
+fails on a malformed comment or on an undocumented declaration that
+`tools/cpp/api-docs-baseline.txt` does not list. Doxygen is installed with
+the rest of the C++ toolchain (`containers/packages/ubuntu-cpp.txt`).
+[The C++ API reference](development/api-docs.md) has the details.
 
 ## Further Reading
 
 - [Bazel Documentation](https://bazel.build/docs)
 - [Bzlmod Migration Guide](https://bazel.build/external/migration)
 - [Bazel Central Registry](https://registry.bazel.build/)
-- [Docker Setup](DOCKER.md)
+- [Setting up locally](development/local-setup.md)
 - [WSL Setup](WSL.md)

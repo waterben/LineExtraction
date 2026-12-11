@@ -182,7 +182,9 @@ class PerformanceTest : public MeasureTaskRunner<PerformanceTaskT> {
   /// @param table Output string table
   /// @param col Column index for this task
   /// @param row Starting row index
-  /// @param rows_per_source Number of rows per source
+  ///
+  /// The last, unnamed parameter is the number of rows per source, which
+  /// this writer does not use.
   void writeMeasure(const CVPerformanceMeasure& pm,
                     StringTable& table,
                     std::size_t col,

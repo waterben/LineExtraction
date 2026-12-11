@@ -14,7 +14,7 @@ This guide explains what each run must do.
 | `.github/workflows/coverage.yml` | `cpp` | `make coverage-cpp`: each package's line coverage against its floor in `tools/cpp/coverage-floors.txt` -- only in a full run: monthly, by hand, and on a pull request labeled `ci:full` ([The slow jobs](#the-slow-jobs)) |
 | `.github/workflows/sanitizers.yml` | `cpp` | `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`, and `make sanitize-cpp-tsan` only when dispatched by hand with `sanitizer=tsan` -- only in a full run: monthly, by hand, and on a pull request labeled `ci:full` ([The slow jobs](#the-slow-jobs)) |
 | `.github/workflows/release.yml` | `release` | run by hand on the default branch, in the `release` environment: the next free `YYYY.MM.DD.N` version, `make check`, the release's files, and a tag and GitHub release with generated notes ([Releases](release.md)) |
-| `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request, on `main` and weekly; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
+| `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request, on `main` and by hand; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
 
 ## What runs when
@@ -837,13 +837,13 @@ broken workflow fails the gate rather than only the pre-commit hook.
 
 ## Security
 
-`security.yml` runs on every pull request, on every push to `main`, weekly,
-and on manual dispatch:
+`security.yml` runs on every pull request, on every push to `main`, and on
+manual dispatch; nothing is scheduled:
 
-- `secrets` runs gitleaks from its image, pinned by digest, over a pull
-  request's own commits, and over the full history on `main`, weekly and on
-  dispatch, so a rule update in the scanner reaches commits nobody is pushing
-  to. Findings are redacted and stay in the job log. It needs Docker on the
+- `secrets` runs gitleaks from its image, pinned by digest, over every
+  commit a pull request brings, a branch merged into it included, and over
+  the full history on `main` and on dispatch, so a manual run carries a rule
+  update in the scanner to commits nobody is pushing to. Findings are redacted and stay in the job log. It needs Docker on the
   runner and no license key, which `gitleaks-action` requires for a
   repository an organization owns.
 - `dependency-review` checks the dependencies a pull request adds or

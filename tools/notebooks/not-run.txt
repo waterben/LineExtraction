@@ -1,0 +1,13 @@
+# Notebooks `make test-notebooks` leaves out, one path per line with the
+# reason. Each predates the check and is listed in docs/internal/backlog.md;
+# fix one, run it with `uv run python -m tools.notebooks.execute <path>`,
+# then remove its line.
+examples/notebooks/demo_rerun_lsd.ipynb  # LsdFGioi moved to le_lsd_contrib
+examples/notebooks/demo_stereo_reconstruction.ipynb  # needs the MDB download
+examples/notebooks/intro_line_extraction_overview.ipynb  # LsdFGioi moved to le_lsd_contrib
+examples/notebooks/tutorial_1_fundamentals.ipynb  # needs the BSDS500 images; without them it plots an empty list
+examples/notebooks/tutorial_2_pipelines.ipynb  # needs the BSDS500 images under resources/datasets
+examples/notebooks/tutorial_3_evaluation.ipynb  # LsdFGioi moved to le_lsd_contrib
+examples/notebooks/tutorial_4_algorithm.ipynb  # iterates a pybind11 enum type
+examples/notebooks/tutorial_5_advanced_filters.ipynb  # SusanGradient moved to le_imgproc_contrib
+examples/notebooks/tutorial_7_3d_geometry.ipynb  # calls a tuple attribute

@@ -48,4 +48,9 @@ WarningsAsErrors: '*'
 # system's. `make typecheck-cpp` passes the roots in tools/cpp/roots.txt as
 # --header-filter, which takes the place of a HeaderFilterRegex here.
 FormatStyle: none
+# clang's -Wdocumentation, reported as clang-diagnostic-documentation: an
+# @param naming no parameter, an @return on a void function, an empty
+# command. The cpp-governance skill states the comment form;
+# `make doc-check-cpp` holds the declarations clang leaves undocumented.
+ExtraArgs: [-Wdocumentation]
 ...

@@ -1,7 +1,7 @@
 [project]
 name = "line-extraction-deps-env"
-version = "0.1.0"
-requires-python = ">=3.10"
+version = "0.0.0"
+requires-python = ">=3.12"
 dependencies = [
     "debugpy==1.8.14",
     "gitpython==3.1.43",

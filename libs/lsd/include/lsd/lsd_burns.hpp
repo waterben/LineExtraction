@@ -37,7 +37,6 @@ static const int BURNS_NMS = 1;
 /// @tparam FIT Line fitting class
 ///
 /// **Example:**
-/// @example examples/lsd/lsd.cpp
 ///
 /// @code{cpp}
 /// #include <lsd/lsd_burns.hpp>

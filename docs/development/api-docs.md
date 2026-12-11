@@ -30,25 +30,41 @@ The reference is a package's public API, nothing else:
 
 ## How a comment is written
 
-A comment starts with `///` and is plain prose. Its first sentence is the
-summary; the rest says what the declaration returns, what it throws and
-anything a caller has to know. Markdown works, so code is in backticks.
+A comment starts with `///` and opens with `@brief` and a one-sentence
+summary. The detail a caller needs follows as its own paragraph, after an
+empty `///` line, and the Doxygen commands close it: `@tparam` for every
+template parameter, `@param` for every parameter, `@return` for a value
+returned, `@throws` for each exception thrown on purpose, and `@note` for
+what a caller must not miss. Markdown works, so code is in backticks.
 
 ```cpp
-/// A greeting, built, tested and documented the way every package here is.
-namespace lineextraction {
+/// @brief Edge detection, linking and thresholding.
+namespace lsfm {
 
-/// Returns a greeting for `name`, without its surrounding whitespace.
+/// @brief Estimate a threshold from an image's gradient histogram.
 ///
-/// Throws std::invalid_argument when `name` is blank.
-[[nodiscard]] std::string greet(std::string_view name);
+/// The histogram's bins span the magnitude's range.
+///
+/// @param mag Gradient magnitude image.
+/// @return The threshold, in the units of `mag`.
+/// @throws std::invalid_argument when `mag` is empty.
+[[nodiscard]] double estimateThreshold(const cv::Mat& mag);
 
-}  // namespace lineextraction
+}  // namespace lsfm
 ```
 
-No `@param`, `\brief` or other Doxygen command: a sentence naming the
-argument says the same and reads as well in the header as in the reference.
 `cpp-governance` states the rule with the rest of the header conventions.
+`make doc-check-cpp` holds every header under a package's `include/` and
+`src/` to it: `tools/cpp/doc_comments.py` parses each header with clang,
+with the include paths Bazel's compile actions use, and fails on a public
+declaration without a comment, a comment that does not open with `@brief`,
+a parameter without its `@param` or `@tparam`, and a function returning a
+value without its `@return`. It needs a Bazel build of the C++ roots, so it
+runs with `make typecheck-cpp` rather than with the linters.
+`tools/cpp/doc-comments-baseline.txt` lists the findings the library's
+headers had when the check arrived, one `<file>: <finding>` per line, and
+works as the API reference's baseline below does: the list only shrinks,
+and `uv run python -m tools.cpp.doc_comments --write-baseline` rewrites it.
 
 Each package's namespace carries one comment, in any of its headers. It is
 required, not decoration: without it Doxygen leaves everything in the
@@ -65,12 +81,32 @@ things, and names the file and line of each:
   macro. Doxygen's own warning for this is switched off, because it stays
   silent about everything in a namespace that has no comment; the XML lists
   every declaration either way.
-- **A comment Doxygen cannot read** -- a malformed command, an unknown
-  one, a code block left open. `WARN_AS_ERROR` turns every such warning
-  into a failure.
+- **A comment Doxygen cannot read, or one that leaves a parameter out** --
+  a malformed command, an unknown one, a code block left open, a function
+  whose comment documents some of its parameters but not all
+  (`WARN_NO_PARAMDOC`). `WARN_AS_ERROR` turns every such warning into a
+  failure.
 
 A friend declaration needs no comment of its own; the function it names
 does.
+
+## The baseline
+
+The library's headers predate the check, so
+`tools/cpp/api-docs-baseline.txt` lists the declarations it accepts without
+a comment, one `<file>: <kind> <name>` per line. A line carries no line
+number, so an edit above a declaration does not move it, and overloads of
+one name share a line. The check fails on an undocumented declaration the
+list does not name, and on a listed one that now has its comment, so the
+list only shrinks: document a declaration, remove its line. Never add a
+line by hand;
+
+```bash
+uv run python -m tools.cpp.api_docs --write-baseline
+```
+
+rewrites the list from the current headers, for the rare change that moves
+or renames many declarations at once.
 
 ## Publishing it
 

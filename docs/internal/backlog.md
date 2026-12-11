@@ -39,6 +39,26 @@ come; each one would have caught a bug that was fixed by hand instead.
   explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
   `.clang-tidy`'s exclusions.
 
+- **Notebooks that no longer run.** `make test-notebooks` runs each notebook
+  under `examples/notebooks/` in a fresh kernel. Nine predate that check and
+  fail, so `tools/notebooks/not-run.txt` leaves them out, each with its
+  reason: four use `LsdFGioi` or `SusanGradient`, which moved to the
+  `le_lsd_contrib` and `le_imgproc_contrib` modules; three need the MDB or
+  BSDS500 images, which a fresh checkout does not have (a notebook in the
+  gate needs no download, so these either ship a small sample or move to
+  `docs/untracked/`); two call the bindings in ways they no longer support.
+  Fix one, then remove its line.
+- **Headers that do not compile on their own.** `make doc-check-cpp` parses
+  every header alone, and eight fail: `edge/segment_sampler.hpp` (pointer and
+  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp`,
+  `lfd/MotionPointMatcher.hpp`, `lfd/PairwiseLineMatcher.hpp` and the
+  `lsd_edlz`, `lsd_edta`, `lsd_ep` and `lsd_fgioi` headers (missing includes
+  or contrib dependencies). Each is in `tools/cpp/doc-comments-baseline.txt`
+  as "clang could not parse this header"; make one self-contained, then
+  remove its line.
+- **Doc comments the check does not accept yet.** About 1,700 findings in
+  `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
+  and parameters without `@param`. Fix a header's, then rewrite the list.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

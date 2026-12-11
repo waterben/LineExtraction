@@ -1,0 +1,654 @@
+# The public C++ declarations accepted without a comment, because the headers
+# predate `make docs-cpp`. Document one and remove its line; the check fails
+# on a line whose declaration has its comment. Never add a line by hand:
+# `uv run python -m tools.cpp.api_docs --write-baseline` rewrites the list.
+libs/algorithm/include/algorithm/accuracy_measure.hpp: namespace lsfm
+libs/algorithm/include/algorithm/accuracy_measure.hpp: type alias lsfm::AccuracyMeasure::LineSegmentType
+libs/algorithm/include/algorithm/accuracy_measure.hpp: type alias lsfm::AccuracyMeasure::LineSegmentVector
+libs/algorithm/include/algorithm/detector_profile.hpp: class lsfm::DetectorProfile
+libs/algorithm/include/algorithm/image_analyzer.hpp: class lsfm::ImageAnalyzer
+libs/algorithm/include/algorithm/image_analyzer.hpp: function lsfm::ImageAnalyzer::ImageAnalyzer
+libs/algorithm/include/algorithm/line_connect.hpp: function lsfm::LineConnect::~LineConnect
+libs/algorithm/include/algorithm/line_connect.hpp: type alias lsfm::LineConnect::LineSegmentType
+libs/algorithm/include/algorithm/line_connect.hpp: type alias lsfm::LineConnect::LineSegmentVector
+libs/algorithm/include/algorithm/line_continuity.hpp: function lsfm::LineContinuityOptimizer::~LineContinuityOptimizer
+libs/algorithm/include/algorithm/line_continuity.hpp: type alias lsfm::LineContinuityOptimizer::LineSegmentType
+libs/algorithm/include/algorithm/line_continuity.hpp: type alias lsfm::LineContinuityOptimizer::LineSegmentVector
+libs/algorithm/include/algorithm/line_merge.hpp: function lsfm::LineMerge::~LineMerge
+libs/algorithm/include/algorithm/line_merge.hpp: type alias lsfm::LineMerge::LineSegmentType
+libs/algorithm/include/algorithm/line_merge.hpp: type alias lsfm::LineMerge::LineSegmentVector
+libs/algorithm/include/algorithm/precision_optimize.hpp: function lsfm::PrecisionOptimize::~PrecisionOptimize
+libs/algorithm/include/algorithm/precision_optimize.hpp: type alias lsfm::PrecisionOptimize::LineSegmentType
+libs/algorithm/include/algorithm/precision_optimize.hpp: type alias lsfm::PrecisionOptimize::LineSegmentVector
+libs/algorithm/include/algorithm/precision_optimize.hpp: type alias lsfm::PrecisionOptimize::MeanFunc
+libs/algorithm/include/algorithm/preset_store.hpp: class lsfm::PresetStore
+libs/algorithm/include/algorithm/preset_store.hpp: variable lsfm::PresetStore::ACCURATE
+libs/algorithm/include/algorithm/preset_store.hpp: variable lsfm::PresetStore::BALANCED
+libs/algorithm/include/algorithm/search_strategy.hpp: function lsfm::GridSearchStrategy::GridSearchStrategy
+libs/algorithm/include/algorithm/search_strategy.hpp: function lsfm::GridSearchStrategy::~GridSearchStrategy
+libs/algorithm/include/algorithm/search_strategy.hpp: function lsfm::ParamRange::ParamRange
+libs/algorithm/include/algorithm/search_strategy.hpp: function lsfm::RandomSearchStrategy::~RandomSearchStrategy
+libs/algorithm/include/algorithm/search_strategy.hpp: function lsfm::SearchStrategy::~SearchStrategy
+libs/edge/include/edge/edge_drawing.hpp: function lsfm::EsdDrawing::EsdDrawing
+libs/edge/include/edge/edge_drawing.hpp: function lsfm::EsdDrawing::operator=
+libs/edge/include/edge/edge_linking.hpp: function lsfm::EsdLinking::EsdLinking
+libs/edge/include/edge/edge_linking.hpp: function lsfm::EsdLinking::magMul
+libs/edge/include/edge/edge_linking.hpp: function lsfm::EsdLinking::magThresold
+libs/edge/include/edge/edge_linking.hpp: function lsfm::EsdLinking::operator=
+libs/edge/include/edge/edge_linking.hpp: function lsfm::EsdLinking::valueMagThreshold
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::EsdPattern
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::magMul
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::magThresold
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::maxGap
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::minPixels
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::operator=
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::patternThreshold
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::primitives
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::valueMagMul
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::valueMagThreshold
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::valueMaxGap
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::valueMinPixel
+libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::valuePatThreshold
+libs/edge/include/edge/edge_segment.hpp: class lsfm::EdgeSegment
+libs/edge/include/edge/edge_segment.hpp: function lsfm::EsdBase::EsdBase
+libs/edge/include/edge/edge_segment.hpp: function lsfm::EsdBase::~EsdBase
+libs/edge/include/edge/edge_segment.hpp: function lsfm::EsdBasePattern::EsdBasePattern
+libs/edge/include/edge/edge_segment.hpp: function lsfm::absDiff< 4 >
+libs/edge/include/edge/edge_segment.hpp: function lsfm::absDiff< 8 >
+libs/edge/include/edge/edge_segment.hpp: function lsfm::fixDir< 4 >
+libs/edge/include/edge/edge_segment.hpp: function lsfm::fixDir< 8 >
+libs/edge/include/edge/edge_simple.hpp: function lsfm::EsdSimple::EsdSimple
+libs/edge/include/edge/edge_simple.hpp: function lsfm::EsdSimple::operator=
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceGRAD::EdgeSourceGRAD
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceGRAD::valueUseDir
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceI::EdgeSourceI
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceI::~EdgeSourceI
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceLAPLACE::EdgeSourceLAPLACE
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceLAPLACE::valueDirOps
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceNMS::EdgeSourceNMS
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceNMS_ZC::EdgeSourceNMS_ZC
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourcePC::EdgeSourcePC
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourcePCLZC::EdgeSourcePCLZC
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourcePCLZC::filterDirCheckY
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourcePCLZC::filterDirX
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourcePCLZC::filterDirY
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourcePCZC::EdgeSourcePCZC
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceQUAD::EdgeSourceQUAD
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceQUAD::valueQuadOps
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceQUAD::valueUseDir
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceQUADZC::EdgeSourceQUADZC
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceQUADZC::valueDirOps
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceQUADZC::valueQuadOps
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceT::EdgeSourceT
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceT::~EdgeSourceT
+libs/edge/include/edge/edge_source.hpp: function lsfm::EdgeSourceZC::EdgeSourceZC
+libs/edge/include/edge/edge_source.hpp: type alias lsfm::EdgeSourcePCLZC::dir_type
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceLAPLACE::dirOps_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceLAPLACE::fresults_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceLAPLACE::laplace_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourcePCLZC::dirMap_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourcePCLZC::seeds_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceQUAD::quadOps_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceQUAD::useDir_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceQUADZC::dirOps_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceQUADZC::quadOps_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceT::epe_
+libs/edge/include/edge/edge_source.hpp: variable lsfm::EdgeSourceT::erf_
+libs/edge/include/edge/fit.hpp: function lsfm::EigenCVFit::EigenCVFit
+libs/edge/include/edge/fit.hpp: function lsfm::EigenCVFit::eigen
+libs/edge/include/edge/fit.hpp: function lsfm::EigenCVFit::fit
+libs/edge/include/edge/fit.hpp: function lsfm::EigenCVFit::fit_unorm
+libs/edge/include/edge/fit.hpp: function lsfm::EigenFit::EigenFit
+libs/edge/include/edge/fit.hpp: function lsfm::EigenFit::eigen
+libs/edge/include/edge/fit.hpp: function lsfm::EigenFit::fit
+libs/edge/include/edge/fit.hpp: function lsfm::EigenFit::fit_unorm
+libs/edge/include/edge/fit.hpp: function lsfm::FitLine::FitLine
+libs/edge/include/edge/fit.hpp: function lsfm::FitLine::apply
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFit::MEstimatorFit
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFit::fit
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFit< FT, cv::Point >::MEstimatorFit
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFit< FT, cv::Point >::fit
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFit< FT, cv::Point >::name
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::MEstimatorFitLine
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::aEps
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::distance
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::param
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::rEps
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::valueAEps
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::valueDist
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::valueParam
+libs/edge/include/edge/fit.hpp: function lsfm::MEstimatorFitLine::valueREps
+libs/edge/include/edge/fit.hpp: function lsfm::RegressionFit::fit
+libs/edge/include/edge/fit.hpp: function lsfm::RegressionFit::fit_unorm
+libs/edge/include/edge/fit.hpp: variable lsfm::FitLine::fit_
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit::aeps
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit::dist
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit::param
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit::reps
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit< FT, cv::Point >::aeps
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit< FT, cv::Point >::dist
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit< FT, cv::Point >::param
+libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit< FT, cv::Point >::reps
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::convert
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::convertDir
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toIndex
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toIndexI
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toIndexV
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toPoint
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toPointI
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toPointV
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::convert
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::convertDir
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toIndex
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toIndexI
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toIndexV
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toPoint
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toPointI
+libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toPointV
+libs/edge/include/edge/index.hpp: function lsfm::is_same
+libs/edge/include/edge/index.hpp: function lsfm::point2Index
+libs/edge/include/edge/index.hpp: function lsfm::toVec2
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::LineTracer
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::edgeMap
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::indexes
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::points
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::segments
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceBinary
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceBinaryTrimmed
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceDirmap
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceDirmapTrimmed
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::tracePointList
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::tracePoints
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueMaxGap
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueMinPix
+libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueSearchSteps
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::NfaBinom2
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::binomial
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::createDirVec
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::epsilon
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::eval
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::evalLV
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::log_eps
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::log_nfa
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::nfa
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::precision
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::threshold
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::update
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::valueLogEps
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::valuePrecision
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::NfaBinom
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::aligned
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::angleDiff
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::angleDiffD
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::createDirVec
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::epsilon
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::eval
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::evalLV
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::log_eps
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::log_nfa
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::nfa
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::precision
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::threshold
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::update
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::valueLogEps
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom::valuePrecision
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::NfaContrast
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::epsilon
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::eval
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::evalLV
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::getC
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::getH
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::getNl
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::log_eps
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::log_nfa
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::nfa
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::update
+libs/edge/include/edge/nfa.hpp: function lsfm::NfaContrast::valueLogEps
+libs/edge/include/edge/nfa.hpp: macro log_gamma
+libs/edge/include/edge/nfa.hpp: type alias lsfm::NfaBinom2::PointVector
+libs/edge/include/edge/nfa.hpp: type alias lsfm::NfaBinom::PointVector
+libs/edge/include/edge/nfa.hpp: type alias lsfm::NfaContrast::PointVector
+libs/edge/include/edge/nms.hpp: function lsfm::FastNMS4::name
+libs/edge/include/edge/nms.hpp: function lsfm::FastNMS4::process
+libs/edge/include/edge/nms.hpp: function lsfm::FastNMS8::name
+libs/edge/include/edge/nms.hpp: function lsfm::FastNMS8::process
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::NonMaximaSuppression
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::border
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::directionMap
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::magMax
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::process
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::processD
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::processE
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::processPC
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::processQ
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::seeds
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::threshold
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::thresholdHigh
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::thresholdLow
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::valueBorder
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::valueThresholdHigh
+libs/edge/include/edge/nms.hpp: function lsfm::NonMaximaSuppression::valueThresholdLow
+libs/edge/include/edge/nms.hpp: function lsfm::PreciseNMS::process
+libs/edge/include/edge/nms.hpp: function lsfm::PreciseNMS::processf
+libs/edge/include/edge/nms.hpp: type alias lsfm::NonMaximaSuppression::dir_type
+libs/edge/include/edge/nms.hpp: type alias lsfm::NonMaximaSuppression::grad_type
+libs/edge/include/edge/nms.hpp: type alias lsfm::NonMaximaSuppression::mag_type
+libs/edge/include/edge/nms.hpp: variable lsfm::EMap4::NUM_DIR
+libs/edge/include/edge/nms.hpp: variable lsfm::EMap8::NUM_DIR
+libs/edge/include/edge/nms.hpp: variable lsfm::FastNMS4::NUM_DIR
+libs/edge/include/edge/nms.hpp: variable lsfm::FastNMS8::NUM_DIR
+libs/edge/include/edge/nms.hpp: variable lsfm::NonMaximaSuppression::NUM_DIR
+libs/edge/include/edge/nms.hpp: variable lsfm::PreciseNMS::NUM_DIR
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::errorDistance
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::maxDistance
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::minPoints
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::valueErrorDistance
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::valueMaxDistance
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::valueMinPoints
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::SegmentSampler::SegmentSampler
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::SegmentSampler::processImpl
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::SegmentSampler::processSingle
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::distance
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::minPoints
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::valueDistance
+libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::valueMinPoints
+libs/edge/include/edge/segment_sampler.hpp: variable lsfm::SegmentSampler::points_
+libs/edge/include/edge/segment_sampler.hpp: variable lsfm::SegmentSampler::segments_
+libs/edge/include/edge/spe.hpp: function lsfm::PixelEstimator::convert
+libs/edge/include/edge/spe.hpp: function lsfm::PixelEstimator::convertDir
+libs/edge/include/edge/spe.hpp: function lsfm::SubPixelEstimator::convert
+libs/edge/include/edge/spe.hpp: function lsfm::SubPixelEstimator::convertDir
+libs/edge/include/edge/spe.hpp: function lsfm::SubPixelEstimator::convertP
+libs/edge/include/edge/spe.hpp: function lsfm::SubPixelEstimator::convertPDir
+libs/edge/include/edge/split.hpp: class lsfm::AdaptiveLeastSquareSplit
+libs/edge/include/edge/split.hpp: class lsfm::LeastSquareSplit
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::AdaptiveLeastSquareSplit
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::apply
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::applyD
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::applyP
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::distance
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::minLength
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::setup
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::valueDistance
+libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::valueMinLength
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::ExtRamerSplit
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::apply
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::applyD
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::applyP
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::distance
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::distanceHigh
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::distanceLow
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::minLength
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::setup
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::valueDistanceHigh
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::valueDistanceLow
+libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::valueMinLength
+libs/edge/include/edge/split.hpp: function lsfm::ExtSplitCheck::check
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::LeastSquareSplit
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::apply
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::applyD
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::applyP
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::distance
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::line_mode
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::minLength
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::setup
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::valueDistance
+libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::valueMinLength
+libs/edge/include/edge/split.hpp: function lsfm::NoMerge::apply
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::apply
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::applyD
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::applyP
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::distance
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::minLength
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::setup
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::valueDistance
+libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::valueMinLength
+libs/edge/include/edge/split.hpp: function lsfm::SimpleMerge::apply
+libs/edge/include/edge/split.hpp: function lsfm::SimpleSplitCheck::check
+libs/edge/include/edge/split.hpp: function lsfm::distanceCheck
+libs/edge/include/edge/split.hpp: type alias lsfm::AdaptiveLeastSquareSplit::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::AdaptiveLeastSquareSplit::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::AdaptiveLeastSquareSplit::point_type
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtRamerSplit::Merge
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtRamerSplit::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtRamerSplit::SplitCheck
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtRamerSplit::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtRamerSplit::mat_type
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtRamerSplit::point_type
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtSplitCheck::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtSplitCheck::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtSplitCheck::mat_type
+libs/edge/include/edge/split.hpp: type alias lsfm::ExtSplitCheck::point_type
+libs/edge/include/edge/split.hpp: type alias lsfm::LeastSquareSplit::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::LeastSquareSplit::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::LeastSquareSplit::point_type
+libs/edge/include/edge/split.hpp: type alias lsfm::NoMerge::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::NoMerge::SplitCheck
+libs/edge/include/edge/split.hpp: type alias lsfm::NoMerge::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::NoMerge::mat_type
+libs/edge/include/edge/split.hpp: type alias lsfm::NoMerge::point_type
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleMerge::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleMerge::SplitCheck
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleMerge::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleMerge::mat_type
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleMerge::point_type
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleSplitCheck::PointVector
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleSplitCheck::float_type
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleSplitCheck::mat_type
+libs/edge/include/edge/split.hpp: type alias lsfm::SimpleSplitCheck::point_type
+libs/edge/include/edge/threshold.hpp: function lsfm::Threshold::Threshold
+libs/edge/include/edge/threshold.hpp: function lsfm::Threshold::~Threshold
+libs/edge/include/edge/threshold.hpp: variable lsfm::DynamicThreshold::r_
+libs/edge/include/edge/threshold.hpp: variable lsfm::DynamicThreshold::th_
+libs/edge/include/edge/threshold.hpp: variable lsfm::LocalThreshold::th_
+libs/edge/include/edge/threshold.hpp: variable lsfm::LocalThreshold::wx_
+libs/edge/include/edge/threshold.hpp: variable lsfm::LocalThreshold::wy_
+libs/edge/include/edge/zc.hpp: function lsfm::EZCMap4::map
+libs/edge/include/edge/zc.hpp: function lsfm::EZCMap4::mapDiff
+libs/edge/include/edge/zc.hpp: function lsfm::EZCMap4::type
+libs/edge/include/edge/zc.hpp: function lsfm::EZCMap8::map
+libs/edge/include/edge/zc.hpp: function lsfm::EZCMap8::mapDiff
+libs/edge/include/edge/zc.hpp: function lsfm::EZCMap8::type
+libs/edge/include/edge/zc.hpp: function lsfm::FastZC::name
+libs/edge/include/edge/zc.hpp: function lsfm::FastZC::process
+libs/edge/include/edge/zc.hpp: function lsfm::FastZC::processN
+libs/edge/include/edge/zc.hpp: function lsfm::NCC_BASIC::test
+libs/edge/include/edge/zc.hpp: function lsfm::PreciseZC::name
+libs/edge/include/edge/zc.hpp: function lsfm::PreciseZC::process
+libs/edge/include/edge/zc.hpp: function lsfm::PreciseZC::processN
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::ZeroCrossing
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::border
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::directionMap
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::process
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::processD
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::processG
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::processQ
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::processQD
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::seeds
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::threshold
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::thresholdHigh
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::thresholdLow
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::valueBorder
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::valueThresholdHigh
+libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::valueThresholdLow
+libs/edge/include/edge/zc.hpp: function lsfm::eps_zero
+libs/edge/include/edge/zc.hpp: function lsfm::zc_base
+libs/edge/include/edge/zc.hpp: type alias lsfm::ZeroCrossing::dir_type
+libs/edge/include/edge/zc.hpp: type alias lsfm::ZeroCrossing::grad_type
+libs/edge/include/edge/zc.hpp: type alias lsfm::ZeroCrossing::lapalce_type
+libs/edge/include/edge/zc.hpp: variable lsfm::EZCMap4::NUM_DIR
+libs/edge/include/edge/zc.hpp: variable lsfm::EZCMap8::NUM_DIR
+libs/edge/include/edge/zc.hpp: variable lsfm::FastZC::NUM_DIR
+libs/edge/include/edge/zc.hpp: variable lsfm::PreciseZC::NUM_DIR
+libs/edge/include/edge/zc.hpp: variable lsfm::ZeroCrossing::NUM_DIR
+libs/eval/include/eval/cv_data_provider.hpp: function lsfm::FileCVDataProvider::~FileCVDataProvider
+libs/eval/include/eval/cv_data_provider.hpp: type alias lsfm::CVDataProvider
+libs/eval/include/eval/cv_data_provider.hpp: variable lsfm::CVData::name
+libs/eval/include/eval/cv_data_provider.hpp: variable lsfm::CVData::src
+libs/eval/include/eval/cv_measure.hpp: type alias lsfm::CVPerformanceMeasureVector
+libs/eval/include/eval/cv_measure.hpp: type alias lsfm::PerformanceMeasure
+libs/eval/include/eval/cv_measure.hpp: type alias lsfm::PerformanceMeasureVector
+libs/eval/include/eval/cv_measure.hpp: variable lsfm::CVPerformanceMeasure::height
+libs/eval/include/eval/cv_performance_task.hpp: function lsfm::CVPerformanceTaskBase::measure_ref
+libs/eval/include/eval/cv_performance_task.hpp: function lsfm::CVPerformanceTaskBase::~CVPerformanceTaskBase
+libs/eval/include/eval/cv_performance_task.hpp: function lsfm::FileCVPerformanceDataProvider::~FileCVPerformanceDataProvider
+libs/eval/include/eval/cv_performance_task.hpp: function lsfm::FileDataProvider::FileDataProvider
+libs/eval/include/eval/cv_performance_task.hpp: function lsfm::FileDataProvider::~FileDataProvider
+libs/eval/include/eval/cv_performance_task.hpp: type alias lsfm::CVPerformanceTaskBase::Base
+libs/eval/include/eval/cv_performance_task.hpp: type alias lsfm::CVPerformanceTaskBase::InputData
+libs/eval/include/eval/cv_performance_task.hpp: type alias lsfm::CVPerformanceTaskList
+libs/eval/include/eval/cv_performance_task.hpp: type alias lsfm::CVPerformanceTaskPtr
+libs/eval/include/eval/cv_performance_task.hpp: type alias lsfm::CVPerformanceTestPtr
+libs/eval/include/eval/data_provider.hpp: function lsfm::DataProvider::~DataProvider
+libs/eval/include/eval/input_task.hpp: function lsfm::InputTask::InputTask
+libs/eval/include/eval/input_task.hpp: function lsfm::InputTask::~InputTask
+libs/eval/include/eval/input_task.hpp: function lsfm::InputTaskRunner::~InputTaskRunner
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTask::InputData
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTaskRunner::DataProviderPtrList
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTaskRunner::DataProviderType
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTaskRunner::InputData
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTaskRunner::InputTaskPtr
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTaskRunner::InputTaskPtrList
+libs/eval/include/eval/input_task.hpp: type alias lsfm::InputTaskRunner::InputTaskType
+libs/eval/include/eval/measure.hpp: function lsfm::Measure::~Measure
+libs/eval/include/eval/measure_task.hpp: function lsfm::MeasureTask::MeasureTask
+libs/eval/include/eval/measure_task.hpp: function lsfm::MeasureTask::~MeasureTask
+libs/eval/include/eval/measure_task.hpp: function lsfm::MeasureTaskRunner::~MeasureTaskRunner
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTask::Base
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTask::InputData
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTask::Measures
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTask::MeasuresMap
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTask::Result
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTaskRunner::Base
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTaskRunner::DataProviderPtrList
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTaskRunner::InputData
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTaskRunner::MeasureTaskType
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTaskRunner::Measures
+libs/eval/include/eval/measure_task.hpp: type alias lsfm::MeasureTaskRunner::Result
+libs/eval/include/eval/performance_measure.hpp: function lsfm::TimingStrategy::~TimingStrategy
+libs/eval/include/eval/performance_measure.hpp: type alias lsfm::PerformanceMeasureBase::Result
+libs/eval/include/eval/performance_measure.hpp: type alias lsfm::PerformanceMeasureBaseVector
+libs/eval/include/eval/performance_task.hpp: function lsfm::PerformanceTask::PerformanceTask
+libs/eval/include/eval/performance_task.hpp: function lsfm::PerformanceTask::~PerformanceTask
+libs/eval/include/eval/performance_task.hpp: function lsfm::PerformanceTest::PerformanceTest
+libs/eval/include/eval/performance_task.hpp: function lsfm::PerformanceTest::~PerformanceTest
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTask::Base
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTask::InputData
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTask::Measures
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTest::Base
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTest::DataProviderPtrList
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTest::DataProviderType
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTest::InputData
+libs/eval/include/eval/performance_task.hpp: type alias lsfm::PerformanceTest::PerformanceTaskType
+libs/eval/include/eval/runfiles.hpp: function lsfm::FallbackRunfiles::FallbackRunfiles
+libs/eval/include/eval/runfiles.hpp: function lsfm::Runfiles::~Runfiles
+libs/eval/include/eval/runfiles.hpp: macro LSFM_HAS_BAZEL_RUNFILES
+libs/eval/include/eval/task.hpp: function lsfm::GenericInputData::GenericInputData
+libs/eval/include/eval/task.hpp: function lsfm::GenericInputData::~GenericInputData
+libs/eval/include/eval/task.hpp: function lsfm::ITask::~ITask
+libs/eval/include/eval/task.hpp: function lsfm::Task::Task
+libs/eval/include/eval/task.hpp: function lsfm::Task::~Task
+libs/eval/include/eval/task.hpp: function lsfm::TaskRunner::TaskRunner
+libs/eval/include/eval/task.hpp: function lsfm::TaskRunner::~TaskRunner
+libs/eval/include/eval/task.hpp: type alias lsfm::ITaskPtr
+libs/eval/include/eval/task.hpp: type alias lsfm::ITaskPtrList
+libs/eval/include/eval/task.hpp: type alias lsfm::Task::Ptr
+libs/eval/include/eval/task.hpp: type alias lsfm::Task::PtrList
+libs/geometry/include/geometry/base.hpp: enum Eigen::internal::traits< lsfm::Matx< _Scalar, _Rows, _Cols > >::
+libs/geometry/include/geometry/base.hpp: enum lsfm::Major::
+libs/geometry/include/geometry/base.hpp: function lsfm::Matx::operator[]
+libs/geometry/include/geometry/base.hpp: namespace Eigen::internal
+libs/geometry/include/geometry/camera.hpp: function lsfm::Camera::initSize
+libs/geometry/include/geometry/camera.hpp: type alias lsfm::Camera2P::float_type
+libs/geometry/include/geometry/camera.hpp: type alias lsfm::Camera::float_type
+libs/geometry/include/geometry/camera.hpp: type alias lsfm::CameraHom::float_type
+libs/geometry/include/geometry/camera.hpp: type alias lsfm::CameraPluecker::float_type
+libs/geometry/include/geometry/camera.hpp: variable lsfm::Camera::focal_
+libs/geometry/include/geometry/camera.hpp: variable lsfm::Camera::imageSize_
+libs/geometry/include/geometry/camera.hpp: variable lsfm::Camera::offset_
+libs/geometry/include/geometry/camera.hpp: variable lsfm::CameraHom::proj_
+libs/geometry/include/geometry/camera.hpp: variable lsfm::CameraPluecker::camMCOF_
+libs/geometry/include/geometry/camera.hpp: variable lsfm::CameraPluecker::rotMt_
+libs/geometry/include/geometry/cameracv.hpp: type alias lsfm::CameraCV::float_type
+libs/geometry/include/geometry/eigen2cv.hpp: enum cv::DataType< lsfm::Matx< FT, m, n > >::
+libs/geometry/include/geometry/eigen2cv.hpp: namespace cv
+libs/geometry/include/geometry/eigen2cv.hpp: type alias cv::DataType< lsfm::Matx< FT, m, n > >::channel_type
+libs/geometry/include/geometry/eigen2cv.hpp: type alias cv::DataType< lsfm::Matx< FT, m, n > >::value_type
+libs/geometry/include/geometry/eigen2cv.hpp: type alias cv::DataType< lsfm::Matx< FT, m, n > >::vec_type
+libs/geometry/include/geometry/eigen2cv.hpp: type alias cv::DataType< lsfm::Matx< FT, m, n > >::work_type
+libs/geometry/include/geometry/line.hpp: variable lsfm::Line::nx_
+libs/geometry/include/geometry/line.hpp: variable lsfm::Line::ny_
+libs/geometry/include/geometry/line.hpp: variable lsfm::LineSegment::beg_
+libs/geometry/include/geometry/multiview.hpp: type alias lsfm::MultiviewStereo::float_type
+libs/geometry/include/geometry/pose.hpp: type alias lsfm::Pose::float_type
+libs/geometry/include/geometry/stereo.hpp: type alias lsfm::Stereo::float_type
+libs/geometry/include/geometry/stereo.hpp: type alias lsfm::StereoPlane::float_type
+libs/geometry/include/geometry/stereo.hpp: variable lsfm::Stereo::camL_
+libs/geometry/include/geometry/stereo.hpp: variable lsfm::Stereo::rotL_
+libs/geometry/include/geometry/stereocv.hpp: type alias lsfm::StereoCV::float_type
+libs/geometry/include/geometry/stereocv.hpp: variable lsfm::StereoCV::projL_
+libs/imgproc/include/imgproc/derivative.hpp: function lsfm::Derivative::~Derivative
+libs/imgproc/include/imgproc/filter.hpp: function lsfm::FilterI::FilterI
+libs/imgproc/include/imgproc/filter.hpp: function lsfm::FilterI::~FilterI
+libs/imgproc/include/imgproc/gradient.hpp: function lsfm::GradientI::GradientI
+libs/imgproc/include/imgproc/gradient.hpp: function lsfm::GradientI::~GradientI
+libs/imgproc/include/imgproc/gradient_adapter.hpp: function lsfm::GradientEnergy::GradientEnergy
+libs/imgproc/include/imgproc/gradient_adapter.hpp: function lsfm::GradientPC::GradientPC
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::DirectionRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::GradientRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::IntensityRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::MagnitudeRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::dir_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::grad_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::img_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientEnergy::mag_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientOdd::GradientRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientOdd::IntensityRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientOdd::dir_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientOdd::grad_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientOdd::img_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientOdd::mag_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::DirectionRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::GradientRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::IntensityRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::MagnitudeRange
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::dir_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::grad_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::img_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: type alias lsfm::GradientPC::mag_type
+libs/imgproc/include/imgproc/gradient_adapter.hpp: variable lsfm::GradientOdd::quad_
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::AffineOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::AffineOperator::~AffineOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::BilateralOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::BilateralOperator::~BilateralOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::BlurOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::BlurOperator::~BlurOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianBlurOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianBlurOperator::~GaussianBlurOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianNoiseOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::GaussianNoiseOperator::~GaussianNoiseOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ImageOperator::~ImageOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::MedianBlurOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::MedianBlurOperator::~MedianBlurOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::NoOp::~NoOp
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::PerspectiveOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::PerspectiveOperator::~PerspectiveOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::PipelineOperator::~PipelineOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ResizeOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ResizeOperator::~ResizeOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::RotateOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::RotateOperator::~RotateOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ScaleOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::ScaleOperator::~ScaleOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::TranslateOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::TranslateOperator::~TranslateOperator
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::UniformNoiseOperator::create
+libs/imgproc/include/imgproc/image_operator.hpp: function lsfm::UniformNoiseOperator::~UniformNoiseOperator
+libs/imgproc/include/imgproc/interpolate.hpp: type alias lsfm::Fixed2BorderInterpolator::float_type
+libs/imgproc/include/imgproc/interpolate.hpp: type alias lsfm::Fixed2BorderInterpolator::mat_type
+libs/imgproc/include/imgproc/laplace.hpp: function lsfm::LaplaceI::LaplaceI
+libs/imgproc/include/imgproc/laplace.hpp: function lsfm::LaplaceI::~LaplaceI
+libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::AbsoluteMagnitude::AbsoluteMagnitude
+libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::Magnitude::Magnitude
+libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::QuadraticMagnitude::QuadraticMagnitude
+libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyI::PhaseCongruencyI
+libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyI::~PhaseCongruencyI
+libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyLaplaceI::PhaseCongruencyLaplaceI
+libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyLaplaceI::~PhaseCongruencyLaplaceI
+libs/imgproc/include/imgproc/pyramid.hpp: function lsfm::Pyramid::~Pyramid
+libs/imgproc/include/imgproc/quadrature.hpp: function lsfm::QuadratureI::QuadratureI
+libs/imgproc/include/imgproc/quadrature.hpp: function lsfm::QuadratureI::~QuadratureI
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdDynamic::~FdDynamic
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdDynamicI::~FdDynamicI
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdMat::FdMat
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::Fdc::~Fdc
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdcCombinedMat::FdcCombinedMat
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdcCombinedMat::~FdcCombinedMat
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdcMat::~FdcMat
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdcMatI::~FdcMatI
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdcObj::~FdcObj
+libs/lfd/include/lfd/FeatureDescriptor.hpp: function lsfm::FdcObjI::~FdcObjI
+libs/lfd/include/lfd/FeatureDescriptorLBD.hpp: function lsfm::FdLBD::FdLBD
+libs/lfd/include/lfd/FeatureDescriptorOpenCVLBD.hpp: function lsfm::FdOpenCVLBD::FdOpenCVLBD
+libs/lfd/include/lfd/FeatureFilter.hpp: function lsfm::FeatureFilter::~FeatureFilter
+libs/lfd/include/lfd/GenericDescriptor.hpp: variable lsfm::FdcGeneric::pos_
+libs/lfd/include/lfd/GenericDescriptor.hpp: variable lsfm::FdcGeneric::stepDir_
+libs/lfd/include/lfd/LRDescriptor.hpp: function lsfm::LRDescritpor::LRDescritpor
+libs/lfd/include/lfd/MotionDescriptor.hpp: function lsfm::MotionDescritpor::MotionDescritpor
+libs/lfd/include/lfd/MotionLineFilter.hpp: variable lsfm::MotionLineFilter::LineData::angle
+libs/lfd/include/lfd/MotionLineFilter.hpp: variable lsfm::MotionLineFilter::LineData::beg
+libs/lfd/include/lfd/lineMatching.hpp: macro MATCHES_DIST_THRESHOLD_LM
+libs/lfd/include/lfd/lineMatching.hpp: namespace cv::line_descriptor
+libs/lfd/include/lfd/lineMatching.hpp: type alias FT
+libs/lsd/include/lsd/lsd_base.hpp: function lsfm::LsdExt::LsdExt
+libs/lsd/include/lsd/lsd_cp.hpp: function lsfm::LsdCP::SearchState::SearchState
+libs/lsd/include/lsd/lsd_cp.hpp: function lsfm::LsdCP::SegmentState::SegmentState
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SearchState::dir
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SearchState::idx
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SearchState::x
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SearchState::y
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SegmentState::id
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SegmentState::pos
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SegmentState::rstate
+libs/lsd/include/lsd/lsd_cp.hpp: variable lsfm::LsdCP::SegmentState::sstate
+libs/lsd/include/lsd/lsd_edta.hpp: function DetectLinesByED
+libs/lsd/include/lsd/lsd_edta.hpp: struct LS
+libs/lsd/include/lsd/lsd_edta.hpp: variable LS::ex
+libs/lsd/include/lsd/lsd_edta.hpp: variable LS::ey
+libs/lsd/include/lsd/lsd_edta.hpp: variable LS::sx
+libs/lsd/include/lsd/lsd_edta.hpp: variable LS::sy
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::ImageData
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::Line
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::LineSegment
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::LineSegmentVector
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::LineVector
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::PointVector
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::float_type
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::line_point
+libs/lsd/include/lsd/lsd_el.hpp: type alias lsfm::LsdEL::point_type
+libs/lsd/include/lsd/lsd_fgioi.hpp: function lsfm::LsdFGioi::lineData
+libs/lsd/include/lsd/lsd_ld.hpp: function lsfm::LsdLd::init
+libs/lsd/include/lsd/lsd_ld.hpp: function lsfm::LsdLdES::init
+libs/lsd/include/lsd/lsd_ld.hpp: variable lsfm::LsdLd::points_
+libs/utility/include/utility/console_app.hpp: function lsfm::ConsoleApp::~ConsoleApp
+libs/utility/include/utility/console_app_interface.hpp: function lsfm::ConsoleAppInterface::~ConsoleAppInterface
+libs/utility/include/utility/format.hpp: namespace utility
+libs/utility/include/utility/option_manager.hpp: function lsfm::OptionManager::OptionEntry::OptionEntry
+libs/utility/include/utility/option_manager.hpp: function lsfm::OptionManager::~OptionManager
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::EntryBase
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::apply_default
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::expects_value
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::has_default
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::is_required
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::set_from_string
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::set_switch
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::was_set
+libs/utility/include/utility/options.hpp: function utility::Options::EntryBase::~EntryBase
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::StringEntry
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::apply_default
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::expects_value
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::has_default
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::is_required
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::set_from_string
+libs/utility/include/utility/options.hpp: function utility::Options::StringEntry::set_switch
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::SwitchEntry
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::apply_default
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::expects_value
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::has_default
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::is_required
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::set_from_string
+libs/utility/include/utility/options.hpp: function utility::Options::SwitchEntry::set_switch
+libs/utility/include/utility/options.hpp: variable utility::Options::EntryBase::description
+libs/utility/include/utility/options.hpp: variable utility::Options::EntryBase::long_name
+libs/utility/include/utility/options.hpp: variable utility::Options::EntryBase::seen
+libs/utility/include/utility/options.hpp: variable utility::Options::EntryBase::short_name
+libs/utility/include/utility/options.hpp: variable utility::Options::StringEntry::def_value
+libs/utility/include/utility/options.hpp: variable utility::Options::StringEntry::has_def
+libs/utility/include/utility/options.hpp: variable utility::Options::StringEntry::required
+libs/utility/include/utility/options.hpp: variable utility::Options::StringEntry::target
+libs/utility/include/utility/options.hpp: variable utility::Options::SwitchEntry::target
+libs/utility/include/utility/value.hpp: function lsfm::Value::Data::Data
+libs/utility/include/utility/value_manager.hpp: function lsfm::ValueManager::NameValuePair::NameValuePair
+libs/utility/include/utility/value_manager.hpp: function lsfm::ValueManager::ValueEntry::ValueEntry
+libs/utility/include/utility/value_manager.hpp: function lsfm::ValueManager::~ValueManager
+libs/utility/include/utility/value_manager.hpp: type alias lsfm::ValueManager::ValueMap

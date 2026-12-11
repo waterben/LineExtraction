@@ -17,6 +17,13 @@ Doxygen reads the headers under the C++ roots: the Doxyfile names them as
 beside the Doxyfile, so run Doxygen through it rather than on its own:
 
     python3 -m tools.cpp.api_docs [--doxyfile Doxyfile]
+
+A repository whose headers predate the check lists the declarations it
+accepts without a comment in tools/cpp/api-docs-baseline.txt, beside the
+roots, one `<file>: <kind> <name>` per line and no line numbers, so an edit
+above one does not move it. A declaration missing from the list fails, and
+so does a listed one that now has its comment, so the list only shrinks.
+`--write-baseline` rewrites it from the current headers.
 """
 
 from __future__ import annotations
@@ -34,6 +41,13 @@ from pathlib import Path
 from tools.cpp import roots as cpp_roots
 
 DOXYFILE = Path("Doxyfile")
+BASELINE = Path("tools/cpp/api-docs-baseline.txt")
+BASELINE_HEADER = """\
+# The public C++ declarations accepted without a comment, because the headers
+# predate `make docs-cpp`. Document one and remove its line; the check fails
+# on a line whose declaration has its comment. Never add a line by hand:
+# `uv run python -m tools.cpp.api_docs --write-baseline` rewrites the list.
+"""
 # The compounds whose members are API, and the ones that must be documented
 # themselves. A header file needs no comment of its own; what it declares
 # does.
@@ -55,6 +69,35 @@ class Undocumented:
 
     def __str__(self) -> str:
         return f"{self.file}:{self.line}: {self.kind} {self.name} has no comment"
+
+    @property
+    def key(self) -> str:
+        """The baseline's line for it: no line number, which an edit moves."""
+        return f"{self.file}: {self.kind} {self.name}"
+
+
+def read_baseline(path: Path) -> set[str]:
+    """The baseline's entries; an absent file accepts nothing."""
+    if not path.is_file():
+        return set()
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+def against_baseline(
+    missing: list[Undocumented], baseline: set[str]
+) -> tuple[list[Undocumented], list[str]]:
+    """The undocumented declarations the baseline does not accept, and the
+    baseline's entries that are no longer undocumented."""
+    keys = {entry.key for entry in missing}
+    new = [entry for entry in missing if entry.key not in baseline]
+    return new, sorted(baseline - keys)
+
+
+def baseline_text(missing: list[Undocumented]) -> str:
+    return BASELINE_HEADER + "".join(
+        f"{key}\n" for key in sorted({m.key for m in missing})
+    )
 
 
 def has_description(element: ET.Element) -> bool:
@@ -128,6 +171,11 @@ def output_directory(doxyfile_text: str) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--doxyfile", type=Path, default=DOXYFILE)
+    parser.add_argument(
+        "--write-baseline",
+        action="store_true",
+        help=f"rewrite {BASELINE} from the current headers instead of checking",
+    )
     args = parser.parse_args(argv)
 
     doxygen = shutil.which("doxygen")
@@ -152,9 +200,21 @@ def main(argv: list[str] | None = None) -> int:
     env = {**os.environ, "CPP_ROOTS": " ".join(roots)}
     status = subprocess.run([doxygen, args.doxyfile.name], cwd=root, env=env).returncode
     missing = undocumented(output / "xml", root)
+    baseline_path = root / BASELINE
+    if args.write_baseline:
+        baseline_path.write_text(baseline_text(missing), encoding="utf-8")
+        print(f"api_docs: {BASELINE} lists {len(missing)} declaration(s)")
+        return 0 if status == 0 else 1
+    missing, stale = against_baseline(missing, read_baseline(baseline_path))
     for entry in missing:
         print(entry, file=sys.stderr)
+    for key in stale:
+        print(
+            f"{BASELINE}: '{key}' is documented now; remove its line", file=sys.stderr
+        )
     problems = [f"{len(missing)} declaration(s) without a comment"] if missing else []
+    if stale:
+        problems.append(f"{len(stale)} stale baseline line(s)")
     if status != 0:
         problems.append("Doxygen warnings, above")
     if problems:
