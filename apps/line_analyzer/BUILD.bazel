@@ -189,6 +189,16 @@ cc_binary(
         "opengl",
         "qt5",
     ],
+    # The GUI needs Qt5 and OpenGL, which tools/scripts/detect_bazel_features.sh
+    # switches on where they are installed; elsewhere `bazel build //...` skips
+    # it instead of failing on the Qt headers the disabled libraries leave out.
+    target_compatible_with = select({
+        "//tools/bazel/features:qt5_enabled": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }) + select({
+        "//tools/bazel/features:opengl_enabled": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     deps = [
         ":line_analyzer_uic",
         "//libs/algorithm:lib_algorithm",
