@@ -37,6 +37,9 @@ The project includes automatic feature detection. Run once after setup:
 ```
 
 This creates `.bazelrc.user` with detected features (Qt5, OpenGL, CUDA).
+`make setup` runs it once, when there is no `.bazelrc.user` yet, and CI's
+setup action runs it on every job, so the Qt app and the OpenGL paths are
+built and tested there too.
 After running, you can build without explicit flags:
 
 ```bash

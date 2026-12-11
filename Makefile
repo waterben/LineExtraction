@@ -129,6 +129,9 @@ help: ## Show this help
 
 setup: setup-deps ## Install every dependency and the git hooks
 	$(UV) run pre-commit install
+# The feature flags for what this machine has, Qt5, OpenGL and CUDA, into the
+# gitignored .bazelrc.user; a file already there is the developer's and is kept.
+	[ -f .bazelrc.user ] || tools/scripts/detect_bazel_features.sh
 # Once setup-deps has synced the .venv. Not in SETUP: setup-deps is what CI's
 # setup action runs, and a job that tests no Python must not build the C++.
 	$(MAKE) --no-print-directory bindings-env
