@@ -5,16 +5,15 @@
 # (tools/dev/online-session-setup.sh, which installs only the packages that
 # are missing) and CI (.github/actions/setup) all install this list, and
 # tools/quality/lint_contract_test.sh holds each of them to it. The versions
-# are the release's, so every machine on 24.04 formats and analyzes
-# with the same clang-format and clang-tidy: GCC 13 and LLVM 18.
+# are the release's: GCC 13 and LLVM 18. clang-format and clang-tidy are not
+# here: `uv.lock` pins them, so every machine formats and analyzes with the
+# same LLVM 21 whatever its distribution ships.
 #
 # g++ is the compiler Bazel's auto-configured toolchain finds first; clang is
 # the one `--config=clang` selects. gdb serves the VS Code debug
 # configuration in .vscode/launch.json.
 g++
 clang
-clang-format
-clang-tidy
 gdb
 # doxygen writes the API reference, `make docs-cpp`.
 doxygen

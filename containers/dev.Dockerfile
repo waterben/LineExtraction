@@ -25,8 +25,8 @@ RUN apt-get update \
         bash-completion ca-certificates curl git less make python3 sudo xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# The C++ toolchain from Ubuntu's archive -- compilers, clang-format,
-# clang-tidy, gdb -- from the one list a native host and CI install too.
+# The C++ toolchain from Ubuntu's archive -- the compilers and gdb -- from
+# the one list a native host and CI install too.
 COPY containers/packages/ubuntu-cpp.txt /opt/toolchain/containers/packages/ubuntu-cpp.txt
 RUN apt-get update \
     && grep -vE '^[[:space:]]*(#|$)' /opt/toolchain/containers/packages/ubuntu-cpp.txt \

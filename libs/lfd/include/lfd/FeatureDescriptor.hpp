@@ -126,8 +126,7 @@ class FdcObjI {
   template <template <class, class...> class GV,
             class... Args1,
             class MV,
-            template <class, class...>
-            class DV,
+            template <class, class...> class DV,
             class... Args2>
   void createList(const GV<GT, Args1...>& input, const MV& mask, DV<DT, Args2...>& dst) {
     dst.resize(input.size());

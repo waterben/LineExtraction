@@ -321,7 +321,7 @@ void bind_line_segment(py::module_& m, const std::string& suffix) {
           py::arg("max_x"), py::arg("max_y"), py::arg("min_x") = FT(0), py::arg("min_y") = FT(0),
           "Return segment trimmed to bounding box.")
       .def(
-          "check_overlap", [](LST& ls, LST other) { return ls.checkOverlap(other); }, py::arg("other"),
+          "check_overlap", [](LST& ls, const LST& other) { return ls.checkOverlap(other); }, py::arg("other"),
           "Check if this segment overlaps with another.")
       .def(
           "error", [](const LST& ls, const LineT& ref) { return ls.error(ref); }, py::arg("reference_line"),

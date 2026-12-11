@@ -82,7 +82,7 @@ a file handed to `clang-format` or `buildifier` by hand gets no such check,
 so look at the list first. The style is `.clang-format`'s, and its
 `ColumnLimit` equals `.editorconfig`'s C++ line length --
 `tools/quality/lint_contract_test.sh` holds the two equal. **Only the
-clang-format `uv.lock` pins counts**, LLVM 18.1.3, which both targets run
+clang-format `uv.lock` pins counts**, LLVM 21.1.6, which both targets run
 through uv: another version, such as a newer distribution's or one an editor
 bundles, formats the same file differently. To format one file by hand, run
 `uv run clang-format -i <file>`, not the machine's own.
