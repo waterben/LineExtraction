@@ -37,10 +37,10 @@ about shape.
    class hierarchies.
 3. **Type hints on all public APIs** -- enables IDE support and static
    analysis.
-4. **Concise docstrings, not Sphinx-style** -- see `python-governance`: a
-   short one-line-or-few-line docstring, with the type hints `mypy --strict`
-   already requires carrying the parameter/return information, rather than a
-   `:param:`/`:type:`/`:rtype:` convention.
+4. **Sphinx-style docstrings on public APIs** -- see `python-governance`: a
+   short summary line, then `:param:`, `:return:` and, where it applies,
+   `:raises:` fields; the type hints `mypy --strict` requires carry the
+   types, so no `:type:` or `:rtype:` field repeats them.
 5. **No global mutable state** -- pass dependencies explicitly (see
    `python-governance`'s ban on the `global` keyword in library code).
 6. **Keep adapters thin** -- an adapter over an external tool, service or

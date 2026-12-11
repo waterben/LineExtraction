@@ -145,7 +145,7 @@ on comes from a path a flag switches, and reproduces with the same flags:
 ## `make format-check-cpp` disagrees with the editor
 
 Every clang-format version formats some construct differently. The one the
-gate and CI run is the one `uv.lock` pins, LLVM 18.1.3, through
+gate and CI run is the one `uv.lock` pins, LLVM 21.1.6, through
 `uv run clang-format`, so a machine whose distribution ships a newer one, or
 an editor extension that bundles one, reformats files the gate then rejects,
 or the reverse. Point the editor at `.venv/bin/clang-format`, which
@@ -164,11 +164,10 @@ it -- `make build-cpp`, `make test-cpp`, `make sanitize-cpp`,
 `make bench-cpp` and the commands that build `//...` or a C++ root -- get
 past it. The same setup also installs the packages of
 `containers/packages/ubuntu-cpp.txt` that `dpkg-query` reports missing, and
-runs `apt-get update` only when one is. `make typecheck-cpp` needs
-`clang-tidy` on the `PATH`, which comes from that list, not from
-`tools/dev/install-tools.sh`, so it is there once that install has
-succeeded; a failed install is printed in the setup's output, and
-`make typecheck-cpp` then does not run. The prefetch and the package install
+runs `apt-get update` only when one is; a failed install is printed in the
+setup's output, and the C++ targets then do not run. `make typecheck-cpp`'s
+clang-tidy is not on that list: it comes from `uv.lock`, with clang-format.
+The prefetch and the package install
 have not yet been run in a real cloud session, so none of this is confirmed
 there.
 The same holds for pybind11: its fetch no longer fails, so the bindings in

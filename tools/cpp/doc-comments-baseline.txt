@@ -1,0 +1,1698 @@
+# The C++ headers' doc-comment findings `make doc-check-cpp` accepts:
+# the library predates the check. Remove a line when its comment is
+# fixed; never add one (docs/development/api-docs.md).
+libs/algorithm/include/algorithm/accuracy_measure.hpp: LineSegmentType has no /// comment
+libs/algorithm/include/algorithm/accuracy_measure.hpp: LineSegmentVector has no /// comment
+libs/algorithm/include/algorithm/accuracy_measure.hpp: endpoint_dist returns a value but has no @return
+libs/algorithm/include/algorithm/accuracy_measure.hpp: endpoint_dist: no @param for a
+libs/algorithm/include/algorithm/accuracy_measure.hpp: endpoint_dist: no @param for b
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on f1 does not open with @brief
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on false_negatives does not open with @brief
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on false_positives does not open with @brief
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on precision does not open with @brief
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on recall does not open with @brief
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on threshold_ does not open with @brief
+libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on true_positives does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: contrast_factor returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: detail returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: gap_tolerance returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: lerp returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: lerp: no @param for hi
+libs/algorithm/include/algorithm/detector_profile.hpp: lerp: no @param for lo
+libs/algorithm/include/algorithm/detector_profile.hpp: lerp: no @param for t
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_burns returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_cc returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_cp returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_edlz returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_el returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_ep returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_fbw returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_fgioi returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_houghp returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: min_length returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: noise_factor returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: precision returns a value but has no @return
+libs/algorithm/include/algorithm/detector_profile.hpp: set_contrast_factor: no @param for v
+libs/algorithm/include/algorithm/detector_profile.hpp: set_detail: no @param for v
+libs/algorithm/include/algorithm/detector_profile.hpp: set_gap_tolerance: no @param for v
+libs/algorithm/include/algorithm/detector_profile.hpp: set_min_length: no @param for v
+libs/algorithm/include/algorithm/detector_profile.hpp: set_noise_factor: no @param for v
+libs/algorithm/include/algorithm/detector_profile.hpp: set_precision: no @param for v
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on COUNT does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on contrast_factor_ does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on detail_ does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on gap_tolerance_ does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on min_length_ does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on noise_factor_ does not open with @brief
+libs/algorithm/include/algorithm/detector_profile.hpp: the comment on precision_ does not open with @brief
+libs/algorithm/include/algorithm/ground_truth.hpp: parse_line: no @param for current_entry
+libs/algorithm/include/algorithm/ground_truth.hpp: parse_line: no @param for current_image
+libs/algorithm/include/algorithm/ground_truth.hpp: parse_line: no @param for line
+libs/algorithm/include/algorithm/ground_truth.hpp: parse_line: no @param for result
+libs/algorithm/include/algorithm/ground_truth.hpp: the comment on image_name does not open with @brief
+libs/algorithm/include/algorithm/ground_truth.hpp: the comment on segments does not open with @brief
+libs/algorithm/include/algorithm/line_connect.hpp: LineSegmentType has no /// comment
+libs/algorithm/include/algorithm/line_connect.hpp: LineSegmentVector has no /// comment
+libs/algorithm/include/algorithm/line_continuity.hpp: LineContinuityOptimizer<FT>: no @param for il
+libs/algorithm/include/algorithm/line_continuity.hpp: LineContinuityOptimizer<FT>: no @param for nv
+libs/algorithm/include/algorithm/line_continuity.hpp: LineSegmentType has no /// comment
+libs/algorithm/include/algorithm/line_continuity.hpp: LineSegmentVector has no /// comment
+libs/algorithm/include/algorithm/line_continuity.hpp: the comment on AVG does not open with @brief
+libs/algorithm/include/algorithm/line_continuity.hpp: the comment on STANDARD does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: LineSegmentType has no /// comment
+libs/algorithm/include/algorithm/line_merge.hpp: LineSegmentVector has no /// comment
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on AVG does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on STANDARD does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on angle_error_ does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on distance_error_ does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on max_dist_ does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on merge_type_ does not open with @brief
+libs/algorithm/include/algorithm/line_merge.hpp: the comment on parallel_error_ does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: extract_metric returns a value but has no @return
+libs/algorithm/include/algorithm/param_search.hpp: extract_metric: no @param for acc
+libs/algorithm/include/algorithm/param_search.hpp: match_threshold returns a value but has no @return
+libs/algorithm/include/algorithm/param_search.hpp: metric returns a value but has no @return
+libs/algorithm/include/algorithm/param_search.hpp: metric_name returns a value but has no @return
+libs/algorithm/include/algorithm/param_search.hpp: metric_string returns a value but has no @return
+libs/algorithm/include/algorithm/param_search.hpp: set_match_threshold: no @param for t
+libs/algorithm/include/algorithm/param_search.hpp: set_metric: no @param for m
+libs/algorithm/include/algorithm/param_search.hpp: set_verbose: no @param for v
+libs/algorithm/include/algorithm/param_search.hpp: the comment on F1 does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on PRECISION does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on RECALL does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on accuracy does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on all_results does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on best_params does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on best_score does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on match_threshold_ does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on metric_ does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on metric_name does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on params does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on score does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on strategy_name does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on total_configs does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: the comment on verbose_ does not open with @brief
+libs/algorithm/include/algorithm/param_search.hpp: verbose returns a value but has no @return
+libs/algorithm/include/algorithm/precision_optimize.hpp: LineSegmentType has no /// comment
+libs/algorithm/include/algorithm/precision_optimize.hpp: LineSegmentVector has no /// comment
+libs/algorithm/include/algorithm/precision_optimize.hpp: MeanFunc has no /// comment
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on BFGS does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on BICUBIC does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on BILINEAR does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on CG does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on DELTA does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on GRAD_NORM does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on LBFGS does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on NEAREST does not open with @brief
+libs/algorithm/include/algorithm/precision_optimize.hpp: the comment on NEAREST_ROUND does not open with @brief
+libs/algorithm/include/algorithm/preset_store.hpp: ACCURATE has no /// comment
+libs/algorithm/include/algorithm/preset_store.hpp: BALANCED has no /// comment
+libs/algorithm/include/algorithm/preset_store.hpp: the comment on params does not open with @brief
+libs/algorithm/include/algorithm/preset_store.hpp: the comment on score does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: make_bool returns a value but has no @return
+libs/algorithm/include/algorithm/search_strategy.hpp: make_int returns a value but has no @return
+libs/algorithm/include/algorithm/search_strategy.hpp: n_samples returns a value but has no @return
+libs/algorithm/include/algorithm/search_strategy.hpp: sample has no /// comment
+libs/algorithm/include/algorithm/search_strategy.hpp: sample: no @tparam for RNG
+libs/algorithm/include/algorithm/search_strategy.hpp: set_n_samples: no @param for n
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on max_val does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on min_val does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on n_samples_ does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on name does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on seed_ does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on step does not open with @brief
+libs/algorithm/include/algorithm/search_strategy.hpp: the comment on type does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: detect has no /// comment
+libs/edge/include/edge/edge_linking.hpp: magMul has no /// comment
+libs/edge/include/edge/edge_linking.hpp: magThresold has no /// comment
+libs/edge/include/edge/edge_linking.hpp: magThresold has no /// comment
+libs/edge/include/edge/edge_linking.hpp: name has no /// comment
+libs/edge/include/edge/edge_linking.hpp: the comment on abs_diffmapStore_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on addedSeeds_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on dir_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on dmap does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on dmapStore_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on fwdmap does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on magMul_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on magTh_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on maxGap_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on minPixels_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on pdir_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on pdmap does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on pmag_ does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: the comment on rvdmap does not open with @brief
+libs/edge/include/edge/edge_linking.hpp: valueMagThreshold has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: detect has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: magMul has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: magMul has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: magThresold has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: magThresold has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: maxGap has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: maxGap has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: minPixels has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: minPixels has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: name has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: patternSegments has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: patternThreshold has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: patternThreshold has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: patterns has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: primitives has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: segments has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: the comment on PrimitiveVector does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on abs_diffmapStore_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on addedSeeds_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on dir_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on dmap does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on dmapStore_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on fwdmap does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on magMul_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on magTh_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on maxGap_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on minPixels_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on patTol_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on patternSegments_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on patterns_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on pdir_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on pdmap does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on pmag_ does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on prim does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on rvdmap does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: the comment on seg does not open with @brief
+libs/edge/include/edge/edge_pattern.hpp: valueMagMul has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: valueMagThreshold has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: valueMaxGap has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: valueMinPixel has no /// comment
+libs/edge/include/edge/edge_pattern.hpp: valuePatThreshold has no /// comment
+libs/edge/include/edge/edge_segment.hpp: EdgeSegment has no /// comment
+libs/edge/include/edge/edge_segment.hpp: absDiff has no /// comment
+libs/edge/include/edge/edge_segment.hpp: absDiff has no /// comment
+libs/edge/include/edge/edge_segment.hpp: absDiff has no /// comment
+libs/edge/include/edge/edge_segment.hpp: fixDir has no /// comment
+libs/edge/include/edge/edge_segment.hpp: fixDir has no /// comment
+libs/edge/include/edge/edge_segment.hpp: fixDir has no /// comment
+libs/edge/include/edge/edge_segment.hpp: mapDir has no /// comment
+libs/edge/include/edge/edge_segment.hpp: the comment on ES_CLOSED does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on ES_NONE does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on ES_REVERSE does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on EdgeSegmentVector does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on PointVector does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on PointVector does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/edge_segment.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/edge_simple.hpp: name has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceGRAD<GRAD, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceGRAD<GRAD, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceGRAD<GRAD, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceLAPLACE<LAPLACE, GRAD, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceLAPLACE<LAPLACE, GRAD, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceLAPLACE<LAPLACE, GRAD, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePC<PC, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePC<PC, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePC<PC, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePCLZC<PCL, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePCLZC<PCL, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePCLZC<PCL, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePCZC<PC, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePCZC<PC, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourcePCZC<PC, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceQUAD<QUAD, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceQUAD<QUAD, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceQUAD<QUAD, NMS> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceQUADZC<QUAD, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceQUADZC<QUAD, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: EdgeSourceQUADZC<QUAD, ZC> has no /// comment
+libs/edge/include/edge/edge_source.hpp: dir_type has no /// comment
+libs/edge/include/edge/edge_source.hpp: filterDirCheckY has no /// comment
+libs/edge/include/edge/edge_source.hpp: filterDirCheckY has no /// comment
+libs/edge/include/edge/edge_source.hpp: filterDirX has no /// comment
+libs/edge/include/edge/edge_source.hpp: filterDirY has no /// comment
+libs/edge/include/edge/edge_source.hpp: the comment on ESDO_DIR does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on ESDO_GXGY does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on ESDO_NONE does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on ESQO_ENERGY does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on ESQO_MAG does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on ESQO_PC does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on EdgePixelExtractor does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on EdgeResponseFilter does not open with @brief
+libs/edge/include/edge/edge_source.hpp: the comment on magMax_ does not open with @brief
+libs/edge/include/edge/edge_source.hpp: valueDirOps has no /// comment
+libs/edge/include/edge/edge_source.hpp: valueDirOps has no /// comment
+libs/edge/include/edge/edge_source.hpp: valueQuadOps has no /// comment
+libs/edge/include/edge/edge_source.hpp: valueQuadOps has no /// comment
+libs/edge/include/edge/edge_source.hpp: valueUseDir has no /// comment
+libs/edge/include/edge/edge_source.hpp: valueUseDir has no /// comment
+libs/edge/include/edge/fit.hpp: EigenCVFit<FT, PT, DT> has no /// comment
+libs/edge/include/edge/fit.hpp: EigenFit<FT, PT, DT> has no /// comment
+libs/edge/include/edge/fit.hpp: FitLine<FIT> has no /// comment
+libs/edge/include/edge/fit.hpp: FitLine<FIT> has no /// comment
+libs/edge/include/edge/fit.hpp: FitLine<FIT> has no /// comment
+libs/edge/include/edge/fit.hpp: MEstimatorFit<FT, PT> has no /// comment
+libs/edge/include/edge/fit.hpp: MEstimatorFit<type-parameter-0-0, cv::Point_<int> > has no /// comment
+libs/edge/include/edge/fit.hpp: aeps has no /// comment
+libs/edge/include/edge/fit.hpp: aeps has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: apply has no /// comment
+libs/edge/include/edge/fit.hpp: dist has no /// comment
+libs/edge/include/edge/fit.hpp: dist has no /// comment
+libs/edge/include/edge/fit.hpp: eigen has no /// comment
+libs/edge/include/edge/fit.hpp: eigen has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit has no /// comment
+libs/edge/include/edge/fit.hpp: fit_unorm has no /// comment
+libs/edge/include/edge/fit.hpp: fit_unorm has no /// comment
+libs/edge/include/edge/fit.hpp: fit_unorm has no /// comment
+libs/edge/include/edge/fit.hpp: fit_unorm: no @param for nx
+libs/edge/include/edge/fit.hpp: fit_unorm: no @param for ny
+libs/edge/include/edge/fit.hpp: fit_unorm: no @param for sx
+libs/edge/include/edge/fit.hpp: fit_unorm: no @param for sxy
+libs/edge/include/edge/fit.hpp: fit_unorm: no @param for sy
+libs/edge/include/edge/fit.hpp: name has no /// comment
+libs/edge/include/edge/fit.hpp: param has no /// comment
+libs/edge/include/edge/fit.hpp: param has no /// comment
+libs/edge/include/edge/fit.hpp: reps has no /// comment
+libs/edge/include/edge/fit.hpp: reps has no /// comment
+libs/edge/include/edge/fit.hpp: the comment on data_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on data_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on data_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on fit_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/fit.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/index.hpp: convert has no /// comment
+libs/edge/include/edge/index.hpp: convertDir has no /// comment
+libs/edge/include/edge/index.hpp: is_same has no /// comment
+libs/edge/include/edge/index.hpp: is_same has no /// comment
+libs/edge/include/edge/index.hpp: point2Index has no /// comment
+libs/edge/include/edge/index.hpp: point2Index has no /// comment
+libs/edge/include/edge/index.hpp: point2Index has no /// comment
+libs/edge/include/edge/index.hpp: the comment on IndexVector does not open with @brief
+libs/edge/include/edge/index.hpp: the comment on index_type does not open with @brief
+libs/edge/include/edge/index.hpp: toIndex has no /// comment
+libs/edge/include/edge/index.hpp: toIndex has no /// comment
+libs/edge/include/edge/index.hpp: toIndex has no /// comment
+libs/edge/include/edge/index.hpp: toIndex has no /// comment
+libs/edge/include/edge/index.hpp: toIndex has no /// comment
+libs/edge/include/edge/index.hpp: toIndex has no /// comment
+libs/edge/include/edge/index.hpp: toIndexI has no /// comment
+libs/edge/include/edge/index.hpp: toIndexI has no /// comment
+libs/edge/include/edge/index.hpp: toIndexV has no /// comment
+libs/edge/include/edge/index.hpp: toIndexV has no /// comment
+libs/edge/include/edge/index.hpp: toPoint has no /// comment
+libs/edge/include/edge/index.hpp: toPoint has no /// comment
+libs/edge/include/edge/index.hpp: toPoint has no /// comment
+libs/edge/include/edge/index.hpp: toPoint has no /// comment
+libs/edge/include/edge/index.hpp: toPoint has no /// comment
+libs/edge/include/edge/index.hpp: toPointI has no /// comment
+libs/edge/include/edge/index.hpp: toPointI has no /// comment
+libs/edge/include/edge/index.hpp: toPointV has no /// comment
+libs/edge/include/edge/index.hpp: toPointV has no /// comment
+libs/edge/include/edge/index.hpp: toVec2 has no /// comment
+libs/edge/include/edge/index.hpp: toVec2 has no /// comment
+libs/edge/include/edge/index.hpp: toVec2 has no /// comment
+libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
+libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
+libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
+libs/edge/include/edge/line_tracer.hpp: edgeMap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: idxSelector_ has no /// comment
+libs/edge/include/edge/line_tracer.hpp: indexes has no /// comment
+libs/edge/include/edge/line_tracer.hpp: points has no /// comment
+libs/edge/include/edge/line_tracer.hpp: segments has no /// comment
+libs/edge/include/edge/line_tracer.hpp: the comment on PointVector does not open with @brief
+libs/edge/include/edge/line_tracer.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/line_tracer.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/line_tracer.hpp: traceBinary has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinary has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinary has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinary has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinary has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinary has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinaryTrimmed has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceBinaryTrimmed has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
+libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePointList has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
+libs/edge/include/edge/line_tracer.hpp: valueMaxGap has no /// comment
+libs/edge/include/edge/line_tracer.hpp: valueMinPix has no /// comment
+libs/edge/include/edge/line_tracer.hpp: valueSearchSteps has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaBinom<GT, FT, PT> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaBinom<GT, FT, PT> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaBinom<GT, FT, PT> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaBinom<GT, FT, PT> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaBinom<GT, FT, PT> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaContrast<MT, FT, PT, MAP> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaContrast<MT, FT, PT, MAP> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaContrast<MT, FT, PT, MAP> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaContrast<MT, FT, PT, MAP> has no /// comment
+libs/edge/include/edge/nfa.hpp: NfaContrast<MT, FT, PT, MAP> has no /// comment
+libs/edge/include/edge/nfa.hpp: PointVector has no /// comment
+libs/edge/include/edge/nfa.hpp: PointVector has no /// comment
+libs/edge/include/edge/nfa.hpp: angleDiff has no /// comment
+libs/edge/include/edge/nfa.hpp: createDirVec has no /// comment
+libs/edge/include/edge/nfa.hpp: epsilon has no /// comment
+libs/edge/include/edge/nfa.hpp: epsilon has no /// comment
+libs/edge/include/edge/nfa.hpp: epsilon has no /// comment
+libs/edge/include/edge/nfa.hpp: epsilon has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: eval has no /// comment
+libs/edge/include/edge/nfa.hpp: evalLV has no /// comment
+libs/edge/include/edge/nfa.hpp: evalLV has no /// comment
+libs/edge/include/edge/nfa.hpp: getC has no /// comment
+libs/edge/include/edge/nfa.hpp: getH has no /// comment
+libs/edge/include/edge/nfa.hpp: getH has no /// comment
+libs/edge/include/edge/nfa.hpp: getH has no /// comment
+libs/edge/include/edge/nfa.hpp: getH has no /// comment
+libs/edge/include/edge/nfa.hpp: getH has no /// comment
+libs/edge/include/edge/nfa.hpp: getNl has no /// comment
+libs/edge/include/edge/nfa.hpp: log_eps has no /// comment
+libs/edge/include/edge/nfa.hpp: log_eps has no /// comment
+libs/edge/include/edge/nfa.hpp: log_eps has no /// comment
+libs/edge/include/edge/nfa.hpp: log_eps has no /// comment
+libs/edge/include/edge/nfa.hpp: log_gamma_lanczos returns a value but has no @return
+libs/edge/include/edge/nfa.hpp: log_gamma_lanczos: no @param for x
+libs/edge/include/edge/nfa.hpp: log_gamma_windschitl returns a value but has no @return
+libs/edge/include/edge/nfa.hpp: log_gamma_windschitl: no @param for x
+libs/edge/include/edge/nfa.hpp: log_nfa has no /// comment
+libs/edge/include/edge/nfa.hpp: nfa has no /// comment
+libs/edge/include/edge/nfa.hpp: precision has no /// comment
+libs/edge/include/edge/nfa.hpp: precision has no /// comment
+libs/edge/include/edge/nfa.hpp: the comment on log_gamma_lanczos does not open with @brief
+libs/edge/include/edge/nfa.hpp: the comment on log_gamma_windschitl does not open with @brief
+libs/edge/include/edge/nfa.hpp: threshold has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: update has no /// comment
+libs/edge/include/edge/nfa.hpp: valueLogEps has no /// comment
+libs/edge/include/edge/nfa.hpp: valueLogEps has no /// comment
+libs/edge/include/edge/nfa.hpp: valuePrecision has no /// comment
+libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
+libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
+libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
+libs/edge/include/edge/nms.hpp: setBorder has no /// comment
+libs/edge/include/edge/nms.hpp: setBorder has no /// comment
+libs/edge/include/edge/segment_sampler.hpp: clang could not parse this header
+libs/edge/include/edge/spe.hpp: convert has no /// comment
+libs/edge/include/edge/spe.hpp: convert has no /// comment
+libs/edge/include/edge/spe.hpp: convert has no /// comment
+libs/edge/include/edge/spe.hpp: convertDir has no /// comment
+libs/edge/include/edge/spe.hpp: convertDir has no /// comment
+libs/edge/include/edge/spe.hpp: convertDir has no /// comment
+libs/edge/include/edge/spe.hpp: convertP has no /// comment
+libs/edge/include/edge/spe.hpp: convertP has no /// comment
+libs/edge/include/edge/spe.hpp: convertPDir has no /// comment
+libs/edge/include/edge/spe.hpp: convertPDir has no /// comment
+libs/edge/include/edge/spe.hpp: convertPDir has no /// comment
+libs/edge/include/edge/spe.hpp: the comment on Pointf does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on Pointi does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on estimator_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on interpolator_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on laplace_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on mag_type does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on point_type_float does not open with @brief
+libs/edge/include/edge/spe.hpp: the comment on point_type_int does not open with @brief
+libs/edge/include/edge/split.hpp: ExtRamerSplit<MT> has no /// comment
+libs/edge/include/edge/split.hpp: ExtRamerSplit<MT> has no /// comment
+libs/edge/include/edge/split.hpp: ExtRamerSplit<MT> has no /// comment
+libs/edge/include/edge/split.hpp: Merge has no /// comment
+libs/edge/include/edge/split.hpp: PointVector has no /// comment
+libs/edge/include/edge/split.hpp: PointVector has no /// comment
+libs/edge/include/edge/split.hpp: PointVector has no /// comment
+libs/edge/include/edge/split.hpp: PointVector has no /// comment
+libs/edge/include/edge/split.hpp: PointVector has no /// comment
+libs/edge/include/edge/split.hpp: SplitCheck has no /// comment
+libs/edge/include/edge/split.hpp: SplitCheck has no /// comment
+libs/edge/include/edge/split.hpp: SplitCheck has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: apply has no /// comment
+libs/edge/include/edge/split.hpp: applyD has no /// comment
+libs/edge/include/edge/split.hpp: applyD has no /// comment
+libs/edge/include/edge/split.hpp: applyD has no /// comment
+libs/edge/include/edge/split.hpp: applyD has no /// comment
+libs/edge/include/edge/split.hpp: applyP has no /// comment
+libs/edge/include/edge/split.hpp: applyP has no /// comment
+libs/edge/include/edge/split.hpp: applyP has no /// comment
+libs/edge/include/edge/split.hpp: applyP has no /// comment
+libs/edge/include/edge/split.hpp: check has no /// comment
+libs/edge/include/edge/split.hpp: check has no /// comment
+libs/edge/include/edge/split.hpp: distance has no /// comment
+libs/edge/include/edge/split.hpp: distance has no /// comment
+libs/edge/include/edge/split.hpp: distance has no /// comment
+libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
+libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
+libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
+libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
+libs/edge/include/edge/split.hpp: distanceHigh has no /// comment
+libs/edge/include/edge/split.hpp: distanceHigh has no /// comment
+libs/edge/include/edge/split.hpp: distanceLow has no /// comment
+libs/edge/include/edge/split.hpp: distanceLow has no /// comment
+libs/edge/include/edge/split.hpp: float_type has no /// comment
+libs/edge/include/edge/split.hpp: float_type has no /// comment
+libs/edge/include/edge/split.hpp: float_type has no /// comment
+libs/edge/include/edge/split.hpp: float_type has no /// comment
+libs/edge/include/edge/split.hpp: float_type has no /// comment
+libs/edge/include/edge/split.hpp: mat_type has no /// comment
+libs/edge/include/edge/split.hpp: mat_type has no /// comment
+libs/edge/include/edge/split.hpp: mat_type has no /// comment
+libs/edge/include/edge/split.hpp: mat_type has no /// comment
+libs/edge/include/edge/split.hpp: mat_type has no /// comment
+libs/edge/include/edge/split.hpp: minLength has no /// comment
+libs/edge/include/edge/split.hpp: minLength has no /// comment
+libs/edge/include/edge/split.hpp: minLength has no /// comment
+libs/edge/include/edge/split.hpp: minLength has no /// comment
+libs/edge/include/edge/split.hpp: point_type has no /// comment
+libs/edge/include/edge/split.hpp: point_type has no /// comment
+libs/edge/include/edge/split.hpp: point_type has no /// comment
+libs/edge/include/edge/split.hpp: point_type has no /// comment
+libs/edge/include/edge/split.hpp: point_type has no /// comment
+libs/edge/include/edge/split.hpp: setup has no /// comment
+libs/edge/include/edge/split.hpp: setup has no /// comment
+libs/edge/include/edge/split.hpp: setup has no /// comment
+libs/edge/include/edge/split.hpp: setup has no /// comment
+libs/edge/include/edge/split.hpp: the comment on PointVector does not open with @brief
+libs/edge/include/edge/split.hpp: the comment on float_type does not open with @brief
+libs/edge/include/edge/split.hpp: the comment on point_type does not open with @brief
+libs/edge/include/edge/split.hpp: valueDistance has no /// comment
+libs/edge/include/edge/split.hpp: valueDistanceHigh has no /// comment
+libs/edge/include/edge/split.hpp: valueDistanceLow has no /// comment
+libs/edge/include/edge/split.hpp: valueMinLength has no /// comment
+libs/edge/include/edge/split.hpp: valueMinLength has no /// comment
+libs/edge/include/edge/threshold.hpp: the comment on img_type does not open with @brief
+libs/edge/include/edge/threshold.hpp: the comment on img_type does not open with @brief
+libs/edge/include/edge/threshold_estimator.hpp: the comment on img_type does not open with @brief
+libs/edge/include/edge/zc.hpp: IndexVector has no /// comment
+libs/edge/include/edge/zc.hpp: NUM_DIR has no /// comment
+libs/edge/include/edge/zc.hpp: NUM_DIR has no /// comment
+libs/edge/include/edge/zc.hpp: eps_zero has no /// comment
+libs/edge/include/edge/zc.hpp: eps_zero has no /// comment
+libs/edge/include/edge/zc.hpp: eps_zero has no /// comment
+libs/edge/include/edge/zc.hpp: index_type has no /// comment
+libs/edge/include/edge/zc.hpp: map has no /// comment
+libs/edge/include/edge/zc.hpp: map has no /// comment
+libs/edge/include/edge/zc.hpp: mapDiff has no /// comment
+libs/edge/include/edge/zc.hpp: mapDiff has no /// comment
+libs/edge/include/edge/zc.hpp: test has no /// comment
+libs/edge/include/edge/zc.hpp: test: no @param for idx1
+libs/edge/include/edge/zc.hpp: test: no @param for idx2
+libs/edge/include/edge/zc.hpp: test: no @param for l1
+libs/edge/include/edge/zc.hpp: test: no @param for l2
+libs/edge/include/edge/zc.hpp: type has no /// comment
+libs/edge/include/edge/zc.hpp: type has no /// comment
+libs/edge/include/edge/zc.hpp: zc_base has no /// comment
+libs/eval/include/eval/cv_data_provider.hpp: CVDataProvider has no /// comment
+libs/eval/include/eval/cv_data_provider.hpp: name has no /// comment
+libs/eval/include/eval/cv_data_provider.hpp: src has no /// comment
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for h
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for h
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for sn
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for sn
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for sn
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for tn
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for tn
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for tn
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for w
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasure: no @param for w
+libs/eval/include/eval/cv_measure.hpp: CVPerformanceMeasureVector has no /// comment
+libs/eval/include/eval/cv_measure.hpp: PerformanceMeasure has no /// comment
+libs/eval/include/eval/cv_measure.hpp: PerformanceMeasureVector has no /// comment
+libs/eval/include/eval/cv_measure.hpp: accumulateCVMeasures returns a value but has no @return
+libs/eval/include/eval/cv_measure.hpp: accumulateCVMeasures: no @param for measures
+libs/eval/include/eval/cv_measure.hpp: accumulateCVMeasures: no @param for source_name
+libs/eval/include/eval/cv_measure.hpp: accumulateCVMeasures: no @param for task_name
+libs/eval/include/eval/cv_measure.hpp: append: no @param for duration
+libs/eval/include/eval/cv_measure.hpp: append: no @param for other
+libs/eval/include/eval/cv_measure.hpp: computeResult returns a value but has no @return
+libs/eval/include/eval/cv_measure.hpp: computeResult returns a value but has no @return
+libs/eval/include/eval/cv_measure.hpp: computeResult: no @param for data
+libs/eval/include/eval/cv_measure.hpp: cvTimingStrategy returns a value but has no @return
+libs/eval/include/eval/cv_measure.hpp: height has no /// comment
+libs/eval/include/eval/cv_measure.hpp: megaPixels returns a value but has no @return
+libs/eval/include/eval/cv_measure.hpp: the comment on CVPerformanceMeasure does not open with @brief
+libs/eval/include/eval/cv_measure.hpp: the comment on width does not open with @brief
+libs/eval/include/eval/cv_performance_task.hpp: Base has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: CVPerformanceTaskList has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: CVPerformanceTaskPtr has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: CVPerformanceTestPtr has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: FileDataProvider has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: InputData has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: border returns a value but has no @return
+libs/eval/include/eval/cv_performance_task.hpp: currentData returns a value but has no @return
+libs/eval/include/eval/cv_performance_task.hpp: measure_ref has no /// comment
+libs/eval/include/eval/cv_performance_task.hpp: measure_ref returns a value but has no @return
+libs/eval/include/eval/cv_performance_task.hpp: rgb returns a value but has no @return
+libs/eval/include/eval/cv_performance_task.hpp: sqr returns a value but has no @return
+libs/eval/include/eval/cv_performance_task.hpp: the comment on src does not open with @brief
+libs/eval/include/eval/cv_performance_task.hpp: the comment on src_gray does not open with @brief
+libs/eval/include/eval/data_provider.hpp: DataType has no /// comment
+libs/eval/include/eval/data_provider.hpp: Ptr has no /// comment
+libs/eval/include/eval/data_provider.hpp: PtrList has no /// comment
+libs/eval/include/eval/data_provider.hpp: the comment on name does not open with @brief
+libs/eval/include/eval/eval_app.hpp: run returns a value but has no @return
+libs/eval/include/eval/eval_app.hpp: the comment on input_ does not open with @brief
+libs/eval/include/eval/eval_app.hpp: the comment on no_results_ does not open with @brief
+libs/eval/include/eval/eval_app.hpp: the comment on output_ does not open with @brief
+libs/eval/include/eval/eval_app.hpp: the comment on recursive_ does not open with @brief
+libs/eval/include/eval/eval_app.hpp: the comment on run_high_prio_ does not open with @brief
+libs/eval/include/eval/eval_app.hpp: the comment on show_visuals_ does not open with @brief
+libs/eval/include/eval/eval_app.hpp: the comment on write_visuals_ does not open with @brief
+libs/eval/include/eval/input_task.hpp: DataProviderPtrList has no /// comment
+libs/eval/include/eval/input_task.hpp: DataProviderType has no /// comment
+libs/eval/include/eval/input_task.hpp: InputData has no /// comment
+libs/eval/include/eval/input_task.hpp: InputData has no /// comment
+libs/eval/include/eval/input_task.hpp: InputTask: no @tparam for InputDataT
+libs/eval/include/eval/input_task.hpp: InputTask<InputDataT> has no /// comment
+libs/eval/include/eval/input_task.hpp: InputTaskPtr has no /// comment
+libs/eval/include/eval/input_task.hpp: InputTaskPtrList has no /// comment
+libs/eval/include/eval/input_task.hpp: InputTaskType has no /// comment
+libs/eval/include/eval/input_task.hpp: prepare: no @param for data
+libs/eval/include/eval/input_task.hpp: prepare: no @param for source
+libs/eval/include/eval/input_task.hpp: prepareAny: no @param for data
+libs/eval/include/eval/input_task.hpp: prepareInputData: no @param for data
+libs/eval/include/eval/input_task.hpp: the comment on data_provider does not open with @brief
+libs/eval/include/eval/input_task.hpp: the comment on input_tasks does not open with @brief
+libs/eval/include/eval/input_task.hpp: the comment on target_path does not open with @brief
+libs/eval/include/eval/measure.hpp: get_metadata returns a value but has no @return
+libs/eval/include/eval/measure.hpp: get_metadata: no @param for default_value
+libs/eval/include/eval/measure.hpp: get_metadata: no @param for key
+libs/eval/include/eval/measure.hpp: get_metadata: no @tparam for T
+libs/eval/include/eval/measure.hpp: has_metadata returns a value but has no @return
+libs/eval/include/eval/measure.hpp: has_metadata: no @param for key
+libs/eval/include/eval/measure.hpp: set_metadata: no @param for key
+libs/eval/include/eval/measure.hpp: set_metadata: no @param for value
+libs/eval/include/eval/measure.hpp: set_metadata: no @tparam for T
+libs/eval/include/eval/measure.hpp: the comment on metadata does not open with @brief
+libs/eval/include/eval/measure.hpp: the comment on source_name does not open with @brief
+libs/eval/include/eval/measure.hpp: the comment on task_name does not open with @brief
+libs/eval/include/eval/measure_task.hpp: Base has no /// comment
+libs/eval/include/eval/measure_task.hpp: Base has no /// comment
+libs/eval/include/eval/measure_task.hpp: DataProviderPtrList has no /// comment
+libs/eval/include/eval/measure_task.hpp: InputData has no /// comment
+libs/eval/include/eval/measure_task.hpp: InputData has no /// comment
+libs/eval/include/eval/measure_task.hpp: MeasureTask: no @tparam for InputDataT
+libs/eval/include/eval/measure_task.hpp: MeasureTask: no @tparam for MeasuresT
+libs/eval/include/eval/measure_task.hpp: MeasureTask<InputDataT, MeasuresT> has no /// comment
+libs/eval/include/eval/measure_task.hpp: MeasureTaskType has no /// comment
+libs/eval/include/eval/measure_task.hpp: Measures has no /// comment
+libs/eval/include/eval/measure_task.hpp: Measures has no /// comment
+libs/eval/include/eval/measure_task.hpp: MeasuresMap has no /// comment
+libs/eval/include/eval/measure_task.hpp: Result has no /// comment
+libs/eval/include/eval/measure_task.hpp: Result has no /// comment
+libs/eval/include/eval/measure_task.hpp: measures returns a value but has no @return
+libs/eval/include/eval/measure_task.hpp: run: no @param for loops
+libs/eval/include/eval/measure_task.hpp: the comment on measures does not open with @brief
+libs/eval/include/eval/measure_task.hpp: the comment on measures_ does not open with @brief
+libs/eval/include/eval/measure_task.hpp: the comment on provider does not open with @brief
+libs/eval/include/eval/measure_task.hpp: the comment on task does not open with @brief
+libs/eval/include/eval/performance_measure.hpp: PerformanceMeasureBase: no @param for sn
+libs/eval/include/eval/performance_measure.hpp: PerformanceMeasureBase: no @param for tn
+libs/eval/include/eval/performance_measure.hpp: PerformanceMeasureBaseVector has no /// comment
+libs/eval/include/eval/performance_measure.hpp: Result has no /// comment
+libs/eval/include/eval/performance_measure.hpp: accumulateBaseMeasures returns a value but has no @return
+libs/eval/include/eval/performance_measure.hpp: accumulateBaseMeasures: no @param for measures
+libs/eval/include/eval/performance_measure.hpp: accumulateBaseMeasures: no @param for source_name
+libs/eval/include/eval/performance_measure.hpp: accumulateBaseMeasures: no @param for task_name
+libs/eval/include/eval/performance_measure.hpp: append: no @param for duration
+libs/eval/include/eval/performance_measure.hpp: append: no @param for other
+libs/eval/include/eval/performance_measure.hpp: computeResult returns a value but has no @return
+libs/eval/include/eval/performance_measure.hpp: computeResult returns a value but has no @return
+libs/eval/include/eval/performance_measure.hpp: computeResult: no @param for data
+libs/eval/include/eval/performance_measure.hpp: computeResult: no @param for strategy
+libs/eval/include/eval/performance_measure.hpp: computeResult: no @param for strategy
+libs/eval/include/eval/performance_measure.hpp: defaultTimingStrategy returns a value but has no @return
+libs/eval/include/eval/performance_measure.hpp: now returns a value but has no @return
+libs/eval/include/eval/performance_measure.hpp: the comment on PerformanceMeasureBase does not open with @brief
+libs/eval/include/eval/performance_measure.hpp: the comment on durations does not open with @brief
+libs/eval/include/eval/performance_measure.hpp: the comment on mean does not open with @brief
+libs/eval/include/eval/performance_measure.hpp: the comment on stddev does not open with @brief
+libs/eval/include/eval/performance_measure.hpp: the comment on total does not open with @brief
+libs/eval/include/eval/performance_measure.hpp: to_milliseconds returns a value but has no @return
+libs/eval/include/eval/performance_measure.hpp: to_milliseconds: no @param for ticks
+libs/eval/include/eval/performance_task.hpp: Base has no /// comment
+libs/eval/include/eval/performance_task.hpp: Base has no /// comment
+libs/eval/include/eval/performance_task.hpp: DataProviderPtrList has no /// comment
+libs/eval/include/eval/performance_task.hpp: DataProviderType has no /// comment
+libs/eval/include/eval/performance_task.hpp: InputData has no /// comment
+libs/eval/include/eval/performance_task.hpp: InputData has no /// comment
+libs/eval/include/eval/performance_task.hpp: Measures has no /// comment
+libs/eval/include/eval/performance_task.hpp: PerformanceTask: no @tparam for InputDataT
+libs/eval/include/eval/performance_task.hpp: PerformanceTask<InputDataT> has no /// comment
+libs/eval/include/eval/performance_task.hpp: PerformanceTaskType has no /// comment
+libs/eval/include/eval/performance_task.hpp: PerformanceTest<PerformanceTaskT> has no /// comment
+libs/eval/include/eval/performance_task.hpp: accumulateMeasures returns a value but has no @return
+libs/eval/include/eval/performance_task.hpp: accumulateMeasures: no @param for measures
+libs/eval/include/eval/performance_task.hpp: accumulateMeasures: no @param for source_name
+libs/eval/include/eval/performance_task.hpp: accumulateMeasures: no @param for task_name
+libs/eval/include/eval/performance_task.hpp: accumulatedMeasure returns a value but has no @return
+libs/eval/include/eval/performance_task.hpp: accumulatedMeasure: no @param for source_name
+libs/eval/include/eval/performance_task.hpp: resultTable returns a value but has no @return
+libs/eval/include/eval/performance_task.hpp: the comment on show_mean does not open with @brief
+libs/eval/include/eval/performance_task.hpp: the comment on show_mega_pixel does not open with @brief
+libs/eval/include/eval/performance_task.hpp: the comment on show_std_dev does not open with @brief
+libs/eval/include/eval/performance_task.hpp: the comment on show_total does not open with @brief
+libs/eval/include/eval/runfiles.hpp: BazelRunfiles has no /// comment
+libs/eval/include/eval/runfiles.hpp: Create has no /// comment
+libs/eval/include/eval/runfiles.hpp: CreateForTest has no /// comment
+libs/eval/include/eval/runfiles.hpp: FallbackRunfiles has no /// comment
+libs/eval/include/eval/runfiles.hpp: isBazelRun returns a value but has no @return
+libs/eval/include/eval/task.hpp: ITaskPtr has no /// comment
+libs/eval/include/eval/task.hpp: ITaskPtrList has no /// comment
+libs/eval/include/eval/task.hpp: Ptr has no /// comment
+libs/eval/include/eval/task.hpp: PtrList has no /// comment
+libs/eval/include/eval/task.hpp: Task has no /// comment
+libs/eval/include/eval/task.hpp: TaskRunner has no /// comment
+libs/eval/include/eval/task.hpp: isVerbose returns a value but has no @return
+libs/eval/include/eval/task.hpp: prepareAny: no @param for data
+libs/eval/include/eval/task.hpp: resultTable returns a value but has no @return
+libs/eval/include/eval/task.hpp: resultTable: no @param for fullReport
+libs/eval/include/eval/task.hpp: run: no @param for loops
+libs/eval/include/eval/task.hpp: run: no @param for loops
+libs/eval/include/eval/task.hpp: saveVisualResults: no @param for target_path
+libs/eval/include/eval/task.hpp: taskName returns a value but has no @return
+libs/eval/include/eval/task.hpp: the comment on name does not open with @brief
+libs/eval/include/eval/task.hpp: the comment on name does not open with @brief
+libs/eval/include/eval/task.hpp: the comment on name does not open with @brief
+libs/eval/include/eval/task.hpp: the comment on verbose does not open with @brief
+libs/eval/include/eval/task.hpp: the comment on verbose does not open with @brief
+libs/eval/include/eval/task.hpp: the comment on visual_results does not open with @brief
+libs/geometry/include/geometry/base.hpp: Base has no /// comment
+libs/geometry/include/geometry/base.hpp: Index has no /// comment
+libs/geometry/include/geometry/base.hpp: MatrixBase has no /// comment
+libs/geometry/include/geometry/base.hpp: Matx22: no @tparam for FT
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v0
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v1
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v10
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v10
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v11
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v11
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v12
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v13
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v14
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v15
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v2
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v3
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v4
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v5
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v5
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v5
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v5
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v5
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v5
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v6
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v6
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v6
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v6
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v6
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v7
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v7
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v7
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v7
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v8
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v8
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v8
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v9
+libs/geometry/include/geometry/base.hpp: Matx<FT, _rows, _cols>: no @param for v9
+libs/geometry/include/geometry/base.hpp: RowVec: no @tparam for FT
+libs/geometry/include/geometry/base.hpp: RowVec: no @tparam for cols
+libs/geometry/include/geometry/base.hpp: Scalar has no /// comment
+libs/geometry/include/geometry/base.hpp: StorageIndex has no /// comment
+libs/geometry/include/geometry/base.hpp: StorageKind has no /// comment
+libs/geometry/include/geometry/base.hpp: Vec: no @tparam for FT
+libs/geometry/include/geometry/base.hpp: Vec: no @tparam for rows
+libs/geometry/include/geometry/base.hpp: XprKind has no /// comment
+libs/geometry/include/geometry/base.hpp: float_type has no /// comment
+libs/geometry/include/geometry/base.hpp: the comment on ColsAtCompileTime does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on Matx22 does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on MaxColsAtCompileTime does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on MaxRowsAtCompileTime does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on RowVec does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on RowsAtCompileTime does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on Vec does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on operator[] does not open with @brief
+libs/geometry/include/geometry/base.hpp: the comment on x does not open with @brief
+libs/geometry/include/geometry/base.hpp: x returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for focal_x
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for focal_y
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for fov
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for height
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for offset_x
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for offset_y
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for rot_x
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for rot_y
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for rot_z
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for trans_x
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for trans_y
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for trans_z
+libs/geometry/include/geometry/camera.hpp: Camera2P<FT>: no @param for width
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for cam
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for cam
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for cam
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for focal
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for focal
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for focal_x
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for focal_y
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for fov
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for height
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for offset
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for offset
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for offset_x
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for offset_y
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for proj
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot_x
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot_y
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for rot_z
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans_x
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans_y
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for trans_z
+libs/geometry/include/geometry/camera.hpp: CameraHom<FT>: no @param for width
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for focal_x
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for focal_y
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for fov
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for height
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for imageSize
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for offset_x
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for offset_y
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for rot
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for rot_x
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for rot_y
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for rot_z
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for trans
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for trans_x
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for trans_y
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for trans_z
+libs/geometry/include/geometry/camera.hpp: CameraPluecker<FT>: no @param for width
+libs/geometry/include/geometry/camera.hpp: aspectRatio returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: camM returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: camMCOF returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: float_type has no /// comment
+libs/geometry/include/geometry/camera.hpp: float_type has no /// comment
+libs/geometry/include/geometry/camera.hpp: float_type has no /// comment
+libs/geometry/include/geometry/camera.hpp: float_type has no /// comment
+libs/geometry/include/geometry/camera.hpp: focal returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: focalLength returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: fov returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: height returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: imageSize returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: offset returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: projM returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: projM returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: projMH returns a value but has no @return
+libs/geometry/include/geometry/camera.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/camera.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/camera.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/camera.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/camera.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/camera.hpp: project: no @tparam for V2Args
+libs/geometry/include/geometry/camera.hpp: width returns a value but has no @return
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for focal_x
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for focal_y
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for fov
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for height
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for imageSize
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for offset_x
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for offset_y
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for rot
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for rot_x
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for rot_y
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for rot_z
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for trans
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for trans_x
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for trans_y
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for trans_z
+libs/geometry/include/geometry/cameracv.hpp: CameraCV<FT>: no @param for width
+libs/geometry/include/geometry/cameracv.hpp: float_type has no /// comment
+libs/geometry/include/geometry/cameracv.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/cameracv.hpp: project: no @tparam for V1Args
+libs/geometry/include/geometry/cameracv.hpp: the comment on camM_ does not open with @brief
+libs/geometry/include/geometry/cameracv.hpp: the comment on transCV_ does not open with @brief
+libs/geometry/include/geometry/eigen2cv.hpp: channel_type has no /// comment
+libs/geometry/include/geometry/eigen2cv.hpp: value_type has no /// comment
+libs/geometry/include/geometry/eigen2cv.hpp: work_type has no /// comment
+libs/geometry/include/geometry/line.hpp: Line<FT, PT>: no @param for l
+libs/geometry/include/geometry/line.hpp: Line<FT, PT>: no @tparam for AFT
+libs/geometry/include/geometry/line.hpp: Line<FT, PT>: no @tparam for APT
+libs/geometry/include/geometry/line.hpp: float_type has no /// comment
+libs/geometry/include/geometry/line.hpp: point_type has no /// comment
+libs/geometry/include/geometry/line.hpp: the comment on d_ does not open with @brief
+libs/geometry/include/geometry/line.hpp: the comment on nx_ does not open with @brief
+libs/geometry/include/geometry/line.hpp: the comment on ny_ does not open with @brief
+libs/geometry/include/geometry/line3.hpp: float_type has no /// comment
+libs/geometry/include/geometry/line3.hpp: float_type has no /// comment
+libs/geometry/include/geometry/line3.hpp: the comment on beg_ does not open with @brief
+libs/geometry/include/geometry/line3.hpp: the comment on end_ does not open with @brief
+libs/geometry/include/geometry/line3.hpp: the comment on p_ does not open with @brief
+libs/geometry/include/geometry/line3.hpp: the comment on v_ does not open with @brief
+libs/geometry/include/geometry/multiview.hpp: float_type has no /// comment
+libs/geometry/include/geometry/multiview.hpp: the comment on cameras_ does not open with @brief
+libs/geometry/include/geometry/multiview.hpp: the comment on rotations_ does not open with @brief
+libs/geometry/include/geometry/plane.hpp: the comment on d_ does not open with @brief
+libs/geometry/include/geometry/plane.hpp: the comment on n_ does not open with @brief
+libs/geometry/include/geometry/plane.hpp: value_type has no /// comment
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @param for p
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getX: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY returns a value but has no @return
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @param for p
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: getY: no @tparam for T
+libs/geometry/include/geometry/point.hpp: pointConvert: no @param for idxs
+libs/geometry/include/geometry/point.hpp: pointConvert: no @param for idxs
+libs/geometry/include/geometry/point.hpp: pointConvert: no @param for res
+libs/geometry/include/geometry/point.hpp: pointConvert: no @param for res
+libs/geometry/include/geometry/point.hpp: pointConvert: no @tparam for A
+libs/geometry/include/geometry/point.hpp: pointConvert: no @tparam for APT
+libs/geometry/include/geometry/point.hpp: pointConvert: no @tparam for VT
+libs/geometry/include/geometry/point.hpp: set: no @param for inPt
+libs/geometry/include/geometry/point.hpp: set: no @param for inPt
+libs/geometry/include/geometry/point.hpp: set: no @param for outPt
+libs/geometry/include/geometry/point.hpp: set: no @param for outPt
+libs/geometry/include/geometry/point.hpp: set: no @tparam for A
+libs/geometry/include/geometry/point.hpp: set: no @tparam for A
+libs/geometry/include/geometry/point.hpp: set: no @tparam for APT
+libs/geometry/include/geometry/point.hpp: set: no @tparam for APT
+libs/geometry/include/geometry/point.hpp: set: no @tparam for B
+libs/geometry/include/geometry/point.hpp: set: no @tparam for BPT
+libs/geometry/include/geometry/polygon.hpp: VertexVector has no /// comment
+libs/geometry/include/geometry/polygon.hpp: float_type has no /// comment
+libs/geometry/include/geometry/polygon.hpp: point_type has no /// comment
+libs/geometry/include/geometry/polygon.hpp: the comment on piviot_ does not open with @brief
+libs/geometry/include/geometry/polygon.hpp: the comment on verticies_ does not open with @brief
+libs/geometry/include/geometry/pose.hpp: float_type has no /// comment
+libs/geometry/include/geometry/pose.hpp: the comment on rot_ does not open with @brief
+libs/geometry/include/geometry/pose.hpp: the comment on trans_ does not open with @brief
+libs/geometry/include/geometry/stereo.hpp: float_type has no /// comment
+libs/geometry/include/geometry/stereo.hpp: the comment on camL_ does not open with @brief
+libs/geometry/include/geometry/stereo.hpp: the comment on camR_ does not open with @brief
+libs/geometry/include/geometry/stereo.hpp: the comment on rotL_ does not open with @brief
+libs/geometry/include/geometry/stereo.hpp: the comment on rotR_ does not open with @brief
+libs/geometry/include/geometry/stereocv.hpp: float_type has no /// comment
+libs/geometry/include/geometry/stereocv.hpp: the comment on projL_ does not open with @brief
+libs/geometry/include/geometry/stereocv.hpp: the comment on projR_ does not open with @brief
+libs/imgproc/include/imgproc/derivative.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/derivative.hpp: the comment on max_1st does not open with @brief
+libs/imgproc/include/imgproc/derivative.hpp: the comment on max_2nd does not open with @brief
+libs/imgproc/include/imgproc/derivative.hpp: the comment on max_3rd does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on derivative_ does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on dir_ does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on dir_done_ does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on gx_ does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on gy_ does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on mag_ does not open with @brief
+libs/imgproc/include/imgproc/derivative_gradient.hpp: the comment on mag_done_ does not open with @brief
+libs/imgproc/include/imgproc/direction.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/direction.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/direction.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/filter.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/filter.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/filter.hpp: the comment on data does not open with @brief
+libs/imgproc/include/imgproc/filter.hpp: the comment on range does not open with @brief
+libs/imgproc/include/imgproc/gradient.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/gradient.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientEnergy<QUAD> has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientEnergy<QUAD> has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientEnergy<QUAD> has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientPC<QUAD> has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientPC<QUAD> has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientPC<QUAD> has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/gradient_adapter.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: ImageOperatorPtr has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: ImageOperatorPtrVec has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: apply has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create has no /// comment
+libs/imgproc/include/imgproc/image_operator.hpp: create returns a value but has no @return
+libs/imgproc/include/imgproc/image_operator.hpp: create returns a value but has no @return
+libs/imgproc/include/imgproc/image_operator.hpp: operator(): no @param for img
+libs/imgproc/include/imgproc/image_operator.hpp: operator(): no @param for in
+libs/imgproc/include/imgproc/image_operator.hpp: operator(): no @param for out
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on angle_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on blur_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on d_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on h_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on height_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on interp_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on interp_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on interp_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on interp_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on interp_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on interp_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on ksize_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on ksize_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on lower_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on map_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on map_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on name_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on pipe does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on pipePtr does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on pivot_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on pivot_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on sCol_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on sSpace_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on scale_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on searchWinSize_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on sigma_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on tmpWinSize_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on trans_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on upper_ does not open with @brief
+libs/imgproc/include/imgproc/image_operator.hpp: the comment on width_ does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderEnd does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderEnd does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderEnd does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderEnd does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderEnd does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderStart does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderStart does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderStart does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderStart does not open with @brief
+libs/imgproc/include/imgproc/interpolate.hpp: the comment on BorderStart does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: LaplaceI<IT, LT> has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: LaplaceRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: LaplaceRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: LaplaceRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: LaplaceRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: LaplaceRange has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: laplace_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: laplace_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: laplace_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: laplace_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: laplace_type has no /// comment
+libs/imgproc/include/imgproc/laplace.hpp: the comment on anchor does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: the comment on intRange_ does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: the comment on k_ does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: the comment on ksize_ does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: the comment on laplaceRange_ does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: the comment on laplace_ does not open with @brief
+libs/imgproc/include/imgproc/laplace.hpp: the comment on laplace_ does not open with @brief
+libs/imgproc/include/imgproc/magnitude.hpp: clang could not parse this header
+libs/imgproc/include/imgproc/pc_lgf.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on H_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on T_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on cols_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on cols_ext_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on cutOff_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on deviationGain_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on dir_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on dir_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on e_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on energyRange_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on energy_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on energy_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on eps_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on evenRange_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on g_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on k_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on lgf_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on minW_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on mult_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on noiseMethod_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on nscale_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on oddRange_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on oddSqr_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on oddSqr_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on odd_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on odd_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on ox_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on oy_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on pc_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on pc_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on phase_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on phase_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on rows_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on rows_ext_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on sigmaOnf_ does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on sumAn does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on weight does not open with @brief
+libs/imgproc/include/imgproc/pc_lgf.hpp: the comment on zeros does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on cutOff_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on deviationGain_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on dir_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on dir_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on e_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on energyRange_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on energy_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on evenRange_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on g_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on k_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on noiseMethod_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on oddRange_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on odd_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on odd_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on ox_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on oy_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on pc_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on phase_ does not open with @brief
+libs/imgproc/include/imgproc/pc_matlab.hpp: the comment on phase_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on T_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on cutOff_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on dGain_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on eps_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on fe_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on fo_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on g_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on k_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on nMethod_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on nscale_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on pc_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on pc_done_ does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on sumAn does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on weight does not open with @brief
+libs/imgproc/include/imgproc/pc_sqf.hpp: the comment on zeros does not open with @brief
+libs/imgproc/include/imgproc/phase_congruency.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/phase_congruency.hpp: the comment on intRange_ does not open with @brief
+libs/imgproc/include/imgproc/phase_congruency.hpp: the comment on intRange_ does not open with @brief
+libs/imgproc/include/imgproc/pyramid.hpp: the comment on scales_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on energyRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on energy_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on energy_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on grad_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on intRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on laplace_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on phase_ does not open with @brief
+libs/imgproc/include/imgproc/quadrature.hpp: the comment on phase_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on KernelType does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on anchor does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on e_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on energyRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on energy_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on energy_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on eo_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on evenRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on ksize_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on kspacing_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_c1 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_c2 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_c3 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_dx does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_dy does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_g1 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_g2 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_g2a does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_g2b does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_g2c does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_g3 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h1 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h2 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h2a does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h2b does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h2c does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h2d does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h3 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_h4 does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on m_theta does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on o_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on oddRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on ox_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on oxy_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on oy_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on phase_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureG2.hpp: the comment on phase_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: DirectionRange has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: EnergyRange has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: GradientRange has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: IntensityRange has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: MagnitudeRange has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: PhaseRange has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: dir_type has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: energy_type has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: grad_type has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: img_type has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: mag_type has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: phase_type has no /// comment
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on H_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on cols_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on cols_ext_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on dir_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on dir_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on e_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on energyRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on energy_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on energy_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on evenRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on lgf_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on o_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on oddRange_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on odd_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on ox_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on oy_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on phase_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on phase_done_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on rows_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on rows_ext_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on sigmaOnf_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureLGF.hpp: the comment on waveL_ does not open with @brief
+libs/imgproc/include/imgproc/quadratureSF.hpp: the comment on PI2 does not open with @brief
+libs/lfd/include/lfd/FeatureDescriptor.hpp: FdMat<FT> has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: FdcCombinedMat<FT, GT> has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: Ptr has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: Ptr has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: Ptr has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: Ptr has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: descriptor_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: descriptor_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: descriptor_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/FeatureDescriptor.hpp: the comment on creators_ does not open with @brief
+libs/lfd/include/lfd/FeatureDescriptor.hpp: the comment on data does not open with @brief
+libs/lfd/include/lfd/FeatureDescriptor.hpp: the comment on data does not open with @brief
+libs/lfd/include/lfd/FeatureDescriptor.hpp: the comment on size_ does not open with @brief
+libs/lfd/include/lfd/FeatureDescriptorLBD.hpp: FdLBD<FT> has no /// comment
+libs/lfd/include/lfd/FeatureDescriptorLBD.hpp: the comment on data does not open with @brief
+libs/lfd/include/lfd/FeatureDescriptorOpenCVLBD.hpp: FdOpenCVLBD<FT> has no /// comment
+libs/lfd/include/lfd/FeatureDescriptorOpenCVLBD.hpp: the comment on data does not open with @brief
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for lSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for lSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for lSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for lSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for lm
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for lm
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for matches
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for matches
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for matches
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for matches
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for rSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for rSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for rSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for rSize
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for rm
+libs/lfd/include/lfd/FeatureFilter.hpp: createDetail: no @param for rm
+libs/lfd/include/lfd/FeatureFilter.hpp: float_type has no /// comment
+libs/lfd/include/lfd/FeatureFilter.hpp: the comment on FS_NONE does not open with @brief
+libs/lfd/include/lfd/FeatureFilter.hpp: the comment on distance does not open with @brief
+libs/lfd/include/lfd/FeatureFilter.hpp: the comment on filterState does not open with @brief
+libs/lfd/include/lfd/FeatureFilter.hpp: the comment on matchIdx does not open with @brief
+libs/lfd/include/lfd/FeatureFilter.hpp: the comment on queryIdx does not open with @brief
+libs/lfd/include/lfd/GenericDescriptor.hpp: the comment on data does not open with @brief
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: float_type has no /// comment
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: geometric_vector has no /// comment
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on TwoPI does not open with @brief
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on angle does not open with @brief
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on ldLeft_ does not open with @brief
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on ldRight_ does not open with @brief
+libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on length does not open with @brief
+libs/lfd/include/lfd/LRDescriptor.hpp: LRDescritpor<FT, cn> has no /// comment
+libs/lfd/include/lfd/LRDescriptor.hpp: the comment on data does not open with @brief
+libs/lfd/include/lfd/MotionDescriptor.hpp: MotionDescritpor<FT> has no /// comment
+libs/lfd/include/lfd/MotionDescriptor.hpp: the comment on midPoint does not open with @brief
+libs/lfd/include/lfd/MotionPointMatcher.hpp: clang could not parse this header
+libs/lfd/include/lfd/PairwiseLineMatcher.hpp: clang could not parse this header
+libs/lfd/include/lfd/StereoLineFilter.hpp: float_type has no /// comment
+libs/lfd/include/lfd/StereoLineFilter.hpp: geometric_type has no /// comment
+libs/lfd/include/lfd/StereoLineFilter.hpp: geometric_vector has no /// comment
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on H_LINE_TOL does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on MIN_VERTICAL_LENGTH does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on angle does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on angleTh_ does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on beg does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on end does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on height_ does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on ldLeft_ does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on ldRight_ does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on maxDisPx_ does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on minYOverlap_ does not open with @brief
+libs/lfd/include/lfd/StereoLineFilter.hpp: the comment on scale does not open with @brief
+libs/lsd/include/lsd/ld_base.hpp: ImageData has no /// comment
+libs/lsd/include/lsd/ld_base.hpp: Line has no /// comment
+libs/lsd/include/lsd/ld_base.hpp: LineVector has no /// comment
+libs/lsd/include/lsd/ld_base.hpp: float_type has no /// comment
+libs/lsd/include/lsd/ld_base.hpp: line_point has no /// comment
+libs/lsd/include/lsd/ld_base.hpp: line_point_template has no /// comment
+libs/lsd/include/lsd/ld_base.hpp: the comment on description does not open with @brief
+libs/lsd/include/lsd/ld_base.hpp: the comment on lines_ does not open with @brief
+libs/lsd/include/lsd/ld_base.hpp: the comment on name does not open with @brief
+libs/lsd/include/lsd/lsd_base.hpp: EndPoint has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: EndPoint has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: EndPointVector has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: EndPointVector has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: ImageData has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: ImageData has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: Line has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: LineSegment has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: LineSegment has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: LineSegmentVector has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: LineSegmentVector has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: LineVector has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: PointVector has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: float_type has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: float_type has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: line_point has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: line_point has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: line_point_template has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: point_type has no /// comment
+libs/lsd/include/lsd/lsd_base.hpp: the comment on endPoints_ does not open with @brief
+libs/lsd/include/lsd/lsd_base.hpp: the comment on lineSegments_ does not open with @brief
+libs/lsd/include/lsd/lsd_edlz.hpp: clang could not parse this header
+libs/lsd/include/lsd/lsd_edta.hpp: clang could not parse this header
+libs/lsd/include/lsd/lsd_ep.hpp: clang could not parse this header
+libs/lsd/include/lsd/lsd_fgioi.hpp: clang could not parse this header
+libs/utility/include/utility/console_app.hpp: the comment on help_ does not open with @brief
+libs/utility/include/utility/console_app.hpp: the comment on opts_ does not open with @brief
+libs/utility/include/utility/console_app.hpp: the comment on verbose_ does not open with @brief
+libs/utility/include/utility/console_app.hpp: the comment on version_flag_ does not open with @brief
+libs/utility/include/utility/console_app_interface.hpp: description returns a value but has no @return
+libs/utility/include/utility/console_app_interface.hpp: name returns a value but has no @return
+libs/utility/include/utility/console_app_interface.hpp: the comment on description_ does not open with @brief
+libs/utility/include/utility/console_app_interface.hpp: the comment on name_ does not open with @brief
+libs/utility/include/utility/console_app_interface.hpp: the comment on version_ does not open with @brief
+libs/utility/include/utility/console_app_interface.hpp: version returns a value but has no @return
+libs/utility/include/utility/limit.hpp: eps returns a value but has no @return
+libs/utility/include/utility/limit.hpp: min returns a value but has no @return
+libs/utility/include/utility/limit.hpp: tau returns a value but has no @return
+libs/utility/include/utility/matlab_helpers.hpp: the comment on IMG_NORM_AUTO does not open with @brief
+libs/utility/include/utility/matlab_helpers.hpp: the comment on IMG_NORM_FALSE does not open with @brief
+libs/utility/include/utility/matlab_helpers.hpp: the comment on IMG_NORM_TRUE does not open with @brief
+libs/utility/include/utility/option_manager.hpp: OptionVector has no /// comment
+libs/utility/include/utility/option_manager.hpp: the comment on description does not open with @brief
+libs/utility/include/utility/option_manager.hpp: the comment on name does not open with @brief
+libs/utility/include/utility/option_manager.hpp: the comment on options_ does not open with @brief
+libs/utility/include/utility/option_manager.hpp: the comment on type does not open with @brief
+libs/utility/include/utility/option_manager.hpp: the comment on value does not open with @brief
+libs/utility/include/utility/range.hpp: the comment on lower does not open with @brief
+libs/utility/include/utility/range.hpp: the comment on upper does not open with @brief
+libs/utility/include/utility/test_images.hpp: bsds500 returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: groundTruthCsv returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: isBazelRun returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: noise returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: stereoLeft returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: stereoRight returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: windmill returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: wireframe returns a value but has no @return
+libs/utility/include/utility/test_images.hpp: yorkUrban returns a value but has no @return
+libs/utility/include/utility/value.hpp: the comment on BOOL does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on FLOAT does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on INT does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on NOT_A_VALUE does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on STRING does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on data_ does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on fval does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on ival does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on str does not open with @brief
+libs/utility/include/utility/value.hpp: the comment on type_ does not open with @brief
+libs/utility/include/utility/value_manager.hpp: IL has no /// comment
+libs/utility/include/utility/value_manager.hpp: InitializerList has no /// comment
+libs/utility/include/utility/value_manager.hpp: NV has no /// comment
+libs/utility/include/utility/value_manager.hpp: NameValuePair: no @param for d
+libs/utility/include/utility/value_manager.hpp: NameValuePair: no @param for n
+libs/utility/include/utility/value_manager.hpp: NameValuePair: no @param for v
+libs/utility/include/utility/value_manager.hpp: NameValueVector has no /// comment
+libs/utility/include/utility/value_manager.hpp: addManager: no @param for vm
+libs/utility/include/utility/value_manager.hpp: the comment on description does not open with @brief
+libs/utility/include/utility/value_manager.hpp: the comment on description does not open with @brief
+libs/utility/include/utility/value_manager.hpp: the comment on func does not open with @brief
+libs/utility/include/utility/value_manager.hpp: the comment on name does not open with @brief
+libs/utility/include/utility/value_manager.hpp: the comment on value does not open with @brief
+libs/utility/include/utility/value_manager.hpp: the comment on values_ does not open with @brief

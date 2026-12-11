@@ -287,7 +287,7 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
       /*
                       std::vector<std::pair<int, int>> pixel;
 
-      /*                pixelOfLine((ld.beg.x() / width_ ) * (bins-1), (ld.beg.y() / height_ ) * (bins-1), (ld.end.x() /
+                        pixelOfLine((ld.beg.x() / width_ ) * (bins-1), (ld.beg.y() / height_ ) * (bins-1), (ld.end.x() /
       width_ ) * (bins-1), (ld.end.y() / height_ ) * (bins-1), pixel);
 
                       for_each(pixel.begin(), pixel.end(), [&qbins, &ld, &idx](std::pair<int, int> &p){

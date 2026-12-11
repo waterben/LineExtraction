@@ -31,7 +31,6 @@ namespace lsfm {
 /// @tparam LPT Line point template class (default Vec2)
 ///
 /// **Example:**
-/// @example examples/lsd/lsd.cpp
 ///
 /// @code{cpp}
 /// #include <lsd/lsd_edlz.hpp>

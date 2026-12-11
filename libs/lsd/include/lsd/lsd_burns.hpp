@@ -37,7 +37,6 @@ static const int BURNS_NMS = 1;
 /// @tparam FIT Line fitting class
 ///
 /// **Example:**
-/// @example examples/lsd/lsd.cpp
 ///
 /// @code{cpp}
 /// #include <lsd/lsd_burns.hpp>
@@ -74,7 +73,7 @@ class LsdBurns : public LsdBase<FT, LPT> {
     /// @brief Create connected component data.
     /// @param part Partition index
     /// @param sh Whether this is a shifted partition
-    CcData(uchar part = 0, bool sh = false) : partition(part), accepted(false), shifted(sh){};
+    CcData(uchar part = 0, bool sh = false) : partition(part), accepted(false), shifted(sh) {};
 
     IndexVector data{};  ///< Point indices in this component
     uchar partition{};   ///< Partition index

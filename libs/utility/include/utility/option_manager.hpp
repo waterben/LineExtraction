@@ -96,9 +96,8 @@ class OptionManager {
 
   OptionVector options_{};  ///< Storage for all options.
 
-  /// @brief Override to handle option changes.
-  /// @param name Option name being set.
-  /// @param value New value.
+  /// @brief Override to handle option changes: called with the option's
+  /// name and its new value.
   virtual void setOptionImpl(const std::string& /*name*/, double /*value*/) {};
 };
 

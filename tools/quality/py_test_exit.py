@@ -16,6 +16,7 @@ alone.
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import subprocess
 import sys
@@ -24,7 +25,48 @@ from pathlib import Path
 _PY_TEST = re.compile(r"^py_test\(\n(?P<body>.*?)^\)", re.MULTILINE | re.DOTALL)
 _MAIN = re.compile(r'^\s*main\s*=\s*"(?P<path>[^"]+)"', re.MULTILINE)
 _SRCS = re.compile(r'^\s*srcs\s*=\s*\[\s*"(?P<path>[^"]+)"\s*,?\s*\]', re.MULTILINE)
-_PASSES_ON = re.compile(r"(?:sys\.exit|raise\s+SystemExit)\(\s*pytest\.main\(")
+
+
+def _is_pytest_main(node: ast.expr) -> bool:
+    """Whether `node` is a call of `pytest.main(...)`."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "main"
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "pytest"
+    )
+
+
+def passes_status_on(source: str) -> bool:
+    """Whether the code, not a comment or a string, exits with pytest's status.
+
+    It looks for `sys.exit(pytest.main(...))` or
+    `raise SystemExit(pytest.main(...))` in the parsed module, so a commented-out
+    or quoted wrapper does not count.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        call: ast.expr | None = None
+        if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+            func = node.exc.func
+            if isinstance(func, ast.Name) and func.id == "SystemExit":
+                call = node.exc
+        elif isinstance(node, ast.Call):
+            func = node.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "exit"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "sys"
+            ):
+                call = node
+        if isinstance(call, ast.Call) and call.args and _is_pytest_main(call.args[0]):
+            return True
+    return False
 
 
 def mains(build: Path) -> list[Path]:
@@ -47,7 +89,7 @@ def findings(root: Path, builds: list[str]) -> list[str]:
                 problems.append(
                     f"{main.relative_to(root)}: the py_test main is missing"
                 )
-            elif not _PASSES_ON.search(main.read_text(encoding="utf-8")):
+            elif not passes_status_on(main.read_text(encoding="utf-8")):
                 problems.append(
                     f"{main.relative_to(root)}: does not exit with pytest.main()'s "
                     "status; end it with sys.exit(pytest.main([...]))"

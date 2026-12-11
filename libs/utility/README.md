@@ -69,7 +69,7 @@ Cross-build-system test image resolution.
 int main(int argc, char** argv) {
     lsfm::TestImages::init(argv[0]);
 
-    // Works with both Bazel and CMake
+    // Works under Bazel and when run standalone
     std::string path = lsfm::TestImages::get("windmill.jpg");
     std::string bsds = lsfm::TestImages::bsds500("100007.jpg");
     auto [left, right] = lsfm::TestImages::stereoPair("Adirondack");
@@ -155,15 +155,6 @@ cc_binary(
 )
 ```
 
-**CMake:**
-
-```cmake
-target_link_libraries(my_gui_app
-    lib_utility
-    le::opencv  # Includes highgui
-)
-```
-
 ### Design Rationale
 
 Separating GUI code prevents forcing all downstream libraries to link against:
@@ -188,9 +179,6 @@ This ensures:
 bazel build //libs/utility:lib_utility        # Core library
 bazel build //libs/utility:lib_utility_gui    # GUI utilities
 bazel test //libs/utility:test_value
-
-# CMake
-cmake --build build --target lib_utility
 ```
 
 ## Dependencies

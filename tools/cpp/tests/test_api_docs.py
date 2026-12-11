@@ -120,6 +120,39 @@ def test_the_output_directory_comes_from_the_doxyfile() -> None:
         api_docs.output_directory("INPUT = native\n")
 
 
+def undocumented_entry(name: str, line: int = 3) -> api_docs.Undocumented:
+    return api_docs.Undocumented("libs/a/include/a/a.hpp", line, "function", name)
+
+
+def test_the_baseline_accepts_its_entries_whatever_their_line(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text(
+        api_docs.baseline_text([undocumented_entry("a::f", line=3)]), encoding="utf-8"
+    )
+    new, stale = api_docs.against_baseline(
+        [undocumented_entry("a::f", line=40)], api_docs.read_baseline(baseline)
+    )
+    assert new == []
+    assert stale == []
+
+
+def test_a_declaration_missing_from_the_baseline_fails() -> None:
+    new, _ = api_docs.against_baseline(
+        [undocumented_entry("a::f"), undocumented_entry("a::g")],
+        {"libs/a/include/a/a.hpp: function a::f"},
+    )
+    assert new == [undocumented_entry("a::g")]
+
+
+def test_a_documented_baseline_entry_is_stale() -> None:
+    _, stale = api_docs.against_baseline([], {"libs/a/include/a/a.hpp: function a::f"})
+    assert stale == ["libs/a/include/a/a.hpp: function a::f"]
+
+
+def test_an_absent_baseline_accepts_nothing(tmp_path: Path) -> None:
+    assert api_docs.read_baseline(tmp_path / "absent.txt") == set()
+
+
 @pytest.mark.skipif(shutil.which("doxygen") is None, reason="doxygen is not installed")
 def test_a_doxygen_run_fails_on_a_header_without_comments(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

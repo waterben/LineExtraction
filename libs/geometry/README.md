@@ -311,7 +311,6 @@ bazel test //libs/geometry:test_line
 ```
 libs/geometry/
 ├── BUILD.bazel
-├── CMakeLists.txt
 ├── README.md
 ├── include/geometry/
 │   ├── base.hpp              # Matrix/vector types, Rodrigues

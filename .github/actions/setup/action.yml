@@ -27,6 +27,14 @@ runs:
         grep -vE '^[[:space:]]*(#|$)' containers/packages/ubuntu-cpp.txt \
           | xargs sudo apt-get install --yes --no-install-recommends
 
+    # The list above installs Qt5 and OpenGL, so the feature flags they switch
+    # are turned on the way a developer's checkout turns them on: the detection
+    # script writes them into the gitignored .bazelrc.user, and the Qt app and
+    # the OpenGL paths are built and tested rather than skipped.
+    - name: Detect the Bazel feature flags
+      shell: bash
+      run: tools/scripts/detect_bazel_features.sh --force
+
     # Bazel's repository and disk caches. The Bazel that runs is the pinned
     # one the installer put first on PATH; this action only caches, writes
     # the cache from main alone, and selects the `ci` configuration

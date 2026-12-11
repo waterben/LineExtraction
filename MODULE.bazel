@@ -2,7 +2,7 @@
 
 module(
     name = "line_extraction",
-    version = "0.0.0.dev0",
+    version = "0.0.0",
 )
 
 # Bazel Skylib - utilities

@@ -1,0 +1,8 @@
+# The development image copies a few files; nothing else belongs in its build
+# context. Listing them, rather than excluding everything else, keeps the
+# context small and means only a change to one of them invalidates the cache.
+# tools/quality/lint_contract_test.sh fails on a COPY this file excludes.
+*
+!containers/packages/toolchain.env
+!tools/dev/install-tools.sh
+!containers/packages/ubuntu-cpp.txt

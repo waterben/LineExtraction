@@ -72,6 +72,10 @@ test:ubsan --test_env=UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 # ThreadSanitizer, for code that starts threads. Not combinable with asan.
 build:tsan --copt=-fsanitize=thread --copt=-O1 --copt=-g --linkopt=-fsanitize=thread
 test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1
+# OpenCV's pthreads pool reads a worker's flags without a lock, a race its
+# own source works around only for Clang builds; one OpenCV thread keeps
+# the report on this repository's code.
+test:tsan --test_env=OPENCV_FOR_THREADS_NUM=1
 # A target that loads instrumented code into an uninstrumented process, such
 # as a Python test of an extension module, can neither build nor run under
 # any of them, and carries the `no-sanitizers` tag.
@@ -112,6 +116,9 @@ build:ci --curses=no
 build:ci --show_timestamps
 build:ci --show_progress_rate_limit=10
 build:ci --terminal_columns=143
+# CI installs Qt5 and OpenGL (containers/packages/ubuntu-cpp.txt), so it
+# builds the line analyzer and the Qt examples too.
+build:ci --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true
 # A runner's memory, not its core count, is the limit under instrumentation.
 test:ci --local_test_jobs=4
 

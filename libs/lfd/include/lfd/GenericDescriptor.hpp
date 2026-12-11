@@ -94,7 +94,8 @@ struct GenericDescritpor {
   /// @param rhs Second descriptor
   /// @return L2 norm distance
   static inline FT distance(const GenericDescritpor<FT, cn>& lhs, const GenericDescritpor<FT, cn>& rhs) {
-    return static_cast<FT>(norm(cv::_InputArray(lhs.ata, cn), cv::_InputArray(rhs.data, cn), cv::NORM_L2));
+    return static_cast<FT>(norm(cv::_InputArray(lhs.data, static_cast<int>(cn)),
+                                cv::_InputArray(rhs.data, static_cast<int>(cn)), cv::NORM_L2));
   }
 
   /// @brief Get descriptor size.

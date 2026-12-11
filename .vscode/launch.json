@@ -2,112 +2,6 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug Compiled CMake Binary",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/Debug/bin/${input:cmakeDebugBinaries}",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set Disassembly flavor to Intel",
-                    "text": "-gdb-set dissassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ],
-            "sourceFileMap": {
-                "/proc/self/cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "name": "Debug Last Built Target",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${input:cmakeLastDebugTarget}",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set Disassembly flavor to Intel",
-                    "text": "-gdb-set dissassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ],
-            "sourceFileMap": {
-                "/proc/self/cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "name": "Debug CMake Target",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/.vscode/debug_target",
-            "preLaunchTask": "build-and-copy-cmake-target",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set Disassembly flavor to Intel",
-                    "text": "-gdb-set dissassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ],
-            "sourceFileMap": {
-                "/proc/self/cwd": "${workspaceFolder}"
-            }
-        },
-        {
-            "name": "Debug CMake Test",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/.vscode/debug_test_target",
-            "preLaunchTask": "build-and-copy-cmake-test",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set Disassembly flavor to Intel",
-                    "text": "-gdb-set dissassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ],
-            "sourceFileMap": {
-                "/proc/self/cwd": "${workspaceFolder}"
-            }
-        },
-        {
             "name": "Debug python C++ target",
             "type": "pythoncpp",
             "request": "launch",
@@ -202,7 +96,6 @@
             "program": "${file}",
             "console": "integratedTerminal",
             "env": {
-                "LD_LIBRARY_PATH": "${workspaceFolder}/build/Debug/lib",
                 "PYTHONPATH": "${workspaceFolder}"
             }
         },
@@ -231,15 +124,6 @@
         }
     ],
     "inputs": [
-        {
-            "id": "cmakeDebugBinaries",
-            "type": "command",
-            "command": "shellCommand.execute",
-            "args": {
-                "command": "bash -lc \"if [ ! -d '${workspaceFolder}/build/Debug/bin' ]; then >&2 echo 'build/Debug/bin not found. Run the configure/build task first.'; exit 1; fi; cd '${workspaceFolder}/build/Debug/bin' && bash '${workspaceFolder}/.vscode/find_debug_executables.sh' | sed 's#^\\./##'\"",
-                "description": "Please select a launch target"
-            }
-        },
         {
             "id": "bazelBinaryTargets",
             "type": "command",
@@ -274,15 +158,6 @@
             "args": {
                 "command": "cd ${workspaceFolder}/ && bash ${workspaceFolder}/.vscode/find_debug_targets.sh launch py_test",
                 "description": "Please select a launch target"
-            }
-        },
-        {
-            "id": "cmakeLastDebugTarget",
-            "type": "command",
-            "command": "shellCommand.execute",
-            "args": {
-                "command": "if [ -f ${workspaceFolder}/.vscode/.last_debug_target ]; then TARGET=$(cat ${workspaceFolder}/.vscode/.last_debug_target); echo \"${workspaceFolder}/build/Debug/bin/$TARGET\"; else echo \"${workspaceFolder}/build/Debug/bin/app_line_analyzer\"; fi",
-                "description": "Get path to last built debug target"
             }
         }
     ]

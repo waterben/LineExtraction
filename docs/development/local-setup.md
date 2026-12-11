@@ -24,16 +24,16 @@ Node runs the pinned OpenSpec CLI, which `make setup-openspec` installs and
 `make openspec ARGS=...` runs.
 Nothing else here needs it.
 
-The C++ stack adds Bazel and buildifier to the toolchain file, and five
+The C++ stack adds Bazel and buildifier to the toolchain file, and three
 packages from Ubuntu 24.04's own archive, listed in
-`containers/packages/ubuntu-cpp.txt`: `g++`, `clang`, `clang-format`,
-`clang-tidy` and `gdb`. The image, `tools/dev/bootstrap.sh` and CI install
-that one list, so every machine analyzes with the same LLVM 18. Formatting
-does not rely on it: `make format-cpp` and `make format-check-cpp` run the
-clang-format `uv.lock` pins, 18.1.3, through uv, so a machine on a newer
-Ubuntu, whose own clang-format is another release, formats as CI does.
+`containers/packages/ubuntu-cpp.txt`: `g++`, `clang` and `gdb`. The image,
+`tools/dev/bootstrap.sh` and CI install that one list. clang-format and
+clang-tidy are not in it: `uv.lock` pins both at LLVM 21.1.6, and
+`make format-cpp`, `make format-check-cpp` and `make typecheck-cpp` run them
+from the `.venv` `make setup` creates, so every machine formats and analyzes
+as CI does, whatever LLVM its distribution ships.
 A Claude Code cloud session's setup installs the packages of that list that
-are missing, so `clang-tidy` is there once that install has succeeded.
+are missing.
 Its proxy refuses some GitHub source archives, so the setup also runs
 `make prefetch-cpp`: it rebuilds each such archive from a git clone and puts
 it into Bazel's repository cache only once it matches its recorded integrity.

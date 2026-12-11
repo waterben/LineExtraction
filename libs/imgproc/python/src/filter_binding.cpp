@@ -289,7 +289,8 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
   const IT hi = std::numeric_limits<IT>::max();
 
   // Intermediate base: Gradient<IT, GT, MT, DT>
-  py::class_<GradBase, GI>(m, ("GradientBase" + suffix).c_str(),
+  // The py::class_ registers the type with the module; nothing else names it.
+  py::class_<GradBase, GI>(m, ("GradientBase" + suffix).c_str(),  // NOLINT(bugprone-unused-raii)
                            "Base gradient implementation (not directly constructible).");
 
   // --- SobelGradient ---

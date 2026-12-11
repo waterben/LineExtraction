@@ -14,7 +14,7 @@ The `lsd` library provides implementations of various line segment detection alg
 > **License note:** `LsdEDLZ` (`lsd/lsd_edlz.hpp`) and `LsdFGioi`
 > (`lsd/lsd_fgioi.hpp`) wrap third-party code that is not MIT licensed
 > (EDLines, and the AGPL-3.0 LSD by Grompone von Gioi). They are in the
-> separate target `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`);
+> separate target `//libs/lsd:lib_lsd_contrib`;
 > `lib_lsd` does not link them. See
 > [third-party/contrib/lsd_external](../../third-party/contrib/lsd_external/README.md).
 
