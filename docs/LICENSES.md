@@ -69,6 +69,7 @@ whether they are reimplementations or adaptations of someone else's source.
 | google_benchmark | (BCR) | Apache-2.0 | Benchmarks only |
 | rerun_sdk | 0.29.2 | MIT or Apache-2.0 | Examples only |
 | qt5 (system) | 5.x | LGPL-3.0 / GPL / commercial | `apps/line_analyzer` only |
+| bazel_skylib, platforms, rules_cc, rules_shell, rules_foreign_cc, rules_python | as in `MODULE.bazel` | Apache-2.0 | Build rules only; nothing of them is linked into a library or shipped |
 
 ## Python environment
 
