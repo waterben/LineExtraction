@@ -1,90 +1,141 @@
-"""Macros for building pybind11 Python extension modules in LineExtraction."""
+"""The macros a C++ package's Python bindings build with.
 
-load("@pybind11_bazel//:build_defs.bzl", "pybind_extension")
-load("@rules_python//python:defs.bzl", "py_library")
-load("//tools/bazel:stubgen.bzl", "le_pybind_stubgen")
+A package's bindings live beside it, in a Bazel package of their own:
 
-def _python_tag_select():
-    """Select the Python ABI tag based on the configured Python version."""
-    return select({
-        "@rules_python//python/config_settings:is_python_3.8": "cp38",
-        "@rules_python//python/config_settings:is_python_3.9": "cp39",
-        "@rules_python//python/config_settings:is_python_3.10": "cp310",
-        "@rules_python//python/config_settings:is_python_3.11": "cp311",
-        "@rules_python//python/config_settings:is_python_3.12": "cp312",
-        "//conditions:default": "cp311",
-    })
+    libs/<package>/python/
+        BUILD.bazel
+        src/*_binding.cpp, *.hpp     reusable binding code, a pybind_library
+        src/module_<name>.cpp        the extension module, PYBIND11_MODULE
+        tests/test_<name>.py         one py_test per file
 
-def le_pybind_module(
-        name,
-        srcs,
-        deps,
-        py_deps = [],
-        py_target_name = None,
-        generate_stubs = False,
-        stub_deps = [],
-        visibility = None,
-        tags = [],
-        **kwargs):
-    """Create a pybind11 extension module with a corresponding py_library target.
+`project_pybind_module` builds the extension, writes its `.pyi` type stub
+inside the build with pybind11-stubgen, so the stub cannot drift from the
+C++, and wraps both in a `<name>_py` py_library. `project_pybind_tests` imports
+it from Python, and //python:lsfm_wheel packages every module with its stub.
 
-    This macro creates:
-      1. A pybind_extension (shared library loadable by Python)
-      2. A py_library wrapping the extension for use as a Bazel dependency
-      3. (Optional) A genrule that generates a .pyi type stub at build time
+Deliberate choices:
+
+- The extension's name is its Python import name, `le_<package>`; the
+  Python package `lsfm` re-exports them.
+- An extension that imports another at load time names that one's `.so` in
+  `stub_deps`, so stubgen can resolve its types.
+- Everything that loads the extension into Python -- the stub, the
+  py_library and the tests -- is tagged `no-sanitizers`. An instrumented
+  extension cannot load into an interpreter that is not, so the `asan`,
+  `ubsan` and `tsan` configurations in .bazelrc skip the tag; the extension
+  itself still builds under them.
+- Binding code compiles with cc.bzl's BASE_WARNINGS, relaxed where pybind11's
+  own macros trip them (PYBIND_RELAXED).
+- `tags = ["contrib"]` marks bindings of non-MIT code, which
+  `--build_tag_filters=-contrib` and the wheel leave out.
+"""
+
+load("@pybind11_bazel//:build_defs.bzl", "pybind_extension", "pybind_library")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("//tools/bazel:cc.bzl", "BASE_WARNINGS", "warning_copts")
+
+# The CPython the extensions are built against, as a wheel tag.
+PYTHON_TAG = "cp312"
+
+TESTS = ["tests/**/test_*.py"]
+
+# pybind11 macros generate code that trips these.
+PYBIND_RELAXED = [
+    "-Wno-effc++",
+    "-Wno-old-style-cast",
+    "-Wno-conversion",
+    "-Wno-sign-conversion",
+    "-Wno-zero-as-null-pointer-constant",
+    "-Wno-unused-parameter",
+]
+
+def pybind_copts(copts = []):
+    """BASE_WARNINGS relaxed for pybind11, -Werror where set, then a target's own copts.
 
     Args:
-        name: The name of the pybind11 module (used as the Python import name).
-        srcs: C++ source files for the pybind11 module.
-        deps: C++ dependencies for the pybind11 module.
-        py_deps: Python dependencies for the py_library target.
-        py_target_name: Name of the py_library target. Defaults to name + "_lib".
-        generate_stubs: If True, generate .pyi type stubs at build time using
-            pybind11-stubgen. The stub is included in the py_library data.
-        stub_deps: Other pybind_extension .so targets that this module imports
-            at load time (needed so stubgen can resolve cross-module references).
-            Only relevant when generate_stubs = True.
-        visibility: Bazel visibility for the targets.
-        tags: Bazel tags applied to every generated target. Modules that wrap
-            non-MIT code under third-party/contrib use ``["contrib"]``, so
-            ``--build_tag_filters=-contrib`` builds the MIT part only.
-        **kwargs: Additional keyword arguments passed to pybind_extension.
+        copts: the target's own copts.
+
+    Returns:
+        The copts list to compile binding code with.
     """
+    return warning_copts(PYBIND_RELAXED + copts, BASE_WARNINGS)
 
-    # Export README.md for documentation if it exists
-    readme_files = native.glob(["README.md"], allow_empty = True)
-    if readme_files:
-        native.exports_files(["README.md"])
+def project_pybind_library(name, **kwargs):
+    """A pybind_library of binding code other modules can link.
 
-    pybind_extension(
-        name = name,
-        srcs = srcs,
-        deps = deps,
-        tags = tags,
+    Args:
+        name: the target's name.
+        **kwargs: any other pybind_library argument.
+    """
+    kwargs["copts"] = pybind_copts(kwargs.get("copts", []))
+    pybind_library(name = name, **kwargs)
+
+def project_pybind_module(name, deps, srcs = None, py_deps = [], stub_deps = [], tags = [], visibility = None, **kwargs):
+    """A pybind11 extension, its generated stub, and a py_library of both.
+
+    Defines `:<name>` (the extension), `:<name>_pyi` (its stub) and
+    `:<name>_py`, the py_library a test or a wheel depends on.
+
+    Args:
+        name: the extension's name, which is its Python import name.
+        deps: the C++ libraries it binds.
+        srcs: its sources, instead of src/module_<name>.cpp.
+        py_deps: the `_py` libraries of the extensions it imports.
+        stub_deps: the `.so` labels of those extensions, for stubgen.
+        tags: tags for every target, such as `contrib`.
+        visibility: visibility of every target; public by default.
+        **kwargs: any other pybind_extension argument; copts come after
+            the warnings pybind_copts adds.
+    """
+    files = srcs if srcs != None else ["src/module_%s.cpp" % name]
+    visibility = visibility or ["//visibility:public"]
+    copts = pybind_copts(kwargs.pop("copts", []))
+    pybind_extension(name = name, srcs = files, deps = deps, copts = copts, tags = tags, visibility = visibility, **kwargs)
+
+    extension = ":%s.so" % name
+    dirs = " ".join(["$$(dirname $(location %s))" % so for so in [extension] + stub_deps])
+    native.genrule(
+        name = name + "_pyi",
+        srcs = [extension] + stub_deps,
+        outs = [name + ".pyi"],
+        cmd = "$(location //tools/bazel/python:run_stubgen) %s $(@D) %s" % (name, dirs),
+        tools = ["//tools/bazel/python:run_stubgen"],
+        tags = tags + ["no-sanitizers"],
         visibility = visibility,
-        **kwargs
     )
 
-    # Build data list: always include the .so extension
-    lib_data = [":" + name]
-
-    # Generate type stub (.pyi) at build time if requested
-    if generate_stubs:
-        le_pybind_stubgen(
-            name = name,
-            extension = ":" + name + ".so",
-            stub_deps = stub_deps,
-            tags = tags,
-            visibility = visibility,
-        )
-        lib_data.append(":" + name + "_pyi")
-
-    library_name = name + "_lib" if (py_target_name == None) else py_target_name
+    # The project_pybind_module tag is how tools/bazel/python/bridge.py finds
+    # every extension and copies it into the uv environment.
     py_library(
-        name = library_name,
-        data = lib_data,
+        name = name + "_py",
+        data = [":" + name, ":%s_pyi" % name],
         deps = py_deps,
         imports = ["."],
-        tags = tags,
-        visibility = visibility if visibility else ["//visibility:public"],
+        tags = tags + ["no-sanitizers", "project_pybind_module"],
+        visibility = visibility,
     )
+
+def project_pybind_tests(deps, srcs = None, **kwargs):
+    """One py_test per tests/**/test_*.py, named after its file.
+
+    Each file ends in a `__main__` block that runs pytest on itself and exits
+    with its status, which `make py-test-exit-check` holds it to.
+
+    Args:
+        deps: dependencies of every test, typically the module's `_py` library.
+        srcs: the test files, instead of the glob.
+        **kwargs: any other py_test argument, given to every test.
+    """
+    files = srcs if srcs != None else native.glob(TESTS, allow_empty = True)
+    if not files:
+        fail("project_pybind_tests in //%s found no tests (%s)" % (native.package_name(), ", ".join(TESTS)))
+    tags = kwargs.pop("tags", [])
+    for src in files:
+        py_test(
+            name = src.split("/")[-1].removesuffix(".py"),
+            srcs = [src],
+            main = src,
+            deps = deps,
+            tags = tags + ["no-sanitizers"],
+            **kwargs
+        )

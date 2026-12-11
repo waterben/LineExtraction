@@ -1,20 +1,24 @@
-"""Bazel build utilities for LineExtraction"""
+# The macros in cc.bzl and pybind.bzl, the warning sets in copts.bzl, and the
+# files a cloud session's Bazel reads. Nothing here builds.
 
-load("@rules_python//python:defs.bzl", "py_binary")
-
-package(default_visibility = ["//visibility:public"])
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 
 exports_files([
     "copts.bzl",
+    "online-downloader.cfg",
 ])
 
-# Tool for generating .pyi stubs from pybind11 extensions at build time.
-# Used by le_pybind_stubgen() in pybind.bzl — not intended for direct use.
-py_binary(
-    name = "run_stubgen",
-    srcs = ["run_stubgen.py"],
-    deps = [
-        "@pip//numpy",
-        "@pip//pybind11_stubgen",
-    ],
+# Turns the warnings every project_cc_* and project_pybind_* target compiles
+# with into errors. `--config=werror` sets it; .bazelrc applies that config to
+# every build, and `--//tools/bazel:werror=false` lifts it for one.
+bool_flag(
+    name = "werror",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "werror_enabled",
+    flag_values = {":werror": "true"},
+    visibility = ["//visibility:public"],
 )

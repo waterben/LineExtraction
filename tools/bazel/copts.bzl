@@ -1,38 +1,15 @@
-"""Compiler options for LineExtraction libraries."""
+"""Compiler options for the C++ code outside the C++ roots."""
 
-# Core warning flags - standard warnings that work well with any codebase
-LE_COPTS_BASE = [
-    "-Wall",
-    "-Wextra",
-    "-Wpedantic",
-    "-Wmissing-field-initializers",
-    "-Woverloaded-virtual",
-    "-Wdangling-else",
-    "-Wformat-security",
-    "-Wshadow",
-    "-Wsign-promo",
-    "-Wundef",
-    "-Wno-write-strings",
-    "-Wreorder",
-    "-Wdelete-non-virtual-dtor",
-    "-Wno-comment",
-    "-Wnoexcept-type",
-    "-Wnon-virtual-dtor",
-]
+load("//tools/bazel:cc.bzl", "BASE_WARNINGS", "WARNINGS")
 
-# Strict warning flags - aggressive checks for code quality
-# These are safe because external headers (OpenCV, Eigen) use -isystem
-LE_COPTS_STRICT = [
-    "-Wconversion",
-    "-Wsign-conversion",
-    "-Weffc++",
-    "-Wzero-as-null-pointer-constant",
-    "-Wold-style-cast",
-]
+# A package under libs/ takes its warnings from the project_cc_* macros in
+# cc.bzl. These sets are for the code outside the C++ roots -- examples,
+# apps, evaluation and third-party -- which builds with the rules directly.
 
-# Main compiler options - USE THIS for all library code
-# Combines base + strict warnings with -Werror
-LE_COPTS = LE_COPTS_BASE + LE_COPTS_STRICT + ["-Werror"]
+LE_COPTS_BASE = BASE_WARNINGS
+
+# The strict set with -Werror, for code held to the libraries' standard.
+LE_COPTS = WARNINGS + ["-Werror"]
 
 # Relaxed warnings for examples and legacy code
 # Base warnings without strict conversion checks

@@ -12,31 +12,22 @@ resources/datasets/*
 docs/generated/
 dist/
 
-#cmake
-CMakeLists.txt.user
-CMakeCache.txt
-CMakeFiles
-CMakeScripts
-Testing
-cmake_install.cmake
-install_manifest.txt
 compile_commands.json
-CTestTestfile.cmake
 .vscode/debug_target
 .vscode/debug_test_target
 .vscode/.last_debug
 .vscode/.last_debug_test
 
+# Installed packages, such as the OpenSpec CLI's under tools/openspec.
+node_modules/
+
 # bazel related settings
-MODULE.bazel.lock
 /bazel-*
 external
 .bazelrc.user
 .user.bazelrc
 
 # user specific customization
-docker/devenv/custom/**/*
-.devcontainer/scripts/custom
 **/tmp
 **/temp
 **/*.log

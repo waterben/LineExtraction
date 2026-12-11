@@ -170,7 +170,7 @@ The scripts depend on `le_lsd` and `le_lfd` pybind11 modules, which are
 built automatically when running through Bazel:
 
 ```bash
-bazel build //libs/lsd/python:le_lsd_lib //libs/lfd/python:le_lfd_lib
+bazel build //libs/lsd/python:le_lsd_py //libs/lfd/python:le_lfd_py
 ```
 
 ### 3. Python Packages

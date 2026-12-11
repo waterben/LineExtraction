@@ -64,7 +64,7 @@ static index_type build_edge_with_gap(const SyntheticEdgeParams& p, cv::Mat& dir
 
   // Seed in the middle of the left portion
   int seed_col = (p.edge_start + std::min(p.edge_end, p.gap_start - 1)) / 2;
-  return static_cast<index_type>(p.edge_row * p.cols + seed_col);
+  return static_cast<index_type>(p.edge_row) * static_cast<index_type>(p.cols) + static_cast<index_type>(seed_col);
 }
 
 // ===========================================================================

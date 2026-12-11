@@ -330,15 +330,15 @@ main() {
 
 # Qt5 Support (GUI applications like line_analyzer)
 # Detected: ${HAVE_QT5}$(if [[ ${HAVE_QT5} == true && -n "${QT5_VERSION}" ]]; then echo " (version: ${QT5_VERSION})"; fi)
-build --//bazel:enable_qt5=${HAVE_QT5}
+build --//tools/bazel/features:qt5=${HAVE_QT5}
 
 # OpenGL Support (3D visualization)
 # Detected: ${HAVE_OPENGL}
-build --//bazel:enable_opengl=${HAVE_OPENGL}
+build --//tools/bazel/features:opengl=${HAVE_OPENGL}
 
 # CUDA Support (GPU acceleration)
 # Detected: ${HAVE_CUDA}
-build --//bazel:enable_cuda=${HAVE_CUDA}
+build --//tools/bazel/features:cuda=${HAVE_CUDA}
 
 # ==============================================================================
 # Note: OpenCV photo module is always available (requires opencv >= 4.12.0.bcr.1)

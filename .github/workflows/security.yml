@@ -1,15 +1,14 @@
 ---
 name: Security
 
-# Secret scanning on every pull request and on main, plus a weekly run so a
-# rule update in the scanner reaches history nobody is pushing to.
+# Secret scanning on every pull request and on main. Nothing is scheduled: a
+# manual run scans the whole history, so a rule update in the scanner reaches
+# history nobody is pushing to when a person asks for it.
 "on":
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  schedule:
-    - cron: "17 4 * * 1"
   workflow_dispatch: {}
 
 concurrency:
@@ -25,10 +24,10 @@ jobs:
     # gitleaks runs from its own image, pinned by digest in
     # containers/packages/toolchain.env, rather than through
     # gitleaks-action, which refuses to run in a repository an organization
-    # owns without a paid license key. A pull request scans its own commits;
-    # every other run scans the whole history, so a rule update in the scanner
-    # reaches commits nobody is pushing to. Findings are redacted and stay in
-    # the job log.
+    # owns without a paid license key. A pull request scans every commit it
+    # brings, a branch merged into it included; every other run scans the
+    # whole history, so a rule update in the scanner reaches commits nobody is
+    # pushing to. Findings are redacted and stay in the job log.
     permissions:
       contents: read
     steps:
@@ -43,7 +42,7 @@ jobs:
           image="$(sed -n 's/^GITLEAKS_IMAGE=//p' containers/packages/toolchain.env)"
           log_opts=(--all)
           if [[ -n "$BASE_SHA" ]]; then
-            log_opts=(--no-merges --first-parent "$BASE_SHA..$HEAD_SHA")
+            log_opts=(--no-merges "$BASE_SHA..$HEAD_SHA")
           fi
           docker run --rm --user "$(id -u):$(id -g)" \
             --volume "$PWD:/repo" --env GIT_CONFIG_COUNT=1 \

@@ -1,14 +1,11 @@
 """lib_geometry Python bindings"""
 
-load("@pybind11_bazel//:build_defs.bzl", "pybind_library")
-load("@rules_python//python:defs.bzl", "py_test")
-load("//tools/bazel:copts.bzl", "LE_PYBIND_COPTS")
-load("//tools/bazel:pybind.bzl", "le_pybind_module")
+load("//tools/bazel:pybind.bzl", "project_pybind_library", "project_pybind_module", "project_pybind_tests")
 
 package(default_visibility = ["//visibility:public"])
 
 # Reusable C++ binding library (can be linked by other pybind modules)
-pybind_library(
+project_pybind_library(
     name = "geometry_python_pybind",
     srcs = [
         "src/geometry3d_binding.cpp",
@@ -18,7 +15,6 @@ pybind_library(
     hdrs = [
         "src/geometry_binding.hpp",
     ],
-    copts = LE_PYBIND_COPTS,
     includes = ["src"],
     deps = [
         "//libs/eval:lib_eval",
@@ -29,23 +25,19 @@ pybind_library(
 )
 
 # Python extension module: import le_geometry
-le_pybind_module(
+project_pybind_module(
     name = "le_geometry",
     srcs = ["src/module_le_geometry.cpp"],
-    copts = LE_PYBIND_COPTS,
-    generate_stubs = True,
     deps = [
         ":geometry_python_pybind",
     ],
 )
 
 # Python integration test
-py_test(
-    name = "test_le_geometry",
+project_pybind_tests(
     srcs = ["tests/test_le_geometry.py"],
-    main = "tests/test_le_geometry.py",
     deps = [
-        ":le_geometry_lib",
+        ":le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

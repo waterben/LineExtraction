@@ -65,12 +65,8 @@ SHELL_SCRIPTS += \
 	tools/agents/tests/openspec_schemas_test.sh
 SHELL_SCRIPTS += tools/release/build.sh
 SHELL_SCRIPTS += \
-	.vscode/find_debug_executables.sh \
 	.vscode/find_debug_targets.sh \
-	tools/scripts/check_dev_status.sh \
 	tools/scripts/detect_bazel_features.sh \
-	tools/scripts/generate_doxygen.sh \
-	tools/scripts/generate_stubs.sh \
 	tools/scripts/setup_eth3d.sh \
 	tools/scripts/setup_hpatches.sh \
 	tools/scripts/setup_hypersim.sh \
@@ -104,11 +100,11 @@ TESTS += task-format-check workflow-check preferences-check \
 PHONY += lint-cpp format-cpp format-check-cpp typecheck-cpp test-cpp build-cpp \
          sanitize-cpp sanitize-cpp-asan sanitize-cpp-ubsan sanitize-cpp-tsan \
          coverage-cpp bench-cpp compile-commands cpp-roots cpp-roots-check \
-         prefetch-cpp
+         prefetch-cpp doc-check-cpp
 LINT += lint-cpp
 FORMAT += format-cpp
 FORMAT_CHECK += format-check-cpp
-TYPECHECK += typecheck-cpp
+TYPECHECK += typecheck-cpp doc-check-cpp
 TESTS += test-cpp cpp-roots-check py-test-exit-check license-check core-build
 BUILD += build-cpp
 PHONY += wheel bindings-lock
@@ -133,6 +129,9 @@ help: ## Show this help
 
 setup: setup-deps ## Install every dependency and the git hooks
 	$(UV) run pre-commit install
+# The feature flags for what this machine has, Qt5, OpenGL and CUDA, into the
+# gitignored .bazelrc.user; a file already there is the developer's and is kept.
+	[ -f .bazelrc.user ] || tools/scripts/detect_bazel_features.sh
 # Once setup-deps has synced the .venv. Not in SETUP: setup-deps is what CI's
 # setup action runs, and a job that tests no Python must not build the C++.
 	$(MAKE) --no-print-directory bindings-env
@@ -260,6 +259,12 @@ typecheck-py: ## Type-check Python (mypy, strict)
 typecheck-cpp: ## Analyze the C++ sources under the C++ roots (clang-tidy; CHANGED_FILES: only what a change reaches)
 	$(UV) run python -m tools.cpp.clang_tidy $(BAZEL_FLAGS)
 
+# The headers' Doxygen comments, parsed by clang with the include paths Bazel's
+# compile actions use, so it builds the packages as typecheck-cpp does; the
+# findings tools/cpp/doc-comments-baseline.txt lists are accepted.
+doc-check-cpp: ## Check the C++ headers' Doxygen comments (@brief, @param, @return)
+	$(UV) run python -m tools.cpp.doc_comments $(BAZEL_FLAGS)
+
 ## --- tests ---------------------------------------------------------------
 
 test: $(TESTS) ## Run every test
@@ -291,7 +296,7 @@ sanitize-cpp: ## Run the C++ suites under a sanitizer (SANITIZER=asan|ubsan|tsan
 # on, so the paths the flags switch are checked too; tools/quality/lint_contract_test.sh
 # holds this line to that file. A caller's BAZEL_FLAGS is kept.
 sanitize-cpp-asan: ## Run every suite under AddressSanitizer, with every feature flag on
-	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=asan BAZEL_FLAGS="$(BAZEL_FLAGS) --//tools/bazel/features:strict_names=true"
+	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=asan BAZEL_FLAGS="$(BAZEL_FLAGS) --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true --//tools/bazel/features:cuda=true"
 
 sanitize-cpp-ubsan: ## Run every suite under UndefinedBehaviorSanitizer
 	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=ubsan BAZEL_FLAGS="$(BAZEL_FLAGS)"
@@ -352,8 +357,9 @@ wheel: ## Build the Python wheels of the C++ bindings
 bindings-env: ## Make the C++ bindings importable from the uv environment
 	$(UV) run python -m tools.bazel.python.bridge --bazel $(BAZEL) $(BAZEL_FLAGS)
 
-# The Python suites and mypy always see the extensions the current C++ builds.
-test-py typecheck-py: bindings-env
+# The Python suites, mypy and the notebooks always see the extensions the
+# current C++ builds.
+test-py typecheck-py test-notebooks: bindings-env
 
 # The Bazel Python targets' own lock, which uv writes but Bazel reads.
 bindings-lock: ## Re-lock tools/bazel/python/requirements.in after editing it

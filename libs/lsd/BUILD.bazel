@@ -1,7 +1,6 @@
 """lib_lsd - Line Segment Detector library"""
 
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("//tools/bazel:copts.bzl", "LE_BENCHMARK_COPTS", "LE_COPTS")
+load("//tools/bazel:cc.bzl", "HDRS", "project_cc_benchmarks", "project_cc_library", "project_cc_tests")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -17,26 +16,13 @@ _CONTRIB_TESTS = [
     "tests/test_lsd_implementations.cpp",
 ]
 
-cc_library(
+project_cc_library(
     name = "lib_lsd",
-    srcs = glob(
-        [
-            "src/*.cpp",
-        ],
-        allow_empty = True,
-    ),
     hdrs = glob(
-        [
-            "include/lsd/*.hpp",
-            "include/lsd/*.h",
-            "include/lsd/impl/*.hpp",
-            "include/lsd/impl/*.h",
-        ],
+        HDRS,
         allow_empty = True,
         exclude = _CONTRIB_HDRS,
     ),
-    copts = LE_COPTS,
-    includes = ["include"],
     deps = [
         "//libs/edge:lib_edge",
         "//libs/geometry:lib_geometry",
@@ -46,15 +32,10 @@ cc_library(
     ],
 )
 
-# Wrappers around third-party detectors that are not MIT licensed: LsdFGioi
-# wraps the AGPL-3.0 LSD by Grompone von Gioi, LsdEDLZ wraps EDLines. Only
-# comparison tools, evaluation and tests may depend on this target; core
-# libraries must not. See third-party/contrib/lsd_external/README.md.
-cc_library(
+project_cc_library(
     name = "lib_lsd_contrib",
+    srcs = [],
     hdrs = _CONTRIB_HDRS,
-    copts = LE_COPTS,
-    includes = ["include"],
     tags = ["contrib"],
     deps = [
         ":lib_lsd",
@@ -63,35 +44,15 @@ cc_library(
     ],
 )
 
-# Tests
-[
-    cc_test(
-        name = test_file[len("tests/"):-len(".cpp")],
-        size = "small",
-        srcs = [test_file],
-        copts = LE_COPTS,
-        tags = ["contrib"] if test_file in _CONTRIB_TESTS else [],
-        deps = [
-            ":lib_lsd",
-            "@googletest//:gtest",
-            "@googletest//:gtest_main",
-        ] + ([":lib_lsd_contrib"] if test_file in _CONTRIB_TESTS else []),
-    )
-    for test_file in glob(["tests/test_*.cpp"])
-]
+project_cc_tests(
+    contrib = _CONTRIB_TESTS,
+    contrib_deps = [":lib_lsd_contrib"],
+    deps = [":lib_lsd"],
+)
 
-# =============================================================================
-# Benchmarks (Google Benchmark)
-# =============================================================================
-
-cc_binary(
-    name = "bench_lsd",
-    srcs = ["benchmarks/bench_lsd.cpp"],
-    copts = LE_BENCHMARK_COPTS,
-    tags = ["contrib"],
-    deps = [
-        ":lib_lsd",
-        ":lib_lsd_contrib",
-        "@google_benchmark//:benchmark_main",
-    ],
+# The benchmark compares the MIT detectors with the contrib ones.
+project_cc_benchmarks(
+    contrib = ["benchmarks/bench_lsd.cpp"],
+    contrib_deps = [":lib_lsd_contrib"],
+    deps = [":lib_lsd"],
 )

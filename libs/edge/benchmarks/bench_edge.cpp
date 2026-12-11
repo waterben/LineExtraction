@@ -64,10 +64,10 @@ struct ImageCache {
         img_1080p{generateTestImage(1080, 1920)} {}
 
   const cv::Mat& get(int64_t pixels) const {
-    if (pixels <= 480 * 640) {
+    if (pixels <= 480L * 640) {
       return img_480p;
     }
-    if (pixels <= 720 * 1280) {
+    if (pixels <= 720L * 1280) {
       return img_720p;
     }
     return img_1080p;
@@ -87,7 +87,7 @@ void BM_SobelGradient(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::DerivativeGradient<uchar, short, int, double, lsfm::SobelDerivative, lsfm::QuadraticMagnitude> grad;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     grad.process(img);
     benchmark::DoNotOptimize(grad.magnitude());
     benchmark::DoNotOptimize(grad.direction());
@@ -96,13 +96,17 @@ void BM_SobelGradient(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_SobelGradient)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_SobelGradient)
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Unit(benchmark::kMillisecond);
 
 void BM_ScharrGradient(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::DerivativeGradient<uchar, short, int, double, lsfm::ScharrDerivative, lsfm::QuadraticMagnitude> grad;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     grad.process(img);
     benchmark::DoNotOptimize(grad.magnitude());
     benchmark::DoNotOptimize(grad.direction());
@@ -111,7 +115,11 @@ void BM_ScharrGradient(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_ScharrGradient)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_ScharrGradient)
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
 // NMS (Non-Maximum Suppression) Benchmarks
@@ -126,7 +134,7 @@ void BM_NmsSimple(benchmark::State& state) {
 
   lsfm::NonMaximaSuppression<short, int, double, lsfm::FastNMS8<short, int, double>> nms;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     nms.process(grad);
     benchmark::DoNotOptimize(nms.directionMap());
     benchmark::DoNotOptimize(nms.hysteresis());
@@ -135,7 +143,7 @@ void BM_NmsSimple(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_NmsSimple)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_NmsSimple)->Args({480L * 640})->Args({720L * 1280})->Args({1080L * 1920})->Unit(benchmark::kMillisecond);
 
 // =============================================================================
 // Edge Segment Detector (ESD) Benchmarks
@@ -157,13 +165,13 @@ struct EsdDataCache {
   Data data_1080p{};
 
   void ensureInitialized(int64_t pixels) {
-    if (pixels <= 480 * 640) {
+    if (pixels <= 480L * 640) {
       if (!data_480p.initialized) {
         data_480p.grad.process(getImageCache().img_480p);
         data_480p.nms.process(data_480p.grad);
         data_480p.initialized = true;
       }
-    } else if (pixels <= 720 * 1280) {
+    } else if (pixels <= 720L * 1280) {
       if (!data_720p.initialized) {
         data_720p.grad.process(getImageCache().img_720p);
         data_720p.nms.process(data_720p.grad);
@@ -180,10 +188,10 @@ struct EsdDataCache {
 
   const Data& get(int64_t pixels) {
     ensureInitialized(pixels);
-    if (pixels <= 480 * 640) {
+    if (pixels <= 480L * 640) {
       return data_480p;
     }
-    if (pixels <= 720 * 1280) {
+    if (pixels <= 720L * 1280) {
       return data_720p;
     }
     return data_1080p;
@@ -201,7 +209,7 @@ void BM_EsdSimple(benchmark::State& state) {
 
   lsfm::EsdSimple<int> esd(10);
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     esd.detect(data.grad, data.nms);
     benchmark::DoNotOptimize(esd.segments());
     benchmark::DoNotOptimize(esd.points());
@@ -212,7 +220,7 @@ void BM_EsdSimple(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_EsdSimple)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_EsdSimple)->Args({480L * 640})->Args({720L * 1280})->Args({1080L * 1920})->Unit(benchmark::kMillisecond);
 
 void BM_EsdDrawing(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
@@ -220,7 +228,7 @@ void BM_EsdDrawing(benchmark::State& state) {
 
   lsfm::EsdDrawing<int> esd(10, 3, 5);
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     esd.detect(data.grad, data.nms);
     benchmark::DoNotOptimize(esd.segments());
     benchmark::DoNotOptimize(esd.points());
@@ -231,7 +239,7 @@ void BM_EsdDrawing(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_EsdDrawing)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_EsdDrawing)->Args({480L * 640})->Args({720L * 1280})->Args({1080L * 1920})->Unit(benchmark::kMillisecond);
 
 void BM_EsdLinking(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
@@ -239,7 +247,7 @@ void BM_EsdLinking(benchmark::State& state) {
 
   lsfm::EsdLinking<int> esd(10, 3, 3, 5);
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     esd.detect(data.grad, data.nms);
     benchmark::DoNotOptimize(esd.segments());
     benchmark::DoNotOptimize(esd.points());
@@ -250,7 +258,7 @@ void BM_EsdLinking(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_EsdLinking)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_EsdLinking)->Args({480L * 640})->Args({720L * 1280})->Args({1080L * 1920})->Unit(benchmark::kMillisecond);
 
 void BM_EsdPattern(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
@@ -258,7 +266,7 @@ void BM_EsdPattern(benchmark::State& state) {
 
   lsfm::EsdPattern<int> esd(10, 3, 3, 5, 1);
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     esd.detect(data.grad, data.nms);
     benchmark::DoNotOptimize(esd.segments());
     benchmark::DoNotOptimize(esd.points());
@@ -269,7 +277,7 @@ void BM_EsdPattern(benchmark::State& state) {
   setBenchmarkCounters(state, img);
 }
 
-BENCHMARK(BM_EsdPattern)->Args({480 * 640})->Args({720 * 1280})->Args({1080 * 1920})->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_EsdPattern)->Args({480L * 640})->Args({720L * 1280})->Args({1080L * 1920})->Unit(benchmark::kMillisecond);
 
 }  // namespace
 

@@ -28,7 +28,7 @@ namespace lsfm {
 /// @param refresh Whether to call waitKey to refresh display.
 ///
 /// @note This function requires OpenCV highgui module (GUI support).
-///       Link against lib_utility_gui in Bazel or add highgui in CMake.
+///       Link against //libs/utility:lib_utility_gui.
 inline void showMat(const std::string& name, const cv::Mat& out, int normalize = IMG_NORM_AUTO, bool refresh = true) {
   if (normalize == IMG_NORM_AUTO)
     normalize = (out.type() == CV_8U || out.channels() > 1) ? IMG_NORM_FALSE : IMG_NORM_TRUE;

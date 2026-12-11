@@ -41,13 +41,13 @@ class Plane {
   virtual ~Plane() = default;
 
   /// @brief Default constructor creating an invalid plane.
-  Plane() : d_(0), n_(0, 0, 0) {}
+  Plane() : n_(0, 0, 0), d_(0) {}
 
   /// @brief Construct plane from distance and normal.
   /// @param dist Distance from origin to plane.
   /// @param n Normal vector (must already be normalized).
   /// @note The normal must be pre-normalized for correct behavior.
-  Plane(const FT& dist, const Vec3<FT>& n) : d_(dist), n_(n) {}
+  Plane(const FT& dist, const Vec3<FT>& n) : n_(n), d_(dist) {}
 
   /// @brief Construct plane from point and normal.
   ///

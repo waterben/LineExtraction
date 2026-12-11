@@ -16,9 +16,8 @@ grep -qxF 'common --config=online' "$bazel_rc" 2>/dev/null \
   || echo 'common --config=online' >>"$bazel_rc"
 
 # The C++ packages the list names, installed where dpkg-query reports them
-# missing: `make typecheck-cpp` needs clang-tidy, and the other C++ targets need
-# the rest. Read as bootstrap.sh reads the list. A failed install is reported,
-# never fatal, like the blocks around it.
+# missing: the C++ targets need them. Read as bootstrap.sh reads the list. A
+# failed install is reported, never fatal, like the blocks around it.
 mapfile -t cpp_packages < <(grep -vE '^[[:space:]]*(#|$)' "$root/containers/packages/ubuntu-cpp.txt")
 missing_packages=()
 for package in "${cpp_packages[@]+"${cpp_packages[@]}"}"; do
@@ -35,7 +34,7 @@ if [[ ${#missing_packages[@]} -gt 0 ]]; then
     "${as_root[@]+"${as_root[@]}"}" env DEBIAN_FRONTEND=noninteractive apt-get update </dev/null \
       && "${as_root[@]+"${as_root[@]}"}" env DEBIAN_FRONTEND=noninteractive \
         apt-get install --yes --no-install-recommends "${missing_packages[@]}" </dev/null
-  } >&2 || echo "online-session-setup: installing ${missing_packages[*]} from containers/packages/ubuntu-cpp.txt failed; without them 'make typecheck-cpp' (clang-tidy) and the other C++ targets will not run here, so report them as not run" >&2
+  } >&2 || echo "online-session-setup: installing ${missing_packages[*]} from containers/packages/ubuntu-cpp.txt failed; without them the C++ targets will not run here, so report them as not run" >&2
 fi
 
 {

@@ -11,8 +11,8 @@ py_binary(
         "//resources:windmill",
     ],
     deps = [
-        "//libs/lsd/python:le_lsd_contrib_lib",
-        "//libs/lsd/python:le_lsd_lib",
+        "//libs/lsd/python:le_lsd_contrib_py",
+        "//libs/lsd/python:le_lsd_py",
         "//python/lsfm",
         "@pip//matplotlib",
         "@pip//numpy",
@@ -27,8 +27,8 @@ py_binary(
         "//resources:windmill",
     ],
     deps = [
-        "//libs/lsd/python:le_lsd_contrib_lib",
-        "//libs/lsd/python:le_lsd_lib",
+        "//libs/lsd/python:le_lsd_contrib_py",
+        "//libs/lsd/python:le_lsd_py",
         "//python/lsfm",
         "//tools/bazel/third_party:rerun_sdk",
         "@pip//numpy",

@@ -12,7 +12,9 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../.." && pwd)"
 cd "$root"
 
-image="dev-image-check:local"
+# One tag per run, so two checks on one Docker daemon never build, run or
+# remove each other's image.
+image="dev-image-check:$$-${RANDOM}${RANDOM}"
 
 # Removes the image and the copy of the tree however far the run got: an image
 # not built yet is not an error, and the trap is set before anything else can
@@ -26,16 +28,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker build --file containers/dev.Dockerfile --tag "$image" .
-
 # The container gets a throwaway copy of the index's tree, never the live
 # checkout: the inner `make setup-deps` rewrites `.venv`, `node_modules` and
 # `tools/openspec/node_modules`, which are gitignored, with paths and a pnpm
 # store that do not exist on the host, and would break the host's own
 # environments unnoticed. A clone keeps the real `.git` the inner checks need,
 # and the staged diff makes it the tree `git write-tree` names, which is what
-# a recorded proof covers. The build above only reads the repository as its
-# context.
+# a recorded proof covers. The image is built from that copy too, so an
+# unstaged edit to the Dockerfile or an installer never reaches the image the
+# proof names.
 copy="$(mktemp -d)"
 git clone --quiet --no-hardlinks "$root" "$copy/src"
 git -C "$root" diff --cached --binary | git -C "$copy/src" apply --index --allow-empty
@@ -43,6 +44,8 @@ if [[ "$(git -C "$copy/src" write-tree)" != "$(git -C "$root" write-tree)" ]]; t
   echo "FAIL: the copy of the staged tree differs from the index" >&2
   exit 1
 fi
+
+docker build --file "$copy/src/containers/dev.Dockerfile" --tag "$image" "$copy/src"
 
 # The caller owns the checkout, so the container runs as that uid with a
 # scratch HOME rather than as the image's own user, and every cache the image

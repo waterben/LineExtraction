@@ -12,8 +12,8 @@ make test-notebooks     # run every notebook, top to bottom, in a fresh kernel
 make format             # strips outputs and run metadata, with the formatters
 ```
 
-`notebooks/getting-started.ipynb` is the example; put new notebooks beside
-it. A notebook elsewhere is found too: the tools read every `.ipynb` Git
+The tutorials and demos are in `examples/notebooks/`; put new notebooks
+beside them. A notebook elsewhere is found too: the tools read every `.ipynb` Git
 tracks or would, outside `tools/quality/format-exclusions.txt`.
 
 ## Opening one
@@ -26,10 +26,10 @@ installed.
 - **In VS Code**, open the notebook and pick the `.venv` interpreter as the
   kernel. The development container installs the Jupyter extension.
 - **In a browser**, run JupyterLab from the same environment without
-  adding it to the lock: `uv run --with jupyterlab jupyter lab notebooks/`.
+  adding it to the lock: `uv run --with jupyterlab jupyter lab examples/notebooks/`.
 
 Because the kernel is the project's environment, the packages under
-`python/` import by name, exactly as their tests import them. A notebook
+`python/` and the `le_*` bindings (after `make bindings-env`) import by name, exactly as their tests import them. A notebook
 never edits `sys.path` to reach them.
 
 ## Committed without outputs
@@ -64,5 +64,8 @@ failing cell fails the target with the notebook's name and the error.
 
 So a notebook has to run from a clean checkout after `make setup`: no data
 outside the repository, no network, nothing a person has to do first. A
+notebook that does not yet, listed with its reason in
+`tools/notebooks/not-run.txt`, is left out of the run; naming it,
+`uv run python -m tools.notebooks.execute <path>`, runs it anyway. A
 notebook that needs those belongs in `docs/untracked/`, where it is not
 committed.

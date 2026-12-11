@@ -1,0 +1,56 @@
+---
+# Static analysis for every C++ file under the C++ roots (tools/cpp/roots.txt),
+# run by `make typecheck-cpp` (tools/cpp/clang_tidy.py), which fails on any
+# finding.
+#
+# The list starts at `-*`, so every family below is switched on on purpose.
+# The families that find defects are on; the style families (google-*,
+# readability-*, modernize-*, cppcoreguidelines-*) are not yet, because the
+# library predates this check: turning one on is a change of its own, with
+# its findings fixed. Every check this list switches back off names its
+# reason here:
+#
+# - bugprone-easily-swappable-parameters: two coordinates side by side are
+#   ordinary in geometry code; a wrapper type per parameter costs more than
+#   it catches.
+# - performance-avoid-endl: the console tools and the tests' progress output
+#   flush on purpose, so a line shows when the output is piped.
+# - clang-analyzer-optin.cplusplus.VirtualCall: the phase-congruency and
+#   quadrature filters and three line descriptors call their own class's
+#   process(), odd(), even() or setData() from a constructor. Dispatch
+#   there is static, so each call runs the constructing class's own
+#   version; making that explicit is a change to the library of its own,
+#   listed in docs/internal/backlog.md.
+# - portability-avoid-pragma-once: every header here uses `#pragma once`,
+#   which every supported compiler understands.
+# - portability-template-virtual-member-function: the library's class
+#   templates (filters, detectors, data providers) declare virtual members
+#   by design. Whether a compiler instantiates one that no code calls is
+#   unspecified, and every one compiles for the types the library uses with
+#   GCC and Clang, the compilers this repository builds with.
+#
+# A test directory may add exemptions in a .clang-tidy of its own, which
+# inherits this one.
+Checks: >-
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  performance-*,
+  portability-*,
+  -bugprone-easily-swappable-parameters,
+  -clang-analyzer-optin.cplusplus.VirtualCall,
+  -performance-avoid-endl,
+  -portability-avoid-pragma-once,
+  -portability-template-virtual-member-function
+WarningsAsErrors: '*'
+# Headers are analyzed through the files that include them: this
+# repository's, under the C++ roots, and never a dependency's or the
+# system's. `make typecheck-cpp` passes the roots in tools/cpp/roots.txt as
+# --header-filter, which takes the place of a HeaderFilterRegex here.
+FormatStyle: none
+# clang's -Wdocumentation, reported as clang-diagnostic-documentation: an
+# @param naming no parameter, an @return on a void function, an empty
+# command. The cpp-governance skill states the comment form;
+# `make doc-check-cpp` holds the declarations clang leaves undocumented.
+ExtraArgs: [-Wdocumentation]
+...

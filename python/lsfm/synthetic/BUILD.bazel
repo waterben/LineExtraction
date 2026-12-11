@@ -12,10 +12,10 @@ py_library(
     ),
     imports = ["../.."],
     deps = [
-        "//libs/algorithm/python:le_algorithm_lib",
-        "//libs/geometry/python:le_geometry_lib",
-        "//libs/lfd/python:le_lfd_lib",
-        "//libs/lsd/python:le_lsd_lib",
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
         "//python/lsfm:package_init",
         "@pip//numpy",
         "@pip//pillow",
@@ -39,7 +39,7 @@ py_test(
     main = "tests/test_conversions.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],
@@ -51,7 +51,7 @@ py_test(
     main = "tests/test_scene.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],
@@ -63,7 +63,7 @@ py_test(
     main = "tests/test_camera_rig.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],
@@ -75,7 +75,7 @@ py_test(
     main = "tests/test_ground_truth.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],
@@ -87,7 +87,7 @@ py_test(
     main = "tests/test_renderer.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",
@@ -100,7 +100,7 @@ py_test(
     main = "tests/test_oracle.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],
@@ -112,8 +112,8 @@ py_test(
     main = "tests/test_evaluation.py",
     deps = [
         ":synthetic",
-        "//libs/algorithm/python:le_algorithm_lib",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pytest",
     ],
@@ -125,7 +125,7 @@ py_test(
     main = "tests/test_rerun_viz.py",
     deps = [
         ":synthetic",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/geometry/python:le_geometry_py",
         "//tools/bazel/third_party:rerun_sdk",
         "@pip//numpy",
         "@pip//pytest",
@@ -138,8 +138,8 @@ py_test(
     main = "tests/test_pipeline_integration.py",
     deps = [
         ":synthetic",
-        "//libs/algorithm/python:le_algorithm_lib",
-        "//libs/geometry/python:le_geometry_lib",
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",

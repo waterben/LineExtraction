@@ -79,13 +79,13 @@ struct ImageCache {
         img_4k{generateTestImage(2160, 3840)} {}
 
   const cv::Mat& get(int64_t pixels) const {
-    if (pixels <= 480 * 640) {
+    if (pixels <= 480L * 640) {
       return img_480p;
     }
-    if (pixels <= 720 * 1280) {
+    if (pixels <= 720L * 1280) {
       return img_720p;
     }
-    if (pixels <= 1080 * 1920) {
+    if (pixels <= 1080L * 1920) {
       return img_1080p;
     }
     return img_4k;
@@ -105,7 +105,7 @@ void BM_LsdCC_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdCC<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -114,10 +114,10 @@ void BM_LsdCC_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdCC_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -128,7 +128,7 @@ void BM_LsdCP_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdCP<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -137,10 +137,10 @@ void BM_LsdCP_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdCP_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -151,7 +151,7 @@ void BM_LsdEL_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdEL<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -160,10 +160,10 @@ void BM_LsdEL_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdEL_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -174,7 +174,7 @@ void BM_LsdEP_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdEP<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -183,10 +183,10 @@ void BM_LsdEP_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdEP_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -197,7 +197,7 @@ void BM_LsdBurns_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdBurns<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -206,10 +206,10 @@ void BM_LsdBurns_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdBurns_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -220,7 +220,7 @@ void BM_LsdFBW_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdFBW<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -229,10 +229,10 @@ void BM_LsdFBW_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdFBW_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -243,7 +243,7 @@ void BM_LsdFGioi_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdFGioi<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -252,10 +252,10 @@ void BM_LsdFGioi_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdFGioi_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 // =============================================================================
@@ -266,7 +266,7 @@ void BM_LsdEDLZ_Detect(benchmark::State& state) {
   const auto& img = getImageCache().get(state.range(0));
   lsfm::LsdEDLZ<double> detector;
 
-  for (auto _ : state) {
+  for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(img);
     benchmark::DoNotOptimize(detector.lineSegments());
   }
@@ -275,10 +275,10 @@ void BM_LsdEDLZ_Detect(benchmark::State& state) {
 }
 
 BENCHMARK(BM_LsdEDLZ_Detect)
-    ->Args({480 * 640})
-    ->Args({720 * 1280})
-    ->Args({1080 * 1920})
-    ->Args({2160 * 3840})
+    ->Args({480L * 640})
+    ->Args({720L * 1280})
+    ->Args({1080L * 1920})
+    ->Args({2160L * 3840})
     ->Unit(benchmark::kMillisecond);
 
 }  // namespace

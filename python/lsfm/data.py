@@ -658,7 +658,7 @@ class TestImages:
                 # RUNFILES_MANIFEST_FILE to resolve runfile paths.
                 self._add_manifest_paths()
 
-        # 2. Relative to cwd (works for CMake and manual runs)
+        # 2. Relative to cwd (works for standalone and manual runs)
         relative_paths = [
             "resources",
             "resources/datasets",

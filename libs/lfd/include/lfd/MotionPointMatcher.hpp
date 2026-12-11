@@ -280,7 +280,7 @@ class MotionPointMatcher : public OptionManager {
   /// @param dscP Previous frame descriptors
   /// @param candidates Pre-filtered candidate matches
   /// @param matches Output verified matches
-  /// @deprecated Use final() instead
+  /// @note Superseded by final(); kept to compare against it.
   void oldFinal(const geometric_vector& newLines,
                 const geometric_vector& previousLines,
                 const descriptor_vector& dscN,

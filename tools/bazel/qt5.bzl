@@ -18,7 +18,10 @@ Usage:
     )
 """
 
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 # Qt5 system paths (Ubuntu/Debian x86_64)
 QT5_INCLUDE_PATH = "/usr/include/x86_64-linux-gnu/qt5"
@@ -236,10 +239,9 @@ def qt5_cc_binary(
             srcs = ui_srcs,
         )
         gen_deps.append(":" + name + "_uic")
-
-    native.cc_binary(
+    cc_binary(
         name = name,
-        srcs = srcs + gen_srcs,
+        srcs = srcs + hdrs + gen_srcs,
         copts = QT5_COPTS + copts,
         deps = deps + gen_deps + [
             "@qt5//:qt5_core",
