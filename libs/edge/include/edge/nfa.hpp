@@ -757,7 +757,9 @@ class NfaBinom : public ValueManager {
   -  ...
   Used this way, the bigger the value, better the detection,
   and a logarithmic scale is used.
-  @param n,k,p binomial parameters.
+  @param n Number of trials of the binomial distribution.
+  @param k Number of successes.
+  @param p Probability of a success.
   @param logNT logarithm of Number of Tests
   The computation is based in the gamma function by the following
   relation:

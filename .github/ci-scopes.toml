@@ -111,7 +111,7 @@ paths = [
 ]
 lint = ["lint-cpp"]
 format = ["format-check-cpp"]
-typecheck = ["typecheck-cpp"]
+typecheck = ["typecheck-cpp", "doc-check-cpp"]
 test = ["test-cpp", "cpp-roots-check"]
 build = [
   "build-cpp",

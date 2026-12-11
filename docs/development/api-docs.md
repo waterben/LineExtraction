@@ -30,15 +30,21 @@ The reference is a package's public API, nothing else:
 
 ## How a comment is written
 
-A comment starts with `///`. Its summary is the `@brief` sentence; the rest
-says what the declaration returns, what it throws and anything a caller has
-to know. Markdown works, so code is in backticks.
+A comment starts with `///` and opens with `@brief` and a one-sentence
+summary. The detail a caller needs follows as its own paragraph, after an
+empty `///` line, and the Doxygen commands close it: `@tparam` for every
+template parameter, `@param` for every parameter, `@return` for a value
+returned, `@throws` for each exception thrown on purpose, and `@note` for
+what a caller must not miss. Markdown works, so code is in backticks.
 
 ```cpp
 /// @brief Edge detection, linking and thresholding.
 namespace lsfm {
 
 /// @brief Estimate a threshold from an image's gradient histogram.
+///
+/// The histogram's bins span the magnitude's range.
+///
 /// @param mag Gradient magnitude image.
 /// @return The threshold, in the units of `mag`.
 /// @throws std::invalid_argument when `mag` is empty.
@@ -47,10 +53,18 @@ namespace lsfm {
 }  // namespace lsfm
 ```
 
-The library's headers use Doxygen's commands: `@brief` with a one-sentence
-summary, then `@param`, `@tparam`, `@return` and `@throws` where the name
-alone does not say it. `cpp-governance` states the rule with the rest of the
-header conventions.
+`cpp-governance` states the rule with the rest of the header conventions.
+`make doc-check-cpp` holds every header under a package's `include/` and
+`src/` to it: `tools/cpp/doc_comments.py` parses each header with clang,
+with the include paths Bazel's compile actions use, and fails on a public
+declaration without a comment, a comment that does not open with `@brief`,
+a parameter without its `@param` or `@tparam`, and a function returning a
+value without its `@return`. It needs a Bazel build of the C++ roots, so it
+runs with `make typecheck-cpp` rather than with the linters.
+`tools/cpp/doc-comments-baseline.txt` lists the findings the library's
+headers had when the check arrived, one `<file>: <finding>` per line, and
+works as the API reference's baseline below does: the list only shrinks,
+and `uv run python -m tools.cpp.doc_comments --write-baseline` rewrites it.
 
 Each package's namespace carries one comment, in any of its headers. It is
 required, not decoration: without it Doxygen leaves everything in the
@@ -67,9 +81,11 @@ things, and names the file and line of each:
   macro. Doxygen's own warning for this is switched off, because it stays
   silent about everything in a namespace that has no comment; the XML lists
   every declaration either way.
-- **A comment Doxygen cannot read** -- a malformed command, an unknown
-  one, a code block left open. `WARN_AS_ERROR` turns every such warning
-  into a failure.
+- **A comment Doxygen cannot read, or one that leaves a parameter out** --
+  a malformed command, an unknown one, a code block left open, a function
+  whose comment documents some of its parameters but not all
+  (`WARN_NO_PARAMDOC`). `WARN_AS_ERROR` turns every such warning into a
+  failure.
 
 A friend declaration needs no comment of its own; the function it names
 does.

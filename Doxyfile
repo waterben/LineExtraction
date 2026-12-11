@@ -19,9 +19,10 @@ EXCLUDE_SYMBOLS        = *::detail
 STRIP_FROM_INC_PATH    = $(CPP_ROOTS)
 FULL_PATH_NAMES        = YES
 
-# A comment is plain prose after `///`: its first sentence is the summary.
-JAVADOC_AUTOBRIEF      = YES
-QT_AUTOBRIEF           = YES
+# A comment opens with `@brief`; the detail starts after an empty `///` line
+# (.agents/skills/cpp-governance/SKILL.md).
+JAVADOC_AUTOBRIEF      = NO
+QT_AUTOBRIEF           = NO
 MARKDOWN_SUPPORT       = YES
 # The headers' \f$ formulas render in the browser, so no LaTeX is needed.
 USE_MATHJAX            = YES
@@ -37,7 +38,7 @@ WARNINGS               = YES
 WARN_IF_UNDOCUMENTED   = NO
 WARN_IF_DOC_ERROR      = YES
 WARN_IF_INCOMPLETE_DOC = YES
-WARN_NO_PARAMDOC       = NO
+WARN_NO_PARAMDOC       = YES
 WARN_AS_ERROR          = FAIL_ON_WARNINGS
 
 GENERATE_HTML          = YES

@@ -80,10 +80,16 @@ There are no exceptions under the C++ roots.
 #include <string>
 #include <string_view>
 
-/// What the package is for, once per package.
+/// @brief What the package is for, once per package.
 namespace <pkg> {
 
-/// What it does, what it returns, and what it throws.
+/// @brief What it does, in one sentence.
+///
+/// The detail a caller needs, if there is any.
+///
+/// @param name What the parameter is.
+/// @return What it returns.
+/// @throws std::invalid_argument When it throws, and why.
 [[nodiscard]] std::string greet(std::string_view name);
 
 }  // namespace <pkg>
@@ -95,17 +101,39 @@ namespace <pkg> {
   (`google-global-names-in-headers` catches the header case).
 - **Include what you use.** Every header includes its own dependencies and
   compiles on its own.
-- **A comment on every public declaration** saying what it does and what it
-  throws, and one on the package's namespace. Write it after `///` in the
-  library's Doxygen style: `@brief` with a one-sentence summary, then
-  `@param`, `@tparam` and `@return` for each that is not obvious from its
-  name, and `@throws` for what it throws.
+- **A Doxygen comment on every public declaration**, and one on the
+  package's namespace, written after `///` in this order: `@brief` with the
+  one-sentence summary; a paragraph for the detail, if there is any, after
+  an empty `///` line; then `@tparam` for every template parameter, `@param`
+  for every parameter, `@return` for a function that returns a value,
+  `@throws` for each exception it throws on purpose, and `@note` for what a
+  caller must not miss. A field, a type alias or an enumeration needs only
+  its `@brief`, which may sit after the member as `///<`. An enumerator, a
+  destructor, a defaulted or deleted function, a friend, a private or
+  protected member, a `detail` namespace's and an override's (which
+  inherits its base's) need none, but any comment they carry has the same
+  form. A plain `//` comment is for the implementation, never a
+  declaration's documentation. Overloads that differ only in a type, such
+  as one setter per value type, share one comment as a member group: the
+  comment ends with `/// @{` and the group with `/// @}`, and every name the
+  comment's `@param`s use is a name each member declares.
+- **`make doc-check-cpp` holds every header to that.** It parses each header
+  under a package's `include/` and `src/` with clang
+  (`tools/cpp/doc_comments.py`), with the include paths Bazel's compile
+  actions use, and fails on a public declaration without a comment, a
+  comment that does not open with `@brief`, a parameter without its
+  `@param` or `@tparam`, and a function returning a value without its
+  `@return`. clang's `-Wdocumentation`, run by the same check and by
+  `make typecheck-cpp` over every source, rejects an `@param` that names no
+  parameter and an `@return` on a `void` function. The library's headers
+  predate the check, so `tools/cpp/doc-comments-baseline.txt` lists the
+  findings it accepts; the list only shrinks.
 - **`[[nodiscard]]`** where ignoring the result is a bug
   (`modernize-use-nodiscard`). A test that only expects a throw discards it
   explicitly: `EXPECT_THROW((void)greet(""), std::invalid_argument);`.
-- **`make docs-cpp` holds the comments to that.** It builds the API
-  reference from them and fails on a public declaration, or a namespace,
-  without one.
+- **`make docs-cpp` holds the comments to that as well.** It builds the
+  API reference from them and fails on a malformed comment, an undocumented
+  parameter, or a public declaration or namespace without a comment.
 
 ### Every source file
 

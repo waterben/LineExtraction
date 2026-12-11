@@ -100,11 +100,11 @@ TESTS += task-format-check workflow-check preferences-check \
 PHONY += lint-cpp format-cpp format-check-cpp typecheck-cpp test-cpp build-cpp \
          sanitize-cpp sanitize-cpp-asan sanitize-cpp-ubsan sanitize-cpp-tsan \
          coverage-cpp bench-cpp compile-commands cpp-roots cpp-roots-check \
-         prefetch-cpp
+         prefetch-cpp doc-check-cpp
 LINT += lint-cpp
 FORMAT += format-cpp
 FORMAT_CHECK += format-check-cpp
-TYPECHECK += typecheck-cpp
+TYPECHECK += typecheck-cpp doc-check-cpp
 TESTS += test-cpp cpp-roots-check py-test-exit-check license-check core-build
 BUILD += build-cpp
 PHONY += wheel bindings-lock
@@ -255,6 +255,12 @@ typecheck-py: ## Type-check Python (mypy, strict)
 # .clang-tidy, the Bazel module or tools/cpp/ changed (tools/cpp/clang_tidy.py).
 typecheck-cpp: ## Analyze the C++ sources under the C++ roots (clang-tidy; CHANGED_FILES: only what a change reaches)
 	$(UV) run python -m tools.cpp.clang_tidy $(BAZEL_FLAGS)
+
+# The headers' Doxygen comments, parsed by clang with the include paths Bazel's
+# compile actions use, so it builds the packages as typecheck-cpp does; the
+# findings tools/cpp/doc-comments-baseline.txt lists are accepted.
+doc-check-cpp: ## Check the C++ headers' Doxygen comments (@brief, @param, @return)
+	$(UV) run python -m tools.cpp.doc_comments $(BAZEL_FLAGS)
 
 ## --- tests ---------------------------------------------------------------
 
