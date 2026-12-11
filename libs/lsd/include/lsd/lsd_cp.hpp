@@ -658,8 +658,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     int* plsmap = lsmap_.template ptr<int>();
     const mag_type* pmag = grad_.magnitude().template ptr<mag_type>();
 
-    const short(*dmap)[4] = &dmapStore[8];
-    const short(*pdmap)[4] = dmap;
+    const short (*dmap)[4] = &dmapStore[8];
+    const short (*pdmap)[4] = dmap;
     const char* diffmap = &diffmapStore[7];
     const char* abs_diffmap = &abs_diffmapStore[7];
 
@@ -1204,8 +1204,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       Pattern lp, p(this->points_.size());
       SearchState ls;
 
-      const short(*fwdmap)[4] = dmap;
-      const short(*rvdmap)[4] = dmap + 4;
+      const short (*fwdmap)[4] = dmap;
+      const short (*rvdmap)[4] = dmap + 4;
 
       // CV_Assert(seg.sstate.x != 83 || seg.sstate.y != 61);
       switch (seg.sstate.dir) {

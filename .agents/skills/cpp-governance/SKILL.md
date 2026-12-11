@@ -218,10 +218,10 @@ place.
 | Pointer and reference | `char* argv`, `const std::string& name` |
 | Includes | own header, standard library, everything else |
 
-The clang-format that counts is the one `uv.lock` pins, LLVM 18.1.3, the
-release Ubuntu 24.04 ships: another version formats differently. `make
-format-cpp` and `make format-check-cpp` run it through uv, whatever
-clang-format the machine has installed.
+The clang-format and clang-tidy that count are the ones `uv.lock` pins, LLVM
+21.1.6: another version formats differently and reports other findings.
+`make format-cpp`, `make format-check-cpp` and `make typecheck-cpp` run them
+from the `.venv`, whatever LLVM the machine has installed.
 
 ## References
 

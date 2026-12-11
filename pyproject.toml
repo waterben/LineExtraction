@@ -56,10 +56,12 @@ dev = [
     "codespell>=2.3",
     "yamllint>=1.35",
     "pre-commit>=4.0",
-    # The clang-format `make format-cpp` and `make format-check-cpp` run:
-    # exactly LLVM 18.1.3, the release Ubuntu 24.04 ships, so a machine with
-    # another one installed still formats as CI does.
-    "clang-format==18.1.3",
+    # The clang-format and clang-tidy every C++ target runs, `make format-cpp`,
+    # `make format-check-cpp` and `make typecheck-cpp`: exactly LLVM 21.1.6,
+    # one release for both, so every machine and CI format and analyze alike,
+    # whatever LLVM its distribution ships.
+    "clang-format==21.1.6",
+    "clang-tidy==21.1.6",
 ]
 # What `make test-notebooks` runs the notebooks with.
 notebooks = [

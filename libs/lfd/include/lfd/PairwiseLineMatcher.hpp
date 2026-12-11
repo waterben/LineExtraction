@@ -43,13 +43,13 @@ class PairwiseLineMatcher {
   /// @brief Precomputed geometric data for a single line segment.
   struct LineData {
     /// @brief Default constructor.
-    LineData(){};
+    LineData() {};
 
     /// @brief Construct LineData from angle and endpoints.
     /// @param a Angle of the line segment.
     /// @param s Start point of the line segment.
     /// @param e End point of the line segment.
-    LineData(FT a, const Vec2<FT>& s, const Vec2<FT>& e) : angle(a), start(s), end(e){};
+    LineData(FT a, const Vec2<FT>& s, const Vec2<FT>& e) : angle(a), start(s), end(e) {};
 
     FT angle;        ///< Angle of the line segment.
     Vec2<FT> start;  ///< Start point of the line segment.
@@ -74,7 +74,7 @@ class PairwiseLineMatcher {
         projectionRationDifThreshold_(1),
         descriptorDifThreshold_(static_cast<FT>(0.35)),
         weightOfMeanEigenVec_(static_cast<FT>(0.1)),
-        minOfEigenVec_(0){};
+        minOfEigenVec_(0) {};
 
   /// @brief Match lines using a 1D candidate list.
   ///

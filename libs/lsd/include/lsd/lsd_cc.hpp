@@ -418,8 +418,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     int* plsmap = lsmap_.template ptr<int>();
     const mag_type* pmag = grad_.magnitude().template ptr<mag_type>();
 
-    const short(*dmap)[4] = &dmapStore[8];
-    const short(*pdmap)[4] = dmap;
+    const short (*dmap)[4] = &dmapStore[8];
+    const short (*pdmap)[4] = dmap;
     const char* diffmap = &diffmapStore[7];
     const char* abs_diffmap = &abs_diffmapStore[7];
 
@@ -695,8 +695,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       // CV_Assert(initial_state.x != 83 | initial_state.y != 61);
 
       // rv: <---, fw: --->
-      const short(*rvdmap)[4] = dmap + 4;
-      const short(*fwdmap)[4] = dmap;
+      const short (*rvdmap)[4] = dmap + 4;
+      const short (*fwdmap)[4] = dmap;
 
       switch (initial_state.dir) {
         case 0:  // <---x---> : fw: <---, rv: --->

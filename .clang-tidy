@@ -21,6 +21,13 @@
 #   there is static, so each call runs the constructing class's own
 #   version; making that explicit is a change to the library of its own,
 #   listed in docs/internal/backlog.md.
+# - portability-avoid-pragma-once: every header here uses `#pragma once`,
+#   which every supported compiler understands.
+# - portability-template-virtual-member-function: the library's class
+#   templates (filters, detectors, data providers) declare virtual members
+#   by design. Whether a compiler instantiates one that no code calls is
+#   unspecified, and every one compiles for the types the library uses with
+#   GCC and Clang, the compilers this repository builds with.
 #
 # A test directory may add exemptions in a .clang-tidy of its own, which
 # inherits this one.
@@ -32,7 +39,9 @@ Checks: >-
   portability-*,
   -bugprone-easily-swappable-parameters,
   -clang-analyzer-optin.cplusplus.VirtualCall,
-  -performance-avoid-endl
+  -performance-avoid-endl,
+  -portability-avoid-pragma-once,
+  -portability-template-virtual-member-function
 WarningsAsErrors: '*'
 # Headers are analyzed through the files that include them: this
 # repository's, under the C++ roots, and never a dependency's or the

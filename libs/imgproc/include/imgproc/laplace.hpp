@@ -174,7 +174,7 @@ class LoG : public LaplaceSimple<IT, LT> {
     for (int i = -width; i <= width; ++i)
       for (int j = -width; j <= width; ++j)
         kernel(j + width, i + width) = static_cast<LT>(exp_d2(i * spacing, j * spacing, scale));
-        // zero dc
+    // zero dc
 #ifndef DISABLE_DC_ZERO_FIX
     kernel -= cv::sum(kernel)[0] / (kernel.size().area());
 #endif
