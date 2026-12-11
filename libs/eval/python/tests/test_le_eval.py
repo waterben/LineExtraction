@@ -546,8 +546,10 @@ class TestFileDataProvider:
     """Test FileDataProvider convenience class."""
 
     def test_construction(self) -> None:
-        # Use temp dir that exists
-        provider = le_eval.FileDataProvider(tempfile.gettempdir(), "temp")
+        # The provider walks its directory recursively, so it gets one of its
+        # own: the system temp directory can hold entries no test may read.
+        with tempfile.TemporaryDirectory() as directory:
+            provider = le_eval.FileDataProvider(directory, "temp")
         assert provider.name == "temp"
 
 
