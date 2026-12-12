@@ -1,0 +1,63 @@
+---
+name: Windows
+
+# The C++ libraries built and tested natively on Windows, with MSVC, on
+# GitHub's hosted Windows runner, which a public repository uses for free.
+# It covers the MIT core's C++ tests: the contrib targets, the Python
+# bindings and the Qt app are not built here yet. It runs on a pull request
+# or a push to main that changes the C++ build, and by hand.
+"on":
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "libs/**"
+      - "tools/bazel/**"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/workflows/windows.yml"
+  push:
+    branches: [main]
+    paths:
+      - "libs/**"
+      - "tools/bazel/**"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  cpp:
+    # It ignores ci:skip, as security.yml does: no local proof covers a
+    # Windows build. ci:self-hosted skips it, since no self-hosted Windows
+    # runner is assumed.
+    if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'ci:self-hosted')
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Cache Bazel
+        uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-cache: true
+          disk-cache: windows
+          repository-cache: true
+          cache-save: ${{ github.ref == 'refs/heads/main' }}
+          bazelrc: common --config=ci
+
+      - name: Build and test the C++ libraries
+        shell: bash
+        run: >-
+          bazel test --build_tests_only --test_lang_filters=cc
+          --build_tag_filters=-contrib --test_tag_filters=-contrib
+          //libs/...
