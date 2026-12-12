@@ -170,6 +170,40 @@ _KNOWN_OPTS = {
     },
 }
 
+# MSVC reads none of the GCC and Clang flags above. Under it a module's own
+# warning flags are dropped, and an optimization's instruction-set flags
+# become the one /arch switch that covers them; SSE through SSE4.2 need none
+# on x64, where the intrinsics are always available.
+def _msvc_aware(copts):
+    """A module's own copts, without its -W flags under MSVC.
+
+    Copts given as a select are a module's own platform choice and pass as
+    they are.
+    """
+    if type(copts) != "list":
+        return copts
+    return select({
+        "@platforms//os:windows": [copt for copt in copts if not copt.startswith("-W")],
+        "//conditions:default": copts,
+    })
+
+def _msvc_arch(copts):
+    """The /arch switch MSVC takes for a list of GCC instruction-set flags."""
+    if "-mavx512f" in copts:
+        return ["/arch:AVX512"]
+    if "-mavx2" in copts:
+        return ["/arch:AVX2"]
+    if "-mavx" in copts:
+        return ["/arch:AVX"]
+    return []
+
+def _simd_copts(copts):
+    """An optimization's instruction-set flags, spelled for the compiler in use."""
+    return select({
+        "@platforms//os:windows": _msvc_arch(copts),
+        "//conditions:default": copts,
+    })
+
 def _arch_for_opt(opt):
     for arch, opts in _KNOWN_OPTS.items():
         if opt in opts:
@@ -408,8 +442,8 @@ def opencv_module(
                         ],
                         implementation_deps = [":" + name + "_generated_headers"],
                         copts = OPENCV_COPTS + OPENCV_OPTIMIZATION_COPTS +
-                                 copts +
-                                _KNOWN_OPTS[arch][opt]["copts"] +
+                                 _msvc_aware(copts) +
+                                _simd_copts(_KNOWN_OPTS[arch][opt]["copts"]) +
                                  select({
                                     ":ubsan_enabled": [
                                         "-fno-sanitize=alignment", # alignment sanitizer will catch these, but they are intentional in most SIMD code
@@ -514,8 +548,8 @@ def opencv_module(
                     ],
                     implementation_deps = [":" + name + "_generated_simd_headers"],
                     copts = OPENCV_COPTS + OPENCV_OPTIMIZATION_COPTS +
-                             copts +
-                            _KNOWN_OPTS[arch][opt]["copts"] +
+                             _msvc_aware(copts) +
+                            _simd_copts(_KNOWN_OPTS[arch][opt]["copts"]) +
                              select({
                                 ":ubsan_enabled": [
                                     "-fno-sanitize=alignment", # alignment sanitizer will catch these, but they are intentional in most SIMD code
@@ -543,7 +577,7 @@ def opencv_module(
         deps = deps + [":_base_headers"] + select(dispatched_targets),
         copts = OPENCV_COPTS +
                 OPENCV_OPTIMIZATION_COPTS +
-                copts +
+                _msvc_aware(copts) +
                 select(baseline_copts) +
                 select({
                     ":ubsan_enabled": [
