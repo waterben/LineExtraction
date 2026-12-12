@@ -197,8 +197,6 @@ expand_template(
         "#cmakedefine HAVE_OPENGL\n": "/* #undef HAVE_OPENGL */\n",
         "#cmakedefine HAVE_PNG\n": "#define HAVE_PNG 1\n",
         "#cmakedefine HAVE_SPNG\n": "/* #undef HAVE_SPNG */\n",
-        "#cmakedefine HAVE_PTHREAD\n": "#define HAVE_PTHREAD\n",
-        "#cmakedefine HAVE_PTHREADS_PF\n": "#define HAVE_PTHREADS_PF\n",
         "#cmakedefine HAVE_TBB\n": "/* #undef HAVE_TBB */\n",
         "#cmakedefine HAVE_HPX\n": "/* #undef HAVE_HPX */\n",
         "#cmakedefine HAVE_TIFF\n": "/* #undef HAVE_TIFF */\n",
@@ -211,6 +209,16 @@ expand_template(
         "#cmakedefine OPENCV_TRACE\n": "/* #undef OPENCV_TRACE */\n",
         "#cmakedefine HAVE_QUIRC\n": "/* undef HAVE_QUIRC */\n",
     } | select({
+        # Windows has no pthreads: OpenCV's own Win32 threading stands in.
+        "@platforms//os:windows": {
+            "#cmakedefine HAVE_PTHREAD\n": "/* #undef HAVE_PTHREAD */\n",
+            "#cmakedefine HAVE_PTHREADS_PF\n": "/* #undef HAVE_PTHREADS_PF */\n",
+        },
+        "//conditions:default": {
+            "#cmakedefine HAVE_PTHREAD\n": "#define HAVE_PTHREAD\n",
+            "#cmakedefine HAVE_PTHREADS_PF\n": "#define HAVE_PTHREADS_PF\n",
+        },
+    }) | select({
         ":have_eigen": {
             "#cmakedefine HAVE_EIGEN\n": "#define HAVE_EIGEN 1\n",
         },

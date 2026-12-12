@@ -335,7 +335,7 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
         even_done_(false),
         oddxy_done_(false) {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Construct from an initializer list of options.
@@ -373,7 +373,7 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
         even_done_(false),
         oddxy_done_(false) {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Get or set kernel spacing through ValueManager interface.

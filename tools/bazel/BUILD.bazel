@@ -1,6 +1,7 @@
 # The macros in cc.bzl and pybind.bzl, the warning sets in copts.bzl, and the
 # files a cloud session's Bazel reads. Nothing here builds.
 
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 
 exports_files([
@@ -20,5 +21,33 @@ bool_flag(
 config_setting(
     name = "werror_enabled",
     flag_values = {":werror": "true"},
+    visibility = ["//visibility:public"],
+)
+
+# Where the werror flag adds -Werror: everywhere but under MSVC, which takes
+# its own flags (tools/bazel/cc.bzl's MSVC_WARNINGS) and is not held to
+# warnings-as-errors yet.
+selects.config_setting_group(
+    name = "werror_linux",
+    match_all = [
+        ":werror_enabled",
+        "@platforms//os:linux",
+    ],
+)
+
+selects.config_setting_group(
+    name = "werror_macos",
+    match_all = [
+        ":werror_enabled",
+        "@platforms//os:macos",
+    ],
+)
+
+selects.config_setting_group(
+    name = "werror_posix",
+    match_any = [
+        ":werror_linux",
+        ":werror_macos",
+    ],
     visibility = ["//visibility:public"],
 )

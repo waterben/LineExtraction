@@ -256,7 +256,7 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
         T_(0),
         nscale_(4) {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Construct from initializer list of parameters.
@@ -283,7 +283,7 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
         T_(0),
         nscale_(4) {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Get or set number of filter scales.

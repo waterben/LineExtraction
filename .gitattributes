@@ -1,0 +1,4 @@
+# Files whose bytes something checks. The local Bazel registry's overlay files
+# and patches are pinned by checksum in tools/bazel/registry, so a Windows
+# checkout must not convert their line endings.
+tools/bazel/registry/** -text

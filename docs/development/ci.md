@@ -16,6 +16,7 @@ This guide explains what each run must do.
 | `.github/workflows/release.yml` | `release` | run by hand on the default branch, in the `release` environment: the next free `YYYY.MM.DD.N` version, `make check`, the release's files, and a tag and GitHub release with generated notes ([Releases](release.md)) |
 | `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request, on `main` and by hand; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
+| `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
 
 ## What runs when
 
@@ -532,6 +533,8 @@ What a pull request labeled `ci:skip` still runs, workflow by workflow:
   beats.
 - `sanitizers.yml` is skipped: it runs only under `ci:full`, which `ci:skip`
   beats.
+- `windows.yml` runs where its paths changed: it ignores the label, since
+  no local proof covers a Windows build.
 - The `dev-image` job is a `ci.yml` job, so it is skipped, and a proof covers
   it: its target, `dev-image-check`, is one `make ci-verify` runs when the
   branch reaches the job's paths.

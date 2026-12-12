@@ -75,20 +75,45 @@ STRICT_WARNINGS = [
 
 WARNINGS = BASE_WARNINGS + STRICT_WARNINGS
 
+# The warnings under MSVC, which reads none of the GCC and Clang flags above:
+# level 3, standard conformance, and the switches MSVC needs to accept this
+# code -- __cplusplus set to the real standard, UTF-8 sources, and objects past
+# the default section limit.
+MSVC_WARNINGS = [
+    "/W3",
+    "/permissive-",
+    "/Zc:__cplusplus",
+    "/utf-8",
+    "/bigobj",
+]
+
+def _msvc_copts(copts):
+    """A target's own copts without the GCC and Clang warning flags MSVC rejects."""
+    if type(copts) != type([]):
+        return copts
+    return [copt for copt in copts if not copt.startswith("-W")]
+
 def warning_copts(copts = [], warnings = WARNINGS):
-    """The warnings, -Werror where //tools/bazel:werror is set, then a target's own copts.
+    """The warnings, a target's own copts, then -Werror where //tools/bazel:werror is set.
+
+    A target's own copts still come after the warnings, so a `-Wno-` relaxes
+    one even under -Werror. Under MSVC the warnings are MSVC_WARNINGS, without /WX for now, and a
+    target's own `-W` flags are dropped, since MSVC reads none of them.
 
     Args:
-        copts: the target's own copts, which come last and so can relax one.
+        copts: the target's own copts, which come after the warnings and so can relax one.
         warnings: the warning set; WARNINGS unless a caller names another.
 
     Returns:
         The copts list to compile with.
     """
-    return warnings + select({
-        Label("//tools/bazel:werror_enabled"): ["-Werror"],
+    return select({
+        Label("@platforms//os:windows"): MSVC_WARNINGS + _msvc_copts(copts),
+        "//conditions:default": warnings + copts,
+    }) + select({
+        Label("//tools/bazel:werror_posix"): ["-Werror"],
         "//conditions:default": [],
-    }) + copts
+    })
 
 def project_cc_library(name, **kwargs):
     """A cc_library from src/ and include/, its headers included by package path.

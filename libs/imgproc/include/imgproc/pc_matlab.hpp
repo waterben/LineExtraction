@@ -195,7 +195,7 @@ class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, pub
         oddRange_(),
         evenRange_() {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Construct from initializer list of parameters.
@@ -227,7 +227,7 @@ class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, pub
         oddRange_(),
         evenRange_() {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Get or set number of filter scales.
