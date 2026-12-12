@@ -28,8 +28,10 @@ build:linux --cxxopt=-std=c++20 --host_cxxopt=-std=c++20
 build:macos --cxxopt=-std=c++20 --host_cxxopt=-std=c++20
 build:windows --cxxopt=/std:c++20 --host_cxxopt=/std:c++20
 # Position-independent code everywhere, so a library links into both the
-# executables and the Python extension modules.
-build --force_pic
+# executables and the Python extension modules. MSVC has no such mode and
+# needs none: a Windows DLL is built from the same objects.
+build:linux --force_pic
+build:macos --force_pic
 build --jobs=auto
 build --local_resources=cpu=HOST_CPUS-1
 build --strip=never
