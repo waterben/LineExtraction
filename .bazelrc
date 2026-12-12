@@ -27,6 +27,11 @@ build --incompatible_strict_action_env
 build:linux --cxxopt=-std=c++20 --host_cxxopt=-std=c++20
 build:macos --cxxopt=-std=c++20 --host_cxxopt=-std=c++20
 build:windows --cxxopt=/std:c++20 --host_cxxopt=/std:c++20
+# MSVC declares M_PI only under _USE_MATH_DEFINES, and windows.h's min and max
+# macros break std::min and std::max unless NOMINMAX is set.
+build:windows --copt=/D_USE_MATH_DEFINES --host_copt=/D_USE_MATH_DEFINES
+build:windows --copt=/DNOMINMAX --host_copt=/DNOMINMAX
+
 # Position-independent code everywhere, so a library links into both the
 # executables and the Python extension modules. MSVC has no such mode and
 # needs none: a Windows DLL is built from the same objects.
