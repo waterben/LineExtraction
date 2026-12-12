@@ -235,7 +235,7 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
         H_(),
         lgf_() {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Construct from an initializer list of options.
@@ -269,7 +269,7 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
         H_(),
         lgf_() {
     init();
-    value(options);
+    this->value(options);
   }
 
   /// @brief Get or set wavelength through ValueManager interface.
