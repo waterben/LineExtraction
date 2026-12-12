@@ -151,7 +151,7 @@ class LsdExt : public LsdBase<FT, LPT> {
   typedef std::vector<PT> PointVector;                                     ///< Vector of support points
 
   /// @brief Virtual destructor for proper cleanup.
-  virtual ~LsdExt(){};
+  virtual ~LsdExt() {};
 
   using LsdBase<FT, LPT>::detect;
   using LsdBase<FT, LPT>::lines;

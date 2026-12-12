@@ -1,0 +1,36 @@
+# The repository's preferences about how its steps talk to a person. Read by
+# tools/planning/preferences.py, which lists the keys, the values each
+# accepts and the file that declares each; see docs/development/agent-tooling.md.
+# A person may set the same keys in the gitignored
+# .agents/preferences.local.toml, which outranks this file, and a value stated
+# in a session outranks both.
+#
+# suggest.mode says how a step ends with a line naming the next command:
+#   aggressive  the command that goes furthest without a stop the change's
+#               settings would hit
+#   normal      the next step in order
+#   off         no suggestion
+#
+# The other keys are standing answers: each stands in for a question a step
+# asks, and "ask", the default, keeps the question.
+#   archive.spec-links  ask, add or skip: the spec links an archive offers
+#   archive.commit      ask or commit: commit the archive's own result
+#   walkthrough.commit  ask or commit: commit the walkthrough's own result
+#   propose.commit      ask or commit: commit the proposed change folder
+#   run.scope-overflow  ask or narrow-and-backlog: what a run at unattended or
+#                       above does with work beyond the change's promise
+[suggest]
+mode = "aggressive"
+
+[archive]
+spec-links = "ask"
+commit = "ask"
+
+[walkthrough]
+commit = "ask"
+
+[propose]
+commit = "ask"
+
+[run]
+scope-overflow = "ask"

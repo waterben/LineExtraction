@@ -1,0 +1,41 @@
+---
+name: Coverage
+
+# A full run only: coverage is a net, which the monthly run casts as well as
+# every push did. It runs on ci.yml's monthly schedule, by hand, and on a pull
+# request labeled ci:full, and on no push and no other pull request.
+"on":
+  # Labels are read when a run starts, as in ci.yml: ci:full takes effect on
+  # the next push, on ready_for_review, or on closing and reopening the pull
+  # request. docs/development/ci.md says what runs when.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # The monthly full run, on .github/ci.toml's [schedule] full cron, which
+  # the lint contract holds this line to: live where the scaffold's
+  # `init --schedule` chose monthly or weekly, commented out otherwise.
+  # schedule:
+  #   - cron: "17 3 1 * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  cpp:
+    # Each package under the C++ roots against its floor in
+    # tools/cpp/coverage-floors.txt. On a pull request it runs only under
+    # ci:full, draft or ready, and ci:skip beside it wins; any other pull
+    # request skips the job, which starts no runner.
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:full') && !contains(github.event.pull_request.labels.*.name, 'ci:skip'))
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Line coverage against the floors
+        run: make coverage-cpp

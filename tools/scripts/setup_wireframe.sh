@@ -162,6 +162,7 @@ mkdir -p "${GT_DIR}"
 
 # Temporary directory for downloads
 TMP_DIR=$(mktemp -d)
+# shellcheck disable=SC2064 # TMP_DIR is fixed, so expanding it now is intended
 trap "rm -rf ${TMP_DIR}" EXIT
 
 ARCHIVE_FILE="${TMP_DIR}/wireframe_raw.tar.xz"
@@ -228,7 +229,7 @@ fi
 FILE_SIZE=$(stat -c%s "${ARCHIVE_FILE}" 2>/dev/null || stat -f%z "${ARCHIVE_FILE}" 2>/dev/null || echo 0)
 if [[ "$FILE_SIZE" -lt "$MIN_FILE_SIZE" ]]; then
     # Check if it's actually an HTML page (common with failed OneDrive links)
-    if head -c 200 "${ARCHIVE_FILE}" | grep -qi '<html\|<!DOCTYPE'; then
+    if grep -qi '<html\|<!DOCTYPE' <<<"$(head -c 200 "${ARCHIVE_FILE}")"; then
         log_error "Downloaded file is an HTML page, not an archive."
         log_error "The download URL may have expired or changed."
     else
@@ -253,17 +254,18 @@ log_step "Extracting dataset..."
 EXTRACT_DIR="${TMP_DIR}/extracted"
 mkdir -p "${EXTRACT_DIR}"
 
-if file "${ARCHIVE_FILE}" | grep -qi 'xz'; then
+archive_type="$(file "${ARCHIVE_FILE}")"
+if grep -qi 'xz' <<<"${archive_type}"; then
     tar -xJf "${ARCHIVE_FILE}" -C "${EXTRACT_DIR}" || {
         log_error "Failed to extract .tar.xz archive."
         exit 1
     }
-elif file "${ARCHIVE_FILE}" | grep -qi 'gzip'; then
+elif grep -qi 'gzip' <<<"${archive_type}"; then
     tar -xzf "${ARCHIVE_FILE}" -C "${EXTRACT_DIR}" || {
         log_error "Failed to extract .tar.gz archive."
         exit 1
     }
-elif file "${ARCHIVE_FILE}" | grep -qi 'zip'; then
+elif grep -qi 'zip' <<<"${archive_type}"; then
     unzip -q "${ARCHIVE_FILE}" -d "${EXTRACT_DIR}" || {
         log_error "Failed to extract .zip archive."
         exit 1

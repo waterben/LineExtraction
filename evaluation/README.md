@@ -15,7 +15,6 @@ Each subdirectory follows the same layout:
 ```
 <category>/
   BUILD.bazel       # Bazel build targets
-  CMakeLists.txt    # Legacy CMake build
   README.md         # Documentation
   src/              # Source files (.cpp, .hpp)
 ```

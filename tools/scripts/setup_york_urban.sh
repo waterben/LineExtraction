@@ -131,6 +131,7 @@ mkdir -p "${GT_DIR}"
 
 # Temporary directory for downloads
 TMP_DIR=$(mktemp -d)
+# shellcheck disable=SC2064 # TMP_DIR is fixed, so expanding it now is intended
 trap "rm -rf ${TMP_DIR}" EXIT
 
 # Download the dataset
@@ -210,7 +211,7 @@ fi
 
 FILE_SIZE=$(stat -c%s "${ZIP_FILE}" 2>/dev/null || stat -f%z "${ZIP_FILE}" 2>/dev/null || echo 0)
 if [[ "$FILE_SIZE" -lt "$MIN_FILE_SIZE" ]]; then
-    if head -c 200 "${ZIP_FILE}" | grep -qi '<html\|<!DOCTYPE'; then
+    if grep -qi '<html\|<!DOCTYPE' <<<"$(head -c 200 "${ZIP_FILE}")"; then
         log_error "Downloaded file is an HTML page, not a ZIP archive."
     else
         log_error "Downloaded file is too small (${FILE_SIZE} bytes, expected >1 MB)."

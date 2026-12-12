@@ -51,13 +51,13 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
 
   /// @brief Construct a global rotation filter with default parameters.
   GlobalRotationFilter()
-      : rotUsable_(false),
-        rot_(0),
+      : rot_(0),
+        rotUsable_(false),
         resScale_(10),
         histDiff_(static_cast<FT>(0.49)),
         lengthDiff_(static_cast<FT>(0.5)),
-        angleTh_(static_cast<FT>(CV_PI / 8)),
-        lengthTh_(4) {
+        lengthTh_(4),
+        angleTh_(static_cast<FT>(CV_PI / 8)) {
     // std::string type = (sizeof(float_type) > 4 ? "FT" : "float");
     // this->options_.push_back(OptionManager::OptionEntry("k", k, "int", "Number of nearest neighbors."));
     // this->options_.push_back(OptionManager::OptionEntry("radius", radius, type, "Max distance between
@@ -126,14 +126,15 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
     FT secondMinDif = 10;         // the second minimal histogram difference
     unsigned int minShift = std::numeric_limits<unsigned int>::max();  // the shift of right angle histogram when
                                                                        // minimal difference achieved
-    unsigned int secondMinShift;  // the shift of right angle histogram when second minimal difference achieved
+    [[maybe_unused]] unsigned int
+        secondMinShift;  // the shift of right angle histogram when second minimal difference achieved
 
     std::vector<FT> lengthDifVec(dim);  // the length difference vector between left and right
     FT minLenDif = 10;                  // the minimal length difference
     FT secondMinLenDif = 10;            // the second minimal length difference
     unsigned int minLenShift = std::numeric_limits<unsigned int>::max();  // the shift of right length vector when
                                                                           // minimal length difference achieved
-    unsigned int
+    [[maybe_unused]] unsigned int
         secondMinLenShift;  // the shift of right length vector when the second minimal length difference achieved
 
     FT normOfVec;
@@ -197,16 +198,17 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param rfIdx Right feature index
   /// @return True if the match should be rejected
   virtual bool filter(int lfIdx, int rfIdx) const {
-    const LineData& l = ldLeft_[lfIdx];
-    const LineData& r = ldRight_[rfIdx];
+    const LineData& left = ldLeft_[lfIdx];
+    const LineData& right = ldRight_[rfIdx];
 
     // only length check
-    if (!rotUsable_) return (std::abs(l.length - r.length) / std::min(l.length, r.length)) > lengthTh_;
+    if (!rotUsable_) return (std::abs(left.length - right.length) / std::min(left.length, right.length)) > lengthTh_;
 
-    FT adiff = std::abs(l.angle + rot_ - r.angle);
+    FT adiff = std::abs(left.angle + rot_ - right.angle);
     return (std::abs(TwoPI - adiff) > angleTh_ && adiff > angleTh_) ||
-           ((std::abs(l.length - r.length) / std::min(l.length, r.length)) > lengthTh_);
+           ((std::abs(left.length - right.length) / std::min(left.length, right.length)) > lengthTh_);
   }
+  using OptionManager::setOptionImpl;
 
  protected:
   /// @brief Handle option value changes.

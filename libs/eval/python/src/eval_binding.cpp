@@ -42,7 +42,7 @@ void bind_eval_core_types(py::module_& m) {
       .def_property_readonly("size", &StringTable::size, "Total number of cells.")
       .def(
           "__getitem__",
-          [](const StringTable& t, py::tuple pos) {
+          [](const StringTable& t, const py::tuple& pos) {
             size_t r = pos[0].cast<size_t>();
             size_t c = pos[1].cast<size_t>();
             if (r >= t.rows() || c >= t.cols()) {
@@ -53,7 +53,7 @@ void bind_eval_core_types(py::module_& m) {
           "Get cell value at (row, col).")
       .def(
           "__setitem__",
-          [](StringTable& t, py::tuple pos, const std::string& val) {
+          [](StringTable& t, const py::tuple& pos, const std::string& val) {
             size_t r = pos[0].cast<size_t>();
             size_t c = pos[1].cast<size_t>();
             if (r >= t.rows() || c >= t.cols()) {
@@ -373,7 +373,7 @@ void bind_eval_performance_test(py::module_& m) {
       .def_readwrite("show_mega_pixel", &CVPerformanceTest::show_mega_pixel, "Include megapixel info.")
       .def(
           "add_task",
-          [](CVPerformanceTest& test, std::shared_ptr<CVPerformanceTaskBase> task) {
+          [](CVPerformanceTest& test, const std::shared_ptr<CVPerformanceTaskBase>& task) {
             test.input_tasks.push_back(task);
           },
           py::arg("task"), "Add a performance task to the test.")

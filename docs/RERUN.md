@@ -153,8 +153,6 @@ Install an X server on Windows (e.g., [VcXsrv](https://sourceforge.net/projects/
 [X410](https://x410.app/), or [MobaXterm](https://mobaxterm.mobatek.net/)) and configure the `DISPLAY` variable in WSL:
 
 ```bash
-# Typically set in .project_env automatically by the setup script.
-# If not, set manually:
 export DISPLAY=$(grep nameserver /etc/resolv.conf | awk '{print $2}'):0.0
 
 # Force X11 (disable Wayland so the viewer does not try the missing compositor)
@@ -163,7 +161,7 @@ export WAYLAND_DISPLAY=
 rerun &
 ```
 
-Add these exports to `~/.bashrc` or `.project_env` to persist across sessions.
+Add these exports to `~/.bashrc` to persist across sessions.
 
 ---
 

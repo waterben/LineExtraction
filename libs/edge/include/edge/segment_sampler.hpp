@@ -184,7 +184,7 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
         this->points_.push_back(IndexConvert<PT>::toPoint(beg[static_cast<size_t>(dist)], cols));
     }
 
-    // add last point in segment only of not cloesd
+    // add last point in segment only of not closed
     if (!(flags & ES_CLOSED)) points_.push_back(IndexConvert<PT>::toPoint(*(beg + size - 1), cols));
 
     segments_.push_back(EdgeSegment(start, points_.size(), flags));

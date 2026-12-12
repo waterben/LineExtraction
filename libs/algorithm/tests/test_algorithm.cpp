@@ -161,7 +161,7 @@ TEST(AccuracyMeasureTest, PerfectMatch) {
       LineSegment2d(cv::Point2d(0, 0), cv::Point2d(10, 0)),
       LineSegment2d(cv::Point2d(0, 10), cv::Point2d(10, 10)),
   };
-  auto ground_truth = detected;  // Same segments
+  const auto& ground_truth = detected;  // Same segments
 
   auto result = measure.evaluate(detected, ground_truth);
   EXPECT_DOUBLE_EQ(result.precision, 1.0);

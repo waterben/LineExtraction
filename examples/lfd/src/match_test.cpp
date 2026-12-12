@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
 
 
   //-- Draw only "good" matches (i.e. whose distance is less than 2*min_dist,
-  //-- or a small arbitary value ( 0.02 ) in the event that min_dist is very
+  //-- or a small arbitrary value ( 0.02 ) in the event that min_dist is very
   //-- small)
   //-- PS.- radiusMatch can also be used here.
   /*std::vector< DMatch > good_matches;

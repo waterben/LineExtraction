@@ -1,5 +1,5 @@
 # folders
-build*/
+/build*/
 bin/
 lib/
 doc/
@@ -12,36 +12,28 @@ resources/datasets/*
 docs/generated/
 dist/
 
-#cmake
-CMakeLists.txt.user
-CMakeCache.txt
-CMakeFiles
-CMakeScripts
-Testing
-Makefile
-cmake_install.cmake
-install_manifest.txt
 compile_commands.json
-CTestTestfile.cmake
 .vscode/debug_target
 .vscode/debug_test_target
 .vscode/.last_debug
 .vscode/.last_debug_test
 
+# Installed packages, such as the OpenSpec CLI's under tools/openspec.
+node_modules/
+
 # bazel related settings
-MODULE.bazel.lock
-bazel-*
+/bazel-*
 external
 .bazelrc.user
 .user.bazelrc
 
 # user specific customization
-docker/devenv/custom/**/*
-.devcontainer/scripts/custom
 **/tmp
 **/temp
 **/*.log
 **/*.env
+# The pinned toolchain versions, which CI and the dev image read.
+!containers/packages/*.env
 **/*.pyi
 
 # other
@@ -95,3 +87,28 @@ compile_commands.json
 *.exe
 *.out
 *.app
+
+# The extensions and stubs the uv environment imports, `make bindings-env`.
+/build/bindings/
+
+# Drafts, dated assessments and coordination notes. The backlog lives in the
+# tracked docs/internal/ instead, because an online session clones the
+# repository and sees only what main carries (see AGENTS.md).
+docs/untracked/
+
+# A person's own step-model overrides and preferences; the committed files
+# are .agents/models.toml and .agents/preferences.toml.
+.agents/models.local.toml
+.agents/preferences.local.toml
+
+# Python caches and coverage
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# Claude Code local state
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

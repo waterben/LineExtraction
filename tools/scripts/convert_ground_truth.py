@@ -80,7 +80,7 @@ def convert_york_urban(
     :raises ImportError: If scipy is not installed.
     """
     try:
-        import scipy.io  # noqa: F401
+        import scipy.io  # type: ignore[import-untyped]  # noqa: F401
     except ImportError:
         print("ERROR: scipy is required for loading .mat files.", file=sys.stderr)
         print("Install with: pip install scipy", file=sys.stderr)

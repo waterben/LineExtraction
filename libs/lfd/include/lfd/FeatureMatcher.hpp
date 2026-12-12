@@ -86,7 +86,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(ms)) dend = diter + static_cast<std::ptrdiff_t>(k_);
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && ms > 0 && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -132,13 +132,13 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
-      for (int j = 0; j != ms; ++j, ++miter)
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter)
         if (mMask[j]) *(dend++) = match_type(i, j, iter->distance(*miter));
       // sort by distance
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -177,7 +177,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (ff.filter(i, j)) continue;
         *(dend++) = match_type(i, j, iter->distance(*miter));
       }
@@ -185,7 +185,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -237,7 +237,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (!mMask[j] || ff.filter(i, j)) continue;
         *(dend++) = match_type(i, j, iter->distance(*miter));
       }
@@ -245,7 +245,7 @@ class FmBruteForce : public OptionManager {
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
       if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-      // check if we have set a serach radius, if so, sort out distances > radius
+      // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
@@ -308,7 +308,7 @@ class FmBruteForce : public OptionManager {
           std::sort(diter, dend);
           // check if we have set k nearest neighbors, if so, resize to k
           if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-          // check if we have set a serach radius, if so, sort out distances > radius
+          // check if we have set a search radius, if so, sort out distances > radius
           if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
             dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
           // get max distance in this set
@@ -331,7 +331,7 @@ class FmBruteForce : public OptionManager {
         std::sort(diter, dend);
         // check if we have set k nearest neighbors, if so, resize to k
         if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
-        // check if we have set a serach radius, if so, sort out distances > radius
+        // check if we have set a search radius, if so, sort out distances > radius
         if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
           dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
         // get max distance in this set
@@ -447,7 +447,7 @@ class FmBruteForce : public OptionManager {
       auto miter = mDsc.begin();
       mt = match_type(i, 0, iter->distance(*miter));
       ++miter;
-      for (int j = 1; j != ms; ++j, ++miter) {
+      for (int j = 1; j != static_cast<int>(ms); ++j, ++miter) {
         dst = iter->distance(*miter);
         // std::cout << i << ", " << j << ": " << dst << std::endl;
         // std::cout << " (" << iter->data[0] << "," << iter->data[1] << "," << iter->data[2] << "," << iter->data[3] <<
@@ -486,7 +486,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       mt = match_type();
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (ff.filter(i, j)) continue;
         dst = iter->distance(*miter);
         if (dst < mt.distance) mt = match_type(i, j, dst);
@@ -524,7 +524,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       mt = match_type();
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (!mMask[j]) continue;
         dst = iter->distance(*miter);
         if (dst < mt.distance) mt = match_type(i, j, dst);
@@ -564,7 +564,7 @@ class FmBruteForce : public OptionManager {
       // loop match descriptors
       auto miter = mDsc.begin();
       mt = match_type();
-      for (int j = 0; j != ms; ++j, ++miter) {
+      for (int j = 0; j != static_cast<int>(ms); ++j, ++miter) {
         if (!mMask[j] || ff.filter(i, j)) continue;
         dst = iter->distance(*miter);
         if (dst < mt.distance) mt = match_type(i, j, dst);

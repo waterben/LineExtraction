@@ -1,0 +1,27 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+
+# The single-sourced column-width story: tools/quality/lint_contract_test.sh
+# asserts .ruff.toml's line-length agrees with the Python entry below.
+# Markdown is deliberately left unenforced: prose wrapping is not worth a tool.
+[*.py]
+indent_size = 4
+max_line_length = 88
+
+[Makefile]
+indent_style = tab
+
+
+# .clang-format's ColumnLimit, which the lint contract holds to this.
+[*.{c,cc,cpp,h,hpp}]
+max_line_length = 120
+
+# buildifier's own indentation for Bazel files.
+[{*.bazel,*.bzl,BUILD,WORKSPACE}]
+indent_size = 4

@@ -1,0 +1,19 @@
+# Line-coverage floors for the C++ packages, in percent: one
+# `<package directory> <floor>` per line, for every package under the C++
+# roots (tools/cpp/roots.txt). tools/cpp/coverage_check.py reads it;
+# `make coverage-cpp` runs the check.
+libs/algorithm 80
+libs/algorithm/python 79
+libs/edge 63
+libs/edge/python 92
+libs/eval 39
+libs/eval/python 83
+libs/geometry 74
+libs/geometry/python 79
+libs/imgproc 77
+libs/imgproc/python 94
+libs/lfd 59
+libs/lfd/python 66
+libs/lsd 85
+libs/lsd/python 75
+libs/utility 81

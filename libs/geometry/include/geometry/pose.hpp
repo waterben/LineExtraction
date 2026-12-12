@@ -249,7 +249,6 @@ class Pose {
   /// effectively "subtracting" the other pose.
   /// @param p Pose whose inverse to concatenate.
   inline void concatInverse(const Pose<FT>& p) {
-
     lsfm::Matx44<FT> homMat = p.homM().inverse() * this->pose().homM();
     // newPose.transform(homMat);
     Vec3<FT> trans;

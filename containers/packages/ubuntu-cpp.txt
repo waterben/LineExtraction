@@ -1,0 +1,36 @@
+# The C++ toolchain, from Ubuntu 24.04's own archive: one package per line.
+#
+# The development image (containers/dev.Dockerfile), a native host
+# (tools/dev/bootstrap.sh), a cloud session's setup
+# (tools/dev/online-session-setup.sh, which installs only the packages that
+# are missing) and CI (.github/actions/setup) all install this list, and
+# tools/quality/lint_contract_test.sh holds each of them to it. The versions
+# are the release's: GCC 13 and LLVM 18. clang-format and clang-tidy are not
+# here: `uv.lock` pins them, so every machine formats and analyzes with the
+# same LLVM 21 whatever its distribution ships.
+#
+# g++ is the compiler Bazel's auto-configured toolchain finds first; clang is
+# the one `--config=clang` selects. gdb serves the VS Code debug
+# configuration in .vscode/launch.json.
+g++
+clang
+gdb
+# doxygen writes the API reference, `make docs-cpp`.
+doxygen
+# graphviz draws the API reference's diagrams.
+graphviz
+# The system libraries the libraries and apps link: OpenGL and GLUT for the
+# geometry renderer, Qt5 for apps/line_analyzer, GTK for OpenCV's highgui,
+# and ARPACK, LAPACK, BLAS and SuperLU for the sparse solvers.
+pkg-config
+mesa-common-dev
+libgl1-mesa-dev
+freeglut3-dev
+qtbase5-dev
+libqt5opengl5-dev
+libgtk2.0-dev
+libgtk-3-dev
+libarpack2-dev
+liblapack-dev
+libblas-dev
+libsuperlu-dev

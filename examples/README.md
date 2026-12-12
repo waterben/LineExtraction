@@ -33,12 +33,6 @@ bazel run //examples/lsd:lsd
 bazel run //examples/edge:edge_test
 ```
 
-### CMake (Legacy)
-
-```bash
-cd build && cmake .. && cmake --build . -j$(nproc)
-```
-
 ## Usage
 
 Most examples accept an optional image path as command-line argument. Without arguments, the built-in test image (`windmill.jpg`) is used:
@@ -66,7 +60,6 @@ Each example subdirectory follows the same layout:
 ```
 <category>/
   BUILD.bazel       # Bazel build targets
-  CMakeLists.txt    # Legacy CMake build
   README.md         # Documentation
   src/              # Source files (.cpp)
 ```

@@ -307,13 +307,6 @@ bazel test //libs/edge:all
 bazel test //libs/edge:test_nms
 ```
 
-For CMake (legacy, not recommended):
-
-```bash
-cd build
-cmake --build . --target edge
-ctest -R edge
-```
 
 ## Design Patterns
 
@@ -393,4 +386,4 @@ Implementation and enhancements by Benjamin Wassermann. Licensed under BSD licen
 
 ---
 
-**Note**: For C++ coding standards, see `.github/instructions/cpp.instructions.md` for Doxygen documentation style and coding conventions used throughout this library.
+**Note**: For C++ coding standards, see the `cpp-governance` skill (`.agents/skills/cpp-governance/SKILL.md`) for the Doxygen documentation style and coding conventions used throughout this library.

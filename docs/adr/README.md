@@ -1,0 +1,35 @@
+# Architecture decision records
+
+One file per decision that still constrains work after the change that made
+it has merged: why it was taken, what was decided, and what follows from it.
+A decision that ends with its change is a line in that change's proposal or
+pull request description, not an ADR.
+
+- Name a new ADR `NNNN-<slug>.md`, a four-digit number and a kebab-case
+  slug, copied from [template.md](template.md). The template and a
+  generated repository number their records in separate ranges: in the template, take
+  the next free number below 0100; in a generated repository, take the next
+  free number from 0100, so its first record of its own is 0100.
+- Give it the sections Context, Decision and Consequences, in that order.
+- List it below. `make adr-check` reports an ADR missing from this list or
+  missing a section, two ADRs sharing a number, a title naming another
+  number than its file or not in the `# ADR NNNN:` form, and a record
+  outside its repository's range, and a record whose `Status:` line and index row state different
+  statuses -- another leading word, or another set of records after
+  `extended by` or `superseded by`.
+  The template's records number from 0001 to 0099 and a project's from 0100,
+  no number names two records, and the answers file's `template_adrs` lists
+  the template records a repository received, which `make adr-check` holds
+  it to.
+- Never edit an accepted ADR's decision; supersede it with a new ADR and
+  mark the old one's status as superseded, linking the new one. A later
+  ADR that only widens an earlier one, rather than overriding it, is
+  recorded the same way: the earlier record's status becomes
+  `Accepted; extended by <the new ADR>` and its decision text stays as it
+  was.
+  A later ADR that overrides only part of an earlier one leaves the rest
+  of it standing, and the earlier record's status becomes
+  `Accepted; superseded in part by <the new ADR>`.
+
+| ADR | Decision | Status |
+| --- | --- | --- |

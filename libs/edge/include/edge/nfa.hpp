@@ -233,7 +233,7 @@ class NfaContrast : public ValueManager {
     return static_cast<FT>(cE) / C;
   }
 
-  // this will hold the resuls for all u up to max -> non sparse
+  // this will hold the results for all u up to max -> non sparse
   static inline void getH(const cv::Mat& E, MT max, std::vector<FT>& ret) {
     ret.clear();
     ret.resize(max, 0);
@@ -258,14 +258,14 @@ class NfaContrast : public ValueManager {
     for_each(ret.begin(), ret.end(), [&n](FT& v) { v *= n; });
   }
 
-  // this will hold the resuls for all u up to max -> non sparse
+  // this will hold the results for all u up to max -> non sparse
   static inline void getH(const cv::Mat& E, std::vector<FT>& ret) {
     double vmin, vmax;
     cv::minMaxIdx(E, &vmin, &vmax);
     getH(E, static_cast<MT>(vmax), ret);
   }
 
-  // this will hold the resuls for all u (sparse)
+  // this will hold the results for all u (sparse)
   static inline void getH(const cv::Mat& E, std::map<MT, FT>& ret) {
     ret.clear();
 
@@ -757,7 +757,9 @@ class NfaBinom : public ValueManager {
   -  ...
   Used this way, the bigger the value, better the detection,
   and a logarithmic scale is used.
-  @param n,k,p binomial parameters.
+  @param n Number of trials of the binomial distribution.
+  @param k Number of successes.
+  @param p Probability of a success.
   @param logNT logarithm of Number of Tests
   The computation is based in the gamma function by the following
   relation:

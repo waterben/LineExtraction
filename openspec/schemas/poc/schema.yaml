@@ -1,0 +1,112 @@
+# The proof-of-concept schema: openspec/schemas/lean/, forked with
+# `openspec schema fork lean poc`, and changed in exactly four places:
+#
+#   1. `name: poc` and its description;
+#   2. the `specs` artifact and templates/spec.md removed -- a poc change
+#      sets `skip_specs: true` in its .openspec.yaml, and
+#      make task-format-check reports one that does not;
+#   3. the `proposal` instruction and templates/proposal.md asking for the
+#      question the poc answers in place of Capabilities;
+#   4. `tasks` requiring `proposal`, its instruction dropping the `Covers:`
+#      line and allowing `Test: none -- <reason>` freely.
+#
+# Upgrading OpenSpec re-forks lean first, then re-applies these four.
+# The stock `requires: [ tasks ]` is written `[tasks]`, as yamllint requires.
+name: poc
+version: 1
+description: Proof of concept - proposal → tasks, no spec deltas
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: Initial proposal document outlining the change
+    template: proposal.md
+    instruction: |
+      Create the proposal document that establishes WHY this change is needed.
+
+      Sections:
+      - **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?
+      - **What Changes**: Bullet list of changes. Be specific about new capabilities, modifications, or removals. Mark breaking changes with **BREAKING**.
+      - **Question**: What the proof of concept must answer, and what result
+        would count as an answer. A poc changes no specified behavior, so it
+        has no Capabilities section and no spec deltas.
+      - **Impact**: Affected code, APIs, dependencies, or systems.
+      - **Decisions**: One line per technical choice the change makes. A
+        decision that will still constrain work after this change merges is
+        written as an ADR, `docs/adr/NNNN-<slug>.md` from
+        `docs/adr/template.md`, by a task of this change, and linked here; a
+        decision that ends with the change stays a line. There is no
+        design.md on this schema.
+
+      A poc change sets `skip_specs: true` in its `.openspec.yaml`:
+      `openspec validate` rejects a change with zero deltas otherwise, and
+      `make task-format-check` reports the missing marker. If the
+      idea turns out to change specified behavior, propose it again on the
+      lean schema with its spec deltas.
+
+      Keep it concise (1-2 pages). Focus on the "why" not the "how" -
+      implementation details belong in the Decisions section.
+
+      This is the foundation - tasks build on this.
+    requires: []
+
+  - id: tasks
+    generates: tasks.md
+    description: The work packages and their tasks, each with its test, change and
+      validation
+    template: tasks.md
+    instruction: |
+      Create the task list: the change's work packages, in dependency order,
+      and every task's test, change and validation.
+      docs/development/task-format.md defines the format;
+      `make task-format-check` enforces it.
+
+      **IMPORTANT: Follow the template below exactly.** The apply phase parses
+      checkbox format to track progress. A box holding only `x` counts as done,
+      upper or lower case and with any spacing, so `- [ x]` is done too. Every
+      other marker, including `- [~]`, `- [-]` and an empty `- []`, reads as
+      unfinished. A line with no checkbox is not tracked at all.
+
+      - One group per work package, `## N. WP-NNN <title>`, NNN being N
+        zero-padded to three digits.
+      - Directly under the heading, a `Depends:` line naming the earlier work
+        packages it needs by `WP-NNN`, comma-separated, or `none`. A poc
+        change has no spec deltas, so no `Covers:` line.
+      - Then one task per commit: `- [ ] N.M <title>`, the title stating what
+        is observably different once it lands, with exactly three
+        sub-bullets in order -- `Test:` (a backticked test, a pytest node id
+        `path::test_name` or another runner's file and case, and why it
+        fails today,
+        or `none -- <reason>`), `Change:` (the paths, in backticks) and
+        `Validate:` (a backticked command, or `none -- <reason>` where no
+        check covers the task) -- and no checkbox on a sub-bullet.
+      - Each work package MUST land the tests and documentation its own work
+        calls for. Do NOT collect testing or documentation into a final work
+        package.
+
+      Example:
+      ```
+      # Tasks
+
+      ## 1. WP-001 Parse the input
+
+      Depends: none
+
+      - [ ] 1.1 Read a well-formed input file
+        - Test: `tools/x/tests/test_parse.py::test_well_formed` -- fails today because nothing parses
+        - Change: `tools/x/parse.py`, `tools/x/tests/test_parse.py`
+        - Validate: `uv run pytest tools/x/tests/test_parse.py`
+      ```
+
+      A proof of concept may write `Test: none -- <reason>` where a test
+      would cost more than the question it answers.
+
+      Reference the proposal for what to build and its Decisions for how.
+    requires:
+      - proposal
+
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+  instruction: |
+    Read context files, work through pending tasks, mark complete as you go.
+    Pause if you hit blockers or need clarification.

@@ -1,4 +1,10 @@
-# Exclude a variety of commonly ignored directories.
+# Column width: 88 matches ruff's own default, and .editorconfig repeats it
+# for editors; tools/quality/lint_contract_test.sh asserts the two agree.
+#
+# Ruff's stock exclude list, with one deliberate change: the generic directory names that are also
+# legitimate repository paths are anchored to the root with a leading "/".
+# Unanchored, "venv" matches ANY directory of that name at any depth -- which
+# silently hides files from both `ruff check` and `ruff format --check`.
 exclude = [
     ".bzr",
     ".direnv",
@@ -21,57 +27,77 @@ exclude = [
     "__pypackages__",
     "_build",
     "buck-out",
-    "build",
-    "dist",
+    "/build",
+    "/dist",
     "node_modules",
-    "site-packages",
-    "venv",
+    "/site-packages",
+    "/venv",
 ]
 
-# Same as Black.
+# tools/quality/format-exclusions.txt is the single source of truth for the
+# paths this repository never reformats or lints; `extend-exclude` (not
+# `exclude`) adds them on top of ruff's own defaults above.
+# tools/quality/lint_contract_test.sh asserts the two lists agree, and that
+# they are mirrored in .pre-commit-config.yaml.
+extend-exclude = [
+    "tests/golden/",
+    "tests/fixtures/",
+    "third-party/",
+    "tools/bazel/registry/",
+]
+
 line-length = 88
 indent-width = 4
 
-# Assume Python 3.8
-target-version = "py38"
+target-version = "py312"
 
 [lint]
-# Enable Pyflakes (`F`) and a subset of the pycodestyle (`E`) codes by default.
-# Unlike Flake8, Ruff doesn't enable pycodestyle warnings (`W`) or
-# McCabe complexity (`C901`) by default.
+# Pyflakes (F) and the pycodestyle (E) subset ruff enables by default. Import
+# order (I), bugbear (B), comprehensions (C4) and pyupgrade (UP) are not on
+# yet: the existing code has findings under each, so turning one on is a
+# cleanup change of its own.
 select = ["E4", "E7", "E9", "F"]
 ignore = []
 
-# Allow fix for all enabled rules (when `--fix`) is provided.
 fixable = ["ALL"]
 unfixable = []
 
 # Allow unused variables when underscore-prefixed.
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 
+# The Python packages live under python/, so isort has to be told where the
+# first-party roots are, or it files a sibling package as third-party while
+# treating the package a file happens to sit in as first-party, splitting two
+# first-party imports into two blocks. These are the packages under python/
+# plus tools/, and tools/quality/lint_contract_test.sh fails when a package
+# exists under python/ without being listed here.
+[lint.isort]
+known-first-party = [
+    "le_algorithm",
+    "le_edge",
+    "le_eval",
+    "le_geometry",
+    "le_imgproc",
+    "le_imgproc_contrib",
+    "le_lfd",
+    "le_lsd",
+    "le_lsd_contrib",
+    "lsfm",
+    "tools",
+]
+
+[lint.per-file-ignores]
+# A test may shadow a fixture name and may assert on a bare expression.
+"**/tests/**" = ["B011"]
+# The notebooks predate ruff reading notebooks and are not held to these
+# rules yet; the format table below leaves them out too.
+"*.ipynb" = ["E401", "E402", "E701", "E702", "E741", "F401", "F541", "F811", "F841"]
+
 [format]
-# Like Black, use double quotes for strings.
+exclude = ["*.ipynb"]
 quote-style = "double"
-
-# Like Black, indent with spaces, rather than tabs.
 indent-style = "space"
-
-# Like Black, respect magic trailing commas.
 skip-magic-trailing-comma = false
-
-# Like Black, automatically detect the appropriate line ending.
 line-ending = "auto"
-
-# Enable auto-formatting of code examples in docstrings. Markdown,
-# reStructuredText code/literal blocks and doctests are all supported.
-#
-# This is currently disabled by default, but it is planned for this
-# to be opt-out in the future.
 docstring-code-format = false
-
-# Set the line length limit used when formatting code snippets in
-# docstrings.
-#
-# This only has an effect when the `docstring-code-format` setting is
-# enabled.
 docstring-code-line-length = "dynamic"

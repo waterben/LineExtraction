@@ -1,0 +1,65 @@
+---
+name: Set up
+description: >-
+  Provision a runner from the pinned toolchain: every tool
+  containers/packages/toolchain.env pins, Python from .python-version, then
+  the locked dependency syncs.
+
+runs:
+  using: composite
+  steps:
+    # The same installer the development image, a native host and a cloud
+    # session use. It reads every version and checksum out of the toolchain
+    # file, so this action carries no copy of one to drift;
+    # tools/quality/lint_contract_test.sh fails on a version literal here.
+    - name: Install the pinned toolchain
+      shell: bash
+      run: |
+        tools/dev/install-tools.sh --prefix "$HOME/.local"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    # The C++ toolchain from Ubuntu's archive, from the list the development
+    # image and a native host install too. A runner has most of it already.
+    - name: Install the C++ toolchain
+      shell: bash
+      run: |
+        sudo apt-get update
+        grep -vE '^[[:space:]]*(#|$)' containers/packages/ubuntu-cpp.txt \
+          | xargs sudo apt-get install --yes --no-install-recommends
+
+    # The list above installs Qt5 and OpenGL, so the feature flags they switch
+    # are turned on the way a developer's checkout turns them on: the detection
+    # script writes them into the gitignored .bazelrc.user, and the Qt app and
+    # the OpenGL paths are built and tested rather than skipped.
+    - name: Detect the Bazel feature flags
+      shell: bash
+      run: tools/scripts/detect_bazel_features.sh --force
+
+    # Bazel's repository and disk caches. The Bazel that runs is the pinned
+    # one the installer put first on PATH; this action only caches, writes
+    # the cache from main alone, and selects the `ci` configuration
+    # (.bazelrc) through the runner's ~/.bazelrc.
+    - name: Cache Bazel
+      uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+      with:
+        bazelisk-cache: false
+        disk-cache: true
+        repository-cache: true
+        cache-save: ${{ github.ref == 'refs/heads/main' }}
+        bazelrc: common --config=ci
+
+    # uv's download and build cache, keyed on the lockfile: a new lock starts
+    # a new cache rather than growing the old one.
+    - name: Cache uv
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.cache/uv
+        key: uv-${{ runner.os }}-${{ hashFiles('uv.lock', '.python-version') }}
+        restore-keys: uv-${{ runner.os }}-
+
+    # Every locked environment the selected modules install, uv's first,
+    # which fetches the interpreter .python-version names. Git hooks are a
+    # developer's, not a runner's, so `make setup` itself is not called.
+    - name: Sync dependencies
+      shell: bash
+      run: make setup-deps

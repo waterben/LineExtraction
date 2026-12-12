@@ -1,49 +1,38 @@
+---
+# The categories of a release's generated notes, by pull request label
+# (https://docs.github.com/repositories/releasing-projects-on-github/automatically-generated-release-notes).
+# Every label here is one .github/pr_labeler_config.yml applies, or
+# ignore-for-release, which `make ci-labels` creates and a person applies;
+# tools/quality/lint_contract_test.sh fails on any other, since a category
+# whose label nothing applies stays empty without a word.
 changelog:
   exclude:
     labels:
       - ignore-for-release
-      - duplicate
-      - invalid
-      - wontfix
-      - question
     authors:
       - dependabot
       - dependabot[bot]
       - github-actions[bot]
   categories:
-    - title: ⚠️ Breaking Changes
-      labels:
-        - breaking-change
-        - breaking
-        - major
-    - title: ✨ Features & Enhancements
+    - title: Features
       labels:
         - feature
-        - enhancement
-        - new-feature
-        - improvement
-    - title: 🐛 Bug Fixes
+    - title: Bug fixes
       labels:
         - bugfix
-        - hotfix
-        - bug
-        - fix
-    - title: 📚 Documentation & Testing
+    - title: Documentation
       labels:
         - documentation
-        - docs
-        - test
-        - testing
-    - title: 🏗️ Development & Maintenance
+    - title: Components
       labels:
-        - ci
-        - build
-        - workflow
+        - python
+        - cpp
+        - agent-tooling
+    - title: CI, build and toolchain
+      labels:
+        - ci_cd
         - maintenance
-        - cleanup
-        - chore
-        - refactor
-        - style
-    - title: 🔧 Other Changes
+        - toolchain
+    - title: Other changes
       labels:
         - "*"

@@ -31,6 +31,7 @@ NC='\033[0m' # No Color
 HAVE_QT5=false
 HAVE_OPENGL=false
 HAVE_CUDA=false
+# shellcheck disable=SC2034 # recorded, not read yet
 HAVE_PHOTO=false
 
 # Qt5 version (if found)
@@ -131,7 +132,7 @@ detect_opengl() {
 
     local found_libs=true
     for lib in "${gl_libs[@]}"; do
-        if ! ldconfig -p 2>/dev/null | grep -q "${lib}"; then
+        if ! grep -q "${lib}" <<<"$(ldconfig -p 2>/dev/null)"; then
             # Try direct file check as fallback
             if [[ ! -f "/usr/lib/x86_64-linux-gnu/${lib}" && ! -f "/usr/lib/${lib}" ]]; then
                 found_libs=false
@@ -210,6 +211,7 @@ detect_opencv_photo() {
         if [[ -n "${opencv_version}" ]]; then
             # Check if version is 4.12.0.bcr.1 or later (has photo module)
             if [[ "${opencv_version}" == "4.12.0.bcr.1" || "${opencv_version}" > "4.12.0.bcr.1" ]]; then
+                # shellcheck disable=SC2034 # recorded, not read yet
                 HAVE_PHOTO=true
                 log_success "OpenCV photo module available (BCR ${opencv_version})"
                 return 0
@@ -222,7 +224,8 @@ detect_opencv_photo() {
         if pkg-config --exists opencv4 2>/dev/null; then
             local opencv_libs
             opencv_libs=$(pkg-config --libs opencv4 2>/dev/null || echo "")
-            if echo "${opencv_libs}" | grep -q "photo"; then
+            if grep -q "photo" <<<"${opencv_libs}"; then
+                # shellcheck disable=SC2034 # recorded, not read yet
                 HAVE_PHOTO=true
                 log_success "OpenCV photo module found (system)"
                 return 0
@@ -327,15 +330,15 @@ main() {
 
 # Qt5 Support (GUI applications like line_analyzer)
 # Detected: ${HAVE_QT5}$(if [[ ${HAVE_QT5} == true && -n "${QT5_VERSION}" ]]; then echo " (version: ${QT5_VERSION})"; fi)
-build --//bazel:enable_qt5=${HAVE_QT5}
+build --//tools/bazel/features:qt5=${HAVE_QT5}
 
 # OpenGL Support (3D visualization)
 # Detected: ${HAVE_OPENGL}
-build --//bazel:enable_opengl=${HAVE_OPENGL}
+build --//tools/bazel/features:opengl=${HAVE_OPENGL}
 
 # CUDA Support (GPU acceleration)
 # Detected: ${HAVE_CUDA}
-build --//bazel:enable_cuda=${HAVE_CUDA}
+build --//tools/bazel/features:cuda=${HAVE_CUDA}
 
 # ==============================================================================
 # Note: OpenCV photo module is always available (requires opencv >= 4.12.0.bcr.1)

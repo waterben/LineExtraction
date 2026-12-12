@@ -1,0 +1,8 @@
+{
+  "name": "lineextraction-openspec",
+  "private": true,
+  "description": "Pins the OpenSpec CLI for every environment. Install with `make setup-openspec`; run with `make openspec ARGS=...`.",
+  "devDependencies": {
+    "@fission-ai/openspec": "1.13.2"
+  }
+}

@@ -54,7 +54,7 @@ const DataProviderList& getDefaultProvider() {
 
       } else {
         // =====================================================================
-        // CMake/standalone build: use relative paths from workspace root
+        // Standalone run: use relative paths from workspace root
         // Expected structure: resources/datasets/{BSDS500,MDB,noise}
         // =====================================================================
 

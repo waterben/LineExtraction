@@ -223,7 +223,7 @@ class EsdLinking : public EsdBase<MT, index_type> {
     return nidx;
   }
 
-  // check for vaild adjacent pixel by magnitude and given direction and retun new index
+  // check for valid adjacent pixel by magnitude and given direction and return new index
   inline index_type checkAdjacentMag(index_type idx, char& dir) {
     char dirn = dir - 1;
     char dirp = dir + 1;

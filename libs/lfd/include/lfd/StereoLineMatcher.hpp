@@ -284,6 +284,7 @@ class StereoLineMatcher : public OptionManager {
       startL = endL;
     });
   }
+  using OptionManager::setOptionImpl;
 
   /// @brief Handle option value changes.
   /// @param name Option name

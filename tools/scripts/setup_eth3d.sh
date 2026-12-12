@@ -105,6 +105,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --type)
+            # shellcheck disable=SC2034 # accepted for compatibility, not used yet
             SPLIT="$2"
             shift 2
             ;;
