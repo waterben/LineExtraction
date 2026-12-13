@@ -85,12 +85,11 @@ double angle_difference_deg(const Segment& a, const Segment& b) {
 }
 
 // Tolerances: on a clean ridge the optimum is the truth itself, so the result
-// is limited by the stop criterion and the interpolation. Measured with dlib
-// 19.24: BFGS and L-BFGS end within 0.001 px and 0.0001 degree, clean or
-// noisy; CG ends within 0.007 px clean and 0.09 px, 0.03 degree on the noisy
-// ridge. The bounds below leave room for another solver while still
-// separating a recovered line from the start, which is 0.4 px and 0.3 degree
-// off.
+// is limited by the stop criterion and the interpolation. Measured with the
+// LBFGS++ L-BFGS-B solver: every case ends within 0.001 px and 0.0001 degree,
+// clean or noisy, float or int. The bounds below leave room for another
+// solver while still separating a recovered line from the start, which is
+// 0.4 px and 0.3 degree off.
 constexpr double kCleanPx = 0.05;
 constexpr double kCleanDeg = 0.05;
 constexpr double kNoisyPx = 0.15;

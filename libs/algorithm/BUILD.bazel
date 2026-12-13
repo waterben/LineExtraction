@@ -23,7 +23,6 @@ project_cc_library(
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
         "//libs/utility:lib_utility",
-        "@dlib",
         "@nlohmann_json//:json",
         "@opencv//:core",
         "@opencv//:imgproc",

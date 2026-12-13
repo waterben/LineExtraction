@@ -221,7 +221,7 @@ LineExtraction/
     │   ├── pybind.bzl        # pybind11 build rules
     │   ├── requirements.in   # Direct pip deps (input)
     │   ├── requirements_lock.txt  # Generated lockfile (pip.parse)
-    │   └── registry/         # Local Bazel registry (dlib)
+    │   └── registry/         # Local Bazel registry (patched or missing modules)
     └── scripts/
         └── detect_bazel_features.sh  # Feature detection
 ```
@@ -240,7 +240,7 @@ Managed via Bzlmod (`MODULE.bazel`):
 | GoogleTest | 1.15.2 | BCR |
 | Google Benchmark | 1.9.1 | BCR |
 | Eigen | 3.4.0 | http_archive |
-| dlib | 19.24.7 | Local Registry |
+| LBFGS++ | 0.4.0 | new_git_repository |
 | bazel_skylib | 1.9.0 | BCR |
 | rules_cc | 0.2.15 | BCR |
 | rules_python | 1.1.0 | BCR |

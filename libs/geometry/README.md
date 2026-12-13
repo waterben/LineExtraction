@@ -33,7 +33,7 @@ lsfm::
   │   └── StereoPlane<FT>    Interpretation-plane triangulation
   ├── StereoCV<FT>           OpenCV-backed triangulation
   │
-  ├── LineOptimizer           Gradient-based line refinement (dlib)
+  ├── LineOptimizer           Gradient-based line refinement (L-BFGS-B)
   └── Drawing utilities       text(), line(), quiver(), matches, polygons
 ```
 
@@ -260,7 +260,7 @@ lsfm::draw_matches(image_left, image_right, matches, color);
 
 ## Line Optimization
 
-Refines line segment positions by maximizing gradient magnitude response using dlib optimization (BFGS).
+Refines line segment positions by maximizing gradient magnitude response with a box-constrained L-BFGS-B solver over orthogonal shift and rotation. `LineOptimizerOptions` selects the stop criterion (objective delta or gradient norm, both absolute), its threshold and the iteration limit (200 by default).
 
 ```
   Before:                       After:
@@ -290,7 +290,7 @@ auto error = optimizer.optimize(gradient_magnitude, segment);
 |---------|----------|
 | Eigen | Core linear algebra (all matrix/vector types) |
 | OpenCV | Image I/O, drawing, calibration, `cv::projectPoints` |
-| dlib | Line optimization (BFGS solver) |
+| LBFGS++ | Line optimization (L-BFGS-B solver) |
 | `libs/utility` | `ValueManager` base class |
 
 ## Build

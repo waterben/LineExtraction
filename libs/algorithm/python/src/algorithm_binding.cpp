@@ -533,11 +533,28 @@ void bind_detector_profile(py::module_& m) {
 // PrecisionOptimize binding
 // ============================================================================
 
+namespace {
+
+/// @brief Warn when a parameter dict sets the deprecated search_strategy.
+/// @param params Parameter dict passed by the caller.
+void warn_if_search_strategy(const py::dict& params) {
+  if (!params.contains("search_strategy")) return;
+  if (PyErr_WarnEx(PyExc_DeprecationWarning,
+                   "PrecisionOptimize: 'search_strategy' is deprecated and ignored; every value runs the same "
+                   "box-constrained L-BFGS-B solver.",
+                   1) != 0) {
+    throw py::error_already_set();
+  }
+}
+
+}  // namespace
+
 void bind_precision_optimize(py::module_& m) {
   using LST = LineSegment<double, Vec2>;
 
   // PrecisionSearchStrategy enum
-  py::enum_<PrecisionSearchStrategy>(m, "PrecisionSearchStrategy", "Search strategy for precision optimization.")
+  py::enum_<PrecisionSearchStrategy>(m, "PrecisionSearchStrategy",
+                                     "Deprecated: every value runs the same L-BFGS-B solver.")
       .value("BFGS", PrecisionSearchStrategy::BFGS, "BFGS quasi-Newton method.")
       .value("LBFGS", PrecisionSearchStrategy::LBFGS, "Limited-memory BFGS.")
       .value("CG", PrecisionSearchStrategy::CG, "Conjugate gradient.");
@@ -558,22 +575,23 @@ void bind_precision_optimize(py::module_& m) {
   py::class_<PrecisionOptimize>(m, "PrecisionOptimize",
                                 "Headless precision optimizer for line segments.\n\n"
                                 "Refines line segment positions by maximizing gradient response\n"
-                                "along the line using dlib optimization. All parameters are exposed\n"
+                                "along the line with a box-constrained L-BFGS-B solver. All parameters are exposed\n"
                                 "as a dict-based interface for easy programmatic configuration.\n\n"
                                 "Parameters:\n"
                                 "    search_range_d: Orthogonal distance search range in pixels (default: 1.0).\n"
                                 "    search_range_r: Rotation search range in degrees (default: 1.0).\n"
                                 "    interpolation: 0=nearest, 1=nearest_round, 2=bilinear, 3=bicubic (default: 2).\n"
-                                "    search_strategy: 0=BFGS, 1=LBFGS, 2=CG (default: 0).\n"
+                                "    search_strategy: Deprecated and ignored; setting it warns (default: 0).\n"
                                 "    stop_strategy: 0=delta, 1=gradient_norm (default: 0).\n"
                                 "    stop_delta: Stop criterion threshold (default: 1e-7).\n"
-                                "    max_iterations: Maximum iterations, 0=unlimited (default: 0).\n"
+                                "    max_iterations: Maximum iterations, 0=the solver default of 200 (default: 0).\n"
                                 "    derivative_precision: Numerical derivative delta (default: 1e-7).\n"
                                 "    mean_param: Mean calculation parameter (default: 1.0).\n"
                                 "    use_sampled: Use sampled mean calculation (default: false).\n"
                                 "    use_fast: Use fast interpolation (default: false).")
       .def(py::init<>(), "Construct with default parameters.")
       .def(py::init([](const py::dict& params) {
+             warn_if_search_strategy(params);
              auto opt = std::make_unique<PrecisionOptimize>();
              for (const auto& item : params) {
                auto name = item.first.cast<std::string>();
@@ -621,6 +639,7 @@ void bind_precision_optimize(py::module_& m) {
       .def(
           "set_params",
           [](PrecisionOptimize& self, const py::dict& params) {
+            warn_if_search_strategy(params);
             for (const auto& item : params) {
               auto name = item.first.cast<std::string>();
               py::object val = py::reinterpret_borrow<py::object>(item.second);

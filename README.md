@@ -291,7 +291,7 @@ All dependencies are automatically managed by both build systems:
 | Eigen3 | 3.4+ | Linear algebra |
 | arpack++ | 2.3+ | Sparse eigenvalue problems |
 | SuperLU | 7.0+ | Sparse linear algebra |
-| dlib | 19.24+ | Machine learning utilities |
+| LBFGS++ | 0.4.0 | Box-constrained line optimization (L-BFGS-B) |
 | Google Test | 1.15+ | Unit testing |
 | Google Benchmark | 1.9+ | Performance benchmarking |
 | Qt5 | 5.15+ | GUI applications (optional) |

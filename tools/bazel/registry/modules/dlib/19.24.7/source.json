@@ -1,8 +1,0 @@
-{
-  "url": "https://github.com/davisking/dlib/archive/refs/tags/v19.24.tar.gz",
-  "integrity": "sha256-PMQuhMexu5JsZFGiGtFZX1bFsQvjodeqLzxxaiW3rjk=",
-  "strip_prefix": "dlib-19.24",
-  "overlay": {
-    "BUILD.bazel": "sha256-UjQ/Ig6JXaxIuOkv47XE/vamzdpTK+EatB0x0fWH3x4="
-  }
-}

@@ -58,7 +58,7 @@ whether they are reimplementations or adaptations of someone else's source.
 | opencv | 4.12.0 | Apache-2.0 | |
 | opencv_contrib | 4.12.0 | Apache-2.0 | Built without `OPENCV_ENABLE_NONFREE`, so the patented SURF is not compiled |
 | libjpeg_turbo | (BCR) | IJG / BSD-3-Clause / zlib | Through OpenCV |
-| dlib | 19.24.7 | Boost-1.0 | |
+| lbfgspp (LBFGS++) | 0.4.0 | MIT | Header-only, pinned by commit; built against the eigen module below |
 | arpackpp | 2.4.0 | BSD-3-Clause | Links system ARPACK, LAPACK, BLAS (BSD-3-Clause) |
 | superlu | 7.0.1 | BSD-3-Clause | |
 | eigen | 3.4.0 | MPL-2.0 | Used unmodified, header-only |

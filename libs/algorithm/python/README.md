@@ -16,7 +16,7 @@ parameter optimization for line segment detection pipelines:
 - **ParamOptimizer** — automated hyperparameter search (grid + random)
 - **AccuracyResult**, **EvalResult**, **SearchResult** — result containers
 - **ParamRange** — search space definition helpers
-- **PrecisionOptimize** — headless line position optimizer (dlib-based)
+- **PrecisionOptimize** — headless line position optimizer (L-BFGS-B)
 - **PresetStore** — load/query optimized detector parameter presets (JSON)
 - **LineContinuityOptimizer** — unified geometry + gradient-assisted merge
 - **Enums**: `MergeType`, `OptimMetric`, `DetectorId`, `PrecisionSearchStrategy`, `PrecisionStopStrategy`, `InterpolationMode`, `ContinuityMergeType`
@@ -611,7 +611,8 @@ This convention applies to:
 ## PrecisionOptimize
 
 Headless line segment position optimizer.  Refines line segments by
-maximizing gradient response along the segment using dlib optimization.
+maximizing gradient response along the segment with a box-constrained
+L-BFGS-B solver.
 All parameters are exposed via a dict-based interface.
 
 ### Construction
@@ -625,7 +626,6 @@ opt = alg.PrecisionOptimize({
     "search_range_d": 2.0,
     "search_range_r": 1.5,
     "interpolation": 2,       # 0=nearest, 1=nearest_round, 2=bilinear, 3=bicubic
-    "search_strategy": 0,     # 0=BFGS, 1=LBFGS, 2=CG
     "stop_strategy": 0,       # 0=delta, 1=gradient_norm
 })
 ```
@@ -649,7 +649,7 @@ opt.set_params({"search_range_d": 3.0})
 
 | Enum | Values | Description |
 |------|--------|-------------|
-| `PrecisionSearchStrategy` | `BFGS`, `LBFGS`, `CG` | Optimization algorithm |
+| `PrecisionSearchStrategy` | `BFGS`, `LBFGS`, `CG` | Deprecated: every value runs L-BFGS-B, and setting `search_strategy` raises a `DeprecationWarning` |
 | `PrecisionStopStrategy` | `DELTA`, `GRAD_NORM` | Convergence criterion |
 | `InterpolationMode` | `NEAREST`, `NEAREST_ROUND`, `BILINEAR`, `BICUBIC` | Gradient sampling |
 

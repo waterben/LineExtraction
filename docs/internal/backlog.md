@@ -68,3 +68,14 @@ come; each one would have caught a bug that was fixed by hand instead.
 - **Optional contrib wheel.** `le_lsd_contrib` and `le_imgproc_contrib` are not
   in the MIT wheel. If Python users outside Bazel need them, add a separate
   wheel with AGPL-3.0 metadata rather than adding them to `lsfm`.
+- **Remove the deprecated `search_strategy` option.** dlib was replaced by a
+  single box-constrained L-BFGS-B solver, and `PrecisionOptimize` still
+  accepts `search_strategy` (0 = BFGS, 1 = L-BFGS, 2 = CG) for compatibility:
+  every value runs that solver, and the Python binding raises a
+  `DeprecationWarning` when it is set. Remove the option and the
+  `PrecisionSearchStrategy` enum, and adapt every user in the repository in the
+  same change: the `le_algorithm` binding and its tests
+  (`libs/algorithm/python/tests/test_le_algorithm.py`), the disabled
+  search-strategy combo box (`cb_search`) of the Line Analyzer's Precision
+  Optimizer, `libs/algorithm/README.md`, `libs/algorithm/python/README.md` and
+  the Precision Optimizer's README.

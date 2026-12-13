@@ -19,7 +19,7 @@ The `algorithm` library sits on top of the detection modules (`lsd`, `lfd`,
 | **AccuracyMeasure** | `accuracy_measure.hpp` | Precision, recall, F1, and sAP metrics |
 | **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format |
 | **ParamOptimizer** | `param_search.hpp` | Automated parameter search (grid + random) |
-| **PrecisionOptimize** | `precision_optimize.hpp` | Sub-pixel line refinement (dlib-based) |
+| **PrecisionOptimize** | `precision_optimize.hpp` | Sub-pixel line refinement (L-BFGS-B) |
 | **ImageAnalyzer** | `image_analyzer.hpp` | Image property analysis (contrast, noise, edges) |
 | **DetectorProfile** | `detector_profile.hpp` | Intuitive high-level parameter profiles for LSD detectors |
 
@@ -32,7 +32,7 @@ ValueManager (from libs/utility)
   ├── LineContinuityOptimizer<FT> — unified merge + gradient-assisted bridging
   ├── LineMerge<FT>           — merge collinear segments (legacy)
   ├── LineConnect<FT>         — gradient-guided connection (legacy)
-  └── PrecisionOptimize       — dlib-based sub-pixel optimization
+  └── PrecisionOptimize       — L-BFGS-B sub-pixel optimization
 
 AccuracyMeasure<FT>           — detection quality metrics
 GroundTruthLoader             — CSV I/O for ground truth segments
@@ -65,7 +65,7 @@ mechanism `ParamOptimizer` uses to inject configurations during search.
 | `libs/utility` | `Value`, `ValueManager` |
 | `libs/eval` | Performance task infrastructure |
 | OpenCV | `cv::Mat`, gradient computation |
-| dlib | BFGS / L-BFGS / CG optimization (PrecisionOptimize) |
+| LBFGS++ | L-BFGS-B optimization (PrecisionOptimize, through `LineOptimizer`) |
 
 ## Components
 
@@ -399,7 +399,7 @@ result.sort_by_score();
 ### PrecisionOptimize
 
 Sub-pixel refinement of line segment positions using gradient-based
-numerical optimization (BFGS / L-BFGS / Conjugate Gradient via dlib).
+numerical optimization (box-constrained L-BFGS-B over orthogonal shift and rotation).
 
 Searches over orthogonal translation and rotation to maximize the
 mean gradient response along the segment.
@@ -423,7 +423,7 @@ mean gradient response along the segment.
 | `search_range_d` | 1.0 | Orthogonal search range (pixels) |
 | `search_range_r` | 1.0 | Rotation search range (degrees) |
 | `interpolation` | `BILINEAR` | `NEAREST` / `NEAREST_ROUND` / `BILINEAR` / `BICUBIC` |
-| `search_strategy` | `BFGS` | `BFGS` / `LBFGS` / `CG` |
+| `search_strategy` | `BFGS` | Deprecated and ignored: every value runs L-BFGS-B |
 | `stop_strategy` | `DELTA` | `DELTA` / `GRAD_NORM` |
 | `stop_delta` | 1e-7 | Stop criterion threshold |
 | `max_iterations` | 0 | Maximum iterations (0 = unlimited) |
@@ -436,7 +436,6 @@ mean gradient response along the segment.
 #include <algorithm/precision_optimize.hpp>
 
 lsfm::PrecisionOptimize optimizer;
-optimizer.value("search_strategy", 0);  // BFGS
 optimizer.value("interpolation", 2);    // bilinear
 
 // Optimize in place
