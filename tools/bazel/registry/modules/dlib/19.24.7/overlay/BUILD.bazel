@@ -19,7 +19,9 @@ cc_library(
     ],
     includes = ["."],
     # Windows links its system libraries by name: sockets and the window
-    # and timer APIs dlib's sources reach even without its GUI.
+    # and timer APIs dlib's sources reach even without its GUI. Elsewhere
+    # only threads: with DLIB_NO_GUI_SUPPORT no X11 code is compiled, so
+    # libX11 is not linked and need not be installed.
     linkopts = select({
         "@platforms//os:windows": [
             "ws2_32.lib",
@@ -31,7 +33,6 @@ cc_library(
         ],
         "//conditions:default": [
             "-lpthread",
-            "-lX11",
         ],
     }),
     textual_hdrs = glob(
