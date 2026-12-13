@@ -9,6 +9,15 @@ OPENCV_COPTS = [
     "-D__STDC_LIMIT_MACROS",
 ]
 
+# For nvcc, as OpenCVDetectCUDA.cmake sets them. A dependency's warnings are its
+# own, so they are off.
+OPENCV_CUDA_COPTS = [
+    "-D__OPENCV_BUILD=1",
+    "-DHAVE_OPENCV_CUDEV",
+    "-D_FORCE_INLINES",
+    "-w",
+]
+
 OPENCV_OPTIMIZATION_COPTS = select({
     "//:debug_build": [],
     "//conditions:default": [

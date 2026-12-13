@@ -147,10 +147,13 @@ CVPerformanceTestPtr createGpuConvPerformanceTest(const DataProviderList& provid
   test->input_tasks.push_back(std::make_shared<EntryConvCPU<7>>());
   test->input_tasks.push_back(std::make_shared<EntryConvCPU<15>>());
   test->input_tasks.push_back(std::make_shared<EntryConvCPU<31>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCL<3>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCL<7>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCL<15>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCL<31>>());
+  // Without an OpenCL device a UMat is computed on the CPU, which is no GPU time
+  if (cv::ocl::useOpenCL()) {
+    test->input_tasks.push_back(std::make_shared<EntryConvCL<3>>());
+    test->input_tasks.push_back(std::make_shared<EntryConvCL<7>>());
+    test->input_tasks.push_back(std::make_shared<EntryConvCL<15>>());
+    test->input_tasks.push_back(std::make_shared<EntryConvCL<31>>());
+  }
 
 #ifdef ENABLE_CUDA
   test->input_tasks.push_back(std::make_shared<EntryConvCuda<3>>());
@@ -159,10 +162,12 @@ CVPerformanceTestPtr createGpuConvPerformanceTest(const DataProviderList& provid
   test->input_tasks.push_back(std::make_shared<EntryConvCuda<31>>());
 #endif
 
-  test->input_tasks.push_back(std::make_shared<EntryConvCLNT<3>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCLNT<7>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCLNT<15>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCLNT<31>>());
+  if (cv::ocl::useOpenCL()) {
+    test->input_tasks.push_back(std::make_shared<EntryConvCLNT<3>>());
+    test->input_tasks.push_back(std::make_shared<EntryConvCLNT<7>>());
+    test->input_tasks.push_back(std::make_shared<EntryConvCLNT<15>>());
+    test->input_tasks.push_back(std::make_shared<EntryConvCLNT<31>>());
+  }
 
 #ifdef ENABLE_CUDA
   test->input_tasks.push_back(std::make_shared<EntryConvCudaNT<3>>());
@@ -180,4 +185,6 @@ bool addGpuConv() {
   return true;
 }
 
-// bool gpuConvAdded = addGpuConv();
+#ifdef ENABLE_CUDA
+bool gpuConvAdded = addGpuConv();
+#endif

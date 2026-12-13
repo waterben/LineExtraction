@@ -4,7 +4,7 @@ Provides extra OpenCV modules including:
 - xfeatures2d: Extra 2D features framework (SIFT, SURF, etc.)
 - line_descriptor: Binary descriptors for lines extracted from an image
 - ximgproc: Extended image processing
-- CUDA modules (if available): cudev, cudaarithm, cudaimgproc, cudafilters
+- cudev, cudaarithm, cudafilters: CUDA modules, with --@opencv//:with_cuda
 """
 
 module(
@@ -17,5 +17,8 @@ bazel_dep(name = "rules_cc", version = "0.2.9")
 bazel_dep(name = "opencv", version = "4.12.0")
 bazel_dep(name = "platforms", version = "1.0.0")
 
-# CUDA support (optional)
-bazel_dep(name = "rules_cuda", version = "0.4.0", dev_dependency = True)
+# The CUDA modules, with --@opencv//:with_cuda
+bazel_dep(name = "rules_cuda", version = "0.4.0")
+
+cuda = use_extension("@rules_cuda//cuda:extensions.bzl", "toolchain")
+use_repo(cuda, "cuda")

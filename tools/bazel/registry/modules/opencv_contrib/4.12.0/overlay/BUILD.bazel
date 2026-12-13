@@ -1,16 +1,21 @@
 """OpenCV Contrib - Extra modules for OpenCV
 
-This BUILD file compiles OpenCV contrib modules (without CUDA support).
-Configured to match the CMake setup in tools/cmake/extern_opencv.cmake
+This BUILD file compiles OpenCV contrib modules.
 
 Standard Contrib Components:
 - xfeatures2d: Extra 2D features (FREAK, DAISY, etc.). Built without
   OPENCV_ENABLE_NONFREE, so the patented SURF is not available
 - line_descriptor: Binary line descriptors (LBD, BinBoost)
 - ximgproc: Extended image processing (structured forests, superpixels, etc.)
+
+CUDA components, which exist only with --@opencv//:with_cuda:
+- cudev: The device-side templates the CUDA modules are written with
+- cudaarithm: Matrix arithmetic, reductions and the FFT
+- cudafilters: Image filters
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cuda//cuda:defs.bzl", "cuda_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -150,5 +155,112 @@ cc_library(
         ":line_descriptor",
         ":xfeatures2d",
         ":ximgproc",
+    ],
+)
+
+################ CUDA modules ################
+
+_CUDA_ONLY = select({
+    "@opencv//:have_cuda": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+_CUDA_COPTS = [
+    "-D__OPENCV_BUILD=1",
+    "-DHAVE_OPENCV_CUDEV",
+    "-D_FORCE_INLINES",
+    "-w",
+]
+
+# cudev - Device-side templates, headers only
+cc_library(
+    name = "cudev",
+    hdrs = glob(["modules/cudev/include/**/*.hpp"]),
+    includes = ["modules/cudev/include"],
+    target_compatible_with = _CUDA_ONLY,
+    deps = ["@opencv//:core_cuda_headers"],
+)
+
+# cudaarithm - Matrix arithmetic, reductions, FFT
+cc_library(
+    name = "cudaarithm_headers",
+    hdrs = glob([
+        "modules/cudaarithm/include/**/*.hpp",
+        "modules/cudaarithm/src/**/*.hpp",
+    ]),
+    includes = ["modules/cudaarithm/include"],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudev",
+        "@opencv//:core",
+    ],
+)
+
+cuda_library(
+    name = "cudaarithm_cuda",
+    srcs = glob(["modules/cudaarithm/src/cuda/*.cu"]),
+    copts = _CUDA_COPTS,
+    target_compatible_with = _CUDA_ONLY,
+    deps = [":cudaarithm_headers"],
+)
+
+cc_library(
+    name = "cudaarithm",
+    srcs = glob(["modules/cudaarithm/src/*.cpp"]),
+    copts = [
+        "-D__OPENCV_BUILD=1",
+        "-DHAVE_OPENCV_CUDEV",
+    ],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudaarithm_cuda",
+        ":cudaarithm_headers",
+        "@cuda//:cublas",
+        "@cuda//:cufft",
+        "@cuda//:npp",
+        "@opencv//:core",
+    ],
+)
+
+# cudafilters - Image filters
+cc_library(
+    name = "cudafilters_headers",
+    hdrs = glob([
+        "modules/cudafilters/include/**/*.hpp",
+        "modules/cudafilters/src/**/*.hpp",
+        "modules/cudafilters/src/**/*.h",
+        "modules/cudafilters/src/**/*.cuh",
+    ]),
+    includes = ["modules/cudafilters/include"],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudaarithm_headers",
+        "@opencv//:imgproc",
+    ],
+)
+
+cuda_library(
+    name = "cudafilters_cuda",
+    srcs = glob(["modules/cudafilters/src/cuda/*.cu"]),
+    copts = _CUDA_COPTS,
+    target_compatible_with = _CUDA_ONLY,
+    deps = [":cudafilters_headers"],
+)
+
+cc_library(
+    name = "cudafilters",
+    srcs = glob(["modules/cudafilters/src/*.cpp"]),
+    copts = [
+        "-D__OPENCV_BUILD=1",
+        "-DHAVE_OPENCV_CUDEV",
+    ],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudaarithm",
+        ":cudafilters_cuda",
+        ":cudafilters_headers",
+        "@cuda//:npp",
+        "@opencv//:core",
+        "@opencv//:imgproc",
     ],
 )

@@ -1,6 +1,7 @@
 """Performance evaluation binaries"""
 
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_test")
+load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -21,6 +22,7 @@ cc_binary(
         "//resources/datasets:mdb_h",
         "//resources/datasets:mdb_q",
     ],
+    local_defines = if_cuda_enabled(["ENABLE_CUDA"]),
     deps = [
         "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
@@ -31,5 +33,28 @@ cc_binary(
         "//libs/lsd:lib_lsd_contrib",
         "//libs/utility:lib_utility",
         "@opencv",
-    ],
+    ] + if_cuda_enabled([
+        "@opencv_contrib//:cudaarithm",
+        "@opencv_contrib//:cudafilters",
+    ]),
+)
+
+# The CUDA calls the GPU benchmarks time, held to their CPU counterparts. Only a
+# CUDA build has it, and it skips itself on a machine without a CUDA device.
+cc_test(
+    name = "test_cuda",
+    size = "medium",  # the driver compiles the kernels on their first run
+    srcs = ["tests/test_cuda.cpp"],
+    target_compatible_with = if_cuda_enabled(
+        [],
+        ["@platforms//:incompatible"],
+    ),
+    deps = [
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ] + if_cuda_enabled([
+        "@opencv_contrib//:cudaarithm",
+        "@opencv_contrib//:cudafilters",
+    ]),
 )

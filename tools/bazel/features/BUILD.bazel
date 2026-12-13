@@ -23,9 +23,11 @@ config_setting(
     },
 )
 
-bool_flag(
+# The flag is OpenCV's own: this repository's CUDA code and the OpenCV it calls
+# are built with CUDA together or not at all. False by default.
+alias(
     name = "cuda",
-    build_setting_default = False,  # Disabled by default
+    actual = "@opencv//:with_cuda",
 )
 
 config_setting(

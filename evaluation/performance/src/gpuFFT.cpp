@@ -175,8 +175,11 @@ CVPerformanceTestPtr createGpuFFTPerformanceTest(const DataProviderList& provide
   auto test = std::make_shared<CVPerformanceTest>(provider, "GPU FFT");
 
   test->input_tasks.push_back(std::make_shared<EntryFFTCPU>());
-  test->input_tasks.push_back(std::make_shared<EntryFFTCL>());
-  test->input_tasks.push_back(std::make_shared<EntryFFTCLNT>());
+  // Without an OpenCL device a UMat is computed on the CPU, which is no GPU time
+  if (cv::ocl::useOpenCL()) {
+    test->input_tasks.push_back(std::make_shared<EntryFFTCL>());
+    test->input_tasks.push_back(std::make_shared<EntryFFTCLNT>());
+  }
 #ifdef ENABLE_CUDA
   test->input_tasks.push_back(std::make_shared<EntryFFTCuda>());
   test->input_tasks.push_back(std::make_shared<EntryFFTCudaNT>());
@@ -191,4 +194,6 @@ bool addGpuFFT() {
   return true;
 }
 
-// bool gpuFFTAdded = addGpuFFT();
+#ifdef ENABLE_CUDA
+bool gpuFFTAdded = addGpuFFT();
+#endif

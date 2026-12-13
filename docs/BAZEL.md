@@ -55,9 +55,33 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 |---------|------|---------|-------------|
 | Qt5 | `--//tools/bazel/features:qt5` | `false` | GUI applications (line_analyzer, qplot) |
 | OpenGL | `--//tools/bazel/features:opengl` | `false` | 3D visualization (qplot3d, geometry_gl) |
-| CUDA | `--//tools/bazel/features:cuda` | `false` | GPU acceleration |
+| CUDA | `--//tools/bazel/features:cuda` | `false` | OpenCV's CUDA modules and the GPU benchmarks ([CUDA](#cuda)) |
 
 **Note:** OpenCV photo module is always available (requires opencv >= 4.12.0.bcr.1 in [MODULE.bazel](../MODULE.bazel)).
+
+### CUDA
+
+The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm` and
+`cudafilters` of opencv_contrib, and compiles the CUDA tasks of
+`//evaluation/performance:eval_performance`:
+
+```bash
+bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda
+bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f GPU
+```
+
+It needs a CUDA toolkit on the machine, which
+[rules_cuda](https://github.com/bazel-contrib/rules_cuda) finds through
+`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12
+is what it was tested with, on Linux; CUDA 13 no longer supports Pascal GPUs.
+The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
+always agree. Everything that links OpenCV then also links the CUDA runtime
+libraries, the Python wheel included: build a wheel for other machines with the
+flag off.
+
+A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
+`cuda_library` and takes them, and the OpenCV modules, through
+`if_cuda_enabled` from `tools/bazel/features/features.bzl`.
 
 ### Manual Configuration
 
@@ -292,6 +316,8 @@ The following opencv_contrib modules are available for use:
 | xfeatures2d | `@opencv_contrib//:xfeatures2d` | Extra 2D features (SIFT, SURF, DAISY) |
 | line_descriptor | `@opencv_contrib//:line_descriptor` | Line segment detection and description |
 | ximgproc | `@opencv_contrib//:ximgproc` | Extended image processing |
+| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU (CUDA builds only) |
+| cudafilters | `@opencv_contrib//:cudafilters` | Image filters on the GPU (CUDA builds only) |
 | xphoto | `@opencv_contrib//:xphoto` | Extra photo processing |
 | features2d | `@opencv_contrib//:features2d` | Feature detection/description |
 | tracking | `@opencv_contrib//:tracking` | Visual object tracking |
