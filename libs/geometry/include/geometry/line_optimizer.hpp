@@ -32,8 +32,8 @@ namespace lsfm {
 
 /// @brief Stop criterion of the line optimizer.
 enum class LineOptimizerStop : int {
-  OBJECTIVE_DELTA = 0,  ///< Stop when one iteration changes the objective by less than threshold * max(|f|, 1).
-  GRADIENT_NORM = 1     ///< Stop when the max norm of the projected gradient falls below the threshold.
+  OBJECTIVE_DELTA = 0,  ///< @brief Stop when one iteration changes the objective by less than threshold * max(|f|, 1).
+  GRADIENT_NORM = 1     ///< @brief Stop when the max norm of the projected gradient falls below the threshold.
 };
 
 /// @brief Solver settings of the line optimizer.
@@ -42,18 +42,18 @@ enum class LineOptimizerStop : int {
 /// magnitude image; the objective-delta test is relative to it once it
 /// exceeds 1, the gradient test is absolute.
 struct LineOptimizerOptions {
-  LineOptimizerStop stop = LineOptimizerStop::OBJECTIVE_DELTA;  ///< Stop criterion.
-  double stop_delta = 1e-7;                                     ///< Threshold of the stop criterion.
-  int max_iterations = 0;                                       ///< Iteration limit, 0 for the default of 200.
-  bool verbose = false;                                         ///< Print each objective evaluation to stdout.
+  LineOptimizerStop stop = LineOptimizerStop::OBJECTIVE_DELTA;  ///< @brief Stop criterion.
+  double stop_delta = 1e-7;                                     ///< @brief Threshold of the stop criterion.
+  int max_iterations = 0;                                       ///< @brief Iteration limit, 0 for the default of 200.
+  bool verbose = false;                                         ///< @brief Print each objective evaluation to stdout.
 };
 
 namespace detail {
 
 /// @brief Best point seen by the objective, shared across the solver's copies of it.
 struct BestPoint {
-  Eigen::Vector2d x{Eigen::Vector2d::Zero()};              ///< Parameters (d, r) of the best value.
-  double value{-std::numeric_limits<double>::infinity()};  ///< Best mean magnitude.
+  Eigen::Vector2d x{Eigen::Vector2d::Zero()};              ///< @brief Parameters (d, r) of the best value.
+  double value{-std::numeric_limits<double>::infinity()};  ///< @brief Best mean magnitude.
 };
 
 /// @brief Negated mean magnitude over (d, r), with a central-difference gradient.

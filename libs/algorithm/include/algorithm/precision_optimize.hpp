@@ -26,7 +26,7 @@
 namespace lsfm {
 
 /// @brief Search strategy enumeration for precision optimization.
-/// @deprecated Every value runs the same box-constrained L-BFGS-B solver.
+/// Deprecated: every value runs the same box-constrained L-BFGS-B solver.
 /// The `search_strategy` parameter is still accepted and returned so saved
 /// presets keep working, but it no longer changes the result.
 enum class PrecisionSearchStrategy : int {
