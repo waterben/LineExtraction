@@ -39,3 +39,8 @@ Why: no workflow runs before a pull request exists, and no later task plans the 
 ## D-009 -- 2026-12-13 -- WP-004 Run the benchmark on drone-size frames and ETH3D -- open
 What: the ETH3D provider names each image by its file name alone, as every file provider of `libs/eval` does, so two scenes with an image of the same name would share one result row; the run left the naming as it is.
 Why: the review found that a task keys its results by the image's name across all providers (`cv_performance_task.hpp`), so a collision would undercount silently, as MiddEval3's `im0.png` already does for MDB. A scene-prefixed name in the provider, or a change to how `libs/eval` keys results, changes how results are reported per data set; a person decides before task 5.1 records any.
+
+## D-010 -- 2026-12-13 -- 5.1 Record the GPU comparison measured on oxygen's GTX 1060, from the default PTX build and a native sm_61 build, with `test_cuda` passing there -- parked
+What: parked: a resource the next step needs is missing, a person at a machine with an NVIDIA GPU. Tasks 5.1 to 5.3 need Ben to run `test_cuda` and the benchmark on oxygen (GTX 1060, CUDA 12.9) and on the ZBook (RTX A3000, CUDA 12.9), each from the default PTX build and a native build, and hand over the output; WP-006 depends on WP-005 and is held with it, and its 6.2 needs the ZBook with CUDA 13 too.
+Why: this cloud session has no GPU (D-003); every task of WP-005 records a measurement or a GPU test run, none of which can run here. Nothing of WP-005 was started, so nothing was stashed.
+Stash: none -- no uncommitted work existed when the work package was parked
