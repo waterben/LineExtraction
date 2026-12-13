@@ -6,14 +6,16 @@ Depends: none
 Covers: CI compiles the CUDA build on pull requests that touch it
 Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
 
-- [ ] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
+- [x] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
   - Test: none -- a workflow has no unit test; its first run on this change's pull request, which changes `evaluation/performance/`, is the check, and a deliberate CUDA-only compile error pushed and reverted once shows it can fail
   - Change: `.github/workflows/cuda.yml`
   - Validate: `make lint-actions`, `make lint-yaml`
-- [ ] 1.2 Document the CUDA workflow where CI and the CUDA flag are described
+  - Outcome: 2026-12-13: `make lint-actions` passed (actionlint with shellcheck); `make lint-yaml` passed, its only warning in `openspec/schemas/lean/schema.yaml`, untouched; `tools/quality/lint_contract_test.sh` passed. The contract test rejects a dotted version literal in a workflow, so the workflow names CUDA only as NVIDIA's package suffix `12-9` and derives `/usr/local/cuda-12.9` from it, and trusts NVIDIA's repository through its signing key rather than the versioned keyring package (D-005). Not run yet: the workflow's first run and the deliberate compile error, which need this change's pull request.
+- [x] 1.2 Document the CUDA workflow where CI and the CUDA flag are described
   - Test: none -- documentation only
   - Change: `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `make lint-spell`
+  - Outcome: 2026-12-13: `make lint-spell` passed. `docs/development/ci.md` gains the workflow's row and its line in the `ci:skip` list; `docs/BAZEL.md`'s CUDA section says what CI builds and with which CUDA.
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 

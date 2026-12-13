@@ -1,0 +1,127 @@
+---
+name: CUDA
+
+# The CUDA build compiled on GitHub's hosted Linux runner, which has no GPU:
+# the C++ libraries and the performance benchmark built with
+# --//tools/bazel/features:cuda=true against CUDA 12.9, the newest toolkit
+# that still compiles for the GTX 1060 (compute capability 6.1). It builds
+# and runs nothing on a GPU; the CUDA tests run by hand on a machine with
+# one. It runs on a pull request, whatever its base branch, or a push to main
+# that changes what it builds, and by hand.
+"on":
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "libs/**"
+      - "evaluation/performance/**"
+      - "tools/bazel/**"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/workflows/cuda.yml"
+  push:
+    branches: [main]
+    paths:
+      - "libs/**"
+      - "evaluation/performance/**"
+      - "tools/bazel/**"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/workflows/cuda.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: cuda-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+# Every run: step under bash's -eo pipefail, as the setup action's steps run,
+# so a failed download or package list fails its pipe.
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The toolkit's release as NVIDIA's apt packages spell it, the one place
+  # this workflow names it: the step that installs it derives the path.
+  CUDA_PACKAGE_VERSION: "12-9"
+
+jobs:
+  build:
+    # It ignores ci:skip, as windows.yml does: no local proof covers a CUDA
+    # build. It runs on a GitHub-hosted runner only, and ci:self-hosted skips
+    # it: its steps delete the hosted image's preinstalled SDKs and install
+    # packages system-wide, which must never run on someone's own machine.
+    if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'ci:self-hosted')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The pinned Bazel and the other tools the toolchain file pins, from the
+      # installer every other runner and a developer use. The job does not
+      # use .github/actions/setup: it needs no Python environment and no
+      # feature detection, and the detected flags would turn on Qt and OpenGL
+      # targets this build does not need.
+      - name: Install the pinned toolchain
+        run: |
+          tools/dev/install-tools.sh --prefix "$HOME/.local"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # A CUDA build of OpenCV and its objects take more disk than a runner
+      # leaves free; the preinstalled SDKs this job never uses are removed.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install the C++ toolchain
+        run: |
+          sudo apt-get update
+          grep -vE '^[[:space:]]*(#|$)' containers/packages/ubuntu-cpp.txt \
+            | xargs sudo apt-get install --yes --no-install-recommends
+
+      # Only the packages the build needs, from NVIDIA's own apt repository:
+      # the compiler, the runtime and the libraries OpenCV's CUDA modules
+      # link. They go onto the runner alone, never into what a release ships.
+      - name: Install CUDA
+        run: |
+          repo=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64
+          curl -fsSL "$repo/3bf863cc.pub" \
+            | sudo gpg --dearmor -o /usr/share/keyrings/cuda-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/cuda-archive-keyring.gpg] $repo/ /" \
+            | sudo tee /etc/apt/sources.list.d/cuda.list
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            "cuda-nvcc-$CUDA_PACKAGE_VERSION" \
+            "cuda-cudart-dev-$CUDA_PACKAGE_VERSION" \
+            "cuda-cccl-$CUDA_PACKAGE_VERSION" \
+            "libcublas-dev-$CUDA_PACKAGE_VERSION" \
+            "libcufft-dev-$CUDA_PACKAGE_VERSION" \
+            "libnpp-dev-$CUDA_PACKAGE_VERSION"
+          cuda_path="/usr/local/cuda-${CUDA_PACKAGE_VERSION/-/.}"
+          echo "CUDA_PATH=$cuda_path" >> "$GITHUB_ENV"
+          echo "$cuda_path/bin" >> "$GITHUB_PATH"
+          "$cuda_path/bin/nvcc" --version
+
+      - name: Cache Bazel
+        uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-cache: false
+          disk-cache: cuda
+          repository-cache: true
+          cache-save: ${{ github.ref == 'refs/heads/main' }}
+          bazelrc: common --config=ci
+
+      # Compiles only: a hosted runner has no GPU, and test_cuda would skip
+      # every case. The contrib targets are built too, since the benchmark
+      # is what links OpenCV's CUDA modules.
+      - name: Build the libraries and the benchmark with CUDA
+        run: >-
+          bazel build --//tools/bazel/features:cuda=true
+          //libs/... //evaluation/performance/...

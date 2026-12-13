@@ -79,6 +79,16 @@ always agree. Everything that links OpenCV then also links the CUDA runtime
 libraries, the Python wheel included: build a wheel for other machines with the
 flag off.
 
+CI keeps the CUDA build compiling: `.github/workflows/cuda.yml` installs the
+CUDA release its `CUDA_PACKAGE_VERSION` names, the newest that still compiles for
+compute capability 6.1, from NVIDIA's apt repository on a hosted Linux runner
+and builds `//libs/...`
+and `//evaluation/performance/...` with the flag on, on every pull request
+(whatever its base branch) and every push to `main` that changes `libs/`,
+`evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc`
+or `.bazelversion`, and by hand. The runner has no GPU, so the job only compiles;
+`test_cuda` runs on a machine with one.
+
 A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
 `cuda_library` and takes them, and the OpenCV modules, through
 `if_cuda_enabled` from `tools/bazel/features/features.bzl`.

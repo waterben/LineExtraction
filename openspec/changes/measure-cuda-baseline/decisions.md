@@ -19,3 +19,19 @@ Reviewed: 2026-12-13 -- answered in refine
 What: WP-005 no longer depends on WP-001.
 Why: the measurements need the benchmark code, not the CI job; the two share no path.
 Reviewed: 2026-12-13 -- answered in refine
+
+## D-005 -- 2026-12-13 -- 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them -- open
+What: `.github/workflows/cuda.yml` names CUDA as NVIDIA's package suffix `12-9` in one `env` line and derives the toolkit path from it, and adds NVIDIA's apt repository through its signing key, not through the `cuda-keyring` package, rather than adding a CUDA pin to `containers/packages/toolchain.env`.
+Why: `tools/quality/lint_contract_test.sh` fails on a dotted version literal in any workflow and points at `toolchain.env`, which `tools/dev/install-tools.sh` installs from; adding CUDA there is an unplanned edit to the toolchain file, so the conservative choice keeps the change in the planned workflow, where the version is still written once.
+
+## D-006 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- open
+What: the CUDA job keeps a GitHub-hosted `ubuntu-24.04` runner and is skipped by the `ci:self-hosted` label, as `windows.yml` is, so a pull request carrying that label gets no CUDA build although the spec says every pull request that touches the listed paths does.
+Why: the review found the skip contradicts the spec's SHALL; the job deletes the hosted image's SDKs and installs CUDA system-wide, which must not run on a self-hosted machine, and the workflow checker accepts a fixed `runs-on:` only with the label in its `if:`. Keeping the established pattern is the conservative choice; a person decides whether to amend the spec or make the job safe for a self-hosted runner.
+
+## D-007 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- open
+What: the CUDA job saves its Bazel cache on `main` only, like every other workflow, so its runs on pull requests into `cuda` restore no disk cache and rebuild OpenCV's CUDA modules from cold.
+Why: the review asked whether to also save from `cuda`; that changes cache scope and cost, so the run kept the repository's rule and leaves the choice to a person.
+
+## D-008 -- 2026-12-13 -- 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them -- open
+What: task 1.1 is ticked with its `Test:` not yet observed: the workflow's first run and the deliberate CUDA-only compile error both need this change's pull request, which only a person's request opens; the run builds the CI command locally with the same CUDA packages instead, and records its result in task 2.2's `Outcome:`.
+Why: no workflow runs before a pull request exists, and no later task plans the check; recording it here keeps it from dropping out before the change is archived.

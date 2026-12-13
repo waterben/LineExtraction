@@ -17,6 +17,7 @@ This guide explains what each run must do.
 | `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request, on `main` and by hand; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
 | `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
+| `.github/workflows/cuda.yml` | `build` | the C++ libraries and the performance benchmark built with `--//tools/bazel/features:cuda=true` against the CUDA release its `CUDA_PACKAGE_VERSION` names, on GitHub's hosted Linux runner, which has no GPU, so nothing runs on one -- on a pull request, whatever its base branch, or a push to `main` that changes `libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`, and by hand; `ci:skip` does not skip it, since no local proof covers a CUDA build, and `ci:self-hosted` does ([Runners](#runners)) |
 
 ## What runs when
 
@@ -535,6 +536,8 @@ What a pull request labeled `ci:skip` still runs, workflow by workflow:
   beats.
 - `windows.yml` runs where its paths changed: it ignores the label, since
   no local proof covers a Windows build.
+- `cuda.yml` runs where its paths changed: it ignores the label, since no
+  local proof covers a CUDA build.
 - The `dev-image` job is a `ci.yml` job, so it is skipped, and a proof covers
   it: its target, `dev-image-check`, is one `make ci-verify` runs when the
   branch reaches the job's paths.
@@ -761,7 +764,10 @@ workflow to:
   A push to `main` and a run by hand carry no label, so they keep the
   overflow.
 - **A job no self-hosted machine can run**, a Windows or macOS one, keeps its
-  own `runs-on:`, and its `if:` names the label, so the label skips it.
+  own `runs-on:`, and its `if:` names the label, so the label skips it. So
+  does `cuda.yml`'s `build`, which deletes the hosted image's preinstalled
+  SDKs and installs CUDA system-wide, steps that must never run on someone's
+  own machine.
 
 A label is read when a run starts, like every CI label: apply
 `ci:self-hosted` before the push it should hold ([The labels](#the-labels)).
