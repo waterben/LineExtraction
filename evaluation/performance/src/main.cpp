@@ -11,6 +11,8 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 
 namespace fs = std::filesystem;
@@ -107,12 +109,23 @@ const DataProviderList& getDefaultProvider() {
   return list;
 }
 
+/// @brief The creators of the tests main() builds
+std::vector<PerformanceTestCreator>& getTestCreators() {
+  static std::vector<PerformanceTestCreator> creators;
+  return creators;
+}
+
 /// @brief Add a test via creator function
-void addPerformanceTestCreator(PerformanceTestCreator creator) {
+/// @details The modules call this during static initialization, before main() has the runfiles the datasets are
+///          found through, so the test itself is created by createTests().
+void addPerformanceTestCreator(PerformanceTestCreator creator) { getTestCreators().push_back(std::move(creator)); }
+
+/// @brief Create the registered tests on the default datasets
+void createTests() {
   fs::create_directory("./results");
   fs::create_directory("./results/visual");
   fs::create_directory("./results/performance");
-  getTests().emplace_back(creator(getDefaultProvider()));
+  for (const auto& creator : getTestCreators()) getTests().emplace_back(creator(getDefaultProvider()));
 }
 
 }  // namespace lsfm
@@ -127,6 +140,7 @@ void help() {
             << "\t-full_report(fr)\tprint full report" << std::endl
             << "\t-console_out(co)\tprint to console" << std::endl
             << "\t-runs(r)\t\tnumber of runs (default 10)" << std::endl
+            << "\t-filter(f)\t\tonly the tests whose name contains this text" << std::endl
             << "\t-visual_res(vr)\t\tenable visual results" << std::endl
             << "\t-no_total(nt)\t\tno total measure" << std::endl
             << "\t-no_mean(nm)\t\tno mean measure" << std::endl
@@ -158,6 +172,7 @@ int main(int argc, char** argv) {
   bool showMegaPixel = true;
   bool visualResults = false;
   int runs = 10;
+  std::string filter;
 
   for (int i = 1; i < argc; ++i) {
     std::string val(argv[i]);
@@ -190,6 +205,8 @@ int main(int argc, char** argv) {
       skipTableWrite = true;
     } else if (val == "-visual_res" || val == "-vr") {
       visualResults = true;
+    } else if ((val == "-f" || val == "-filter") && i + 1 < argc) {
+      filter = argv[++i];
     } else if ((val == "-r" || val == "-runs") && i < argc + 1) {
       try {
         runs = std::stoi(std::string(argv[++i]));
@@ -222,11 +239,15 @@ int main(int argc, char** argv) {
 
   if (highPriority) lsfm::setHighPriority();
 
+  lsfm::createTests();
+
   if (verbose) std::cout << "Number of runs: " << runs << std::endl;
 
   std::uint64_t start = static_cast<std::uint64_t>(cv::getTickCount());
 
   std::for_each(lsfm::getTests().begin(), lsfm::getTests().end(), [&](lsfm::CVPerformanceTestPtr test) {
+    if (test->name.find(filter) == std::string::npos) return;
+
     // Configure test display options
     test->show_mean = showMean;
     test->show_total = showTotal;

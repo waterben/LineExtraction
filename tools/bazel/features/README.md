@@ -18,8 +18,12 @@ This directory contains the feature flags for conditional compilation: Qt5, Open
 
 - **Flag**: `--//tools/bazel/features:cuda=true/false`
 - **Default**: `false`
-- **Description**: Enable CUDA acceleration (future use)
-- **Affects**: OpenCV CUDA modules (when available)
+- **Description**: Build OpenCV with CUDA; needs a CUDA toolkit on the machine.
+  An alias of `@opencv//:with_cuda`, so OpenCV and its callers always agree
+- **Affects**:
+  - `@opencv//:core` and, through it, everything that links OpenCV
+  - `@opencv_contrib//:cudev`, `:cudaarithm`, `:cudafilters`
+  - `//evaluation/performance:eval_performance` and `:test_cuda`
 
 ### OpenGL Support
 
@@ -134,7 +138,7 @@ cc_library(
 - ✅ Qt5: Configurable (disabled by default due to sandbox issues)
 - ✅ OpenGL: Configurable (disabled by default)
 - ✅ OpenCV Photo: Always enabled (BCR >= 4.12.0.bcr.1)
-- ⏸️ CUDA: Flag defined but not yet implemented
+- ✅ CUDA: Configurable (disabled by default, needs a CUDA toolkit)
 
 ## Compiler Options
 

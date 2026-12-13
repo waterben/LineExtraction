@@ -11,7 +11,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | Source | Benchmark Area |
 |---|---|
 | [main.cpp](src/main.cpp) | Entry point, task registry, data provider setup, CLI options |
-| [performance_test.hpp](src/performance_test.hpp) | Common header: `CVPerformanceTaskBase`, CUDA/OpenCL detection |
+| [performance_test.hpp](src/performance_test.hpp) | Common header: `CVPerformanceTaskBase`, CUDA headers |
 | [gradient.cpp](src/gradient.cpp) | Gradient operators: Sobel, Scharr, RCMG, SUSAN, quadrature, phase congruency |
 | [nms.cpp](src/nms.cpp) | Non-Maximum Suppression and zero-crossing edge detection |
 | [threshold.cpp](src/threshold.cpp) | Threshold estimation: Otsu, triangle, adaptive methods |
@@ -59,11 +59,21 @@ Benchmarks use these image datasets (auto-downloaded by Bazel):
 
 ## GPU Support
 
-GPU benchmarks (gpuConv, gpuFFT) require CUDA or OpenCL. Detect available features:
+The GPU benchmarks (gpuConv, gpuFFT) run in a build with CUDA, which needs a
+CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 
 ```bash
-./tools/scripts/detect_bazel_features.sh
+# The CUDA results against the CPU's
+bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda
+
+# The GPU benchmarks alone, printed to the console
+bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f GPU
 ```
+
+`./tools/scripts/detect_bazel_features.sh` turns the flag on for good on a
+machine with a toolkit. `Conv Cuda` and `FFT Cuda` include the memory transfer,
+the `NT` tasks do not. The OpenCL tasks run only where OpenCV has an OpenCL
+device; the OpenCV this repository builds has OpenCL off.
 
 ## Related
 

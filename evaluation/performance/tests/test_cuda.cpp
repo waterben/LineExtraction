@@ -1,0 +1,59 @@
+/// @file test_cuda.cpp
+/// @brief Holds the CUDA calls of the GPU benchmarks to their CPU counterparts
+
+#include <opencv2/core.hpp>
+#include <opencv2/core/cuda.hpp>
+#include <opencv2/cudaarithm.hpp>
+#include <opencv2/cudafilters.hpp>
+#include <opencv2/imgproc.hpp>
+
+#include <gtest/gtest.h>
+
+namespace {
+
+/// @brief Skips its tests on a machine without a CUDA device
+class CudaTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    if (cv::cuda::getCudaEnabledDeviceCount() < 1) GTEST_SKIP() << "no CUDA device";
+  }
+
+  /// @brief A reproducible random image
+  static cv::Mat randomImage(int type) {
+    cv::Mat image(240, 320, type);
+    cv::RNG rng(42);
+    rng.fill(image, cv::RNG::UNIFORM, 0, 255);
+    return image;
+  }
+};
+
+TEST_F(CudaTest, DeviceRunsTheBuiltArchitectures) { EXPECT_TRUE(cv::cuda::DeviceInfo().isCompatible()); }
+
+TEST_F(CudaTest, GaussianFilterMatchesCpu) {
+  for (const int type : {CV_8UC1, CV_8UC3}) {
+    const cv::Mat src = randomImage(type);
+    for (const int size : {3, 7, 15, 31}) {
+      cv::Mat expected;
+      cv::GaussianBlur(src, expected, cv::Size(size, size), 0);
+
+      cv::cuda::GpuMat result;
+      cv::cuda::createGaussianFilter(type, type, cv::Size(size, size), 0)->apply(cv::cuda::GpuMat(src), result);
+
+      // 8-bit results may round differently
+      EXPECT_LE(cv::norm(expected, cv::Mat(result), cv::NORM_INF), 2.0) << "type " << type << ", size " << size;
+    }
+  }
+}
+
+TEST_F(CudaTest, DftMatchesCpu) {
+  const cv::Mat src = randomImage(CV_32FC2);
+  cv::Mat expected;
+  cv::dft(src, expected, cv::DFT_COMPLEX_OUTPUT);
+
+  cv::cuda::GpuMat result;
+  cv::cuda::dft(cv::cuda::GpuMat(src), result, src.size());
+
+  EXPECT_LE(cv::norm(expected, cv::Mat(result), cv::NORM_L2 | cv::NORM_RELATIVE), 1e-5);
+}
+
+}  // namespace

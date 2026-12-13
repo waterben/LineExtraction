@@ -1,8 +1,7 @@
 # Setups used for thesis:
 
 ## GPU
- * gpuConv.cpp -> bool gpuConvAdded = addGpuConv();
- * gpuFFT -> bool gpuFFTAdded = addGpuFFT();
+ * gpuConv.cpp and gpuFFT.cpp: built with `--//tools/bazel/features:cuda=true`, selected with `-f GPU`
  * DataProviders:
 ```
 list.push_back(std::make_shared<FileDataProvider>("../images/MDB/MiddEval3-Q", "MDB-Q"));

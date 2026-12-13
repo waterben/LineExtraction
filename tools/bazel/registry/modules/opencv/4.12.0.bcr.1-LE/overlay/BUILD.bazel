@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cuda//cuda:defs.bzl", "cuda_library")
 load("@rules_license//rules:license.bzl", "license")
 
 load(
@@ -13,6 +14,7 @@ load(
     "CONFIG_NON_DESKTOP",
     "ENABLED_OPTS",
     "OPENCV_COPTS",
+    "OPENCV_CUDA_COPTS",
     "OPENCV_OPTIMIZATION_COPTS",
     "opencv_module",
 )
@@ -155,16 +157,10 @@ expand_template(
         "#cmakedefine BUILD_SHARED_LIBS\n": "/* #undef BUILD_SHARED_LIBS */\n",
         "#cmakedefine CV_ENABLE_INTRINSICS\n": "#define CV_ENABLE_INTRINSICS\n",
         "#cmakedefine CV_DISABLE_OPTIMIZATION\n": "/* #undef CV_DISABLE_OPTIMIZATION */\n",
-        "${OPENCV_CUDA_ARCH_BIN}": "",
-        "${OPENCV_CUDA_ARCH_FEATURES}": "",
-        "${OPENCV_CUDA_ARCH_PTX}": "",
         "#cmakedefine HAVE_CLAMDBLAS\n": "/* #undef HAVE_CLAMDBLAS */\n",
         "#cmakedefine HAVE_CLAMDFFT\n": "/* #undef HAVE_CLAMDFFT */\n",
         "#cmakedefine HAVE_CLP\n": "/* #undef HAVE_CLP */\n",
-        "#cmakedefine HAVE_CUDA\n": "/* #undef HAVE_CUDA */\n",
-        "#cmakedefine HAVE_CUBLAS\n": "/* #undef HAVE_CUBLAS */\n",
         "#cmakedefine HAVE_CUDNN\n": "/* #undef HAVE_CUDNN */\n",
-        "#cmakedefine HAVE_CUFFT\n": "/* #undef HAVE_CUFFT */\n",
         "#cmakedefine HAVE_DIRECTX\n": "/* #undef HAVE_DIRECTX */\n",
         "#cmakedefine HAVE_DIRECTX_NV12\n": "/* #undef HAVE_DIRECTX_NV12 */\n",
         "#cmakedefine HAVE_D3D11\n": "/* #undef HAVE_D3D11 */\n",
@@ -225,6 +221,26 @@ expand_template(
         "//conditions:default": {
             "#cmakedefine HAVE_EIGEN\n": "/* #undef HAVE_EIGEN */\n",
         },
+    }) | select({
+        # The architectures DeviceInfo::isCompatible() compares a device with:
+        # nvcc's default for CUDA 12, whose PTX every later device compiles for
+        # itself.
+        ":have_cuda": {
+            "#cmakedefine HAVE_CUDA\n": "#define HAVE_CUDA\n",
+            "#cmakedefine HAVE_CUBLAS\n": "#define HAVE_CUBLAS\n",
+            "#cmakedefine HAVE_CUFFT\n": "#define HAVE_CUFFT\n",
+            "${OPENCV_CUDA_ARCH_BIN}": "52",
+            "${OPENCV_CUDA_ARCH_FEATURES}": "52",
+            "${OPENCV_CUDA_ARCH_PTX}": "52",
+        },
+        "//conditions:default": {
+            "#cmakedefine HAVE_CUDA\n": "/* #undef HAVE_CUDA */\n",
+            "#cmakedefine HAVE_CUBLAS\n": "/* #undef HAVE_CUBLAS */\n",
+            "#cmakedefine HAVE_CUFFT\n": "/* #undef HAVE_CUFFT */\n",
+            "${OPENCV_CUDA_ARCH_BIN}": "",
+            "${OPENCV_CUDA_ARCH_FEATURES}": "",
+            "${OPENCV_CUDA_ARCH_PTX}": "",
+        },
     }),
     template = "@opencv//:cmake/templates/cvconfig.h.in",
 )
@@ -271,6 +287,36 @@ cc_library(
         "@androidndk//:cpufeatures",
     ],
     target_compatible_with = ["@platforms//os:android"],
+)
+
+# core's headers alone: its CUDA sources need them, and core needs the objects
+# of those sources.
+cc_library(
+    name = "core_cuda_headers",
+    hdrs = glob([
+        "modules/core/include/**/*.hpp",
+        "modules/core/include/**/*.h",
+    ]),
+    includes = ["modules/core/include"],
+    visibility = ["@opencv_contrib//:__pkg__"],
+    deps = [
+        ":_base_headers",
+        "@cuda//:npp",
+    ],
+)
+
+cuda_library(
+    name = "core_cuda",
+    srcs = glob(["modules/core/src/cuda/*.cu"]),
+    copts = OPENCV_CUDA_COPTS,
+    target_compatible_with = select({
+        ":have_cuda": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":core_cuda_headers",
+        "@opencv_contrib//:cudev",
+    ],
 )
 
 opencv_module(
@@ -398,6 +444,12 @@ opencv_module(
         "//conditions:default": [],
     }) + select({
         ":have_eigen": ["@eigen"],
+        "//conditions:default": [],
+    }) + select({
+        ":have_cuda": [
+            ":core_cuda",
+            "@cuda//:npp",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -756,6 +808,20 @@ bool_flag(
 config_setting(
     name = "have_eigen",
     flag_values = {":with_eigen": "True"},
+)
+
+# Core with its CUDA half, for the CUDA modules of opencv_contrib. It needs a
+# CUDA toolkit on the machine.
+bool_flag(
+    name = "with_cuda",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "have_cuda",
+    flag_values = {":with_cuda": "True"},
+    visibility = ["//visibility:public"],
 )
 
 config_setting(
