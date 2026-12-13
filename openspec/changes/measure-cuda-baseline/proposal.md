@@ -1,0 +1,130 @@
+# Proposal
+
+## Why
+
+Every later step that moves work to the GPU has to say what it gained, and
+the runtime switch that picks the GPU only for large images needs the image
+size where the GPU starts to win. Today the only CUDA timings come from one
+481x321 image on a GTX 1060, where the GPU loses, and they are skewed twice:
+the CUDA FFT builds a new FFT plan on every call, and the CPU side runs on a
+single thread. Nothing in CI compiles the CUDA build either, so it can break
+on `main` or on the `cuda` integration branch without anyone noticing.
+
+## What Changes
+
+- A CI workflow builds the benchmark and the C++ libraries with
+  `--//tools/bazel/features:cuda=true` against a CUDA 12.9 toolkit on a
+  hosted runner, on pull requests that change the C++ build or the
+  benchmark, and by hand. It runs nothing on a GPU.
+- The CUDA FFT tasks keep one `cv::cuda::DFT` from `cv::cuda::createDFT`
+  between runs instead of calling `cv::cuda::dft`, which plans the
+  transform again on every call.
+- New benchmark tasks: a Sobel gradient on the GPU (with and without the
+  memory transfer) beside the same gradient on the CPU.
+- Every CPU task in the GPU comparison (blur, FFT, gradient) runs twice: on
+  one thread, pinned with `cv::setNumThreads(1)`, and on all cores through
+  `cv::parallel_for_` over horizontal bands of the image. Both results are
+  the same image as the whole-image call.
+- New data sets in the benchmark's provider list: synthetic 1920x1080 and
+  3840x2160 frames generated at run time, and ETH3D's high-resolution
+  images when `tools/scripts/setup_eth3d.sh` has downloaded them.
+- Measured results from oxygen (GTX 1060) and the ZBook 15 Fury G8 (RTX
+  A3000 laptop GPU), recorded in `evaluation/performance/README.md` with the
+  crossover size per task, the machine, the driver and the CUDA version.
+
+Non-goals:
+
+- No GPU code in `libs/`. The runtime switch and a GPU gradient behind
+  `GradientI` come in the next change on the `cuda` branch.
+- No self-hosted GPU runner; the CI job only compiles. A GPU runner is
+  decided before the GPU edge source is ported.
+- No OpenCL, HIP or other GPU backend.
+- No change to any library's behavior, recorded contract or golden file.
+
+This change is the first on the `cuda` integration branch; it depends on no
+other change, and its pull request targets `cuda`, not `main`.
+
+## Capabilities
+
+### New Capabilities
+
+- `evaluation-gpu-benchmark`: what the GPU benchmark measures and how its
+  CPU baseline, its data sets and its recorded results are defined. It is the
+  first capability of the evaluation code, so the change adds the
+  `evaluation-` prefix to the spec naming rule in `openspec/config.yaml`.
+- `tooling-cuda-build-ci`: CI keeping the CUDA build of the repository
+  compiling.
+
+### Modified Capabilities
+
+None. No capability is specified under `openspec/specs/` yet.
+
+## Impact
+
+- Code: `evaluation/performance/src/gpuFFT.cpp`,
+  `evaluation/performance/src/gpuConv.cpp`, a new
+  `evaluation/performance/src/gpuGradient.cpp`,
+  `evaluation/performance/src/main.cpp`, a new support library under
+  `evaluation/performance/support/`, `evaluation/performance/BUILD.bazel`,
+  `evaluation/performance/tests/`, `resources/datasets/BUILD.bazel`,
+  `openspec/config.yaml` (the `evaluation-` spec prefix).
+- CI: a new `.github/workflows/cuda.yml`.
+- Dependencies: no new library. The CUDA build links `@opencv_contrib//:cudaarithm`
+  and `:cudafilters`, already in `docs/LICENSES.md`; the CI job installs
+  NVIDIA's CUDA packages on the runner only, never into what a release
+  ships.
+- Made stale, and updated by the work package whose behavior they describe:
+  - `evaluation/performance/README.md` (modules table, data sets, GPU
+    section, results) -- WP-002, WP-003, WP-004, WP-005.
+  - `docs/BAZEL.md`, CUDA section (what CI builds and with which CUDA
+    version) -- WP-001.
+  - `docs/development/ci.md`, the workflow table and the `ci:skip` list --
+    WP-001.
+  - `resources/README.md`, ETH3D section (the benchmark now reads it) --
+    WP-004.
+- Staying accurate: `README.md`, `AGENTS.md`, `apps/README.md`,
+  `apps/line_analyzer/README.md`, `docs/WSL.md`, `docs/LICENSES.md` (ETH3D
+  and the CUDA modules are already listed; only timings are recorded, no
+  image), `docs/development/ci-scopes.md`, `evaluation/README.md`,
+  `libs/edge/README.md`, `libs/imgproc/README.md`,
+  `tools/bazel/features/README.md`,
+  `.agents/skills/change-workflow/SKILL.md`.
+- Lister terms: `eval_performance`, `test_cuda`,
+  `--//tools/bazel/features:cuda`, `ETH3D`.
+
+## Decisions
+
+- Synthetic frames are generated at run time from a fixed seed, not stored:
+  a stored 4K frame per format would bloat the repository, and timing does
+  not depend on the content as long as it has edges.
+- The CI job uses CUDA 12.9, the newest release that still compiles for the
+  GTX 1060 (compute capability 6.1). CUDA 13 is run by hand on the ZBook.
+- The CI job installs only the CUDA packages the build needs (the compiler,
+  the runtime headers, cuFFT and NPP) from NVIDIA's apt repository, in a
+  workflow of its own beside `windows.yml`, not a slow job of `ci.yml`: it
+  needs its own runner setup, and no local proof covers a CUDA build, so it
+  ignores `ci:skip` as `windows.yml` does. No third-party toolkit action.
+- The workflow runs on pull requests whatever their base, so pull requests
+  into `cuda` are checked; pushes are checked on `main` only, as in every
+  other workflow.
+- The multi-threaded CPU variants split the image into horizontal bands that
+  overlap by the kernel radius, so each band's output equals the whole-image
+  call bit for bit. The multi-threaded FFT runs its row pass and its column
+  pass (`cv::DFT_ROWS` on bands, with a transpose between) across threads.
+- Single-threaded CPU tasks pin `cv::setNumThreads(1)` while they run,
+  because OpenCV may already parallelize some calls internally; the thread
+  count is part of every recorded result.
+- The helpers the tasks share (band splitting, the parallel FFT, the
+  synthetic provider) live in a `cc_library` under
+  `evaluation/performance/support/`, so tests can reach them; the benchmark
+  binary globs `src/` and would otherwise compile them twice.
+  `evaluation/` is not a C++ root in `tools/cpp/roots.txt`, so its targets
+  keep the plain `rules_cc` rules the package already uses.
+- Results live in the tables of `evaluation/performance/README.md`, the
+  median of 50 runs per task, as the thesis measured, with the machine,
+  driver and CUDA version.
+- None of these decisions outlives the change as a constraint on later work,
+  so the change writes no ADR.
+- Profile guarded: new benchmark behavior over five work packages and two
+  capabilities, with every task stating what to build; no migration, no
+  boundary move, no recorded contract.

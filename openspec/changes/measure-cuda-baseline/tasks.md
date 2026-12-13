@@ -1,0 +1,96 @@
+# Tasks
+
+## 1. WP-001 Compile the CUDA build in CI
+
+Depends: none
+Covers: CI compiles the CUDA build on pull requests that touch it
+Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
+
+- [ ] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
+  - Test: none -- a workflow has no unit test; its first run on this change's pull request, which changes `evaluation/performance/`, is the check, and a deliberate CUDA-only compile error pushed and reverted once shows it can fail
+  - Change: `.github/workflows/cuda.yml`
+  - Validate: `make lint-actions`, `make lint-yaml`
+- [ ] 1.2 Document the CUDA workflow where CI and the CUDA flag are described
+  - Test: none -- documentation only
+  - Change: `docs/development/ci.md`, `docs/BAZEL.md`
+  - Validate: `make lint-spell`
+
+## 2. WP-002 Reuse the CUDA FFT plan
+
+Depends: none
+Covers: The CUDA FFT reuses its plan
+Touches: `openspec/config.yaml`, `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/README.md`
+
+- [ ] 2.1 Allow the evaluation- prefix in the capability naming rule
+  - Test: none -- a planning rule's wording; no check reads it
+  - Change: `openspec/config.yaml`
+  - Validate: `make openspec-validate`
+- [ ] 2.2 Time the CUDA FFT with a plan kept between runs
+  - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.ReusedDftMatchesCpu` -- fails today because the test does not exist and nothing runs a `cv::cuda::DFT` twice with its plan kept
+  - Change: `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/README.md`
+  - Validate: `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`, `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance`
+
+## 3. WP-003 Compare the GPU with a multi-threaded CPU and add the gradient
+
+Depends: WP-002
+Covers: Every CPU task in the GPU comparison has a single-threaded and a multi-threaded variant; The GPU gradient is benchmarked against the CPU's
+Touches: `evaluation/performance/support/`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/tests/test_parallel_bands.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/src/gpuConv.cpp`, `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/src/gpuGradient.cpp`, `evaluation/performance/README.md`
+
+- [ ] 3.1 Blur and Sobel an image in parallel bands with the whole-image result
+  - Test: `evaluation/performance/tests/test_parallel_bands.cpp::ParallelBands.BlurEqualsWholeImage` and `::ParallelBands.SobelEqualsWholeImage` -- fail today because there is no band-parallel helper and no test target
+  - Change: `evaluation/performance/support/parallel_bands.hpp`, `evaluation/performance/support/BUILD.bazel`, `evaluation/performance/tests/test_parallel_bands.cpp`, `evaluation/performance/BUILD.bazel`
+  - Validate: `bazel test //evaluation/performance:test_parallel_bands`
+- [ ] 3.2 Spread the FFT's row and column passes over threads with the single-threaded spectrum
+  - Test: `evaluation/performance/tests/test_parallel_bands.cpp::ParallelBands.DftMatchesSingleThreaded` -- fails today because there is no parallel FFT helper
+  - Change: `evaluation/performance/support/parallel_bands.hpp`, `evaluation/performance/tests/test_parallel_bands.cpp`
+  - Validate: `bazel test //evaluation/performance:test_parallel_bands`
+- [ ] 3.3 Pin OpenCV to one thread for a single-threaded task and restore the count afterwards
+  - Test: `evaluation/performance/tests/test_parallel_bands.cpp::ParallelBands.SingleThreadScopeRestoresThreadCount` -- fails today because there is no scope that pins the thread count
+  - Change: `evaluation/performance/support/parallel_bands.hpp`, `evaluation/performance/tests/test_parallel_bands.cpp`
+  - Validate: `bazel test //evaluation/performance:test_parallel_bands`
+- [ ] 3.4 Time the CPU blur and FFT single-threaded and multi-threaded
+  - Test: none -- registers benchmark tasks over the helpers 3.1 to 3.3 test; the benchmark's task registry has no unit test
+  - Change: `evaluation/performance/src/gpuConv.cpp`, `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
+  - Validate: `bazel build //evaluation/performance:eval_performance`, `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance`
+- [ ] 3.5 Time a CUDA Sobel gradient, with and without transfers, beside the CPU's single- and multi-threaded
+  - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.SobelMatchesCpu` -- fails today because the test does not exist and no CUDA gradient is timed
+  - Change: `evaluation/performance/src/gpuGradient.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
+  - Validate: `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`, `bazel build //evaluation/performance:eval_performance`
+
+## 4. WP-004 Run the benchmark on drone-size frames and ETH3D
+
+Depends: WP-003
+Covers: The benchmark runs on the drone's frame sizes
+Touches: `evaluation/performance/support/`, `evaluation/performance/tests/test_providers.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/src/main.cpp`, `resources/datasets/BUILD.bazel`, `evaluation/performance/README.md`, `resources/README.md`
+
+- [ ] 4.1 Provide reproducible synthetic 1920x1080 and 3840x2160 frames
+  - Test: `evaluation/performance/tests/test_providers.cpp::Providers.SyntheticFramesHaveSizeAndRepeat` -- fails today because there is no synthetic provider
+  - Change: `evaluation/performance/support/providers.hpp`, `evaluation/performance/support/BUILD.bazel`, `evaluation/performance/tests/test_providers.cpp`, `evaluation/performance/BUILD.bazel`
+  - Validate: `bazel test //evaluation/performance:test_providers`
+- [ ] 4.2 Provide the downloaded ETH3D images, and nothing when they are absent
+  - Test: `evaluation/performance/tests/test_providers.cpp::Providers.MissingEth3dIsEmpty` -- fails today because there is no ETH3D provider
+  - Change: `evaluation/performance/support/providers.hpp`, `evaluation/performance/tests/test_providers.cpp`
+  - Validate: `bazel test //evaluation/performance:test_providers`
+- [ ] 4.3 List the synthetic and ETH3D providers in the benchmark's defaults
+  - Test: none -- `getDefaultProvider` in `main.cpp` has no unit test; the providers it adds are tested by 4.1 and 4.2
+  - Change: `evaluation/performance/src/main.cpp`, `evaluation/performance/BUILD.bazel`, `resources/datasets/BUILD.bazel`, `evaluation/performance/README.md`, `resources/README.md`
+  - Validate: `bazel build //evaluation/performance:eval_performance`, `make lint-cpp`
+
+## 5. WP-005 Measure on oxygen and the ZBook
+
+Depends: WP-001, WP-002, WP-003, WP-004
+Covers: Measured results are recorded with their setup
+Touches: `evaluation/performance/README.md`
+
+- [ ] 5.1 Record the GPU comparison measured on oxygen's GTX 1060
+  - Test: none -- a measurement, recorded as documentation
+  - Change: `evaluation/performance/README.md`
+  - Validate: none -- needs a person at oxygen to run `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU` and hand over its output
+- [ ] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000, with CUDA 12.9 and 13
+  - Test: none -- a measurement, recorded as documentation
+  - Change: `evaluation/performance/README.md`
+  - Validate: none -- needs a person at the ZBook to run the same command with each CUDA version and hand over its output
+- [ ] 5.3 State each task's crossover frame size on both machines
+  - Test: none -- derived from the recorded medians
+  - Change: `evaluation/performance/README.md`
+  - Validate: `make lint-spell`
