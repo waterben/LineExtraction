@@ -28,9 +28,15 @@ on `main` or on the `cuda` integration branch without anyone noticing.
 - New data sets in the benchmark's provider list: synthetic 1920x1080 and
   3840x2160 frames generated at run time, and ETH3D's high-resolution
   images when `tools/scripts/setup_eth3d.sh` has downloaded them.
-- Measured results from oxygen (GTX 1060) and the ZBook 15 Fury G8 (RTX
-  A3000 laptop GPU), recorded in `evaluation/performance/README.md` with the
-  crossover size per task, the machine, the driver and the CUDA version.
+- A CUDA build can name the GPU architecture OpenCV is built for and
+  reports, so CUDA 13, which no longer compiles for compute capability
+  below 7.5, builds at all; without the setting the build stays at
+  architecture 52, CUDA 12's default.
+- Measured results from oxygen (GTX 1060, CUDA 12.9) and the ZBook 15 Fury
+  G8 (RTX A3000 laptop GPU, CUDA 12.9 and 13), each from the default PTX
+  build and a native build for the card, recorded in
+  `evaluation/performance/README.md` with the crossover size per task, the
+  machine, the driver and the CUDA version.
 
 Non-goals:
 
@@ -40,6 +46,8 @@ Non-goals:
   decided before the GPU edge source is ported.
 - No OpenCL, HIP or other GPU backend.
 - No change to any library's behavior, recorded contract or golden file.
+  The OpenCV overlay in the local registry changes only by the architecture
+  setting, with its default unchanged.
 
 This change is the first on the `cuda` integration branch; it depends on no
 other change, and its pull request targets `cuda`, not `main`.
@@ -69,6 +77,10 @@ None. No capability is specified under `openspec/specs/` yet.
   `evaluation/performance/tests/`, `resources/datasets/BUILD.bazel`,
   `openspec/config.yaml` (the `evaluation-` spec prefix).
 - CI: a new `.github/workflows/cuda.yml`.
+- Toolchain: the OpenCV overlay in the local Bazel registry
+  (`tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/overlay/BUILD.bazel`,
+  its `source.json` integrity and `MODULE.bazel.lock`), planned in WP-006
+  and granted as `toolchain` for this change.
 - Dependencies: no new library. The CUDA build links `@opencv_contrib//:cudaarithm`
   and `:cudafilters`, already in `docs/LICENSES.md`; the CI job installs
   NVIDIA's CUDA packages on the runner only, never into what a release
@@ -77,7 +89,8 @@ None. No capability is specified under `openspec/specs/` yet.
   - `evaluation/performance/README.md` (modules table, data sets, GPU
     section, results) -- WP-002, WP-003, WP-004, WP-005.
   - `docs/BAZEL.md`, CUDA section (what CI builds and with which CUDA
-    version) -- WP-001.
+    version) -- WP-001; its "CUDA 13 no longer supports Pascal" note gains
+    the architecture setting -- WP-006.
   - `docs/development/ci.md`, the workflow table and the `ci:skip` list --
     WP-001.
   - `resources/README.md`, ETH3D section (the benchmark now reads it) --
@@ -99,6 +112,22 @@ None. No capability is specified under `openspec/specs/` yet.
   not depend on the content as long as it has edges.
 - The CI job uses CUDA 12.9, the newest release that still compiles for the
   GTX 1060 (compute capability 6.1). CUDA 13 is run by hand on the ZBook.
+- CUDA 13 stays in this change (the person's choice in refine). The overlay
+  hard-codes `${OPENCV_CUDA_ARCH_BIN}`, `_FEATURES` and `_PTX` as `52`
+  (`overlay/BUILD.bazel:225-234`), which CUDA 13 cannot target. Expected
+  diff: the overlay gains a string flag, `@opencv//:cuda_arch`, default
+  `52`, whose value fills those three strings through a `select` over the
+  architectures in use (52, 61, 75, 86); a build passes it together with
+  `--@rules_cuda//cuda:archs` for the same architecture. `source.json`'s
+  overlay integrity is recomputed and `MODULE.bazel.lock` refreshed. This
+  is a toolchain change, planned as task 6.1 and granted.
+- Every GPU result is recorded from two builds: the default, whose kernels
+  are compute 5.2 PTX the driver compiles on the card, and a native build
+  for the card through `--@rules_cuda//cuda:archs`, each labeled. Where the
+  flag does not reach OpenCV's kernels, only the PTX build is recorded,
+  with the reason.
+- The two CUDA test tasks (2.2, 3.5) are compiled by CI only; they first
+  run on a GPU at oxygen, in task 5.1.
 - The CI job installs only the CUDA packages the build needs (the compiler,
   the runtime headers, cuFFT and NPP) from NVIDIA's apt repository, in a
   workflow of its own beside `windows.yml`, not a slow job of `ci.yml`: it

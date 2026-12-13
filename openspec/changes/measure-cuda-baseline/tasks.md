@@ -78,19 +78,34 @@ Touches: `evaluation/performance/support/`, `evaluation/performance/tests/test_p
 
 ## 5. WP-005 Measure on oxygen and the ZBook
 
-Depends: WP-001, WP-002, WP-003, WP-004
+Depends: WP-002, WP-003, WP-004
 Covers: Measured results are recorded with their setup
 Touches: `evaluation/performance/README.md`
 
-- [ ] 5.1 Record the GPU comparison measured on oxygen's GTX 1060
+- [ ] 5.1 Record the GPU comparison measured on oxygen's GTX 1060, from the default PTX build and a native sm_61 build, with `test_cuda` passing there
+  - Test: `evaluation/performance/tests/test_cuda.cpp` -- `CudaTest.ReusedDftMatchesCpu` and `CudaTest.SobelMatchesCpu` have only been compiled, by CI; this is their first run on a GPU
+  - Change: `evaluation/performance/README.md`
+  - Validate: none -- needs a person at oxygen to run `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`, then `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU` once as built and once with `--@rules_cuda//cuda:archs=sm_61`, and hand over the output; where the archs flag does not reach OpenCV's kernels, the README says so and records the PTX build only
+- [ ] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000 with CUDA 12.9, from the default PTX build and a native sm_86 build
   - Test: none -- a measurement, recorded as documentation
   - Change: `evaluation/performance/README.md`
-  - Validate: none -- needs a person at oxygen to run `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU` and hand over its output
-- [ ] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000, with CUDA 12.9 and 13
-  - Test: none -- a measurement, recorded as documentation
-  - Change: `evaluation/performance/README.md`
-  - Validate: none -- needs a person at the ZBook to run the same command with each CUDA version and hand over its output
-- [ ] 5.3 State each task's crossover frame size on both machines
+  - Validate: none -- needs a person at the ZBook to run `test_cuda` and the benchmark as in 5.1, with `--@rules_cuda//cuda:archs=sm_86` for the native build, and hand over the output
+- [ ] 5.3 State each task's crossover frame size on both machines with CUDA 12.9
   - Test: none -- derived from the recorded medians
   - Change: `evaluation/performance/README.md`
   - Validate: `make lint-spell`
+
+## 6. WP-006 Build and measure with CUDA 13
+
+Depends: WP-005
+Covers: The CUDA build follows the compiled architecture; Measured results are recorded with their setup
+Touches: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/`, `MODULE.bazel.lock`, `docs/BAZEL.md`, `evaluation/performance/README.md`
+
+- [ ] 6.1 Let a build name the CUDA architecture OpenCV reports, so a CUDA 13 build, whose oldest target is compute capability 7.5, passes `DeviceRunsTheBuiltArchitectures`
+  - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.DeviceRunsTheBuiltArchitectures` -- fails today on a CUDA 13 build, or the build fails, because the overlay hard-codes architecture 52, CUDA 12's default, which CUDA 13 cannot compile for
+  - Change: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/overlay/BUILD.bazel`, `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/source.json`, `MODULE.bazel.lock`, `docs/BAZEL.md`
+  - Validate: `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance`, `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`
+- [ ] 6.2 Record the GPU comparison measured on the ZBook with CUDA 13 beside its CUDA 12.9 results
+  - Test: none -- a measurement, recorded as documentation
+  - Change: `evaluation/performance/README.md`
+  - Validate: none -- needs a person at the ZBook with CUDA 13 installed to run `test_cuda` and the benchmark as in 5.2 and hand over the output

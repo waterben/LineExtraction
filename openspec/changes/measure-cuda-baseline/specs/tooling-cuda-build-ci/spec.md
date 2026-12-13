@@ -40,3 +40,23 @@ MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 
 - **WHEN** a pull request labeled `ci:skip` changes a file under `libs/`
 - **THEN** the CUDA workflow still runs
+
+### Requirement: The CUDA build follows the compiled architecture
+
+A CUDA build SHALL let the person name the GPU architecture OpenCV is built
+for and reports, so that a build with CUDA 13, which cannot compile for
+compute capability below 7.5, builds and reports an architecture its device
+runs. Without that setting, the build MUST stay as it is today: architecture
+52, the default of CUDA 12.
+
+#### Scenario: A CUDA 13 build runs on an Ampere GPU
+
+- **WHEN** the benchmark is built with CUDA 13 and the architecture set to 86,
+  and `test_cuda` runs on an RTX A3000
+- **THEN** the build succeeds and `CudaTest.DeviceRunsTheBuiltArchitectures`
+  passes
+
+#### Scenario: A CUDA 12 build without the setting is unchanged
+
+- **WHEN** the benchmark is built with CUDA 12.9 and no architecture setting
+- **THEN** OpenCV reports architecture 52, as before this change
