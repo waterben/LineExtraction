@@ -3,6 +3,6 @@
   "integrity": "sha256-PMQuhMexu5JsZFGiGtFZX1bFsQvjodeqLzxxaiW3rjk=",
   "strip_prefix": "dlib-19.24",
   "overlay": {
-    "BUILD.bazel": "sha256-fZ7rD6f8esgn7D6cLaY3S6JCsic06RjadT63ocapjhU="
+    "BUILD.bazel": "sha256-UjQ/Ig6JXaxIuOkv47XE/vamzdpTK+EatB0x0fWH3x4="
   }
 }
