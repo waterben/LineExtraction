@@ -108,10 +108,14 @@ class EntryFFTCLNT : public CVPerformanceTaskBase {
 // =============================================================================
 
 /// @brief CUDA FFT with memory transfer performance task
+///
+/// The FFT plan is made once per image size, in prepareImpl, and kept: a
+/// cv::cuda::dft call would plan the transform again on every timed run.
 class EntryFFTCuda : public CVPerformanceTaskBase {
   cv::Mat complexI_;
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Ptr<cv::cuda::DFT> dft_{};
 
  public:
   EntryFFTCuda() : CVPerformanceTaskBase("FFT Cuda") {}
@@ -125,23 +129,27 @@ class EntryFFTCuda : public CVPerformanceTaskBase {
     cv::Mat planes[] = {cv::Mat_<float>(padded), cv::Mat::zeros(padded.size(), CV_32F)};
     cv::merge(planes, 2, complexI_);
     in_.upload(complexI_);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_ = cv::cuda::createDFT(in_.size(), cv::DFT_COMPLEX_INPUT);
+    dft_->compute(in_, tmp_);
     cv::Mat tmp2;
     tmp_.download(tmp2);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
     in_.upload(complexI_);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_->compute(in_, tmp_);
     cv::Mat tmp2;
     tmp_.download(tmp2);
   }
 };
 
 /// @brief CUDA FFT without memory transfer (compute only) performance task
+///
+/// Keeps its FFT plan between runs, as EntryFFTCuda does.
 class EntryFFTCudaNT : public CVPerformanceTaskBase {
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Ptr<cv::cuda::DFT> dft_{};
 
  public:
   EntryFFTCudaNT() : CVPerformanceTaskBase("FFT Cuda NT") {}
@@ -156,11 +164,13 @@ class EntryFFTCudaNT : public CVPerformanceTaskBase {
     cv::Mat complexI;
     cv::merge(planes, 2, complexI);
     in_.upload(complexI);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_ = cv::cuda::createDFT(in_.size(), cv::DFT_COMPLEX_INPUT);
+    dft_->compute(in_, tmp_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_->compute(in_, tmp_);
+    cv::cuda::Stream::Null().waitForCompletion();  // time the transform, not its launch
   }
 };
 #endif

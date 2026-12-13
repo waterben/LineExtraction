@@ -23,14 +23,16 @@ Depends: none
 Covers: The CUDA FFT reuses its plan
 Touches: `openspec/config.yaml`, `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/README.md`
 
-- [ ] 2.1 Allow the evaluation- prefix in the capability naming rule
+- [x] 2.1 Allow the evaluation- prefix in the capability naming rule
   - Test: none -- a planning rule's wording; no check reads it
   - Change: `openspec/config.yaml`
   - Validate: `make openspec-validate`
-- [ ] 2.2 Time the CUDA FFT with a plan kept between runs
+  - Outcome: 2026-12-13: `make openspec-validate` passed (1 change, strict). The rule now lists `evaluation-` beside `tooling-`.
+- [x] 2.2 Time the CUDA FFT with a plan kept between runs
   - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.ReusedDftMatchesCpu` -- fails today because the test does not exist and nothing runs a `cv::cuda::DFT` twice with its plan kept
   - Change: `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/README.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`, `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance`
+  - Outcome: 2026-12-13: red not observed: this session has no GPU, so `test_cuda` compiles and skips every case (D-003); the red was the test's absence. Both CUDA FFT tasks now make a `cv::cuda::DFT` with `cv::cuda::createDFT` in `prepareImpl` and call its `compute` on every run; `FFT Cuda NT` waits for the null stream so it times the transform, not its launch. With CUDA 12.9 installed here from NVIDIA's packages: `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` passed, its 4 cases skipped (no CUDA device); `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance` passed. The CI workflow's own command, `bazel build --//tools/bazel/features:cuda=true //libs/... //evaluation/performance/...`, passed here too (1414 actions, 11 minutes cold on 4 cores), and failed as it should with a `static_assert(false)` put inside `#ifdef ENABLE_CUDA` in `gpuFFT.cpp`, while the build without the flag passed; the assert was removed again (D-008). After the review's fix (plans made with `cv::DFT_COMPLEX_INPUT`), `test_cuda` passed again with its cases skipped and the CUDA `eval_performance` build passed. `GpuMat` results first run on a GPU in task 5.1.
 
 ## 3. WP-003 Compare the GPU with a multi-threaded CPU and add the gradient
 

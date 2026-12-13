@@ -72,8 +72,11 @@ bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eva
 
 `./tools/scripts/detect_bazel_features.sh` turns the flag on for good on a
 machine with a toolkit. `Conv Cuda` and `FFT Cuda` include the memory transfer,
-the `NT` tasks do not. The OpenCL tasks run only where OpenCV has an OpenCL
-device; the OpenCV this repository builds has OpenCL off.
+the `NT` tasks do not. The CUDA FFT tasks plan the transform once per image
+size, with `cv::cuda::createDFT`, and reuse that plan on every timed run, so
+their times hold the transform alone and not its planning. The OpenCL tasks
+run only where OpenCV has an OpenCL device; the OpenCV this repository builds
+has OpenCL off.
 
 ## Related
 

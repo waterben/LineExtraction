@@ -1,5 +1,12 @@
 # Review
 
+## 2026-12-13 -- fresh-context reviewer (task loop) -- 47d704f.. -- WP-002 Reuse the CUDA FFT plan
+
+Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.
+
+- fix: `cv::cuda::createDFT(size, 0)` builds a real-to-complex plan, and its `compute` asserts on the benchmark's 2-channel input; `cv::cuda::dft` added `cv::DFT_COMPLEX_INPUT` itself. On a GPU both CUDA FFT tasks and `ReusedDftMatchesCpu` would have thrown. Fixed: the plan is made with `cv::DFT_COMPLEX_INPUT` at all three sites, the same complex-to-complex transform the old call ran. No GPU here, so the fix is compiled, not run (D-003).
+- Noted, not counted: the new `dft_` members had no `{}` initializer, unlike the file's other classes; given one with the fix.
+
 ## 2026-12-13 -- fresh-context reviewer (task loop) -- aae5a29.. -- WP-001 Compile the CUDA build in CI
 
 Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.

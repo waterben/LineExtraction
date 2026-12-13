@@ -56,4 +56,19 @@ TEST_F(CudaTest, DftMatchesCpu) {
   EXPECT_LE(cv::norm(expected, cv::Mat(result), cv::NORM_L2 | cv::NORM_RELATIVE), 1e-5);
 }
 
+TEST_F(CudaTest, ReusedDftMatchesCpu) {
+  const cv::Mat src = randomImage(CV_32FC2);
+  cv::Mat expected;
+  cv::dft(src, expected, cv::DFT_COMPLEX_OUTPUT);
+
+  // One plan, made once and kept, as the benchmark's CUDA FFT tasks keep it
+  const cv::Ptr<cv::cuda::DFT> dft = cv::cuda::createDFT(src.size(), cv::DFT_COMPLEX_INPUT);
+  const cv::cuda::GpuMat input(src);
+  for (int run = 0; run < 2; ++run) {
+    cv::cuda::GpuMat result;
+    dft->compute(input, result);
+    EXPECT_LE(cv::norm(expected, cv::Mat(result), cv::NORM_L2 | cv::NORM_RELATIVE), 1e-4) << "run " << run;
+  }
+}
+
 }  // namespace
