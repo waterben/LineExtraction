@@ -45,12 +45,13 @@ The benchmark framework uses a registry pattern:
 
 - **`CVPerformanceTaskBase`** — Base class for all benchmark tasks
 - **`addPerformanceTest()`** — Register a test in the global registry
-- **`getDefaultProvider()`** — Standard datasets (BSDS500, MDB-Q/H/F) via Bazel runfiles
+- **`getDefaultProvider()`** — The datasets below: the synthetic drone-size frames, and BSDS500, MDB-Q/H/F and ETH3D via Bazel runfiles
 - Each `.cpp` module registers its benchmarks via static initialization
 
 ## Datasets
 
-Benchmarks use these image datasets (auto-downloaded by Bazel):
+Benchmarks use these image datasets: BSDS500 is downloaded by Bazel, MDB and ETH3D
+by their setup scripts, and the synthetic frames are drawn at run time:
 
 | Dataset | Source | Description |
 |---------|--------|-------------|
@@ -58,6 +59,17 @@ Benchmarks use these image datasets (auto-downloaded by Bazel):
 | MDB-Q | `//resources/datasets:mdb_q` | Middlebury quarter resolution |
 | MDB-H | `//resources/datasets:mdb_h` | Middlebury half resolution |
 | MDB-F | `//resources/datasets:mdb_f` | Middlebury full resolution |
+| ETH3D | `//resources/datasets:eth3d` | ETH3D's high-resolution multi-view images, once `./tools/scripts/setup_eth3d.sh` downloaded them; empty otherwise |
+| Synthetic-1920x1080 | drawn at run time | One reproducible 1080p frame, the drone's low-latency size |
+| Synthetic-3840x2160 | drawn at run time | One reproducible 4K frame, the drone's high-accuracy size |
+
+The synthetic frames are drawn by `syntheticFrame` in
+[support/providers.hpp](support/providers.hpp) from a fixed seed: rectangles,
+ellipses and lines of random gray levels on a gradient, with mild noise, so they
+have edges at every scale and, from the same OpenCV, the same pixels on every
+run and machine.
+`test_providers` holds them to their size and to repeating, and the ETH3D
+provider to being empty without a download.
 
 ## GPU Support
 

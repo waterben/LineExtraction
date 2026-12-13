@@ -35,3 +35,7 @@ Why: the review asked whether to also save from `cuda`; that changes cache scope
 ## D-008 -- 2026-12-13 -- 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them -- open
 What: task 1.1 is ticked with its `Test:` not yet observed: the workflow's first run and the deliberate CUDA-only compile error both need this change's pull request, which only a person's request opens; the run builds the CI command locally with the same CUDA packages instead, and records its result in task 2.2's `Outcome:`.
 Why: no workflow runs before a pull request exists, and no later task plans the check; recording it here keeps it from dropping out before the change is archived.
+
+## D-009 -- 2026-12-13 -- WP-004 Run the benchmark on drone-size frames and ETH3D -- open
+What: the ETH3D provider names each image by its file name alone, as every file provider of `libs/eval` does, so two scenes with an image of the same name would share one result row; the run left the naming as it is.
+Why: the review found that a task keys its results by the image's name across all providers (`cv_performance_task.hpp`), so a collision would undercount silently, as MiddEval3's `im0.png` already does for MDB. A scene-prefixed name in the provider, or a change to how `libs/eval` keys results, changes how results are reported per data set; a person decides before task 5.1 records any.

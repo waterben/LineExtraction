@@ -10,3 +10,14 @@ cc_library(
     visibility = ["//evaluation/performance:__pkg__"],
     deps = ["@opencv"],
 )
+
+# The benchmark's data providers beyond the file-based ones of libs/eval.
+cc_library(
+    name = "providers",
+    hdrs = ["providers.hpp"],
+    visibility = ["//evaluation/performance:__pkg__"],
+    deps = [
+        "//libs/eval:lib_eval",
+        "@opencv",
+    ],
+)

@@ -1,5 +1,14 @@
 # Review
 
+## 2026-12-13 -- fresh-context reviewer (task loop) -- 912402e.. -- WP-004 Run the benchmark on drone-size frames and ETH3D
+
+Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.
+
+- fix: `evaluation/performance/README.md` (registry list, "auto-downloaded by Bazel") and `evaluation/README.md` still named only BSDS500 and MDB. Fixed.
+- fix: the README promised the same pixels on every machine while the frame used anti-aliased drawing, a fractional ellipse angle and `RNG::NORMAL` noise, which also clamped to non-negative values. Fixed: integer-only drawing (`cv::LINE_8`, whole-degree angles) and integer noise in [-4, 4]; the README says "from the same OpenCV".
+- fix: the provider handed out data sharing the cached frame's pixels, which a task writing into its input could change for later runs. Fixed: it hands out a copy.
+- decide: ETH3D images named by file name alone could collide across scenes and overwrite each other's results. Recorded as D-009.
+
 ## 2026-12-13 -- fresh-context reviewer (task loop) -- 40fc5ae.. -- WP-003 Compare the GPU with a multi-threaded CPU and add the gradient
 
 Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.

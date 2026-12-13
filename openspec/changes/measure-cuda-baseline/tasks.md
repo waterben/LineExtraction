@@ -72,18 +72,21 @@ Depends: WP-003
 Covers: The benchmark runs on the drone's frame sizes
 Touches: `evaluation/performance/support/`, `evaluation/performance/tests/test_providers.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/src/main.cpp`, `resources/datasets/BUILD.bazel`, `evaluation/performance/README.md`, `resources/README.md`
 
-- [ ] 4.1 Provide reproducible synthetic 1920x1080 and 3840x2160 frames
+- [x] 4.1 Provide reproducible synthetic 1920x1080 and 3840x2160 frames
   - Test: `evaluation/performance/tests/test_providers.cpp::Providers.SyntheticFramesHaveSizeAndRepeat` -- fails today because there is no synthetic provider
   - Change: `evaluation/performance/support/providers.hpp`, `evaluation/performance/support/BUILD.bazel`, `evaluation/performance/tests/test_providers.cpp`, `evaluation/performance/BUILD.bazel`
   - Validate: `bazel test //evaluation/performance:test_providers`
-- [ ] 4.2 Provide the downloaded ETH3D images, and nothing when they are absent
+  - Outcome: 2026-12-13: red observed: with `support/providers.hpp` empty, `bazel test //evaluation/performance:test_providers` failed to compile (`'lsfm' has not been declared`), the reason the task gave, for 4.1 and 4.2 at once. `SyntheticFrameProvider` gives one `syntheticFrame` per provider, drawn from a fixed seed (rectangles, ellipses and lines on a gradient, mild noise), in a new `support:providers` library. `SyntheticFramesHaveSizeAndRepeat` checks both sizes, 8-bit, one frame per pass, the same pixels after a rewind and a non-constant frame; `SyntheticFrameIsTheSameInAnotherProvider` checks another provider of the same size draws the same frame. After the review the frame is drawn with integer operations only and handed out as a copy; `bazel test //evaluation/performance:test_providers` passed again.
+- [x] 4.2 Provide the downloaded ETH3D images, and nothing when they are absent
   - Test: `evaluation/performance/tests/test_providers.cpp::Providers.MissingEth3dIsEmpty` -- fails today because there is no ETH3D provider
   - Change: `evaluation/performance/support/providers.hpp`, `evaluation/performance/tests/test_providers.cpp`
   - Validate: `bazel test //evaluation/performance:test_providers`
-- [ ] 4.3 List the synthetic and ETH3D providers in the benchmark's defaults
+  - Outcome: 2026-12-13: red observed with 4.1's (no provider). `makeEth3dProvider` parses each `<scene>/images` below the root and returns an empty provider named `ETH3D` when the root is absent; `MissingEth3dIsEmpty` passed. `bazel test //evaluation/performance:test_providers` passed.
+- [x] 4.3 List the synthetic and ETH3D providers in the benchmark's defaults
   - Test: none -- `getDefaultProvider` in `main.cpp` has no unit test; the providers it adds are tested by 4.1 and 4.2
   - Change: `evaluation/performance/src/main.cpp`, `evaluation/performance/BUILD.bazel`, `resources/datasets/BUILD.bazel`, `evaluation/performance/README.md`, `resources/README.md`
   - Validate: `bazel build //evaluation/performance:eval_performance`, `make lint-cpp`
+  - Outcome: 2026-12-13: `getDefaultProvider` adds the two synthetic providers first, in every run (so a run without any download still has data), and the ETH3D provider beside MDB in both the runfiles and the standalone branch; `//resources/datasets:eth3d` is a new filegroup of each scene's `images/` (the README already named it, but it did not exist), a data dependency of `eval_performance`. `main.cpp` keeps its CRLF line endings. `bazel build //evaluation/performance:eval_performance` passed, and with `--//tools/bazel/features:cuda=true` too; `make lint-cpp` passed; buildifier passed on the three BUILD files; the pinned clang-format passed. The benchmark itself was not run here: its GPU tests need a CUDA device (task 5.1).
 
 ## 5. WP-005 Measure on oxygen and the ZBook
 

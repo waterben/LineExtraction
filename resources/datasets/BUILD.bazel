@@ -52,6 +52,16 @@ filegroup(
     ),
 )
 
+# tools/scripts/setup_eth3d.sh: each scene's images, which the performance
+# benchmark reads; the camera files and point clouds stay out of its runfiles.
+filegroup(
+    name = "eth3d",
+    srcs = glob(
+        ["ETH3D/*/images/**"],
+        allow_empty = True,
+    ),
+)
+
 # Noise test images used by examples/edge and examples/imgproc.
 filegroup(
     name = "noise",
