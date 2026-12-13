@@ -2,19 +2,24 @@
 /// @brief Thesis evaluation: Even-order derivative parameter optimization
 ///
 /// Tests parameter optimization for even-order derivative filters.
-/// Evaluates gradient quality with different filter parameters using dlib optimization.
+/// Evaluates gradient quality with different filter parameters using a box-constrained L-BFGS-B solver (LBFGS++).
 
 #include <imgproc/derivative_gradient.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
 
+#include <Eigen/Core>
+
+#include <LBFGSB.h>
+#include <cmath>
 #include <ctime>
+#include <exception>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <string>
 #define DISABLE_DC_ZERO_FIX
-#include <dlib/optimization.h>
 #include <imgproc/laplace.hpp>
 #include <imgproc/quadratureG2.hpp>
 #include <imgproc/quadratureS.hpp>
@@ -35,52 +40,71 @@ void showGradient(const std::string& name, const cv::Mat& mag, double mul = 1) {
 double d_lower = 0.1, d_upper = 10, start = 1;
 cv::Mat white(18, 18, CV_64F, 1);
 
-template <class GRAD,
-          class search_strategy_type = dlib::bfgs_search_strategy,
-          class stop_strategy_type = dlib::objective_delta_stop_strategy>
-double optimizeGradKernel(GRAD& grad,
-                          double derivative_prec = 1e-7,
-                          search_strategy_type search = dlib::bfgs_search_strategy(),
-                          stop_strategy_type stop = dlib::objective_delta_stop_strategy(1e-7)) {
-  typedef dlib::matrix<double, 0, 1> column_vector;
-
-  auto eval = [&](const column_vector& v) -> double {
-    grad.kernelSpacing(v(0));
-    return std::abs(cv::sum(grad.kernel())[0]);
+/// @brief Minimize a scalar function of the kernel spacing within [d_lower, d_upper].
+///
+/// Runs L-BFGS-B with a central-difference derivative and returns the
+/// smallest value evaluated, so a line-search failure near a kink of the
+/// objective still yields the best spacing found. The spacing is left at
+/// that best point.
+template <class SetSpacing, class Eval>
+double minimizeSpacing(SetSpacing set_spacing, Eval eval, double derivative_prec = 1e-7) {
+  double best_x = start;
+  double best_f = std::numeric_limits<double>::infinity();
+  auto value = [&](double x) {
+    const double f = eval(x);
+    if (f < best_f) {
+      best_f = f;
+      best_x = x;
+    }
+    return f;
+  };
+  auto objective = [&](const Eigen::VectorXd& x, Eigen::VectorXd& grad) {
+    const double f = value(x(0));
+    grad(0) = (eval(x(0) + derivative_prec) - eval(x(0) - derivative_prec)) / (2 * derivative_prec);
+    return f;
   };
 
-  grad.kernelSpacing(start);
-  column_vector starting_point(1), lower(1), upper(1);
-  starting_point = start;
-  lower = d_lower;
-  upper = d_upper;
-  return dlib::find_min_box_constrained(search, stop, eval, dlib::derivative(eval, derivative_prec), starting_point,
-                                        lower, upper);
+  LBFGSpp::LBFGSBParam<double> param;
+  param.epsilon = 0;
+  param.epsilon_rel = 0;
+  param.past = 1;
+  param.delta = 1e-7;
+  param.max_iterations = 200;
+  LBFGSpp::LBFGSBSolver<double> solver(param);
+  Eigen::VectorXd x(1), lower(1), upper(1);
+  x(0) = start;
+  lower(0) = d_lower;
+  upper(0) = d_upper;
+  double fx = 0;
+  try {
+    solver.minimize(objective, x, fx, lower, upper);
+  } catch (const std::exception&) {
+    // Keep the best point evaluated before the solver gave up.
+  }
+  set_spacing(best_x);
+  return best_f;
 }
 
-template <class GRAD,
-          class search_strategy_type = dlib::bfgs_search_strategy,
-          class stop_strategy_type = dlib::objective_delta_stop_strategy>
-double optimizeGradKernel2(GRAD& grad,
-                           double derivative_prec = 1e-7,
-                           search_strategy_type search = dlib::bfgs_search_strategy(),
-                           stop_strategy_type stop = dlib::objective_delta_stop_strategy(1e-7)) {
-  typedef dlib::matrix<double, 0, 1> column_vector;
+template <class GRAD>
+double optimizeGradKernel(GRAD& grad, double derivative_prec = 1e-7) {
+  auto set_spacing = [&](double x) { grad.kernelSpacing(x); };
+  auto eval = [&](double x) -> double {
+    grad.kernelSpacing(x);
+    return std::abs(cv::sum(grad.kernel())[0]);
+  };
+  return minimizeSpacing(set_spacing, eval, derivative_prec);
+}
 
-  auto eval = [&](const column_vector& v) -> double {
-    grad.kernelSpacing(v(0));
+template <class GRAD>
+double optimizeGradKernel2(GRAD& grad, double derivative_prec = 1e-7) {
+  auto set_spacing = [&](double x) { grad.kernelSpacing(x); };
+  auto eval = [&](double x) -> double {
+    grad.kernelSpacing(x);
     grad.process(white);
     cv::Mat mag = grad.even();
     return std::abs(mag.at<double>(0, 0));
   };
-
-  grad.kernelSpacing(start);
-  column_vector starting_point(1), lower(1), upper(1);
-  starting_point = start;
-  lower = d_lower;
-  upper = d_upper;
-  return dlib::find_min_box_constrained(search, stop, eval, dlib::derivative(eval, derivative_prec), starting_point,
-                                        lower, upper);
+  return minimizeSpacing(set_spacing, eval, derivative_prec);
 }
 
 
