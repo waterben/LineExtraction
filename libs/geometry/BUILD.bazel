@@ -9,8 +9,8 @@ project_cc_library(
     name = "lib_geometry_core",
     deps = [
         "//libs/utility:lib_utility",
-        "@lbfgspp",
         "@eigen",
+        "@lbfgspp",
         "@opencv",
     ],
 )

@@ -6,11 +6,10 @@ package(default_visibility = ["//visibility:public"])
 
 cc_library(
     name = "lbfgspp",
-    hdrs = glob([
+    hdrs = [
         "include/LBFGS.h",
         "include/LBFGSB.h",
-        "include/LBFGSpp/*.h",
-    ]),
+    ] + glob(["include/LBFGSpp/*.h"]),
     includes = ["include"],
     deps = ["@eigen"],
 )
