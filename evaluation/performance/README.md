@@ -21,8 +21,10 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [spe.cpp](src/spe.cpp) | Sub-pixel edge localization: linear, quadratic, Gaussian interpolation |
 | [line_fit.cpp](src/line_fit.cpp) | Line fitting on edge segments |
 | [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, CP, EL, EP, Burns, FGIOI) |
-| [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU vs OpenCL vs CUDA |
-| [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU vs OpenCL vs CUDA with memory transfer analysis |
+| [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU (one thread and all cores) vs OpenCL vs CUDA |
+| [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
+| [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers |
+| [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
 ## Building & Running
 
@@ -59,7 +61,7 @@ Benchmarks use these image datasets (auto-downloaded by Bazel):
 
 ## GPU Support
 
-The GPU benchmarks (gpuConv, gpuFFT) run in a build with CUDA, which needs a
+The GPU benchmarks (gpuConv, gpuFFT, gpuGradient) run in a build with CUDA, which needs a
 CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 
 ```bash
@@ -71,8 +73,26 @@ bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eva
 ```
 
 `./tools/scripts/detect_bazel_features.sh` turns the flag on for good on a
-machine with a toolkit. `Conv Cuda` and `FFT Cuda` include the memory transfer,
-the `NT` tasks do not. The CUDA FFT tasks plan the transform once per image
+machine with a toolkit. `Conv Cuda`, `FFT Cuda` and `Gradient Cuda` include the
+memory transfer, the `NT` tasks do not.
+
+Every CPU task of the comparison runs twice. The `CPU ST` task is OpenCV's
+whole-image call with its thread count pinned to 1 for the warmup and every
+timed run, since OpenCV parallelizes some calls on its own. The `CPU MT` task
+uses every core OpenCV's thread count allows (`cv::getNumThreads()`): the blur
+and the gradient run in horizontal bands, one per thread, each filtered with a
+kernel radius of rows above and below it as an image of its own
+(`cv::BORDER_ISOLATED`) and cropped, so its result equals the whole-image call
+bit for bit, and reuse their band buffers between runs; the FFT runs its row pass and its column pass with
+`cv::DFT_ROWS` on bands of rows, with a transpose between, and agrees with the
+single-threaded spectrum within a relative 1e-4. `test_parallel_bands` holds
+both to those results:
+
+```bash
+bazel test //evaluation/performance:test_parallel_bands
+```
+
+The CUDA FFT tasks plan the transform once per image
 size, with `cv::cuda::createDFT`, and reuse that plan on every timed run, so
 their times hold the transform alone and not its planning. The OpenCL tasks
 run only where OpenCV has an OpenCL device; the OpenCV this repository builds

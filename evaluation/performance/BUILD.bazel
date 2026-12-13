@@ -24,6 +24,7 @@ cc_binary(
     ],
     local_defines = if_cuda_enabled(["ENABLE_CUDA"]),
     deps = [
+        "//evaluation/performance/support",
         "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
         "//libs/imgproc:lib_imgproc",
@@ -57,4 +58,18 @@ cc_test(
         "@opencv_contrib//:cudaarithm",
         "@opencv_contrib//:cudafilters",
     ]),
+)
+
+# The multi-threaded CPU baselines of the GPU benchmark, held to OpenCV's
+# single-threaded whole-image calls. Large frames, so it is not small.
+cc_test(
+    name = "test_parallel_bands",
+    size = "medium",
+    srcs = ["tests/test_parallel_bands.cpp"],
+    deps = [
+        "//evaluation/performance/support",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
 )

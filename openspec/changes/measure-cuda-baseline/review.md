@@ -1,5 +1,13 @@
 # Review
 
+## 2026-12-13 -- fresh-context reviewer (task loop) -- 40fc5ae.. -- WP-003 Compare the GPU with a multi-threaded CPU and add the gradient
+
+Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.
+
+- fix: a code fence in `evaluation/performance/README.md` had text after its closing backticks, so the rest of the file rendered as code. Fixed.
+- fix: `parallelDft` allocated three full spectra on every timed run (about 66 MB each at 4K), and the banded filters a band copy and output per band, costs the single-threaded tasks do not pay, which would move the crossover in CUDA's favor. Fixed: `DftBuffers` and `BandBuffers` are owned by the MT tasks and reused; the band copy is gone, each band filtered as an isolated region (`cv::BORDER_ISOLATED`), which takes the same fixed-point path and keeps the tests at `NORM_INF` 0.
+- fix: a kernel size giving a radius of 0 (Sobel 1 or Scharr, a blur size of 0) would silently take the non-bit-exact path. Fixed: both helpers assert their kernel size, held by `RejectsAKernelWithoutRadius`.
+
 ## 2026-12-13 -- fresh-context reviewer (task loop) -- 47d704f.. -- WP-002 Reuse the CUDA FFT plan
 
 Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.

@@ -40,26 +40,31 @@ Depends: WP-002
 Covers: Every CPU task in the GPU comparison has a single-threaded and a multi-threaded variant; The GPU gradient is benchmarked against the CPU's
 Touches: `evaluation/performance/support/`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/tests/test_parallel_bands.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/src/gpuConv.cpp`, `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/src/gpuGradient.cpp`, `evaluation/performance/README.md`
 
-- [ ] 3.1 Blur and Sobel an image in parallel bands with the whole-image result
+- [x] 3.1 Blur and Sobel an image in parallel bands with the whole-image result
   - Test: `evaluation/performance/tests/test_parallel_bands.cpp::ParallelBands.BlurEqualsWholeImage` and `::ParallelBands.SobelEqualsWholeImage` -- fail today because there is no band-parallel helper and no test target
   - Change: `evaluation/performance/support/parallel_bands.hpp`, `evaluation/performance/support/BUILD.bazel`, `evaluation/performance/tests/test_parallel_bands.cpp`, `evaluation/performance/BUILD.bazel`
   - Validate: `bazel test //evaluation/performance:test_parallel_bands`
-- [ ] 3.2 Spread the FFT's row and column passes over threads with the single-threaded spectrum
+  - Outcome: 2026-12-13: red observed: with `support/parallel_bands.hpp` empty, `bazel test //evaluation/performance:test_parallel_bands` failed to compile (`'lsfm' has not been declared`, `'SingleThreadScope' does not name a type`), the reason the task gave, for 3.1 to 3.3 at once. The first green attempt filtered each band as a region of the image; `SobelEqualsWholeImage` passed but `BlurEqualsWholeImage` differed by 1 at about 16% of the pixels, because `cv::GaussianBlur` takes its fixed-point 8-bit path only for a whole image, not a region (`smooth.dispatch.cpp`). Each band is now filtered as the region with a kernel radius of rows above and below, isolated (`cv::BORDER_DEFAULT | cv::BORDER_ISOLATED`, which also takes the fixed-point path), and cropped; both tests then passed, `NORM_INF` 0. After the review the helpers keep their band buffers and the FFT's intermediate spectra between calls (`BandBuffers`, `DftBuffers`), the tests run each helper twice on one set of buffers, and `RejectsAKernelWithoutRadius` holds the new kernel-size checks: it failed with the checks removed (both `EXPECT_THROW`s: throws nothing) and passed with them. The Sobel test compares `CV_32F` derivatives, the depth the gradient tasks of 3.5 time. `bazel test //evaluation/performance:test_parallel_bands` passed (4 threads, 4 bands).
+- [x] 3.2 Spread the FFT's row and column passes over threads with the single-threaded spectrum
   - Test: `evaluation/performance/tests/test_parallel_bands.cpp::ParallelBands.DftMatchesSingleThreaded` -- fails today because there is no parallel FFT helper
   - Change: `evaluation/performance/support/parallel_bands.hpp`, `evaluation/performance/tests/test_parallel_bands.cpp`
   - Validate: `bazel test //evaluation/performance:test_parallel_bands`
-- [ ] 3.3 Pin OpenCV to one thread for a single-threaded task and restore the count afterwards
+  - Outcome: 2026-12-13: red observed with 3.1's (no helper). `DftMatchesSingleThreaded` passed once `parallelDft` ran `cv::DFT_ROWS` on bands, transposed, and repeated; `bazel test //evaluation/performance:test_parallel_bands` passed.
+- [x] 3.3 Pin OpenCV to one thread for a single-threaded task and restore the count afterwards
   - Test: `evaluation/performance/tests/test_parallel_bands.cpp::ParallelBands.SingleThreadScopeRestoresThreadCount` -- fails today because there is no scope that pins the thread count
   - Change: `evaluation/performance/support/parallel_bands.hpp`, `evaluation/performance/tests/test_parallel_bands.cpp`
   - Validate: `bazel test //evaluation/performance:test_parallel_bands`
-- [ ] 3.4 Time the CPU blur and FFT single-threaded and multi-threaded
+  - Outcome: 2026-12-13: red observed with 3.1's (no `SingleThreadScope`). `SingleThreadScopeRestoresThreadCount` passed; `bazel test //evaluation/performance:test_parallel_bands` passed.
+- [x] 3.4 Time the CPU blur and FFT single-threaded and multi-threaded
   - Test: none -- registers benchmark tasks over the helpers 3.1 to 3.3 test; the benchmark's task registry has no unit test
   - Change: `evaluation/performance/src/gpuConv.cpp`, `evaluation/performance/src/gpuFFT.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
   - Validate: `bazel build //evaluation/performance:eval_performance`, `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance`
-- [ ] 3.5 Time a CUDA Sobel gradient, with and without transfers, beside the CPU's single- and multi-threaded
+  - Outcome: 2026-12-13: the GPU comparison's blur and FFT CPU tasks are now `Conv CPU ST <k>` and `FFT CPU ST`, wrapped in `SingleThreadedTask` (in `performance_test.hpp`), which pins OpenCV to one thread around the warmup and the timed runs, and `Conv CPU MT <k>` and `FFT CPU MT`, over the helpers of 3.1 and 3.2; the CPU tasks were renamed from `Conv CPU <k>` and `FFT CPU`, so their recorded name says how many threads ran. `eval_performance` depends on `//evaluation/performance/support`. `bazel build //evaluation/performance:eval_performance` passed; `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance` passed (CUDA 12.9 here); `make lint-cpp` passed; `clang-format --dry-run --Werror` (the pinned one, `uv run`) passed on every changed C++ file. Not run: the benchmark itself, which registers the GPU tests only in a CUDA build, whose CUDA tasks need a device (task 5.1).
+- [x] 3.5 Time a CUDA Sobel gradient, with and without transfers, beside the CPU's single- and multi-threaded
   - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.SobelMatchesCpu` -- fails today because the test does not exist and no CUDA gradient is timed
   - Change: `evaluation/performance/src/gpuGradient.cpp`, `evaluation/performance/tests/test_cuda.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`, `bazel build //evaluation/performance:eval_performance`
+  - Outcome: 2026-12-13: red not observed: no GPU here, so `SobelMatchesCpu` compiles and skips (D-003); the red was the test's absence. New `src/gpuGradient.cpp`: `Gradient CPU ST` (whole-image `cv::Sobel` x and y to `CV_32F`, pinned to one thread), `Gradient CPU MT` (banded), `Gradient Cuda` (upload, both `cv::cuda::createSobelFilter` filters, both downloads) and `Gradient Cuda NT` (filters only, then a wait on the null stream), registered as the `GPU Gradient` test in a CUDA build. `createSobelFilter` from `CV_8UC1` to `CV_32FC1` is a supported pair in opencv_contrib's `SeparableLinearFilter` (row filter from 8-bit, column filter to float). `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` passed, its 5 cases skipped (no CUDA device); `bazel build //evaluation/performance:eval_performance` passed. The README lists the new module, the `CPU ST`/`CPU MT` pair and `test_parallel_bands`.
 
 ## 4. WP-004 Run the benchmark on drone-size frames and ETH3D
 

@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include <utility>
+
 namespace {
 
 /// @brief Skips its tests on a machine without a CUDA device
@@ -68,6 +70,20 @@ TEST_F(CudaTest, ReusedDftMatchesCpu) {
     cv::cuda::GpuMat result;
     dft->compute(input, result);
     EXPECT_LE(cv::norm(expected, cv::Mat(result), cv::NORM_L2 | cv::NORM_RELATIVE), 1e-4) << "run " << run;
+  }
+}
+
+TEST_F(CudaTest, SobelMatchesCpu) {
+  const cv::Mat src = randomImage(CV_8UC1);
+  const cv::cuda::GpuMat input(src);
+  for (const auto& [xorder, yorder] : {std::pair{1, 0}, std::pair{0, 1}}) {
+    cv::Mat expected;
+    cv::Sobel(src, expected, CV_32F, xorder, yorder, 3);
+
+    cv::cuda::GpuMat result;
+    cv::cuda::createSobelFilter(CV_8UC1, CV_32FC1, xorder, yorder, 3)->apply(input, result);
+
+    EXPECT_LE(cv::norm(expected, cv::Mat(result), cv::NORM_INF), 1e-3) << "order " << xorder << yorder;
   }
 }
 
