@@ -1,5 +1,37 @@
 # Review
 
+## 2026-12-14 -- openspec-verify -- eb3008f -- not ready to archive: 5 tasks unticked; the stale documents are fixed
+
+Mode: delta (passes 1, last 7d57590). Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`. Diff since 7d57590: `.bazelrc`, `.github/workflows/cuda-gpu.yml`, `docs/BAZEL.md`, `docs/development/ci.md` and the change's own `proposal.md`, `review.md`, `tasks.md` and `specs/tooling-cuda-build-ci/spec.md`.
+
+### CRITICAL
+
+- Completeness, carried forward from the 7d57590 section and still standing: 1.6, 5.2, 5.3, 6.1 and 6.2 are unticked (5.2 to 6.2 parked under D-012), so the scenario "A CUDA compile error fails the check" and the requirements "The CUDA build follows the compiled architecture" and, for the ZBook, "Measured results are recorded with their setup" are not yet proven.
+
+Dropped since 7d57590: the three stale-document findings. `docs/BAZEL.md:76` now says CUDA was tested on Linux and, with MSVC, on Windows; `docs/BAZEL.md:97` names the release oxygen's GTX 1060 runs, not "the newest"; `docs/development/ci.md:805` no longer calls the Windows job untried.
+
+### WARNING
+
+- Unproven on GitHub, carried forward: the GPU scenarios and the new scenario "test_cuda passes on a Windows GPU runner". On 7d57590 both self-hosted jobs ended `cancelled`, and on eb3008f both were `skipped`; the evidence is Ben's run by hand on oxygen, recorded in task 1.9's Outcome and commit 7d57590. The fork scenario still has no evidence beyond the `if:` condition.
+- Decision log, carried forward: D-011 (`open`) and D-012 (`parked`); `openspec-archive` refuses until `openspec-walkthrough` settles them.
+
+Dropped since 7d57590: the unrecorded `.bazelrc` change (task 1.11 records and documents it, and WP-001's `Touches:` now lists `.bazelrc`), the stale `cuda-gpu.yml` comments, and the spec gap (the spec now names `CUDA_WINDOWS_RUNNERS` and has a Windows requirement).
+
+### SUGGESTION
+
+- `specs/tooling-cuda-build-ci/spec.md:6`: the revised Purpose line runs past the file's wrapping; rewrap it.
+- `.bazelrc`'s two Windows settings still apply to every Windows build. `docs/BAZEL.md` says so and names a CUDA-only `--config` as untried; trying it needs a Windows machine.
+- `.bazelrc:61` cites the backlog's header-warnings item from a comment, which AGENTS.md rules out for comments. It predates this change; fix it separately.
+
+### Checks
+
+- `make openspec ARGS='validate measure-cuda-baseline --strict'`: valid. `make task-format-check`: holds. `tools.planning.decisions open`: D-011, D-012.
+- Documents graded in full with `tools.agents.doc_impact --base origin/cuda` (terms from the Impact list plus `CUDA_WINDOWS_RUNNERS`): every `unchanged` document that touches CUDA, Windows or `.bazelrc` (`README.md`, `docs/WSL.md`, `docs/development/local-setup.md`, `docs/internal/backlog.md`, `tools/bazel/features/README.md`) is still accurate.
+- No C++ test rerun: the diff since 7d57590 changes comments and documents only; `make lint-actions` and `make lint-spell` passed in task 1.10.
+- Left to CI: eb3008f's `gate`, CUDA `build` and Windows `cpp` were still running when this pass ran; pending is not a pass.
+
+Next: `openspec-walkthrough` for D-011 and D-012; the parked tasks need the ZBook, and 1.6 a push to the pull request.
+
 ## 2026-12-14 -- openspec-verify -- 7d57590 -- not ready to archive: 5 tasks unticked, 3 stale documents
 
 Mode: first (passes 0). Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`.
