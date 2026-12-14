@@ -175,3 +175,6 @@ None. No capability is specified under `openspec/specs/` yet.
   cache; task 1.5 added.
 - 2026-12-14 (walkthrough of D-008): the workflow's first run and its failure
   on a CUDA-only compile error, owed by task 1.1, become task 1.6.
+- 2026-12-14 (walkthrough of D-009): each ETH3D image is named by its scene and
+  file, so scenes with the same file name keep separate result rows; task 4.4
+  added. The file providers of `libs/eval` keep naming by file name alone.
