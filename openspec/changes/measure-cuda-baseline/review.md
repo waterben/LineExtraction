@@ -35,3 +35,12 @@ Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.
 - decide: the Bazel cache is saved on `main` only, so runs on pull requests into `cuda` build cold. Recorded as D-007.
 - decide: task 1.1 is ticked before its workflow run and its deliberate compile error are observed. Recorded as D-008.
 - fix (maintainability): the workflow copies two steps of `.github/actions/setup` without saying why. Fixed: a comment states why the action is not used.
+
+## WP-001 second pass (tasks 1.3 to 1.5) -- 2026-12-14
+
+- CRITICAL fixed: a `labeled` trigger on `cuda.yml` would cancel the build in flight and leave a skipped check; the GPU job moved to `cuda-gpu.yml`, the only workflow with the label event, and `cuda.yml` lost `labeled`.
+- WARNING fixed: the GPU workflow installs only `bazel`, checks out without persisting credentials, and its doc says Bazel's output base stays in the runner's home.
+- WARNING fixed: the spec states the `ci:self-hosted` skip; D-011 stays open for a person to settle.
+- WARNING fixed: the docs say the label stays in force for later pushes.
+- SUGGESTION taken: the hardcoded CUDA version in the workflow header was removed; `nvcc` on the runner's PATH, and the paths-free `ci:gpu` run, are documented.
+- SUGGESTION left: the doubled `ci:self-hosted` row in `ci.md` predates this change; the `CUDA_VERSION` single-dot substitution fits a `major.minor` pin.

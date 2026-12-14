@@ -80,14 +80,17 @@ libraries, the Python wheel included: build a wheel for other machines with the
 flag off.
 
 CI keeps the CUDA build compiling: `.github/workflows/cuda.yml` installs the
-CUDA release its `CUDA_PACKAGE_VERSION` names, the newest that still compiles for
-compute capability 6.1, from NVIDIA's apt repository on a hosted Linux runner
-and builds `//libs/...`
-and `//evaluation/performance/...` with the flag on, on every pull request
-(whatever its base branch) and every push to `main` that changes `libs/`,
-`evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc`
-or `.bazelversion`, and by hand. The runner has no GPU, so the job only compiles;
-`test_cuda` runs on a machine with one.
+CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, the
+newest that still compiles for compute capability 6.1, from NVIDIA's apt
+repository on a hosted Linux runner and builds `//libs/...` and
+`//evaluation/performance/...` with the flag on, on every pull request
+(whatever its base branch) and every push to `main` or `cuda` that changes
+`libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock,
+`.bazelrc` or `.bazelversion`, and by hand. The hosted runner has no GPU, so
+that job only compiles; a second workflow runs `test_cuda` by hand, or for a
+pull request from this repository labeled `ci:gpu`, on the project's own GPU
+runners
+([GPU runners](development/ci.md#gpu-runners)).
 
 A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
 `cuda_library` and takes them, and the OpenCV modules, through

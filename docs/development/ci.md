@@ -17,7 +17,8 @@ This guide explains what each run must do.
 | `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request, on `main` and by hand; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
 | `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
-| `.github/workflows/cuda.yml` | `build` | the C++ libraries and the performance benchmark built with `--//tools/bazel/features:cuda=true` against the CUDA release its `CUDA_PACKAGE_VERSION` names, on GitHub's hosted Linux runner, which has no GPU, so nothing runs on one -- on a pull request, whatever its base branch, or a push to `main` that changes `libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`, and by hand; `ci:skip` does not skip it, since no local proof covers a CUDA build, and `ci:self-hosted` does ([Runners](#runners)) |
+| `.github/workflows/cuda.yml` | `build` | The the C++ libraries and the performance benchmark built with `--//tools/bazel/features:cuda=true` against the CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, on GitHub's hosted Linux runner, which has no GPU, so nothing runs on one -- on a pull request, whatever its base branch, or a push to `main` or `cuda` that changes `libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`, and by hand; `ci:skip` does not skip it, since no local proof covers a CUDA build, and `ci:self-hosted` does ([Runners](#runners)) |
+| `.github/workflows/cuda-gpu.yml` | `gpu` | `test_cuda` on the project's own GPU runners, one run per entry of the repository variable `CUDA_RUNNERS` ([GPU runners](#gpu-runners)) -- only by hand or for a pull request from this repository labeled `ci:gpu`, whatever the files it changes |
 
 ## What runs when
 
@@ -537,7 +538,7 @@ What a pull request labeled `ci:skip` still runs, workflow by workflow:
 - `windows.yml` runs where its paths changed: it ignores the label, since
   no local proof covers a Windows build.
 - `cuda.yml` runs where its paths changed: it ignores the label, since no
-  local proof covers a CUDA build.
+  local proof covers a CUDA build. `cuda-gpu.yml` runs only under `ci:gpu`.
 - The `dev-image` job is a `ci.yml` job, so it is skipped, and a proof covers
   it: its target, `dev-image-check`, is one `make ci-verify` runs when the
   branch reaches the job's paths.
@@ -730,6 +731,7 @@ signed in to the repository.
 | `ci:full` | A draft runs the full gate, any pull request runs every slow job and every check that runs only in a full run, and ignores its proof |
 | `ci:self-hosted` | Every job of the pull request runs only on a runner `LINUX_RUNS_ON` names as `self-hosted`, and fails rather than falling back to a GitHub-hosted one ([Runners](#runners)) |
 | `ci:self-hosted` | Every job of the pull request runs only on a runner `LINUX_RUNS_ON` names as `self-hosted`, and fails rather than falling back to a GitHub-hosted one ([Runners](#runners)) |
+| `ci:gpu` | `cuda-gpu.yml` runs `test_cuda` on the GPU runners `CUDA_RUNNERS` lists, for a pull request from this repository ([GPU runners](#gpu-runners)) |
 | `ci:skip` | No job of `ci.yml` runs on this pull request, and no check that runs only in a full run; `ci:full` beside it changes nothing. Any `[ci_only]` workflow is skipped too, and `security.yml` still runs ([When `ci:skip` is safe](#when-ciskip-is-safe)) |
 
 A person applies them, or an agent following [the change
@@ -771,6 +773,32 @@ workflow to:
 
 A label is read when a run starts, like every CI label: apply
 `ci:self-hosted` before the push it should hold ([The labels](#the-labels)).
+
+### GPU runners
+
+`cuda-gpu.yml`'s `gpu` job runs `//evaluation/performance:test_cuda` on machines
+with an NVIDIA GPU that the project registers as its own self-hosted runners.
+They are chosen by a repository variable, `CUDA_RUNNERS`, a JSON list of
+runner label lists, one entry per machine:
+
+```json
+[["self-hosted", "linux", "gpu", "cuda12"], ["self-hosted", "linux", "gpu", "cuda13"]]
+```
+
+A runner's labels name its GPU and the CUDA toolkit installed on it, and adding
+a machine is registering its runner with its labels and adding its entry. The
+variable is separate from `LINUX_RUNS_ON`, which routes every other Linux job:
+the lint and the gate must never queue on a GPU machine. The job installs no
+package and no toolkit, only the pinned Bazel into its own temporary directory,
+and fails when `nvidia-smi` finds no GPU, since `test_cuda` skips itself
+without a device. It does not run for a pull request labeled `ci:self-hosted`,
+as every job with a `runs-on` of its own, because that label's rule is that every
+job runs on `LINUX_RUNS_ON`'s runners.
+
+The repository is public, so a self-hosted runner must never run a fork's code:
+the job runs only by hand or for a pull request whose head branch is in this
+repository and that carries the `ci:gpu` label, which a person applies after
+reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
 
 ## The dev image
 

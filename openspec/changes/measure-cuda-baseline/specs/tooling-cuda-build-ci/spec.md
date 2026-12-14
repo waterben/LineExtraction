@@ -14,7 +14,7 @@ A CI workflow SHALL build `//libs/...` and `//evaluation/performance/...` with
 `--//tools/bazel/features:cuda=true` against a CUDA 12.9 toolkit on every pull
 request, whatever its base branch, that changes `libs/`, `evaluation/performance/`,
 `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc`, `.bazelversion` or the
-workflow itself, on every such push to `main`, and when started by hand. It
+workflow itself, on every such push to `main` or `cuda`, and when started by hand. It
 MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 `ci:skip` label.
 
@@ -43,12 +43,13 @@ MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 
 ### Requirement: A GPU job runs the CUDA tests on the project's own runners
 
-A second CI job SHALL run `//evaluation/performance:test_cuda` with
+A second CI workflow SHALL run `//evaluation/performance:test_cuda` with
 `--//tools/bazel/features:cuda=true` on a self-hosted runner whose labels name
 a GPU and its CUDA version, for each runner set the repository variable
 `CUDA_RUNNERS` lists. It MUST run only on a pull request labeled `ci:gpu`
 whose head branch is in this repository, and when started by hand, and it
-MUST install nothing on the runner.
+MUST NOT install a system package or a CUDA toolkit on the runner. A pull
+request labeled `ci:self-hosted` MUST NOT start it.
 
 #### Scenario: A labeled pull request runs the CUDA tests on a GPU runner
 

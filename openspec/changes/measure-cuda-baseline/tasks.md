@@ -4,7 +4,7 @@
 
 Depends: none
 Covers: CI compiles the CUDA build on pull requests that touch it; A GPU job runs the CUDA tests on the project's own runners
-Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`, `containers/packages/toolchain.env`
+Touches: `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.yml`, `docs/development/ci.md`, `docs/BAZEL.md`, `containers/packages/toolchain.env`
 
 - [x] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
   - Test: none -- a workflow has no unit test; its first run on this change's pull request, which changes `evaluation/performance/`, is the check, and a deliberate CUDA-only compile error pushed and reverted once shows it can fail
@@ -16,18 +16,21 @@ Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Change: `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `make lint-spell`
   - Outcome: 2026-12-13: `make lint-spell` passed. `docs/development/ci.md` gains the workflow's row and its line in the `ci:skip` list; `docs/BAZEL.md`'s CUDA section says what CI builds and with which CUDA.
-- [ ] 1.3 Read the CUDA version the CUDA workflow installs from the toolchain file
+- [x] 1.3 Read the CUDA version the CUDA workflow installs from the toolchain file
   - Test: none -- a pin moves to its single source; `tools/quality/lint_contract_test.sh` holds workflows to `containers/packages/toolchain.env`, and the workflow's run on the pull request is the check
   - Change: `containers/packages/toolchain.env`, `.github/workflows/cuda.yml`, `docs/BAZEL.md`, `docs/development/ci.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
-- [ ] 1.4 Run `test_cuda` on the project's own GPU runners, chosen by label
+  - Outcome: 2026-12-14: `containers/packages/toolchain.env` gains `CUDA_VERSION=12.9`; the workflow reads it into the environment and derives the apt package suffix and toolkit path from it, so the version is written once. `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh` and `make lint-spell` passed. Not run: the workflow on GitHub.
+- [x] 1.4 Run `test_cuda` on the project's own GPU runners, chosen by label
   - Test: none -- a workflow has no unit test; its first run on a runner Ben registers is the check, and a pull request from a fork carrying the label must start no job
-  - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
+  - Change: `.github/workflows/cuda-gpu.yml`, `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
-- [ ] 1.5 Save the CUDA workflow's Bazel cache from the cuda branch as well as main
+  - Outcome: 2026-12-14: a `gpu` job in its own workflow, `cuda-gpu.yml` (the review found a label event on `cuda.yml` would cancel its build and leave a skipped check), runs `//evaluation/performance:test_cuda` on the runner label lists in the repository variable `CUDA_RUNNERS`, only for a `ci:gpu` pull request or a manual run from this repository, and installs nothing system-wide; it is skipped under `ci:self-hosted` (D-011). `make lint-actions`, `python3 -m tools.ci.workflows check`, `make lint-yaml`, the contract test and `make lint-spell` passed. Not run: the job on a registered runner, and a fork pull request with the label.
+- [x] 1.5 Save the CUDA workflow's Bazel cache from the cuda branch as well as main
   - Test: none -- a workflow has no unit test; a second run on a pull request into `cuda`, after one push to `cuda`, restoring the cache is the check
   - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `make lint-spell`
+  - Outcome: 2026-12-14: the cache is saved on `main` and `cuda`; `make lint-actions`, `make lint-yaml` and `make lint-spell` passed. Not run: the restoring second run on GitHub.
 - [ ] 1.6 Observe the CUDA workflow's first run on the pull request and its failure on a CUDA-only compile error
   - Test: none -- this is the check task 1.1 owes: the workflow starts on this change's pull request into `cuda`, passes, and a deliberate compile error inside `#ifdef ENABLE_CUDA` in `evaluation/performance/src/gpuFFT.cpp` pushed once makes it fail while the build without the flag stays green; the error is then reverted
   - Change: `.github/workflows/cuda.yml`
