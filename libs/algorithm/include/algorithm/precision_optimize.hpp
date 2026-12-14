@@ -8,7 +8,7 @@
 /// @brief Headless line precision optimization wrapper.
 ///
 /// Provides a GUI-independent interface to the LineOptimizer from
-/// libs/geometry/, encapsulating the stop strategy selection
+/// libs/geometry/, encapsulating the search/stop strategy selection
 /// and parameter configuration. Designed for use from both C++ and Python.
 
 #pragma once
@@ -26,12 +26,13 @@
 namespace lsfm {
 
 /// @brief Search strategy enumeration for precision optimization.
-/// Deprecated: every value runs the same box-constrained L-BFGS-B solver.
-/// The `search_strategy` parameter is still accepted and returned so saved
-/// presets keep working, but it no longer changes the result.
+///
+/// Only a build with the cppoptlib solver (`--//tools/bazel/features:cppoptlib=true`)
+/// runs BFGS and CG; the default LBFGS++ solver runs L-BFGS-B for every value.
+/// The values match LineOptimizerMethod.
 enum class PrecisionSearchStrategy : int {
   BFGS = 0,   ///< BFGS quasi-Newton method.
-  LBFGS = 1,  ///< Limited-memory BFGS.
+  LBFGS = 1,  ///< Box-constrained L-BFGS-B.
   CG = 2      ///< Conjugate gradient.
 };
 
@@ -140,7 +141,7 @@ class PrecisionOptimize : public ValueManager {
   double search_range_d_;                    ///< Orthogonal distance search range (pixels).
   double search_range_r_;                    ///< Rotation search range (degrees).
   InterpolationMode interpolation_;          ///< Interpolation mode for gradient sampling.
-  PrecisionSearchStrategy search_strategy_;  ///< Deprecated, ignored: kept for presets.
+  PrecisionSearchStrategy search_strategy_;  ///< Search method (cppoptlib builds only).
   PrecisionStopStrategy stop_strategy_;      ///< Stop criterion.
   double stop_delta_;                        ///< Stop criterion threshold.
   int max_iterations_;                       ///< Max iterations (0 = solver default).
@@ -179,7 +180,8 @@ class PrecisionOptimize : public ValueManager {
             search_strategy_ = static_cast<PrecisionSearchStrategy>(static_cast<int>(v));
           return Value(static_cast<int>(search_strategy_));
         },
-        "Deprecated and ignored: every value runs L-BFGS-B (was 0=BFGS, 1=LBFGS, 2=CG)");
+        "Search strategy: 0=BFGS, 1=L-BFGS-B, 2=CG (BFGS and CG need the cppoptlib build; "
+        "otherwise every value runs L-BFGS-B)");
     this->add(
         "stop_strategy",
         [this](const Value& v) -> Value {
@@ -328,6 +330,7 @@ class PrecisionOptimize : public ValueManager {
                                                                    : LineOptimizerStop::OBJECTIVE_DELTA;
     opts.stop_delta = stop_delta_;
     opts.max_iterations = max_iterations_;
+    opts.method = static_cast<LineOptimizerMethod>(static_cast<int>(search_strategy_));
     return LineOptimizer<MT>::template optimize<double>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper,
                                                         mean_param_, derivative_precision_, get_mean_func<MT>(), opts);
   }

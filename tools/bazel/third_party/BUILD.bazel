@@ -10,6 +10,7 @@ exports_files(
         "qt5.BUILD",
         "opencv.BUILD",
         "lbfgspp.BUILD",
+        "cppoptlib.BUILD",
     ],
 )
 

@@ -34,7 +34,7 @@ The objective function is the average gradient magnitude along the line's suppor
 
 | Control | Description | Default |
 |---------|-------------|---------|
-| **Search Strategy** | Disabled: the former BFGS, L-BFGS and CG choices all run the same box-constrained L-BFGS-B solver | L-BFGS-B |
+| **Search Strategy** | BFGS, L-BFGS-B or CG with the cppoptlib solver (`--//tools/bazel/features:cppoptlib=true`); the default LBFGS++ build runs L-BFGS-B only and disables the box | BFGS (cppoptlib), L-BFGS-B (default build) |
 | **Stopping Criterion** | Convergence test: Delta (function value change) or Gradient Norm | Delta |
 | **Stop Value** | Threshold for the stopping criterion | 1e-7 |
 | **Max Iterations** | Maximum number of optimizer iterations (capped for responsiveness) | 1000 |
@@ -63,7 +63,7 @@ The objective function is the average gradient magnitude along the line's suppor
    - *Profile Range* — orthogonal search half-range (±pixels). Increase if the line is far from the true edge.
    - *Rotation Range* — angular search half-range (±degrees). Or enable **Auto Rotation** to derive it from the gradient kernel size.
    - *Interpolation* — sub-pixel sampling method (bilinear is usually sufficient).
-5. **Click "Optimize Selected"** (`pb_line`). The optimizer runs L-BFGS-B to find the position that maximizes the mean gradient response. The line shifts in the main plot when done.
+5. **Click "Optimize Selected"** (`pb_line`). The optimizer runs the selected solver to find the position that maximizes the mean gradient response. The line shifts in the main plot when done.
 6. **Inspect the result** in the [Profile Analyzer](../profile_analyzer/README.md) — the gradient peak should now be sharper and better centered.
 
 ### Batch-Optimize All Lines
@@ -105,7 +105,7 @@ picked up.
 
 ## Algorithm
 
-The [`PrecisionOptimize`](../../../../libs/algorithm/README.md#precisionoptimize) optimizer uses a box-constrained L-BFGS-B solver with a central-difference gradient:
+The [`PrecisionOptimize`](../../../../libs/algorithm/README.md#precisionoptimize) optimizer searches a box of shift and rotation with a central-difference gradient: box-constrained L-BFGS-B by default, or BFGS, L-BFGS-B or CG in a build with the cppoptlib solver:
 
 1. Define the objective: mean gradient magnitude along the line's perpendicular profile.
 2. Scale shift and rotation to the same range, so the solver is well conditioned.

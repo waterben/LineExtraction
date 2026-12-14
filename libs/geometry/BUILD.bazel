@@ -2,17 +2,20 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//tools/bazel:cc.bzl", "project_cc_library", "project_cc_tests")
+load("//tools/bazel/features:features.bzl", "if_cppoptlib_enabled")
 
 package(default_visibility = ["//visibility:public"])
 
 project_cc_library(
     name = "lib_geometry_core",
+    # The line optimizer's solver backend; see geometry/line_optimizer.hpp.
+    defines = if_cppoptlib_enabled(["LSFM_LINE_OPTIMIZER_CPPOPTLIB"]),
     deps = [
         "//libs/utility:lib_utility",
         "@eigen",
         "@lbfgspp",
         "@opencv",
-    ],
+    ] + if_cppoptlib_enabled(["@cppoptlib"]),
 )
 
 cc_library(

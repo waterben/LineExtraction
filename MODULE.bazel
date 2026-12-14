@@ -107,6 +107,20 @@ new_git_repository(
     remote = "https://github.com/yixuan/LBFGSpp.git",
 )
 
+# cppoptlib (CppNumericalSolvers) 2.0.0 - header-only optimizers on Eigen. The
+# line optimizer uses it only with --//tools/bazel/features:cppoptlib=true, to
+# compare BFGS, L-BFGS-B and CG; the default build uses LBFGS++ above. An
+# http_archive rather than the BCR module, so it builds against the Eigen above.
+http_archive(
+    name = "cppoptlib",
+    build_file = "//tools/bazel/third_party:cppoptlib.BUILD",
+    sha256 = "aae0d153a6107ddbbd15ffb3fc6304d7184a8c275b51ca417eb02351b122dc05",
+    strip_prefix = "CppNumericalSolvers-2.0.0",
+    urls = [
+        "https://github.com/PatWie/CppNumericalSolvers/releases/download/v2.0.0/CppNumericalSolvers-2.0.0.tar.gz",
+    ],
+)
+
 # Qt5 - GUI framework from system installation
 new_local_repository(
     name = "qt5",

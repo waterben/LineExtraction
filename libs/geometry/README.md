@@ -260,7 +260,7 @@ lsfm::draw_matches(image_left, image_right, matches, color);
 
 ## Line Optimization
 
-Refines line segment positions by maximizing gradient magnitude response with a box-constrained L-BFGS-B solver over orthogonal shift and rotation. `LineOptimizerOptions` selects the stop criterion (objective delta or gradient norm, both absolute), its threshold and the iteration limit (200 by default).
+Refines line segment positions by maximizing gradient magnitude response over orthogonal shift and rotation within a box. `LineOptimizerOptions` selects the stop criterion (objective delta, relative to the objective, or gradient norm), its threshold, the iteration limit (200 by default), the method and the backend. The default backend is LBFGS++, which runs box-constrained L-BFGS-B. A build with `--//tools/bazel/features:cppoptlib=true` defines `LSFM_LINE_OPTIMIZER_CPPOPTLIB` and uses cppoptlib instead, which also runs BFGS and conjugate gradient, kept in the box by a sine transform of each parameter; `kLineOptimizerHasCppoptlib` says which build this is.
 
 ```
   Before:                       After:
@@ -291,6 +291,7 @@ auto error = optimizer.optimize(gradient_magnitude, segment);
 | Eigen | Core linear algebra (all matrix/vector types) |
 | OpenCV | Image I/O, drawing, calibration, `cv::projectPoints` |
 | LBFGS++ | Line optimization (L-BFGS-B solver) |
+| cppoptlib | Line optimization with BFGS, L-BFGS-B or CG; only with `--//tools/bazel/features:cppoptlib=true` |
 | `libs/utility` | `ValueManager` base class |
 
 ## Build

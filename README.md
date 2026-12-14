@@ -292,6 +292,7 @@ All dependencies are automatically managed by both build systems:
 | arpack++ | 2.3+ | Sparse eigenvalue problems |
 | SuperLU | 7.0+ | Sparse linear algebra |
 | LBFGS++ | 0.4.0 | Box-constrained line optimization (L-BFGS-B) |
+| cppoptlib | 2.0.0 | Optional line optimizer with BFGS and CG |
 | Google Test | 1.15+ | Unit testing |
 | Google Benchmark | 1.9+ | Performance benchmarking |
 | Qt5 | 5.15+ | GUI applications (optional) |

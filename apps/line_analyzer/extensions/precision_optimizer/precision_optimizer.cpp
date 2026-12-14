@@ -25,13 +25,19 @@ PrecisionOptimizer::PrecisionOptimizer(QWidget* parent)
   ui->cb_profile_interp->setCurrentIndex(2);
   ui->cb_profile_interp->blockSignals(false);
 
-  // The search strategy no longer changes anything: every choice runs the
-  // same box-constrained L-BFGS-B solver. The box stays, disabled, so the
-  // dialog keeps its layout.
+  // BFGS and CG exist only with the cppoptlib solver
+  // (--//tools/bazel/features:cppoptlib=true); the default LBFGS++ build
+  // offers L-BFGS-B alone, so the box is disabled there.
   ui->cb_search->blockSignals(true);
-  ui->cb_search->addItem("L-BFGS-B");
+  if (lsfm::kLineOptimizerHasCppoptlib) {
+    ui->cb_search->addItem("BFGS");
+    ui->cb_search->addItem("L-BFGS-B");
+    ui->cb_search->addItem("CG");
+  } else {
+    ui->cb_search->addItem("L-BFGS-B");
+  }
   ui->cb_search->blockSignals(false);
-  ui->cb_search->setEnabled(false);
+  ui->cb_search->setEnabled(lsfm::kLineOptimizerHasCppoptlib);
 
   ui->cb_stop->blockSignals(true);
   ui->cb_stop->addItem("Delta");
@@ -45,8 +51,10 @@ PrecisionOptimizer::PrecisionOptimizer(QWidget* parent)
   ui->cb_data_source->setToolTip(tr("Gradient magnitude source to evaluate."));
   ui->cb_profile_interp->setToolTip(tr("Interpolation method for sampling the gradient along the profile."));
   ui->cb_search->setToolTip(
-      tr("Search strategy. The former BFGS, L-BFGS and CG choices all run the same "
-         "box-constrained L-BFGS-B solver now."));
+      lsfm::kLineOptimizerHasCppoptlib
+          ? tr("Search strategy: BFGS, box-constrained L-BFGS-B, or conjugate gradient (cppoptlib).")
+          : tr("Search strategy. This build has the LBFGS++ solver, which runs L-BFGS-B only; "
+               "BFGS and CG need a build with --//tools/bazel/features:cppoptlib=true."));
   ui->cb_stop->setToolTip(tr("Stopping criterion: Delta (function value change) or Gradient Norm."));
   ui->spin_range_rot->setToolTip(
       tr("Half-range in degrees to search around the current "
@@ -199,6 +207,9 @@ lsfm::LineOptimizerOptions PrecisionOptimizer::optimizerOptions(bool verbose) co
   opts.stop_delta = ui->edit_stop_delta->text().toDouble();
   opts.max_iterations = ui->chb_max_iter->isChecked() ? ui->spin_max_iter->value() : 0;
   opts.verbose = verbose;
+  if (lsfm::kLineOptimizerHasCppoptlib) {
+    opts.method = static_cast<lsfm::LineOptimizerMethod>(ui->cb_search->currentIndex());
+  }
   return opts;
 }
 

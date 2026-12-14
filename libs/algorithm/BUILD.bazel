@@ -30,8 +30,25 @@ project_cc_library(
 )
 
 project_cc_tests(
+    srcs = glob(
+        ["tests/**/test_*.cpp"],
+        exclude = ["tests/test_line_optimizer.cpp"],
+    ),
     deps = [
         ":lib_algorithm",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+# The line optimizer's tests always build with cppoptlib, so the default
+# build covers both solver backends.
+project_cc_tests(
+    srcs = ["tests/test_line_optimizer.cpp"],
+    local_defines = ["LSFM_LINE_OPTIMIZER_CPPOPTLIB"],
+    deps = [
+        ":lib_algorithm",
+        "@cppoptlib",
         "@opencv//:core",
         "@opencv//:imgproc",
     ],

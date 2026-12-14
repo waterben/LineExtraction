@@ -415,19 +415,14 @@ class TestPrecisionOptimize:
         assert le_algorithm.InterpolationMode.BICUBIC is not None
 
     def test_enum_params(self) -> None:
-        opt = le_algorithm.PrecisionOptimize({"stop_strategy": 1, "interpolation": 3})
+        opt = le_algorithm.PrecisionOptimize({"search_strategy": 1, "interpolation": 3})
         params = opt.get_params()
-        assert params["stop_strategy"] == 1  # GRAD_NORM
+        assert params["search_strategy"] == 1  # LBFGS
         assert params["interpolation"] == 3  # BICUBIC
 
-    def test_search_strategy_is_deprecated(self) -> None:
-        with pytest.warns(DeprecationWarning, match="search_strategy"):
-            opt = le_algorithm.PrecisionOptimize({"search_strategy": 1})
-        # Still accepted and returned, so saved presets round-trip.
-        assert opt.get_params()["search_strategy"] == 1
-        with pytest.warns(DeprecationWarning, match="search_strategy"):
-            opt.set_params({"search_strategy": 2})
-        assert opt.get_params()["search_strategy"] == 2
+    def test_line_optimizer_backend_flag(self) -> None:
+        # True only in a build with --//tools/bazel/features:cppoptlib=true.
+        assert isinstance(le_algorithm.line_optimizer_has_cppoptlib, bool)
 
 
 # ===========================================================================

@@ -65,7 +65,7 @@ mechanism `ParamOptimizer` uses to inject configurations during search.
 | `libs/utility` | `Value`, `ValueManager` |
 | `libs/eval` | Performance task infrastructure |
 | OpenCV | `cv::Mat`, gradient computation |
-| LBFGS++ | L-BFGS-B optimization (PrecisionOptimize, through `LineOptimizer`) |
+| LBFGS++ | L-BFGS-B optimization (PrecisionOptimize, through `LineOptimizer`); cppoptlib instead with `--//tools/bazel/features:cppoptlib=true` |
 
 ## Components
 
@@ -399,7 +399,8 @@ result.sort_by_score();
 ### PrecisionOptimize
 
 Sub-pixel refinement of line segment positions using gradient-based
-numerical optimization (box-constrained L-BFGS-B over orthogonal shift and rotation).
+numerical optimization over orthogonal shift and rotation within a box (L-BFGS-B by default;
+BFGS and CG with the cppoptlib solver).
 
 Searches over orthogonal translation and rotation to maximize the
 mean gradient response along the segment.
@@ -423,7 +424,7 @@ mean gradient response along the segment.
 | `search_range_d` | 1.0 | Orthogonal search range (pixels) |
 | `search_range_r` | 1.0 | Rotation search range (degrees) |
 | `interpolation` | `BILINEAR` | `NEAREST` / `NEAREST_ROUND` / `BILINEAR` / `BICUBIC` |
-| `search_strategy` | `BFGS` | Deprecated and ignored: every value runs L-BFGS-B |
+| `search_strategy` | `BFGS` | 0 = BFGS, 1 = L-BFGS-B, 2 = CG; BFGS and CG need the cppoptlib build, otherwise every value runs L-BFGS-B |
 | `stop_strategy` | `DELTA` | `DELTA` / `GRAD_NORM` |
 | `stop_delta` | 1e-7 | Stop criterion threshold |
 | `max_iterations` | 0 | Maximum iterations (0 = unlimited) |
@@ -436,6 +437,7 @@ mean gradient response along the segment.
 #include <algorithm/precision_optimize.hpp>
 
 lsfm::PrecisionOptimize optimizer;
+optimizer.value("search_strategy", 0);  // BFGS (cppoptlib build)
 optimizer.value("interpolation", 2);    // bilinear
 
 // Optimize in place
