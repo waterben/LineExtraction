@@ -55,3 +55,8 @@ Restored: 2026-12-14 -- nothing was stashed, so there is nothing to restore
 ## D-011 -- 2026-12-14 -- 1.4 Run `test_cuda` on the project's own GPU runners, chosen by label -- open
 What: the `gpu` job is skipped on a pull request labeled `ci:self-hosted`, by an `if:` condition, as `windows.yml` is, so the self-hosted label turns off the one job that runs on the project's own runners.
 Why: `tools.ci.workflows check` requires a job with its own `runs-on` to use the `RUNS_ON` expression or to name `ci:self-hosted` in its conditions. A job-level environment variable carrying that string would have silenced the check without the job honoring the label, and the session's permission check refused that edit, so it was not applied; the `if:` skip is one of the rule's own options. Whether the GPU job should instead ignore the label, or use `RUNS_ON`, is a person's call.
+
+## D-012 -- 2026-12-14 -- 5.2 Record the GPU comparison measured on the ZBook's RTX A3000 with CUDA 12.9, from the default PTX build and a native sm_86 build -- parked
+What: parked: a resource the next step needs is missing, a person at the ZBook with its RTX A3000. Tasks 5.2 and 5.3 (the crossover on both machines) wait for the ZBook's `test_cuda` and benchmark output, and WP-006 depends on WP-005 and stays held, its 6.2 needing the ZBook with CUDA 13 as well. Task 1.6 stays unticked: the CUDA workflow's first run needs this change's pull request (D-008), which only a person's request opens. Task 5.1 is done from oxygen's measurements.
+Why: this session has no GPU, and 5.3 compares both machines, so it cannot be derived from oxygen alone.
+Stash: none -- no uncommitted work existed for these tasks

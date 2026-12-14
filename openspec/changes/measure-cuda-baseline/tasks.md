@@ -118,10 +118,11 @@ Depends: WP-002, WP-003, WP-004
 Covers: Measured results are recorded with their setup
 Touches: `evaluation/performance/README.md`
 
-- [ ] 5.1 Record the GPU comparison measured on oxygen's GTX 1060 with CUDA 12.6, from the default PTX build and a native sm_61 build, with `test_cuda` passing there
+- [x] 5.1 Record the GPU comparison measured on oxygen's GTX 1060 with CUDA 12.6, from the default PTX build and a native sm_61 build, with `test_cuda` passing there
   - Test: `evaluation/performance/tests/test_cuda.cpp` -- `CudaTest.ReusedDftMatchesCpu` and `CudaTest.SobelMatchesCpu` had only been compiled, by CI; they first ran on a GPU at oxygen, where all 5 cases pass in both builds
   - Change: `evaluation/performance/README.md`
   - Validate: `make lint-spell` -- the measurement itself was run by a person at oxygen with `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` and `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU`, once as built and once with `--@@rules_cuda+//cuda:archs=sm_61` (the root module does not depend on rules_cuda, so the flag needs its canonical name), and handed over as `m0-oxygen.tar.gz` in the project files; the flag reaches OpenCV's kernels (51 sm_61 objects, no PTX), and oxygen has CUDA 12.6, not 12.9
+  - Outcome: 2026-12-14: `evaluation/performance/README.md` gains a Measured results section with oxygen's setup, `test_cuda`'s 5 of 5, and the means of the default and `sm_61` builds at BSDS500, 1920x1080 and 3840x2160, from `m0-oxygen-results.md`; the claim that the native build differs little is that file's, from the 2-run means, not a repeated measurement. `make lint-spell` passed.
 - [ ] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000 with CUDA 12.9, from the default PTX build and a native sm_86 build
   - Test: none -- a measurement, recorded as documentation
   - Change: `evaluation/performance/README.md`
