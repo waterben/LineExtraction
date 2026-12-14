@@ -91,8 +91,8 @@ which yields nothing when they are absent.
 ### Requirement: Measured results are recorded with their setup
 
 `evaluation/performance/README.md` SHALL record, for each machine the GPU
-benchmark was run on, the median time of each GPU comparison task per data
-set over 50 runs, the CPU and GPU model, the NVIDIA driver and CUDA versions,
+benchmark was run on, the mean time and its standard deviation of each GPU
+comparison task per data set over 50 runs, as the benchmark reports them, the CPU and GPU model, the NVIDIA driver and CUDA versions,
 the CPU thread count, and per task the smallest measured frame size at which
 the CUDA task including transfers is faster than the multi-threaded CPU task,
 or that none is.
@@ -102,5 +102,5 @@ or that none is.
 - **WHEN** a reader opens the GPU results of a machine in
   `evaluation/performance/README.md`
 - **THEN** the table names the machine's CPU, GPU, driver, CUDA version and
-  thread count, gives the median per task and data set, and states the
+  thread count, gives the mean per task and data set, and states the
   crossover size per task

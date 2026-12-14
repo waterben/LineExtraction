@@ -114,16 +114,16 @@ Depends: WP-002, WP-003, WP-004
 Covers: Measured results are recorded with their setup
 Touches: `evaluation/performance/README.md`
 
-- [ ] 5.1 Record the GPU comparison measured on oxygen's GTX 1060, from the default PTX build and a native sm_61 build, with `test_cuda` passing there
-  - Test: `evaluation/performance/tests/test_cuda.cpp` -- `CudaTest.ReusedDftMatchesCpu` and `CudaTest.SobelMatchesCpu` have only been compiled, by CI; this is their first run on a GPU
+- [ ] 5.1 Record the GPU comparison measured on oxygen's GTX 1060 with CUDA 12.6, from the default PTX build and a native sm_61 build, with `test_cuda` passing there
+  - Test: `evaluation/performance/tests/test_cuda.cpp` -- `CudaTest.ReusedDftMatchesCpu` and `CudaTest.SobelMatchesCpu` had only been compiled, by CI; they first ran on a GPU at oxygen, where all 5 cases pass in both builds
   - Change: `evaluation/performance/README.md`
-  - Validate: none -- needs a person at oxygen to run `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`, then `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU` once as built and once with `--@rules_cuda//cuda:archs=sm_61`, and hand over the output; where the archs flag does not reach OpenCV's kernels, the README says so and records the PTX build only
+  - Validate: `make lint-spell` -- the measurement itself was run by a person at oxygen with `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` and `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU`, once as built and once with `--@@rules_cuda+//cuda:archs=sm_61` (the root module does not depend on rules_cuda, so the flag needs its canonical name), and handed over as `m0-oxygen.tar.gz` in the project files; the flag reaches OpenCV's kernels (51 sm_61 objects, no PTX), and oxygen has CUDA 12.6, not 12.9
 - [ ] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000 with CUDA 12.9, from the default PTX build and a native sm_86 build
   - Test: none -- a measurement, recorded as documentation
   - Change: `evaluation/performance/README.md`
-  - Validate: none -- needs a person at the ZBook to run `test_cuda` and the benchmark as in 5.1, with `--@rules_cuda//cuda:archs=sm_86` for the native build, and hand over the output
-- [ ] 5.3 State each task's crossover frame size on both machines with CUDA 12.9
-  - Test: none -- derived from the recorded medians
+  - Validate: none -- needs a person at the ZBook to run `test_cuda` and the benchmark as in 5.1, with `--@@rules_cuda+//cuda:archs=sm_86` for the native build, and hand over the output
+- [ ] 5.3 State each task's crossover frame size on both machines, each with the CUDA version it ran
+  - Test: none -- derived from the recorded means
   - Change: `evaluation/performance/README.md`
   - Validate: `make lint-spell`
 

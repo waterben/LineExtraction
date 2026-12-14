@@ -119,12 +119,12 @@ None. No capability is specified under `openspec/specs/` yet.
   diff: the overlay gains a string flag, `@opencv//:cuda_arch`, default
   `52`, whose value fills those three strings through a `select` over the
   architectures in use (52, 61, 75, 86); a build passes it together with
-  `--@rules_cuda//cuda:archs` for the same architecture. `source.json`'s
+  `--@@rules_cuda+//cuda:archs` for the same architecture. `source.json`'s
   overlay integrity is recomputed and `MODULE.bazel.lock` refreshed. This
   is a toolchain change, planned as task 6.1 and granted.
 - Every GPU result is recorded from two builds: the default, whose kernels
   are compute 5.2 PTX the driver compiles on the card, and a native build
-  for the card through `--@rules_cuda//cuda:archs`, each labeled. Where the
+  for the card through `--@@rules_cuda+//cuda:archs`, each labeled. Where the
   flag does not reach OpenCV's kernels, only the PTX build is recorded,
   with the reason.
 - The two CUDA test tasks (2.2, 3.5) are compiled by CI only; they first
@@ -178,3 +178,9 @@ None. No capability is specified under `openspec/specs/` yet.
 - 2026-12-14 (walkthrough of D-009): each ETH3D image is named by its scene and
   file, so scenes with the same file name keep separate result rows; task 4.4
   added. The file providers of `libs/eval` keep naming by file name alone.
+- 2026-12-14 (walkthrough of D-010, from the oxygen measurements): the archs
+  flag is `--@@rules_cuda+//cuda:archs`, since the root module has no
+  `bazel_dep` on rules_cuda; oxygen ran CUDA 12.6, not 12.9, so tasks 5.1 and
+  5.3 name the version each machine ran; the benchmark reports means and
+  standard deviations per image, not medians, so the spec and task 5.3 ask for
+  the mean.
