@@ -6,8 +6,8 @@ name: CUDA GPU
 # example [["self-hosted","linux","gpu","cuda12"],
 # ["self-hosted","linux","gpu","cuda13"]], where each runner's labels name its
 # GPU and the CUDA toolkit installed on it. CUDA_WINDOWS_RUNNERS lists the
-# Windows machines the same way, for the Windows job, which tries the CUDA
-# build with MSVC and has not been shown to work. It runs for a pull request from
+# Windows machines the same way, for the Windows job, which builds CUDA with
+# MSVC. It runs for a pull request from
 # this repository when a person applies the label ci:gpu, and by hand. It is
 # a workflow of its own so that applying a label cancels no run of the CUDA
 # build and leaves no skipped check behind.
@@ -74,8 +74,7 @@ jobs:
     # The same CUDA test on a Windows machine, with the same gates as gpu. The
     # runner needs Bazel (Bazelisk, which reads .bazelversion), Visual Studio's
     # C++ tools, Git for Windows (its bash runs the steps), an NVIDIA driver and
-    # a CUDA toolkit with nvcc on its PATH. No Windows CUDA build has run before,
-    # so the first run may fail where it compiles OpenCV's CUDA modules.
+    # a CUDA toolkit with nvcc on its PATH.
     if: >-
       vars.CUDA_WINDOWS_RUNNERS != '' && (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request'

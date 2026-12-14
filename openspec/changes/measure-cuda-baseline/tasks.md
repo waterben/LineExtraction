@@ -49,15 +49,17 @@ Touches: `.bazelrc`, `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.y
   - Test: none -- a workflow has no unit test; its first run on a Windows runner Ben registers is the check, and it may fail where OpenCV's CUDA modules compile
   - Change: `.github/workflows/cuda-gpu.yml`, `docs/development/ci.md`
   - Validate: `make lint-actions`, `python3 -m tools.ci.workflows check`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
-  - Outcome: 2026-12-14: a `windows` job, run on the labels in the repository variable `CUDA_WINDOWS_RUNNERS` under the same gates as `gpu`; the checks listed under Validate passed. Not run: the job on a Windows runner, so Windows CUDA is untried.
-- [ ] 1.10 Correct the documents the Windows result and the CUDA 12.6 pin left stale
+  - Outcome: 2026-12-14: a `windows` job, run on the labels in the repository variable `CUDA_WINDOWS_RUNNERS` under the same gates as `gpu`; the checks listed under Validate passed. Not run on GitHub: the job on a Windows runner. Later the same day Ben reported, and commit 7d57590 states, that `//evaluation/performance:test_cuda` passes 5 of 5 on oxygen's GTX 1060 with CUDA 12.6 and MSVC, built by hand with the two `.bazelrc` lines that commit adds (task 1.11); the run on a GitHub-started job is not yet seen.
+- [x] 1.10 Correct the documents the Windows result and the CUDA 12.6 pin left stale
   - Test: none -- documentation and comments only
   - Change: `docs/BAZEL.md`, `docs/development/ci.md`, `.github/workflows/cuda-gpu.yml`
   - Validate: `make lint-actions`, `make lint-spell`; the text names the CUDA release `CUDA_VERSION` pins without saying why it is the newest, says CUDA was tested on Linux and on Windows with MSVC, and no longer calls the Windows job untried
-- [ ] 1.11 Document the two Windows settings the CUDA build needs, and what they cost every Windows build
+  - Outcome: 2026-12-14: `docs/BAZEL.md` names the release the GTX 1060 runs without calling it the newest, and says CUDA was tested on Linux and on Windows with MSVC; `docs/development/ci.md` and the `cuda-gpu.yml` comments no longer call the Windows job untried. `make lint-actions`, `make lint-spell`, `python3 -m tools.ci.workflows check` and the contract test passed.
+- [x] 1.11 Document the two Windows settings the CUDA build needs, and what they cost every Windows build
   - Test: none -- documentation only; `test_cuda` passing on a Windows runner (task 1.9) is the check for the settings themselves
   - Change: `docs/BAZEL.md`, `.bazelrc`
   - Validate: `make lint-spell`; `.bazelrc`'s comments and `docs/BAZEL.md` say that `--features=-external_include_paths` turns off external-include handling and `--test_env=PATH` passes the caller's whole PATH into every Windows test, and whether Bazel can scope them to a CUDA build
+  - Outcome: 2026-12-14: `.bazelrc` comments say what each Windows setting costs, and `docs/BAZEL.md` has a paragraph on both and on the hardware they were checked with. `docs/BAZEL.md` says a separate `--config` could scope them to CUDA builds, at the cost of changing how a CUDA build on Windows is started, and that it is untried; scoping itself was not done, since it cannot be verified without a Windows machine; `make lint-spell` passed.
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 

@@ -802,10 +802,9 @@ reading the change; it stays in force for the pull request's later pushes, so re
 
 The `windows` job of the same workflow runs the same test on Windows machines
 the repository variable `CUDA_WINDOWS_RUNNERS` lists, in the same format and
-under the same gates. It is an attempt: no Windows CUDA build has run before,
-and the runner needs Bazelisk, Visual Studio's C++ tools, Git for Windows (its
-bash runs the steps), an NVIDIA driver and a CUDA toolkit with `nvcc` on the
-`PATH`.
+under the same gates. The runner needs Bazelisk, Visual Studio's C++ tools, Git
+for Windows (its bash runs the steps), an NVIDIA driver and a CUDA toolkit with
+`nvcc` on the `PATH`.
 
 #### Setting up a GPU runner
 
