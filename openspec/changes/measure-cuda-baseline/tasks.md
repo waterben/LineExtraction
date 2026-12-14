@@ -3,7 +3,7 @@
 ## 1. WP-001 Compile the CUDA build in CI
 
 Depends: none
-Covers: CI compiles the CUDA build on pull requests that touch it
+Covers: CI compiles the CUDA build on pull requests that touch it; A GPU job runs the CUDA tests on the project's own runners
 Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`, `containers/packages/toolchain.env`
 
 - [x] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
@@ -19,6 +19,10 @@ Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
 - [ ] 1.3 Read the CUDA version the CUDA workflow installs from the toolchain file
   - Test: none -- a pin moves to its single source; `tools/quality/lint_contract_test.sh` holds workflows to `containers/packages/toolchain.env`, and the workflow's run on the pull request is the check
   - Change: `containers/packages/toolchain.env`, `.github/workflows/cuda.yml`, `docs/BAZEL.md`, `docs/development/ci.md`
+  - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
+- [ ] 1.4 Run `test_cuda` on the project's own GPU runners, chosen by label
+  - Test: none -- a workflow has no unit test; its first run on a runner Ben registers is the check, and a pull request from a fork carrying the label must start no job
+  - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
 
 ## 2. WP-002 Reuse the CUDA FFT plan

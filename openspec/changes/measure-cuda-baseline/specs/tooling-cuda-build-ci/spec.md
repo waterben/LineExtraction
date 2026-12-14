@@ -41,6 +41,28 @@ MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 - **WHEN** a pull request labeled `ci:skip` changes a file under `libs/`
 - **THEN** the CUDA workflow still runs
 
+### Requirement: A GPU job runs the CUDA tests on the project's own runners
+
+A second CI job SHALL run `//evaluation/performance:test_cuda` with
+`--//tools/bazel/features:cuda=true` on a self-hosted runner whose labels name
+a GPU and its CUDA version, for each runner set the repository variable
+`CUDA_RUNNERS` lists. It MUST run only on a pull request labeled `ci:gpu`
+whose head branch is in this repository, and when started by hand, and it
+MUST install nothing on the runner.
+
+#### Scenario: A labeled pull request runs the CUDA tests on a GPU runner
+
+- **WHEN** a pull request from this repository is labeled `ci:gpu` and changes
+  a file under `evaluation/performance/`
+- **THEN** the GPU job runs `test_cuda` once on each runner set in
+  `CUDA_RUNNERS`
+
+#### Scenario: A fork's pull request never reaches a self-hosted runner
+
+- **WHEN** a pull request whose head repository is a fork carries the
+  `ci:gpu` label
+- **THEN** the GPU job does not run
+
 ### Requirement: The CUDA build follows the compiled architecture
 
 A CUDA build SHALL let the person name the GPU architecture OpenCV is built

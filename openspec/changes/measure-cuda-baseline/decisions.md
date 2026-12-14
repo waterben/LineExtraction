@@ -25,9 +25,10 @@ What: `.github/workflows/cuda.yml` names CUDA as NVIDIA's package suffix `12-9` 
 Why: `tools/quality/lint_contract_test.sh` fails on a dotted version literal in any workflow and points at `toolchain.env`, which `tools/dev/install-tools.sh` installs from; adding CUDA there is an unplanned edit to the toolchain file, so the conservative choice keeps the change in the planned workflow, where the version is still written once.
 Reviewed: 2026-12-14 -- move the CUDA pin to containers/packages/toolchain.env; task 1.3 added
 
-## D-006 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- open
+## D-006 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- changed
 What: the CUDA job keeps a GitHub-hosted `ubuntu-24.04` runner and is skipped by the `ci:self-hosted` label, as `windows.yml` is, so a pull request carrying that label gets no CUDA build although the spec says every pull request that touches the listed paths does.
 Why: the review found the skip contradicts the spec's SHALL; the job deletes the hosted image's SDKs and installs CUDA system-wide, which must not run on a self-hosted machine, and the workflow checker accepts a fixed `runs-on:` only with the label in its `if:`. Keeping the established pattern is the conservative choice; a person decides whether to amend the spec or make the job safe for a self-hosted runner.
+Reviewed: 2026-12-14 -- add a GPU job on Ben's own runners, chosen by CUDA and GPU labels, Linux first; task 1.4 added
 
 ## D-007 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- open
 What: the CUDA job saves its Bazel cache on `main` only, like every other workflow, so its runs on pull requests into `cuda` restore no disk cache and rebuild OpenCV's CUDA modules from cold.

@@ -164,3 +164,9 @@ None. No capability is specified under `openspec/specs/` yet.
 - 2026-12-14 (walkthrough of D-005): the CUDA workflow's version pin moves to
   `containers/packages/toolchain.env`, the single source of every pinned
   toolchain version, instead of living in the workflow alone; task 1.3 added.
+- 2026-12-14 (walkthrough of D-006): a second CI job runs `test_cuda` on
+  self-hosted GPU runners that Ben registers, selected by CUDA-version and
+  GPU labels from a repository variable, only for a pull request from this
+  repository labeled `ci:gpu` and by hand; the hosted job stays compile-only.
+  Windows is left out. Task 1.4 and a requirement in
+  `tooling-cuda-build-ci` added.
