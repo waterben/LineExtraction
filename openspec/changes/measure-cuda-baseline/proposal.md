@@ -111,8 +111,8 @@ None. No capability is specified under `openspec/specs/` yet.
 - Synthetic frames are generated at run time from a fixed seed, not stored:
   a stored 4K frame per format would bloat the repository, and timing does
   not depend on the content as long as it has edges.
-- The CI job uses CUDA 12.9, the newest release that still compiles for the
-  GTX 1060 (compute capability 6.1). CUDA 13 is run by hand on the ZBook.
+- The CI job uses the CUDA release `toolchain.env` pins, 12.6 after the
+  walkthrough, the one oxygen's GTX 1060 (compute capability 6.1) runs. CUDA 13 is run by hand on the ZBook.
 - CUDA 13 stays in this change (the person's choice in refine). The overlay
   hard-codes `${OPENCV_CUDA_ARCH_BIN}`, `_FEATURES` and `_PTX` as `52`
   (`overlay/BUILD.bazel:225-234`), which CUDA 13 cannot target. Expected
@@ -164,6 +164,8 @@ None. No capability is specified under `openspec/specs/` yet.
 - 2026-12-14 (walkthrough of D-005): the CUDA workflow's version pin moves to
   `containers/packages/toolchain.env`, the single source of every pinned
   toolchain version, instead of living in the workflow alone; task 1.3 added.
+- 2026-12-14 (after the walkthrough): the pin is CUDA 12.6, the release
+  installed on oxygen, not 12.9; tasks 1.7 and 1.8 added.
 - 2026-12-14 (walkthrough of D-006): a second CI job runs `test_cuda` on
   self-hosted GPU runners that Ben registers, selected by CUDA-version and
   GPU labels from a repository variable, only for a pull request from this

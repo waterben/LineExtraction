@@ -4,7 +4,7 @@
 
 Depends: none
 Covers: CI compiles the CUDA build on pull requests that touch it; A GPU job runs the CUDA tests on the project's own runners
-Touches: `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.yml`, `docs/development/ci.md`, `docs/BAZEL.md`, `containers/packages/toolchain.env`
+Touches: `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.yml`, `docs/development/ci.md`, `docs/BAZEL.md`, `containers/packages/toolchain.env`, `openspec/changes/measure-cuda-baseline/specs/tooling-cuda-build-ci/spec.md`
 
 - [x] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
   - Test: none -- a workflow has no unit test; its first run on this change's pull request, which changes `evaluation/performance/`, is the check, and a deliberate CUDA-only compile error pushed and reverted once shows it can fail
@@ -35,6 +35,16 @@ Touches: `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.yml`, `docs/d
   - Test: none -- this is the check task 1.1 owes: the workflow starts on this change's pull request into `cuda`, passes, and a deliberate compile error inside `#ifdef ENABLE_CUDA` in `evaluation/performance/src/gpuFFT.cpp` pushed once makes it fail while the build without the flag stays green; the error is then reverted
   - Change: `.github/workflows/cuda.yml`
   - Validate: none -- needs the change's pull request, which only a person's request opens, and Ben or a later run to push and revert the error and read the result on GitHub
+- [x] 1.7 Pin the CUDA release the hosted build installs to 12.6, the release oxygen runs
+  - Test: none -- a pin moves; NVIDIA's apt repository lists every package the workflow installs at 12.6 (`cuda-nvcc-12-6` 12.6.85, `cuda-cudart-dev-12-6`, `cuda-cccl-12-6`, `libcublas-dev-12-6`, `libcufft-dev-12-6`, `libnpp-dev-12-6`), and the workflow's run on the pull request is the check
+  - Change: `containers/packages/toolchain.env`, `.github/workflows/cuda.yml`, `docs/BAZEL.md`, `openspec/changes/measure-cuda-baseline/specs/tooling-cuda-build-ci/spec.md`
+  - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
+  - Outcome: 2026-12-14: `CUDA_VERSION=12.6`; comments, the spec and `docs/BAZEL.md` no longer name 12.9. Oxygen compiled and ran this change's CUDA build with 12.6.85. Not run here: the CUDA build of CI's command with 12.6 (this session has 12.9 installed), and the workflow on GitHub.
+- [x] 1.8 Document what a GPU runner such as oxygen needs
+  - Test: none -- documentation only
+  - Change: `docs/development/ci.md`
+  - Validate: `make lint-spell`
+  - Outcome: 2026-12-14: a "Setting up a GPU runner" subsection under GPU runners lists the labels, `nvidia-smi` and `nvcc` on the runner's `PATH`, the C++ toolchain, and the toolkit's GPU support.
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 

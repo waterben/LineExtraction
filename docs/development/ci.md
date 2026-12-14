@@ -800,6 +800,23 @@ the job runs only by hand or for a pull request whose head branch is in this
 repository and that carries the `ci:gpu` label, which a person applies after
 reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
 
+#### Setting up a GPU runner
+
+A machine such as oxygen needs, before its entry goes into `CUDA_RUNNERS`:
+
+- a Linux runner registered for this repository with the labels its entry
+  lists, for example `self-hosted`, `linux`, `gpu` and `cuda12`;
+- a working `nvidia-smi` and `nvcc` on the `PATH` of the runner's own
+  environment, which a runner service or container started outside a login
+  shell often lacks (`/usr/local/cuda/bin`), and, in a container, access to the
+  GPU;
+- the C++ toolchain `containers/packages/ubuntu-cpp.txt` lists, since the job
+  installs no package;
+- a CUDA release that supports the GPU: CUDA 13 no longer supports Pascal
+  cards such as the GTX 1060. The hosted build compiles with the release
+  `CUDA_VERSION` in `containers/packages/toolchain.env` names; the GPU job does
+  not check that a runner's toolkit matches it.
+
 ## The dev image
 
 The gate provisions a runner with `tools/dev/install-tools.sh` directly, so

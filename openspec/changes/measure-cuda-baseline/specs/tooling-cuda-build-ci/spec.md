@@ -11,8 +11,8 @@ cannot break `--//tools/bazel/features:cuda=true` unnoticed.
 ### Requirement: CI compiles the CUDA build on pull requests that touch it
 
 A CI workflow SHALL build `//libs/...` and `//evaluation/performance/...` with
-`--//tools/bazel/features:cuda=true` against a CUDA 12.9 toolkit on every pull
-request, whatever its base branch, that changes `libs/`, `evaluation/performance/`,
+`--//tools/bazel/features:cuda=true` against the CUDA toolkit
+`containers/packages/toolchain.env` pins on every pull request, whatever its base branch, that changes `libs/`, `evaluation/performance/`,
 `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc`, `.bazelversion` or the
 workflow itself, on every such push to `main` or `cuda`, and when started by hand. It
 MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the

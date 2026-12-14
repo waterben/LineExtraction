@@ -3,11 +3,11 @@ name: CUDA
 
 # The CUDA build compiled on GitHub's hosted Linux runner, which has no GPU:
 # the C++ libraries and the performance benchmark built with
-# --//tools/bazel/features:cuda=true against CUDA 12.9, the toolkit
-# release containers/packages/toolchain.env pins, the newest that still
-# compiles for the GTX 1060 (compute capability 6.1). It builds and runs
-# nothing on a GPU; the CUDA GPU workflow runs the tests on one. It runs on a pull request, whatever its base branch, or a push to main
-# or cuda that changes what it builds, and by hand.
+# --//tools/bazel/features:cuda=true against the toolkit release
+# containers/packages/toolchain.env pins, the one the project's GTX 1060
+# (compute capability 6.1) is built and measured with. It builds and runs
+# nothing on a GPU; the CUDA GPU workflow runs the tests on one. It runs on a
+# pull request, whatever its base branch, or a push to main or cuda that changes what it builds, and by hand.
 "on":
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

@@ -72,7 +72,7 @@ bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eva
 
 It needs a CUDA toolkit on the machine, which
 [rules_cuda](https://github.com/bazel-contrib/rules_cuda) finds through
-`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12
+`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12.6
 is what it was tested with, on Linux; CUDA 13 no longer supports Pascal GPUs.
 The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
 always agree. Everything that links OpenCV then also links the CUDA runtime
