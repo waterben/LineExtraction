@@ -72,15 +72,15 @@ class LsdEDTA : public LsdBase<FT, LPT> {
     // Convert image uchar
     if (img.type() != CV_8U) img.convertTo(img, CV_8U);
 
-    clearData();
+    this->clearData();
 
     int lnum;
     LS* line = DetectLinesByED(img.ptr<uchar>(), img.cols, img.rows, &lnum);
 
-    lineSegments_.reserve(lnum);
+    this->lineSegments_.reserve(lnum);
     for (int i = 0; i != lnum; ++i) {
-      lineSegments_.push_back(LineSegment(LPT<FT>(static_cast<FT>(line[i].sx), static_cast<FT>(line[i].sy)),
-                                          LPT<FT>(static_cast<FT>(line[i].ex), static_cast<FT>(line[i].ey))));
+      this->lineSegments_.push_back(LineSegment(LPT<FT>(static_cast<FT>(line[i].sx), static_cast<FT>(line[i].sy)),
+                                                LPT<FT>(static_cast<FT>(line[i].ex), static_cast<FT>(line[i].ey))));
     }
   }
 };

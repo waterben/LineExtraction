@@ -1,6 +1,7 @@
 """External LSD implementations - AGPL and other licenses"""
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/bazel:copts.bzl", "posix_copts")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -17,7 +18,7 @@ cc_library(
         ],
         allow_empty = True,
     ),
-    copts = [
+    copts = posix_copts([
         "-Wno-old-style-cast",
         "-Wno-conversion",
         "-Wno-sign-conversion",
@@ -25,7 +26,7 @@ cc_library(
         "-Wno-unused-parameter",
         "-Wno-unused-variable",
         "-Wno-sign-compare",
-    ],
+    ]),
     includes = ["include"],
     visibility = ["//visibility:public"],
     deps = [

@@ -776,6 +776,10 @@ opencv_module(
         "@platforms//os:windows": [
             "user32.lib",
             "gdi32.lib",
+            "advapi32.lib",
+            "comdlg32.lib",
+            "ole32.lib",
+            "oleaut32.lib",
         ],
         "//conditions:default": [],
     }),

@@ -167,7 +167,7 @@ static inline size_t pixel_index(const point& p, unsigned int stride) { return p
 /*----------------------------------------------------------------------------*/
 /** Fatal error, print a message to standard-error output and exit.
  */
-static void error(char* msg) {
+static void error(const char* msg) {
   std::fprintf(stderr, "LSD Error: %s\n", msg);
   std::exit(EXIT_FAILURE);
 }
