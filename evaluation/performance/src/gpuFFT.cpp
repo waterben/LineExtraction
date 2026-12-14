@@ -131,7 +131,6 @@ class EntryFFTCLNT : public CVPerformanceTaskBase {
 
 
 #ifdef ENABLE_CUDA
-static_assert(false, "deliberate CUDA-only compile error, to be reverted");
 // =============================================================================
 // CUDA FFT Performance Tasks
 // =============================================================================
