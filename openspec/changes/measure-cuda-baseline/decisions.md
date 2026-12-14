@@ -61,3 +61,4 @@ Reviewed: 2026-12-14 -- keep the skip on ci:self-hosted
 What: parked: a resource the next step needs is missing, a person at the ZBook with its RTX A3000. Tasks 5.2 and 5.3 (the crossover on both machines) wait for the ZBook's `test_cuda` and benchmark output, and WP-006 depends on WP-005 and stays held, its 6.2 needing the ZBook with CUDA 13 as well. Task 1.6 stays unticked: the CUDA workflow's first run needs this change's pull request (D-008), which only a person's request opens. Task 5.1 is done from oxygen's measurements.
 Why: this session has no GPU, and 5.3 compares both machines, so it cannot be derived from oxygen alone.
 Stash: none -- no uncommitted work existed for these tasks
+Reviewed: 2026-12-14 -- seen and left parked until the ZBook is available
