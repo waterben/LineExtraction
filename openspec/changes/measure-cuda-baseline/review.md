@@ -1,5 +1,39 @@
 # Review
 
+## 2026-12-14 -- openspec-verify -- 7d57590 -- not ready to archive: 5 tasks unticked, 3 stale documents
+
+Mode: first (passes 0). Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`.
+
+### CRITICAL
+
+- Completeness: five tasks are unticked: 1.6 (the workflow's failure on a CUDA-only compile error), 5.2 and 5.3 (the ZBook and the crossover), 6.1 and 6.2 (the architecture setting and CUDA 13). 5.2 to 6.2 are parked under D-012; 1.6 needs a push to the open pull request. So the requirements "The CUDA build follows the compiled architecture" (no task carrying `CudaTest.DeviceRunsTheBuiltArchitectures` is done) and "Measured results are recorded with their setup" (the ZBook half) are not yet proven, nor the scenario "A CUDA compile error fails the check".
+- Stale document: `docs/BAZEL.md:89` says the pinned CUDA release is "the newest that still compiles for compute capability 6.1"; the pin is now 12.6, the release oxygen runs, so the reason no longer holds.
+- Stale document: `docs/BAZEL.md:76` says CUDA was tested "on Linux"; 7d57590 made and checked the CUDA build on Windows (MSVC, CUDA 12.6, `test_cuda` 5 of 5 on oxygen), and the two `.bazelrc` lines that build needs (`build:windows --features=-external_include_paths`, `test:windows --test_env=PATH`) are documented nowhere outside `.bazelrc`.
+- Stale document: `docs/development/ci.md:805` says the Windows GPU job is "an attempt: no Windows CUDA build has run before"; Ben reports it ran successfully on oxygen.
+
+### WARNING
+
+- `.bazelrc` changed in 7d57590 outside every task's `Change:` line, and no task or decision records it. It is a build-configuration change for every Windows build, not only the CUDA one: `--features=-external_include_paths` turns external headers back into ordinary includes for MSVC (`/external:` warning handling no longer applies to them), and `--test_env=PATH` passes the caller's whole `PATH` into every Windows test, which costs hermeticity and remote-cache hits. The hosted Windows workflow passed on 7d57590. Record it as a task (openspec-update) and consider scoping both to the CUDA build, if Bazel allows it.
+- `.github/workflows/cuda-gpu.yml:10` and `:77` still say the Windows job "has not been shown to work" and that "No Windows CUDA build has run before".
+- Spec gap: the requirement "A GPU job runs the CUDA tests on the project's own runners" (`specs/tooling-cuda-build-ci/spec.md`) names only `CUDA_RUNNERS`; the Windows job and `CUDA_WINDOWS_RUNNERS` (task 1.9) are in no requirement or scenario.
+- Unproven on GitHub: the GPU scenarios. On 7d57590 both `gpu (self-hosted, Linux, gpu)` and `windows (self-hosted, Windows, gpu)` ended `cancelled`; the evidence that they pass is Ben's run by hand on oxygen, not a workflow run. The fork scenario has no evidence beyond the `if:` condition.
+- Decision log: D-011 (`open`, the `ci:self-hosted` skip) and D-012 (`parked`, the ZBook work) stand; `openspec-archive` refuses until `openspec-walkthrough` settles them.
+
+### SUGGESTION
+
+- `specs/tooling-cuda-build-ci/spec.md`'s Purpose still says "on hosted runners without a GPU"; the capability now includes the self-hosted GPU workflow.
+- The scenario "A CUDA 12 build without the setting is unchanged" names CUDA 12.9; the pin is 12.6. Revisit when WP-006 runs.
+- Task 1.9's Outcome says Windows CUDA is untried; that was true on its date. Record oxygen's result in a new task rather than editing it.
+
+### Checks
+
+- `make openspec ARGS='validate measure-cuda-baseline --strict'`: valid. `make task-format-check`: holds. `tools.planning.decisions open`: D-011, D-012.
+- Not rerun: the C++ tests. No path a ticked task's test covers changed since its commit on Linux (7d57590 touches `build:windows`/`test:windows` only), so the recorded results stand.
+- CI on 7d57590: `gate`, CUDA `build` (hosted, CUDA 12.6) and the hosted Windows `cpp` passed; the two GPU jobs were cancelled. No `Deferred:` lines.
+- No planning reference in the changed files outside the change folder.
+
+Next: `openspec-update` for the stale documents, the `.bazelrc` task and the spec gap, then `openspec-apply`; `openspec-walkthrough` for D-011 and D-012.
+
 ## 2026-12-13 -- fresh-context reviewer (task loop) -- 912402e.. -- WP-004 Run the benchmark on drone-size frames and ETH3D
 
 Reviewer: Claude Opus (opus, high effort, profile guarded), read-only.
