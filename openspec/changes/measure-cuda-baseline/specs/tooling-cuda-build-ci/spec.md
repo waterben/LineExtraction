@@ -3,7 +3,7 @@
 ## Purpose
 
 Keeps the CUDA build of the repository compiling in CI, on hosted runners
-without a GPU, so a change on `main` or on the `cuda` integration branch
+without a GPU, and its CUDA tests running on the project's own GPU runners, so a change on `main` or on the `cuda` integration branch
 cannot break `--//tools/bazel/features:cuda=true` unnoticed.
 
 ## ADDED Requirements
@@ -48,8 +48,10 @@ A second CI workflow SHALL run `//evaluation/performance:test_cuda` with
 a GPU and its CUDA version, for each runner set the repository variable
 `CUDA_RUNNERS` lists. It MUST run only on a pull request labeled `ci:gpu`
 whose head branch is in this repository, and when started by hand, and it
-MUST NOT install a system package or a CUDA toolkit on the runner. A pull
-request labeled `ci:self-hosted` MUST NOT start it.
+MUST NOT install a system package or a CUDA toolkit on the runner. The same
+workflow SHALL run that test on Windows runners the repository variable
+`CUDA_WINDOWS_RUNNERS` lists, under the same rules. A pull request labeled
+`ci:self-hosted` MUST NOT start it.
 
 #### Scenario: A labeled pull request runs the CUDA tests on a GPU runner
 
@@ -63,6 +65,20 @@ request labeled `ci:self-hosted` MUST NOT start it.
 - **WHEN** a pull request whose head repository is a fork carries the
   `ci:gpu` label
 - **THEN** the GPU job does not run
+
+### Requirement: The CUDA test builds and runs on Windows
+
+The Windows build SHALL give the CUDA compiler the include paths of the
+dependencies it builds against, and SHALL let a test find the CUDA toolkit's
+libraries, so that `//evaluation/performance:test_cuda` builds with MSVC and
+runs on a Windows GPU runner.
+
+#### Scenario: test_cuda passes on a Windows GPU runner
+
+- **WHEN** `//evaluation/performance:test_cuda` is built with
+  `--//tools/bazel/features:cuda=true` and run on a Windows machine with an
+  NVIDIA GPU
+- **THEN** every case passes
 
 ### Requirement: The CUDA build follows the compiled architecture
 
@@ -81,5 +97,5 @@ runs. Without that setting, the build MUST stay as it is today: architecture
 
 #### Scenario: A CUDA 12 build without the setting is unchanged
 
-- **WHEN** the benchmark is built with CUDA 12.9 and no architecture setting
+- **WHEN** the benchmark is built with CUDA 12 and no architecture setting
 - **THEN** OpenCV reports architecture 52, as before this change

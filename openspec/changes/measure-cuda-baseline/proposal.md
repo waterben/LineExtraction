@@ -186,3 +186,8 @@ None. No capability is specified under `openspec/specs/` yet.
   5.3 name the version each machine ran; the benchmark reports means and
   standard deviations per image, not medians, so the spec and task 5.3 ask for
   the mean.
+- 2026-12-14 (verify of 7d57590): oxygen ran the CUDA test on Windows with MSVC
+  and CUDA 12.6 (two `.bazelrc` lines in 7d57590), so the spec gains a
+  Windows requirement and the Windows runner variable; tasks 1.10 and 1.11
+  correct the stale documents and document the two settings. The scenario
+  that named CUDA 12.9 now says CUDA 12.
