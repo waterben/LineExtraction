@@ -420,6 +420,10 @@ class TestPrecisionOptimize:
         assert params["search_strategy"] == 1  # LBFGS
         assert params["interpolation"] == 3  # BICUBIC
 
+    def test_line_optimizer_backend_flag(self) -> None:
+        # True only in a build with --//tools/bazel/features:cppoptlib=true.
+        assert isinstance(le_algorithm.line_optimizer_has_cppoptlib, bool)
+
 
 # ===========================================================================
 # PresetStore tests

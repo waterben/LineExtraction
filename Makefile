@@ -296,8 +296,8 @@ sanitize-cpp: ## Run the C++ suites under a sanitizer (SANITIZER=asan|ubsan|tsan
 # on, so the paths the flags switch are checked too; tools/quality/lint_contract_test.sh
 # holds this line to that file. CUDA is no bool_flag there and stays off: it
 # needs a CUDA toolkit, which most hosts lack. A caller's BAZEL_FLAGS is kept.
-sanitize-cpp-asan: ## Run every suite under AddressSanitizer, with Qt5 and OpenGL on
-	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=asan BAZEL_FLAGS="$(BAZEL_FLAGS) --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true"
+sanitize-cpp-asan: ## Run every suite under AddressSanitizer, with Qt5, OpenGL and cppoptlib on
+	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=asan BAZEL_FLAGS="$(BAZEL_FLAGS) --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true --//tools/bazel/features:cppoptlib=true"
 
 sanitize-cpp-ubsan: ## Run every suite under UndefinedBehaviorSanitizer
 	$(MAKE) --no-print-directory sanitize-cpp SANITIZER=ubsan BAZEL_FLAGS="$(BAZEL_FLAGS)"

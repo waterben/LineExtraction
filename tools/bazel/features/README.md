@@ -25,6 +25,22 @@ This directory contains the feature flags for conditional compilation: Qt5, Open
   - `@opencv_contrib//:cudev`, `:cudaarithm`, `:cudafilters`
   - `//evaluation/performance:eval_performance` and `:test_cuda`
 
+### cppoptlib Line Optimizer
+
+- **Flag**: `--//tools/bazel/features:cppoptlib=true/false`
+- **Default**: `false`
+- **Description**: Switch the line optimizer from LBFGS++ (box-constrained
+  L-BFGS-B only) to cppoptlib, which also runs BFGS and conjugate gradient.
+  Defines `LSFM_LINE_OPTIMIZER_CPPOPTLIB` for every target that depends on
+  `lib_geometry_core`; `PrecisionOptimize`'s `search_strategy` selects the
+  method there. `//libs/algorithm:test_line_optimizer` builds with cppoptlib
+  whatever the flag says, so both backends are always tested
+- **Affects**:
+  - `//libs/geometry:lib_geometry_core` and everything that uses
+    `geometry/line_optimizer.hpp`
+  - the Line Analyzer's Precision Optimizer, whose search box offers BFGS,
+    L-BFGS-B and CG
+
 ### OpenGL Support
 
 - **Flag**: `--//tools/bazel/features:opengl=true/false`

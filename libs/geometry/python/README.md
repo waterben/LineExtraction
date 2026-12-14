@@ -13,7 +13,7 @@ optimization routines:
 - **LineSegment** — finite line segment (extends Line)
 - **Polygon** — 2D polygon with vertex list
 - **Drawing** — render line segments onto images
-- **LineOptimizer** — refine segments against gradient magnitude (dlib-based)
+- **LineOptimizer** — refine segments against gradient magnitude (L-BFGS-B)
 - **Visualization helpers** — edge coloring, border padding, normalized saving
 
 **3D Geometry:**
@@ -266,7 +266,7 @@ print(seg.start_point(), seg.end_point())
 ## LineOptimizer
 
 Refine line segment positions against a gradient magnitude image using
-dlib-based optimization:
+a box-constrained L-BFGS-B solver:
 
 ```python
 import le_geometry as geo

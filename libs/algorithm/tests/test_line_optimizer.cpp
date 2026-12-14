@@ -12,6 +12,11 @@
 /// rotated copy of that segment and must move it back onto the ridge. The
 /// checks compare against the known line, not against any solver's exact
 /// output, so they hold for any correct box-constrained optimizer.
+///
+/// The test target builds with LSFM_LINE_OPTIMIZER_CPPOPTLIB, so it covers
+/// both solver backends: the LineOptimizer suite runs LBFGS++ and each
+/// cppoptlib method, and PrecisionOptimize runs cppoptlib, where its
+/// search_strategy selects BFGS, L-BFGS-B or CG.
 
 #include <algorithm/precision_optimize.hpp>
 #include <geometry/line_optimizer.hpp>
@@ -85,12 +90,12 @@ double angle_difference_deg(const Segment& a, const Segment& b) {
 }
 
 // Tolerances: on a clean ridge the optimum is the truth itself, so the result
-// is limited by the stop criterion and the interpolation. Measured with dlib
-// 19.24: BFGS and L-BFGS end within 0.001 px and 0.0001 degree, clean or
-// noisy; CG ends within 0.007 px clean and 0.09 px, 0.03 degree on the noisy
-// ridge. The bounds below leave room for another solver while still
-// separating a recovered line from the start, which is 0.4 px and 0.3 degree
-// off.
+// is limited by the stop criterion and the interpolation. Measured with the
+// LBFGS++ L-BFGS-B solver, every case ends within 0.001 px and 0.0001 degree,
+// clean or noisy, float or int; with cppoptlib's BFGS, L-BFGS-B and CG within
+// 0.0015 px and 0.0013 degree. The bounds below leave room for another
+// solver while still separating a recovered line from the start, which is
+// 0.4 px and 0.3 degree off.
 constexpr double kCleanPx = 0.05;
 constexpr double kCleanDeg = 0.05;
 constexpr double kNoisyPx = 0.15;
@@ -98,8 +103,21 @@ constexpr double kNoisyDeg = 0.15;
 
 }  // namespace
 
-// LineOptimizer called directly with its default search and stop settings.
-TEST(LineOptimizerTest, RecoversShiftedAndRotatedSegmentFloat) {
+/// @brief A solver backend and method for the LineOptimizer suite.
+using SolverCase = std::tuple<lsfm::LineOptimizerBackend, lsfm::LineOptimizerMethod>;
+
+/// @brief Options that select @p solver, with the default stop settings.
+lsfm::LineOptimizerOptions solver_options(const SolverCase& solver) {
+  lsfm::LineOptimizerOptions opts;
+  opts.backend = std::get<0>(solver);
+  opts.method = std::get<1>(solver);
+  return opts;
+}
+
+// LineOptimizer called directly, with the default stop settings.
+class LineOptimizerTest : public ::testing::TestWithParam<SolverCase> {};
+
+TEST_P(LineOptimizerTest, RecoversShiftedAndRotatedSegmentFloat) {
   const Segment truth = truth_segment();
   const cv::Mat mag = ridge_image(truth, CV_32F);
   Segment seg = perturbed(truth, -0.4, 0.3);
@@ -107,7 +125,8 @@ TEST(LineOptimizerTest, RecoversShiftedAndRotatedSegmentFloat) {
 
   using Opt = lsfm::LineOptimizer<float>;
   const double value = Opt::optimize_line(mag, seg, -1.0, 1.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
-                                          lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process);
+                                          lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                                          solver_options(GetParam()));
 
   EXPECT_LT(max_endpoint_distance(seg, truth), kCleanPx);
   EXPECT_LT(angle_difference_deg(seg, truth), kCleanDeg);
@@ -116,7 +135,7 @@ TEST(LineOptimizerTest, RecoversShiftedAndRotatedSegmentFloat) {
   EXPECT_GT(value, 0.9 * kAmplitude);
 }
 
-TEST(LineOptimizerTest, ReturnsShiftAndRotationThatUndoThePerturbation) {
+TEST_P(LineOptimizerTest, ReturnsShiftAndRotationThatUndoThePerturbation) {
   const Segment truth = truth_segment();
   const cv::Mat mag = ridge_image(truth, CV_32F);
   const Segment start = perturbed(truth, 0.5, 0.0);
@@ -125,14 +144,15 @@ TEST(LineOptimizerTest, ReturnsShiftAndRotationThatUndoThePerturbation) {
   double d = 0;
   double r = 0;
   Opt::optimize(mag, start, d, r, -1.0, 1.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
-                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process);
+                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                solver_options(GetParam()));
 
   EXPECT_NEAR(d, -0.5, kCleanPx);
   EXPECT_NEAR(r / kDegToRad, 0.0, kCleanDeg);
 }
 
 // The ridge sits outside the box: the result must stop on the bound.
-TEST(LineOptimizerTest, StopsOnTheDistanceBound) {
+TEST_P(LineOptimizerTest, StopsOnTheDistanceBound) {
   const Segment truth = truth_segment();
   const cv::Mat mag = ridge_image(truth, CV_32F);
   const Segment start = perturbed(truth, -1.5, 0.0);
@@ -141,11 +161,28 @@ TEST(LineOptimizerTest, StopsOnTheDistanceBound) {
   double d = 0;
   double r = 0;
   Opt::optimize(mag, start, d, r, -1.0, 1.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
-                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process);
+                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                solver_options(GetParam()));
 
   EXPECT_NEAR(d, 1.0, 1e-3);
   EXPECT_NEAR(r / kDegToRad, 0.0, kCleanDeg);
 }
+
+/// @brief Readable test name, such as CppoptlibBFGS.
+std::string solver_case_name(const ::testing::TestParamInfo<SolverCase>& info) {
+  static const char* const kMethod[] = {"BFGS", "LBFGS", "CG"};
+  const bool cppoptlib = std::get<0>(info.param) == lsfm::LineOptimizerBackend::CPPOPTLIB;
+  return std::string(cppoptlib ? "Cppoptlib" : "Lbfgspp") + kMethod[static_cast<int>(std::get<1>(info.param))];
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllSolvers,
+    LineOptimizerTest,
+    ::testing::Values(SolverCase{lsfm::LineOptimizerBackend::LBFGSPP, lsfm::LineOptimizerMethod::LBFGS},
+                      SolverCase{lsfm::LineOptimizerBackend::CPPOPTLIB, lsfm::LineOptimizerMethod::BFGS},
+                      SolverCase{lsfm::LineOptimizerBackend::CPPOPTLIB, lsfm::LineOptimizerMethod::LBFGS},
+                      SolverCase{lsfm::LineOptimizerBackend::CPPOPTLIB, lsfm::LineOptimizerMethod::CG}),
+    solver_case_name);
 
 /// @brief Parameters: search strategy, stop strategy, magnitude type, noise.
 using PrecisionCase = std::tuple<int, int, int, bool>;
@@ -191,3 +228,5 @@ INSTANTIATE_TEST_SUITE_P(AllStrategies,
                                             ::testing::Values(CV_32F, CV_32S),
                                             ::testing::Bool()),
                          precision_case_name);
+
+TEST(LineOptimizerBuildTest, HasTheCppoptlibBackend) { EXPECT_TRUE(lsfm::kLineOptimizerHasCppoptlib); }

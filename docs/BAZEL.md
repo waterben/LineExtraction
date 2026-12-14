@@ -56,6 +56,7 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 | Qt5 | `--//tools/bazel/features:qt5` | `false` | GUI applications (line_analyzer, qplot) |
 | OpenGL | `--//tools/bazel/features:opengl` | `false` | 3D visualization (qplot3d, geometry_gl) |
 | CUDA | `--//tools/bazel/features:cuda` | `false` | OpenCV's CUDA modules and the GPU benchmarks ([CUDA](#cuda)) |
+| cppoptlib | `--//tools/bazel/features:cppoptlib` | `false` | The line optimizer's solver: cppoptlib (BFGS, L-BFGS-B, CG) instead of LBFGS++ (L-BFGS-B) |
 
 **Note:** OpenCV photo module is always available (requires opencv >= 4.12.0.bcr.1 in [MODULE.bazel](../MODULE.bazel)).
 
@@ -221,7 +222,7 @@ LineExtraction/
     │   ├── pybind.bzl        # pybind11 build rules
     │   ├── requirements.in   # Direct pip deps (input)
     │   ├── requirements_lock.txt  # Generated lockfile (pip.parse)
-    │   └── registry/         # Local Bazel registry (dlib)
+    │   └── registry/         # Local Bazel registry (patched or missing modules)
     └── scripts/
         └── detect_bazel_features.sh  # Feature detection
 ```
@@ -240,7 +241,8 @@ Managed via Bzlmod (`MODULE.bazel`):
 | GoogleTest | 1.15.2 | BCR |
 | Google Benchmark | 1.9.1 | BCR |
 | Eigen | 3.4.0 | http_archive |
-| dlib | 19.24.7 | Local Registry |
+| LBFGS++ | 0.4.0 | new_git_repository |
+| cppoptlib | 2.0.0 | http_archive |
 | bazel_skylib | 1.9.0 | BCR |
 | rules_cc | 0.2.15 | BCR |
 | rules_python | 1.1.0 | BCR |
