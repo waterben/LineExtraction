@@ -80,7 +80,8 @@ None. No capability is specified under `openspec/specs/` yet.
 - Toolchain: the OpenCV overlay in the local Bazel registry
   (`tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/overlay/BUILD.bazel`,
   its `source.json` integrity and `MODULE.bazel.lock`), planned in WP-006
-  and granted as `toolchain` for this change.
+  and granted as `toolchain` for this change. The CUDA workflow's
+  version pin in `containers/packages/toolchain.env`, task 1.3.
 - Dependencies: no new library. The CUDA build links `@opencv_contrib//:cudaarithm`
   and `:cudafilters`, already in `docs/LICENSES.md`; the CI job installs
   NVIDIA's CUDA packages on the runner only, never into what a release
@@ -157,3 +158,9 @@ None. No capability is specified under `openspec/specs/` yet.
 - Profile guarded: new benchmark behavior over five work packages and two
   capabilities, with every task stating what to build; no migration, no
   boundary move, no recorded contract.
+
+## Revisions
+
+- 2026-12-14 (walkthrough of D-005): the CUDA workflow's version pin moves to
+  `containers/packages/toolchain.env`, the single source of every pinned
+  toolchain version, instead of living in the workflow alone; task 1.3 added.

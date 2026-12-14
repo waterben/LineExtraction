@@ -4,7 +4,7 @@
 
 Depends: none
 Covers: CI compiles the CUDA build on pull requests that touch it
-Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
+Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`, `containers/packages/toolchain.env`
 
 - [x] 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them
   - Test: none -- a workflow has no unit test; its first run on this change's pull request, which changes `evaluation/performance/`, is the check, and a deliberate CUDA-only compile error pushed and reverted once shows it can fail
@@ -16,6 +16,10 @@ Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Change: `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `make lint-spell`
   - Outcome: 2026-12-13: `make lint-spell` passed. `docs/development/ci.md` gains the workflow's row and its line in the `ci:skip` list; `docs/BAZEL.md`'s CUDA section says what CI builds and with which CUDA.
+- [ ] 1.3 Read the CUDA version the CUDA workflow installs from the toolchain file
+  - Test: none -- a pin moves to its single source; `tools/quality/lint_contract_test.sh` holds workflows to `containers/packages/toolchain.env`, and the workflow's run on the pull request is the check
+  - Change: `containers/packages/toolchain.env`, `.github/workflows/cuda.yml`, `docs/BAZEL.md`, `docs/development/ci.md`
+  - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 
