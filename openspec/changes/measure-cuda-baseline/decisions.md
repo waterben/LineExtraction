@@ -63,6 +63,7 @@ Why: this session has no GPU, and 5.3 compares both machines, so it cannot be de
 Stash: none -- no uncommitted work existed for these tasks
 Reviewed: 2026-12-14 -- seen and left parked until the ZBook is available
 
-## D-013 -- 2026-12-14 -- verify -- open
+## D-013 -- 2026-12-14 -- verify -- changed
 What: `openspec/changes/measure-cuda-baseline/tasks.md:34` (task 1.6, the CUDA workflow failing on a deliberate CUDA-only compile error) is unticked and no entry holds it; tasks 5.2, 5.3, 6.1 and 6.2 (`tasks.md:151`, `:155`, `:166`, `:170`) are unticked too, held by the parking D-012. The scenario "A CUDA compile error fails the check" and the requirement "The CUDA build follows the compiled architecture" are unproven.
 Why: the verify cap was reached: the third openspec-verify pass found this CRITICAL still standing, so it is recorded for a person to decide rather than sent round another fix.
+Reviewed: 2026-12-14 -- run the compile-error check now; the unticked task 1.6 already carries it, so no new task was added, and the pull request it waited for is open
