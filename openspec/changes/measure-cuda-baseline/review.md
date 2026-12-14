@@ -1,5 +1,31 @@
 # Review
 
+## 2026-12-14 -- openspec-verify -- ea50040 -- final pass: one CRITICAL recorded as D-013, not ready to archive
+
+Mode: final (passes 2, last eb3008f), the cap. Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`. Diff since eb3008f: the change's own `decisions.md` and `review.md` only (the walkthrough's answers and the last report).
+
+### Recorded as decisions
+
+- D-013 (`verify`, `open`): task 1.6 is unticked with no entry holding it, and 5.2, 5.3, 6.1 and 6.2 stay unticked under the parking D-012 -- carried forward from the eb3008f section, still standing. No CRITICAL is reported for it here; `openspec-walkthrough` settles it.
+
+### WARNING
+
+- Decision log: D-012 is `parked` (seen and left on 2026-12-14) and D-013 is `open`; `openspec-archive` refuses while either stands. D-011 was accepted in the walkthrough, so it is dropped.
+- Unproven on GitHub, carried forward: the self-hosted `gpu` and `windows` jobs have never passed in a workflow run (cancelled on 7d57590, skipped since); the evidence is Ben's run by hand on oxygen. The fork scenario has no evidence beyond the `if:` condition.
+
+### SUGGESTION
+
+Carried forward from the eb3008f section: rewrap `specs/tooling-cuda-build-ci/spec.md:6`; a CUDA-only `--config` for the two Windows settings is untried; `.bazelrc:61` cites the backlog from a comment (predates this change).
+
+### Checks
+
+- `make openspec ARGS='validate measure-cuda-baseline --strict'`: valid. `make task-format-check`: holds. `tools.planning.decisions check`: clean after D-013 was written.
+- Documents graded in full again with `tools.agents.doc_impact --base origin/cuda`: the listing is the eb3008f pass's, and no document changed since, so the grading stands.
+- No test rerun: nothing outside the change folder changed since eb3008f.
+- Left to CI: ea50040's CUDA `build` and Windows `cpp` were still running when this pass ran; its `gate` passed.
+
+Next: `openspec-walkthrough` for D-013 (and D-012 when the ZBook is available).
+
 ## 2026-12-14 -- openspec-verify -- eb3008f -- not ready to archive: 5 tasks unticked; the stale documents are fixed
 
 Mode: delta (passes 1, last 7d57590). Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`. Diff since 7d57590: `.bazelrc`, `.github/workflows/cuda-gpu.yml`, `docs/BAZEL.md`, `docs/development/ci.md` and the change's own `proposal.md`, `review.md`, `tasks.md` and `specs/tooling-cuda-build-ci/spec.md`.
