@@ -24,6 +24,10 @@ Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Test: none -- a workflow has no unit test; its first run on a runner Ben registers is the check, and a pull request from a fork carrying the label must start no job
   - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
+- [ ] 1.5 Save the CUDA workflow's Bazel cache from the cuda branch as well as main
+  - Test: none -- a workflow has no unit test; a second run on a pull request into `cuda`, after one push to `cuda`, restoring the cache is the check
+  - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`
+  - Validate: `make lint-actions`, `make lint-yaml`, `make lint-spell`
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 

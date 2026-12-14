@@ -30,9 +30,10 @@ What: the CUDA job keeps a GitHub-hosted `ubuntu-24.04` runner and is skipped by
 Why: the review found the skip contradicts the spec's SHALL; the job deletes the hosted image's SDKs and installs CUDA system-wide, which must not run on a self-hosted machine, and the workflow checker accepts a fixed `runs-on:` only with the label in its `if:`. Keeping the established pattern is the conservative choice; a person decides whether to amend the spec or make the job safe for a self-hosted runner.
 Reviewed: 2026-12-14 -- add a GPU job on Ben's own runners, chosen by CUDA and GPU labels, Linux first; task 1.4 added
 
-## D-007 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- open
+## D-007 -- 2026-12-13 -- WP-001 Compile the CUDA build in CI -- changed
 What: the CUDA job saves its Bazel cache on `main` only, like every other workflow, so its runs on pull requests into `cuda` restore no disk cache and rebuild OpenCV's CUDA modules from cold.
 Why: the review asked whether to also save from `cuda`; that changes cache scope and cost, so the run kept the repository's rule and leaves the choice to a person.
+Reviewed: 2026-12-14 -- save the cache on cuda as well as main; task 1.5 added
 
 ## D-008 -- 2026-12-13 -- 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them -- open
 What: task 1.1 is ticked with its `Test:` not yet observed: the workflow's first run and the deliberate CUDA-only compile error both need this change's pull request, which only a person's request opens; the run builds the CI command locally with the same CUDA packages instead, and records its result in task 2.2's `Outcome:`.

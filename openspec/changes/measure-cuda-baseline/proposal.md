@@ -170,3 +170,6 @@ None. No capability is specified under `openspec/specs/` yet.
   repository labeled `ci:gpu` and by hand; the hosted job stays compile-only.
   Windows is left out. Task 1.4 and a requirement in
   `tooling-cuda-build-ci` added.
+- 2026-12-14 (walkthrough of D-007): the CUDA workflow saves its Bazel cache
+  on `cuda` as well as `main`, so pull requests into `cuda` restore a warm
+  cache; task 1.5 added.
