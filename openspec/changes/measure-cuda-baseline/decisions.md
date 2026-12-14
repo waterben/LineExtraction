@@ -35,9 +35,10 @@ What: the CUDA job saves its Bazel cache on `main` only, like every other workfl
 Why: the review asked whether to also save from `cuda`; that changes cache scope and cost, so the run kept the repository's rule and leaves the choice to a person.
 Reviewed: 2026-12-14 -- save the cache on cuda as well as main; task 1.5 added
 
-## D-008 -- 2026-12-13 -- 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them -- open
+## D-008 -- 2026-12-13 -- 1.1 Build the libraries and the benchmark with CUDA 12.9 on a hosted runner for pull requests that touch them -- changed
 What: task 1.1 is ticked with its `Test:` not yet observed: the workflow's first run and the deliberate CUDA-only compile error both need this change's pull request, which only a person's request opens; the run builds the CI command locally with the same CUDA packages instead, and records its result in task 2.2's `Outcome:`.
 Why: no workflow runs before a pull request exists, and no later task plans the check; recording it here keeps it from dropping out before the change is archived.
+Reviewed: 2026-12-14 -- track the first run and the compile-error check; task 1.6 added
 
 ## D-009 -- 2026-12-13 -- WP-004 Run the benchmark on drone-size frames and ETH3D -- open
 What: the ETH3D provider names each image by its file name alone, as every file provider of `libs/eval` does, so two scenes with an image of the same name would share one result row; the run left the naming as it is.

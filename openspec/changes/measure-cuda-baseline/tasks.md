@@ -28,6 +28,10 @@ Touches: `.github/workflows/cuda.yml`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Test: none -- a workflow has no unit test; a second run on a pull request into `cuda`, after one push to `cuda`, restoring the cache is the check
   - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `make lint-spell`
+- [ ] 1.6 Observe the CUDA workflow's first run on the pull request and its failure on a CUDA-only compile error
+  - Test: none -- this is the check task 1.1 owes: the workflow starts on this change's pull request into `cuda`, passes, and a deliberate compile error inside `#ifdef ENABLE_CUDA` in `evaluation/performance/src/gpuFFT.cpp` pushed once makes it fail while the build without the flag stays green; the error is then reverted
+  - Change: `.github/workflows/cuda.yml`
+  - Validate: none -- needs the change's pull request, which only a person's request opens, and Ben or a later run to push and revert the error and read the result on GitHub
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 

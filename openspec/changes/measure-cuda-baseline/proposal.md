@@ -173,3 +173,5 @@ None. No capability is specified under `openspec/specs/` yet.
 - 2026-12-14 (walkthrough of D-007): the CUDA workflow saves its Bazel cache
   on `cuda` as well as `main`, so pull requests into `cuda` restore a warm
   cache; task 1.5 added.
+- 2026-12-14 (walkthrough of D-008): the workflow's first run and its failure
+  on a CUDA-only compile error, owed by task 1.1, become task 1.6.
