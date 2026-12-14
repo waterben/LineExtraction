@@ -31,10 +31,11 @@ Touches: `.bazelrc`, `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.y
   - Change: `.github/workflows/cuda.yml`, `docs/development/ci.md`
   - Validate: `make lint-actions`, `make lint-yaml`, `make lint-spell`
   - Outcome: 2026-12-14: the cache is saved on `main` and `cuda`; `make lint-actions`, `make lint-yaml` and `make lint-spell` passed. Not run: the restoring second run on GitHub.
-- [ ] 1.6 Observe the CUDA workflow's first run on the pull request and its failure on a CUDA-only compile error
+- [x] 1.6 Observe the CUDA workflow's first run on the pull request and its failure on a CUDA-only compile error
   - Test: none -- this is the check task 1.1 owes: the workflow starts on this change's pull request into `cuda`, passes, and a deliberate compile error inside `#ifdef ENABLE_CUDA` in `evaluation/performance/src/gpuFFT.cpp` pushed once makes it fail while the build without the flag stays green; the error is then reverted
   - Change: `.github/workflows/cuda.yml`
   - Validate: none -- needs the change's pull request, which only a person's request opens, and Ben or a later run to push and revert the error and read the result on GitHub
+  - Outcome: 2026-12-14: the workflow's first run on pull request 54 passed with CUDA 12.6 (hosted `build` job). A deliberate `static_assert(false)` inside `#ifdef ENABLE_CUDA` in `gpuFFT.cpp` (c85405b) made the `build` job fail while the `gate` and the Windows `cpp` job, which compile without the flag, passed; the error was then reverted. The job's annotation read only "Process completed with exit code 1", so that the build step failed on this assert is inferred from the passing runs before and without the flag, not read from the compiler log. Locally the same assert failed a CUDA 12.9 build and not the build without the flag.
 - [x] 1.7 Pin the CUDA release the hosted build installs to 12.6, the release oxygen runs
   - Test: none -- a pin moves; NVIDIA's apt repository lists every package the workflow installs at 12.6 (`cuda-nvcc-12-6` 12.6.85, `cuda-cudart-dev-12-6`, `cuda-cccl-12-6`, `libcublas-dev-12-6`, `libcufft-dev-12-6`, `libnpp-dev-12-6`), and the workflow's run on the pull request is the check
   - Change: `containers/packages/toolchain.env`, `.github/workflows/cuda.yml`, `docs/BAZEL.md`, `openspec/changes/measure-cuda-baseline/specs/tooling-cuda-build-ci/spec.md`
