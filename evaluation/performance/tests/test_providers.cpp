@@ -4,10 +4,13 @@
 
 #include "evaluation/performance/support/providers.hpp"
 #include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <set>
+#include <string>
 
 namespace {
 
@@ -50,6 +53,26 @@ TEST(Providers, MissingEth3dIsEmpty) {
   ASSERT_NE(provider, nullptr);
   lsfm::CVPerformanceData data;
   EXPECT_FALSE(provider->get(data));
+}
+
+TEST(Providers, Eth3dImagesAreNamedByScene) {
+  const std::filesystem::path root = std::filesystem::path(::testing::TempDir()) / "eth3d-two-scenes";
+  std::filesystem::remove_all(root);
+  for (const char* scene : {"courtyard", "delivery_area"}) {
+    std::filesystem::create_directories(root / scene / "images");
+    ASSERT_TRUE(
+        cv::imwrite((root / scene / "images" / "DSC_0001.png").string(), cv::Mat(8, 8, CV_8UC3, cv::Scalar(9))));
+  }
+
+  const auto provider = lsfm::perf::makeEth3dProvider(root);
+  std::set<std::string> names;
+  lsfm::CVPerformanceData data;
+  while (provider->get(data)) names.insert(data.name);
+  EXPECT_EQ(names, (std::set<std::string>{"courtyard/DSC_0001.png", "delivery_area/DSC_0001.png"}));
+
+  provider->rewind();
+  EXPECT_TRUE(provider->get(data)) << "rewind starts over";
+  std::filesystem::remove_all(root);
 }
 
 }  // namespace

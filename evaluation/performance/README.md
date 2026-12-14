@@ -59,7 +59,7 @@ by their setup scripts, and the synthetic frames are drawn at run time:
 | MDB-Q | `//resources/datasets:mdb_q` | Middlebury quarter resolution |
 | MDB-H | `//resources/datasets:mdb_h` | Middlebury half resolution |
 | MDB-F | `//resources/datasets:mdb_f` | Middlebury full resolution |
-| ETH3D | `//resources/datasets:eth3d` | ETH3D's high-resolution multi-view images, once `./tools/scripts/setup_eth3d.sh` downloaded them; empty otherwise |
+| ETH3D | `//resources/datasets:eth3d` | ETH3D's high-resolution multi-view images, each named `<scene>/<file>` so scenes keep separate result rows, once `./tools/scripts/setup_eth3d.sh` downloaded them; empty otherwise |
 | Synthetic-1920x1080 | drawn at run time | One reproducible 1080p frame, the drone's low-latency size |
 | Synthetic-3840x2160 | drawn at run time | One reproducible 4K frame, the drone's high-accuracy size |
 
@@ -69,7 +69,7 @@ ellipses and lines of random gray levels on a gradient, with mild noise, so they
 have edges at every scale and, from the same OpenCV, the same pixels on every
 run and machine.
 `test_providers` holds them to their size and to repeating, and the ETH3D
-provider to being empty without a download.
+provider to being empty without a download and to naming each image by its scene.
 
 ## GPU Support
 

@@ -106,10 +106,11 @@ Touches: `evaluation/performance/support/`, `evaluation/performance/tests/test_p
   - Change: `evaluation/performance/src/main.cpp`, `evaluation/performance/BUILD.bazel`, `resources/datasets/BUILD.bazel`, `evaluation/performance/README.md`, `resources/README.md`
   - Validate: `bazel build //evaluation/performance:eval_performance`, `make lint-cpp`
   - Outcome: 2026-12-13: `getDefaultProvider` adds the two synthetic providers first, in every run (so a run without any download still has data), and the ETH3D provider beside MDB in both the runfiles and the standalone branch; `//resources/datasets:eth3d` is a new filegroup of each scene's `images/` (the README already named it, but it did not exist), a data dependency of `eval_performance`. `main.cpp` keeps its CRLF line endings. `bazel build //evaluation/performance:eval_performance` passed, and with `--//tools/bazel/features:cuda=true` too; `make lint-cpp` passed; buildifier passed on the three BUILD files; the pinned clang-format passed. The benchmark itself was not run here: its GPU tests need a CUDA device (task 5.1).
-- [ ] 4.4 Name each ETH3D image by its scene and file, so scenes with the same file name keep separate result rows
+- [x] 4.4 Name each ETH3D image by its scene and file, so scenes with the same file name keep separate result rows
   - Test: `evaluation/performance/tests/test_providers.cpp::Providers.Eth3dImagesAreNamedByScene` -- fails today because the provider names every image by its file name alone, so two scenes with an image of the same name give the same name twice
   - Change: `evaluation/performance/support/providers.hpp`, `evaluation/performance/tests/test_providers.cpp`, `evaluation/performance/README.md`
   - Validate: `bazel test //evaluation/performance:test_providers`, `bazel build //evaluation/performance:eval_performance`
+  - Outcome: 2026-12-14: red first (`Providers.Eth3dImagesAreNamedByScene` failed on the bare file names), then `Eth3dProvider` in `support/providers.hpp` walks the scenes in name order and names each image `<scene>/<file>`; `bazel test //evaluation/performance:test_providers` and `bazel build //evaluation/performance:eval_performance` passed; README updated. Run without CUDA; the benchmark itself was not run here.
 
 ## 5. WP-005 Measure on oxygen and the ZBook
 

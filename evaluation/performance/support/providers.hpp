@@ -14,6 +14,8 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace lsfm::perf {
 
@@ -105,20 +107,64 @@ class SyntheticFrameProvider : public CVPerformanceDataProvider {
   bool given_{false};
 };
 
+/// @brief The ETH3D images, each named by its scene and file
+///
+/// A scene's images are all named DSC_xxxx, so the file name alone would give
+/// two scenes the same result row; the name is "<scene>/<file>".
+class Eth3dProvider : public CVPerformanceDataProvider {
+ public:
+  /// @brief Collect the images under each scene's images/ directory
+  /// @param root The ETH3D directory, resources/datasets/ETH3D in a checkout
+  explicit Eth3dProvider(const std::filesystem::path& root) : CVPerformanceDataProvider("ETH3D") {
+    std::error_code error;
+    if (!std::filesystem::is_directory(root, error)) return;
+    for (const auto& scene : std::filesystem::directory_iterator(root, error)) {
+      const std::filesystem::path images = scene.path() / "images";
+      if (!std::filesystem::is_directory(images, error)) continue;
+      auto files = std::make_shared<FileCVPerformanceDataProvider>(images, "ETH3D", false);
+      scenes_.emplace_back(scene.path().filename().string(), std::move(files));
+    }
+    std::sort(scenes_.begin(), scenes_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  }
+
+  /// @brief The next image, named "<scene>/<file>"
+  /// @param data Output image
+  /// @return False once every scene is depleted
+  bool get(CVPerformanceData& data) override {
+    while (current_ < scenes_.size()) {
+      if (scenes_[current_].second->get(data)) {
+        data.name = scenes_[current_].first + "/" + data.name;
+        return true;
+      }
+      ++current_;
+    }
+    return false;
+  }
+
+  /// @brief Start again at the first image of the first scene
+  void rewind() override {
+    for (auto& scene : scenes_) scene.second->rewind();
+    current_ = 0;
+  }
+
+  /// @brief Drop every scene
+  void clear() override {
+    scenes_.clear();
+    current_ = 0;
+  }
+
+ private:
+  std::vector<std::pair<std::string, std::shared_ptr<FileCVPerformanceDataProvider>>> scenes_{};
+  std::size_t current_{0};
+};
+
 /// @brief The ETH3D images tools/scripts/setup_eth3d.sh downloaded: every
 /// image under each scene's images/ directory below the root
 /// @param root The ETH3D directory, resources/datasets/ETH3D in a checkout
 /// @return A provider named ETH3D, which provides nothing when the root or its
 ///         scenes are absent
 inline std::shared_ptr<CVPerformanceDataProvider> makeEth3dProvider(const std::filesystem::path& root) {
-  auto provider = std::make_shared<FileCVPerformanceDataProvider>("ETH3D");
-  std::error_code error;
-  if (!std::filesystem::is_directory(root, error)) return provider;
-  for (const auto& scene : std::filesystem::directory_iterator(root, error)) {
-    const std::filesystem::path images = scene.path() / "images";
-    if (std::filesystem::is_directory(images, error)) provider->parse(images);
-  }
-  return provider;
+  return std::make_shared<Eth3dProvider>(root);
 }
 
 }  // namespace lsfm::perf
