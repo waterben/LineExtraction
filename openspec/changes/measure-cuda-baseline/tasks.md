@@ -45,6 +45,11 @@ Touches: `.github/workflows/cuda.yml`, `.github/workflows/cuda-gpu.yml`, `docs/d
   - Change: `docs/development/ci.md`
   - Validate: `make lint-spell`
   - Outcome: 2026-12-14: a "Setting up a GPU runner" subsection under GPU runners lists the labels, `nvidia-smi` and `nvcc` on the runner's `PATH`, the C++ toolchain, and the toolkit's GPU support.
+- [x] 1.9 Try the CUDA test on Windows GPU runners
+  - Test: none -- a workflow has no unit test; its first run on a Windows runner Ben registers is the check, and it may fail where OpenCV's CUDA modules compile
+  - Change: `.github/workflows/cuda-gpu.yml`, `docs/development/ci.md`
+  - Validate: `make lint-actions`, `python3 -m tools.ci.workflows check`, `bash tools/quality/lint_contract_test.sh`, `make lint-spell`
+  - Outcome: 2026-12-14: a `windows` job, run on the labels in the repository variable `CUDA_WINDOWS_RUNNERS` under the same gates as `gpu`; the checks listed under Validate passed. Not run: the job on a Windows runner, so Windows CUDA is untried.
 
 ## 2. WP-002 Reuse the CUDA FFT plan
 

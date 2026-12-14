@@ -800,6 +800,13 @@ the job runs only by hand or for a pull request whose head branch is in this
 repository and that carries the `ci:gpu` label, which a person applies after
 reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
 
+The `windows` job of the same workflow runs the same test on Windows machines
+the repository variable `CUDA_WINDOWS_RUNNERS` lists, in the same format and
+under the same gates. It is an attempt: no Windows CUDA build has run before,
+and the runner needs Bazelisk, Visual Studio's C++ tools, Git for Windows (its
+bash runs the steps), an NVIDIA driver and a CUDA toolkit with `nvcc` on the
+`PATH`.
+
 #### Setting up a GPU runner
 
 A machine such as oxygen needs, before its entry goes into `CUDA_RUNNERS`:

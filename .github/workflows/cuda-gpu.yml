@@ -5,7 +5,9 @@ name: CUDA GPU
 # repository variable CUDA_RUNNERS: a JSON list of runner label lists, for
 # example [["self-hosted","linux","gpu","cuda12"],
 # ["self-hosted","linux","gpu","cuda13"]], where each runner's labels name its
-# GPU and the CUDA toolkit installed on it. It runs for a pull request from
+# GPU and the CUDA toolkit installed on it. CUDA_WINDOWS_RUNNERS lists the
+# Windows machines the same way, for the Windows job, which tries the CUDA
+# build with MSVC and has not been shown to work. It runs for a pull request from
 # this repository when a person applies the label ci:gpu, and by hand. It is
 # a workflow of its own so that applying a label cancels no run of the CUDA
 # build and leaves no skipped check behind.
@@ -62,6 +64,43 @@ jobs:
         run: |
           nvidia-smi -L
           nvcc --version
+
+      - name: Build and test with CUDA on the GPU
+        run: >-
+          bazel test --//tools/bazel/features:cuda=true
+          --test_output=errors //evaluation/performance:test_cuda
+
+  windows:
+    # The same CUDA test on a Windows machine, with the same gates as gpu. The
+    # runner needs Bazel (Bazelisk, which reads .bazelversion), Visual Studio's
+    # C++ tools, Git for Windows (its bash runs the steps), an NVIDIA driver and
+    # a CUDA toolkit with nvcc on its PATH. No Windows CUDA build has run before,
+    # so the first run may fail where it compiles OpenCV's CUDA modules.
+    if: >-
+      vars.CUDA_WINDOWS_RUNNERS != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request'
+      && !contains(github.event.pull_request.labels.*.name, 'ci:self-hosted')
+      && contains(github.event.pull_request.labels.*.name, 'ci:gpu')
+      && (github.event.action != 'labeled' || github.event.label.name == 'ci:gpu')
+      && github.event.pull_request.head.repo.full_name == github.repository))
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(vars.CUDA_WINDOWS_RUNNERS || '[["none"]]') }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check the runner has a GPU
+        run: |
+          nvidia-smi -L
+          nvcc --version
+          bazel --version
 
       - name: Build and test with CUDA on the GPU
         run: >-
