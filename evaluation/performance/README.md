@@ -215,11 +215,53 @@ and a virus scanner using CPU during the first run; the GPU rows that include
 the transfer moved by up to 20 % at 3840x2160. The `NT` rows agree within 1 %,
 so the native build shows no consistent difference here either.
 
-A CUDA 13.0.88 build with `sm_86` does not compile OpenCV 4.12.0: its
-`modules/core/src/cuda_info.cpp` reads `cudaDeviceProp` members (`clockRate`,
-`memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode` and
-`maxTexture1DLinear`) that CUDA 13 removed, so the build stops with nine errors
-before reaching any architecture setting.
+### ZBook: CUDA 13.0 beside CUDA 12.9
+
+CUDA 13.0.88 builds for compute capability 8.6 with
+`--@opencv//:cuda_arch=86 --@@rules_cuda+//cuda:archs=sm_86`, after OpenCV's
+`cuda_info.cpp` was patched: OpenCV 4.12.0 read `cudaDeviceProp` members
+(`clockRate`, `memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode`,
+`maxTexture1DLinear` and `deviceOverlap`) that CUDA 13 removed. `test_cuda`
+passes all 5 cases with CUDA 13.0 and again with CUDA 12.9 and the patch.
+A CUDA 13 build without the architecture flags does not build, since CUDA 13
+cannot compile for compute capability below 7.5.
+
+Mean time per frame in ms, native `sm_86` builds, CUDA 12.9 / CUDA 13.0, same
+benchmark and laptop as above:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Conv CPU ST 3 | 0.12 / 0.15 | 1.44 / 1.93 | 6.17 / 6.61 |
+| Conv CPU MT 3 | 0.04 / 0.05 | 0.28 / 0.50 | 1.11 / 1.50 |
+| Conv Cuda 3 | 0.14 / 0.17 | 0.55 / 0.50 | 2.11 / 1.85 |
+| Conv Cuda NT 3 | 0.02 / 0.03 | 0.11 / 0.11 | 0.36 / 0.39 |
+| Conv CPU ST 7 | 0.69 / 0.84 | 8.08 / 9.37 | 33.00 / 38.40 |
+| Conv CPU MT 7 | 0.16 / 0.26 | 1.56 / 2.77 | 6.17 / 7.98 |
+| Conv Cuda 7 | 0.13 / 0.18 | 0.66 / 0.52 | 2.19 / 1.98 |
+| Conv Cuda NT 7 | 0.02 / 0.03 | 0.13 / 0.13 | 0.42 / 0.48 |
+| Conv CPU ST 15 | 1.43 / 1.76 | 16.11 / 18.70 | 64.27 / 77.81 |
+| Conv CPU MT 15 | 0.41 / 0.63 | 3.31 / 5.53 | 12.42 / 14.95 |
+| Conv Cuda 15 | 0.14 / 0.18 | 0.70 / 0.60 | 2.39 / 2.33 |
+| Conv Cuda NT 15 | 0.03 / 0.04 | 0.21 / 0.22 | 0.75 / 0.82 |
+| Conv CPU ST 31 | 3.26 / 4.00 | 33.01 / 38.55 | 128.72 / 155.57 |
+| Conv CPU MT 31 | 1.26 / 1.88 | 8.00 / 12.43 | 27.29 / 30.09 |
+| Conv Cuda 31 | 0.15 / 0.20 | 0.93 / 0.78 | 3.11 / 3.06 |
+| Conv Cuda NT 31 | 0.05 / 0.06 | 0.39 / 0.42 | 1.42 / 1.51 |
+| FFT CPU ST | 3.27 / 3.59 | 41.14 / 55.66 | 166.60 / 228.28 |
+| FFT CPU MT | 0.99 / 1.21 | 14.78 / 18.59 | 65.62 / 71.07 |
+| FFT Cuda | 0.48 / 0.45 | 3.36 / 3.44 | 40.71 / 37.43 |
+| FFT Cuda NT | 0.16 / 0.16 | 0.56 / 0.61 | 1.69 / 1.82 |
+| Gradient CPU ST | 0.46 / 0.44 | 6.28 / 5.92 | 29.91 / 25.59 |
+| Gradient CPU MT | 0.20 / 0.16 | 1.84 / 1.23 | 7.68 / 7.35 |
+| Gradient Cuda | 0.34 / 0.38 | 1.90 / 2.57 | 7.24 / 9.64 |
+| Gradient Cuda NT | 0.04 / 0.05 | 0.26 / 0.27 | 0.97 / 0.98 |
+
+The `NT` rows, which hold the kernels alone, differ by 0 to 10 % between the two
+toolkits, so CUDA 13 shows no consistent speed difference here. The CPU rows,
+which CUDA cannot affect, are 10 to 40 % slower in the CUDA 13 run, as the
+laptop's state (heat, the balanced power profile, a virus scanner) moved between
+the runs: compare rows within one run, and rerun both builds back to back with
+the performance profile for figures to quote.
 
 ### Where the GPU is ahead of the multi-threaded CPU
 

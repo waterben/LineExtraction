@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
@@ -18,6 +18,9 @@ load(
     "OPENCV_OPTIMIZATION_COPTS",
     "opencv_module",
 )
+
+# The compute capabilities the cuda_arch flag accepts.
+CUDA_ARCHS = ["52", "61", "70", "75", "80", "86", "89", "90"]
 
 package(
     default_applicable_licenses = [":license"],
@@ -222,26 +225,32 @@ expand_template(
             "#cmakedefine HAVE_EIGEN\n": "/* #undef HAVE_EIGEN */\n",
         },
     }) | select({
-        # The architectures DeviceInfo::isCompatible() compares a device with:
-        # nvcc's default for CUDA 12, whose PTX every later device compiles for
-        # itself.
         ":have_cuda": {
             "#cmakedefine HAVE_CUDA\n": "#define HAVE_CUDA\n",
             "#cmakedefine HAVE_CUBLAS\n": "#define HAVE_CUBLAS\n",
             "#cmakedefine HAVE_CUFFT\n": "#define HAVE_CUFFT\n",
-            "${OPENCV_CUDA_ARCH_BIN}": "52",
-            "${OPENCV_CUDA_ARCH_FEATURES}": "52",
-            "${OPENCV_CUDA_ARCH_PTX}": "52",
         },
         "//conditions:default": {
             "#cmakedefine HAVE_CUDA\n": "/* #undef HAVE_CUDA */\n",
             "#cmakedefine HAVE_CUBLAS\n": "/* #undef HAVE_CUBLAS */\n",
             "#cmakedefine HAVE_CUFFT\n": "/* #undef HAVE_CUFFT */\n",
-            "${OPENCV_CUDA_ARCH_BIN}": "",
-            "${OPENCV_CUDA_ARCH_FEATURES}": "",
-            "${OPENCV_CUDA_ARCH_PTX}": "",
         },
-    }),
+    }) | select(
+        # The architectures DeviceInfo::isCompatible() compares a device with:
+        # the cuda_arch flag's, which defaults to nvcc's default for CUDA 12,
+        # whose PTX every later device compiles for itself.
+        {":cuda_" + arch: {
+            "${OPENCV_CUDA_ARCH_BIN}": arch,
+            "${OPENCV_CUDA_ARCH_FEATURES}": arch,
+            "${OPENCV_CUDA_ARCH_PTX}": arch,
+        } for arch in CUDA_ARCHS} | {
+            "//conditions:default": {
+                "${OPENCV_CUDA_ARCH_BIN}": "",
+                "${OPENCV_CUDA_ARCH_FEATURES}": "",
+                "${OPENCV_CUDA_ARCH_PTX}": "",
+            },
+        },
+    ),
     template = "@opencv//:cmake/templates/cvconfig.h.in",
 )
 
@@ -823,6 +832,35 @@ config_setting(
     flag_values = {":with_cuda": "True"},
     visibility = ["//visibility:public"],
 )
+
+# The compute capability OpenCV is built for and reports: 52 is nvcc's default
+# for CUDA 12; CUDA 13 cannot compile for anything below 75, so a CUDA 13 build
+# names the architecture of its device, for example --@opencv//:cuda_arch=86.
+string_flag(
+    name = "cuda_arch",
+    build_setting_default = "52",
+    values = CUDA_ARCHS,
+    visibility = ["//visibility:public"],
+)
+
+[
+    selects.config_setting_group(
+        name = "cuda_" + arch,
+        match_all = [
+            ":have_cuda",
+            ":cuda_arch_" + arch,
+        ],
+    )
+    for arch in CUDA_ARCHS
+]
+
+[
+    config_setting(
+        name = "cuda_arch_" + arch,
+        flag_values = {":cuda_arch": arch},
+    )
+    for arch in CUDA_ARCHS
+]
 
 config_setting(
     name = "debug_build",

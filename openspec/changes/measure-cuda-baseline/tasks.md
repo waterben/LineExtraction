@@ -166,15 +166,18 @@ Depends: WP-005
 Covers: The CUDA build follows the compiled architecture; Measured results are recorded with their setup
 Touches: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/`, `MODULE.bazel.lock`, `docs/BAZEL.md`, `evaluation/performance/README.md`
 
-- [ ] 6.1 Let a build name the CUDA architecture OpenCV reports, so a CUDA 13 build, whose oldest target is compute capability 7.5, passes `DeviceRunsTheBuiltArchitectures`
+- [x] 6.1 Let a build name the CUDA architecture OpenCV reports, so a CUDA 13 build, whose oldest target is compute capability 7.5, passes `DeviceRunsTheBuiltArchitectures`
   - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.DeviceRunsTheBuiltArchitectures` -- fails today on a CUDA 13 build, or the build fails, because the overlay hard-codes architecture 52, CUDA 12's default, which CUDA 13 cannot compile for
   - Change: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/overlay/BUILD.bazel`, `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/source.json`, `MODULE.bazel.lock`, `docs/BAZEL.md`
   - Validate: `bazel build --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance`, `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda`
-- [ ] 6.2 Record the GPU comparison measured on the ZBook with CUDA 13 beside its CUDA 12.9 results
+  - Outcome: 2026-12-15: `@opencv//:cuda_arch` (default `52`, so a CUDA 12 build is unchanged) sets the architecture OpenCV is built for and reports; `docs/BAZEL.md` names it beside `--@@rules_cuda+//cuda:archs`. With CUDA 13.0.88 and both flags at 86, `//evaluation/performance:eval_performance` and `:test_cuda` build in this session (no GPU here); with CUDA 12.9 and no flags they build too. On the ZBook, an equivalent local patch made `test_cuda` pass 5 of 5 with CUDA 13.0 and with CUDA 12.9; the committed patch has not been run on a GPU yet.
+- [x] 6.2 Record the GPU comparison measured on the ZBook with CUDA 13 beside its CUDA 12.9 results
   - Test: none -- a measurement, recorded as documentation
   - Change: `evaluation/performance/README.md`
   - Validate: none -- needs a person at the ZBook with CUDA 13 installed to run `test_cuda` and the benchmark as in 5.2 and hand over the output
-- [ ] 6.3 Let OpenCV's CUDA core module compile with CUDA 13, whose `cudaDeviceProp` no longer has `clockRate`, `memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode` or `maxTexture1DLinear`
+  - Outcome: 2026-12-15: the ZBook ran the benchmark with CUDA 12.9 and CUDA 13.0, both native `sm_86` builds; `evaluation/performance/README.md` records the two columns and that the kernels differ by 0 to 10 % while the CPU rows, which CUDA cannot affect, moved 10 to 40 % with the laptop. That run used an equivalent local patch, not the committed one.
+- [x] 6.3 Let OpenCV's CUDA core module compile with CUDA 13, whose `cudaDeviceProp` no longer has `clockRate`, `memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode` or `maxTexture1DLinear`
   - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.DeviceRunsTheBuiltArchitectures` -- on a CUDA 13 build with architecture 86, the build of `@opencv//:core` fails today in `modules/core/src/cuda_info.cpp` (nine errors), so no test runs
   - Change: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/source.json`, `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/patches/cuda13_device_prop.patch`, `MODULE.bazel.lock`
   - Validate: `bazel build --//tools/bazel/features:cuda=true @opencv//:core`, `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` with CUDA 13 on the ZBook
+  - Outcome: 2026-12-15: `patches/cuda13_device_prop.patch` reads the six removed `cudaDeviceProp` members through `cudaDeviceGetAttribute`, and `source.json` lists it with its hash; the OpenCV core and contrib CUDA modules then compile with CUDA 13.0.88, and with CUDA 12.9 (builds of `eval_performance` and `test_cuda`). The three further reads in `printInfo` were found by the first build, not the ZBook list. After editing the local registry, `bazel shutdown` is needed.

@@ -75,6 +75,15 @@ It needs a CUDA toolkit on the machine, which
 `CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12.6
 is what it was tested with, on Linux and, with MSVC, on Windows; CUDA 13 no
 longer supports Pascal GPUs.
+CUDA 13 cannot compile for a compute capability below 7.5, so a CUDA 13 build
+names the architecture of its device twice: `--@opencv//:cuda_arch=86` sets what
+OpenCV is built for and reports (`52`, nvcc's default for CUDA 12, without it),
+and `--@@rules_cuda+//cuda:archs=sm_86` sets what the CUDA sources compile for.
+`--repo_env=CUDA_PATH=/usr/local/cuda-13.0` picks the toolkit where several are
+installed. OpenCV's `cuda_info.cpp` reads `cudaDeviceProp` members CUDA 13
+removed, so the registry's OpenCV carries a patch that reads them through
+`cudaDeviceGetAttribute`. After editing a file of the local registry, run
+`bazel shutdown`: the running server keeps the old entry.
 The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
 always agree. Everything that links OpenCV then also links the CUDA runtime
 libraries, the Python wheel included: build a wheel for other machines with the
