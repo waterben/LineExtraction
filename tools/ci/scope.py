@@ -306,7 +306,9 @@ class Config:
     request is narrowed, `None` when the file has no `[narrow]` table, and the
     extra condition a project joins to a gate step's, by gate output, and the
     scheduled runs' split of the slow jobs, `None` when the file has no
-    `[schedule]` table."""
+    `[schedule]` table, and how a gate target runs: `make`, or `commands`, the
+    command `.agents/project.toml` maps it to, with the gate's own `steps`
+    (tools/ci/targets.py)."""
 
     proof: Settings = field(default_factory=Settings)
     jobs: dict[str, Job] = field(default_factory=dict)
@@ -314,6 +316,8 @@ class Config:
     narrow: Narrow | None = None
     gate_conditions: Mapping[str, str] = field(default_factory=dict)
     schedule: Schedule | None = None
+    runner: str = "make"
+    steps: Mapping[str, tuple[str, ...]] | None = None
 
 
 def _table(value: object, where: str) -> dict[str, object]:
@@ -471,9 +475,52 @@ def _schedule(
     return Schedule(full, lists["weekly"], lists["monthly"])
 
 
+# How a gate target runs: `make <target>`, or the command the overlay's
+# [commands.make] table maps it to, in a repository without a Makefile.
+RUNNERS = ("make", "commands")
+
+
+def _gate_runner(
+    data: dict[str, object], name: str
+) -> tuple[str, dict[str, tuple[str, ...]] | None]:
+    """`[gate] runner` and, for `commands`, the `[gate.steps]` table: each gate
+    step's leaf targets, which a Makefile's `ci-steps` lists where there is one.
+    Every step is named, an empty list for a step with nothing to run."""
+    gate = _table(data.get("gate", {}), f"{name}: [gate]")
+    runner = gate.get("runner", "make")
+    if runner not in RUNNERS:
+        raise ScopeError(f"{name}: [gate] runner must be one of {', '.join(RUNNERS)}")
+    assert isinstance(runner, str)
+    if runner == "make":
+        if "steps" in gate:
+            raise ScopeError(
+                f'{name}: [gate.steps] is read only with runner = "commands"; '
+                "make lists the steps with `make -s ci-steps`"
+            )
+        return runner, None
+    where = f"{name}: [gate.steps]"
+    if "steps" not in gate:
+        raise ScopeError(f'{where} is required with runner = "commands"')
+    table = _table(gate["steps"], where)
+    _unknown_keys(table, set(STEP_NAMES), where)
+    if missing := [step for step in STEP_NAMES if step not in table]:
+        raise ScopeError(f"{where}: no key for {', '.join(missing)}")
+    steps: dict[str, tuple[str, ...]] = {}
+    for step in STEP_NAMES:
+        value = table[step]
+        if not isinstance(value, list) or not all(
+            isinstance(leaf, str) and MAKE_TARGET.fullmatch(leaf) for leaf in value
+        ):
+            raise ScopeError(f"{where} {step} must be a list of target names")
+        if len(set(value)) != len(value):
+            raise ScopeError(f"{where} {step} names a target twice")
+        steps[step] = tuple(value)
+    return runner, steps
+
+
 def _gate_conditions(data: dict[str, object], name: str) -> dict[str, str]:
     gate = _table(data.get("gate", {}), f"{name}: [gate]")
-    _unknown_keys(gate, {"conditions"}, f"{name}: [gate]")
+    _unknown_keys(gate, {"conditions", "runner", "steps"}, f"{name}: [gate]")
     where = f"{name}: [gate.conditions]"
     table = _table(gate.get("conditions", {}), where)
     _unknown_keys(table, set(GATE_CONDITION_KEYS), where)
@@ -573,7 +620,8 @@ def parse_config(text: str, name: str) -> Config:
     """Everything in `text`, a file named `name` in every error: `[proof]`, the
     `[jobs.<name>]` tables, `[ci_only]`, the workflows only CI can run, and
     `[narrow]`, what widens a pull request's changed files to the whole tree, and
-    `[gate.conditions]`, the extra condition of a gate step, and `[schedule]`,
+    `[gate.conditions]`, the extra condition of a gate step, `[gate] runner`
+    and `[gate.steps]`, how a gate target runs, and `[schedule]`,
     which scheduled run is the full one and which slow jobs the others run.
 
     Strict: a table or key it does not know, a value of the wrong type, an empty
@@ -584,6 +632,7 @@ def parse_config(text: str, name: str) -> Config:
     Makefile has is the repository's own test, which runs make."""
     data = _tables(text, name)
     jobs = _jobs(data, name)
+    runner, steps = _gate_runner(data, name)
     return Config(
         proof=_proof(data, name),
         jobs=jobs,
@@ -591,6 +640,8 @@ def parse_config(text: str, name: str) -> Config:
         narrow=_narrow(data, name),
         gate_conditions=_gate_conditions(data, name),
         schedule=_schedule(data, name, jobs),
+        runner=runner,
+        steps=steps,
     )
 
 

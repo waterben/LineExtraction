@@ -47,14 +47,14 @@ jobs:
 
       - name: AddressSanitizer, every feature flag on
         if: github.event_name != 'workflow_dispatch' || inputs.sanitizer == 'all' || inputs.sanitizer == 'asan'
-        run: make sanitize-cpp-asan
+        run: python3 -m tools.ci.targets run sanitize-cpp-asan
 
       # Runs after a failed AddressSanitizer step too, so a full run reports
       # both sanitizers' verdicts.
       - name: UndefinedBehaviorSanitizer
         if: (success() || failure()) && (github.event_name != 'workflow_dispatch' || inputs.sanitizer == 'all' || inputs.sanitizer == 'ubsan')
-        run: make sanitize-cpp-ubsan
+        run: python3 -m tools.ci.targets run sanitize-cpp-ubsan
 
       - name: ThreadSanitizer, only when chosen
         if: github.event_name == 'workflow_dispatch' && inputs.sanitizer == 'tsan'
-        run: make sanitize-cpp-tsan
+        run: python3 -m tools.ci.targets run sanitize-cpp-tsan

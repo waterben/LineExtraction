@@ -159,6 +159,16 @@ def test_the_setup_prefetches_cpp(session: Session) -> None:
 
 
 @needs_cpp
+def test_the_session_gets_one_capped_disk_cache_once(session: Session) -> None:
+    assert session.run().returncode == 0
+    assert session.run().returncode == 0
+    lines = (session.home / ".bazelrc").read_text(encoding="utf-8").splitlines()
+    cache = f"common --disk_cache={session.home}/.cache/bazel-disk"
+    assert lines.count(cache) == 1, lines
+    assert lines.count("common --experimental_disk_cache_gc_max_size=10G") == 1
+
+
+@needs_cpp
 def test_the_prefetch_runs_after_the_tools_are_installed(session: Session) -> None:
     session.run()
     lines = session.calls.read_text(encoding="utf-8").splitlines()

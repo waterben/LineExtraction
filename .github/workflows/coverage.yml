@@ -38,4 +38,4 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Line coverage against the floors
-        run: make coverage-cpp
+        run: python3 -m tools.ci.targets run coverage-cpp

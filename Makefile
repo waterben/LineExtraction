@@ -158,7 +158,8 @@ lint: $(LINT) ## Run every linter
 # CHANGED_FILES names a file holding a JSON list of the paths a pull request
 # changes (tools/ci/changed.py). With it set, the linters that read one file
 # at a time -- lint-py, lint-shell, lint-yaml, lint-spell and lint-cpp -- lint
-# only the listed paths; lint-actions and lint-web always read the whole tree.
+# only the listed paths; lint-actions and lint-web always read the whole
+# tree.
 # Unset or empty, every linter reads the whole tree.
 CHANGED_FILES ?=
 CHANGED := $(UV) run python -m tools.ci.changed run

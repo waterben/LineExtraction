@@ -40,7 +40,7 @@
 # `main` receives: a merge commit, the merged commit itself (the plan job
 # reads HEAD^2); a rebase, the replayed commits (HEAD); a squash, the squashed body.
 # "trust" would then take their word for what was checked.
-main = "trust"
+main = "full"
 
 # Which scheduled run is the full one, and which slow jobs the weekly run runs.
 # `full` is the cron expression ci.yml, coverage.yml, sanitizers.yml and
@@ -170,3 +170,19 @@ widen = [
 # and this table cannot drift apart. The table is empty here: every step runs
 # whenever the plan names it.
 [gate.conditions]
+
+# How a gate target runs. The default, `runner = "make"`, runs `make <target>`
+# and reads each step's targets from `make -s ci-steps`. A repository that runs
+# everything through Bazel and keeps no Makefile sets `runner = "commands"`:
+# a target then runs as the command `.agents/project.toml`'s [commands.make]
+# table maps it to, and a [gate.steps] table here, with a key for each of
+# agents, lint, format, typecheck, test and build, lists each step's targets.
+# A target with no mapping fails the run by name. tools/ci/targets.py runs
+# both, for CI and for `ci-verify`
+# (docs/development/ci.md#a-repository-without-a-makefile).
+# [gate]
+# runner = "commands"
+# [gate.steps]
+# agents = ["agents-check"]
+# lint = ["lint-py", "lint-cpp"]
+# ...

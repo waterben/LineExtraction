@@ -448,8 +448,8 @@ for installer_file in "$dockerfile" tools/dev/bootstrap.sh tools/dev/online-sess
 done
 
 # The sanitizers run in a full run only, as coverage does: the AddressSanitizer
-# and UndefinedBehaviorSanitizer targets on the monthly cron, by hand, and on a
-# pull request labeled ci:full. A local run before a push is still expected.
+# and UndefinedBehaviorSanitizer targets on the full-run cron, by hand, and on a
+# pull request labeled ci:full. No push runs them by default, only one with a cause.
 full_run_only .github/workflows/sanitizers.yml
 
 # Each sanitizer target runs in a step of its own, and the dispatch input
@@ -474,18 +474,18 @@ if [[ -f "$sanitizers_wf" ]]; then
   seen=" "
   while IFS=$'\t' read -r run cond; do
     [[ -n "$run" ]] || continue
-    target="${run#make }"
-    if [[ "$run" != make\ * || -z "${sanitizer_if[$target]:-}" ]]; then
+    target="${run#python3 -m tools.ci.targets run }"
+    if [[ "$run" != "python3 -m tools.ci.targets run "* || -z "${sanitizer_if[$target]:-}" ]]; then
       fail "$sanitizers_wf runs '$run', which is not one of the sanitizer targets"
       continue
     fi
     [[ "$cond" == "${sanitizer_if[$target]}" ]] \
-      || fail "$sanitizers_wf runs make $target under 'if: $cond', not the guard its choice names: ${sanitizer_if[$target]}"
+      || fail "$sanitizers_wf runs $target under 'if: $cond', not the guard its choice names: ${sanitizer_if[$target]}"
     seen+="$target "
   done <<< "$sanitizer_steps"
   for target in "${!sanitizer_if[@]}"; do
     [[ "$seen" == *" $target "* ]] \
-      || fail "$sanitizers_wf does not run make $target in a step of its own"
+      || fail "$sanitizers_wf does not run $target in a step of its own"
   done
   while IFS= read -r line; do
     [[ "$line" == *'inputs.'* ]] || continue
@@ -519,12 +519,12 @@ else
   done <<< "$flags_on"
 fi
 
-# The sanitizers skill names the targets that run the sanitizers before a push,
+# The sanitizers skill names the targets that run the sanitizers locally,
 # and writes no feature-flag command of its own: the flags live in the Makefile.
 sanitizers_skill=".agents/skills/sanitizers/SKILL.md"
 for target in sanitize-cpp-asan sanitize-cpp-ubsan; do
   grep -qF -- "make $target" "$sanitizers_skill" \
-    || fail "$sanitizers_skill does not name make $target: the run before a push is that target, not its flags"
+    || fail "$sanitizers_skill does not name make $target: a local run is that target, not its flags"
 done
 if grep -qF -- '--//tools/bazel/features:' "$sanitizers_skill"; then
   fail "$sanitizers_skill writes a feature flag: name make sanitize-cpp-asan, whose recipe holds the flags"
@@ -820,7 +820,7 @@ want_lint='          if [ -n "$CHANGED_JSON" ]; then
           else
             set --
           fi
-          read -ra targets <<< "$TARGETS" && make "$@" "${targets[@]}"'
+          read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "$@" "${targets[@]}"'
 # shellcheck disable=SC2016 # the workflow's own text, unexpanded
 want_tests='          read -ra targets <<< "$TARGETS"
           whole=()
@@ -833,11 +833,11 @@ want_tests='          read -ra targets <<< "$TARGETS"
             fi
           done
           if [ "${#whole[@]}" -gt 0 ]; then
-            make "${whole[@]}"
+            python3 -m tools.ci.targets run "${whole[@]}"
           fi
           if [ "${#narrowed[@]}" -gt 0 ]; then
             printf '"'"'%s'"'"' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
-            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+            python3 -m tools.ci.targets run "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
           fi'
 # The Types step hands it to typecheck-cpp alone, the same way.
 # shellcheck disable=SC2016 # the workflow's own text, unexpanded
@@ -852,11 +852,11 @@ want_types='          read -ra targets <<< "$TARGETS"
             fi
           done
           if [ "${#whole[@]}" -gt 0 ]; then
-            make "${whole[@]}"
+            python3 -m tools.ci.targets run "${whole[@]}"
           fi
           if [ "${#narrowed[@]}" -gt 0 ]; then
             printf '"'"'%s'"'"' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
-            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+            python3 -m tools.ci.targets run "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
           fi'
 for pair in "Lint:$want_lint" "Types:$want_types" "Tests:$want_tests"; do
   step="${pair%%:*}" want_run="${pair#*:}"
@@ -978,8 +978,8 @@ check_plan_job() {
     || fail "$ci's $job '$step' step does not run exactly the plan's job_$job targets"
   step_lines="$(step_block "$block" "$step")"
   # shellcheck disable=SC2016 # the workflow's own text, $TARGETS unexpanded
-  grep -qxF -- '        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"' <<< "$step_lines" \
-    || fail "$ci's $job '$step' step does not run the plan's targets with make"
+  grep -qxF -- '        run: read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "${targets[@]}"' <<< "$step_lines" \
+    || fail "$ci's $job '$step' step does not run the plan's targets with tools.ci.targets"
   if grep -qE '^[[:space:]]*continue-on-error:' <<< "$block"; then
     fail "$ci's $job job continues on error somewhere: a failed check would leave it passing"
   fi

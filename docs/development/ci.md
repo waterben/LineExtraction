@@ -143,12 +143,16 @@ A draft without `ci:full` now runs no dev-image check: `image.yml` honored
 only `ci:skip`, so it ran on a draft, and `dev-image` runs on none, like
 every slow job.
 
-Before pushing a C++ change, run the suites under AddressSanitizer, with every
-feature flag in `tools/bazel/features` on, and under UndefinedBehaviorSanitizer:
-`make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`. The `sanitizers` skill
-(`.agents/skills/sanitizers/SKILL.md`) says how to read a finding. `make check`,
-which a full scheduled run runs, does not include them, so the local run is the
-one every change gets.
+A C++ change is not run under the sanitizers before it is pushed: neither a
+pull request's proof nor `make ci-verify` runs them, because each sanitizer is
+a full rebuild of every package and costs a large share of a proof. A full run
+checks under AddressSanitizer, with every feature flag in
+`tools/bazel/features` on, and under UndefinedBehaviorSanitizer. Run them
+before a push only for a cause: a change to memory ownership, lifetimes, raw
+buffers or threads that the tests reach, a crash a test cannot explain, or a
+red full run to fix: `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`.
+The `sanitizers` skill (`.agents/skills/sanitizers/SKILL.md`) says how to read
+a finding. `make check` does not include them.
 
 CI runs them only in a full run, in `sanitizers.yml`: on `ci.yml`'s monthly
 cron, by hand, and on a pull request labeled `ci:full`, draft or ready. A
@@ -335,17 +339,18 @@ never through a shell. The lint contract
 that interpolates the output with `${{ }}`, and on `CHANGED_FILES` anywhere
 outside the gate's Lint, Types and Tests steps.
 
-**A proof is narrowed only where CI is.** `make ci-verify` runs
-`typecheck-cpp` on the files the branch changes against the merge base of
-`origin/main` and `HEAD`, the list `plan` would hand the gate for a ready pull
-request: it sets `CHANGED_FILES` for that target alone, and runs it on the
-whole tree when there is no merge base or the plan would not narrow the
-changes (a `widen` path, too many files). Every other target in a proof ran
-on the whole tree, and `make ci-verify` refuses to run while the caller has
+**A proof is narrowed only where CI is.** `make ci-verify` runs the targets
+CI's gate narrows -- `lint-py`, `lint-shell`, `lint-yaml`, `lint-spell`,
+`lint-cpp`, `typecheck-cpp` and `test-cpp` -- on the files the branch changes
+against the merge base of `origin/main` and `HEAD`, the list `plan` would hand
+the gate for a ready pull request: it sets `CHANGED_FILES` for those targets
+alone, and runs them on the whole tree when there is no merge base or the plan
+would not narrow the changes (a `widen` path, too many files). Every other
+target in a proof ran on the whole tree, and `make ci-verify` refuses to run while the caller has
 `CHANGED_FILES` set, before it runs any target and without writing a record
-([Proving a local run](#proving-a-local-run)). A proof of `typecheck-cpp`
-therefore says what CI's own pass would say: the change analyzes clean on a
-base that did.
+([Proving a local run](#proving-a-local-run)). A proof of a narrowed target
+therefore says what CI's own pass would say: the change lints, analyzes and
+tests clean on a base that did.
 
 ## Narrowing a gate step
 
@@ -408,7 +413,14 @@ this machine cannot run is left to CI.
 `make ci-verify` produces it. It runs the leaf targets of each gate step, as
 `make ci-steps` lists them -- `test` as `test-py` and the rest, never as the
 aggregate -- so a machine that lacks one toolchain still proves every other
-leaf. Then it runs the targets of every slow job whose paths the branch
+leaf. Where `.github/ci-scopes.toml` exists and every file the branch changes
+falls under its areas, none under a `[widen]` path, it runs only the leaves
+CI's gate would run for a ready pull request labeled with exactly those areas
+-- the adapter check, the `[always]` leaves and each touched area's -- and
+names the labels to put on the pull request; a documentation change then
+proves in seconds. A change in no area or under a `[widen]` path, or a branch
+with no merge base, runs every leaf, and the output says why
+([Scoped CI](ci-scopes.md)). Then it runs the targets of every slow job whose paths the branch
 changes, the decision `plan` makes for a ready pull request ([The slow
 jobs](#the-slow-jobs)): the files are those the staged tree changes against
 the branch's merge base with `origin/main`, both names of a moved file
@@ -438,9 +450,9 @@ A record for another tree, or one that cannot be read, is replaced. One run
 holds the record at a time: a second `make ci-verify` is refused, exit 2,
 naming the lock file beside the record, until the first ends. Any later
 change to the staged files voids it; run `make ci-verify` again. A proof is a
-whole-tree run but for `typecheck-cpp`, which `make ci-verify` narrows to the
-branch's changes as CI does ([Narrowed lint](#narrowed-lint)): it sets
-`CHANGED_FILES` for that target alone, and refuses, exit 2 and nothing run,
+whole-tree run but for the targets CI narrows, which `make ci-verify` narrows
+to the branch's changes as CI does ([Narrowed lint](#narrowed-lint)): it sets
+`CHANGED_FILES` for those targets alone, and refuses, exit 2 and nothing run,
 while the caller has it set, so a lint narrowed by hand never ends up
 recorded as a pass.
 
@@ -490,8 +502,12 @@ label, the most that CI runs short of `ci:full`; a draft runs less, so what
 holds for the first holds for the second. `ci:skip` is safe when all five hold:
 
 1. The record names the tree.
-2. The record holds every leaf of every gate step, as `make ci-steps` lists
-   them.
+2. The record holds every gate leaf the branch needs: every leaf of every
+   gate step, as `make ci-steps` lists them, or, where the scope file narrows
+   the branch as above, the leaves of the areas its changes fall under. A
+   scoped proof leaves the other areas' leaves unproved, so a push to `main`
+   that trusts proofs (`main = "trust"`) runs them there; `skip-proven` runs
+   nothing for such a merge.
 3. The record holds every target of each slow job the branch reaches, the
    jobs `plan` would run ([The slow jobs](#the-slow-jobs)).
 4. No changed file falls under the `pull_request` paths of a workflow that
@@ -581,6 +597,11 @@ two pull requests that each passed break together is left to the next full
 run (a manual run or the monthly schedule). A table, a
 key or a value the file does not know is an error, so a typo cannot leave a
 protection off.
+
+This repository is public, so its merged commits can carry lines an outside
+contributor wrote, and it sets `main = "full"`: every push to `main` runs the
+full gate and the slow jobs its changes reach, whatever a proof says. Its
+GitHub-hosted CI costs nothing, so the check costs only time.
 
 `plan` reads `[proof]` alone from the pushed commit's first parent, `main`
 as it was before the merge, and not from the merged tree; the file's `[jobs]`
@@ -795,6 +816,45 @@ the job's paths in `.github/ci.toml` to those inputs, and holds every apt
 package `tools/dev/bootstrap.sh` installs to the Dockerfile's list, so a
 native host never has a package the dev container lacks.
 The image check is a make target a proof can cover.
+
+## A repository without a Makefile
+
+The gate and its plan name targets in the template's spelling -- `lint-py`,
+`typecheck-cpp`, `test-cpp` -- and by default each runs as `make <target>`,
+with `make -s ci-steps` listing each step's targets. A repository that runs
+everything through Bazel need not keep a Makefile for that. It sets, in
+`.github/ci.toml`:
+
+```toml
+[gate]
+runner = "commands"
+
+[gate.steps]
+agents = ["agents-check"]
+lint = ["lint-py", "lint-cpp"]
+format = ["format-check-cpp"]
+typecheck = ["typecheck-cpp", "doc-check-cpp"]
+test = ["test-py", "test-cpp"]
+build = ["build-cpp"]
+```
+
+and maps every target those lists name in `.agents/project.toml`'s
+`[commands.make]` table, the same table the skills read, for example
+`test-cpp = "bazel test {BAZEL_FLAGS:} //..."`.
+The targets of `.github/ci-scopes.toml`'s areas need a mapping too.
+`tools/ci/targets.py` then runs each target as its mapped command, under
+bash, in the plan job's step list and in every gate step and slow job of
+`ci.yml`, and in `coverage.yml` and `sanitizers.yml` where the repository has
+them.
+A local proof's run goes through it as well.
+A target the table does not map fails the run by name rather than passing
+unchecked.
+
+A variable CI hands a target, such as `CHANGED_FILES` for the narrowed
+linters, reaches the mapped command's environment, and fills a
+`{CHANGED_FILES}` or `{CHANGED_FILES:}` placeholder where the mapping names
+one, so a Bazel lint target can narrow to the changed files as make's does.
+Everything else works as it does with make.
 
 ## The setup action
 

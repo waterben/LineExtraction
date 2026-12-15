@@ -58,13 +58,13 @@ def test_committed_tiers() -> None:
     assert workflow.check(registry, SCHEMAS) == []
     assert list(registry["workflows"]) == ["fast", "standard", "strict"]
     if IN_TEMPLATE:
-        assert registry["default"] == "standard"
+        assert registry["default"] == "fast"
     fast, standard, strict = (
         registry["workflows"][name] for name in ("fast", "standard", "strict")
     )
     assert (fast["schema"], fast["loop"], fast["autonomy"]) == (
         "poc",
-        "none",
+        "per-wp",
         "unattended",
     )
     assert fast["testing"] == "test-after"
@@ -82,8 +82,8 @@ def test_committed_tiers() -> None:
     )
     assert strict["testing"] == "tdd"
     assert [registry["workflows"][n]["profile"] for n in registry["workflows"]] == [
-        "economy",
-        "guarded",
+        "balanced",
+        "balanced",
         "best",
     ]
     assert all("commands" not in flow for flow in registry["workflows"].values())
@@ -297,8 +297,8 @@ def test_list_names_every_tier(capsys: pytest.CaptureFixture[str]) -> None:
     rows = [line.split("\t") for line in capsys.readouterr().out.splitlines()]
     registry = workflow.load(REGISTRY)
     assert [row[0] for row in rows] == ["fast", "standard", "strict"]
-    assert rows[0][:5] == ["fast", "poc", "none", "unattended", "economy"]
-    assert rows[1][:5] == ["standard", "lean", "per-wp", "unattended", "guarded"]
+    assert rows[0][:5] == ["fast", "poc", "per-wp", "unattended", "balanced"]
+    assert rows[1][:5] == ["standard", "lean", "per-wp", "unattended", "balanced"]
     assert rows[2][:5] == ["strict", "strict", "per-task", "supervised", "best"]
     marked = [row[0] for row in rows if row[5:] == ["default"]]
     assert marked == [registry["default"]]
@@ -482,7 +482,7 @@ def test_the_guide_carries_the_registry() -> None:
     assert rows == expected
     # The guide names the template's default, which a generated repository
     # may since have changed in its own registry.
-    assert "`standard`, the template's default" in " ".join(guide.split())
+    assert "`fast`, the template's default" in " ".join(guide.split())
 
 
 def test_the_guides_describe_the_tiers_not_the_presets() -> None:

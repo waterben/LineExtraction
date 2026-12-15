@@ -329,13 +329,13 @@ registry holds it.
 | Profile | When the change is |
 | --- | --- |
 | `economy` | ordinary and low-risk: a pattern the repository already has, applied again, with few work packages |
-| `guarded` | new behavior with clear tasks: several work packages or spec deltas, or work across modules, yet each task says what to build -- the default where the signals disagree |
+| `guarded` | new behavior with clear, simple tasks, where Haiku can type each one: several work packages or spec deltas, or work across modules, yet each task says exactly what to build |
+| `balanced` | new behavior that needs a careful hand: several work packages or spec deltas, work across modules, or an implementation that is itself hard -- an intricate algorithm, concurrency, a parser, a data change -- so Opus plans and reviews and Sonnet types it; the default where the signals disagree |
 | `best` | a risk in the design itself: on `strict`, a migration step, a compatibility promise, a boundary move, or security-sensitive code |
 
 | Profile | When the change is |
 | --- | --- |
 | `light` | mechanical and fully specified: no spec delta or only a small one, no new module, every task's `Change:` a few known paths and its `Test:` an existing pattern -- documentation, configuration, a rename, a well-trodden addition |
-| `balanced` | the implementation itself is hard -- an intricate algorithm, concurrency, a parser, a data change -- so Sonnet types it |
 | `strong` | new behavior across several modules or capabilities, where the planning and the checks need the strongest judgment too |
 
 Never recommend `frontier`, nor Fable or any other model the registry

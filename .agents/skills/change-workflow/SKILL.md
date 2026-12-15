@@ -86,12 +86,12 @@ runs the full gate, less what a proof for exactly the merged tree covers, when
   plus `make format-check-cpp` and `make typecheck-cpp` (clang-tidy) when the
   change touches code; `make test-cpp` when it reaches beyond the tests it
   names, `make lint-cpp` when it touches a Bazel file, and
-  `make coverage-cpp` when it changes what the tests reach. Before pushing
-  any change under the C++ roots, the Bazel settings or the toolchain, run
-  `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan` (the `sanitizers`
-  skill gives the commands): CI runs them only in a full run, so the local run
-  is the one every change gets. A new package needs its floor in
-  `tools/cpp/coverage-floors.txt`.
+  `make coverage-cpp` when it changes what the tests reach. The sanitizers
+  are not run before a push by default: each is a full rebuild of every
+  package, and a full run -- scheduled where the repository turned one on, by
+  hand, or on `ci:full` -- checks under both. Run `make sanitize-cpp-asan` and
+  `make sanitize-cpp-ubsan` only for a cause the `sanitizers` skill names. A
+  new package needs its floor in `tools/cpp/coverage-floors.txt`.
 - **Skills under `.agents/skills/`** -- run `make agents` first, then
   `make agents-check`. The check asserts the committed adapters reproduce
   byte-for-byte and fails on a stale tree.
@@ -118,13 +118,14 @@ every push runs every step of `ci.yml`, every slow job and every full-run
 workflow, whatever a local run already checked. Who may start such a run, a
 manual one or one the label asks for, is stated in
 `AGENTS.md#commits-pushes-and-pull-requests`.
-In a C++ repository the heavy check is the sanitizer run before a push:
+In a C++ repository the heavy check is the sanitizer run, which no push
+needs by default: a full run checks under both sanitizers. When a change has
+a cause for one before its push (the `sanitizers` skill),
 `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan` run the suites under
 AddressSanitizer and UndefinedBehaviorSanitizer here. When the machine cannot,
 propose `gh workflow run sanitizers.yml --ref <branch> -f sanitizer=all`
 instead; it starts the `cpp` job of `sanitizers.yml`, which runs both,
-roughly 20 to 30 billed minutes, an estimate until the first monthly run
-measures it.
+roughly 20 to 30 billed minutes.
 
 ## 4. The loop, in order
 

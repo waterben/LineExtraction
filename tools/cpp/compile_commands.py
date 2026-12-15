@@ -58,6 +58,9 @@ def entries(
     return [found[path] for path in sorted(found)]
 
 
+DOWNLOAD_ALL = "--remote_download_outputs=all"
+
+
 def _bazel(*args: str) -> str:
     result = subprocess.run(
         ["bazel", *args], capture_output=True, text=True, check=False
@@ -72,7 +75,11 @@ def generate(output: Path, flags: Sequence[str] = ()) -> list[dict[str, Any]]:
     """Build the packages, query their compile actions and write the database."""
     flags = ["--config=clang", *flags]
     roots = cpp_roots.read()
-    _bazel("build", *flags, *cpp_roots.patterns(roots))
+    # Every output on disk, not only the top-level ones: a header a rule
+    # generates, such as OpenCV's opencv2/opencv_modules.hpp, is read by clang
+    # from the execution root, and a build served from a disk or remote cache
+    # would otherwise leave it there unwritten.
+    _bazel("build", *flags, DOWNLOAD_ALL, *cpp_roots.patterns(roots))
     query = f'mnemonic("CppCompile", {cpp_roots.universe(roots)})'
     aquery = json.loads(_bazel("aquery", *flags, query, "--output=jsonproto"))
     execroot = _bazel("info", *flags, "execution_root").strip()

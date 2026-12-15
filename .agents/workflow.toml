@@ -29,26 +29,29 @@
 # `make workflow-check` holds this file to its shape, and
 # `/opsx:configure` walks a person through it.
 
-default = "standard"
+default = "fast"
 
-# A proof of concept changes no specified behavior, so nothing is reviewed.
+# The everyday tier. A proof-of-concept schema changes no specified behavior,
+# so it plans no spec delta and needs no refine; each work package is still
+# reviewed before the next starts, since one review over a larger change
+# misses too much.
 [workflows.fast]
-description = "Proof of concept: no review, run unattended, test after, the cheapest models."
+description = "Quick change: review each work package, run unattended, test after, Opus reviews."
 schema = "poc"
-loop = "none"
+loop = "per-wp"
 autonomy = "unattended"
 testing = "test-after"
 refine = "off"
-profile = "economy"
+profile = "balanced"
 grants = []
 
 [workflows.standard]
-description = "An ordinary change: review each work package, run unattended, test first, guarded models."
+description = "An ordinary change: review each work package, run unattended, test first, Opus plans and reviews."
 schema = "lean"
 loop = "per-wp"
 autonomy = "unattended"
 testing = "tdd"
-profile = "guarded"
+profile = "balanced"
 grants = []
 
 [workflows.strict]

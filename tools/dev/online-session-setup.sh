@@ -15,6 +15,15 @@ bazel_rc="${HOME:-/root}/.bazelrc"
 grep -qxF 'common --config=online' "$bazel_rc" 2>/dev/null \
   || echo 'common --config=online' >>"$bazel_rc"
 
+# One disk cache for the session, capped, so a second `make ci-verify` or a
+# rerun after a fix reuses every action the first one built instead of
+# rebuilding the C++ tree. It lives outside the checkout and dies with the
+# session; the cap keeps it inside the session's disk allowance.
+bazel_cache="${HOME:-/root}/.cache/bazel-disk"
+for line in "common --disk_cache=$bazel_cache" 'common --experimental_disk_cache_gc_max_size=10G'; do
+  grep -qxF -- "$line" "$bazel_rc" 2>/dev/null || echo "$line" >>"$bazel_rc"
+done
+
 # The C++ packages the list names, installed where dpkg-query reports them
 # missing: the C++ targets need them. Read as bootstrap.sh reads the list. A
 # failed install is reported, never fatal, like the blocks around it.
@@ -49,5 +58,5 @@ fi
 # fatal: the session carries on without the archives it could not fetch.
 export PATH="$HOME/.local/bin:$PATH"
 make -C "$root" prefetch-cpp >&2 \
-  || echo "online-session-setup: 'make prefetch-cpp' failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate, the sanitizers run nowhere else, so report them as not run (rerun it to see which repository it names)" >&2
+  || echo "online-session-setup: 'make prefetch-cpp' failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to a full run, and report them as not run (rerun it to see which repository it names)" >&2
 exit 0
