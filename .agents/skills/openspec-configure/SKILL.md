@@ -90,8 +90,9 @@ did not answer keeps its value.
 In this order:
 
 1. **The default tier**: the registry's workflows are the three speed
-   tiers -- `fast` (no review, the `poc` schema), `standard` (the
-   template's default: review every work package, the `lean` schema) or
+   tiers -- `fast` (the template's default: review every work package,
+   the `poc` schema), `standard` (review every work package, the `lean`
+   schema) or
    `strict` (review every task, supervised, the `strict` schema), the
    three tiers `openspec-propose --workflow=<tier>` applies. Show each tier's
    schema, cadence, level and the tier's profile, which

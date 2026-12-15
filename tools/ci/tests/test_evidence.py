@@ -1770,17 +1770,122 @@ def _runs(
     return command, text
 
 
-def test_the_runner_narrows_typecheck_cpp_to_the_branchs_changes(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("target", evidence.NARROWED)
+def test_the_runner_narrows_each_narrowed_target_to_the_branchs_changes(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, target: str
 ) -> None:
     _narrowing_repo(repo, "[narrow]\nwiden = []\n")
     monkeypatch.setenv("CHANGED_FILES", "inherited.json")
-    assert _runs(repo, monkeypatch, "typecheck-cpp") == (
-        ["make", "typecheck-cpp"],
-        '["native/a.cpp"]',
-    )
-    # Every other target runs on the whole tree, whatever the caller set.
-    assert _runs(repo, monkeypatch, "test-cpp") == (["make", "test-cpp"], None)
+    assert _runs(repo, monkeypatch, target) == (["make", target], '["native/a.cpp"]')
+
+
+def test_the_runner_keeps_every_other_target_whole(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _narrowing_repo(repo, "[narrow]\nwiden = []\n")
+    # Whatever the caller set.
+    monkeypatch.setenv("CHANGED_FILES", "inherited.json")
+    for target in ("lint-actions", "lint-web", "doc-check-cpp", "typecheck-py"):
+        assert _runs(repo, monkeypatch, target) == (["make", target], None)
+
+
+SCOPE_STEPS: dict[str, tuple[str, ...]] = {
+    "agents": ("agents-check",),
+    "lint": ("lint-py", "lint-spell", "lint-web"),
+    "format": ("format-py", "format-web"),
+    "typecheck": ("typecheck-py", "typecheck-web"),
+    "test": ("test-py", "test-web", "adr-check"),
+    "build": ("build-web",),
+}
+
+SCOPE_FILE = """[always]
+lint = ["lint-spell"]
+test = ["adr-check"]
+[widen]
+paths = ["Makefile"]
+[areas.python]
+description = "python"
+paths = ["python/**"]
+lint = ["lint-py"]
+format = ["format-py"]
+typecheck = ["typecheck-py"]
+test = ["test-py"]
+[areas.web]
+description = "web"
+paths = ["apps/**"]
+lint = ["lint"]
+test = ["test-web"]
+build = ["build-web"]
+[areas.docs]
+description = "docs"
+paths = ["docs/**"]
+"""
+
+
+def _scoped_repo(repo: Path, *changed: str) -> None:
+    """A scope file on `origin/main`, then each path in `changed` staged."""
+    (repo / ".github").mkdir(exist_ok=True)
+    (repo / ".github" / "ci-scopes.toml").write_text(SCOPE_FILE, encoding="utf-8")
+    git(repo, "add", ".github/ci-scopes.toml")
+    git(repo, "commit", "-q", "-m", "Add the scopes")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    for name in changed:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n", encoding="utf-8")
+        git(repo, "add", name)
+
+
+def test_scoped_keeps_the_full_gate_without_a_scope_file(repo: Path) -> None:
+    scope = evidence.scoped(repo, SCOPE_STEPS)
+    assert scope.leaves == tuple(evidence.leaves([], SCOPE_STEPS))
+    assert scope.areas == ()
+
+
+def test_scoped_runs_only_the_always_leaves_and_the_touched_areas(repo: Path) -> None:
+    _scoped_repo(repo, "docs/a.md")
+    scope = evidence.scoped(repo, SCOPE_STEPS)
+    assert scope.areas == ("docs",)
+    assert scope.labels == ("ci:docs",)
+    assert scope.leaves == ("agents-check", "lint-spell", "adr-check")
+    assert "ci:docs" in scope.note
+
+
+def test_scoped_expands_an_areas_aggregate(repo: Path) -> None:
+    _scoped_repo(repo, "apps/a.ts", "python/a.py")
+    scope = evidence.scoped(repo, SCOPE_STEPS)
+    assert scope.areas == ("python", "web")
+    assert set(scope.leaves) == {
+        "agents-check",
+        "lint-spell",
+        "lint-py",
+        "lint-web",
+        "format-py",
+        "typecheck-py",
+        "adr-check",
+        "test-py",
+        "test-web",
+        "build-web",
+    }
+
+
+@pytest.mark.parametrize("path", ["Makefile", "elsewhere/a.txt"])
+def test_scoped_keeps_the_full_gate_for_a_widening_or_unowned_change(
+    repo: Path, path: str
+) -> None:
+    _scoped_repo(repo, "docs/a.md", path)
+    scope = evidence.scoped(repo, SCOPE_STEPS)
+    assert scope.leaves == tuple(evidence.leaves([], SCOPE_STEPS))
+    assert scope.areas == ()
+    assert path in scope.note
+
+
+def test_scoped_keeps_the_full_gate_without_a_base(repo: Path) -> None:
+    _scoped_repo(repo, "docs/a.md")
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    scope = evidence.scoped(repo, SCOPE_STEPS)
+    assert scope.leaves == tuple(evidence.leaves([], SCOPE_STEPS))
+    assert "full gate" in scope.note
 
 
 def test_the_runner_keeps_typecheck_cpp_whole_where_the_plan_would(
@@ -1797,3 +1902,23 @@ def test_the_runner_keeps_typecheck_cpp_whole_without_a_base(
     _narrowing_repo(repo, "[narrow]\nwiden = []\n")
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     assert _runs(repo, monkeypatch, "typecheck-cpp")[1] is None
+
+
+def test_a_repository_without_a_makefile_proves_its_mapped_commands(
+    tmp_path: Path,
+) -> None:
+    """With `[gate] runner = "commands"`, the steps come from ci.toml and a
+    target runs as the command .agents/project.toml maps it to."""
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/ci.toml").write_text(
+        '[gate]\nrunner = "commands"\n[gate.steps]\nagents = []\nlint = []\n'
+        'format = []\ntypecheck = []\ntest = ["test-cpp"]\nbuild = []\n',
+        encoding="utf-8",
+    )
+    (tmp_path / ".agents").mkdir()
+    (tmp_path / ".agents/project.toml").write_text(
+        '[commands.make]\ntest-cpp = "touch ran"\n', encoding="utf-8"
+    )
+    assert evidence.make_steps(tmp_path)()["test"] == ("test-cpp",)
+    assert evidence._make(tmp_path, "test-cpp", {"PATH": os.environ["PATH"]})
+    assert (tmp_path / "ran").exists()

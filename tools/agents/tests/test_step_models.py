@@ -32,7 +32,7 @@ NEEDS_OPENSPEC = pytest.mark.skipif(
 )
 GUIDE = ROOT / "docs" / "development" / "agent-tooling.md"
 # The checker's profiles, which the selection keeps: all seven where the
-# advanced-runs module is on, else the three speed-tier profiles.
+# advanced-runs module is on, else the four speed-tier profiles.
 PROFILES = list(step_models.PROFILES)
 # The profiles the selection keeps, as a message names them.
 KEPT = ", ".join(PROFILES)
@@ -601,10 +601,10 @@ def test_codex_and_copilot_catalogs() -> None:
     assert (choice.model, choice.model_id, choice.source) == (
         "sol",
         "gpt-6.1-sol",
-        "profile guarded",
+        "profile balanced",
     )
     (choice,) = step_models.resolve(registry, "copilot", ["implement"])
-    assert (choice.model, choice.model_id) == ("haiku", "Claude Haiku 4.5")
+    assert (choice.model, choice.model_id) == ("sonnet", "Claude Sonnet 5.5")
     (choice,) = step_models.resolve(
         registry, "codex", ["review"], flags={"review": "astra"}
     )
@@ -1134,7 +1134,7 @@ def test_resolve_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     lines = capsys.readouterr().out.splitlines()
     assert [line.split("\t")[0] for line in lines] == ["implement", "review"]
     assert all(len(line.split("\t")) == 5 for line in lines)
-    assert lines[1].endswith("profile guarded")
+    assert lines[1].endswith("profile balanced")
 
     # A flag, a session override and a profile, each reported as itself.
     assert (
@@ -1313,17 +1313,18 @@ def test_light_profile() -> None:
 
 @NEEDS_OPENSPEC
 def test_default_profile() -> None:
-    """The default is `guarded`, a cheap implementer guarded by strong
-    checks, and its Claude models are the owner's table's."""
+    """The default is `balanced`, Opus where a plan or a review is decided
+    and Sonnet typing the code, and its Claude models are the owner's
+    table's."""
     registry = step_models.load_registry(REGISTRY)
-    assert registry["default_profile"] == "guarded"
-    guarded = registry["claude"]["profiles"]["guarded"]
-    column = TABLE_ORDER.index("guarded")
+    assert registry["default_profile"] == "balanced"
+    balanced = registry["claude"]["profiles"]["balanced"]
+    column = TABLE_ORDER.index("balanced")
     for role, cells in TABLE.items():
         model, effort = cells.split("|")[column].split()
-        assert guarded[role] == {"model": model, "effort": effort}, role
+        assert balanced[role] == {"model": model, "effort": effort}, role
     (choice,) = step_models.resolve(registry, "claude", ["implement"])
-    assert (choice.model, choice.source) == ("haiku", "profile guarded")
+    assert (choice.model, choice.source) == ("sonnet", "profile balanced")
 
 
 @NEEDS_OPENSPEC
@@ -1332,7 +1333,7 @@ def test_profile_table() -> None:
     cell its tier mapping, in every profile the selection keeps."""
     registry = step_models.load_registry(REGISTRY)
     # The checker's list is the table's order, narrowed to the profiles the
-    # selection keeps, and always holds the three speed-tier profiles.
+    # selection keeps, and always holds the four speed-tier profiles.
     assert list(step_models.PROFILES) == [
         name for name in TABLE_ORDER if name in step_models.PROFILES
     ]
@@ -1383,12 +1384,12 @@ def _check_guide_table(header: str, names: tuple[str, ...]) -> None:
 
 @NEEDS_OPENSPEC
 def test_the_guide_states_the_speed_tier_profiles() -> None:
-    _check_guide_table("| Role | economy", ("economy", "guarded", "best"))
+    _check_guide_table("| Role | economy", ("economy", "guarded", "balanced", "best"))
 
 
 @NEEDS_OPENSPEC
 def test_the_guide_states_the_extra_profiles() -> None:
-    _check_guide_table("| Role | light", ("light", "balanced", "strong", "frontier"))
+    _check_guide_table("| Role | light", ("light", "strong", "frontier"))
 
 
 def test_delegate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

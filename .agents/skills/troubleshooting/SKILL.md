@@ -135,12 +135,12 @@ Suppress one only with a named `NOLINT` and its reason, as
 
 A report from `make sanitize-cpp` is a real defect: every package under the
 C++ roots is clean under AddressSanitizer and UndefinedBehaviorSanitizer,
-and the local run before a C++ push is the gate, since CI runs the sanitizers
-only in a full run. Read the first report from the top, fix the cause, and never
+and a full run, which runs the sanitizers, is the net under every
+change. Read the first report from the top, fix the cause, and never
 add a suppression or a `no_sanitize` attribute to get a run green; see
 `.agents/skills/sanitizers/SKILL.md`. A finding only with every feature flag
 on comes from a path a flag switches, and reproduces with the same flags:
-`make sanitize-cpp-asan`, the run that skill names before a push.
+`make sanitize-cpp-asan`, the run that skill names.
 
 ## `make format-check-cpp` disagrees with the editor
 
@@ -185,8 +185,8 @@ need a GitHub source archive then fail at the fetch. Rerun
 means that archive did not reproduce from its clone, which no rerun fixes:
 build and test the targets that do not depend on it by name,
 `bazel test //<root>/<pkg>:test/<name>_test`, and say so in the report. Leave
-the rest of the tests to CI's gate. CI runs the sanitizers only in a full run,
-so `make sanitize-cpp` has no fallback here: report it as not run.
+the rest of the tests to CI's gate. The sanitizers are left to a full run
+anyway, so `make sanitize-cpp` is not missed here: report it as not run.
 
 Say in the report which checks ran -- and that coverage, which runs only in a
 full run, did not run at all; pending CI is not a pass.

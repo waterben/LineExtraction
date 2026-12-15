@@ -12,18 +12,22 @@ operation or a data race into a failing test with a stack trace. The
 configurations live in `.bazelrc`; `make sanitize-cpp` runs every C++ suite
 under the C++ roots (`tools/cpp/roots.txt`) with one of them.
 
-## Every package is sanitizer-clean, and the local run is the gate
+## Every package is sanitizer-clean, and a full run is the net
 
 The packages under the C++ roots are this repository's own and stay clean under
 AddressSanitizer and UndefinedBehaviorSanitizer. A finding there is a defect
 the change introduced or uncovered, not a known issue to wave through.
 
-The sanitizers are not in `make check`, which the gate runs. CI runs them only
-in a full run: `sanitizers.yml` on the monthly cron, by hand, and on a pull
-request labeled `ci:full`. So the local run before a push is the one every
-change gets. Before pushing a change under the C++ roots, the Bazel settings
-or the toolchain, run both, the AddressSanitizer run with every feature flag
-in `tools/bazel/features` on, so the paths they switch are checked too:
+The sanitizers are not in `make check`, which the gate runs, and not in a pull
+request's proof: `make ci-verify` never runs them, and no change runs them
+before its push by default, because each is a full rebuild of every package.
+CI runs them in a full run: `sanitizers.yml` on the full-run cron where the
+repository turned one on, by hand, and on a pull request labeled `ci:full`.
+Run both before a push only for a cause -- a change to memory ownership,
+lifetimes, raw buffers or threads that the tests reach, a crash a test cannot
+explain, or a red full run to fix -- the AddressSanitizer run with every
+feature flag in `tools/bazel/features` on, so the paths they switch are
+checked too:
 
 ```bash
 make sanitize-cpp-asan   # every suite, AddressSanitizer, every feature flag on
@@ -34,8 +38,8 @@ The feature flags live in the `sanitize-cpp-asan` recipe in the Makefile, and
 this skill and every other document name the targets rather than repeating
 the flags. A new `bool_flag` in `tools/bazel/features/BUILD.bazel`
 joins that recipe, and the lint contract fails until it has. Say in the
-change's summary that both passed, or that you did not run them: nothing
-between your push and the next full run looks for a sanitizer finding.
+change's summary whether you ran them; when you did not, the next full run is
+what looks for a sanitizer finding.
 
 ## The configurations
 
@@ -102,4 +106,4 @@ under a debugger or a tracer, not that the code is wrong; run it without one.
 - **Building and the compiler selection:** `building`
 - **Ownership, globals and threads:** `cpp-governance`
 - **A finding you cannot place:** `systematic-debugging`
-- **Where each check runs, and why the sanitizers run before a push and in a full run:** `docs/development/ci.md`
+- **Where each check runs, and why the sanitizers run in a full run rather than before a push:** `docs/development/ci.md`

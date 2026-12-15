@@ -8,7 +8,7 @@ metadata:
   short-description: Refine a change and record whether it is ready to run unattended
 disable-model-invocation: true
 model: opus
-effort: high
+effort: medium
 ---
 
 Follow the attached canonical openspec refine skill:

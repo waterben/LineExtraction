@@ -473,8 +473,8 @@ check_member_phrase_absent "openspec-apply" "\`/plan:implement\` names \`plan\`"
 check_member_phrase_absent "openspec-propose" "\`/plan:plan\` passes"
 check_member_phrase_absent "openspec-refine" "\`/plan:refine\` names \`plan\`"
 check_member_phrase "openspec-configure" "the three tiers"
-check_member_phrase "openspec-configure" "\`fast\` (no review"
-check_member_phrase "openspec-configure" "\`standard\` (the template's default"
+check_member_phrase "openspec-configure" "\`fast\` (the template's default"
+check_member_phrase "openspec-configure" "\`standard\` (review every work package"
 check_member_phrase "openspec-configure" "\`strict\` (review every task"
 check_member_phrase "openspec-configure" "the tier's profile"
 check_member_phrase_absent "openspec-configure" "\`spec\` (review every task)"
@@ -774,9 +774,9 @@ check_member_phrase "openspec-propose" "a \`profile:\` line"
 check_member_phrase "openspec-propose" "it is written only when the person asked for it, or for Fable, while this change is planned"
 
 # The propose skill's profile table has a row for each recommendable profile
-# and calls guarded the default where the signals disagree.
+# and calls balanced the default where the signals disagree.
 propose_skill="$root/.agents/skills/openspec-propose/SKILL.md"
-for profile in economy guarded best; do
+for profile in economy guarded balanced best; do
   grep -q "^| \`$profile\` |" "$propose_skill" ||
     fail "openspec-propose/SKILL.md profile table has no \`$profile\` row"
 done
@@ -786,13 +786,13 @@ if grep -q "^| \`frontier\` |" "$propose_skill"; then
   fail "openspec-propose/SKILL.md profile table has a \`frontier\` row, which it must not"
 fi
 # The extra profiles' rows are checked where the module keeps them.
-for profile in light balanced strong; do
+for profile in light strong; do
   grep -q "^| \`$profile\` |" "$propose_skill" ||
     fail "openspec-propose/SKILL.md profile table has no \`$profile\` row"
 done
-guarded_row="$(grep "^| \`guarded\` |" "$propose_skill")"
-grep -Fq "the default where the signals disagree" <<<"$guarded_row" ||
-  fail "openspec-propose/SKILL.md does not call guarded the default where the signals disagree"
+balanced_row="$(grep "^| \`balanced\` |" "$propose_skill")"
+grep -Fq "the default where the signals disagree" <<<"$balanced_row" ||
+  fail "openspec-propose/SKILL.md does not call balanced the default where the signals disagree"
 check_member_phrase "openspec-apply" "the cadence, the level, the change's profile"
 check_reference_phrase task-loop.md "the change's model profile, the parallel limit, the testing mode"
 check_reference_phrase task-loop.md "the profile it reports for"
@@ -1201,7 +1201,7 @@ check_member_phrase "openspec-propose" "as an \`open\` decision, or a \`defaulte
 # retired openspec-autopilot skill, its adapters and its registry row are gone.
 for phrase in \
   "\`--autopilot\` stands for \`--workflow=standard --decisions=defaulted\`" \
-  "\`standard\` is then a tier the person passed, so its \`guarded\` profile stands" \
+  "\`standard\` is then a tier the person passed, so its \`balanced\` profile stands" \
   "a path in \`[paths].strict\` refuses the tier rather than yielding to \`strict\`" \
   "names \`standard\` rather than the repository's default tier" \
   "makes \`workflow write\` write \`decisions: defaulted\`" \

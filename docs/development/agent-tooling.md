@@ -386,7 +386,7 @@ the role `explore`, which `write-proposal` runs as. An absent `delegate` reads a
 `auto`; a present one must be `auto` or `off`.
 
 **Roles and profiles.**
-Each of seven profiles gives every role a model and an effort; `guarded` is
+Each of seven profiles gives every role a model and an effort; `balanced` is
 the default.
 
 The roles are the OpenSpec steps -- `configure`, `explore`, `propose`,
@@ -396,35 +396,35 @@ steps) and `review` (the fresh-context review of the diff its cadence names),
 and `drive`, the subagent that diagnoses and fixes a failing check on a
 full-unattended run's pull request. For Claude Code:
 
-| Role | economy | guarded | best |
-| --- | --- | --- | --- |
-| configure | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 |
-| explore | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
-| propose | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
-| refine | Sonnet 5.5 | Opus 5.5 | Opus 5.5 |
-| grill | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
-| update | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
-| implement | Haiku 5.5 | Haiku 5.5 | Opus 5.5 |
-| review | Opus 5.5 | Opus 5.5 | Opus 5.5 |
-| drive | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
-| verify | Sonnet 5.5 | Opus 5.5 | Opus 5.5 |
-| walkthrough | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 |
-| archive | Haiku 5.5 | Haiku 5.5 | Haiku 5.5 |
-
-| Role | light | balanced | strong | frontier |
+| Role | economy | guarded | balanced | best |
 | --- | --- | --- | --- | --- |
-| configure | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 |
-| explore | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 | Fable 5.1 |
-| propose | Haiku 5.5 | Opus 5.5 | Opus 5.5 | Fable 5.1 |
-| refine | Sonnet 5.5 | Opus 5.5 | Opus 5.5 | Fable 5.1 |
-| grill | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 | Fable 5.1 |
+| configure | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 |
+| explore | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
+| propose | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 | Opus 5.5 |
+| refine | Sonnet 5.5 | Opus 5.5 | Opus 5.5 | Opus 5.5 |
+| grill | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
 | update | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
-| implement | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
-| review | Sonnet 5.5 | Opus 5.5 | Opus 5.5 | Fable 5.1 |
+| implement | Haiku 5.5 | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| review | Opus 5.5 | Opus 5.5 | Opus 5.5 | Opus 5.5 |
 | drive | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 | Opus 5.5 |
 | verify | Sonnet 5.5 | Opus 5.5 | Opus 5.5 | Opus 5.5 |
-| walkthrough | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 |
+| walkthrough | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 | Sonnet 5.5 |
 | archive | Haiku 5.5 | Haiku 5.5 | Haiku 5.5 | Haiku 5.5 |
+
+| Role | light | strong | frontier |
+| --- | --- | --- | --- |
+| configure | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 |
+| explore | Haiku 5.5 | Opus 5.5 | Fable 5.1 |
+| propose | Haiku 5.5 | Opus 5.5 | Fable 5.1 |
+| refine | Sonnet 5.5 | Opus 5.5 | Fable 5.1 |
+| grill | Haiku 5.5 | Opus 5.5 | Fable 5.1 |
+| update | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| implement | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| review | Sonnet 5.5 | Opus 5.5 | Fable 5.1 |
+| drive | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+| verify | Sonnet 5.5 | Opus 5.5 | Opus 5.5 |
+| walkthrough | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 |
+| archive | Haiku 5.5 | Haiku 5.5 | Haiku 5.5 |
 
 
 `best` keeps the judging steps on Opus 5.5 and raises the effort where judgment
@@ -752,27 +752,31 @@ uv run python -m tools.planning.workflow write <tier> openspec/changes/<name>
 
 | Workflow | Schema | Loop | Autonomy | Testing | Profile |
 | --- | --- | --- | --- | --- | --- |
-| `fast` | `poc` | `none` | `unattended` | `test-after` | `economy` |
-| `standard` | `lean` | `per-wp` | `unattended` | `tdd` | `guarded` |
+| `fast` | `poc` | `per-wp` | `unattended` | `test-after` | `balanced` |
+| `standard` | `lean` | `per-wp` | `unattended` | `tdd` | `balanced` |
 | `strict` | `strict` | `per-task` | `supervised` | `tdd` | `best` |
 
 The template defines the three speed tiers.
 `standard` is on the `lean` schema, with its work packages and waves, and
 reviews after every work package.
 `strict` is on the `strict` schema and reviews after every task.
-`fast` is on the `poc` schema, for a change that changes no specified
-behavior, and has no review. A tier reaches only a change on its own
-schema. `standard`, the template's default, reaches a `lean` change that
-names no workflow; `strict` and `fast` reach a change on their schema the
-same way when one of them is the default, and otherwise where a
-`--workflow` flag or the change's `workflow:` line names it. In a
+`fast`, the template's default, is on the `poc` schema, for a change that
+changes no specified behavior, and reviews after every work package too:
+one review over a larger change misses too much. A tier reaches only a
+change on its own schema. `fast` reaches a `poc` change that names no
+workflow, and `openspec-ship` and the `/plan:*` commands, which apply the
+default tier, create their changes on it; `standard` and `strict` reach a
+change on their schema the same way when one of them is the default, and
+otherwise where a `--workflow` flag or the change's `workflow:` line names
+it. In a
 repository generated from the template, the scaffold's `update` brings a later
 change of the template's default in as an uncommitted edit to review, and
 a conflict where `init` or `/opsx:configure` chose another default.
-The scaffold's `init --workflow fast` or `/opsx:configure` makes `fast` the
-default instead: it then reaches `poc` changes, while a `lean` change,
-which `openspec-propose` creates unless the request says otherwise, keeps
-its schema's defaults unless it names a workflow. The default workflow
+The scaffold's `init --workflow standard` or `/opsx:configure` makes
+`standard` the default instead: it then reaches `lean` changes. Under
+`fast`, a `lean` change, which `openspec-propose` creates unless the request
+or a tier says otherwise, keeps its schema's defaults unless it names a
+workflow. The default workflow
 never chooses a change's schema. A workflow may also set `refine`,
 `parallel` and `grants`; a key it leaves out falls through to the schema's
 default, shown as `-` in the table.

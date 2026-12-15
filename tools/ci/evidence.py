@@ -47,15 +47,21 @@ Deliberate choices:
   command says so on stderr and verifies the gate's leaves alone: CI runs the
   slow jobs a local run did not prove. Named targets add no slow job.
 
-- `verify` narrows the targets in `NARROWED` -- `typecheck-cpp`, the
-  clang-tidy gate -- to the files the index changes against the merge base of
-  `origin/main` and `HEAD`, exactly as CI's gate narrows them for a ready pull
-  request (`narrowed_files`): it sets `CHANGED_FILES` for that target alone,
-  and leaves it on the whole tree when there is no merge base or the plan
-  would not narrow the changes. A proof of it therefore says what CI's own
-  pass would say, that the changes analyze clean on a base that did. Every
-  other target runs on the whole tree, and a `CHANGED_FILES` the caller set is
-  a refusal before anything runs.
+- `verify` narrows the targets in `NARROWED` -- the per-file linters,
+  `typecheck-cpp` and `test-cpp` -- to the files the index changes against the
+  merge base of `origin/main` and `HEAD`, exactly as CI's gate narrows them for
+  a ready pull request (`narrowed_files`): it sets `CHANGED_FILES` for those
+  targets alone, and leaves them on the whole tree when there is no merge base
+  or the plan would not narrow the changes. A proof of one therefore says what
+  CI's own pass would say, that the changes check clean on a base that did.
+  Every other target runs on the whole tree, and a `CHANGED_FILES` the caller
+  set is a refusal before anything runs.
+
+- With no target given, and a `.github/ci-scopes.toml` whose areas hold every
+  changed file, none under a `[widen]` path, `verify` runs only the gate leaves
+  CI's gate runs for a ready pull request labeled with exactly those areas
+  (`scoped`), and names the labels; the `ci:skip` verdict and `covers` judge
+  against the same leaves. Anything else runs and judges every gate leaf.
 
 - `verify` ends with a verdict on `ci:skip`, the label that stops a pull
   request's CI run (`judge`, `verdict`). The label is safe for the index's tree
@@ -210,6 +216,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from tools.ci import targets as gate_targets
 from tools.ci.proof import (
     AGGREGATES,
     STEP_NAMES,
@@ -220,10 +227,14 @@ from tools.ci.proof import (
     parse_steps,
 )
 from tools.ci.scope import (
+    LABEL_PREFIX,
+    SCOPES,
     SETTINGS,
     changed_output,
+    decide,
     job_changes,
     load_config,
+    load_scopes,
     matches,
     plan_jobs,
     settings_at,
@@ -266,9 +277,19 @@ class EvidenceError(RuntimeError):
 # targets in NARROWED alone, to what the branch changes.
 CHANGED_FILES = "CHANGED_FILES"
 # The targets `verify` narrows to the branch's changes, as CI's gate narrows
-# them: clang-tidy over every translation unit is the slowest leaf by far, and
-# a pull request and the push to main analyze only what they change.
-NARROWED = ("typecheck-cpp",)
+# them for a ready pull request and the push to main: the linters that read one
+# file at a time, clang-tidy, the slowest leaf by far, and the Bazel tests,
+# which then run only those a changed file reaches. The Makefile reads
+# CHANGED_FILES for exactly these (`make help` says which).
+NARROWED = (
+    "lint-py",
+    "lint-shell",
+    "lint-yaml",
+    "lint-spell",
+    "lint-cpp",
+    "typecheck-cpp",
+    "test-cpp",
+)
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -367,25 +388,18 @@ def require_clean(root: Path) -> str:
 
 
 def make_steps(root: Path) -> Steps:
-    """The default reader: `make -s ci-steps` in the repository's top level.
+    """The default reader: the gate's steps as `tools.ci.targets` lists them,
+    `make -s ci-steps` in the repository's top level, or `.github/ci.toml`'s
+    `[gate.steps]` in a repository that runs its targets as mapped commands.
 
-    The target runs no tool but make, so it answers before anything is set up.
-    `--no-print-directory` keeps an inherited `-w` from announcing the directory
-    on the output the parser reads.
+    Neither runs a tool but make, so it answers before anything is set up.
     """
 
     def read() -> dict[str, tuple[str, ...]]:
-        done = subprocess.run(
-            ["make", "-s", "--no-print-directory", "ci-steps"],
-            cwd=root,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if done.returncode != 0:
-            detail = done.stderr.strip()
-            raise EvidenceError(f"make ci-steps exited {done.returncode}: {detail}")
-        return parse_steps(done.stdout)
+        try:
+            return parse_steps(gate_targets.steps_text(root))
+        except gate_targets.TargetError as error:
+            raise EvidenceError(str(error)) from error
 
     return read
 
@@ -409,6 +423,77 @@ def leaves(targets: Sequence[str], steps: dict[str, tuple[str, ...]]) -> list[st
         else:
             wanted.append(name)
     return list(dict.fromkeys(wanted))
+
+
+@dataclass(frozen=True)
+class Scope:
+    """The gate leaves a plain `verify` runs and judges, and why.
+
+    `areas` is empty for the whole gate. Otherwise they are the areas of
+    `.github/ci-scopes.toml` the branch's changes fall under, `leaves` only the
+    leaves a ready pull request labeled with exactly those areas runs, and
+    `note` the line that says so."""
+
+    leaves: tuple[str, ...]
+    areas: tuple[str, ...] = ()
+    note: str = ""
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return tuple(LABEL_PREFIX + area for area in self.areas)
+
+
+def scoped(
+    root: Path, steps: dict[str, tuple[str, ...]], tree: str | None = None
+) -> Scope:
+    """The gate leaves the branch needs: the full gate's, unless the repository
+    has a scope file and every change falls under its areas.
+
+    The decision is `tools.ci.scope.decide`'s for a ready pull request labeled
+    with the areas `branch_changes(root, tree)` falls under, so the leaves are
+    exactly the ones CI's gate would run for it with those labels: the scope
+    file's `[always]` leaves, each touched area's, and the adapter check. A
+    change under a `[widen]` path or under no area, no merge base, or no scope
+    file at all keeps the full gate, and the note says why where there is one
+    to say."""
+    full = tuple(leaves([], steps))
+    scopes = load_scopes(root / SCOPES)
+    if not scopes.areas:
+        return Scope(full)
+    changed, why = branch_changes(root, tree)
+    if changed is None:
+        return Scope(full, note=f"{why}: the full gate")
+    touched = sorted(
+        {
+            area.name
+            for path in changed
+            for area in scopes.areas.values()
+            if any(matches(glob, path) for glob in area.paths)
+        }
+    )
+    if not touched:
+        return Scope(full)
+    payload: dict[str, object] = {
+        "pull_request": {
+            "draft": False,
+            "labels": [{"name": LABEL_PREFIX + name} for name in touched],
+        }
+    }
+    decision = decide("pull_request", payload, changed, scopes, steps=steps)
+    if decision.mode != "narrowed":
+        return Scope(full, note=decision.reason.rstrip("."))
+    wanted: list[str] = list(decision.agents)
+    for step in STEP_NAMES:
+        for name in decision.targets.get(step, ()):
+            wanted.extend(steps[AGGREGATES[name]] if name in AGGREGATES else (name,))
+    areas = tuple(decision.areas)
+    labels = " ".join(LABEL_PREFIX + area for area in areas)
+    return Scope(
+        tuple(dict.fromkeys(wanted)),
+        areas,
+        f"scoped to the areas the branch changes, {', '.join(areas)}: label the "
+        f"pull request {labels} so CI's gate asks for no more",
+    )
 
 
 # --- the slow jobs ------------------------------------------------------------
@@ -543,9 +628,12 @@ def make_runner(root: Path) -> Runner:
 
 
 def _make(root: Path, target: str, env: Mapping[str, str]) -> bool:
-    return (
-        subprocess.run(["make", target], cwd=root, check=False, env=env).returncode == 0
-    )
+    """`make <target>`, or the command the repository maps it to
+    (tools/ci/targets.py). CHANGED_FILES reaches either through `env`."""
+    try:
+        return gate_targets.run(root, [target], env=env) == 0
+    except gate_targets.TargetError as error:
+        raise EvidenceError(str(error)) from error
 
 
 AVAILABLE = 0
@@ -564,7 +652,10 @@ def script_checker(root: Path) -> Checker:
     )
 
     def check(target: str) -> str | None:
-        command = f"make {target}"
+        try:
+            command = gate_targets.describe(root, target)
+        except gate_targets.TargetError as error:
+            raise EvidenceError(str(error)) from error
         try:
             done = subprocess.run(
                 [str(script), command],
@@ -1075,11 +1166,14 @@ def _covers(steps: Steps | None) -> int:
     safe, 2 unknown; also 2 when Git or the steps cannot be read."""
     try:
         root = repository_root(Path.cwd())
-        gate = leaves([], (steps or make_steps(root))())
         tree = os.fsdecode(_git(root, "rev-parse", "HEAD^{tree}")).strip()
+        scope = scoped(root, (steps or make_steps(root))(), tree)
+        gate = scope.leaves
     except (EvidenceError, ValueError, OSError) as error:
         print(f"evidence: {error}", file=sys.stderr)
         return 2
+    if scope.note:
+        _log(f"covers: {scope.note}")
     got = judge(root, gate, tree)
     for line in got.lines("covers: "):
         _log(line)
@@ -1141,7 +1235,12 @@ def main(
     try:
         root = repository_root(Path.cwd())
         gate_steps = (steps or make_steps(root))()
-        wanted = leaves(args.targets, gate_steps)
+        scope = scoped(root, gate_steps)
+        wanted = (
+            leaves(args.targets, gate_steps) if args.targets else list(scope.leaves)
+        )
+        if scope.note:
+            _log(f"verify: {scope.note}")
         if not args.targets:
             reached, note = slow_jobs(root)
             if note:
@@ -1153,7 +1252,7 @@ def main(
             names = ", ".join(args.targets) or "the gate steps"
             verb = "has" if len(args.targets) == 1 else "have"
             _log(f"nothing to verify: {names} {verb} no leaves here")
-            for line in judge(root, leaves([], gate_steps), index_tree(root)).lines():
+            for line in judge(root, scope.leaves, index_tree(root)).lines():
                 _log(line)
             return 0
         result = verify(
@@ -1181,7 +1280,7 @@ def main(
         _log(f"verify: nothing passed; the record keeps {' '.join(result.kept)}")
     elif not result.passed:
         _log("verify: nothing passed, so no record exists")
-    for line in judge(root, leaves([], gate_steps), result.tree).lines():
+    for line in judge(root, scope.leaves, result.tree).lines():
         _log(line)
     return 1 if result.failed else 0
 
