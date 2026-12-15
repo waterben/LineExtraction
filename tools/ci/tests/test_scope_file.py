@@ -1,9 +1,9 @@
-"""The repository's own scope file: it loads, and names only make targets the
-Makefile has."""
+"""The repository's own scope file: it loads, and names only targets
+`.agents/project.toml` maps, since this repository keeps no Makefile."""
 
 from __future__ import annotations
 
-import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,14 +15,8 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def test_the_repositorys_scope_file_names_only_make_targets_it_has() -> None:
     scopes = scope.load_scopes(ROOT / scope.SCOPES)
-    make = subprocess.run(
-        ["make", "-pn", "-f", "Makefile"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout
-    targets = {line.split(":", 1)[0] for line in make.splitlines() if ":" in line}
+    overlay = tomllib.loads((ROOT / ".agents/project.toml").read_text("utf-8"))
+    targets = set(overlay["commands"]["make"])
     named = set(sum(scopes.always.values(), ()))
     for area in scopes.areas.values():
         named |= set(sum(area.targets.values(), ()))

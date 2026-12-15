@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.ci import targets
 from tools.planning import preferences
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -137,12 +138,14 @@ def test_check_findings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
 
 
 def test_check_runs_in_the_gate() -> None:
-    # The check is a phony target and a prerequisite of the target the gate
-    # reaches, read the way `_prerequisites` below reads the Makefile.
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "preferences-check" in _prerequisites(makefile, ".PHONY")
-    assert re.search(r"^preferences-check:", makefile, re.MULTILINE)
-    assert "preferences-check" in _prerequisites(makefile, "test")
+    # The gate's test step names the check, and .agents/project.toml maps it:
+    # this repository keeps no Makefile.
+    steps = targets.steps_text(ROOT).splitlines()
+    test = next(line.split()[1:] for line in steps if line.split()[0] == "test")
+    assert "preferences-check" in test
+    assert "tools.planning.preferences check" in targets.describe(
+        ROOT, "preferences-check"
+    )
 
 
 STANDING_ANSWERS = {
@@ -532,31 +535,3 @@ def test_remember_keeps_a_link_and_line_endings(
     )
     assert str(odd) in capsys.readouterr().err
     assert odd.read_bytes() == before
-
-
-def _prerequisites(makefile: str, target: str) -> list[str]:
-    """The prerequisites of `target` in `makefile`, with continuation lines
-    joined and each `$(VAR)` reference expanded from its `VAR :=` or
-    `VAR =` definition and its `VAR +=` additions, so a gate written as
-    `test: $(TESTS)` reads the same as one listing its targets inline."""
-    joined = makefile.replace("\\\n", " ")
-    variables: dict[str, str] = {}
-    # Blanks, not \s: an empty definition such as `BUILD :=` would otherwise
-    # take the next line as its value, and that line's own definition with it.
-    for name, operator, value in re.findall(
-        r"^([A-Za-z_][A-Za-z0-9_]*)[ \t]*(\+=|:=|=)[ \t]*(.*)$", joined, re.MULTILINE
-    ):
-        prior = variables.get(name, "") if operator == "+=" else ""
-        variables[name] = f"{prior} {value}"
-    line = re.search(rf"^{re.escape(target)}:(?!=)(.*)$", joined, re.MULTILINE)
-    assert line is not None, f"the Makefile has no {target} target"
-    words = line.group(1).split("##", 1)[0].split()
-    expanded: list[str] = []
-    while words:
-        word = words.pop(0)
-        reference = re.fullmatch(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", word)
-        if reference:
-            words[:0] = variables.get(reference.group(1), "").split()
-        else:
-            expanded.append(word)
-    return expanded

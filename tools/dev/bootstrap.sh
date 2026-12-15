@@ -31,7 +31,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 log "Project dependencies"
 cd "$root"
-make setup
+python3 -m tools.ci.targets run setup
 
 # Report what actually landed on PATH rather than assuming the installs above
 # took effect -- another tool manager can shadow ~/.local/bin.
@@ -42,8 +42,11 @@ cat <<'DONE'
 
 Toolchain ready.
 
-  make help     every target
-  make check    the full gate, as CI runs it
+  bazel build //...                          build everything
+  bazel test //...                           run every C++ test
+  python3 -m tools.ci.targets run check      the full gate, as CI runs it
+
+.agents/project.toml's [commands.make] table lists every other check.
 
 If uv is not found in a new shell, add ~/.local/bin to PATH in your shell profile.
 DONE

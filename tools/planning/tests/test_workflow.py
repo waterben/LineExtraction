@@ -439,7 +439,9 @@ def test_presets_are_gone() -> None:
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "presets-check" not in text, path
         assert ".agents/presets.toml" not in text, path
-    assert "workflow-check" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "workflow-check" in (ROOT / ".agents/project.toml").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

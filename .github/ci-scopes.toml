@@ -30,7 +30,6 @@ test = [
 # configuration. A change to any of them is checked in full.
 [widen]
 paths = [
-  "Makefile",
   ".agents/project.toml",
   ".github/**",
   ".devcontainer/**",

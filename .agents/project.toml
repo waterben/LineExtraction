@@ -96,8 +96,9 @@ ci = true
 # request's changed paths to, which narrows the linters that read one file at
 # a time to those paths (tools/ci/changed.py). Run one with
 # `python3 -m tools.ci.targets run <target>`; `python3 -m tools.ci.targets
-# steps` lists the gate's, from .github/ci.toml's [gate.steps]. A command takes
-# no brace but its placeholders, so the shell's `${...}` is not used.
+# steps` lists the gate's, from .github/ci.toml's [gate.steps], and `help`
+# every target here. A command takes no brace but its placeholders, so the
+# shell's `${...}` is not used.
 [commands.make]
 # --- setup
 setup = '''python3 -m tools.ci.targets run setup-deps && uv run pre-commit install && if [ ! -f .bazelrc.user ]; then tools/scripts/detect_bazel_features.sh; fi && python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" bindings-env'''
@@ -115,6 +116,8 @@ test = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3
 build = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3 -m tools.ci.targets steps | sed -n 's/^build //p')'''
 check = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3 -m tools.ci.targets steps | cut -d' ' -f2- | tr '\n' ' ')'''
 ci-steps = "python3 -m tools.ci.targets steps"
+# Every target this table maps.
+help = '''sed -n '/^\[commands\.make\]/,$ s/^\([a-z0-9-]*\) = .*/\1/p' .agents/project.toml'''
 
 # --- lint
 lint-py = '''if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run py; else uv run ruff check --force-exclude .; fi'''

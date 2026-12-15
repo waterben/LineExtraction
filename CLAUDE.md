@@ -13,9 +13,11 @@ A skill's own reference files stay in `.agents/skills` and are never copied: the
 canonical `SKILL.md` links to them with a `../../../.agents/skills/` path, which
 resolves from either tree.
 
-Run `make agents` after editing a skill. `make agents-check`, inside `make check`,
-asserts the committed adapters reproduce byte-for-byte, so a stale `.claude` tree
-fails the gate.
+Run `python3 -m tools.ci.targets run agents` after editing a skill (there is no
+Makefile: AGENTS.md's Validation section says how the `make <target>` names in
+the skills map to commands). `agents-check`, inside the gate, asserts the
+committed adapters reproduce byte-for-byte, so a stale `.claude` tree fails
+the gate.
 
 ## Committing is never part of finishing -- locally
 

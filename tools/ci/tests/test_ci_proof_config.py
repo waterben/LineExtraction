@@ -1,5 +1,5 @@
 """The repository's own `.github/ci.toml` proof configuration, and what its
-guide says about the proof: the workflow check, `make ci-covers` and the
+guide says about the proof: the workflow check, `ci-covers` and the
 `ci:skip` section."""
 
 from __future__ import annotations
@@ -45,32 +45,39 @@ def _git(root: Path, *args: str) -> None:
     )
 
 
-def test_make_ci_covers_passes_the_verdict_on(tmp_path: Path) -> None:
-    """`make -s ci-covers` runs the module for real, in a repository that has a
-    base and no record, so the verdict is not safe: the target exits non-zero
-    (make reports a failing recipe as 2, whatever the module's code) and
-    prints the module's lines."""
+def test_ci_covers_passes_the_verdict_on(tmp_path: Path) -> None:
+    """`ci-covers`, run as this repository maps it, runs the module for real,
+    in a repository that has a base and no record, so the verdict is not safe:
+    the target exits non-zero and prints the module's lines."""
     repo = tmp_path / "repo"
-    repo.mkdir()
-    shutil.copy(ROOT / "Makefile", repo / "Makefile")
+    (repo / ".agents").mkdir(parents=True)
+    (repo / ".github").mkdir()
+    for name in (".agents/project.toml", ".github/ci.toml"):
+        shutil.copy(ROOT / name, repo / name)
     for command in (
         ["init", "--quiet"],
         ["config", "user.name", "Test"],
         ["config", "user.email", "test@example.org"],
-        ["add", "Makefile"],
+        ["add", ".agents", ".github"],
         ["commit", "--quiet", "-m", "Start"],
         ["update-ref", "refs/remotes/origin/main", "HEAD"],
     ):
         _git(repo, *command)
     # Stands in for `uv run python ...`: runs the interpreter that runs this
     # test on the module, which the repository under test does not carry.
-    uv = tmp_path / "uv"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uv = bin_dir / "uv"
     uv.write_text(f'#!/bin/sh\nshift 2\nexec {shlex.quote(sys.executable)} "$@"\n')
     uv.chmod(0o755)
-    env = {**_scrubbed_env(), "PYTHONPATH": str(ROOT)}
+    env = {
+        **_scrubbed_env(),
+        "PYTHONPATH": str(ROOT),
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+    }
 
     done = subprocess.run(
-        ["make", "-s", "ci-covers", f"UV={uv}"],
+        [sys.executable, "-m", "tools.ci.targets", "run", "ci-covers"],
         cwd=repo,
         env=env,
         capture_output=True,
@@ -82,13 +89,6 @@ def test_make_ci_covers_passes_the_verdict_on(tmp_path: Path) -> None:
     lines = [line for line in done.stdout.splitlines() if line.startswith("covers:")]
     assert lines[0] == "covers: ci:skip is not safe:", done.stdout + done.stderr
     assert len(lines) > 1
-    help_line = next(
-        line
-        for line in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
-        if line.startswith("ci-covers:")
-    )
-    assert "1 not safe" not in help_line
-    assert "exit 0" in help_line
 
 
 def _skip_section(guide: str) -> str:

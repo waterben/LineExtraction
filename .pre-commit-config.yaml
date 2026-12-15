@@ -1,9 +1,9 @@
-# Mirrors `make lint` and `make format-check` -- never the source of truth
-# (see AGENTS.md). Optional: nothing in `make check` requires pre-commit to be
-# installed. Install with `make setup`.
+# Mirrors the gate's lint and format checks -- never the source of truth
+# (see AGENTS.md). Optional: nothing in the gate requires pre-commit to be
+# installed. The setup installs it (`python3 -m tools.ci.targets run setup`).
 #
 # Every local hook is `language: system`: it resolves the same binary the
-# Makefile and CI already invoke, rather than pre-commit's own per-hook
+# mapped commands in .agents/project.toml and CI already invoke, rather than pre-commit's own per-hook
 # virtualenv, which would install a second, unpinned copy of each tool and
 # drift from the container and CI.
 ---
@@ -48,21 +48,21 @@ repos:
         entry: shellcheck
         language: system
         types: [shell]
-        # -x matches the Makefile's lint-shell: follow sourced files so a script
+        # -x matches lint-shell's command: follow sourced files so a script
         # reading containers/packages/toolchain.env is checked against it.
         args: [-x]
       - id: ruff-check
         name: ruff check
         entry: ruff
         language: system
-        # As `make lint` and `make format` do, ruff reads notebooks too.
+        # As lint-py and format-py do, ruff reads notebooks too.
         types_or: [python, jupyter]
         args: [check, --force-exclude]
       - id: ruff-format
         name: ruff format
         entry: ruff
         language: system
-        # As `make lint` and `make format` do, ruff reads notebooks too.
+        # As lint-py and format-py do, ruff reads notebooks too.
         types_or: [python, jupyter]
         args: [format, --force-exclude]
       - id: yamllint
@@ -73,14 +73,14 @@ repos:
         args: [-c, .yamllint.yml]
       # Quoted spans and the words inside URLs are not spell-checked: a
       # quotation is never "corrected".
-      # The Makefile's lint-spell passes the same flags, and
+      # lint-spell's command in .agents/project.toml passes the same flags, and
       # lint_contract_test.sh holds the two to each other.
       - id: codespell
         name: Lint common misspellings (codespell)
         entry: codespell
         language: system
         # Wider than Markdown so a misspelled identifier or docstring is
-        # caught too; the Makefile's lint-spell covers the same file types
+        # caught too; lint-spell covers the same file types
         # tree-wide, while this hook sees only what is staged.
         types_or: [markdown, python]
         args:

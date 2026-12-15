@@ -77,8 +77,13 @@ class Session:
         )
 
     def stub_make(self, extra: str) -> None:
-        """A make that records its arguments, then runs ``extra``."""
-        _stub(self.bin / "make", f'echo "make $*" >>"{self.calls}"\n{extra}')
+        """A ``python3`` standing in for ``python3 -m tools.ci.targets run``,
+        which runs a target as .agents/project.toml maps it: it records the
+        target words as ``make <words> in <directory>``, then runs ``extra``."""
+        _stub(
+            self.bin / "python3",
+            f'shift 3\necho "make $* in $PWD" >>"{self.calls}"\n{extra}',
+        )
 
     def stub_dpkg(self, status: dict[str, str | None] | None = None) -> None:
         """A dpkg-query that logs each package it is asked about and prints its
@@ -153,7 +158,7 @@ def test_the_setup_prefetches_cpp(session: Session) -> None:
     prefetches = [call for call in session.made() if "prefetch-cpp" in call]
     assert len(prefetches) == 1, session.made()
     # From the repository root, and after the online configuration is selected.
-    assert f"-C {session.checkout}" in prefetches[0]
+    assert prefetches[0].endswith(f" in {session.checkout}")
     rc = (session.home / ".bazelrc").read_text(encoding="utf-8")
     assert "common --config=online" in rc.splitlines()
 

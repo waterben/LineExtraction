@@ -18,9 +18,9 @@
     "source=lineextraction-${devcontainerId}-cache,target=/home/dev/.cache,type=volume",
     "source=lineextraction-${devcontainerId}-history,target=/home/dev/.cmd_history,type=volume"
   ],
-  "postCreateCommand": "make setup",
+  "postCreateCommand": "python3 -m tools.ci.targets run setup",
   "postStartCommand": "bash .devcontainer/on-start.sh",
-  // Without waitFor, the editor releases the UI before `make setup` finishes,
+  // Without waitFor, the editor releases the UI before setup finishes,
   // and the first command hits a missing dependency.
   "waitFor": "postCreateCommand",
   "customizations": {
