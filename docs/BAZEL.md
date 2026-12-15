@@ -75,6 +75,9 @@ It needs a CUDA toolkit on the machine, which
 `CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12.6
 is what it was tested with, on Linux and, with MSVC, on Windows; CUDA 13 no
 longer supports Pascal GPUs.
+The CI and GPU-runner behavior is specified in
+[the tooling-cuda-build-ci spec](../openspec/specs/tooling-cuda-build-ci/spec.md).
+
 CUDA 13 cannot compile for a compute capability below 7.5, so a CUDA 13 build
 names the architecture of its device twice: `--@opencv//:cuda_arch=86` sets what
 OpenCV is built for and reports (`52`, nvcc's default for CUDA 12, without it),

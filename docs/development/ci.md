@@ -776,6 +776,9 @@ A label is read when a run starts, like every CI label: apply
 
 ### GPU runners
 
+The required behavior is specified in
+[the tooling-cuda-build-ci spec](../../openspec/specs/tooling-cuda-build-ci/spec.md).
+
 `cuda-gpu.yml`'s `gpu` job runs `//evaluation/performance:test_cuda` on machines
 with an NVIDIA GPU that the project registers as its own self-hosted runners.
 They are chosen by a repository variable, `CUDA_RUNNERS`, a JSON list of

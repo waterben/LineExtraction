@@ -73,6 +73,9 @@ provider to being empty without a download and to naming each image by its scene
 
 ## GPU Support
 
+The required behavior of these benchmarks is specified in
+[the evaluation-gpu-benchmark spec](../../openspec/specs/evaluation-gpu-benchmark/spec.md).
+
 The GPU benchmarks (gpuConv, gpuFFT, gpuGradient) run in a build with CUDA, which needs a
 CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 

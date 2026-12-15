@@ -1,5 +1,21 @@
 # Review
 
+## 2026-12-15 -- openspec-verify -- 2bc4285 -- final pass, re-run on HEAD: no CRITICAL, ready to archive
+
+Mode: final (passes 4, last 1333ee6). Re-run so the section names the current HEAD, as openspec-archive requires: the only change since 1333ee6 is the commit that recorded the previous section (this file). Nothing else was re-checked.
+
+### CRITICAL
+
+None. Tasks all ticked; no open or parked decision; no `Deferred:` line.
+
+### WARNING
+
+Carried forward from 1333ee6, unchanged: the self-hosted GPU and Windows jobs have no passing GitHub run (evidence is the manual oxygen and ZBook runs); no test asserts that a CUDA 12 build reports architecture 52.
+
+### Checks
+
+- `openspec validate measure-cuda-baseline --strict`: valid. `make task-format-check`: holds. `tools.planning.decisions open`: nothing open or parked.
+
 ## 2026-12-15 -- openspec-verify -- 1333ee6 -- final pass: no CRITICAL, ready to archive with 2 warnings
 
 Mode: final (passes 3, last ea50040), the cap. Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`. Diff since ea50040 outside the change folder: `docs/BAZEL.md`, `evaluation/performance/README.md`, and the OpenCV registry module's `overlay/BUILD.bazel`, `patches/cuda13_device_prop.patch` and `source.json`; inside it: `decisions.md`, `proposal.md`, `review.md`, `tasks.md`.
