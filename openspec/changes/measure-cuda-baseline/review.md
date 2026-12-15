@@ -1,5 +1,33 @@
 # Review
 
+## 2026-12-15 -- openspec-verify -- 1333ee6 -- final pass: no CRITICAL, ready to archive with 2 warnings
+
+Mode: final (passes 3, last ea50040), the cap. Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`. Diff since ea50040 outside the change folder: `docs/BAZEL.md`, `evaluation/performance/README.md`, and the OpenCV registry module's `overlay/BUILD.bazel`, `patches/cuda13_device_prop.patch` and `source.json`; inside it: `decisions.md`, `proposal.md`, `review.md`, `tasks.md`.
+
+### CRITICAL
+
+None. The finding the 230377b pass recorded as D-013 is settled: task 1.6 and the ZBook tasks 5.2, 5.3, 6.1 to 6.3 are all ticked, with outcomes, and no decision is `open` or `parked`.
+
+### WARNING
+
+- Unproven on GitHub, carried forward: the self-hosted `gpu` and `windows` jobs have never passed in a workflow run (cancelled on 7d57590, skipped since, the runner variables apparently unset). The scenario "test_cuda passes on a Windows GPU runner" and the GPU-job scenarios rest on Ben's manual runs on oxygen (task 1.9's Outcome, commit 7d57590) and the ZBook's `test_cuda` runs through Remote Control (tasks 5.2, 6.1), not on a CI run. The fork scenario has no evidence beyond the `if:` condition.
+- Task 6.1's scenario "A CUDA 12 build without the setting is unchanged": the flag defaults to `52`, the value the overlay hard-coded, and the hosted CUDA 12.6 build and the ZBook's CUDA 12.9 `test_cuda` pass, but no test asserts the architecture OpenCV reports.
+
+### SUGGESTION
+
+- `tools/bazel/features/README.md`'s CUDA section lists what the flag affects but does not name `@opencv//:cuda_arch`; `docs/BAZEL.md` does. Still accurate, so no finding.
+- Carried forward: rewrap `specs/tooling-cuda-build-ci/spec.md:6`; a CUDA-only `--config` for the two Windows `.bazelrc` settings is untried; `.bazelrc:61` cites the backlog from a comment (predates this change).
+- Code review of the overlay change: the `select` over the generated `cuda_<arch>` groups builds with CUDA 13.0 and 12.9; `CUDA_ARCHS` lists 52 to 90, so a device outside it needs the list extended.
+
+### Checks
+
+- `make openspec ARGS='validate measure-cuda-baseline --strict'`: valid. `make task-format-check`: holds. `tools.planning.decisions open`: nothing open or parked. No `Deferred:` line.
+- Documents graded in full with `tools.agents.doc_impact --base origin/cuda` (terms from the Impact list plus `cuda_arch`, `CUDA_WINDOWS_RUNNERS`): every `unchanged` document that touches CUDA, Windows, the registry or `.bazelrc` still reads accurately.
+- Tests: no C++ test file changed since ea50040. The patched build compiled `eval_performance` and `test_cuda` with CUDA 13.0 and 12.9 here, and `test_cuda` passed 5 of 5 on the ZBook's GPU with both on 9c86fbd, which 1333ee6 only differs from in `tasks.md`.
+- CI on 1333ee6: `gate`, hosted CUDA `build` and Windows `cpp` passed.
+
+Next: `openspec-archive`, then Ben's review of the draft pull request.
+
 ## 2026-12-14 -- openspec-verify -- ea50040 -- final pass: one CRITICAL recorded as D-013, not ready to archive
 
 Mode: final (passes 2, last eb3008f), the cap. Model: opus (claude-opus-5-5), profile guarded, as recommended. Base: `origin/cuda`. Diff since eb3008f: the change's own `decisions.md` and `review.md` only (the walkthrough's answers and the last report).
