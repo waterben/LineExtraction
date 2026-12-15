@@ -277,6 +277,23 @@ def test_narrow_widens_on_every_lint_input() -> None:
     assert not any(scope.matches(glob, "docs/README.md") for glob in narrow.widen)
 
 
+def test_the_mapped_commands_widen_both_narrowings() -> None:
+    """Under `runner = "commands"` the gate runs `.agents/project.toml`'s
+    commands, so a change to that file is checked in full: it widens the
+    narrowed linters and the scoped gate alike, whatever area label it carries."""
+    config = scope.load_config(ROOT / scope.SETTINGS)
+    if config.runner != "commands":
+        pytest.skip("the gate runs make targets here")
+    overlay = ".agents/project.toml"
+    assert config.narrow is not None
+    assert any(scope.matches(glob, overlay) for glob in config.narrow.widen)
+    scopes = scope.load_scopes(ROOT / scope.SCOPES)
+    assert any(scope.matches(glob, overlay) for glob in scopes.widen)
+    payload = {"pull_request": {"draft": False, "labels": [{"name": "ci:docs"}]}}
+    decision = scope.decide("pull_request", payload, [overlay], scopes)
+    assert decision.mode == "full", decision.reason
+
+
 def test_the_guide_states_the_narrowing_limits_as_their_sources_do() -> None:
     # The guide states the narrowing's limits in prose; each is held to the one
     # place that defines it, so neither can drift. The Bazel file set it names
