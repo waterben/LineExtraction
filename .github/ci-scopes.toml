@@ -31,6 +31,7 @@ test = [
 [widen]
 paths = [
   "Makefile",
+  ".agents/project.toml",
   ".github/**",
   ".devcontainer/**",
   "containers/dev.Dockerfile",

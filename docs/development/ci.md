@@ -2,8 +2,11 @@
 
 The workflows below run on GitHub Actions. Each provisions through one setup
 action, which reads every tool version from
-`containers/packages/toolchain.env`, and everything it runs is a Makefile
-target, so nothing depends on CI to be verifiable locally.
+`containers/packages/toolchain.env`, and everything it runs is a named
+target -- a Makefile target, or in a repository that runs its gate as mapped
+commands, a command `.agents/project.toml` maps
+([A repository without a Makefile](#a-repository-without-a-makefile)) -- so
+nothing depends on CI to be verifiable locally.
 This guide explains what each run must do.
 
 | Workflow | Job | What it runs |
@@ -849,6 +852,12 @@ them.
 A local proof's run goes through it as well.
 A target the table does not map fails the run by name rather than passing
 unchecked.
+`.agents/project.toml` and `[gate.steps]` are then what CI runs: a check is
+changed there, not in a Makefile the repository may still keep, which the gate
+no longer reads. Because the table decides what every check runs, the
+repository lists `.agents/project.toml` in `[narrow] widen` and in
+`.github/ci-scopes.toml`'s `[widen] paths`, so a change to it runs the full
+gate.
 
 A variable CI hands a target, such as `CHANGED_FILES` for the narrowed
 linters, reaches the mapped command's environment, and fills a
