@@ -155,6 +155,10 @@ This downloads the selected scenes (`.7z` archives), extracts them to
 `resources/datasets/ETH3D/<scene>/`, and converts the COLMAP camera files to
 `cameras.json` format used by the reconstruction pipeline.
 
+The target holds each scene's `images/` only. The performance benchmark
+(`//evaluation/performance:eval_performance`) reads them as its `ETH3D` data
+set when they are there, and runs without them otherwise.
+
 ```
 ETH3D/
 └── <scene>/

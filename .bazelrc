@@ -31,6 +31,11 @@ build:windows --cxxopt=/std:c++20 --host_cxxopt=/std:c++20
 # macros break std::min and std::max unless NOMINMAX is set.
 build:windows --copt=/D_USE_MATH_DEFINES --host_copt=/D_USE_MATH_DEFINES
 build:windows --copt=/DNOMINMAX --host_copt=/DNOMINMAX
+# Bazel's fixed test PATH leaves out the CUDA toolkit's bin folder, so a CUDA
+# test on Windows cannot load cudart64_*.dll without the caller's PATH.
+# That also hands every Windows test the caller's whole PATH, so a test no
+# longer runs in Bazel's fixed environment.
+test:windows --test_env=PATH
 
 # Position-independent code everywhere, so a library links into both the
 # executables and the Python extension modules. MSVC has no such mode and
@@ -45,6 +50,12 @@ build --nolegacy_external_runfiles
 # A dependency's warnings are its own; this repository's are not hidden.
 build --per_file_copt=external/.*@-w --host_per_file_copt=external/.*@-w
 build --features=external_include_paths
+# rules_cuda's MSVC toolchain does not implement this feature, so with it on
+# nvcc never sees the dependencies' include paths on Windows. It applies to
+# every Windows build, not only the CUDA one: external headers are then
+# searched as ordinary includes, though --per_file_copt still silences the
+# warnings of external sources.
+build:windows --features=-external_include_paths
 # A target's `includes` reach its dependents as system include paths, as they
 # did under Bazel 8's native rules: the headers still carry warnings that
 # -Werror would reject once they are searched with -I. Dropping this line is

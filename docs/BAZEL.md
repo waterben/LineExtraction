@@ -72,12 +72,50 @@ bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eva
 
 It needs a CUDA toolkit on the machine, which
 [rules_cuda](https://github.com/bazel-contrib/rules_cuda) finds through
-`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12
-is what it was tested with, on Linux; CUDA 13 no longer supports Pascal GPUs.
+`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12.6
+is what it was tested with, on Linux and, with MSVC, on Windows; CUDA 13 no
+longer supports Pascal GPUs.
+The CI and GPU-runner behavior is specified in
+[the tooling-cuda-build-ci spec](../openspec/specs/tooling-cuda-build-ci/spec.md).
+
+CUDA 13 cannot compile for a compute capability below 7.5, so a CUDA 13 build
+names the architecture of its device twice: `--@opencv//:cuda_arch=86` sets what
+OpenCV is built for and reports (`52`, nvcc's default for CUDA 12, without it),
+and `--@@rules_cuda+//cuda:archs=sm_86` sets what the CUDA sources compile for.
+`--repo_env=CUDA_PATH=/usr/local/cuda-13.0` picks the toolkit where several are
+installed. OpenCV's `cuda_info.cpp` reads `cudaDeviceProp` members CUDA 13
+removed, so the registry's OpenCV carries a patch that reads them through
+`cudaDeviceGetAttribute`. After editing a file of the local registry, run
+`bazel shutdown`: the running server keeps the old entry.
 The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
 always agree. Everything that links OpenCV then also links the CUDA runtime
 libraries, the Python wheel included: build a wheel for other machines with the
 flag off.
+
+On Windows the CUDA build needs two settings, both in `.bazelrc`:
+`--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
+not implement that feature and `nvcc` would otherwise never see the
+dependencies' include paths, and `--test_env=PATH`, so a test finds the CUDA
+toolkit's DLLs, which Bazel's fixed test `PATH` leaves out. Neither is limited
+to CUDA builds: every Windows build searches external headers as ordinary
+includes (the warnings of external sources stay silenced by `--per_file_copt`),
+and every Windows test receives the caller's whole `PATH`. A `--config` that
+holds both for CUDA builds alone could scope them, but it would change how a
+CUDA build on Windows is started and has not been tried. They were checked on
+oxygen's GTX 1060 with CUDA 12.6 and MSVC, where `test_cuda` passes.
+
+CI keeps the CUDA build compiling: `.github/workflows/cuda.yml` installs the
+CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, the
+release oxygen's GTX 1060 runs, from NVIDIA's apt
+repository on a hosted Linux runner and builds `//libs/...` and
+`//evaluation/performance/...` with the flag on, on every pull request
+(whatever its base branch) and every push to `main` or `cuda` that changes
+`libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock,
+`.bazelrc` or `.bazelversion`, and by hand. The hosted runner has no GPU, so
+that job only compiles; a second workflow runs `test_cuda` by hand, or for a
+pull request from this repository labeled `ci:gpu`, on the project's own GPU
+runners
+([GPU runners](development/ci.md#gpu-runners)).
 
 A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
 `cuda_library` and takes them, and the OpenCV modules, through

@@ -1,0 +1,23 @@
+"""Helpers the performance benchmark and its tests share"""
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Compiled once for the benchmark binary and its tests: the binary globs
+# src/, so a helper there would be out of the tests' reach.
+cc_library(
+    name = "support",
+    hdrs = ["parallel_bands.hpp"],
+    visibility = ["//evaluation/performance:__pkg__"],
+    deps = ["@opencv"],
+)
+
+# The benchmark's data providers beyond the file-based ones of libs/eval.
+cc_library(
+    name = "providers",
+    hdrs = ["providers.hpp"],
+    visibility = ["//evaluation/performance:__pkg__"],
+    deps = [
+        "//libs/eval:lib_eval",
+        "@opencv",
+    ],
+)

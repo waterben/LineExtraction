@@ -38,7 +38,7 @@ bazel run //evaluation/thesis:eval_spe_precision
 - **Performance measurement:** High-resolution timing with statistics collection
 - **EvalApp framework:** Consistent command-line interface (`--input`, `--output`, `--help`)
 - **Result output:** CSV data, PNG visualizations, and statistics reports
-- **Data management:** Automatic dataset resolution via Bazel runfiles (BSDS500, MDB)
+- **Data management:** Automatic dataset resolution via Bazel runfiles (BSDS500, MDB, and ETH3D for the performance benchmark, which also draws synthetic drone-size frames)
 - **Modular design:** Each evaluation is an independent, self-contained binary
 
 ## Related Libraries

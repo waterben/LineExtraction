@@ -13,14 +13,15 @@ using namespace lsfm;
 // CPU FFT Performance Tasks
 // =============================================================================
 
-/// @brief CPU FFT performance task
+/// @brief CPU FFT of the whole image in one cv::dft call, timed
+/// single-threaded through SingleThreadedTask
 class EntryFFTCPU : public CVPerformanceTaskBase {
   cv::Mat padded_{};
   cv::Mat complexI_{};
   cv::Mat tmp_{};
 
  public:
-  EntryFFTCPU() : CVPerformanceTaskBase("FFT CPU"), padded_(), complexI_(), tmp_() {}
+  EntryFFTCPU() : CVPerformanceTaskBase("FFT CPU ST"), padded_(), complexI_(), tmp_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -34,6 +35,33 @@ class EntryFFTCPU : public CVPerformanceTaskBase {
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
     cv::dft(complexI_, tmp_, cv::DFT_COMPLEX_OUTPUT);
+  }
+};
+
+
+/// @brief CPU FFT on all cores: its row pass and its column pass spread over
+/// threads, with the single-threaded spectrum
+class EntryFFTCPUMT : public CVPerformanceTaskBase {
+  cv::Mat complexI_{};
+  cv::Mat tmp_{};
+  perf::DftBuffers buffers_{};
+
+ public:
+  EntryFFTCPUMT() : CVPerformanceTaskBase("FFT CPU MT"), complexI_(), tmp_(), buffers_() {}
+
+ protected:
+  void prepareImpl(const cv::Mat& src) override {
+    cv::Mat padded;
+    int m = cv::getOptimalDFTSize(src.rows);
+    int n = cv::getOptimalDFTSize(src.cols);
+    cv::copyMakeBorder(src, padded, 0, m - src.rows, 0, n - src.cols, cv::BORDER_CONSTANT, cv::Scalar::all(0));
+    cv::Mat planes[] = {cv::Mat_<float>(padded), cv::Mat::zeros(padded.size(), CV_32F)};
+    cv::merge(planes, 2, complexI_);
+    perf::parallelDft(complexI_, tmp_, buffers_);
+  }
+
+  void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
+    perf::parallelDft(complexI_, tmp_, buffers_);
   }
 };
 
@@ -108,10 +136,14 @@ class EntryFFTCLNT : public CVPerformanceTaskBase {
 // =============================================================================
 
 /// @brief CUDA FFT with memory transfer performance task
+///
+/// The FFT plan is made once per image size, in prepareImpl, and kept: a
+/// cv::cuda::dft call would plan the transform again on every timed run.
 class EntryFFTCuda : public CVPerformanceTaskBase {
   cv::Mat complexI_;
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Ptr<cv::cuda::DFT> dft_{};
 
  public:
   EntryFFTCuda() : CVPerformanceTaskBase("FFT Cuda") {}
@@ -125,23 +157,27 @@ class EntryFFTCuda : public CVPerformanceTaskBase {
     cv::Mat planes[] = {cv::Mat_<float>(padded), cv::Mat::zeros(padded.size(), CV_32F)};
     cv::merge(planes, 2, complexI_);
     in_.upload(complexI_);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_ = cv::cuda::createDFT(in_.size(), cv::DFT_COMPLEX_INPUT);
+    dft_->compute(in_, tmp_);
     cv::Mat tmp2;
     tmp_.download(tmp2);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
     in_.upload(complexI_);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_->compute(in_, tmp_);
     cv::Mat tmp2;
     tmp_.download(tmp2);
   }
 };
 
 /// @brief CUDA FFT without memory transfer (compute only) performance task
+///
+/// Keeps its FFT plan between runs, as EntryFFTCuda does.
 class EntryFFTCudaNT : public CVPerformanceTaskBase {
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Ptr<cv::cuda::DFT> dft_{};
 
  public:
   EntryFFTCudaNT() : CVPerformanceTaskBase("FFT Cuda NT") {}
@@ -156,11 +192,13 @@ class EntryFFTCudaNT : public CVPerformanceTaskBase {
     cv::Mat complexI;
     cv::merge(planes, 2, complexI);
     in_.upload(complexI);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_ = cv::cuda::createDFT(in_.size(), cv::DFT_COMPLEX_INPUT);
+    dft_->compute(in_, tmp_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_->compute(in_, tmp_);
+    cv::cuda::Stream::Null().waitForCompletion();  // time the transform, not its launch
   }
 };
 #endif
@@ -174,7 +212,8 @@ class EntryFFTCudaNT : public CVPerformanceTaskBase {
 CVPerformanceTestPtr createGpuFFTPerformanceTest(const DataProviderList& provider) {
   auto test = std::make_shared<CVPerformanceTest>(provider, "GPU FFT");
 
-  test->input_tasks.push_back(std::make_shared<EntryFFTCPU>());
+  test->input_tasks.push_back(std::make_shared<SingleThreadedTask<EntryFFTCPU>>());
+  test->input_tasks.push_back(std::make_shared<EntryFFTCPUMT>());
   // Without an OpenCL device a UMat is computed on the CPU, which is no GPU time
   if (cv::ocl::useOpenCL()) {
     test->input_tasks.push_back(std::make_shared<EntryFFTCL>());

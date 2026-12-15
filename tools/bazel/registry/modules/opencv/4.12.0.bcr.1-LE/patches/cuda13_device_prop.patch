@@ -1,0 +1,94 @@
+--- a/modules/core/src/cuda_info.cpp
++++ b/modules/core/src/cuda_info.cpp
+@@ -334,6 +334,17 @@
+         static DeviceProps props;
+         return props;
+     }
++
++    // CUDA 13 removed several cudaDeviceProp members; the same values come
++    // from cudaDeviceGetAttribute, which every CUDA release has.
++    int deviceAttribute(cudaDeviceAttr attr, int devID)
++    {
++        CV_Assert( deviceProps().get(devID) != nullptr );
++
++        int value = 0;
++        cudaSafeCall( cudaDeviceGetAttribute(&value, attr, devID) );
++        return value;
++    }
+ }
+ 
+ #endif
+@@ -424,7 +435,7 @@
+ #ifndef HAVE_CUDA
+     throw_no_cuda();
+ #else
+-    return deviceProps().get(device_id_)->clockRate;
++    return deviceAttribute(cudaDevAttrClockRate, device_id_);
+ #endif
+ }
+ 
+@@ -487,7 +498,7 @@
+ #ifndef HAVE_CUDA
+     throw_no_cuda();
+ #else
+-    return deviceProps().get(device_id_)->kernelExecTimeoutEnabled != 0;
++    return deviceAttribute(cudaDevAttrKernelExecTimeout, device_id_) != 0;
+ #endif
+ }
+ 
+@@ -522,7 +533,7 @@
+         ComputeModeExclusiveProcess
+     };
+ 
+-    return tbl[deviceProps().get(device_id_)->computeMode];
++    return tbl[deviceAttribute(cudaDevAttrComputeMode, device_id_)];
+ #endif
+ }
+ 
+@@ -554,7 +565,7 @@
+ #ifndef HAVE_CUDA
+     throw_no_cuda();
+ #else
+-    return deviceProps().get(device_id_)->maxTexture1DLinear;
++    return deviceAttribute(cudaDevAttrMaxTexture1DLinearWidth, device_id_);
+ #endif
+ }
+ 
+@@ -793,7 +804,7 @@
+ #ifndef HAVE_CUDA
+     throw_no_cuda();
+ #else
+-    return deviceProps().get(device_id_)->memoryClockRate;
++    return deviceAttribute(cudaDevAttrMemoryClockRate, device_id_);
+ #endif
+ }
+ 
+@@ -933,7 +944,7 @@
+         if (cores > 0)
+             printf("  (%2d) Multiprocessors x (%2d) CUDA Cores/MP:     %d CUDA Cores\n", prop.multiProcessorCount, cores, cores * prop.multiProcessorCount);
+ 
+-        printf("  GPU Clock Speed:                               %.2f GHz\n", prop.clockRate * 1e-6f);
++        printf("  GPU Clock Speed:                               %.2f GHz\n", deviceAttribute(cudaDevAttrClockRate, dev) * 1e-6f);
+ 
+         printf("  Max Texture Dimension Size (x,y,z)             1D=(%d), 2D=(%d,%d), 3D=(%d,%d,%d)\n",
+             prop.maxTexture1D, prop.maxTexture2D[0], prop.maxTexture2D[1],
+@@ -952,8 +963,8 @@
+         printf("  Maximum memory pitch:                          %u bytes\n", (int)prop.memPitch);
+         printf("  Texture alignment:                             %u bytes\n", (int)prop.textureAlignment);
+ 
+-        printf("  Concurrent copy and execution:                 %s with %d copy engine(s)\n", (prop.deviceOverlap ? "Yes" : "No"), prop.asyncEngineCount);
+-        printf("  Run time limit on kernels:                     %s\n", prop.kernelExecTimeoutEnabled ? "Yes" : "No");
++        printf("  Concurrent copy and execution:                 %s with %d copy engine(s)\n", (deviceAttribute(cudaDevAttrGpuOverlap, dev) ? "Yes" : "No"), prop.asyncEngineCount);
++        printf("  Run time limit on kernels:                     %s\n", deviceAttribute(cudaDevAttrKernelExecTimeout, dev) ? "Yes" : "No");
+         printf("  Integrated GPU sharing Host Memory:            %s\n", prop.integrated ? "Yes" : "No");
+         printf("  Support host page-locked memory mapping:       %s\n", prop.canMapHostMemory ? "Yes" : "No");
+ 
+@@ -964,7 +975,7 @@
+         printf("  Device supports Unified Addressing (UVA):      %s\n", prop.unifiedAddressing ? "Yes" : "No");
+         printf("  Device PCI Bus ID / PCI location ID:           %d / %d\n", prop.pciBusID, prop.pciDeviceID );
+         printf("  Compute Mode:\n");
+-        printf("      %s \n", computeMode[prop.computeMode]);
++        printf("      %s \n", computeMode[deviceAttribute(cudaDevAttrComputeMode, dev)]);
+     }
+ 
+     printf("\n");

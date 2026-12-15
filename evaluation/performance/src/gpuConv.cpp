@@ -13,19 +13,38 @@ using namespace lsfm;
 // CPU Convolution Performance Tasks
 // =============================================================================
 
-/// @brief CPU Gaussian convolution performance task
+/// @brief CPU Gaussian convolution of the whole image in one call, timed
+/// single-threaded through SingleThreadedTask
 template <int KS>
 class EntryConvCPU : public CVPerformanceTaskBase {
   cv::Mat tmp_{};
 
  public:
-  EntryConvCPU() : CVPerformanceTaskBase("Conv CPU " + std::to_string(KS)), tmp_() {}
+  EntryConvCPU() : CVPerformanceTaskBase("Conv CPU ST " + std::to_string(KS)), tmp_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override { cv::GaussianBlur(src, tmp_, cv::Size(KS, KS), 0); }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& src) override {
     cv::GaussianBlur(src, tmp_, cv::Size(KS, KS), 0);
+  }
+};
+
+/// @brief CPU Gaussian convolution on all cores, in horizontal bands whose
+/// result equals the whole-image call's
+template <int KS>
+class EntryConvCPUMT : public CVPerformanceTaskBase {
+  cv::Mat tmp_{};
+  perf::BandBuffers buffers_{};
+
+ public:
+  EntryConvCPUMT() : CVPerformanceTaskBase("Conv CPU MT " + std::to_string(KS)), tmp_(), buffers_() {}
+
+ protected:
+  void prepareImpl(const cv::Mat& src) override { perf::bandedGaussianBlur(src, tmp_, cv::Size(KS, KS), 0, buffers_); }
+
+  void runImpl(const std::string& /*src_name*/, const cv::Mat& src) override {
+    perf::bandedGaussianBlur(src, tmp_, cv::Size(KS, KS), 0, buffers_);
   }
 };
 
@@ -143,10 +162,14 @@ class EntryConvCudaNT : public CVPerformanceTaskBase {
 CVPerformanceTestPtr createGpuConvPerformanceTest(const DataProviderList& provider) {
   auto test = std::make_shared<CVPerformanceTest>(provider, "GPU Conv");
 
-  test->input_tasks.push_back(std::make_shared<EntryConvCPU<3>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCPU<7>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCPU<15>>());
-  test->input_tasks.push_back(std::make_shared<EntryConvCPU<31>>());
+  test->input_tasks.push_back(std::make_shared<SingleThreadedTask<EntryConvCPU<3>>>());
+  test->input_tasks.push_back(std::make_shared<SingleThreadedTask<EntryConvCPU<7>>>());
+  test->input_tasks.push_back(std::make_shared<SingleThreadedTask<EntryConvCPU<15>>>());
+  test->input_tasks.push_back(std::make_shared<SingleThreadedTask<EntryConvCPU<31>>>());
+  test->input_tasks.push_back(std::make_shared<EntryConvCPUMT<3>>());
+  test->input_tasks.push_back(std::make_shared<EntryConvCPUMT<7>>());
+  test->input_tasks.push_back(std::make_shared<EntryConvCPUMT<15>>());
+  test->input_tasks.push_back(std::make_shared<EntryConvCPUMT<31>>());
   // Without an OpenCL device a UMat is computed on the CPU, which is no GPU time
   if (cv::ocl::useOpenCL()) {
     test->input_tasks.push_back(std::make_shared<EntryConvCL<3>>());

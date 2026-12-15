@@ -21,9 +21,13 @@ cc_binary(
         "//resources/datasets:mdb_f",
         "//resources/datasets:mdb_h",
         "//resources/datasets:mdb_q",
+        # ETH3D from local resources (requires ./tools/scripts/setup_eth3d.sh)
+        "//resources/datasets:eth3d",
     ],
     local_defines = if_cuda_enabled(["ENABLE_CUDA"]),
     deps = [
+        "//evaluation/performance/support",
+        "//evaluation/performance/support:providers",
         "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
         "//libs/imgproc:lib_imgproc",
@@ -57,4 +61,31 @@ cc_test(
         "@opencv_contrib//:cudaarithm",
         "@opencv_contrib//:cudafilters",
     ]),
+)
+
+# The multi-threaded CPU baselines of the GPU benchmark, held to OpenCV's
+# single-threaded whole-image calls. Large frames, so it is not small.
+cc_test(
+    name = "test_parallel_bands",
+    size = "medium",
+    srcs = ["tests/test_parallel_bands.cpp"],
+    deps = [
+        "//evaluation/performance/support",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The synthetic drone-size frames and the ETH3D provider of the benchmark.
+cc_test(
+    name = "test_providers",
+    size = "small",
+    srcs = ["tests/test_providers.cpp"],
+    deps = [
+        "//evaluation/performance/support:providers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
 )

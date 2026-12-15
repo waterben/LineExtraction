@@ -3,7 +3,7 @@
   "strip_prefix": "opencv-4.12.0",
   "url": "https://github.com/opencv/opencv/archive/refs/tags/4.12.0.tar.gz",
   "overlay": {
-    "BUILD.bazel": "sha256-JOUEksR4H1TtamY6fKYsZe7In+exx1qb+yfmpgSkYx8=",
+    "BUILD.bazel": "sha256-S4NPyHeVIyMblVzcMoXMToBbDb+y8ASwW49crgUwi+8=",
     "MODULE.bazel": "sha256-Tc706FvZ7PvTm4kyu+1m/sLKj/7u/zn+Rbr9LUa9P+w=",
     "opencv.bzl": "sha256-uAK8N0usVNIwZmZfYM66+LKFIumzuML6T/pq2+OzDiQ=",
     "test/BUILD.bazel": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
@@ -11,7 +11,8 @@
     "test/ubuntu-gtk-deps.BUILD.bazel": "sha256-DvOzi4+ndreL1dcJ41tMPNs2JvsuRmp1ptT8/KIWNrQ="
   },
   "patches": {
-    "system_includes.patch": "sha256-CM1tbtbUNgTzFbjmbeDREEyaS1n3Ob0tff0dHV7VcYA="
+    "system_includes.patch": "sha256-CM1tbtbUNgTzFbjmbeDREEyaS1n3Ob0tff0dHV7VcYA=",
+    "cuda13_device_prop.patch": "sha256-59cElq/iHQlkt91x+e3p73XyBFiQKx3EoMu6Zjigl5Q="
   },
   "patch_strip": 1
 }

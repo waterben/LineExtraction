@@ -71,7 +71,8 @@ rules:
     # adds the component's first capability.
     - "One capability per folder, named in kebab-case after what it does,
        prefixed by the owning component: tooling-, or a component prefix
-       this rule lists."
+       this rule lists: evaluation- for the evaluation code under
+       evaluation/."
     - "Every requirement contains SHALL or MUST."
     - "Every requirement has at least one #### Scenario: block precise enough
        that one test can prove it."

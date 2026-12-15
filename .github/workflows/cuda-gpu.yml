@@ -1,0 +1,107 @@
+---
+name: CUDA GPU
+
+# The CUDA tests on the project's own GPU runners, one run per entry of the
+# repository variable CUDA_RUNNERS: a JSON list of runner label lists, for
+# example [["self-hosted","linux","gpu","cuda12"],
+# ["self-hosted","linux","gpu","cuda13"]], where each runner's labels name its
+# GPU and the CUDA toolkit installed on it. CUDA_WINDOWS_RUNNERS lists the
+# Windows machines the same way, for the Windows job, which builds CUDA with
+# MSVC. It runs for a pull request from
+# this repository when a person applies the label ci:gpu, and by hand. It is
+# a workflow of its own so that applying a label cancels no run of the CUDA
+# build and leaves no skipped check behind.
+"on":
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch: {}
+
+concurrency:
+  group: cuda-gpu-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gpu:
+    # A fork's pull request must never reach a self-hosted runner. The job
+    # installs no package and no toolkit; the runner has its own. Its runners
+    # are not LINUX_RUNS_ON's, so, as every job with a runs-on of its own, it
+    # is skipped on a pull request labeled ci:self-hosted, whose rule is that
+    # every job runs on LINUX_RUNS_ON's runners.
+    if: >-
+      vars.CUDA_RUNNERS != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request'
+      && !contains(github.event.pull_request.labels.*.name, 'ci:self-hosted')
+      && contains(github.event.pull_request.labels.*.name, 'ci:gpu')
+      && (github.event.action != 'labeled' || github.event.label.name == 'ci:gpu')
+      && github.event.pull_request.head.repo.full_name == github.repository))
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(vars.CUDA_RUNNERS || '[["none"]]') }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # The pinned Bazel alone, into the job's own temporary directory. Bazel's
+      # own output base and caches stay in the runner user's home.
+      - name: Install the pinned Bazel for this job
+        run: |
+          tools/dev/install-tools.sh --prefix "$RUNNER_TEMP/tools" bazel
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+
+      # test_cuda skips itself without a device, which would pass for nothing.
+      # The runner needs nvcc on its PATH.
+      - name: Check the runner has a GPU
+        run: |
+          nvidia-smi -L
+          nvcc --version
+
+      - name: Build and test with CUDA on the GPU
+        run: >-
+          bazel test --//tools/bazel/features:cuda=true
+          --test_output=errors //evaluation/performance:test_cuda
+
+  windows:
+    # The same CUDA test on a Windows machine, with the same gates as gpu. The
+    # runner needs Bazel (Bazelisk, which reads .bazelversion), Visual Studio's
+    # C++ tools, Git for Windows (its bash runs the steps), an NVIDIA driver and
+    # a CUDA toolkit with nvcc on its PATH.
+    if: >-
+      vars.CUDA_WINDOWS_RUNNERS != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request'
+      && !contains(github.event.pull_request.labels.*.name, 'ci:self-hosted')
+      && contains(github.event.pull_request.labels.*.name, 'ci:gpu')
+      && (github.event.action != 'labeled' || github.event.label.name == 'ci:gpu')
+      && github.event.pull_request.head.repo.full_name == github.repository))
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(vars.CUDA_WINDOWS_RUNNERS || '[["none"]]') }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check the runner has a GPU
+        run: |
+          nvidia-smi -L
+          nvcc --version
+          bazel --version
+
+      - name: Build and test with CUDA on the GPU
+        run: >-
+          bazel test --//tools/bazel/features:cuda=true
+          --test_output=errors //evaluation/performance:test_cuda

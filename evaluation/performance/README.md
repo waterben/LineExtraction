@@ -21,8 +21,10 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [spe.cpp](src/spe.cpp) | Sub-pixel edge localization: linear, quadratic, Gaussian interpolation |
 | [line_fit.cpp](src/line_fit.cpp) | Line fitting on edge segments |
 | [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, CP, EL, EP, Burns, FGIOI) |
-| [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU vs OpenCL vs CUDA |
-| [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU vs OpenCL vs CUDA with memory transfer analysis |
+| [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU (one thread and all cores) vs OpenCL vs CUDA |
+| [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
+| [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers |
+| [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
 ## Building & Running
 
@@ -43,12 +45,13 @@ The benchmark framework uses a registry pattern:
 
 - **`CVPerformanceTaskBase`** — Base class for all benchmark tasks
 - **`addPerformanceTest()`** — Register a test in the global registry
-- **`getDefaultProvider()`** — Standard datasets (BSDS500, MDB-Q/H/F) via Bazel runfiles
+- **`getDefaultProvider()`** — The datasets below: the synthetic drone-size frames, and BSDS500, MDB-Q/H/F and ETH3D via Bazel runfiles
 - Each `.cpp` module registers its benchmarks via static initialization
 
 ## Datasets
 
-Benchmarks use these image datasets (auto-downloaded by Bazel):
+Benchmarks use these image datasets: BSDS500 is downloaded by Bazel, MDB and ETH3D
+by their setup scripts, and the synthetic frames are drawn at run time:
 
 | Dataset | Source | Description |
 |---------|--------|-------------|
@@ -56,10 +59,24 @@ Benchmarks use these image datasets (auto-downloaded by Bazel):
 | MDB-Q | `//resources/datasets:mdb_q` | Middlebury quarter resolution |
 | MDB-H | `//resources/datasets:mdb_h` | Middlebury half resolution |
 | MDB-F | `//resources/datasets:mdb_f` | Middlebury full resolution |
+| ETH3D | `//resources/datasets:eth3d` | ETH3D's high-resolution multi-view images, each named `<scene>/<file>` so scenes keep separate result rows, once `./tools/scripts/setup_eth3d.sh` downloaded them; empty otherwise |
+| Synthetic-1920x1080 | drawn at run time | One reproducible 1080p frame, the drone's low-latency size |
+| Synthetic-3840x2160 | drawn at run time | One reproducible 4K frame, the drone's high-accuracy size |
+
+The synthetic frames are drawn by `syntheticFrame` in
+[support/providers.hpp](support/providers.hpp) from a fixed seed: rectangles,
+ellipses and lines of random gray levels on a gradient, with mild noise, so they
+have edges at every scale and, from the same OpenCV, the same pixels on every
+run and machine.
+`test_providers` holds them to their size and to repeating, and the ETH3D
+provider to being empty without a download and to naming each image by its scene.
 
 ## GPU Support
 
-The GPU benchmarks (gpuConv, gpuFFT) run in a build with CUDA, which needs a
+The required behavior of these benchmarks is specified in
+[the evaluation-gpu-benchmark spec](../../openspec/specs/evaluation-gpu-benchmark/spec.md).
+
+The GPU benchmarks (gpuConv, gpuFFT, gpuGradient) run in a build with CUDA, which needs a
 CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 
 ```bash
@@ -71,9 +88,207 @@ bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eva
 ```
 
 `./tools/scripts/detect_bazel_features.sh` turns the flag on for good on a
-machine with a toolkit. `Conv Cuda` and `FFT Cuda` include the memory transfer,
-the `NT` tasks do not. The OpenCL tasks run only where OpenCV has an OpenCL
-device; the OpenCV this repository builds has OpenCL off.
+machine with a toolkit. `Conv Cuda`, `FFT Cuda` and `Gradient Cuda` include the
+memory transfer, the `NT` tasks do not.
+
+Every CPU task of the comparison runs twice. The `CPU ST` task is OpenCV's
+whole-image call with its thread count pinned to 1 for the warmup and every
+timed run, since OpenCV parallelizes some calls on its own. The `CPU MT` task
+uses every core OpenCV's thread count allows (`cv::getNumThreads()`): the blur
+and the gradient run in horizontal bands, one per thread, each filtered with a
+kernel radius of rows above and below it as an image of its own
+(`cv::BORDER_ISOLATED`) and cropped, so its result equals the whole-image call
+bit for bit, and reuse their band buffers between runs; the FFT runs its row pass and its column pass with
+`cv::DFT_ROWS` on bands of rows, with a transpose between, and agrees with the
+single-threaded spectrum within a relative 1e-4. `test_parallel_bands` holds
+both to those results:
+
+```bash
+bazel test //evaluation/performance:test_parallel_bands
+```
+
+The CUDA FFT tasks plan the transform once per image
+size, with `cv::cuda::createDFT`, and reuse that plan on every timed run, so
+their times hold the transform alone and not its planning. The OpenCL tasks
+run only where OpenCV has an OpenCL device; the OpenCV this repository builds
+has OpenCL off.
+
+## Measured results
+
+### oxygen: GTX 1060, CUDA 12.6
+
+GeForce GTX 1060 6 GB (Pascal, compute capability 6.1), driver 560.94, CUDA
+12.6.85, Ryzen 5 3600 (6 cores, 12 threads), in a Docker container under WSL 2
+(Ubuntu 24.04, GCC 13), `-c opt`. `test_cuda` passes all 5 cases on the GPU,
+in the default build, which compiles OpenCV's kernels to PTX, and in a build
+for `sm_61`. The benchmark ran `-r 50 -co -f GPU`; the container could not
+raise its priority, so some rows vary a lot between runs, above all `CPU MT`
+and the transfers at 1920x1080.
+
+Mean time per frame in ms, default build / `sm_61` build, from the benchmark's
+means. BSDS500 is the mean over its 500 images (0.15 MP); the two larger
+columns are the synthetic frames. The native build is selected with
+`--@@rules_cuda+//cuda:archs=sm_61`: the root module does not depend on
+rules_cuda, so the flag needs its canonical repository name. It reaches
+OpenCV's kernels (51 `sm_61` objects and no PTX in the binary) and removes the
+driver's first-call compilation, but shows no consistent difference in the
+timed runs.
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Conv CPU ST 3 | 0.10 / 0.10 | 1.19 / 1.19 | 4.42 / 4.81 |
+| Conv CPU MT 3 | 0.03 / 0.03 | 0.49 / 0.27 | 1.27 / 1.30 |
+| Conv Cuda 3 | 0.37 / 0.40 | 0.96 / 0.90 | 2.80 / 2.70 |
+| Conv Cuda NT 3 | 0.13 / 0.14 | 0.36 / 0.34 | 1.09 / 1.12 |
+| Conv CPU ST 7 | 0.60 / 0.63 | 7.25 / 6.99 | 27.85 / 27.44 |
+| Conv CPU MT 7 | 0.12 / 0.13 | 2.14 / 1.21 | 4.93 / 4.77 |
+| Conv Cuda 7 | 0.40 / 0.43 | 1.29 / 1.23 | 3.92 / 3.68 |
+| Conv Cuda NT 7 | 0.16 / 0.18 | 0.61 / 0.64 | 2.20 / 2.18 |
+| Conv CPU ST 15 | 1.23 / 1.32 | 14.06 / 13.77 | 54.90 / 52.55 |
+| Conv CPU MT 15 | 0.30 / 0.36 | 3.85 / 2.65 | 9.63 / 9.27 |
+| Conv Cuda 15 | 0.47 / 0.50 | 1.74 / 1.80 | 6.15 / 6.47 |
+| Conv Cuda NT 15 | 0.23 / 0.25 | 1.12 / 1.19 | 4.40 / 4.27 |
+| Conv CPU ST 31 | 2.88 / 3.09 | 27.66 / 27.87 | 105.47 / 105.57 |
+| Conv CPU MT 31 | 0.89 / 1.05 | 7.35 / 6.24 | 21.91 / 19.44 |
+| Conv Cuda 31 | 0.60 / 0.63 | 2.73 / 2.90 | 10.61 / 10.15 |
+| Conv Cuda NT 31 | 0.37 / 0.39 | 2.14 / 2.23 | 8.65 / 8.56 |
+| FFT CPU ST | 3.27 / 3.51 | 44.53 / 48.72 | 209.33 / 218.66 |
+| FFT CPU MT | 1.04 / 1.19 | 13.22 / 13.32 | 66.23 / 71.88 |
+| FFT Cuda | 1.42 / 1.44 | 7.00 / 4.45 | 50.22 / 50.60 |
+| FFT Cuda NT | 1.08 / 1.09 | 1.05 / 1.05 | 3.48 / 3.51 |
+| Gradient CPU ST | 0.44 / 0.47 | 5.79 / 6.52 | 23.19 / 24.51 |
+| Gradient CPU MT | 0.11 / 0.15 | 1.75 / 2.05 | 9.49 / 10.57 |
+| Gradient Cuda | 0.68 / 0.90 | 4.07 / 4.56 | 9.32 / 10.17 |
+| Gradient Cuda NT | 0.24 / 0.32 | 0.80 / 0.86 | 2.34 / 2.31 |
+
+What the means show on this card, against the multi-threaded CPU:
+
+- A small 3x3 convolution and the gradient on 0.15 MP or 1080p are faster on
+  the CPU, since the transfer costs more than the work; at 3840x2160 the gradient
+  is on a par (9.5 against 9.3 ms).
+- Convolutions with 7x7 and larger kernels, and the FFT from 1080p up, are
+  faster on the GPU with its transfer; without it, the FFT takes 1.05 ms at
+  1080p against 13.2 ms.
+- A frame already on the GPU wins nearly every task at 1080p and 4K; the 3x3
+  convolution at 1080p is the exception in the `sm_61` build (0.34 against 0.27 ms).
+
+### ZBook: RTX A3000 Laptop, CUDA 12.9
+
+RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
+CUDA 12.9.86, i7-11850H (8 cores, 16 threads), Ubuntu 22.04.5, GCC 11.4, `-c opt`,
+on mains power in the "balanced" platform profile with the powersave CPU
+governor. `test_cuda` passes all 5 cases in the default build and in a native
+`sm_86` build (`--@@rules_cuda+//cuda:archs=sm_86`). The default build's first
+Gaussian test took 14.5 s while the driver compiled the PTX; the native build
+took 0.12 s. The benchmark ran `-r 50 -co -f GPU` in both builds.
+
+Mean time per frame in ms, default build / `sm_86` build, as in the table above:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Conv CPU ST 3 | 0.13 / 0.12 | 1.61 / 1.44 | 6.83 / 6.17 |
+| Conv CPU MT 3 | 0.05 / 0.04 | 0.49 / 0.28 | 1.44 / 1.11 |
+| Conv Cuda 3 | 0.15 / 0.14 | 0.62 / 0.55 | 1.75 / 2.11 |
+| Conv Cuda NT 3 | 0.02 / 0.02 | 0.11 / 0.11 | 0.36 / 0.36 |
+| Conv CPU ST 7 | 0.71 / 0.69 | 9.90 / 8.08 | 38.07 / 33.00 |
+| Conv CPU MT 7 | 0.21 / 0.16 | 2.29 / 1.56 | 7.85 / 6.17 |
+| Conv Cuda 7 | 0.15 / 0.13 | 0.53 / 0.66 | 1.75 / 2.19 |
+| Conv Cuda NT 7 | 0.02 / 0.02 | 0.13 / 0.13 | 0.42 / 0.42 |
+| Conv CPU ST 15 | 1.47 / 1.43 | 18.55 / 16.11 | 72.57 / 64.27 |
+| Conv CPU MT 15 | 0.50 / 0.41 | 4.60 / 3.31 | 14.78 / 12.42 |
+| Conv Cuda 15 | 0.15 / 0.14 | 0.59 / 0.70 | 2.03 / 2.39 |
+| Conv Cuda NT 15 | 0.03 / 0.03 | 0.21 / 0.21 | 0.75 / 0.75 |
+| Conv CPU ST 31 | 3.36 / 3.26 | 37.94 / 33.01 | 140.86 / 128.72 |
+| Conv CPU MT 31 | 1.54 / 1.26 | 10.51 / 8.00 | 31.59 / 27.29 |
+| Conv Cuda 31 | 0.17 / 0.15 | 0.78 / 0.93 | 2.70 / 3.11 |
+| Conv Cuda NT 31 | 0.05 / 0.05 | 0.39 / 0.39 | 1.43 / 1.42 |
+| FFT CPU ST | 3.24 / 3.27 | 50.27 / 41.14 | 208.58 / 166.60 |
+| FFT CPU MT | 1.07 / 0.99 | 15.77 / 14.78 | 63.31 / 65.62 |
+| FFT Cuda | 0.42 / 0.48 | 3.06 / 3.36 | 34.88 / 40.71 |
+| FFT Cuda NT | 0.16 / 0.16 | 0.57 / 0.56 | 1.70 / 1.69 |
+| Gradient CPU ST | 0.64 / 0.46 | 8.98 / 6.28 | 40.80 / 29.91 |
+| Gradient CPU MT | 0.21 / 0.20 | 1.79 / 1.84 | 8.74 / 7.68 |
+| Gradient Cuda | 0.34 / 0.34 | 1.98 / 1.90 | 7.37 / 7.24 |
+| Gradient Cuda NT | 0.04 / 0.04 | 0.26 / 0.26 | 0.97 / 0.99 |
+
+The two runs differ more than the builds do: the CPU rows came out 10 to 30 %
+faster in the second run (Gradient CPU ST at 3840x2160: 40.8 against 29.9 ms)
+although the CPU code is the same, which points to the powersave governor, heat
+and a virus scanner using CPU during the first run; the GPU rows that include
+the transfer moved by up to 20 % at 3840x2160. The `NT` rows agree within 1 %,
+so the native build shows no consistent difference here either.
+
+### ZBook: CUDA 13.0 beside CUDA 12.9
+
+CUDA 13.0.88 builds for compute capability 8.6 with
+`--@opencv//:cuda_arch=86 --@@rules_cuda+//cuda:archs=sm_86`, after OpenCV's
+`cuda_info.cpp` was patched: OpenCV 4.12.0 read `cudaDeviceProp` members
+(`clockRate`, `memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode`,
+`maxTexture1DLinear` and `deviceOverlap`) that CUDA 13 removed. `test_cuda`
+passes all 5 cases with CUDA 13.0 and again with CUDA 12.9 and the patch.
+A CUDA 13 build without the architecture flags does not build, since CUDA 13
+cannot compile for compute capability below 7.5.
+
+Mean time per frame in ms, native `sm_86` builds, CUDA 12.9 / CUDA 13.0, same
+benchmark and laptop as above:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Conv CPU ST 3 | 0.12 / 0.15 | 1.44 / 1.93 | 6.17 / 6.61 |
+| Conv CPU MT 3 | 0.04 / 0.05 | 0.28 / 0.50 | 1.11 / 1.50 |
+| Conv Cuda 3 | 0.14 / 0.17 | 0.55 / 0.50 | 2.11 / 1.85 |
+| Conv Cuda NT 3 | 0.02 / 0.03 | 0.11 / 0.11 | 0.36 / 0.39 |
+| Conv CPU ST 7 | 0.69 / 0.84 | 8.08 / 9.37 | 33.00 / 38.40 |
+| Conv CPU MT 7 | 0.16 / 0.26 | 1.56 / 2.77 | 6.17 / 7.98 |
+| Conv Cuda 7 | 0.13 / 0.18 | 0.66 / 0.52 | 2.19 / 1.98 |
+| Conv Cuda NT 7 | 0.02 / 0.03 | 0.13 / 0.13 | 0.42 / 0.48 |
+| Conv CPU ST 15 | 1.43 / 1.76 | 16.11 / 18.70 | 64.27 / 77.81 |
+| Conv CPU MT 15 | 0.41 / 0.63 | 3.31 / 5.53 | 12.42 / 14.95 |
+| Conv Cuda 15 | 0.14 / 0.18 | 0.70 / 0.60 | 2.39 / 2.33 |
+| Conv Cuda NT 15 | 0.03 / 0.04 | 0.21 / 0.22 | 0.75 / 0.82 |
+| Conv CPU ST 31 | 3.26 / 4.00 | 33.01 / 38.55 | 128.72 / 155.57 |
+| Conv CPU MT 31 | 1.26 / 1.88 | 8.00 / 12.43 | 27.29 / 30.09 |
+| Conv Cuda 31 | 0.15 / 0.20 | 0.93 / 0.78 | 3.11 / 3.06 |
+| Conv Cuda NT 31 | 0.05 / 0.06 | 0.39 / 0.42 | 1.42 / 1.51 |
+| FFT CPU ST | 3.27 / 3.59 | 41.14 / 55.66 | 166.60 / 228.28 |
+| FFT CPU MT | 0.99 / 1.21 | 14.78 / 18.59 | 65.62 / 71.07 |
+| FFT Cuda | 0.48 / 0.45 | 3.36 / 3.44 | 40.71 / 37.43 |
+| FFT Cuda NT | 0.16 / 0.16 | 0.56 / 0.61 | 1.69 / 1.82 |
+| Gradient CPU ST | 0.46 / 0.44 | 6.28 / 5.92 | 29.91 / 25.59 |
+| Gradient CPU MT | 0.20 / 0.16 | 1.84 / 1.23 | 7.68 / 7.35 |
+| Gradient Cuda | 0.34 / 0.38 | 1.90 / 2.57 | 7.24 / 9.64 |
+| Gradient Cuda NT | 0.04 / 0.05 | 0.26 / 0.27 | 0.97 / 0.98 |
+
+The `NT` rows, which hold the kernels alone, differ by 0 to 10 % between the two
+toolkits, so CUDA 13 shows no consistent speed difference here. The CPU rows,
+which CUDA cannot affect, are 10 to 40 % slower in the CUDA 13 run, as the
+laptop's state (heat, the balanced power profile, a virus scanner) moved between
+the runs: compare rows within one run, and rerun both builds back to back with
+the performance profile for figures to quote.
+
+### Where the GPU is ahead of the multi-threaded CPU
+
+Read from the default-build means above and oxygen's, at the three sizes
+measured: BSDS500 (0.15 MP), 1920x1080 (2.1 MP) and 3840x2160 (8.3 MP). "With
+transfer" compares the `CPU MT` task with the `Cuda` task; "without" compares it
+with the `Cuda NT` task. A crossover is only known to lie between two measured
+sizes.
+
+| Task | GTX 1060 with transfer | RTX A3000 with transfer | GTX 1060 without | RTX A3000 without |
+|---|---|---|---|---|
+| Conv 3x3 | CPU at every size | CPU at every size | CPU at 0.15 MP, GPU from 1080p | GPU at every size |
+| Conv 7x7 | GPU from 1080p | GPU at every size | CPU at 0.15 MP, GPU from 1080p | GPU at every size |
+| Conv 15x15 | GPU from 1080p | GPU at every size | GPU at every size | GPU at every size |
+| Conv 31x31 | GPU at every size | GPU at every size | GPU at every size | GPU at every size |
+| FFT | GPU from 1080p | GPU at every size | on par at 0.15 MP, GPU from 1080p | GPU at every size |
+| Gradient | CPU to 1080p, on a par at 3840x2160 | CPU to 1080p, GPU at 3840x2160 | CPU at 0.15 MP, GPU from 1080p | GPU at every size |
+
+Where the GPU starts to win between 0.15 and 2.1 MP, the crossover lies in that
+range, but no size in between was measured.
+
+The frames of the drone's low-latency mode are 1920x1080: a 3x3 convolution and
+the gradient stay on the CPU there when the frame has to be copied, and every
+other task is faster on either GPU.
 
 ## Related
 
