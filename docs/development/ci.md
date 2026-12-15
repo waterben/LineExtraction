@@ -598,6 +598,11 @@ run (a manual run or the monthly schedule). A table, a
 key or a value the file does not know is an error, so a typo cannot leave a
 protection off.
 
+This repository is public, so its merged commits can carry lines an outside
+contributor wrote, and it sets `main = "full"`: every push to `main` runs the
+full gate and the slow jobs its changes reach, whatever a proof says. Its
+GitHub-hosted CI costs nothing, so the check costs only time.
+
 `plan` reads `[proof]` alone from the pushed commit's first parent, `main`
 as it was before the merge, and not from the merged tree; the file's `[jobs]`
 tables are read from the tree under test, like the workflow. A pull request

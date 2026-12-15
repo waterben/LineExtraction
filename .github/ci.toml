@@ -40,7 +40,7 @@
 # `main` receives: a merge commit, the merged commit itself (the plan job
 # reads HEAD^2); a rebase, the replayed commits (HEAD); a squash, the squashed body.
 # "trust" would then take their word for what was checked.
-main = "trust"
+main = "full"
 
 # Which scheduled run is the full one, and which slow jobs the weekly run runs.
 # `full` is the cron expression ci.yml, coverage.yml, sanitizers.yml and
