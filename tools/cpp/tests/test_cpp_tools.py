@@ -3,6 +3,10 @@ Bazel or a compiler."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from tools.cpp import clang_tidy, compile_commands, coverage_check, sources
 
 
@@ -150,3 +154,21 @@ def test_coverage_fails_on_a_missing_floor_record_or_package() -> None:
 def test_coverage_floors_ignore_comments() -> None:
     text = "# floors\nnative/a 90  # the example\n\n"
     assert coverage_check.parse_floors(text) == {"native/a": 90}
+
+
+def test_the_database_build_writes_every_generated_header(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cached build leaves a generated header out of the execution root
+    unless every output is downloaded, and clang reads it from there."""
+    calls: list[tuple[str, ...]] = []
+
+    def fake_bazel(*args: str) -> str:
+        calls.append(args)
+        return '{"actions": []}' if args[0] == "aquery" else "/somewhere\n"
+
+    monkeypatch.setattr(compile_commands, "_bazel", fake_bazel)
+    monkeypatch.setattr(compile_commands, "entries", lambda *_: [])
+    compile_commands.generate(tmp_path / "compile_commands.json")
+    [build] = [call for call in calls if call[0] == "build"]
+    assert "--remote_download_outputs=all" in build
