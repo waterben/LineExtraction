@@ -629,9 +629,14 @@ def make_runner(root: Path) -> Runner:
 
 def _make(root: Path, target: str, env: Mapping[str, str]) -> bool:
     """`make <target>`, or the command the repository maps it to
-    (tools/ci/targets.py). CHANGED_FILES reaches either through `env`."""
+    (tools/ci/targets.py). CHANGED_FILES reaches either through `env`; a
+    mapped command also gets it as a variable, which fills a
+    `{CHANGED_FILES}` placeholder as CI's run does."""
+    variables: dict[str, str] = {}
     try:
-        return gate_targets.run(root, [target], env=env) == 0
+        if CHANGED_FILES in env and gate_targets.config(root).runner != "make":
+            variables[CHANGED_FILES] = env[CHANGED_FILES]
+        return gate_targets.run(root, [target], variables, env=env) == 0
     except gate_targets.TargetError as error:
         raise EvidenceError(str(error)) from error
 
