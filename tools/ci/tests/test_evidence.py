@@ -1922,3 +1922,24 @@ def test_a_repository_without_a_makefile_proves_its_mapped_commands(
     assert evidence.make_steps(tmp_path)()["test"] == ("test-cpp",)
     assert evidence._make(tmp_path, "test-cpp", {"PATH": os.environ["PATH"]})
     assert (tmp_path / "ran").exists()
+
+
+def test_a_mapped_command_gets_the_changed_files_as_its_placeholder(
+    tmp_path: Path,
+) -> None:
+    """A narrowed target's mapping that names `{CHANGED_FILES:}` gets the
+    listing locally too, not an empty value, so a proof narrows as CI does."""
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/ci.toml").write_text(
+        '[gate]\nrunner = "commands"\n[gate.steps]\nagents = []\n'
+        'lint = ["lint-py"]\nformat = []\ntypecheck = []\ntest = []\nbuild = []\n',
+        encoding="utf-8",
+    )
+    (tmp_path / ".agents").mkdir()
+    (tmp_path / ".agents/project.toml").write_text(
+        '[commands.make]\nlint-py = "printf %s {CHANGED_FILES:} > seen"\n',
+        encoding="utf-8",
+    )
+    env = {"PATH": os.environ["PATH"], "CHANGED_FILES": "changed.json"}
+    assert evidence._make(tmp_path, "lint-py", env)
+    assert (tmp_path / "seen").read_text(encoding="utf-8") == "changed.json"
