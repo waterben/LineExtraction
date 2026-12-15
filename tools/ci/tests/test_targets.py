@@ -132,6 +132,9 @@ def test_the_gate_table_is_strict(text: str, message: str) -> None:
         parse_config(text, "ci.toml")
 
 
-def test_the_repository_runs_its_gate_with_make() -> None:
+def test_the_repository_runs_its_gate_with_its_mapped_commands() -> None:
     root = Path(__file__).resolve().parents[3]
-    assert targets.config(root).runner == "make"
+    assert targets.config(root).runner == "commands"
+    for line in targets.steps_text(root).splitlines():
+        for target in line.split()[1:]:
+            assert targets.describe(root, target)

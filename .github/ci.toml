@@ -172,17 +172,42 @@ widen = [
 [gate.conditions]
 
 # How a gate target runs. The default, `runner = "make"`, runs `make <target>`
-# and reads each step's targets from `make -s ci-steps`. A repository that runs
-# everything through Bazel and keeps no Makefile sets `runner = "commands"`:
-# a target then runs as the command `.agents/project.toml`'s [commands.make]
-# table maps it to, and a [gate.steps] table here, with a key for each of
-# agents, lint, format, typecheck, test and build, lists each step's targets.
-# A target with no mapping fails the run by name. tools/ci/targets.py runs
-# both, for CI and for `ci-verify`
+# and reads each step's targets from `make -s ci-steps`. This repository runs
+# everything through Bazel and the tools themselves and keeps no Makefile, so
+# it sets `runner = "commands"`: a target runs as the command
+# `.agents/project.toml`'s [commands.make] table maps it to, and [gate.steps]
+# below, with a key for each of agents, lint, format, typecheck, test and
+# build, lists each step's targets. A target with no mapping fails the run by
+# name. tools/ci/targets.py runs both, for CI and for `ci-verify`
 # (docs/development/ci.md#a-repository-without-a-makefile).
-# [gate]
-# runner = "commands"
-# [gate.steps]
-# agents = ["agents-check"]
-# lint = ["lint-py", "lint-cpp"]
-# ...
+[gate]
+runner = "commands"
+
+[gate.steps]
+agents = ["agents-check"]
+lint = ["lint-py", "lint-shell", "lint-yaml", "lint-actions", "lint-spell", "lint-cpp"]
+format = ["format-check-py", "format-check-cpp", "format-check-notebooks"]
+typecheck = ["typecheck-py", "typecheck-cpp", "doc-check-cpp"]
+test = [
+  "test-py",
+  "agents-check",
+  "models-check",
+  "project-check",
+  "adr-check",
+  "architecture-check",
+  "proposals-check",
+  "skill-refs-check",
+  "hollow-tests-check",
+  "consent-check",
+  "task-format-check",
+  "workflow-check",
+  "preferences-check",
+  "openspec-validate",
+  "test-cpp",
+  "cpp-roots-check",
+  "py-test-exit-check",
+  "license-check",
+  "core-build",
+  "test-notebooks",
+]
+build = ["build-cpp", "docs-cpp"]

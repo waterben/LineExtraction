@@ -32,7 +32,7 @@ agents_skills="$root/.agents/skills"
 claude_skills="$root/.claude/skills"
 generator="$root/tools/agents/generate-claude-adapters.sh"
 fixture_dir="$root/tools/agents/tests/fixture/agents-skills"
-shellcheck_list="$root/Makefile"
+shellcheck_list="$root/tools/quality/shell-scripts.txt"
 
 frontmatter_field() {
   local field="$1" file="$2"
@@ -126,7 +126,7 @@ while IFS= read -r script; do
   relative="${script#"$agents_skills"/}"
   grep -Fq ".agents/skills/$relative" "$shellcheck_list" ||
     grep -Fq '.agents/skills/*/*.sh' "$shellcheck_list" ||
-    fail ".agents/skills/$relative is not covered by the Makefile's lint-shell list"
+    fail ".agents/skills/$relative is not covered by the lint-shell list, tools/quality/shell-scripts.txt"
 done < <(find "$agents_skills" -name '*.sh' ! -type d)
 
 # --- 5: a sibling reference file must be linked with a path that resolves

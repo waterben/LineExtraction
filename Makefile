@@ -45,34 +45,9 @@ export OPENSPEC_NO_UPDATE_CHECK := 1
 # so no environment resolves a different version.
 OPENSPEC := tools/openspec/node_modules/.bin/openspec
 
-# The shell scripts every linter and the lint contract know about. The list is
-# explicit, not a glob: a new script must be added here, which is the point --
-# tools/quality/lint_contract_test.sh asserts every tracked .sh file appears.
-SHELL_SCRIPTS := \
-	.devcontainer/on-start.sh \
-	tools/dev/bootstrap.sh \
-	tools/dev/check-available.sh \
-	tools/dev/dev-image-check.sh \
-	tools/dev/doctor.sh \
-	tools/dev/install-tools.sh \
-	tools/dev/online-session-setup.sh \
-	tools/dev/shell-profile.sh \
-	tools/agents/generate-claude-adapters.sh \
-	tools/agents/tests/skills_contract_test.sh \
-	tools/quality/lint_contract_test.sh
-SHELL_SCRIPTS += \
-	tools/agents/tests/openspec_skills_test.sh \
-	tools/agents/tests/openspec_schemas_test.sh
-SHELL_SCRIPTS += tools/release/build.sh
-SHELL_SCRIPTS += \
-	.vscode/find_debug_targets.sh \
-	tools/scripts/detect_bazel_features.sh \
-	tools/scripts/setup_eth3d.sh \
-	tools/scripts/setup_hpatches.sh \
-	tools/scripts/setup_hypersim.sh \
-	tools/scripts/setup_mdb_dataset.sh \
-	tools/scripts/setup_wireframe.sh \
-	tools/scripts/setup_york_urban.sh
+# The shell scripts every linter and the lint contract know about, from
+# tools/quality/shell-scripts.txt: an explicit list, not a glob.
+SHELL_SCRIPTS := $(shell grep -vE '^[[:space:]]*(\#|$$)' tools/quality/shell-scripts.txt)
 
 # Every target is a verb, not a file. The aggregate verbs -- setup, lint,
 # format, format-check, typecheck, test, build -- run the targets listed in
