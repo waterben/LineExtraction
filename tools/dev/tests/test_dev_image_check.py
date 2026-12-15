@@ -165,9 +165,9 @@ def test_the_gate_runs_inside_the_image(
     assert ":/workspace" in run
     assert tag in run
     setup, doctor, check = (
-        run.find("make setup-deps"),
-        run.find("make doctor"),
-        run.find("make check"),
+        run.find("tools.ci.targets run setup-deps"),
+        run.find("tools.ci.targets run doctor"),
+        run.find("tools.ci.targets run check"),
     )
     assert 0 < setup < doctor < check
     assert "set -euo pipefail" in run
@@ -179,7 +179,7 @@ def test_the_gate_runs_inside_the_image(
 def test_the_gate_runs_in_a_copy_of_the_staged_tree(
     session: tuple[Path, dict[str, str]],
 ) -> None:
-    """Mounting the live checkout would let the inner `make setup-deps`
+    """Mounting the live checkout would let the inner `setup-deps`
     rewrite the host's `.venv` and `node_modules`, so the container gets a
     clone with the index's changes applied: the staged ones are in it, the
     unstaged one is not."""

@@ -7,9 +7,13 @@ Two paths, both producing the same toolchain. Pick by what you already have.
 | Dev container | You use an editor with dev container support and want no host setup | Open the repository in the container |
 | Native or WSL | You want the toolchain on your own machine, editors and all | `bash tools/dev/bootstrap.sh` |
 
-Whichever you pick, `make help` lists every target, `make doctor` reports
-what is installed against what is pinned, and `make check` is the full gate,
-exactly as CI runs it.
+Whichever you pick, `make doctor` reports what is installed against what is
+pinned, and `make check` is the full gate, exactly as CI runs it.
+
+This repository keeps no Makefile, so each `make <target>` this guide names
+is the command `.agents/project.toml`'s `[commands.make]` table maps it to,
+and `python3 -m tools.ci.targets run <target>` runs it; that table lists
+every target. The build itself is plain Bazel.
 
 ## The toolchain
 

@@ -10,10 +10,12 @@ import os
 import shlex
 import stat
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
+from tools.agents import project_overlay
 from tools.cpp import prefetch
 
 # Reads, in order: the log line, the repository cache, the fetch that passes
@@ -355,37 +357,18 @@ def test_only_a_github_tar_archive_is_recognized(
     assert prefetch.github_archive(url) == expected
 
 
-def test_the_make_target_keeps_a_multi_word_bazel_whole() -> None:
-    # A BAZEL with startup options must reach --bazel as one value, or its
-    # options land after the command, where Bazel rejects them.
-    # A make this test runs under (make test-py, make check) passes its own
-    # flags down; without them the dry run prints only the recipe.
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES"}
-    }
-    result = subprocess.run(
-        [
-            "make",
-            "-n",
-            "-s",
-            "--no-print-directory",
-            "prefetch-cpp",
-            "BAZEL=bazel --output_user_root=/x",
-            "BAZEL_FLAGS=",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        env=env,
+def test_the_target_hands_its_bazel_flags_to_bazel() -> None:
+    # The Bazel flags reach the tool as flags of its own command line, after
+    # `--bazel bazel`, as .agents/project.toml maps the target.
+    root = Path(__file__).resolve().parents[3]
+    overlay = tomllib.loads((root / ".agents/project.toml").read_text("utf-8"))
+    line = project_overlay.command(
+        overlay, "make prefetch-cpp 'BAZEL_FLAGS=--config=x --y'"
     )
-    recipe = [
-        line for line in result.stdout.splitlines() if "tools.cpp.prefetch" in line
-    ]
-    assert len(recipe) == 1, result.stdout
-    words = shlex.split(recipe[0])
-    assert words[words.index("--bazel") + 1] == "bazel --output_user_root=/x"
+    words = shlex.split(line)
+    assert "tools.cpp.prefetch" in words
+    assert words[words.index("--bazel") + 1] == "bazel"
+    assert words[-2:] == ["--config=x", "--y"]
 
 
 @pytest.mark.parametrize(

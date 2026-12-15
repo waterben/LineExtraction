@@ -106,10 +106,11 @@ workflows = []
 # `widen` narrows with no widening path. The table takes no other key.
 #
 # `widen` lists the files that decide what a linter says about a file it did
-# not change, which tests a narrowed test-cpp runs, or what clang-tidy says: each linter's
-# configuration, the lockfiles and pins that decide a tool's version, the C++
-# compiler's among them, the Makefile that runs them, the workflow files, and
-# the code that does this narrowing. A path is a glob, as in the job tables
+# not change, which tests a narrowed test-cpp runs, or what clang-tidy says:
+# each linter's configuration, the lockfiles and pins that decide a tool's
+# version, the C++ compiler's among them, the commands that run them
+# (.agents/project.toml), the workflow files, and the code that does this
+# narrowing. A path is a glob, as in the job tables
 # above, and it must match the whole path. A project that adds a linter, a
 # configuration one reads, or an input every C++ test depends on lists the file
 # here.
@@ -131,7 +132,7 @@ widen = [
   "setup.cfg",
   ".gitignore",
   # What runs a linter, what pins its tools, and the narrowing itself.
-  "Makefile",
+  ".agents/project.toml",
   ".github/**",
   "containers/packages/toolchain.env",
   "tools/dev/install-tools.sh",

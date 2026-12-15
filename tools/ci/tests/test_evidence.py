@@ -10,13 +10,16 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import shlex
 import subprocess
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from tools.agents import project_overlay
 from tools.ci import evidence, proof
 
 Runner = Callable[[str], bool]
@@ -1673,21 +1676,13 @@ def test_the_nothing_to_verify_message_agrees_with_the_names(
 def make_dry_run(
     *arguments: str, environment: dict[str, str] | None = None
 ) -> list[str]:
-    # Scrubbed of what a make that runs pytest exports, so the test holds there.
-    scrubbed = {
-        name: value
-        for name, value in os.environ.items()
-        if name not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL", "TARGETS"}
-    }
-    done = subprocess.run(
-        ["make", "-n", "--no-print-directory", "UV=uv", *arguments],
-        cwd=ROOT,
-        env={**scrubbed, **(environment or {})},
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return done.stdout.splitlines()
+    """The command `make <arguments>` runs here, as .agents/project.toml maps
+    it: this repository keeps no Makefile. Only the command line's own
+    NAME=value words fill a command's variables, so `environment` cannot."""
+    del environment
+    overlay = tomllib.loads((ROOT / ".agents/project.toml").read_text("utf-8"))
+    line = project_overlay.command(overlay, shlex.join(["make", *arguments]))
+    return [" ".join(line.split())]
 
 
 def test_the_make_targets_run_the_tool() -> None:

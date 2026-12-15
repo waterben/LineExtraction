@@ -15,7 +15,7 @@ bazel_rc="${HOME:-/root}/.bazelrc"
 grep -qxF 'common --config=online' "$bazel_rc" 2>/dev/null \
   || echo 'common --config=online' >>"$bazel_rc"
 
-# One disk cache for the session, capped, so a second `make ci-verify` or a
+# One disk cache for the session, capped, so a second `ci-verify` or a
 # rerun after a fix reuses every action the first one built instead of
 # rebuilding the C++ tree. It lives outside the checkout and dies with the
 # session; the cap keeps it inside the session's disk allowance.
@@ -49,14 +49,14 @@ fi
 {
   "$root/tools/dev/install-tools.sh" --prefix "$HOME/.local" \
     && export PATH="$HOME/.local/bin:$PATH" \
-    && make -C "$root" setup-deps
-} >&2 || echo "online-session-setup: provisioning incomplete; run 'make doctor' to see what is missing" >&2
+    && (cd "$root" && python3 -m tools.ci.targets run setup-deps)
+} >&2 || echo "online-session-setup: provisioning incomplete; run 'bash tools/dev/doctor.sh' to see what is missing" >&2
 
 # The proxy refuses GitHub source archives, so rebuild them into Bazel's
 # repository cache once the pinned Bazel is installed. The `online`
 # configuration above is already selected, and a failure is reported, never
 # fatal: the session carries on without the archives it could not fetch.
 export PATH="$HOME/.local/bin:$PATH"
-make -C "$root" prefetch-cpp >&2 \
-  || echo "online-session-setup: 'make prefetch-cpp' failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to a full run, and report them as not run (rerun it to see which repository it names)" >&2
+(cd "$root" && python3 -m tools.ci.targets run prefetch-cpp) >&2 \
+  || echo "online-session-setup: 'prefetch-cpp' failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to a full run, and report them as not run (rerun it to see which repository it names)" >&2
 exit 0

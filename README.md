@@ -58,12 +58,16 @@ bash tools/dev/bootstrap.sh
 ```
 
 This installs the pinned toolchain and system packages, syncs the Python
-environment and installs the git hooks, then checks them with `make doctor`.
+environment and installs the git hooks, then checks them with
+`bash tools/dev/doctor.sh`.
 
 ### Build
 
-The project builds with **Bazel** only ([`docs/BAZEL.md`](docs/BAZEL.md)); the
-Makefile's targets (`make help`) call it.
+The project builds with **Bazel** only ([`docs/BAZEL.md`](docs/BAZEL.md)), and
+there is no Makefile. The checks beside the build -- linters, formatters, the
+Python suites -- run their own tools; `.agents/project.toml`'s
+`[commands.make]` table lists each one, and
+`python3 -m tools.ci.targets run <name>` runs it as CI does.
 
 ```bash
 # One-time: detect available features (Qt5, OpenGL, CUDA)
@@ -313,7 +317,7 @@ All dependencies are automatically managed by both build systems:
 Generate API documentation with Doxygen:
 
 ```bash
-make docs-cpp
+python3 -m tools.ci.targets run docs-cpp   # uv run python -m tools.cpp.api_docs
 ```
 
 Output: `build/doxygen/html/index.html`

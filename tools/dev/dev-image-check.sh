@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds containers/dev.Dockerfile and runs the gate inside it, as a developer
-# in the dev container does: `make setup-deps`, `make doctor` (the installed
-# tools against the pins) and `make check`, in one container so the
-# environments `make setup-deps` creates are the ones the checks use. It runs
-# in a copy of the staged tree and removes the image and the copy, pass or
-# fail.
+# in the dev container does: `setup-deps`, `doctor` (the installed tools
+# against the pins) and `check`, each run as .agents/project.toml maps it, in
+# one container so the environments `setup-deps` creates are the ones the
+# checks use. It runs in a copy of the staged tree and removes the image and
+# the copy, pass or fail.
 #
 # Usage: tools/dev/dev-image-check.sh
 set -euo pipefail
@@ -29,7 +29,7 @@ cleanup() {
 trap cleanup EXIT
 
 # The container gets a throwaway copy of the index's tree, never the live
-# checkout: the inner `make setup-deps` rewrites `.venv`, `node_modules` and
+# checkout: the inner `setup-deps` rewrites `.venv`, `node_modules` and
 # `tools/openspec/node_modules`, which are gitignored, with paths and a pnpm
 # store that do not exist on the host, and would break the host's own
 # environments unnoticed. A clone keeps the real `.git` the inner checks need,
@@ -52,7 +52,7 @@ docker build --file "$copy/src/containers/dev.Dockerfile" --tag "$image" "$copy/
 # points into that user's home is pointed into the scratch one instead. That
 # uid has no passwd entry, so USER is set too: Bazel names its output base
 # after the user and fails without one. LINEEXTRACTION_REQUIRE_OPENSPEC makes the
-# inner `make check` fail, rather than skip, when the OpenSpec schema contract
+# inner `check` fail, rather than skip, when the OpenSpec schema contract
 # cannot run.
 docker run --rm --user "$(id -u):$(id -g)" \
   --env HOME=/tmp/home --env USER=ci \
@@ -60,9 +60,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
   --env LINEEXTRACTION_REQUIRE_OPENSPEC=1 \
   --volume "$copy/src:/workspace" "$image" bash -c '
     set -euo pipefail
-    make setup-deps
-    make doctor
-    make check
+    python3 -m tools.ci.targets run setup-deps
+    python3 -m tools.ci.targets run doctor
+    python3 -m tools.ci.targets run check
   '
 
 echo "dev image check: ok"

@@ -2,10 +2,10 @@
 # Holds the lint configuration to itself.
 #
 # Every tool in this repository is configured in more than one place: a path is
-# excluded in .ruff.toml AND .pre-commit-config.yaml AND the Makefile; a column
-# width is set in .ruff.toml AND .editorconfig; a shell script must appear in
-# the Makefile's explicit shellcheck list to be checked at all. Each of those
-# pairs drifts silently -- the tool keeps passing while it stops looking at
+# excluded in .ruff.toml AND .pre-commit-config.yaml AND the lint-spell
+# command; a column width is set in .ruff.toml AND .editorconfig; a shell
+# script must appear in the explicit shellcheck list to be checked at all. Each
+# of those pairs drifts silently -- the tool keeps passing while it stops looking at
 # something. This test is what makes the drift loud.
 #
 # It runs against the real checkout, not a sandbox copy, because it reads
@@ -34,9 +34,22 @@ contains() {
   return 1
 }
 
+# The command a make target runs here. This repository keeps no Makefile:
+# .agents/project.toml's [commands.make] maps each target to its command, and
+# .github/ci.toml's [gate.steps] lists the gate's.
+commands_file=".agents/project.toml"
+mapped() {
+  python3 -c 'import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    print(tomllib.load(f).get("commands", {}).get("make", {}).get(sys.argv[2], ""))' \
+    "$commands_file" "$1"
+}
+spell_command="$(mapped lint-spell)"
+[[ -n "$spell_command" ]] || fail "$commands_file maps no lint-spell"
+
 # --- 1: the exclusion list is single-sourced ------------------------------
 # format-exclusions.txt is the source of truth. Every path in it must be
-# mirrored into ruff, pre-commit and the Makefile's spell-check skip list,
+# mirrored into ruff, pre-commit and lint-spell's skip list,
 # because each of those has its own syntax and none reads the file.
 exclusions_file="tools/quality/format-exclusions.txt"
 [[ -f "$exclusions_file" ]] || fail "$exclusions_file is missing"
@@ -56,9 +69,9 @@ for path in "${exclusions[@]}"; do
   grep -Fq -- "${branch}/.*" .pre-commit-config.yaml \
     || fail ".pre-commit-config.yaml exclude does not cover $path"
 
-  # Makefile: codespell's --skip takes ./-prefixed paths.
-  grep -Fq -- "./${branch}" Makefile \
-    || fail "Makefile lint-spell --skip does not cover $path"
+  # lint-spell: codespell's --skip takes ./-prefixed paths.
+  grep -Fq -- "./${branch}" <<<"$spell_command" \
+    || fail "lint-spell's --skip in $commands_file does not cover $path"
 done
 
 # --- 2: column width is single-sourced ------------------------------------
@@ -124,11 +137,11 @@ for script in "${tracked_sh[@]}"; do
 done
 
 # --- 5: the codespell flags match between the two callers ----------------
-# codespell runs from the Makefile and from pre-commit. Different flags mean a
+# codespell runs from lint-spell and from pre-commit. Different flags mean a
 # commit passes the hook and fails CI, or the reverse.
 for flag in '--ignore-words=.codespellignore' '--uri-ignore-words-list' '--ignore-regex'; do
-  grep -Fq -- "$flag" Makefile \
-    || fail "Makefile lint-spell is missing codespell $flag"
+  grep -Fq -- "$flag" <<<"$spell_command" \
+    || fail "lint-spell in $commands_file is missing codespell $flag"
   grep -Fq -- "$flag" .pre-commit-config.yaml \
     || fail ".pre-commit-config.yaml codespell hook is missing $flag"
 done
@@ -353,14 +366,14 @@ done < <(git grep -nE 'gitleaks/gitleaks[:@]' -- . ":!$toolchain" ':!openspec/ch
 
 # Every label a release-note category or exclusion names is one something
 # applies: the labeler, from a top-level key of its config, or a person, from
-# a label `make ci-labels` creates. A category on any other label stays empty.
+# a label ci-labels creates. A category on any other label stays empty.
 release_config=".github/release.yml"
 applied="$(grep -oP '^[a-z][a-z0-9_:-]*(?=:$)' .github/pr_labeler_config.yml
-  grep -oP "gh label create '\K[^']+" Makefile)"
+  grep -oP "gh label create '\K[^']+" <<<"$(mapped ci-labels)")"
 while read -r label; do
   [[ "$label" == '"*"' ]] && continue
   grep -qxF -- "$label" <<<"$applied" \
-    || fail "$release_config names the label $label, which neither the labeler nor make ci-labels creates"
+    || fail "$release_config names the label $label, which neither the labeler nor ci-labels creates"
 done < <(awk '
   { indent = match($0, /[^ ]/) - 1 }
   /^ *labels:$/ { f = indent; next }
@@ -497,31 +510,32 @@ fi
 
 # The AddressSanitizer run before a C++ push turns every feature flag on, so
 # the paths the flags switch are checked too. Its flags are written once, in
-# the Makefile's sanitize-cpp-asan recipe, and the sanitizers skill names that
-# target instead: each bool_flag tools/bazel/features/BUILD.bazel defines must
-# be on in the recipe.
+# sanitize-cpp-asan's command in .agents/project.toml, and the sanitizers skill
+# names that target instead: each bool_flag tools/bazel/features/BUILD.bazel
+# defines must be on in the command.
 features_build="tools/bazel/features/BUILD.bazel"
 mapfile -t feature_flags < <(awk '/^bool_flag\(/ {f=1} f && /name = "/ {match($0, /"[^"]+"/); print substr($0, RSTART + 1, RLENGTH - 2); f=0}' "$features_build" 2>/dev/null)
-if ! grep -qE '^sanitize-cpp-asan:' Makefile; then
-  fail "Makefile has no sanitize-cpp-asan target: the AddressSanitizer run with every $features_build bool_flag on is named there"
+asan_recipe="$(mapped sanitize-cpp-asan)"
+if [[ -z "$asan_recipe" ]]; then
+  fail "$commands_file maps no sanitize-cpp-asan: the AddressSanitizer run with every $features_build bool_flag on is named there"
 else
-  asan_recipe="$(awk '/^sanitize-cpp-asan:/ {f=1; next} f && /^\t/ {print; next} f {exit}' Makefile)"
   flags_on="$(grep -oE -- '--//tools/bazel/features:[A-Za-z0-9_]+=true' <<< "$asan_recipe" | sed 's/^--\/\/tools\/bazel\/features://; s/=true$//' || true)"
   for flag in "${feature_flags[@]}"; do
     grep -qxF -- "$flag" <<< "$flags_on" \
-      || fail "Makefile's sanitize-cpp-asan does not turn $features_build's $flag on: add --//tools/bazel/features:$flag=true to its BAZEL_FLAGS"
+      || fail "sanitize-cpp-asan in $commands_file does not turn $features_build's $flag on: add --//tools/bazel/features:$flag=true to it"
   done
   # A flag the recipe turns on that the file no longer defines makes Bazel
   # refuse the run, so it fails here instead of in the monthly run.
   while read -r flag; do
     [[ -n "$flag" ]] || continue
     [[ " ${feature_flags[*]} " == *" $flag "* ]] \
-      || fail "Makefile's sanitize-cpp-asan turns on $flag, which $features_build does not define"
+      || fail "sanitize-cpp-asan in $commands_file turns on $flag, which $features_build does not define"
   done <<< "$flags_on"
 fi
 
 # The sanitizers skill names the targets that run the sanitizers locally,
-# and writes no feature-flag command of its own: the flags live in the Makefile.
+# and writes no feature-flag command of its own: the flags live in the
+# command table.
 sanitizers_skill=".agents/skills/sanitizers/SKILL.md"
 for target in sanitize-cpp-asan sanitize-cpp-ubsan; do
   grep -qF -- "make $target" "$sanitizers_skill" \
@@ -647,18 +661,14 @@ fi
 
 # --- 9: the lint gate lints the workflows --------------------------------
 # actionlint was a pre-commit hook only, so CI installed it and never ran it:
-# a broken workflow reached a pull request unlinted. `make lint` is what CI
-# runs, so it has to reach actionlint for the workflows to be linted at all.
-grep -qE '^LINT := .*\blint-actions\b' Makefile \
-  || fail "Makefile's LINT list does not name lint-actions"
-grep -qE '^lint: \$\(LINT\)' Makefile \
-  || fail "Makefile's lint target does not run the LINT list"
-if grep -qE '^lint-actions:' Makefile; then
-  grep -qE '^\s+actionlint\b' <<<"$(sed -n '/^lint-actions:/,/^$/p' Makefile)" \
-    || fail "Makefile's lint-actions target does not run actionlint"
-else
-  fail "Makefile declares no lint-actions target"
-fi
+# a broken workflow reached a pull request unlinted. The gate's lint step is
+# what CI runs, so it has to reach actionlint for the workflows to be linted at
+# all.
+read -ra lint_step <<<"$(python3 -m tools.ci.targets steps | sed -n 's/^lint //p')"
+contains lint-actions "${lint_step[@]}" \
+  || fail ".github/ci.toml's [gate.steps] lint does not name lint-actions"
+grep -qE '(^|[;&|] *)actionlint\b' <<<"$(mapped lint-actions)" \
+  || fail "lint-actions in $commands_file does not run actionlint"
 
 # --- 10: the plan says what each gate step runs ---------------------------
 # Labels are read when a run starts. A label event must not start one: a run
