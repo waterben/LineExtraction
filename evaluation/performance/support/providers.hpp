@@ -113,7 +113,9 @@ class SyntheticFrameProvider : public CVPerformanceDataProvider {
 /// two scenes the same result row; the name is "<scene>/<file>".
 class Eth3dProvider : public CVPerformanceDataProvider {
  public:
-  /// @brief Collect the images under each scene's images/ directory
+  /// @brief Collect the images under each scene's images/ directory, subdirectories included
+  ///
+  /// The ETH3D download keeps them in images/dslr_images_undistorted/.
   /// @param root The ETH3D directory, resources/datasets/ETH3D in a checkout
   explicit Eth3dProvider(const std::filesystem::path& root) : CVPerformanceDataProvider("ETH3D") {
     std::error_code error;
@@ -121,7 +123,7 @@ class Eth3dProvider : public CVPerformanceDataProvider {
     for (const auto& scene : std::filesystem::directory_iterator(root, error)) {
       const std::filesystem::path images = scene.path() / "images";
       if (!std::filesystem::is_directory(images, error)) continue;
-      auto files = std::make_shared<FileCVPerformanceDataProvider>(images, "ETH3D", false);
+      auto files = std::make_shared<FileCVPerformanceDataProvider>(images, "ETH3D", true);
       scenes_.emplace_back(scene.path().filename().string(), std::move(files));
     }
     std::sort(scenes_.begin(), scenes_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });

@@ -59,9 +59,9 @@ TEST(Providers, Eth3dImagesAreNamedByScene) {
   const std::filesystem::path root = std::filesystem::path(::testing::TempDir()) / "eth3d-two-scenes";
   std::filesystem::remove_all(root);
   for (const char* scene : {"courtyard", "delivery_area"}) {
-    std::filesystem::create_directories(root / scene / "images");
-    ASSERT_TRUE(
-        cv::imwrite((root / scene / "images" / "DSC_0001.png").string(), cv::Mat(8, 8, CV_8UC3, cv::Scalar(9))));
+    const std::filesystem::path images = root / scene / "images" / "dslr_images_undistorted";
+    std::filesystem::create_directories(images);
+    ASSERT_TRUE(cv::imwrite((images / "DSC_0001.png").string(), cv::Mat(8, 8, CV_8UC3, cv::Scalar(9))));
   }
 
   const auto provider = lsfm::perf::makeEth3dProvider(root);
