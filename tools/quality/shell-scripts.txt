@@ -1,0 +1,26 @@
+# The shell scripts lint-shell checks (.agents/project.toml), one path per
+# line. The list is explicit, not a glob: a glob would silently start checking
+# a vendored script, and a new script is added here, which is the point --
+# tools/quality/lint_contract_test.sh asserts every tracked .sh file appears.
+.devcontainer/on-start.sh
+tools/dev/bootstrap.sh
+tools/dev/check-available.sh
+tools/dev/dev-image-check.sh
+tools/dev/doctor.sh
+tools/dev/install-tools.sh
+tools/dev/online-session-setup.sh
+tools/dev/shell-profile.sh
+tools/agents/generate-claude-adapters.sh
+tools/agents/tests/skills_contract_test.sh
+tools/quality/lint_contract_test.sh
+tools/agents/tests/openspec_skills_test.sh
+tools/agents/tests/openspec_schemas_test.sh
+tools/release/build.sh
+.vscode/find_debug_targets.sh
+tools/scripts/detect_bazel_features.sh
+tools/scripts/setup_eth3d.sh
+tools/scripts/setup_hpatches.sh
+tools/scripts/setup_hypersim.sh
+tools/scripts/setup_mdb_dataset.sh
+tools/scripts/setup_wireframe.sh
+tools/scripts/setup_york_urban.sh

@@ -107,13 +107,14 @@ if [[ "$ruff_roots" != "$expected_roots" ]]; then
 fi
 
 # --- 4: every tracked shell script is actually checked --------------------
-# The Makefile's shellcheck list is explicit on purpose: a glob would silently
-# start checking a vendored script. The cost of being explicit is that a new
-# script is invisible until it is listed, so this is the test that notices.
+# The shellcheck list, tools/quality/shell-scripts.txt, is explicit on
+# purpose: a glob would silently start checking a vendored script. The cost of
+# being explicit is that a new script is invisible until it is listed, so this
+# is the test that notices.
 mapfile -t tracked_sh < <(git ls-files '*.sh')
 for script in "${tracked_sh[@]}"; do
-  grep -Fq -- "$script" Makefile \
-    || fail "$script is tracked but absent from the Makefile shellcheck list"
+  grep -Fxq -- "$script" tools/quality/shell-scripts.txt \
+    || fail "$script is tracked but absent from the shellcheck list, tools/quality/shell-scripts.txt"
 done
 
 # --- 4b: every tracked shell script is executable and has a shebang -------
