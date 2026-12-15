@@ -63,6 +63,8 @@ Why: this session has no GPU, and 5.3 compares both machines, so it cannot be de
 Stash: none -- no uncommitted work existed for these tasks
 Reviewed: 2026-12-14 -- seen and left parked until the ZBook is available
 Reviewed: 2026-12-15 -- reopen: Ben started Remote Control on the ZBook (ST-C-0000A) to run 5.2 and 5.3 there
+Restored: 2026-12-15 -- nothing was stashed, so there is nothing to restore; tasks 5.2 and 5.3 ran on the ZBook, and 6.1 to 6.3 stay open
+
 
 ## D-013 -- 2026-12-14 -- verify -- changed
 What: `openspec/changes/measure-cuda-baseline/tasks.md:34` (task 1.6, the CUDA workflow failing on a deliberate CUDA-only compile error) is unticked and no entry holds it; tasks 5.2, 5.3, 6.1 and 6.2 (`tasks.md:151`, `:155`, `:166`, `:170`) are unticked too, held by the parking D-012. The scenario "A CUDA compile error fails the check" and the requirement "The CUDA build follows the compiled architecture" are unproven.

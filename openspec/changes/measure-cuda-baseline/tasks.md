@@ -149,14 +149,16 @@ Touches: `evaluation/performance/README.md`
   - Change: `evaluation/performance/README.md`
   - Validate: `make lint-spell` -- the measurement itself was run by a person at oxygen with `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` and `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -r 50 -hp -co -f GPU`, once as built and once with `--@@rules_cuda+//cuda:archs=sm_61` (the root module does not depend on rules_cuda, so the flag needs its canonical name), and handed over as `m0-oxygen.tar.gz` in the project files; the flag reaches OpenCV's kernels (51 sm_61 objects, no PTX), and oxygen has CUDA 12.6, not 12.9
   - Outcome: 2026-12-14: `evaluation/performance/README.md` gains a Measured results section with oxygen's setup, `test_cuda`'s 5 of 5, and the means of the default and `sm_61` builds at BSDS500, 1920x1080 and 3840x2160, from `m0-oxygen-results.md`; the claim that the native build differs little is that file's, from the 2-run means, not a repeated measurement. `make lint-spell` passed.
-- [ ] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000 with CUDA 12.9, from the default PTX build and a native sm_86 build
+- [x] 5.2 Record the GPU comparison measured on the ZBook's RTX A3000 with CUDA 12.9, from the default PTX build and a native sm_86 build
   - Test: none -- a measurement, recorded as documentation
   - Change: `evaluation/performance/README.md`
   - Validate: none -- needs a person at the ZBook to run `test_cuda` and the benchmark as in 5.1, with `--@@rules_cuda+//cuda:archs=sm_86` for the native build, and hand over the output
-- [ ] 5.3 State each task's crossover frame size on both machines, each with the CUDA version it ran
+  - Outcome: 2026-12-15: a Remote Control session on the ZBook (i7-11850H, RTX A3000, driver 580.196.07, Ubuntu 22.04.5) ran `test_cuda` with CUDA 12.9.86: 5 of 5 in the default build and in the `sm_86` build; the benchmark ran in both, and `evaluation/performance/README.md` records the means, the setup, and how much the rows varied between the runs (CPU rows 10 to 30 % apart, with the powersave governor and a virus scanner running). `make lint-spell` passed.
+- [x] 5.3 State each task's crossover frame size on both machines, each with the CUDA version it ran
   - Test: none -- derived from the recorded means
   - Change: `evaluation/performance/README.md`
   - Validate: `make lint-spell`
+  - Outcome: 2026-12-15: the README states, from the default-build means, where the GPU is ahead of the multi-threaded CPU for each task, on oxygen (CUDA 12.6) and on the ZBook (CUDA 12.9), with and without the transfer; a crossover is only known to lie between measured sizes (0.15, 2.1 and 8.3 MP). `make lint-spell` passed.
 
 ## 6. WP-006 Build and measure with CUDA 13
 
@@ -172,3 +174,7 @@ Touches: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/`, `MODULE.bazel.l
   - Test: none -- a measurement, recorded as documentation
   - Change: `evaluation/performance/README.md`
   - Validate: none -- needs a person at the ZBook with CUDA 13 installed to run `test_cuda` and the benchmark as in 5.2 and hand over the output
+- [ ] 6.3 Let OpenCV's CUDA core module compile with CUDA 13, whose `cudaDeviceProp` no longer has `clockRate`, `memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode` or `maxTexture1DLinear`
+  - Test: `evaluation/performance/tests/test_cuda.cpp::CudaTest.DeviceRunsTheBuiltArchitectures` -- on a CUDA 13 build with architecture 86, the build of `@opencv//:core` fails today in `modules/core/src/cuda_info.cpp` (nine errors), so no test runs
+  - Change: `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/source.json`, `tools/bazel/registry/modules/opencv/4.12.0.bcr.1-LE/patches/cuda13_device_prop.patch`, `MODULE.bazel.lock`
+  - Validate: `bazel build --//tools/bazel/features:cuda=true @opencv//:core`, `bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda` with CUDA 13 on the ZBook

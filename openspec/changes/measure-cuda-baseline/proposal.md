@@ -191,3 +191,8 @@ None. No capability is specified under `openspec/specs/` yet.
   Windows requirement and the Windows runner variable; tasks 1.10 and 1.11
   correct the stale documents and document the two settings. The scenario
   that named CUDA 12.9 now says CUDA 12.
+- 2026-12-15 (ZBook measured through Remote Control): the ZBook had CUDA 11.5, so
+  CUDA 12.9 and 13.0 were installed; 5.2 and 5.3 are done with CUDA 12.9. CUDA 13
+  does not compile OpenCV 4.12.0, whose `cuda_info.cpp` reads `cudaDeviceProp`
+  members CUDA 13 removed, so the architecture setting of task 6.1 is not the
+  first blocker; task 6.3 patches the OpenCV overlay.

@@ -169,6 +169,82 @@ What the means show on this card, against the multi-threaded CPU:
 - A frame already on the GPU wins nearly every task at 1080p and 4K; the 3x3
   convolution at 1080p is the exception in the `sm_61` build (0.34 against 0.27 ms).
 
+### ZBook: RTX A3000 Laptop, CUDA 12.9
+
+RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
+CUDA 12.9.86, i7-11850H (8 cores, 16 threads), Ubuntu 22.04.5, GCC 11.4, `-c opt`,
+on mains power in the "balanced" platform profile with the powersave CPU
+governor. `test_cuda` passes all 5 cases in the default build and in a native
+`sm_86` build (`--@@rules_cuda+//cuda:archs=sm_86`). The default build's first
+Gaussian test took 14.5 s while the driver compiled the PTX; the native build
+took 0.12 s. The benchmark ran `-r 50 -co -f GPU` in both builds.
+
+Mean time per frame in ms, default build / `sm_86` build, as in the table above:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Conv CPU ST 3 | 0.13 / 0.12 | 1.61 / 1.44 | 6.83 / 6.17 |
+| Conv CPU MT 3 | 0.05 / 0.04 | 0.49 / 0.28 | 1.44 / 1.11 |
+| Conv Cuda 3 | 0.15 / 0.14 | 0.62 / 0.55 | 1.75 / 2.11 |
+| Conv Cuda NT 3 | 0.02 / 0.02 | 0.11 / 0.11 | 0.36 / 0.36 |
+| Conv CPU ST 7 | 0.71 / 0.69 | 9.90 / 8.08 | 38.07 / 33.00 |
+| Conv CPU MT 7 | 0.21 / 0.16 | 2.29 / 1.56 | 7.85 / 6.17 |
+| Conv Cuda 7 | 0.15 / 0.13 | 0.53 / 0.66 | 1.75 / 2.19 |
+| Conv Cuda NT 7 | 0.02 / 0.02 | 0.13 / 0.13 | 0.42 / 0.42 |
+| Conv CPU ST 15 | 1.47 / 1.43 | 18.55 / 16.11 | 72.57 / 64.27 |
+| Conv CPU MT 15 | 0.50 / 0.41 | 4.60 / 3.31 | 14.78 / 12.42 |
+| Conv Cuda 15 | 0.15 / 0.14 | 0.59 / 0.70 | 2.03 / 2.39 |
+| Conv Cuda NT 15 | 0.03 / 0.03 | 0.21 / 0.21 | 0.75 / 0.75 |
+| Conv CPU ST 31 | 3.36 / 3.26 | 37.94 / 33.01 | 140.86 / 128.72 |
+| Conv CPU MT 31 | 1.54 / 1.26 | 10.51 / 8.00 | 31.59 / 27.29 |
+| Conv Cuda 31 | 0.17 / 0.15 | 0.78 / 0.93 | 2.70 / 3.11 |
+| Conv Cuda NT 31 | 0.05 / 0.05 | 0.39 / 0.39 | 1.43 / 1.42 |
+| FFT CPU ST | 3.24 / 3.27 | 50.27 / 41.14 | 208.58 / 166.60 |
+| FFT CPU MT | 1.07 / 0.99 | 15.77 / 14.78 | 63.31 / 65.62 |
+| FFT Cuda | 0.42 / 0.48 | 3.06 / 3.36 | 34.88 / 40.71 |
+| FFT Cuda NT | 0.16 / 0.16 | 0.57 / 0.56 | 1.70 / 1.69 |
+| Gradient CPU ST | 0.64 / 0.46 | 8.98 / 6.28 | 40.80 / 29.91 |
+| Gradient CPU MT | 0.21 / 0.20 | 1.79 / 1.84 | 8.74 / 7.68 |
+| Gradient Cuda | 0.34 / 0.34 | 1.98 / 1.90 | 7.37 / 7.24 |
+| Gradient Cuda NT | 0.04 / 0.04 | 0.26 / 0.26 | 0.97 / 0.99 |
+
+The two runs differ more than the builds do: the CPU rows came out 10 to 30 %
+faster in the second run (Gradient CPU ST at 3840x2160: 40.8 against 29.9 ms)
+although the CPU code is the same, which points to the powersave governor, heat
+and a virus scanner using CPU during the first run; the GPU rows that include
+the transfer moved by up to 20 % at 3840x2160. The `NT` rows agree within 1 %,
+so the native build shows no consistent difference here either.
+
+A CUDA 13.0.88 build with `sm_86` does not compile OpenCV 4.12.0: its
+`modules/core/src/cuda_info.cpp` reads `cudaDeviceProp` members (`clockRate`,
+`memoryClockRate`, `kernelExecTimeoutEnabled`, `computeMode` and
+`maxTexture1DLinear`) that CUDA 13 removed, so the build stops with nine errors
+before reaching any architecture setting.
+
+### Where the GPU is ahead of the multi-threaded CPU
+
+Read from the default-build means above and oxygen's, at the three sizes
+measured: BSDS500 (0.15 MP), 1920x1080 (2.1 MP) and 3840x2160 (8.3 MP). "With
+transfer" compares the `CPU MT` task with the `Cuda` task; "without" compares it
+with the `Cuda NT` task. A crossover is only known to lie between two measured
+sizes.
+
+| Task | GTX 1060 with transfer | RTX A3000 with transfer | GTX 1060 without | RTX A3000 without |
+|---|---|---|---|---|
+| Conv 3x3 | CPU at every size | CPU at every size | CPU at 0.15 MP, GPU from 1080p | GPU at every size |
+| Conv 7x7 | GPU from 1080p | GPU at every size | CPU at 0.15 MP, GPU from 1080p | GPU at every size |
+| Conv 15x15 | GPU from 1080p | GPU at every size | GPU at every size | GPU at every size |
+| Conv 31x31 | GPU at every size | GPU at every size | GPU at every size | GPU at every size |
+| FFT | GPU from 1080p | GPU at every size | on par at 0.15 MP, GPU from 1080p | GPU at every size |
+| Gradient | CPU to 1080p, on a par at 3840x2160 | CPU to 1080p, GPU at 3840x2160 | CPU at 0.15 MP, GPU from 1080p | GPU at every size |
+
+Where the GPU starts to win between 0.15 and 2.1 MP, the crossover lies in that
+range, but no size in between was measured.
+
+The frames of the drone's low-latency mode are 1920x1080: a 3x3 convolution and
+the gradient stay on the CPU there when the frame has to be copied, and every
+other task is faster on either GPU.
+
 ## Related
 
 - [libs/eval](../../libs/eval/) — Evaluation framework, `CVPerformanceTaskBase`
