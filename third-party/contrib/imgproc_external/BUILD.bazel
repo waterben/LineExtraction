@@ -8,6 +8,7 @@ original copyrights. Used by libs/imgproc through thin wrapper classes.
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/bazel:copts.bzl", "posix_copts")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -20,14 +21,14 @@ cc_library(
         ],
         allow_empty = True,
     ),
-    copts = [
+    copts = posix_copts([
         "-Wno-old-style-cast",
         "-Wno-conversion",
         "-Wno-sign-conversion",
         "-Wno-effc++",
         "-Wno-unused-parameter",
         "-Wno-unused-variable",
-    ],
+    ]),
     includes = ["include"],
     visibility = ["//visibility:public"],
     deps = [

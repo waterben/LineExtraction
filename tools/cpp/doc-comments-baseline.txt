@@ -1636,7 +1636,6 @@ libs/lsd/include/lsd/lsd_base.hpp: point_type has no /// comment
 libs/lsd/include/lsd/lsd_base.hpp: the comment on endPoints_ does not open with @brief
 libs/lsd/include/lsd/lsd_base.hpp: the comment on lineSegments_ does not open with @brief
 libs/lsd/include/lsd/lsd_edlz.hpp: clang could not parse this header
-libs/lsd/include/lsd/lsd_edta.hpp: clang could not parse this header
 libs/lsd/include/lsd/lsd_ep.hpp: clang could not parse this header
 libs/lsd/include/lsd/lsd_fgioi.hpp: clang could not parse this header
 libs/utility/include/utility/console_app.hpp: the comment on help_ does not open with @brief
