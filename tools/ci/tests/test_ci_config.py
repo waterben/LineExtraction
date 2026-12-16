@@ -4,8 +4,8 @@ Makefile and runs its gate with `runner = "commands"`."""
 
 from __future__ import annotations
 
+import os
 import subprocess
-import sys
 import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -22,10 +22,38 @@ ROOT = Path(__file__).resolve().parents[3]
 ANSWERS = ROOT / ".agents/selection.toml"
 
 
-def _mapped_targets() -> set[str]:
-    """Every target `.agents/project.toml`'s [commands.make] maps."""
-    overlay = tomllib.loads((ROOT / ".agents/project.toml").read_text("utf-8"))
-    return set(overlay.get("commands", {}).get("make", {}))
+def _phony_targets() -> set[str]:
+    """Every target the Makefile declares `.PHONY`, from its database, or,
+    in a repository without a Makefile, every target its overlay maps.
+
+    A plain `make -n <name>` would also accept a file or directory the tree has,
+    such as `docs`, which no rule makes."""
+    if not (ROOT / "Makefile").exists():
+        overlay = tomllib.loads(
+            (ROOT / ".agents/project.toml").read_text(encoding="utf-8")
+        )
+        return set(overlay.get("commands", {}).get("make", {}))
+    # Scrubbed of what a make that runs pytest exports, so the test holds there.
+    scrubbed = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
+    }
+    # -q exits nonzero whenever a target is out of date, so only stdout counts.
+    database = subprocess.run(
+        ["make", "-pRrq", "--no-print-directory", "-f", "Makefile"],
+        cwd=ROOT,
+        env=scrubbed,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    return {
+        word
+        for line in database.splitlines()
+        if line.startswith(".PHONY:")
+        for word in line.split(":", 1)[1].split()
+    }
 
 
 def test_every_job_target_is_a_make_target() -> None:
@@ -34,13 +62,14 @@ def test_every_job_target_is_a_make_target() -> None:
     # repository may name none, and passes on nothing; the lint contract holds
     # one with the web stack to its e2e job.
     assert jobs or ANSWERS.exists(), "the job table names no job"
-    mapped = _mapped_targets()
-    assert mapped, ".agents/project.toml maps no target"
+    phony = _phony_targets()
+    assert phony, "the repository declares no target"
     missing = [
-        f"[jobs.{job.name}] runs {target!r}, which .agents/project.toml does not map"
+        f"[jobs.{job.name}] runs {target!r}, which this repository does not have"
+        " as a target"
         for job in jobs.values()
         for target in job.targets
-        if target not in mapped
+        if target not in phony
     ]
     assert missing == []
 
@@ -289,7 +318,9 @@ def test_the_mapped_commands_widen_both_narrowings() -> None:
     assert any(scope.matches(glob, overlay) for glob in config.narrow.widen)
     scopes = scope.load_scopes(ROOT / scope.SCOPES)
     assert any(scope.matches(glob, overlay) for glob in scopes.widen)
-    payload = {"pull_request": {"draft": False, "labels": [{"name": "ci:docs"}]}}
+    payload: dict[str, object] = {
+        "pull_request": {"draft": False, "labels": [{"name": "ci:docs"}]}
+    }
     decision = scope.decide("pull_request", payload, [overlay], scopes)
     assert decision.mode == "full", decision.reason
 
@@ -364,23 +395,61 @@ def test_a_bad_schedule_is_refused(text: str, message: str) -> None:
 # --- the gate's steps, as leaves ---------------------------------------------
 
 
+def make_variable(name: str) -> tuple[str, ...]:
+    """What make itself says `name` is in the Makefile, read through an include."""
+    probe = f"include {ROOT / 'Makefile'}\nshow:\n\t@echo $({name})\n"
+    done = subprocess.run(
+        # Like the tool's own call: under a parent make, as `make ci-verify`
+        # runs the suite, make otherwise prints its directory into stdout.
+        ["make", "-s", "--no-print-directory", "-f", "-", "show"],
+        cwd=ROOT,
+        input=probe,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return tuple(done.stdout.split())
+
+
+needs_makefile = pytest.mark.skipif(
+    not (ROOT / "Makefile").exists(),
+    reason="no Makefile: .github/ci.toml lists the steps, as test_targets checks",
+)
+
+
+@needs_makefile
+def test_ci_steps_holds_under_a_parent_make(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `make ci-verify` runs `make test-py`, which runs this suite, so every make
+    # the tests start is nested and inherits -w through MAKEFLAGS.
+    monkeypatch.setenv("MAKELEVEL", "2")
+    monkeypatch.setenv("MAKEFLAGS", "w")
+    test_ci_steps_lists_each_steps_leaves()
+
+
+@needs_makefile
 def test_ci_steps_lists_each_steps_leaves() -> None:
     done = subprocess.run(
-        [sys.executable, "-m", "tools.ci.targets", "steps"],
+        ["make", "-s", "--no-print-directory", "ci-steps"],
         cwd=ROOT,
         check=True,
         capture_output=True,
         text=True,
     )
-    steps = scope.load_config(ROOT / scope.SETTINGS).steps
-    assert steps is not None
+
     lines = done.stdout.splitlines()
     assert lines == [
-        " ".join([step, *steps[step]])
-        for step in ("agents", "lint", "format", "typecheck", "test", "build")
+        "agents agents-check",
+        *(
+            " ".join([step, *make_variable(variable)])
+            for step, variable in [
+                ("lint", "LINT"),
+                ("format", "FORMAT_CHECK"),
+                ("typecheck", "TYPECHECK"),
+                ("test", "TESTS"),
+                ("build", "BUILD"),
+            ]
+        ),
     ]
-    mapped = _mapped_targets()
-    assert [t for line in lines for t in line.split()[1:] if t not in mapped] == []
     assert "lint-py" in lines[1].split()
     # What the tool reads from make is those same lines.
     assert proof.parse_steps(done.stdout) == {

@@ -54,6 +54,8 @@ def _run(tmp_path: Path, targets: str, changed: str) -> list[str]:
         "CHANGED_JSON": changed,
         "PYTHONPATH": str(ROOT),
     }
+    # From a scratch directory with no .github/ci.toml, so the runner is make
+    # whichever runner this repository uses: the step's split is the same.
     subprocess.run(
         ["bash", "-eo", "pipefail", "-c", _script("Tests")],
         env=env,

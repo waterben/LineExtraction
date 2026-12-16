@@ -1,14 +1,17 @@
 ---
 name: Security
 
-# Secret scanning on every pull request and on main. Nothing is scheduled: a
-# manual run scans the whole history, so a rule update in the scanner reaches
-# history nobody is pushing to when a person asks for it.
+# Secret scanning on every pull request and on main. The weekly run, which
+# lets a rule update in the scanner reach history nobody is pushing to, is
+# live only under the scaffold's `weekly` schedule answer and commented out
+# otherwise, the template included.
 "on":
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # schedule:
+  #   - cron: "17 4 * * 1"
   workflow_dispatch: {}
 
 concurrency:

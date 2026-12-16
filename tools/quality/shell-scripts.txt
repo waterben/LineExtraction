@@ -1,7 +1,7 @@
-# The shell scripts lint-shell checks (.agents/project.toml), one path per
-# line. The list is explicit, not a glob: a glob would silently start checking
-# a vendored script, and a new script is added here, which is the point --
-# tools/quality/lint_contract_test.sh asserts every tracked .sh file appears.
+# Every shell script shellcheck reads, one per line: `lint-shell` checks
+# exactly these. The list is explicit on purpose, since a glob would silently
+# start checking a vendored script; tools/quality/lint_contract_test.sh fails
+# on a tracked script missing from it.
 .devcontainer/on-start.sh
 tools/dev/bootstrap.sh
 tools/dev/check-available.sh

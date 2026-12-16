@@ -12,6 +12,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from tools.ci import scope, workflows
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -45,10 +47,15 @@ def _git(root: Path, *args: str) -> None:
     )
 
 
-def test_ci_covers_passes_the_verdict_on(tmp_path: Path) -> None:
-    """`ci-covers`, run as this repository maps it, runs the module for real,
-    in a repository that has a base and no record, so the verdict is not safe:
-    the target exits non-zero and prints the module's lines."""
+@pytest.mark.skipif(
+    not (ROOT / "Makefile").exists(),
+    reason="no Makefile: the mapped ci-covers is the module's own exit status",
+)
+def test_make_ci_covers_passes_the_verdict_on(tmp_path: Path) -> None:
+    """`make -s ci-covers` runs the module for real, in a repository that has a
+    base and no record, so the verdict is not safe: the target exits non-zero
+    (make reports a failing recipe as 2, whatever the module's code) and
+    prints the module's lines."""
     repo = tmp_path / "repo"
     (repo / ".agents").mkdir(parents=True)
     (repo / ".github").mkdir()

@@ -676,11 +676,15 @@ asks the person.
 
 Submitting the stack is the person's request. It creates one
 `stack/<change>/L<n>` branch at each cut, the change branch being the top
-layer, and opens one pull request per layer bottom-up: the lowest against
-`main`, each higher one against the layer below. Nothing is ever rebased
-or force-pushed; a lower layer's fix is merged upward. The change is
-archived on its top layer, once every lower layer has merged and a second
-`openspec-verify` on that layer's `HEAD` has cleared it.
+layer, proves every layer on a commit with content, and registers the
+layers as one native GitHub stack with `gh stack link`, which opens one pull
+request per layer bottom-up: the lowest against `main`, each higher one
+against the layer below. A lower layer's fix is carried upward by `gh stack
+rebase` and pushed with `--force-with-lease`, to the stack's own branches
+only. `gh stack` is the `github/gh-stack` extension of `gh` 2.90 or later; a
+cloud session without it runs these commands on a machine that has it. The
+change is archived on its top layer, once every lower layer has merged and a
+second `openspec-verify` on that layer's `HEAD` has cleared it.
 The `## Submitting a stack` section of
 [`change-workflow`](../../.agents/skills/change-workflow/SKILL.md)
 is the procedure.
@@ -1137,7 +1141,14 @@ It runs nothing. A command is unavailable when its program is not
 installed, or when it is a `make` target that
 `tools/dev/check-requirements.txt` gives a requirement this session lacks;
 add a line there when a new target needs a program or a Docker daemon
-beyond what `make setup` installs.
+beyond what `make setup` installs. In a repository whose `.github/ci.toml`
+sets `runner = "commands"`, a mapped command is asked about with the target
+it stands for, and the target's requirements decide, since the mapped line
+runs under bash and its first word need not be a program:
+
+```bash
+tools/dev/check-available.sh --target test-cpp '<the command test-cpp maps to>'
+```
 
 A `Validate:` command the check reports unavailable is deferred: the task
 is implemented anyway, and its `Outcome:` records

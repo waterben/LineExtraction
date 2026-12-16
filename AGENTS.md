@@ -246,12 +246,15 @@ this wide:
 - a stack's own branches are the one widening of "that one branch": a
   request to submit a stack covers creating its `stack/<change>/L<n>`
   branches, pushing them and the change branch, and opening its pull
-  requests; a request to update a stack, one that names it, covers
-  committing the requested fix on the lowest unmerged layer it belongs to,
-  pushing, merging it upward, and merging `main` into the next unmerged
-  layer and pushing it — never a force push, never another branch. Merging
-  any layer's pull request still needs its own request, and the cover for a
-  layer's branch lapses once that layer's pull request is merged or closed;
+  requests as one native GitHub stack; a request to update a stack, one
+  that names it, covers committing the requested fix on the lowest unmerged
+  layer it belongs to, rebasing the layers above it with `gh stack rebase`,
+  bringing the unmerged layers up to `main` with `gh stack sync`, writing a
+  layer's proof onto its own last commit, and pushing them — a force push
+  only with `--force-with-lease` and only to the stack's own branches,
+  never another branch. Merging any layer's pull request still needs its
+  own request, and the cover for a layer's branch lapses once that layer's
+  pull request is merged or closed;
 - it lapses once that branch's pull request has been merged or closed. Check
   before every push; if it has, stop and ask rather than pushing to a branch
   that no longer leads anywhere;
@@ -327,15 +330,13 @@ archived local branch that the person finds by the stop report.
 Every check has a reason: the behavior the change alters, a consumer it
 affects, or a named risk. Run the smallest command that covers the change and
 its direct consumers.
-
-This repository keeps no Makefile. The build and the C++ tests are plain
-Bazel; every other check runs its own tool. The skills and the guides under
-`docs/development/` name each check in the template's spelling,
-`make <target>`: `.agents/project.toml`'s `[commands.make]` table maps every
-such target to the command this repository runs for it, and
-`python3 -m tools.ci.targets run <target>` runs it, as CI and the local proof
-do. `.github/ci.toml`'s `[gate.steps]` lists the gate's targets, and
-`python3 -m tools.ci.targets steps` prints them.
+Without a Makefile, as `init --build bazel` leaves a repository, the
+commands below keep the template's spelling, `make <target>`:
+`.agents/project.toml`'s `[commands.make]` table maps every such target to
+the command the repository runs for it,
+`python3 -m tools.ci.targets run <target>` runs it, as CI and the local
+proof do, and `python3 -m tools.ci.targets run help` lists them
+([A repository without a Makefile](docs/development/ci.md#a-repository-without-a-makefile)).
 
 ```bash
 bazel build //...                            # everything

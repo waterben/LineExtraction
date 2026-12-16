@@ -13,6 +13,7 @@ import pytest
 
 from tools.agents import planning_proposals
 from tools.ci import targets
+from tools.ci.proof import parse_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -51,21 +52,12 @@ def test_loose_proposal_fails(
     assert "docs/untracked/" in err
 
 
-def _step(step: str) -> set[str]:
-    """The targets the gate's `step` runs, from .github/ci.toml: this
-    repository keeps no Makefile."""
-    for line in targets.steps_text(ROOT).splitlines():
-        name, *names = line.split()
-        if name == step:
-            return set(names)
-    return set()
-
-
 def test_runs_in_the_test_step_never_in_lint() -> None:
     # A draft pull request runs lint only and must be able to carry a
     # proposal for review; the gate on a ready one and on main must not.
-    assert "proposals-check" in _step("test")
-    assert "proposals-check" not in _step("lint")
+    steps = parse_steps(targets.steps_text(ROOT))
+    assert "proposals-check" in steps["test"]
+    assert "proposals-check" not in steps["lint"]
 
     scopes_file = ROOT / ".github" / "ci-scopes.toml"
     if not scopes_file.is_file():  # the ci-scopes module is switched off

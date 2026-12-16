@@ -6,6 +6,7 @@ a finding names the key as a reader of the file sees it.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 
 from tools.agents import project_overlay
 from tools.ci import targets
+from tools.ci.proof import parse_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 OVERLAY = ROOT / ".agents" / "project.toml"
@@ -439,25 +441,54 @@ def test_command_subcommand(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     assert project_overlay.main([*argv, "make", "check"]) == 1
 
 
+MAKEFILE = ROOT / "Makefile"
 CI_SCOPES = ROOT / ".github" / "ci-scopes.toml"
 CI_SCOPES_DOC = ROOT / "docs" / "development" / "ci-scopes.md"
 
 
-def _step(step: str) -> list[str]:
-    """The targets the gate's `step` runs, from .github/ci.toml: this
-    repository keeps no Makefile, and each target runs as mapped here."""
-    for line in targets.steps_text(ROOT).splitlines():
-        name, *names = line.split()
-        if name == step:
-            return names
-    return []
+def _make_words(text: str, name: str) -> list[str]:
+    """The words of every `name` assignment, continuation lines included."""
+    joined = re.sub(r"\\\n\s*", " ", text)
+    words: list[str] = []
+    for match in re.finditer(
+        rf"^{re.escape(name)}\s*[:+?]?=(.*)$", joined, re.MULTILINE
+    ):
+        words.extend(match.group(1).split())
+    return words
+
+
+def _recipe(text: str, target: str) -> str:
+    """The recipe lines of a target, tab-indented, or nothing when it has none."""
+    lines = text.splitlines()
+    start = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if re.match(rf"^{re.escape(target)}:", line)
+        ),
+        None,
+    )
+    if start is None:
+        return ""
+    recipe: list[str] = []
+    for line in lines[start + 1 :]:
+        if not line.startswith("\t"):
+            break
+        recipe.append(line)
+    return "\n".join(recipe)
 
 
 def test_make_test_runs_the_project_check() -> None:
-    assert "project-check" in _step("test")
-    assert "tools.agents.project_overlay check" in targets.describe(
-        ROOT, "project-check"
-    )
+    if MAKEFILE.exists():
+        makefile = MAKEFILE.read_text(encoding="utf-8")
+        assert "project-check" in _make_words(makefile, "PHONY")
+        assert "project-check" in _make_words(makefile, "TESTS")
+        assert "tools.agents.project_overlay check" in _recipe(
+            makefile, "project-check"
+        )
+    # Whichever runner the gate uses.
+    assert "project-check" in parse_steps(targets.steps_text(ROOT))["test"]
+    assert "tools.agents.project_overlay check" in targets.recipe(ROOT, "project-check")
     # The CI scope is the ci-scopes module's; a repository without it has no file.
     if CI_SCOPES.exists():
         scopes = tomllib.loads(CI_SCOPES.read_text(encoding="utf-8"))

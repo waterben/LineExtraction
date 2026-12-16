@@ -1010,16 +1010,23 @@ def test_a_push_of_several_commits_cannot_set_the_setting_for_itself(
     repo: Path, tmp_path: Path
 ) -> None:
     # HEAD^1 is the first of the pushed commits, which says "trust"; main said
-    # "full" before the push.
+    # "full" before the push, and the setting is read from there.
     before = two_commits_on_main(repo)
     result = run_decide(repo, tmp_path, steps=STEPS_TEXT, payload={"before": before})
     lines = outputs(result)
     assert (lines["setup"], lines["agents"]) == ("true", "agents-check")
     assert lines["lint"] == "lint"
-    assert (
-        "HEAD^1 is not the commit main pointed at before the push" in (lines["reason"])
-    )
+    assert f"{before}:.github/ci.toml" in lines["reason"]
     assert "full gate" in lines["reason"]
+    # A `before` off the pushed commit's first-parent chain reads nothing.
+    elsewhere = git(repo, "rev-parse", "HEAD^1")
+    git(repo, "checkout", "-q", "-b", "other", before)
+    commit_file(repo, "other.txt", "Elsewhere")
+    lone = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-")
+    assert scope.push_base(repo, lone) == ("", scope.NOT_BEFORE)
+    assert scope.push_base(repo, elsewhere) == ("HEAD^1", "")
+    assert scope.push_base(repo, before) == (before, "")
 
 
 def test_a_push_of_one_commit_reads_the_setting_before_it(
@@ -1703,10 +1710,14 @@ def test_a_rebase_push_counts_its_changes_unknown(repo: Path, tmp_path: Path) ->
     before = git(repo, "rev-parse", "HEAD")
     commit_file(repo, "apps/web/src/main.ts", "Change the app")
     commit_file(repo, "docs/development/ci.md", "Document it")
-    # HEAD^1 is the first pushed commit: its diff alone would miss the app.
+    # HEAD^1 is the first pushed commit: its diff alone would miss the app, so
+    # the push is listed against `before`, on its first-parent chain.
     assert git(repo, "rev-parse", "HEAD^1") != before
+    assert scope.changed_files("push", {"before": before}, repo) == [
+        "apps/web/src/main.ts",
+        "docs/development/ci.md",
+    ]
     payloads: list[dict[str, object]] = [
-        {"before": before},
         {},
         {"before": ZEROS},
         {"before": 7},
@@ -1886,8 +1897,7 @@ def test_a_first_parent_reason_names_what_cannot_be_read(repo: Path) -> None:
     moved = scope.settings_before_merge(repo, before=ZEROS)
     assert (moved.main, moved.reason) == (
         "full",
-        "HEAD^1 is not the commit main pointed at before the push, so the setting"
-        " cannot be read from before it",
+        f"{scope.NOT_BEFORE}, so the setting cannot be read from before it",
     )
 
 
@@ -2718,3 +2728,34 @@ def test_ci_skip_is_ignored_without_the_steps(tmp_path: Path) -> None:
     assert ignored["job_images"] == "images-smoke"
     assert "ci:skip" in ignored["reason"]
     assert "ignored" in ignored["reason"]
+
+
+def test_a_native_stack_merge_honors_the_top_layers_proof(
+    repo: Path, tmp_path: Path
+) -> None:
+    # GitHub merges a native stack as one push of a merge commit per layer, so
+    # HEAD^1 is the lower layer's merge, not main before the push.
+    commit_file(repo, ".github/ci.toml", "Set it", TRUST_TEXT + JOBS_TEXT)
+    before = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "l1")
+    commit_file(repo, "docs/one.md", "Layer one")
+    git(repo, "checkout", "-q", "-b", "l2")
+    proven = commit_file(
+        repo, "apps/web/src/main.ts", "Layer two\n\nCI-Verified: {tree} lint-py"
+    )
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge layer one", "l1")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge layer two", "l2")
+    assert git(repo, "rev-parse", "HEAD^1") != before
+    assert scope.tree_under_test(repo) == proven
+    assert scope.push_base(repo, before) == (before, "")
+    assert scope.settings_before_merge(repo, before=before).main == "trust"
+    assert scope.changed_files("push", {"before": before}, repo) == [
+        "apps/web/src/main.ts",
+        "docs/one.md",
+    ]
+    lines = outputs(
+        run_decide(repo, tmp_path, steps=STEPS_TEXT, payload={"before": before})
+    )
+    assert lines["lint"] == "lint-web"
+    assert proven in lines["reason"]

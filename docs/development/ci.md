@@ -13,11 +13,11 @@ This guide explains what each run must do.
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | `plan` | decides what every other job of the run checks, before anything is installed: `tools/ci/scope.py plan` prints the targets of each gate step and of each slow job ([What runs when](#what-runs-when)) |
 | `.github/workflows/ci.yml` | `gate` | `make agents-check`, `make lint`, `make format-check`, `make typecheck`, `make test`, `make build` -- the steps of `make check`, named one by one so a failure names itself, each running the targets `plan` named for it |
-| `.github/workflows/ci.yml` | `dev-image` | `make dev-image-check`: builds `containers/dev.Dockerfile`, then runs `make setup-deps`, `make doctor` and `make check` inside the image -- when `containers/dev.Dockerfile`, `containers/packages/`, the files directly under `tools/dev/` (not its tests), `.devcontainer/` or `.dockerignore` change, less what a valid proof covers, and in every full run ([The slow jobs](#the-slow-jobs), [The dev image](#the-dev-image)) |
+| `.github/workflows/ci.yml` | `dev-image` | `make dev-image-check`: builds `containers/dev.Dockerfile`, then runs `make setup-deps`, `make doctor` and the smoke run `make agents-check lint format-check` inside the image, not the full gate again -- when `containers/dev.Dockerfile`, `containers/packages/`, the files directly under `tools/dev/` (not its tests), `.devcontainer/` or `.dockerignore` change, less what a valid proof covers, and in every full run ([The slow jobs](#the-slow-jobs), [The dev image](#the-dev-image)) |
 | `.github/workflows/coverage.yml` | `cpp` | `make coverage-cpp`: each package's line coverage against its floor in `tools/cpp/coverage-floors.txt` -- only in a full run: monthly, by hand, and on a pull request labeled `ci:full` ([The slow jobs](#the-slow-jobs)) |
 | `.github/workflows/sanitizers.yml` | `cpp` | `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`, and `make sanitize-cpp-tsan` only when dispatched by hand with `sanitizer=tsan` -- only in a full run: monthly, by hand, and on a pull request labeled `ci:full` ([The slow jobs](#the-slow-jobs)) |
 | `.github/workflows/release.yml` | `release` | run by hand on the default branch, in the `release` environment: the next free `YYYY.MM.DD.N` version, `make check`, the release's files, and a tag and GitHub release with generated notes ([Releases](release.md)) |
-| `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request, on `main` and by hand; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
+| `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request and on `main`, and weekly where the `schedule` answer is `weekly`; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
 | `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
 
@@ -121,9 +121,12 @@ run: the monthly run, a manual run, and a pull request labeled `ci:full`; the
 weekly run names all but the ones `[schedule]` lists as monthly in a week in
 which `main` moved, and only the weekly ones in a quiet week. A
 pull request's changed files are its merge commit's against the base; a
-push's are the pushed commit's against its first parent, and count as
-unknown when that parent is not the commit `main` pointed at before the push,
-as on a rebase merge or a push of several commits.
+push's are the pushed commit's against the commit `main` pointed at before
+the push: its first parent for a merge commit, a squash merge or a push of one
+commit, and that commit itself, further down the first-parent chain, for a
+native stack's merge (one merge commit per layer), a rebase merge or another
+push of several commits. They count as unknown when that commit is not on the
+chain.
 An edit to `.github/ci.toml` that leaves its tables as they were -- a
 comment or the layout alone -- is no change for a slow job: both sides are
 parsed, and only a side that differs, is missing or does not parse counts.
@@ -186,10 +189,11 @@ The plan job decides what every job runs.
 ## Narrowed lint
 
 A pull request lints only the files it changes, and so does a push to `main`
-whose first parent is the commit `main` pointed at before it -- a merge
-commit, a squash merge or a push of one commit -- against that commit; a
-scheduled run, a manual run, and a push of several commits or a rebase merge
-lint the whole tree. `plan` decides which, as its `changed` output. A miss
+against the commit `main` pointed at before it, wherever that commit sits on
+the pushed commit's first-parent chain -- a merge commit, a squash merge, a
+push of one commit, a native stack's merge or a rebase merge; a scheduled
+run, a manual run, and a push whose `before` is not on that chain lint the
+whole tree. `plan` decides which, as its `changed` output. A miss
 that narrowing allows is acceptable: a narrowed run can miss a finding only
 in a file the change did not touch, which the run that changed it checked. The same list narrows
 `test-cpp` and `typecheck-cpp`, below.
@@ -215,13 +219,12 @@ depends on lists the file there. A configuration with no `[narrow]` table never 
 **The `changed` output.** For a pull request, draft or ready, `plan` prints
 `changed` as a one-line JSON list of the repository-relative paths the pull
 request changes, both names of a renamed file included; for a push to `main`,
-the paths the pushed commit changes against its first parent. It prints it
-empty, and every linter reads the whole tree, when:
+the paths the pushed commit changes against the commit `main` pointed at
+before it. It prints it empty, and every linter reads the whole tree, when:
 
 - the event is the schedule or a manual run;
-- the event is a push whose first parent is not the commit `main` pointed at
-  before it, as on a rebase merge or a push of several commits, so its
-  changed files cannot be listed;
+- the event is a push whose `before` is not on the pushed commit's
+  first-parent chain in the checkout, so its changed files cannot be listed;
 - the pull request is labeled `ci:full`;
 - its changed files cannot be listed;
 - it changes more than `max_files` files;
@@ -484,9 +487,23 @@ In this order:
    line names.
 
 For work that is already committed, `make ci-verify` on a clean tree and then
-`make ci-record` makes one empty commit, `Record the local checks`, carrying
-the line for `HEAD`'s tree. It refuses a dirty tree, a staged change, a
-missing record and a record for another tree.
+`make ci-record` carries the line for `HEAD`'s tree. When no remote-tracking
+branch contains `HEAD` yet, it amends `HEAD`, adding the line to its message
+and keeping its tree and parents; once `HEAD` was pushed, it makes one empty
+commit, `Record the local checks`, instead, unless `make ci-record AMEND=1`
+asks for the amend. It refuses a dirty tree, a staged change, a missing record
+and a record for another tree.
+
+The difference matters for a branch that may be rebased. GitHub merges a
+native stack by rebasing each layer onto `main`, and that rebase drops an
+empty commit, with the proof it carried, while it keeps every other commit's
+message and, where the layer's base did not move, its tree. A push to `main`
+then finds no proof for a tree that was proven and runs the gate. So every
+layer of a stack carries its proof on a commit with content: commit with the
+trailer, or run `make ci-record` before the first push of that commit, or
+`make ci-record AMEND=1` after it and push the layer's branch with
+`--force-with-lease`, which only a stack's own layer branches allow
+([AGENTS.md](../../AGENTS.md#online-sessions)).
 
 Locally, a commit still needs the person's request, as
 [AGENTS.md](../../AGENTS.md) says: `make ci-record` makes a commit like any
@@ -606,19 +623,20 @@ contributor wrote, and it sets `main = "full"`: every push to `main` runs the
 full gate and the slow jobs its changes reach, whatever a proof says. Its
 GitHub-hosted CI costs nothing, so the check costs only time.
 
-`plan` reads `[proof]` alone from the pushed commit's first parent, `main`
-as it was before the merge, and not from the merged tree; the file's `[jobs]`
-tables are read from the tree under test, like the workflow. A pull request
-that changes the setting therefore takes effect only after it lands, and
-cannot get its own proof honored by loosening it. That holds when the first
-parent is the commit `main` pointed at before the push, which the push event
-names as `before`: a merge commit, a squash merge and a push of one commit. On
-a rebase merge of several commits, or any push of several commits, the first
-parent is one of the pushed commits, which the push may have written itself,
-so `plan` cannot read the setting from before it: the full gate runs, and
-every slow job, since the push's changed files then count as unknown. So
-they do for a push with no first parent in the checkout, or with no usable
-`before`, as a new branch has. The summary says why.
+`plan` reads `[proof]` alone from `main` as it was before the push, the
+commit the push event names as `before`, and not from the merged tree; the
+file's `[jobs]` tables are read from the tree under test, like the workflow. A
+pull request that changes the setting therefore takes effect only after it
+lands, and cannot get its own proof honored by loosening it. For a merge
+commit, a squash merge and a push of one commit, `before` is the pushed
+commit's first parent. A push of several commits -- GitHub's merge of a native
+stack, which pushes one merge commit per layer, or a rebase merge -- leaves
+`before` further down the first-parent chain: the workflow fetches the first
+parents down to it, at most 50, and `plan` reads the setting from `before`
+itself, which none of the pushed commits wrote. Where `before` is not on that
+chain, the pushed commit has no first parent in the checkout, or there is no
+usable `before`, as for a new branch, the full gate runs, and every slow job,
+since the push's changed files then count as unknown. The summary says why.
 
 Trusting the proof on `main` trusts everyone whose commits get merged. Anyone
 who can push can write a `CI-Verified:` line, and every merge method carries
@@ -668,7 +686,7 @@ answer:
 `none`, the default, starts none, and then a pull request and the push to `main` check what they
 change and a manual run (`workflow_dispatch`, from the Actions tab) checks
 everything; `monthly` turns on the monthly full run of `ci.yml` and of the
-full-run workflows; `weekly` the weekly run of `ci.yml` as well. Every
+full-run workflows; `weekly` the weekly run of `ci.yml` and the weekly secret scan of `security.yml` as well. Every
 schedule trigger is in its file either way, live or commented out, and
 the next update of the repository changes the answer.
 The template itself
@@ -796,9 +814,14 @@ The gate provisions a runner with `tools/dev/install-tools.sh` directly, so
 nothing in it builds the image the dev container uses. The `dev-image` job of
 `ci.yml` does, whenever a file the image is made from changes ([The slow
 jobs](#the-slow-jobs)): it runs `make dev-image-check`, which builds
-`containers/dev.Dockerfile` and then runs the gate inside the image, in one
-container: the locked dependency syncs (`make setup-deps`), `make doctor` to
-compare the installed tools with the pins, and `make check`.
+`containers/dev.Dockerfile` and then checks that it provisions and runs, in
+one container: the locked dependency syncs (`make setup-deps`), `make doctor`
+to compare the installed tools with the pins, and a smoke run of the fast
+checks, `make agents-check lint format-check`, which starts every linter and
+formatter the image installs. It does not run the full gate again: the proof
+or the gate job runs that on the same tree, and repeating it in a cold image,
+every C++ test and the whole-tree clang-tidy included, took an hour or more
+on a self-hosted runner while adding nothing only the image could show.
 
 `tools/dev/dev-image-check.sh` runs in a throwaway copy of the staged tree,
 never the live checkout, so a local run never touches the host's
@@ -844,12 +867,23 @@ build = ["build-cpp"]
 and maps every target those lists name in `.agents/project.toml`'s
 `[commands.make]` table, the same table the skills read, for example
 `test-cpp = "bazel test {BAZEL_FLAGS:} //..."`.
+A new repository gets both from `init --build bazel`, which leaves out the
+`make` module: it writes the template's mapping of every target its
+selection has, and the gate steps its Makefile would have printed
+([Scaffold](scaffold.md#modules)).
+`lint-shell` reads its scripts from `tools/quality/shell-scripts.txt`, with
+or without a Makefile, and the setup action, the cloud-session setup, the
+bootstrap script, the dev container and the dev image check run every target
+through `python3 -m tools.ci.targets run`, so they work either way.
 The targets of `.github/ci-scopes.toml`'s areas need a mapping too.
 `tools/ci/targets.py` then runs each target as its mapped command, under
 bash, in the plan job's step list and in every gate step and slow job of
 `ci.yml`, and in `coverage.yml` and `sanitizers.yml` where the repository has
 them.
-A local proof's run goes through it as well.
+A local proof's run goes through it as well, and asks
+`tools/dev/check-available.sh --target <target> '<mapped command>'` whether
+a target can run here, so `tools/dev/check-requirements.txt` still names
+what each target needs beyond bash and what setup installs.
 A target the table does not map fails the run by name rather than passing
 unchecked.
 `.agents/project.toml` and `[gate.steps]` are then what CI runs: a check is
@@ -863,6 +897,21 @@ A variable CI hands a target, such as `CHANGED_FILES` for the narrowed
 linters, reaches the mapped command's environment, and fills a
 `{CHANGED_FILES}` or `{CHANGED_FILES:}` placeholder where the mapping names
 one, so a Bazel lint target can narrow to the changed files as make's does.
+The targets that narrow are the ones the Makefile narrows: `lint-py`,
+`lint-shell`, `lint-yaml`, `lint-spell`, `lint-cpp`, `typecheck-cpp` and
+`test-cpp`, the list `tools/ci/evidence.py` keeps as `NARROWED`. A mapping
+of one of them that never reads `CHANGED_FILES` still passes, but checks the
+whole tree on every pull request, so map each to a command that narrows when
+the variable is set and checks everything when it is empty:
+
+```toml
+lint-py = '''if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run py; else uv run ruff check --force-exclude .; fi'''
+typecheck-cpp = "uv run python -m tools.cpp.clang_tidy {BAZEL_FLAGS:}"
+```
+
+`tools/ci/changed.py` narrows the linters, and `tools/cpp/clang_tidy.py` and
+`tools/cpp/affected.py` read the variable themselves, whichever runner calls
+them.
 Everything else works as it does with make.
 
 ## The setup action

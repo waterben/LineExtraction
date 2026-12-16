@@ -117,6 +117,24 @@ def describe(root: Path, target: str) -> str:
     return argv[2] if argv[:2] == ["bash", "-c"] else shlex.join(argv)
 
 
+def recipe(root: Path, target: str) -> str:
+    """What `target` would run, as text, without running it: `make -n`'s
+    output under make, the mapped command under `commands`. A check reads it
+    to see that a target runs the tool it should, whichever runner is on."""
+    if config(root).runner != "make":
+        return describe(root, target)
+    done = subprocess.run(
+        ["make", "-n", "--no-print-directory", target],
+        cwd=root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode != 0:
+        raise TargetError(f"make -n {target} exited {done.returncode}: {done.stderr}")
+    return done.stdout
+
+
 def run(
     root: Path,
     targets: Sequence[str],

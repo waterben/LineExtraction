@@ -132,9 +132,25 @@ def test_the_gate_table_is_strict(text: str, message: str) -> None:
         parse_config(text, "ci.toml")
 
 
-def test_the_repository_runs_its_gate_with_its_mapped_commands() -> None:
+def test_the_repository_runs_its_gate_with_its_own_runner() -> None:
+    """make where the repository keeps a Makefile, the mapped commands where
+    it does not."""
     root = Path(__file__).resolve().parents[3]
-    assert targets.config(root).runner == "commands"
-    for line in targets.steps_text(root).splitlines():
-        for target in line.split()[1:]:
-            assert targets.describe(root, target)
+    expected = "make" if (root / "Makefile").exists() else "commands"
+    assert targets.config(root).runner == expected
+
+
+def test_a_recipe_is_the_mapped_command(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    assert targets.recipe(repo, "test-cpp") == "exit 3"
+
+
+def test_a_recipe_under_make_is_the_dry_run(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, ci="", overlay=None)
+    (repo / "Makefile").write_text(
+        ".PHONY: hello\nhello:\n\techo hello > out.txt\n", encoding="utf-8"
+    )
+    assert targets.recipe(repo, "hello") == "echo hello > out.txt\n"
+    assert not (repo / "out.txt").exists()
+    with pytest.raises(targets.TargetError, match="make -n missing"):
+        targets.recipe(repo, "missing")

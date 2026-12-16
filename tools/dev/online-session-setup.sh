@@ -46,17 +46,22 @@ if [[ ${#missing_packages[@]} -gt 0 ]]; then
   } >&2 || echo "online-session-setup: installing ${missing_packages[*]} from containers/packages/ubuntu-cpp.txt failed; without them the C++ targets will not run here, so report them as not run" >&2
 fi
 
+# Each target runs through tools/ci/targets.py: with make, or as the command
+# .agents/project.toml maps it to where the repository keeps no Makefile.
+run_target() {
+  (cd "$root" && python3 -m tools.ci.targets run "$@")
+}
 {
   "$root/tools/dev/install-tools.sh" --prefix "$HOME/.local" \
     && export PATH="$HOME/.local/bin:$PATH" \
-    && (cd "$root" && python3 -m tools.ci.targets run setup-deps)
-} >&2 || echo "online-session-setup: provisioning incomplete; run 'bash tools/dev/doctor.sh' to see what is missing" >&2
+    && run_target setup-deps
+} >&2 || echo "online-session-setup: provisioning incomplete; run the doctor target to see what is missing" >&2
 
 # The proxy refuses GitHub source archives, so rebuild them into Bazel's
 # repository cache once the pinned Bazel is installed. The `online`
 # configuration above is already selected, and a failure is reported, never
 # fatal: the session carries on without the archives it could not fetch.
 export PATH="$HOME/.local/bin:$PATH"
-(cd "$root" && python3 -m tools.ci.targets run prefetch-cpp) >&2 \
-  || echo "online-session-setup: 'prefetch-cpp' failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to a full run, and report them as not run (rerun it to see which repository it names)" >&2
+run_target prefetch-cpp >&2 \
+  || echo "online-session-setup: the prefetch-cpp target failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to a full run, and report them as not run (rerun it to see which repository it names)" >&2
 exit 0
