@@ -153,7 +153,12 @@ roughly 20 to 30 billed minutes.
      commit the staged index with the trailer (`line=$(python3 -m
      tools.ci.evidence trailer) && git commit --trailer "$line"`). For work
      already committed (step 2 above), run `make ci-verify` on the clean
-     branch, then `make ci-record`, which makes one empty commit. Then run
+     branch, then `make ci-record`, which writes the line onto `HEAD` while
+     no remote branch holds it and makes one empty commit once one does.
+     A branch that may be rebased, such as a layer of a native stack, never
+     relies on that empty commit, because GitHub's rebase drops it with its
+     proof: commit with the trailer, or run `make ci-record` before the first
+     push of the commit it proves. Then run
      `make ci-covers`: exit 0 means `ci:skip` is safe, so add the label;
      any other exit means it is not, so remove the label before the push.
      Then push. The commit and the push keep their own consent, as above;
@@ -280,9 +285,9 @@ the stack section below says.
 A change whose run outgrew one pull request carries cuts in its
 `stack.md`, one per layer (see
 [the task loop](../../../.agents/skills/change-workflow/references/task-loop.md)).
-Those cuts are submitted as
-base-chained pull requests -- and only then, since a cut is still editable
-while no layer branch exists.
+Those cuts are submitted as one
+native GitHub stack of pull requests -- and only then, since a cut is still
+editable while no layer branch exists.
 
 Submit only where the person asks for it, as opening any pull request
 needs its own request, or where a `full-unattended` run reaches its end
@@ -303,21 +308,63 @@ uv run python -m tools.planning.stack layers openspec/changes/<name> --head <bra
 ```
 
 Create a `stack/<change>/L<n>` branch at the commit each row but the last
-names -- the last row is the change branch -- push those branches and the
-change branch, and open one pull request per layer, bottom-up, each
-against the base the row names, its body naming its place in the stack and
-the pull request below it. Where a push of a layer branch is refused, stop
-there, report which branches were pushed, and say the stack is submitted
-from a local session: never retry on another branch name and never push
-the layers another way.
+names -- the last row is the change branch.
+Give every layer its proof before anything is pushed: `make ci-verify` on
+the layer's checkout, then `make ci-record`, which writes the proof onto the
+layer's own last commit while no remote branch holds it. A layer below
+another is rebased by GitHub when the stack merges, and that rebase drops
+an empty commit with the proof it carried; a proof on a commit with content
+survives it, because the rebase keeps every message and, where the base did
+not move, the tree. Each layer needs its own proof, or marking it ready
+runs the full gate.
+
+Then register the stack as one native GitHub stack, bottom to top, which
+pushes the branches and opens the missing pull requests base-chained:
+
+```bash
+gh stack link --base main stack/<change>/L1 stack/<change>/L2 <change-branch>
+```
+
+The pull requests open as drafts. Add each one's CI labels while it is a
+draft
+-- `ci:skip` where `make ci-covers` exits 0 on that layer
+and otherwise the `ci:<area>` labels `make ci-areas` names
+--
+and only then mark the layers ready, lowest first (`gh pr ready <n>`), so
+the run that `ready_for_review` starts reads the labels. Each body names its
+place in the stack and the pull request below it.
+
+`gh stack` is the `github/gh-stack` extension of `gh` 2.90 or later. A
+cloud session whose `gh` is limited to the REST API has neither, so it runs
+these commands through a session on a machine that has them, one whose
+load is low, and never opens the layers as plain base-chained pull requests
+instead. Where no such machine answers, stop there, say which branches
+exist, report which branches were pushed, and say the stack waits for one. Where a push
+of a layer branch is refused, stop the same way: never retry on another
+branch name and never push the layers another way.
 
 Updating a stack is the person's request too, and one that names it:
-commit the fix on the lowest unmerged layer it belongs to, push, merge
-that layer into each layer above it in order -- never rebase, never force
-push -- and merge `main` into the next unmerged layer and push it, so its
-CI runs. The layers merge bottom-up, with merge commits and never
-squashed, and merging any layer's pull request needs its own request. A
-layer's cover lapses once its pull request is merged or closed.
+commit the fix on the lowest unmerged layer it belongs to, give that layer
+its proof again, then `gh stack rebase` to carry every layer above it onto
+the new commit and `gh stack push`, which pushes the stack's own branches
+with `--force-with-lease`. `gh stack sync` brings the unmerged layers up to
+`main` the same way once `main` moved.
+A layer pushed before its proof was written takes it with
+`make ci-record AMEND=1`, then `gh stack push`.
+That
+lease-guarded push of the stack's own branches is the only force push a
+stack allows; never rebase or force push any other branch. A layer's cover
+lapses once its pull request is merged or closed.
+
+The layers merge bottom-up, with merge commits and never squashed, and
+merging any layer's pull request needs its own request. `gh stack merge
+<top pull request> --merge` merges every layer up to it at once; from a
+cloud session, `gh api -X PUT repos/<owner>/<repo>/pulls/<top>/merge-async
+-f merge_method=merge` does the same, where the plain merge endpoint
+refuses a stacked pull request. GitHub rebases the layers onto `main` as it
+merges them, so `main` holds a proven layer's tree only where `main` did
+not move during the merge; the push to `main` then skips what the top
+layer's proof covers.
 
 The archive happens on the top layer, once every lower layer's pull
 request has merged, after a second `openspec-verify` on that layer's

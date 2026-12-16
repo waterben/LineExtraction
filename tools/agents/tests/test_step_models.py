@@ -18,6 +18,7 @@ import pytest
 
 from tools.agents import consent_rules, step_models
 from tools.ci import targets
+from tools.ci.proof import parse_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = ROOT / ".agents" / "models.toml"
@@ -705,14 +706,41 @@ def test_check_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert "absent.toml" in capsys.readouterr().err
 
 
-def test_models_check_is_a_gate_target() -> None:
-    """The check runs from the gate's test step, as the command this
-    repository maps it to: there is no Makefile here."""
-    root = REGISTRY.parent.parent
-    steps = targets.steps_text(root).splitlines()
-    test = next(line.split()[1:] for line in steps if line.split()[0] == "test")
-    assert "models-check" in test
-    assert "tools.agents.step_models check" in targets.describe(root, "models-check")
+def test_models_check_is_a_phony_gate_target() -> None:
+    """The check runs from the gate, and `make` never mistakes it for a
+    file: a target left out of .PHONY reports "nothing to be done" the
+    moment a path of that name appears, and the gate silently loses it."""
+    assert "models-check" in parse_steps(targets.steps_text(ROOT))["test"]
+    makefile = ROOT / "Makefile"
+    if makefile.exists():  # a repository without one maps the target instead
+        text = makefile.read_text(encoding="utf-8")
+        assert "models-check" in _prerequisites(text, ".PHONY")
+
+
+def _prerequisites(makefile: str, target: str) -> list[str]:
+    """The prerequisites of `target` in `makefile`, with continuation lines
+    joined and each `$(VAR)` reference expanded from its `VAR :=` or
+    `VAR =` definition and its `VAR +=` additions, so a gate written as
+    `test: $(TESTS)` reads the same as one listing its targets inline."""
+    joined = makefile.replace("\\\n", " ")
+    variables: dict[str, str] = {}
+    for name, operator, value in re.findall(
+        r"^([A-Za-z_][A-Za-z0-9_]*)\s*(\+=|:=|=)\s*(.*)$", joined, re.MULTILINE
+    ):
+        prior = variables.get(name, "") if operator == "+=" else ""
+        variables[name] = f"{prior} {value}"
+    line = re.search(rf"^{re.escape(target)}:(?!=)(.*)$", joined, re.MULTILINE)
+    assert line is not None, f"the Makefile has no {target} target"
+    words = line.group(1).split("##", 1)[0].split()
+    expanded: list[str] = []
+    while words:
+        word = words.pop(0)
+        reference = re.fullmatch(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", word)
+        if reference:
+            words[:0] = variables.get(reference.group(1), "").split()
+        else:
+            expanded.append(word)
+    return expanded
 
 
 def test_load_local(tmp_path: Path) -> None:

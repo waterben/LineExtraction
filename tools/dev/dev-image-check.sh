@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Builds containers/dev.Dockerfile and runs the gate inside it, as a developer
-# in the dev container does: `setup-deps`, `doctor` (the installed tools
-# against the pins) and `check`, each run as .agents/project.toml maps it, in
-# one container so the environments `setup-deps` creates are the ones the
-# checks use. It runs in a copy of the staged tree and removes the image and
-# the copy, pass or fail.
+# Builds containers/dev.Dockerfile and checks that it provisions and runs, as a
+# developer in the dev container starts: `make setup-deps`, `make doctor` (the
+# installed tools against the pins) and a smoke run of the fast checks,
+# `make agents-check lint format-check`, in one container so the environments
+# `make setup-deps` creates are the ones the checks use. The full gate is not
+# run again here: the proof or CI's gate already ran it on the same tree, and
+# what only the image can show is that its toolchain installs and every tool
+# starts; the gate's own run proves the code, in or out of the image. It runs
+# in a copy of the staged tree and removes the image and the copy, pass or
+# fail.
 #
 # Usage: tools/dev/dev-image-check.sh
 set -euo pipefail
@@ -52,7 +56,7 @@ docker build --file "$copy/src/containers/dev.Dockerfile" --tag "$image" "$copy/
 # points into that user's home is pointed into the scratch one instead. That
 # uid has no passwd entry, so USER is set too: Bazel names its output base
 # after the user and fails without one. LINEEXTRACTION_REQUIRE_OPENSPEC makes the
-# inner `check` fail, rather than skip, when the OpenSpec schema contract
+# inner `make agents-check` fail, rather than skip, when the OpenSpec schema contract
 # cannot run.
 docker run --rm --user "$(id -u):$(id -g)" \
   --env HOME=/tmp/home --env USER=ci \
@@ -62,7 +66,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
     set -euo pipefail
     python3 -m tools.ci.targets run setup-deps
     python3 -m tools.ci.targets run doctor
-    python3 -m tools.ci.targets run check
+    python3 -m tools.ci.targets run agents-check lint format-check
   '
 
 echo "dev image check: ok"

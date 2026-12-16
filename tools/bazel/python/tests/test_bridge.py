@@ -4,7 +4,6 @@ target leaves behind."""
 
 from __future__ import annotations
 
-import re
 import shutil
 import subprocess
 import sys
@@ -147,6 +146,8 @@ def test_runs_the_bazel_it_is_given_and_shows_its_errors(
 
 
 def _bindings_env(root: Path) -> None:
+    """Run `bindings-env` through the gate's runner: make, or the mapped
+    command."""
     subprocess.run(
         [sys.executable, "-m", "tools.ci.targets", "run", "bindings-env"],
         cwd=root,
@@ -164,7 +165,7 @@ def _imports_the_example(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_bindings_env_imports_the_example(repo_root: Path) -> None:
+def test_make_bindings_env_imports_the_example(repo_root: Path) -> None:
     _bindings_env(repo_root)
     names = {p.name for p in (repo_root / "build" / "bindings").iterdir()}
     assert {"le_geometry.pyi", "le_geometry.so"} <= names
@@ -187,19 +188,9 @@ def test_the_venv_imports_copies_not_the_build(repo_root: Path) -> None:
 
 
 def _dry_run(root: Path, target: str) -> list[str]:
-    """The commands `target` runs, in order, as .agents/project.toml maps it:
-    each `tools.ci.targets run` it starts is replaced by the commands of the
-    targets it names."""
-    lines: list[str] = []
-    for part in re.split(r"&&|;", targets.describe(root, target)):
-        nested = re.search(r"tools\.ci\.targets run (.*)", part)
-        if not nested:
-            lines.append(part.strip())
-            continue
-        for word in nested.group(1).split():
-            if "=" not in word:
-                lines.extend(_dry_run(root, word))
-    return lines
+    """What `target` runs, line by line: make's dry run, or the command the
+    overlay maps it to where the repository keeps no Makefile."""
+    return targets.recipe(root, target).splitlines()
 
 
 def _first(lines: list[str], text: str) -> int:

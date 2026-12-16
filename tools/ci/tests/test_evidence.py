@@ -10,17 +10,15 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import shlex
 import subprocess
-import tomllib
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tools.agents import project_overlay
-from tools.ci import evidence, proof
+from tools.ci import evidence, proof, targets
 
 Runner = Callable[[str], bool]
 Checker = Callable[[str], str | None]
@@ -527,6 +525,38 @@ def test_the_default_check_reads_the_requirements_file(
     reason = check("images-smoke")
     assert reason == (
         "make images-smoke needs no-such-program-xyz: "
+        "no-such-program-xyz is not installed in this session"
+    )
+
+
+def test_the_default_check_reads_a_mapped_targets_requirements(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under `runner = "commands"` the check is asked about the mapped command
+    with the target's name, so the target's requirements still decide and the
+    mapped line's first word, a shell keyword here, is never taken for its
+    program."""
+    (repo / ".github").mkdir(exist_ok=True)
+    (repo / ".github/ci.toml").write_text(
+        '[gate]\nrunner = "commands"\n\n[gate.steps]\n'
+        + "".join(f"{step} = []\n" for step in proof.STEP_NAMES),
+        encoding="utf-8",
+    )
+    (repo / ".agents").mkdir(exist_ok=True)
+    (repo / ".agents/project.toml").write_text(
+        "[commands.make]\n"
+        "lint = 'if true; then echo lint; fi'\n"
+        "images-smoke = 'if true; then docker images; fi'\n",
+        encoding="utf-8",
+    )
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("images-smoke no-such-program-xyz\n", encoding="utf-8")
+    monkeypatch.setenv("CHECK_REQUIREMENTS", str(requirements))
+    check = evidence.script_checker(repo)
+
+    assert check("lint") is None
+    assert check("images-smoke") == (
+        "images-smoke needs no-such-program-xyz: "
         "no-such-program-xyz is not installed in this session"
     )
 
@@ -1440,10 +1470,20 @@ def committed(repo: Path) -> str:
     return git(repo, "rev-parse", "HEAD^{tree}")
 
 
-def record_commit(capsys: pytest.CaptureFixture[str]) -> tuple[int, str, str]:
-    """Run `record`; the exit code, what it wrote to stdout and to stderr."""
+def publish(repo: Path) -> None:
+    """Make HEAD look pushed: a remote-tracking branch contains it."""
+    git(repo, "update-ref", "refs/remotes/origin/work", "HEAD")
+
+
+def record_commit(
+    capsys: pytest.CaptureFixture[str], *args: str, published: bool = True
+) -> tuple[int, str, str]:
+    """Run `record`, on a HEAD that was pushed unless `published` is False; the
+    exit code, what it wrote to stdout and to stderr."""
+    if published and evidence._resolves(Path.cwd(), "HEAD"):
+        publish(Path.cwd())
     capsys.readouterr()
-    code = evidence.main(["record"], steps=fake_steps)
+    code = evidence.main(["record", *args], steps=fake_steps)
     captured = capsys.readouterr()
     return code, captured.out, captured.err
 
@@ -1676,13 +1716,41 @@ def test_the_nothing_to_verify_message_agrees_with_the_names(
 def make_dry_run(
     *arguments: str, environment: dict[str, str] | None = None
 ) -> list[str]:
-    """The command `make <arguments>` runs here, as .agents/project.toml maps
-    it: this repository keeps no Makefile. Only the command line's own
-    NAME=value words fill a command's variables, so `environment` cannot."""
-    del environment
-    overlay = tomllib.loads((ROOT / ".agents/project.toml").read_text("utf-8"))
-    line = project_overlay.command(overlay, shlex.join(["make", *arguments]))
-    return [" ".join(line.split())]
+    """The commands a target runs, without running the tool: `make -n`'s
+    lines, or, in a repository without a Makefile, the mapped command run
+    with a `uv` that prints its own command line instead."""
+    # Scrubbed of what a make that runs pytest exports, so the test holds there.
+    scrubbed = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL", "TARGETS"}
+    }
+    env = {**scrubbed, **(environment or {})}
+    if not (ROOT / "Makefile").exists():
+        target = next(word for word in arguments if "=" not in word)
+        variables = dict(word.split("=", 1) for word in arguments if "=" in word)
+        with tempfile.TemporaryDirectory() as stubs:
+            uv = Path(stubs) / "uv"
+            uv.write_text('#!/bin/sh\necho "uv $*"\n', encoding="utf-8")
+            uv.chmod(0o755)
+            done = subprocess.run(
+                targets.command(ROOT, target, variables),
+                cwd=ROOT,
+                env={**env, "PATH": f"{stubs}{os.pathsep}{env.get('PATH', '')}"},
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        return [line.rstrip() for line in done.stdout.splitlines()]
+    done = subprocess.run(
+        ["make", "-n", "--no-print-directory", "UV=uv", *arguments],
+        cwd=ROOT,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.splitlines()
 
 
 def test_the_make_targets_run_the_tool() -> None:
@@ -1694,6 +1762,9 @@ def test_the_make_targets_run_the_tool() -> None:
         "uv run python -m tools.ci.evidence verify lint-py test-py"
     ]
     assert make_dry_run("ci-record") == ["uv run python -m tools.ci.evidence record"]
+    assert make_dry_run("ci-record", "AMEND=1") == [
+        "uv run python -m tools.ci.evidence record --amend"
+    ]
     assert make_dry_run("ci-covers") == ["uv run python -m tools.ci.evidence covers"]
 
 
@@ -1938,3 +2009,81 @@ def test_a_mapped_command_gets_the_changed_files_as_its_placeholder(
     env = {"PATH": os.environ["PATH"], "CHANGED_FILES": "changed.json"}
     assert evidence._make(tmp_path, "lint-py", env)
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "changed.json"
+
+
+def test_an_unpushed_head_carries_the_proof_itself(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = committed(repo)
+    assert verify("lint-py", make=FakeMake()) == 0
+    before = git(repo, "rev-parse", "HEAD")
+    parent = git(repo, "rev-parse", "HEAD^")
+
+    code, out, err = record_commit(capsys, published=False)
+
+    # No commit of its own: a rebase that drops empty commits keeps this one.
+    assert (code, err) == (0, "")
+    assert out == f"record: amended {before} as {git(repo, 'rev-parse', 'HEAD')}\n"
+    assert git(repo, "rev-parse", "HEAD^") == parent
+    assert git(repo, "rev-parse", "HEAD^{tree}") == tree
+    assert git(repo, "log", "-1", "--format=%s") == "Change a"
+    found = proof.find_proof(git(repo, "log", "-1", "--format=%B"))
+    assert found.for_tree(tree) == proof.Proof(tree, ("lint-py",))
+
+
+def test_amend_writes_the_proof_onto_a_pushed_head(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = committed(repo)
+    assert verify("lint-py", make=FakeMake()) == 0
+    parent = git(repo, "rev-parse", "HEAD^")
+
+    code, out, err = record_commit(capsys, "--amend")
+
+    assert (code, err) == (0, "")
+    assert out.startswith("record: amended ")
+    assert git(repo, "rev-parse", "HEAD^") == parent
+    assert git(repo, "log", "-1", "--format=%s") == "Change a"
+    assert proof.find_proof(git(repo, "log", "-1", "--format=%B")).for_tree(tree)
+
+
+def test_an_amend_replaces_an_older_proof_on_head(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = "0" * 40
+    git(
+        repo,
+        "commit",
+        "--quiet",
+        "-m",
+        "Change a",
+        "--trailer",
+        f"CI-Verified: {old} lint-py",
+    )
+    tree = git(repo, "rev-parse", "HEAD^{tree}")
+    assert verify("lint-py", make=FakeMake()) == 0
+
+    code, _, err = record_commit(capsys, published=False)
+
+    assert (code, err) == (0, "")
+    found = proof.find_proof(git(repo, "log", "-1", "--format=%B"))
+    assert [p.tree for p in found.proofs] == [tree]
+
+
+def test_a_hook_that_drops_the_proof_from_an_amend_is_reported(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    committed(repo)
+    assert verify("lint-py", make=FakeMake()) == 0
+    hook = repo / ".git" / "hooks" / "commit-msg"
+    hook.write_text(
+        '#!/bin/sh\ngrep -v "^CI-Verified" "$1" > "$1.tmp"\nmv "$1.tmp" "$1"\n',
+        encoding="utf-8",
+    )
+    hook.chmod(0o755)
+
+    code, out, err = record_commit(capsys, published=False)
+
+    assert (code, out) == (2, "")
+    assert git(repo, "rev-parse", "HEAD") in err
+    assert "does not carry the proof" in err

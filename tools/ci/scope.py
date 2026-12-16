@@ -1135,22 +1135,55 @@ def tree_under_test(root: Path = Path()) -> str:
     return _git_output(root, "rev-parse", "HEAD^{tree}").strip()
 
 
-# Why the pushed commit's first parent is not `main` before the push.
+# Why `main` before the push cannot be found below the pushed commit.
 NO_FIRST_PARENT = "the pushed commit has no first parent in this checkout"
-NOT_BEFORE = "HEAD^1 is not the commit main pointed at before the push"
+NOT_BEFORE = (
+    "the commit main pointed at before the push is not on the pushed commit's"
+    " first-parent chain in this checkout"
+)
+# How far down the pushed commit's first parents `before` is looked for. A
+# native stack's merge pushes one merge commit per layer, and a rebase merge one
+# commit per commit of the branch; the workflow deepens the checkout this far
+# when the first parent is not `before`.
+FIRST_PARENT_REACH = 50
+
+
+def push_base(root: Path, before: object) -> tuple[str, str]:
+    """The revision that stands for `main` before the push, and "" -- or "" and
+    why there is none.
+
+    It is `HEAD^1` when the pushed commit's first parent is `before`, the commit
+    `main` pointed at before the push (the push payload's): a merge commit, a
+    squash merge and a push of one commit. Otherwise it is `before` itself when
+    `before` is on the pushed commit's first-parent chain, at most
+    `FIRST_PARENT_REACH` commits down, as far as the checkout holds it: a native
+    stack's merge, which pushes a merge commit per layer, a rebase merge and a
+    push of several commits. Neither pushed commit wrote `before`, so the setting
+    read from it is still the one `main` had. `NO_FIRST_PARENT` when the checkout
+    has no first parent, `NOT_BEFORE` when `before` names no commit on that
+    chain (a new branch has all zeros)."""
+    parent = _git(root, "rev-parse", "-q", "--verify", "HEAD^1^{commit}")
+    if parent.returncode != 0:
+        return "", NO_FIRST_PARENT
+    if not isinstance(before, str) or not before:
+        return "", NOT_BEFORE
+    if parent.stdout.decode().strip() == before:
+        return "HEAD^1", ""
+    chain = _git(
+        root,
+        "rev-list",
+        "--first-parent",
+        f"--max-count={FIRST_PARENT_REACH + 1}",
+        "HEAD",
+    )
+    if chain.returncode == 0 and before in chain.stdout.decode().split()[1:]:
+        return before, ""
+    return "", NOT_BEFORE
 
 
 def _first_parent_problem(root: Path, before: object) -> str:
-    """Why the pushed commit's first parent is not `before`, the commit `main`
-    pointed at before the push, or "" when it is: `NO_FIRST_PARENT` when the
-    checkout has none, `NOT_BEFORE` when it is another commit or `before` names
-    none. Only then does `HEAD^1` stand for `main` before the push."""
-    parent = _git(root, "rev-parse", "-q", "--verify", "HEAD^1^{commit}")
-    if parent.returncode != 0:
-        return NO_FIRST_PARENT
-    if not isinstance(before, str) or parent.stdout.decode().strip() != before:
-        return NOT_BEFORE
-    return ""
+    """Why no revision stands for `main` before the push, or "" (`push_base`)."""
+    return push_base(root, before)[1]
 
 
 def settings_before_merge(
@@ -1160,30 +1193,27 @@ def settings_before_merge(
 
     A push is decided by the setting `main` had before the push, so a change to
     the setting applies only once it has landed, and the push that changes it
-    cannot decide for itself. The checkout holds that state only as the pushed
-    commit's first parent, and only when that parent is `before`, the commit
-    `main` pointed at before the push (the push payload's): a merge commit, a
-    squash merge and a push of one commit. On a rebase merge or a push of
-    several commits the first parent is one of the pushed commits, which the
-    push itself may have written, and nothing more is fetched to reach `before`.
-    `path` is relative to the repository. A first parent with no such file gives
-    the defaults. A push with no first parent, one that is not `before`, a
-    `before` that names no commit (a new branch has all zeros), or one the
+    cannot decide for itself. The checkout holds that state as the revision
+    `push_base` names: the pushed commit's first parent when that is `before`,
+    else `before` itself when it is on the pushed commit's first-parent chain,
+    which a native stack's merge, a rebase merge or a push of several commits
+    leaves. `path` is relative to the repository. A base with no such file gives
+    the defaults. A push with no first parent, a `before` that is not on the
+    chain or names no commit (a new branch has all zeros), or a file the
     checkout cannot read, gives "full", with the reason."""
-    name = f"HEAD^1:{path.as_posix()}"
+    base, problem = push_base(root, before)
+    name = f"{base or 'HEAD^1'}:{path.as_posix()}"
 
     def full(why: str) -> Settings:
         return Settings(main="full", path=name, reason=why)
 
-    if problem := _first_parent_problem(root, before):
+    if problem:
         return full(
             f"{problem}, so there is no setting to read"
             if problem == NO_FIRST_PARENT
             else f"{problem}, so the setting cannot be read from before it"
         )
-    listing = _git(
-        root, "ls-tree", "-z", "--full-tree", "HEAD^1", "--", path.as_posix()
-    )
+    listing = _git(root, "ls-tree", "-z", "--full-tree", base, "--", path.as_posix())
     if listing.returncode != 0:
         return full(f"{name} cannot be listed: {_first_line(listing.stderr)}")
     if not listing.stdout:
@@ -1416,17 +1446,19 @@ def changed_files(
     rename included; None when they cannot be listed.
 
     A pull request's are what its merge commit changes against the base. A
-    push's are what the pushed commit changes against its first parent, and only
-    when that parent is the payload's `before`, the test `settings_before_merge`
-    applies: on a rebase merge or a push of several commits the first parent is
-    one of the pushed commits, and its diff would leave out the others' changes,
-    so they are unknown, as they are with no usable `before` or no first parent.
-    Any other event lists none: it runs every check whatever changed."""
-    if event_name == "push" and _first_parent_problem(root, payload.get("before")):
-        return None
+    push's are what the pushed commit changes against `main` before the push,
+    the revision `push_base` names, so a push of several commits -- a native
+    stack's merge commits, a rebase merge -- lists every pushed commit's
+    changes. They are unknown with no usable `before` or no first parent. Any
+    other event lists none: it runs every check whatever changed."""
+    base = "HEAD^1"
+    if event_name == "push":
+        base, problem = push_base(root, payload.get("before"))
+        if problem:
+            return None
     if event_name not in ("pull_request", "push"):
         return []
-    result = _git(root, "diff", "--no-renames", "--name-only", "-z", "HEAD^1", "HEAD")
+    result = _git(root, "diff", "--no-renames", "--name-only", "-z", base, "HEAD")
     if result.returncode != 0:
         return None
     # A name that is not UTF-8 is listed with U+FFFD, never as raw bytes: it may
@@ -1687,9 +1719,12 @@ def _outputs(args: argparse.Namespace, scopes: Scopes) -> list[str]:
     if config is not None:
         job_files = files
         if files is not None and not args.changed_files:
-            # The files come from HEAD^1..HEAD, so the settings do too.
+            # The files come from the base..HEAD, so the settings do too.
+            base = "HEAD^1"
+            if args.event_name == "push":
+                base = push_base(Path(), payload.get("before"))[0] or base
             job_files = job_changes(
-                files, settings_at(Path(), "HEAD^1"), settings_at(Path(), "HEAD")
+                files, settings_at(Path(), base), settings_at(Path(), "HEAD")
             )
         planned = plan_jobs(
             args.event_name,

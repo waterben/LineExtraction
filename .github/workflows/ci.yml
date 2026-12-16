@@ -92,6 +92,20 @@ jobs:
           # it, and treats both as unknown when it is not.
           fetch-depth: 2
 
+      # A push of several commits -- a native stack's merge, one merge commit
+      # per layer, or a rebase merge -- leaves the commit main pointed at
+      # before the push below the first parent. Fetch the first parents down
+      # to it, as far as tools/ci/scope.py's FIRST_PARENT_REACH looks, so the
+      # plan reads the proof setting and the changed files from there.
+      - name: Reach main before the push
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$(git rev-parse -q --verify HEAD^1)" != "$BEFORE" ]; then
+            git fetch -q --no-tags --deepen=50 origin "$GITHUB_SHA" || true
+          fi
+
       # The decision, the proof's tree, the steps it skipped and every proof
       # line it ignored are in the run's summary.
       - name: Decide what runs
@@ -240,7 +254,8 @@ jobs:
         run: read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "${targets[@]}"
 
   dev-image:
-    # containers/dev.Dockerfile, built, then the gate run inside it: the gate
+    # containers/dev.Dockerfile, built, then provisioned and smoke-checked
+    # inside it (setup-deps, doctor, agents-check, lint, format-check): the gate
     # provisions with tools/dev/install-tools.sh directly and never builds the
     # image, so a broken one would otherwise surface only when someone next
     # opens the dev container. It runs the targets the plan job named for it

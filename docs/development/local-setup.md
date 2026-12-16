@@ -151,7 +151,8 @@ build `containers/dev.Dockerfile`. `ci.yml`'s `dev-image` job does
 reaches `containers/dev.Dockerfile`, `containers/packages/`, the files
 directly under `tools/dev/` (its tests never reach the image),
 `.devcontainer/` or `.dockerignore`, a draft without `ci:full` skips it, and
-it runs `make doctor` and `make check` inside the image (see
+it runs `make setup-deps`, `make doctor` and a smoke run of the fast checks,
+`make agents-check lint format-check`, inside the image (see
 [CI](ci.md#the-dev-image)).
 A change to anything else never rebuilds it.
 

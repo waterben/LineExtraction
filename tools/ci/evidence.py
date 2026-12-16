@@ -109,7 +109,9 @@ Deliberate choices:
 - A target this machine cannot run is left to CI. Before anything runs,
   `tools/dev/check-available.sh 'make <target>'` is asked about every target
   (exit 0 available, 77 unavailable with the reason on stderr; the script
-  never runs the command). An unavailable target is not run, not recorded by this run and
+  never runs the command). Under `runner = "commands"` it is asked with
+  `--target <target>` and the mapped command, so the target's own
+  requirements in tools/dev/check-requirements.txt still decide. An unavailable target is not run, not recorded by this run and
   not a failure: the summary names it, with the reason, as left to CI, or as
   kept from an earlier pass when the record has one. Any
   other answer from the script -- a usage error, a missing script -- is a
@@ -161,26 +163,38 @@ Deliberate choices:
   for another tree, which the gate ignores: safe, but it saves nothing. A
   record that is not valid JSON or not a proof is a refusal, exit 2, naming the
   file.
-- `record` carries the proof for work that is already committed: it makes one
-  empty commit, subject `Record the local checks`, with the proof line as a
-  trailer, and prints the new commit's id. It makes the commit only when the
-  working tree is clean (`dirty_paths` is empty), nothing is staged (the
-  index's tree is `HEAD`'s) and the record's tree is `HEAD`'s tree; otherwise it
-  makes none and exits non-zero naming the reason: a dirty tree or a staged
-  change is a refusal, exit 2, and no record, or a record for another tree,
-  exit 1 naming both trees (or `HEAD`'s alone). The commit is empty on purpose:
-  its tree is `HEAD`'s, so the proof it carries stays exact, and the line is
-  the record's, not a run's of its own. It is a commit like any other, made
-  with `git commit` and its hooks (never `--no-verify`), so locally it runs
-  only when the person asks for that commit (AGENTS.md); an agent never runs
-  it unasked. It refuses, exit 2, when nothing is committed yet or a merge,
-  cherry-pick or revert is unfinished (`MERGE_HEAD`, `CHERRY_PICK_HEAD` or
-  `REVERT_HEAD` resolves), because `git commit` would then conclude it. A hook
-  that rewrote the message or the tree would leave a commit that does not
-  prove `HEAD`: `record` checks the new `HEAD` afterwards and, if it does not
-  carry the proof, its tree moved or its parents are not exactly the old
-  `HEAD`, exits 2 naming the commit, which then exists and is left for the
-  person to amend or drop.
+- `record` carries the proof for work that is already committed, on `HEAD`
+  itself or on a commit of its own. When `HEAD` is on no remote-tracking
+  branch -- nothing has pushed it yet -- or `--amend` is given, it amends
+  `HEAD`: the same tree and parents, the message with the proof line added as
+  a trailer (an older `CI-Verified:` trailer replaced), and prints the old and
+  the new commit's ids. Otherwise it makes one empty commit, subject `Record
+  the local checks`, with the proof line as a trailer, and prints the new
+  commit's id. The line on a commit with content is the one that survives a
+  rebase: GitHub's merge of a native stack rebases each layer and drops an
+  empty commit, and with it a proof it carried, while a rebase keeps every
+  other commit's message and, where the base did not move, its tree. So a
+  layer of a stack, or any branch that may be rebased, takes the trailer route
+  or `record --amend`; an amend of a commit already pushed is pushed with
+  `--force-with-lease`, which only a stack's own layer branches allow
+  (AGENTS.md). Either way it acts only when the working tree is clean
+  (`dirty_paths` is empty), nothing is staged (the index's tree is `HEAD`'s)
+  and the record's tree is `HEAD`'s tree; otherwise it makes no commit and
+  exits non-zero naming the reason: a dirty tree or a staged change is a
+  refusal, exit 2, and no record, or a record for another tree, exit 1 naming
+  both trees (or `HEAD`'s alone). Neither way changes the tree, so the proof
+  stays exact, and the line is the record's, not a run's of its own. It is a
+  commit like any other, made with `git commit` and its hooks (never
+  `--no-verify`), so locally it runs only when the person asks for that
+  commit (AGENTS.md); an agent never runs it unasked. It refuses, exit 2,
+  when nothing is committed yet or a merge, cherry-pick or revert is
+  unfinished (`MERGE_HEAD`, `CHERRY_PICK_HEAD` or `REVERT_HEAD` resolves),
+  because `git commit` would then conclude it. A hook that rewrote the
+  message or the tree would leave a commit that does not prove `HEAD`:
+  `record` checks the new `HEAD` afterwards and, if it does not carry the
+  proof, its tree moved or its parents are not exactly the expected ones (the
+  old `HEAD`, or the old `HEAD`'s own parents after an amend), exits 2 naming
+  the commit, which then exists and is left for the person to amend or drop.
 - Every target runs with `LINEEXTRACTION_REQUIRE_OPENSPEC=1` added to the inherited
   environment, as CI's gate sets it. The OpenSpec schema contract otherwise
   skips itself, exit 0, where its pinned CLI is not installed, and a target
@@ -646,7 +660,8 @@ UNAVAILABLE = 77  # tools/dev/check-available.sh: the command cannot run here
 
 
 def script_checker(root: Path) -> Checker:
-    """The default check: `tools/dev/check-available.sh 'make <target>'`.
+    """The default check: `tools/dev/check-available.sh 'make <target>'`,
+    or `--target <target>` and the mapped command under `runner = "commands"`.
 
     The script sits beside this package, so it is found wherever the tool is
     started, and runs in the repository's top level. It is given the command as
@@ -659,11 +674,13 @@ def script_checker(root: Path) -> Checker:
     def check(target: str) -> str | None:
         try:
             command = gate_targets.describe(root, target)
+            mapped = gate_targets.config(root).runner != "make"
         except gate_targets.TargetError as error:
             raise EvidenceError(str(error)) from error
+        argv = [str(script), *(["--target", target] if mapped else []), command]
         try:
             done = subprocess.run(
-                [str(script), command],
+                argv,
                 cwd=root,
                 check=False,
                 capture_output=True,
@@ -1052,17 +1069,44 @@ def _resolves(root: Path, name: str) -> bool:
     return done.returncode == 0
 
 
-def record_commit(root: Path) -> tuple[str | None, str]:
-    """Commit the proof for `HEAD`'s tree: the new commit's id, or None and why.
+def is_published(root: Path, commit: str) -> bool:
+    """Whether a remote-tracking branch contains `commit`: whether it was pushed,
+    as far as this clone knows."""
+    out = _git(
+        root,
+        "for-each-ref",
+        "--contains",
+        commit,
+        "--format=%(refname)",
+        "refs/remotes",
+    )
+    return bool(out.strip())
 
-    Makes one empty commit, with `RECORD_SUBJECT` and the record's line as a
-    trailer, when the working tree is clean, nothing is staged and the record is
-    for `HEAD`'s tree. With no record, or one for another tree, it makes no
-    commit and returns None with the reason. Raises `EvidenceError`, with no
-    commit made, when the tree is dirty or something is staged; and, with the
-    commit made, when the new `HEAD` does not carry the proof, has another tree
-    or has parents other than the old `HEAD`; and, with no commit made, when
-    nothing is committed yet or a merge, cherry-pick or revert is unfinished. Runs `git commit` with its hooks, so a caller asks the person first.
+
+@dataclass(frozen=True)
+class Recorded:
+    """The commit that carries the proof, and the commit it replaced when the
+    proof was written onto `HEAD` (an amend), else ""."""
+
+    commit: str
+    amended: str = ""
+
+
+def record_commit(root: Path, *, amend: bool = False) -> tuple[Recorded | None, str]:
+    """Carry the proof for `HEAD`'s tree in a commit: what was made, or None and why.
+
+    Amends `HEAD`, adding the record's line as a trailer and replacing an older
+    `CI-Verified:` trailer, when `amend` is set or `HEAD` was never pushed
+    (`is_published`); otherwise makes one empty commit with `RECORD_SUBJECT` and
+    the line as a trailer. It acts only when the working tree is clean, nothing
+    is staged and the record is for `HEAD`'s tree. With no record, or one for
+    another tree, it makes no commit and returns None with the reason. Raises
+    `EvidenceError`, with no commit made, when the tree is dirty or something is
+    staged; and, with the commit made, when the new `HEAD` does not carry the
+    proof, has another tree or has parents other than expected; and, with no
+    commit made, when nothing is committed yet or a merge, cherry-pick or revert
+    is unfinished. Runs `git commit` with its hooks, so a caller asks the person
+    first.
     """
     if dirty := dirty_paths(root):
         shown = "\n".join(f"  {path}" for path in dirty)
@@ -1088,24 +1132,43 @@ def record_commit(root: Path) -> tuple[str | None, str]:
     line, reason = line_for(read_record(record_path(root)), tree, "HEAD's tree")
     if line is None:
         return None, reason
-    _git(
-        root,
-        "commit",
-        "--allow-empty",
-        "--quiet",
-        "-m",
-        RECORD_SUBJECT,
-        "--trailer",
-        line,
-    )
+    amending = amend or not is_published(root, head)
+    if amending:
+        expected = os.fsdecode(_git(root, "rev-parse", "HEAD^@")).split()
+        # An older proof on HEAD names another tree; the new line replaces it.
+        _git(
+            root,
+            "-c",
+            "trailer.ifexists=replace",
+            "commit",
+            "--amend",
+            "--allow-empty",
+            "--no-edit",
+            "--quiet",
+            "--trailer",
+            line,
+        )
+    else:
+        expected = [head]
+        _git(
+            root,
+            "commit",
+            "--allow-empty",
+            "--quiet",
+            "-m",
+            RECORD_SUBJECT,
+            "--trailer",
+            line,
+        )
     commit = os.fsdecode(_git(root, "rev-parse", "HEAD")).strip()
     now = os.fsdecode(_git(root, "rev-parse", "HEAD^{tree}")).strip()
     parents = os.fsdecode(_git(root, "rev-parse", "HEAD^@")).split()
     message = os.fsdecode(_git(root, "show", "-s", "--format=%B", "HEAD"))
-    if parents != [head]:
+    if parents != expected:
         raise EvidenceError(
             f"commit {commit} exists but its parents are {' '.join(parents) or 'none'}, "
-            f"not only {head}; it does not prove the work, amend or drop it"
+            f"not {' '.join(expected) or 'none'}; it does not prove the work, "
+            "amend or drop it"
         )
     if now != tree:
         raise EvidenceError(
@@ -1117,7 +1180,7 @@ def record_commit(root: Path) -> tuple[str | None, str]:
             f"commit {commit} exists but its message does not carry the proof "
             f"for {tree}; amend or drop it"
         )
-    return commit, ""
+    return Recorded(commit, head if amending else ""), ""
 
 
 # --- command line ------------------------------------------------------------
@@ -1145,21 +1208,24 @@ def _trailer() -> int:
     return 0
 
 
-def _record() -> int:
-    """Make the record commit and print its id, or make none.
+def _record(amend: bool) -> int:
+    """Carry the proof in a commit and print what was made, or make none.
 
     Exit 1 when there is no record for `HEAD`'s tree; 2 when the tree is dirty,
     something is staged, or Git or the record cannot be used.
     """
     try:
-        commit, reason = record_commit(repository_root(Path.cwd()))
+        made, reason = record_commit(repository_root(Path.cwd()), amend=amend)
     except (EvidenceError, OSError) as error:
         print(f"evidence: {error}", file=sys.stderr)
         return 2
-    if commit is None:
+    if made is None:
         print(f"evidence: {reason}; no commit made", file=sys.stderr)
         return 1
-    print(f"record: committed {commit}")
+    if made.amended:
+        print(f"record: amended {made.amended} as {made.commit}")
+    else:
+        print(f"record: committed {made.commit}")
     return 0
 
 
@@ -1212,9 +1278,20 @@ def main(
         "trailer",
         help="print the commit-message line for the index's tree, or nothing",
     )
-    commands.add_parser(
+    record_parser = commands.add_parser(
         "record",
-        help="commit the proof for HEAD's tree as an empty commit, or make none",
+        help=(
+            "write the proof for HEAD's tree onto HEAD when it was never pushed, "
+            "else into an empty commit; or make none"
+        ),
+    )
+    record_parser.add_argument(
+        "--amend",
+        action="store_true",
+        help=(
+            "write the proof onto HEAD even when it was pushed, so that a rebase "
+            "keeps it; push the result with --force-with-lease"
+        ),
     )
     commands.add_parser(
         "covers",
@@ -1236,7 +1313,7 @@ def main(
     if args.command == "trailer":
         return _trailer()
     if args.command == "record":
-        return _record()
+        return _record(args.amend)
     try:
         root = repository_root(Path.cwd())
         gate_steps = (steps or make_steps(root))()

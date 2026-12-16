@@ -375,8 +375,8 @@ def test_report_nothing_open(
 
 def test_make_runs_the_report() -> None:
     repo_root = Path(__file__).resolve().parents[3]
-    command = targets.describe(repo_root, "openspec-status")
-    assert "-m tools.planning.status report" in command
+    recipe = targets.recipe(repo_root, "openspec-status")
+    assert "-m tools.planning.status report" in recipe
 
 
 def test_a_short_commit_names_the_tip_it_prefixes() -> None:

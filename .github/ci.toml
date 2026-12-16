@@ -3,12 +3,11 @@
 # the default proof setting and no slow job; a table, a key or a value it does not
 # know is an error, so a typo cannot leave a protection off.
 # A push reads
-# [proof] alone from the pushed commit's first parent, `main` as it was before
-# the merge, so a change to it applies only once it has landed. That holds when
-# the first parent is the commit `main` pointed at before the push (a merge
-# commit, a squash merge, a push of one commit); otherwise, as on a rebase
-# merge or a push with no first parent, the full gate and every slow job
-# run.
+# [proof] alone from `main` as it was before the push, the push's `before`, so
+# a change to it applies only once it has landed: the first parent for a merge
+# commit, a squash merge or a push of one commit, and `before` itself down the
+# first-parent chain for a native stack's merge or a rebase merge. Where
+# `before` is not on that chain, the full gate and every slow job run.
 # The [jobs] tables are read from the tree under test, like the
 # workflow they configure. An optional [schedule] table says which scheduled
 # run is the full one: `full`, the cron expression ci.yml uses for it, and
@@ -98,7 +97,7 @@ workflows = []
 # before it; the linters that read one file at a time lint only them, and
 # test-cpp and typecheck-cpp run only what they reach. `changed` stays empty,
 # and every linter reads the whole tree, on the schedule, a manual run, a push
-# of several commits or a rebase merge, a pull request labeled `ci:full`, one whose changed files cannot be listed,
+# whose `before` is not on its first-parent chain, a pull request labeled `ci:full`, one whose changed files cannot be listed,
 # one that changes more than `max_files` files, one that changes a file whose
 # name holds a control character, a line separator, a backslash or bytes that
 # are not UTF-8, one whose list would take more than 64 KiB, and one that
@@ -180,6 +179,17 @@ widen = [
 # below, with a key for each of agents, lint, format, typecheck, test and
 # build, lists each step's targets. A target with no mapping fails the run by
 # name. tools/ci/targets.py runs both, for CI and for `ci-verify`
+# (docs/development/ci.md#a-repository-without-a-makefile).
+# [gate]
+# runner = "commands"
+# [gate.steps]
+# agents = ["agents-check"]
+# lint = ["lint-py", "lint-cpp"]
+# ...
+
+# This repository keeps no Makefile: each gate target runs as the command
+# .agents/project.toml's [commands.make] maps it to, and [gate.steps]
+# lists each step's targets, as `make -s ci-steps` printed them
 # (docs/development/ci.md#a-repository-without-a-makefile).
 [gate]
 runner = "commands"

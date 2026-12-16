@@ -163,11 +163,13 @@ def test_the_gate_runs_inside_the_image(
     assert "npm_config_store_dir=/tmp/" in run
     assert "LINEEXTRACTION_REQUIRE_OPENSPEC=1" in run
     assert ":/workspace" in run
-    assert tag in run
+    # Through the targets runner: make, or the mapped commands where the
+    # repository keeps no Makefile.
+    runner = "python3 -m tools.ci.targets run"
     setup, doctor, check = (
-        run.find("tools.ci.targets run setup-deps"),
-        run.find("tools.ci.targets run doctor"),
-        run.find("tools.ci.targets run check"),
+        run.find(f"{runner} setup-deps"),
+        run.find(f"{runner} doctor"),
+        run.find(f"{runner} agents-check lint format-check"),
     )
     assert 0 < setup < doctor < check
     assert "set -euo pipefail" in run

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.ci import targets
+from tools.ci.proof import parse_steps
 from tools.planning import change_settings, workflow
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -430,6 +432,7 @@ def test_presets_are_gone() -> None:
     assert not (ROOT / "tools/planning/tests/test_presets.py").exists()
     for path in (
         "Makefile",
+        ".agents/project.toml",
         ".github/ci-scopes.toml",
         "docs/development/ci-scopes.md",
         "tools/scaffold/modules/openspec.toml",
@@ -439,9 +442,7 @@ def test_presets_are_gone() -> None:
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "presets-check" not in text, path
         assert ".agents/presets.toml" not in text, path
-    assert "workflow-check" in (ROOT / ".agents/project.toml").read_text(
-        encoding="utf-8"
-    )
+    assert "workflow-check" in parse_steps(targets.steps_text(ROOT))["test"]
 
 
 def test_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

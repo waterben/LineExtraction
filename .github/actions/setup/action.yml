@@ -59,9 +59,9 @@ runs:
 
     # Every locked environment the selected modules install, uv's first,
     # which fetches the interpreter .python-version names. Git hooks are a
-    # developer's, not a runner's, so `setup` itself is not run. The commands
-    # are the ones .agents/project.toml maps (.github/ci.toml runs the gate
-    # with runner = "commands").
+    # developer's, not a runner's, so the setup target itself is not called.
+    # tools/ci/targets.py runs the target with make, or as the command
+    # .agents/project.toml maps it to where the repository keeps no Makefile.
     - name: Sync dependencies
       shell: bash
       run: python3 -m tools.ci.targets run setup-deps
