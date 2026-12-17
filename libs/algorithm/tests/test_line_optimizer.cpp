@@ -202,6 +202,28 @@ TEST_P(LineOptimizerTest, LeavesAStartOnTheRotationBound) {
   EXPECT_NEAR(r / kDegToRad, 0.3, kCleanDeg);
 }
 
+// The ridge has compact support and the start sits on it, on the bound of a wide one-sided interval: a
+// solver that relocates its start must not lose the start, even where the relocated one sees a flat zero.
+TEST_P(LineOptimizerTest, KeepsAStartOnABoundWhereTheRelocatedStartIsFlat) {
+  const Segment truth = truth_segment();
+  cv::Mat mag(kRows, kCols, CV_32F, cv::Scalar(0));
+  for (int y = 0; y < kRows; ++y) {
+    for (int x = 0; x < kCols; ++x) {
+      if (std::abs(truth.distance(static_cast<double>(x), static_cast<double>(y))) < 1.5) mag.at<float>(y, x) = 100.f;
+    }
+  }
+
+  using Opt = lsfm::LineOptimizer<float>;
+  double d = 0;
+  double r = 0;
+  const double value = Opt::optimize(mag, truth, d, r, 0.0, 20.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
+                                     lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                                     solver_options(GetParam()));
+
+  EXPECT_GT(value, 0.95 * kAmplitude);
+  EXPECT_LT(d, 1.5);
+}
+
 /// @brief Readable test name, such as CppoptlibBFGS.
 std::string solver_case_name(const ::testing::TestParamInfo<SolverCase>& info) {
   static const char* const kMethod[] = {"BFGS", "LBFGS", "CG"};

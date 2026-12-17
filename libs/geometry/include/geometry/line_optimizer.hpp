@@ -377,8 +377,12 @@ void solve_cppoptlib(Objective& objective, const Eigen::Vector2d& u, const LineO
   // A start on a bound maps to w = +-pi/2, where d(sin w)/dw = cos w vanishes:
   // the solver sees a zero gradient and cannot step inward. Start at most
   // kMaxSineStart from the center. The bound stays reachable: when the optimum
-  // lies on it, the gradient at the clamped start points there.
+  // lies on it, the gradient at the clamped start points there. The original
+  // start is evaluated and kept, so a flat stretch around the clamped start
+  // cannot lose a good one.
   const Eigen::Vector2d inside = u.cwiseMax(-kMaxSineStart).cwiseMin(kMaxSineStart);
+  // Record the original start, which the solver never evaluates once it moved.
+  if (!inside.isApprox(u, 0.0)) objective.evaluate(u, nullptr);
   const Eigen::Vector2d w(std::asin(inside(0)), std::asin(inside(1)));
   if (opts.method == LineOptimizerMethod::CG) {
     RestartedConjugateGradient<Function> solver;
