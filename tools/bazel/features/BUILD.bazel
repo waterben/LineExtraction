@@ -49,6 +49,20 @@ config_setting(
     },
 )
 
+# The line optimizer's solver: LBFGS++ (L-BFGS-B only) by default, cppoptlib
+# (BFGS, L-BFGS-B and conjugate gradient) when true.
+bool_flag(
+    name = "cppoptlib",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "cppoptlib_enabled",
+    flag_values = {
+        ":cppoptlib": "true",
+    },
+)
+
 # Helper to detect platform features
 config_setting(
     name = "linux",

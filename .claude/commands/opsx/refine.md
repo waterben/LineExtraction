@@ -1,7 +1,7 @@
 ---
 description: Refine a change and record whether it is ready to run unattended
 model: opus
-effort: high
+effort: medium
 ---
 
 Follow the attached canonical OpenSpec skill:

@@ -3,12 +3,11 @@
 # the default proof setting and no slow job; a table, a key or a value it does not
 # know is an error, so a typo cannot leave a protection off.
 # A push reads
-# [proof] alone from the pushed commit's first parent, `main` as it was before
-# the merge, so a change to it applies only once it has landed. That holds when
-# the first parent is the commit `main` pointed at before the push (a merge
-# commit, a squash merge, a push of one commit); otherwise, as on a rebase
-# merge or a push with no first parent, the full gate and every slow job
-# run.
+# [proof] alone from `main` as it was before the push, the push's `before`, so
+# a change to it applies only once it has landed: the first parent for a merge
+# commit, a squash merge or a push of one commit, and `before` itself down the
+# first-parent chain for a native stack's merge or a rebase merge. Where
+# `before` is not on that chain, the full gate and every slow job run.
 # The [jobs] tables are read from the tree under test, like the
 # workflow they configure. An optional [schedule] table says which scheduled
 # run is the full one: `full`, the cron expression ci.yml uses for it, and
@@ -40,7 +39,7 @@
 # `main` receives: a merge commit, the merged commit itself (the plan job
 # reads HEAD^2); a rebase, the replayed commits (HEAD); a squash, the squashed body.
 # "trust" would then take their word for what was checked.
-main = "trust"
+main = "full"
 
 # Which scheduled run is the full one, and which slow jobs the weekly run runs.
 # `full` is the cron expression ci.yml, coverage.yml, sanitizers.yml and
@@ -98,7 +97,7 @@ workflows = []
 # before it; the linters that read one file at a time lint only them, and
 # test-cpp and typecheck-cpp run only what they reach. `changed` stays empty,
 # and every linter reads the whole tree, on the schedule, a manual run, a push
-# of several commits or a rebase merge, a pull request labeled `ci:full`, one whose changed files cannot be listed,
+# whose `before` is not on its first-parent chain, a pull request labeled `ci:full`, one whose changed files cannot be listed,
 # one that changes more than `max_files` files, one that changes a file whose
 # name holds a control character, a line separator, a backslash or bytes that
 # are not UTF-8, one whose list would take more than 64 KiB, and one that
@@ -106,10 +105,11 @@ workflows = []
 # `widen` narrows with no widening path. The table takes no other key.
 #
 # `widen` lists the files that decide what a linter says about a file it did
-# not change, which tests a narrowed test-cpp runs, or what clang-tidy says: each linter's
-# configuration, the lockfiles and pins that decide a tool's version, the C++
-# compiler's among them, the Makefile that runs them, the workflow files, and
-# the code that does this narrowing. A path is a glob, as in the job tables
+# not change, which tests a narrowed test-cpp runs, or what clang-tidy says:
+# each linter's configuration, the lockfiles and pins that decide a tool's
+# version, the C++ compiler's among them, the commands that run them
+# (.agents/project.toml), the workflow files, and the code that does this
+# narrowing. A path is a glob, as in the job tables
 # above, and it must match the whole path. A project that adds a linter, a
 # configuration one reads, or an input every C++ test depends on lists the file
 # here.
@@ -131,7 +131,7 @@ widen = [
   "setup.cfg",
   ".gitignore",
   # What runs a linter, what pins its tools, and the narrowing itself.
-  "Makefile",
+  ".agents/project.toml",
   ".github/**",
   "containers/packages/toolchain.env",
   "tools/dev/install-tools.sh",
@@ -170,3 +170,55 @@ widen = [
 # and this table cannot drift apart. The table is empty here: every step runs
 # whenever the plan names it.
 [gate.conditions]
+
+# How a gate target runs. The default, `runner = "make"`, runs `make <target>`
+# and reads each step's targets from `make -s ci-steps`. This repository runs
+# everything through Bazel and the tools themselves and keeps no Makefile, so
+# it sets `runner = "commands"`: a target runs as the command
+# `.agents/project.toml`'s [commands.make] table maps it to, and [gate.steps]
+# below, with a key for each of agents, lint, format, typecheck, test and
+# build, lists each step's targets. A target with no mapping fails the run by
+# name. tools/ci/targets.py runs both, for CI and for `ci-verify`
+# (docs/development/ci.md#a-repository-without-a-makefile).
+# [gate]
+# runner = "commands"
+# [gate.steps]
+# agents = ["agents-check"]
+# lint = ["lint-py", "lint-cpp"]
+# ...
+
+# This repository keeps no Makefile: each gate target runs as the command
+# .agents/project.toml's [commands.make] maps it to, and [gate.steps]
+# lists each step's targets, as `make -s ci-steps` printed them
+# (docs/development/ci.md#a-repository-without-a-makefile).
+[gate]
+runner = "commands"
+
+[gate.steps]
+agents = ["agents-check"]
+lint = ["lint-py", "lint-shell", "lint-yaml", "lint-actions", "lint-spell", "lint-cpp"]
+format = ["format-check-py", "format-check-cpp", "format-check-notebooks"]
+typecheck = ["typecheck-py", "typecheck-cpp", "doc-check-cpp"]
+test = [
+  "test-py",
+  "agents-check",
+  "models-check",
+  "project-check",
+  "adr-check",
+  "architecture-check",
+  "proposals-check",
+  "skill-refs-check",
+  "hollow-tests-check",
+  "consent-check",
+  "task-format-check",
+  "workflow-check",
+  "preferences-check",
+  "openspec-validate",
+  "test-cpp",
+  "cpp-roots-check",
+  "py-test-exit-check",
+  "license-check",
+  "core-build",
+  "test-notebooks",
+]
+build = ["build-cpp", "docs-cpp"]

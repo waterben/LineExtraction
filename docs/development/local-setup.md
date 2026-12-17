@@ -7,9 +7,13 @@ Two paths, both producing the same toolchain. Pick by what you already have.
 | Dev container | You use an editor with dev container support and want no host setup | Open the repository in the container |
 | Native or WSL | You want the toolchain on your own machine, editors and all | `bash tools/dev/bootstrap.sh` |
 
-Whichever you pick, `make help` lists every target, `make doctor` reports
-what is installed against what is pinned, and `make check` is the full gate,
-exactly as CI runs it.
+Whichever you pick, `make doctor` reports what is installed against what is
+pinned, and `make check` is the full gate, exactly as CI runs it.
+
+This repository keeps no Makefile, so each `make <target>` this guide names
+is the command `.agents/project.toml`'s `[commands.make]` table maps it to,
+and `python3 -m tools.ci.targets run <target>` runs it; that table lists
+every target. The build itself is plain Bazel.
 
 ## The toolchain
 
@@ -147,7 +151,8 @@ build `containers/dev.Dockerfile`. `ci.yml`'s `dev-image` job does
 reaches `containers/dev.Dockerfile`, `containers/packages/`, the files
 directly under `tools/dev/` (its tests never reach the image),
 `.devcontainer/` or `.dockerignore`, a draft without `ci:full` skips it, and
-it runs `make doctor` and `make check` inside the image (see
+it runs `make setup-deps`, `make doctor` and a smoke run of the fast checks,
+`make agents-check lint format-check`, inside the image (see
 [CI](ci.md#the-dev-image)).
 A change to anything else never rebuilds it.
 

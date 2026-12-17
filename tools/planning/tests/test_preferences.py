@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.ci import targets
+from tools.ci.proof import parse_steps
 from tools.planning import preferences
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -139,10 +141,12 @@ def test_check_findings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
 def test_check_runs_in_the_gate() -> None:
     # The check is a phony target and a prerequisite of the target the gate
     # reaches, read the way `_prerequisites` below reads the Makefile.
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "preferences-check" in _prerequisites(makefile, ".PHONY")
-    assert re.search(r"^preferences-check:", makefile, re.MULTILINE)
-    assert "preferences-check" in _prerequisites(makefile, "test")
+    assert "preferences-check" in parse_steps(targets.steps_text(ROOT))["test"]
+    makefile = ROOT / "Makefile"
+    if makefile.exists():  # a repository without one maps the target instead
+        text = makefile.read_text(encoding="utf-8")
+        assert "preferences-check" in _prerequisites(text, ".PHONY")
+        assert re.search(r"^preferences-check:", text, re.MULTILINE)
 
 
 STANDING_ANSWERS = {

@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from tools.agents import project_overlay
+from tools.ci import targets
+from tools.ci.proof import parse_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 OVERLAY = ROOT / ".agents" / "project.toml"
@@ -477,10 +479,16 @@ def _recipe(text: str, target: str) -> str:
 
 
 def test_make_test_runs_the_project_check() -> None:
-    makefile = MAKEFILE.read_text(encoding="utf-8")
-    assert "project-check" in _make_words(makefile, "PHONY")
-    assert "project-check" in _make_words(makefile, "TESTS")
-    assert "tools.agents.project_overlay check" in _recipe(makefile, "project-check")
+    if MAKEFILE.exists():
+        makefile = MAKEFILE.read_text(encoding="utf-8")
+        assert "project-check" in _make_words(makefile, "PHONY")
+        assert "project-check" in _make_words(makefile, "TESTS")
+        assert "tools.agents.project_overlay check" in _recipe(
+            makefile, "project-check"
+        )
+    # Whichever runner the gate uses.
+    assert "project-check" in parse_steps(targets.steps_text(ROOT))["test"]
+    assert "tools.agents.project_overlay check" in targets.recipe(ROOT, "project-check")
     # The CI scope is the ci-scopes module's; a repository without it has no file.
     if CI_SCOPES.exists():
         scopes = tomllib.loads(CI_SCOPES.read_text(encoding="utf-8"))

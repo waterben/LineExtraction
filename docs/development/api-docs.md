@@ -66,6 +66,21 @@ headers had when the check arrived, one `<file>: <finding>` per line, and
 works as the API reference's baseline below does: the list only shrinks,
 and `uv run python -m tools.cpp.doc_comments --write-baseline` rewrites it.
 
+`make doc-check-cpp` parses each header with the include paths and
+definitions Bazel's own compile actions pass, read from a compile database
+it builds first with `tools/cpp/compile_commands.py`, so a header that
+includes a fetched dependency parses as it compiles. A header clang cannot
+parse is a finding too. Because it builds first, it runs with the type
+checks (`make typecheck`), not the linters.
+
+A repository whose headers predate the check may accept their findings in a
+`doc-comments-baseline.txt` beside `tools/cpp/doc_comments.py`, one `path:
+message` line each, without line numbers: `uv run python -m
+tools.cpp.doc_comments --write-baseline` writes it. The check then fails on
+a finding the file does not list and on a listed one that is gone, so the
+list only shrinks. Never add a line by hand; remove one when its comment is
+fixed. Without the file, every finding fails.
+
 Each package's namespace carries one comment, in any of its headers. It is
 required, not decoration: without it Doxygen leaves everything in the
 namespace out of the HTML.

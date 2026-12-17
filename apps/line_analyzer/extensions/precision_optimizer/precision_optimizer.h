@@ -45,7 +45,12 @@ class PrecisionOptimizer : public LATool {
   /// @brief Recompute rotation range from current detector's gradient kernel size.
   void computeAutoRotation();
 
-  template <class mat_type, class search_strategy_type, class stop_strategy_type>
+  /// @brief Solver settings from the dialog's stop criterion and iteration limit.
+  /// @param verbose Print each solver iteration.
+  /// @return The options for LineOptimizer.
+  lsfm::LineOptimizerOptions optimizerOptions(bool verbose) const;
+
+  template <class mat_type>
   inline void optimize(const cv::Mat& mag,
                        double d_lower,
                        double d_upper,
@@ -54,15 +59,13 @@ class PrecisionOptimizer : public LATool {
                        double mean_param,
                        double derivative_prec,
                        typename lsfm::MeanHelper<double, cv::Point_>::func_type mean_op,
-                       search_strategy_type search,
-                       stop_strategy_type stop) {
+                       const lsfm::LineOptimizerOptions& opts) {
     int idx = 0;
     for_each(lines->begin(), lines->end(), [&](Line& l) {
       std::cout << "line: " << idx++;
       float_type d = 0, a = 0;
-      lsfm::LineOptimizer<mat_type, search_strategy_type, stop_strategy_type>::optimize(
-          mag, l.modSegment(), d, a, d_lower, d_upper, r_lower, r_upper, mean_param, derivative_prec, mean_op, search,
-          stop);
+      lsfm::LineOptimizer<mat_type>::optimize(mag, l.modSegment(), d, a, d_lower, d_upper, r_lower, r_upper, mean_param,
+                                              derivative_prec, mean_op, opts);
       l.mod.angle += a;
       l.mod.distance += d;
     });

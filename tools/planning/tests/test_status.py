@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.ci import targets
 from tools.planning import status
 
 PASS_HEADING = "## 2026-11-20 -- openspec-verify -- {commit} -- {title}\n"
@@ -374,15 +375,8 @@ def test_report_nothing_open(
 
 def test_make_runs_the_report() -> None:
     repo_root = Path(__file__).resolve().parents[3]
-    done = subprocess.run(
-        ["make", "-n", "openspec-status"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    assert "-m tools.planning.status report" in done.stdout
+    recipe = targets.recipe(repo_root, "openspec-status")
+    assert "-m tools.planning.status report" in recipe
 
 
 def test_a_short_commit_names_the_tip_it_prefixes() -> None:

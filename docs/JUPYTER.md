@@ -13,7 +13,7 @@ Interactive Jupyter Notebooks for learning and exploring the LineExtraction libr
 2. **Python environment active** — the `.venv` must be set up (includes Jupyter):
 
    ```bash
-   # Already done if you ran tools/dev/bootstrap.sh or make setup
+   # Already done if you ran tools/dev/bootstrap.sh or the setup
    source .venv/bin/activate
 
    # Verify Jupyter is available
@@ -122,15 +122,15 @@ bazel build //libs/...
 
 ### Local Development
 
-Jupyter is installed by `make setup` from `uv.lock` (`tools/dev/bootstrap.sh` runs it):
+Jupyter is installed by the setup from `uv.lock` (`tools/dev/bootstrap.sh` runs it):
 
 ```bash
-make setup
+python3 -m tools.ci.targets run setup
 ```
 
 ### Dev container
 
-The dev container runs `make setup` when it is created, so Jupyter is there. After opening it:
+The dev container runs the setup when it is created, so Jupyter is there. After opening it:
 
 ```bash
 jupyter lab

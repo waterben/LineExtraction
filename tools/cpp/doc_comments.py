@@ -27,16 +27,16 @@ root `.clang-tidy` turns the same warning on for every source. This check
 adds what clang leaves out, a declaration or a parameter with no comment at
 all.
 
-The library's headers include OpenCV, Eigen and the other dependencies
-Bazel fetches, so each is parsed with the include paths and definitions
-Bazel's own compile actions pass, read from a compile database that
-`tools.cpp.compile_commands` builds first. A header clang cannot parse on its
-own is a finding too.
+A header may include the dependencies Bazel fetches, so each is parsed with
+the include paths and definitions Bazel's own compile actions pass, read from
+a compile database that `tools.cpp.compile_commands` builds first. A header
+clang cannot parse on its own is a finding too.
 
-The headers predate the check, so `doc-comments-baseline.txt`, beside this
+Where headers predate the check, `doc-comments-baseline.txt`, beside this
 file, lists the findings it accepts, without line numbers. The check fails on
 a finding the list does not name and on a listed one that is gone, so the
 list only shrinks; `--write-baseline` rewrites it from the current headers.
+Without the file, every finding fails.
 
     python3 -m tools.cpp.doc_comments [--write-baseline] [HEADER...] [BAZEL_FLAG...]
 
@@ -405,8 +405,8 @@ _INCLUDE_FLAGS = ("-I", "-isystem", "-iquote")
 def dependency_flags(database: Iterable[Mapping[str, Any]]) -> list[str]:
     """The include paths and definitions Bazel's compile actions use, once each.
 
-    The library's headers include OpenCV, Eigen and the other dependencies
-    Bazel fetches, and headers Bazel generates for them, so a header parses
+    A header may include the dependencies Bazel fetches, and headers Bazel
+    generates for them, so a header parses
     only with the paths Bazel's own compile actions pass. A relative path is
     resolved against the action's directory, Bazel's execution root.
     """
@@ -529,7 +529,7 @@ def warnings(
     ]
 
 
-# The findings the library's headers had when this check arrived, one
+# The findings the headers had when this check arrived, if any, one
 # `path: message` line each, without a line number so an edit above one does
 # not move it. The check fails on a finding not listed and on a listed one
 # that is gone, so the list only shrinks.
@@ -579,7 +579,7 @@ def baseline_text(keys: Sequence[str]) -> str:
     """The baseline file for these findings, sorted, with its header."""
     header = (
         "# The C++ headers' doc-comment findings `make doc-check-cpp` accepts:\n"
-        "# the library predates the check. Remove a line when its comment is\n"
+        "# the headers predate the check. Remove a line when its comment is\n"
         "# fixed; never add one (docs/development/api-docs.md).\n"
     )
     return header + "".join(f"{key}\n" for key in sorted(keys))

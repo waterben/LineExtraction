@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from tools.agents import consent_rules
+from tools.ci import targets
+from tools.ci.proof import parse_steps
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -568,21 +570,13 @@ def test_every_listed_file_exists_and_none_is_retired() -> None:
             )
 
 
-def _make_list(makefile: str, name: str) -> set[str]:
-    targets: set[str] = set()
-    for match in re.finditer(rf"^{name} [:+]?= (.*)$", makefile, re.MULTILINE):
-        targets.update(match.group(1).split())
-    return targets
-
-
 def test_make_test_runs_the_consent_check() -> None:
-    makefile = (REPO / "Makefile").read_text(encoding="utf-8")
-    assert "consent-check" in _make_list(makefile, "TESTS")
-    assert re.search(
-        r"^consent-check:.*\n\t\$\(UV\) run python -m tools\.agents\.consent_rules$",
-        makefile,
-        re.MULTILINE,
-    ), "the consent-check target does not run tools.agents.consent_rules"
+    # Through the gate's runner: the Makefile, or the mapped commands of a
+    # repository that keeps none.
+    assert "consent-check" in parse_steps(targets.steps_text(REPO))["test"]
+    assert "-m tools.agents.consent_rules" in targets.recipe(REPO, "consent-check"), (
+        "the consent-check target does not run tools.agents.consent_rules"
+    )
     # A pull request narrowed by an area label still runs it.
     scopes_file = REPO / ".github" / "ci-scopes.toml"
     if not scopes_file.is_file():  # the ci-scopes module is switched off

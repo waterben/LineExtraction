@@ -51,7 +51,7 @@
 # the entries to check first.
 
 checked = 2026-10-19
-default_profile = "guarded"
+default_profile = "balanced"
 delegate = "auto"
 roles = [
   "configure",

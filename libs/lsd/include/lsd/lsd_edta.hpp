@@ -32,6 +32,8 @@ namespace lsfm {
 template <class FT, template <class> class LPT = Vec2>
 class LsdEDTA : public LsdBase<FT, LPT> {
  public:
+  /// @brief The detector's types, as LsdBase defines them.
+  /// @{
   typedef FT float_type;                                                   ///< Floating-point type
   typedef LPT<FT> line_point;                                              ///< Line point type
   typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
@@ -39,19 +41,20 @@ class LsdEDTA : public LsdBase<FT, LPT> {
   typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
   typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
   typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
+  /// @}
 
   /// @brief Create an ED (Edge Drawing) detector.
-  /// @deprecated Use LsdEDLZ (EDLines) instead, which provides better performance and features.
+  /// Prefer LsdEDLZ (EDLines), which provides better performance and features.
   LsdEDTA() {}
 
   /// @brief Create an ED detector from initializer list.
+  /// Prefer LsdEDLZ (EDLines).
   /// @param options Initializer list with parameter name/value pairs
-  /// @deprecated Use LsdEDLZ (EDLines) instead
   LsdEDTA(ValueManager::InitializerList options) {}
 
   /// @brief Create an ED detector from parameter vector.
+  /// Prefer LsdEDLZ (EDLines).
   /// @param options Vector with parameter name/value pairs
-  /// @deprecated Use LsdEDLZ (EDLines) instead
   LsdEDTA(const ValueManager::NameValueVector& options) {}
 
   using LsdBase<FT, LPT>::detect;
@@ -72,15 +75,15 @@ class LsdEDTA : public LsdBase<FT, LPT> {
     // Convert image uchar
     if (img.type() != CV_8U) img.convertTo(img, CV_8U);
 
-    clearData();
+    this->clearData();
 
     int lnum;
     LS* line = DetectLinesByED(img.ptr<uchar>(), img.cols, img.rows, &lnum);
 
-    lineSegments_.reserve(lnum);
+    this->lineSegments_.reserve(lnum);
     for (int i = 0; i != lnum; ++i) {
-      lineSegments_.push_back(LineSegment(LPT<FT>(static_cast<FT>(line[i].sx), static_cast<FT>(line[i].sy)),
-                                          LPT<FT>(static_cast<FT>(line[i].ex), static_cast<FT>(line[i].ey))));
+      this->lineSegments_.push_back(LineSegment(LPT<FT>(static_cast<FT>(line[i].sx), static_cast<FT>(line[i].sy)),
+                                                LPT<FT>(static_cast<FT>(line[i].ex), static_cast<FT>(line[i].ey))));
     }
   }
 };

@@ -1,5 +1,5 @@
 """The bridge that makes the bindings' extensions importable from the uv
-environment: what it relies on uv for, what it copies, and what the Makefile
+environment: what it relies on uv for, what it copies, and what the bindings-env
 target leaves behind."""
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from tools.bazel.python import bridge
+from tools.ci import targets
 
 PROJECT = """\
 [project]
@@ -144,6 +145,16 @@ def test_runs_the_bazel_it_is_given_and_shows_its_errors(
     assert "stderr" not in kwargs
 
 
+def _bindings_env(root: Path) -> None:
+    """Run `bindings-env` through the gate's runner: make, or the mapped
+    command."""
+    subprocess.run(
+        [sys.executable, "-m", "tools.ci.targets", "run", "bindings-env"],
+        cwd=root,
+        check=True,
+    )
+
+
 def _imports_the_example(root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(root / ".venv" / "bin" / "python"), "-c", "import le_geometry"],
@@ -155,7 +166,7 @@ def _imports_the_example(root: Path) -> subprocess.CompletedProcess[str]:
 
 
 def test_make_bindings_env_imports_the_example(repo_root: Path) -> None:
-    subprocess.run(["make", "bindings-env"], cwd=repo_root, check=True)
+    _bindings_env(repo_root)
     names = {p.name for p in (repo_root / "build" / "bindings").iterdir()}
     assert {"le_geometry.pyi", "le_geometry.so"} <= names
     result = _imports_the_example(repo_root)
@@ -166,7 +177,7 @@ def test_the_venv_imports_copies_not_the_build(repo_root: Path) -> None:
     # bazel-bin follows the last build's configuration: after a sanitizer
     # build it names an instrumented extension, which cannot load into the
     # uninstrumented interpreter. The environment must name the copies.
-    subprocess.run(["make", "bindings-env"], cwd=repo_root, check=True)
+    _bindings_env(repo_root)
     dest = (repo_root / "build" / "bindings").resolve()
     (pth,) = (repo_root / ".venv" / "lib").glob(f"python3*/site-packages/{bridge.PTH}")
     assert pth.read_text() == f"{dest}\n"
@@ -177,13 +188,9 @@ def test_the_venv_imports_copies_not_the_build(repo_root: Path) -> None:
 
 
 def _dry_run(root: Path, target: str) -> list[str]:
-    return subprocess.run(
-        ["make", "-n", "--no-print-directory", target],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
+    """What `target` runs, line by line: make's dry run, or the command the
+    overlay maps it to where the repository keeps no Makefile."""
+    return targets.recipe(root, target).splitlines()
 
 
 def _first(lines: list[str], text: str) -> int:
@@ -217,7 +224,7 @@ def test_ci_setup_builds_no_bindings(repo_root: Path) -> None:
 
 
 def test_mypy_rejects_a_wrong_argument_type(repo_root: Path, tmp_path: Path) -> None:
-    subprocess.run(["make", "bindings-env"], cwd=repo_root, check=True)
+    _bindings_env(repo_root)
     caller = tmp_path / "caller.py"
     caller.write_text("import le_geometry\n\nle_geometry.create_nms_color(1)\n")
     result = subprocess.run(

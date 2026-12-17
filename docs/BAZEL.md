@@ -37,7 +37,9 @@ The project includes automatic feature detection. Run once after setup:
 ```
 
 This creates `.bazelrc.user` with detected features (Qt5, OpenGL, CUDA).
-`make setup` runs it once, when there is no `.bazelrc.user` yet, and CI's
+The setup (`python3 -m tools.ci.targets run setup`, which
+`tools/dev/bootstrap.sh` and the dev container call) runs it once, when there
+is no `.bazelrc.user` yet, and CI's
 setup action runs it on every job, so the Qt app and the OpenGL paths are
 built and tested there too.
 After running, you can build without explicit flags:
@@ -56,6 +58,7 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 | Qt5 | `--//tools/bazel/features:qt5` | `false` | GUI applications (line_analyzer, qplot) |
 | OpenGL | `--//tools/bazel/features:opengl` | `false` | 3D visualization (qplot3d, geometry_gl) |
 | CUDA | `--//tools/bazel/features:cuda` | `false` | OpenCV's CUDA modules and the GPU benchmarks ([CUDA](#cuda)) |
+| cppoptlib | `--//tools/bazel/features:cppoptlib` | `false` | The line optimizer's solver: cppoptlib (BFGS, L-BFGS-B, CG) instead of LBFGS++ (L-BFGS-B) |
 
 **Note:** OpenCV photo module is always available (requires opencv >= 4.12.0.bcr.1 in [MODULE.bazel](../MODULE.bazel)).
 
@@ -259,7 +262,7 @@ LineExtraction/
     │   ├── pybind.bzl        # pybind11 build rules
     │   ├── requirements.in   # Direct pip deps (input)
     │   ├── requirements_lock.txt  # Generated lockfile (pip.parse)
-    │   └── registry/         # Local Bazel registry (dlib)
+    │   └── registry/         # Local Bazel registry (patched or missing modules)
     └── scripts/
         └── detect_bazel_features.sh  # Feature detection
 ```
@@ -278,7 +281,8 @@ Managed via Bzlmod (`MODULE.bazel`):
 | GoogleTest | 1.15.2 | BCR |
 | Google Benchmark | 1.9.1 | BCR |
 | Eigen | 3.4.0 | http_archive |
-| dlib | 19.24.7 | Local Registry |
+| LBFGS++ | 0.4.0 | new_git_repository |
+| cppoptlib | 2.0.0 | http_archive |
 | bazel_skylib | 1.9.0 | BCR |
 | rules_cc | 0.2.15 | BCR |
 | rules_python | 1.1.0 | BCR |
@@ -598,11 +602,12 @@ bazel build //libs/imgproc/python:le_imgproc_pyi
 
 ### IDE Support
 
-Generated stubs are not committed to the repository. `make bindings-env` builds
+Generated stubs are not committed to the repository.
+`python3 -m tools.ci.targets run bindings-env` builds
 every extension, copies it and its stub into the gitignored `build/bindings/`, and
 names that directory in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
 mypy, notebooks and an editor on the `.venv` import `le_*` modules with full
-types. `make test-py` and `make typecheck-py` run it first. VS Code's
+types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 `python.analysis.extraPaths` names `build/bindings` too.
 
 ## Python Wheel Package
@@ -731,7 +736,7 @@ Qt5 and OpenGL are system dependencies, not hermetically built. This means:
 ## API Documentation
 
 ```bash
-make docs-cpp     # writes build/doxygen/html/index.html
+python3 -m tools.ci.targets run docs-cpp   # writes build/doxygen/html/index.html
 ```
 
 It runs Doxygen on the `Doxyfile` over the public headers under `libs/` and

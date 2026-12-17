@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -46,9 +47,16 @@ def session(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     return bin_dir, env
 
 
-def _check(env: dict[str, str], command: str) -> subprocess.CompletedProcess[str]:
+def _check(
+    env: dict[str, str], command: str, target: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    option = ["--target", target] if target else []
     return subprocess.run(
-        [str(SCRIPT), command], env=env, capture_output=True, text=True, check=False
+        [str(SCRIPT), *option, command],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -94,6 +102,36 @@ def test_a_target_needing_docker_needs_a_daemon_that_answers(
     assert _check(env, "make images").returncode == 0
 
 
+def test_a_mapped_target_is_checked_by_its_requirements(
+    session: tuple[Path, dict[str, str]],
+) -> None:
+    """`--target` names the make target a mapped command stands for: its
+    requirements decide, and the shell line's first word is not a program."""
+    bin_dir, env = session
+    (bin_dir / "make").unlink()
+    line = 'patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel test $patterns'
+    result = _check(env, line, "test-cpp")
+    assert result.returncode == UNAVAILABLE, result.stdout
+    assert "test-cpp needs bazel" in result.stderr
+    _stub(bin_dir, "bazel")
+    result = _check(env, line, "test-cpp")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("available: ")
+    assert (
+        _check(env, "if true; then uv run ruff check .; fi", "lint-py").returncode == 0
+    )
+
+
+def test_a_target_option_without_a_target_is_a_usage_error(
+    session: tuple[Path, dict[str, str]],
+) -> None:
+    _, env = session
+    result = subprocess.run(
+        [str(SCRIPT), "--target"], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 2
+
+
 def test_the_command_is_never_run(
     session: tuple[Path, dict[str, str]], tmp_path: Path
 ) -> None:
@@ -111,7 +149,14 @@ def test_a_missing_command_is_a_usage_error(
     assert _check(env, "  ").returncode == 2
 
 
-def test_the_requirements_name_only_make_targets_the_makefile_has() -> None:
+def _targets() -> set[str]:
+    """The targets this repository runs: its Makefile's, or, without one, the
+    ones its overlay maps."""
+    if not (ROOT / "Makefile").exists():
+        overlay = tomllib.loads(
+            (ROOT / ".agents/project.toml").read_text(encoding="utf-8")
+        )
+        return set(overlay["commands"]["make"])
     make = subprocess.run(
         ["make", "-pn", "-f", "Makefile"],
         cwd=ROOT,
@@ -120,7 +165,11 @@ def test_the_requirements_name_only_make_targets_the_makefile_has() -> None:
         check=False,
         env={**os.environ, "MAKEFLAGS": ""},
     ).stdout
-    targets = {line.split(":", 1)[0] for line in make.splitlines() if ":" in line}
+    return {line.split(":", 1)[0] for line in make.splitlines() if ":" in line}
+
+
+def test_the_requirements_name_only_make_targets_the_makefile_has() -> None:
+    targets = _targets()
     listed = [
         line.split()[0]
         for line in (ROOT / "tools/dev/check-requirements.txt")
@@ -138,8 +187,7 @@ def test_the_bindings_bridge_needs_bazel(
     `bindings-env` run the Bazel build through the bridge, so a session
     without Bazel leaves them to CI. Without the bridge the targets do not
     exist, and neither does the requirement."""
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    if "\nbindings-env:" not in makefile:
+    if "bindings-env" not in _targets():
         pytest.skip("this repository has no bindings bridge, so no target needs it")
     _, env = session
     env = {**env, "CHECK_REQUIREMENTS": str(ROOT / "tools/dev/check-requirements.txt")}
@@ -154,8 +202,7 @@ def test_the_image_scan_needs_a_docker_daemon(
 ) -> None:
     """`images-scan` builds, saves and scans images, so a session without a
     Docker daemon leaves it to CI instead of failing it."""
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    if "\nimages-scan:" not in makefile:
+    if "images-scan" not in _targets():
         pytest.skip("this repository has no containers module, so no scan target")
     bin_dir, env = session
     env = {**env, "CHECK_REQUIREMENTS": str(ROOT / "tools/dev/check-requirements.txt")}
@@ -173,8 +220,7 @@ def test_the_dev_image_check_needs_a_docker_daemon(
 ) -> None:
     """`dev-image-check` builds the dev image and runs the gate in it, so a
     session without a Docker daemon leaves it to CI instead of failing it."""
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "\ndev-image-check:" in makefile
+    assert "dev-image-check" in _targets()
     bin_dir, env = session
     env = {**env, "CHECK_REQUIREMENTS": str(ROOT / "tools/dev/check-requirements.txt")}
     _stub(bin_dir, "docker", status=1)
@@ -191,8 +237,7 @@ def test_a_target_needing_several_commands_needs_each(
 ) -> None:
     """`prefetch-cpp` clones with git and fetches with Bazel, so a session
     lacking either leaves it to CI."""
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    if "\nprefetch-cpp:" not in makefile:
+    if "prefetch-cpp" not in _targets():
         pytest.skip("this repository has no cpp stack, so no prefetch target")
     bin_dir, env = session
     env = {**env, "CHECK_REQUIREMENTS": str(ROOT / "tools/dev/check-requirements.txt")}

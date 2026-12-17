@@ -1,7 +1,7 @@
 ---
 description: Check an OpenSpec change's tasks, coverage, design and branch before archiving
 model: opus
-effort: high
+effort: medium
 ---
 
 This is `/plan:review`, of the `plan` command group. It passes no `--workflow`, so it runs the repository's default tier.

@@ -7,7 +7,7 @@ metadata:
   role: update
   short-description: Revise an existing OpenSpec change without losing finished work
 model: sonnet
-effort: medium
+effort: high
 ---
 
 Follow the attached canonical openspec update skill:

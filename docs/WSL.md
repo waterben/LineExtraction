@@ -20,14 +20,18 @@ across the Windows boundary is 10 to 100 times slower.
 
 ```bash
 # The pinned toolchain, the system packages, the Python environment and
-# the git hooks; finishes with `make doctor`.
+# the git hooks; finishes with tools/dev/doctor.sh.
 bash tools/dev/bootstrap.sh
 
 # Detect Qt5, OpenGL and CUDA, so Bazel builds the GUI targets.
 ./tools/scripts/detect_bazel_features.sh
 
 # Build and test.
-make check
+bazel build //...
+bazel test //...
+
+# The full gate, as CI runs it.
+python3 -m tools.ci.targets run check
 ```
 
 `bootstrap.sh` installs the pinned tools into `~/.local/bin`; add it to your
@@ -158,7 +162,7 @@ fi
 
 ## Troubleshooting
 
-`make doctor` lists every pinned tool and system package and whether what is
+`bash tools/dev/doctor.sh` lists every pinned tool and system package and whether what is
 installed matches.
 
 ### Git push hangs

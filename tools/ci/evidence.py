@@ -47,15 +47,21 @@ Deliberate choices:
   command says so on stderr and verifies the gate's leaves alone: CI runs the
   slow jobs a local run did not prove. Named targets add no slow job.
 
-- `verify` narrows the targets in `NARROWED` -- `typecheck-cpp`, the
-  clang-tidy gate -- to the files the index changes against the merge base of
-  `origin/main` and `HEAD`, exactly as CI's gate narrows them for a ready pull
-  request (`narrowed_files`): it sets `CHANGED_FILES` for that target alone,
-  and leaves it on the whole tree when there is no merge base or the plan
-  would not narrow the changes. A proof of it therefore says what CI's own
-  pass would say, that the changes analyze clean on a base that did. Every
-  other target runs on the whole tree, and a `CHANGED_FILES` the caller set is
-  a refusal before anything runs.
+- `verify` narrows the targets in `NARROWED` -- the per-file linters,
+  `typecheck-cpp` and `test-cpp` -- to the files the index changes against the
+  merge base of `origin/main` and `HEAD`, exactly as CI's gate narrows them for
+  a ready pull request (`narrowed_files`): it sets `CHANGED_FILES` for those
+  targets alone, and leaves them on the whole tree when there is no merge base
+  or the plan would not narrow the changes. A proof of one therefore says what
+  CI's own pass would say, that the changes check clean on a base that did.
+  Every other target runs on the whole tree, and a `CHANGED_FILES` the caller
+  set is a refusal before anything runs.
+
+- With no target given, and a `.github/ci-scopes.toml` whose areas hold every
+  changed file, none under a `[widen]` path, `verify` runs only the gate leaves
+  CI's gate runs for a ready pull request labeled with exactly those areas
+  (`scoped`), and names the labels; the `ci:skip` verdict and `covers` judge
+  against the same leaves. Anything else runs and judges every gate leaf.
 
 - `verify` ends with a verdict on `ci:skip`, the label that stops a pull
   request's CI run (`judge`, `verdict`). The label is safe for the index's tree
@@ -103,7 +109,9 @@ Deliberate choices:
 - A target this machine cannot run is left to CI. Before anything runs,
   `tools/dev/check-available.sh 'make <target>'` is asked about every target
   (exit 0 available, 77 unavailable with the reason on stderr; the script
-  never runs the command). An unavailable target is not run, not recorded by this run and
+  never runs the command). Under `runner = "commands"` it is asked with
+  `--target <target>` and the mapped command, so the target's own
+  requirements in tools/dev/check-requirements.txt still decide. An unavailable target is not run, not recorded by this run and
   not a failure: the summary names it, with the reason, as left to CI, or as
   kept from an earlier pass when the record has one. Any
   other answer from the script -- a usage error, a missing script -- is a
@@ -155,26 +163,38 @@ Deliberate choices:
   for another tree, which the gate ignores: safe, but it saves nothing. A
   record that is not valid JSON or not a proof is a refusal, exit 2, naming the
   file.
-- `record` carries the proof for work that is already committed: it makes one
-  empty commit, subject `Record the local checks`, with the proof line as a
-  trailer, and prints the new commit's id. It makes the commit only when the
-  working tree is clean (`dirty_paths` is empty), nothing is staged (the
-  index's tree is `HEAD`'s) and the record's tree is `HEAD`'s tree; otherwise it
-  makes none and exits non-zero naming the reason: a dirty tree or a staged
-  change is a refusal, exit 2, and no record, or a record for another tree,
-  exit 1 naming both trees (or `HEAD`'s alone). The commit is empty on purpose:
-  its tree is `HEAD`'s, so the proof it carries stays exact, and the line is
-  the record's, not a run's of its own. It is a commit like any other, made
-  with `git commit` and its hooks (never `--no-verify`), so locally it runs
-  only when the person asks for that commit (AGENTS.md); an agent never runs
-  it unasked. It refuses, exit 2, when nothing is committed yet or a merge,
-  cherry-pick or revert is unfinished (`MERGE_HEAD`, `CHERRY_PICK_HEAD` or
-  `REVERT_HEAD` resolves), because `git commit` would then conclude it. A hook
-  that rewrote the message or the tree would leave a commit that does not
-  prove `HEAD`: `record` checks the new `HEAD` afterwards and, if it does not
-  carry the proof, its tree moved or its parents are not exactly the old
-  `HEAD`, exits 2 naming the commit, which then exists and is left for the
-  person to amend or drop.
+- `record` carries the proof for work that is already committed, on `HEAD`
+  itself or on a commit of its own. When `HEAD` is on no remote-tracking
+  branch -- nothing has pushed it yet -- or `--amend` is given, it amends
+  `HEAD`: the same tree and parents, the message with the proof line added as
+  a trailer (an older `CI-Verified:` trailer replaced), and prints the old and
+  the new commit's ids. Otherwise it makes one empty commit, subject `Record
+  the local checks`, with the proof line as a trailer, and prints the new
+  commit's id. The line on a commit with content is the one that survives a
+  rebase: GitHub's merge of a native stack rebases each layer and drops an
+  empty commit, and with it a proof it carried, while a rebase keeps every
+  other commit's message and, where the base did not move, its tree. So a
+  layer of a stack, or any branch that may be rebased, takes the trailer route
+  or `record --amend`; an amend of a commit already pushed is pushed with
+  `--force-with-lease`, which only a stack's own layer branches allow
+  (AGENTS.md). Either way it acts only when the working tree is clean
+  (`dirty_paths` is empty), nothing is staged (the index's tree is `HEAD`'s)
+  and the record's tree is `HEAD`'s tree; otherwise it makes no commit and
+  exits non-zero naming the reason: a dirty tree or a staged change is a
+  refusal, exit 2, and no record, or a record for another tree, exit 1 naming
+  both trees (or `HEAD`'s alone). Neither way changes the tree, so the proof
+  stays exact, and the line is the record's, not a run's of its own. It is a
+  commit like any other, made with `git commit` and its hooks (never
+  `--no-verify`), so locally it runs only when the person asks for that
+  commit (AGENTS.md); an agent never runs it unasked. It refuses, exit 2,
+  when nothing is committed yet or a merge, cherry-pick or revert is
+  unfinished (`MERGE_HEAD`, `CHERRY_PICK_HEAD` or `REVERT_HEAD` resolves),
+  because `git commit` would then conclude it. A hook that rewrote the
+  message or the tree would leave a commit that does not prove `HEAD`:
+  `record` checks the new `HEAD` afterwards and, if it does not carry the
+  proof, its tree moved or its parents are not exactly the expected ones (the
+  old `HEAD`, or the old `HEAD`'s own parents after an amend), exits 2 naming
+  the commit, which then exists and is left for the person to amend or drop.
 - Every target runs with `LINEEXTRACTION_REQUIRE_OPENSPEC=1` added to the inherited
   environment, as CI's gate sets it. The OpenSpec schema contract otherwise
   skips itself, exit 0, where its pinned CLI is not installed, and a target
@@ -210,6 +230,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from tools.ci import targets as gate_targets
 from tools.ci.proof import (
     AGGREGATES,
     STEP_NAMES,
@@ -220,10 +241,14 @@ from tools.ci.proof import (
     parse_steps,
 )
 from tools.ci.scope import (
+    LABEL_PREFIX,
+    SCOPES,
     SETTINGS,
     changed_output,
+    decide,
     job_changes,
     load_config,
+    load_scopes,
     matches,
     plan_jobs,
     settings_at,
@@ -266,9 +291,19 @@ class EvidenceError(RuntimeError):
 # targets in NARROWED alone, to what the branch changes.
 CHANGED_FILES = "CHANGED_FILES"
 # The targets `verify` narrows to the branch's changes, as CI's gate narrows
-# them: clang-tidy over every translation unit is the slowest leaf by far, and
-# a pull request and the push to main analyze only what they change.
-NARROWED = ("typecheck-cpp",)
+# them for a ready pull request and the push to main: the linters that read one
+# file at a time, clang-tidy, the slowest leaf by far, and the Bazel tests,
+# which then run only those a changed file reaches. The Makefile reads
+# CHANGED_FILES for exactly these (`make help` says which).
+NARROWED = (
+    "lint-py",
+    "lint-shell",
+    "lint-yaml",
+    "lint-spell",
+    "lint-cpp",
+    "typecheck-cpp",
+    "test-cpp",
+)
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -367,25 +402,18 @@ def require_clean(root: Path) -> str:
 
 
 def make_steps(root: Path) -> Steps:
-    """The default reader: `make -s ci-steps` in the repository's top level.
+    """The default reader: the gate's steps as `tools.ci.targets` lists them,
+    `make -s ci-steps` in the repository's top level, or `.github/ci.toml`'s
+    `[gate.steps]` in a repository that runs its targets as mapped commands.
 
-    The target runs no tool but make, so it answers before anything is set up.
-    `--no-print-directory` keeps an inherited `-w` from announcing the directory
-    on the output the parser reads.
+    Neither runs a tool but make, so it answers before anything is set up.
     """
 
     def read() -> dict[str, tuple[str, ...]]:
-        done = subprocess.run(
-            ["make", "-s", "--no-print-directory", "ci-steps"],
-            cwd=root,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if done.returncode != 0:
-            detail = done.stderr.strip()
-            raise EvidenceError(f"make ci-steps exited {done.returncode}: {detail}")
-        return parse_steps(done.stdout)
+        try:
+            return parse_steps(gate_targets.steps_text(root))
+        except gate_targets.TargetError as error:
+            raise EvidenceError(str(error)) from error
 
     return read
 
@@ -409,6 +437,77 @@ def leaves(targets: Sequence[str], steps: dict[str, tuple[str, ...]]) -> list[st
         else:
             wanted.append(name)
     return list(dict.fromkeys(wanted))
+
+
+@dataclass(frozen=True)
+class Scope:
+    """The gate leaves a plain `verify` runs and judges, and why.
+
+    `areas` is empty for the whole gate. Otherwise they are the areas of
+    `.github/ci-scopes.toml` the branch's changes fall under, `leaves` only the
+    leaves a ready pull request labeled with exactly those areas runs, and
+    `note` the line that says so."""
+
+    leaves: tuple[str, ...]
+    areas: tuple[str, ...] = ()
+    note: str = ""
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return tuple(LABEL_PREFIX + area for area in self.areas)
+
+
+def scoped(
+    root: Path, steps: dict[str, tuple[str, ...]], tree: str | None = None
+) -> Scope:
+    """The gate leaves the branch needs: the full gate's, unless the repository
+    has a scope file and every change falls under its areas.
+
+    The decision is `tools.ci.scope.decide`'s for a ready pull request labeled
+    with the areas `branch_changes(root, tree)` falls under, so the leaves are
+    exactly the ones CI's gate would run for it with those labels: the scope
+    file's `[always]` leaves, each touched area's, and the adapter check. A
+    change under a `[widen]` path or under no area, no merge base, or no scope
+    file at all keeps the full gate, and the note says why where there is one
+    to say."""
+    full = tuple(leaves([], steps))
+    scopes = load_scopes(root / SCOPES)
+    if not scopes.areas:
+        return Scope(full)
+    changed, why = branch_changes(root, tree)
+    if changed is None:
+        return Scope(full, note=f"{why}: the full gate")
+    touched = sorted(
+        {
+            area.name
+            for path in changed
+            for area in scopes.areas.values()
+            if any(matches(glob, path) for glob in area.paths)
+        }
+    )
+    if not touched:
+        return Scope(full)
+    payload: dict[str, object] = {
+        "pull_request": {
+            "draft": False,
+            "labels": [{"name": LABEL_PREFIX + name} for name in touched],
+        }
+    }
+    decision = decide("pull_request", payload, changed, scopes, steps=steps)
+    if decision.mode != "narrowed":
+        return Scope(full, note=decision.reason.rstrip("."))
+    wanted: list[str] = list(decision.agents)
+    for step in STEP_NAMES:
+        for name in decision.targets.get(step, ()):
+            wanted.extend(steps[AGGREGATES[name]] if name in AGGREGATES else (name,))
+    areas = tuple(decision.areas)
+    labels = " ".join(LABEL_PREFIX + area for area in areas)
+    return Scope(
+        tuple(dict.fromkeys(wanted)),
+        areas,
+        f"scoped to the areas the branch changes, {', '.join(areas)}: label the "
+        f"pull request {labels} so CI's gate asks for no more",
+    )
 
 
 # --- the slow jobs ------------------------------------------------------------
@@ -543,9 +642,17 @@ def make_runner(root: Path) -> Runner:
 
 
 def _make(root: Path, target: str, env: Mapping[str, str]) -> bool:
-    return (
-        subprocess.run(["make", target], cwd=root, check=False, env=env).returncode == 0
-    )
+    """`make <target>`, or the command the repository maps it to
+    (tools/ci/targets.py). CHANGED_FILES reaches either through `env`; a
+    mapped command also gets it as a variable, which fills a
+    `{CHANGED_FILES}` placeholder as CI's run does."""
+    variables: dict[str, str] = {}
+    try:
+        if CHANGED_FILES in env and gate_targets.config(root).runner != "make":
+            variables[CHANGED_FILES] = env[CHANGED_FILES]
+        return gate_targets.run(root, [target], variables, env=env) == 0
+    except gate_targets.TargetError as error:
+        raise EvidenceError(str(error)) from error
 
 
 AVAILABLE = 0
@@ -553,7 +660,8 @@ UNAVAILABLE = 77  # tools/dev/check-available.sh: the command cannot run here
 
 
 def script_checker(root: Path) -> Checker:
-    """The default check: `tools/dev/check-available.sh 'make <target>'`.
+    """The default check: `tools/dev/check-available.sh 'make <target>'`,
+    or `--target <target>` and the mapped command under `runner = "commands"`.
 
     The script sits beside this package, so it is found wherever the tool is
     started, and runs in the repository's top level. It is given the command as
@@ -564,10 +672,15 @@ def script_checker(root: Path) -> Checker:
     )
 
     def check(target: str) -> str | None:
-        command = f"make {target}"
+        try:
+            command = gate_targets.describe(root, target)
+            mapped = gate_targets.config(root).runner != "make"
+        except gate_targets.TargetError as error:
+            raise EvidenceError(str(error)) from error
+        argv = [str(script), *(["--target", target] if mapped else []), command]
         try:
             done = subprocess.run(
-                [str(script), command],
+                argv,
                 cwd=root,
                 check=False,
                 capture_output=True,
@@ -956,17 +1069,44 @@ def _resolves(root: Path, name: str) -> bool:
     return done.returncode == 0
 
 
-def record_commit(root: Path) -> tuple[str | None, str]:
-    """Commit the proof for `HEAD`'s tree: the new commit's id, or None and why.
+def is_published(root: Path, commit: str) -> bool:
+    """Whether a remote-tracking branch contains `commit`: whether it was pushed,
+    as far as this clone knows."""
+    out = _git(
+        root,
+        "for-each-ref",
+        "--contains",
+        commit,
+        "--format=%(refname)",
+        "refs/remotes",
+    )
+    return bool(out.strip())
 
-    Makes one empty commit, with `RECORD_SUBJECT` and the record's line as a
-    trailer, when the working tree is clean, nothing is staged and the record is
-    for `HEAD`'s tree. With no record, or one for another tree, it makes no
-    commit and returns None with the reason. Raises `EvidenceError`, with no
-    commit made, when the tree is dirty or something is staged; and, with the
-    commit made, when the new `HEAD` does not carry the proof, has another tree
-    or has parents other than the old `HEAD`; and, with no commit made, when
-    nothing is committed yet or a merge, cherry-pick or revert is unfinished. Runs `git commit` with its hooks, so a caller asks the person first.
+
+@dataclass(frozen=True)
+class Recorded:
+    """The commit that carries the proof, and the commit it replaced when the
+    proof was written onto `HEAD` (an amend), else ""."""
+
+    commit: str
+    amended: str = ""
+
+
+def record_commit(root: Path, *, amend: bool = False) -> tuple[Recorded | None, str]:
+    """Carry the proof for `HEAD`'s tree in a commit: what was made, or None and why.
+
+    Amends `HEAD`, adding the record's line as a trailer and replacing an older
+    `CI-Verified:` trailer, when `amend` is set or `HEAD` was never pushed
+    (`is_published`); otherwise makes one empty commit with `RECORD_SUBJECT` and
+    the line as a trailer. It acts only when the working tree is clean, nothing
+    is staged and the record is for `HEAD`'s tree. With no record, or one for
+    another tree, it makes no commit and returns None with the reason. Raises
+    `EvidenceError`, with no commit made, when the tree is dirty or something is
+    staged; and, with the commit made, when the new `HEAD` does not carry the
+    proof, has another tree or has parents other than expected; and, with no
+    commit made, when nothing is committed yet or a merge, cherry-pick or revert
+    is unfinished. Runs `git commit` with its hooks, so a caller asks the person
+    first.
     """
     if dirty := dirty_paths(root):
         shown = "\n".join(f"  {path}" for path in dirty)
@@ -992,24 +1132,43 @@ def record_commit(root: Path) -> tuple[str | None, str]:
     line, reason = line_for(read_record(record_path(root)), tree, "HEAD's tree")
     if line is None:
         return None, reason
-    _git(
-        root,
-        "commit",
-        "--allow-empty",
-        "--quiet",
-        "-m",
-        RECORD_SUBJECT,
-        "--trailer",
-        line,
-    )
+    amending = amend or not is_published(root, head)
+    if amending:
+        expected = os.fsdecode(_git(root, "rev-parse", "HEAD^@")).split()
+        # An older proof on HEAD names another tree; the new line replaces it.
+        _git(
+            root,
+            "-c",
+            "trailer.ifexists=replace",
+            "commit",
+            "--amend",
+            "--allow-empty",
+            "--no-edit",
+            "--quiet",
+            "--trailer",
+            line,
+        )
+    else:
+        expected = [head]
+        _git(
+            root,
+            "commit",
+            "--allow-empty",
+            "--quiet",
+            "-m",
+            RECORD_SUBJECT,
+            "--trailer",
+            line,
+        )
     commit = os.fsdecode(_git(root, "rev-parse", "HEAD")).strip()
     now = os.fsdecode(_git(root, "rev-parse", "HEAD^{tree}")).strip()
     parents = os.fsdecode(_git(root, "rev-parse", "HEAD^@")).split()
     message = os.fsdecode(_git(root, "show", "-s", "--format=%B", "HEAD"))
-    if parents != [head]:
+    if parents != expected:
         raise EvidenceError(
             f"commit {commit} exists but its parents are {' '.join(parents) or 'none'}, "
-            f"not only {head}; it does not prove the work, amend or drop it"
+            f"not {' '.join(expected) or 'none'}; it does not prove the work, "
+            "amend or drop it"
         )
     if now != tree:
         raise EvidenceError(
@@ -1021,7 +1180,7 @@ def record_commit(root: Path) -> tuple[str | None, str]:
             f"commit {commit} exists but its message does not carry the proof "
             f"for {tree}; amend or drop it"
         )
-    return commit, ""
+    return Recorded(commit, head if amending else ""), ""
 
 
 # --- command line ------------------------------------------------------------
@@ -1049,21 +1208,24 @@ def _trailer() -> int:
     return 0
 
 
-def _record() -> int:
-    """Make the record commit and print its id, or make none.
+def _record(amend: bool) -> int:
+    """Carry the proof in a commit and print what was made, or make none.
 
     Exit 1 when there is no record for `HEAD`'s tree; 2 when the tree is dirty,
     something is staged, or Git or the record cannot be used.
     """
     try:
-        commit, reason = record_commit(repository_root(Path.cwd()))
+        made, reason = record_commit(repository_root(Path.cwd()), amend=amend)
     except (EvidenceError, OSError) as error:
         print(f"evidence: {error}", file=sys.stderr)
         return 2
-    if commit is None:
+    if made is None:
         print(f"evidence: {reason}; no commit made", file=sys.stderr)
         return 1
-    print(f"record: committed {commit}")
+    if made.amended:
+        print(f"record: amended {made.amended} as {made.commit}")
+    else:
+        print(f"record: committed {made.commit}")
     return 0
 
 
@@ -1075,11 +1237,14 @@ def _covers(steps: Steps | None) -> int:
     safe, 2 unknown; also 2 when Git or the steps cannot be read."""
     try:
         root = repository_root(Path.cwd())
-        gate = leaves([], (steps or make_steps(root))())
         tree = os.fsdecode(_git(root, "rev-parse", "HEAD^{tree}")).strip()
+        scope = scoped(root, (steps or make_steps(root))(), tree)
+        gate = scope.leaves
     except (EvidenceError, ValueError, OSError) as error:
         print(f"evidence: {error}", file=sys.stderr)
         return 2
+    if scope.note:
+        _log(f"covers: {scope.note}")
     got = judge(root, gate, tree)
     for line in got.lines("covers: "):
         _log(line)
@@ -1113,9 +1278,20 @@ def main(
         "trailer",
         help="print the commit-message line for the index's tree, or nothing",
     )
-    commands.add_parser(
+    record_parser = commands.add_parser(
         "record",
-        help="commit the proof for HEAD's tree as an empty commit, or make none",
+        help=(
+            "write the proof for HEAD's tree onto HEAD when it was never pushed, "
+            "else into an empty commit; or make none"
+        ),
+    )
+    record_parser.add_argument(
+        "--amend",
+        action="store_true",
+        help=(
+            "write the proof onto HEAD even when it was pushed, so that a rebase "
+            "keeps it; push the result with --force-with-lease"
+        ),
     )
     commands.add_parser(
         "covers",
@@ -1137,11 +1313,16 @@ def main(
     if args.command == "trailer":
         return _trailer()
     if args.command == "record":
-        return _record()
+        return _record(args.amend)
     try:
         root = repository_root(Path.cwd())
         gate_steps = (steps or make_steps(root))()
-        wanted = leaves(args.targets, gate_steps)
+        scope = scoped(root, gate_steps)
+        wanted = (
+            leaves(args.targets, gate_steps) if args.targets else list(scope.leaves)
+        )
+        if scope.note:
+            _log(f"verify: {scope.note}")
         if not args.targets:
             reached, note = slow_jobs(root)
             if note:
@@ -1153,7 +1334,7 @@ def main(
             names = ", ".join(args.targets) or "the gate steps"
             verb = "has" if len(args.targets) == 1 else "have"
             _log(f"nothing to verify: {names} {verb} no leaves here")
-            for line in judge(root, leaves([], gate_steps), index_tree(root)).lines():
+            for line in judge(root, scope.leaves, index_tree(root)).lines():
                 _log(line)
             return 0
         result = verify(
@@ -1181,7 +1362,7 @@ def main(
         _log(f"verify: nothing passed; the record keeps {' '.join(result.kept)}")
     elif not result.passed:
         _log("verify: nothing passed, so no record exists")
-    for line in judge(root, leaves([], gate_steps), result.tree).lines():
+    for line in judge(root, scope.leaves, result.tree).lines():
         _log(line)
     return 1 if result.failed else 0
 

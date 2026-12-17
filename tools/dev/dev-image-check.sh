@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Builds containers/dev.Dockerfile and runs the gate inside it, as a developer
-# in the dev container does: `make setup-deps`, `make doctor` (the installed
-# tools against the pins) and `make check`, in one container so the
-# environments `make setup-deps` creates are the ones the checks use. It runs
+# Builds containers/dev.Dockerfile and checks that it provisions and runs, as a
+# developer in the dev container starts: `make setup-deps`, `make doctor` (the
+# installed tools against the pins) and a smoke run of the fast checks,
+# `make agents-check lint format-check`, in one container so the environments
+# `make setup-deps` creates are the ones the checks use. The full gate is not
+# run again here: the proof or CI's gate already ran it on the same tree, and
+# what only the image can show is that its toolchain installs and every tool
+# starts; the gate's own run proves the code, in or out of the image. It runs
 # in a copy of the staged tree and removes the image and the copy, pass or
 # fail.
 #
@@ -29,7 +33,7 @@ cleanup() {
 trap cleanup EXIT
 
 # The container gets a throwaway copy of the index's tree, never the live
-# checkout: the inner `make setup-deps` rewrites `.venv`, `node_modules` and
+# checkout: the inner `setup-deps` rewrites `.venv`, `node_modules` and
 # `tools/openspec/node_modules`, which are gitignored, with paths and a pnpm
 # store that do not exist on the host, and would break the host's own
 # environments unnoticed. A clone keeps the real `.git` the inner checks need,
@@ -52,7 +56,7 @@ docker build --file "$copy/src/containers/dev.Dockerfile" --tag "$image" "$copy/
 # points into that user's home is pointed into the scratch one instead. That
 # uid has no passwd entry, so USER is set too: Bazel names its output base
 # after the user and fails without one. LINEEXTRACTION_REQUIRE_OPENSPEC makes the
-# inner `make check` fail, rather than skip, when the OpenSpec schema contract
+# inner `make agents-check` fail, rather than skip, when the OpenSpec schema contract
 # cannot run.
 docker run --rm --user "$(id -u):$(id -g)" \
   --env HOME=/tmp/home --env USER=ci \
@@ -60,9 +64,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
   --env LINEEXTRACTION_REQUIRE_OPENSPEC=1 \
   --volume "$copy/src:/workspace" "$image" bash -c '
     set -euo pipefail
-    make setup-deps
-    make doctor
-    make check
+    python3 -m tools.ci.targets run setup-deps
+    python3 -m tools.ci.targets run doctor
+    python3 -m tools.ci.targets run agents-check lint format-check
   '
 
 echo "dev image check: ok"

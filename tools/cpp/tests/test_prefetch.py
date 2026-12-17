@@ -14,7 +14,10 @@ from pathlib import Path
 
 import pytest
 
+from tools.ci import targets
 from tools.cpp import prefetch
+
+ROOT = Path(__file__).resolve().parents[3]
 
 # Reads, in order: the log line, the repository cache, the fetch that passes
 # once every digest in $STUB_NEEDS is cached and otherwise prints
@@ -358,6 +361,13 @@ def test_only_a_github_tar_archive_is_recognized(
 def test_the_make_target_keeps_a_multi_word_bazel_whole() -> None:
     # A BAZEL with startup options must reach --bazel as one value, or its
     # options land after the command, where Bazel rejects them.
+    variables = {"BAZEL": "bazel --output_user_root=/x", "BAZEL_FLAGS": ""}
+    if not (ROOT / "Makefile").exists():
+        # The command .agents/project.toml maps the target to.
+        recipe = [targets.command(ROOT, "prefetch-cpp", variables)[2]]
+        words = shlex.split(recipe[0])
+        assert words[words.index("--bazel") + 1] == "bazel --output_user_root=/x"
+        return
     # A make this test runs under (make test-py, make check) passes its own
     # flags down; without them the dry run prints only the recipe.
     env = {
@@ -372,8 +382,7 @@ def test_the_make_target_keeps_a_multi_word_bazel_whole() -> None:
             "-s",
             "--no-print-directory",
             "prefetch-cpp",
-            "BAZEL=bazel --output_user_root=/x",
-            "BAZEL_FLAGS=",
+            *(f"{name}={value}" for name, value in variables.items()),
         ],
         capture_output=True,
         text=True,

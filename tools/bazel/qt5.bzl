@@ -76,7 +76,7 @@ def _qt5_moc_impl(ctx):
         OutputGroupInfo(moc_files = depset(outputs)),
     ]
 
-qt5_moc = rule(
+_qt5_moc = rule(
     implementation = _qt5_moc_impl,
     attrs = {
         "hdrs": attr.label_list(
@@ -127,7 +127,7 @@ def _qt5_uic_impl(ctx):
         ),
     ]
 
-qt5_uic = rule(
+_qt5_uic = rule(
     implementation = _qt5_uic_impl,
     attrs = {
         "srcs": attr.label_list(
@@ -138,6 +138,44 @@ qt5_uic = rule(
     },
     doc = "Generate ui_*.h files from Qt Designer .ui files",
 )
+
+# Without Qt5 there is no moc or uic to run, so a generator target is
+# incompatible unless tools/scripts/detect_bazel_features.sh switched Qt5 on;
+# `bazel build //...` then skips it, on Windows too, instead of failing on the
+# Linux tool paths above.
+def _qt5_compatible():
+    return select({
+        Label("//tools/bazel/features:qt5_enabled"): [],
+        "//conditions:default": [Label("@platforms//:incompatible")],
+    })
+
+def qt5_moc(name, target_compatible_with = None, **kwargs):
+    """Generate moc_*.cpp files from headers with Q_OBJECT, where Qt5 is enabled.
+
+    Args:
+        name: the target's name.
+        target_compatible_with: defaults to requiring Qt5.
+        **kwargs: hdrs, includes and the other attributes of the rule.
+    """
+    _qt5_moc(
+        name = name,
+        target_compatible_with = _qt5_compatible() if target_compatible_with == None else target_compatible_with,
+        **kwargs
+    )
+
+def qt5_uic(name, target_compatible_with = None, **kwargs):
+    """Generate ui_*.h files from Qt Designer .ui files, where Qt5 is enabled.
+
+    Args:
+        name: the target's name.
+        target_compatible_with: defaults to requiring Qt5.
+        **kwargs: srcs and the other attributes of the rule.
+    """
+    _qt5_uic(
+        name = name,
+        target_compatible_with = _qt5_compatible() if target_compatible_with == None else target_compatible_with,
+        **kwargs
+    )
 
 def qt5_cc_library(
         name,

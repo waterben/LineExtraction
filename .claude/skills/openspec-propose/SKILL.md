@@ -7,8 +7,8 @@ metadata:
   role: propose
   short-description: Turn one feature request into a strictly valid OpenSpec change
 disable-model-invocation: true
-model: sonnet
-effort: high
+model: opus
+effort: medium
 ---
 
 Follow the attached canonical openspec propose skill:

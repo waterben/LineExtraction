@@ -58,12 +58,16 @@ bash tools/dev/bootstrap.sh
 ```
 
 This installs the pinned toolchain and system packages, syncs the Python
-environment and installs the git hooks, then checks them with `make doctor`.
+environment and installs the git hooks, then checks them with
+`bash tools/dev/doctor.sh`.
 
 ### Build
 
-The project builds with **Bazel** only ([`docs/BAZEL.md`](docs/BAZEL.md)); the
-Makefile's targets (`make help`) call it.
+The project builds with **Bazel** only ([`docs/BAZEL.md`](docs/BAZEL.md)), and
+there is no Makefile. The checks beside the build -- linters, formatters, the
+Python suites -- run their own tools; `.agents/project.toml`'s
+`[commands.make]` table lists each one, and
+`python3 -m tools.ci.targets run <name>` runs it as CI does.
 
 ```bash
 # One-time: detect available features (Qt5, OpenGL, CUDA)
@@ -291,7 +295,8 @@ All dependencies are automatically managed by both build systems:
 | Eigen3 | 3.4+ | Linear algebra |
 | arpack++ | 2.3+ | Sparse eigenvalue problems |
 | SuperLU | 7.0+ | Sparse linear algebra |
-| dlib | 19.24+ | Machine learning utilities |
+| LBFGS++ | 0.4.0 | Box-constrained line optimization (L-BFGS-B) |
+| cppoptlib | 2.0.0 | Optional line optimizer with BFGS and CG |
 | Google Test | 1.15+ | Unit testing |
 | Google Benchmark | 1.9+ | Performance benchmarking |
 | Qt5 | 5.15+ | GUI applications (optional) |
@@ -312,7 +317,7 @@ All dependencies are automatically managed by both build systems:
 Generate API documentation with Doxygen:
 
 ```bash
-make docs-cpp
+python3 -m tools.ci.targets run docs-cpp   # uv run python -m tools.cpp.api_docs
 ```
 
 Output: `build/doxygen/html/index.html`
