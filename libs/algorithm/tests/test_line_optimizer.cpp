@@ -168,6 +168,40 @@ TEST_P(LineOptimizerTest, StopsOnTheDistanceBound) {
   EXPECT_NEAR(r / kDegToRad, 0.0, kCleanDeg);
 }
 
+// The start sits on a bound of a one-sided interval and the optimum lies inside:
+// a sine-transformed solver must still step inward from the bound.
+TEST_P(LineOptimizerTest, LeavesAStartOnTheDistanceBound) {
+  const Segment truth = truth_segment();
+  const cv::Mat mag = ridge_image(truth, CV_32F);
+  const Segment start = perturbed(truth, -0.3, 0.0);
+
+  using Opt = lsfm::LineOptimizer<float>;
+  double d = 0;  // On the lower bound of [0, 1].
+  double r = 0;
+  Opt::optimize(mag, start, d, r, 0.0, 1.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
+                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                solver_options(GetParam()));
+
+  EXPECT_NEAR(d, 0.3, kCleanPx);
+  EXPECT_NEAR(r / kDegToRad, 0.0, kCleanDeg);
+}
+
+TEST_P(LineOptimizerTest, LeavesAStartOnTheRotationBound) {
+  const Segment truth = truth_segment();
+  const cv::Mat mag = ridge_image(truth, CV_32F);
+  const Segment start = perturbed(truth, 0.0, -0.3);
+
+  using Opt = lsfm::LineOptimizer<float>;
+  double d = 0;
+  double r = 0;  // On the lower bound of [0, 1 degree].
+  Opt::optimize(mag, start, d, r, -1.0, 1.0, 0.0, kDegToRad, 1.0, 1e-7,
+                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                solver_options(GetParam()));
+
+  EXPECT_NEAR(d, 0.0, kCleanPx);
+  EXPECT_NEAR(r / kDegToRad, 0.3, kCleanDeg);
+}
+
 /// @brief Readable test name, such as CppoptlibBFGS.
 std::string solver_case_name(const ::testing::TestParamInfo<SolverCase>& info) {
   static const char* const kMethod[] = {"BFGS", "LBFGS", "CG"};
