@@ -77,8 +77,15 @@ class Session:
         )
 
     def stub_make(self, extra: str) -> None:
-        """A make that records its arguments, then runs ``extra``."""
-        _stub(self.bin / "make", f'echo "make $*" >>"{self.calls}"\n{extra}')
+        """A target runner, `python3 -m tools.ci.targets run`, that records
+        its targets as the make call it stands for, from the directory it ran
+        in, then runs ``extra``; any other python3 call fails."""
+        _stub(
+            self.bin / "python3",
+            '[ "$1 $2 $3" = "-m tools.ci.targets run" ] || exit 127\n'
+            "shift 3\n"
+            f'echo "make -C $(pwd) $*" >>"{self.calls}"\n{extra}',
+        )
 
     def stub_dpkg(self, status: dict[str, str | None] | None = None) -> None:
         """A dpkg-query that logs each package it is asked about and prints its
@@ -156,6 +163,16 @@ def test_the_setup_prefetches_cpp(session: Session) -> None:
     assert f"-C {session.checkout}" in prefetches[0]
     rc = (session.home / ".bazelrc").read_text(encoding="utf-8")
     assert "common --config=online" in rc.splitlines()
+
+
+@needs_cpp
+def test_the_session_gets_one_capped_disk_cache_once(session: Session) -> None:
+    assert session.run().returncode == 0
+    assert session.run().returncode == 0
+    lines = (session.home / ".bazelrc").read_text(encoding="utf-8").splitlines()
+    cache = f"common --disk_cache={session.home}/.cache/bazel-disk"
+    assert lines.count(cache) == 1, lines
+    assert lines.count("common --experimental_disk_cache_gc_max_size=10G") == 1
 
 
 @needs_cpp

@@ -1,7 +1,10 @@
 """The gate's Tests step, run as written in ci.yml against a stub `make`: only
 test-cpp may see the changed-file list, because make exports a command-line
 variable into every recipe and nested make, and the Python suites test the
-narrowing itself."""
+narrowing itself. The step runs in a scratch directory with no
+`.github/ci.toml`, so tools/ci/targets.py takes the default make runner
+rather than this repository's mapped commands; tools/ci/tests/test_targets.py
+covers those."""
 
 from __future__ import annotations
 
@@ -49,9 +52,15 @@ def _run(tmp_path: Path, targets: str, changed: str) -> list[str]:
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": targets,
         "CHANGED_JSON": changed,
+        "PYTHONPATH": str(ROOT),
     }
+    # From a scratch directory with no .github/ci.toml, so the runner is make
+    # whichever runner this repository uses: the step's split is the same.
     subprocess.run(
-        ["bash", "-eo", "pipefail", "-c", _script("Tests")], env=env, check=True
+        ["bash", "-eo", "pipefail", "-c", _script("Tests")],
+        env=env,
+        check=True,
+        cwd=tmp_path,
     )
     return log.read_text(encoding="utf-8").splitlines()
 

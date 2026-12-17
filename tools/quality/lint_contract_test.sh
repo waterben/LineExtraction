@@ -2,9 +2,9 @@
 # Holds the lint configuration to itself.
 #
 # Every tool in this repository is configured in more than one place: a path is
-# excluded in .ruff.toml AND .pre-commit-config.yaml AND the Makefile; a column
-# width is set in .ruff.toml AND .editorconfig; a shell script must appear in
-# the Makefile's explicit shellcheck list to be checked at all. Each of those
+# excluded in .ruff.toml AND .pre-commit-config.yaml AND the spell check's
+# command; a column width is set in .ruff.toml AND .editorconfig; a shell script
+# must appear in tools/quality/shell-scripts.txt to be checked at all. Each of those
 # pairs drifts silently -- the tool keeps passing while it stops looking at
 # something. This test is what makes the drift loud.
 #
@@ -34,9 +34,38 @@ contains() {
   return 1
 }
 
+# Where each make target's command is written: the Makefile, or in a
+# repository that keeps none, .agents/project.toml's [commands.make] table,
+# with .github/ci.toml's [gate.steps] listing the gate's targets
+# (docs/development/ci.md#a-repository-without-a-makefile).
+if [[ -f Makefile ]]; then
+  commands_file=Makefile
+else
+  commands_file=.agents/project.toml
+fi
+# The command one target runs: its Makefile recipe, or its mapping.
+recipe() {
+  if [[ -f Makefile ]]; then
+    awk -v target="$1" 'index($0, target ":") == 1 {f=1; next} f && /^\t/ {print; next} f {exit}' Makefile
+  else
+    python3 -c 'import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    print(tomllib.load(f).get("commands", {}).get("make", {}).get(sys.argv[2], ""))' \
+      "$commands_file" "$1"
+  fi
+}
+# Whether a target exists here.
+has_target() {
+  if [[ -f Makefile ]]; then
+    grep -qE "^$1:" Makefile
+  else
+    [[ -n "$(recipe "$1")" ]]
+  fi
+}
+
 # --- 1: the exclusion list is single-sourced ------------------------------
 # format-exclusions.txt is the source of truth. Every path in it must be
-# mirrored into ruff, pre-commit and the Makefile's spell-check skip list,
+# mirrored into ruff, pre-commit and the spell check's skip list,
 # because each of those has its own syntax and none reads the file.
 exclusions_file="tools/quality/format-exclusions.txt"
 [[ -f "$exclusions_file" ]] || fail "$exclusions_file is missing"
@@ -56,9 +85,9 @@ for path in "${exclusions[@]}"; do
   grep -Fq -- "${branch}/.*" .pre-commit-config.yaml \
     || fail ".pre-commit-config.yaml exclude does not cover $path"
 
-  # Makefile: codespell's --skip takes ./-prefixed paths.
-  grep -Fq -- "./${branch}" Makefile \
-    || fail "Makefile lint-spell --skip does not cover $path"
+  # lint-spell: codespell's --skip takes ./-prefixed paths.
+  grep -Fq -- "./${branch}" "$commands_file" \
+    || fail "$commands_file lint-spell --skip does not cover $path"
 done
 
 # --- 2: column width is single-sourced ------------------------------------
@@ -107,14 +136,22 @@ if [[ "$ruff_roots" != "$expected_roots" ]]; then
 fi
 
 # --- 4: every tracked shell script is actually checked --------------------
-# The Makefile's shellcheck list is explicit on purpose: a glob would silently
-# start checking a vendored script. The cost of being explicit is that a new
-# script is invisible until it is listed, so this is the test that notices.
+# The shellcheck list, tools/quality/shell-scripts.txt, is explicit on
+# purpose: a glob would silently start checking a vendored script. The cost of
+# being explicit is that a new script is invisible until it is listed, so this
+# is the test that notices.
+shell_list="tools/quality/shell-scripts.txt"
+mapfile -t listed_sh < <(grep -vE '^[[:space:]]*(#|$)' "$shell_list")
 mapfile -t tracked_sh < <(git ls-files '*.sh')
 for script in "${tracked_sh[@]}"; do
-  grep -Fq -- "$script" Makefile \
-    || fail "$script is tracked but absent from the Makefile shellcheck list"
+  contains "$script" "${listed_sh[@]}" \
+    || fail "$script is tracked but absent from the shellcheck list, $shell_list"
 done
+for script in "${listed_sh[@]}"; do
+  [[ -f "$script" ]] || fail "$shell_list lists $script, which does not exist"
+done
+grep -qF -- "$shell_list" <<<"$(recipe lint-shell)$(grep -F 'SHELL_SCRIPTS :=' "$commands_file" || true)" \
+  || fail "lint-shell in $commands_file does not read $shell_list"
 
 # --- 4b: every tracked shell script is executable and has a shebang -------
 for script in "${tracked_sh[@]}"; do
@@ -123,11 +160,11 @@ for script in "${tracked_sh[@]}"; do
 done
 
 # --- 5: the codespell flags match between the two callers ----------------
-# codespell runs from the Makefile and from pre-commit. Different flags mean a
+# codespell runs from lint-spell and from pre-commit. Different flags mean a
 # commit passes the hook and fails CI, or the reverse.
 for flag in '--ignore-words=.codespellignore' '--uri-ignore-words-list' '--ignore-regex'; do
-  grep -Fq -- "$flag" Makefile \
-    || fail "Makefile lint-spell is missing codespell $flag"
+  grep -Fq -- "$flag" "$commands_file" \
+    || fail "$commands_file lint-spell is missing codespell $flag"
   grep -Fq -- "$flag" .pre-commit-config.yaml \
     || fail ".pre-commit-config.yaml codespell hook is missing $flag"
 done
@@ -352,14 +389,14 @@ done < <(git grep -nE 'gitleaks/gitleaks[:@]' -- . ":!$toolchain" ':!openspec/ch
 
 # Every label a release-note category or exclusion names is one something
 # applies: the labeler, from a top-level key of its config, or a person, from
-# a label `make ci-labels` creates. A category on any other label stays empty.
+# a label ci-labels creates. A category on any other label stays empty.
 release_config=".github/release.yml"
 applied="$(grep -oP '^[a-z][a-z0-9_:-]*(?=:$)' .github/pr_labeler_config.yml
-  grep -oP "gh label create '\K[^']+" Makefile)"
+  grep -oP "gh label create '\K[^']+" "$commands_file")"
 while read -r label; do
   [[ "$label" == '"*"' ]] && continue
   grep -qxF -- "$label" <<<"$applied" \
-    || fail "$release_config names the label $label, which neither the labeler nor make ci-labels creates"
+    || fail "$release_config names the label $label, which neither the labeler nor ci-labels creates"
 done < <(awk '
   { indent = match($0, /[^ ]/) - 1 }
   /^ *labels:$/ { f = indent; next }
@@ -448,8 +485,8 @@ for installer_file in "$dockerfile" tools/dev/bootstrap.sh tools/dev/online-sess
 done
 
 # The sanitizers run in a full run only, as coverage does: the AddressSanitizer
-# and UndefinedBehaviorSanitizer targets on the monthly cron, by hand, and on a
-# pull request labeled ci:full. A local run before a push is still expected.
+# and UndefinedBehaviorSanitizer targets on the full-run cron, by hand, and on a
+# pull request labeled ci:full. No push runs them by default, only one with a cause.
 full_run_only .github/workflows/sanitizers.yml
 
 # Each sanitizer target runs in a step of its own, and the dispatch input
@@ -474,18 +511,18 @@ if [[ -f "$sanitizers_wf" ]]; then
   seen=" "
   while IFS=$'\t' read -r run cond; do
     [[ -n "$run" ]] || continue
-    target="${run#make }"
-    if [[ "$run" != make\ * || -z "${sanitizer_if[$target]:-}" ]]; then
+    target="${run#python3 -m tools.ci.targets run }"
+    if [[ "$run" != "python3 -m tools.ci.targets run "* || -z "${sanitizer_if[$target]:-}" ]]; then
       fail "$sanitizers_wf runs '$run', which is not one of the sanitizer targets"
       continue
     fi
     [[ "$cond" == "${sanitizer_if[$target]}" ]] \
-      || fail "$sanitizers_wf runs make $target under 'if: $cond', not the guard its choice names: ${sanitizer_if[$target]}"
+      || fail "$sanitizers_wf runs $target under 'if: $cond', not the guard its choice names: ${sanitizer_if[$target]}"
     seen+="$target "
   done <<< "$sanitizer_steps"
   for target in "${!sanitizer_if[@]}"; do
     [[ "$seen" == *" $target "* ]] \
-      || fail "$sanitizers_wf does not run make $target in a step of its own"
+      || fail "$sanitizers_wf does not run $target in a step of its own"
   done
   while IFS= read -r line; do
     [[ "$line" == *'inputs.'* ]] || continue
@@ -496,35 +533,36 @@ fi
 
 # The AddressSanitizer run before a C++ push turns every feature flag on, so
 # the paths the flags switch are checked too. Its flags are written once, in
-# the Makefile's sanitize-cpp-asan recipe, and the sanitizers skill names that
-# target instead: each bool_flag tools/bazel/features/BUILD.bazel defines must
-# be on in the recipe.
+# sanitize-cpp-asan's recipe or mapped command, and the sanitizers skill names
+# that target instead: each bool_flag tools/bazel/features/BUILD.bazel defines
+# must be on in it.
 features_build="tools/bazel/features/BUILD.bazel"
 mapfile -t feature_flags < <(awk '/^bool_flag\(/ {f=1} f && /name = "/ {match($0, /"[^"]+"/); print substr($0, RSTART + 1, RLENGTH - 2); f=0}' "$features_build" 2>/dev/null)
-if ! grep -qE '^sanitize-cpp-asan:' Makefile; then
-  fail "Makefile has no sanitize-cpp-asan target: the AddressSanitizer run with every $features_build bool_flag on is named there"
+if ! has_target sanitize-cpp-asan; then
+  fail "$commands_file has no sanitize-cpp-asan target: the AddressSanitizer run with every $features_build bool_flag on is named there"
 else
-  asan_recipe="$(awk '/^sanitize-cpp-asan:/ {f=1; next} f && /^\t/ {print; next} f {exit}' Makefile)"
+  asan_recipe="$(recipe sanitize-cpp-asan)"
   flags_on="$(grep -oE -- '--//tools/bazel/features:[A-Za-z0-9_]+=true' <<< "$asan_recipe" | sed 's/^--\/\/tools\/bazel\/features://; s/=true$//' || true)"
   for flag in "${feature_flags[@]}"; do
     grep -qxF -- "$flag" <<< "$flags_on" \
-      || fail "Makefile's sanitize-cpp-asan does not turn $features_build's $flag on: add --//tools/bazel/features:$flag=true to its BAZEL_FLAGS"
+      || fail "sanitize-cpp-asan in $commands_file does not turn $features_build's $flag on: add --//tools/bazel/features:$flag=true to it"
   done
   # A flag the recipe turns on that the file no longer defines makes Bazel
   # refuse the run, so it fails here instead of in the monthly run.
   while read -r flag; do
     [[ -n "$flag" ]] || continue
     [[ " ${feature_flags[*]} " == *" $flag "* ]] \
-      || fail "Makefile's sanitize-cpp-asan turns on $flag, which $features_build does not define"
+      || fail "sanitize-cpp-asan in $commands_file turns on $flag, which $features_build does not define"
   done <<< "$flags_on"
 fi
 
-# The sanitizers skill names the targets that run the sanitizers before a push,
-# and writes no feature-flag command of its own: the flags live in the Makefile.
+# The sanitizers skill names the targets that run the sanitizers locally,
+# and writes no feature-flag command of its own: the flags live in
+# sanitize-cpp-asan's command.
 sanitizers_skill=".agents/skills/sanitizers/SKILL.md"
 for target in sanitize-cpp-asan sanitize-cpp-ubsan; do
   grep -qF -- "make $target" "$sanitizers_skill" \
-    || fail "$sanitizers_skill does not name make $target: the run before a push is that target, not its flags"
+    || fail "$sanitizers_skill does not name make $target: a local run is that target, not its flags"
 done
 if grep -qF -- '--//tools/bazel/features:' "$sanitizers_skill"; then
   fail "$sanitizers_skill writes a feature flag: name make sanitize-cpp-asan, whose recipe holds the flags"
@@ -646,17 +684,21 @@ fi
 
 # --- 9: the lint gate lints the workflows --------------------------------
 # actionlint was a pre-commit hook only, so CI installed it and never ran it:
-# a broken workflow reached a pull request unlinted. `make lint` is what CI
-# runs, so it has to reach actionlint for the workflows to be linted at all.
-grep -qE '^LINT := .*\blint-actions\b' Makefile \
-  || fail "Makefile's LINT list does not name lint-actions"
-grep -qE '^lint: \$\(LINT\)' Makefile \
-  || fail "Makefile's lint target does not run the LINT list"
-if grep -qE '^lint-actions:' Makefile; then
-  grep -qE '^\s+actionlint\b' <<<"$(sed -n '/^lint-actions:/,/^$/p' Makefile)" \
-    || fail "Makefile's lint-actions target does not run actionlint"
+# a broken workflow reached a pull request unlinted. The gate's lint step is
+# what CI runs, so it has to reach actionlint for the workflows to be linted at
+# all.
+read -ra lint_step <<<"$(python3 -m tools.ci.targets steps | sed -n 's/^lint //p')"
+contains lint-actions "${lint_step[@]}" \
+  || fail "the gate's lint step does not name lint-actions"
+if [[ -f Makefile ]]; then
+  grep -qE '^lint: \$\(LINT\)' Makefile \
+    || fail "Makefile's lint target does not run the LINT list"
+fi
+if has_target lint-actions; then
+  grep -qE '(^|[;&|[:space:]])actionlint\b' <<<"$(recipe lint-actions)" \
+    || fail "lint-actions in $commands_file does not run actionlint"
 else
-  fail "Makefile declares no lint-actions target"
+  fail "$commands_file declares no lint-actions target"
 fi
 
 # --- 10: the plan says what each gate step runs ---------------------------
@@ -820,7 +862,7 @@ want_lint='          if [ -n "$CHANGED_JSON" ]; then
           else
             set --
           fi
-          read -ra targets <<< "$TARGETS" && make "$@" "${targets[@]}"'
+          read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "$@" "${targets[@]}"'
 # shellcheck disable=SC2016 # the workflow's own text, unexpanded
 want_tests='          read -ra targets <<< "$TARGETS"
           whole=()
@@ -833,11 +875,11 @@ want_tests='          read -ra targets <<< "$TARGETS"
             fi
           done
           if [ "${#whole[@]}" -gt 0 ]; then
-            make "${whole[@]}"
+            python3 -m tools.ci.targets run "${whole[@]}"
           fi
           if [ "${#narrowed[@]}" -gt 0 ]; then
             printf '"'"'%s'"'"' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
-            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+            python3 -m tools.ci.targets run "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
           fi'
 # The Types step hands it to typecheck-cpp alone, the same way.
 # shellcheck disable=SC2016 # the workflow's own text, unexpanded
@@ -852,11 +894,11 @@ want_types='          read -ra targets <<< "$TARGETS"
             fi
           done
           if [ "${#whole[@]}" -gt 0 ]; then
-            make "${whole[@]}"
+            python3 -m tools.ci.targets run "${whole[@]}"
           fi
           if [ "${#narrowed[@]}" -gt 0 ]; then
             printf '"'"'%s'"'"' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
-            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+            python3 -m tools.ci.targets run "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
           fi'
 for pair in "Lint:$want_lint" "Types:$want_types" "Tests:$want_tests"; do
   step="${pair%%:*}" want_run="${pair#*:}"
@@ -978,8 +1020,8 @@ check_plan_job() {
     || fail "$ci's $job '$step' step does not run exactly the plan's job_$job targets"
   step_lines="$(step_block "$block" "$step")"
   # shellcheck disable=SC2016 # the workflow's own text, $TARGETS unexpanded
-  grep -qxF -- '        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"' <<< "$step_lines" \
-    || fail "$ci's $job '$step' step does not run the plan's targets with make"
+  grep -qxF -- '        run: read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "${targets[@]}"' <<< "$step_lines" \
+    || fail "$ci's $job '$step' step does not run the plan's targets with tools.ci.targets"
   if grep -qE '^[[:space:]]*continue-on-error:' <<< "$block"; then
     fail "$ci's $job job continues on error somewhere: a failed check would leave it passing"
   fi

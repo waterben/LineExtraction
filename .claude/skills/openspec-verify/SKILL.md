@@ -7,7 +7,7 @@ metadata:
   role: verify
   short-description: Check an OpenSpec change's tasks, coverage, design and branch before archiving
 model: opus
-effort: high
+effort: medium
 ---
 
 Follow the attached canonical openspec verify skill:

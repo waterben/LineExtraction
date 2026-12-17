@@ -536,10 +536,14 @@ void bind_detector_profile(py::module_& m) {
 void bind_precision_optimize(py::module_& m) {
   using LST = LineSegment<double, Vec2>;
 
+  m.attr("line_optimizer_has_cppoptlib") = py::bool_(kLineOptimizerHasCppoptlib);
+
   // PrecisionSearchStrategy enum
-  py::enum_<PrecisionSearchStrategy>(m, "PrecisionSearchStrategy", "Search strategy for precision optimization.")
+  py::enum_<PrecisionSearchStrategy>(m, "PrecisionSearchStrategy",
+                                     "Search strategy. BFGS and CG run only when line_optimizer_has_cppoptlib "
+                                     "is true; otherwise every value runs L-BFGS-B.")
       .value("BFGS", PrecisionSearchStrategy::BFGS, "BFGS quasi-Newton method.")
-      .value("LBFGS", PrecisionSearchStrategy::LBFGS, "Limited-memory BFGS.")
+      .value("LBFGS", PrecisionSearchStrategy::LBFGS, "Box-constrained L-BFGS-B.")
       .value("CG", PrecisionSearchStrategy::CG, "Conjugate gradient.");
 
   // PrecisionStopStrategy enum
@@ -558,16 +562,17 @@ void bind_precision_optimize(py::module_& m) {
   py::class_<PrecisionOptimize>(m, "PrecisionOptimize",
                                 "Headless precision optimizer for line segments.\n\n"
                                 "Refines line segment positions by maximizing gradient response\n"
-                                "along the line using dlib optimization. All parameters are exposed\n"
+                                "along the line within a box of shift and rotation. All parameters are exposed\n"
                                 "as a dict-based interface for easy programmatic configuration.\n\n"
                                 "Parameters:\n"
                                 "    search_range_d: Orthogonal distance search range in pixels (default: 1.0).\n"
                                 "    search_range_r: Rotation search range in degrees (default: 1.0).\n"
                                 "    interpolation: 0=nearest, 1=nearest_round, 2=bilinear, 3=bicubic (default: 2).\n"
-                                "    search_strategy: 0=BFGS, 1=LBFGS, 2=CG (default: 0).\n"
+                                "    search_strategy: 0=BFGS, 1=L-BFGS-B, 2=CG (default: 0); BFGS and CG need\n"
+                                "        line_optimizer_has_cppoptlib, otherwise every value runs L-BFGS-B.\n"
                                 "    stop_strategy: 0=delta, 1=gradient_norm (default: 0).\n"
                                 "    stop_delta: Stop criterion threshold (default: 1e-7).\n"
-                                "    max_iterations: Maximum iterations, 0=unlimited (default: 0).\n"
+                                "    max_iterations: Maximum iterations, 0=the solver default of 200 (default: 0).\n"
                                 "    derivative_precision: Numerical derivative delta (default: 1e-7).\n"
                                 "    mean_param: Mean calculation parameter (default: 1.0).\n"
                                 "    use_sampled: Use sampled mean calculation (default: false).\n"

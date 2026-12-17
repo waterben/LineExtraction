@@ -13,7 +13,6 @@
 
 #pragma once
 
-#include <dlib/optimization.h>
 #include <geometry/line.hpp>
 #include <geometry/line_optimizer.hpp>
 #include <imgproc/mean.hpp>
@@ -27,9 +26,13 @@
 namespace lsfm {
 
 /// @brief Search strategy enumeration for precision optimization.
+///
+/// Only a build with the cppoptlib solver (`--//tools/bazel/features:cppoptlib=true`)
+/// runs BFGS and CG; the default LBFGS++ solver runs L-BFGS-B for every value.
+/// The values match LineOptimizerMethod.
 enum class PrecisionSearchStrategy : int {
   BFGS = 0,   ///< BFGS quasi-Newton method.
-  LBFGS = 1,  ///< Limited-memory BFGS.
+  LBFGS = 1,  ///< Box-constrained L-BFGS-B.
   CG = 2      ///< Conjugate gradient.
 };
 
@@ -96,7 +99,7 @@ class PrecisionOptimize : public ValueManager {
   /// @brief Optimize a single line segment.
   /// @param magnitude Gradient magnitude image.
   /// @param line Line segment to optimize (modified in place).
-  /// @return Optimization error value (negative of maximized mean).
+  /// @return Maximized mean magnitude along the optimized line segment.
   double optimize_line(const cv::Mat& magnitude, LineSegmentType& line) const {
     double d = 0, r = 0;
     double d_lower = -search_range_d_;
@@ -138,10 +141,10 @@ class PrecisionOptimize : public ValueManager {
   double search_range_d_;                    ///< Orthogonal distance search range (pixels).
   double search_range_r_;                    ///< Rotation search range (degrees).
   InterpolationMode interpolation_;          ///< Interpolation mode for gradient sampling.
-  PrecisionSearchStrategy search_strategy_;  ///< Dlib search strategy.
-  PrecisionStopStrategy stop_strategy_;      ///< Dlib stop strategy.
+  PrecisionSearchStrategy search_strategy_;  ///< Search method (cppoptlib builds only).
+  PrecisionStopStrategy stop_strategy_;      ///< Stop criterion.
   double stop_delta_;                        ///< Stop criterion threshold.
-  int max_iterations_;                       ///< Max iterations (0 = unlimited).
+  int max_iterations_;                       ///< Max iterations (0 = solver default).
   double derivative_precision_;              ///< Numerical derivative delta.
   double mean_param_;                        ///< Mean calculation parameter.
   bool use_sampled_;                         ///< Use sampled mean (vs. continuous).
@@ -177,7 +180,8 @@ class PrecisionOptimize : public ValueManager {
             search_strategy_ = static_cast<PrecisionSearchStrategy>(static_cast<int>(v));
           return Value(static_cast<int>(search_strategy_));
         },
-        "Search strategy: 0=BFGS, 1=LBFGS, 2=CG");
+        "Search strategy: 0=BFGS, 1=L-BFGS-B, 2=CG (BFGS and CG need the cppoptlib build; "
+        "otherwise every value runs L-BFGS-B)");
     this->add(
         "stop_strategy",
         [this](const Value& v) -> Value {
@@ -198,7 +202,7 @@ class PrecisionOptimize : public ValueManager {
           if (v.type() != Value::NOT_A_VALUE) max_iterations_ = static_cast<int>(v);
           return Value(max_iterations_);
         },
-        "Maximum iterations (0 = unlimited)");
+        "Maximum iterations (0 = the solver default of 200)");
     this->add(
         "derivative_precision",
         [this](const Value& v) -> Value {
@@ -296,7 +300,7 @@ class PrecisionOptimize : public ValueManager {
     }
   }
 
-  /// @brief Dispatch optimization with the correct template parameters.
+  /// @brief Run the optimizer for the magnitude image's element type.
   double dispatch_optimize(const cv::Mat& mag,
                            const LineSegmentType& line,
                            double& d,
@@ -306,70 +310,29 @@ class PrecisionOptimize : public ValueManager {
                            double r_lower,
                            double r_upper) const {
     if (mag.type() == CV_32F) {
-      return dispatch_search<float>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper);
+      return run_optimizer<float>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper);
     }
-    return dispatch_search<int>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper);
+    return run_optimizer<int>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper);
   }
 
-  /// @brief Dispatch based on search and stop strategies.
+  /// @brief Build the solver options and optimize.
   template <class MT>
-  double dispatch_search(const cv::Mat& mag,
-                         const LineSegmentType& line,
-                         double& d,
-                         double& r,
-                         double d_lower,
-                         double d_upper,
-                         double r_lower,
-                         double r_upper) const {
-    MeanFunc mean_op = get_mean_func<MT>();
-
-    switch (search_strategy_) {
-      case PrecisionSearchStrategy::LBFGS:
-        return dispatch_stop<MT, dlib::lbfgs_search_strategy>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper,
-                                                              mean_op, dlib::lbfgs_search_strategy(10));
-      case PrecisionSearchStrategy::CG:
-        return dispatch_stop<MT, dlib::cg_search_strategy>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper, mean_op,
-                                                           dlib::cg_search_strategy());
-      case PrecisionSearchStrategy::BFGS:
-      default:
-        return dispatch_stop<MT, dlib::bfgs_search_strategy>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper,
-                                                             mean_op, dlib::bfgs_search_strategy());
-    }
-  }
-
-  /// @brief Dispatch based on stop strategy.
-  template <class MT, class SearchT>
-  double dispatch_stop(const cv::Mat& mag,
+  double run_optimizer(const cv::Mat& mag,
                        const LineSegmentType& line,
                        double& d,
                        double& r,
                        double d_lower,
                        double d_upper,
                        double r_lower,
-                       double r_upper,
-                       MeanFunc mean_op,
-                       SearchT search) const {
-    switch (stop_strategy_) {
-      case PrecisionStopStrategy::GRAD_NORM:
-        if (max_iterations_ > 0) {
-          return LineOptimizer<MT, SearchT, dlib::gradient_norm_stop_strategy>::template optimize<double>(
-              mag, line, d, r, d_lower, d_upper, r_lower, r_upper, mean_param_, derivative_precision_, mean_op, search,
-              dlib::gradient_norm_stop_strategy(stop_delta_, static_cast<unsigned long>(max_iterations_)));
-        }
-        return LineOptimizer<MT, SearchT, dlib::gradient_norm_stop_strategy>::template optimize<double>(
-            mag, line, d, r, d_lower, d_upper, r_lower, r_upper, mean_param_, derivative_precision_, mean_op, search,
-            dlib::gradient_norm_stop_strategy(stop_delta_));
-      case PrecisionStopStrategy::DELTA:
-      default:
-        if (max_iterations_ > 0) {
-          return LineOptimizer<MT, SearchT, dlib::objective_delta_stop_strategy>::template optimize<double>(
-              mag, line, d, r, d_lower, d_upper, r_lower, r_upper, mean_param_, derivative_precision_, mean_op, search,
-              dlib::objective_delta_stop_strategy(stop_delta_, static_cast<unsigned long>(max_iterations_)));
-        }
-        return LineOptimizer<MT, SearchT, dlib::objective_delta_stop_strategy>::template optimize<double>(
-            mag, line, d, r, d_lower, d_upper, r_lower, r_upper, mean_param_, derivative_precision_, mean_op, search,
-            dlib::objective_delta_stop_strategy(stop_delta_));
-    }
+                       double r_upper) const {
+    LineOptimizerOptions opts;
+    opts.stop = stop_strategy_ == PrecisionStopStrategy::GRAD_NORM ? LineOptimizerStop::GRADIENT_NORM
+                                                                   : LineOptimizerStop::OBJECTIVE_DELTA;
+    opts.stop_delta = stop_delta_;
+    opts.max_iterations = max_iterations_;
+    opts.method = static_cast<LineOptimizerMethod>(static_cast<int>(search_strategy_));
+    return LineOptimizer<MT>::template optimize<double>(mag, line, d, r, d_lower, d_upper, r_lower, r_upper,
+                                                        mean_param_, derivative_precision_, get_mean_func<MT>(), opts);
   }
 };
 

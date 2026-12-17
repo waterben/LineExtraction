@@ -121,16 +121,17 @@ uv run pytest -k <name> -vv      # one test, full output
 make test-cpp                                   # every Bazel test
 bazel test //<root>/<pkg>:test/<name>_test      # one test file
 make typecheck-cpp                              # clang-tidy, every source under the C++ roots (CHANGED_FILES: what a change reaches)
-make sanitize-cpp-asan                          # and -ubsan: the local run before a push
+make sanitize-cpp-asan                          # and -ubsan: only for a cause (sanitizers skill)
 make coverage-cpp                               # line coverage against the floors
 ```
 
 A `(cached) PASSED` is a pass Bazel recorded earlier for the same inputs:
 evidence for those inputs, not a new run. The sanitizer and coverage runs
 are outside `make check`, so a claim that rests on them names them. CI runs
-the sanitizers and coverage only in a full run, the monthly one, a manual
-run or a `ci:full` label, so a C++ change you did not run them on has no
-sanitizer run before that full run: say so.
+the sanitizers and coverage only in a full run, a scheduled one where the
+repository turned it on, a manual run or a `ci:full` label. A pull request's
+proof leaves the sanitizers to that full run by default: say that they did not
+run, rather than claiming a sanitizer-clean change.
 
 If you changed a skill, run `make agents` and then `make agents-check`: the
 check asserts the committed `.claude` adapters reproduce byte-for-byte and

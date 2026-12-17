@@ -92,12 +92,26 @@ jobs:
           # it, and treats both as unknown when it is not.
           fetch-depth: 2
 
+      # A push of several commits -- a native stack's merge, one merge commit
+      # per layer, or a rebase merge -- leaves the commit main pointed at
+      # before the push below the first parent. Fetch the first parents down
+      # to it, as far as tools/ci/scope.py's FIRST_PARENT_REACH looks, so the
+      # plan reads the proof setting and the changed files from there.
+      - name: Reach main before the push
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$(git rev-parse -q --verify HEAD^1)" != "$BEFORE" ]; then
+            git fetch -q --no-tags --deepen=50 origin "$GITHUB_SHA" || true
+          fi
+
       # The decision, the proof's tree, the steps it skipped and every proof
       # line it ignored are in the run's summary.
       - name: Decide what runs
         id: scope
         run: |
-          make -s --no-print-directory ci-steps > "$RUNNER_TEMP/ci-steps.txt"
+          python3 -m tools.ci.targets steps > "$RUNNER_TEMP/ci-steps.txt"
           steps=(--steps "$RUNNER_TEMP/ci-steps.txt")
           python3 -m tools.ci.scope plan \
             --event-name "$GITHUB_EVENT_NAME" --event-path "$GITHUB_EVENT_PATH" \
@@ -150,10 +164,12 @@ jobs:
       # the committed skills. A proof that names agents-check skips it.
       - name: Generated artifacts reproduce
         if: needs.plan.outputs.agents != ''
-        run: make agents-check
+        run: python3 -m tools.ci.targets run agents-check
 
       # Each step runs the targets the plan named for it, if any; the targets
-      # are make target names from the scope file, never label text. A narrowed
+      # are make target names from the scope file, never label text. They run
+      # as `make <target>`, or as the commands .agents/project.toml maps them to
+      # where .github/ci.toml says runner = "commands" (tools/ci/targets.py). A narrowed
       # run also hands the linters the changed files as a file: the list holds
       # file names a pull request chose, so it reaches the script as an
       # environment value, never interpolated into it.
@@ -169,13 +185,13 @@ jobs:
           else
             set --
           fi
-          read -ra targets <<< "$TARGETS" && make "$@" "${targets[@]}"
+          read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "$@" "${targets[@]}"
 
       - name: Formatting
         if: needs.plan.outputs.format != ''
         env:
           TARGETS: ${{ needs.plan.outputs.format }}
-        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"
+        run: read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "${targets[@]}"
 
       # The same list narrows typecheck-cpp to the translation units the
       # changed files reach, and only typecheck-cpp, as in the Tests step.
@@ -196,17 +212,17 @@ jobs:
             fi
           done
           if [ "${#whole[@]}" -gt 0 ]; then
-            make "${whole[@]}"
+            python3 -m tools.ci.targets run "${whole[@]}"
           fi
           if [ "${#narrowed[@]}" -gt 0 ]; then
             printf '%s' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
-            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+            python3 -m tools.ci.targets run "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
           fi
 
       # The same list narrows test-cpp to the tests the changed files reach,
-      # and only test-cpp: make exports a command-line variable into every
-      # recipe and nested make, and the Python suites test the narrowing
-      # itself, so they run in a make of their own without it.
+      # and only test-cpp: a command-line variable reaches every recipe and
+      # nested make, or every mapped command's environment, and the Python
+      # suites test the narrowing itself, so they run without it.
       - name: Tests
         if: needs.plan.outputs.test != ''
         env:
@@ -224,21 +240,22 @@ jobs:
             fi
           done
           if [ "${#whole[@]}" -gt 0 ]; then
-            make "${whole[@]}"
+            python3 -m tools.ci.targets run "${whole[@]}"
           fi
           if [ "${#narrowed[@]}" -gt 0 ]; then
             printf '%s' "$CHANGED_JSON" > "$RUNNER_TEMP/changed.json"
-            make "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
+            python3 -m tools.ci.targets run "CHANGED_FILES=$RUNNER_TEMP/changed.json" "${narrowed[@]}"
           fi
 
       - name: Build
         if: needs.plan.outputs.build != ''
         env:
           TARGETS: ${{ needs.plan.outputs.build }}
-        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"
+        run: read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "${targets[@]}"
 
   dev-image:
-    # containers/dev.Dockerfile, built, then the gate run inside it: the gate
+    # containers/dev.Dockerfile, built, then provisioned and smoke-checked
+    # inside it (setup-deps, doctor, agents-check, lint, format-check): the gate
     # provisions with tools/dev/install-tools.sh directly and never builds the
     # image, so a broken one would otherwise surface only when someone next
     # opens the dev container. It runs the targets the plan job named for it
@@ -255,4 +272,4 @@ jobs:
       - name: Dev image check
         env:
           TARGETS: ${{ needs.plan.outputs.job_dev-image }}
-        run: read -ra targets <<< "$TARGETS" && make "${targets[@]}"
+        run: read -ra targets <<< "$TARGETS" && python3 -m tools.ci.targets run "${targets[@]}"

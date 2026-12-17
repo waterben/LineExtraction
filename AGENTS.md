@@ -78,8 +78,9 @@ Two facts change how to work here:
   layout a document describes may not exist yet.
 - Keep changes focused. Do not combine a toolchain upgrade, a behavior change
   and a refactor in one change.
-- **Bazel is the build.** Build, test and run through Bazel or the Makefile
-  targets that call it, never another build system. Run
+- **Bazel is the build, and there is no Makefile.** Build, test and run
+  through Bazel, never another build system, and every other check through
+  the tool itself. Run
   `./tools/scripts/detect_bazel_features.sh` after a system change, so Qt5,
   OpenGL and CUDA are detected; [docs/BAZEL.md](docs/BAZEL.md) lists the
   configurations (`--config=gcc`, `clang`, `debug`, `asan`, `tsan`) and the
@@ -245,12 +246,15 @@ this wide:
 - a stack's own branches are the one widening of "that one branch": a
   request to submit a stack covers creating its `stack/<change>/L<n>`
   branches, pushing them and the change branch, and opening its pull
-  requests; a request to update a stack, one that names it, covers
-  committing the requested fix on the lowest unmerged layer it belongs to,
-  pushing, merging it upward, and merging `main` into the next unmerged
-  layer and pushing it — never a force push, never another branch. Merging
-  any layer's pull request still needs its own request, and the cover for a
-  layer's branch lapses once that layer's pull request is merged or closed;
+  requests as one native GitHub stack; a request to update a stack, one
+  that names it, covers committing the requested fix on the lowest unmerged
+  layer it belongs to, rebasing the layers above it with `gh stack rebase`,
+  bringing the unmerged layers up to `main` with `gh stack sync`, writing a
+  layer's proof onto its own last commit, and pushing them — a force push
+  only with `--force-with-lease` and only to the stack's own branches,
+  never another branch. Merging any layer's pull request still needs its
+  own request, and the cover for a layer's branch lapses once that layer's
+  pull request is merged or closed;
 - it lapses once that branch's pull request has been merged or closed. Check
   before every push; if it has, stop and ask rather than pushing to a branch
   that no longer leads anywhere;
@@ -325,39 +329,39 @@ archived local branch that the person finds by the stop report.
 
 Every check has a reason: the behavior the change alters, a consumer it
 affects, or a named risk. Run the smallest command that covers the change and
-its direct consumers. The Makefile is the canonical command surface; nothing
-else is, and `make help` lists it.
+its direct consumers.
+Without a Makefile, as `init --build bazel` leaves a repository, the
+commands below keep the template's spelling, `make <target>`:
+`.agents/project.toml`'s `[commands.make]` table maps every such target to
+the command the repository runs for it,
+`python3 -m tools.ci.targets run <target>` runs it, as CI and the local
+proof do, and `python3 -m tools.ci.targets run help` lists them
+([A repository without a Makefile](docs/development/ci.md#a-repository-without-a-makefile)).
 
 ```bash
-make lint               # every linter
-make test               # every test and contract check
-make check              # the baseline: lint, format, types, tests, build
+bazel build //...                            # everything
+bazel test //...                             # every C++ and Bazel Python test
+python3 -m tools.ci.targets run lint         # every linter
+python3 -m tools.ci.targets run test         # every test and contract check
+python3 -m tools.ci.targets run check        # the baseline: lint, format, types, tests, build
 ```
 
 ```bash
-make lint-py            # one linter: ruff
-make typecheck-py       # mypy, strict
-make test-py            # the Python suites
+uv run ruff check --force-exclude .          # lint-py
+python3 -m tools.ci.targets run typecheck-py # mypy, strict, after the bindings build
+python3 -m tools.ci.targets run test-py      # the Python suites, after the bindings build
 ```
 
-
 ```bash
-make lint-cpp           # buildifier, over the Bazel files
-make format-check-cpp   # clang-format and buildifier
-make typecheck-cpp      # clang-tidy, every source under the C++ roots
-make doc-check-cpp      # the headers' Doxygen comments: @brief, @param, @return
-make test-cpp           # every Bazel test
-make sanitize-cpp       # the C++ suites under SANITIZER=asan, ubsan or tsan
-make coverage-cpp       # line coverage against tools/cpp/coverage-floors.txt
-```
-```bash
-make wheel              # the bindings' wheels, stubs inside
-```
-```bash
-make bindings-env       # the bindings, importable from the .venv
-```
-```bash
-make release-files      # what a release of HEAD would ship, into dist/release
+python3 -m tools.ci.targets run lint-cpp           # buildifier, over the Bazel files
+python3 -m tools.ci.targets run format-check-cpp   # clang-format and buildifier
+python3 -m tools.ci.targets run typecheck-cpp      # clang-tidy, every source under the C++ roots
+python3 -m tools.ci.targets run doc-check-cpp      # the headers' Doxygen comments
+bazel test --config=asan //libs/...                # one sanitizer: asan, ubsan or tsan
+python3 -m tools.ci.targets run coverage-cpp       # line coverage against tools/cpp/coverage-floors.txt
+python3 -m tools.ci.targets run wheel              # the bindings' wheels, stubs inside
+python3 -m tools.ci.targets run bindings-env       # the bindings, importable from the .venv
+python3 -m tools.ci.targets run release-files      # what a release of HEAD would ship, into dist/release
 ```
 
 `make check` is what CI's `gate` job runs, on every push of a ready pull

@@ -31,19 +31,26 @@ export PATH="$HOME/.local/bin:$PATH"
 
 log "Project dependencies"
 cd "$root"
-make setup
+# With make, or as the command .agents/project.toml maps the target to where
+# the repository keeps no Makefile.
+python3 -m tools.ci.targets run setup
 
 # Report what actually landed on PATH rather than assuming the installs above
 # took effect -- another tool manager can shadow ~/.local/bin.
 log "Installed versions"
 bash tools/dev/doctor.sh || true
 
-cat <<'DONE'
+if [[ -f Makefile ]]; then
+  run="make"
+else
+  run="python3 -m tools.ci.targets run"
+fi
+cat <<DONE
 
 Toolchain ready.
 
-  make help     every target
-  make check    the full gate, as CI runs it
+  $run help     every target
+  $run check    the full gate, as CI runs it
 
 If uv is not found in a new shell, add ~/.local/bin to PATH in your shell profile.
 DONE

@@ -65,7 +65,7 @@ Refuse `--preset`, with a message naming `--workflow`, and stop with nothing wri
 run is a `full-unattended` run started by name, locally as well as online: the
 start is the request for its commits, its push and its pull request, as
 [the rules](../../../AGENTS.md#commits-pushes-and-pull-requests) say. `standard`
-is then a tier the person passed, so its `guarded` profile stands, and a path
+is then a tier the person passed, so its `balanced` profile stands, and a path
 in `[paths].strict` refuses the tier rather than yielding to `strict`. The flag
 names `standard` rather than the repository's default tier so that a
 repository whose default is `strict` still gets an unattended run. A

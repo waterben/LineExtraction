@@ -40,7 +40,7 @@ paths = ["third-party/**"]
 # The patched dependency modules the build reads first.
 [[stops]]
 id = "local-registry"
-why = "the local Bazel registry pins and patches OpenCV, dlib, ARPACK++ and SuperLU for every build"
+why = "the local Bazel registry pins and patches OpenCV, ARPACK++ and SuperLU for every build"
 paths = ["tools/bazel/registry/**"]
 grant = "toolchain"
 
@@ -93,3 +93,171 @@ ci = true
 # [commands.make]
 # check = "bazel test //..."
 # research-lint = "bazel run //tools/research:lint -- {DOC}"
+
+# This repository keeps no Makefile. Every target the skills, the guides and
+# the gate name in the template's spelling, `make <target>`, runs as the
+# command this table maps it to: `python3 -m tools.ci.targets run <target>`
+# runs one, as CI and the local proof do, and `uv run python -m
+# tools.agents.project_overlay command -- make <target>` prints it. A
+# `{NAME}` or `{NAME:default}` is a variable given on that command line, as
+# `NAME=value`. `.github/ci.toml` sets `runner = "commands"` and lists each gate
+# step's targets in `[gate.steps]`
+# (docs/development/ci.md#a-repository-without-a-makefile).
+[commands.make]
+# --- setup
+# Each command spells out what it runs rather than calling another target, so
+# a reader, and a dry run, see the whole of it.
+setup = '''set -e
+uv sync --all-groups --locked
+npm ci --prefix tools/openspec --no-audit --no-fund
+uv run pre-commit install
+if [ ! -f .bazelrc.user ]; then tools/scripts/detect_bazel_features.sh; fi
+uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
+'''
+setup-deps = '''set -e
+uv sync --all-groups --locked
+npm ci --prefix tools/openspec --no-audit --no-fund
+'''
+setup-py = "uv sync --all-groups --locked"
+setup-openspec = "npm ci --prefix tools/openspec --no-audit --no-fund"
+doctor = "bash tools/dev/doctor.sh"
+dev-image-check = "tools/dev/dev-image-check.sh"
+
+# --- the gate's aggregates, each read from .github/ci.toml's [gate.steps]
+lint = '''python3 -m tools.ci.targets run $(python3 -m tools.ci.targets steps | sed -n 's/^lint //p')'''
+format-check = '''python3 -m tools.ci.targets run $(python3 -m tools.ci.targets steps | sed -n 's/^format //p')'''
+typecheck = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3 -m tools.ci.targets steps | sed -n 's/^typecheck //p')'''
+test = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3 -m tools.ci.targets steps | sed -n 's/^test //p')'''
+build = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3 -m tools.ci.targets steps | sed -n 's/^build //p')'''
+check = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" $(python3 -m tools.ci.targets steps | cut -d' ' -f2- | tr '\n' ' ')'''
+ci-steps = "python3 -m tools.ci.targets steps"
+# Every target this table maps.
+help = '''sed -n '/^\[commands\.make\]/,/^\[/ s/^\([a-z0-9-]*\) = .*/\1/p' .agents/project.toml'''
+
+# --- lint. With CHANGED_FILES set, the linters that read one file at a time
+# lint only the listed paths (tools/ci/changed.py); unset, the whole tree.
+lint-py = '''if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run py; else uv run ruff check --force-exclude .; fi'''
+# The scripts are listed in tools/quality/shell-scripts.txt. -x follows
+# sourced files, so a script reading containers/packages/toolchain.env is
+# checked against it.
+lint-shell = '''set -o pipefail; scripts="$(grep -vE '^[[:space:]]*(#|$)' tools/quality/shell-scripts.txt)"; if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run shell -- $scripts; else shellcheck -x $scripts; fi'''
+lint-yaml = '''if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run yaml; else uv run yamllint -c .yamllint.yml .; fi'''
+# actionlint reads .github/workflows/ on its own and runs shellcheck over every
+# run: block.
+lint-actions = "actionlint"
+# Quoted spans and the words inside URLs are not spell-checked. The skip list
+# leaves out the byte-exact data homes and generated or installed trees.
+lint-spell = '''skip='./tests/golden,./tests/fixtures,./.git,*/node_modules,./.venv,./uv.lock,*/package-lock.json,./bazel-*,./MODULE.bazel.lock,./compile_commands.json,./build/doxygen,./third-party,./tools/bazel/registry'; if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run spell --skip="$skip" -- --ignore-words=.codespellignore --ignore-regex='"[^"]*"' --uri-ignore-words-list='*'; else uv run codespell --ignore-words=.codespellignore --ignore-regex='"[^"]*"' --uri-ignore-words-list='*' --skip="$skip"; fi'''
+lint-cpp = '''set -o pipefail; if [ -n "{CHANGED_FILES:}" ]; then uv run python -m tools.ci.changed run cpp; else python3 -m tools.cpp.sources bazel | xargs -r buildifier -mode=check -lint=warn; fi'''
+
+# --- format
+format = '''set -e
+uv run ruff format --force-exclude .
+python3 -m tools.ci.targets run format-notebooks
+python3 -m tools.ci.targets run format-cpp
+'''
+format-py = "uv run ruff format --force-exclude ."
+format-check-py = "uv run ruff format --check --force-exclude ."
+# A notebook is committed without outputs, execution counts or run metadata.
+format-notebooks = "uv run python -m tools.notebooks.outputs"
+format-check-notebooks = "uv run python -m tools.notebooks.outputs --check"
+# clang-format as uv.lock pins it, so every machine formats alike.
+format-cpp = '''set -o pipefail; python3 -m tools.cpp.sources cpp | xargs -r uv run clang-format -i && python3 -m tools.cpp.sources bazel | xargs -r buildifier -mode=fix'''
+format-check-cpp = '''set -o pipefail; python3 -m tools.cpp.sources cpp | xargs -r uv run clang-format --dry-run --Werror && python3 -m tools.cpp.sources bazel | xargs -r buildifier -mode=check'''
+
+# --- types
+# The Python checks build the bindings first, so they see the extensions the
+# current C++ builds.
+typecheck-py = '''set -e
+uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
+uv run mypy $(ls -d python 2>/dev/null) tools
+'''
+# With CHANGED_FILES set, only the translation units a changed file reaches
+# (tools/cpp/clang_tidy.py).
+typecheck-cpp = "uv run python -m tools.cpp.clang_tidy {BAZEL_FLAGS:}"
+doc-check-cpp = "uv run python -m tools.cpp.doc_comments {BAZEL_FLAGS:}"
+
+# --- tests
+test-py = '''set -e
+uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
+uv run pytest
+'''
+test-notebooks = '''python3 -m tools.ci.targets run "BAZEL_FLAGS={BAZEL_FLAGS:}" bindings-env && uv run python -m tools.notebooks.execute'''
+# With CHANGED_FILES set, only the tests that reach a changed file
+# (tools/cpp/affected.py), and no Bazel when none does. Naming a test makes
+# Bazel fail on one the host cannot run, hence
+# --skip_incompatible_explicit_targets.
+test-cpp = '''if [ -n "{CHANGED_FILES:}" ]; then patterns="$(python3 -m tools.cpp.affected --bazel bazel {BAZEL_FLAGS:})" || exit 1; if [ -n "$patterns" ]; then bazel test {BAZEL_FLAGS:} --skip_incompatible_explicit_targets $patterns; else echo "test-cpp: no changed file reaches a Bazel test"; fi; else bazel test {BAZEL_FLAGS:} //...; fi'''
+sanitize-cpp = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel test --config={SANITIZER:asan} {BAZEL_FLAGS:} $patterns'''
+# Every bool_flag of tools/bazel/features/BUILD.bazel on, so the paths the
+# flags switch are checked too; CUDA needs a toolkit and stays off.
+sanitize-cpp-asan = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel test --config=asan {BAZEL_FLAGS:} --//tools/bazel/features:qt5=true --//tools/bazel/features:opengl=true --//tools/bazel/features:cppoptlib=true $patterns'''
+sanitize-cpp-ubsan = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel test --config=ubsan {BAZEL_FLAGS:} $patterns'''
+sanitize-cpp-tsan = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel test --config=tsan {BAZEL_FLAGS:} $patterns'''
+coverage-cpp = '''patterns="$(python3 -m tools.cpp.roots --patterns)" && bazel coverage --combined_report=lcov {BAZEL_FLAGS:} $patterns && uv run python -m tools.cpp.coverage_check'''
+# Optimized, and one after another, since two at once measure each other.
+bench-cpp = '''universe="$(python3 -m tools.cpp.roots --universe)" && targets="$(bazel query {BAZEL_FLAGS:} "attr(tags, '\bbenchmark\b', $universe)")" && for target in $targets; do bazel run -c opt {BAZEL_FLAGS:} "$target" || exit 1; done'''
+py-test-exit-check = "python3 -m tools.quality.py_test_exit"
+license-check = "python3 tools/license_check.py --bazel bazel"
+core-build = "bazel build --build_tag_filters=-contrib //libs/... //python/... && bazel test --build_tag_filters=-contrib --test_tag_filters=-contrib //libs/... //python/..."
+
+
+# --- build
+prefetch-cpp = '''python3 -m tools.cpp.prefetch --bazel "{BAZEL:bazel}" {BAZEL_FLAGS:}'''
+build-cpp = "bazel build {BAZEL_FLAGS:} //..."
+compile-commands = "uv run python -m tools.cpp.compile_commands {BAZEL_FLAGS:}"
+cpp-roots = "python3 -m tools.cpp.roots --write"
+cpp-roots-check = "python3 -m tools.cpp.roots --check"
+docs-cpp = "uv run python -m tools.cpp.api_docs"
+wheel = '''universe="$(python3 -m tools.cpp.roots --universe)" && wheels="$(bazel query {BAZEL_FLAGS:} "kind('^py_wheel rule$', $universe)")" && bazel build {BAZEL_FLAGS:} $wheels'''
+bindings-env = "uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}"
+bindings-lock = '''uv pip compile tools/bazel/python/requirements.in -o tools/bazel/python/requirements_lock.txt --python-version "$(cat .python-version)" --generate-hashes --custom-compile-command "python3 -m tools.ci.targets run bindings-lock" --quiet'''
+clean = '''set -e
+rm -rf .pytest_cache .ruff_cache .mypy_cache compile_commands.json
+rm -rf build/doxygen
+if command -v bazel >/dev/null; then bazel clean; fi
+'''
+
+# --- what a release of HEAD would ship, into dist/release
+release-files = '''version="{VERSION:}"; [ -n "$version" ] || version="$(python3 -m tools.release.version next)"; rm -rf dist/release && tools/release/build.sh "$version" dist/release'''
+
+# --- generated files and contracts
+agents = '''set -e
+bash tools/agents/generate-claude-adapters.sh
+'''
+agents-check = '''set -e
+bash tools/agents/tests/skills_contract_test.sh
+bash tools/agents/tests/openspec_skills_test.sh
+bash tools/agents/tests/openspec_schemas_test.sh
+bash tools/quality/lint_contract_test.sh
+'''
+openspec = "OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1 tools/openspec/node_modules/.bin/openspec {ARGS:}"
+openspec-validate = "OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1 tools/openspec/node_modules/.bin/openspec validate --all --strict"
+openspec-status = "uv run python -m tools.planning.status report"
+task-format-check = "uv run python -m tools.planning.task_format"
+workflow-check = "uv run python -m tools.planning.workflow check"
+preferences-check = "uv run python -m tools.planning.preferences check"
+models-check = "uv run python -m tools.agents.step_models check"
+project-check = "uv run python -m tools.agents.project_overlay check"
+adr-check = "uv run python -m tools.agents.adr_index"
+architecture-check = "uv run python -m tools.agents.architecture_docs"
+skill-refs-check = "uv run python -m tools.agents.skill_refs"
+hollow-tests-check = "python3 -m tools.quality.hollow_tests"
+consent-check = "uv run python -m tools.agents.consent_rules"
+proposals-check = "uv run python -m tools.agents.planning_proposals"
+
+# --- CI labels, merges and the local proof
+ci-labels = '''set -e
+gh label create 'ci:full' --force --color 0E8A16 --description 'CI: run the full gate on a draft'
+gh label create 'ci:self-hosted' --force --color 5319E7 --description 'CI: run on self-hosted runners only, never a paid one'
+gh label create 'ci:skip' --force --color B60205 --description 'CI: skip the gate on this pull request'
+python3 -m tools.ci.scope labels | while IFS=$'\t' read -r name description; do gh label create "$name" --force --color 1D76DB --description "$description"; done
+gh label create 'ignore-for-release' --force --color EDEDED --description 'Release: leave this pull request out of the notes'
+'''
+ci-areas = "python3 -m tools.ci.scope areas --base '{BASE:origin/main}'"
+merge-method = "uv run python -m tools.ci.merges method '{PR}'"
+absorb-squash = "uv run python -m tools.ci.merges absorb '{PR}'"
+merge-guard = "uv run python -m tools.ci.merges guard"
+ci-verify = "uv run python -m tools.ci.evidence verify {TARGETS:}"
+ci-record = '''uv run python -m tools.ci.evidence record $([ -n "{AMEND:}" ] && echo --amend)'''
+ci-covers = "uv run python -m tools.ci.evidence covers"

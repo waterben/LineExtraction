@@ -275,9 +275,11 @@ STATEMENTS: tuple[Statement, ...] = (
         "stack-update",
         (OPENSPEC, ADVANCED_RUNS),
         (
-            "merging `main` into the next unmerged",
+            "bringing the unmerged layers up to `main` with `gh stack sync`",
             "a request to update a stack, one that names it, covers committing "
             "the requested fix on the lowest unmerged layer it belongs to",
+            "a force push only with `--force-with-lease` and only to the "
+            "stack's own branches",
         ),
     ),
     Statement(

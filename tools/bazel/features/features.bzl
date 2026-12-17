@@ -23,6 +23,13 @@ def if_cuda_enabled(if_true, if_false = []):
         "//conditions:default": if_false,
     })
 
+def if_cppoptlib_enabled(if_true, if_false = []):
+    """Conditionally include dependencies if the cppoptlib line optimizer is enabled."""
+    return select({
+        "//tools/bazel/features:cppoptlib_enabled": if_true,
+        "//conditions:default": if_false,
+    })
+
 def if_opengl_enabled(if_true, if_false = []):
     """Conditionally include dependencies if OpenGL is enabled."""
     return select({

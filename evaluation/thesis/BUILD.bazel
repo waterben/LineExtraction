@@ -29,7 +29,8 @@ cc_binary(
     srcs = ["src/even_parameter_test.cpp"],
     deps = [
         "//libs/imgproc:lib_imgproc",
-        "@dlib",
+        "@eigen",
+        "@lbfgspp",
         "@opencv",
     ],
 )

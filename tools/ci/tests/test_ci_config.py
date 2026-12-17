@@ -1,10 +1,12 @@
 """The repository's own `.github/ci.toml`: it loads, and every slow job runs
-only make targets the Makefile has."""
+only targets `.agents/project.toml` maps, since this repository keeps no
+Makefile and runs its gate with `runner = "commands"`."""
 
 from __future__ import annotations
 
 import os
 import subprocess
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -21,10 +23,16 @@ ANSWERS = ROOT / ".agents/selection.toml"
 
 
 def _phony_targets() -> set[str]:
-    """Every target the Makefile declares `.PHONY`, from its database.
+    """Every target the Makefile declares `.PHONY`, from its database, or,
+    in a repository without a Makefile, every target its overlay maps.
 
     A plain `make -n <name>` would also accept a file or directory the tree has,
     such as `docs`, which no rule makes."""
+    if not (ROOT / "Makefile").exists():
+        overlay = tomllib.loads(
+            (ROOT / ".agents/project.toml").read_text(encoding="utf-8")
+        )
+        return set(overlay.get("commands", {}).get("make", {}))
     # Scrubbed of what a make that runs pytest exports, so the test holds there.
     scrubbed = {
         name: value
@@ -55,10 +63,10 @@ def test_every_job_target_is_a_make_target() -> None:
     # one with the web stack to its e2e job.
     assert jobs or ANSWERS.exists(), "the job table names no job"
     phony = _phony_targets()
-    assert phony, "the Makefile declares no .PHONY target"
+    assert phony, "the repository declares no target"
     missing = [
-        f"[jobs.{job.name}] runs {target!r}, which the Makefile does not have as"
-        " a target"
+        f"[jobs.{job.name}] runs {target!r}, which this repository does not have"
+        " as a target"
         for job in jobs.values()
         for target in job.targets
         if target not in phony
@@ -216,7 +224,7 @@ LINT_INPUTS = (
     ".yamllint.yml",
     ".codespellignore",
     ".gitignore",
-    "Makefile",
+    ".agents/project.toml",
     ".github/workflows/ci.yml",
     ".github/ci.toml",
     "containers/packages/toolchain.env",
@@ -296,6 +304,25 @@ def test_narrow_widens_on_every_lint_input() -> None:
     # A source file widens nothing, so a one-file change is still narrowed.
     assert not any(scope.matches(glob, "tools/dev/doctor.sh") for glob in narrow.widen)
     assert not any(scope.matches(glob, "docs/README.md") for glob in narrow.widen)
+
+
+def test_the_mapped_commands_widen_both_narrowings() -> None:
+    """Under `runner = "commands"` the gate runs `.agents/project.toml`'s
+    commands, so a change to that file is checked in full: it widens the
+    narrowed linters and the scoped gate alike, whatever area label it carries."""
+    config = scope.load_config(ROOT / scope.SETTINGS)
+    if config.runner != "commands":
+        pytest.skip("the gate runs make targets here")
+    overlay = ".agents/project.toml"
+    assert config.narrow is not None
+    assert any(scope.matches(glob, overlay) for glob in config.narrow.widen)
+    scopes = scope.load_scopes(ROOT / scope.SCOPES)
+    assert any(scope.matches(glob, overlay) for glob in scopes.widen)
+    payload: dict[str, object] = {
+        "pull_request": {"draft": False, "labels": [{"name": "ci:docs"}]}
+    }
+    decision = scope.decide("pull_request", payload, [overlay], scopes)
+    assert decision.mode == "full", decision.reason
 
 
 def test_the_guide_states_the_narrowing_limits_as_their_sources_do() -> None:
@@ -384,6 +411,13 @@ def make_variable(name: str) -> tuple[str, ...]:
     return tuple(done.stdout.split())
 
 
+needs_makefile = pytest.mark.skipif(
+    not (ROOT / "Makefile").exists(),
+    reason="no Makefile: .github/ci.toml lists the steps, as test_targets checks",
+)
+
+
+@needs_makefile
 def test_ci_steps_holds_under_a_parent_make(monkeypatch: pytest.MonkeyPatch) -> None:
     # `make ci-verify` runs `make test-py`, which runs this suite, so every make
     # the tests start is nested and inherits -w through MAKEFLAGS.
@@ -392,6 +426,7 @@ def test_ci_steps_holds_under_a_parent_make(monkeypatch: pytest.MonkeyPatch) -> 
     test_ci_steps_lists_each_steps_leaves()
 
 
+@needs_makefile
 def test_ci_steps_lists_each_steps_leaves() -> None:
     done = subprocess.run(
         ["make", "-s", "--no-print-directory", "ci-steps"],

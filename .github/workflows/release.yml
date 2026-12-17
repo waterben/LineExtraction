@@ -70,7 +70,7 @@ jobs:
       # The whole gate, on the commit being released, in the job that builds
       # it: a release never rests on a run that may have tested another tree.
       - name: Gate
-        run: make check
+        run: python3 -m tools.ci.targets run check
 
       - name: Build the release files
         run: tools/release/build.sh "$VERSION" "$RUNNER_TEMP/release"
