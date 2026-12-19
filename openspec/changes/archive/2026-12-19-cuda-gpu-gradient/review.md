@@ -1,5 +1,19 @@
 # Review
 
+## 2026-12-19 -- openspec-verify -- dba019a -- no CRITICAL, two warnings
+
+Mode: first (no earlier verify pass).
+
+- Completeness: every task is ticked.
+- Correctness: every requirement is covered by a task whose `Test:` exists and passes in the cloud (`bazel test //libs/gpu/... //libs/imgproc:test_derivative`, also with CUDA 12.6 compiled in). The scenario "A device error falls back to the CPU" has no test: no injection seam exists for a failing device.
+- Coherence: the code follows the proposal's Decisions. `libs/gpu/README.md`, `libs/gpu/python/README.md`, `docs/BAZEL.md` and `evaluation/performance/README.md` describe the new behavior; the lister names no other stale document.
+- Decision log: the change has no `decisions.md`; nothing is open.
+- Checks: `openspec validate --strict`, `task-format-check`, lint, format, clang-tidy over the new sources, `typecheck-py` and the doc-comment check pass. Left to CI: the wheel build, `dev-image-check`.
+
+WARNING: `DeviceMatchesCpu` (task 2.1) has not run; its `Deferred:` line names the command for a machine with a CUDA device. The GPU runners (label `ci:gpu`) or Ben's machines discharge it. Name it in the pull request.
+
+WARNING: the scenario "A device error falls back to the CPU" is untested (see Correctness).
+
 ## 2026-12-19 -- fresh-context reviewer (task loop) -- 4226a9f..0967fe3 -- the branch
 
 Read the diff against the spec, with extra care for the CUDA path that has only been compiled. No kernel
