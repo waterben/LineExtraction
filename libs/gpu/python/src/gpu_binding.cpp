@@ -1,0 +1,154 @@
+/// @file gpu_binding.cpp
+/// @brief Python bindings of lib_gpu.
+
+#include "gpu_binding.hpp"
+
+#include <gpu/backend.hpp>
+#include <gpu/calibration.hpp>
+#include <pybind11/stl.h>
+
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace py = pybind11;
+
+namespace lsfm {
+namespace python {
+
+namespace {
+
+std::string backend_name(Backend backend) { return backend == Backend::kCuda ? "cuda" : "cpu"; }
+
+BackendChoice choose(const BackendPolicy& policy,
+                     const std::string& operation,
+                     std::uint64_t pixels,
+                     bool on_device,
+                     std::optional<bool> cuda_usable,
+                     const Calibration* calibration) {
+  Workload work;
+  work.operation = operation;
+  work.pixels = pixels;
+  work.on_device = on_device;
+  BackendContext context;
+  if (cuda_usable.has_value()) {
+    context.cuda_usable = *cuda_usable;
+    context.warner = &OnceWarner::standard_error();
+  } else {
+    context = BackendContext::detect(policy);
+  }
+  if (calibration != nullptr) context.calibration = calibration;
+  return choose_backend(policy, work, context);
+}
+
+}  // namespace
+
+void bind_gpu(py::module_& m) {
+  m.attr("DEFAULT_MIN_PIXELS") = py::int_(kDefaultMinPixels);
+  m.attr("NEVER_PIXELS") = py::int_(kNeverPixels);
+
+  py::class_<BackendPolicy>(m, "BackendPolicy",
+                            "What the caller asks for: mode ('auto', 'cpu' or 'cuda'), the threshold in pixels\n"
+                            "mode auto applies to an operation without a calibration, and the CUDA device.")
+      .def(py::init([](const std::string& mode, std::uint64_t min_pixels, int device) {
+             BackendPolicy policy;
+             policy.mode = parse_backend_mode(mode);
+             policy.min_pixels = min_pixels;
+             policy.device = device;
+             return policy;
+           }),
+           py::arg("mode") = "auto", py::arg("min_pixels") = kDefaultMinPixels, py::arg("device") = 0)
+      .def_property(
+          "mode", [](const BackendPolicy& policy) { return to_string(policy.mode); },
+          [](BackendPolicy& policy, const std::string& mode) { policy.mode = parse_backend_mode(mode); },
+          "'auto', 'cpu' or 'cuda'")
+      .def_readwrite("min_pixels", &BackendPolicy::min_pixels)
+      .def_readwrite("device", &BackendPolicy::device)
+      .def_static(
+          "from_environment", [] { return BackendPolicy::from_environment(); },
+          "The policy LSFM_BACKEND, LSFM_MIN_PIXELS and LSFM_CUDA_DEVICE set; ValueError for a malformed value.")
+      .def("__repr__", [](const BackendPolicy& policy) {
+        return "BackendPolicy(mode='" + to_string(policy.mode) + "', min_pixels=" + std::to_string(policy.min_pixels) +
+               ", device=" + std::to_string(policy.device) + ")";
+      });
+
+  py::class_<BackendChoice>(m, "BackendChoice", "The backend chosen for a piece of work, and why.")
+      .def_property_readonly(
+          "backend", [](const BackendChoice& choice) { return backend_name(choice.backend); }, "'cpu' or 'cuda'")
+      .def_readonly("reason", &BackendChoice::reason);
+
+  py::class_<CudaDevice>(m, "CudaDevice", "A CUDA device: its name, compute capability and memory.")
+      .def(py::init([](const std::string& name, int major, int minor, std::uint64_t total_memory, bool compatible) {
+             CudaDevice device;
+             device.name = name;
+             device.major = major;
+             device.minor = minor;
+             device.total_memory = total_memory;
+             device.compatible = compatible;
+             return device;
+           }),
+           py::arg("name") = "", py::arg("major") = 0, py::arg("minor") = 0, py::arg("total_memory") = 0,
+           py::arg("compatible") = false)
+      .def_readwrite("name", &CudaDevice::name)
+      .def_readwrite("major", &CudaDevice::major)
+      .def_readwrite("minor", &CudaDevice::minor)
+      .def_readwrite("total_memory", &CudaDevice::total_memory)
+      .def_readwrite("compatible", &CudaDevice::compatible);
+
+  py::class_<CalibrationSample>(m, "CalibrationSample", "One timed run of an operation on both backends.")
+      .def(py::init([](std::uint64_t pixels, double cpu_ms, double gpu_ms) {
+             return CalibrationSample{pixels, cpu_ms, gpu_ms};
+           }),
+           py::arg("pixels"), py::arg("cpu_ms"), py::arg("gpu_ms"))
+      .def_readwrite("pixels", &CalibrationSample::pixels)
+      .def_readwrite("cpu_ms", &CalibrationSample::cpu_ms)
+      .def_readwrite("gpu_ms", &CalibrationSample::gpu_ms)
+      .def("__eq__", [](const CalibrationSample& a, const CalibrationSample& b) { return a == b; });
+
+  py::class_<Calibration>(m, "Calibration", "Timed runs per operation, the crossover found in them, for one device.")
+      .def(py::init<>())
+      .def(py::init<CudaDevice>(), py::arg("device"))
+      .def_property_readonly("device", &Calibration::device)
+      .def("set_samples", &Calibration::set_samples, py::arg("operation"), py::arg("samples"),
+           "Record the samples of an operation and the crossover found in them.")
+      .def("min_pixels", &Calibration::min_pixels, py::arg("operation"),
+           "The crossover in pixels (NEVER_PIXELS where the GPU never wins), or None for an unknown operation.")
+      .def_property_readonly("operations",
+                             [](const Calibration& calibration) {
+                               std::vector<std::string> names;
+                               for (const auto& entry : calibration.entries()) names.push_back(entry.first);
+                               return names;
+                             })
+      .def("matches", &Calibration::matches, py::arg("device"))
+      .def("to_json", &Calibration::to_json)
+      .def_static("from_json", &Calibration::from_json, py::arg("text"))
+      .def("save", &Calibration::save, py::arg("path"))
+      .def_static("load", &Calibration::load, py::arg("path"))
+      .def("__eq__", [](const Calibration& a, const Calibration& b) { return a == b; });
+
+  m.def("find_crossover", &find_crossover, py::arg("samples"),
+        "The smallest sampled size from which the GPU is faster at every larger one (NEVER_PIXELS if never).");
+  m.def(
+      "default_calibration_path", [] { return default_calibration_path(process_environment()); },
+      "The file the calibration is read from by default.");
+
+  m.def("cuda_device_count", &cuda_device_count, "The number of usable CUDA devices; 0 in a build without CUDA.");
+  m.def("cuda_device", &cuda_device, py::arg("index"), "One CUDA device, or None.");
+  m.def("cuda_available", &cuda_available, py::arg("device") = 0,
+        "True when the device exists and this build runs on it.");
+
+  m.def(
+      "choose_backend",
+      [](const BackendPolicy& policy, const std::string& operation, std::uint64_t pixels, bool on_device,
+         std::optional<bool> cuda_usable, const Calibration* calibration) {
+        return choose(policy, operation, pixels, on_device, cuda_usable, calibration);
+      },
+      py::arg("policy"), py::arg("operation"), py::arg("pixels"), py::arg("on_device") = false, py::kw_only(),
+      py::arg("cuda_usable") = py::none(), py::arg("calibration") = py::none(),
+      "Choose 'cpu' or 'cuda' for one piece of work. cuda_usable and calibration replace what this machine\n"
+      "offers, for a test or a what-if; the default reads the device and the calibration file once.");
+}
+
+}  // namespace python
+}  // namespace lsfm

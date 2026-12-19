@@ -1,0 +1,38 @@
+# le_gpu — Python Bindings for the CPU/CUDA Switch
+
+Python bindings for the `libs/gpu` C++ library using
+[pybind11](https://pybind11.readthedocs.io/). The module has no dependency on
+another `le_*` module and works in a build without CUDA, where `cuda_available()`
+is `False` and every choice is `'cpu'`.
+
+## Quick Start
+
+```python
+import le_gpu
+
+# What LSFM_BACKEND, LSFM_MIN_PIXELS and LSFM_CUDA_DEVICE set (ValueError if one is malformed)
+policy = le_gpu.BackendPolicy.from_environment()
+
+choice = le_gpu.choose_backend(policy, "gradient.sobel.3", 1920 * 1080)
+print(choice.backend, choice.reason)   # 'cpu' or 'cuda', and why
+
+# A policy of your own wins over the environment
+forced = le_gpu.BackendPolicy(mode="cuda", device=0)
+
+# What a measurement found on this device (written by a calibration run)
+calibration = le_gpu.Calibration.load(le_gpu.default_calibration_path())
+print(calibration.min_pixels("gradient.sobel.3"))
+```
+
+## API
+
+| Name | Description |
+|---|---|
+| `BackendPolicy(mode="auto", min_pixels=4_000_000, device=0)` | What the caller asks for; `from_environment()` reads the variables |
+| `choose_backend(policy, operation, pixels, on_device=False, *, cuda_usable=None, calibration=None)` | A `BackendChoice` with `.backend` (`'cpu'` or `'cuda'`) and `.reason`; `cuda_usable` and `calibration` replace what the machine offers, for a test or a what-if |
+| `cuda_device_count()`, `cuda_device(index)`, `cuda_available(device=0)` | The CUDA devices the process can use |
+| `Calibration`, `CalibrationSample`, `CudaDevice`, `find_crossover` | Timed runs per operation and the crossover found in them, with `save`, `load`, `to_json`, `from_json` |
+| `default_calibration_path()` | The file `LSFM_CALIBRATION` or the per-user place names |
+| `DEFAULT_MIN_PIXELS`, `NEVER_PIXELS` | The default threshold, and the crossover of an operation the GPU never wins |
+
+See [libs/gpu/README.md](../README.md) for the rule `choose_backend` applies.
