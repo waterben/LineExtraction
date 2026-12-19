@@ -352,11 +352,13 @@ void run_cppoptlib(Solver& solver,
   }
 }
 
-/// @brief Largest start coordinate of a sine-transformed solver, in the scaled box.
+/// @brief Largest start coordinate of a sine-transformed solver that is left where it is, in the scaled box.
 ///
 /// The gradient of the transformed objective carries a factor cos(w) =
-/// sqrt(1 - u^2), which is 0.87 here and 0 on the bound.
-constexpr double kMaxSineStart = 0.5;
+/// sqrt(1 - u^2), which is 0.44 here and 0 on the bound. A start beyond this
+/// lies in the singular zone around the bound and is moved to it; every start
+/// inside, however far from the center, is kept.
+constexpr double kSineStartLimit = 0.9;
 
 /// @brief Run the cppoptlib solver that @p opts names on the scaled box [-1, 1]^2.
 /// @tparam Objective A NegatedMeanObjective.
@@ -375,12 +377,13 @@ void solve_cppoptlib(Objective& objective, const Eigen::Vector2d& u, const LineO
   }
   using Function = CppoptlibObjective<Objective, true>;
   // A start on a bound maps to w = +-pi/2, where d(sin w)/dw = cos w vanishes:
-  // the solver sees a zero gradient and cannot step inward. Start at most
-  // kMaxSineStart from the center. The bound stays reachable: when the optimum
-  // lies on it, the gradient at the clamped start points there. The original
-  // start is evaluated and kept, so a flat stretch around the clamped start
-  // cannot lose a good one.
-  const Eigen::Vector2d inside = u.cwiseMax(-kMaxSineStart).cwiseMin(kMaxSineStart);
+  // the solver sees a zero gradient and cannot step inward. Only a start in
+  // that singular zone, beyond kSineStartLimit, is moved, to the limit; a
+  // start inside is the caller's choice and stays. The bound stays reachable:
+  // when the optimum lies on it, the gradient at the moved start points there.
+  // The original start is evaluated and kept, so a flat stretch around the
+  // moved start cannot lose a good one.
+  const Eigen::Vector2d inside = u.cwiseMax(-kSineStartLimit).cwiseMin(kSineStartLimit);
   // Record the original start, which the solver never evaluates once it moved.
   if (!inside.isApprox(u, 0.0)) objective.evaluate(u, nullptr);
   const Eigen::Vector2d w(std::asin(inside(0)), std::asin(inside(1)));
