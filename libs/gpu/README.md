@@ -101,6 +101,8 @@ On a GPU the device path equals the CPU path in `gx` and `gy`, to 1e-5 relative 
 the magnitude and to 1e-4 radians in the direction; that comparison is
 `DeviceMatchesCpu` in `tests/test_switched_gradient.cpp`, which skips without a
 device and runs on the GPU runners.
+The requirements are in
+[the gpu-gradient spec](../../openspec/specs/gpu-gradient/spec.md).
 
 ## Measuring the crossover
 
