@@ -10,6 +10,8 @@ libs/eval 39
 libs/eval/python 83
 libs/geometry 74
 libs/geometry/python 79
+libs/gpu 80
+libs/gpu/python 80
 libs/imgproc 77
 libs/imgproc/python 94
 libs/lfd 59

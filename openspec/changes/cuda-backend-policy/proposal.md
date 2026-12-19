@@ -26,8 +26,9 @@ next change on the `cuda` branch (see Sequence).
 - `BackendPolicy` has a mode (`auto`, `cpu` or `cuda`), `min_pixels` (the image
   size below which `auto` stays on the CPU) and the CUDA device index. A
   policy comes from the program, or from the environment variables
-  `LSFM_BACKEND`, `LSFM_MIN_PIXELS` and `LSFM_CUDA_DEVICE`; a value passed in
-  code wins over the environment, which wins over the default.
+  `LSFM_BACKEND`, `LSFM_MIN_PIXELS` and `LSFM_CUDA_DEVICE`, which
+  `BackendPolicy::from_environment()` reads; a program that builds its own
+  policy does not read them, and an unset variable keeps the default.
 - `choose_backend` decides CPU or CUDA for one piece of work, described by its
   operation name, its pixel count and whether its input already lives on the
   GPU, and says why. `cpu` always picks the CPU. `cuda` picks CUDA, and falls

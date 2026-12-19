@@ -1,0 +1,15 @@
+/// @file module_le_gpu.cpp
+/// @brief PYBIND11_MODULE entry point for le_gpu.
+
+#include "gpu_binding.hpp"
+#include <pybind11/pybind11.h>
+
+PYBIND11_MODULE(le_gpu, m) {
+  m.doc() =
+      "LineExtraction runtime switch between the CPU and CUDA.\n\n"
+      "A BackendPolicy (mode auto, cpu or cuda, min_pixels, device) and\n"
+      "choose_backend decide where one piece of work runs; a Calibration\n"
+      "replaces the default threshold with a crossover measured on the device.\n"
+      "In a build without CUDA the GPU is never available.";
+  lsfm::python::bind_gpu(m);
+}
