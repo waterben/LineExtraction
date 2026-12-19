@@ -95,6 +95,15 @@ always agree. Everything that links OpenCV then also links the CUDA runtime
 libraries, the Python wheel included: build a wheel for other machines with the
 flag off.
 
+The flag builds the code; whether it runs on the GPU is decided at run time by
+[`libs/gpu`](../libs/gpu/README.md). A CUDA build runs on a machine without a
+GPU and then uses the CPU. `LSFM_BACKEND` (`auto`, `cpu` or `cuda`),
+`LSFM_MIN_PIXELS` and `LSFM_CUDA_DEVICE` set the policy of a program that reads
+them with `BackendPolicy::from_environment()` (`le_gpu.BackendPolicy.from_environment()`
+in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
+(by default `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or
+`APPDATA`), which applies only on the device it was measured on.
+
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
 `--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
 not implement that feature and `nvcc` would otherwise never see the
@@ -635,6 +644,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 | `le_imgproc.so` + `.pyi` | Image processing module |
 | `le_edge.so` + `.pyi` | Edge detection module |
 | `le_geometry.so` + `.pyi` | Geometry primitives module |
+| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy and calibration module |
 | `le_eval.so` + `.pyi` | Evaluation framework module |
 | `le_lsd.so` + `.pyi` | Line segment detection module |
 | `le_lfd.so` + `.pyi` | Line feature descriptor / matcher module |

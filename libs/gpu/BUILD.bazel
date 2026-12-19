@@ -1,0 +1,22 @@
+"""lib_gpu - the runtime switch between the CPU and CUDA"""
+
+load("//tools/bazel:cc.bzl", "project_cc_library", "project_cc_tests")
+load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
+
+package(default_visibility = ["//visibility:public"])
+
+project_cc_library(
+    name = "lib_gpu",
+    # A build with CUDA reads the devices through OpenCV, which the same flag
+    # builds with CUDA; the define is private, so no header depends on it.
+    local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
+    deps = [
+        "@nlohmann_json//:json",
+        "@opencv//:core",
+    ],
+)
+
+project_cc_tests(
+    local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
+    deps = [":lib_gpu"],
+)

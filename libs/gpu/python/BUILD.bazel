@@ -1,0 +1,30 @@
+"""lib_gpu Python bindings"""
+
+load("//tools/bazel:pybind.bzl", "project_pybind_library", "project_pybind_module", "project_pybind_tests")
+
+package(default_visibility = ["//visibility:public"])
+
+# Reusable C++ binding library (can be linked by other pybind modules)
+project_pybind_library(
+    name = "gpu_python_pybind",
+    srcs = ["src/gpu_binding.cpp"],
+    hdrs = ["src/gpu_binding.hpp"],
+    includes = ["src"],
+    deps = ["//libs/gpu:lib_gpu"],
+)
+
+# Python extension module: import le_gpu
+project_pybind_module(
+    name = "le_gpu",
+    srcs = ["src/module_le_gpu.cpp"],
+    deps = [":gpu_python_pybind"],
+)
+
+# Python integration test
+project_pybind_tests(
+    srcs = ["tests/test_le_gpu.py"],
+    deps = [
+        ":le_gpu_py",
+        "@pip//pytest",
+    ],
+)
