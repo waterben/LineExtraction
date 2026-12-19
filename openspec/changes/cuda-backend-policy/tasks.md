@@ -47,7 +47,7 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`
   - Test: `libs/gpu/tests/test_calibration.cpp::CalibrationFile` -- fails today because a calibration has no file format
   - Change: `libs/gpu/include/gpu/calibration.hpp`, `libs/gpu/src/calibration.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibration.cpp`
   - Validate: `bazel test //libs/gpu:test_calibration`
-  - Outcome: 2026-12-19: red: no `save` or `load`; green: round trip (including `never` and a 13-digit time), directory creation, corrupt, missing, wrong version and missing field cases pass. The file's `min_pixels` is stored, not recomputed, so a hand-edited crossover is honored.
+  - Outcome: 2026-12-19: red: no `save` or `load`; green: round trip (including `never` and a 13-digit time), directory creation, corrupt, missing, wrong version and missing field cases pass. The file's `min_pixels` must equal the crossover its samples give, so an edited or inconsistent entry is refused when read.
 - [x] 2.4 Apply the calibration of `LSFM_CALIBRATION` or the per-user file only for the device it was measured on
   - Test: `libs/gpu/tests/test_calibration.cpp::ActiveCalibration` -- fails today because nothing loads a calibration by default
   - Change: `libs/gpu/include/gpu/calibration.hpp`, `libs/gpu/include/gpu/backend.hpp`, `libs/gpu/src/calibration.cpp`, `libs/gpu/src/backend.cpp`, `libs/gpu/tests/test_calibration.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`

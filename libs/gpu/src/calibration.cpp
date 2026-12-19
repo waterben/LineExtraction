@@ -132,6 +132,15 @@ Calibration Calibration::from_json(const std::string& text) {
       entry.samples.push_back(
           {integer_field<std::uint64_t>(sample, "pixels"), time_field(sample, "cpu_ms"), time_field(sample, "gpu_ms")});
     }
+    // The stored crossover must be the one the samples give: an edited or inconsistent entry would
+    // otherwise send every input to the wrong backend.
+    std::uint64_t expected = kNeverPixels;
+    try {
+      expected = find_crossover(entry.samples);
+    } catch (const std::invalid_argument& error) {
+      invalid("the samples of '" + operation + "': " + error.what());
+    }
+    if (expected != entry.min_pixels) invalid("'min_pixels' of '" + operation + "' disagrees with its samples");
     calibration.entries_[operation] = std::move(entry);
   }
   return calibration;

@@ -48,7 +48,7 @@ per operation name such as `gradient.sobel.3`, timed samples (pixels, CPU
 milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
-largest. `Calibration::save` and `Calibration::load` write and read it as JSON.
+largest. `Calibration::save` and `Calibration::load` write and read it as JSON; a file whose stored crossover is not the one its samples give, or whose samples are empty or repeat a size, is refused.
 
 The calibration applied by default is the file named by `LSFM_CALIBRATION`, else
 `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or `APPDATA`. It

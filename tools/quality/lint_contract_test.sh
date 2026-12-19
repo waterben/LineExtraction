@@ -1058,6 +1058,27 @@ if git check-ignore -q openspec/changes/archive/a-change/proposal.md; then
   fail "openspec/changes/archive is ignored: an archived change's reasoning would reach no clone"
 fi
 
+# --- 13: the GPU switch's documented numbers are its constants' -------------
+# libs/gpu states its default threshold and its win margin in prose; the
+# constants in the headers are the source, so a document that names one must
+# name its current value.
+gpu_min_pixels="$(sed -n 's/^constexpr std::uint64_t kDefaultMinPixels = \([0-9]*\);.*/\1/p' \
+  libs/gpu/include/gpu/backend.hpp)"
+gpu_margin="$(sed -n 's/^constexpr double kGpuWinMargin = 0\.\([0-9]*\);.*/\1/p' \
+  libs/gpu/include/gpu/calibration.hpp)"
+if [[ -z "$gpu_min_pixels" || -z "$gpu_margin" ]]; then
+  fail "libs/gpu/include/gpu: kDefaultMinPixels or kGpuWinMargin is no longer declared as the contract test reads it"
+else
+  spaced="$(printf '%s' "$gpu_min_pixels" | rev | sed 's/\([0-9]\{3\}\)/\1 /g' | rev | sed 's/^ //')"
+  underscored="${spaced// /_}"
+  grep -q "kDefaultMinPixels\` is $spaced pixels" libs/gpu/README.md \
+    || fail "libs/gpu/README.md does not state kDefaultMinPixels as $spaced pixels"
+  grep -q "min_pixels=$underscored" libs/gpu/python/README.md \
+    || fail "libs/gpu/python/README.md does not state the default min_pixels as $underscored"
+  grep -q "at most $gpu_margin % of the CPU time" libs/gpu/README.md \
+    || fail "libs/gpu/README.md does not state the win margin as $gpu_margin %"
+fi
+
 if [[ "$failures" -gt 0 ]]; then
   echo "lint_contract_test: $failures failure(s)" >&2
   exit 1

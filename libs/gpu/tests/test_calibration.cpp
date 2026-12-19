@@ -140,6 +140,16 @@ TEST_F(CalibrationFile, AnotherFormatVersionOrAMissingFieldIsAnError) {
   write("hugemajor.json",
         R"({"format_version": 1, "device": {"name": "x", "major": 99999999999, "minor": 0}, "operations": {}})");
   EXPECT_THROW((void)lsfm::Calibration::load(path("hugemajor.json")), std::runtime_error);
+  // A stored crossover that the samples do not give, and a sample set that is empty or repeats a size.
+  const std::string header = R"({"format_version": 1, "device": {"name": "x", "major": 1, "minor": 0}, "operations": )";
+  write("disagree.json",
+        header + R"({"op": {"min_pixels": 0, "samples": [{"pixels": 5, "cpu_ms": 1, "gpu_ms": 2}]}}})");
+  EXPECT_THROW((void)lsfm::Calibration::load(path("disagree.json")), std::runtime_error);
+  write("empty.json", header + R"({"op": {"min_pixels": "never", "samples": []}}})");
+  EXPECT_THROW((void)lsfm::Calibration::load(path("empty.json")), std::runtime_error);
+  write("twice.json", header + R"({"op": {"min_pixels": 5, "samples": [{"pixels": 5, "cpu_ms": 2, "gpu_ms": 1},
+                                                          {"pixels": 5, "cpu_ms": 2, "gpu_ms": 1}]}}})");
+  EXPECT_THROW((void)lsfm::Calibration::load(path("twice.json")), std::runtime_error);
   write("zerotime.json",
         R"({"format_version": 1, "device": {"name": "x", "major": 1, "minor": 0},
             "operations": {"op": {"min_pixels": 5, "samples": [{"pixels": 5, "cpu_ms": 0, "gpu_ms": 1}]}}})");

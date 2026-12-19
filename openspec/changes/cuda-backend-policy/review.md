@@ -17,3 +17,8 @@ Findings and what was done:
 9. `decide` -- the per-user path order on Windows under Git Bash, and a non-atomic `save`: D-003.
 10. `fix` -- the doc of `load_active_calibration` implied a warning on a machine without a device. Reworded.
 11. Informational: `BackendContext::detect` is tested only without a device, and Python has no `to_json` or warn-once test. Left; the device cases need a GPU, which this session lacks.
+
+## 2026-12-19 -- Codex review of the pull request -- 75be943..
+
+- `fix` (P2) -- `from_json` accepted a stored crossover that its samples do not give, and empty or repeated-size sample sets. It now runs the samples through `find_crossover` and refuses a mismatch, with tests.
+- `fix` (P1) -- the documented default threshold and win margin had no check against `kDefaultMinPixels` and `kGpuWinMargin`. `tools/quality/lint_contract_test.sh` now reads both constants and fails when `libs/gpu/README.md` or `libs/gpu/python/README.md` states another value.
