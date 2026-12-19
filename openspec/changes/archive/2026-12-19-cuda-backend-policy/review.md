@@ -1,5 +1,15 @@
 # Review
 
+## 2026-12-19 -- openspec-verify -- 11a952b -- no findings, ready to archive
+
+Mode: first (no earlier verify pass).
+
+- Completeness: every task in `tasks.md` is ticked.
+- Correctness: every requirement is covered by a task whose `Test:` exists; the package tests passed in the cloud and on the pull request's `gate` job at 6ea3236 (merged into `cuda`).
+- Coherence: the code follows the proposal's Decisions. The affected documents (`README.md`, `docs/BAZEL.md`, `libs/gpu/README.md`, `libs/gpu/python/README.md`) were written in this change and describe the new behavior; `lint_contract_test.sh` checks the documented defaults against the headers. The lister, run against `origin/cuda`, reads them as unchanged only because the pull request has merged there.
+- Decision log: `decisions.md` checks clean; D-001 to D-003 are `accepted`, nothing `open` or `parked`.
+- Checks: `openspec validate cuda-backend-policy --strict` and `task-format-check` pass. Left to CI: the wheel build, `dev-image-check`, and every GPU case (no GPU in the cloud).
+
 ## 2026-12-19 -- fresh-context reviewer (task loop) -- 9bfa594.. -- the branch
 
 The three work packages were implemented in one pass and reviewed once over the branch, the `batch` shape, because their files grew together (the choice, the calibration and the Python module share two headers).
