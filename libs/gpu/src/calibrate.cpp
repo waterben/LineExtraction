@@ -63,7 +63,7 @@ std::optional<cv::Size> parse_size(const std::string& text) {
   if (std::from_chars(begin, middle, width).ptr != middle || std::from_chars(middle + 1, end, height).ptr != end) {
     return std::nullopt;
   }
-  if (width < 1 || height < 1) return std::nullopt;
+  if (width < 1 || height < 1 || static_cast<long long>(width) * height > 100000000LL) return std::nullopt;
   return cv::Size(width, height);
 }
 
@@ -121,11 +121,12 @@ Calibration calibrate_gradient(const CalibrationRequest& request, const Calibrat
   const std::vector<GradientSpec> specs = request.specs.empty() ? default_calibration_specs() : request.specs;
   const std::vector<cv::Size> sizes = request.sizes.empty() ? default_calibration_sizes() : request.sizes;
   for (const cv::Size& size : sizes) {
-    if (size.area() < 1) throw std::invalid_argument("an image size has no pixels");
+    if (static_cast<long long>(size.width) * size.height < 1)
+      throw std::invalid_argument("an image size has no pixels");
   }
 
   const std::optional<CudaDevice> device = host.device ? host.device(request.device) : std::nullopt;
-  if (!device || !host.time) {
+  if (!device || !device->compatible || !host.time) {
     throw std::runtime_error("no usable CUDA device " + std::to_string(request.device) + " to calibrate");
   }
 

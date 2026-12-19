@@ -71,8 +71,8 @@ struct GradientKernels {
 /// `gx` and `gy` are `short`, the magnitude is the `float` L2 norm and the direction is `atan2` in radians, as
 /// `DerivativeGradient<uchar, short, float, float>` gives them. On the device the image is uploaded, the filters,
 /// the magnitude and the direction run there, and each result is downloaded when it is first read. A Gaussian
-/// kernel of more than `kMaxGpuKernelTaps` taps runs on the CPU in every mode. A build without CUDA runs on
-/// the CPU in every mode.
+/// kernel of more than `kMaxGpuKernelTaps` taps, or an image no larger than the kernel's reach on a side, runs on the
+/// CPU in every mode. A build without CUDA runs on the CPU in every mode.
 class SwitchedGradient : public Gradient<uchar, short, float, float> {
  public:
   /// @brief Create a gradient that decides per image with the policy and this machine's context.

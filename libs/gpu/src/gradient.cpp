@@ -155,27 +155,42 @@ void SwitchedGradient::process(const cv::Mat& img) {
   Impl& impl = *impl_;
   impl.have_gx = impl.have_gy = impl.have_mag = impl.have_dir = false;
 
+  const std::size_t reach = impl.taps / 2;
+  BackendChoice choice;
   if (impl.taps > static_cast<std::size_t>(kMaxGpuKernelTaps)) {
-    impl.choice = BackendChoice{Backend::kCpu, "the kernel has " + std::to_string(impl.taps) + " taps, more than the " +
-                                                   std::to_string(kMaxGpuKernelTaps) + " the GPU filters support"};
+    choice = BackendChoice{Backend::kCpu, "the kernel has " + std::to_string(impl.taps) + " taps, more than the " +
+                                              std::to_string(kMaxGpuKernelTaps) + " the GPU filters support"};
+  } else if (static_cast<std::size_t>(std::min(img.rows, img.cols)) <= reach) {
+    // The GPU filters reflect a border once, the CPU's reflect periodically; they agree only when the image is
+    // larger than the kernel's reach.
+    choice = BackendChoice{Backend::kCpu, "the image is not larger than the kernel's reach of " +
+                                              std::to_string(reach) + " pixels, where the GPU border differs"};
   } else {
     Workload work;
     work.operation = impl.operation;
     work.pixels = static_cast<std::uint64_t>(img.total());
-    impl.choice = choose_backend(impl.policy, work, impl.context);
+    choice = choose_backend(impl.policy, work, impl.context);
   }
 
-  if (impl.choice.backend == Backend::kCuda) {
-    if (!impl.device) {
-      const GradientKernels kernels = gradient_kernels(impl.spec);
-      impl.device = detail::make_device_gradient(kernels.derivative, kernels.smoothing, impl.policy.device);
+  if (choice.backend == Backend::kCuda) {
+    try {
+      if (!impl.device) {
+        const GradientKernels kernels = gradient_kernels(impl.spec);
+        impl.device = detail::make_device_gradient(kernels.derivative, kernels.smoothing, impl.policy.device);
+      }
+      if (impl.device) {
+        impl.device->process(img);
+        impl.choice = std::move(choice);
+        return;
+      }
+      choice = BackendChoice{Backend::kCpu, "this build has no CUDA gradient"};
+    } catch (const std::exception& e) {
+      // A device error leaves no half-written result behind: the image runs on the CPU and says why.
+      impl.device.reset();
+      choice = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
     }
-    if (impl.device) {
-      impl.device->process(img);
-      return;
-    }
-    impl.choice = BackendChoice{Backend::kCpu, "this build has no CUDA gradient"};
   }
+  impl.choice = std::move(choice);
 
   std::visit([&img](auto& gradient) { gradient.process(img); }, impl.cpu);
 }

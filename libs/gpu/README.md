@@ -88,7 +88,11 @@ of the CPU derivative class (`derivativeKernel()`, `smoothingKernel()`), so both
 backends apply the same ones, and each result is downloaded when it is first read.
 
 A kernel of more than 31 taps runs on the CPU in every mode, because OpenCV's
-CUDA separable filters stop at 32. The input is a host image, so no header names
+CUDA separable filters stop at 32. An image no larger than the kernel's reach (half its taps) on a side also
+runs on the CPU: the GPU filters reflect a border once, the CPU's periodically.
+The GPU magnitude and direction are computed from the unsaturated filter output,
+so they differ from the CPU's where a derivative leaves the `short` range, which
+needs a Sobel kernel of 9 taps or more. The input is a host image, so no header names
 a CUDA type; a stage that keeps its image on the device is a later step.
 The Gaussian's `scale` defaults to 100: the CPU class's default of 1 rounds a
 `short` kernel to zero.

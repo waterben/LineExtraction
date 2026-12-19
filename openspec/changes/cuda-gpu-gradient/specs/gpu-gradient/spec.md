@@ -33,6 +33,19 @@ the reason of the choice.
   taps and the mode is `cuda`
 - **THEN** the gradient runs on the CPU and the reason names the kernel size
 
+#### Scenario: An image the kernel reaches across stays on the CPU
+
+- **WHEN** an image side is no larger than half the kernel's taps and the mode is
+  `cuda`
+- **THEN** the gradient runs on the CPU, because the GPU's border handling
+  differs from the CPU's there
+
+#### Scenario: A device error falls back to the CPU
+
+- **WHEN** the device fails while processing an image
+- **THEN** the image runs on the CPU, the reason names the failure and no
+  half-written result is returned
+
 ### Requirement: The GPU gradient equals the CPU gradient
 
 For a Sobel, Scharr or Gaussian derivative, the GPU path SHALL use the kernels

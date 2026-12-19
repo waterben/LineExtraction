@@ -154,6 +154,14 @@ TEST(SwitchedGradient, LargeKernelStaysOnCpu) {
   EXPECT_NE(switched.choice().reason.find("33 taps"), std::string::npos) << switched.choice().reason;
 }
 
+TEST(SwitchedGradient, AnImageNotLargerThanTheKernelReachStaysOnTheCpu) {
+  // The GPU filters reflect a border once and the CPU's periodically, so a narrow image would differ.
+  SwitchedGradient switched(spec_of(GradientKind::kGaussian, 15), policy_of(BackendMode::kCuda), usable_device());
+  switched.process(test_image(40, 7));
+  EXPECT_EQ(switched.backend(), Backend::kCpu);
+  EXPECT_NE(switched.choice().reason.find("reach of 7"), std::string::npos) << switched.choice().reason;
+}
+
 TEST(SwitchedGradient, ARejectedImageThrows) {
   SwitchedGradient switched(spec_of(GradientKind::kSobel), policy_of(BackendMode::kCpu), no_device());
   EXPECT_THROW(switched.process(cv::Mat()), std::invalid_argument);
@@ -202,7 +210,7 @@ TEST(SwitchedGradient, DeviceMatchesCpu) {
     cv::Mat bound = cv::max(hm, 1.0F) * 1e-5;
     EXPECT_EQ(cv::countNonZero(diff > bound), 0) << lsfm::gradient_operation(spec);
 
-    // The direction agrees modulo a full turn: -0 against +0 in gy puts -pi on one side and pi on the other.
+    // The direction agrees modulo a full turn, which also covers an angle at the wrap between pi and -pi.
     const cv::Mat dd = device.direction();
     const cv::Mat hd = host.direction();
     cv::Mat delta;

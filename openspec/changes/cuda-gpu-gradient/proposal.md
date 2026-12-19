@@ -117,8 +117,8 @@ the `Calibration` the policy already reads.
   an edge.
 - Direction on the GPU is `cv::cuda::phase` (0 to 2 pi) folded into `atan2`'s
   range (-pi to pi] by one masked subtraction, so `direction()` has the CPU's
-  range. The two differ by float rounding and, exactly at a gradient of `-0`,
-  by a full turn; the tests compare modulo 2 pi.
+  range. The two differ by float rounding; the tests compare modulo 2 pi so an
+  angle at the wrap between pi and -pi cannot fail them.
 - A kernel the GPU cannot run falls back to the CPU in every mode, including
   `cuda`, with the reason in the choice. A `cuda` request that silently
   returned a different result would be worse; one that runs on the CPU and says
