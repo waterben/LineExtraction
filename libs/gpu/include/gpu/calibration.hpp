@@ -30,9 +30,9 @@ constexpr double kGpuWinMargin = 0.95;
 
 /// @brief One timed run of an operation on both backends.
 struct CalibrationSample {
-  std::uint64_t pixels = 0;  ///< The size of the image, in pixels
-  double cpu_ms = 0.0;       ///< The CPU's time for one image, in milliseconds
-  double gpu_ms = 0.0;       ///< The GPU's time for one image, with the copies to and from it, in milliseconds
+  std::uint64_t pixels = 0;  ///< @brief The size of the image, in pixels
+  double cpu_ms = 0.0;       ///< @brief The CPU's time for one image, in milliseconds
+  double gpu_ms = 0.0;       ///< @brief The GPU's time for one image, with the copies to and from it, in milliseconds
 
   /// @brief Whether two samples hold the same numbers.
   /// @param other The sample to compare with.
@@ -55,8 +55,8 @@ struct CalibrationSample {
 
 /// @brief What a calibration holds for one operation: its samples and the crossover found in them.
 struct CalibrationEntry {
-  std::vector<CalibrationSample> samples{};  ///< The timed runs, in ascending order of size
-  std::uint64_t min_pixels = kNeverPixels;   ///< The crossover of the samples
+  std::vector<CalibrationSample> samples{};  ///< @brief The timed runs, in ascending order of size
+  std::uint64_t min_pixels = kNeverPixels;   ///< @brief The crossover of the samples
 
   /// @brief Whether two entries hold the same numbers.
   /// @param other The entry to compare with.

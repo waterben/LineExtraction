@@ -25,15 +25,15 @@ class Calibration;
 
 /// @brief What a caller asks for.
 enum class BackendMode {
-  kAuto,  ///< The GPU where it pays: a usable device and either an input on it or enough pixels
-  kCpu,   ///< Always the CPU
-  kCuda   ///< The GPU, or the CPU with a warning where there is no usable device
+  kAuto,  ///< @brief The GPU where it pays: a usable device and either an input on it or enough pixels
+  kCpu,   ///< @brief Always the CPU
+  kCuda   ///< @brief The GPU, or the CPU with a warning where there is no usable device
 };
 
 /// @brief Where a piece of work runs.
 enum class Backend {
-  kCpu,  ///< The CPU
-  kCuda  ///< The GPU, through CUDA
+  kCpu,  ///< @brief The CPU
+  kCuda  ///< @brief The GPU, through CUDA
 };
 
 /// @brief The name of a mode: `auto`, `cpu` or `cuda`.
@@ -56,9 +56,9 @@ constexpr std::uint64_t kDefaultMinPixels = 4000000;
 
 /// @brief The inputs of the decision between the CPU and CUDA that a program or its environment sets.
 struct BackendPolicy {
-  BackendMode mode = BackendMode::kAuto;         ///< What the caller asks for
-  std::uint64_t min_pixels = kDefaultMinPixels;  ///< Mode auto's threshold for an operation without a calibration
-  int device = 0;                                ///< The CUDA device a caller uses
+  BackendMode mode = BackendMode::kAuto;         ///< @brief What the caller asks for
+  std::uint64_t min_pixels = kDefaultMinPixels;  ///< @brief Mode auto's threshold without a calibration
+  int device = 0;                                ///< @brief The CUDA device a caller uses
 
   /// @brief The policy the process's environment sets.
   ///
@@ -77,16 +77,16 @@ struct BackendPolicy {
 
 /// @brief One piece of work whose backend is to be chosen.
 struct Workload {
-  std::string operation{};   ///< The operation's name, such as `gradient.sobel.3`, the key of a calibration
-  std::uint64_t pixels = 0;  ///< The number of pixels it processes
-  bool on_device = false;    ///< True when its input already lives on the GPU
+  std::string operation{};   ///< @brief The operation's name, such as `gradient.sobel.3`, the key of a calibration
+  std::uint64_t pixels = 0;  ///< @brief The number of pixels it processes
+  bool on_device = false;    ///< @brief True when its input already lives on the GPU
 };
 
 /// @brief What the machine and the build offer, which the choice depends on besides the policy.
 struct BackendContext {
-  bool cuda_usable = false;                  ///< True when this build has CUDA and the policy's device can run it
-  OnceWarner* warner = nullptr;              ///< Where a fallback is reported, once; none reports nothing
-  const Calibration* calibration = nullptr;  ///< The measured crossovers of this device; none leaves `min_pixels`
+  bool cuda_usable = false;      ///< @brief True when this build has CUDA and the policy's device can run it
+  OnceWarner* warner = nullptr;  ///< @brief Where a fallback is reported, once; none reports nothing
+  const Calibration* calibration = nullptr;  ///< @brief Measured crossovers of this device, or none
 
   /// @brief What this machine and build offer for the device of a policy.
   ///
@@ -102,8 +102,8 @@ struct BackendContext {
 
 /// @brief The backend chosen for a piece of work, and why.
 struct BackendChoice {
-  Backend backend = Backend::kCpu;  ///< Where the work runs
-  std::string reason{};             ///< One sentence saying why, for logs and tests
+  Backend backend = Backend::kCpu;  ///< @brief Where the work runs
+  std::string reason{};             ///< @brief One sentence saying why, for logs and tests
 };
 
 /// @brief Choose the backend of one piece of work.
@@ -128,11 +128,11 @@ struct BackendChoice {
 
 /// @brief A CUDA device, as far as the switch needs to know it.
 struct CudaDevice {
-  std::string name{};              ///< The device's name, as the driver reports it
-  int major = 0;                   ///< Major number of the compute capability
-  int minor = 0;                   ///< Minor number of the compute capability
-  std::uint64_t total_memory = 0;  ///< Global memory in bytes
-  bool compatible = false;         ///< True when this build has kernels the device can run
+  std::string name{};              ///< @brief The device's name, as the driver reports it
+  int major = 0;                   ///< @brief Major number of the compute capability
+  int minor = 0;                   ///< @brief Minor number of the compute capability
+  std::uint64_t total_memory = 0;  ///< @brief Global memory in bytes
+  bool compatible = false;         ///< @brief True when this build has kernels the device can run
 };
 
 /// @brief The number of CUDA devices the process can use.
