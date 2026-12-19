@@ -13,7 +13,7 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`utility/`](libs/utility/README.md) - Common utilities (option managers, data structures)
   - [`eval/`](libs/eval/README.md) - Evaluation framework with test image support
   - [`algorithm/`](libs/algorithm/README.md) - Post-processing, accuracy evaluation, parameter optimization
-  - [`gpu/`](libs/gpu/README.md) - The runtime switch between the CPU and CUDA: backend policy and calibration
+  - [`gpu/`](libs/gpu/README.md) - The runtime switch between the CPU and CUDA: backend policy and calibration ([spec](openspec/specs/gpu-backend-policy/spec.md))
 
 - **[`resources/`](resources/README.md)** - Data resources:
   - [`datasets/`](resources/README.md#datasets) - Image datasets (BSDS500, York Urban, Wireframe, MDB, noise)

@@ -102,7 +102,8 @@ GPU and then uses the CPU. `LSFM_BACKEND` (`auto`, `cpu` or `cuda`),
 them with `BackendPolicy::from_environment()` (`le_gpu.BackendPolicy.from_environment()`
 in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
 (by default `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or
-`APPDATA`), which applies only on the device it was measured on.
+`APPDATA`), which applies only on the device it was measured on. The rules are
+in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
 `bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the CPU and
 the GPU gradient on the machine and writes that file ([the command](../libs/gpu/README.md#measuring-the-crossover)).
 
