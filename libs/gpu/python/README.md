@@ -24,12 +24,30 @@ calibration = le_gpu.Calibration.load(le_gpu.default_calibration_path())
 print(calibration.min_pixels("gradient.sobel.3"))
 ```
 
+Process an image with the gradient that follows the policy:
+
+```python
+import numpy as np
+
+gradient = le_gpu.SwitchedGradient("sobel", 3, policy)
+gradient.process(image)          # a uint8 array
+gradient.backend                 # 'cpu' or 'cuda': where this image ran
+gx, gy = gradient.gx, gradient.gy                    # int16
+magnitude, direction = gradient.magnitude, gradient.direction  # float32, radians
+
+# On a machine with a CUDA device: time both paths and keep the result
+calibration = le_gpu.calibrate_gradient(sizes=[(640, 480), (1920, 1080)])
+calibration.save(le_gpu.default_calibration_path())
+```
+
 ## API
 
 | Name | Description |
 |---|---|
 | `BackendPolicy(mode="auto", min_pixels=4_000_000, device=0)` | What the caller asks for; `from_environment()` reads the variables |
 | `choose_backend(policy, operation, pixels, on_device=False, *, cuda_usable=None, calibration=None)` | A `BackendChoice` with `.backend` (`'cpu'` or `'cuda'`) and `.reason`; `cuda_usable` and `calibration` replace what the machine offers, for a test or a what-if |
+| `SwitchedGradient(kind="sobel", kernel_size=3, policy=BackendPolicy(), range=3.0, scale=100.0)` | `process(image)`, then `gx`, `gy`, `magnitude`, `direction`, `backend`, `reason`, `operation`; each result is a copy that later images do not change |
+| `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs; `RuntimeError` without a usable CUDA device |
 | `cuda_device_count()`, `cuda_device(index)`, `cuda_available(device=0)` | The CUDA devices the process can use |
 | `Calibration`, `CalibrationSample`, `CudaDevice`, `find_crossover` | Timed runs per operation and the crossover found in them, with `save`, `load`, `to_json`, `from_json` |
 | `default_calibration_path()` | The file `LSFM_CALIBRATION` or the per-user place names |

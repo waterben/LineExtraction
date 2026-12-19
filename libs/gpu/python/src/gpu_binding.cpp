@@ -3,10 +3,14 @@
 
 #include "gpu_binding.hpp"
 
+#include <cvnp/cvnp.h>
 #include <gpu/backend.hpp>
+#include <gpu/calibrate.hpp>
 #include <gpu/calibration.hpp>
+#include <gpu/gradient.hpp>
 #include <pybind11/stl.h>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -137,6 +141,50 @@ void bind_gpu(py::module_& m) {
   m.def("cuda_device", &cuda_device, py::arg("index"), "One CUDA device, or None.");
   m.def("cuda_available", &cuda_available, py::arg("device") = 0,
         "True when the device exists and this build runs on it.");
+
+  py::class_<SwitchedGradient>(m, "SwitchedGradient",
+                               "The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA\n"
+                               "device as the policy decides per image. gx and gy are int16, the magnitude and the\n"
+                               "direction (atan2, radians) float32.")
+      .def(py::init(
+               [](const std::string& kind, int kernel_size, const BackendPolicy& policy, double range, double scale) {
+                 GradientSpec spec;
+                 spec.kind = parse_gradient_kind(kind);
+                 spec.kernel_size = kernel_size;
+                 spec.range = range;
+                 spec.scale = scale;
+                 return std::make_unique<SwitchedGradient>(spec, policy);
+               }),
+           py::arg("kind") = "sobel", py::arg("kernel_size") = 3, py::arg("policy") = BackendPolicy(),
+           py::arg("range") = 3.0, py::arg("scale") = 100.0,
+           "kind is 'sobel', 'scharr' or 'gaussian'; range and scale are the Gaussian's.")
+      .def(
+          "process", [](SwitchedGradient& gradient, const cv::Mat& image) { gradient.process(image); },
+          py::arg("image"), "Compute the gradient of a uint8 image; raises ValueError for any other image.")
+      .def_property_readonly("gx", [](const SwitchedGradient& g) { return g.gx().clone(); })
+      .def_property_readonly("gy", [](const SwitchedGradient& g) { return g.gy().clone(); })
+      .def_property_readonly("magnitude", [](const SwitchedGradient& g) { return g.magnitude().clone(); })
+      .def_property_readonly("direction", [](const SwitchedGradient& g) { return g.direction().clone(); })
+      .def_property_readonly(
+          "backend", [](const SwitchedGradient& g) { return backend_name(g.backend()); },
+          "'cpu' or 'cuda': where the last image ran.")
+      .def_property_readonly("reason", [](const SwitchedGradient& g) { return g.choice().reason; })
+      .def_property_readonly("operation", &SwitchedGradient::operation,
+                             "The operation name of the policy and the calibration, such as 'gradient.sobel.3'.");
+
+  m.def(
+      "calibrate_gradient",
+      [](std::vector<std::pair<int, int>> sizes, int repetitions, int device) {
+        CalibrationRequest request;
+        for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
+        request.repetitions = repetitions;
+        request.device = device;
+        return calibrate_gradient(request, machine_calibration_host());
+      },
+      py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9, py::arg("device") = 0,
+      py::call_guard<py::gil_scoped_release>(),
+      "Time the CPU and the GPU gradient (Sobel 3 and 7, Scharr, Gaussian 7) at (width, height) sizes, 0.15 MP to 4K\n"
+      "by default, and return the Calibration of the device. Raises RuntimeError without a usable CUDA device.");
 
   m.def(
       "choose_backend",

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import le_gpu
+import numpy as np
 import pytest
 
 PIXELS_1080P = 1920 * 1080
@@ -160,3 +161,61 @@ def test_the_default_calibration_path_follows_the_variable(
 ) -> None:
     monkeypatch.setenv("LSFM_CALIBRATION", "/data/cal.json")
     assert le_gpu.default_calibration_path() == "/data/cal.json"
+
+
+def _image(rows: int = 40, cols: int = 52) -> "np.ndarray":
+    rng = np.random.default_rng(3)
+    return rng.integers(0, 256, size=(rows, cols), dtype=np.uint8)
+
+
+def _sobel3_gx(img: "np.ndarray") -> "np.ndarray":
+    """The 3x3 Sobel x derivative with a mirrored border, by sums of shifted copies."""
+    padded = np.pad(img.astype(np.int32), 1, mode="reflect")
+    rows, cols = img.shape
+    smoothed = padded[0:rows, :] + 2 * padded[1 : rows + 1, :] + padded[2 : rows + 2, :]
+    return (smoothed[:, 2 : cols + 2] - smoothed[:, 0:cols]).astype(np.int16)
+
+
+def test_switched_gradient_cpu_mode() -> None:
+    img = _image()
+    gradient = le_gpu.SwitchedGradient("sobel", 3, le_gpu.BackendPolicy(mode="cpu"))
+    gradient.process(img)
+    assert gradient.backend == "cpu"
+    assert gradient.operation == "gradient.sobel.3"
+    assert gradient.reason
+    assert gradient.gx.dtype == np.int16 and gradient.gx.shape == img.shape
+    assert gradient.gy.dtype == np.int16
+    assert gradient.magnitude.dtype == np.float32
+    assert gradient.direction.dtype == np.float32
+
+    np.testing.assert_array_equal(gradient.gx, _sobel3_gx(img))
+    expected = np.sqrt(
+        gradient.gx.astype(np.float32) ** 2 + gradient.gy.astype(np.float32) ** 2
+    )
+    np.testing.assert_allclose(gradient.magnitude, expected, rtol=1e-5)
+    assert float(np.abs(gradient.direction).max()) <= np.pi + 1e-6
+
+
+def test_switched_gradient_results_survive_the_next_image() -> None:
+    gradient = le_gpu.SwitchedGradient("scharr", 3, le_gpu.BackendPolicy(mode="cpu"))
+    first = _image()
+    gradient.process(first)
+    kept = gradient.gx
+    saved = kept.copy()
+    gradient.process(255 - first)
+    np.testing.assert_array_equal(kept, saved)
+
+
+def test_switched_gradient_rejects_bad_input() -> None:
+    gradient = le_gpu.SwitchedGradient("gaussian", 7, le_gpu.BackendPolicy(mode="cpu"))
+    with pytest.raises(ValueError):
+        gradient.process(np.zeros((8, 8), dtype=np.float32))
+    with pytest.raises(ValueError):
+        le_gpu.SwitchedGradient("prewitt")
+
+
+def test_calibrate_gradient_needs_a_device() -> None:
+    if le_gpu.cuda_available():
+        pytest.skip("this machine has a CUDA device; calibrating would time it")
+    with pytest.raises(RuntimeError):
+        le_gpu.calibrate_gradient([(64, 64)], repetitions=1)

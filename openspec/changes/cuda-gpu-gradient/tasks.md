@@ -58,11 +58,13 @@ Depends: 2.1
 Covers: The switched gradient is available from Python
 Touches: `libs/gpu/python/**`, `evaluation/performance/**`
 
-- [ ] 4.1 Expose `SwitchedGradient` and `calibrate_gradient` in `le_gpu`
+- [x] 4.1 Expose `SwitchedGradient` and `calibrate_gradient` in `le_gpu`
   - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_gradient_cpu_mode` -- fails today because `le_gpu` has no gradient
   - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/gpu_binding.hpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `libs/gpu/python/BUILD.bazel`
   - Validate: `bazel test //libs/gpu/python/...`, `python3 -m tools.ci.targets run typecheck-py`
-- [ ] 4.2 Add benchmark rows for the switched gradient in each mode
+  - Outcome: 2026-12-19: red: `le_gpu` had no gradient; green: `//libs/gpu/python:test_le_gpu` passes, with the new cases (CPU mode against a NumPy 3x3 Sobel with a mirrored border, results that later images do not change, bad input and kind refused, `calibrate_gradient` raises without a device). The binding returns clones, because the CPU gradient reuses its buffers and a held array would change under the next image. `bindings-env`, `typecheck-py` (mypy strict, 138 files), `ruff check` and `ruff format` pass. Left to CI: the wheel build.
+- [x] 4.2 Add benchmark rows for the switched gradient in each mode
   - Test: none -- a benchmark row has no assertion; the existing `evaluation/performance` build is its check
   - Change: `evaluation/performance/src/gpuGradient.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
   - Validate: `bazel build //evaluation/performance/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //evaluation/performance/...`
+  - Outcome: 2026-12-19: no test, as planned. Three rows (`Gradient Switched CPU`, `Cuda`, `Auto`) join the GPU gradient benchmark, inside the CUDA-only block like its siblings; `bazel build //evaluation/performance/...` and the same with `--//tools/bazel/features:cuda=true` (CUDA 12.6) pass. Not run: no GPU here, so no numbers; the README row says what they time.
