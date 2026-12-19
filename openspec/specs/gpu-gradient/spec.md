@@ -39,6 +39,12 @@ the reason of the choice.
 - **THEN** the gradient runs on the CPU, because the GPU's border handling
   differs from the CPU's there
 
+#### Scenario: A region of a larger image stays on the CPU
+
+- **WHEN** the image is a region of a larger one and the mode is `cuda`
+- **THEN** the gradient runs on the CPU, which reads the pixels around the
+  region from its parent
+
 #### Scenario: A device error falls back to the CPU
 
 - **WHEN** the device fails while processing an image
@@ -49,8 +55,9 @@ the reason of the choice.
 
 For a Sobel, Scharr or Gaussian derivative, the GPU path SHALL use the kernels
 of the CPU derivative of `lib_imgproc` and the same border handling
-(`BORDER_REFLECT_101`). Its `gx` and `gy` MUST be equal to the CPU's, its
-magnitude MUST equal the CPU's L2 magnitude to within a relative error of
+(`BORDER_REFLECT_101`). Its `gx` and `gy` MUST be equal to the CPU's, and its
+magnitude and direction MUST be computed from those saturated `short` values,
+as the CPU does. Its magnitude MUST equal the CPU's L2 magnitude to within a relative error of
 `1e-5`, and its direction MUST equal the CPU's `atan2` direction to within
 `1e-4` radians, modulo a full turn.
 

@@ -48,9 +48,12 @@ class CudaDeviceGradient final : public DeviceGradient {
     filter_y_->apply(src_, gy32_);
     gx32_.convertTo(gx16_, CV_16S);
     gy32_.convertTo(gy16_, CV_16S);
-    cv::cuda::magnitude(gx32_, gy32_, mag_);
+    // The CPU computes magnitude and direction from the saturated `short` derivatives, so the device does too.
+    gx16_.convertTo(gx_sat_, CV_32F);
+    gy16_.convertTo(gy_sat_, CV_32F);
+    cv::cuda::magnitude(gx_sat_, gy_sat_, mag_);
     // phase gives 0 to 2 pi; fold what is above pi to the range of atan2, from -pi to pi.
-    cv::cuda::phase(gx32_, gy32_, dir_, false);
+    cv::cuda::phase(gx_sat_, gy_sat_, dir_, false);
     cv::cuda::compare(dir_, cv::Scalar(kPi), mask_, cv::CMP_GT);
     cv::cuda::subtract(dir_, cv::Scalar(2.0 * kPi), dir_, mask_);
   }
@@ -81,6 +84,8 @@ class CudaDeviceGradient final : public DeviceGradient {
   cv::cuda::GpuMat gy32_{};
   cv::cuda::GpuMat gx16_{};
   cv::cuda::GpuMat gy16_{};
+  cv::cuda::GpuMat gx_sat_{};
+  cv::cuda::GpuMat gy_sat_{};
   cv::cuda::GpuMat mag_{};
   cv::cuda::GpuMat dir_{};
   cv::cuda::GpuMat mask_{};

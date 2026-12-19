@@ -162,6 +162,19 @@ TEST(SwitchedGradient, AnImageNotLargerThanTheKernelReachStaysOnTheCpu) {
   EXPECT_NE(switched.choice().reason.find("reach of 7"), std::string::npos) << switched.choice().reason;
 }
 
+TEST(SwitchedGradient, ARegionOfALargerImageStaysOnTheCpu) {
+  // The CPU reads the pixels around a region from its parent, which an upload would drop.
+  const cv::Mat parent = test_image(120, 140);
+  const cv::Mat region = parent(cv::Rect(20, 20, 60, 50));
+  SwitchedGradient switched(spec_of(GradientKind::kSobel), policy_of(BackendMode::kCuda), usable_device());
+  switched.process(region);
+  EXPECT_EQ(switched.backend(), Backend::kCpu);
+  EXPECT_NE(switched.choice().reason.find("region"), std::string::npos) << switched.choice().reason;
+
+  lsfm::DerivativeGradient<uchar, short, float, float, lsfm::SobelDerivative> cpu;
+  expect_equals_cpu(switched, cpu, region);
+}
+
 TEST(SwitchedGradient, ARejectedImageThrows) {
   SwitchedGradient switched(spec_of(GradientKind::kSobel), policy_of(BackendMode::kCpu), no_device());
   EXPECT_THROW(switched.process(cv::Mat()), std::invalid_argument);
@@ -189,7 +202,10 @@ bool have_device() { return lsfm::cuda_available(0); }
 
 TEST(SwitchedGradient, DeviceMatchesCpu) {
   if (!have_device()) GTEST_SKIP() << "no CUDA device";
-  const cv::Mat img = test_image(200, 311);
+  cv::Mat img = test_image(200, 311);
+  // A vertical 0 to 255 step: the Sobel 7 derivative leaves the `short` range, which the CPU saturates.
+  img.colRange(0, 100).setTo(0);
+  img.colRange(100, 200).setTo(255);
   for (const GradientSpec& spec :
        {spec_of(GradientKind::kSobel, 3), spec_of(GradientKind::kSobel, 7), spec_of(GradientKind::kScharr),
         spec_of(GradientKind::kGaussian, 7), spec_of(GradientKind::kGaussian, 31)}) {
