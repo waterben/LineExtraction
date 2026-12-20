@@ -352,11 +352,20 @@ void run_cppoptlib(Solver& solver,
   }
 }
 
-/// @brief Largest start coordinate of a sine-transformed solver, in the scaled box.
+/// @brief Start coordinate beyond which a sine-transformed solver cannot move, in the scaled box.
 ///
 /// The gradient of the transformed objective carries a factor cos(w) =
-/// sqrt(1 - u^2), which is 0.87 here and 0 on the bound.
-constexpr double kMaxSineStart = 0.5;
+/// sqrt(1 - u^2), which is 0.44 here and 0 on the bound. A start beyond this
+/// lies in the singular zone around the bound; every start inside is kept,
+/// however far from the center.
+constexpr double kSineSingularStart = 0.9;
+
+/// @brief Where a start from the singular zone is moved to, in the scaled box.
+///
+/// The gradient factor is 0.87 here. A start moved only to the edge of the
+/// singular zone, where the factor is 0.44, made BFGS fail to reach an optimum
+/// inside more often.
+constexpr double kSineRelocatedStart = 0.5;
 
 /// @brief Run the cppoptlib solver that @p opts names on the scaled box [-1, 1]^2.
 /// @tparam Objective A NegatedMeanObjective.
@@ -375,12 +384,16 @@ void solve_cppoptlib(Objective& objective, const Eigen::Vector2d& u, const LineO
   }
   using Function = CppoptlibObjective<Objective, true>;
   // A start on a bound maps to w = +-pi/2, where d(sin w)/dw = cos w vanishes:
-  // the solver sees a zero gradient and cannot step inward. Start at most
-  // kMaxSineStart from the center. The bound stays reachable: when the optimum
-  // lies on it, the gradient at the clamped start points there. The original
-  // start is evaluated and kept, so a flat stretch around the clamped start
-  // cannot lose a good one.
-  const Eigen::Vector2d inside = u.cwiseMax(-kMaxSineStart).cwiseMin(kMaxSineStart);
+  // the solver sees a zero gradient and cannot step inward. Only a coordinate
+  // in that singular zone, beyond kSineSingularStart, is moved, to
+  // kSineRelocatedStart; a start inside is the caller's choice and stays. The
+  // bound stays reachable: when the optimum lies on it, the gradient at the
+  // moved start points there. The original start is evaluated and kept, so a
+  // flat stretch around the moved start cannot lose a good one.
+  Eigen::Vector2d inside = u;
+  for (int i = 0; i < 2; ++i) {
+    if (std::abs(u(i)) > kSineSingularStart) inside(i) = std::copysign(kSineRelocatedStart, u(i));
+  }
   // Record the original start, which the solver never evaluates once it moved.
   if (!inside.isApprox(u, 0.0)) objective.evaluate(u, nullptr);
   const Eigen::Vector2d w(std::asin(inside(0)), std::asin(inside(1)));
