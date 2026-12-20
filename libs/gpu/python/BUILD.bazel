@@ -10,7 +10,10 @@ project_pybind_library(
     srcs = ["src/gpu_binding.cpp"],
     hdrs = ["src/gpu_binding.hpp"],
     includes = ["src"],
-    deps = ["//libs/gpu:lib_gpu"],
+    deps = [
+        "//libs/gpu:lib_gpu",
+        "@cvnp",
+    ],
 )
 
 # Python extension module: import le_gpu
@@ -25,6 +28,7 @@ project_pybind_tests(
     srcs = ["tests/test_le_gpu.py"],
     deps = [
         ":le_gpu_py",
+        "@pip//numpy",
         "@pip//pytest",
     ],
 )

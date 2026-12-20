@@ -246,6 +246,18 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
     cv::sepFilter2D(img, gy, cv::DataType<GT>::type, ky, kx, anchor, 0, cv::BORDER_REFLECT_101);
   }
 
+  /// @brief Get the derivative kernel of the separable filter.
+  ///
+  /// `gx` is `cv::sepFilter2D` with this kernel along the rows and
+  /// smoothingKernel() along the columns; `gy` swaps them. Another backend
+  /// that applies these two kernels gets the same derivative.
+  /// @return The 1-D derivative kernel, in the gradient type.
+  cv::Mat derivativeKernel() const { return kx; }
+
+  /// @brief Get the smoothing kernel of the separable filter.
+  /// @return The 1-D smoothing kernel, in the gradient type.
+  cv::Mat smoothingKernel() const { return ky; }
+
   /// @brief Get maximum derivative values.
   /// @return DerivativeMax computed for current kernel size
   DerivativeMax<GT> max() const { return gm; }
@@ -288,6 +300,18 @@ class ScharrDerivative : public Derivative<IT, GT> {
     cv::sepFilter2D(img, gx, cv::DataType<GT>::type, kx, ky, anchor, 0, cv::BORDER_REFLECT_101);
     cv::sepFilter2D(img, gy, cv::DataType<GT>::type, ky, kx, anchor, 0, cv::BORDER_REFLECT_101);
   }
+
+  /// @brief Get the derivative kernel of the separable filter.
+  ///
+  /// `gx` is `cv::sepFilter2D` with this kernel along the rows and
+  /// smoothingKernel() along the columns; `gy` swaps them. Another backend
+  /// that applies these two kernels gets the same derivative.
+  /// @return The 1-D derivative kernel, in the gradient type.
+  cv::Mat derivativeKernel() const { return kx; }
+
+  /// @brief Get the smoothing kernel of the separable filter.
+  /// @return The 1-D smoothing kernel, in the gradient type.
+  cv::Mat smoothingKernel() const { return ky; }
 
   /// @brief Get maximum derivative values.
   /// @return DerivativeMax with values (16, 13, 10)
@@ -444,6 +468,18 @@ class GaussianDerivative : public Derivative<IT, GT>, public ValueManager {
     cv::sepFilter2D(img, gx, cv::DataType<GT>::type, kx, ky, anchor, 0, cv::BORDER_REFLECT_101);
     cv::sepFilter2D(img, gy, cv::DataType<GT>::type, ky, kx, anchor, 0, cv::BORDER_REFLECT_101);
   }
+
+  /// @brief Get the derivative kernel of the separable filter.
+  ///
+  /// `gx` is `cv::sepFilter2D` with this kernel along the rows and
+  /// smoothingKernel() along the columns; `gy` swaps them. Another backend
+  /// that applies these two kernels gets the same derivative.
+  /// @return The 1-D derivative kernel, in the gradient type.
+  cv::Mat derivativeKernel() const { return kx; }
+
+  /// @brief Get the smoothing kernel of the separable filter.
+  /// @return The 1-D smoothing kernel, in the gradient type.
+  cv::Mat smoothingKernel() const { return ky; }
 
   /// @brief Get maximum derivative values.
   /// @return DerivativeMax computed for current parameters

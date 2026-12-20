@@ -103,3 +103,38 @@ TEST(DerivativeTest, GaussianProcessOnStep) {
   cv::Scalar s3 = cv::sum(m3);
   EXPECT_GT(s3[0], 0.0);
 }
+
+namespace {
+
+/// @brief Apply the exposed kernels the way `process` documents and compare.
+template <class D>
+void expectKernelsReproduce(const D& derivative) {
+  cv::Mat img(24, 31, CV_8U);
+  cv::randu(img, 0, 256);
+  cv::Mat gx, gy;
+  derivative.process(img, gx, gy);
+
+  cv::Mat kx = derivative.derivativeKernel();
+  cv::Mat ky = derivative.smoothingKernel();
+  cv::Mat ex, ey;
+  cv::sepFilter2D(img, ex, gx.type(), kx, ky, cv::Point(-1, -1), 0, cv::BORDER_REFLECT_101);
+  cv::sepFilter2D(img, ey, gy.type(), ky, kx, cv::Point(-1, -1), 0, cv::BORDER_REFLECT_101);
+  EXPECT_EQ(cv::countNonZero(gx != ex), 0);
+  EXPECT_EQ(cv::countNonZero(gy != ey), 0);
+  EXPECT_EQ(kx.total(), ky.total());
+}
+
+}  // namespace
+
+TEST(DerivativeTest, KernelAccessorsReproduceSobel) {
+  expectKernelsReproduce(SobelDerivative<uchar, short>(5));
+  const SobelDerivative<uchar, short> sobel3(3);
+  EXPECT_EQ(sobel3.derivativeKernel().total(), 3U);
+}
+
+TEST(DerivativeTest, KernelAccessorsReproduceScharr) { expectKernelsReproduce(ScharrDerivative<uchar, short>()); }
+
+TEST(DerivativeTest, KernelAccessorsReproduceGaussian) {
+  expectKernelsReproduce(GaussianDerivative<uchar, short>(7, 3.0, 100.0));
+  expectKernelsReproduce(GaussianDerivative<uchar, float>(5, 3.0, 1.0));
+}

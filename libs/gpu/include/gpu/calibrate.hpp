@@ -1,0 +1,78 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file calibrate.hpp
+/// @brief Measure where the GPU gradient beats the CPU on this machine and write the file the policy reads.
+
+#pragma once
+
+#include <gpu/backend.hpp>
+#include <gpu/calibration.hpp>
+#include <gpu/gradient.hpp>
+#include <opencv2/core.hpp>
+
+#include <functional>
+#include <iosfwd>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace lsfm {
+
+/// @brief What to measure and how often.
+struct CalibrationRequest {
+  std::vector<GradientSpec> specs{};  ///< @brief The gradients to time; empty means `default_calibration_specs()`
+  std::vector<cv::Size> sizes{};      ///< @brief The image sizes to time; empty means `default_calibration_sizes()`
+  int repetitions = 9;                ///< @brief Timed runs of each size; the median is kept
+  int device = 0;                     ///< @brief The CUDA device to measure
+};
+
+/// @brief The gradients the command times by default: Sobel 3 and 7, Scharr, and Gaussian 7.
+/// @return The specs.
+[[nodiscard]] std::vector<GradientSpec> default_calibration_specs();
+
+/// @brief The image sizes the command times by default, from 0.15 MP to 4K.
+/// @return Seven sizes in ascending order of pixels.
+[[nodiscard]] std::vector<cv::Size> default_calibration_sizes();
+
+/// @brief Where the timings and the device come from, so a test can supply both.
+struct CalibrationHost {
+  /// @brief Reads a CUDA device by index; empty when there is none.
+  std::function<std::optional<CudaDevice>(int)> device{};
+  /// @brief Times one gradient on one image size: the CPU and the GPU path, in milliseconds, with the copies.
+  std::function<CalibrationSample(const GradientSpec&, const cv::Size&, int repetitions, int device)> time{};
+};
+
+/// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient` in mode cpu and mode cuda.
+/// @return The host. Its timer runs two warm-up passes before the timed ones, and times each pass from the upload
+/// to the last download, so it is what a caller with a host image pays.
+[[nodiscard]] CalibrationHost machine_calibration_host();
+
+/// @brief Time each gradient at each size and build the calibration of the device.
+/// @param request What to measure.
+/// @param host The device and the timer.
+/// @return A calibration of the device, with one operation per gradient, named as `gradient_operation` names it.
+/// @throws std::runtime_error When the host has no device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` is below 1, or a size has no pixels.
+[[nodiscard]] Calibration calibrate_gradient(const CalibrationRequest& request, const CalibrationHost& host);
+
+/// @brief Run the `lsfm_gpu_calibrate` command.
+///
+/// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, and
+/// `--sizes WxH,WxH,...`. It prints the crossover of each operation and writes the file.
+/// @param args The arguments after the program name.
+/// @param out Where the report goes.
+/// @param err Where the errors go.
+/// @param host The device and the timer.
+/// @param lookup Reads the environment, for the default path.
+/// @return 0 on success, 1 on a failure that is reported on `err`, 2 on a usage error.
+[[nodiscard]] int run_calibrate_command(const std::vector<std::string>& args,
+                                        std::ostream& out,
+                                        std::ostream& err,
+                                        const CalibrationHost& host,
+                                        const EnvironmentLookup& lookup);
+
+}  // namespace lsfm

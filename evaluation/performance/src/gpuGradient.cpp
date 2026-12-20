@@ -3,6 +3,7 @@
 /// CPU, single-threaded and on all cores, and with CUDA
 
 #include "performance_test.hpp"
+#include <gpu/gradient.hpp>
 #include <opencv2/imgproc.hpp>
 
 
@@ -126,6 +127,38 @@ class EntryGradientCudaNT : public CVPerformanceTaskBase {
 };
 
 
+/// @brief The switched gradient (Sobel 3, with magnitude and direction) in one backend mode, timed from the upload to
+/// the last download; mode auto times what the policy chooses for the size
+class EntryGradientSwitched : public CVPerformanceTaskBase {
+  SwitchedGradient gradient_;
+
+  static BackendPolicy policy_of(BackendMode mode) {
+    BackendPolicy policy;
+    policy.mode = mode;
+    return policy;
+  }
+
+ public:
+  EntryGradientSwitched(const std::string& name, BackendMode mode)
+      : CVPerformanceTaskBase(name), gradient_(GradientSpec(), policy_of(mode)) {}
+
+ protected:
+  void prepareImpl(const cv::Mat& src) override { compute(src); }
+
+  void runImpl(const std::string& /*src_name*/, const cv::Mat& src) override { compute(src); }
+
+ private:
+  void compute(const cv::Mat& src) {
+    gradient_.process(src);
+    cv::Mat gx;
+    cv::Mat gy;
+    gradient_.directionals(gx, gy);
+    const cv::Mat mag = gradient_.magnitude();
+    const cv::Mat dir = gradient_.direction();
+  }
+};
+
+
 // =============================================================================
 // Test Registration
 // =============================================================================
@@ -138,6 +171,9 @@ CVPerformanceTestPtr createGpuGradientPerformanceTest(const DataProviderList& pr
   test->input_tasks.push_back(std::make_shared<EntryGradientCPUMT>());
   test->input_tasks.push_back(std::make_shared<EntryGradientCuda>());
   test->input_tasks.push_back(std::make_shared<EntryGradientCudaNT>());
+  test->input_tasks.push_back(std::make_shared<EntryGradientSwitched>("Gradient Switched CPU", BackendMode::kCpu));
+  test->input_tasks.push_back(std::make_shared<EntryGradientSwitched>("Gradient Switched Cuda", BackendMode::kCuda));
+  test->input_tasks.push_back(std::make_shared<EntryGradientSwitched>("Gradient Switched Auto", BackendMode::kAuto));
 
   return test;
 }

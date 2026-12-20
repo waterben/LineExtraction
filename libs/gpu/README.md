@@ -3,8 +3,9 @@
 The runtime switch between the CPU and CUDA. The library decides, for each piece
 of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
-the machine. It contains no GPU code itself: the stages that have a CUDA path
-(the GPU gradient is the first) ask `choose_backend` which one to take.
+the machine. The stages that have a CUDA path ask `choose_backend` which one to
+take; the gradient (`SwitchedGradient`) is the first, and the command that
+measures the crossover is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -18,6 +19,9 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **choose_backend** | `gpu/backend.hpp` | The CPU or CUDA for one piece of work, with the reason |
 | **BackendContext** | `gpu/backend.hpp` | What the machine offers: a usable device, the calibration, where warnings go |
 | **Calibration** | `gpu/calibration.hpp` | Timed CPU and GPU runs per operation, the crossover found in them, and their JSON file |
+| **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
+| **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
+| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 
 All code resides in the `lsfm` namespace.
@@ -72,9 +76,51 @@ default.
 loads the calibration, once per device and process; mode `cpu` touches no GPU. In mode `cuda` on a machine without a usable
 device, the choice is the CPU and one warning goes to `std::cerr`.
 
+## The switched gradient
+
+`SwitchedGradient` is a `GradientI<uchar, short, float, float>`: `gx` and `gy`
+are `short`, the magnitude the `float` L2 norm and the direction `atan2` in
+radians, as `DerivativeGradient` gives them. Per image it asks `choose_backend`
+for the operation `gradient.<kind>.<taps>` (such as `gradient.sobel.3`) and runs
+either that CPU class or the same separable filter on the device, with the
+magnitude and the direction computed there too. The device path uses the kernels
+of the CPU derivative class (`derivativeKernel()`, `smoothingKernel()`), so both
+backends apply the same ones, and each result is downloaded when it is first read.
+
+A kernel of more than 31 taps runs on the CPU in every mode, because OpenCV's
+CUDA separable filters stop at 32. An image no larger than the kernel's reach (half its taps) on a side also
+runs on the CPU: the GPU filters reflect a border once, the CPU's periodically.
+An image that is a region of a larger one runs on the CPU too, which reads the
+pixels around the region from its parent. The device saturates the derivatives to
+`short` before the magnitude and the direction, as the CPU does. The input is a host image, so no header names
+a CUDA type; a stage that keeps its image on the device is a later step.
+The Gaussian's `scale` defaults to 100: the CPU class's default of 1 rounds a
+`short` kernel to zero.
+
+On a GPU the device path equals the CPU path in `gx` and `gy`, to 1e-5 relative in
+the magnitude and to 1e-4 radians in the direction; that comparison is
+`DeviceMatchesCpu` in `tests/test_switched_gradient.cpp`, which skips without a
+device and runs on the GPU runners.
+The requirements are in
+[the gpu-gradient spec](../../openspec/specs/gpu-gradient/spec.md).
+
+## Measuring the crossover
+
+```bash
+bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
+    --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160
+```
+
+For Sobel 3 and 7, Scharr and Gaussian 7 at each size it times the CPU path and
+the GPU path (upload, filters, magnitude, direction and the downloads, the median
+of the repetitions after two warm-up passes), prints the crossover it finds for
+each and writes the `Calibration` to `--out`, by default the file the policy reads.
+Without `--sizes` it times seven sizes from 480x320 (0.15 MP) to 3840x2160.
+On a machine without a usable CUDA device it prints so and writes nothing.
+
 ## Python
 
-`le_gpu` exposes the same switch ([bindings](python/README.md)), and is part of
+`le_gpu` exposes the same switch, the gradient and the calibration ([bindings](python/README.md)), and is part of
 the `lsfm` wheel, where the GPU is never available unless the wheel was built
 with CUDA.
 
