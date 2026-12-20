@@ -174,7 +174,7 @@ void bind_gpu(py::module_& m) {
 
   m.def(
       "calibrate_gradient",
-      [](std::vector<std::pair<int, int>> sizes, int repetitions, int device) {
+      [](const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
         CalibrationRequest request;
         for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
         request.repetitions = repetitions;
