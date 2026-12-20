@@ -70,7 +70,7 @@ class CalibrateFixture : public ::testing::Test {
 TEST(Calibrate, DefaultsCoverTheRangeTheDroneUses) {
   const auto sizes = lsfm::default_calibration_sizes();
   ASSERT_GE(sizes.size(), 5U);
-  EXPECT_LE(sizes.front().area(), 160000);
+  EXPECT_LE(sizes.front().area(), 20000);
   EXPECT_GE(sizes.back().area(), 8000000);
   for (std::size_t i = 1; i < sizes.size(); ++i) EXPECT_GT(sizes[i].area(), sizes[i - 1].area());
   EXPECT_GE(lsfm::default_calibration_specs().size(), 3U);

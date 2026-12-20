@@ -115,7 +115,8 @@ For Sobel 3 and 7, Scharr and Gaussian 7 at each size it times the CPU path and
 the GPU path (upload, filters, magnitude, direction and the downloads, the median
 of the repetitions after two warm-up passes), prints the crossover it finds for
 each and writes the `Calibration` to `--out`, by default the file the policy reads.
-Without `--sizes` it times seven sizes from 480x320 (0.15 MP) to 3840x2160.
+Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a card that wins from a few tens of
+thousands of pixels has its crossover inside the sweep.
 On a machine without a usable CUDA device it prints so and writes nothing.
 
 ## Python

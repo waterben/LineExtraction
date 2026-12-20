@@ -82,8 +82,8 @@ std::vector<GradientSpec> default_calibration_specs() {
 }
 
 std::vector<cv::Size> default_calibration_sizes() {
-  return {cv::Size(480, 320),   cv::Size(640, 480),   cv::Size(1024, 768), cv::Size(1280, 720),
-          cv::Size(1920, 1080), cv::Size(2560, 1440), cv::Size(3840, 2160)};
+  return {cv::Size(160, 120),  cv::Size(320, 240),   cv::Size(480, 320),   cv::Size(640, 480),  cv::Size(1024, 768),
+          cv::Size(1280, 720), cv::Size(1920, 1080), cv::Size(2560, 1440), cv::Size(3840, 2160)};
 }
 
 CalibrationHost machine_calibration_host() {

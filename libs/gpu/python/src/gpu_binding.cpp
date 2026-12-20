@@ -183,7 +183,7 @@ void bind_gpu(py::module_& m) {
       },
       py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9, py::arg("device") = 0,
       py::call_guard<py::gil_scoped_release>(),
-      "Time the CPU and the GPU gradient (Sobel 3 and 7, Scharr, Gaussian 7) at (width, height) sizes, 0.15 MP to 4K\n"
+      "Time the CPU and the GPU gradient (Sobel 3 and 7, Scharr, Gaussian 7) at (width, height) sizes, 0.02 MP to 4K\n"
       "by default, and return the Calibration of the device. Raises RuntimeError without a usable CUDA device.");
 
   m.def(
