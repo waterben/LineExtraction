@@ -57,12 +57,13 @@ Segment perturbed(const Segment& truth, double shift, double rot_deg) {
 /// @param line Line the ridge is centered on.
 /// @param type CV_32F or CV_32S.
 /// @param noise_sigma Standard deviation of added Gaussian noise (0 for none).
-cv::Mat ridge_image(const Segment& line, int type, double noise_sigma = 0.0) {
+/// @param sigma Ridge width in pixels.
+cv::Mat ridge_image(const Segment& line, int type, double noise_sigma = 0.0, double sigma = kSigma) {
   cv::Mat img(kRows, kCols, CV_64F);
   for (int y = 0; y < kRows; ++y) {
     for (int x = 0; x < kCols; ++x) {
       const double dist = line.distance(static_cast<double>(x), static_cast<double>(y));
-      img.at<double>(y, x) = kAmplitude * std::exp(-dist * dist / (2.0 * kSigma * kSigma));
+      img.at<double>(y, x) = kAmplitude * std::exp(-dist * dist / (2.0 * sigma * sigma));
     }
   }
   if (noise_sigma > 0) {
@@ -216,12 +217,50 @@ TEST_P(LineOptimizerTest, KeepsAStartOnABoundWhereTheRelocatedStartIsFlat) {
   using Opt = lsfm::LineOptimizer<float>;
   double d = 0;
   double r = 0;
-  const double value = Opt::optimize(mag, truth, d, r, 0.0, 20.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
+  const double value = Opt::optimize(mag, truth, d, r, 0.0, 100.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
                                      lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
                                      solver_options(GetParam()));
 
   EXPECT_GT(value, 0.95 * kAmplitude);
   EXPECT_LT(d, 1.5);
+}
+
+// The start sits inside an asymmetric interval, 0.9 of the half width from the center, and the ridge is narrow:
+// a solver must search from the start it was given. A start moved toward the center would land far from the
+// ridge, on a flat zero, and never find it.
+TEST_P(LineOptimizerTest, KeepsAnInteriorStartOnAnAsymmetricInterval) {
+  const Segment truth = truth_segment();
+  const cv::Mat mag = ridge_image(truth, CV_32F, 0.0, 0.8);
+  const Segment start = perturbed(truth, -1.3, 0.0);
+
+  using Opt = lsfm::LineOptimizer<float>;
+  double d = 0.5;  // Interval [-1, 29]: the scaled start is -0.9, and a start moved to -0.5 would be d = 6.5.
+  double r = 0;
+  const double value = Opt::optimize(mag, start, d, r, -1.0, 29.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
+                                     lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                                     solver_options(GetParam()));
+
+  // A ridge this narrow is sampled coarsely, so the tolerances are the noisy ones; the start itself reads 61.
+  EXPECT_NEAR(d, 1.3, kNoisyPx);
+  EXPECT_NEAR(r / kDegToRad, 0.0, kNoisyDeg);
+  EXPECT_GT(value, 0.85 * kAmplitude);
+}
+
+// Close to a bound but not on it: the gradient factor is small there, and the optimum lies inside.
+TEST_P(LineOptimizerTest, LeavesAStartNearTheDistanceBound) {
+  const Segment truth = truth_segment();
+  const cv::Mat mag = ridge_image(truth, CV_32F);
+  const Segment start = perturbed(truth, -0.3, 0.0);
+
+  using Opt = lsfm::LineOptimizer<float>;
+  double d = 0.005;  // Scaled start -0.99 on [0, 1].
+  double r = 0;
+  Opt::optimize(mag, start, d, r, 0.0, 1.0, -kDegToRad, kDegToRad, 1.0, 1e-7,
+                lsfm::Mean<double, float, lsfm::LinearInterpolator<double, float>>::process,
+                solver_options(GetParam()));
+
+  EXPECT_NEAR(d, 0.3, kCleanPx);
+  EXPECT_NEAR(r / kDegToRad, 0.0, kCleanDeg);
 }
 
 /// @brief Readable test name, such as CppoptlibBFGS.
