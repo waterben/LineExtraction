@@ -172,6 +172,41 @@ What the means show on this card, against the multi-threaded CPU:
 - A frame already on the GPU wins nearly every task at 1080p and 4K; the 3x3
   convolution at 1080p is the exception in the `sm_61` build (0.34 against 0.27 ms).
 
+### oxygen: the calibration of the switched gradient
+
+`lsfm_gpu_calibrate` on the GTX 1060 above (driver 561.17, CUDA 12.6, `sm_61`),
+run in the WSL container and again natively on Windows with the same outcome.
+Each cell is CPU / GPU in ms for the whole switched gradient: the Sobel, Scharr
+or Gaussian derivatives, the magnitude and the direction, with the copy to and
+from the GPU counted. The files are in
+[calibration/](calibration/): `oxygen-gtx1060-0.15-8MP.json` is the default
+sweep, `oxygen-gtx1060-small.json` a run with `--sizes 64x64,...,512x384`.
+`DeviceMatchesCpu` and all other tests of `//libs/gpu` pass on both systems.
+
+| Pixels | sobel.3 | scharr.3 | sobel.7 | gaussian.7 |
+|---|---|---|---|---|
+| 4096 | 0.16 / 0.67 | 0.17 / 0.67 | 0.18 / 0.65 | 0.18 / 0.75 |
+| 16384 | 0.64 / 0.69 | 0.64 / 1.38 | 0.72 / 0.68 | 0.71 / 0.68 |
+| 19200 | 0.74 / 1.39 | 0.76 / 0.67 | 0.84 / 0.67 | 0.82 / 0.68 |
+| 65536 | 2.51 / 0.76 | 2.55 / 0.76 | 2.84 / 0.79 | 2.77 / 0.78 |
+| 76800 | 2.92 / 1.53 | 2.99 / 0.89 | 3.31 / 0.81 | 3.21 / 0.82 |
+| 153600 | 5.76 / 1.11 | 6.56 / 1.68 | 6.50 / 1.78 | 6.34 / 1.05 |
+| 196608 | 7.43 / 1.03 | 7.55 / 1.07 | 8.46 / 1.85 | 8.19 / 1.20 |
+| 307200 | 11.57 / 1.47 | 11.67 / 2.03 | 13.00 / 2.15 | 12.69 / 1.56 |
+| 786432 | 29.41 / 2.52 | 29.78 / 3.13 | 32.95 / 2.65 | 32.50 / 2.67 |
+| 921600 | 34.44 / 2.79 | 34.88 / 3.49 | 38.58 / 2.94 | 38.16 / 3.77 |
+| 2073600 | 77.78 / 5.16 | 78.48 / 6.18 | 88.11 / 7.20 | 86.76 / 6.76 |
+| 3686400 | 137.66 / 8.30 | 140.14 / 10.38 | 155.04 / 9.44 | 152.99 / 8.79 |
+| 8294400 | 310.39 / 25.40 | 318.01 / 21.90 | 351.43 / 23.51 | 343.46 / 20.09 |
+
+On this card the GPU path of the switched gradient is faster from about 20 000
+to 65 000 pixels (the smallest sizes are noisy: 0.7 ms is the floor of a GPU
+call). The CPU path here is the one the calibration times, which also computes
+magnitude and direction, so it is not comparable to the `Gradient CPU MT`
+rows above, which are the two Sobel derivatives alone on all cores. The
+`kDefaultMinPixels` of 4 000 000 therefore applies only to a machine with no
+calibration; `auto` with this card's file switches at the crossover found.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
