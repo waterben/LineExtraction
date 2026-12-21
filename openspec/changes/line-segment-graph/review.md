@@ -1,0 +1,19 @@
+# Review
+
+## 2026-12-21 -- fresh-context reviewer (task loop) -- 2c97ec7.. -- WP-001 Build and validate the graph
+
+Seven findings, all fixed in the commit that adds this section:
+
+- Dropping a branch could leave two parallel segments as a validated T: the rest
+  must now fix a point. `LineGraph.DropsOnlyTheBranchWithoutEdges` fails without it.
+- Dropping a branch also dissolved a legitimate bend of one chain: it stays, same test.
+- A NaN segment made the pair search run out of memory: segments without a
+  direction or with a non-finite coordinate are set apart,
+  `LineGraph.SetsUnusableSegmentsApart`.
+- `occlusions` promised more than it holds: the comment and README now say that
+  only a T is marked. Marking X as well was considered and left out, since `types`
+  already tells it and a checkerboard crossing is a real point.
+- The README gave measured ranges as what the test holds: both are now stated.
+- The README named the wrong detectors for support points: corrected.
+- The mean gradient along a segment is written by hand beside `lsfm::Mean`: kept,
+  as `Mean` reads out of bounds for a segment outside the image; the comment says so.
