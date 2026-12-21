@@ -128,8 +128,8 @@ and the transfers at 1920x1080.
 Mean time per frame in ms, default build / `sm_61` build, from the benchmark's
 means. BSDS500 is the mean over its 500 images (0.15 MP); the two larger
 columns are the synthetic frames. The native build is selected with
-`--@@rules_cuda+//cuda:archs=sm_61`: the root module does not depend on
-rules_cuda, so the flag needs its canonical repository name. It reaches
+`--@@rules_cuda+//cuda:archs=sm_61`, the flag under its canonical repository
+name; `--@rules_cuda//cuda:archs=sm_61` is the same one. It reaches
 OpenCV's kernels (51 `sm_61` objects and no PTX in the binary) and removes the
 driver's first-call compilation, but shows no consistent difference in the
 timed runs.

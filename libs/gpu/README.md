@@ -23,6 +23,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
+| **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
+| **cuda_memory** | `gpu/device_memory_pool.hpp` | A CUDA device's memory as such a resource; null without CUDA |
 
 All code resides in the `lsfm` namespace.
 
@@ -118,6 +120,28 @@ each and writes the `Calibration` to `--out`, by default the file the policy rea
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a card that wins from a few tens of
 thousands of pixels has its crossover inside the sweep.
 On a machine without a usable CUDA device it prints so and writes nothing.
+
+## Device memory
+
+A stage that keeps its data on a device takes a `std::pmr::memory_resource`.
+`DeviceMemoryPool` is one over another: a request takes the smallest free block
+that holds it, and where none does, the pool returns its largest free block
+upstream before it allocates, so it holds no more blocks than were in use at the
+same time. A stage that asks for the same sizes on every frame therefore stops
+allocating once the blocks have grown to its needs. The pool never touches the
+memory it manages, and belongs to one thread and to users of one stream.
+
+`cuda_memory(device)` is the resource of a CUDA device's memory (`cudaMalloc`
+and `cudaFree`), one per device for the life of the process; destroy a pool over
+it before `main` returns. It is null in a
+build without CUDA, and in a build with it an index that names no device throws
+`std::out_of_range`.
+
+## Kernels
+
+The package compiles its own `.cu` files, `src/**/*.cu`, into `gpu_kernels` with
+`project_cuda_library` ([CUDA](../../docs/BAZEL.md#cuda)); `lib_gpu` links it
+in a CUDA build only. Only `.cu` files include CUDA headers.
 
 ## Python
 

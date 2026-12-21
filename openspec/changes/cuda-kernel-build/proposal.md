@@ -67,9 +67,10 @@ answered by:
 - Other work: matching on the GPU is built on a branch of its own and edits
   `libs/gpu/BUILD.bazel`, `libs/gpu/README.md` and `docs/BAZEL.md` too. The
   edits here are additions next to the existing lines.
-- Documents made stale: `docs/BAZEL.md` (its paragraph on how a library compiles
+- Documents made stale: `evaluation/performance/README.md` (why the
+  architecture flag has its canonical name), `docs/BAZEL.md` (its paragraph on how a library compiles
   its `.cu` files names the bare rule), `libs/gpu/README.md` and
-  `docs/LICENSES.md`. `README.md`, `evaluation/performance/README.md`,
+  `docs/LICENSES.md`. `README.md`,
   `libs/gpu/python/README.md`, `tools/bazel/features/README.md`,
   `docs/development/ci.md`, both GPU specs and
   `openspec/specs/tooling-cuda-build-ci/spec.md` stay accurate.

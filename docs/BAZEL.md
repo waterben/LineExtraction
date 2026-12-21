@@ -132,9 +132,13 @@ pull request from this repository labeled `ci:gpu`, on the project's own GPU
 runners
 ([GPU runners](development/ci.md#gpu-runners)).
 
-A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
-`cuda_library` and takes them, and the OpenCV modules, through
-`if_cuda_enabled` from `tools/bazel/features/features.bzl`.
+A library that gets a GPU path compiles its own `.cu` files with
+`project_cuda_library` from `tools/bazel/cuda.bzl`, which globs `src/**/*.cu`,
+compiles them as C++20 with the warnings nvcc's host code passes, and leaves the
+target incompatible without the flag, so `//...` skips it. The library takes
+that target, and the OpenCV modules, through `if_cuda_enabled` from
+`tools/bazel/features/features.bzl`; only `.cu` files include CUDA headers
+([`libs/gpu`](../libs/gpu/README.md#kernels) is the example).
 
 ### Manual Configuration
 
@@ -272,6 +276,7 @@ LineExtraction/
     │   ├── qt5.bzl           # Qt5 MOC/UIC build rules
     │   ├── copts.bzl         # Shared compiler flags
     │   ├── pybind.bzl        # pybind11 build rules
+    │   ├── cuda.bzl          # CUDA kernel build rules
     │   ├── requirements.in   # Direct pip deps (input)
     │   ├── requirements_lock.txt  # Generated lockfile (pip.parse)
     │   └── registry/         # Local Bazel registry (patched or missing modules)
