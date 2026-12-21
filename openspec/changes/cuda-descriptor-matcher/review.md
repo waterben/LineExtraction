@@ -1,5 +1,22 @@
 # Review
 
+## 2026-12-21 -- fresh-context reviewer (task loop) -- 3680fd5.. -- WP-003 Calibration and benchmark
+
+The timing, the option parsing, the written file and the stub cases were read
+and hold. Three findings, all `fix`, all fixed:
+
+- The documented calibration commands built without `-c opt`, where the CPU
+  paths are several times slower and the crossover comes out too low. Both
+  commands carry the flag and the README says why.
+- The timers and `bench_matcher` looked at the backend only after the loop, so
+  a pass that fell back to the CPU in the middle counted as GPU time. Every
+  timed pass is checked now, for the gradient too.
+- Nothing said that a run measures gradients and matching and replaces the
+  whole file, so a custom `--sizes` alone resets the matching sweep. The README
+  and the comment of `run_calibrate_command` say it.
+
+Also changed: the message for two samples of one size no longer says "pixels".
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- 5f5c6b5.. -- WP-002 The GPU path
 
 The OpenCV calls, both result layouts, the exceptions and the fields of the

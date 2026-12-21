@@ -5,8 +5,8 @@ of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`) and the brute-force descriptor matcher
-(`SwitchedMatcher`). The command that measures the gradient's crossover is in
-this package too.
+(`SwitchedMatcher`). The command that measures their crossovers is in this
+package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -23,7 +23,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
-| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
+| **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
+| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs both and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 
 All code resides in the `lsfm` namespace.
@@ -50,7 +51,8 @@ default lies between the two.
 
 For an input on the CPU, `auto` takes the threshold of the operation from the
 calibration when it has one, and `min_pixels` otherwise. A calibration holds,
-per operation name such as `gradient.sobel.3`, timed samples (pixels, CPU
+per operation name such as `gradient.sobel.3`, timed samples (the size in pixels,
+or in descriptor pairs for matching, CPU
 milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
@@ -156,20 +158,52 @@ the device holds one `float` per pair, queries times candidates, while it
 selects. On the CPU, `FmBruteForce` holds 16 bytes per pair before it trims to
 `k`.
 
+## Benchmark
+
+```bash
+bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:bench_matcher
+```
+
+`bench_matcher` times `SwitchedMatcher` in mode `cpu`, `cuda` and `auto`, `auto`
+with the default `BackendPolicy`, on 1000, 4000 and 10000 query and as many
+candidate descriptors of 72 values with `k` = 2. Each row's label names the
+backend that ran, and `pairs_per_second` counts the descriptor pairs compared.
+On a machine without a usable CUDA device the `cuda` rows are skipped with an
+error message, and the `auto` rows show `cpu`. The CPU matcher takes 1.6 GB for
+10000 against 10000; `-- --benchmark_filter=/1000/` runs the smallest rows
+alone.
+
 ## Measuring the crossover
 
 ```bash
-bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
-    --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160
+bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
+    --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160 --counts 250,1000,4000
 ```
 
+Measure with `-c opt`, as the programs that use the file are built: without it
+the CPU paths are far slower and the crossover comes out too low.
+
+It times the gradients and the matcher, prints the crossover it finds for each
+operation and writes one `Calibration` with all of them to `--out`, by default
+the file the policy reads. Each time is the median of the repetitions after two
+warm-up passes. Every run measures both and replaces the file, so a sweep of
+one's own needs both `--sizes` and `--counts`. On a machine without a usable CUDA device it prints so and
+writes nothing.
+
 For Sobel 3 and 7, Scharr and Gaussian 7 at each size it times the CPU path and
-the GPU path (upload, filters, magnitude, direction and the downloads, the median
-of the repetitions after two warm-up passes), prints the crossover it finds for
-each and writes the `Calibration` to `--out`, by default the file the policy reads.
+the GPU path (upload, filters, magnitude, direction and the downloads).
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a card that wins from a few tens of
 thousands of pixels has its crossover inside the sweep.
-On a machine without a usable CUDA device it prints so and writes nothing.
+
+For matching it times `SwitchedMatcher` with `k` = 2 on random descriptors of
+unit length with 72 values, the size of an LBD descriptor, as many queries as
+candidates, copies included, and writes the operation `match.l2.72`. Its sizes
+are descriptor pairs: a count of 1000 is a size of 1 000 000. `--counts` takes
+counts from 1 to 20000; without it they are 50, 100, 250, 500, 1000, 2000 and
+4000, the last of which is 16 million pairs and takes 256 MB in the CPU
+matcher. For `k` other than 2 the device makes one pass per neighbor over all
+pairs, so its time grows with `k` while the policy sees only the pairs, and a
+crossover measured at `k` = 2 is optimistic for a large `k`.
 
 ## Python
 

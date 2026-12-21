@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file calibrate.hpp
-/// @brief Measure where the GPU gradient beats the CPU on this machine and write the file the policy reads.
+/// @brief Measure where the GPU gradient and matcher beat the CPU on this machine and write the file the policy reads.
 
 #pragma once
 
@@ -22,12 +22,21 @@
 
 namespace lsfm {
 
+/// @brief The number of values of the descriptors matching is timed with: those of an LBD descriptor.
+constexpr int kCalibrationDescriptorSize = 72;
+
+/// @brief The nearest candidates per query matching is timed with, `MatcherSpec::k`.
+constexpr int kCalibrationNeighbors = 2;
+
 /// @brief What to measure and how often.
 struct CalibrationRequest {
   std::vector<GradientSpec> specs{};  ///< @brief The gradients to time; empty means `default_calibration_specs()`
   std::vector<cv::Size> sizes{};      ///< @brief The image sizes to time; empty means `default_calibration_sizes()`
-  int repetitions = 9;                ///< @brief Timed runs of each size; the median is kept
+  int repetitions = 9;                ///< @brief Timed runs of each size and count; the median is kept
   int device = 0;                     ///< @brief The CUDA device to measure
+  /// @brief The descriptor counts to time matching at, each as many queries as candidates; empty means
+  /// `default_matching_counts()`
+  std::vector<int> counts{};
 };
 
 /// @brief The gradients the command times by default: Sobel 3 and 7, Scharr, and Gaussian 7.
@@ -39,17 +48,27 @@ struct CalibrationRequest {
 /// @return Nine sizes in ascending order of pixels.
 [[nodiscard]] std::vector<cv::Size> default_calibration_sizes();
 
+/// @brief The descriptor counts the command times matching at by default, from 50 (2500 pairs) to 4000, which is
+/// 16 million pairs and 256 MB in the CPU matcher.
+/// @return Seven counts in ascending order.
+[[nodiscard]] std::vector<int> default_matching_counts();
+
 /// @brief Where the timings and the device come from, so a test can supply both.
 struct CalibrationHost {
   /// @brief Reads a CUDA device by index; empty when there is none.
   std::function<std::optional<CudaDevice>(int)> device{};
   /// @brief Times one gradient on one image size: the CPU and the GPU path, in milliseconds, with the copies.
   std::function<CalibrationSample(const GradientSpec&, const cv::Size&, int repetitions, int device)> time{};
+  /// @brief Times matching `count` queries against `count` candidates of `descriptor_size` values: the CPU and the GPU
+  /// path, in milliseconds, with the copies; the sample's `pixels` is the number of pairs, `count` times `count`.
+  std::function<CalibrationSample(int descriptor_size, int count, int repetitions, int device)> time_matching{};
 };
 
-/// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient` in mode cpu and mode cuda.
-/// @return The host. Its timer runs two warm-up passes before the timed ones, and times each pass from the upload
-/// to the last download, so it is what a caller with a host image pays.
+/// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient` and `SwitchedMatcher` in mode
+/// cpu and mode cuda.
+/// @return The host. Its timers run two warm-up passes before the timed ones, and time each pass from the upload
+/// to the last download, so it is what a caller with a host image or host descriptors pays. The matching timer draws
+/// random descriptors of unit length from a fixed seed and asks for `kCalibrationNeighbors` neighbors.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 
 /// @brief Time each gradient at each size and build the calibration of the device.
@@ -60,10 +79,24 @@ struct CalibrationHost {
 /// @throws std::invalid_argument When `request.repetitions` is below 1, or a size has no pixels.
 [[nodiscard]] Calibration calibrate_gradient(const CalibrationRequest& request, const CalibrationHost& host);
 
+/// @brief Time matching at each descriptor count and build the calibration of the device.
+///
+/// The descriptors have `kCalibrationDescriptorSize` values. The sizes of the samples are numbers of descriptor pairs,
+/// so the crossover is one too.
+/// @param request What to measure: its counts, repetitions and device.
+/// @param host The device and the matching timer.
+/// @return A calibration of the device with one operation, `matcher_operation(kCalibrationDescriptorSize)`.
+/// @throws std::runtime_error When the host has no usable device at `request.device` or no matching timer; nothing is
+/// timed then.
+/// @throws std::invalid_argument When `request.repetitions` or a count is below 1, or two counts are the same.
+[[nodiscard]] Calibration calibrate_matching(const CalibrationRequest& request, const CalibrationHost& host);
+
 /// @brief Run the `lsfm_gpu_calibrate` command.
 ///
-/// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, and
-/// `--sizes WxH,WxH,...`. It prints the crossover of each operation and writes the file.
+/// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, `--sizes
+/// WxH,WxH,...` for the gradients, and `--counts N,N,...` (1 to 20000 each) for matching. It times the gradients and,
+/// where the host has a matching timer, matching, prints the crossover of each operation and writes them to one file,
+/// which it replaces.
 /// @param args The arguments after the program name.
 /// @param out Where the report goes.
 /// @param err Where the errors go.

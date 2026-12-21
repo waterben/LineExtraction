@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file calibration.hpp
-/// @brief The image size from which the GPU is faster, measured on a machine and kept in a file.
+/// @brief The size of the work from which the GPU is faster, measured on a machine and kept in a file.
 
 #pragma once
 
@@ -30,9 +30,9 @@ constexpr double kGpuWinMargin = 0.95;
 
 /// @brief One timed run of an operation on both backends.
 struct CalibrationSample {
-  std::uint64_t pixels = 0;  ///< @brief The size of the image, in pixels
-  double cpu_ms = 0.0;       ///< @brief The CPU's time for one image, in milliseconds
-  double gpu_ms = 0.0;       ///< @brief The GPU's time for one image, with the copies to and from it, in milliseconds
+  std::uint64_t pixels = 0;  ///< @brief The size: pixels of an image, or descriptor pairs of a `match.*` operation
+  double cpu_ms = 0.0;       ///< @brief The CPU's time for one run, in milliseconds
+  double gpu_ms = 0.0;       ///< @brief The GPU's time for one run, with the copies to and from it, in milliseconds
 
   /// @brief Whether two samples hold the same numbers.
   /// @param other The sample to compare with.
@@ -42,13 +42,13 @@ struct CalibrationSample {
   }
 };
 
-/// @brief The image size from which the GPU is faster, in a set of samples.
+/// @brief The size from which the GPU is faster, in a set of samples.
 ///
-/// It is the smallest sampled pixel count from which the GPU time is at most `kGpuWinMargin` of the CPU
-/// time at that count and at every larger sampled count, and `kNeverPixels` where that does not hold at
-/// the largest count. The order of the samples does not matter; two samples of one size are refused.
+/// It is the smallest sampled size from which the GPU time is at most `kGpuWinMargin` of the CPU
+/// time at that size and at every larger sampled size, and `kNeverPixels` where that does not hold at
+/// the largest size. The order of the samples does not matter; two samples of one size are refused.
 /// @param samples The timed runs; at least one.
-/// @return The crossover in pixels.
+/// @return The crossover, in the unit of the samples' sizes.
 /// @throws std::invalid_argument When there is no sample, two samples have the same size, or a time is not a
 /// positive finite number.
 [[nodiscard]] std::uint64_t find_crossover(std::vector<CalibrationSample> samples);
@@ -88,7 +88,8 @@ class Calibration {
 
   /// @brief The crossover of an operation.
   /// @param operation The operation's name.
-  /// @return The crossover in pixels, `kNeverPixels` included, or nothing for an operation not recorded.
+  /// @return The crossover, in the unit of the samples' sizes, `kNeverPixels` included, or nothing for an operation not
+  /// recorded.
   [[nodiscard]] std::optional<std::uint64_t> min_pixels(const std::string& operation) const;
 
   /// @brief Every operation recorded, by name.
@@ -101,7 +102,7 @@ class Calibration {
   [[nodiscard]] bool matches(const CudaDevice& device) const;
 
   /// @brief The calibration as JSON text: the format version, the device and, per operation, the samples and the
-  /// crossover (a number of pixels, or the string `never`).
+  /// crossover (a size, or the string `never`).
   /// @return The text.
   [[nodiscard]] std::string to_json() const;
 

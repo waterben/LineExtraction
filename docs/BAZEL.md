@@ -105,8 +105,9 @@ in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
 (by default `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or
 `APPDATA`), which applies only on the device it was measured on. The rules are
 in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
-`bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the CPU and
-the GPU gradient on the machine and writes that file ([the command](../libs/gpu/README.md#measuring-the-crossover)).
+`bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradient and
+the descriptor matcher on the CPU and the GPU of the machine and writes that file
+([the command](../libs/gpu/README.md#measuring-the-crossover)).
 
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
 `--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
@@ -425,6 +426,7 @@ Performance benchmarks using Google Benchmark:
 |--------|------------|-------------|
 | `//libs/lsd:bench_lsd` | LsdCC, LsdCP, LsdEL, LsdEP, LsdBurns, LsdFBW, LsdFGioi, LsdEDLZ | All 8 LSD variants |
 | `//libs/edge:bench_edge` | Sobel, Scharr, NMS, EsdSimple, EsdDrawing, EsdLinking, EsdPattern | Gradient, NMS and ESD benchmarks |
+| `//libs/gpu:bench_matcher` | SwitchedMatcher in mode cpu, cuda and auto | Descriptor matching ([benchmark](../libs/gpu/README.md#benchmark)) |
 
 ```bash
 # Run all LSD benchmarks

@@ -1,5 +1,5 @@
 /// @file test_calibrate.cpp
-/// @brief Tests of the gradient calibration and of the command that runs it
+/// @brief Tests of the gradient and matching calibrations and of the command that runs them
 
 #include <gpu/calibrate.hpp>
 
@@ -182,6 +182,173 @@ TEST_F(CalibrateFixture, UsageErrorsAreReported) {
   EXPECT_EQ(lsfm::run_calibrate_command({}, out, err, stub_host(), environment_with("")), 2);
   EXPECT_NE(err.str().find("no place to write"), std::string::npos);
   EXPECT_FALSE(std::filesystem::exists(path));
+}
+
+/// @brief One call of the stub's matching timer.
+struct MatchingCall {
+  int descriptor_size = 0;
+  int count = 0;
+  int repetitions = 0;
+  int device = 0;
+};
+
+/// @brief `stub_host` with a matching timer whose GPU wins from 250 000 descriptor pairs on.
+CalibrationHost matching_host(std::vector<MatchingCall>* calls = nullptr) {
+  CalibrationHost host = stub_host();
+  host.time_matching = [calls](int descriptor_size, int count, int repetitions, int device) {
+    if (calls != nullptr) calls->push_back({descriptor_size, count, repetitions, device});
+    CalibrationSample sample;
+    sample.pixels = static_cast<std::uint64_t>(count) * static_cast<std::uint64_t>(count);
+    sample.cpu_ms = static_cast<double>(sample.pixels) * 1e-6;
+    sample.gpu_ms = sample.pixels >= 250000 ? sample.cpu_ms * 0.5 : sample.cpu_ms * 2.0;
+    return sample;
+  };
+  return host;
+}
+
+class CalibrateMatching : public CalibrateFixture {
+ protected:
+  /// @brief Run the command with a matching timer and an output in the test's directory.
+  int run(std::vector<std::string> args, const CalibrationHost& host) {
+    args.insert(args.end(), {"--out", path()});
+    out_.str("");
+    err_.str("");
+    return lsfm::run_calibrate_command(args, out_, err_, host, environment_with(""));
+  }
+  std::string path() const { return (dir_ / "calibration.json").string(); }
+  std::ostringstream out_{};
+  std::ostringstream err_{};
+};
+
+TEST_F(CalibrateMatching, DefaultsRunFromASmallFrameToSixteenMillionPairs) {
+  EXPECT_EQ(lsfm::default_matching_counts(), (std::vector<int>{50, 100, 250, 500, 1000, 2000, 4000}));
+  EXPECT_EQ(lsfm::kCalibrationDescriptorSize, 72);
+  EXPECT_EQ(lsfm::kCalibrationNeighbors, 2);
+  EXPECT_TRUE(CalibrationRequest().counts.empty());
+}
+
+TEST_F(CalibrateMatching, TheTimingsGiveTheCrossoverInPairs) {
+  CalibrationRequest request;
+  request.counts = {2000, 100, 500, 1000};
+  const lsfm::Calibration calibration = lsfm::calibrate_matching(request, matching_host());
+
+  EXPECT_EQ(calibration.device().name, "Stub GPU");
+  ASSERT_EQ(calibration.entries().size(), 1U);
+  EXPECT_EQ(calibration.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
+  const auto& samples = calibration.entries().at("match.l2.72").samples;
+  ASSERT_EQ(samples.size(), 4U);
+  EXPECT_EQ(samples.front().pixels, 10000U);
+  EXPECT_EQ(samples.back().pixels, 4000000U);
+  EXPECT_EQ(calibration.min_pixels("match.l2.72"), std::optional<std::uint64_t>(lsfm::find_crossover(samples)));
+}
+
+TEST_F(CalibrateMatching, TheTimerGetsTheDescriptorTheCountsAndTheRequest) {
+  std::vector<MatchingCall> calls;
+  CalibrationRequest request;
+  request.repetitions = 3;
+  static_cast<void>(lsfm::calibrate_matching(request, matching_host(&calls)));
+
+  const std::vector<int> counts = lsfm::default_matching_counts();
+  ASSERT_EQ(calls.size(), counts.size());
+  for (std::size_t i = 0; i < calls.size(); ++i) {
+    EXPECT_EQ(calls[i].descriptor_size, 72);
+    EXPECT_EQ(calls[i].count, counts[i]);
+    EXPECT_EQ(calls[i].repetitions, 3);
+    EXPECT_EQ(calls[i].device, 0);
+  }
+}
+
+TEST_F(CalibrateMatching, BadRequestsAreRefusedBeforeAnythingIsTimed) {
+  std::vector<MatchingCall> calls;
+  CalibrationRequest request;
+  request.repetitions = 0;
+  EXPECT_THROW(static_cast<void>(lsfm::calibrate_matching(request, matching_host(&calls))), std::invalid_argument);
+  request.repetitions = 3;
+  for (const int bad : {0, -1}) {
+    request.counts = {100, bad};
+    EXPECT_THROW(static_cast<void>(lsfm::calibrate_matching(request, matching_host(&calls))), std::invalid_argument);
+  }
+  EXPECT_TRUE(calls.empty());
+}
+
+TEST_F(CalibrateMatching, WithoutADeviceOrATimerNothingIsTimed) {
+  std::vector<MatchingCall> calls;
+  CalibrationRequest request;
+  request.device = 3;
+  EXPECT_THROW(static_cast<void>(lsfm::calibrate_matching(request, matching_host(&calls))), std::runtime_error);
+  EXPECT_TRUE(calls.empty());
+  request.device = 0;
+  EXPECT_THROW(static_cast<void>(lsfm::calibrate_matching(request, stub_host())), std::runtime_error);
+}
+
+TEST_F(CalibrateMatching, TheMachineTimerTimesBothPathsOrSaysThatTheGpuDidNotRun) {
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  ASSERT_TRUE(host.time_matching);
+  if (lsfm::cuda_available(0)) {
+    const CalibrationSample sample = host.time_matching(lsfm::kCalibrationDescriptorSize, 20, 1, 0);
+    EXPECT_EQ(sample.pixels, 400U);
+    EXPECT_GT(sample.cpu_ms, 0.0);
+    EXPECT_GT(sample.gpu_ms, 0.0);
+  } else {
+    try {
+      static_cast<void>(host.time_matching(lsfm::kCalibrationDescriptorSize, 20, 1, 0));
+      FAIL() << "a GPU time was reported on a machine without a device";
+    } catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("the GPU path did not run for match.l2.72"), std::string::npos)
+          << error.what();
+    }
+  }
+}
+
+TEST_F(CalibrateMatching, TheCommandWritesItNextToTheGradientsAndReportsPairs) {
+  EXPECT_EQ(run({"--sizes", "500x500,2000x1000"}, matching_host()), 0) << err_.str();
+  EXPECT_NE(out_.str().find("match.l2.72: the GPU wins from 250000 descriptor pairs\n"), std::string::npos)
+      << out_.str();
+  EXPECT_NE(out_.str().find("gradient.sobel.7: the GPU wins from 2000000 pixels\n"), std::string::npos) << out_.str();
+
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.entries().size(), lsfm::default_calibration_specs().size() + 1);
+  EXPECT_EQ(loaded.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
+  EXPECT_EQ(loaded.min_pixels("gradient.gaussian.7"), std::optional<std::uint64_t>(2000000));
+}
+
+TEST_F(CalibrateMatching, TheCountsOptionReachesTheTimer) {
+  std::vector<MatchingCall> calls;
+  EXPECT_EQ(run({"--counts", "10,20000", "--repetitions", "3"}, matching_host(&calls)), 0) << err_.str();
+  ASSERT_EQ(calls.size(), 2U);
+  EXPECT_EQ(calls[0].count, 10);
+  EXPECT_EQ(calls[1].count, 20000);
+  EXPECT_EQ(calls[0].repetitions, 3);
+  EXPECT_EQ(lsfm::Calibration::load(path()).entries().at("match.l2.72").samples.back().pixels, 400000000U);
+}
+
+TEST_F(CalibrateMatching, BadCountsAreUsageErrors) {
+  for (const std::string bad : {"", "0", "-1", "20001", "10,", ",10", "10,,20", "10x10", "ten"}) {
+    std::vector<MatchingCall> calls;
+    EXPECT_EQ(run({"--counts", bad}, matching_host(&calls)), 2) << bad;
+    EXPECT_NE(err_.str().find("lsfm_gpu_calibrate: '" + bad + "' is not a list of descriptor counts"),
+              std::string::npos)
+        << err_.str();
+    EXPECT_TRUE(calls.empty()) << bad;
+  }
+  std::ostringstream out;
+  std::ostringstream err;
+  EXPECT_EQ(lsfm::run_calibrate_command({"--counts"}, out, err, matching_host(), environment_with(path())), 2);
+  EXPECT_FALSE(std::filesystem::exists(path()));
+}
+
+TEST_F(CalibrateMatching, ARepeatedCountFailsAndWritesNoFile) {
+  EXPECT_EQ(run({"--counts", "100,100"}, matching_host()), 1);
+  EXPECT_NE(err_.str().find("two samples"), std::string::npos) << err_.str();
+  EXPECT_FALSE(std::filesystem::exists(path()));
+}
+
+TEST_F(CalibrateMatching, AMachineWithoutADeviceTimesNothingAndWritesNoFile) {
+  std::vector<MatchingCall> calls;
+  EXPECT_EQ(run({"--device", "5"}, matching_host(&calls)), 1);
+  EXPECT_NE(err_.str().find("no usable CUDA device 5"), std::string::npos) << err_.str();
+  EXPECT_TRUE(calls.empty());
+  EXPECT_FALSE(std::filesystem::exists(path()));
 }
 
 }  // namespace

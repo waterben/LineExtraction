@@ -70,7 +70,7 @@ std::uint64_t find_crossover(std::vector<CalibrationSample> samples) {
       std::adjacent_find(samples.begin(), samples.end(),
                          [](const CalibrationSample& a, const CalibrationSample& b) { return a.pixels == b.pixels; });
   if (twice != samples.end()) {
-    throw std::invalid_argument("a calibration has two samples of " + std::to_string(twice->pixels) + " pixels");
+    throw std::invalid_argument("a calibration has two samples of size " + std::to_string(twice->pixels));
   }
   std::uint64_t crossover = kNeverPixels;
   for (auto sample = samples.rbegin(); sample != samples.rend(); ++sample) {

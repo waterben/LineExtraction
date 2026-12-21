@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file gpu_calibrate.cpp
-/// @brief The `lsfm_gpu_calibrate` command: time the CPU and the GPU gradient and write the calibration.
+/// @brief The `lsfm_gpu_calibrate` command: time the gradient and matching on CPU and GPU and write the calibration.
 
 #include <gpu/calibrate.hpp>
 #include <gpu/environment.hpp>
