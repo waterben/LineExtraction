@@ -1,5 +1,17 @@
 # Review
 
+## 2026-12-21 -- fresh-context reviewer (task loop) -- c433c9c.. -- WP-002 Export junctions and bind the graph
+
+Four findings, all fixed in the commit that adds this section:
+
+- `evaluate_junctions` crashed on covariances given as a list and on a singular
+  one: both are converted or refused with a ValueError, with tests.
+- The normalized error was documented as 2 for right covariances whatever the
+  threshold: the docstring states the condition.
+- The backlog entry on `LsdCC` and `LsdCP` blamed one defect on the wrong class
+  and missed another: corrected.
+- The `LsdEP` overload and the gradient arguments were not covered by a test: they are.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- 2c97ec7.. -- WP-001 Build and validate the graph
 
 Seven findings, all fixed in the commit that adds this section:

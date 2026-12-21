@@ -31,15 +31,18 @@ Touches: `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/README.md`, `exam
 Depends: WP-001
 Touches: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/`, `libs/lsd/README.md`, `libs/lsd/python/`, `python/lsfm/synthetic/`, `docs/internal/backlog.md`
 
-- [ ] 2.1 Validated junctions export as flat point-on-line constraints
+- [x] 2.1 Validated junctions export as flat point-on-line constraints
   - Test: `libs/lsd/tests/test_line_graph.cpp::LineGraph.ExportsPointOnLineConstraints` -- fails today because the graph has no export
   - Change: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/test_line_graph.cpp`, `libs/lsd/README.md`
   - Validate: `bazel test //libs/lsd:test_line_graph`
-- [ ] 2.2 Python builds the graph from a detector and reads it as arrays
+  - Outcome: passed; the test came with the graph, whose header and test file it shares
+- [x] 2.2 Python builds the graph from a detector and reads it as arrays
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestLineGraph` -- fails today because `le_lsd` has no graph
   - Change: `libs/lsd/python/src/line_graph_binding.cpp`, `libs/lsd/python/src/line_graph_binding.hpp`, `libs/lsd/python/src/module_le_lsd.cpp`, `libs/lsd/python/BUILD.bazel`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
-- [ ] 2.3 Detected junctions are scored against known ones
+  - Outcome: passed for float and double; other detectors go through their base class, without support points
+- [x] 2.3 Detected junctions are scored against known ones
   - Test: `python/lsfm/synthetic/tests/test_evaluation.py::TestEvaluateJunctions` -- fails today because no such metric exists
   - Change: `python/lsfm/synthetic/evaluation.py`, `python/lsfm/synthetic/__init__.py`, `python/lsfm/synthetic/tests/test_evaluation.py`, `docs/internal/backlog.md`
   - Validate: `bazel test //python/lsfm/synthetic:test_evaluation`
+  - Outcome: passed; the backlog also lists defects found in the support ranges of `LsdCC` and `LsdCP`

@@ -2,19 +2,21 @@
 
 Wraps existing ``AccuracyMeasure`` from ``le_algorithm`` for 2D detection
 evaluation.  Uses the shared :func:`~lsfm.synthetic.oracle.assign_detected_to_gt`
-for matching evaluation.  Combines distance and angular error for 3D.
+for matching evaluation.  Junctions are matched by distance.  Combines distance and angular error for 3D.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 if TYPE_CHECKING:
     import le_geometry
+
+    from numpy.typing import NDArray
 
     from lsfm.synthetic.ground_truth import SceneGroundTruth
 
@@ -43,6 +45,43 @@ class DetectionMetrics:
     true_positives: int
     false_positives: int
     false_negatives: int
+
+
+@dataclass
+class JunctionMetrics:
+    """2D junction detection evaluation results.
+
+    :param precision: Share of the detected junctions that are real.
+    :type precision: float
+    :param recall: Share of the ground truth junctions that were detected.
+    :type recall: float
+    :param f1: F1 score.
+    :type f1: float
+    :param true_positives: Number of matched junctions.
+    :type true_positives: int
+    :param false_positives: Number of detected junctions without a match.
+    :type false_positives: int
+    :param false_negatives: Number of ground truth junctions without a match.
+    :type false_negatives: int
+    :param rmse: Root mean square distance of the matched junctions in
+        pixels, NaN without a match.
+    :type rmse: float
+    :param normalized_error: Mean squared error measured in the reported
+        covariances, NaN without a match or covariances. It is about 2 where
+        the covariances are right and more where they promise too much, as
+        long as the matching threshold is several standard deviations: a
+        tighter one cuts off the large errors and lowers it.
+    :type normalized_error: float
+    """
+
+    precision: float
+    recall: float
+    f1: float
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    rmse: float
+    normalized_error: float
 
 
 @dataclass
@@ -159,6 +198,81 @@ def evaluate_detection(
         true_positives=result.true_positives,
         false_positives=result.false_positives,
         false_negatives=result.false_negatives,
+    )
+
+
+def evaluate_junctions(
+    detected: NDArray[np.floating[Any]],
+    gt_junctions: NDArray[np.floating[Any]],
+    threshold: float = 2.0,
+    covariances: NDArray[np.floating[Any]] | None = None,
+) -> JunctionMetrics:
+    """Evaluate detected junctions against known ones.
+
+    Junctions are matched one to one, closest pair first.
+
+    :param detected: Detected positions, shape ``(N, 2)``.
+    :type detected: NDArray[np.floating[Any]]
+    :param gt_junctions: Ground truth positions, shape ``(M, 2)``.
+    :type gt_junctions: NDArray[np.floating[Any]]
+    :param threshold: Largest distance of a match in pixels.
+    :type threshold: float
+    :param covariances: Covariances of the detected positions, shape
+        ``(N, 2, 2)``.
+    :type covariances: NDArray[np.floating[Any]], optional
+    :return: Junction metrics.
+    :rtype: JunctionMetrics
+    :raises ValueError: If an array does not have the stated shape, or a
+        covariance is singular.
+    """
+    found = np.asarray(detected, dtype=np.float64)
+    known = np.asarray(gt_junctions, dtype=np.float64)
+    for name, points in (("detected", found), ("gt_junctions", known)):
+        if points.ndim != 2 or points.shape[1] != 2:
+            raise ValueError(f"{name} must have shape (N, 2), not {points.shape}")
+    spreads = None
+    if covariances is not None:
+        spreads = np.asarray(covariances, dtype=np.float64)
+        if spreads.shape != (len(found), 2, 2):
+            raise ValueError(
+                f"covariances must have shape ({len(found)}, 2, 2), not {spreads.shape}"
+            )
+        if not (np.linalg.det(spreads) > 0).all():
+            raise ValueError("covariances must be positive definite")
+
+    distances = np.linalg.norm(found[:, None] - known[None], axis=2)
+    rows, cols = np.nonzero(distances <= threshold)
+    matches: list[tuple[int, int]] = []
+    free_rows, free_cols = set(rows.tolist()), set(cols.tolist())
+    for k in np.argsort(distances[rows, cols], kind="stable").tolist():
+        row, col = int(rows[k]), int(cols[k])
+        if row in free_rows and col in free_cols:
+            matches.append((row, col))
+            free_rows.remove(row)
+            free_cols.remove(col)
+
+    n_matched = len(matches)
+    precision = n_matched / max(len(found), 1)
+    recall = n_matched / max(len(known), 1)
+    rmse = normalized_error = float("nan")
+    if matches:
+        index = np.array(matches)
+        errors = found[index[:, 0]] - known[index[:, 1]]
+        rmse = float(np.sqrt(np.mean(np.sum(errors**2, axis=1))))
+        if spreads is not None:
+            matched = spreads[index[:, 0]]
+            weighted = np.linalg.solve(matched, errors[:, :, None])[:, :, 0]
+            normalized_error = float(np.mean(np.sum(errors * weighted, axis=1)))
+
+    return JunctionMetrics(
+        precision=precision,
+        recall=recall,
+        f1=2 * precision * recall / max(precision + recall, 1e-12),
+        true_positives=n_matched,
+        false_positives=len(found) - n_matched,
+        false_negatives=len(known) - n_matched,
+        rmse=rmse,
+        normalized_error=normalized_error,
     )
 
 

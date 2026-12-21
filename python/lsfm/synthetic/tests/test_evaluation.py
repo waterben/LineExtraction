@@ -1,5 +1,8 @@
 """Tests for evaluation metrics."""
 
+import math
+
+import numpy as np
 import pytest
 
 import le_geometry
@@ -9,6 +12,7 @@ from lsfm.synthetic.evaluation import (
     MatchMetrics,
     ReconstructionMetrics,
     evaluate_detection,
+    evaluate_junctions,
     evaluate_reconstruction,
     evaluation_summary,
 )
@@ -51,6 +55,62 @@ class TestEvaluateDetection:
         metrics = evaluate_detection([f32_seg], gt)
         assert metrics.precision == pytest.approx(1.0)
         assert metrics.recall == pytest.approx(1.0)
+
+
+class TestEvaluateJunctions:
+    """Tests for 2D junction evaluation."""
+
+    def test_counts_each_junction_once(self) -> None:
+        known = np.array([[10.0, 10.0], [50.0, 50.0], [90.0, 10.0]])
+        # two near the first, one near the second, one near none
+        detected = np.array([[11.0, 10.0], [10.0, 10.5], [50.0, 48.5], [70.0, 70.0]])
+        metrics = evaluate_junctions(detected, known, threshold=2.0)
+        assert metrics.true_positives == 2
+        assert metrics.false_positives == 2
+        assert metrics.false_negatives == 1
+        assert metrics.precision == pytest.approx(0.5)
+        assert metrics.recall == pytest.approx(2 / 3)
+        assert metrics.f1 == pytest.approx(4 / 7)
+        assert metrics.rmse == pytest.approx(math.sqrt((0.5**2 + 1.5**2) / 2))
+        assert math.isnan(metrics.normalized_error)
+
+    def test_normalized_error_is_two_for_a_right_covariance(self) -> None:
+        rng = np.random.default_rng(4)
+        covariance = np.array([[0.09, 0.03], [0.03, 0.04]])
+        known = np.stack(np.meshgrid(np.arange(50), np.arange(40)), -1)
+        known = known.reshape(-1, 2) * 20.0
+        detected = known + rng.multivariate_normal([0, 0], covariance, len(known))
+        covariances = np.tile(covariance, (len(known), 1, 1))
+        metrics = evaluate_junctions(detected, known, 5.0, covariances)
+        assert metrics.recall == 1.0
+        assert metrics.normalized_error == pytest.approx(2, abs=0.2)
+        metrics = evaluate_junctions(detected, known, 5.0, covariances / 4)
+        assert metrics.normalized_error == pytest.approx(8, abs=0.8)
+
+    def test_empty_input(self) -> None:
+        nothing, known = np.empty((0, 2)), np.array([[1.0, 2.0]])
+        missed = evaluate_junctions(nothing, known)
+        assert (missed.precision, missed.recall, missed.false_negatives) == (0, 0, 1)
+        spurious = evaluate_junctions(known, nothing)
+        assert (spurious.precision, spurious.false_positives) == (0, 1)
+        assert math.isnan(spurious.rmse)
+
+    def test_refuses_wrong_arrays(self) -> None:
+        points = np.zeros((3, 2))
+        with pytest.raises(ValueError, match="gt_junctions"):
+            evaluate_junctions(points, np.zeros((3, 3)))
+        with pytest.raises(ValueError, match="covariances"):
+            evaluate_junctions(points, points, covariances=np.zeros((2, 2, 2)))
+        with pytest.raises(ValueError, match="positive definite"):
+            evaluate_junctions(points, points, covariances=np.zeros((3, 2, 2)))
+
+    def test_accepts_nested_lists(self) -> None:
+        metrics = evaluate_junctions(
+            [[1, 2]],  # type: ignore[arg-type]
+            [[2, 2]],  # type: ignore[arg-type]
+            covariances=[[[4, 0], [0, 1]]],  # type: ignore[arg-type]
+        )
+        assert metrics.normalized_error == pytest.approx(0.25)
 
 
 class TestEvaluateReconstruction:
