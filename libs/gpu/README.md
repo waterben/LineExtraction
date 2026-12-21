@@ -25,6 +25,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
 | **cuda_memory** | `gpu/device_memory_pool.hpp` | A CUDA device's memory as such a resource; null without CUDA |
+| **device_nonzero_indices** | `gpu/compaction.hpp` | The nonzero pixels of an 8-bit mask as row-major indices, listed on a CUDA device |
 
 All code resides in the `lsfm` namespace.
 
@@ -137,11 +138,21 @@ it before `main` returns. It is null in a
 build without CUDA, and in a build with it an index that names no device throws
 `std::out_of_range`.
 
+## Compaction
+
+`device_nonzero_indices(mask, memory, device)` uploads a `CV_8UC1` mask, lists
+its nonzero pixels on the device and downloads only that list: the indices
+`row * cols + col` in ascending order, so row by row. `memory` is device memory
+of that device, such as a `DeviceMemoryPool` over `cuda_memory(device)`, which
+then serves repeated calls of one size without new device allocations. A build
+without CUDA throws `std::runtime_error`; unlike a stage, it has no CPU path.
+
 ## Kernels
 
 The package compiles its own `.cu` files, `src/**/*.cu`, into `gpu_kernels` with
 `project_cuda_library` ([CUDA](../../docs/BAZEL.md#cuda)); `lib_gpu` links it
-in a CUDA build only. Only `.cu` files include CUDA headers.
+in a CUDA build only. Only `.cu` files and the `.cuh` headers they share include
+CUDA headers.
 
 ## Python
 

@@ -4,6 +4,7 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
+#include "current_device.cuh"
 #include "gpu/device_memory_pool.hpp"
 
 #include <algorithm>
@@ -19,30 +20,6 @@
 namespace lsfm {
 namespace {
 
-/// @brief Makes a device the calling thread's current one and gives the caller's back on leaving.
-class CurrentDevice {
- public:
-  explicit CurrentDevice(int device) noexcept {
-    switched_ = cudaGetDevice(&previous_) == cudaSuccess && previous_ != device;
-    ok_ = cudaSetDevice(device) == cudaSuccess;
-  }
-
-  ~CurrentDevice() {
-    if (switched_) cudaSetDevice(previous_);
-  }
-
-  CurrentDevice(const CurrentDevice&) = delete;
-  CurrentDevice& operator=(const CurrentDevice&) = delete;
-
-  /// @brief Whether the device could be made current.
-  [[nodiscard]] bool ok() const noexcept { return ok_; }
-
- private:
-  int previous_ = 0;
-  bool switched_ = false;
-  bool ok_ = false;
-};
-
 /// @brief The memory of one CUDA device.
 class CudaMemoryResource final : public std::pmr::memory_resource {
  public:
@@ -50,7 +27,7 @@ class CudaMemoryResource final : public std::pmr::memory_resource {
 
  private:
   void* do_allocate(std::size_t bytes, std::size_t alignment) override {
-    const CurrentDevice current(device_);
+    const detail::CurrentDevice current(device_);
     void* ptr = nullptr;
     // cudaMalloc gives no pointer for no bytes, and a resource owes a distinct one.
     if (!current.ok() || cudaMalloc(&ptr, std::max<std::size_t>(bytes, 1)) != cudaSuccess) {
@@ -67,7 +44,7 @@ class CudaMemoryResource final : public std::pmr::memory_resource {
   }
 
   void do_deallocate(void* ptr, std::size_t /*bytes*/, std::size_t /*alignment*/) override {
-    const CurrentDevice current(device_);
+    const detail::CurrentDevice current(device_);
     // An error is dropped, since deallocation runs in destructors. After main returns the runtime may be gone, and a
     // free is best effort.
     if (cudaFree(ptr) != cudaSuccess) static_cast<void>(cudaGetLastError());
@@ -80,16 +57,6 @@ class CudaMemoryResource final : public std::pmr::memory_resource {
   int device_;
 };
 
-int runtime_device_count() noexcept {
-  int count = 0;
-  if (cudaGetDeviceCount(&count) != cudaSuccess) {
-    // No driver, or a driver the runtime cannot use: the same as no device.
-    static_cast<void>(cudaGetLastError());
-    return 0;
-  }
-  return count;
-}
-
 std::unique_ptr<std::vector<CudaMemoryResource>> make_resources(int count) {
   auto resources = std::make_unique<std::vector<CudaMemoryResource>>();
   resources->reserve(static_cast<std::size_t>(count));
@@ -100,7 +67,7 @@ std::unique_ptr<std::vector<CudaMemoryResource>> make_resources(int count) {
 }  // namespace
 
 std::pmr::memory_resource* cuda_memory(int device) {
-  const int count = runtime_device_count();
+  const int count = detail::runtime_device_count();
   if (device < 0 || device >= count) {
     throw std::out_of_range("cuda_memory: no CUDA device " + std::to_string(device) + ", the machine has " +
                             std::to_string(count));

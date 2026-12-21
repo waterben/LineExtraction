@@ -1,5 +1,19 @@
 # Review
 
+## 2026-12-21 -- fresh-context reviewer (task loop) -- 09773b5.. -- WP-002 Ordered index compaction
+
+Two `fix` findings, both fixed with the work package; none needs a person.
+
+- `fix`, medium: the kernel promises to read a mask with a row pitch, but its
+  only caller uploaded the mask densely, so no device case ran that arithmetic.
+  The upload now aligns the device's rows to 64 bytes; the 101-column, one-column
+  and 4099-column cases then read past a padding.
+- `fix`, low: two structs of the kernel file had members without a default
+  initializer. They have one now.
+
+Unproven by reading: the kernel, the copies and the Windows compile, which need
+the device run.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- 0cbb6da.. -- WP-001 Own kernels and device memory
 
 No correctness, licensing or boundary defect. Four `fix` findings, all fixed

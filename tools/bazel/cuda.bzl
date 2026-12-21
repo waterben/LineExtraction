@@ -4,6 +4,7 @@ A package's kernels live among its sources:
 
     libs/<package>/
         src/*.cu                    what nvcc compiles: kernels and the code calling the CUDA runtime
+        src/*.cuh                   private headers of the .cu files alone
         src/*.hpp                   private headers, shared between the kernels and the library
         include/<package>/*.hpp     public headers
 
@@ -36,7 +37,7 @@ load("//tools/bazel:cc.bzl", "BASE_WARNINGS", "warning_copts")
 load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
 
 CUDA_SRCS = ["src/**/*.cu"]
-CUDA_PRIVATE_HDRS = ["src/**/*.hpp", "src/**/*.h"]
+CUDA_PRIVATE_HDRS = ["src/**/*.cuh", "src/**/*.hpp", "src/**/*.h"]
 CUDA_HDRS = ["include/**/*.hpp", "include/**/*.h"]
 
 # The preprocessed lines nvcc hands the host compiler do not pass -Wpedantic.

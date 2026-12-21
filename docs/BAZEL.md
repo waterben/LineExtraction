@@ -137,7 +137,8 @@ A library that gets a GPU path compiles its own `.cu` files with
 compiles them as C++20 with the warnings nvcc's host code passes, and leaves the
 target incompatible without the flag, so `//...` skips it. The library takes
 that target, and the OpenCV modules, through `if_cuda_enabled` from
-`tools/bazel/features/features.bzl`; only `.cu` files include CUDA headers
+`tools/bazel/features/features.bzl`; only `.cu` files and the `.cuh` headers they
+share include CUDA headers
 ([`libs/gpu`](../libs/gpu/README.md#kernels) is the example).
 
 ### Manual Configuration
