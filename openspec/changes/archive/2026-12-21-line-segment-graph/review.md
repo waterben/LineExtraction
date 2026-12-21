@@ -1,5 +1,17 @@
 # Review
 
+## 2026-12-21 -- openspec-verify -- b271b18 -- no CRITICAL, one WARNING
+
+Mode: first.
+
+- Completeness: all seven tasks are ticked with an outcome.
+- Correctness: each named test exists and passed at this commit.
+- Coherence: the code follows the proposal's Decisions; no unchanged document
+  describes the old behavior.
+- Checks run: strict validation, task format, lint, C++ format, clang-tidy on the
+  new sources, header comments, mypy, license check, and the three test targets.
+- WARNING: the core-only build and the full gate were not run here; CI runs both.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- c433c9c.. -- WP-002 Export junctions and bind the graph
 
 Four findings, all fixed in the commit that adds this section:
