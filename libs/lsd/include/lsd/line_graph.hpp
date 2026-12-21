@@ -379,32 +379,72 @@ class LineGraphBuilder {
   enum class Side : std::uint8_t { Start, End, Through };
 
   struct Member {
+    /// @brief Index of the segment.
     std::size_t line;
+    /// @brief Where the segment is attached.
     Side side;
+    /// @brief Whether both name the same place of the same segment.
+    /// @param rhs The other member.
+    /// @return True if they are equal.
     bool operator==(const Member& rhs) const { return line == rhs.line && side == rhs.side; }
   };
 
   typedef std::vector<Member> Members;
 
   struct Point {
-    double x, y;
+    /// @brief Column in pixels.
+    double x;
+    /// @brief Row in pixels.
+    double y;
   };
 
   // A segment's geometry in double precision: position s along (ny, -nx), from
   // begin up to end. A segment with swapped end points starts at end.
   struct Ray {
-    double nx, ny, d, begin, end;
-    double anchor, offset_variance, angle_variance;
+    /// @brief X component of the line's unit normal.
+    double nx;
+    /// @brief Y component of the line's unit normal.
+    double ny;
+    /// @brief Distance of the line to the origin, along the normal.
+    double d;
+    /// @brief Lowest position on the segment.
+    double begin;
+    /// @brief Highest position on the segment.
+    double end;
+    /// @brief Position where the offset and angle errors are independent.
+    double anchor;
+    /// @brief Variance of the line's offset at the anchor.
+    double offset_variance;
+    /// @brief Variance of the line's angle.
+    double angle_variance;
+    /// @brief Whether the segment itself runs from `end` to `begin`.
     bool swapped;
 
+    /// @brief Whether the geometry is finite and has a direction.
+    /// @return False for a segment that can take part in no junction.
     bool usable() const {
       return std::isfinite(d) && std::isfinite(begin) && std::isfinite(end) && std::hypot(nx, ny) > 0.5;
     }
+    /// @brief Position of a point's foot on the line.
+    /// @param p The point.
+    /// @return The position along the line.
     double project(const Point& p) const { return ny * p.x - nx * p.y; }
+    /// @brief Signed distance of a point to the line.
+    /// @param p The point.
+    /// @return The distance along the normal.
     double distance(const Point& p) const { return nx * p.x + ny * p.y - d; }
+    /// @brief Point at a position on the line.
+    /// @param s The position along the line.
+    /// @return The point.
     Point at(double s) const { return Point{nx * d + ny * s, ny * d - nx * s}; }
+    /// @brief Variance of the line across itself at a position.
+    /// @param s The position along the line.
+    /// @return The variance along the normal.
     double varianceAt(double s) const { return offset_variance + (s - anchor) * (s - anchor) * angle_variance; }
-    // How far p lies beyond the end; negative inside the segment.
+    /// @brief How far a point lies beyond one end.
+    /// @param side The end, Start for `begin`.
+    /// @param p The point.
+    /// @return The distance along the line, negative on the segment's side of the end.
     double beyond(Side side, const Point& p) const {
       const double s = project(p);
       return side == Side::Start ? begin - s : s - end;
@@ -412,27 +452,39 @@ class LineGraphBuilder {
   };
 
   struct Candidate {
+    /// @brief Cost of joining the two; the cheapest pair is joined first.
     double cost;
-    Member a, b;
+    /// @brief The first of the two.
+    Member a;
+    /// @brief The second of the two.
+    Member b;
   };
 
   struct Cluster {
+    /// @brief The segments that meet.
     Members members{};
+    /// @brief Where they meet.
     Point position{0, 0};
+    /// @brief -log10 of the number of false alarms, 0 if untested.
     double log_nfa{0};
+    /// @brief Whether the cluster passed the a-contrario test.
     bool validated{false};
   };
 
   struct Fit {
+    /// @brief The point closest to all lines, weighted by their uncertainty.
     Point position;
+    /// @brief Covariance of the position: xx, xy, yy.
     std::array<double, 3> covariance;
   };
 
   struct Branch {
-    // Index into the cluster's members.
+    /// @brief Index into the cluster's members.
     std::size_t member;
-    // Unit direction away from the node.
-    double dx, dy;
+    /// @brief X component of the unit direction away from the node.
+    double dx;
+    /// @brief Y component of the unit direction away from the node.
+    double dy;
   };
 
   static constexpr double kPi = 3.14159265358979323846;
