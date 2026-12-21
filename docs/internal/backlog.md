@@ -14,6 +14,18 @@ come; each one would have caught a bug that was fixed by hand instead.
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
 
+## GPU descriptors and matching
+
+The rest of the work on line descriptors on the GPU, in order; each is one
+change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
+
+- **LBD on the GPU.** Compute the LBD descriptor (`FdcLBD`) per line on the
+  device, one block per line, and compare it with the CPU's.
+- **Generic descriptors on the GPU.** The same for the helpers of
+  `GenericDescriptor.hpp`. Depends on the LBD change's line and image upload.
+- **Per-pair filters on the GPU.** The stereo and motion line filters that test
+  one pair at a time, as a mask for the GPU matcher.
+
 ## Other
 
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
