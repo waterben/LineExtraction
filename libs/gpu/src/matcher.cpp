@@ -4,12 +4,16 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
+#include "device_matcher.hpp"
+#include <gpu/detail/match_graph.hpp>
 #include <gpu/matcher.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace lsfm {
@@ -35,6 +39,39 @@ void check_mask(const std::vector<uchar>& mask, int rows, const std::string& nam
 std::uint64_t count_included(const std::vector<uchar>& mask, int rows) {
   if (mask.empty()) return static_cast<std::uint64_t>(rows);
   return static_cast<std::uint64_t>(std::count_if(mask.begin(), mask.end(), [](uchar entry) { return entry != 0; }));
+}
+
+/// @brief The rows a mask includes, in order.
+std::vector<int> included_rows(const std::vector<uchar>& mask, int rows) {
+  std::vector<int> included;
+  included.reserve(static_cast<std::size_t>(rows));
+  for (int row = 0; row != rows; ++row) {
+    if (mask.empty() || mask[static_cast<std::size_t>(row)] != 0) included.push_back(row);
+  }
+  return included;
+}
+
+/// @brief The rows a mask includes as a matrix: the set itself where the mask excludes none.
+cv::Mat without_excluded(const cv::Mat& set, const std::vector<uchar>& mask) {
+  const std::vector<int> rows = included_rows(mask, set.rows);
+  if (rows.size() == static_cast<std::size_t>(set.rows)) return set;
+  cv::Mat kept(static_cast<int>(rows.size()), set.cols, set.type());
+  for (int i = 0; i != kept.rows; ++i) set.row(rows[static_cast<std::size_t>(i)]).copyTo(kept.row(i));
+  return kept;
+}
+
+/// @brief Let the device choose the candidates and fill the graph on the host; nothing where it left one out.
+std::optional<MatchGraph> match_on_device(detail::DeviceMatcher& device,
+                                          const cv::Mat& queries,
+                                          const cv::Mat& candidates,
+                                          const std::vector<uchar>& query_mask,
+                                          const std::vector<uchar>& candidate_mask,
+                                          const MatcherSpec& spec) {
+  const cv::Mat included_queries = without_excluded(queries, query_mask);
+  const cv::Mat included_candidates = without_excluded(candidates, candidate_mask);
+  const cv::Mat neighbors =
+      device.nearest(included_queries, included_candidates, std::min(spec.k, included_candidates.rows));
+  return detail::graph_from_neighbors(queries, candidates, query_mask, candidate_mask, neighbors, spec);
 }
 
 /// @brief The graph of a call with no pair to compare, as `FmBruteForce` fills it.
@@ -69,12 +106,72 @@ MatchGraph match_on_cpu(const cv::Mat& queries,
 
 }  // namespace
 
+namespace detail {
+
+std::optional<MatchGraph> graph_from_neighbors(const cv::Mat& queries,
+                                               const cv::Mat& candidates,
+                                               const std::vector<uchar>& query_mask,
+                                               const std::vector<uchar>& candidate_mask,
+                                               const cv::Mat& neighbors,
+                                               const MatcherSpec& spec) {
+  const std::vector<int> query_rows = included_rows(query_mask, queries.rows);
+  const std::vector<int> candidate_rows = included_rows(candidate_mask, candidates.rows);
+  if (neighbors.type() != CV_32SC1 || static_cast<std::size_t>(neighbors.rows) != query_rows.size()) {
+    throw std::runtime_error("the neighbors are not one row of candidate positions per included query");
+  }
+  std::vector<FdMat<float>> query_descriptors;
+  std::vector<FdMat<float>> candidate_descriptors;
+  FdMat<float>::create(queries, query_descriptors);
+  FdMat<float>::create(candidates, candidate_descriptors);
+
+  MatchGraph graph(0.0F, spec.k);
+  graph.relations.assign(static_cast<std::size_t>(queries.rows) + 1, 0);
+  graph.distances.reserve(query_rows.size() * static_cast<std::size_t>(neighbors.cols));
+  int included = 0;
+  for (int query = 0; query != queries.rows; ++query) {
+    const auto begin = static_cast<std::ptrdiff_t>(graph.distances.size());
+    if (included != neighbors.rows && query_rows[static_cast<std::size_t>(included)] == query) {
+      for (int i = 0; i != neighbors.cols; ++i) {
+        const int position = neighbors.at<int>(included, i);
+        if (position < 0) return std::nullopt;
+        if (static_cast<std::size_t>(position) >= candidate_rows.size()) {
+          throw std::runtime_error("the neighbors name position " + std::to_string(position) + " of " +
+                                   std::to_string(candidate_rows.size()) + " candidates");
+        }
+        const int candidate = candidate_rows[static_cast<std::size_t>(position)];
+        graph.distances.emplace_back(query, candidate,
+                                     query_descriptors[static_cast<std::size_t>(query)].distance(
+                                         candidate_descriptors[static_cast<std::size_t>(candidate)]));
+      }
+      ++included;
+
+      const auto first = graph.distances.begin() + begin;
+      std::sort(first, graph.distances.end(), [](const auto& a, const auto& b) {
+        return a.distance < b.distance || (a.distance == b.distance && a.matchIdx < b.matchIdx);
+      });
+      if (spec.radius > 0.0F) {
+        graph.distances.erase(std::find_if(first, graph.distances.end(),
+                                           [&spec](const auto& match) { return match.distance > spec.radius; }),
+                              graph.distances.end());
+      }
+      if (static_cast<std::ptrdiff_t>(graph.distances.size()) != begin) {
+        graph.radius = std::max(graph.radius, graph.distances.back().distance);
+      }
+    }
+    graph.relations[static_cast<std::size_t>(query) + 1] = graph.distances.size();
+  }
+  return graph;
+}
+
+}  // namespace detail
+
 std::string matcher_operation(int descriptor_size) { return "match.l2." + std::to_string(descriptor_size); }
 
 struct SwitchedMatcher::Impl {
   MatcherSpec spec;
   BackendPolicy policy;
   BackendContext context;
+  std::unique_ptr<detail::DeviceMatcher> device{};
   BackendChoice choice{};
   MatchGraph graph{};
 
@@ -128,7 +225,26 @@ const MatchGraph& SwitchedMatcher::match(const cv::Mat& queries,
   }
 
   if (choice.backend == Backend::kCuda) {
-    choice = BackendChoice{Backend::kCpu, "this build has no CUDA matcher"};
+    try {
+      if (!impl.device) impl.device = detail::make_device_matcher(impl.policy.device);
+      if (impl.device) {
+        std::optional<MatchGraph> graph =
+            match_on_device(*impl.device, queries, candidates, query_mask, candidate_mask, impl.spec);
+        if (graph) {
+          impl.graph = std::move(*graph);
+          impl.choice = std::move(choice);
+          return impl.graph;
+        }
+        choice = BackendChoice{Backend::kCpu,
+                               "a descriptor has a distance the device cannot rank (not finite); ran on the CPU"};
+      } else {
+        choice = BackendChoice{Backend::kCpu, "this build has no CUDA matcher"};
+      }
+    } catch (const std::exception& e) {
+      // A device error leaves no half-written result behind: the call runs on the CPU and says why.
+      impl.device.reset();
+      choice = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
+    }
   }
 
   impl.graph = pairs == 0 ? no_matches(queries.rows, candidates.rows, impl.spec.k)

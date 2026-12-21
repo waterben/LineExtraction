@@ -41,7 +41,11 @@ using MatchGraph = FmBruteForce<float, FdMat<float>>::Graph;
 /// the candidates in increasing distance, the first `k` of them, and of those the ones no farther than `radius`. The
 /// policy is asked with the number of query and candidate pairs the masks include as its size, so `min_pixels` counts
 /// pairs for matching. `k` = 0 runs on the CPU in every mode, and so does a call that leaves no pair to compare. A
-/// build without a CUDA matcher runs on the CPU in every mode.
+/// build without CUDA runs on the CPU in every mode.
+///
+/// On a device the search chooses the candidates, and the host computes their distances with `FdMat<float>::distance`
+/// and applies the maximum distance and the order. Where the device fails, or finds fewer than `k` candidates because
+/// a distance is not a finite `float`, the call runs on the CPU and the reason says so.
 class SwitchedMatcher {
  public:
   /// @brief Create a matcher that decides per call with the policy and this machine's context.

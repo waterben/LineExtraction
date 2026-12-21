@@ -17,6 +17,7 @@ project_cc_library(
         "@opencv//:core",
     ] + if_cuda_enabled([
         "@opencv_contrib//:cudaarithm",
+        "@opencv_contrib//:cudafeatures2d",
         "@opencv_contrib//:cudafilters",
     ]),
 )

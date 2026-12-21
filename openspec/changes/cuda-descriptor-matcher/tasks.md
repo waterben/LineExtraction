@@ -18,14 +18,17 @@ Depends: WP-001
 Covers: The GPU matches equal the CPU matches
 Touches: `tools/bazel/registry/modules/opencv_contrib/**`, `MODULE.bazel.lock`, `libs/gpu/**`, `docs/BAZEL.md`, `tools/bazel/features/README.md`
 
-- [ ] 2.1 Build `cudawarping` and `cudafeatures2d` with the CUDA flag
+- [x] 2.1 Build `cudawarping` and `cudafeatures2d` with the CUDA flag
   - Test: none -- a build rule has no assertion; the CUDA build of the target is its check
   - Change: `tools/bazel/registry/modules/opencv_contrib/4.12.0/overlay/BUILD.bazel`, `tools/bazel/registry/modules/opencv_contrib/4.12.0/source.json`, `tools/bazel/registry/modules/opencv_contrib/4.12.0/MODULE.bazel`, `MODULE.bazel.lock`, `docs/BAZEL.md`, `tools/bazel/features/README.md`
   - Validate: `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 @opencv_contrib//:cudafeatures2d`
-- [ ] 2.2 Match on the device and return the CPU path's distances
+  - Outcome: 2026-12-21: red: none, a build rule has no assertion; green: `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 @opencv_contrib//:cudafeatures2d` builds both whole modules without a patch, and `bazel build //libs/gpu/...` without CUDA builds. `bazel mod deps --lockfile_mode=error` passes, so `MODULE.bazel.lock` is unchanged. `uv run python -m tools.agents.project_overlay match <changed paths>` reports the `local-registry` stop for the module's three files, which the `toolchain` grant covers.
+- [x] 2.2 Match on the device and return the CPU path's distances
   - Test: `libs/gpu/tests/test_switched_matcher.cpp::DeviceMatchesCpu` -- fails today because there is no CUDA path; skips without a device
   - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/src/device_matcher.hpp`, `libs/gpu/src/matcher_cuda.cpp`, `libs/gpu/src/matcher.cpp`, `libs/gpu/tests/test_switched_matcher.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu/...`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_matcher`
+  - Outcome: 2026-12-21: red: with the CUDA flags, `bazel test //libs/gpu:test_switched_matcher` failed `DevicePath.ADeviceErrorRunsOnTheCpuAndSaysSo` with the reason `this build has no CUDA matcher`, and `DeviceMatchesCpu` skipped; then `bazel test //libs/gpu:test_switched_matcher` failed to build, `gpu/detail/match_graph.hpp: No such file or directory`. green: `bazel test //libs/gpu/...` passes (9 of 9), and `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_matcher //libs/gpu:test_switched_gradient` passes, 21 matcher cases with `DeviceMatchesCpu` skipped; `bazel build` of `//libs/gpu/...` with the same flags builds. With a temporary host stand-in for the device, not committed, `DeviceMatchesCpu` passed on the CPU, which checks its comparison and the path around the device, not the device. `lint-cpp`, `format-check-cpp`, `doc-check-cpp`, `license-check` and `core-build` (93 of 93 tests) pass through `python3 -m tools.ci.targets run <target>`; `uv run python -m tools.cpp.clang_tidy --files libs/gpu/src/matcher.cpp libs/gpu/src/matcher_cuda.cpp libs/gpu/tests/test_switched_matcher.cpp` reports no finding, on the build without CUDA. After the review: a query the device leaves short runs on the CPU, and two device cases joined (`OneMatcherFollowsChangingSizes`, `ADistanceTheDeviceCannotRankRunsOnTheCpu`); the two `bazel test` commands, `lint-cpp`, `format-check-cpp`, `doc-check-cpp` and clang-tidy pass again.
+    Deferred: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_switched_matcher` on a machine with a CUDA device -- this session has no GPU
 
 ## 3. WP-003 Calibration and benchmark
 

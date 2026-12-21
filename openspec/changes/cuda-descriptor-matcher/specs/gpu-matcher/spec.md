@@ -7,7 +7,8 @@
 masks, and an input that is not on the GPU, and SHALL match on the backend it
 returns. It MUST report the backend it ran last and the reason of the choice.
 It SHALL run on the CPU in every mode where every candidate is asked for
-(`k` = 0), and where the device fails.
+(`k` = 0), where the device fails, and where the device finds fewer candidates
+than asked for because a distance is not a finite number.
 
 #### Scenario: The CPU mode matches on the CPU
 
@@ -23,6 +24,17 @@ It SHALL run on the CPU in every mode where every candidate is asked for
 
 - **WHEN** `k` is 0 and the mode is `cuda`
 - **THEN** the matcher runs on the CPU and the reason says why
+
+#### Scenario: The device fails
+
+- **WHEN** the policy chooses CUDA and the device raises an error
+- **THEN** the call returns the CPU matcher's result, reports the CPU and gives
+  the error in the reason
+
+#### Scenario: A query the device cannot rank
+
+- **WHEN** a query descriptor holds a NaN and the mode is `cuda`
+- **THEN** the call returns as many matches as the CPU matcher and reports the CPU
 
 ### Requirement: The CPU path is the CPU matcher
 

@@ -1,5 +1,21 @@
 # Review
 
+## 2026-12-21 -- fresh-context reviewer (task loop) -- 5f5c6b5.. -- WP-002 The GPU path
+
+The OpenCV calls, both result layouts, the exceptions and the fields of the
+graph were read against OpenCV's sources and `FmBruteForce` and are correct for
+finite distances. Two findings, both `fix`, both fixed:
+
+- A pair at a distance that is not a finite `float` came back from the device as
+  "none" and was dropped, so a NaN descriptor (LBD of a flat region) had no
+  match on the device and `k` on the CPU. Such a call now runs on the CPU with a
+  reason of its own and keeps the device state.
+- No device case used one matcher twice. `OneMatcherFollowsChangingSizes` does,
+  across both result layouts.
+
+Noted for the calibration: device time grows with `k` times the pairs for `k`
+other than 2, while the policy sees the pairs alone.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- 82cda25.. -- WP-001 The CPU path of the switched matcher
 
 The matching logic is clean: the results, the input checks and the state after an

@@ -2,14 +2,18 @@
 /// @brief Tests of the descriptor matcher that follows the backend policy
 
 #include <gpu/calibration.hpp>
+#include <gpu/detail/match_graph.hpp>
 #include <gpu/matcher.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -22,6 +26,7 @@ using lsfm::BackendPolicy;
 using lsfm::MatcherSpec;
 using lsfm::MatchGraph;
 using lsfm::SwitchedMatcher;
+using lsfm::detail::graph_from_neighbors;
 using Mask = std::vector<uchar>;
 
 /// @brief Random descriptors, one per row.
@@ -270,6 +275,89 @@ TEST(CpuPath, TheCalibrationOfTheDescriptorSizeDecides) {
   EXPECT_NE(matcher.choice().reason.find("calibration found no size"), std::string::npos) << matcher.choice().reason;
 }
 
+/// @brief What a device returns for the input: per included query, the positions among the included candidates of its
+/// `k` nearest, -1 where there are fewer. The nearest is written last, so the graph has to order them itself.
+cv::Mat neighbors_of(
+    const cv::Mat& queries, const cv::Mat& candidates, int k, const Mask& query_mask, const Mask& candidate_mask) {
+  const MatchGraph all = brute_force(queries, candidates, spec_of(0), query_mask, candidate_mask);
+  std::vector<int> position(static_cast<std::size_t>(candidates.rows), -1);
+  int included = 0;
+  for (std::size_t j = 0; j != position.size(); ++j) {
+    if (candidate_mask.empty() || candidate_mask[j] != 0) position[j] = included++;
+  }
+  // The device is asked for no more candidates than there are.
+  k = std::min(k, included);
+  cv::Mat neighbors;
+  for (std::size_t q = 0; q != static_cast<std::size_t>(queries.rows); ++q) {
+    if (!query_mask.empty() && query_mask[q] == 0) continue;
+    cv::Mat row(1, k, CV_32SC1, cv::Scalar(-1));
+    for (std::size_t j = 0; j != static_cast<std::size_t>(k) && all.relations[q] + j != all.relations[q + 1]; ++j) {
+      row.at<int>(0, k - 1 - static_cast<int>(j)) =
+          position[static_cast<std::size_t>(all.distances[all.relations[q] + j].matchIdx)];
+    }
+    neighbors.push_back(row);
+  }
+  return neighbors;
+}
+
+TEST(GraphFromNeighbors, EqualsTheCpuMatcher) {
+  const cv::Mat queries = descriptors(14, 8, 27);
+  const cv::Mat candidates = descriptors(17, 8, 28);
+  const std::vector<std::pair<Mask, Mask>> masks{{{}, {}},
+                                                 {every_third_out(14, 1), {}},
+                                                 {{}, every_third_out(17, 0)},
+                                                 {every_third_out(14, 0), every_third_out(17, 2)}};
+  for (const auto& [query_mask, candidate_mask] : masks) {
+    for (const int k : {1, 2, 5, 20}) {
+      for (const float radius : {0.0F, 0.9F}) {
+        SCOPED_TRACE("k " + std::to_string(k) + ", radius " + std::to_string(radius));
+        const MatcherSpec spec = spec_of(k, radius);
+        const cv::Mat neighbors = neighbors_of(queries, candidates, k, query_mask, candidate_mask);
+        const auto graph = graph_from_neighbors(queries, candidates, query_mask, candidate_mask, neighbors, spec);
+        expect_same(graph.value_or(MatchGraph()), brute_force(queries, candidates, spec, query_mask, candidate_mask));
+      }
+    }
+  }
+  // The maximum distance above drops some matches and keeps some, so it is really applied.
+  const std::size_t kept = brute_force(queries, candidates, spec_of(5, 0.9F)).distances.size();
+  EXPECT_GT(kept, 0U);
+  EXPECT_LT(kept, 14U * 5U);
+}
+
+TEST(GraphFromNeighbors, AMissingNeighborGivesNoGraph) {
+  const cv::Mat queries = points({0.0F, 5.0F});
+  const cv::Mat candidates = points({1.0F, 3.0F});
+  EXPECT_TRUE(graph_from_neighbors(queries, candidates, {}, {}, (cv::Mat_<int>(2, 1) << 0, 1), spec_of(1)));
+  EXPECT_FALSE(graph_from_neighbors(queries, candidates, {}, {}, (cv::Mat_<int>(2, 1) << 0, -1), spec_of(1)));
+}
+
+TEST(GraphFromNeighbors, EqualDistancesAreOrderedByCandidate) {
+  // Both candidates are one away from the query.
+  const cv::Mat queries = points({0.0F});
+  const cv::Mat candidates = points({1.0F, -1.0F});
+  const cv::Mat neighbors = (cv::Mat_<int>(1, 2) << 1, 0);
+  const MatchGraph graph =
+      graph_from_neighbors(queries, candidates, {}, {}, neighbors, spec_of(2)).value_or(MatchGraph());
+  ASSERT_EQ(graph.distances.size(), 2U);
+  EXPECT_EQ(graph.distances[0].matchIdx, 0);
+  EXPECT_EQ(graph.distances[1].matchIdx, 1);
+}
+
+TEST(GraphFromNeighbors, NeighborsThatDoNotFitTheInputAreRefused) {
+  const cv::Mat queries = points({0.0F, 1.0F});
+  const cv::Mat candidates = points({1.0F, 3.0F});
+  const auto refused = [&](const cv::Mat& neighbors, const Mask& candidate_mask = {}) {
+    EXPECT_THROW(
+        static_cast<void>(graph_from_neighbors(queries, candidates, {}, candidate_mask, neighbors, spec_of(1))),
+        std::runtime_error);
+  };
+  refused((cv::Mat_<int>(2, 1) << 0, 2));
+  // A position among the included candidates, of which the mask leaves one.
+  refused((cv::Mat_<int>(2, 1) << 0, 1), Mask{0, 1});
+  refused((cv::Mat_<int>(1, 1) << 0));
+  refused(cv::Mat_<float>(2, 1, 0.0F));
+}
+
 #if !defined(LSFM_WITH_CUDA)
 
 TEST(CpuPath, ABuildWithoutCudaRunsOnTheCpuWhereCudaIsChosen) {
@@ -342,5 +430,178 @@ TEST(CpuPath, BadInputIsRefused) {
   refused(queries, candidates, {}, Mask(7, 1));
   refused(queries, cv::Mat(), Mask(3, 1));
 }
+
+#if defined(LSFM_WITH_CUDA)
+
+/// @brief The relative difference of two distances up to which the device and the CPU may disagree.
+constexpr float kTolerance = 1e-4F;
+
+/// @brief The largest number of neighbors the device cases ask for.
+constexpr int kMostNeighbors = 5;
+
+/// @brief Random descriptors, one per row, each of length 1 as LBD descriptors are.
+cv::Mat unit_descriptors(int rows, int cols, std::uint64_t seed) {
+  cv::Mat m = descriptors(rows, cols, seed);
+  for (int i = 0; i != rows; ++i) cv::normalize(m.row(i), m.row(i));
+  return m;
+}
+
+/// @brief Expect one query's device matches to be the CPU's.
+///
+/// `cpu` holds every query's neighbors without a maximum distance, at least one more than `k` where there are that
+/// many, so that the next distance says whether a candidate is the only one at its distance.
+void expect_device_query(const MatchGraph& device,
+                         const MatchGraph& cpu,
+                         std::size_t query,
+                         int k,
+                         float radius,
+                         std::size_t& same_checked) {
+  const std::size_t begin = cpu.relations[query];
+  const std::size_t end = cpu.relations[query + 1];
+  const std::size_t wanted = std::min(static_cast<std::size_t>(k), end - begin);
+  // A candidate within the tolerance of the maximum distance may be kept on one side and dropped on the other.
+  std::size_t at_least = 0;
+  std::size_t at_most = 0;
+  for (std::size_t i = 0; i != wanted; ++i) {
+    const float distance = cpu.distances[begin + i].distance;
+    if (radius == 0.0F || distance <= radius * (1.0F - kTolerance)) ++at_least;
+    if (radius == 0.0F || distance <= radius * (1.0F + kTolerance)) ++at_most;
+  }
+  const std::size_t first = device.relations[query];
+  const std::size_t count = device.relations[query + 1] - first;
+  ASSERT_GE(count, at_least) << "query " << query;
+  ASSERT_LE(count, at_most) << "query " << query;
+
+  for (std::size_t i = 0; i != count; ++i) {
+    const auto& actual = device.distances[first + i];
+    const auto& expected = cpu.distances[begin + i];
+    ASSERT_EQ(actual.queryIdx, static_cast<int>(query));
+    ASSERT_NEAR(actual.distance, expected.distance, kTolerance * expected.distance) << "query " << query;
+    const float margin = kTolerance * expected.distance;
+    const bool apart_below = i == 0 || expected.distance - cpu.distances[begin + i - 1].distance > margin;
+    const bool apart_above = begin + i + 1 == end || cpu.distances[begin + i + 1].distance - expected.distance > margin;
+    if (apart_below && apart_above) {
+      ASSERT_EQ(actual.matchIdx, expected.matchIdx) << "query " << query << ", match " << i;
+      ++same_checked;
+    }
+  }
+}
+
+/// @brief Expect the device to match as the CPU does for every number of neighbors, without and with a maximum
+/// distance.
+void expect_device_equals_cpu(const cv::Mat& queries,
+                              const cv::Mat& candidates,
+                              const Mask& query_mask = {},
+                              const Mask& candidate_mask = {}) {
+  SwitchedMatcher host = cpu_matcher(spec_of(kMostNeighbors + 1));
+  const MatchGraph& cpu = host.match(queries, candidates, query_mask, candidate_mask);
+  ASSERT_EQ(host.backend(), Backend::kCpu);
+  ASSERT_FALSE(cpu.distances.empty());
+
+  // The median of the nearest distances: a maximum distance that keeps some matches and drops others.
+  std::vector<float> nearest;
+  for (std::size_t q = 0; q + 1 < cpu.relations.size(); ++q) {
+    if (cpu.relations[q] != cpu.relations[q + 1]) nearest.push_back(cpu.distances[cpu.relations[q]].distance);
+  }
+  std::sort(nearest.begin(), nearest.end());
+  const float median = nearest[nearest.size() / 2];
+
+  for (const int k : {1, 2, kMostNeighbors}) {
+    for (const float radius : {0.0F, median}) {
+      SCOPED_TRACE(std::to_string(queries.rows) + " x " + std::to_string(candidates.rows) + " of " +
+                   std::to_string(queries.cols) + ", k " + std::to_string(k) + ", radius " + std::to_string(radius));
+      SwitchedMatcher device(spec_of(k, radius), policy_of(BackendMode::kCuda));
+      const MatchGraph& graph = device.match(queries, candidates, query_mask, candidate_mask);
+      ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+      ASSERT_EQ(graph.k, k);
+      ASSERT_EQ(graph.relations.size(), cpu.relations.size());
+      ASSERT_EQ(graph.relations.back(), graph.distances.size());
+      float largest = 0.0F;
+      for (const auto& match : graph.distances) largest = std::max(largest, match.distance);
+      EXPECT_EQ(graph.radius, largest);
+
+      std::size_t same_checked = 0;
+      for (std::size_t q = 0; q + 1 < cpu.relations.size(); ++q) {
+        ASSERT_NO_FATAL_FAILURE(expect_device_query(graph, cpu, q, k, radius, same_checked));
+      }
+      // Random descriptors are apart in distance, so nearly every match is held to the CPU's candidate.
+      EXPECT_GE(same_checked * 10, graph.distances.size() * 9);
+    }
+  }
+}
+
+TEST(DevicePath, DeviceMatchesCpu) {
+  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  const cv::Mat queries = unit_descriptors(3000, 72, 31);
+  const cv::Mat candidates = unit_descriptors(2500, 72, 32);
+  expect_device_equals_cpu(queries, candidates);
+  expect_device_equals_cpu(queries, candidates, every_third_out(3000, 1), every_third_out(2500, 0));
+  // One descriptor each, and fewer candidates than neighbors asked for.
+  expect_device_equals_cpu(unit_descriptors(1, 72, 33), unit_descriptors(1, 72, 34));
+  expect_device_equals_cpu(unit_descriptors(7, 72, 35), unit_descriptors(3, 72, 36));
+  expect_device_equals_cpu(unit_descriptors(200, 8, 37), unit_descriptors(300, 8, 38));
+  // A mask on one side only.
+  expect_device_equals_cpu(unit_descriptors(200, 72, 43), unit_descriptors(300, 72, 44), every_third_out(200, 0));
+  expect_device_equals_cpu(unit_descriptors(200, 72, 43), unit_descriptors(300, 72, 44), {}, every_third_out(300, 2));
+  expect_device_equals_cpu(unit_descriptors(200, 200, 39), unit_descriptors(300, 200, 40));
+}
+
+TEST(DevicePath, OneMatcherFollowsChangingSizes) {
+  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  // k = 2 has a result layout of its own on the device, which a single candidate leaves.
+  SwitchedMatcher device(spec_of(2), policy_of(BackendMode::kCuda));
+  SwitchedMatcher host = cpu_matcher(spec_of(2));
+  const std::vector<std::tuple<int, int, int>> sizes{
+      {300, 400, 72}, {20, 30, 72}, {20, 1, 72}, {50, 40, 16}, {300, 400, 72}};
+  for (const auto& [rows, candidate_rows, cols] : sizes) {
+    SCOPED_TRACE(std::to_string(rows) + " x " + std::to_string(candidate_rows) + " of " + std::to_string(cols));
+    const cv::Mat queries = unit_descriptors(rows, cols, 45);
+    const cv::Mat candidates = unit_descriptors(candidate_rows, cols, 46);
+    const MatchGraph& actual = device.match(queries, candidates);
+    ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+    const MatchGraph& expected = host.match(queries, candidates);
+    ASSERT_EQ(actual.relations, expected.relations);
+    for (std::size_t i = 0; i != expected.distances.size(); ++i) {
+      ASSERT_NEAR(actual.distances[i].distance, expected.distances[i].distance,
+                  kTolerance * expected.distances[i].distance);
+    }
+  }
+}
+
+TEST(DevicePath, ADistanceTheDeviceCannotRankRunsOnTheCpu) {
+  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  cv::Mat queries = unit_descriptors(5, 72, 47);
+  const cv::Mat candidates = unit_descriptors(6, 72, 48);
+  SwitchedMatcher matcher(spec_of(2), policy_of(BackendMode::kCuda));
+  // A descriptor of a flat region is normalized by zero.
+  queries.row(3).setTo(std::numeric_limits<float>::quiet_NaN());
+  const std::vector<std::size_t> two_each = {0, 2, 4, 6, 8, 10};
+  EXPECT_EQ(matcher.match(queries, candidates).relations, two_each);
+  EXPECT_EQ(matcher.backend(), Backend::kCpu);
+  EXPECT_NE(matcher.choice().reason.find("cannot rank"), std::string::npos) << matcher.choice().reason;
+  // The device is still there for the next call.
+  matcher.match(candidates, candidates);
+  EXPECT_EQ(matcher.backend(), Backend::kCuda) << matcher.choice().reason;
+}
+
+TEST(DevicePath, ADeviceErrorRunsOnTheCpuAndSaysSo) {
+  const cv::Mat queries = descriptors(5, 8, 41);
+  const cv::Mat candidates = descriptors(6, 8, 42);
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 1000;  // No machine has this many devices, so selecting it fails.
+  SwitchedMatcher matcher(spec_of(2), policy, usable_device());
+  const Mask query_mask = every_third_out(5, 1);
+  // Twice: the failure leaves no state behind that the next call would trip over.
+  for (int call = 0; call != 2; ++call) {
+    expect_same(matcher.match(queries, candidates, query_mask),
+                brute_force(queries, candidates, spec_of(2), query_mask));
+    EXPECT_EQ(matcher.backend(), Backend::kCpu);
+    const std::string& reason = matcher.choice().reason;
+    EXPECT_EQ(reason.rfind("the device failed (", 0), 0U) << reason;
+    EXPECT_NE(reason.find("); ran on the CPU"), std::string::npos) << reason;
+  }
+}
+
+#endif
 
 }  // namespace

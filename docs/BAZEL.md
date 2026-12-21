@@ -64,8 +64,9 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 
 ### CUDA
 
-The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm` and
-`cudafilters` of opencv_contrib, and compiles the CUDA tasks of
+The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm`,
+`cudafilters`, `cudawarping` and `cudafeatures2d` of opencv_contrib, and
+compiles the CUDA paths of `//libs/gpu` and the CUDA tasks of
 `//evaluation/performance:eval_performance`:
 
 ```bash
@@ -372,6 +373,8 @@ The following opencv_contrib modules are available for use:
 | ximgproc | `@opencv_contrib//:ximgproc` | Extended image processing |
 | cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU (CUDA builds only) |
 | cudafilters | `@opencv_contrib//:cudafilters` | Image filters on the GPU (CUDA builds only) |
+| cudawarping | `@opencv_contrib//:cudawarping` | Resize, remap, warp and pyramids on the GPU (CUDA builds only) |
+| cudafeatures2d | `@opencv_contrib//:cudafeatures2d` | Descriptor matchers, FAST and ORB on the GPU (CUDA builds only) |
 | xphoto | `@opencv_contrib//:xphoto` | Extra photo processing |
 | features2d | `@opencv_contrib//:features2d` | Feature detection/description |
 | tracking | `@opencv_contrib//:tracking` | Visual object tracking |

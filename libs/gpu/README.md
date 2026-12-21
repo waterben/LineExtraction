@@ -4,8 +4,9 @@ The runtime switch between the CPU and CUDA. The library decides, for each piece
 of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
-take; the gradient (`SwitchedGradient`) is the first, and the command that
-measures the crossover is in this package too.
+take: the gradient (`SwitchedGradient`) and the brute-force descriptor matcher
+(`SwitchedMatcher`). The command that measures the gradient's crossover is in
+this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -20,6 +21,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **BackendContext** | `gpu/backend.hpp` | What the machine offers: a usable device, the calibration, where warnings go |
 | **Calibration** | `gpu/calibration.hpp` | Timed CPU and GPU runs per operation, the crossover found in them, and their JSON file |
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
+| **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
@@ -103,6 +105,56 @@ the magnitude and to 1e-4 radians in the direction; that comparison is
 device and runs on the GPU runners.
 The requirements are in
 [the gpu-gradient spec](../../openspec/specs/gpu-gradient/spec.md).
+
+## The switched matcher
+
+`SwitchedMatcher` matches two sets of `float` descriptors, one per row of a
+`CV_32FC1` matrix, by L2 distance. A `MatcherSpec` says which matches to keep:
+the `k` nearest candidates of each query, and of those the ones no farther than
+`radius` (0 sets no maximum). Optional masks leave queries and candidates out.
+The result, a `MatchGraph`, is the `Graph` that `FmBruteForce<float,
+FdMat<float>>` of [`lib_lfd`](../lfd/README.md) fills, and on the CPU it is that
+matcher that runs.
+
+```cpp
+lsfm::MatcherSpec spec;
+spec.k = 2;
+lsfm::SwitchedMatcher matcher(spec);
+const lsfm::MatchGraph& graph = matcher.match(queries, candidates);
+// graph.distances[graph.relations[q] .. graph.relations[q + 1]) are the matches of query q.
+```
+
+Per call it asks `choose_backend` for the operation `match.l2.<size>`, `<size>`
+being the number of values of a descriptor (such as `match.l2.72`). The size of
+the work is the number of query and candidate pairs the masks include, so where
+no calibration holds the operation, `min_pixels` and `LSFM_MIN_PIXELS` are read
+as a number of pairs: with the default, `auto` takes the GPU from 4 000 000
+pairs, such as 2000 queries against 2000 candidates. `backend()` and `choice()`
+say where the last call ran and why.
+
+A call with `k` = 0, which keeps every candidate, runs on the CPU in every mode:
+the result is as large as the search, so copying and sorting it would dominate.
+Where the device fails, running out of its memory included, the call runs on the
+CPU and the reason starts with `the device failed`. The device cannot rank a
+distance that is not a finite `float`, such as that of a descriptor holding a
+NaN; where that leaves a query with fewer than `k` candidates, the call runs on
+the CPU too and says so. A NaN in a candidate that enough others outrank goes
+unnoticed, and has no defined place on the CPU either.
+
+On a device, `cv::cuda::DescriptorMatcher` chooses the `k` candidates of each
+query and the host computes their distances again with `FdMat<float>::distance`,
+then orders them and applies `radius`. A pair's distance is therefore the CPU's;
+only the choice among candidates at nearly equal distances can differ. Per query
+the device gives as many matches as the CPU, at distances equal within a
+relative 1e-4, and the same candidate where the neighboring distances differ by
+more than that; a candidate within 1e-4 of `radius` may be kept on one side and
+dropped on the other. That comparison is `DeviceMatchesCpu` in
+`tests/test_switched_matcher.cpp`, which skips without a device.
+
+Both paths need memory that grows with the number of pairs. For `k` other than 2
+the device holds one `float` per pair, queries times candidates, while it
+selects. On the CPU, `FmBruteForce` holds 16 bytes per pair before it trims to
+`k`.
 
 ## Measuring the crossover
 
