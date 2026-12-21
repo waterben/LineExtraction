@@ -39,6 +39,12 @@ They MUST report the backend they ran last and the reason of the choice.
 - **THEN** the image runs on the CPU, the reason names the failure and no
   half-written result is returned
 
+#### Scenario: The Rayleigh noise estimate is refused
+
+- **WHEN** a phase congruency operator is created with noise method -2, or another
+  negative value than -1
+- **THEN** the constructor throws `std::invalid_argument`
+
 #### Scenario: A bad image is refused
 
 - **WHEN** the image is empty or not `CV_8UC1`

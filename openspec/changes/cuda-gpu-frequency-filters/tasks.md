@@ -15,8 +15,7 @@ Touches: `libs/gpu/**`
   - Test: `libs/gpu/tests/test_frequency.cpp::QuadratureDeviceMatchesCpu` -- skips without a device
   - Change: `libs/gpu/src/device_frequency.hpp`, `libs/gpu/src/frequency_cuda.cpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/BUILD.bazel`
   - Validate: `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
-  - Outcome: 2026-12-21: red: no `gpu/detail/frequency_bank.hpp`, and in the CUDA build `ADeviceFailureFallsBackToTheCpu` failed with `this build has no CUDA frequency filter`; green: the CUDA 12.6 build of `//libs/gpu/...` compiles and links, `//libs/gpu:all` passes with and without the CUDA flag, a device that fails falls back to the CPU with the reason, and `TheFilterBankReproducesTheCpuResponses` applies the device's bank with `cv::dft` and `cv::mulSpectrums` and gets the CPU class's even and odd responses within 1e-3. The bank is declared in `include/gpu/detail/frequency_bank.hpp`, where a test can reach it, not in `src/device_frequency.hpp`. NOT PROVEN on a device: `QuadratureDeviceMatchesCpu` skips here and has not run.
-    Deferred: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_frequency` on a machine with a CUDA device -- this session has no GPU, so `QuadratureDeviceMatchesCpu` skips
+  - Outcome: 2026-12-21: red: no `gpu/detail/frequency_bank.hpp`, and in the CUDA build `ADeviceFailureFallsBackToTheCpu` failed with `this build has no CUDA frequency filter`; green: the CUDA 12.6 build of `//libs/gpu/...` compiles and links, `//libs/gpu:all` passes with and without the CUDA flag, a device that fails falls back to the CPU with the reason, and `TheFilterBankReproducesTheCpuResponses` applies the device's bank with `cv::dft` and `cv::mulSpectrums` and gets the CPU class's even and odd responses within 1e-3. The bank is declared in `include/gpu/detail/frequency_bank.hpp`, where a test can reach it, not in `src/device_frequency.hpp`. On a device: 2026-12-21, `bazel test -c opt --//tools/bazel/features:cuda=true //libs/gpu:test_frequency` at 3630fdf on a GTX 1060 (driver 561.17, CUDA 12.6, Linux) passes all 12 cases, none skipped.
 
 ## 2. WP-002 The switched phase congruency operators
 
@@ -24,14 +23,17 @@ Depends: 1.2
 Covers: The switched frequency operators follow the backend policy; The GPU results agree with the CPU results
 Touches: `libs/gpu/**`
 
-- [ ] 2.1 Run `PCLgf` and `PCSqf` through `SwitchedPhaseCongruency` on the CPU
+- [x] 2.1 Run `PCLgf` and `PCSqf` through `SwitchedPhaseCongruency` on the CPU
   - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyCpuPath` -- fails today because the class does not exist
   - Change: `libs/gpu/include/gpu/frequency.hpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`
   - Validate: `bazel test //libs/gpu:test_frequency`
-- [ ] 2.2 Accumulate the scales, estimate the noise and compute phase congruency on the GPU
+  - Outcome: 2026-12-21: red: `test_frequency` did not build, no `SwitchedPhaseCongruency`; green: `bazel test //libs/gpu:test_frequency` passes (in mode cpu every result, phase congruency included, equals `PCLgf` or `PCSqf<uchar, float>` bit for bit for a padded and two unpadded images, the median estimate and a fixed threshold, changing sizes and a region; kind and operation names, ranges, one scale on the CPU in every mode, refused images and parameters). Two defects of the CPU classes, left unchanged: a `PCSqf` that has processed nothing reads past its empty bank on a first image of 128 x 128, so the switched operator builds the bank with a probe image of another size; `rayleighMode` indexes past its edges for some amplitudes, so the switched operator refuses that estimate (D-001).
+- [x] 2.2 Accumulate the scales, estimate the noise and compute phase congruency on the GPU
   - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyDeviceMatchesCpu` -- skips without a device
   - Change: `libs/gpu/src/device_frequency.hpp`, `libs/gpu/src/frequency_cuda.cpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`, `python3 -m tools.ci.targets run doc-check-cpp`
+  - Outcome: 2026-12-21: red: no `make_phase_congruency_bank` or `noise_threshold`; green: `bazel test //libs/gpu/...` passes, the CUDA 12.6 build of `//libs/gpu/...` compiles and links, `//libs/gpu:all` passes with the CUDA flag and `doc-check-cpp` passes. `TheFilterBankReproducesTheCpuResults` applies each bank with `cv::dft`, accumulates and computes phase congruency with OpenCV's CPU calls and the device's noise estimate, and reaches `PCLgf` and `PCSqf` within the bounds (largest phase congruency difference 4.2e-5, no pixel off by 0.01). NOT PROVEN on a device: the CUDA calls have not run; `PhaseCongruencyDeviceMatchesCpu` skips here.
+    Deferred: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_frequency` on a machine with a CUDA device -- this session has no GPU, so `PhaseCongruencyDeviceMatchesCpu` skips
 
 ## 3. WP-003 Calibration of the frequency operators
 

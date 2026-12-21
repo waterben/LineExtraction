@@ -92,8 +92,9 @@ None.
 - The transforms are complex to complex, as the CPU's `fft2` is: the odd filter
   is not Hermitian, so a real-to-complex shortcut would not give both odd
   components. A half-spectrum variant is a later optimization.
-- The noise estimate (median or Rayleigh mode of the first scale's amplitude)
-  runs on the host with the CPU's own functions. A device median would be a
+- The noise estimate (the median of the first scale's amplitude) runs on the host
+  with the CPU's own function. The CPU classes' other estimate, the Rayleigh
+  mode, is refused, because its function writes out of bounds for some images. A device median would be a
   second definition of the estimate; the cost is one plane downloaded per image.
 - A phase congruency bank of fewer than two scales runs on the CPU in every
   mode, because the frequency spread divides by `nscale - 1`.

@@ -21,17 +21,18 @@ namespace detail {
 
 /// @brief One result of a device frequency operator that can be downloaded, all of them `CV_32F`.
 enum class FrequencyResult : std::uint8_t {
-  kEven,       ///< @brief The even response
-  kOddX,       ///< @brief The x component of the odd response
-  kOddY,       ///< @brief The y component of the odd response
-  kOdd,        ///< @brief The magnitude of the odd response
-  kDirection,  ///< @brief `atan2(oy, ox)` in radians from -pi to pi
-  kEnergy,     ///< @brief The magnitude of the odd and the even response
-  kPhase       ///< @brief `atan2(even, odd)` in radians
+  kEven,            ///< @brief The even response
+  kOddX,            ///< @brief The x component of the odd response
+  kOddY,            ///< @brief The y component of the odd response
+  kOdd,             ///< @brief The magnitude of the odd response
+  kDirection,       ///< @brief `atan2(oy, ox)` in radians from -pi to pi
+  kEnergy,          ///< @brief The magnitude of the odd and the even response
+  kPhase,           ///< @brief `atan2(even, odd)` in radians
+  kPhaseCongruency  ///< @brief The phase congruency, which only a bank with accumulation parameters has
 };
 
 /// @brief The number of values of `FrequencyResult`.
-constexpr std::size_t kFrequencyResults = static_cast<std::size_t>(FrequencyResult::kPhase) + 1;
+constexpr std::size_t kFrequencyResults = static_cast<std::size_t>(FrequencyResult::kPhaseCongruency) + 1;
 
 /// @brief A filter bank kept on a CUDA device and applied to images there.
 class DeviceFrequency {

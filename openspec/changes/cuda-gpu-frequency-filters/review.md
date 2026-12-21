@@ -1,5 +1,23 @@
 # Review
 
+## 2026-12-21 -- fresh-context reviewer (task loop) -- 3630fdf.. -- WP-002 The switched phase congruency operators
+
+No wrong result was found on the device path by reading it against OpenCV's
+source. Five `fix` findings and one `decide`, none high.
+
+- Medium: `noise_method = -2`, the Rayleigh estimate, throws `cv::Exception` for
+  a black image, dropped the device state for an error of the host, and was not
+  documented. Resolved with the next one.
+- Medium, `decide`: `rayleighMode` writes one value past its array for about 3
+  percent of maxima, silently in an optimized build, and the new class made that
+  reachable. Decided in D-001: the new class refuses the method.
+- Medium: the constructor ran the Rayleigh estimate for `pc_lgf`. Gone with it.
+- Low: the note on `pc_sqf`'s NaN named too many results and was missing from the
+  header; `pc_lgf` had lost its test of a DFT size with two odd sides. Both are
+  corrected, and `TwoOddDftSidesLeavePcSqfOnlyItsEvenResponse` holds the note.
+- Low: a negative noise method without a meaning was accepted. It is refused.
+- Low: the README understated the overflow. It names the refusal and the reason.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- e827ce4.. -- WP-001 The switched quadrature filter
 
 No wrong result was found on the device path by reading it against OpenCV's
