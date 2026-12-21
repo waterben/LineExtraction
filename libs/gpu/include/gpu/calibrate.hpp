@@ -34,8 +34,9 @@ struct CalibrationRequest {
 /// @return The specs.
 [[nodiscard]] std::vector<GradientSpec> default_calibration_specs();
 
-/// @brief The image sizes the command times by default, from 0.15 MP to 4K.
-/// @return Seven sizes in ascending order of pixels.
+/// @brief The image sizes the command times by default, from 160x120 (0.02 MP) to 4K, so a GPU that wins from a few
+/// tens of thousands of pixels has its crossover inside the sweep.
+/// @return Nine sizes in ascending order of pixels.
 [[nodiscard]] std::vector<cv::Size> default_calibration_sizes();
 
 /// @brief Where the timings and the device come from, so a test can supply both.
