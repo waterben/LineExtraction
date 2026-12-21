@@ -56,7 +56,8 @@ command writes more operations into the file.
   `calibrate.hpp`, `BUILD.bazel`, `README.md`), `libs/gpu/python`,
   `tools/bazel/registry/modules/opencv_contrib/4.12.0` (overlay and
   `source.json` digest), `MODULE.bazel.lock`.
-- Dependencies: `lib_gpu` depends on `lib_lfd`; under the CUDA flag also on
+- Dependencies: `lib_gpu` depends on `lib_lfd_matching`, the headers of the
+  brute-force matcher split out of `lib_lfd`; under the CUDA flag also on
   `@opencv_contrib//:cudafeatures2d`, which builds `cudawarping` and
   `@opencv//:features2d`. These are parts of opencv_contrib and OpenCV that the
   license ledger already covers (Apache-2.0).
@@ -80,9 +81,10 @@ then the generic descriptors, then the stereo and motion filters on the GPU.
 
 ## Decisions
 
-- The matcher lives in `lib_gpu` and depends on `lib_lfd`, as the gradient
-  lives there and depends on `lib_imgproc`: `lib_lfd` stays free of the switch
-  and of CUDA.
+- The matcher lives in `lib_gpu` and depends on `lib_lfd_matching`, as the
+  gradient lives there and depends on `lib_imgproc`: `lib_lfd` stays free of the
+  switch and of CUDA, and `lib_gpu` does not link the ARPACK, LAPACK and BLAS
+  that `lib_lfd` needs for its pairwise matcher.
 - The result is `FmBruteForce`'s `Graph`, so a caller of the CPU matcher reads
   the GPU's answer the same way.
 - The CPU path is `FmBruteForce` itself, not a second brute-force loop.

@@ -11,3 +11,7 @@ Why: should the GPU also return full distance rows? The result is as large as th
 ## D-003 -- 2026-12-21 -- proposal -- open
 What: no ratio test and no cross check in the matcher.
 Why: the split said ratio and mutual-check results like `FmBruteForce`, which has neither; adding them would be new behavior without a CPU reference.
+
+## D-004 -- 2026-12-21 -- 1.1 Match on the CPU through `SwitchedMatcher` and report the backend and the reason -- open
+What: the three header-only files of the brute-force matcher became the target `//libs/lfd:lib_lfd_matching`, which `lib_lfd` re-exports and `lib_gpu` depends on.
+Why: the review found that depending on `lib_lfd` made `le_gpu` and `lsfm_gpu_calibrate` load the system's ARPACK, LAPACK and BLAS, so `import le_gpu` would fail without them. The split changes nothing for users of `lib_lfd`.

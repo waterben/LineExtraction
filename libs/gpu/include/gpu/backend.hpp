@@ -55,6 +55,9 @@ enum class Backend {
 constexpr std::uint64_t kDefaultMinPixels = 4000000;
 
 /// @brief The inputs of the decision between the CPU and CUDA that a program or its environment sets.
+///
+/// `min_pixels` is compared with the size of the work, `Workload::pixels`, so for descriptor matching it counts
+/// descriptor pairs, and one policy sets both thresholds until a calibration replaces them.
 struct BackendPolicy {
   BackendMode mode = BackendMode::kAuto;         ///< @brief What the caller asks for
   std::uint64_t min_pixels = kDefaultMinPixels;  ///< @brief Mode auto's threshold without a calibration
@@ -78,7 +81,7 @@ struct BackendPolicy {
 /// @brief One piece of work whose backend is to be chosen.
 struct Workload {
   std::string operation{};   ///< @brief The operation's name, such as `gradient.sobel.3`, the key of a calibration
-  std::uint64_t pixels = 0;  ///< @brief The number of pixels it processes
+  std::uint64_t pixels = 0;  ///< @brief Its size: pixels of an image, or descriptor pairs of a `match.*` operation
   bool on_device = false;    ///< @brief True when its input already lives on the GPU
 };
 

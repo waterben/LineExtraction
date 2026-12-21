@@ -12,6 +12,7 @@ project_cc_library(
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "//libs/lfd:lib_lfd_matching",
         "@nlohmann_json//:json",
         "@opencv//:core",
     ] + if_cuda_enabled([
