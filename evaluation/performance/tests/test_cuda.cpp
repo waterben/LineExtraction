@@ -9,15 +9,25 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <utility>
 
 namespace {
 
-/// @brief Skips its tests on a machine without a CUDA device
+/// @brief True when the job requires a device: a missing one then fails the test instead of skipping it
+bool device_required() {
+  const char* value = std::getenv("LSFM_REQUIRE_CUDA_DEVICE");  // NOLINT(concurrency-mt-unsafe)
+  return value != nullptr && *value != '\0';
+}
+
+/// @brief Skips its tests on a machine without a CUDA device, or fails them where the job requires one
 class CudaTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    if (cv::cuda::getCudaEnabledDeviceCount() < 1) GTEST_SKIP() << "no CUDA device";
+    if (cv::cuda::getCudaEnabledDeviceCount() < 1) {
+      if (device_required()) FAIL() << "no CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+      GTEST_SKIP() << "no CUDA device";
+    }
   }
 
   /// @brief A reproducible random image

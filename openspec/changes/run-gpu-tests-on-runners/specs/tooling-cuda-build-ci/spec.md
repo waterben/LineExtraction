@@ -35,12 +35,14 @@ workflow SHALL run those tests on Windows runners the repository variable
 A test that needs a CUDA device SHALL fail, instead of skipping, when the
 environment variable `LSFM_REQUIRE_CUDA_DEVICE` is set to a non-empty value and
 no usable device is found. The GPU jobs MUST set it, so a runner whose driver
-works but whose build has no usable device cannot pass for nothing. Without the
+works but whose build has no usable device cannot pass for nothing, and MUST NOT
+reuse a cached test result, which would hide a device that is gone. Without the
 variable the test MUST skip, as it does on a machine without a GPU.
 
 #### Scenario: A GPU runner without a usable device fails the job
 
-- **WHEN** the GPU job runs on a runner where OpenCV reports no CUDA device
+- **WHEN** the GPU job runs on a runner where OpenCV reports no CUDA device,
+  even if an earlier run there passed
 - **THEN** `SwitchedGradient.DeviceMatchesCpu` and `CudaTest` fail
 
 #### Scenario: A machine without a GPU still skips

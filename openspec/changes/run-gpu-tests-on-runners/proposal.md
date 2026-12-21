@@ -9,8 +9,7 @@ skips without one, and `libs/gpu/README.md` says it runs on the GPU runners:
 it does not, so the GPU path has never been compared with the CPU path on a
 GPU. A GPU job that finds a CUDA build with no usable device also passes for
 nothing, because a skipped test is a pass to Bazel and `nvidia-smi` alone does
-not show that OpenCV sees the device (a build whose architectures the card
-cannot run reports no device).
+not show that the build can use the device.
 
 ## What Changes
 
@@ -20,6 +19,7 @@ cannot run reports no device).
   CUDA device fails, instead of skipping, when that variable is set and the
   device is missing: `test_cuda`'s fixture, `SwitchedGradient.DeviceMatchesCpu`
   and `CudaDevice.ADeviceHasANameAndACapability`.
+- The jobs reuse no cached test result and give each test 300 seconds.
 - The documents that say what the GPU runners run are updated.
 
 Non-goals: no new runner, no change to who may start the job, no change to
@@ -42,8 +42,9 @@ Non-goals: no new runner, no change to who may start the job, no change to
 - Made stale and updated: `docs/development/ci.md` (the table row, the label
   row and the GPU runners section), `docs/BAZEL.md` (the CUDA section),
   `openspec/specs/tooling-cuda-build-ci/spec.md` (by the delta)
-- Staying accurate: `libs/gpu/README.md` (already says the device case runs on
-  the GPU runners), `evaluation/performance/README.md`, `tools/bazel/features/README.md`
+- Also updated: `libs/gpu/README.md` and the comment on `test_cuda` in
+  `evaluation/performance/BUILD.bazel`, which said only that the tests skip
+- Staying accurate: `evaluation/performance/README.md`, `tools/bazel/features/README.md`
 - Lister terms: paths `.github/workflows/cuda-gpu.yml`,
   `libs/gpu/tests/test_switched_gradient.cpp`, `libs/gpu/tests/test_cuda_device.cpp`,
   `evaluation/performance/tests/test_cuda.cpp`; terms `LSFM_REQUIRE_CUDA_DEVICE`,

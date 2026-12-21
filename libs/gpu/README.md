@@ -100,7 +100,8 @@ The Gaussian's `scale` defaults to 100: the CPU class's default of 1 rounds a
 On a GPU the device path equals the CPU path in `gx` and `gy`, to 1e-5 relative in
 the magnitude and to 1e-4 radians in the direction; that comparison is
 `DeviceMatchesCpu` in `tests/test_switched_gradient.cpp`, which skips without a
-device and runs on the GPU runners.
+device and runs on the GPU runners, where `LSFM_REQUIRE_CUDA_DEVICE=1` makes a
+missing device a failure.
 The requirements are in
 [the gpu-gradient spec](../../openspec/specs/gpu-gradient/spec.md).
 
