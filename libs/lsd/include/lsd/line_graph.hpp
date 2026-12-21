@@ -390,10 +390,12 @@ class LineGraphBuilder {
     double x, y;
   };
 
-  // A segment's geometry in double precision: position s along (ny, -nx).
+  // A segment's geometry in double precision: position s along (ny, -nx), from
+  // begin up to end. A segment with swapped end points starts at end.
   struct Ray {
     double nx, ny, d, begin, end;
     double anchor, offset_variance, angle_variance;
+    bool swapped;
 
     bool usable() const {
       return std::isfinite(d) && std::isfinite(begin) && std::isfinite(end) && std::hypot(nx, ny) > 0.5;
@@ -463,10 +465,11 @@ class LineGraphBuilder {
     for (std::size_t i = 0; i != segments.size(); ++i) {
       const Segment& s = segments[i];
       const LineUncertainty<FT>& u = uncertainties[i];
+      const bool swapped = s.start() > s.end();
       rays.push_back(Ray{static_cast<double>(s.normalX()), static_cast<double>(s.normalY()),
-                         static_cast<double>(s.originDist()), static_cast<double>(s.start()),
-                         static_cast<double>(s.end()), static_cast<double>(u.anchor),
-                         static_cast<double>(u.offset_variance), static_cast<double>(u.angle_variance)});
+                         static_cast<double>(s.originDist()), static_cast<double>(swapped ? s.end() : s.start()),
+                         static_cast<double>(swapped ? s.start() : s.end()), static_cast<double>(u.anchor),
+                         static_cast<double>(u.offset_variance), static_cast<double>(u.angle_variance), swapped});
     }
     return rays;
   }
@@ -952,9 +955,12 @@ class LineGraphBuilder {
                      const std::vector<double>& contrast,
                      const std::vector<Cluster>& clusters) const {
     std::vector<LineEdge<FT>> edges(rays.size());
+    // whether the edge runs from its ray's end to its begin; without contrast it runs as the segment does
+    std::vector<bool> backward(rays.size());
     for (std::size_t i = 0; i != edges.size(); ++i) {
+      backward[i] = contrast[i] < 0 || (!(contrast[i] > 0) && rays[i].swapped);
       edges[i].chain = chains[i];
-      edges[i].reversed = contrast[i] < 0;
+      edges[i].reversed = backward[i] != rays[i].swapped;
       edges[i].contrast = static_cast<FT>(std::abs(contrast[i]));
       edges[i].uncertainty = uncertainties[i];
     }
@@ -983,12 +989,12 @@ class LineGraphBuilder {
         incidence.line = m.line;
         incidence.role = LineNodeRole::Through;
         if (m.side != Side::Through) {
-          const bool starts = (m.side == Side::Start) != edge.reversed;
+          const bool starts = (m.side == Side::Start) != backward[m.line];
           incidence.role = starts ? LineNodeRole::Start : LineNodeRole::End;
           (starts ? edge.start : edge.end) = nodes.size();
         }
         const double s = ray.project(fit.position);
-        incidence.position = static_cast<FT>(edge.reversed ? ray.end - s : s - ray.begin);
+        incidence.position = static_cast<FT>(backward[m.line] ? ray.end - s : s - ray.begin);
         incidence.distance = static_cast<FT>(ray.distance(fit.position));
         incidences.push_back(incidence);
       }

@@ -101,8 +101,10 @@ class TestEvaluateJunctions:
             evaluate_junctions(points, np.zeros((3, 3)))
         with pytest.raises(ValueError, match="covariances"):
             evaluate_junctions(points, points, covariances=np.zeros((2, 2, 2)))
-        with pytest.raises(ValueError, match="positive definite"):
-            evaluate_junctions(points, points, covariances=np.zeros((3, 2, 2)))
+        for covariance in ([[0, 0], [0, 0]], [[-1, 0], [0, -1]], [[1, 0.5], [0, 1]]):
+            covariances = np.tile(np.array(covariance, dtype=float), (3, 1, 1))
+            with pytest.raises(ValueError, match="positive definite"):
+                evaluate_junctions(points, points, covariances=covariances)
 
     def test_accepts_nested_lists(self) -> None:
         metrics = evaluate_junctions(

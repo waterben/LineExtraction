@@ -223,7 +223,7 @@ def evaluate_junctions(
     :return: Junction metrics.
     :rtype: JunctionMetrics
     :raises ValueError: If an array does not have the stated shape, or a
-        covariance is singular.
+        covariance is not symmetric and positive definite.
     """
     found = np.asarray(detected, dtype=np.float64)
     known = np.asarray(gt_junctions, dtype=np.float64)
@@ -237,8 +237,11 @@ def evaluate_junctions(
             raise ValueError(
                 f"covariances must have shape ({len(found)}, 2, 2), not {spreads.shape}"
             )
-        if not (np.linalg.det(spreads) > 0).all():
-            raise ValueError("covariances must be positive definite")
+        symmetric = np.allclose(spreads, spreads.transpose(0, 2, 1))
+        # a negative definite matrix has a positive determinant too
+        positive = (spreads[:, 0, 0] > 0) & (np.linalg.det(spreads) > 0)
+        if not (symmetric and positive.all()):
+            raise ValueError("covariances must be symmetric and positive definite")
 
     distances = np.linalg.norm(found[:, None] - known[None], axis=2)
     rows, cols = np.nonzero(distances <= threshold)

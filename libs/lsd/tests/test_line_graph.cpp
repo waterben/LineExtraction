@@ -387,6 +387,38 @@ TEST(LineGraph, SetsUnusableSegmentsApart) {
   }
 }
 
+TEST(LineGraph, TakesSegmentsWithSwappedEndPoints) {
+  const std::vector<Segment> segments{segment(10, 50, 49, 50), segment(50, 10, 50, 49), segment(51, 51, 90, 90)};
+  std::vector<Segment> swapped = segments;
+  for (Segment& s : swapped) s.endPointSwap();
+  // bright below the horizontal segment, so that its edge has a direction of its own
+  const cv::Mat flat = cv::Mat::zeros(100, 100, CV_32F);
+  cv::Mat gy = flat.clone();
+  gy(cv::Rect(0, 48, 48, 5)) = 1;
+
+  for (const bool gradients : {false, true}) {
+    const Graph expected = gradients ? Builder().build(segments, flat, gy) : Builder().build(segments);
+    const Graph graph = gradients ? Builder().build(swapped, flat, gy) : Builder().build(swapped);
+    ASSERT_EQ(graph.nodes().size(), expected.nodes().size());
+    EXPECT_EQ(graph.constraints(false).lines, expected.constraints(false).lines);
+    for (std::size_t i = 0; i != segments.size(); ++i) {
+      const auto &edge = graph.edges()[i], &other = expected.edges()[i];
+      EXPECT_EQ(edge.uncertainty.angle_variance, other.uncertainty.angle_variance);
+      // the contrast directs an edge whatever the segment's own direction, which decides without one
+      const bool directed = other.contrast > 0;
+      EXPECT_EQ(directed, gradients && i == 0);
+      EXPECT_EQ(edge.reversed, directed != other.reversed);
+      const auto &from = graph.nodes()[edge.start].position,
+                 &to = expected.nodes()[directed ? other.start : other.end].position;
+      EXPECT_NEAR(from[0], to[0], 1e-9);
+      EXPECT_NEAR(from[1], to[1], 1e-9);
+      // the start point named by `reversed` is the one next to the edge's start node
+      const auto start = edge.reversed ? swapped[i].endPoint() : swapped[i].startPoint();
+      EXPECT_LT(std::hypot(start[0] - from[0], start[1] - from[1]), 2);
+    }
+  }
+}
+
 TEST(LineGraph, FindsRenderedCorners) {
   const cv::Size size(320, 260);
   for (double noise : {0.0, 5.0}) {
