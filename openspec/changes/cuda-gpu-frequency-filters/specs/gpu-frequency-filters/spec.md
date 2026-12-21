@@ -49,9 +49,10 @@ They MUST report the backend they ran last and the reason of the choice.
 For the same parameters and image, the GPU path SHALL use the filters of the CPU
 operator, the same DFT size and the same replicated padding. The even and the
 two odd responses MUST equal the CPU's within 1e-3 of the largest absolute value
-of that CPU result. The energy MUST agree within the same bound. Where the CPU
-energy is above a tenth of its largest value, the direction and the phase MUST
-agree within 1e-2 radians modulo a full turn. The phase congruency MUST agree
+of that CPU result. The energy MUST agree within the same bound. The
+direction MUST agree within 1e-2 radians modulo a full turn where the CPU's odd
+magnitude is above a tenth of its largest value, and the phase where the CPU's
+energy is. The phase congruency MUST agree
 within 1e-2 in at least 99 percent of the pixels.
 
 #### Scenario: Every result on the device matches the CPU
@@ -64,6 +65,11 @@ within 1e-2 in at least 99 percent of the pixels.
 
 - **WHEN** images of different sizes are processed one after the other
 - **THEN** each result matches the CPU result for that image
+
+#### Scenario: A result outlives the next image
+
+- **WHEN** a result is read and another image is processed
+- **THEN** the result read before is unchanged on the GPU path
 
 ### Requirement: The calibration covers the frequency operators
 

@@ -6,14 +6,17 @@ Depends: none
 Covers: The switched frequency operators follow the backend policy; The GPU results agree with the CPU results
 Touches: `libs/gpu/**`
 
-- [ ] 1.1 Run the CPU quadrature filter through `SwitchedQuadratureLgf` with the policy and report the choice
+- [x] 1.1 Run the CPU quadrature filter through `SwitchedQuadratureLgf` with the policy and report the choice
   - Test: `libs/gpu/tests/test_frequency.cpp::QuadratureCpuPath` -- fails today because `gpu/frequency.hpp` does not exist
   - Change: `libs/gpu/include/gpu/frequency.hpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/BUILD.bazel`
   - Validate: `bazel test //libs/gpu:test_frequency`
-- [ ] 1.2 Run the filter on the GPU with a filter bank kept on the card
+  - Outcome: 2026-12-21: red: `test_frequency` did not build, no `gpu/frequency.hpp`; green: `bazel test //libs/gpu:test_frequency` passes (in mode cpu every result equals `QuadratureLGF<uchar, float>` bit for bit for a DFT-size and a padded image and two parameter sets, ranges and names, a build or machine without a device on the CPU in every mode, a size below the threshold on the CPU, changing sizes, a region, refused images and parameters). `libs/gpu/BUILD.bazel` needed no change: its globs pick the new files up.
+- [x] 1.2 Run the filter on the GPU with a filter bank kept on the card
   - Test: `libs/gpu/tests/test_frequency.cpp::QuadratureDeviceMatchesCpu` -- skips without a device
   - Change: `libs/gpu/src/device_frequency.hpp`, `libs/gpu/src/frequency_cuda.cpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/BUILD.bazel`
   - Validate: `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
+  - Outcome: 2026-12-21: red: no `gpu/detail/frequency_bank.hpp`, and in the CUDA build `ADeviceFailureFallsBackToTheCpu` failed with `this build has no CUDA frequency filter`; green: the CUDA 12.6 build of `//libs/gpu/...` compiles and links, `//libs/gpu:all` passes with and without the CUDA flag, a device that fails falls back to the CPU with the reason, and `TheFilterBankReproducesTheCpuResponses` applies the device's bank with `cv::dft` and `cv::mulSpectrums` and gets the CPU class's even and odd responses within 1e-3. The bank is declared in `include/gpu/detail/frequency_bank.hpp`, where a test can reach it, not in `src/device_frequency.hpp`. NOT PROVEN on a device: `QuadratureDeviceMatchesCpu` skips here and has not run.
+    Deferred: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_frequency` on a machine with a CUDA device -- this session has no GPU, so `QuadratureDeviceMatchesCpu` skips
 
 ## 2. WP-002 The switched phase congruency operators
 
