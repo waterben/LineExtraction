@@ -1,0 +1,41 @@
+# Tasks
+
+## 1. WP-001 Build and validate the graph
+
+Depends: none
+Touches: `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/README.md`, `examples/lsd/`
+
+- [ ] 1.1 A fitted line reports an offset and angle variance that match its measured error
+  - Test: `libs/lsd/tests/test_line_graph.cpp::LineUncertainty.MatchesMonteCarloScatter` -- fails today because no line reports a variance
+  - Change: `libs/lsd/include/lsd/line_uncertainty.hpp`, `libs/lsd/tests/test_line_graph.cpp`
+  - Validate: `bazel test //libs/lsd:test_line_graph`
+- [ ] 1.2 Segments that meet share a typed node with a position and a covariance
+  - Test: `libs/lsd/tests/test_line_graph.cpp::LineGraph.TypesEveryJunction` -- fails today because no graph exists
+  - Change: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/test_line_graph.cpp`
+  - Validate: `bazel test //libs/lsd:test_line_graph`
+- [ ] 1.3 A junction without gradient evidence along each branch is dissolved
+  - Test: `libs/lsd/tests/test_line_graph.cpp::LineGraph.RejectsAMeetingWithoutEdges` -- fails today because no graph exists
+  - Change: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/test_line_graph.cpp`
+  - Validate: `bazel test //libs/lsd:test_line_graph`
+- [ ] 1.4 Known corners of rendered scenes are found at the stated precision and recall
+  - Test: `libs/lsd/tests/test_line_graph.cpp::LineGraph.FindsRenderedCorners` -- fails today because no graph exists
+  - Change: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/test_line_graph.cpp`, `libs/lsd/README.md`, `examples/lsd/src/lsd_graph.cpp`, `examples/lsd/README.md`
+  - Validate: `bazel test //libs/lsd:test_line_graph`, `bazel build //examples/lsd:lsd_graph`
+
+## 2. WP-002 Export junctions and bind the graph
+
+Depends: WP-001
+Touches: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/`, `libs/lsd/README.md`, `libs/lsd/python/`, `python/lsfm/synthetic/`, `docs/internal/backlog.md`
+
+- [ ] 2.1 Validated junctions export as flat point-on-line constraints
+  - Test: `libs/lsd/tests/test_line_graph.cpp::LineGraph.ExportsPointOnLineConstraints` -- fails today because the graph has no export
+  - Change: `libs/lsd/include/lsd/line_graph.hpp`, `libs/lsd/tests/test_line_graph.cpp`, `libs/lsd/README.md`
+  - Validate: `bazel test //libs/lsd:test_line_graph`
+- [ ] 2.2 Python builds the graph from a detector and reads it as arrays
+  - Test: `libs/lsd/python/tests/test_le_lsd.py::TestLineGraph` -- fails today because `le_lsd` has no graph
+  - Change: `libs/lsd/python/src/line_graph_binding.cpp`, `libs/lsd/python/src/line_graph_binding.hpp`, `libs/lsd/python/src/module_le_lsd.cpp`, `libs/lsd/python/BUILD.bazel`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
+  - Validate: `bazel test //libs/lsd/python:all`
+- [ ] 2.3 Detected junctions are scored against known ones
+  - Test: `python/lsfm/synthetic/tests/test_evaluation.py::TestEvaluateJunctions` -- fails today because no such metric exists
+  - Change: `python/lsfm/synthetic/evaluation.py`, `python/lsfm/synthetic/__init__.py`, `python/lsfm/synthetic/tests/test_evaluation.py`, `docs/internal/backlog.md`
+  - Validate: `bazel test //python/lsfm/synthetic:test_evaluation`
