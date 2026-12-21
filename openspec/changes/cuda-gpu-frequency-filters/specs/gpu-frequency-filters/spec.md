@@ -1,0 +1,100 @@
+# gpu-frequency-filters Specification
+
+## ADDED Requirements
+
+### Requirement: The switched frequency operators follow the backend policy
+
+`SwitchedQuadratureLgf::process` and `SwitchedPhaseCongruency::process` SHALL ask
+`choose_backend` with the operation name `frequency.<kind>.<number of scales>`,
+the pixel count of the image and an input that is not on the GPU, and SHALL run
+the CPU operator when it returns the CPU and the GPU path when it returns CUDA.
+They MUST report the backend they ran last and the reason of the choice.
+
+#### Scenario: The CPU mode is the CPU operator
+
+- **WHEN** the policy's mode is `cpu` and an image is processed
+- **THEN** every result equals the result of the CPU class with the same
+  parameters
+
+#### Scenario: A build without CUDA runs on the CPU in every mode
+
+- **WHEN** the build has no CUDA and the mode is `cuda` or `auto`
+- **THEN** the operator runs on the CPU and reports the CPU
+
+#### Scenario: A bank of fewer than two scales stays on the CPU
+
+- **WHEN** a phase congruency operator has fewer than two scales and the mode is
+  `cuda`
+- **THEN** it runs on the CPU and the reason names the number of scales
+
+#### Scenario: A region of a larger image
+
+- **WHEN** the image is a region of a larger one and the mode is `cuda`
+- **THEN** the results are those of the region alone, as the CPU operator gives
+  them
+
+#### Scenario: A device error falls back to the CPU
+
+- **WHEN** the device fails while processing an image
+- **THEN** the image runs on the CPU, the reason names the failure and no
+  half-written result is returned
+
+#### Scenario: A bad image is refused
+
+- **WHEN** the image is empty or not `CV_8UC1`
+- **THEN** `process` throws `std::invalid_argument`
+
+### Requirement: The GPU results agree with the CPU results
+
+For the same parameters and image, the GPU path SHALL use the filters of the CPU
+operator, the same DFT size and the same replicated padding. The even and the
+two odd responses MUST equal the CPU's within 1e-3 of the largest absolute value
+of that CPU result. The energy MUST agree within the same bound. Where the CPU
+energy is above a tenth of its largest value, the direction and the phase MUST
+agree within 1e-2 radians modulo a full turn. The phase congruency MUST agree
+within 1e-2 in at least 99 percent of the pixels.
+
+#### Scenario: Every result on the device matches the CPU
+
+- **WHEN** an image is processed on the GPU and on the CPU with the same
+  parameters
+- **THEN** the results agree within the bounds above
+
+#### Scenario: A change of image size
+
+- **WHEN** images of different sizes are processed one after the other
+- **THEN** each result matches the CPU result for that image
+
+### Requirement: The calibration covers the frequency operators
+
+`lsfm_gpu_calibrate` SHALL time each default frequency operator on the CPU and on
+the GPU, copies and result downloads included, and write one crossover per
+operation name into the calibration file beside the gradients'.
+
+#### Scenario: The written file names each frequency operation
+
+- **WHEN** the command succeeds on a machine with a device
+- **THEN** the file holds an entry for `frequency.quadrature_lgf.1`,
+  `frequency.pc_lgf.4` and `frequency.pc_sqf.4`
+
+#### Scenario: No device
+
+- **WHEN** there is no usable device
+- **THEN** nothing is timed and no file is written
+
+### Requirement: The switched frequency operators are available from Python
+
+`le_gpu` SHALL expose both operators. `process` MUST accept a two-dimensional
+`uint8` array, and every result read back MUST be an array that a later
+`process` does not change.
+
+#### Scenario: CPU mode from Python
+
+- **WHEN** an image is processed from Python in mode `cpu`
+- **THEN** the results are `float32` arrays of the image's size and the backend
+  reads `cpu`
+
+#### Scenario: Bad input
+
+- **WHEN** the array is not two-dimensional `uint8` or the kind is unknown
+- **THEN** a `ValueError` or `TypeError` is raised

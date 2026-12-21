@@ -1,0 +1,57 @@
+# Tasks
+
+## 1. WP-001 The switched quadrature filter
+
+Depends: none
+Covers: The switched frequency operators follow the backend policy; The GPU results agree with the CPU results
+Touches: `libs/gpu/**`
+
+- [ ] 1.1 Run the CPU quadrature filter through `SwitchedQuadratureLgf` with the policy and report the choice
+  - Test: `libs/gpu/tests/test_frequency.cpp::QuadratureCpuPath` -- fails today because `gpu/frequency.hpp` does not exist
+  - Change: `libs/gpu/include/gpu/frequency.hpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/BUILD.bazel`
+  - Validate: `bazel test //libs/gpu:test_frequency`
+- [ ] 1.2 Run the filter on the GPU with a filter bank kept on the card
+  - Test: `libs/gpu/tests/test_frequency.cpp::QuadratureDeviceMatchesCpu` -- skips without a device
+  - Change: `libs/gpu/src/device_frequency.hpp`, `libs/gpu/src/frequency_cuda.cpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/BUILD.bazel`
+  - Validate: `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
+
+## 2. WP-002 The switched phase congruency operators
+
+Depends: 1.2
+Covers: The switched frequency operators follow the backend policy; The GPU results agree with the CPU results
+Touches: `libs/gpu/**`
+
+- [ ] 2.1 Run `PCLgf` and `PCSqf` through `SwitchedPhaseCongruency` on the CPU
+  - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyCpuPath` -- fails today because the class does not exist
+  - Change: `libs/gpu/include/gpu/frequency.hpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`
+  - Validate: `bazel test //libs/gpu:test_frequency`
+- [ ] 2.2 Accumulate the scales, estimate the noise and compute phase congruency on the GPU
+  - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyDeviceMatchesCpu` -- skips without a device
+  - Change: `libs/gpu/src/device_frequency.hpp`, `libs/gpu/src/frequency_cuda.cpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/README.md`
+  - Validate: `bazel test //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`, `python3 -m tools.ci.targets run doc-check-cpp`
+
+## 3. WP-003 Calibration of the frequency operators
+
+Depends: 2.2
+Covers: The calibration covers the frequency operators
+Touches: `libs/gpu/**`, `docs/BAZEL.md`
+
+- [ ] 3.1 Time the frequency operators and write their crossovers with `lsfm_gpu_calibrate`
+  - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateFrequency` -- fails today because the calibration knows only gradients
+  - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
+  - Validate: `bazel test //libs/gpu/...`
+
+## 4. WP-004 Python and benchmark rows
+
+Depends: 2.2
+Covers: The switched frequency operators are available from Python
+Touches: `libs/gpu/python/**`, `evaluation/performance/**`
+
+- [ ] 4.1 Expose both operators in `le_gpu`
+  - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_phase_congruency_cpu_mode` -- fails today because `le_gpu` has no such class
+  - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`
+  - Validate: `bazel test //libs/gpu/python/...`
+- [ ] 4.2 Add benchmark rows for both operators in each mode
+  - Test: none -- a benchmark row has no assertion; the build is its check
+  - Change: `evaluation/performance/src/gpuFrequency.cpp`, `evaluation/performance/src/main.cpp`, `evaluation/performance/README.md`
+  - Validate: `bazel build //evaluation/performance/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //evaluation/performance/...`
