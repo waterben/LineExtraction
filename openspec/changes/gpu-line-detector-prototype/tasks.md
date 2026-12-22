@@ -5,14 +5,16 @@
 Depends: none
 Touches: `libs/gpu/**`
 
-- [ ] 1.1 Split and fit given chains as `LsdCC` does
+- [x] 1.1 Split and fit given chains as `LsdCC` does
   - Test: `libs/gpu/tests/test_line_chains.cpp::LineChains.SplitAndFitEqualLsdCc` -- fails today because the header does not exist; it hands `LsdCC`'s own chains to the reference and compares the ranges exactly and the lines within the tolerance
   - Change: `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/src/line_rules.hpp`, `libs/gpu/src/line_chains.cpp`, `libs/gpu/tests/test_line_chains.cpp`
   - Validate: `bazel test //libs/gpu:test_line_chains`
-- [ ] 1.2 Link edge pixels into ordered chains by local rules
+  - Outcome: `bazel test //libs/gpu:test_line_chains` passed, with 34273 segments and 13391 splits equal to `LsdCC`'s and the lines within 2.7e-7 rad and 1.4e-4 px; `.venv/bin/python -m tools.cpp.doc_comments` on `line_chains.hpp` and `line_rules.hpp` and `.venv/bin/codespell` on the four files found nothing new
+- [x] 1.2 Link edge pixels into ordered chains by local rules
   - Test: `libs/gpu/tests/test_line_chains.cpp::LineChains` -- fails today because nothing links; the cases cover a line, a staircase, a closed contour, a fork, a chain without a seed and a real image, on which every link joins neighbors and no pixel is used twice
   - Change: `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/src/line_rules.hpp`, `libs/gpu/src/line_chains.cpp`, `libs/gpu/tests/test_line_chains.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu:test_line_chains`
+  - Outcome: test-after; the linking rules were settled in the main conversation after the first ones broke diagonal edges (D-004). `bazel test -c opt //libs/gpu:test_line_chains`: 12 of 12 cases, among them 44 half planes and 5 circles that each give one chain. The cases fail when the straight step comes first on a diagonal, as two of them did before the change.
 
 ## 2. WP-002 Its accuracy against `LsdCC`, measured before any kernel exists
 

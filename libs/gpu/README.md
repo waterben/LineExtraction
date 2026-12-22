@@ -159,6 +159,32 @@ the CPU runs:
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).
 
+## The line chains, a prototype
+
+`gpu/detail/line_chains.hpp` is a line segment detector whose every rule reads a
+fixed neighborhood or one range of points, so that device kernels can give
+exactly the result of its sequential form. It is private to this package,
+promises no interface and runs on the CPU only for now.
+
+It takes the edges of an 8-bit image as `LsdCC` does, links them into chains,
+and splits and fits the chains as `LsdCC` does with no flags and no gap search:
+on the same chains both give the same ranges. Only the linking differs.
+`LsdCC` walks from one seed after another and takes a pixel out of play once a
+chain has it, so what a chain finds depends on the chains before it. Here every
+edge pixel claims at most one successor and keeps at most one of the pixels
+that claim it, so the chains are the same in whatever order the pixels are
+visited. A closed contour is cut before its first pixel in row-major order.
+
+The suppression can leave a diagonal edge two pixels wide. `LsdCC` marks the
+corner pixels beside a diagonal step as used; the chains go around those corners
+and then lose every second one of a run, which leaves one side of the edge. A
+chain is kept when enough points stay and one of its pixels, a removed corner
+included, exceeds the upper threshold.
+
+`//evaluation/performance:compare_line_chains` measures what the difference in
+the linking does to the segments
+([results](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)).
+
 ## The switched frequency operators
 
 `SwitchedQuadratureLgf` is a `Quadrature<uchar, float, float, float, float>` that
