@@ -353,6 +353,30 @@ below. The run used the default threshold of that time, 4 000 000 pairs, and
 so matched 1000 against 1000 on the CPU; on a card like this one, run
 `lsfm_gpu_calibrate` once.
 
+### oxygen: the LBD descriptor
+
+`SwitchedLbd` on the same card and build, measured on 2026-12-22: random lines of
+20 to 180 pixels in the `short` gradients of a 1920x1080 image, 9 bands of 7
+rows, copies included. The CPU path is `FdcLBD` on one thread, so the last column
+compares the GPU with one core of the Ryzen 5 3600. The GPU's descriptors equal
+the CPU's to the last bit there, on Linux and natively on Windows
+(`DevicePath.DeviceMatchesCpu`).
+
+`bench_lbd`, means of 3 repetitions:
+
+| Lines | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|
+| 1000 | 160 ms | 4.85 ms | 33 |
+| 4000 | 630 ms | 14.0 ms | 45 |
+| 10000 | 1608 ms | 32.2 ms | 50 |
+
+The `lbd.9x7` operation of an `lsfm_gpu_calibrate` run, medians of 9 repetitions
+from 50 to 4000 lines, is in
+[oxygen-gtx1060-lbd.json](calibration/oxygen-gtx1060-lbd.json). The GPU is faster
+at every size measured, so the crossover is at 50 lines or below. Other jobs used
+the machine's CPU during most of that run; the largest size took 1.7 times as
+long on the GPU in an earlier one.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,

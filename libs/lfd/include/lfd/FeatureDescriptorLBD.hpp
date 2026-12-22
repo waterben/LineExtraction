@@ -13,6 +13,7 @@
 #include <geometry/line.hpp>
 #include <imgproc/interpolate.hpp>
 #include <lfd/FeatureDescriptor.hpp>
+#include <lfd/detail/lbd_bands.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
 #include <vector>
@@ -64,50 +65,23 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   cv::Mat dx, dy;          ///< Gradient images in x and y direction
   int numBand, widthBand;  ///< Number of bands and width of each band
 
-  std::vector<FT> coefLocal, coefGlobal;  ///< Local and global Gaussian smoothing coefficients
-  cv::Mat_<FT> bands;                     ///< Band accumulation matrix (8 rows x numBand cols)
+  detail::LbdBands<FT> region;  ///< Row weights of the support region and the step from band sums to descriptor
+  cv::Mat_<FT> bands;           ///< Band accumulation matrix (8 rows x numBand cols)
   FT *pgdLBandSum, *ngdLBandSum, *pgdL2BandSum, *ngdL2BandSum, *pgdOBandSum, *ngdOBandSum, *pgdO2BandSum,
       *ngdO2BandSum;  ///< Non-owning pointers into band rows for positive/negative gradient sums
 
   int heightOfLSP, imageWidth, imageHeight,
       descriptorSize;  ///< Line support region height, image dimensions, and descriptor size
 
-  FT invN2, invN3;  ///< Inverse normalization factors for boundary and interior bands
-
-  /// @brief Maximum element value before re-normalization (empirical, Z. Wang).
-  static constexpr FT CLIP_THRESHOLD = FT(0.4);
-
   // Prevent copying — raw pointers alias into `bands`, so copies would dangle.
   FdcLBD(const FdcLBD&) = delete;
   FdcLBD& operator=(const FdcLBD&) = delete;
 
   /// @brief Initialize internal coefficients and data structures.
-  /// Computes local/global Gaussian smoothing coefficients, sets up band
-  /// accumulation matrix, and caches image dimensions and normalization factors.
+  /// Computes the row weights, sets up the band accumulation matrix, and caches
+  /// the image dimensions.
   void init() {
-    // compute local and global band smoothing coefficients
-    int isize = widthBand * 3;
-    coefLocal.resize(static_cast<size_t>(isize));
-    FT u = static_cast<FT>(isize) / static_cast<FT>(2);
-    FT sigma = static_cast<FT>(widthBand * 2 + 1) / static_cast<FT>(2);
-    FT invsigma2 = static_cast<FT>(-1) / (static_cast<FT>(2) * sigma * sigma);
-    FT dis;
-
-    for (int i = 0; i != isize; ++i) {
-      dis = static_cast<FT>(i) - u;
-      coefLocal[static_cast<size_t>(i)] = static_cast<FT>(exp(static_cast<double>(dis * dis * invsigma2)));
-    }
-
-    isize = numBand * widthBand;
-    coefGlobal.resize(static_cast<size_t>(isize));
-    u = static_cast<FT>(isize) / static_cast<FT>(2);
-    sigma = u;
-    invsigma2 = static_cast<FT>(-1) / (static_cast<FT>(2) * sigma * sigma);
-    for (int i = 0; i != isize; ++i) {
-      dis = static_cast<FT>(i) - u;
-      coefGlobal[static_cast<size_t>(i)] = static_cast<FT>(exp(static_cast<double>(dis * dis * invsigma2)));
-    }
-
+    region = detail::LbdBands<FT>(numBand, widthBand);
 
     // the summation of {g_dL |g_dL>0 } etc. for each band of the region;
     bands.create(8, numBand);
@@ -126,10 +100,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
     imageWidth = dx.cols - 1;
     imageHeight = dx.rows - 1;
     descriptorSize =
-        numBand * 8;  // each band, we compute the m( pgdL, ngdL,  pgdO, ngdO) and std( pgdL, ngdL,  pgdO, ngdO);
-
-    invN2 = 1 / static_cast<FT>(widthBand * 2);
-    invN3 = 1 / static_cast<FT>(widthBand * 3);
+        region.size();  // each band, we compute the m( pgdL, ngdL,  pgdO, ngdO) and std( pgdL, ngdL,  pgdO, ngdO);
   }
 
  protected:
@@ -155,9 +126,10 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
     // exact coordinates
     Vec2<FT> sCor0, sCor, d;
     // convert upper left pos in LSR coords to local coords (rotate + translate)
-    sCor0 = line.line2world(Vec2<FT>(-static_cast<FT>(lengthOfLSP - 1) / 2, -static_cast<FT>(heightOfLSP - 1) / 2),
-                            line.centerPoint());
+    sCor0 = region.first_sample(line, lengthOfLSP);
 
+    const std::vector<FT>& coefLocal = region.local_weights();
+    const std::vector<FT>& coefGlobal = region.global_weights();
     bands.setTo(0);
 
     for (int hID = 0; hID < heightOfLSP; ++hID) {
@@ -252,66 +224,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
       }
     }
 
-    // construct line descriptor
-    FT* desVec = dst;
-    int desID;
-    // Note that the first and last bands only have (lengthOfLSP * widthBand * 2.0) pixels which are counted.
-    FT invN, temp;
-    for (bandID = 0; bandID < numBand; ++bandID) {
-      if (bandID == 0 || bandID == numBand - 1)
-        invN = invN2;
-      else
-        invN = invN3;
-
-      desID = bandID * 8;
-      temp = pgdLBandSum[bandID] * invN;
-      desVec[desID] = temp;  // mean value of pgdL;
-      desVec[desID + 4] =
-          static_cast<FT>(sqrt(std::max(FT(0), pgdL2BandSum[bandID] * invN - temp * temp)));  // std value of pgdL;
-
-      temp = ngdLBandSum[bandID] * invN;
-      desVec[desID + 1] = temp;  // mean value of ngdL;
-      desVec[desID + 5] =
-          static_cast<FT>(sqrt(std::max(FT(0), ngdL2BandSum[bandID] * invN - temp * temp)));  // std value of ngdL;
-
-      temp = pgdOBandSum[bandID] * invN;
-      desVec[desID + 2] = temp;  // mean value of pgdO;
-      desVec[desID + 6] =
-          static_cast<FT>(sqrt(std::max(FT(0), pgdO2BandSum[bandID] * invN - temp * temp)));  // std value of pgdO;
-
-      temp = ngdOBandSum[bandID] * invN;
-      desVec[desID + 3] = temp;  // mean value of ngdO;
-      desVec[desID + 7] =
-          static_cast<FT>(sqrt(std::max(FT(0), ngdO2BandSum[bandID] * invN - temp * temp)));  // std value of ngdO;
-    }
-
-    // Normalize means and standard deviations separately.
-    // Accumulate sum-of-squares for means (indices 0-3 per band)
-    // and stds (indices 4-7 per band) across ALL bands.
-    FT sumSqM = 0;
-    FT sumSqS = 0;
-    for (int i = 0; i < numBand; ++i) {
-      int base = i * 8;
-      for (int k = 0; k < 4; ++k) sumSqM += dst[base + k] * dst[base + k];
-      for (int k = 4; k < 8; ++k) sumSqS += dst[base + k] * dst[base + k];
-    }
-    FT invNormM = (sumSqM > 0) ? static_cast<FT>(1) / static_cast<FT>(sqrt(sumSqM)) : 0;
-    FT invNormS = (sumSqS > 0) ? static_cast<FT>(1) / static_cast<FT>(sqrt(sumSqS)) : 0;
-    for (int i = 0; i < numBand; ++i) {
-      int base = i * 8;
-      for (int k = 0; k < 4; ++k) dst[base + k] *= invNormM;
-      for (int k = 4; k < 8; ++k) dst[base + k] *= invNormS;
-    }
-
-    cv::Mat dstMat(1, descriptorSize, cv::DataType<FT>::type, dst);
-    // In order to reduce the influence of non-linear illumination,
-    // a threshold is used to limit the value of element in the unit feature
-    // vector no larger than this threshold. In Z.Wang's work, a value of 0.4 is found
-    // empirically to be a proper threshold.
-    dstMat.setTo(CLIP_THRESHOLD, dstMat > CLIP_THRESHOLD);
-
-    // re-normalize desVec;
-    dstMat *= 1.0 / static_cast<FT>(cv::norm(dstMat, cv::NORM_L2));
+    region.descriptor(bands.template ptr<FT>(), dst);
   }
 
  public:
@@ -330,8 +243,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
         dy(dyImg),
         numBand(nBand),
         widthBand(wBand),
-        coefLocal(),
-        coefGlobal(),
+        region(nBand, wBand),
         bands(),
         pgdLBandSum(nullptr),
         ngdLBandSum(nullptr),
@@ -344,9 +256,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
         heightOfLSP(0),
         imageWidth(0),
         imageHeight(0),
-        descriptorSize(0),
-        invN2(0),
-        invN3(0) {
+        descriptorSize(0) {
     this->options_.push_back(OptionManager::OptionEntry("num_band", nBand, "ushort", "Number of bands."));
     this->options_.push_back(OptionManager::OptionEntry("width_band", wBand, "ushort", "Width of band."));
 
@@ -361,8 +271,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   FdcLBD(const MatMap& data, ushort nBand = 9, ushort wBand = 7)
       : numBand(nBand),
         widthBand(wBand),
-        coefLocal(),
-        coefGlobal(),
+        region(nBand, wBand),
         bands(),
         pgdLBandSum(nullptr),
         ngdLBandSum(nullptr),
@@ -375,9 +284,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
         heightOfLSP(0),
         imageWidth(0),
         imageHeight(0),
-        descriptorSize(0),
-        invN2(0),
-        invN3(0) {
+        descriptorSize(0) {
     this->options_.push_back(OptionManager::OptionEntry("num_band", nBand, "ushort", "Number of bands."));
     this->options_.push_back(OptionManager::OptionEntry("width_band", wBand, "ushort", "Width of band."));
 

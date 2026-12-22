@@ -33,6 +33,7 @@ The `lfd` library provides a unified framework for:
 - Multiple band configurations
 - Rotation normalization support
 - Template-based for flexible types
+- Its header alone is the target `//libs/lfd:lib_lfd_lbd`, which links no detector and no ARPACK
 
 **LR Descriptor** (`LRDescriptor.hpp`):
 
