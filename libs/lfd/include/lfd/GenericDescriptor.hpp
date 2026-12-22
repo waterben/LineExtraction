@@ -364,19 +364,19 @@ struct GchGradImgInterpolate {
       // next row
       sCor0 += dN;
 
-      // compute mean and compute variance of grad
+      // compute mean and deviation of grad; rounding can put a variance just below 0
       dst[0] = tmp = sumXP * norm;
-      dst[5] = std::sqrt(sum2XP * norm - tmp * tmp);
+      dst[5] = std::sqrt(std::max(sum2XP * norm - tmp * tmp, FT(0)));
       dst[1] = tmp = sumXN * norm;
-      dst[6] = std::sqrt(sum2XN * norm - tmp * tmp);
+      dst[6] = std::sqrt(std::max(sum2XN * norm - tmp * tmp, FT(0)));
       dst[2] = tmp = sumYP * norm;
-      dst[7] = std::sqrt(sum2YP * norm - tmp * tmp);
+      dst[7] = std::sqrt(std::max(sum2YP * norm - tmp * tmp, FT(0)));
       dst[3] = tmp = sumYN * norm;
-      dst[8] = std::sqrt(sum2YN * norm - tmp * tmp);
-      // compute mean and compute variance of img
+      dst[8] = std::sqrt(std::max(sum2YN * norm - tmp * tmp, FT(0)));
+      // compute mean and deviation of img
       tmp = sum * norm;
       dst[4] = tmp * 2;
-      dst[9] = std::sqrt(sum2 * norm - tmp * tmp) * 2;
+      dst[9] = std::sqrt(std::max(sum2 * norm - tmp * tmp, FT(0))) * 2;
       dst += 10;
     }
   }

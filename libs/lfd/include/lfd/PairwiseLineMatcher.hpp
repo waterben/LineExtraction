@@ -292,7 +292,7 @@ class PairwiseLineMatcher {
         // check whether the geometric information of pairs (idLeft1,idLeft2) and (idRight1,idRight2) have already been
         // computed.
         if (!dataLeft1.bComputed) {  // have not been computed yet
-          length1 = lineRight1.length();
+          length1 = lineLeft1.length();
           length2 = lineLeft2.length();
 
           if (lineLeft1.intersection(lineLeft2, interSectionPoint)) {
@@ -440,8 +440,6 @@ class PairwiseLineMatcher {
     typename EigenMAP::iterator iter;
     size_t id;
     int idLeft2, idRight2;
-    FT sideValueL, sideValueR;
-    Vec2<FT> point;
     FT relativeAngleLeft, relativeAngleRight;  // the relative angle of each line pair
     FT relativeAngleDif;
 
@@ -482,10 +480,6 @@ class PairwiseLineMatcher {
       const LineData& lineDataRight1 = lineDataRight_[static_cast<size_t>(idRight1)];
 
       // remove all potential assignments in conflict with top matched line pair
-      Vec2<FT> e_sLeft = lineDataLeft1.end - lineDataLeft1.start;
-      Vec2<FT> e_sRight = lineDataRight1.end - lineDataRight1.start;
-      FT coefLeft = std::sqrt(e_sLeft.x() * e_sLeft.x() + e_sLeft.y() * e_sLeft.y());
-      FT coefRight = std::sqrt(e_sRight.x() * e_sRight.x() + e_sRight.y() * e_sRight.y());
       for (; iter != eigenMap_.end() && iter->first >= minOfEigenVec_;) {
         id = iter->second;
         idLeft2 = cm[id].queryIdx;
@@ -501,20 +495,8 @@ class PairwiseLineMatcher {
         const LineData& lineDataRight2 = lineDataRight_[static_cast<size_t>(idRight2)];
 
         // check sidedness constraint, the middle point of line2 should lie on the same side of line1.
-        // sideValue = (y-ys)*(xe-xs)-(x-xs)*(ye-ys);
-        point = 0.5 * (lineDataLeft2.start + lineDataLeft2.end);
-        sideValueL =
-            (point.y() - lineDataLeft1.start.y()) * e_sLeft.x() - (point.x() - lineDataLeft1.start.x()) * e_sLeft.y();
-        sideValueL = sideValueL / coefLeft;
-
-        point = 0.5 * (lineDataRight2.start + lineDataRight2.end);
-        sideValueR =
-            (point.y() - lineDataRight1.start.y()) * e_sLeft.x() - (point.x() - lineDataRight1.start.x()) * e_sLeft.y();
-        sideValueR = sideValueR / coefRight;
-
-        if (sideValueL * sideValueR < 0 && std::abs(sideValueL) > 5 &&
-            std::abs(sideValueR) > 5) {  // have the different sign, conflict happens.
-          eigenMap_.erase(iter++);
+        if (sideOf(lineDataLeft1, lineDataLeft2) * sideOf(lineDataRight1, lineDataRight2) < 0) {
+          eigenMap_.erase(iter++);  // have the different sign, conflict happens.
           continue;
         }
 
@@ -540,6 +522,23 @@ class PairwiseLineMatcher {
   }
 
  private:
+  /// @brief Side of a line on which another line of the same image lies.
+  ///
+  /// The direction of a short line is a few degrees off, so it does not tell the side of a point
+  /// that lies almost on the line, and the farther away the point is, the less it does.
+  /// @param line The line
+  /// @param other The other line, which stands for its middle point
+  /// @return 1 or -1 for the two sides, 0 if the point is too close to the line to tell
+  static int sideOf(const LineData& line, const LineData& other) {
+    const Vec2<FT> direction = line.end - line.start;
+    const Vec2<FT> offset = static_cast<FT>(0.5) * (other.start + other.end - line.start - line.end);
+    const FT distance = (offset.y() * direction.x() - offset.x() * direction.y()) / direction.norm();
+    // at least 5 pixels, and about 3 degrees seen from the middle of the line
+    const FT margin = std::max(static_cast<FT>(5), static_cast<FT>(0.05) * offset.norm());
+    if (std::abs(distance) <= margin) return 0;
+    return distance > 0 ? 1 : -1;
+  }
+
   /// @brief Max allowed relative angle difference between line pairs.
   FT relativeAngleDifferenceThreshold_;
   /// @brief Max allowed intersection ratio difference.

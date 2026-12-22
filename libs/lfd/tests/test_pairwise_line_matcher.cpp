@@ -77,3 +77,32 @@ TYPED_TEST(PairwiseLineMatcherTest, TakesCandidatesPerLine) {
   ASSERT_EQ(matches.size(), this->left.size());
   for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx);
 }
+
+// The rules compare each image with itself, so the right image may be turned or scaled.
+TYPED_TEST(PairwiseLineMatcherTest, MatchesATurnedImage) {
+  for (LineSegment<TypeParam>& l : this->right) {
+    const Vec2<TypeParam> b = l.startPoint(), e = l.endPoint();
+    l = LineSegment<TypeParam>(Vec2<TypeParam>(b.y(), 100 - b.x()), Vec2<TypeParam>(e.y(), 100 - e.x()));
+  }
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  ASSERT_EQ(matches.size(), this->left.size());
+  for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx);
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, MatchesAScaledImage) {
+  for (LineSegment<TypeParam>& l : this->right) {
+    const Vec2<TypeParam> b = l.startPoint() / TypeParam(4), e = l.endPoint() / TypeParam(4);
+    l = LineSegment<TypeParam>(b, e);
+  }
+  // only the start of the last line is found, so the rules depend on the other line of each pair
+  const Vec2<TypeParam> b = this->right.back().startPoint(), e = this->right.back().endPoint();
+  const Vec2<TypeParam> part = b + (e - b) / TypeParam(8);
+  this->right.back() = LineSegment<TypeParam>(b, part);
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  ASSERT_EQ(matches.size(), this->left.size());
+  for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx);
+}

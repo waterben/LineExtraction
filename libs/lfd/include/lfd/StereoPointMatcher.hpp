@@ -44,7 +44,7 @@ class StereoPointMatcher : public OptionManager {
   std::vector<size_t> mLeft_;   ///< Left match counts
   std::vector<size_t> mRight_;  ///< Right match counts
 
-  FT distTh_;  ///< Distance threshold (0 = auto)
+  FT distTh_;  ///< Largest descriptor distance (0 = twice the mean)
 
  public:
   /// @brief Construct a stereo point matcher.
@@ -52,7 +52,7 @@ class StereoPointMatcher : public OptionManager {
   /// @param maxDist Maximum distance in pixels (default: 10000)
   /// @param angleTh Angle threshold in degrees (default: 5)
   /// @param minYOverlap Minimum Y overlap ratio (default: 0.5)
-  /// @param distTh Descriptor distance threshold, 0 = auto (default: 0)
+  /// @param distTh Largest descriptor distance of a match, 0 = twice the mean distance (default: 0)
   /// @param r Radius for radius matching (default: 0)
   /// @param kk Number of nearest neighbors (default: 0)
   StereoPointMatcher(
@@ -65,7 +65,8 @@ class StereoPointMatcher : public OptionManager {
     static_cast<void>(minYOverlap);
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
+    this->options_.push_back(
+        OptionManager::OptionEntry("distTh", distTh, type, "Largest descriptor distance (0 = twice the mean)."));
   }
 
   /// @brief Match with pre-computed candidates and descriptors.
@@ -217,7 +218,7 @@ class StereoPointMatcher : public OptionManager {
     }
 
     mean /= static_cast<FT>(count);
-    mean *= 2;
+    const FT limit = distTh_ > 0 ? distTh_ : 2 * mean;
 
     matches.reserve(candidatesL.size() / 10);
     startL = 0;
@@ -231,14 +232,14 @@ class StereoPointMatcher : public OptionManager {
       const match_type& fmR = candidatesR[relationsR[static_cast<size_t>(fmL.matchIdx)]];
 
       // L-R-Check
-      if (fmR.queryIdx == fmL.queryIdx && fmR.distance <= mean) {
+      if (fmR.queryIdx == fmL.queryIdx && fmR.distance <= limit) {
         matches.push_back(fmL);
       }
       startL = endL;
     });
   }
 
-  /// @brief Apply an option: distTh, the distance threshold, which the matching does not read yet.
+  /// @brief Apply an option: distTh, the largest descriptor distance of a match.
   /// @param name Option name
   /// @param value New option value; one out of range is ignored
   void setOptionImpl(const std::string& name, double value) override {

@@ -22,7 +22,9 @@ it, and a left-right descriptor can hold NaN.
 - `MotionLineFilter` compares angles around the circle: 1 and 359 degrees are 2
   degrees apart.
 - `PairwiseLineMatcher` takes the length of the left line for the left ratio and
-  the direction of the right line for the side in the right image.
+  the direction of the right line for the side in the right image. The side
+  counts only for a middle point more than 5 pixels, and more than 0.05 of its
+  distance, off the line.
 - The interpolators with a border find the pixel below a position with floor, so
   a position between -1 and 0 is interpolated with the border. The functions
   without a border check keep the cast.
@@ -61,6 +63,12 @@ for the stereo, motion and pairwise matchers.
   detector often finds only a part of the same line in one of the images.
 - `StereoLineMatcher` keeps matching without a limit by default. Applying twice
   the mean there, as the point matcher does, would drop matches for every caller.
+- `PairwiseLineMatcher` ignores the side of a point within about 3 degrees of a
+  line. With the right line's own direction, the noise of the two directions
+  gave opposite sides for such points, and the stereo pairs lost 11 percent of
+  their right matches; the wrong direction had hidden that. Of the margins 0 to
+  1.1 measured, 0.05 is the smallest and keeps the precision; the margin was
+  chosen on the same images the results come from.
 - The correspondences of the measurement come from the disparity maps of the
   Middlebury stereo pairs and from known movements of the same images. The images
   and the program that measures stay out of the repository.

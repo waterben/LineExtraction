@@ -12,6 +12,11 @@
 #include <geometry/line.hpp>
 #include <imgproc/interpolate.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
 namespace lsfm {
 
 /// @brief Compute mean value along a line segment with sub-pixel interpolation.
@@ -212,202 +217,34 @@ struct FastMean {
   /// @param[in] mag Input image (magnitude or intensity).
   /// @param[in] l Line segment to sample along.
   /// @param[in] dist Distance between sample points in pixels (default: 1).
-  /// @return Mean value of all samples along the line.
+  /// @return Mean value of all samples along the line, 0 if the line is outside the image.
   template <template <class> class PT>
   static inline FT process(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
-    CV_Assert(cv::DataType<MT>::type == mag.type());
-
-    int step = static_cast<int>(dist);
-    if (step < 1) step = 1;
-    FT ret = 0, nstep, nx = fabs(l.normalX()), ny = fabs(l.normalY());
-    int n = 0, cols = mag.cols - IP::BorderEnd, rows = mag.rows - IP::BorderEnd,
-        matStepY = static_cast<int>(mag.step[0] / sizeof(MT));
-    LineSegment<FT, PT> tl = l;
-    // make sure line is not outside of box
-    tl.trim2Box(cols, rows, IP::BorderStart, IP::BorderStart);
-    PT<FT> start = l.startPoint(), end = l.endPoint();
-
-    const MT* data = nullptr;
-    if (nx > ny) {
-      if (getX(start) < 1) {
-        getX(start) = 1;
-        getY(start) = l.y(1);
-      } else if (getX(start) > cols) {
-        getX(start) = cols;
-        getY(start) = l.y(cols);
-      }
-
-      if (getX(end) < 1) {
-        getX(end) = 1;
-        getY(end) = l.y(1);
-      } else if (getX(end) > cols) {
-        getX(end) = cols;
-        getY(end) = l.y(cols);
-      }
-
-      if (getY(start) > getY(end)) std::swap(start, end);
-
-      nstep = ny / nx;
-      if (getX(start) > getX(end)) nstep = -nstep;
-
-      int ybeg = static_cast<int>(getY(start) + 0.5), yend = static_cast<int>(getY(end) + 0.5);
-      if (ybeg < 1) ybeg = 1;
-      if (ybeg > rows) ybeg = rows;
-
-      if (yend < 1) yend = 1;
-      if (yend > rows) yend = rows;
-
-      ybeg += ((yend - ybeg) % step) / 2;
-      data = mag.template ptr<MT>(ybeg);
-      FT xpos = l.x(ybeg);
-      matStepY *= step;
-      for (; ybeg < yend; ybeg += step, data += matStepY, xpos += nstep, ++n) {
-        ret += IP::getXNB(data, xpos);
-      }
-    } else {
-      if (getY(start) < 1) {
-        getY(start) = 1;
-        getX(start) = l.x(1);
-      } else if (getY(start) > rows) {
-        getY(start) = rows;
-        getX(start) = l.x(rows);
-      }
-
-      if (getY(end) < 1) {
-        getY(end) = 1;
-        getX(end) = l.x(1);
-      } else if (getY(end) > rows) {
-        getY(end) = rows;
-        getX(end) = l.x(rows);
-      }
-
-      if (getX(start) > getX(end)) std::swap(start, end);
-
-      nstep = nx / ny;
-      if (getY(start) > getY(end)) nstep = -nstep;
-
-      int xbeg = static_cast<int>(getX(start) + 0.5), xend = static_cast<int>(getX(end) + 0.5);
-      if (xbeg < 1) xbeg = 1;
-      if (xbeg > cols) xbeg = cols;
-
-      if (xend < 1) xend = 1;
-      if (xend > cols) xend = cols;
-
-      xbeg += ((xend - xbeg) % step) / 2;
-      data = mag.template ptr<MT>(0, xbeg);
-      FT ypos = l.y(xbeg);
-      for (; xbeg < xend; xbeg += step, data += step, ypos += nstep, ++n) {
-        ret += IP::getYNB(data, matStepY, ypos);
-      }
-    }
-
-    // normalize
-    if (n != 0) ret /= n;
-    return ret;
+    FT ret = 0;
+    const int n = forEachSample(mag, l, dist, [&ret](FT val) { ret += val; });
+    return n != 0 ? ret / static_cast<FT>(n) : ret;
   }
 
   /// @brief Compute mean and variance along a line using fast axis-aligned traversal.
   /// @tparam PT Point template type (e.g., Vec2).
-  /// @param[out] variance Computed variance of the sampled values.
+  /// @param[out] variance Computed variance of the sampled values, 0 if the line is outside the image.
   /// @param[in] mag Input image (magnitude or intensity).
   /// @param[in] l Line segment to sample along.
   /// @param[in] dist Distance between sample points in pixels (default: 1).
-  /// @return Mean value of all samples along the line.
+  /// @return Mean value of all samples along the line, 0 if the line is outside the image.
   template <template <class> class PT>
   static inline FT process(FT& variance, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
-    CV_Assert(cv::DataType<MT>::type == mag.type());
+    FT ret = 0, ret2 = 0;
+    variance = 0;
+    const int n = forEachSample(mag, l, dist, [&ret, &ret2](FT val) {
+      ret += val;
+      ret2 += val * val;
+    });
+    if (n == 0) return ret;
 
-    int step = static_cast<int>(dist);
-    if (step < 1) step = 1;
-    FT ret = 0, ret2 = 0, nstep, tmp, nx = fabs(l.normalX()), ny = fabs(l.normalY());
-    int n = 0;
-    const int cols = mag.cols - 2;
-    const int rows = mag.rows - 2;
-    int matStepY = static_cast<int>(mag.step[0] / sizeof(MT));
-    PT<FT> start = l.startPoint(), end = l.endPoint();
-    const MT* data = nullptr;
-    if (nx > ny) {
-      if (getX(start) < 1) {
-        getX(start) = 1;
-        getY(start) = l.y(1);
-      } else if (getX(start) > cols) {
-        getX(start) = cols;
-        getY(start) = l.y(cols);
-      }
-
-      if (getX(end) < 1) {
-        getX(end) = 1;
-        getY(end) = l.y(1);
-      } else if (getX(end) > cols) {
-        getX(end) = cols;
-        getY(end) = l.y(cols);
-      }
-
-      if (getY(start) > getY(end)) std::swap(start, end);
-
-      nstep = ny / nx;
-      if (getX(start) > getX(end)) nstep = -nstep;
-
-      int ybeg = static_cast<int>(getY(start) + 0.5), yend = static_cast<int>(getY(end) + 0.5);
-      if (ybeg < 1) ybeg = 1;
-      if (ybeg > rows) ybeg = rows;
-
-      if (yend < 1) yend = 1;
-      if (yend > rows) yend = rows;
-
-      ybeg += ((yend - ybeg) % step) / 2;
-      data = mag.template ptr<MT>(ybeg);
-      FT xpos = l.x(ybeg);
-      matStepY *= step;
-      for (; ybeg < yend; ybeg += step, data += matStepY, xpos += nstep, ++n) {
-        tmp = IP::getXNB(data, xpos);
-        ret += tmp;
-        ret2 += tmp * tmp;
-      }
-    } else {
-      if (getY(start) < 1) {
-        getY(start) = 1;
-        getX(start) = l.x(1);
-      } else if (getY(start) > rows) {
-        getY(start) = rows;
-        getX(start) = l.x(rows);
-      }
-
-      if (getY(end) < 1) {
-        getY(end) = 1;
-        getX(end) = l.x(1);
-      } else if (getY(end) > rows) {
-        getY(end) = rows;
-        getX(end) = l.x(rows);
-      }
-
-      if (getX(start) > getX(end)) std::swap(start, end);
-
-      nstep = nx / ny;
-      if (getY(start) > getY(end)) nstep = -nstep;
-
-      int xbeg = static_cast<int>(getX(start) + 0.5), xend = static_cast<int>(getX(end) + 0.5);
-      if (xbeg < 1) xbeg = 1;
-      if (xbeg > cols) xbeg = cols;
-
-      if (xend < 1) xend = 1;
-      if (xend > cols) xend = cols;
-
-      xbeg += ((xend - xbeg) % step) / 2;
-      data = mag.template ptr<MT>(0, xbeg);
-      FT ypos = l.y(xbeg);
-      for (; xbeg < xend; xbeg += step, data += step, ypos += nstep, ++n) {
-        tmp = IP::getYNB(data, matStepY, ypos);
-        ret += tmp;
-        ret2 += tmp * tmp;
-      }
-    }
-
-    // normalize
-    if (n != 0) {
-      ret /= n;
-      variance = ret2 / n - ret * ret;
-    }
+    ret /= static_cast<FT>(n);
+    // rounding can put the variance of equal values just below 0
+    variance = std::max(ret2 / static_cast<FT>(n) - ret * ret, FT(0));
     return ret;
   }
 
@@ -420,89 +257,84 @@ struct FastMean {
   /// @param[in] dist Distance between sample points in pixels (default: 1).
   template <class V, template <class> class PT>
   static inline void process(V& ret, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
+    ret.clear();
+    forEachSample(mag, l, dist, [&ret](FT val) { ret.push_back(static_cast<typename V::value_type>(val)); });
+  }
+
+ private:
+  /// @brief Whole positions of a line along its main axis, with the position across it.
+  struct Range {
+    int beg;   ///< First position along the main axis.
+    int end;   ///< Position after the last one.
+    FT cross;  ///< Position across the main axis at the first position.
+    FT slope;  ///< Change across the main axis for each step.
+  };
+
+  /// @brief Find the samples of a line inside the image.
+  /// @param from One end of the line along its main axis.
+  /// @param to The other end.
+  /// @param size Size of the image along the main axis.
+  /// @param cross_size Size of the image across it.
+  /// @param slope Change across the main axis for each pixel along it.
+  /// @param offset Position across the main axis where the line meets 0.
+  /// @param step Distance between two samples along the main axis.
+  /// @return The samples, all of which the interpolator can read.
+  static inline Range clip(FT from, FT to, int size, int cross_size, FT slope, FT offset, int step) {
+    if (from > to) std::swap(from, to);
+    const FT last = static_cast<FT>(size);
+    Range r;
+    r.beg = static_cast<int>(std::min(std::max(from + FT(0.5), FT(0)), last));
+    r.end = static_cast<int>(std::min(std::max(to + FT(0.5), FT(0)), last));
+    r.beg += ((r.end - r.beg) % step) / 2;
+    r.slope = slope * static_cast<FT>(step);
+    r.cross = offset + slope * static_cast<FT>(r.beg);
+
+    // the interpolator reads BorderStart pixels before and BorderEnd pixels after a position
+    const FT low = static_cast<FT>(IP::BorderStart), high = static_cast<FT>(cross_size - 1);
+    const auto inside = [low, high, cross_size](FT pos) {
+      return pos >= low && pos <= high && (IP::BorderEnd == 0 || pos < static_cast<FT>(cross_size - IP::BorderEnd));
+    };
+    int n = (r.end - r.beg + step - 1) / step;
+    while (n > 0 && !inside(r.cross + r.slope * static_cast<FT>(n - 1))) --n;
+    int skip = 0;
+    while (skip < n && !inside(r.cross + r.slope * static_cast<FT>(skip))) ++skip;
+    r.beg += skip * step;
+    r.end = r.beg + (n - skip) * step;
+    r.cross += r.slope * static_cast<FT>(skip);
+    return r;
+  }
+
+  /// @brief Hand every sample of a line inside the image to a function.
+  /// @tparam PT Point template type (e.g., Vec2).
+  /// @tparam F Type of the function.
+  /// @param mag Input image.
+  /// @param l Line segment to sample along.
+  /// @param dist Distance between sample points in pixels.
+  /// @param f Function that takes the interpolated value.
+  /// @return Number of samples.
+  template <template <class> class PT, class F>
+  static inline int forEachSample(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist, F f) {
     CV_Assert(cv::DataType<MT>::type == mag.type());
 
-    ret.clear();
-    int step = static_cast<int>(dist);
-    if (step < 1) step = 1;
-    FT nstep, nx = fabs(l.normalX()), ny = fabs(l.normalY());
-    int cols = mag.cols - 2, rows = mag.rows - 2, matStepY = mag.step[0] / sizeof(MT);
-    PT<FT> start = l.startPoint(), end = l.endPoint();
-    const MT* data = nullptr;
-    if (nx > ny) {
-      if (getX(start) < 1) {
-        getX(start) = 1;
-        getY(start) = l.y(1);
-      } else if (getX(start) > cols) {
-        getX(start) = cols;
-        getY(start) = l.y(cols);
-      }
+    const int step = std::max(static_cast<int>(dist), 1);
+    const int stride = static_cast<int>(mag.step[0] / sizeof(MT));
+    const FT nx = l.normalX(), ny = l.normalY();
+    const PT<FT> start = l.startPoint(), end = l.endPoint();
+    // a segment without a direction has no samples
+    if (nx == 0 && ny == 0) return 0;
 
-      if (getX(end) < 1) {
-        getX(end) = 1;
-        getY(end) = l.y(1);
-      } else if (getX(end) > cols) {
-        getX(end) = cols;
-        getY(end) = l.y(cols);
-      }
-
-      if (getY(start) > getY(end)) std::swap(start, end);
-
-      nstep = ny / nx;
-      if (getX(start) > getX(end)) nstep = -nstep;
-
-      int ybeg = static_cast<int>(getY(start) + 0.5), yend = static_cast<int>(getY(end) + 0.5);
-      if (ybeg < 1) ybeg = 1;
-      if (ybeg > rows) ybeg = rows;
-
-      if (yend < 1) yend = 1;
-      if (yend > rows) yend = rows;
-
-      ybeg += ((yend - ybeg) % step) / 2;
-      data = mag.template ptr<MT>(ybeg);
-      FT xpos = l.x(ybeg);
-      matStepY *= step;
-      ret.reserve(yend - ybeg);
-      for (; ybeg < yend; ybeg += step, data += matStepY, xpos += nstep) {
-        ret.push_back(IP::getXNB(data, xpos));
-      }
+    int n = 0;
+    if (std::abs(nx) > std::abs(ny)) {
+      // x = (d - ny * y) / nx
+      const Range r = clip(getY(start), getY(end), mag.rows, mag.cols, -ny / nx, l.x(FT(0)), step);
+      for (int y = r.beg; y < r.end; y += step, ++n)
+        f(static_cast<FT>(IP::getXNB(mag.ptr<MT>(y), r.cross + r.slope * static_cast<FT>(n))));
     } else {
-      if (getY(start) < 1) {
-        getY(start) = 1;
-        getX(start) = l.x(1);
-      } else if (getY(start) > rows) {
-        getY(start) = rows;
-        getX(start) = l.x(rows);
-      }
-
-      if (getY(end) < 1) {
-        getY(end) = 1;
-        getX(end) = l.x(1);
-      } else if (getY(end) > rows) {
-        getY(end) = rows;
-        getX(end) = l.x(rows);
-      }
-
-      if (getX(start) > getX(end)) std::swap(start, end);
-
-      nstep = nx / ny;
-      if (getY(start) > getY(end)) nstep = -nstep;
-
-      int xbeg = static_cast<int>(getX(start) + 0.5), xend = static_cast<int>(getX(end) + 0.5);
-      if (xbeg < 1) xbeg = 1;
-      if (xbeg > cols) xbeg = cols;
-
-      if (xend < 1) xend = 1;
-      if (xend > cols) xend = cols;
-
-      xbeg += ((xend - xbeg) % step) / 2;
-      data = mag.template ptr<MT>(0, xbeg);
-      FT ypos = l.y(xbeg);
-      ret.reserve(xend - xbeg);
-      for (; xbeg < xend; xbeg += step, data += step, ypos += nstep) {
-        ret.push_back(IP::getYNB(data, matStepY, ypos));
-      }
+      const Range r = clip(getX(start), getX(end), mag.cols, mag.rows, -nx / ny, l.y(FT(0)), step);
+      for (int x = r.beg; x < r.end; x += step, ++n)
+        f(static_cast<FT>(IP::getYNB(mag.ptr<MT>(0, x), stride, r.cross + r.slope * static_cast<FT>(n))));
     }
+    return n;
   }
 };
 
