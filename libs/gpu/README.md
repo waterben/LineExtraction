@@ -481,6 +481,13 @@ two line counts. A call without a pair runs on the CPU in every mode. The fallba
 of a failing device, the kept device memory and the result's reference are those
 of `SwitchedLbd` above.
 
+The CPU filter skips most pairs by its bins, so the GPU wins later than elsewhere:
+on a GTX 1060 from 1000 lines per side for the motion and from 4000 for the stereo
+filter ([results](../../evaluation/performance/README.md#oxygen-the-line-filters)).
+The default `min_pixels` of 76800 pairs, 278 lines per side, is too low for them.
+Calibrate the machine, or give the filters a policy of their own with a larger
+`min_pixels`.
+
 On a device one thread per first line tests that line with every second one, once
 to count the pairs it keeps and once to write them. The test only compares and
 subtracts what the host took from the lines, so its list is the CPU's, pair for

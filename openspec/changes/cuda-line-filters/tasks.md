@@ -22,7 +22,7 @@ Touches: `libs/gpu/**`
   - Test: `libs/gpu/tests/test_switched_line_filter.cpp::DeviceMatchesCpu` -- fails today because there is no CUDA path; skips without a device
   - Change: `libs/gpu/src/pair_kernel.hpp`, `libs/gpu/src/pair_kernel.cu`, `libs/gpu/src/kernel_support.cuh`, `libs/gpu/src/line_filter.cpp`, `libs/gpu/include/gpu/line_filter.hpp`, `libs/gpu/tests/test_switched_line_filter.cpp`, `libs/gpu/tests/test_line_pairs.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu:test_line_pairs`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_line_filter`
-  - Outcome: 2026-12-22: red: `is_pair` and its inputs did not exist; green: `bazel test //libs/gpu:test_line_pairs` passes, which runs the device's test of a pair on the host over 500 to 1000 lines on a raster and on the edges of the direction bins and finds the pairs of `lib_lfd` for 12 stereo and 18 motion settings. With the CUDA flags `//libs/gpu:all` compiles and passes, 16 of 16 targets; the cases that need a device skip here.
+  - Outcome: 2026-12-22: red: `is_pair` and its inputs did not exist; green: `bazel test //libs/gpu:test_line_pairs` passes, which runs the device's test of a pair on the host over 500 to 1000 lines on a raster and on the edges of the direction bins and finds the pairs of `lib_lfd` for 12 stereo and 18 motion settings. With the CUDA flags `//libs/gpu:all` compiles and passes, 16 of 16 targets; the cases that need a device skip here. On a GTX 1060 with CUDA 12.6 at 4820603, with `--test_env=LSFM_REQUIRE_CUDA_DEVICE=1 --cache_test_results=no`, `//evaluation/performance:test_cuda //libs/gpu:all //libs/lfd:test_grad_img_rows //libs/lfd:test_lbd_bands` pass, 20 of 20 targets on Windows, and 21 of 21 on Linux with `//libs/gpu/python:test_le_gpu`; all 19 cases of `test_switched_line_filter` run on both, `StereoDeviceMatchesCpu` and `MotionDeviceMatchesCpu` included, and none skips.
 
 ## 3. WP-003 Calibration and benchmark
 
@@ -34,12 +34,12 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
   - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateLineFilters` -- fails today because the calibration has no such operations
   - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
-  - Outcome: 2026-12-22: red: `calibrate.hpp` had no timer for a line filter, so the cases did not build; green: `bazel test //libs/gpu:test_calibrate` passes with 6 `CalibrateLineFilters` cases.
+  - Outcome: 2026-12-22: red: `calibrate.hpp` had no timer for a line filter, so the cases did not build; green: `bazel test //libs/gpu:test_calibrate` passes with 6 `CalibrateLineFilters` cases. On a GTX 1060 at 4820603 `lsfm_gpu_calibrate` wrote `filter.motion` with a crossover of 1000000 pairs and `filter.stereo` with 16000000 next to the other ten operations.
 - [x] 3.2 Add a Google Benchmark of both filters in each mode
   - Test: none -- a benchmark row has no assertion; building and listing it is its check
   - Change: `libs/gpu/benchmarks/bench_line_filter.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`, `evaluation/performance/README.md`, `evaluation/performance/calibration/oxygen-gtx1060-filters.json`
   - Validate: `bazel build //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
-  - Outcome: 2026-12-22: `bench_line_filter` builds and lists 18 rows; the `cpu` and `auto` rows run here, the `cuda` rows say that there is no device. With the CUDA flags `//libs/gpu:all` builds and passes, 16 of 16 targets.
+  - Outcome: 2026-12-22: `bench_line_filter` builds and lists 18 rows; the `cpu` and `auto` rows run here, the `cuda` rows say that there is no device. With the CUDA flags `//libs/gpu:all` builds and passes, 16 of 16 targets. On a GTX 1060 at 4820603 all rows run: at 10000 lines per side stereo takes 101 ms on the CPU and 18.1 ms on the GPU, motion 38.2 and 10.2 ms; at 1000 the stereo filter is faster on the CPU. Table and calibration are in `evaluation/performance/`.
 
 ## 4. WP-004 Python
 

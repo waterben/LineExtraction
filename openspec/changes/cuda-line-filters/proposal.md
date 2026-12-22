@@ -105,6 +105,8 @@ descriptor's change, whose kernel support header and calibration it extends.
 - Two passes over the pairs, one to count and one to write, need no memory beyond
   the result.
 - The policy's size is the number of pairs, the product of the two counts.
+- The shared default threshold stays, though on a GTX 1060 the GPU wins only from
+  1000 lines per side for motion and 4000 for stereo. A calibration corrects it.
 - Lines the CPU code cannot take are refused on both backends: a line that is not
   finite or reaches beyond 2^24 pixels, for the motion filter also a line of the
   new frame beyond 4096 bins, from where on `MotionLineFilter` can loop forever,
