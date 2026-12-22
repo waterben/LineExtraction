@@ -19,6 +19,11 @@
 #include <opencv2/core/core.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
+#include <type_traits>
 #include <vector>
 
 
@@ -166,6 +171,70 @@ inline void setBorder(cv::Mat& mat, int border, MT val) {
 }
 
 namespace detail {
+
+/// @brief Where a gradient lies relative to the lines at 22.5 and 67.5 degrees from the x axis.
+enum class GradientSector {
+  kHorizontal,  ///< @brief Below 22.5 degrees: the neighbors are to the left and to the right.
+  kVertical,    ///< @brief Above 67.5 degrees: the neighbors are above and below.
+  kDiagonal     ///< @brief Between the two lines: the neighbors are on a diagonal.
+};
+
+/// @brief Sector of a gradient, which decides the neighbors a suppression compares a pixel with.
+///
+/// The tangent of 22.5 degrees is taken in units of 2^-15, and that of 67.5 degrees is 2 more. An integer
+/// gradient is compared in 64 bits, so that no response of its type overflows.
+///
+/// @tparam MT Type the gradient components are held in (integral or floating point)
+/// @param xs Gradient in x direction
+/// @param ys Gradient in y direction
+/// @return Sector of the gradient; one on a line belongs to the diagonal
+template <class MT>
+inline GradientSector gradient_sector(MT xs, MT ys) {
+  using Wide = std::conditional_t<std::is_integral_v<MT>, std::int64_t, MT>;
+  constexpr int kTg22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
+
+  const Wide axs = std::abs(static_cast<Wide>(xs));
+  const Wide ays = std::abs(static_cast<Wide>(ys)) * 32768;
+  const Wide tg22x = axs * kTg22;
+
+  if (ays < tg22x) return GradientSector::kHorizontal;
+  const Wide tg67x = tg22x + (axs * 65536);
+  return ays > tg67x ? GradientSector::kVertical : GradientSector::kDiagonal;
+}
+
+/// @brief Whether a gradient component lies at a limit of its integer type, where the filter cut it off.
+///
+/// @tparam GT Gradient type; a floating-point one never saturates
+/// @param gx Gradient in x direction
+/// @param gy Gradient in y direction
+/// @return True if one of the two is the smallest or the largest value of the type
+template <class GT>
+inline bool is_saturated(GT gx, GT gy) {
+  if constexpr (std::is_integral_v<GT>) {
+    using Limits = std::numeric_limits<GT>;
+    return gx == Limits::max() || gx == Limits::min() || gy == Limits::max() || gy == Limits::min();
+  } else {
+    return false;
+  }
+}
+
+/// @brief Whether a pixel is the maximum between its two neighbors on a diagonal.
+///
+/// It has to exceed both. Across a strong diagonal edge the responses saturate, though, so several pixels in a row
+/// share the largest magnitude. The first of them counts there, as it does along rows and columns.
+///
+/// @tparam MT Magnitude type
+/// @tparam GT Gradient type
+/// @param m Magnitude of the pixel
+/// @param before Magnitude of the neighbor in the row above
+/// @param behind Magnitude of the neighbor in the row below
+/// @param gx Gradient of the pixel in x direction
+/// @param gy Gradient of the pixel in y direction
+/// @return True if the pixel is a maximum
+template <class MT, class GT>
+inline bool is_diagonal_maximum(MT m, MT before, MT behind, GT gx, GT gy) {
+  return m > before && (m > behind || (m == behind && is_saturated(gx, gy)));
+}
 
 /// @brief Bound a suppression border for an image of the given size.
 ///
@@ -503,8 +572,6 @@ struct FastNMS8 {
                     IndexVector& seeds,
                     cv::Mat& dmap,
                     int border = 1) {
-    static const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8S);
@@ -533,34 +600,27 @@ struct FastNMS8 {
         if (m > low) {
           MT xs = static_cast<MT>(pgx[idx]);
           MT ys = static_cast<MT>(pgy[idx]);
-          MT axs = std::abs(xs);
-          // int ays = std::abs(ys) << 15;
-          MT ays = std::abs(ys) * 32768;
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
-          MT tg22x = axs * TG22;
-
-          if (ays < tg22x)  // |
+          if (sector == detail::GradientSector::kHorizontal)  // |
           {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = (xs < 0) ? 6 : 2;
               if (m > high) addSeed(seeds, idx);
             }
-          } else {
-            // int tg67x = tg22x + (axs << 16));
-            MT tg67x = tg22x + (axs * 65536);
-            if (ays > tg67x)  // -
-            {
-              if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
-                pdmap[idx] = (ys < 0) ? 0 : 4;
-                if (m > high) addSeed(seeds, idx);
-              }
-            } else {  // \ or /
-                      // int s = (xs ^ ys) < 0 ? -1 : 1;
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[idx - mag.cols - s] && m > pmag[idx + mag.cols + s]) {
-                pdmap[idx] = (s > 0 ? (xs < 0 ? 7 : 3) : (xs < 0 ? 5 : 1));
-                if (m > high) addSeed(seeds, idx);
-              }
+          } else if (sector == detail::GradientSector::kVertical)  // -
+          {
+            if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
+              pdmap[idx] = (ys < 0) ? 0 : 4;
+              if (m > high) addSeed(seeds, idx);
+            }
+          } else {  // \ or /
+            // int s = (xs ^ ys) < 0 ? -1 : 1;
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[idx - mag.cols - s], pmag[idx + mag.cols + s], pgx[idx],
+                                            pgy[idx])) {
+              pdmap[idx] = (s > 0 ? (xs < 0 ? 7 : 3) : (xs < 0 ? 5 : 1));
+              if (m > high) addSeed(seeds, idx);
             }
           }
         }
@@ -578,8 +638,6 @@ struct FastNMS8 {
                     IndexVector& seeds,
                     cv::Mat& dmap,
                     int border = 1) {
-    static const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8S);
@@ -609,34 +667,27 @@ struct FastNMS8 {
           MT high_val = phigh[idx];
           MT xs = static_cast<MT>(pgx[idx]);
           MT ys = static_cast<MT>(pgy[idx]);
-          MT axs = std::abs(xs);
-          // int ays = std::abs(ys) << 15;
-          MT ays = std::abs(ys) * 32768;
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
-          MT tg22x = axs * TG22;
-
-          if (ays < tg22x)  // |
+          if (sector == detail::GradientSector::kHorizontal)  // |
           {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = (xs < 0) ? 6 : 2;
               if (m > high_val) addSeed(seeds, idx);
             }
-          } else {
-            // int tg67x = tg22x + (axs << 16));
-            MT tg67x = tg22x + (axs * 65536);
-            if (ays > tg67x)  // -
-            {
-              if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
-                pdmap[idx] = (ys < 0) ? 0 : 4;
-                if (m > high_val) addSeed(seeds, idx);
-              }
-            } else {  // \ or /
-                      // int s = (xs ^ ys) < 0 ? -1 : 1;
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[idx - mag.cols - s] && m > pmag[idx + mag.cols + s]) {
-                pdmap[idx] = (s > 0 ? (xs < 0 ? 7 : 3) : (xs < 0 ? 5 : 1));
-                if (m > high_val) addSeed(seeds, idx);
-              }
+          } else if (sector == detail::GradientSector::kVertical)  // -
+          {
+            if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
+              pdmap[idx] = (ys < 0) ? 0 : 4;
+              if (m > high_val) addSeed(seeds, idx);
+            }
+          } else {  // \ or /
+            // int s = (xs ^ ys) < 0 ? -1 : 1;
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[idx - mag.cols - s], pmag[idx + mag.cols + s], pgx[idx],
+                                            pgy[idx])) {
+              pdmap[idx] = (s > 0 ? (xs < 0 ? 7 : 3) : (xs < 0 ? 5 : 1));
+              if (m > high_val) addSeed(seeds, idx);
             }
           }
         }
@@ -976,8 +1027,6 @@ struct FastNMS4 {
                     IndexVector& seeds,
                     cv::Mat& dmap,
                     int border = 1) {
-    static const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
@@ -1006,34 +1055,27 @@ struct FastNMS4 {
         if (m > low) {
           MT xs = static_cast<MT>(pgx[idx]);
           MT ys = static_cast<MT>(pgy[idx]);
-          MT axs = std::abs(xs);
-          // MT ays = std::abs(ys) << 15;
-          MT ays = std::abs(ys) * 32768;
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
-          int tg22x = static_cast<int>(axs * TG22);
-
-          if (ays < static_cast<MT>(tg22x))  // |
+          if (sector == detail::GradientSector::kHorizontal)  // |
           {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
               if (m > high) addSeed(seeds, idx);
             }
-          } else {
-            // int tg67x = tg22x + (axs << 16);
-            MT tg67x = static_cast<MT>(tg22x) + (axs * static_cast<MT>(65536));
-            if (ays > tg67x)  // -
-            {
-              if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
-                pdmap[idx] = 0;
-                if (m > high) addSeed(seeds, idx);
-              }
-            } else {  // \ or /
-                      // int s = (xs ^ ys) < 0 ? -1 : 1;
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[idx - mag.cols - s] && m > pmag[idx + mag.cols + s]) {
-                pdmap[idx] = (s > 0 ? 3 : 1);
-                if (m > high) addSeed(seeds, idx);
-              }
+          } else if (sector == detail::GradientSector::kVertical)  // -
+          {
+            if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
+              pdmap[idx] = 0;
+              if (m > high) addSeed(seeds, idx);
+            }
+          } else {  // \ or /
+            // int s = (xs ^ ys) < 0 ? -1 : 1;
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[idx - mag.cols - s], pmag[idx + mag.cols + s], pgx[idx],
+                                            pgy[idx])) {
+              pdmap[idx] = (s > 0 ? 3 : 1);
+              if (m > high) addSeed(seeds, idx);
             }
           }
         }
@@ -1051,8 +1093,6 @@ struct FastNMS4 {
                     IndexVector& seeds,
                     cv::Mat& dmap,
                     int border = 1) {
-    static const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
@@ -1082,34 +1122,27 @@ struct FastNMS4 {
           MT high_val = phigh[idx];
           MT xs = static_cast<MT>(pgx[idx]);
           MT ys = static_cast<MT>(pgy[idx]);
-          MT axs = std::abs(xs);
-          // MT ays = std::abs(ys) << 15;
-          MT ays = std::abs(ys) * 32768;
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
-          int tg22x = static_cast<int>(axs * TG22);
-
-          if (ays < static_cast<MT>(tg22x))  // |
+          if (sector == detail::GradientSector::kHorizontal)  // |
           {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
               if (m > high_val) addSeed(seeds, idx);
             }
-          } else {
-            // int tg67x = tg22x + (axs << 16);
-            MT tg67x = static_cast<MT>(tg22x) + (axs * 65536);
-            if (ays > tg67x)  // -
-            {
-              if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
-                pdmap[idx] = 0;
-                if (m > high_val) addSeed(seeds, idx);
-              }
-            } else {  // \ or /
-                      // int s = (xs ^ ys) < 0 ? -1 : 1;
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[idx - mag.cols - s] && m > pmag[idx + mag.cols + s]) {
-                pdmap[idx] = (s > 0 ? 3 : 1);
-                if (m > high_val) addSeed(seeds, idx);
-              }
+          } else if (sector == detail::GradientSector::kVertical)  // -
+          {
+            if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {
+              pdmap[idx] = 0;
+              if (m > high_val) addSeed(seeds, idx);
+            }
+          } else {  // \ or /
+            // int s = (xs ^ ys) < 0 ? -1 : 1;
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[idx - mag.cols - s], pmag[idx + mag.cols + s], pgx[idx],
+                                            pgy[idx])) {
+              pdmap[idx] = (s > 0 ? 3 : 1);
+              if (m > high_val) addSeed(seeds, idx);
             }
           }
         }

@@ -372,7 +372,6 @@ libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::valueBorder
 libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::valueThresholdHigh
 libs/edge/include/edge/zc.hpp: function lsfm::ZeroCrossing::valueThresholdLow
 libs/edge/include/edge/zc.hpp: function lsfm::eps_zero
-libs/edge/include/edge/zc.hpp: function lsfm::zc_base
 libs/edge/include/edge/zc.hpp: type alias lsfm::ZeroCrossing::dir_type
 libs/edge/include/edge/zc.hpp: type alias lsfm::ZeroCrossing::grad_type
 libs/edge/include/edge/zc.hpp: type alias lsfm::ZeroCrossing::lapalce_type

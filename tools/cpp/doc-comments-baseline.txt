@@ -351,7 +351,6 @@ libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// c
 libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
 libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
 libs/edge/include/edge/line_tracer.hpp: edgeMap has no /// comment
-libs/edge/include/edge/line_tracer.hpp: idxSelector_ has no /// comment
 libs/edge/include/edge/line_tracer.hpp: indexes has no /// comment
 libs/edge/include/edge/line_tracer.hpp: points has no /// comment
 libs/edge/include/edge/line_tracer.hpp: segments has no /// comment
@@ -599,7 +598,6 @@ libs/edge/include/edge/zc.hpp: test: no @param for l1
 libs/edge/include/edge/zc.hpp: test: no @param for l2
 libs/edge/include/edge/zc.hpp: type has no /// comment
 libs/edge/include/edge/zc.hpp: type has no /// comment
-libs/edge/include/edge/zc.hpp: zc_base has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: CVDataProvider has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: name has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: src has no /// comment

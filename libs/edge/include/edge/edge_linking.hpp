@@ -259,6 +259,10 @@ class EsdLinking : public EsdBase<MT, index_type> {
       v = vp;
       nidx = nidxp;
       dirn = fixDir<NUM_DIR>(dirp);
+    } else {
+      // The pixel straight ahead is kept, and with it the direction. Turning here would turn once more at every
+      // pixel of a gap, away from the edge and past the ends of the offset table.
+      dirn = dir;
     }
 
     // is pixel already used or border or no magnitude

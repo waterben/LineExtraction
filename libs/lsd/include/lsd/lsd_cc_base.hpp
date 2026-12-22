@@ -11,6 +11,7 @@
 
 #include <edge/fit.hpp>
 #include <edge/index.hpp>
+#include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
@@ -202,8 +203,6 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
   /// Produces an edge map with direction labels and collects seed pixels
   /// that exceed the upper threshold.
   inline void computeNMS() {
-    static const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     seeds_.clear();
     seeds_.reserve(static_cast<size_t>(size_ / 3));
     emap_.create(rows_, cols_, CV_8SC1);
@@ -246,34 +245,28 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
         pemap[x] = -1;
 
         if (m > low) {
-          mag_type xs = static_cast<int>(pgx[x]);
-          mag_type ys = static_cast<int>(pgy[x]);
-          mag_type axs = std::abs(xs);
-          mag_type ays = std::abs(ys) * 32768;
-
-          int tg22x = axs * TG22;
+          mag_type xs = static_cast<mag_type>(pgx[x]);
+          mag_type ys = static_cast<mag_type>(pgy[x]);
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
           // normal -22 < m < 22 deg -> edge at region 3 -> look left, look right
-          if (ays < tg22x) {
+          if (sector == detail::GradientSector::kHorizontal) {
             if (m > pmag[x - 1] && m >= pmag[x + 1]) {
               pemap[x] = (xs < 0) ? 2 : 6;
               if (m > high) seeds_.push_back(PT(x, y));
             }
-          } else {
-            int tg67x = tg22x + axs * 65536;
+          } else if (sector == detail::GradientSector::kVertical) {
             // normal 67 < m < 112 -> edge at region 1 -> look up, look down
-            if (ays > tg67x) {
-              if (m > pmag[x - cols_] && m >= pmag[x + cols_]) {
-                pemap[x] = (ys < 0) ? 4 : 0;
-                if (m > high) seeds_.push_back(PT(x, y));
-              }
-            } else {
-              // normal 22 <= m <= 67 || 112 <= m <= 157 -> region 2 or 4 -> look diagonal
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[x - cols_ - s] && m > pmag[x + cols_ + s]) {
-                pemap[x] = (s > 0 ? (xs < 0 ? 3 : 7) : (xs < 0 ? 1 : 5));
-                if (m > high) seeds_.push_back(PT(x, y));
-              }
+            if (m > pmag[x - cols_] && m >= pmag[x + cols_]) {
+              pemap[x] = (ys < 0) ? 4 : 0;
+              if (m > high) seeds_.push_back(PT(x, y));
+            }
+          } else {
+            // normal 22 <= m <= 67 || 112 <= m <= 157 -> region 2 or 4 -> look diagonal
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[x - cols_ - s], pmag[x + cols_ + s], pgx[x], pgy[x])) {
+              pemap[x] = (s > 0 ? (xs < 0 ? 3 : 7) : (xs < 0 ? 1 : 5));
+              if (m > high) seeds_.push_back(PT(x, y));
             }
           }
         }
