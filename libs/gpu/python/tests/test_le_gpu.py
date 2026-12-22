@@ -25,7 +25,7 @@ def test_cpu_mode_chooses_cpu() -> None:
 def test_defaults_match_the_library() -> None:
     policy = le_gpu.BackendPolicy()
     assert policy.mode == "auto"
-    assert policy.min_pixels == le_gpu.DEFAULT_MIN_PIXELS == 4_000_000
+    assert policy.min_pixels == le_gpu.DEFAULT_MIN_PIXELS == 76_800
     assert policy.device == 0
 
 
@@ -79,7 +79,7 @@ def test_unset_environment_leaves_the_defaults(monkeypatch: pytest.MonkeyPatch) 
     for name in ("LSFM_BACKEND", "LSFM_MIN_PIXELS", "LSFM_CUDA_DEVICE"):
         monkeypatch.delenv(name, raising=False)
     policy = le_gpu.BackendPolicy.from_environment()
-    assert (policy.mode, policy.min_pixels, policy.device) == ("auto", 4_000_000, 0)
+    assert (policy.mode, policy.min_pixels, policy.device) == ("auto", 76_800, 0)
 
 
 @pytest.mark.parametrize(
