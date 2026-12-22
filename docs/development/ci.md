@@ -847,7 +847,7 @@ job runs on `LINUX_RUNS_ON`'s runners.
 The repository is public, so a self-hosted runner must never run a fork's code:
 the job runs only by hand or for a pull request whose head branch is in this
 repository and that carries the `ci:gpu` label, which a person applies after
-reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
+reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. These conditions guard this workflow only: a fork's pull request can bring a workflow of its own that names the runner's labels, so a registered runner also needs the approval setting [below](#setting-up-a-gpu-runner). The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
 
 The `windows` job of the same workflow runs the same tests on Windows machines
 the repository variable `CUDA_WINDOWS_RUNNERS` lists, in the same format and
@@ -859,8 +859,17 @@ for Windows (its bash runs the steps), an NVIDIA driver and a CUDA toolkit with
 
 A machine such as oxygen needs, before its entry goes into `CUDA_RUNNERS`:
 
-- a Linux runner registered for this repository with the labels its entry
-  lists, for example `self-hosted`, `linux`, `gpu` and `cuda12`;
+- a Linux runner registered for this repository itself, with the labels its entry
+  lists, for example `self-hosted`, `linux`, `gpu` and `cuda12`. The repository
+  belongs to a personal account, so a runner registered for an organization never
+  takes its jobs, and they stay queued;
+- the repository's Actions setting "Require approval for all external
+  contributors", and no approval for a fork's pull request that a person has not
+  read, its workflow files included. GitHub
+  [advises against](https://docs.github.com/en/actions/reference/security/secure-use)
+  self-hosted runners on a public repository, so prefer a runner that takes one
+  job (`--ephemeral`), runs only while it is wanted, and shares no user account
+  with anything private;
 - a working `nvidia-smi` and `nvcc` on the `PATH` of the runner's own
   environment, which a runner service or container started outside a login
   shell often lacks (`/usr/local/cuda/bin`), and, in a container, access to the
