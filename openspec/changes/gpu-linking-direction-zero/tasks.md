@@ -14,7 +14,8 @@ Covers: Hysteresis on the device equals the CPU's
   - Change: `libs/gpu/tests/test_switched_edge_source.cpp`
   - Validate: `bazel test //libs/gpu:test_switched_edge_source`
   - Outcome: passed on arrival. Without the bound in the four functions of `FastNMS8`, `ABorderTheDeviceCannotUseRunsOnTheCpu` fails.
-- [ ] 1.3 Run the device cases on a GTX 1060, on Linux and on Windows
+- [x] 1.3 Run the device cases on a GTX 1060, on Linux and on Windows
   - Test: none -- records the run of the cases 1.1 names on a device, which no CI job of this branch has
   - Change: `openspec/changes/gpu-linking-direction-zero/tasks.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 //libs/gpu:test_switched_edge_source`
+  - Outcome: 2026-12-22, GTX 1060, CUDA 12.6. Before the fix (63ab9ab, Linux) 9 cases of `test_switched_edge_source` fail, `LinksAWeakEdgeToItsSeed` among them, all because the binary maps differ. With it (afcf99e) all 36 pass on Linux and on Windows, and none skips.
