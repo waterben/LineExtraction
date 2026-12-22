@@ -14,7 +14,8 @@ Usage::
         render_wireframe, render_all_views,
         render_textured, render_all_textured_views,
         oracle_match, assign_detected_to_gt,
-        evaluate_detection, evaluate_matching, evaluate_reconstruction,
+        evaluate_detection, evaluate_junctions, evaluate_matching,
+        evaluate_reconstruction,
     )
 """
 
@@ -28,9 +29,11 @@ from lsfm.synthetic.conversions import (
 )
 from lsfm.synthetic.evaluation import (
     DetectionMetrics,
+    JunctionMetrics,
     MatchMetrics,
     ReconstructionMetrics,
     evaluate_detection,
+    evaluate_junctions,
     evaluate_matching,
     evaluate_reconstruction,
     evaluation_summary,
@@ -86,9 +89,11 @@ __all__ = [
     "oracle_tracks",
     # Evaluation
     "DetectionMetrics",
+    "JunctionMetrics",
     "MatchMetrics",
     "ReconstructionMetrics",
     "evaluate_detection",
+    "evaluate_junctions",
     "evaluate_matching",
     "evaluate_reconstruction",
     "evaluation_summary",

@@ -283,6 +283,69 @@ detector.gradientThreshold(0.01f);
 - Standard edge-based detection sufficient
 - Legacy compatibility important
 
+### 3. Line Graph
+
+`LineGraphBuilder` (`lsd/line_graph.hpp`) turns the segments of a detector into
+a `LineGraph`: which segments meet, where, and how certain that point is.
+
+```cpp
+#include <lsd/line_graph.hpp>
+#include <lsd/lsd_el.hpp>
+
+lsfm::LsdEL<double> detector;
+detector.detect(image);
+const lsfm::LineGraph<double> graph = lsfm::LineGraphBuilder<double>().build(detector);
+
+for (const auto& node : graph.nodes()) {
+    // node.type, node.position, node.covariance (xx, xy, yy), node.validated
+}
+```
+
+- **Edges** are the segments: edge `i` is `detector.lineSegments()[i]`. An edge
+  runs so that its brighter side is on its right, y pointing down, so both sides
+  of a bar give different edges. `chain` names the edge chain the segment was
+  split from.
+- **Nodes** are the points where segments end or meet:
+
+  | Type | Meaning |
+  |------|---------|
+  | `Endpoint` | one segment ends and meets no other |
+  | `Bend` | one edge chain changes direction by less than `min_angle` |
+  | `Corner` | one edge chain bends |
+  | `L` | two chains end at one point |
+  | `T` | a segment ends on a straight line; flagged as a possible `occlusion` |
+  | `Y` | three segments end, no two in line |
+  | `X` | two straight lines cross |
+  | `Multi` | any other meeting |
+
+- **Position and covariance** come from a least-squares fit to the lines that
+  meet, each weighted by its uncertainty (`lsd/line_uncertainty.hpp`), which the
+  scatter of the segment's support points gives.
+- **Validation** tests each branch of a junction against chance: along it, enough
+  gradients must point across the segment, to the side of its contrast. A branch
+  without that evidence leaves the junction. It needs a detector that provides
+  the `gx` and `gy` image data; without them no junction is `validated`.
+
+Any detector works. The support points come from detectors derived from `LsdExt`;
+for others the uncertainty is a rule of thumb from the segment's length. Only
+`LsdEL` and `LsdEP` also tell the edge chains; for others a corner is reported as
+`L`.
+
+`LineGraph::constraints()` exports the validated junctions for a reconstruction,
+as flat arrays: junction `j`, seen at `positions[j]` with `covariances[j]`, lies
+on the lines `lines[offsets[j]]` to `lines[offsets[j + 1] - 1]`. Where
+`occlusions[j]` is set, at every T, the lines meet in the image but may not in
+space. An `X` can be accidental too; `types` tells it.
+
+`LineGraph.FindsRenderedCorners` holds the quality on rendered scenes of
+overlapping rectangles (blur 0.7 px, gray-value noise of 0 and 5): at least 90 %
+of the validated junctions are real, and at least 90 % of the known ones that
+stand 10 px or more from the next are found within 2 px. Three further sets of 48
+such scenes gave 96 to 98 % and 92 to 97 %. Of all known junctions 80 to 86 % were
+found: closer together, the edges between them are too short for the detector to
+report. The mean squared error, normalized by the reported covariance, was 2.2 to
+2.5 where 2 is exact.
+
 ## Usage Examples
 
 ### Basic Line Detection
