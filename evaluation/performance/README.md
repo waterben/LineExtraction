@@ -683,21 +683,26 @@ bazel run -c opt --//tools/bazel/features:cuda=true \
     //evaluation/performance:compare_line_chains -- --time 50
 ```
 
-On oxygen (GTX 1060, CUDA 12.6; Linux is in WSL), with the default parameters, in ms;
-each value is the median of 50 calls, and of three such runs the middle one. The
-stages are measured in calls of their own that wait for the device after each stage.
+On oxygen (GTX 1060, CUDA 12.6; a Ryzen 5 3600 with 12 logical processors; Linux is in
+WSL), with the default parameters, in ms. Each value is the median of 50 calls, on
+Linux the middle one of three such runs, on Windows of a single run, whose last
+seconds shared the machine with another job. `LsdCC` runs on one thread. The stages
+are those of the device, measured in calls of their own that wait for it after each
+stage.
 
-| System | Frame | Segments | `LsdCC` | line chains, CPU | line chains, GPU | edges | link | split | fit | download |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Linux | 1920x1080 | 1678 | 56.6 | 141.9 | 13.8 | 1.7 | 10.4 | 1.5 | 0.2 | 0.2 |
-| Linux | 3840x2160 | 5367 | 229.0 | 578.0 | 50.0 | 5.9 | 41.4 | 1.9 | 0.4 | 0.4 |
-| Windows | 1920x1080 | 1678 | 52.8 | 134.4 | 14.1 | 1.5 | 10.4 | 1.8 | 0.1 | 0.2 |
-| Windows | 3840x2160 | 5367 | 215.9 | 542.8 | 49.9 | 5.5 | 41.2 | 1.9 | 0.3 | 0.4 |
+| System | Frame | Segments | `LsdCC` | chains, CPU, all threads | chains, CPU, one thread | chains, GPU | edges | link | split | fit | download |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | 1678 | 54.9 | 49.3 | 87.9 | 14.0 | 1.6 | 10.2 | 1.5 | 0.2 | 0.2 |
+| Linux | 3840x2160 | 5367 | 228.0 | 206.1 | 368.6 | 49.5 | 5.7 | 39.8 | 1.7 | 0.3 | 0.4 |
+| Windows | 1920x1080 | 1678 | 52.5 | 39.7 | 81.0 | 13.3 | 1.5 | 10.3 | 1.4 | 0.1 | 0.1 |
+| Windows | 3840x2160 | 5367 | 217.4 | 152.5 | 335.5 | 49.5 | 5.8 | 41.8 | 1.9 | 0.3 | 0.5 |
 
 The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
 Three quarters of it and more go into the linking, which grows with the pixels of
-the image; the split and the fit hardly matter. Both CPU detectors run on one
-thread. The sequential form of the chains takes 2.5 times as long as `LsdCC`.
+the image; the split and the fit hardly matter. On the CPU the chains take 10 percent
+less time than `LsdCC` on Linux and 24 to 30 percent less on Windows, with all
+threads; on one thread they take one and a half times as long. On Windows, 27.2 of the
+39.7 ms are the edge stage, which runs on one thread as in `LsdCC`.
 
 ## Related
 
