@@ -258,7 +258,7 @@ TEST(CpuPath, TheThresholdCountsTheIncludedPairs) {
   SwitchedMatcher matcher(spec_of(2), policy, usable_device());
   matcher.match(queries, candidates, query_mask, candidate_mask);
   EXPECT_EQ(matcher.backend(), Backend::kCpu);
-  EXPECT_EQ(matcher.choice().reason, "mode auto, 40 pixels are below the min_pixels 100");
+  EXPECT_EQ(matcher.choice().reason, "mode auto, the size 40 is below the min_pixels 100");
 }
 
 TEST(CpuPath, TheCalibrationOfTheDescriptorSizeDecides) {

@@ -1,5 +1,80 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 5345ea3 -- no CRITICAL, 6 warnings (4 of them the open decisions)
+
+Mode `first`: no earlier pass. Base `origin/cuda` at cb76126, which the branch
+contains. Not ready to archive while D-001 to D-004 are open.
+
+**CRITICAL**: none.
+
+**WARNING**
+
+- `decisions.md:3` D-001, `decisions.md:7` D-002, `decisions.md:11` D-003 and
+  `decisions.md:15` D-004 are `open`: `openspec-archive` refuses until
+  `openspec-walkthrough` has settled them. New evidence for D-001: on the
+  GTX 1060 the GPU wins from 2500 pairs or fewer, and without a calibration
+  `auto` leaves 1000 x 1000 on the CPU, 155 ms against 1.38 ms
+  (`evaluation/performance/README.md:223`, `:243`).
+- `specs/gpu-matcher/spec.md:5`: the requirement says every call asks
+  `choose_backend` and runs where it says, and its exceptions leave out a call
+  with no pair to compare. `libs/gpu/src/matcher.cpp:215` runs that on the CPU
+  without asking, as `gpu/matcher.hpp:43` documents and
+  `CpuPath.AnEmptySetGivesNoMatch` asserts in mode `cuda`. The code is
+  sensible; the spec needs the exception (`openspec-update`).
+- The branch touches files on no task's `Change:` line: `libs/lfd/BUILD.bazel`
+  (D-004), `libs/gpu/include/gpu/backend.hpp`, `calibration.hpp` and
+  `detail/match_graph.hpp`, `libs/gpu/src/calibration.cpp`,
+  `libs/gpu/apps/gpu_calibrate.cpp`, `docs/internal/backlog.md` and
+  `evaluation/performance/`. That is a cause for `make check`, which this pass
+  did not run, as asked; it is left to CI.
+
+**SUGGESTION**
+
+- `libs/gpu/src/backend.cpp:121` (and the "reach" branch above it): the reason
+  a user reads says "40 pixels are below the min_pixels 100" for descriptor
+  pairs, and `libs/gpu/tests/test_switched_matcher.cpp:261` pins it. A neutral
+  word, or the unit, would avoid the confusion.
+- `openspec/specs/gpu-backend-policy/spec.md:14` describes work by its "pixel
+  count" and a calibration's samples likewise; both now hold pairs for
+  `match.*`. The rule still holds, so nothing is wrong, but the spec could say
+  "size". Settle it with D-001.
+- `libs/gpu/tests/test_switched_matcher.cpp:533-603`: no workflow runs the
+  `DevicePath` cases. `cuda.yml` compiles only and `cuda-gpu.yml` runs
+  `//evaluation/performance:test_cuda` alone, so the recorded GTX 1060 run is
+  their only evidence and a later regression would go unseen. For the same
+  reason `libs/gpu/README.md:107`, older than this change, is wrong that the
+  gradient's device case "runs on the GPU runners".
+- `libs/gpu/README.md:111-159` states the matcher's tolerances without a link
+  to its spec, where the gradient's section has one. Add the link once the
+  archive has created `openspec/specs/gpu-matcher/spec.md`.
+- `proposal.md:55-58` and `:70`: the Impact list omits `libs/lfd/BUILD.bazel`,
+  names `MODULE.bazel.lock`, which did not change, and says
+  `evaluation/performance/README.md` stays as it is, which gained a section.
+
+**Checked**
+
+- Tasks: 6 of 6 ticked, no `Deferred:` line, no `defaulted` decision.
+- Coverage: every requirement is on a `Covers:` line and every scenario has a
+  named test. The device scenarios rest on the run recorded in tasks 2.2 and
+  3.2 (GTX 1060: 24 of 24 matcher cases, none skipped).
+- Coherence: the code follows the proposal's Decisions. The unchanged documents
+  the lister names are still accurate apart from the suggestions above; the
+  performance README's tables agree with the committed calibration file and
+  with task 3.2. The overlay's digest in `source.json` matches the file.
+- Ran and passed: `openspec validate --strict`, `task-format-check`,
+  `proposals-check`, `adr-check`, `architecture-check`, `skill-refs-check`,
+  `project-check`, `hollow-tests-check`, `py-test-exit-check`,
+  `cpp-roots-check`, `lint-spell`. For the `lib_lfd` split:
+  `bazel test //libs/gpu/... //libs/lfd/...` (12 of 12, cached) and
+  `bazel build //examples/lfd/... //evaluation/performance/...`, consumers
+  `core-build` does not reach.
+- Left to CI: `make check`, whole-tree clang-tidy and `doc-check-cpp`
+  included; the CUDA compile (`cuda.yml`); Windows.
+- Run by nothing so far: the sanitizers and coverage, whose workflows need the
+  `ci:full` label on a pull request, and the device cases in any CI run.
+
+Next: `/opsx:walkthrough cuda-descriptor-matcher` -- four decisions are open.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- b2bd5b1.. -- WP-004 Python
 
 The returned arrays own their data, equal the graph's entries in value and order,

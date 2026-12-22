@@ -55,7 +55,8 @@ command writes more operations into the file.
 - Code: `libs/gpu` (`include/gpu/matcher.hpp`, sources, tests, benchmark,
   `calibrate.hpp`, `BUILD.bazel`, `README.md`), `libs/gpu/python`,
   `tools/bazel/registry/modules/opencv_contrib/4.12.0` (overlay and
-  `source.json` digest), `MODULE.bazel.lock`.
+  `source.json` digest), `libs/lfd/BUILD.bazel` (the target
+  `lib_lfd_matching`).
 - Dependencies: `lib_gpu` depends on `lib_lfd_matching`, the headers of the
   brute-force matcher split out of `lib_lfd`; under the CUDA flag also on
   `@opencv_contrib//:cudafeatures2d`, which builds `cudawarping` and
@@ -66,8 +67,8 @@ command writes more operations into the file.
 - Documents made stale: `libs/gpu/README.md`, `libs/gpu/python/README.md`,
   `docs/BAZEL.md` (the CUDA modules the flag builds),
   `tools/bazel/features/README.md`. `README.md`'s row for `gpu/` stays accurate
-  unless it lists the stages; `openspec/specs/gpu-gradient/spec.md` and
-  `evaluation/performance/README.md` stay accurate.
+  unless it lists the stages; `openspec/specs/gpu-gradient/spec.md` stays
+  accurate. `evaluation/performance/README.md` gains the measured times.
   Lister terms: `--path libs/gpu --path
   tools/bazel/registry/modules/opencv_contrib --term SwitchedGradient --term
   cudafilters --term lsfm_gpu_calibrate`.

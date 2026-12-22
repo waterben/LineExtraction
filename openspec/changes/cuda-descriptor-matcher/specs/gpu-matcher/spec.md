@@ -6,8 +6,8 @@
 `match.l2.<descriptor size>`, the number of query and candidate pairs after the
 masks, and an input that is not on the GPU, and SHALL match on the backend it
 returns. It MUST report the backend it ran last and the reason of the choice.
-It SHALL run on the CPU in every mode where every candidate is asked for
-(`k` = 0), where the device fails, and where the device finds fewer candidates
+It SHALL run on the CPU in every mode where the masks and sizes leave no pair to
+compare, where every candidate is asked for (`k` = 0), where the device fails, and where the device finds fewer candidates
 than asked for because a distance is not a finite number.
 
 #### Scenario: The CPU mode matches on the CPU
@@ -19,6 +19,12 @@ than asked for because a distance is not a finite number.
 
 - **WHEN** the build has no CUDA and the mode is `cuda` or `auto`
 - **THEN** the matcher runs on the CPU and gives the CPU matcher's result
+
+#### Scenario: There is no pair to compare
+
+- **WHEN** a descriptor set is empty or wholly masked and the mode is `cuda`
+- **THEN** the result has no match, and the matcher reports the CPU with a reason
+  of its own
 
 #### Scenario: Every candidate is asked for
 

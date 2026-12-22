@@ -115,10 +115,10 @@ BackendChoice choose_backend(const BackendPolicy& policy, const Workload& work, 
       choice.reason = "mode auto, the calibration found no size where the GPU is faster";
     } else if (work.pixels >= threshold) {
       choice.backend = Backend::kCuda;
-      choice.reason =
-          "mode auto, " + std::to_string(work.pixels) + " pixels reach the " + source + " " + std::to_string(threshold);
+      choice.reason = "mode auto, the size " + std::to_string(work.pixels) + " reaches the " + source + " " +
+                      std::to_string(threshold);
     } else {
-      choice.reason = "mode auto, " + std::to_string(work.pixels) + " pixels are below the " + source + " " +
+      choice.reason = "mode auto, the size " + std::to_string(work.pixels) + " is below the " + source + " " +
                       std::to_string(threshold);
     }
   }
