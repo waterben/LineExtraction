@@ -14,6 +14,7 @@ Usage::
         render_wireframe, render_all_views,
         render_textured, render_all_textured_views,
         oracle_match, assign_detected_to_gt,
+        annotated_junctions,
         evaluate_detection, evaluate_junctions, evaluate_matching,
         evaluate_reconstruction,
     )
@@ -32,6 +33,7 @@ from lsfm.synthetic.evaluation import (
     JunctionMetrics,
     MatchMetrics,
     ReconstructionMetrics,
+    annotated_junctions,
     evaluate_detection,
     evaluate_junctions,
     evaluate_matching,
@@ -92,6 +94,7 @@ __all__ = [
     "JunctionMetrics",
     "MatchMetrics",
     "ReconstructionMetrics",
+    "annotated_junctions",
     "evaluate_detection",
     "evaluate_junctions",
     "evaluate_matching",

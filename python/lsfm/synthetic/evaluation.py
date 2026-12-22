@@ -201,6 +201,64 @@ def evaluate_detection(
     )
 
 
+def annotated_junctions(
+    segments: NDArray[np.floating[Any]],
+    tolerance: float = 2.0,
+) -> NDArray[np.float64]:
+    """Find the junctions that a set of annotated segments implies.
+
+    End points within *tolerance* of each other form a cluster, also over a
+    chain of close end points. A cluster is a junction if it holds end points
+    of at least two segments, or if it lies on another segment: at most
+    *tolerance* off its line and between its ends. Two segments that cross
+    where neither ends are no junction.
+
+    :param segments: Segments as ``(x1, y1, x2, y2)`` rows, shape ``(N, 4)``.
+    :param tolerance: Largest distance in pixels that still counts as meeting.
+    :return: Junction positions, the means of their end points, shape
+        ``(M, 2)``.
+    :raises ValueError: If the array does not have the stated shape or holds a
+        value that is not finite, or the tolerance is negative.
+    """
+    lines = np.asarray(segments, dtype=np.float64)
+    if lines.ndim != 2 or lines.shape[1] != 4:
+        raise ValueError(f"segments must have shape (N, 4), not {lines.shape}")
+    if not np.isfinite(lines).all():
+        row = int(np.nonzero(~np.isfinite(lines).all(axis=1))[0][0])
+        raise ValueError(f"segments must be finite, row {row} is {lines[row]}")
+    if not tolerance >= 0:
+        raise ValueError(f"tolerance must not be negative, not {tolerance}")
+
+    ends = lines.reshape(-1, 2)
+    close = np.linalg.norm(ends[:, None] - ends[None], axis=2) <= tolerance
+    # a cluster is named by the smallest index its chain of close ends reaches
+    labels = np.arange(len(ends))
+    while True:
+        lowest = np.where(close, labels, len(ends)).min(axis=1, initial=len(ends))
+        if np.array_equal(lowest, labels):
+            break
+        labels = lowest
+
+    start = lines[:, :2]
+    direction = lines[:, 2:] - start
+    length = np.linalg.norm(direction, axis=1)
+    unit = direction / np.maximum(length, 1e-12)[:, None]
+
+    junctions = []
+    for label in np.unique(labels):
+        members = np.nonzero(labels == label)[0]
+        position = ends[members].mean(axis=0)
+        own = np.unique(members // 2)
+        offset = position - start
+        along = np.sum(offset * unit, axis=1)
+        across = np.abs(offset[:, 0] * unit[:, 1] - offset[:, 1] * unit[:, 0])
+        inside = (across <= tolerance) & (along >= 0) & (along <= length)
+        inside[own] = False
+        if len(own) > 1 or inside.any():
+            junctions.append(position)
+    return np.array(junctions, dtype=np.float64).reshape(-1, 2)
+
+
 def evaluate_junctions(
     detected: NDArray[np.floating[Any]],
     gt_junctions: NDArray[np.floating[Any]],

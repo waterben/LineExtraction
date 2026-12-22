@@ -5,14 +5,16 @@
 Depends: none
 Touches: `python/lsfm/synthetic/`, `evaluation/python/`, `libs/lsd/README.md`, `docs/internal/backlog.md`
 
-- [ ] 1.1 Annotated segments give the junctions they imply
+- [x] 1.1 Annotated segments give the junctions they imply
   - Test: `python/lsfm/synthetic/tests/test_evaluation.py::TestAnnotatedJunctions` -- fails today because no such function exists
   - Change: `python/lsfm/synthetic/evaluation.py`, `python/lsfm/synthetic/__init__.py`, `python/lsfm/synthetic/tests/test_evaluation.py`
   - Validate: `bazel test //python/lsfm/synthetic:test_evaluation`
-- [ ] 1.2 One command scores the graph's junctions on Wireframe, York Urban and rendered scenes, beside chance
+  - Outcome: `bazel test //python/lsfm/synthetic:test_evaluation` passed. The new tests failed first, because `annotated_junctions` could not be imported.
+- [x] 1.2 One command scores the graph's junctions on Wireframe, York Urban and rendered scenes, beside chance
   - Test: none -- a command over downloaded photos that never enter the repository; what it computes is tested by 1.1 and by `evaluate_junctions`' own tests
   - Change: `evaluation/python/tools/junction_benchmark.py`, `evaluation/python/BUILD.bazel`, `evaluation/python/README.md`, `evaluation/python/reports/line_graph_report.md`, `libs/lsd/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel run //evaluation/python:junction_benchmark`
+  - Outcome: `bazel run //evaluation/python:junction_benchmark -- --jobs 3` scored 462 Wireframe images, 102 York Urban images and 24 rendered views; at 3 px, precision and recall are 14.0/48.5 %, 8.1/55.2 % and 5.8/91.1 %. The rendered precision is low because the scene's textures draw corners that are not listed.
 
 ## 2. WP-002 Describe a segment by the segments around it
 
