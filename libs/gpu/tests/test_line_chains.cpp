@@ -289,7 +289,7 @@ TEST(LineChains, TheChainsOfAnImageAreConsistent) {
       head = first.y * img.cols + first.x;
       for (int i = chain.begin; i < chain.end; ++i) {
         const ChainPoint& p = out.points[static_cast<std::size_t>(i)];
-        const int direction = edges.direction_map.at<signed char>(p.y, p.x);
+        const signed char direction = edges.direction_map.at<signed char>(p.y, p.x);
         ASSERT_GE(direction, 0);
         ASSERT_EQ(used.at<uchar>(p.y, p.x), 0);
         used.at<uchar>(p.y, p.x) = 1;

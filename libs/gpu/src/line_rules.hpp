@@ -14,6 +14,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 #if defined(__CUDACC__)
 #  define LSFM_HOST_DEVICE __host__ __device__
@@ -122,7 +123,7 @@ struct EdgeView {
   /// @param y The row.
   /// @return The direction as `step_x` numbers it, or -1 for a pixel that is no edge.
   LSFM_HOST_DEVICE int direction(int x, int y) const {
-    const int stored = direction_map[y * direction_step + x];
+    const signed char stored = direction_map[y * direction_step + x];
     // FastNMS8 numbers the directions turned by 180 degrees.
     return stored < 0 ? -1 : stored ^ 4;
   }
@@ -285,7 +286,7 @@ LSFM_HOST_DEVICE inline bool is_kept_chain(int pixels, int max_magnitude, int mi
 // ----- Splitting, as LsdCC::splitSeg does it -------------------------------------------------------------------------
 
 /// @brief What happens to a range of points before its distances are looked at.
-enum class RangeAction {
+enum class RangeAction : std::uint8_t {
   kDrop,     ///< @brief It has too few points
   kKeep,     ///< @brief It is a segment as it is
   kExamine,  ///< @brief It is split if a point lies too far from its chord
