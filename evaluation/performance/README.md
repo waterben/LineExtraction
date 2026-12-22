@@ -700,9 +700,9 @@ stage.
 From a 1920x1080 frame the device finds the segments in a seventh of `LsdCC`'s time,
 from a 3840x2160 one in a thirteenth, copies included. About half of it goes into the
 linking. At each size one of the three runs on Linux was slower on the device, 16.3 and
-26.1 ms, for a reason that is not known. On the CPU the chains take 10 to 13 percent
+26.1 ms, for a reason that is not known. On the CPU the chains take 10 to 14 percent
 less time than `LsdCC` on Linux and 24 to 30 percent less on Windows, with all
-threads; on one thread they take one and a half times as long. On Windows, 27.2 of the
+threads; on one thread they take 1.5 to 1.6 times as long. On Windows, 27.2 of the
 39.9 ms are the edge stage, which runs on one thread as in `LsdCC`.
 
 ## Related
