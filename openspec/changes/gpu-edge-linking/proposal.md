@@ -71,7 +71,7 @@ Non-goals:
 - Labeling with a union-find, not repeated dilation: the number of passes does not
   grow with the length of an edge, and no pass waits for a flag from the device.
 - The labels take the buffer the seed indices used, which is free after `process`,
-  so linking adds no device memory.
+  so linking adds only the linked map, one byte per pixel, to the device memory.
 - The estimator is the argument of `threshold`, so its range, bins and precision are
   the caller's, as on the CPU; more than 4096 bins do not fit a block's shared
   memory and run on the CPU.

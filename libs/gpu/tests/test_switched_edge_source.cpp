@@ -108,6 +108,7 @@ void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& i
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, float>(max + 1));
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 512, float>(max / 3 + 1));
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, double>(max + 1));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 4096, float>(max + 1));
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 8192, float>(max + 1));
 
   const lsfm::FilterResults results = switched.results();
@@ -385,6 +386,19 @@ class SwitchedEdgeSourceOnDevice : public ::testing::Test {
     GTEST_SKIP() << "no CUDA device";
   }
 
+  /// A device that fails after `process` leaves the work to the CPU, whose results are right: only the warning tells.
+  void TearDown() override { EXPECT_EQ(warnings_.str(), ""); }
+
+  /// A context with a usable device that warns into this case's record.
+  BackendContext context() {
+    BackendContext context = context_of(true);
+    context.warner = &warner_;
+    return context;
+  }
+
+  std::ostringstream warnings_{};
+  lsfm::OnceWarner warner_{warnings_};
+
   /// Process an image on the device and compare every result with the CPU source's. The caller sets the policy once
   /// per source, since setting it drops the device state that images share.
   template <class CPU>
@@ -396,9 +410,9 @@ class SwitchedEdgeSourceOnDevice : public ::testing::Test {
 
   /// The same over thresholds and borders.
   template <class CPU>
-  static void expect_device_equals_cpu_for_all_options(int kernel_size) {
+  void expect_device_equals_cpu_for_all_options(int kernel_size) {
     SwitchedEdgeSource<CPU> edges;
-    edges.policy(policy_of(BackendMode::kCuda));
+    edges.policy(policy_of(BackendMode::kCuda), context());
     if (kernel_size > 0) edges.value("grad_kernel_size", kernel_size);
     for (const auto& [low, high] : std::vector<std::pair<double, double>>{
              {0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}, {1.5, 1.5}}) {
@@ -423,7 +437,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForEveryKernelAndSuppressio
 
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceWhileTheImageSizeChanges) {
   SwitchedEdgeSource<Sobel8> edges;
-  edges.policy(policy_of(BackendMode::kCuda));
+  edges.policy(policy_of(BackendMode::kCuda), context());
   for (const cv::Size size : {cv::Size(131, 97), cv::Size(1920, 1080), cv::Size(33, 9), cv::Size(32, 8), cv::Size(3, 3),
                               cv::Size(5, 400), cv::Size(400, 5), cv::Size(640, 480)}) {
     SCOPED_TRACE(size);
@@ -437,7 +451,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceWhileTheImageSizeChanges) {
 
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceWhileTheKernelChanges) {
   SwitchedEdgeSource<Sobel8> edges;
-  edges.policy(policy_of(BackendMode::kCuda));
+  edges.policy(policy_of(BackendMode::kCuda), context());
   for (const int kernel_size : {3, 5, 3}) {
     SCOPED_TRACE(kernel_size);
     edges.value("grad_kernel_size", kernel_size);
@@ -448,7 +462,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceWhileTheKernelChanges) {
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForAGaussian) {
   // The CPU class's default scale of 1 rounds this kernel to nearly nothing; at 100 its response can exceed 27145.
   SwitchedEdgeSource<Gauss8> edges({NV("grad_kernel_size", 7), NV("grad_scale", 49)});
-  edges.policy(policy_of(BackendMode::kCuda));
+  edges.policy(policy_of(BackendMode::kCuda), context());
   expect_device_equals_cpu(edges, test_image());
   EXPECT_FALSE(edges.seeds().empty());
 }
@@ -470,8 +484,8 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnEqualNeighborsAndExtremes
     SwitchedEdgeSource<Sobel4> four;
     eight.value("grad_kernel_size", kernel_size);
     four.value("grad_kernel_size", kernel_size);
-    eight.policy(policy_of(BackendMode::kCuda));
-    four.policy(policy_of(BackendMode::kCuda));
+    eight.policy(policy_of(BackendMode::kCuda), context());
+    four.policy(policy_of(BackendMode::kCuda), context());
     for (const cv::Mat& img : {stripes, cv::Mat(stripes.t()), checkers, flat}) {
       expect_device_equals_cpu(eight, img);
       expect_device_equals_cpu(four, img);
@@ -482,7 +496,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnEqualNeighborsAndExtremes
 TEST_F(SwitchedEdgeSourceOnDevice, KeepsTheResultsWhenThePolicyChanges) {
   SwitchedEdgeSource<Sobel8> edges;
   const cv::Mat img = test_image();
-  edges.policy(policy_of(BackendMode::kCuda));
+  edges.policy(policy_of(BackendMode::kCuda), context());
   edges.process(img);
   ASSERT_EQ(edges.backend(), Backend::kCuda) << edges.choice().reason;
   edges.policy(policy_of(BackendMode::kCpu));
@@ -496,19 +510,15 @@ TEST_F(SwitchedEdgeSourceOnDevice, KeepsTheResultsWhenThePolicyChanges) {
 
 TEST_F(SwitchedEdgeSourceOnDevice, LinksAWeakEdgeToItsSeed) {
   SwitchedEdgeSource<Sobel8> edges;
-  edges.policy(policy_of(BackendMode::kCuda));
+  edges.policy(policy_of(BackendMode::kCuda), context());
   expect_links_the_winding_edge(edges);
   EXPECT_EQ(edges.backend(), Backend::kCuda) << edges.choice().reason;
 }
 
 TEST_F(SwitchedEdgeSourceOnDevice, LinksAndCountsOnTheDevice) {
   // The source would hide a device that fails here behind the CPU, so the stage is asked itself.
-  std::ostringstream warnings;
-  lsfm::OnceWarner warner(warnings);
-  BackendContext context = context_of(true);
-  context.warner = &warner;
   lsfm::detail::EdgeStage stage;
-  stage.policy(policy_of(BackendMode::kCuda), context);
+  stage.policy(policy_of(BackendMode::kCuda), context());
   lsfm::detail::EdgeRequest request;
   request.derivative = "sobel";
   request.derivative_kernel = lsfm::SobelDerivative<uchar, short>(3).derivativeKernel();
@@ -527,7 +537,6 @@ TEST_F(SwitchedEdgeSourceOnDevice, LinksAndCountsOnTheDevice) {
   EXPECT_TRUE(stage.histogram(0.5, true, bins));
   EXPECT_TRUE(stage.histogram(0.5, false, bins));
   EXPECT_GT(stage.magnitude_max(), 0.0);
-  EXPECT_EQ(warnings.str(), "");
 
   // What the device does not take, and what is left once another policy dropped it.
   bins.resize(4097);
@@ -535,7 +544,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, LinksAndCountsOnTheDevice) {
   bins.resize(256);
   EXPECT_FALSE(stage.histogram(std::numeric_limits<double>::infinity(), true, bins));
   const double max = stage.magnitude_max();
-  stage.policy(policy_of(BackendMode::kCpu), context);
+  stage.policy(policy_of(BackendMode::kCpu), context());
   EXPECT_FALSE(stage.hysteresis(linked));
   EXPECT_FALSE(stage.histogram(0.5, true, bins));
   EXPECT_EQ(stage.magnitude_max(), max);

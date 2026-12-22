@@ -8,12 +8,15 @@ After an image on the device, `SwitchedEdgeSource::hysteresis` and
 `hysteresis_binary` SHALL link on the device, also when called through
 `EdgeSourceI`, and SHALL equal the results of `lsfm::hysteresis` and
 `lsfm::hysteresis_binary` for the source's direction map and seeds.
-`hysteresis_edgels` SHALL give the CPU's indices in the CPU's order.
+`hysteresis_binary` therefore stops at an edge pixel of direction 0 that is not a
+seed, on both backends. `hysteresis_edgels` SHALL give the CPU's indices in the
+CPU's order.
 
 #### Scenario: A long weak edge is linked to its one seed
 
 - **WHEN** a weak edge winds through the image and is strong at one end only
-- **THEN** both maps contain the whole edge and equal the CPU's
+- **THEN** the map of `hysteresis` contains the whole edge, and both maps equal the
+  CPU's
 
 #### Scenario: A weak edge without a seed is dropped
 

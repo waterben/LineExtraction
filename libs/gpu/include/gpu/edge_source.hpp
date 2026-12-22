@@ -83,7 +83,7 @@ struct EdgeSourceTraits<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, DT,
 /// @note The derivatives and the magnitude stay on the device until they are first read. A getter that reads them, and
 /// `policy` where they are not read yet, throws `cv::Exception` when the device fails then.
 /// `hysteresis`, `hysteresis_binary`, `threshold` and `magnitudeMax` turn to the CPU instead, and the context's warner
-/// says so.
+/// says so; the last two throw as well where the magnitude they then need cannot be downloaded.
 /// @tparam CPU An `EdgeSourceGRAD` of a `DerivativeGradient<uchar, short, int, ...>` with `QuadraticMagnitude` and a
 /// derivative that gives its kernels, and of a `NonMaximaSuppression<short, int, ...>` with `FastNMS8` or `FastNMS4`.
 template <class CPU>

@@ -79,12 +79,14 @@ class CudaDeviceEdges final : public DeviceEdges {
 
   void link(LinkedMap map, cv::Mat& out) override {
     cv::cuda::setDevice(device_);
-    linked_.create(direction_map_.size(), map == LinkedMap::kBinary ? CV_8UC1 : CV_8SC1);
+    linked_.create(direction_map_.size(), CV_8SC1);
     // The seeds are on the host since `process`, so the buffer of their indices is free for the labels.
     link_edges(as_device_image<const signed char>(direction_map_), as_device_image<const unsigned char>(seed_mask_),
                direction_map_.rows, direction_map_.cols, map, indices_.ptr<int>(),
                as_device_image<signed char>(linked_));
-    linked_.download(out);
+    // One buffer for both maps; only the type of its bytes differs.
+    const int type = map == LinkedMap::kBinary ? CV_8UC1 : CV_8SC1;
+    cv::cuda::GpuMat(linked_.size(), type, linked_.data, linked_.step).download(out);
   }
 
   void histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) override {

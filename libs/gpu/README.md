@@ -155,11 +155,13 @@ What reads the edges next stays on the device too:
 
 ```cpp
 const int max = static_cast<int>(source.magnitudeMax());
-const int otsu = source.threshold(lsfm::ThresholdOtsu<int>(max));
+const int otsu = source.threshold(lsfm::ThresholdOtsu<int>(max + 1));  // so that the maximum has a bin
 ```
 
 If the device fails in one of these four, the CPU computes the result and the
-context's warner says so once. A histogram of more than 4096 bins is counted on the
+context's warner says so once. For `threshold` and `magnitudeMax` the CPU needs the
+magnitude: where it was not read before and cannot be downloaded either, they throw
+`cv::Exception`. A histogram of more than 4096 bins is counted on the
 CPU.
 
 The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`.
