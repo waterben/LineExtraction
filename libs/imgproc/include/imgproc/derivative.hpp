@@ -13,6 +13,8 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/value_manager.hpp>
 
+#include <cmath>
+
 
 namespace lsfm {
 
@@ -253,6 +255,89 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   /// @brief Get operator name.
   /// @return "sobel"
   std::string name() const { return "sobel"; }
+};
+
+/// @brief Sobel derivative of a color image, over all channels at once.
+///
+/// An edge between two colors of the same brightness has no gradient in the
+/// gray image. This operator sums the outer products of the channels' Sobel
+/// gradients (S. Di Zenzo, "A note on the gradient of a multi-image", 1986) and
+/// returns the direction in which the color changes most, with the root mean
+/// square of the channels' changes along it as the length. The channel with the
+/// strongest gradient gives the sign, so where two channels change by about the
+/// same amount in opposite directions, noise may turn it.
+///
+/// Where all channels are equal, the result is the Sobel derivative of one of
+/// them, and it never exceeds the range of the Sobel operator, so max() and the
+/// thresholds derived from it apply unchanged. An image with one channel gives
+/// the Sobel derivative.
+/// @tparam IT Input image pixel type of one channel (default: uchar)
+/// @tparam GT Gradient output type (default: short)
+template <class IT = uchar, class GT = short>
+class ColorSobelDerivative : public SobelDerivative<IT, GT> {
+  /// @brief Combine the gradients of one pixel's channels.
+  /// @param dx X-derivative of each channel
+  /// @param dy Y-derivative of each channel
+  /// @param channels Number of channels
+  /// @return The combined gradient
+  static cv::Point_<GT> combine(const GT* dx, const GT* dy, int channels) {
+    double xx = 0, xy = 0, yy = 0, strongest = 0;
+    cv::Point2d sign;
+    for (int k = 0; k != channels; ++k) {
+      const double x = dx[k], y = dy[k];
+      xx += x * x;
+      xy += x * y;
+      yy += y * y;
+      if (x * x + y * y > strongest) {
+        strongest = x * x + y * y;
+        sign = {x, y};
+      }
+    }
+    if (strongest == 0) return {};
+    // The eigenvector of [xx xy; xy yy] with the larger eigenvalue, in the
+    // longer of its two forms. Both vanish where the channels change equally
+    // along every direction: the strongest channel's is as good as any there.
+    const double value = (xx + yy + std::hypot(xx - yy, 2 * xy)) / 2;
+    cv::Point2d along = xx >= yy ? cv::Point2d(value - yy, xy) : cv::Point2d(xy, value - xx);
+    if (along.x == 0 && along.y == 0) along = sign;
+    const double length = std::sqrt(value / channels) / std::hypot(along.x, along.y);
+    along *= along.dot(sign) < 0 ? -length : length;
+    return {cv::saturate_cast<GT>(along.x), cv::saturate_cast<GT>(along.y)};
+  }
+
+ public:
+  using SobelDerivative<IT, GT>::SobelDerivative;
+
+  /// @brief Compute the derivatives of all channels combined.
+  /// @param img Input image with any number of channels
+  /// @param[out] gx Output X-direction derivative, one channel
+  /// @param[out] gy Output Y-direction derivative, one channel
+  void process(const cv::Mat& img, cv::Mat& gx, cv::Mat& gy) const {
+    if (img.channels() == 1) {
+      SobelDerivative<IT, GT>::process(img, gx, gy);
+      return;
+    }
+    cv::Mat dx, dy;
+    SobelDerivative<IT, GT>::process(img, dx, dy);
+    const int channels = img.channels();
+    gx.create(img.size(), cv::DataType<GT>::type);
+    gy.create(img.size(), cv::DataType<GT>::type);
+    for (int row = 0; row != img.rows; ++row) {
+      const GT* px = dx.ptr<GT>(row);
+      const GT* py = dy.ptr<GT>(row);
+      GT* ox = gx.ptr<GT>(row);
+      GT* oy = gy.ptr<GT>(row);
+      for (int col = 0; col != img.cols; ++col, px += channels, py += channels) {
+        const cv::Point_<GT> g = combine(px, py, channels);
+        ox[col] = g.x;
+        oy[col] = g.y;
+      }
+    }
+  }
+
+  /// @brief Get operator name.
+  /// @return "color_sobel"
+  std::string name() const { return "color_sobel"; }
 };
 
 /// @brief Scharr derivative operator.

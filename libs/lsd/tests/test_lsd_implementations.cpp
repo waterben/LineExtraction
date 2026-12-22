@@ -223,3 +223,24 @@ TEST_F(LSDTest, StrongDiagonalEdgeWithLargeKernel) {
     }
   }
 }
+
+TEST_F(LSDTest, ColorGradientFindsLinesWithoutGrayContrast) {
+  // A square whose color has the gray value of its surroundings
+  Mat color(100, 100, CV_8UC3, Scalar(100, 100, 100));
+  rectangle(color, Point(20, 30), Point(79, 69), Scalar(100, 60, 178), FILLED);
+  Mat gray;
+  cvtColor(color, gray, COLOR_BGR2GRAY);
+
+  LsdCC<float> on_gray;
+  on_gray.detect(gray);
+  EXPECT_TRUE(on_gray.lineSegments().empty());
+
+  using ColorGradient = DerivativeGradient<uchar, short, int, float, ColorSobelDerivative, QuadraticMagnitude>;
+  LsdCC<float, Vec2, Vec2<int>, ColorGradient> on_color;
+  on_color.detect(color);
+  EXPECT_EQ(on_color.lineSegments().size(), size_t{4});
+
+  LsdEL<float, Vec2, Vec2<int>, EdgeSourceGRAD<ColorGradient, NonMaximaSuppression<short, int, float>>> linked;
+  linked.detect(color);
+  EXPECT_EQ(linked.lineSegments().size(), size_t{4});
+}
