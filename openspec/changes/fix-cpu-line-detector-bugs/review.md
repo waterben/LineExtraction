@@ -1,5 +1,7 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- d59a485.. -- WP-002 Make the detector with its own edge source usable -- clean
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 4a94612.. -- WP-001 Link every edge and stay inside the image
 
 No correctness finding in the code or the tests.

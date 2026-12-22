@@ -54,7 +54,8 @@ the answer that lands the change.
   need a new evaluation run, not an edit; the backlog records it.
   `libs/edge/README.md`, `libs/edge/python/README.md` and `libs/lsd/README.md`
   stay accurate.
-- `docs/internal/backlog.md` gains the zero crossing item and the Hough one.
+- `docs/internal/backlog.md` gains the zero crossing item, the Hough one and
+  four defects of the line tracer and `LsdLdES` found on the way.
 - Lister terms: `hysteresis_binary`, `nms_border`, `LsdLdES`, `lsd_ld`,
   `FastNMS8`, `FastNMS4`, `PreciseNMS`, `LsdHoughP`
 
