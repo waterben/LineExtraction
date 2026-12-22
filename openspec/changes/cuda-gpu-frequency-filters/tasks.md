@@ -49,7 +49,7 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`
 ## 4. WP-004 Python and benchmark rows
 
 Depends: 2.2
-Covers: The switched frequency operators are available from Python
+Covers: The switched frequency operators are available from Python; Measured results are recorded with their setup; Every CPU task in the GPU comparison has a single-threaded and a multi-threaded variant
 Touches: `libs/gpu/python/**`, `evaluation/performance/**`
 
 - [x] 4.1 Expose both operators in `le_gpu`

@@ -1,5 +1,82 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 0891127 -- no CRITICAL, 3 WARNING, 6 SUGGESTION
+
+Mode `delta`: one earlier pass, at 67b542e. Base: `cuda` at cb76126, fetched; the
+branch is not behind it. Recommended for verify: opus (claude-opus-5-5, effort
+medium); this turn runs claude-opus-5-6.
+
+- WARNING, `evaluation/performance/README.md:311`: the reason given for the higher
+  GPU times of the calibration does not follow from the tables. At 3840x2160 the
+  quadrature filter takes 29.5 ms in the benchmark, upload, transforms and three
+  downloads included, so a plane costs less than 10 ms and the four more planes
+  less than 40; the calibration is 87 ms higher (116.1). `pc_lgf` is 103 ms
+  higher with five more planes. The CPU column is higher too (1266 against
+  855 ms), which the text does not say. A reader takes an unmeasured cause for a
+  finding. State the difference in what is read as one cause and the rest as not
+  explained, or measure it.
+- WARNING, `openspec/specs/evaluation-gpu-benchmark/spec.md:37`: the requirement
+  "Every CPU task in the GPU comparison has a single-threaded and a multi-threaded
+  variant" lists the compared tasks as the blur, the FFT and the Sobel gradient,
+  with bit equality or 1e-4. The benchmark now also compares three frequency-domain
+  operators, whose multi-threaded rows are held to 1e-3 for the responses and 5e-3
+  for the magnitude. After the archive the spec would leave them out. Add this
+  requirement to the change's MODIFIED delta with `openspec-update`. The first
+  pass missed it.
+- WARNING, `tasks.md:52`: no group's `Covers:` line names the MODIFIED requirement
+  "Measured results are recorded with their setup". Its evidence exists (task 4.2
+  and the README table), only the line is missing. Add it to WP-004.
+- SUGGESTION, `evaluation/performance/README.md:290`: "14 to 21 times faster than
+  the CPU class" uses the `Switched Auto` row for 21; against the `CPU ST` row, the
+  CPU class itself, it is 22.9. Write 14 to 23, or name the row.
+- SUGGESTION, `evaluation/performance/README.md:310`: the table above shows `pc_lgf`
+  faster on the GPU at 19,200 pixels (4.13 against 4.32 ms), yet the text says
+  from 76,800. Both are right, because a crossover needs the GPU at 95 % of the
+  CPU time or less. Say so.
+- SUGGESTION, `evaluation/performance/README.md:254`: the session that ran the
+  benchmark reported a burst of CI jobs of about 13 s on the same machine during
+  the recorded pass, most likely in a single-threaded `PCSqf` row. The setup does
+  not mention it. One sentence would do; no conclusion rests on that row.
+- SUGGESTION, D-002 is `defaulted`: the frequency-domain results are recorded over
+  10 runs. Its reason is slightly off: the README has nine images, not eight, and
+  its means give about 2.5 hours of timed runs for 50 runs, not more than three.
+  Open to review with `openspec-walkthrough`.
+- SUGGESTION, D-001 is `defaulted`, carried forward from the first pass.
+- SUGGESTION, `libs/gpu/README.md:107`, what is left of the first pass's first
+  finding: `DeviceMatchesCpu` of the gradient is still said to run on the GPU
+  runners, and no CI job runs it. The text predates this change.
+
+What became of the first pass's findings: the README and the proposal no longer
+say that a runner compares the frequency paths; `process` copies an array that is
+not contiguous or not writeable; the deferred checks of 3.1 and 4.2 are discharged
+with command, date and result in their `Outcome:`; the header names the benchmark
+as a user. All four are dropped, but for the gradient's line above.
+
+What was checked:
+
+1. Completeness: all 6 tasks are ticked, and no `Deferred:` line is left.
+2. Correctness: the binding change was read against the array conversion it calls:
+   the copy is in row order and writeable, and it outlives the call. Its test
+   covers a region, a stride, a transpose and a read-only array.
+3. The MODIFIED requirement keeps every part of the current one, the scenario word
+   for word; the only change is the clause for the frequency-domain operators.
+4. The results: all 27 cells of the calibration table equal the JSON file, and its
+   crossovers follow from its samples. The factors against `CPU MT` (3.8, 8.1, 8.9
+   and 4.9; 2.3 and 4.4 to 5.4) follow from the table. The benchmark's CSV file and
+   the memory figure are not in the repository, so they were not checked.
+5. Documents: the lister was run in full; apart from the spec above, no unchanged
+   document describes the old behavior.
+6. The decision log is well formed and has no open or parked entry.
+7. Checks run: `openspec validate cuda-gpu-frequency-filters --strict` and
+   `task-format-check` pass; `bazel test //libs/gpu/... //evaluation/performance/...`
+   has 12 passes, and `test_cuda` skipped, as this build has no CUDA; `test_le_gpu`
+   was rerun uncached, 49 passed; `ruff` on `libs/gpu/python` and `clang-format` on
+   the two changed C++ files pass.
+
+Not run here, left to CI: `make check`, clang-tidy on the whole tree, the
+sanitizers, the wheel build and the CUDA build of `cuda.yml`. No CI job runs the
+device cases; the binding change was not run on a device.
+
 ## 2026-12-22 -- openspec-verify -- 67b542e -- no CRITICAL, 4 WARNING, 2 SUGGESTION
 
 Mode `first`: no earlier pass. Base: `cuda` at cb76126, fetched; the branch is

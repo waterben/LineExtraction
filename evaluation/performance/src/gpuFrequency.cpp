@@ -16,6 +16,7 @@
 
 using namespace lsfm;
 
+#ifdef ENABLE_CUDA
 namespace {
 
 /// @brief Whether both sides of an image's DFT size are odd, where the
@@ -125,7 +126,6 @@ class EntryFrequency : public CVPerformanceTaskBase {
 };
 
 
-#ifdef ENABLE_CUDA
 namespace {
 
 /// @brief Add the rows of one operator: its CPU class, timed single-threaded

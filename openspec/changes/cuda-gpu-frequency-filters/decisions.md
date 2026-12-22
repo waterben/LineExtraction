@@ -16,6 +16,6 @@ What: the results of the frequency-domain operators are recorded over 10 runs
 per image, and `evaluation-gpu-benchmark` allows that with the number stated.
 The other tasks keep their 50 runs.
 Why: a single run of a CPU class takes up to 15 s at 6048x4032, so 50 runs of
-the five rows of three operators take more than three hours on oxygen for eight
-images. The standard deviations over 10 runs are mostly 1 to 5 percent, far
+the five rows of three operators take about two and a half hours on oxygen for
+nine images. The standard deviations over 10 runs are mostly 1 to 5 percent, far
 below the differences the table is read for.

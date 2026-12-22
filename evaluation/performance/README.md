@@ -260,7 +260,8 @@ runs of a column's images: five BSDS500 images (0.15 MP), the two synthetic
 frames, and two synthetic images of ETH3D's size, 6048x4032 (24.4 MP), with
 rectangles, circles, lines and light noise in place of its photos. The transforms
 and the per-pixel work do not depend on an image's content. No calibration file
-was loaded.
+was loaded. Other jobs ran on the machine for 13 s, most likely during the
+`PCSqf CPU ST` runs at 6048x4032.
 
 | Task | BSDS500 | 1920x1080 | 3840x2160 | 6048x4032 |
 |---|---|---|---|---|
@@ -287,7 +288,7 @@ was loaded.
 - At 1080p the quadrature filter takes 8 ms, phase congruency 40 to 44 ms, more
   than a 30 Hz frame allows on this card.
 - `Switched Auto` shows the default threshold of 4,000,000 pixels: it stays on
-  the CPU at 1080p, where the GPU is 14 to 21 times faster than the CPU class.
+  the CPU at 1080p, where the GPU takes a fourteenth to a twenty-first of its time.
   A calibration file removes that.
 - At 24.4 MP up to 5294 of the card's 6144 MiB were in use, about 650 of them by
   other programs, so an image much larger does not fit.
@@ -308,9 +309,11 @@ CPU being the single-threaded CPU class:
 | 8294400 | 1265.82 / 116.13 | 3491.79 / 287.91 | 3590.78 / 291.06 |
 
 The GPU wins from 19,200 pixels, the smallest size of the sweep, for the
-quadrature filter and from 76,800 for phase congruency. The GPU times of large
-images are higher than in the benchmark because the calibration downloads every
-result, seven or eight planes, and the benchmark three. The file, which also
+quadrature filter and from 76,800 for phase congruency; a crossover needs a GPU
+time of at most 95 % of the CPU's, so `pc_lgf`'s 4.13 against 4.32 ms does not count.
+Both columns are higher than in the benchmark at large sizes. The calibration
+computes and reads every result, seven or eight planes, and the benchmark three,
+which explains a part of it; the rest was not examined. The file, which also
 holds the gradients of that run, is
 [calibration/oxygen-gtx1060-frequency.json](calibration/oxygen-gtx1060-frequency.json).
 

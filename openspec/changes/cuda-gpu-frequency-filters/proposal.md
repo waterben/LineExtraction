@@ -57,7 +57,8 @@ independent of the GPU edge source (M3) and of matching (M5).
 
 - `evaluation-gpu-benchmark`: the results of the frequency-domain operators may
   be recorded over 10 runs instead of 50, because one run of a CPU class takes
-  up to 15 s on a 24 MP image.
+  up to 15 s on a 24 MP image, and their multi-threaded rows have bounds of
+  their own.
 
 ## Impact
 
