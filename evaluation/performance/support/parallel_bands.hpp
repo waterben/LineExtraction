@@ -140,12 +140,13 @@ struct DftBuffers {
 /// @param src A CV_32FC2 image
 /// @param dst Its complex spectrum, as cv::dft(src, dst, cv::DFT_COMPLEX_OUTPUT)
 /// @param buffers The intermediate spectra, reused between calls
-inline void parallelDft(const cv::Mat& src, cv::Mat& dst, DftBuffers& buffers) {
+/// @param flags 0, or cv::DFT_INVERSE | cv::DFT_SCALE for the inverse transform
+inline void parallelDft(const cv::Mat& src, cv::Mat& dst, DftBuffers& buffers, int flags = 0) {
   CV_Assert(src.type() == CV_32FC2);
-  const auto rowPass = [&buffers](const cv::Mat& in, cv::Mat& out) {
+  const auto rowPass = [&buffers, flags](const cv::Mat& in, cv::Mat& out) {
     out.create(in.size(), in.type());
-    forEachBand(in, out, 0, buffers.bands, [](const cv::Mat& band, cv::Mat& result) {
-      cv::dft(band, result, cv::DFT_ROWS | cv::DFT_COMPLEX_OUTPUT);
+    forEachBand(in, out, 0, buffers.bands, [flags](const cv::Mat& band, cv::Mat& result) {
+      cv::dft(band, result, flags | cv::DFT_ROWS | cv::DFT_COMPLEX_OUTPUT);
     });
   };
   rowPass(src, buffers.rows);

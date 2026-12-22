@@ -37,10 +37,13 @@ the CPU's.
 ### Requirement: Every CPU task in the GPU comparison has a single-threaded and a multi-threaded variant
 
 Each CPU task the GPU benchmark compares with a CUDA task (the Gaussian blur,
-the FFT and the Sobel gradient) SHALL run once on a single thread and once
+the FFT, the Sobel gradient, the Log-Gabor quadrature filter and phase
+congruency) SHALL run once on a single thread and once
 across all CPU cores, and the multi-threaded result MUST equal the
-single-threaded one: bit for bit for the blur and the gradient, and within a
-relative error of 1e-4 for the FFT.
+single-threaded one: bit for bit for the blur and the gradient, within a
+relative error of 1e-4 for the FFT, and for the frequency-domain operators
+within 1e-3 of the largest value for the even and odd responses and within 5e-3
+for the odd magnitude and the phase congruency.
 
 #### Scenario: The banded blur equals the whole-image blur
 
@@ -68,6 +71,13 @@ relative error of 1e-4 for the FFT.
 - **THEN** OpenCV's thread count is 1 for the duration of the run and is
   restored afterwards
 
+#### Scenario: The parallel frequency operators equal the CPU classes
+
+- **WHEN** an image is filtered by `QuadratureLGF`, `PCLgf` or `PCSqf` and by
+  the multi-threaded version of the same operator
+- **THEN** the responses agree within 1e-3, and the odd magnitude or the phase
+  congruency within 5e-3, of the largest value
+
 ### Requirement: The benchmark runs on the drone's frame sizes
 
 The benchmark's data providers SHALL include a synthetic 1920x1080 frame and
@@ -91,7 +101,9 @@ which yields nothing when they are absent.
 
 `evaluation/performance/README.md` SHALL record, for each machine the GPU
 benchmark was run on, the mean time and its standard deviation of each GPU
-comparison task per data set over 50 runs, as the benchmark reports them, the CPU and GPU model, the NVIDIA driver and CUDA versions,
+comparison task per data set over 50 runs, or over at least 10 runs and with
+their number for the frequency-domain operators, whose single run takes seconds,
+as the benchmark reports them, the CPU and GPU model, the NVIDIA driver and CUDA versions,
 the CPU thread count, and per task the smallest measured frame size at which
 the CUDA task including transfers is faster than the multi-threaded CPU task,
 or that none is.

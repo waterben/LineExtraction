@@ -1,5 +1,5 @@
 /// @file gpu_binding.hpp
-/// @brief Python bindings of lib_gpu: the backend policy, the choice and the calibration.
+/// @brief Python bindings of lib_gpu: the backend policy, the choice, the calibration and the switched operators.
 
 #pragma once
 
@@ -8,7 +8,8 @@
 namespace lsfm {
 namespace python {
 
-/// @brief Register the backend policy, the choice, the CUDA device probe and the calibration in a module.
+/// @brief Register the backend policy, the choice, the CUDA device probe, the calibration and the switched operators
+/// in a module.
 /// @param m The module.
 void bind_gpu(pybind11::module_& m);
 
