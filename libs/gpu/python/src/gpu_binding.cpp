@@ -11,6 +11,7 @@
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
+#include <gpu/lr_descriptor.hpp>
 #include <gpu/matcher.hpp>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
@@ -497,6 +498,40 @@ void bind_gpu(py::module_& m) {
       .def_property_readonly(
           "operation", [](const SwitchedLbd& lbd) { return lbd_operation(lbd.spec()); },
           "The operation name of the policy and the calibration, such as 'lbd.9x7'.");
+
+  py::class_<SwitchedLrDescriptor>(
+      m, "SwitchedLrDescriptor",
+      "The left-right gradient and image descriptors of line segments, those of\n"
+      "le_lfd.FdcGenericLR, on the CPU or on a CUDA device as the policy decides per call.")
+      .def(py::init([](float pos, float step_dir, float lstep, const BackendPolicy& policy) {
+             LrSpec spec;
+             spec.pos = pos;
+             spec.step_dir = step_dir;
+             spec.lstep = lstep;
+             return std::make_unique<SwitchedLrDescriptor>(spec, policy);
+           }),
+           py::arg("pos") = LrSpec().pos, py::arg("step_dir") = LrSpec().step_dir, py::arg("lstep") = LrSpec().lstep,
+           py::arg("policy") = BackendPolicy(),
+           "pos is the offset of the left side's first row from the line, step_dir the direction to its second row, "
+           "and\n"
+           "lstep the step along the line in pixels, above 0; the arguments of le_lfd.FdcGenericLR.")
+      .def(
+          "describe",
+          // Every call fills a matrix of its own, so the returned array never changes.
+          [](SwitchedLrDescriptor& lr, const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& img,
+             const std::vector<LineSegment2f>& lines) { return cv::Mat(lr.describe(gx, gy, img, lines)); },
+          py::arg("gx"), py::arg("gy"), py::arg("img"), py::arg("lines"),
+          "The descriptors of a list of le_geometry.LineSegment as a float32 array of one row of 40 values per line.\n"
+          "gx, gy and img are 2-D arrays of one shape: int16 gradients with a uint8 image, or all float32. The row of\n"
+          "a line whose length in whole pixels, at least one, is below lstep is NaN. Raises ValueError for other\n"
+          "arrays and for a line that is not finite, reaches beyond 2^24 pixels or has more than 2^24 steps.")
+      .def_property_readonly(
+          "backend", [](const SwitchedLrDescriptor& lr) { return backend_name(lr.backend()); },
+          "'cpu' or 'cuda': where the last call ran.")
+      .def_property_readonly("reason", [](const SwitchedLrDescriptor& lr) { return lr.choice().reason; })
+      .def_property_readonly(
+          "operation", [](const SwitchedLrDescriptor&) { return lr_operation(); },
+          "The operation name of the policy and the calibration, 'lr.grad_img'.");
 
   py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
                               "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"

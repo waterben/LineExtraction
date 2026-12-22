@@ -106,7 +106,7 @@ in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
 `APPDATA`), which applies only on the device it was measured on. The rules are
 in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
 `bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradients,
-the frequency-domain operators, the LBD descriptor and the descriptor matcher on the machine's CPU and GPU and writes that file; its
+the frequency-domain operators, the line descriptors and the descriptor matcher on the machine's CPU and GPU and writes that file; its
 `--sizes` and `--counts` options limit the sweep ([the command](../libs/gpu/README.md#measuring-the-crossover)).
 
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
@@ -439,6 +439,7 @@ Performance benchmarks using Google Benchmark:
 | `//libs/edge:bench_edge` | Sobel, Scharr, NMS, EsdSimple, EsdDrawing, EsdLinking, EsdPattern | Gradient, NMS and ESD benchmarks |
 | `//libs/gpu:bench_matcher` | SwitchedMatcher in mode cpu, cuda and auto | Descriptor matching ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_lbd` | SwitchedLbd in mode cpu, cuda and auto | LBD descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_lr_descriptor` | SwitchedLrDescriptor in mode cpu, cuda and auto | Left-right descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 
 ```bash
 # Run all LSD benchmarks
@@ -664,7 +665,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 | `le_imgproc.so` + `.pyi` | Image processing module |
 | `le_edge.so` + `.pyi` | Edge detection module |
 | `le_geometry.so` + `.pyi` | Geometry primitives module |
-| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient, edge sources, frequency operators, LBD descriptor and matcher, and calibration module |
+| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient, edge sources, frequency operators, line descriptors and matcher, and calibration module |
 | `le_eval.so` + `.pyi` | Evaluation framework module |
 | `le_lsd.so` + `.pyi` | Line segment detection module |
 | `le_lfd.so` + `.pyi` | Line feature descriptor / matcher module |

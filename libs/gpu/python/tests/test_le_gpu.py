@@ -882,6 +882,77 @@ def test_switched_lbd_rejects_bad_input() -> None:
         le_gpu.SwitchedLbd(band_width=101)
 
 
+def _intensities(dtype: str) -> np.ndarray:
+    image = np.random.default_rng(10).integers(0, 256, size=(80, 96))
+    return image.astype("uint8" if dtype == "int16" else dtype).copy()
+
+
+@pytest.mark.parametrize("dtype", ["int16", "float32"])
+@pytest.mark.parametrize("spec", [(-1.0, 1.0, 1.0), (-2.5, 0.5, 0.75)])
+def test_switched_lr_descriptor_cpu_mode(
+    dtype: str, spec: "tuple[float, float, float]"
+) -> None:
+    gx, gy = _gradients(dtype)
+    img = _intensities(dtype)
+    lr = le_gpu.SwitchedLrDescriptor(*spec, le_gpu.BackendPolicy(mode="cpu"))
+    descriptors = lr.describe(gx, gy, img, _lines())
+    assert lr.backend == "cpu"
+    assert lr.reason == "mode cpu"
+    assert descriptors.dtype == np.float32
+    assert descriptors.shape == (4, 40)
+    data = {
+        name: array.astype(np.float32)
+        for name, array in (("gx", gx), ("gy", gy), ("img", img))
+    }
+    creator = le_lfd.FdcGenericLR(data, *spec)
+    np.testing.assert_array_equal(descriptors, creator.create_mat(_lines()))
+    # The comparison is not one of values that are all NaN.
+    assert np.isfinite(descriptors[0]).all()
+
+
+def test_switched_lr_descriptor_defaults_and_operation() -> None:
+    lr = le_gpu.SwitchedLrDescriptor()
+    assert lr.operation == "lr.grad_img"
+    gx, gy = _gradients()
+    img = _intensities("int16")
+    assert lr.describe(gx, gy, img, []).shape == (0, 40)
+    assert lr.backend == "cpu"
+    assert "no position to sample" in lr.reason
+    explicit = le_gpu.SwitchedLrDescriptor(pos=-1.0, step_dir=1.0, lstep=1.0)
+    np.testing.assert_array_equal(
+        lr.describe(gx, gy, img, _lines()), explicit.describe(gx, gy, img, _lines())
+    )
+
+
+def test_switched_lr_descriptor_results_survive_the_next_call() -> None:
+    gx, gy = _gradients()
+    img = _intensities("int16")
+    lr = le_gpu.SwitchedLrDescriptor(policy=le_gpu.BackendPolicy(mode="cpu"))
+    kept = lr.describe(gx, gy, img, _lines())
+    saved = kept.copy()
+    lr.describe(gy, gx, img, _lines())
+    np.testing.assert_array_equal(kept, saved)
+    del lr
+    np.testing.assert_array_equal(kept, saved)
+
+
+def test_switched_lr_descriptor_rejects_bad_input() -> None:
+    gx, gy = _gradients()
+    img = _intensities("int16")
+    lr = le_gpu.SwitchedLrDescriptor(policy=le_gpu.BackendPolicy(mode="cpu"))
+    with pytest.raises(ValueError, match="CV_16SC1"):
+        lr.describe(gx, gy, img.astype(np.float32), _lines())
+    with pytest.raises(ValueError, match="an image of 96x79"):
+        lr.describe(gx, gy, img[:79], _lines())
+    far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 1e9, 0.0)
+    with pytest.raises(ValueError, match="line 1 whose region"):
+        lr.describe(gx, gy, img, [_lines()[0], far])
+    with pytest.raises(ValueError, match="lstep above 0"):
+        le_gpu.SwitchedLrDescriptor(lstep=0.0)
+    with pytest.raises(ValueError, match="finite pos"):
+        le_gpu.SwitchedLrDescriptor(pos=float("nan"))
+
+
 if __name__ == "__main__":
     import sys
 

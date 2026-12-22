@@ -47,6 +47,19 @@ cc_binary(
     ]),
 )
 
+# The line chains of lib_gpu, a prototype, beside LsdCC: the segments on annotated images, or the times.
+cc_binary(
+    name = "compare_line_chains",
+    srcs = ["tools/compare_line_chains.cpp"],
+    deps = [
+        "//evaluation/performance/support:providers",
+        "//libs/algorithm:lib_algorithm",
+        "//libs/gpu:lib_gpu",
+        "//libs/lsd:lib_lsd",
+        "@opencv//:imgcodecs",
+    ],
+)
+
 # The CUDA calls the GPU benchmarks time, held to their CPU counterparts. Only a
 # CUDA build has it, and it skips itself on a machine without a CUDA device,
 # unless LSFM_REQUIRE_CUDA_DEVICE is set, which makes it fail there.

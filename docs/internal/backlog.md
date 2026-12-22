@@ -17,18 +17,58 @@ come; each one would have caught a bug that was fixed by hand instead.
 ## GPU descriptors and matching
 
 The rest of the work on line descriptors on the GPU, in order; each is one
-change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) and the LBD
-descriptor (`SwitchedLbd`) are done.
+change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD
+descriptor (`SwitchedLbd`) and the left-right descriptor of the stereo and
+motion matchers (`SwitchedLrDescriptor`) are done.
 
-- **Generic descriptors on the GPU.** Compute the helpers of
-  `GenericDescriptor.hpp` per line on the device and compare them with the
-  CPU's. Depends on the line and image upload of the LBD descriptor's device
-  path.
 - **Per-pair filters on the GPU.** The stereo and motion line filters that test
-  one pair at a time, as a mask for the GPU matcher.
+  one pair at a time, as a mask for the GPU matcher. The left-right descriptor's
+  distance is the product of its halves' distances, which the GPU matcher does
+  not compute; the matchers that use it need it too.
+
+## Generic descriptor helpers
+
+- **Repair or remove the helpers nothing can use.** Seven of the nine helpers in
+  `GenericDescriptor.hpp` do not compile with `LineSegment`: they still assign
+  its points to `cv::Point_`. `GchImgInterpolate`, one of them, is the default
+  of `FdcGeneric` and `FdcGenericLR`. `GchGradImgMean` also declares 8 values per
+  band and writes 10, one of them twice. `GchImgMean` compiles and has no user.
+  Each one kept needs a test.
+- **`LinearInterpolator` reads outside the image.** `LinearInterpolator::get` in
+  `interpolate.hpp` calls `src.at(yi, xi)` without checking `yi` where `y` is a
+  whole number and `x` is not, so a row above or below the image is read from
+  other memory. A debug build stops with OpenCV's assertion.
+
+## GPU line detector
+
+The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from the
+image to the segments on the device. A private prototype is in `libs/gpu`; each item
+is one change, in this order.
+
+1. **The CPU form, fast enough to ship.** `detect_line_chains` visits every pixel
+   several times and takes longer than `LsdCC`. Visit the edge pixels only, and
+   compare the time with `bench_lsd`'s `LsdCC` rows.
+2. **A faster linking on the device.** It takes 10 of 14 ms at 1920x1080 on a
+   GTX 1060. The successors are found for every pixel instead of the edge pixels, and
+   all edge pixels are ranked in every pass, a second time where a cycle was cut.
+   Measure each step first.
+3. **The detector as a class.** A detector on `LsdBase` with a name of its own, that
+   picks its backend by the policy of `libs/gpu`, with a calibration row, the
+   `le_gpu` binding and rows in the `lsd_*` benchmarks. It keeps the settings of the
+   prototype and refuses what the device cannot do, or does it on the CPU.
+4. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
+   Compare with `compare_line_chains`.
+5. **Flags.** The complex search, the corner rule and thick pixels, each only if it
+   gains accuracy on York Urban.
+6. **Segments that stay on the device** for the LBD descriptor, so that only the
+   descriptors are downloaded.
 
 ## Other
 
+- **The match radius in `evaluation/python/results.md`.** It says 10 pixels, but its
+  pooled F1 of `LsdCC`, 0.065 and 0.171, comes out at 5 pixels in
+  `compare_line_chains`; at 10 it is 0.085 and 0.219. Find out which one the script
+  used and correct the document.
 - **`LsdLdES` does not compile.** Its `const` `imageData()` changes `imageData_`,
   which is not `mutable` as it is in the other detectors, so no program can
   instantiate the class. Make the member `mutable` and add a test.

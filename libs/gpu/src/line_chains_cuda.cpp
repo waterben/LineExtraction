@@ -1,0 +1,208 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+#include <gpu/detail/device_line_chains.hpp>
+
+#if defined(LSFM_WITH_CUDA)
+#  include "chain_edges.hpp"
+#  include "chain_kernel.hpp"
+#  include "device_derivatives.hpp"
+#  include "magnitude_kernel.hpp"
+#  include "nms_kernel.hpp"
+#  include "segment_kernel.hpp"
+#  include <gpu/device_memory_pool.hpp>
+#  include <opencv2/core/cuda.hpp>
+
+#  include <chrono>
+#  include <cstddef>
+#  include <cstdint>
+#  include <cstring>
+#  include <limits>
+#  include <vector>
+#else
+#  include <stdexcept>
+#  include <string>
+#endif
+
+namespace lsfm {
+namespace detail {
+
+#if defined(LSFM_WITH_CUDA)
+
+namespace {
+
+template <class T>
+DeviceImage<T> as_device_image(const cv::cuda::GpuMat& image) {
+  return DeviceImage<T>{const_cast<T*>(image.ptr<T>()), image.step};
+}
+
+/// @brief A device array of whole `int`s, kept from image to image.
+template <class T>
+class IntArray {
+ public:
+  static_assert(sizeof(T) % sizeof(int) == 0);
+
+  T* reserve(int count) {
+    CV_Assert(count <= std::numeric_limits<int>::max() / kInts);
+    // One row, so the elements are contiguous.
+    cv::cuda::ensureSizeIsEnough(1, count * kInts, CV_32SC1, data_);
+    return reinterpret_cast<T*>(data_.data);
+  }
+
+  /// @brief Append the first elements to a buffer.
+  /// @return The first `int` behind them.
+  int copy_to(cv::cuda::GpuMat& buffer, int offset, int count) const {
+    if (count == 0) return offset;
+    cv::cuda::GpuMat target = buffer.colRange(offset, offset + count * kInts);
+    data_.colRange(0, count * kInts).copyTo(target);
+    return offset + count * kInts;
+  }
+
+  /// @brief Read elements back from the host copy of that buffer.
+  /// @return The first `int` behind them.
+  static int read(const cv::Mat& buffer, int offset, std::vector<T>& out) {
+    if (out.empty()) return offset;
+    std::memcpy(static_cast<void*>(out.data()), buffer.ptr<int>() + offset, out.size() * sizeof(T));
+    return offset + static_cast<int>(out.size()) * kInts;
+  }
+
+  static constexpr int kInts = static_cast<int>(sizeof(T) / sizeof(int));
+
+ private:
+  cv::cuda::GpuMat data_{};
+};
+
+/// @brief Takes the time of the stages one after another, if anyone asks for it.
+class StageClock {
+ public:
+  explicit StageClock(bool enabled) : enabled_(enabled) {}
+
+  /// @brief Wait for the device and store the time since the last call.
+  void stop(double& milliseconds) {
+    if (!enabled_) return;
+    cv::cuda::Stream::Null().waitForCompletion();
+    const Clock::time_point now = Clock::now();
+    milliseconds = std::chrono::duration<double, std::milli>(now - last_).count();
+    last_ = now;
+  }
+
+ private:
+  using Clock = std::chrono::steady_clock;
+
+  bool enabled_;
+  Clock::time_point last_ = Clock::now();
+};
+
+}  // namespace
+
+struct DeviceLineChains::Impl {
+  explicit Impl(int index) : device(index), scratch(cuda_memory(index)) {}
+
+  int device;
+  DeviceMemoryPool scratch;
+  int kernel_size = 0;  // the taps `derivatives` was made with
+  std::unique_ptr<DeviceDerivatives> derivatives{};
+  cv::cuda::GpuMat magnitude{};
+  cv::cuda::GpuMat direction_map{};
+  cv::cuda::GpuMat seeds{};
+  IntArray<ChainPoint> points{};
+  IntArray<PointRange> chains{};
+  IntArray<PointRange> ranges{};
+  IntArray<FittedRange> segments{};
+  cv::cuda::GpuMat packed{};
+};
+
+DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(device)) {}
+
+LineChains DeviceLineChains::detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times) {
+  check_chain_image(image);
+  CV_Assert(!image.isSubmatrix());
+  check_split_settings(settings);
+  const ChainEdgeSetup setup = chain_edge_setup(settings);
+  ChainTimes measured;
+  if (times != nullptr) *times = measured;
+  if (is_all_frame(image)) return LineChains{};
+
+  Impl& device = *impl_;
+  cv::cuda::setDevice(device.device);
+  if (device.kernel_size != settings.kernel_size) {
+    device.derivatives = std::make_unique<DeviceDerivatives>(setup.derivative, setup.smoothing, device.device);
+    device.kernel_size = settings.kernel_size;
+  }
+
+  StageClock clock(times != nullptr);
+  device.derivatives->process(image);
+  device.magnitude.create(image.size(), CV_32SC1);
+  device.direction_map.create(image.size(), CV_8SC1);
+  device.seeds.create(image.size(), CV_8UC1);
+  const auto gx = as_device_image<const short>(device.derivatives->gx());
+  const auto gy = as_device_image<const short>(device.derivatives->gy());
+  square_magnitude(gx, gy, image.rows, image.cols, as_device_image<int>(device.magnitude));
+  Suppression suppression;
+  suppression.low = setup.low;
+  suppression.high = setup.high;
+  suppress_on_device(gx, gy, image.rows, image.cols, suppression, as_device_image<const int>(device.magnitude),
+                     as_device_image<signed char>(device.direction_map), as_device_image<unsigned char>(device.seeds));
+  clock.stop(measured.edges);
+
+  const int size = image.rows * image.cols;
+  ChainPoint* const points = device.points.reserve(size);
+  PointRange* const chains = device.chains.reserve(size / 2);
+  const ChainCounts counts = link_on_device(as_device_image<const signed char>(device.direction_map),
+                                            as_device_image<const int>(device.magnitude), image.rows, image.cols,
+                                            settings.min_pixels, setup.high, device.scratch, points, chains);
+  clock.stop(measured.link);
+
+  LineChains out;
+  if (counts.points > 0) {
+    PointRange* const ranges = device.ranges.reserve(counts.points);
+    const int range_count = split_on_device(points, counts.points, chains, counts.chains, settings.min_pixels,
+                                            settings.error_distance, device.scratch, ranges);
+    clock.stop(measured.split);
+
+    FittedRange* const segments = device.segments.reserve(range_count);
+    fit_on_device(points, counts.points, ranges, range_count, device.scratch, segments);
+    clock.stop(measured.fit);
+
+    out.points.resize(static_cast<std::size_t>(counts.points));
+    out.chains.resize(static_cast<std::size_t>(counts.chains));
+    out.segments.resize(static_cast<std::size_t>(range_count));
+    const std::int64_t total = static_cast<std::int64_t>(counts.points) * IntArray<ChainPoint>::kInts +
+                               static_cast<std::int64_t>(counts.chains) * IntArray<PointRange>::kInts +
+                               static_cast<std::int64_t>(range_count) * IntArray<FittedRange>::kInts;
+    CV_Assert(total <= std::numeric_limits<int>::max());
+    const int ints = static_cast<int>(total);
+    cv::cuda::ensureSizeIsEnough(1, ints, CV_32SC1, device.packed);
+    int offset = device.points.copy_to(device.packed, 0, counts.points);
+    offset = device.chains.copy_to(device.packed, offset, counts.chains);
+    device.segments.copy_to(device.packed, offset, range_count);
+    cv::Mat host;
+    device.packed.colRange(0, ints).download(host);
+    offset = IntArray<ChainPoint>::read(host, 0, out.points);
+    offset = IntArray<PointRange>::read(host, offset, out.chains);
+    IntArray<FittedRange>::read(host, offset, out.segments);
+    clock.stop(measured.download);
+  }
+  if (times != nullptr) *times = measured;
+  return out;
+}
+
+#else
+
+struct DeviceLineChains::Impl {};
+
+DeviceLineChains::DeviceLineChains(int device) : impl_() {
+  throw std::out_of_range("DeviceLineChains: no CUDA device " + std::to_string(device) + ", this build has no CUDA");
+}
+
+LineChains DeviceLineChains::detect(const cv::Mat&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
+
+#endif
+
+DeviceLineChains::~DeviceLineChains() = default;
+
+}  // namespace detail
+}  // namespace lsfm
