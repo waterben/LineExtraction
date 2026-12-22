@@ -255,6 +255,23 @@ def test_dependency_flags_resolve_include_paths_against_the_execroot() -> None:
     ]
 
 
+@needs_clang
+def test_a_wrapper_finds_the_library_header_of_its_own_name(tmp_path: Path) -> None:
+    assert CLANG is not None
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "lib.hpp").write_text("inline int libraryCall() { return 1; }\n")
+    wrapper = tmp_path / "wrapper" / "lib.hpp"
+    wrapper.parent.mkdir()
+    wrapper.write_text(
+        "#pragma once\n#include <lib.hpp>\n"
+        "namespace a {\n/// @brief The call's result.\n"
+        "inline const int result = libraryCall();\n}\n"
+    )
+    for option in ("-I", "-isystem"):
+        doc_comments.dump(CLANG, wrapper, [], [f"{option}{library}"])
+
+
 def test_a_finding_key_drops_its_line_and_column() -> None:
     assert (
         doc_comments.finding_key("libs/a/include/a/x.hpp:12: f has no /// comment")

@@ -13,8 +13,17 @@
 
 #include <edge/edge_segment.hpp>
 #include <edge/index.hpp>
+#include <geometry/point.hpp>
+#include <opencv2/core.hpp>
+#include <utility/value_manager.hpp>
 
-#include <utility>
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace lsfm {
 
@@ -24,9 +33,10 @@ namespace lsfm {
 /// @tparam PT Point type for sampled output
 template <class PT>
 class SegmentSampler : public ValueManager {
-  SegmentSampler(const SegmentSampler&);
-
  public:
+  SegmentSampler(const SegmentSampler&) = delete;
+  SegmentSampler& operator=(const SegmentSampler&) = delete;
+
   /// @typedef point_type
   /// @brief Sampled point type
   typedef PT point_type;
@@ -57,8 +67,9 @@ class SegmentSampler : public ValueManager {
   template <class ITER, class COLS>
   inline void process(const ITER& beg, const ITER& end, const COLS& cols) {
     points_.clear();
-    points_.reserve(end - beg);
     segments_.clear();
+    if (beg == end) return;
+    points_.reserve(static_cast<size_t>(end - beg));
     processImpl(&(*beg), &(*(end - 1)) + 1, cols);
   }
 
@@ -72,10 +83,11 @@ class SegmentSampler : public ValueManager {
     points_.clear();
     segments_.clear();
     segments_.reserve(vv.size());
-    for_each(vv.begin(), vv.end(), [&](const typename PVV::value_type& v) { processSingle(v, cols); });
+    std::for_each(vv.begin(), vv.end(), [&](const typename PVV::value_type& v) { processSingle(v, cols); });
   }
 
   /// @brief Process edge segments with their shared point index vector.
+  /// @tparam COLS Column count type (int or cv::Mat)
   /// @param s Vector of edge segments
   /// @param points Shared index vector for all segments
   /// @param cols Number of columns or matrix for index conversion
@@ -85,8 +97,8 @@ class SegmentSampler : public ValueManager {
     points_.reserve(points.size());
     segments_.clear();
     segments_.reserve(s.size());
-    for_each(s.begin(), s.end(), [&](const EdgeSegment& seg) {
-      processImpl(&points[seg.begin()], &points[seg.begin()] + seg.size(), cols, seg.flags());
+    std::for_each(s.begin(), s.end(), [&](const EdgeSegment& seg) {
+      processImpl(points.data() + seg.begin(), points.data() + seg.end(), cols, seg.flags());
     });
   }
 
@@ -103,11 +115,11 @@ class SegmentSampler : public ValueManager {
   virtual std::string name() const = 0;
 
  protected:
-  SegmentSampler() {}
+  SegmentSampler() : points_(), segments_() {}
 
   template <class PV, class COLS>
   inline void processSingle(const PV& v, const COLS& cols) {
-    processImpl(&v[0], &v[0] + v.size());
+    processImpl(v.data(), v.data() + v.size(), cols);
   }
 
   inline void processImpl(const index_type* beg, const index_type* end, const cv::Mat& cols, int flags = ES_NONE) {
@@ -122,7 +134,8 @@ class SegmentSampler : public ValueManager {
 
 
 /// @brief Uniform segment sampler with fixed spacing.
-/// Samples points at regular intervals along each edge segment.
+/// Samples points at regular intervals along each edge segment: its first point, one about every
+/// distance() points after it, and its last point unless the segment is closed.
 /// @tparam PT Point type for sampled output
 template <class PT>
 class UniformSegmentSampler : public SegmentSampler<PT> {
@@ -141,51 +154,58 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
               "Minimum number of points.");
   }
 
+  /// @brief Get or set the sampling distance through the ValueManager interface.
+  /// @param d New distance, or NAV to only read it
+  /// @return Current sampling distance
   Value valueDistance(const Value& d = Value::NAV()) {
     if (d.type()) distance(d.getInt());
     return dist_;
   }
 
+  /// @brief Get the sampling distance.
+  /// @return Points between two samples
   int distance() const { return dist_; }
 
+  /// @brief Set the sampling distance.
+  /// @param d Points between two samples, at least 1
   void distance(int d) { dist_ = d; }
 
+  /// @brief Get or set the minimum number of points through the ValueManager interface.
+  /// @param mp New minimum, or NAV to only read it
+  /// @return Current minimum number of points
   Value valueMinPoints(const Value& mp = Value::NAV()) {
     if (mp.type()) minPoints(mp.getInt());
     return min_points_;
   }
 
+  /// @brief Get the minimum number of points.
+  /// @return Points a segment needs to be sampled
   int minPoints() const { return min_points_; }
 
+  /// @brief Set the minimum number of points.
+  /// @param mp Points a segment needs to be sampled
   void minPoints(int mp) { min_points_ = mp; }
 
-  std::string name() const { return "uniform"; }
+  /// @brief Get the name of this sampler.
+  /// @return "uniform"
+  std::string name() const override { return "uniform"; }
 
  private:
-  void processImpl(const index_type* beg, const index_type* end, int cols, int flags = ES_NONE) {
-    int size = static_cast<int>(end - beg);
-    // segment has to be greater than min points
-    if (size < min_points_) return;
+  void processImpl(const index_type* beg, const index_type* end, int cols, int flags = ES_NONE) override {
+    const int size = static_cast<int>(end - beg);
+    // an empty segment has no point to sample, whatever the minimum
+    if (size == 0 || size < min_points_) return;
 
-    int start = static_cast<int>(this->points_.size());
-    // get size of segment
-    int steps = size / dist_;
+    const size_t start = points_.size();
+    const int steps = std::max(size / dist_, 1);
+    const float dsize = static_cast<float>(size) / static_cast<float>(steps);
 
-    if (steps == 0) {
-      // add first point in segment
-      points_.push_back(IndexConvert<PT>::toPoint(*beg, cols));
-    } else {
-      float dsize = static_cast<float>(size) / steps;
-      float dist = 0;
-      if (size % dist_ == 0) --steps;
+    // walk through segment accessing every 'dsize' point
+    for (int i = 0; i < steps; ++i)
+      points_.push_back(IndexConvert<PT>::toPoint(beg[static_cast<size_t>(static_cast<float>(i) * dsize)], cols));
 
-      // walk through segment accessing every 'dist' point
-      for (int i = 0; i < steps; ++i, dist += dsize)
-        this->points_.push_back(IndexConvert<PT>::toPoint(beg[static_cast<size_t>(dist)], cols));
-    }
-
-    // add last point in segment only of not closed
-    if (!(flags & ES_CLOSED)) points_.push_back(IndexConvert<PT>::toPoint(*(beg + size - 1), cols));
+    // add last point in segment only if not closed
+    if (!(flags & ES_CLOSED)) points_.push_back(IndexConvert<PT>::toPoint(*(end - 1), cols));
 
     segments_.push_back(EdgeSegment(start, points_.size(), flags));
   }
@@ -208,189 +228,128 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
   std::vector<cv::Point> tmpPoints_;
 
  public:
+  AdaptiveSegmentSampler(const AdaptiveSegmentSampler&) = delete;
+  AdaptiveSegmentSampler& operator=(const AdaptiveSegmentSampler&) = delete;
+
   /// @brief Construct adaptive sampler with distance and error parameters.
-  /// @param md Maximum sampling distance between adjacent sample points
+  /// @param md Sampling distance along a straight part, or 0 to sample only its ends
   /// @param mp Minimum number of points for a valid segment
   /// @param err Error distance threshold for recursive splitting
-  AdaptiveSegmentSampler(int md = 100, int mp = 15, float err = 2) : err_dist_(err), max_dist_(md), min_points_(mp) {
+  AdaptiveSegmentSampler(int md = 100, int mp = 15, float err = 2)
+      : data_(nullptr),
+        max_dist_(md),
+        min_points_(mp),
+        flags_(ES_NONE),
+        size_(0),
+        cols_(0),
+        err_dist_(err),
+        tmpPoints_() {
     this->add("max_dist", std::bind(&AdaptiveSegmentSampler<PT>::valueMaxDistance, this, std::placeholders::_1),
               "Maximal sampling distance.");
     this->add("min_points", std::bind(&AdaptiveSegmentSampler<PT>::valueMinPoints, this, std::placeholders::_1),
               "Minimum number of points.");
     this->add("err_dist", std::bind(&AdaptiveSegmentSampler<PT>::valueErrorDistance, this, std::placeholders::_1),
-              "Error distance for adptive splitting.");
+              "Error distance for adaptive splitting.");
   }
 
+  /// @brief Get or set the sampling distance through the ValueManager interface.
+  /// @param d New distance, or NAV to only read it
+  /// @return Current sampling distance along a straight part
   Value valueMaxDistance(const Value& d = Value::NAV()) {
     if (d.type()) maxDistance(d.getInt());
     return max_dist_;
   }
 
+  /// @brief Get the sampling distance along a straight part.
+  /// @return Points between two samples, or 0 when only the ends are sampled
   int maxDistance() const { return max_dist_; }
 
+  /// @brief Set the sampling distance along a straight part.
+  /// @param d Points between two samples, or 0 to sample only the ends
   void maxDistance(int d) { max_dist_ = d; }
 
+  /// @brief Get or set the minimum number of points through the ValueManager interface.
+  /// @param mp New minimum, or NAV to only read it
+  /// @return Current minimum number of points
   Value valueMinPoints(const Value& mp = Value::NAV()) {
     if (mp.type()) minPoints(mp.getInt());
     return min_points_;
   }
 
+  /// @brief Get the minimum number of points.
+  /// @return Points a segment needs to be sampled
   int minPoints() const { return min_points_; }
 
+  /// @brief Set the minimum number of points.
+  /// @param mp Points a segment needs to be sampled
   void minPoints(int mp) { min_points_ = mp; }
 
+  /// @brief Get or set the error distance through the ValueManager interface.
+  /// @param d New error distance, or NAV to only read it
+  /// @return Current error distance
   Value valueErrorDistance(const Value& d = Value::NAV()) {
     if (d.type()) errorDistance(d.getFloat());
     return err_dist_;
   }
 
+  /// @brief Get the error distance.
+  /// @return Distance from the line between its ends at which a part is split
   float errorDistance() const { return err_dist_; }
 
+  /// @brief Set the error distance.
+  /// @param d Distance from the line between its ends at which a part is split
   void errorDistance(float d) { err_dist_ = d; }
 
-  std::string name() const { return "adaptive"; }
+  /// @brief Get the name of this sampler.
+  /// @return "adaptive"
+  std::string name() const override { return "adaptive"; }
 
  private:
-  void processImpl(const index_type* beg, const index_type* end, int cols, int flags = ES_NONE) {
-    int size = static_cast<int>(end - beg);
-    if (size < min_points_) return;
+  void processImpl(const index_type* beg, const index_type* end, int cols, int flags = ES_NONE) override {
+    const int size = static_cast<int>(end - beg);
+    // an empty segment has no point to sample, whatever the minimum
+    if (size == 0 || size < min_points_) return;
     flags_ = flags;
     size_ = size;
     data_ = beg;
     cols_ = cols;
-    int start = static_cast<int>(points_.size());
-    tmpPoints_.resize(size);
-    IndexConvert<cv::Point>::toPoint(beg, end, &tmpPoints_[0], cols);
-    points_.push_back(IndexConvert<PT>::toPoint(*data_, cols));
-    searchDetect(0, size, PT());
+    const size_t start = points_.size();
+    tmpPoints_.resize(static_cast<size_t>(size));
+    IndexConvert<cv::Point>::toPoint(beg, end, tmpPoints_.data(), cols);
+    append(0);
+    search(0, size);
     segments_.push_back(EdgeSegment(start, points_.size(), flags));
   }
 
-  template <class T>
-  void searchDetect(int sbeg, int send, T) {
-    search(sbeg, send);
-  }
+  // sample the point at a position in the segment
+  void append(int pos) { points_.push_back(IndexConvert<PT>::toPoint(data_[pos], cols_)); }
 
-  void searchDetect(int sbeg, int send, index_type) { searchI(sbeg, send); }
-
-  void searchDetect(int sbeg, int send, cv::Point) { searchP(sbeg, send); }
-
-  // recursive solution
-  void searchP(int sbeg, int send) {
-    int s = send - sbeg;
-
-    const PT *beg = tmpPoints_.data() + sbeg, *end = tmpPoints_.data() + send - 1;
-
-    if (s < 2 * err_dist_) {
-      if (!(send == size_ && (flags_ & ES_CLOSED))) points_.push_back(beg[s - 1]);
-      return;
-    }
-
-    int max_point;
-
-    const PT& first = *beg;
-    bool no_gap = true;
-    // get direction of line
-    PT n = *end - first, a;
-    // get normal
-    int max_h = 0, max_count = 0, h;
-    std::swap(n.x, n.y);
-    ++beg;
-
-    for (; beg != end; ++beg) {
-      a = *beg - first;
-      if ((h = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
-        max_h = h;
-        max_point = static_cast<int>(beg - tmpPoints_.data());
-        max_count = 0;
-        no_gap = true;
-        continue;
-      }
-      if (h == max_h && no_gap)
-        ++max_count;
-      else
-        no_gap = false;
-    }
-
-    if (max_h > err_dist_ * l2_norm<float, PT>(n)) {
-      int max_end = max_point;
-
-      if (max_count != 0) {
-        // corner / center check
-        max_end += max_count;
-        if (sbeg + 3 > max_point) {
-          max_end = max_point;
-        } else if (max_end + 4 > send) {
-          max_point = max_end;
-        } else {
-          PT tmp = tmpPoints_[max_end] - tmpPoints_[max_point];
-          float mdir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          tmp = tmpPoints_[max_point - 1] - tmpPoints_[max_point - 3];
-          float bdir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          tmp = tmpPoints_[max_end + 3] - tmpPoints_[max_end + 1];
-          float edir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          int mbdiff = static_cast<int>(mdir - bdir + 360) % 180;
-          int mediff = static_cast<int>(mdir - edir + 360) % 180;
-
-          if (mbdiff < 45 && mediff < 45) {
-            max_point += max_count / 2;
-            max_end = max_point + (max_count % 2);
-          } else if (mbdiff > mediff) {
-            max_end = max_point + (max_count == 1 && mediff > 45);
-          } else {
-            max_point = max_end - (max_count == 1 && mbdiff > 45);
-          }
-        }
-      }
-
-      searchP(sbeg, max_point + 1);
-      searchP(max_end, send);
-    } else {
-      if (max_dist_ > 0 && s > max_dist_) {
-        beg = &tmpPoints_[sbeg];
-        int steps = s / max_dist_;
-        float dsize = static_cast<float>(s) / steps;
-        float dist = dsize;
-        if (s % max_dist_ == 0) --steps;
-
-        // walk through segment accessing every 'dist' point
-        for (int i = 1; i < steps; ++i, dist += dsize) points_.push_back(beg[static_cast<size_t>(dist)]);
-      }
-      if (!(send == size_ && (this->flags_ & ES_CLOSED))) this->points_.push_back(tmpPoints_[send - 1]);
-    }
+  // sample the last point of a part, unless it closes the segment
+  void appendEnd(int send) {
+    if (!(send == size_ && (flags_ & ES_CLOSED))) append(send - 1);
   }
 
   // recursive solution
   void search(int sbeg, int send) {
-    int s = send - sbeg;
+    const int s = send - sbeg;
 
-    const cv::Point *beg = tmpPoints_.data() + sbeg, *end = tmpPoints_.data() + send - 1;
-    cv::Point tmp;
-
-    if (s < 2 * err_dist_) {
-      if (!(send == size_ && (flags_ & ES_CLOSED))) {
-        tmp = beg[s - 1];
-        points_.push_back(PT(tmp.x, tmp.y));
-      }
+    if (static_cast<float>(s) < 2 * err_dist_) {
+      appendEnd(send);
       return;
     }
 
-    int max_point;
+    const cv::Point* pts = tmpPoints_.data();
+    const cv::Point first = pts[sbeg];
+    // get normal of the line through both ends
+    const cv::Point dir = pts[send - 1] - first, n(-dir.y, dir.x);
 
-    const cv::Point& first = beg;
+    int max_point = sbeg, max_h = 0, max_count = 0;
     bool no_gap = true;
-    // get direction of line
-    cv::Point n = *end - first, a;
-    // get normal
-    int max_h = 0, max_count = 0, h;
-    std::swap(getX(n), getY(n));
-    ++beg;
-
-    for (; beg != end; ++beg) {
-      a = *beg - first;
-      if ((h = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
+    for (int i = sbeg + 1; i < send - 1; ++i) {
+      const int h = std::abs(n.dot(pts[i] - first));
+      if (h > max_h) {
         max_h = h;
-        max_point = static_cast<int>(beg - tmpPoints_.data());
+        max_point = i;
         max_count = 0;
         no_gap = true;
         continue;
@@ -401,7 +360,7 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
         no_gap = false;
     }
 
-    if (max_h > err_dist_ * l2_norm<float, cv::Point>(n)) {
+    if (static_cast<float>(max_h) > err_dist_ * l2_norm<float>(n)) {
       int max_end = max_point;
 
       if (max_count != 0) {
@@ -412,14 +371,11 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
         } else if (max_end + 4 > send) {
           max_point = max_end;
         } else {
-          cv::Point tmp = tmpPoints_[max_end] - tmpPoints_[max_point];
-          float mdir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          tmp = tmpPoints_[max_point - 1] - tmpPoints_[max_point - 3];
-          float bdir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          tmp = tmpPoints_[max_end + 3] - tmpPoints_[max_end + 1];
-          float edir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          int mbdiff = static_cast<int>(mdir - bdir + 360) % 180;
-          int mediff = static_cast<int>(mdir - edir + 360) % 180;
+          const float mdir = direction(pts[max_end] - pts[max_point]);
+          const float bdir = direction(pts[max_point - 1] - pts[max_point - 3]);
+          const float edir = direction(pts[max_end + 3] - pts[max_end + 1]);
+          const int mbdiff = static_cast<int>(mdir - bdir + 360) % 180;
+          const int mediff = static_cast<int>(mdir - edir + 360) % 180;
 
           if (mbdiff < 45 && mediff < 45) {
             max_point += max_count / 2;
@@ -436,117 +392,17 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
       search(max_end, send);
     } else {
       if (max_dist_ > 0 && s > max_dist_) {
-        beg = &data_[sbeg];
-        int steps = s / max_dist_;
-        float dsize = static_cast<float>(s) / steps;
-        float dist = dsize;
-        if (s % max_dist_ == 0) --steps;
+        const int steps = s / max_dist_;
+        const float dsize = static_cast<float>(s) / static_cast<float>(steps);
 
-        // walk through segment accessing every 'dist' point
-        for (int i = 1; i < steps; ++i, dist += dsize) {
-          tmp = beg[static_cast<size_t>(dist)];
-          this->points_.push_back(PT(tmp.x, tmp.y));
-        }
+        // walk through segment accessing every 'dsize' point
+        for (int i = 1; i < steps; ++i) append(sbeg + static_cast<int>(static_cast<float>(i) * dsize));
       }
-      if (!(send == size_ && (this->flags_ & ES_CLOSED))) {
-        tmp = tmpPoints_[send - 1];
-        this->points_.push_back(PT(tmp.x, tmp.y));
-      }
+      appendEnd(send);
     }
   }
 
-  // recursive solution
-  void searchI(int sbeg, int send) {
-    int s = send - sbeg;
-
-    const cv::Point *beg = tmpPoints_.data() + sbeg, *end = tmpPoints_.data() + send - 1;
-    cv::Point tmp;
-
-    if (s < 2 * err_dist_) {
-      if (!(send == size_ && (flags_ & ES_CLOSED))) {
-        tmp = beg[s - 1];
-        points_.push_back(data_[sbeg]);
-      }
-      return;
-    }
-
-    int max_point;
-
-    const cv::Point& first = beg;
-    bool no_gap = true;
-    // get direction of line
-    cv::Point n = *end - first, a;
-    // get normal
-    int max_h = 0, max_count = 0, h;
-    std::swap(getX(n), getY(n));
-    ++beg;
-
-    for (; beg != end; ++beg) {
-      a = *beg - first;
-      if ((h = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
-        max_h = h;
-        max_point = static_cast<int>(beg - tmpPoints_.data());
-        max_count = 0;
-        no_gap = true;
-        continue;
-      }
-      if (h == max_h && no_gap)
-        ++max_count;
-      else
-        no_gap = false;
-    }
-
-    if (max_h > err_dist_ * l2_norm<float, cv::Point>(n)) {
-      int max_end = max_point;
-
-      if (max_count != 0) {
-        // corner / center check
-        max_end += max_count;
-        if (sbeg + 3 > max_point) {
-          max_end = max_point;
-        } else if (max_end + 4 > send) {
-          max_point = max_end;
-        } else {
-          cv::Point tmp = tmpPoints_[max_end] - tmpPoints_[max_point];
-          float mdir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          tmp = tmpPoints_[max_point - 1] - tmpPoints_[max_point - 3];
-          float bdir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          tmp = tmpPoints_[max_end + 3] - tmpPoints_[max_end + 1];
-          float edir = cv::fastAtan2(static_cast<float>(tmp.y), static_cast<float>(tmp.x));
-          int mbdiff = static_cast<int>(mdir - bdir + 360) % 180;
-          int mediff = static_cast<int>(mdir - edir + 360) % 180;
-
-          if (mbdiff < 45 && mediff < 45) {
-            max_point += max_count / 2;
-            max_end = max_point + (max_count % 2);
-          } else if (mbdiff > mediff) {
-            max_end = max_point + (max_count == 1 && mediff > 45);
-          } else {
-            max_point = max_end - (max_count == 1 && mbdiff > 45);
-          }
-        }
-      }
-
-      searchI(sbeg, max_point + 1);
-      searchI(max_end, send);
-    } else {
-      if (max_dist_ > 0 && s > max_dist_) {
-        beg = &data_[sbeg];
-        int steps = s / max_dist_;
-        float dsize = static_cast<float>(s) / steps;
-        float dist = dsize;
-        if (s % max_dist_ == 0) --steps;
-
-        // walk through segment accessing every 'dist' point
-        for (int i = 1; i < steps; ++i, dist += dsize) {
-          this->points_.push_back(data_[sbeg + static_cast<int>(dist)]);
-        }
-      }
-      if (!(send == size_ && (this->flags_ & ES_CLOSED))) {
-        this->points_.push_back(data_[send - 1]);
-      }
-    }
-  }
+  static float direction(const cv::Point& p) { return cv::fastAtan2(static_cast<float>(p.y), static_cast<float>(p.x)); }
 };
 
 }  // namespace lsfm

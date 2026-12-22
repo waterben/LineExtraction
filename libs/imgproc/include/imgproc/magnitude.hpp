@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <imgproc/derivative.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/option_manager.hpp>
 

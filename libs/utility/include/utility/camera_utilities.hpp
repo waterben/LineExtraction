@@ -13,7 +13,10 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 
+#include <cstdio>
 #include <iostream>
+#include <string>
+#include <vector>
 
 namespace lsfm {
 
@@ -24,9 +27,8 @@ namespace lsfm {
 ///
 /// Function assumes borders do not exceed one quarter of image dimensions.
 template <class MTYPE>
-void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
-  cv::Mat upper =
-      img(cv::Rect(img.size().width / MTYPE(4), MTYPE(0), img.size().width / MTYPE(2), img.size().height / MTYPE(2)));
+void findBlackCroppingArea(const cv::Mat& img, std::vector<int>& border) {
+  cv::Mat upper = img(cv::Rect(img.size().width / 4, 0, img.size().width / 2, img.size().height / 2));
   cv::Mat lower =
       img(cv::Rect(img.size().width / 4, img.size().height / 2, img.size().width / 2, img.size().height / 2));
   cv::Mat left = img(cv::Rect(0, img.size().height / 4, img.size().width / 2, img.size().height / 2));
@@ -83,16 +85,16 @@ void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
 /// @param[out] map22 Right camera Y remap matrix.
 /// @param scaleFactor Scale factor for camera matrices (default: 1.0).
 /// @return 1 on success, -1 on failure.
-int stereoRectification(const std::string intrinsic_filename,
-                        const std::string extrinsic_filename,
-                        const cv::Size img_size,
-                        cv::Mat& P1,
-                        cv::Mat& P2,
-                        cv::Mat& map11,
-                        cv::Mat& map12,
-                        cv::Mat& map21,
-                        cv::Mat& map22,
-                        const double scaleFactor = 1.0) {
+inline int stereoRectification(const std::string& intrinsic_filename,
+                               const std::string& extrinsic_filename,
+                               const cv::Size img_size,
+                               cv::Mat& P1,
+                               cv::Mat& P2,
+                               cv::Mat& map11,
+                               cv::Mat& map12,
+                               cv::Mat& map21,
+                               cv::Mat& map22,
+                               const double scaleFactor = 1.0) {
   std::cout << "DEBUG: size: " << img_size << std::endl;
 
   cv::Mat Q;
@@ -148,18 +150,18 @@ int stereoRectification(const std::string intrinsic_filename,
 /// @param[out] S2 Right image size.
 /// @param scaleFactor Scale factor for camera matrices (default: 1.0).
 /// @return 1 on success, -1 on failure.
-int stereoRectification(const std::string intrinsic_filename,
-                        const std::string extrinsic_filename,
-                        const std::string preprocessing_filename,
-                        cv::Mat& P1,
-                        cv::Mat& P2,
-                        cv::Mat& map11,
-                        cv::Mat& map12,
-                        cv::Mat& map21,
-                        cv::Mat& map22,
-                        cv::Size& S1,
-                        cv::Size& S2,
-                        const double scaleFactor = 1.0) {
+inline int stereoRectification(const std::string& intrinsic_filename,
+                               const std::string& extrinsic_filename,
+                               const std::string& preprocessing_filename,
+                               cv::Mat& P1,
+                               cv::Mat& P2,
+                               cv::Mat& map11,
+                               cv::Mat& map12,
+                               cv::Mat& map21,
+                               cv::Mat& map22,
+                               cv::Size& S1,
+                               cv::Size& S2,
+                               const double scaleFactor = 1.0) {
   // reading intrinsic parameters
   cv::FileStorage fs(preprocessing_filename, cv::FileStorage::READ);
   if (!fs.isOpened()) {
@@ -188,16 +190,16 @@ int stereoRectification(const std::string intrinsic_filename,
 /// @param[out] map22 Right camera Y remap matrix.
 /// @param scaleFactor Scale factor for camera matrices (default: 1.0).
 /// @return 1 on success, -1 on failure.
-int stereoRectification(const std::string intrinsic_filename,
-                        const std::string extrinsic_filename,
-                        const std::string preprocessing_filename,
-                        cv::Mat& P1,
-                        cv::Mat& P2,
-                        cv::Mat& map11,
-                        cv::Mat& map12,
-                        cv::Mat& map21,
-                        cv::Mat& map22,
-                        const double scaleFactor = 1.0) {
+inline int stereoRectification(const std::string& intrinsic_filename,
+                               const std::string& extrinsic_filename,
+                               const std::string& preprocessing_filename,
+                               cv::Mat& P1,
+                               cv::Mat& P2,
+                               cv::Mat& map11,
+                               cv::Mat& map12,
+                               cv::Mat& map21,
+                               cv::Mat& map22,
+                               const double scaleFactor = 1.0) {
   cv::Size S1(0, 0);
   cv::Size S2(0, 0);
   return stereoRectification(intrinsic_filename, extrinsic_filename, preprocessing_filename, P1, P2, map11, map12,
@@ -226,11 +228,10 @@ class StereoPreprocessor {
   /// @param intrinsic_filename Path to intrinsic calibration file.
   /// @param extrinsic_filename Path to extrinsic calibration file.
   /// @param preprocessing_filename Path to preprocessing parameters file.
-  StereoPreprocessor(const std::string intrinsic_filename,
-                     const std::string extrinsic_filename,
-                     const std::string preprocessing_filename) {
-    valid = false;
-
+  StereoPreprocessor(const std::string& intrinsic_filename,
+                     const std::string& extrinsic_filename,
+                     const std::string& preprocessing_filename)
+      : P1(), P2(), map11(), map12(), map21(), map22(), sizeFull(), sizeCropped(), croppingHeight(0), croppingWidth(0) {
     // reading preprocessing_filename parameters
     cv::FileStorage fs(preprocessing_filename, cv::FileStorage::READ);
     if (!fs.isOpened()) {
@@ -242,8 +243,8 @@ class StereoPreprocessor {
     croppingHeight = B.at<int>(0, 0);
     croppingWidth = B.at<int>(1, 0);
     cv::Size S1, S2;
-    if (!lsfm::stereoRectification(intrinsic_filename, extrinsic_filename, preprocessing_filename, P1, P2, map11, map12,
-                                   map21, map22, S1, S2)) {
+    if (stereoRectification(intrinsic_filename, extrinsic_filename, preprocessing_filename, P1, P2, map11, map12, map21,
+                            map22, S1, S2) != 1) {
       std::cout << "Can not open files " << std::endl;
       return;  // Throw Exception ?
     }
@@ -263,7 +264,7 @@ class StereoPreprocessor {
   /// @param img Input image.
   /// @param id Camera ID (0 = left, 1 = right).
   /// @return Preprocessed image.
-  cv::Mat preprocessImage(const cv::Mat img, const int id) {
+  cv::Mat preprocessImage(const cv::Mat& img, const int id) {
     //            cvtColor(img,img,cv::COLOR_RGB2GRAY);
     cv::Mat img1, im_gray;
     if (id == 0) {

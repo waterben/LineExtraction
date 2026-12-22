@@ -181,7 +181,7 @@ class LsdEP : public LsdExt<FT, LPT, PT> {
 
     esource_.process(image);
     edge_.detect(esource_);
-    if (flags_ & EL_USE_PRECISE_SPE)
+    if (flags_ & EP_USE_PRECISE_SPE)
       SPE::convertDir(edge_.points(), points_, esource_.magnitude(), esource_.direction());
     else
       SPE::convert(edge_.points(), points_, esource_.magnitude(), esource_.directionMap());
