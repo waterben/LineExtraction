@@ -61,7 +61,11 @@ void bind_frequency_results(py::class_<Filter>& cls) {
            if (image.ndim() != 2 || !py::isinstance<py::array_t<std::uint8_t>>(image)) {
              throw py::value_error("the image must be a two-dimensional uint8 array");
            }
-           filter.process(image.cast<cv::Mat>());
+           // cvnp converts only arrays that are contiguous and writeable, so a slice, a transpose or a read-only array
+           // is copied first.
+           const bool plain = (image.flags() & py::array::c_style) != 0 && image.writeable();
+           const py::object converted = plain ? py::object(image) : image.attr("copy")();
+           filter.process(converted.cast<cv::Mat>());
          },
          py::arg("image"), "Filter a two-dimensional uint8 array; raises ValueError for any other array.")
       .def_property_readonly("even", [](const Filter& f) { return f.even().clone(); })

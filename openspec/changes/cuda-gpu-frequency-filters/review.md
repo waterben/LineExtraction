@@ -1,5 +1,71 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 67b542e -- no CRITICAL, 4 WARNING, 2 SUGGESTION
+
+Mode `first`: no earlier pass. Base: `cuda` at cb76126, fetched; the branch is
+not behind it. Recommended for verify: opus (claude-opus-5-5, effort medium);
+this turn runs claude-opus-5-6.
+
+- WARNING, `libs/gpu/README.md:153`: it says `QuadratureDeviceMatchesCpu` and
+  `PhaseCongruencyDeviceMatchesCpu` run on the GPU runners, and the proposal's
+  CI item says the same for the label `ci:gpu`. `.github/workflows/cuda-gpu.yml`
+  runs only `//evaluation/performance:test_cuda`, and `cuda.yml` only compiles.
+  A later change that breaks the GPU path therefore passes every CI job. Correct
+  the two texts to say that these cases are run by hand on a machine with a
+  device, or add `//libs/gpu/...` to that job, which also changes the
+  `tooling-cuda-build-ci` spec. Line 107 says the same of the gradient and
+  predates this change.
+- WARNING, `libs/gpu/python/src/gpu_binding.cpp:65`: `process` refuses a
+  two-dimensional `uint8` array that is not contiguous (`image[10:90, 20:120]`,
+  `image[:, ::2]`, `image.T`) or is read-only, with a `ValueError` from the array
+  conversion, while the spec says it MUST accept a two-dimensional `uint8` array
+  and the docstring says that only other arrays raise. Convert such an array to
+  a contiguous copy first and test it, or state the limit in the spec, the
+  docstring and `libs/gpu/python/README.md`.
+- WARNING, task 3.1, deferred and not discharged:
+  `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_calibrate` and a
+  run of `lsfm_gpu_calibrate` on a machine with a CUDA device. Until then the
+  scenario "The written file names each frequency operation" is held by a stub
+  host only. Record the result in the task's `Outcome:` with `openspec-apply`,
+  or name the check in the pull request's body.
+- WARNING, task 4.2, deferred and not discharged:
+  `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f "GPU Frequency"`
+  on a machine with a CUDA device. Handle it as 3.1. The
+  `evaluation-gpu-benchmark` spec asks for the measured results of each machine
+  the benchmark ran on, so its run also needs a table in
+  `evaluation/performance/README.md`, over 50 runs, with the crossover.
+- SUGGESTION, `libs/gpu/include/gpu/detail/frequency_bank.hpp:10`: the header
+  says it is in the include tree so that a test can apply a bank. The benchmark's
+  multi-threaded baseline, `evaluation/performance/support/parallel_frequency.hpp`,
+  now depends on it too, so a change to this "implementation detail" breaks a
+  second package. Name that user in the comment.
+- SUGGESTION, D-001 is `defaulted`: `SwitchedPhaseCongruency` refuses noise
+  method -2, the Rayleigh mode. Open to review with `openspec-walkthrough`; it
+  does not block the archive.
+
+What was checked:
+
+1. Completeness: all 6 tasks are ticked.
+2. Correctness: every requirement is covered by a group, and every scenario has
+   a named test. The agreement scenarios passed on a GTX 1060 at 482efd1, all 25
+   cases of `test_frequency`; since then only the operation names moved into
+   `frequency_operation`, so that evidence stands.
+3. Coherence: the code follows the Decisions. No document the lister shows as
+   unchanged describes the old behavior; every document the Impact list names as
+   stale was changed.
+4. The branch: the device path, the banks and the noise estimate were read
+   against `QuadratureLGF`, `PCLgf` and `PCSqf`, then the calibration, the binding
+   and the benchmark against the operators. No wrong result was found.
+5. The decision log: no open or parked entry.
+6. Checks run: `openspec validate cuda-gpu-frequency-filters --strict` and
+   `task-format-check` pass; `bazel test //libs/gpu/... //evaluation/performance/...`
+   has 12 passes, all cached, and `test_cuda` skipped, as this build has no CUDA.
+
+Not run here, left to CI: `make check`, although the branch touches files beside
+the tasks' `Change:` lines (each is named in its `Outcome:`), clang-tidy on the
+whole tree, the sanitizers, the wheel build and the CUDA build of `cuda.yml`.
+No CI job runs the device cases.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- dbb8e7c.. -- WP-004 Python and benchmark rows
 
 No wrong result was found in the bindings. Eight `fix` findings and one

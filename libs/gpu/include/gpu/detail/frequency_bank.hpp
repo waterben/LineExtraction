@@ -7,7 +7,8 @@
 /// @file frequency_bank.hpp
 /// @brief The filters a switched frequency operator puts on a device, built on the host.
 ///
-/// An implementation detail of `lib_gpu`, in the include tree so that a test can apply a bank without a device.
+/// An implementation detail of `lib_gpu`, in the include tree so that a test and the benchmark's multi-threaded
+/// CPU baseline can apply a bank without a device.
 
 #pragma once
 

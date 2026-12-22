@@ -37,8 +37,8 @@ Non-goals:
   or `QuadratureS`, and no pixel type other than 8-bit input and `float` output.
 - No change to any detector or edge source.
 - No change to the CPU operators' results.
-- No speedup number is claimed here: the numbers need a run on a machine with a
-  GPU.
+- No speedup is promised here: the numbers come from a run on a machine with a
+  GPU and are recorded in `evaluation/performance/README.md`.
 
 ## Sequence
 
@@ -55,7 +55,9 @@ independent of the GPU edge source (M3) and of matching (M5).
 
 ### Modified Capabilities
 
-None.
+- `evaluation-gpu-benchmark`: the results of the frequency-domain operators may
+  be recorded over 10 runs instead of 50, because one run of a CPU class takes
+  up to 15 s on a 24 MP image.
 
 ## Impact
 
@@ -71,15 +73,14 @@ None.
   `evaluation/performance/README.md` are made stale and are updated by tasks.
   `docs/BAZEL.md` names the calibration command and is checked by the same
   task. `README.md`, `docs/LICENSES.md`, `docs/development/ci.md`,
-  `openspec/specs/gpu-gradient/spec.md`,
-  `openspec/specs/evaluation-gpu-benchmark/spec.md` and
+  `openspec/specs/gpu-gradient/spec.md` and
   `openspec/specs/tooling-cuda-build-ci/spec.md` stay accurate.
   Lister terms: `--path libs/gpu --path evaluation/performance
   --term SwitchedQuadratureLgf --term SwitchedPhaseCongruency
   --term calibrate_frequency --term lsfm_gpu_calibrate`.
 - CI: `.github/workflows/cuda.yml` compiles the GPU path. The cases that compare
-  the GPU with the CPU skip without a device and run on the GPU runners (label
-  `ci:gpu`). Until a run there, the agreement is unproven.
+  the GPU with the CPU skip without a device and no job of this branch runs
+  them; they are run by hand on a machine with a device, and the tasks record it.
 
 ## Decisions
 

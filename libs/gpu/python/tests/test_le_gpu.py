@@ -385,6 +385,19 @@ def test_switched_frequency_results_survive_the_next_image(
         np.testing.assert_array_equal(array, saved[name], err_msg=name)
 
 
+def test_switched_frequency_takes_any_array_layout() -> None:
+    image = _image(90, 120)
+    read_only = image.copy()
+    read_only.flags.writeable = False
+    quadrature = le_gpu.SwitchedQuadratureLgf(policy=_cpu())
+    for view in (image[10:74, 20:100], image[:, ::2], image.T, read_only):
+        quadrature.process(np.array(view, order="C"))
+        expected = quadrature.even
+        quadrature.process(view)
+        assert expected.shape == view.shape
+        np.testing.assert_array_equal(quadrature.even, expected)
+
+
 @pytest.mark.parametrize(
     "image",
     [

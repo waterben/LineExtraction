@@ -143,8 +143,12 @@ default threshold of 4,000,000 pixels. When the card fails on an image, its time
 holds the failed attempt and the CPU run, which is what a caller pays.
 
 ```bash
-bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f "GPU Frequency"
+bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -r 10 -f "GPU Frequency"
 ```
+
+Every task runs on every image of every data set present, which takes hours with
+the 500 images of BSDS500. The console table of `-co` shows only the first
+images; the CSV file the command writes holds them all.
 
 The CUDA FFT tasks plan the transform once per image
 size, with `cv::cuda::createDFT`, and reuse that plan on every timed run, so
@@ -245,6 +249,70 @@ magnitude and direction, so it is not comparable to the `Gradient CPU MT`
 rows above, which are the two Sobel derivatives alone on all cores. The
 `kDefaultMinPixels` of 4 000 000 therefore applies only to a machine with no
 calibration; `auto` with this card's file switches at the crossover found.
+
+### oxygen: the frequency-domain operators
+
+`GPU Frequency` on the GTX 1060 above: GTX 1060 6 GB, driver 561.17, CUDA 12.6.85,
+an `sm_61` build, Ryzen 5 3600 (6 cores, 12 threads), 16 GB of memory for WSL 2
+(Ubuntu 24.04, GCC 13), `-c opt`, 10 runs per image, since one run of the CPU
+class takes up to 15 s. Mean and standard deviation per frame in ms, over all
+runs of a column's images: five BSDS500 images (0.15 MP), the two synthetic
+frames, and two synthetic images of ETH3D's size, 6048x4032 (24.4 MP), with
+rectangles, circles, lines and light noise in place of its photos. The transforms
+and the per-pixel work do not depend on an image's content. No calibration file
+was loaded.
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 | 6048x4032 |
+|---|---|---|---|---|
+| QuadratureLGF CPU ST | 11.24 ± 0.62 | 188.2 ± 14.7 | 855.3 ± 48.9 | 4171 ± 49 |
+| QuadratureLGF CPU MT | 5.30 ± 1.69 | 66.66 ± 1.47 | 262.0 ± 2.4 | 1121 ± 29 |
+| QuadratureLGF Switched CPU | 11.22 ± 0.40 | 168.3 ± 4.6 | 883.1 ± 27.6 | 4177 ± 63 |
+| QuadratureLGF Switched Cuda | 1.39 ± 0.31 | 8.21 ± 0.08 | 29.52 ± 0.17 | 227.1 ± 11.3 |
+| QuadratureLGF Switched Auto | 11.08 ± 0.15 | 172.6 ± 11.3 | 29.33 ± 0.09 | 223.2 ± 6.6 |
+| PCLgf CPU ST | 37.95 ± 0.58 | 615.0 ± 10.2 | 3064 ± 52 | 14690 ± 141 |
+| PCLgf CPU MT | 16.17 ± 3.90 | 223.0 ± 4.3 | 878.3 ± 9.1 | 3432 ± 107 |
+| PCLgf Switched CPU | 38.03 ± 0.53 | 615.7 ± 5.7 | 3096 ± 45 | 14608 ± 106 |
+| PCLgf Switched Cuda | 6.88 ± 1.73 | 44.01 ± 1.04 | 184.8 ± 2.4 | 644.2 ± 21.6 |
+| PCLgf Switched Auto | 38.45 ± 1.40 | 619.0 ± 6.2 | 189.6 ± 1.1 | 636.1 ± 19.3 |
+| PCSqf CPU ST | 37.99 ± 0.42 | 629.4 ± 22.7 | 3171 ± 58 | 15000 ± 168 |
+| PCSqf CPU MT | 14.66 ± 0.69 | 177.2 ± 13.7 | 863.4 ± 9.5 | 3481 ± 42 |
+| PCSqf Switched CPU | 38.22 ± 1.25 | 633.8 ± 20.3 | 3166 ± 47 | 14990 ± 122 |
+| PCSqf Switched Cuda | 6.43 ± 0.19 | 40.28 ± 0.54 | 197.8 ± 6.8 | 640.0 ± 8.4 |
+| PCSqf Switched Auto | 38.39 ± 1.32 | 632.8 ± 22.1 | 199.9 ± 6.1 | 627.4 ± 15.6 |
+
+- The GPU, transfers included, is faster than the multi-threaded CPU at every
+  size measured: the quadrature filter by a factor of 3.8 at 0.15 MP, 8.1 at
+  1080p, 8.9 at 4K and 4.9 at 24.4 MP, and phase congruency by 2.3 at 0.15 MP
+  and by 4.4 to 5.4 above. The crossover therefore lies below 0.15 MP.
+- At 1080p the quadrature filter takes 8 ms, phase congruency 40 to 44 ms, more
+  than a 30 Hz frame allows on this card.
+- `Switched Auto` shows the default threshold of 4,000,000 pixels: it stays on
+  the CPU at 1080p, where the GPU is 14 to 21 times faster than the CPU class.
+  A calibration file removes that.
+- At 24.4 MP up to 5294 of the card's 6144 MiB were in use, about 650 of them by
+  other programs, so an image much larger does not fit.
+
+`lsfm_gpu_calibrate` on the same machine, nine repetitions, CPU / GPU in ms, the
+CPU being the single-threaded CPU class:
+
+| Pixels | quadrature_lgf.1 | pc_lgf.4 | pc_sqf.4 |
+|---|---|---|---|
+| 19200 | 1.77 / 1.01 | 4.32 / 4.13 | 4.16 / 10.41 |
+| 76800 | 6.73 / 1.63 | 17.40 / 10.04 | 15.47 / 11.44 |
+| 153600 | 14.09 / 1.68 | 33.98 / 6.48 | 33.74 / 6.35 |
+| 307200 | 29.86 / 2.63 | 74.78 / 14.09 | 73.78 / 10.79 |
+| 786432 | 73.48 / 5.34 | 185.34 / 21.75 | 184.05 / 21.02 |
+| 921600 | 90.73 / 5.75 | 237.76 / 24.63 | 233.50 / 24.56 |
+| 2073600 | 244.95 / 12.73 | 682.76 / 53.96 | 671.71 / 78.16 |
+| 3686400 | 448.82 / 22.50 | 1190.13 / 140.62 | 1207.64 / 137.00 |
+| 8294400 | 1265.82 / 116.13 | 3491.79 / 287.91 | 3590.78 / 291.06 |
+
+The GPU wins from 19,200 pixels, the smallest size of the sweep, for the
+quadrature filter and from 76,800 for phase congruency. The GPU times of large
+images are higher than in the benchmark because the calibration downloads every
+result, seven or eight planes, and the benchmark three. The file, which also
+holds the gradients of that run, is
+[calibration/oxygen-gtx1060-frequency.json](calibration/oxygen-gtx1060-frequency.json).
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
@@ -362,7 +430,8 @@ range, but no size in between was measured.
 
 The frames of the drone's low-latency mode are 1920x1080: a 3x3 convolution and
 the gradient stay on the CPU there when the frame has to be copied, and every
-other task is faster on either GPU.
+other task is faster on either GPU. The frequency-domain operators, measured on
+the GTX 1060 only, are faster on the GPU at every size, with the transfer.
 
 ## Related
 
