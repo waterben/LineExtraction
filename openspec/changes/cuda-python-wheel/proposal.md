@@ -15,8 +15,8 @@ fails to import on a machine that has no CUDA toolkit on its library path.
   own runtime packages from PyPI. The wheel holds no NVIDIA library. Without
   the flag the wheel is what it was.
 - The extension modules of a CUDA build on Linux look for those libraries where
-  NVIDIA's packages install them, so `pip install` is all a machine needs, the
-  driver aside.
+  NVIDIA's packages install them, so the CUDA wheel asks a machine for nothing the
+  CPU wheel does not, the driver aside.
 - A release builds that wheel in a job of its own, against the toolkit
   `containers/packages/toolchain.env` pins, and publishes it beside the CPU
   wheel, in the same `SHA256SUMS`.
@@ -52,10 +52,10 @@ Non-goals:
   `tools/bazel/features/BUILD.bazel`, `tools/release/build.sh`,
   `tools/release/wheel_check.py` and `tools/release/wheel_smoke.py` (new).
 - Workflows: `.github/workflows/release.yml` (two jobs before `release`),
-  `.github/workflows/cuda.yml` (one step, two paths),
+  `.github/workflows/cuda.yml` (one step, four paths),
   `tools/dev/install-cuda.sh` (new, the toolkit install both share).
-- Dependencies: NVIDIA's `nvidia-cuda-runtime-cu12`, `nvidia-cufft-cu12` and
-  `nvidia-npp-cu12` become requirements of the CUDA wheel only. They are
+- Dependencies: NVIDIA's `nvidia-cublas-cu12`, `nvidia-cuda-runtime-cu12`,
+  `nvidia-cufft-cu12` and `nvidia-npp-cu12` become requirements of the CUDA wheel only. They are
   proprietary; the CPU wheel and the development environment do not change.
 - Documents made stale: `docs/LICENSES.md`, `docs/BAZEL.md`,
   `docs/development/release.md`, `docs/development/ci.md`, `README.md`,
@@ -72,7 +72,7 @@ Non-goals:
   install the same modules, so two names would overwrite each other's files; with
   one name pip replaces one with the other. PyTorch names its wheels this way.
 - NVIDIA's libraries come from NVIDIA's PyPI packages and are not bundled:
-  cuFFT and NPP alone are about 340 MB, and this way the project redistributes no
+  cuBLAS, cuFFT and NPP are about 1 GB, and this way the project redistributes no
   proprietary file.
 - The requirements are lower bounds, not pins, so the wheel installs next to a
   PyTorch of the same CUDA major version.

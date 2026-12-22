@@ -28,7 +28,8 @@ library.
 
 #### Scenario: A machine with neither a toolkit nor a GPU
 
-- **WHEN** the wheel is installed with pip into an empty Python 3.12 environment
+- **WHEN** the wheel is installed with pip into an empty Python 3.12 environment on
+  a machine with the system libraries the CPU wheel needs
 - **THEN** every `le_*` module imports, every NVIDIA library in the process comes
   from that environment, and a gradient under the policy `auto` runs on the CPU
 

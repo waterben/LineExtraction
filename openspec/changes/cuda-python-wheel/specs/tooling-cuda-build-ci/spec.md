@@ -11,8 +11,8 @@ A CI workflow SHALL build `//libs/...` and `//evaluation/performance/...` with
 `containers/packages/toolchain.env`, `MODULE.bazel`, its lock, `.bazelrc`,
 `.bazelversion` or the workflow itself, on every such push to `main` or `cuda`,
 and when started by hand. It SHALL also build the `lsfm` wheel with the flag and
-run `tools/release/wheel_check.py` on it, in an environment without the
-toolkit's libraries on its search path. It MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
+run `tools/release/wheel_check.py` on it, which fails when a module takes an
+NVIDIA library from the toolkit instead of the installed packages. It MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 `ci:skip` label.
 
 #### Scenario: A pull request into cuda that changes the benchmark is built with CUDA

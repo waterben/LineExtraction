@@ -39,6 +39,14 @@ PYTHON_TAG = "cp312"
 
 TESTS = ["tests/**/test_*.py"]
 
+# Where NVIDIA's PyPI packages put the libraries a CUDA build links, seen from
+# an extension at the top of site-packages. The loader searches here before the
+# system's paths, so an installed wheel needs no toolkit on the machine.
+CUDA_RPATHS = [
+    "-Wl,-rpath,$$ORIGIN/nvidia/%s/lib" % package
+    for package in ["cuda_runtime", "cublas", "cufft", "npp"]
+]
+
 # pybind11 macros generate code that trips these.
 PYBIND_RELAXED = [
     "-Wno-effc++",
@@ -85,12 +93,16 @@ def project_pybind_module(name, deps, srcs = None, py_deps = [], stub_deps = [],
         tags: tags for every target, such as `contrib`.
         visibility: visibility of every target; public by default.
         **kwargs: any other pybind_extension argument; copts come after
-            the warnings pybind_copts adds.
+            the warnings pybind_copts adds, linkopts before CUDA_RPATHS.
     """
     files = srcs if srcs != None else ["src/module_%s.cpp" % name]
     visibility = visibility or ["//visibility:public"]
     copts = pybind_copts(kwargs.pop("copts", []))
-    pybind_extension(name = name, srcs = files, deps = deps, copts = copts, tags = tags, visibility = visibility, **kwargs)
+    linkopts = kwargs.pop("linkopts", []) + select({
+        "//tools/bazel/features:cuda_enabled_on_linux": CUDA_RPATHS,
+        "//conditions:default": [],
+    })
+    pybind_extension(name = name, srcs = files, deps = deps, copts = copts, linkopts = linkopts, tags = tags, visibility = visibility, **kwargs)
 
     extension = ":%s.so" % name
     dirs = " ".join(["$$(dirname $(location %s))" % so for so in [extension] + stub_deps])

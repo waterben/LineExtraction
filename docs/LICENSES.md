@@ -10,7 +10,9 @@ added or removed.
 
 - Core libraries (`libs/*`, the `lib_*` targets), their Python modules
   (`le_*`) and the `lsfm` wheel use only permissive code: MIT, BSD, Apache-2.0,
-  zlib, Boost, or MPL-2.0 used unmodified.
+  zlib, Boost, or MPL-2.0 used unmodified. The one exception is the CUDA wheel,
+  the `lsfm` wheel built with `--//tools/bazel/features:cuda=true`
+  ([below](#the-cuda-wheel)).
 - Non-permissive code is allowed for comparison, evaluation and testing when it
   is clearly marked and never a dependency of a core target. It lives under
   `third-party/contrib/` or `third-party/qplot/`, and the `libs/` wrappers
@@ -70,9 +72,30 @@ whether they are reimplementations or adaptations of someone else's source.
 | google_benchmark | (BCR) | Apache-2.0 | Benchmarks only |
 | rerun_sdk | 0.29.2 | MIT or Apache-2.0 | Examples only |
 | qt5 (system) | 5.x | LGPL-3.0 / GPL / commercial | `apps/line_analyzer` only |
-| CUDA toolkit (system) | 12.x | **NVIDIA CUDA EULA** | Only with `--//tools/bazel/features:cuda=true`, off by default; never in a released wheel |
+| CUDA toolkit (system) | 12.x | **NVIDIA CUDA EULA** | Only with `--//tools/bazel/features:cuda=true`, off by default; no file of it is in a released wheel ([the CUDA wheel](#the-cuda-wheel)) |
 | Thrust and CUB (CCCL), from the CUDA toolkit's headers | with the toolkit | Apache-2.0; CUB BSD-3-Clause; parts BSL-1.0, BSD-3-Clause or Apache-2.0 WITH LLVM-exception | Header-only, compiled into `lib_gpu`'s kernels only with that flag |
 | bazel_skylib, platforms, rules_cc, rules_cuda, rules_shell, rules_foreign_cc, rules_python | as in `MODULE.bazel` | Apache-2.0 | Build rules only; nothing of them is linked into a library or shipped |
+
+### The CUDA wheel
+
+A release ships a second `lsfm` wheel, its version ending in `+cu126`, built with
+that flag. Its own code is MIT like the CPU wheel's. Its modules link NVIDIA's
+shared libraries but the wheel contains none of them: it requires these packages,
+which NVIDIA publishes on PyPI and `pip` installs from there.
+
+| Package | Library | License |
+|---------|---------|---------|
+| `nvidia-cublas-cu12` | `libcublas`, `libcublasLt` | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-cuda-runtime-cu12` | `libcudart` | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-cufft-cu12` | `libcufft` | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-npp-cu12` | `libnppc` and the `libnpp*` image libraries | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-nvjitlink-cu12` | none; `nvidia-cufft-cu12` requires it | **NVIDIA proprietary** (CUDA EULA) |
+
+Whoever installs the wheel accepts NVIDIA's terms for them, and whoever passes
+them on, in an image for example, needs to follow the terms too. The CPU wheel
+requires none of them. The CUDA compiler puts code of the toolkit's headers into the
+kernels: Thrust and CUB, which are permissive ([above](#bazel-dependencies)), and
+NVIDIA's own, under the CUDA EULA.
 
 ## Python environment
 
