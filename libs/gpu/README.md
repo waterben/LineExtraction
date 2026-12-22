@@ -241,9 +241,9 @@ Per call it asks `choose_backend` for the operation `lbd.<bands>x<width>` (such
 as `lbd.9x7`). The size of the work is the number of pixels the descriptors
 sample: over the lines, the length in whole pixels times `bands` times
 `band_width`. Where no calibration holds the operation, `min_pixels` and
-`LSFM_MIN_PIXELS` are read as a number of those: with the default, `auto` takes
-the GPU from 4 000 000 sampled pixels, such as 635 lines of 100 pixels.
-`backend()` and `choice()` say where the last call ran and why.
+`LSFM_MIN_PIXELS` are read as a number of those; a line of 100 pixels has 6300
+with the default bands. `backend()` and `choice()` say where the last call ran
+and why.
 A call whose lines are none or all shorter than a pixel runs on the CPU in every
 mode. Where the device fails, running out of its memory included, the call runs
 on the CPU and the reason starts with `the device failed`.
