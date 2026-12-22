@@ -300,7 +300,7 @@ struct FdMat {
   /// @param d The descriptor matrix
   FdMat(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data;  ///< Descriptor data
+  cv::Mat data{};  ///< Descriptor data
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor
