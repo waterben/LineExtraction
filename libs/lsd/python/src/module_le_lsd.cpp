@@ -17,6 +17,7 @@
 ///   | _f64   | double | LsdCC_f64()                 |
 
 #include "contour_lines_binding.hpp"
+#include "line_graph_binding.hpp"
 #include "lsd_binding.hpp"
 #include <pybind11/pybind11.h>
 
@@ -53,6 +54,9 @@ PYBIND11_MODULE(le_lsd, m) {
       "    CC_FIND_NEAR_COMPLEX, CC_CORNER_RULE, CC_ADD_THICK_PIXELS\n"
       "    BURNS_NMS, FBW_NMS, FBW_PATAN\n"
       "    EL_USE_NFA, EL_USE_PRECISE_SPE, EP_USE_PRECISE_SPE\n\n"
+      "Line graph:\n"
+      "    LineGraphBuilder - Finds where the segments of a detection meet\n"
+      "    LineGraph        - Typed junctions, directed edges, constraints\n\n"
       "Example:\n"
       "    import numpy as np\n"
       "    import le_lsd\n\n"
@@ -81,4 +85,7 @@ PYBIND11_MODULE(le_lsd, m) {
 
   // ---- Contour-to-line-segment utilities ----
   lsfm::python::bind_contour_lines(m);
+
+  // ---- Line segment graph and junction constraints ----
+  lsfm::python::bind_line_graph(m);
 }

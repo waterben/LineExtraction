@@ -94,8 +94,9 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
   /// @param force If true, always rebuild; if false, only if size changed.
   /// @return True if filters were updated, false otherwise.
   bool updateFilter(const cv::Mat img, bool force = true) {
-    // if force is of, only renew if image size has changed
-    if (!force && img.rows == rows_ && img.cols == cols_) return false;
+    // if force is of, only renew if image size has changed. The base constructor sets a size too, but builds only the
+    // base's filters: until this class has its own, the size says nothing.
+    if (!force && !fe_.empty() && img.rows == rows_ && img.cols == cols_) return false;
 
     rows_ = img.rows;
     cols_ = img.cols;
@@ -571,8 +572,9 @@ class PCLSqf : public PhaseCongruencyLaplaceI<FT>, public QuadratureSF<IT, FT, P
   /// @param force If true, always rebuild; if false, only if size changed.
   /// @return True if filters were updated, false otherwise.
   virtual bool updateFilter(const cv::Mat img, bool force = true) {
-    // if force is of, only renew if image size has changed
-    if (!force && img.rows == rows_ && img.cols == cols_) return false;
+    // if force is of, only renew if image size has changed. The base constructor sets a size too, but builds only the
+    // base's filters: until this class has its own, the size says nothing.
+    if (!force && !dfe_.empty() && img.rows == rows_ && img.cols == cols_) return false;
 
     rows_ = img.rows;
     cols_ = img.cols;
