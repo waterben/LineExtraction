@@ -1,5 +1,13 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- bd2c991 -- delta pass: no CRITICAL, 0 WARNING, 1 SUGGESTION
+
+Mode `delta` (1 earlier pass, 7e952e6). The six files changed since are the fixes of that pass's findings: the test count is 63 in all three places, the report gives the size and content of the rendered views, recalls have one decimal place, the comment in `view()` says that short segments count as surroundings, and `README.md` lists the two benchmarks. Read by the run itself, not by a fresh reviewer. No code changed but one comment.
+
+- `SUGGESTION` carried forward: the last work package's commit also changes headers that its `Change:` lines do not name; the Outcome of 4.2 says why.
+
+All 8 tasks are ticked, there is no `decisions.md`, and `task-format-check`, `codespell` on the changed files, the API reference and `//libs/lfd:test_line_graph_matcher` pass. The document lister shows no document describing the old behavior. Left to CI: `make check` as a whole and the sanitizers.
+
 ## 2026-12-22 -- openspec-verify -- 7e952e6 -- first pass: no CRITICAL, 1 WARNING, 5 SUGGESTION
 
 Mode `first` (0 earlier passes), against `origin/main` 6f10256, which the branch contains. Nothing was fixed.
