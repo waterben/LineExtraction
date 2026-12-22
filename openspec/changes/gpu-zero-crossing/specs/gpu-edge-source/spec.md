@@ -71,15 +71,20 @@ the CPU source with the same options, with `es_dir_ops` 0 and 1.
 
 In every mode a switched Laplace source SHALL run on the CPU, with a reason that
 names the cause, for the images and gradient kernels the gradient source leaves to
-the CPU, except a response above 27 145, which only the suppression cannot take; and
-when the Laplacian's kernel is larger than 11x11, reaches beyond the image or can
-give a response above 2^24, when `es_dir_ops` is 2, when `nms_border` leaves no
+the CPU, except that a derivative's response may reach 32 767; and
+when the Laplacian's kernel is larger than 11x11, or 7x7 on a CPU without SSE3, reaches
+beyond the image or can give a response above 2^24, when `es_dir_ops` is 2, when `nms_border` leaves no
 pixel, and when it is below 2, or below 1 with `es_dir_ops` 1.
 
 #### Scenario: A zero crossing along the direction image stays on the CPU
 
 - **WHEN** `es_dir_ops` is 2 and the mode is `cuda`
 - **THEN** the source runs on the CPU and the reason names the option
+
+#### Scenario: A derivative whose squared magnitude can overflow stays on the CPU
+
+- **WHEN** the gradient is a Sobel of 7 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the response
 
 #### Scenario: A large Laplacian stays on the CPU
 

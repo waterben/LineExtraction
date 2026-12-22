@@ -8,6 +8,7 @@
 #include "device_support.hpp"
 #include "magnitude_kernel.hpp"
 #include <gpu/detail/edge_stage.hpp>
+#include <opencv2/core/utility.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -30,8 +31,16 @@ namespace {
 constexpr int kLargestFactor = 13573 + 65536;
 constexpr int kLargestSuppressedResponse = std::numeric_limits<int>::max() / kLargestFactor;
 
-// The filters of OpenCV sum in `float`, which is exact up to this response of integral weights.
+// Without a suppression, a derivative has to fit `short`: two saturated ones of -32768 overflow the `int` of their
+// squared magnitude.
+constexpr int kLargestSquaredResponse = std::numeric_limits<short>::max();
+
+// OpenCV sums the products of a Laplacian in `float`, which is exact up to this response of integral weights.
 constexpr int kLargestExactResponse = 1 << 24;
+
+// The most rows of a Laplacian OpenCV still correlates without a DFT, which rounds: below 130 weights with SSE3 and
+// below 50 otherwise.
+int largest_laplace_size() { return cv::checkHardwareSupport(CV_CPU_SSE3) ? kMaxLaplaceSize : 7; }
 
 /// @brief The largest absolute response of a filter to an 8-bit image.
 double largest_response(const cv::Mat& kernel) {
@@ -56,10 +65,10 @@ bool same_kernel(const cv::Mat& a, const cv::Mat& b) {
 /// @brief Why the Laplacian of an image has to run on the CPU.
 std::optional<std::string> reason_for_cpu(const cv::Mat& img, const CrossingRequest& crossing) {
   const int size = crossing.kernel.rows;
-  if (size > kMaxLaplaceSize || size != crossing.kernel.cols) {
+  const int largest = largest_laplace_size();
+  if (size > largest || size != crossing.kernel.cols) {
     return "the Laplacian has " + std::to_string(size) + "x" + std::to_string(crossing.kernel.cols) +
-           " weights, and the GPU takes a square of up to " + std::to_string(kMaxLaplaceSize) + "x" +
-           std::to_string(kMaxLaplaceSize);
+           " weights, and the GPU takes a square of up to " + std::to_string(largest) + "x" + std::to_string(largest);
   }
   if (auto reason = reason_to_filter_on_cpu(img, static_cast<std::size_t>(size))) return reason;
   return reason_for_response("Laplacian", largest_response(crossing.kernel), kLargestExactResponse);
@@ -84,7 +93,7 @@ std::optional<std::string> reason_for_cpu(const cv::Mat& img, const EdgeRequest&
   if (auto reason = reason_to_filter_on_cpu(img, request.derivative_kernel.total())) return reason;
   const double response = largest_response(request.derivative_kernel) * cv::norm(request.smoothing_kernel, cv::NORM_L1);
   if (auto reason = reason_for_response("derivative", response,
-                                        request.crossing ? kLargestExactResponse : kLargestSuppressedResponse)) {
+                                        request.crossing ? kLargestSquaredResponse : kLargestSuppressedResponse)) {
     return reason;
   }
   return request.crossing ? reason_for_cpu(img, *request.crossing) : std::nullopt;

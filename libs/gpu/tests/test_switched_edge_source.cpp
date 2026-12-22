@@ -68,6 +68,8 @@ using Simple8 = LaplaceEdges<Laplace3, Zc8>;
 using Simple4 = LaplaceEdges<Laplace3, Zc4>;
 using SimpleFirst = LaplaceEdges<Laplace3, Zc8First>;
 using SimpleDouble = LaplaceEdges<Laplace3, Zc8Double, double>;
+// The detector's own precision counts, not that of the class around it.
+using SimpleMixed = LaplaceEdges<Laplace3, Zc8, double>;
 using LoG8 = LaplaceEdges<LaplaceLoG, Zc8>;
 using OpenCv8 = LaplaceEdges<LaplaceOpenCv, Zc8>;
 using OpenCv4 = LaplaceEdges<LaplaceOpenCv, Zc4>;
@@ -323,6 +325,12 @@ TEST(SwitchedLaplaceSource, AutoFollowsTheCalibrationOfItsOperation) {
 
 TEST(SwitchedLaplaceSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   const cv::Mat img = test_image();
+  {
+    // So dark that the squared magnitude of a Sobel of 7 taps fits `int`, on the CPU as well.
+    SwitchedEdgeSource<Simple8> edges;
+    edges.responseFilter().value("grad_kernel_size", 7);
+    expect_stays_on_cpu(edges, img / 16, "the derivative's response");
+  }
   {
     SwitchedEdgeSource<Simple8> edges(lsfm::ESDO_DIR);
     expect_stays_on_cpu(edges, img, "es_dir_ops");
@@ -613,6 +621,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, FindsTheZeroCrossingsOfTheCpuSource) {
   expect_crossings_equal_cpu_for_all_options<Simple4>();
   expect_crossings_equal_cpu_for_all_options<SimpleFirst>();
   expect_crossings_equal_cpu_for_all_options<SimpleDouble>();
+  expect_crossings_equal_cpu_for_all_options<SimpleMixed>();
   for (const int size : {1, 3, 5, 9}) {
     expect_crossings_equal_cpu_for_all_options<OpenCv8>({NV("grad_kernel_size", size)});
   }
@@ -660,6 +669,16 @@ TEST_F(SwitchedEdgeSourceOnDevice, SettlesZeroCrossingsThatDependOnEachOther) {
     SwitchedEdgeSource<OpenCv8> large({NV("grad_kernel_size", 9), NV("nms_th_low", 0.0), NV("nms_th_high", 0.0)});
     large.policy(policy_of(BackendMode::kCuda), context());
     expect_device_equals_cpu(large, img);
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, FindsZeroCrossingsAlongAWiderGradient) {
+  SwitchedEdgeSource<Simple8> edges(lsfm::ESDO_GXGY);
+  edges.policy(policy_of(BackendMode::kCuda), context());
+  for (const int kernel_size : {5, 3}) {
+    SCOPED_TRACE(kernel_size);
+    edges.responseFilter().value("grad_kernel_size", kernel_size);
+    expect_device_equals_cpu(edges, test_image());
   }
 }
 

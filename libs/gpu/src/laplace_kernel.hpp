@@ -14,8 +14,7 @@
 namespace lsfm {
 namespace detail {
 
-/// @brief The most rows and columns a Laplacian has on the device. OpenCV correlates with a DFT, which rounds, from
-/// 130 weights on.
+/// @brief The most rows and columns a Laplacian has on the device.
 inline constexpr int kMaxLaplaceSize = 11;
 
 /// @brief The weights of a Laplacian, small enough to be passed with the launch of a kernel.

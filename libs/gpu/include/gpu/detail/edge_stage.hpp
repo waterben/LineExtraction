@@ -93,7 +93,7 @@ class EdgeStage {
   [[nodiscard]] const cv::Mat& magnitude() const;
 
   /// @brief The Laplacian, downloaded on the first call.
-  /// @return A `CV_16S` image; empty after an image without zero crossings.
+  /// @return A `CV_16S` image; empty after a request without a crossing search.
   [[nodiscard]] const cv::Mat& laplace() const;
 
   /// @brief The largest squared magnitude, found on the device where it still can: that inside the border after a
@@ -124,7 +124,7 @@ class EdgeStage {
   [[nodiscard]] const cv::Mat& direction_map() const;
 
   /// @brief The seeds.
-  /// @return Their linear indices in row-major order.
+  /// @return Their linear indices in the order the CPU source lists them, which can repeat one after a crossing search.
   [[nodiscard]] const std::vector<std::size_t>& seeds() const;
 
  private:

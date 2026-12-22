@@ -48,6 +48,8 @@ struct HasDeviceCrossing<FastZC<short, short, DT, NCC_BASIC, EM, P>>
     : std::bool_constant<std::is_same_v<EM<short, DT>, EZCMap8<short, DT>> ||
                          std::is_same_v<EM<short, DT>, EZCMap4<short, DT>>> {
   static constexpr bool kNearest = true;
+  static constexpr bool kSinglePrecision = std::is_same_v<DT, float>;
+  static_assert(kSinglePrecision || std::is_same_v<DT, double>, "the device computes in float or double");
 };
 
 template <class DT, template <class, class> class EM, template <class, class> class P>
@@ -169,7 +171,7 @@ struct EdgeSourceTraits<EdgeSourceLAPLACE<LAPLACE, GRAD, ZeroCrossing<short, sho
     set_thresholds(request, laplace.laplaceThreshold(crossings.thresholdLow()),
                    laplace.laplaceThreshold(crossings.thresholdHigh()));
     request.crossing = CrossingRequest{laplace.name(), laplace.kernel(), options == ESDO_GXGY,
-                                       HasDeviceCrossing<ZC>::kNearest, std::is_same_v<DT, float>};
+                                       HasDeviceCrossing<ZC>::kNearest, HasDeviceCrossing<ZC>::kSinglePrecision};
     return request;
   }
 
@@ -207,7 +209,8 @@ struct EdgeSourceTraits<EdgeSourceLAPLACE<LAPLACE, GRAD, ZeroCrossing<short, sho
 /// kernel's reach; a derivative of more than `kMaxGpuKernelTaps` taps; `es_use_dir`, or `es_dir_ops` 2; and an
 /// `nms_border` that leaves no pixel or is below 1, or below 2 for zero crossings with `es_dir_ops` 0. It also runs a
 /// suppression of derivatives whose response to an 8-bit image can exceed 27145, as a Sobel of 7 taps does; and zero
-/// crossings of a Laplacian of more than 11x11 weights, or where the response of a filter can exceed 2^24.
+/// crossings of a Laplacian of more than 11x11 weights or whose response can exceed 2^24, or beside derivatives whose
+/// response can exceed 32767.
 /// `choice` names the cause.
 ///
 /// @note Read the results through this class. After an image on the device, `responseFilter()`, `laplaceFilter()` and
