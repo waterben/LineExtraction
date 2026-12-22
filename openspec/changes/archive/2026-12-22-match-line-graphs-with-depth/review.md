@@ -1,5 +1,19 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 8c857f0 -- first pass: no CRITICAL, 0 WARNING, 1 SUGGESTION
+
+Mode `first` (0 earlier passes), against `origin/main` dbaaef4, which the branch contains. Read by the run itself; each work package had a fresh reviewer.
+
+- `SUGGESTION` `tools/scripts/setup_eth3d.sh`: `--type` has no effect other than refusing `--depth` for test scenes, as before this change.
+
+What was checked:
+
+- **Completeness:** all 6 tasks are ticked, none is deferred, and every test they name exists. There is no `decisions.md`.
+- **Question:** the report answers both parts by the rules of the proposal and says how close the second one is.
+- **Documents:** the five the proposal names are changed, and `libs/lfd/README.md` too. Both finished backlog items are gone, and one about `LsdEP` is new. No other listed document describes the old behavior.
+- **Run on this content, passed:** the Bazel tests of `libs/lsd`, `libs/lfd`, `python/lsfm/synthetic` and `evaluation/python`; pytest on `tools/scripts` and `tools/planning`; ruff, mypy on `tools/scripts` and `python/lsfm/synthetic`, clang-format, buildifier, shellcheck; clang-tidy on the new test and the changed binding; the comment check on the three changed headers and the API reference; the license check; the contract, task-format, ADR and hollow-test checks; `openspec validate --strict`. `setup_eth3d.sh --scenes pipes --depth` ran from an empty directory, and once more over its own result.
+- **Left to CI:** `make check` as a whole, the sanitizers, the coverage and `apps/line_analyzer`.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- fa1e3eb.. -- WP-003 Score graph matching on photos with depth
 
 - `fix` `python/lsfm/synthetic/depth_transfer.py` and the report: an edge with depth on one side only gets that depth, which nothing said and the report denied. Fixed: both say it, `test_outline_against_nothing_keeps_its_depth` covers it, and a run that leaves such points out is reported beside the result: the gain over LBD stays (0.262 to 0.499), the descriptor adds 0.010 and raises six scenes instead of four.
