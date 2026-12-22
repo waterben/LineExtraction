@@ -10,6 +10,7 @@
 #pragma once
 
 #include <geometry/line.hpp>
+#include <gpu/detail/chain_types.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstddef>
@@ -25,35 +26,6 @@ struct ChainSettings {
   int min_pixels = 10;         ///< @brief The fewest pixels of a chain and of a segment, above 1
   float error_distance = 2.F;  ///< @brief The distance in pixels above which a range is split, above 0
   int kernel_size = 3;         ///< @brief The taps of the Sobel kernel, 3 or 5
-};
-
-/// @brief One pixel of a chain.
-struct ChainPoint {
-  short x = 0;  ///< @brief The column
-  short y = 0;  ///< @brief The row
-
-  /// @brief Compare two pixels.
-  /// @return True for the same column and row.
-  bool operator==(const ChainPoint&) const = default;
-};
-
-/// @brief A half-open range of the ordered point list.
-struct PointRange {
-  int begin = 0;  ///< @brief The index of the first point
-  int end = 0;    ///< @brief The index behind the last point
-
-  /// @brief Compare two ranges.
-  /// @return True for the same begin and end.
-  bool operator==(const PointRange&) const = default;
-};
-
-/// @brief A range of points and the line fitted to it, which has the normal (nx, ny) and passes through (cx, cy).
-struct FittedRange {
-  PointRange range{};  ///< @brief The points the line is fitted to
-  float nx = 0.F;      ///< @brief The x component of the unit normal
-  float ny = 0.F;      ///< @brief The y component of the unit normal
-  float cx = 0.F;      ///< @brief The x coordinate of the points' centroid
-  float cy = 0.F;      ///< @brief The y coordinate of the points' centroid
 };
 
 /// @brief What the detector finds in an image.

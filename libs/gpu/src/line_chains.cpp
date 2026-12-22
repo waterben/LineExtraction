@@ -4,6 +4,7 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
+#include "chain_edges.hpp"
 #include "line_rules.hpp"
 #include <edge/edge_source.hpp>
 #include <gpu/detail/line_chains.hpp>
@@ -45,27 +46,53 @@ void remove_corners(std::vector<ChainPoint>& points, std::size_t begin) {
   points.resize(kept);
 }
 
-}  // namespace
-
-ChainEdges find_edges(const cv::Mat& image, const ChainSettings& settings) {
-  CV_Assert(!image.empty() && image.type() == CV_8UC1);
-  CV_Assert(image.rows <= kLargestSide && image.cols <= kLargestSide);
+/// Hands the settings to an edge source.
+void configure(Edges& source, const ChainSettings& settings) {
   // A larger Sobel kernel overflows the products of the suppression.
   CV_Assert(settings.kernel_size == 3 || settings.kernel_size == 5);
-
-  Edges source;
   source.pixelExtractor().threshold(static_cast<double>(settings.low), static_cast<double>(settings.high));
   source.pixelExtractor().border(1);
   source.value("grad_kernel_size", settings.kernel_size);
+}
+
+ChainEdgeSetup setup_of(const Edges& source) {
+  const auto& gradient = source.responseFilter();
+  const auto& suppression = source.pixelExtractor();
+  ChainEdgeSetup setup;
+  setup.derivative = gradient.derivative().derivativeKernel();
+  setup.smoothing = gradient.derivative().smoothingKernel();
+  // As NonMaximaSuppression::process turns its relative thresholds into absolute ones.
+  setup.low = std::max(gradient.magnitudeThreshold(suppression.thresholdLow()), 0);
+  setup.high = std::max(gradient.magnitudeThreshold(suppression.thresholdHigh()), 0);
+  if (setup.low > setup.high) std::swap(setup.low, setup.high);
+  return setup;
+}
+
+}  // namespace
+
+ChainEdgeSetup chain_edge_setup(const ChainSettings& settings) {
+  Edges source;
+  configure(source, settings);
+  return setup_of(source);
+}
+
+void check_chain_image(const cv::Mat& image) {
+  CV_Assert(!image.empty() && image.type() == CV_8UC1);
+  CV_Assert(image.rows <= kLargestSide && image.cols <= kLargestSide);
+}
+
+void check_split_settings(const ChainSettings& settings) {
+  CV_Assert(settings.min_pixels > 1 && settings.error_distance > 0.F);
+}
+
+ChainEdges find_edges(const cv::Mat& image, const ChainSettings& settings) {
+  check_chain_image(image);
+  Edges source;
+  configure(source, settings);
 
   ChainEdges edges;
-  // As NonMaximaSuppression::process turns its relative thresholds into absolute ones.
-  int low = std::max(source.responseFilter().magnitudeThreshold(source.pixelExtractor().thresholdLow()), 0);
-  edges.high = std::max(source.responseFilter().magnitudeThreshold(source.pixelExtractor().thresholdHigh()), 0);
-  if (low > edges.high) std::swap(low, edges.high);
-
-  // The suppression reads outside an image that is all frame.
-  if (image.rows < 3 || image.cols < 3) {
+  edges.high = setup_of(source).high;
+  if (is_all_frame(image)) {
     edges.direction_map = cv::Mat(image.size(), CV_8SC1, cv::Scalar(-1));
     edges.magnitude = cv::Mat::zeros(image.size(), CV_32SC1);
     return edges;
@@ -149,7 +176,7 @@ void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out) {
 std::vector<PointRange> split_chains(const std::vector<ChainPoint>& points,
                                      const std::vector<PointRange>& chains,
                                      const ChainSettings& settings) {
-  CV_Assert(settings.min_pixels > 1 && settings.error_distance > 0.F);
+  check_split_settings(settings);
   std::vector<PointRange> ranges;
   // The ranges still to look at, the first one on top, so they come out by ascending begin.
   std::vector<PointRange> open;

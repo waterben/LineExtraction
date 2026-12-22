@@ -32,10 +32,11 @@ Touches: `evaluation/performance/**`, `libs/gpu/**`
 Depends: WP-002
 Touches: `libs/gpu/**`
 
-- [ ] 3.1 Find the reference's segments on a CUDA device, from the image to one download
+- [x] 3.1 Find the reference's segments on a CUDA device, from the image to one download
   - Test: `libs/gpu/tests/test_line_chains.cpp::LineChainsOnDevice` -- fails today because there is no device path; the cases compare points, chains, ranges and lines with the reference over images, sizes and settings, a closed contour and an image without edges
   - Change: `libs/gpu/src/line_chains_cuda.cpp`, `libs/gpu/src/chain_kernel.hpp`, `libs/gpu/src/chain_kernel.cu`, `libs/gpu/src/segment_kernel.hpp`, `libs/gpu/src/segment_kernel.cu`, `libs/gpu/src/device_block.cuh`, `libs/gpu/src/compaction_kernel.cu`, `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/tests/test_line_chains.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_line_chains`
+  - Outcome: test-after, written in the main conversation. `bazel test -c opt --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_line_chains //libs/gpu:test_compaction //libs/gpu:test_switched_lbd`: 3 of 3 targets, the device cases skipped for want of a device; without CUDA, `//libs/gpu:test_line_chains` passed. The bodies of the kernels, compiled for the host in a throwaway harness that visits the indices in random order, gave the reference's points, chains, ranges and lines to the last bit on 160 runs with 204823 segments, under ASan and UBSan. Beside `Change:`: `chain_types.hpp` and `device_line_chains.hpp` in `include/gpu/detail`, `chain_edges.hpp`, `index_steps.cuh`, `line_chains.cpp` and `line_rules.hpp` in `src`, since kernels cannot read OpenCV's headers and both paths share the thresholds; `device_block.cuh` came with the merge of `cuda` and only takes Thrust's allocator in.
 
 ## 4. WP-004 The timings and the design they support
 

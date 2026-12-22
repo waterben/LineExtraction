@@ -58,5 +58,18 @@ class DeviceBlock {
   void* ptr_;
 };
 
+/// @brief Hands Thrust its scratch memory from a resource.
+struct ScratchAllocator {
+  using value_type = char;
+
+  std::pmr::memory_resource* memory = nullptr;
+
+  char* allocate(std::ptrdiff_t bytes) {
+    return static_cast<char*>(memory->allocate(static_cast<std::size_t>(bytes), kAlignment));
+  }
+
+  void deallocate(char* ptr, std::size_t bytes) { memory->deallocate(ptr, bytes, kAlignment); }
+};
+
 }  // namespace detail
 }  // namespace lsfm

@@ -186,8 +186,9 @@ The requirements are in
 
 `gpu/detail/line_chains.hpp` is a line segment detector whose every rule reads a
 fixed neighborhood or one range of points, so that device kernels can give
-exactly the result of its sequential form. It is private to this package,
-promises no interface and runs on the CPU only for now.
+exactly the result of its sequential form. It is private to this package and
+promises no interface. `detect_line_chains` is the sequential form, on the CPU;
+`DeviceLineChains` in `gpu/detail/device_line_chains.hpp` runs the kernels.
 
 It takes the edges of an 8-bit image as `LsdCC` does, links them into chains,
 and splits and fits the chains as `LsdCC` does with no flags and no gap search:
@@ -203,6 +204,23 @@ corner pixels beside a diagonal step as used; the chains go around those corners
 and then lose every second one of a run, which leaves one side of the edge. A
 chain is kept when enough points stay and one of its pixels, a removed corner
 included, exceeds the upper threshold.
+
+On a device, the edge pixels are numbered in row-major order and find the head
+of their chain and their rank in it by looking back twice as far in every pass:
+log2(n) passes for n edge pixels in the image, and as many again where a cycle
+was cut. Prefix sums place them in chain
+order and drop the surplus corners. The split goes level by level: each point
+offers its distance to its range, which keeps the greatest by an atomic maximum
+over the distance and the index. The fit reads the sums of a range from integer
+prefix sums. The image goes up once, and the points, chains and segments come
+back in one copy; besides, the host reads one counter per level and a few more.
+`LineChainsOnDevice` in `tests/test_line_chains.cpp` holds the points, the chains
+and the ranges to those of the sequential form exactly and the lines to 1e-4 rad
+and 1e-3 pixels, and skips without a device, or fails where
+`LSFM_REQUIRE_CUDA_DEVICE=1` is set. A region of a larger image is refused, and
+so is a Sobel kernel of more than 5 taps, on the CPU too. A build without CUDA
+behaves as a machine without a device: `DeviceLineChains` throws
+`std::out_of_range`.
 
 `//evaluation/performance:compare_line_chains` measures what the difference in
 the linking does to the segments

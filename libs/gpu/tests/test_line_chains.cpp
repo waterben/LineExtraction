@@ -6,9 +6,11 @@
 //*****************************************************************************************
 /// @file test_line_chains.cpp
 /// @brief Tests of the line detector that links edge pixels by local rules: each rule on hand-built edges, the chains
-/// on drawn images, and the split and the fit against LsdCC
+/// on drawn images, the split and the fit against LsdCC, and the CUDA kernels against the sequential reference
 
+#include <gpu/detail/device_line_chains.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/environment.hpp>
 #include <lsd/lsd_cc.hpp>
 
 #include <gtest/gtest.h>
@@ -18,6 +20,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +31,8 @@ namespace {
 using lsfm::detail::ChainEdges;
 using lsfm::detail::ChainPoint;
 using lsfm::detail::ChainSettings;
+using lsfm::detail::ChainTimes;
+using lsfm::detail::DeviceLineChains;
 using lsfm::detail::FittedRange;
 using lsfm::detail::LineChains;
 using lsfm::detail::PointRange;
@@ -404,6 +410,162 @@ TEST(LineChains, SplitAndFitEqualLsdCc) {
             << max_angle << " rad, " << max_offset << " px\n";
   EXPECT_GT(splits, 100U);
   EXPECT_GT(angle_checks, 0);
+}
+
+/// The kernels on device 0, or null, in which case the running test is skipped or, where a device is required, failed.
+std::unique_ptr<DeviceLineChains> make_device() {
+  try {
+    return std::make_unique<DeviceLineChains>(0);
+  } catch (const std::out_of_range& error) {
+    if (!lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty()) {
+      ADD_FAILURE() << error.what() << ", and LSFM_REQUIRE_CUDA_DEVICE is set";
+    } else {
+      [] { GTEST_SKIP() << "no CUDA device"; }();
+    }
+    return nullptr;
+  }
+}
+
+/// How far the lines of the device are from the reference's.
+struct Deviation {
+  double angle = 0.0;
+  double offset = 0.0;
+};
+
+/// Expects the same points, chains and ranges, and the same lines up to the rounding of their fit.
+void expect_reference(const LineChains& actual, const LineChains& expected, Deviation& deviation) {
+  ASSERT_EQ(actual.points.size(), expected.points.size());
+  ASSERT_EQ(actual.chains.size(), expected.chains.size());
+  ASSERT_EQ(actual.segments.size(), expected.segments.size());
+  EXPECT_TRUE(actual.points == expected.points);
+  EXPECT_TRUE(actual.chains == expected.chains);
+  for (std::size_t i = 0; i < expected.segments.size(); ++i) {
+    const FittedRange& ours = actual.segments[i];
+    const FittedRange& theirs = expected.segments[i];
+    ASSERT_TRUE(ours.range == theirs.range) << i;
+    deviation.offset = std::max(deviation.offset, static_cast<double>(std::abs(ours.cx - theirs.cx)));
+    deviation.offset = std::max(deviation.offset, static_cast<double>(std::abs(ours.cy - theirs.cy)));
+    ASSERT_LE(deviation.offset, 1e-3) << i;
+    // Points that spread equally in every direction have no line.
+    ASSERT_EQ(std::isnan(ours.nx), std::isnan(theirs.nx)) << i;
+    if (std::isnan(theirs.nx)) continue;
+    const double cross =
+        static_cast<double>(ours.nx) * theirs.ny - static_cast<double>(ours.ny) * static_cast<double>(theirs.nx);
+    const double dot =
+        static_cast<double>(ours.nx) * theirs.nx + static_cast<double>(ours.ny) * static_cast<double>(theirs.ny);
+    deviation.angle = std::max(deviation.angle, std::abs(std::atan2(cross, dot)));
+    ASSERT_LE(deviation.angle, 1e-4) << i;
+  }
+}
+
+TEST(LineChainsOnDevice, AMissingDeviceThrows) {
+  EXPECT_THROW(DeviceLineChains(-1), std::out_of_range);
+  EXPECT_THROW(DeviceLineChains(1000), std::out_of_range);
+}
+
+TEST(LineChainsOnDevice, DeviceMatchesReference) {
+  const auto device = make_device();
+  if (!device) return;
+  std::vector<cv::Mat> inputs = images();
+  inputs.push_back(half_plane(0.7, false, cv::LINE_8));
+  inputs.push_back(half_plane(-1.0, true, cv::LINE_AA));
+  // A large image, and small ones down to a single pixel that is not in the frame.
+  cv::Mat large;
+  cv::resize(noise_image(4, 1.5), large, cv::Size(1920, 1080));
+  inputs.push_back(large);
+  for (const cv::Size size : {cv::Size(3, 90), cv::Size(90, 3), cv::Size(33, 65), cv::Size(3, 3)}) {
+    inputs.push_back(noise_image(6, 1.0)(cv::Rect(cv::Point(0, 0), size)).clone());
+  }
+
+  std::vector<ChainSettings> settings(5);
+  settings[1].kernel_size = 5;
+  settings[2].min_pixels = 2;
+  settings[2].error_distance = 0.5F;
+  settings[3].low = 0.F;
+  settings[3].high = 0.F;
+  settings[3].min_pixels = 5;
+  settings[3].error_distance = 1.F;
+  settings[4].low = 0.02F;
+  settings[4].high = 0.2F;
+
+  Deviation deviation;
+  std::size_t segments = 0;
+  for (std::size_t s = 0; s < settings.size(); ++s) {
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+      SCOPED_TRACE("settings " + std::to_string(s) + " image " + std::to_string(i));
+      const LineChains expected = lsfm::detail::detect_line_chains(inputs[i], settings[s]);
+      expect_reference(device->detect(inputs[i], settings[s]), expected, deviation);
+      segments += expected.segments.size();
+    }
+  }
+  std::cout << segments << " segments; largest deviation " << deviation.angle << " rad, " << deviation.offset
+            << " px\n";
+  EXPECT_GT(segments, 10000U);
+}
+
+TEST(LineChainsOnDevice, AClosedContourIsCutAtTheSamePixel) {
+  const auto device = make_device();
+  if (!device) return;
+  Deviation deviation;
+  for (const int radius : {1, 2, 3, 10, 40, 300}) {
+    SCOPED_TRACE(radius);
+    cv::Mat img(700, 700, CV_8UC1, cv::Scalar(20));
+    cv::circle(img, cv::Point(350, 350), radius, cv::Scalar(220), cv::FILLED);
+    ChainSettings settings;
+    settings.min_pixels = 2;
+    const LineChains expected = lsfm::detail::detect_line_chains(img, settings);
+    EXPECT_FALSE(expected.chains.empty());
+    expect_reference(device->detect(img, settings), expected, deviation);
+  }
+}
+
+TEST(LineChainsOnDevice, AnImageWithoutEdgesGivesNothing) {
+  const auto device = make_device();
+  if (!device) return;
+  for (const cv::Size size : {cv::Size(1, 1), cv::Size(2, 40), cv::Size(40, 2), cv::Size(50, 40)}) {
+    SCOPED_TRACE(size);
+    const LineChains out = device->detect(cv::Mat(size, CV_8UC1, cv::Scalar(90)), ChainSettings{});
+    EXPECT_TRUE(out.points.empty());
+    EXPECT_TRUE(out.chains.empty());
+    EXPECT_TRUE(out.segments.empty());
+  }
+  // Edges, but no chain that is long enough.
+  ChainSettings settings;
+  settings.min_pixels = 5000;
+  EXPECT_TRUE(device->detect(shapes_image(), settings).points.empty());
+}
+
+TEST(LineChainsOnDevice, WhatTheReferenceRefusesThrows) {
+  const auto device = make_device();
+  if (!device) return;
+  const cv::Mat img = shapes_image();
+  const auto detect = [&](const cv::Mat& image, const ChainSettings& settings) {
+    static_cast<void>(device->detect(image, settings));
+  };
+  EXPECT_THROW(detect(cv::Mat(), ChainSettings{}), cv::Exception);
+  EXPECT_THROW(detect(cv::Mat(8, 8, CV_16SC1, cv::Scalar(0)), ChainSettings{}), cv::Exception);
+  // The CPU filters read around a region, and the device has only the region.
+  EXPECT_THROW(detect(img(cv::Rect(10, 10, 50, 50)), ChainSettings{}), cv::Exception);
+  ChainSettings settings;
+  settings.kernel_size = 7;
+  EXPECT_THROW(detect(img, settings), cv::Exception);
+  settings = ChainSettings{};
+  settings.min_pixels = 1;
+  EXPECT_THROW(detect(img, settings), cv::Exception);
+  settings = ChainSettings{};
+  settings.error_distance = 0.F;
+  EXPECT_THROW(detect(img, settings), cv::Exception);
+}
+
+TEST(LineChainsOnDevice, TheTimesAreMeasuredOnRequest) {
+  const auto device = make_device();
+  if (!device) return;
+  ChainTimes times;
+  Deviation deviation;
+  const cv::Mat img = shapes_image();
+  expect_reference(device->detect(img, ChainSettings{}, &times), lsfm::detail::detect_line_chains(img, ChainSettings{}),
+                   deviation);
+  for (const double stage : {times.edges, times.link, times.split, times.fit, times.download}) EXPECT_GT(stage, 0.0);
 }
 
 }  // namespace

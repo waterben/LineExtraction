@@ -18,3 +18,12 @@ No `decide` finding. Checked and found right: the links do not depend on the ord
 - **fix (minor)** the same section: the gap search was given by its upper limit. Fixed: 2 or 3 pixels, as the profile sets on these images; the matching is described.
 
 No `decide` finding. Checked and found right: the matching, the pooling, the option names, using one detector twice, the arithmetic of the table.
+
+## 2026-12-22 -- fresh-context reviewer (task loop) -- d0bffd2.. -- WP-003 The same detector as CUDA kernels
+
+- **fix (low)** `libs/gpu/include/gpu/detail/device_line_chains.hpp`: OpenCV reports a failed copy and exhausted memory as a `cv::Exception`, which the comment did not say. Fixed.
+- **fix (low)** `libs/gpu/README.md`: the ranking takes log2 of all edge pixels in passes, not of the chain. Fixed, in the proposal too.
+- **fix (low)** `libs/gpu/src/line_chains_cuda.cpp`: the size of the packed result could overflow an `int` near the largest image. Fixed: computed in 64 bit and refused.
+- **fix (low)** `libs/gpu/src/chain_kernel.cu`: locals named `near` and `far`, which Windows headers define as macros. Fixed.
+
+No `decide` finding. Checked and found right: races, blocks returned to the pool, uninitialized memory, integer ranges, the equality with the reference by reading, a build without CUDA. Still open then: a run on a GPU, and the build with MSVC.

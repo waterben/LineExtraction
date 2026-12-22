@@ -458,6 +458,30 @@ LSFM_HOST_DEVICE inline void add_point(FitSums& sums, long long x, long long y) 
   sums.yy += y * y;
 }
 
+/// @brief The sums over a range, from the running sums over all points before its begin and before its end.
+/// @param before_begin The sums of absolute coordinates over the points before the range.
+/// @param before_end The sums of absolute coordinates over the points before the end of the range.
+/// @param origin_x The column the result is relative to.
+/// @param origin_y The row the result is relative to.
+/// @return What `add_point` gives for the points of the range; exact, since coordinates are below 2^15 and there are at
+/// most 2^30 points.
+LSFM_HOST_DEVICE inline FitSums sums_between(const FitSums& before_begin,
+                                             const FitSums& before_end,
+                                             long long origin_x,
+                                             long long origin_y) {
+  const long long n = before_end.n - before_begin.n;
+  const long long x = before_end.x - before_begin.x;
+  const long long y = before_end.y - before_begin.y;
+  FitSums sums;
+  sums.n = n;
+  sums.x = x - n * origin_x;
+  sums.y = y - n * origin_y;
+  sums.xx = before_end.xx - before_begin.xx - 2 * origin_x * x + n * origin_x * origin_x;
+  sums.xy = before_end.xy - before_begin.xy - origin_x * y - origin_y * x + n * origin_x * origin_y;
+  sums.yy = before_end.yy - before_begin.yy - 2 * origin_y * y + n * origin_y * origin_y;
+  return sums;
+}
+
 /// @brief A line by its unit normal and a point on it.
 struct FittedLine {
   float nx = 0.F;  ///< @brief The x component of the normal

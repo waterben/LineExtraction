@@ -82,8 +82,9 @@ A miss is an answer too, and is reported with the stage that caused it.
   label does not give. Every edge pixel picks at most one successor and keeps at
   most one predecessor, by local rules alone, so the links form simple paths and
   cycles whatever order the pixels are visited in.
-- Ordering by pointer jumping, in a number of rounds logarithmic in the longest
-  chain, instead of a walk per chain, which would take as long as the longest one.
+- Ordering by pointer jumping, in a number of rounds logarithmic in the number of
+  edge pixels, instead of a walk per chain, which would take as long as the longest
+  one.
 - Splitting level by level over all chains at once, with the farthest point of a
   range found by an atomic maximum over its inner points; a range's end points have
   distance 0, so each point counts for one range only.
