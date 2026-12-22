@@ -1,0 +1,39 @@
+# Tasks
+
+## 1. WP-001 The parallel detector's rules, as a reference on the CPU
+
+Depends: none
+Touches: `libs/gpu/**`
+
+- [ ] 1.1 Split and fit given chains as `LsdCC` does
+  - Test: `libs/gpu/tests/test_line_chains.cpp::LineChains.SplitAndFitEqualLsdCc` -- fails today because the header does not exist; it hands `LsdCC`'s own chains to the reference and compares the ranges exactly and the lines within the tolerance
+  - Change: `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/src/line_rules.hpp`, `libs/gpu/src/line_chains.cpp`, `libs/gpu/tests/test_line_chains.cpp`
+  - Validate: `bazel test //libs/gpu:test_line_chains`
+- [ ] 1.2 Link edge pixels into ordered chains by local rules
+  - Test: `libs/gpu/tests/test_line_chains.cpp::LineChains` -- fails today because nothing links; the cases cover a line, a staircase, a closed contour, a fork, a chain without a seed and a real image, on which every link joins neighbors and no pixel is used twice
+  - Change: `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/src/line_rules.hpp`, `libs/gpu/src/line_chains.cpp`, `libs/gpu/tests/test_line_chains.cpp`, `libs/gpu/README.md`
+  - Validate: `bazel test //libs/gpu:test_line_chains`
+
+## 2. WP-002 The same detector as CUDA kernels
+
+Depends: WP-001
+Touches: `libs/gpu/**`
+
+- [ ] 2.1 Find the reference's segments on a CUDA device, from the image to one download
+  - Test: `libs/gpu/tests/test_line_chains.cpp::LineChainsOnDevice` -- fails today because there is no device path; the cases compare points, chains, ranges and lines with the reference over images, sizes and settings, a closed contour and an image without edges
+  - Change: `libs/gpu/src/line_chains_cuda.cpp`, `libs/gpu/src/chain_kernel.hpp`, `libs/gpu/src/chain_kernel.cu`, `libs/gpu/src/segment_kernel.hpp`, `libs/gpu/src/segment_kernel.cu`, `libs/gpu/src/device_block.cuh`, `libs/gpu/src/compaction_kernel.cu`, `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/tests/test_line_chains.cpp`, `libs/gpu/README.md`
+  - Validate: `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_line_chains`
+
+## 3. WP-003 The measurement and the design it supports
+
+Depends: WP-002
+Touches: `evaluation/performance/**`, `docs/adr/**`, `docs/internal/backlog.md`
+
+- [ ] 3.1 Compare the prototype with `LsdCC` on annotated images and time both
+  - Test: none -- a measuring program; the detectors and the accuracy measure it calls have their own tests
+  - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
+  - Validate: `bazel run -c opt //evaluation/performance:compare_line_chains -- --help`
+- [ ] 3.2 Record the design of the detector and what building it still takes
+  - Test: none -- documentation
+  - Change: `docs/adr/0100-link-edge-pixels-in-parallel.md`, `docs/adr/README.md`, `docs/internal/backlog.md`
+  - Validate: `python3 -m tools.ci.targets run adr-check`
