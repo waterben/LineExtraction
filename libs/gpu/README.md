@@ -152,7 +152,7 @@ a tenth of its largest value and the phase where its energy is, and the phase
 congruency within 1e-2 in at least 99 percent of the pixels.
 `QuadratureDeviceMatchesCpu` and `PhaseCongruencyDeviceMatchesCpu` in
 `tests/test_frequency.cpp` hold these bounds on a machine with a device, and skip
-without one. The same file also applies each filter bank with
+without one, or fail where `LSFM_REQUIRE_CUDA_DEVICE=1` is set. The same file also applies each filter bank with
 OpenCV's CPU transform, phase congruency formula included, and compares that with
 the CPU classes, which needs no device.
 

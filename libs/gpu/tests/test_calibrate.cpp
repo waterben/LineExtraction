@@ -72,6 +72,9 @@ lsfm::EnvironmentLookup environment_with(const std::string& calibration_path) {
   };
 }
 
+/// @brief True when the job requires a device: a missing one then fails a device case instead of skipping it.
+bool device_required() { return !lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty(); }
+
 class CalibrateFixture : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -281,7 +284,10 @@ TEST(CalibrateFrequency, TheMachineTimerRefusesAPathThatDidNotRunOnTheDevice) {
 }
 
 TEST(CalibrateFrequency, TheMachineTimerTimesEveryDefaultOperatorOnADevice) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   const CalibrationHost host = lsfm::machine_calibration_host();
   for (const FrequencyCalibrationSpec& spec : lsfm::default_frequency_calibration_specs()) {
     const CalibrationSample sample = host.time_frequency(spec, cv::Size(160, 120), 1, 0);

@@ -648,6 +648,9 @@ TEST(SwitchedPhaseCongruency, ADeviceFailureFallsBackToTheCpu) {
 
 #if defined(LSFM_WITH_CUDA)
 
+/// @brief True when the job requires a device: a missing one then fails a device case instead of skipping it.
+bool device_required() { return !lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty(); }
+
 /// @brief Expect two angle images to agree within 1e-2 radians modulo a full turn where the mask is set.
 void expect_close_angle(const cv::Mat& actual, const cv::Mat& expected, const cv::Mat& mask, const std::string& what) {
   ASSERT_EQ(actual.size(), expected.size()) << what;
@@ -688,7 +691,10 @@ void expect_device_matches_cpu(const Filter& device, const Filter& cpu, const cv
 }
 
 TEST(SwitchedQuadratureLgf, QuadratureDeviceMatchesCpu) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   const cv::Mat parent = test_image(300, 400);
   // 240 x 320 is already a DFT size, 241 x 331 is padded. Two different images of one size follow each other, as in a
   // video, then the size changes and comes back, and the last image is a region of a larger one.
@@ -709,7 +715,10 @@ TEST(SwitchedQuadratureLgf, QuadratureDeviceMatchesCpu) {
 }
 
 TEST(SwitchedQuadratureLgf, ADeviceResultIsNotChangedByTheNextImage) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   SwitchedQuadratureLgf device(QuadratureLgfSpec(), policy_of(BackendMode::kCuda));
   device.process(test_image(240, 320));
   ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
@@ -725,7 +734,10 @@ TEST(SwitchedQuadratureLgf, ADeviceResultIsNotChangedByTheNextImage) {
 }
 
 TEST(SwitchedPhaseCongruency, PhaseCongruencyDeviceMatchesCpu) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   const cv::Mat parent = scene(300, 400);
   // 240 x 320 is already a DFT size, 241 x 331 is padded to 243 x 360. Two different images of one size follow each
   // other, as in a video, then the size changes and comes back, and the last image is a region of a larger one.
@@ -756,7 +768,10 @@ TEST(SwitchedPhaseCongruency, PhaseCongruencyDeviceMatchesCpu) {
 }
 
 TEST(SwitchedPhaseCongruency, ADeviceResultIsNotChangedByTheNextImage) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   for (const auto kind : kKinds) {
     SwitchedPhaseCongruency device(pc_spec(kind), policy_of(BackendMode::kCuda));
     device.process(scene(240, 320));
