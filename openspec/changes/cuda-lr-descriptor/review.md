@@ -1,5 +1,12 @@
 # Review
 
+## 2026-12-22 -- decisions -- D-001 and D-002 defaulted
+
+Both were put before the person, who had not answered when the change went on.
+They stay the run's own recommendation, not a reviewed answer: the `decisions:`
+line of the change says `defaulted`, the pull request names both, and
+`openspec-walkthrough` can still change them.
+
 ## 2026-12-22 -- openspec-verify -- a142053 -- no CRITICAL, 2 warnings (the open decisions)
 
 Mode `first`: no earlier pass. Base `origin/cuda` at 7654492, fetched, which the
