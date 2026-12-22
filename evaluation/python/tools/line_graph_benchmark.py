@@ -374,7 +374,7 @@ def score_eth3d_pair(
     :param pair: What :func:`select_eth3d_pairs` gives.
     :return: The scene and level of the pair, and the score.
     """
-    from lsfm.synthetic import line_correspondences, transfer_segments
+    from lsfm.synthetic import transfer_segments
 
     scene, level, *indices = pair
     (first_image, first_depth), (second_image, second_depth) = (
@@ -382,7 +382,7 @@ def score_eth3d_pair(
     )
     first, second = describe(first_image), describe(second_image)
     moved = transfer_segments(first.ends, first_depth, second_depth)
-    same = line_correspondences(moved.ends, second.ends)
+    same = moved.correspondences(second.ends)
     return (scene, level), score_pair(first, second, same, ~moved.known)
 
 
@@ -454,6 +454,9 @@ def format_tables(groups: dict[str, dict[Any, list[Score]]]) -> str:
     lines: list[str] = []
     for title, levels in groups.items():
         scores = [score for level in levels.values() for score in level]
+        if not scores:
+            lines += [title, "", "No pair could be scored.", ""]
+            continue
         mean = np.mean([score.metrics for score in scores], axis=0)
         usable = np.mean([score.usable for score in scores])
         possible = np.mean([score.possible for score in scores])

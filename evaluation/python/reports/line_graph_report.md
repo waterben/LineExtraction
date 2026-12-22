@@ -128,7 +128,7 @@ one view are seen by the other too, and the pairs are spread evenly over all tha
 qualify. Scenes, pairs and settings were fixed before the first result.
 
 `lsfm.synthetic.transfer_segments` maps a segment: it takes points along it into
-space, sees them from the other camera, and keeps the part that nothing hides
+space, sees them from the other camera, and keeps the pieces that nothing hides
 there. A point on an edge gets the depth of the nearer side. Where neither side
 has a depth, as inside large panes and in the sky, the segment is left out of the
 score. Where only one side has one, that depth is used. It is right for a roof
@@ -183,19 +183,19 @@ ETH3D, by the largest angle between the views in degrees:
 
 | Method | AP | best F1 | top 30 | AP 10 | AP 20 | AP 30 |
 |---|---|---|---|---|---|---|
-| LBD | 0.251 | 0.369 | 0.605 | 0.375 | 0.203 | 0.172 |
-| LBD + surroundings | 0.350 | 0.471 | 0.694 | 0.507 | 0.308 | 0.230 |
-| Graph matching, LBD only | 0.478 | 0.585 | 0.759 | 0.646 | 0.440 | 0.340 |
-| Graph matching | 0.483 | 0.588 | 0.758 | 0.645 | 0.454 | 0.344 |
+| LBD | 0.251 | 0.370 | 0.605 | 0.375 | 0.204 | 0.172 |
+| LBD + surroundings | 0.350 | 0.471 | 0.694 | 0.507 | 0.307 | 0.230 |
+| Graph matching, LBD only | 0.478 | 0.585 | 0.760 | 0.646 | 0.441 | 0.339 |
+| Graph matching | 0.483 | 0.588 | 0.758 | 0.644 | 0.454 | 0.344 |
 
 ETH3D, average precision by scene:
 
 | Method | courtyard | delivery area | electro | facade | kicker | office | pipes | terrace |
 |---|---|---|---|---|---|---|---|---|
-| LBD | 0.182 | 0.369 | 0.188 | 0.219 | 0.282 | 0.293 | 0.266 | 0.205 |
-| LBD + surroundings | 0.288 | 0.448 | 0.278 | 0.308 | 0.397 | 0.390 | 0.379 | 0.305 |
-| Graph matching, LBD only | 0.408 | 0.634 | 0.361 | 0.393 | 0.543 | 0.623 | 0.501 | 0.341 |
-| Graph matching | 0.397 | 0.600 | 0.358 | 0.427 | 0.552 | 0.606 | 0.529 | 0.381 |
+| LBD | 0.182 | 0.369 | 0.188 | 0.219 | 0.282 | 0.295 | 0.266 | 0.205 |
+| LBD + surroundings | 0.288 | 0.448 | 0.278 | 0.308 | 0.397 | 0.389 | 0.379 | 0.305 |
+| Graph matching, LBD only | 0.408 | 0.634 | 0.361 | 0.393 | 0.543 | 0.625 | 0.501 | 0.340 |
+| Graph matching | 0.397 | 0.600 | 0.358 | 0.427 | 0.552 | 0.604 | 0.529 | 0.381 |
 
 Rendered views, by the angle between them in degrees:
 
@@ -221,7 +221,7 @@ this:
 | Set | Mean change | Pairs it raises |
 |---|---|---|
 | HPatches | +0.033 | 41 of 50 |
-| ETH3D | +0.006 | 67 of 118 |
+| ETH3D | +0.005 | 67 of 118 |
 | Rendered church | -0.015 | 22 of 102 |
 
 Of 18.5 matched junctions per HPatches pair, 15.3 lie within 4 px of their true
@@ -244,9 +244,9 @@ place.
   descriptor it reaches 0.60 on HPatches, 0.48 on ETH3D and 0.86 on the rendered
   views; the descriptor without it 0.50, 0.35 and 0.73.
 - **On top of that support, the graph descriptor hardly matters for scenes with
-  depth.** It adds 0.03 on flat photos. On ETH3D it adds 0.006 and raises four
+  depth.** It adds 0.03 on flat photos. On ETH3D it adds 0.005 and raises four
   scenes of eight, so by the rule above it does not help. This is close: with
-  segments also left out where only one side has a depth, it adds 0.010 and raises
+  segments also left out where only one side has a depth, it adds 0.009 and raises
   six scenes, while the gain of graph matching over LBD stays at 0.24. On the
   rendered views it costs a little.
 - **The descriptor stays on by default,** since it does not lower the average

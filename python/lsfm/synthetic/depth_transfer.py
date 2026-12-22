@@ -2,8 +2,7 @@
 
 A homography tells it for flat scenes only. Where the depth of both images is
 known, points along a segment can be taken into space and seen from the other
-camera, which also tells what is hidden there. The result feeds
-:func:`~lsfm.synthetic.evaluation.line_correspondences`.
+camera, which also tells what is hidden there.
 """
 
 from __future__ import annotations
@@ -14,8 +13,13 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from lsfm.synthetic.evaluation import line_correspondences
+
 #: Relative difference of depth from which on two surfaces are not the same.
 _STEP = 0.05
+
+#: Number of hidden points in a row, two pixels apart, that split a segment.
+_GAP = 3
 
 
 @dataclass(frozen=True)
@@ -58,13 +62,28 @@ class DepthView:
 class TransferredSegments:
     """Segments of one image as another image sees them."""
 
-    #: End points of the visible part of each segment, in the direction of the
-    #: segment, shape ``(N, 4)``; NaN where nothing of it is known to be visible.
+    #: End points of the visible pieces, in the direction of their segment, shape
+    #: ``(M, 4)``. Something in front can split a segment into several pieces.
     ends: NDArray[np.float64]
-    #: Whether it is known what the other image shows of the segment, shape
-    #: ``(N,)``. A segment that is known, but has no ends, is hidden there or
-    #: lies outside.
+    #: The segment each piece belongs to, shape ``(M,)``, ascending.
+    source: NDArray[np.intp]
+    #: Whether it is known what the other image shows of each of the ``N``
+    #: segments, shape ``(N,)``. A segment that is known, but has no piece, is
+    #: hidden there or lies outside.
     known: NDArray[np.bool_]
+
+    def correspondences(self, target: NDArray[np.floating[Any]]) -> NDArray[np.bool_]:
+        """Find which segments of the other image show the same lines.
+
+        :param target: Segments of the other image, shape ``(K, 4)``.
+        :return: Whether a visible piece of segment ``i`` corresponds to target
+            ``j`` by :func:`~lsfm.synthetic.evaluation.line_correspondences`,
+            shape ``(N, K)``.
+        """
+        same = line_correspondences(self.ends, target)
+        ret = np.zeros((len(self.known), same.shape[1]), dtype=bool)
+        np.logical_or.at(ret, self.source, same)
+        return ret
 
 
 def _nanmedian(values: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -76,6 +95,16 @@ def _nanmedian(values: NDArray[np.float64]) -> NDArray[np.float64]:
         ..., 0
     ]
     return ret
+
+
+def _visible_runs(
+    visible: NDArray[np.bool_], hidden: NDArray[np.bool_]
+) -> list[NDArray[np.intp]]:
+    """Split the visible points of a segment where something hides it."""
+    places = np.flatnonzero(visible)
+    covered = np.append(0, np.cumsum(hidden))
+    between = covered[places[1:]] - covered[places[:-1]]
+    return np.split(places, np.flatnonzero(between >= _GAP) + 1)
 
 
 def _edge_depth(
@@ -134,13 +163,14 @@ def transfer_segments(
     :param max_bend: Largest distance in pixels, as a root mean square, of the
         visible points from a straight line. Where they lie farther off, their
         depth is wrong and the segment is unknown.
-    :return: The visible parts in the second image, and which are known.
+    :return: The visible pieces in the second image, and which segments are known.
     :raises ValueError: If ``segments`` does not have the stated shape.
     """
     rows = np.asarray(segments, dtype=np.float64)
     if rows.ndim != 2 or rows.shape[1] != 4:
         raise ValueError(f"segments must have shape (N, 4), not {rows.shape}")
-    ends = np.full(rows.shape, np.nan)
+    ends: list[NDArray[np.float64]] = []
+    source: list[int] = []
     known = np.zeros(len(rows), dtype=bool)
     lengths = np.hypot(rows[:, 2] - rows[:, 0], rows[:, 3] - rows[:, 1])
     reach = np.array([(x, y) for y in range(-2, 3) for x in range(-2, 3)], dtype=float)
@@ -179,10 +209,15 @@ def transfer_segments(
             if spread[1] > max_bend * np.sqrt(len(seen)):
                 continue
             axis = axes[0] * np.sign(axes[0] @ (seen[-1] - seen[0]) or 1.0)
-            along = (seen - center) @ axis
-            ends[i, :2] = center + along.min() * axis
-            ends[i, 2:] = center + along.max() * axis
+            for run in _visible_runs(visible, hidden):
+                along = (projected[run] - center) @ axis
+                ends.append(center + np.outer([along.min(), along.max()], axis))
+                source.append(i)
             known[i] = True
         else:
             known[i] = (visible | hidden | outside).mean() >= min_known
-    return TransferredSegments(ends=ends, known=known)
+    return TransferredSegments(
+        ends=np.array(ends, dtype=np.float64).reshape(-1, 4),
+        source=np.array(source, dtype=np.intp),
+        known=known,
+    )

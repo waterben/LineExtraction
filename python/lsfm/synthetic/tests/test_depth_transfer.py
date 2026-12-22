@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from lsfm.synthetic import DepthView, line_correspondences, transfer_segments
+from lsfm.synthetic import DepthView, transfer_segments
 
 SIZE = (160, 120)
 MATRIX = np.array([[100.0, 0.0, 79.5], [0.0, 100.0, 59.5], [0.0, 0.0, 1.0]])
@@ -77,12 +77,12 @@ class TestTransferSegments:
         hidden = project(first, (-0.5, -1.0, 10.0), (0.5, 1.0, 10.0))
         moved = transfer_segments(hidden[None], first, second)
         assert moved.known.tolist() == [True]
-        assert np.isnan(moved.ends).all()
+        assert moved.ends.shape == (0, 4)
 
         away = look((30.0, 0.0, 0.0), card=False)
         moved = transfer_segments(hidden[None], first, away)
         assert moved.known.tolist() == [True]
-        assert np.isnan(moved.ends).all()
+        assert moved.ends.shape == (0, 4)
 
     def test_gives_the_visible_part(self) -> None:
         first, second = look(card=False), look()
@@ -105,7 +105,7 @@ class TestTransferSegments:
         for first, second in ((empty, view), (view, empty)):
             moved = transfer_segments(row, first, second)
             assert moved.known.tolist() == [False]
-            assert np.isnan(moved.ends).all()
+            assert moved.ends.shape == (0, 4)
 
     def test_outline_against_nothing_keeps_its_depth(self) -> None:
         first, second = look(), look((1.0, 0.0, 0.0))
@@ -169,15 +169,34 @@ class TestTransferSegments:
             np.array([project(v, *edge), project(v, *behind)]) for v in (first, second)
         ]
         moved = transfer_segments(rows[0], first, second)
-        same = line_correspondences(moved.ends, rows[1])
+        same = moved.correspondences(rows[1])
         np.testing.assert_array_equal(same, np.eye(2, dtype=bool))
+
+    def test_what_hides_the_middle_does_not_correspond(self) -> None:
+        first, second = look(card=False), look()
+        # the card covers x from -2 to 2 on the wall behind it
+        lines = [
+            project(first, (0.0, 1.0, 10.0), (0.0, 2.0, 10.0)),
+            project(first, (-6.0, 0.0, 10.0), (6.0, 0.0, 10.0)),
+        ]
+        moved = transfer_segments(np.array(lines), first, second)
+        assert moved.source.tolist() == [1, 1]
+        assert moved.known.all()
+        shown = [
+            project(second, (a, 0.0, 10.0), (b, 0.0, 10.0))
+            for a, b in ((-6.0, -2.0), (2.0, 6.0))
+        ]
+        np.testing.assert_allclose(moved.ends, shown, atol=2.5)
+        texture = project(second, (-0.8, 0.0, 5.0), (0.8, 0.0, 5.0))
+        same = moved.correspondences(np.array([shown[0], texture, shown[1]]))
+        assert same.tolist() == [[False] * 3, [True, False, True]]
 
     def test_degenerate_rows(self) -> None:
         view = look(card=False)
         rows = np.array([[5.0, 5.0, 5.0, 5.0], [np.nan, 1.0, 2.0, 3.0]])
         moved = transfer_segments(rows, view, view)
         assert not moved.known.any()
-        assert np.isnan(moved.ends).all()
+        assert moved.ends.shape == (0, 4)
         assert transfer_segments(np.empty((0, 4)), view, view).ends.shape == (0, 4)
         with pytest.raises(ValueError, match="shape"):
             transfer_segments(np.zeros(4), view, view)
