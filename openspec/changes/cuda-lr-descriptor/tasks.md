@@ -55,6 +55,6 @@ Touches: `libs/gpu/python/**`, `docs/BAZEL.md`, `README.md`
 
 - [x] 4.1 Expose `SwitchedLrDescriptor` in `le_gpu`
   - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_lr_descriptor_cpu_mode` -- fails today because `le_gpu` has no such class
-  - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `docs/BAZEL.md`, `README.md`
+  - Change: `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `docs/BAZEL.md`, `README.md`
   - Validate: `bazel test //libs/gpu/python/...`, `python3 -m tools.ci.targets run typecheck-py`
   - Outcome: 2026-12-22: red: `le_gpu` had no attribute `SwitchedLrDescriptor`; green: `bazel test //libs/gpu/python/...` passes, 7 `test_switched_lr_descriptor_*` cases, which compare with `le_lfd.FdcGenericLR` value by value; `typecheck-py` and ruff pass.

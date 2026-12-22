@@ -358,14 +358,16 @@ An `LrSpec` says where it samples, with the arguments of `FdcGenericLR`: `pos`
 direction to its second row two pixels further, and `lstep` (1), the step along
 the line. The right side negates the first two.
 
-Per call it asks `choose_backend` for the operation `lr.grad_img`. The size of the
-work is the number of positions the descriptors sample, `lr_sampled_positions`
-over the lines: a line of 100 pixels has 400. A call without a line, or with an
-`lstep` above every line's length in whole pixels, runs on the CPU in every mode. The fallback of a
-failing device, the kept device memory and the result's reference are those of
-`SwitchedLbd` above, and so are the lines it refuses, with the rows' offset in
-place of the region's height; an `lstep` that gives a row more than 2^24 positions
-is refused too.
+Per call it asks `choose_backend` for the operation `lr.grad_img`. The size of
+the work is the number of positions the descriptors sample,
+`lr_sampled_positions` over the lines: a line of 100 pixels has 400. Unlike in
+the LBD descriptor a line shorter than a pixel counts as one pixel long; a line
+whose length in whole pixels is below `lstep` gets a row that is not a number. A
+call without a line, or with an `lstep` above every line's length in whole
+pixels, runs on the CPU in every mode. The fallback of a failing device, the
+kept device memory and the result's reference are those of `SwitchedLbd` above,
+and so are the lines it refuses, with the rows' offset in place of the region's
+height; an `lstep` that gives a row more than 2^24 positions is refused too.
 
 On a device one thread sums each of a line's four rows, and the host makes the
 values from the sums with the code `GchGradImgInterpolate` runs, so the
