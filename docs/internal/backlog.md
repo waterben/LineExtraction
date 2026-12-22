@@ -17,15 +17,27 @@ come; each one would have caught a bug that was fixed by hand instead.
 ## GPU descriptors and matching
 
 The rest of the work on line descriptors on the GPU, in order; each is one
-change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) and the LBD
-descriptor (`SwitchedLbd`) are done.
+change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD
+descriptor (`SwitchedLbd`) and the left-right descriptor of the stereo and
+motion matchers (`SwitchedLrDescriptor`) are done.
 
-- **Generic descriptors on the GPU.** Compute the helpers of
-  `GenericDescriptor.hpp` per line on the device and compare them with the
-  CPU's. Depends on the line and image upload of the LBD descriptor's device
-  path.
 - **Per-pair filters on the GPU.** The stereo and motion line filters that test
-  one pair at a time, as a mask for the GPU matcher.
+  one pair at a time, as a mask for the GPU matcher. The left-right descriptor's
+  distance is the product of its halves' distances, which the GPU matcher does
+  not compute; the matchers that use it need it too.
+
+## Generic descriptor helpers
+
+- **Repair or remove the helpers nothing can use.** Seven of the nine helpers in
+  `GenericDescriptor.hpp` do not compile with `LineSegment`: they still assign
+  its points to `cv::Point_`. `GchImgInterpolate`, one of them, is the default
+  of `FdcGeneric` and `FdcGenericLR`. `GchGradImgMean` also declares 8 values per
+  band and writes 10, one of them twice. `GchImgMean` compiles and has no user.
+  Each one kept needs a test.
+- **`LinearInterpolator` reads outside the image.** `LinearInterpolator::get` in
+  `interpolate.hpp` calls `src.at(yi, xi)` without checking `yi` where `y` is a
+  whole number and `x` is not, so a row above or below the image is read from
+  other memory. A debug build stops with OpenCV's assertion.
 
 ## GPU edge source
 

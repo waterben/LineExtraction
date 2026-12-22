@@ -109,8 +109,9 @@ done, and the stereo and motion filters on the GPU come after it.
   origin, is refused, as `SwitchedLbd` refuses it: the CPU code converts such a
   coordinate to `int` or stops advancing. A step that is not finite, not positive
   or gives more than 2^24 positions on a row is refused too.
-- A call whose lines give no position, because the step is longer than every
-  line, runs on the CPU and gives what `FdcGenericLR` gives, not a number.
+- A call whose lines give no position, because the step exceeds the length of
+  every line in whole pixels, runs on the CPU and gives what `FdcGenericLR`
+  gives, not a number.
 - A device error, running out of device memory included, falls back to the CPU
   and says so in the reason.
 - Profile balanced: a kernel, a library class, a command and Python, with device

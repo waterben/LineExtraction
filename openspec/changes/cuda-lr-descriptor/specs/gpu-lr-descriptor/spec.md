@@ -29,8 +29,8 @@ where no position is sampled and where the device fails.
 
 #### Scenario: There is nothing to sample
 
-- **WHEN** there is no line, or the step is longer than every line, and the mode
-  is `cuda`
+- **WHEN** there is no line, or the step is longer than every line's length in
+  whole pixels, and the mode is `cuda`
 - **THEN** the call reports the CPU with a reason of its own
 
 #### Scenario: The device fails

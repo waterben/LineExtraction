@@ -6,8 +6,9 @@ its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedEdgeSource`), the frequency-domain operators (`SwitchedQuadratureLgf`,
-`SwitchedPhaseCongruency`), the LBD line descriptor (`SwitchedLbd`) and the
-brute-force descriptor matcher (`SwitchedMatcher`). The command that measures the
+`SwitchedPhaseCongruency`), the LBD and the left-right line descriptor
+(`SwitchedLbd`, `SwitchedLrDescriptor`) and the brute-force descriptor matcher
+(`SwitchedMatcher`). The command that measures the
 crossovers is in this package too; it does not time the edge source yet.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
@@ -28,6 +29,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, computed on the CPU or on a CUDA device as the policy decides per call |
+| **SwitchedLrDescriptor** | `gpu/lr_descriptor.hpp` | The left-right descriptors of line segments from their gradient images and the image, computed on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
@@ -63,12 +65,15 @@ may win only at larger sizes, or never: run `lsfm_gpu_calibrate` there.
 
 For an input on the CPU, `auto` takes the threshold of the operation from the
 calibration when it has one, and `min_pixels` otherwise. A calibration holds,
-per operation name such as `gradient.sobel.3`, timed samples (the size in pixels,
-in descriptor pairs for matching or in sampled pixels for the LBD descriptor, CPU
+per operation name such as `gradient.sobel.3`, timed samples (the size in
+pixels, in descriptor pairs for matching, in sampled pixels for the LBD
+descriptor or in sampled positions for the left-right descriptor, CPU
 milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
-largest. `Calibration::save` and `Calibration::load` write and read it as JSON; a file whose stored crossover is not the one its samples give, or whose samples are empty or repeat a size, is refused.
+largest. `Calibration::save` and `Calibration::load` write and read it as JSON;
+a file whose stored crossover is not the one its samples give, or whose samples
+are empty or repeat a size, is refused.
 
 The calibration applied by default is the file named by `LSFM_CALIBRATION`, else
 `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or `APPDATA`. It
@@ -312,6 +317,43 @@ refused with `std::invalid_argument`, and so is one whose region reaches beyond
 2^24 pixels from the origin: the center's coordinate plus half the length plus
 half the region's height, in x or in y. A normal longer than one, which a
 `LineSegment` accepts, stretches both halves by its larger component.
+
+## The switched left-right descriptor
+
+`SwitchedLrDescriptor` computes the descriptor the stereo and motion line matchers
+of [`lib_lfd`](../lfd/README.md) use: from the two gradient images and the image,
+`CV_16SC1` twice and `CV_8UC1`, or `CV_32FC1` three times. The result is a
+`CV_32FC1` matrix with one row of 40 values per line, and it holds what
+`FdcGenericLR` with `GchGradImgInterpolate` gives for the same input.
+
+```cpp
+lsfm::SwitchedLrDescriptor lr;
+const cv::Mat& descriptors = lr.describe(gx, gy, img, lines);  // std::vector<lsfm::LineSegment2f>
+```
+
+An `LrSpec` says where it samples, with the arguments of `FdcGenericLR`: `pos`
+(-1), the offset of the left side's first row from the line, `step_dir` (1), the
+direction to its second row two pixels further, and `lstep` (1), the step along
+the line. The right side negates the first two.
+
+Per call it asks `choose_backend` for the operation `lr.grad_img`. The size of the
+work is the number of positions the descriptors sample, `lr_sampled_positions`
+over the lines: a line of 100 pixels has 400. A call without a line, or with an
+`lstep` above every line's length in whole pixels, runs on the CPU in every mode. The fallback of a
+failing device, the kept device memory and the result's reference are those of
+`SwitchedLbd` above, and so are the lines it refuses, with the rows' offset in
+place of the region's height; an `lstep` that gives a row more than 2^24 positions
+is refused too.
+
+On a device one thread sums each of a line's four rows, and the host makes the
+values from the sums with the code `GchGradImgInterpolate` runs, so the
+descriptors are equal to the last bit under the condition stated for the LBD
+descriptor. That comparison is `DeviceMatchesCpu` in
+`tests/test_switched_lr_descriptor.cpp`.
+
+`FdcGenericLR`'s distance of two descriptors is the product of the distances of
+their halves. `SwitchedMatcher` compares whole rows, so its matches of these
+descriptors are not those of `FmBruteForce` with that distance.
 
 ## Benchmark
 
