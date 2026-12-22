@@ -136,20 +136,13 @@ Links link_edges(const EdgeView& view, const EdgeList& edges) {
     for_each_claim(begin, end, [&](int, int successor) { claimed[at(successor)] = 1; });
   });
 
-  const auto claim_of = [&](int edge, int successor) {
-    const ChainPoint& from = edges.points[at(edge)];
-    const ChainPoint& to = edges.points[at(successor)];
-    Claim claim;
-    claim.index = edge;
-    claim.claimed = claimed[at(edge)] != 0;
-    claim.turn = cyclic_difference(direction_of_step(to.x - from.x, to.y - from.y), view.direction(to.x, to.y));
-    claim.magnitude = view.magnitude(from.x, from.y);
-    return claim;
+  const auto key = [&](int edge, int successor) {
+    return key_of_claim(view, edges.points[at(edge)], edges.points[at(successor)], claimed[at(edge)] != 0, edge);
   };
   for_each_stripe(view.rows, [&](int begin, int end) {
     for_each_claim(begin, end, [&](int edge, int successor) {
       int& kept = links.previous[at(successor)];
-      if (kept < 0 || is_preferred(claim_of(edge, successor), claim_of(kept, successor))) kept = edge;
+      if (kept < 0 || key(edge, successor) > key(kept, successor)) kept = edge;
     });
   });
   return links;
