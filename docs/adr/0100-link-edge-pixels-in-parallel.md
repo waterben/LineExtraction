@@ -30,7 +30,7 @@ Options:
   pixels are visited.
 
 The prototype in `libs/gpu` ([its description](../../libs/gpu/README.md#the-line-chains-a-prototype))
-tried the last one, once as sequential code and once as kernels, and
+tried the last one, once as code for the CPU and once as kernels, and
 [its measurements](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)
 compare it with `LsdCC`.
 
@@ -100,9 +100,9 @@ of its own, as in `LsdCC`.
   within a small tolerance.
 - A rule that needs the state of an earlier chain cannot be added. Each new rule has
   to be local or work on ordered chains.
-- The sequential form is slower than `LsdCC`, because it visits all pixels several
-  times. Before it serves as the CPU path of a class, it has to visit edge pixels
-  only.
+- The CPU form needs several threads to be as fast as `LsdCC`, which uses one. The
+  rules let stripes of the image link independently; a walk like `LsdCC`'s cannot be
+  divided that way.
 - The arithmetic of the split and the fit has to round the same on both sides, so
   both avoid fused operations. A CPU build with `-march=native` may fuse them.
 - A Sobel kernel of more than 5 taps is refused, because the suppression on the CPU

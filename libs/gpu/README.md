@@ -212,8 +212,8 @@ The requirements are in
 
 `gpu/detail/line_chains.hpp` is a line segment detector whose every rule reads a
 fixed neighborhood or one range of points, so that device kernels can give
-exactly the result of its sequential form. It is private to this package and
-promises no interface. `detect_line_chains` is the sequential form, on the CPU;
+exactly the result of its CPU form. It is private to this package and
+promises no interface. `detect_line_chains` is the CPU form;
 `DeviceLineChains` in `gpu/detail/device_line_chains.hpp` runs the kernels.
 
 It takes the edges of an 8-bit image as `LsdCC` does, links them into chains,
@@ -231,6 +231,11 @@ and then lose every second one of a run, which leaves one side of the edge. A
 chain is kept when enough points stay and one of its pixels, a removed corner
 included, exceeds the upper threshold.
 
+The CPU form numbers the edge pixels and links them in stripes of rows on
+OpenCV's threads. A pixel's links are written by the stripe that holds the pixel, a
+chain by the stripe that holds its head, so the result does not depend on the
+number of threads.
+
 On a device, the edge pixels are numbered in row-major order and find the head
 of their chain and their rank in it by looking back twice as far in every pass:
 log2(n) passes for n edge pixels in the image, and as many again where a cycle
@@ -241,7 +246,7 @@ over the distance and the index. The fit reads the sums of a range from integer
 prefix sums. The image goes up once, and the points, chains and segments come
 back in one copy; besides, the host reads one counter per level and a few more.
 `LineChainsOnDevice` in `tests/test_line_chains.cpp` holds the points, the chains
-and the ranges to those of the sequential form exactly and the lines to 1e-4 rad
+and the ranges to those of the CPU form exactly and the lines to 1e-4 rad
 and 1e-3 pixels, and skips without a device, or fails where
 `LSFM_REQUIRE_CUDA_DEVICE=1` is set. A region of a larger image is refused, and
 so is a Sobel kernel of more than 5 taps, on the CPU too. A build without CUDA

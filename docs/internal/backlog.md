@@ -42,22 +42,19 @@ The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from th
 image to the segments on the device. A private prototype is in `libs/gpu`; each item
 is one change, in this order.
 
-1. **The CPU form, fast enough to ship.** `detect_line_chains` visits every pixel
-   several times and takes longer than `LsdCC`. Visit the edge pixels only, and
-   compare the time with `bench_lsd`'s `LsdCC` rows.
-2. **A faster linking on the device.** It takes 10 of 14 ms at 1920x1080 on a
+1. **A faster linking on the device.** It takes 10 of 14 ms at 1920x1080 on a
    GTX 1060. The successors are found for every pixel instead of the edge pixels, and
    all edge pixels are ranked in every pass, a second time where a cycle was cut.
    Measure each step first.
-3. **The detector as a class.** A detector on `LsdBase` with a name of its own, that
+2. **The detector as a class.** A detector on `LsdBase` with a name of its own, that
    picks its backend by the policy of `libs/gpu`, with a calibration row, the
    `le_gpu` binding and rows in the `lsd_*` benchmarks. It keeps the settings of the
    prototype and refuses what the device cannot do, or does it on the CPU.
-4. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
+3. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
    Compare with `compare_line_chains`.
-5. **Flags.** The complex search, the corner rule and thick pixels, each only if it
+4. **Flags.** The complex search, the corner rule and thick pixels, each only if it
    gains accuracy on York Urban.
-6. **Segments that stay on the device** for the LBD descriptor, so that only the
+5. **Segments that stay on the device** for the LBD descriptor, so that only the
    descriptors are downloaded.
 
 ## Other
