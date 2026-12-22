@@ -50,9 +50,10 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
   /// @param v Vertical frequency.
   /// @param s Scale parameter.
   /// @param m Scale multiplier for second kernel.
-  /// @return Complex kernel value at (u,v).
+  /// @return Complex kernel value at (u,v); 0 at the zero frequency, which has no direction.
   static inline std::complex<FT> docpf(FT u, FT v, FT s, FT m) {
     FT a = std::sqrt(u * u + v * v), b = -PI2 * a * s, c = std::exp(b) - std::exp(b * m);
+    if (a == 0) return std::complex<FT>(0, 0);
     return std::complex<FT>(-u / a * c, v / a * c);
   }
 
