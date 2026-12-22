@@ -265,8 +265,8 @@ The Python bindings can be packaged as a pip-installable wheel — a single `.wh
 containing all 7 native modules with no external C++ dependencies:
 
 ```bash
-# Build the wheel
-bazel build //python:lsfm_wheel
+# Build the wheel, optimized
+bazel build --config=release //python:lsfm_wheel
 
 # Install (into any virtualenv)
 pip install bazel-bin/python/lsfm-*.whl
