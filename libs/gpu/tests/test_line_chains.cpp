@@ -331,6 +331,22 @@ TEST(LineChains, AnotherImageTypeThrows) {
   }
 }
 
+TEST(LineChains, SettingsOutOfRangeThrow) {
+  const cv::Mat img = shapes_image();
+  const auto detect = [&](const ChainSettings& settings) {
+    static_cast<void>(lsfm::detail::detect_line_chains(img, settings));
+  };
+  ChainSettings settings;
+  settings.kernel_size = 7;
+  EXPECT_THROW(detect(settings), cv::Exception);
+  settings = ChainSettings{};
+  settings.min_pixels = 1;
+  EXPECT_THROW(detect(settings), cv::Exception);
+  settings = ChainSettings{};
+  settings.error_distance = 0.F;
+  EXPECT_THROW(detect(settings), cv::Exception);
+}
+
 TEST(LineChains, SplitAndFitEqualLsdCc) {
   struct Setting {
     int min_pixels;

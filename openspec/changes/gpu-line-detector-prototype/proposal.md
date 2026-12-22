@@ -56,7 +56,9 @@ A miss is an answer too, and is reported with the stage that caused it.
 - Code: `libs/gpu` (`include/gpu/detail/line_chains.hpp`, `src/line_rules.hpp`,
   `src/line_chains.cpp`, `src/line_chains_cuda.cpp`, `src/chain_kernel.hpp`,
   `src/chain_kernel.cu`, `src/segment_kernel.hpp`, `src/segment_kernel.cu`,
-  `src/device_block.cuh`, `src/compaction_kernel.cu`,
+  `src/device_block.cuh`, `src/compaction_kernel.cu`, `src/chain_edges.hpp`,
+  `src/index_steps.cuh`, `include/gpu/detail/chain_types.hpp`,
+  `include/gpu/detail/device_line_chains.hpp`,
   `tests/test_line_chains.cpp`), `evaluation/performance`
   (`tools/compare_line_chains.cpp`, `BUILD.bazel`).
 - Dependencies: none new.

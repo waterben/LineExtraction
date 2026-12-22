@@ -1,5 +1,31 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- be1f598 -- no CRITICAL, 8 WARNING, 2 SUGGESTION
+
+Mode `first`: no earlier pass. Base `origin/cuda` (7654492), schema `poc`, no spec deltas, so no scenario to prove. Recommended for verify: opus (`claude-opus-5-5`, effort medium); this turn runs `claude-opus-5-6`.
+
+- **WARNING** `decisions.md`: six decisions are `open`, for `openspec-walkthrough`; `openspec-archive` refuses while one stands:
+  - D-001, the accuracy limits
+  - D-002, merged as private code
+  - D-003, what the prototype contains
+  - D-004, the linking on diagonals
+  - D-005, the match radii of 10 and 5 pixels
+  - D-006, a Sobel kernel of at most 5 taps
+- **WARNING** `decisions.md:5`: the reason for D-001 says `LsdCC` reaches a pooled F1 of 0.065 and 0.171 at 10 pixels. D-005 (`decisions.md:21`) and the measurements say those are the values at 5 pixels, and 0.085 and 0.219 the ones at 10. Correct it before a person decides D-001; the limits hold at both radii.
+- **WARNING** `tasks.md:39`: the branch adds four files outside every task's `Change:` line: `chain_types.hpp`, `device_line_chains.hpp`, `chain_edges.hpp` and `index_steps.cuh`. The outcome of 3.1 names them with the reason. That is a cause for `make check`, which this pass did not run, as asked; it is left to the proof before the pull request.
+- **SUGGESTION** `libs/gpu/tests/test_line_chains.cpp:538`: a kernel of 7 taps, `min_pixels` 1 and `error_distance` 0 are refused by the CPU path too, but only a test that skips without a device checks them. A case on `detect_line_chains` would run in every CI job.
+- **SUGGESTION** `proposal.md:56`: the code list of the Impact section lacks the same four files.
+
+Checks:
+
+- Tasks: 6 of 6 ticked, no `Deferred:` line, no repeated evidence.
+- `openspec validate gpu-line-detector-prototype --strict`, `task-format-check`, `adr-check`, the log's format, `git diff --check` and `codespell` on the changed files pass.
+- `bazel test -c opt` with the CUDA flags on `//libs/gpu:test_line_chains` passes at this commit, from Bazel's cache; its device cases skip here.
+- The code follows the proposal's Decisions and ADR 0100. The question's three conditions hold on the recorded numbers.
+- Documents: the four the proposal names as stale are updated. The unchanged ones the lister names were checked at the lines that name the detectors or `libs/gpu`, and none describes an old behavior.
+
+Not run here: `make check`, the evaluation on York Urban, and anything on a GPU. The device results are those recorded for oxygen at 4e8fd46; f641ce2 changed `line_rules.hpp` and the test after them. Known open steps: the Windows run, and a second run on oxygen at the final commit.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 03e11f1.. -- WP-001 The parallel detector's rules, as a reference on the CPU
 
 - **fix (low)** `libs/gpu/src/line_rules.hpp`: the comment promised equal rounding on every host, while a host compiler may fuse a multiply and an add where the target has it. Fixed: the comment names the condition.
