@@ -306,7 +306,7 @@ static EdgeSegmentVector link_square_outline() {
   cv::Mat dir(kSize, kSize, CV_8SC1, cv::Scalar(-1));
   const cv::Mat mag(kSize, kSize, CV_32SC1, cv::Scalar(100));
   int idx = kSide * kSize + kSide;
-  const auto seed = static_cast<index_type>(idx + kSide / 2);
+  const index_type seed = static_cast<index_type>(idx) + kSide / 2;
   for (int side = 0; side < 8; side += 2) {
     for (int i = 0; i <= kSide; ++i) {
       const int direction = i == kSide ? side + 1 : side;
