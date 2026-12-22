@@ -20,8 +20,8 @@ that follow add algorithms only.
   `if_cuda_enabled`.
 - `lsfm::DeviceMemoryPool` (header `gpu/device_memory_pool.hpp`) is a
   `std::pmr::memory_resource` that keeps freed blocks of another resource and
-  hands them out again, so a stage that asks for the same sizes on every frame
-  allocates on the first one only. `lsfm::cuda_memory(device)` is the resource
+  hands them out again, so a stage that asks for the same sizes and one
+  alignment on every frame stops allocating after the first few. `lsfm::cuda_memory(device)` is the resource
   of a CUDA device's memory; without a device, and in a build without CUDA, every
   index is refused with `std::out_of_range`.
 - `lsfm::device_nonzero_indices` (header `gpu/compaction.hpp`) lists the

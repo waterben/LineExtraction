@@ -1,5 +1,49 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 4efab6e -- 0 CRITICAL, 0 WARNING, 3 SUGGESTION
+
+Mode `delta`, since 5f7d3c3, base `origin/cuda`. All three tasks are ticked; no
+`decisions.md`, no `Deferred:` line. No unchanged document describes the old
+behavior.
+
+**Earlier findings**
+
+- CRITICAL, `gpu-backend-policy`'s build without CUDA: resolved. `cuda_memory`
+  (`libs/gpu/src/device_memory_pool.cpp:84`) and `device_nonzero_indices`
+  (`libs/gpu/src/compaction.cpp:28`) refuse every index with `std::out_of_range`
+  and give an empty list for an empty mask, as the CUDA build does without a
+  device. The same test cases now run in both builds.
+- CRITICAL, `docs-cpp`: resolved; the five declarations have comments.
+- WARNING, the RTX A3000 run: resolved as a record, in
+  `docs/internal/backlog.md:35`. The run is still owed, and the pull request has
+  to name it.
+- WARNING, 1.2's `Outcome:`: resolved; the contradiction and the wrong case names
+  are gone.
+- SUGGESTION, mixed alignments: resolved; the header and the README limit the
+  promise to one alignment.
+
+**SUGGESTION**
+
+- `proposal.md:24` still says a stage with the same sizes on every frame
+  "allocates on the first one only"; the header allows a few frames and asks for
+  one alignment.
+- Carried forward: `.agents/skills/bazel-patterns/SKILL.md` lists the package
+  macros without `project_cuda_library`.
+- Carried forward: no CI job runs the new device cases; `cuda-gpu.yml` runs
+  `test_cuda` alone.
+
+**Checks**
+
+- Run on this tree by the session that asked for this pass, not repeated here:
+  `bazel test //libs/gpu/...` without CUDA (10 of 10) and with CUDA 12.6 (9 of 9,
+  device cases skipped), `docs-cpp`, `doc-check-cpp`, `format-check-cpp`,
+  `lint-spell`, `openspec-validate`, `proposals-check`, `task-format-check`, and
+  clang-tidy on the four changed C++ sources (0 findings).
+- The GTX 1060 runs predate this commit. By reading, they still hold: no `.cu`
+  file changed since, and with CUDA `compaction.cpp` does the same.
+- Not run: `check` as a whole, and the device cases on this commit.
+- Left to CI: `//evaluation/performance/...`, and `cuda.yml`'s build.
+
 ## 2026-12-22 -- openspec-verify -- 5f7d3c3 -- 2 CRITICAL, 2 WARNING, 3 SUGGESTION
 
 Mode `first`, against `origin/cuda` (cb76126). All three tasks are ticked, no
