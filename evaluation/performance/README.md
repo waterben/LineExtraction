@@ -685,11 +685,10 @@ bazel run -c opt --//tools/bazel/features:cuda=true \
 
 On oxygen (GTX 1060, CUDA 12.6; a Ryzen 5 3600 with 12 logical processors; Linux is in
 WSL), with the default parameters, in ms. Each value is the median of 50 calls, on
-Linux the middle one of three such runs, on Windows of the least disturbed of four:
-another job started during each of them. The other three took 41 to 42 ms for the CPU
-form at 1920x1080, and up to 273 ms at 3840x2160 where the other job ran beside it.
-`LsdCC` runs on one thread. The stages are those of the device, measured in calls of
-their own that wait for it after each stage.
+Linux the middle one of three such runs, on Windows of a single run, whose last
+seconds shared the machine with another job. `LsdCC` runs on one thread. The stages
+are those of the device, measured in calls of their own that wait for it after each
+stage.
 
 | System | Frame | Segments | `LsdCC` | chains, CPU, all threads | chains, CPU, one thread | chains, GPU | edges | link | split | fit | download |
 |---|---|---|---|---|---|---|---|---|---|---|---|
