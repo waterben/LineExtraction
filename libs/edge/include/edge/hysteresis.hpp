@@ -103,64 +103,17 @@ inline cv::Mat hysteresis(const cv::Mat& dmap, IndexVector& edgels) {
 }
 
 /// @brief Perform hysteresis edge linking and return a binary edge map.
-/// Expands seeds via 8-connected neighbors, producing a binary output where
-/// all linked edgels are marked with the specified value.
+/// Expands seeds via 8-connected neighbors that have valid direction values (>= 0),
+/// producing a binary output where all linked edgels are marked with the specified value.
 /// @param dmap Direction map (CV_8S) with quantized edge directions
 /// @param edgels Input/output vector of seed indices; expanded with linked edgels
 /// @param val Value to mark edge pixels in the output map (default: 1)
 /// @return Binary edge map (CV_8U) with linked edgels marked as val
 inline cv::Mat hysteresis_binary(const cv::Mat& dmap, IndexVector& edgels, uchar val = 1) {
-  cv::Mat map;
-  dmap.convertTo(map, CV_8U);
-
+  cv::Mat marks;
+  detail::hysteresis_map(marks, dmap, edgels);
+  cv::Mat map = cv::Mat::zeros(dmap.size(), CV_8U);
   uint8_t* pmap = map.ptr<uint8_t>();
-  size_t visited = 0;
-
-  ptrdiff_t mapstep = map.cols;
-  // remove seeds
-  for_each(edgels.begin(), edgels.end(), [&pmap](index_type i) { pmap[i] = 0; });
-
-  // now track the edges (hysteresis thresholding)
-  while (visited != edgels.size()) {
-    ptrdiff_t i = static_cast<ptrdiff_t>(edgels[visited]);
-    uint8_t* m = pmap + i;
-    ++visited;
-
-    if (m[-1]) {
-      m[-1] = 0;
-      edgels.push_back(static_cast<size_t>(i - 1));
-    }
-    if (m[1]) {
-      m[1] = 0;
-      edgels.push_back(static_cast<size_t>(i + 1));
-    }
-    if (m[-mapstep - 1]) {
-      m[-mapstep - 1] = 0;
-      edgels.push_back(static_cast<size_t>(i - mapstep - 1));
-    }
-    if (m[-mapstep]) {
-      m[-mapstep] = 0;
-      edgels.push_back(static_cast<size_t>(i - mapstep));
-    }
-    if (m[-mapstep + 1]) {
-      m[-mapstep + 1] = 0;
-      edgels.push_back(static_cast<size_t>(i - mapstep + 1));
-    }
-    if (m[mapstep - 1]) {
-      m[mapstep - 1] = 0;
-      edgels.push_back(static_cast<size_t>(i + mapstep - 1));
-    }
-    if (m[mapstep]) {
-      m[mapstep] = 0;
-      edgels.push_back(static_cast<size_t>(i + mapstep));
-    }
-    if (m[mapstep + 1]) {
-      m[mapstep + 1] = 0;
-      edgels.push_back(static_cast<size_t>(i + mapstep + 1));
-    }
-  }
-  map.setTo(0);
-  pmap = map.ptr<uint8_t>();
   for_each(edgels.begin(), edgels.end(), [&pmap, &val](index_type i) { pmap[i] = val; });
   return map;
 }

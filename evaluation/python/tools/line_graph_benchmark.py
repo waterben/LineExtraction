@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Compare matching line graphs with matching LBD descriptors alone.
+
+Detects segments with ``LsdEL``, describes them with LBD and matches the same
+segments in four ways:
+
+- **LBD**: each other's nearest descriptor, ranked by the ratio of the nearest
+  to the second-nearest distance.
+- **LBD + surroundings**: the same, with the distance of the
+  ``LineGraphDescriptor`` added to that of LBD.
+- **graph matching, LBD only**: ``LineGraphMatcher`` without that descriptor.
+- **graph matching**: ``LineGraphMatcher`` with its default settings.
+
+It does so on photos of flat scenes from HPatches, whose homography tells
+which segments show the same line, and on rendered views of a 3D scene, whose
+known lines tell it.
+
+Usage::
+
+    bazel run -c opt //evaluation/python:line_graph_benchmark
+    bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
+
+Output:
+    Markdown tables printed to stdout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import logging
+import multiprocessing
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+log = logging.getLogger("line_graph_benchmark")
+
+#: Target images of an HPatches sequence, from the easiest to the hardest.
+LEVELS: tuple[int, ...] = (2, 3, 4, 5, 6)
+
+#: Longest side of a photo in pixels; larger ones are scaled down.
+MAX_SIDE = 800
+
+#: Edge thresholds of the detector. The defaults also keep faint edges, most of
+#: which only one of two photos shows.
+THRESHOLDS: dict[str, float] = {"nms_th_low": 0.05, "nms_th_high": 0.12}
+
+#: Shortest segment that is matched, in pixels, as in ``LineGraphMatcher``.
+MIN_LENGTH = 15.0
+
+#: Farthest a matched junction may lie from its true place, in pixels.
+JUNCTION_TOLERANCE = 4.0
+
+#: Rendered views, evenly spaced on a circle around the scene.
+RENDERED_VIEWS = 36
+
+#: Number of best matches whose precision is given.
+TOP = 30
+
+#: Titles of the four ways to match, in the order of the tables.
+METHODS: tuple[str, ...] = (
+    "LBD",
+    "LBD + surroundings",
+    "graph matching, LBD only",
+    "graph matching",
+)
+
+
+@dataclass
+class View:
+    """What is known of the segments of one image."""
+
+    segments: list[Any]
+    graph: Any
+    lbd: np.ndarray
+    context: np.ndarray
+    #: Indices of the segments that take part in the matching.
+    usable: np.ndarray
+    #: Their end points in the direction of the graph's edges, shape ``(N, 4)``.
+    ends: np.ndarray
+
+
+@dataclass
+class Score:
+    """Result of one image pair."""
+
+    #: Average precision, best F1 and precision of the best :data:`TOP`, per method.
+    metrics: np.ndarray
+    usable: tuple[int, int]
+    possible: int
+    #: Correct and all junction matches; empty where the truth is not known.
+    junctions: tuple[int, ...] = ()
+    seconds: list[float] = field(default_factory=list)
+
+
+def describe(image: np.ndarray) -> View:
+    """Detect and describe the segments of an image.
+
+    :param image: Gray image, 8 bit.
+    :return: The segments, their graph and their descriptors.
+    """
+    import le_lfd  # type: ignore[import-untyped]
+    import le_lsd  # type: ignore[import-untyped]
+
+    from lsfm.synthetic import segments_to_array
+
+    detector = le_lsd.LsdEL()
+    for name, value in THRESHOLDS.items():
+        detector.set_float(name, value)
+    detector.detect(image)
+    segments = detector.line_segments()
+    graph = le_lsd.LineGraphBuilder().build(detector)
+
+    # LBD depends on the direction of a segment, which the graph fixes
+    directed = le_lfd.directed_segments(segments, graph)
+    gradients = [
+        detector.image_data_by_name(name).astype(np.float32) for name in ("gx", "gy")
+    ]
+    lbd = np.asarray(le_lfd.FdcLBD(*gradients).create_mat(directed))
+    lengths = np.array([segment.length for segment in segments])
+    usable = np.nonzero((lengths >= MIN_LENGTH) & np.isfinite(lbd).all(axis=1))[0]
+    return View(
+        segments=segments,
+        graph=graph,
+        lbd=lbd,
+        context=le_lfd.LineGraphDescriptor().compute(segments, graph),
+        usable=usable,
+        ends=segments_to_array(directed).reshape(-1, 4)[usable],
+    )
+
+
+def _distances(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+    """Compute the Euclidean distances of all pairs of rows."""
+    # le_lfd.BruteForceLBD takes no second descriptor to add the distance of.
+    # The difference of squares needs double precision for near-equal rows.
+    first, second = first.astype(np.float64), second.astype(np.float64)
+    squares = (first**2).sum(1)[:, None] + (second**2).sum(1) - 2 * first @ second.T
+    ret: np.ndarray = np.sqrt(np.maximum(squares, 0))
+    return ret
+
+
+def match_nearest(first: View, second: View, with_context: bool) -> np.ndarray:
+    """Match the segments that are nearest to each other.
+
+    :param first: The first image.
+    :param second: The second image.
+    :param with_context: Whether to add the distance of the graph descriptor.
+    :return: Index pairs, ranked by the ratio of the nearest to the
+        second-nearest distance, the larger one of the two directions.
+    """
+    a, b = first.usable, second.usable
+    if len(a) < 2 or len(b) < 2:
+        return np.empty((0, 2), dtype=np.int64)
+    distance = _distances(first.lbd[a], second.lbd[b])
+    if with_context:
+        distance += _distances(first.context[a], second.context[b])
+    partner = distance.argmin(axis=1)
+    rows = np.nonzero(distance.argmin(axis=0)[partner] == np.arange(len(a)))[0]
+    cols = partner[rows]
+    next_in_row = np.partition(distance, 1, axis=1)[rows, 1]
+    next_in_col = np.partition(distance, 1, axis=0)[1, cols]
+    nearest = distance[rows, cols]
+    ratio = nearest / np.maximum(np.minimum(next_in_row, next_in_col), 1e-9)
+    order = np.argsort(ratio, kind="stable")
+    return np.column_stack([a[rows], b[cols]])[order]
+
+
+def match_graphs(first: View, second: View, context_weight: float) -> Any:
+    """Match two line graphs.
+
+    :param first: The first image.
+    :param second: The second image.
+    :param context_weight: Weight of the graph descriptor.
+    :return: ``LineGraphMatches``.
+    """
+    import le_lfd  # type: ignore[import-untyped]
+
+    options = le_lfd.LineGraphMatcherOptions()
+    options.min_length = MIN_LENGTH
+    options.context_weight = context_weight
+    return le_lfd.LineGraphMatcher(options).match(
+        first.segments,
+        first.graph,
+        first.lbd,
+        second.segments,
+        second.graph,
+        second.lbd,
+    )
+
+
+def score_pair(
+    first: View, second: View, same: np.ndarray, ignored: np.ndarray | None = None
+) -> Score | None:
+    """Match two images in all ways and score the results.
+
+    :param first: The first image.
+    :param second: The second image.
+    :param same: Whether two usable segments show the same line, for all pairs.
+    :param ignored: Usable segments of the first image whose truth is not
+        known; their matches count neither as right nor as wrong.
+    :return: The score, or None if no segment can be matched rightly.
+    """
+    from lsfm.synthetic import evaluate_ranked_matches
+
+    if not same.any():
+        return None
+    correct = np.zeros((len(first.segments), len(second.segments)), dtype=bool)
+    correct[np.ix_(first.usable, second.usable)] = same
+
+    start = time.perf_counter()
+    graph_matches = match_graphs(first, second, 1.0)
+    seconds = time.perf_counter() - start
+    ranked = [
+        match_nearest(first, second, False),
+        match_nearest(first, second, True),
+        match_graphs(first, second, 0.0).lines,
+        graph_matches.lines,
+    ]
+    rows = []
+    possible = 0
+    for matches in ranked:
+        if ignored is not None:
+            matches = matches[~np.isin(matches[:, 0], first.usable[ignored])]
+        metrics = evaluate_ranked_matches(matches, correct, TOP)
+        rows.append([metrics.average_precision, metrics.best_f1, metrics.top_precision])
+        possible = metrics.n_possible
+    return Score(
+        metrics=np.array(rows),
+        usable=(len(first.usable), len(second.usable)),
+        possible=possible,
+        seconds=[seconds],
+    )
+
+
+def load_photo(path: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Load a photo in gray and scale it down to :data:`MAX_SIDE`.
+
+    :param path: Path of the photo.
+    :return: The image, and the matrix that maps original to scaled pixels.
+    """
+    image = Image.open(path).convert("L")
+    scale = min(1.0, MAX_SIDE / max(image.size))
+    width, height = (int(side * scale) for side in image.size)
+    # pixel centers are whole numbers, so the image's corner is at -0.5
+    sx, sy = width / image.width, height / image.height
+    to_scaled = np.array(
+        [[sx, 0.0, (sx - 1) / 2], [0.0, sy, (sy - 1) / 2], [0.0, 0.0, 1.0]]
+    )
+    if scale < 1:
+        image = image.resize((width, height), Image.Resampling.LANCZOS)
+    return np.array(image), to_scaled
+
+
+def score_photo_pair(pair: tuple[str, int]) -> tuple[int, Score | None]:
+    """Score one pair of photos.
+
+    :param pair: HPatches sequence and target image.
+    :return: The target image and the score.
+    """
+    from lsfm.data import TestImages
+    from lsfm.synthetic import line_correspondences
+
+    reference, target, homography = TestImages().hpatches_pair(*pair)
+    first_image, first_scaling = load_photo(reference)
+    second_image, second_scaling = load_photo(target)
+    homography = second_scaling @ homography @ np.linalg.inv(first_scaling)
+
+    first, second = describe(first_image), describe(second_image)
+    same = line_correspondences(first.ends, second.ends, homography)
+    score = score_pair(first, second, same)
+    if score is not None:
+        nodes = match_graphs(first, second, 1.0).nodes
+        found = first.graph.node_positions[nodes[:, 0]]
+        mapped = np.column_stack([found, np.ones(len(found))]) @ homography.T
+        errors = np.linalg.norm(
+            mapped[:, :2] / mapped[:, 2:] - second.graph.node_positions[nodes[:, 1]],
+            axis=1,
+        )
+        score.junctions = (int((errors <= JUNCTION_TOLERANCE).sum()), len(nodes))
+    return pair[1], score
+
+
+def render_view(index: int) -> tuple[View, np.ndarray]:
+    """Render a view of the church scene and describe it.
+
+    :param index: Position on the circle around the scene.
+    :return: The view, and whether each usable segment shows each 3D line of
+        the scene, one column per 3D line.
+    """
+    from lsfm.synthetic import (
+        CameraRig,
+        SceneGroundTruth,
+        build_church_scene,
+        line_correspondences,
+        render_textured,
+        segments_to_array,
+    )
+
+    scene = build_church_scene()
+    rig = CameraRig.orbital(
+        RENDERED_VIEWS,
+        target=tuple(scene.center()),
+        radius=22.0,
+        height=8.0,
+        focal_length=700.0,
+        image_width=800,
+        image_height=600,
+    )
+    gt = SceneGroundTruth(scene, rig, occlusion=True)
+    color = render_textured(scene, gt, index, draw_edges=False)
+    view = describe(np.array(Image.fromarray(color).convert("L")))
+
+    # the renderer samples pixel i at i + 0.5, the detector at i
+    known = segments_to_array(gt.segments_2d(index)).reshape(-1, 4) - 0.5
+    either_way = np.zeros((len(view.ends), len(known)), dtype=bool)
+    for ends in (known, known[:, [2, 3, 0, 1]]):
+        either_way |= line_correspondences(
+            view.ends, ends, max_distance=3.0, min_overlap=0.6
+        )
+    shows = np.zeros((len(view.ends), len(gt.gt_lines_3d)), dtype=bool)
+    segment, line = np.nonzero(either_way)
+    shows[segment, np.array(gt.parent_indices(index), dtype=int)[line]] = True
+    return view, shows
+
+
+def score_step(step: int) -> tuple[int, list[Score | None]]:
+    """Score all pairs of rendered views that are some steps apart.
+
+    :param step: Number of steps on the circle.
+    :return: The angle between the views in degrees and the scores.
+    """
+    views = [render_view(index) for index in range(RENDERED_VIEWS)]
+    scores = []
+    for (first, first_shows), (second, second_shows) in zip(views, views[step:]):
+        same = first_shows.astype(int) @ second_shows.T.astype(int) > 0
+        # textures draw many lines that the scene does not list
+        unknown = ~first_shows.any(axis=1)
+        scores.append(score_pair(first, second, same, unknown))
+    return step * 360 // RENDERED_VIEWS, scores
+
+
+def format_tables(groups: dict[str, dict[int, list[Score]]]) -> str:
+    """Format the mean scores of all sets of image pairs.
+
+    :param groups: Scores per level, for each set of pairs.
+    :return: One Markdown table per set.
+    """
+    lines: list[str] = []
+    for title, levels in groups.items():
+        scores = [score for level in levels.values() for score in level]
+        mean = np.mean([score.metrics for score in scores], axis=0)
+        usable = np.mean([score.usable for score in scores])
+        possible = np.mean([score.possible for score in scores])
+        # with few segments the best matches are nearly all matches
+        columns = ["AP", "best F1", f"top {TOP}"][: 3 if possible > TOP else 2]
+        head = "| Method |" + "".join(f" {name} |" for name in columns)
+        head += "".join(f" AP {level} |" for level in levels)
+        lines += [title, "", head, "|---" * (head.count("|") - 1) + "|"]
+        for k, method in enumerate(METHODS):
+            cells = [*mean[k, : len(columns)]]
+            for level in levels.values():
+                cells.append(np.mean([score.metrics[k, 0] for score in level]))
+            lines.append(f"| {method} |" + "".join(f" {v:.3f} |" for v in cells))
+        lines += [
+            "",
+            f"{len(scores)} pairs; on average {usable:.1f} usable segments in an "
+            f"image, {possible:.1f} of the first image's with a counterpart; "
+            f"{1000 * np.mean([score.seconds for score in scores]):.0f} ms for "
+            "graph matching.",
+        ]
+        junctions = [score.junctions for score in scores if score.junctions]
+        if junctions:
+            right, found = np.mean(junctions, axis=0)
+            lines.append(f"Matched junctions per pair: {found:.1f}, right {right:.1f}.")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _run(
+    function: Callable[[Any], tuple[int, Any]], work: Sequence[Any], jobs: int
+) -> list[tuple[int, Any]]:
+    """Apply a function to all items, in several processes if asked to."""
+    if jobs == 1:
+        return [function(item) for item in work]
+    with multiprocessing.Pool(jobs) as pool:
+        return pool.map(function, work, chunksize=1)
+
+
+def main() -> None:
+    """Run the line graph benchmark."""
+    from lsfm.data import HPATCHES_LINE_SEQUENCES, TestImages
+
+    parser = argparse.ArgumentParser(
+        description="Compare matching line graphs with matching LBD alone."
+    )
+    parser.add_argument(
+        "--sequences",
+        nargs="+",
+        default=list(HPATCHES_LINE_SEQUENCES),
+        help="HPatches sequences (default: ten with buildings).",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        choices=range(1, 65),
+        metavar="N",
+        default=1,
+        help="Processes (default: 1).",
+    )
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    run = functools.partial(_run, jobs=args.jobs)
+
+    groups: dict[str, dict[int, list[Score]]] = {}
+    try:
+        TestImages().hpatches_pair(args.sequences[0], LEVELS[0])
+    except FileNotFoundError as exc:
+        missing = str(exc).splitlines()[0]
+        log.warning("Skipping HPatches, run ./tools/scripts/setup_hpatches.sh")
+        log.warning("%s", missing)
+    else:
+        log.info("Scoring %d HPatches sequences", len(args.sequences))
+        pairs = [(name, level) for name in args.sequences for level in LEVELS]
+        photos: dict[int, list[Score]] = {level: [] for level in LEVELS}
+        for level, score in run(score_photo_pair, pairs):
+            if score is not None:
+                photos[level].append(score)
+        groups["HPatches, by target image"] = photos
+
+    log.info("Scoring rendered views")
+    groups["Rendered views, by angle in degrees"] = {
+        angle: [score for score in scores if score is not None]
+        for angle, scores in run(score_step, (1, 2, 3))
+    }
+    print(format_tables(groups))
+
+
+if __name__ == "__main__":
+    main()

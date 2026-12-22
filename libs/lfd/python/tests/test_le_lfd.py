@@ -9,10 +9,13 @@ Tests cover:
   - BruteForceLBD / BruteForceLR matchers
   - GlobalRotationFilter
   - StereoLineFilter
+  - LineGraphDescriptor / LineGraphMatcher
   - Multi-preset support (float default, double _f64)
 """
 
 from __future__ import annotations
+
+import warnings
 
 import numpy as np
 import pytest
@@ -638,6 +641,192 @@ class TestF64Preset:
 # ============================================================================
 # Entry point
 # ============================================================================
+
+
+# ============================================================================
+# Line graph matching
+# ============================================================================
+
+
+def _view(end_points: np.ndarray, suffix: str = "") -> tuple[list, object]:
+    """Segments from (N, 4) end points and their graph."""
+    segment_type = getattr(le_lfd, f"LineSegment{suffix}")
+    segments = [segment_type.from_endpoints(*map(float, p)) for p in end_points]
+    return segments, getattr(le_lsd, f"LineGraphBuilder{suffix}")().build(segments)
+
+
+def _random_end_points(count: int, seed: int) -> np.ndarray:
+    """(N, 4) end points of segments of 16 to 40 pixels."""
+    rng = np.random.default_rng(seed)
+    start = rng.uniform(0, 200, (count, 2))
+    angle = rng.uniform(0, 2 * np.pi, count)
+    length = rng.uniform(16, 40, count)
+    end = start + length[:, None] * np.stack([np.cos(angle), np.sin(angle)], axis=1)
+    return np.hstack([start, end])
+
+
+def _painted_image(shift: int) -> np.ndarray:
+    """Rectangles of different gray levels on black, moved right and down."""
+    rng = np.random.default_rng(5)
+    img = np.zeros((240, 320), dtype=np.uint8)
+    for row in range(3):
+        for col in range(4):
+            y, x = 20 + 70 * row + shift, 20 + 70 * col + shift
+            height, width = rng.integers(25, 50, 2)
+            img[y : y + height, x : x + width] = rng.integers(80, 250)
+    return img
+
+
+class TestLineGraphMatcher:
+    """Test the line graph descriptor and matcher."""
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_matches_shifted_segments(self, suffix: str) -> None:
+        end_points = _random_end_points(40, 3)
+        order = np.random.default_rng(4).permutation(len(end_points))
+        a, graph_a = _view(end_points, suffix)
+        b, graph_b = _view(end_points[order] + [7, -3, 7, -3], suffix)
+        rows = np.random.default_rng(6).normal(size=(40, 16))
+        rows /= np.linalg.norm(rows, axis=1, keepdims=True)
+
+        matcher = getattr(le_lfd, f"LineGraphMatcher{suffix}")()
+        matches = matcher.match(a, graph_a, rows, b, graph_b, rows[order])
+
+        dtype = np.float64 if suffix else np.float32
+        assert matches.lines.shape == (40, 2)
+        assert matches.lines.dtype == np.int64
+        assert matches.line_distances.shape == (40,)
+        assert matches.line_distances.dtype == dtype
+        assert (np.diff(matches.line_distances) >= 0).all()
+        assert matches.line_distances.min() >= 0
+        np.testing.assert_array_equal(order[matches.lines[:, 1]], matches.lines[:, 0])
+        assert matches.nodes.ndim == 2 and matches.nodes.shape[1] == 2
+        assert matches.nodes.dtype == np.int64
+        assert matches.node_distances.shape == (len(matches.nodes),)
+        assert matches.node_distances.dtype == dtype
+
+        # without appearance the graph descriptors decide
+        alone = matcher.match(a, graph_a, None, b, graph_b, None)
+        assert len(alone.lines) >= 38
+        np.testing.assert_array_equal(order[alone.lines[:, 1]], alone.lines[:, 0])
+
+        # read-only and non-contiguous arrays give the same matches
+        frozen = rows.astype(np.float32)
+        frozen.setflags(write=False)
+        spread = np.repeat(rows[order], 2, axis=1)[:, ::2]
+        assert not spread.flags.c_contiguous
+        again = matcher.match(a, graph_a, frozen, b, graph_b, spread)
+        np.testing.assert_array_equal(again.lines, matches.lines)
+
+    def test_matches_junctions_of_a_shifted_image(self) -> None:
+        views = []
+        for shift in (0, 9):
+            img = _painted_image(shift)
+            det = le_lsd.LsdEL()
+            det.detect(img)
+            segments = det.line_segments()
+            graph = le_lsd.LineGraphBuilder().build(det)
+            directed = le_lfd.directed_segments(segments, graph)
+            assert len(directed) == len(segments)
+            gray = img.astype(np.float32) / 255.0
+            lbd = le_lfd.FdcLBD(_sobel_x(gray), _sobel_y(gray))
+            views.append((segments, graph, lbd.create_mat(directed)))
+
+        (a, graph_a, rows_a), (b, graph_b, rows_b) = views
+        matches = le_lfd.LineGraphMatcher().match(
+            a, graph_a, rows_a, b, graph_b, rows_b
+        )
+
+        assert len(matches.lines) > 30
+        centers_a = np.array([s.center_point() for s in a])
+        centers_b = np.array([s.center_point() for s in b])
+        moved = centers_b[matches.lines[:, 1]] - centers_a[matches.lines[:, 0]]
+        assert (np.linalg.norm(moved - 9, axis=1) < 3).mean() > 0.95
+        assert len(matches.nodes) > 20
+        moved = (
+            graph_b.node_positions[matches.nodes[:, 1]]
+            - graph_a.node_positions[matches.nodes[:, 0]]
+        )
+        assert (np.linalg.norm(moved - 9, axis=1) < 3).mean() > 0.95
+
+    def test_directed_segments_follow_the_edges(self) -> None:
+        det = le_lsd.LsdEL()
+        det.detect(_painted_image(0))
+        segments = det.line_segments()
+        graph = le_lsd.LineGraphBuilder().build(det)
+        directed = le_lfd.directed_segments(segments, graph)
+        assert graph.edge_reversed.any()
+        for segment, turned, swapped in zip(segments, directed, graph.edge_reversed):
+            expected = segment.end_point() if swapped else segment.start_point()
+            assert turned.start_point() == expected
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_descriptor_rows(self, suffix: str) -> None:
+        segments, graph = _view(_random_end_points(20, 8), suffix)
+        descriptor = getattr(le_lfd, f"LineGraphDescriptor{suffix}")()
+        rows = descriptor.compute(segments, graph)
+        assert descriptor.size() == 192
+        assert rows.shape == (20, 192)
+        assert rows.dtype == np.float32
+        np.testing.assert_allclose(np.linalg.norm(rows, axis=1), 1, atol=1e-5)
+
+        options = getattr(le_lfd, f"LineGraphDescriptorOptions{suffix}")()
+        options.rings = 1
+        small = getattr(le_lfd, f"LineGraphDescriptor{suffix}")(options)
+        empty, no_graph = _view(np.zeros((0, 4)), suffix)
+        assert small.compute(empty, no_graph).shape == (0, 64)
+
+    def test_options_and_empty_views(self) -> None:
+        options = le_lfd.LineGraphMatcherOptions()
+        assert options.candidates == 20
+        assert options.min_common == 2
+        options.context.radius = 50
+        assert options.context.radius == 50
+
+        segments, graph = _view(np.zeros((0, 4)))
+        matches = le_lfd.LineGraphMatcher(options).match(
+            segments, graph, None, segments, graph, None
+        )
+        assert matches.lines.shape == matches.nodes.shape == (0, 2)
+        assert matches.line_distances.shape == matches.node_distances.shape == (0,)
+
+    def test_failed_conversion_keeps_its_error(self) -> None:
+        segments, graph = _view(_random_end_points(2, 9))
+        rows = np.full((2, 8), 1e300)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(RuntimeWarning, match="overflow"):
+                le_lfd.LineGraphMatcher().match(
+                    segments, graph, rows, segments, graph, rows
+                )
+
+    def test_errors_are_value_errors(self) -> None:
+        segments, graph = _view(_random_end_points(5, 9))
+        _, other = _view(_random_end_points(4, 10))
+        rows = np.ones((5, 8), dtype=np.float32)
+        matcher = le_lfd.LineGraphMatcher()
+        for appearance_a, appearance_b in [
+            (rows[:4], rows),
+            (rows[:0], rows[:0]),
+            (rows[0], rows),
+            (rows.astype(np.int32), rows),
+            (rows, rows[:, :4]),
+            (rows, None),
+        ]:
+            with pytest.raises(ValueError):
+                matcher.match(
+                    segments, graph, appearance_a, segments, graph, appearance_b
+                )
+        with pytest.raises(ValueError):
+            matcher.match(segments, other, rows, segments, graph, rows)
+        with pytest.raises(ValueError):
+            le_lfd.directed_segments(segments, other)
+        with pytest.raises(ValueError):
+            le_lfd.LineGraphDescriptor().compute(segments, other)
+        options = le_lfd.LineGraphMatcherOptions()
+        options.temperature = 0
+        with pytest.raises(ValueError):
+            le_lfd.LineGraphMatcher(options)
 
 
 if __name__ == "__main__":

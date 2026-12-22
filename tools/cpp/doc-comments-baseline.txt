@@ -470,7 +470,6 @@ libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
 libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
 libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
 libs/edge/include/edge/nms.hpp: setBorder has no /// comment
-libs/edge/include/edge/nms.hpp: setBorder has no /// comment
 libs/edge/include/edge/segment_sampler.hpp: clang could not parse this header
 libs/edge/include/edge/spe.hpp: convert has no /// comment
 libs/edge/include/edge/spe.hpp: convert has no /// comment

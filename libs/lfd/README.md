@@ -35,6 +35,15 @@ The `lfd` library provides a unified framework for:
 - Template-based for flexible types
 - Its header alone is the target `//libs/lfd:lib_lfd_lbd`, which links no detector and no ARPACK
 
+**Line Graph Descriptor** (`LineGraphDescriptor.hpp`):
+
+- Describes a segment by the segments around it: in which direction and at
+  which distance they lie, and how they are turned against it
+- Tells apart segments that look alike, such as the edges of a facade
+- Unchanged by rotation and translation, not by scale
+- One `CV_32F` row per segment, 192 elements by default, compared by the
+  Euclidean distance
+
 **LR Descriptor** (`LRDescriptor.hpp`):
 
 - Left-Right symmetric descriptor
@@ -62,6 +71,16 @@ The `lfd` library provides a unified framework for:
 ### Feature Matching
 
 #### Line Matching
+
+**Line Graph Matcher** (`LineGraphMatcher.hpp`):
+
+- Matches the segments of two [line graphs](../lsd/README.md) by an appearance
+  descriptor such as LBD and by the segments around each segment
+- Holds up where many segments look alike
+- Matches the junctions of the two graphs whose segments are matched
+- Needs a similar scale and a moderately different view in the two images
+- On photos of buildings the average precision rises from 0.37 with LBD alone to
+  0.63 ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
 
 **Line Matcher** (`lineMatching.hpp`):
 
@@ -241,6 +260,80 @@ PairwiseLineMatcher<float, FdLBD<float>> pairwise;
 pairwise.match1D(lines1, lines2, lbd1, lbd2, candidates, matches);
 ```
 
+### Describing Segments by Their Neighbors
+
+The [line graph](../lsd/README.md) gives every segment its direction, so that
+its brighter side is always on the same hand. The neighbors of a segment are
+the segments of at least `min_length` pixels with a midpoint within `radius`
+pixels, whether or not they meet it. A segment without neighbors gets a zero
+row.
+
+```cpp
+#include <lfd/LineGraphDescriptor.hpp>
+#include <lsd/lsd_cc.hpp>
+
+lsfm::LsdCC<float> det;
+det.detect(img);
+const lsfm::LineGraph<float> graph = lsfm::LineGraphBuilder<float>().build(det);
+
+lsfm::LineGraphDescriptorOptions<float> options;
+options.radius = 100.F;  // the default
+const lsfm::LineGraphDescriptor<float> descriptor(options);
+const cv::Mat rows = descriptor.compute(det.lineSegments(), graph);  // one row per segment
+```
+
+### Matching Line Graphs
+
+Each segment keeps the `candidates` nearest segments of the other image. A
+candidate then gains support from the neighbors that have a candidate fitting
+the same turn and the same offset. Pairs that are each other's best are
+matches. Two junctions are matched when at least `min_common` of their segments
+are matched.
+
+`directedSegments` turns each segment the way its graph edge runs, so that LBD
+is computed the same way in both images. Use its result for the descriptor
+only: the matcher takes the segments the graph was built from.
+
+```cpp
+#include <lfd/FeatureDescriptorLBD.hpp>
+#include <lfd/LineGraphMatcher.hpp>
+#include <lsd/lsd_el.hpp>
+
+struct View {
+  std::vector<lsfm::LineSegment<float>> segments{};
+  lsfm::LineGraph<float> graph{};
+  cv::Mat lbd{};  // one row per segment
+};
+
+View describe(const cv::Mat& img) {
+  lsfm::LsdEL<float> det;
+  det.detect(img);
+  View view;
+  view.segments = det.lineSegments();
+  view.graph = lsfm::LineGraphBuilder<float>().build(det);
+
+  cv::Mat gray, gx, gy;
+  img.convertTo(gray, CV_32F, 1.0 / 255);
+  cv::Sobel(gray, gx, CV_32F, 1, 0);
+  cv::Sobel(gray, gy, CV_32F, 0, 1);
+  lsfm::FdcLBD<float, lsfm::LineSegment<float>, float> lbd(gx, gy);
+  lbd.createMat(lsfm::directedSegments(view.segments, view.graph), view.lbd);
+  return view;
+}
+
+const View a = describe(img_a), b = describe(img_b);
+const lsfm::LineGraphMatcher<float> matcher;
+const lsfm::LineGraphMatches<float> matches =
+    matcher.match(a.segments, a.graph, a.lbd, b.segments, b.graph, b.lbd);
+// matches.lines: indices into a.segments and b.segments, best first
+// matches.nodes: node indices of a.graph and b.graph
+```
+
+Segments shorter than `min_length` (15 pixels) are not matched. The distance
+thresholds of `LineGraphMatcherOptions` fit appearance rows of unit length, as
+LBD's are. With an empty matrix for both images, the matcher compares the
+graph descriptors only.
+
 ### Stereo Line Matching
 
 For **rectified** stereo pairs: `StereoLineFilter` proposes candidates on
@@ -334,7 +427,7 @@ descriptors = creator.create_list(segs)
 
 ```bash
 bazel build //libs/lfd/python:le_lfd
-bazel test  //libs/lfd/python:test_le_lfd   # 54 tests
+bazel test  //libs/lfd/python:test_le_lfd   # 63 tests
 ```
 
 ## See Also

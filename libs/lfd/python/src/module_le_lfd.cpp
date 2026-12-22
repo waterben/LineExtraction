@@ -17,6 +17,7 @@
 ///   | _f64   | double | FdcLBD_f64(dx, dy)                 |
 
 #include "lfd_binding.hpp"
+#include "line_graph_matcher_binding.hpp"
 #include <pybind11/pybind11.h>
 
 #include <string>
@@ -47,6 +48,10 @@ PYBIND11_MODULE(le_lfd, m) {
       "Matchers:\n"
       "    BruteForceLBD    - Brute force matcher for LBD\n"
       "    BruteForceLR     - Brute force matcher for LR descriptors\n\n"
+      "Line graphs (see le_lsd.LineGraphBuilder):\n"
+      "    LineGraphDescriptor - Describes a segment by the segments around it\n"
+      "    LineGraphMatcher    - Matches the segments and junctions of two graphs\n"
+      "    directed_segments   - Turns segments the way their graph edges run\n\n"
       "Filters:\n"
       "    GlobalRotationFilter - Rotation-based match filter\n"
       "    StereoLineFilter     - Stereo geometry match filter\n\n"
@@ -86,4 +91,7 @@ PYBIND11_MODULE(le_lfd, m) {
 
   // ---- Double preset: FT=double, suffix="_f64" ----
   lsfm::python::bind_lfd_preset<double>(m, "_f64");
+
+  // ---- Line graph descriptor and matcher, both presets ----
+  lsfm::python::bind_line_graph_matcher(m);
 }
