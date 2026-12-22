@@ -698,10 +698,10 @@ stage.
 | Windows | 3840x2160 | 5367 | 217.4 | 152.5 | 335.5 | 49.5 | 5.8 | 41.8 | 1.9 | 0.3 | 0.5 |
 
 The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
-Three quarters of it and more go into the linking, which grows with the pixels of
+About three quarters of it or more go into the linking, which grows with the pixels of
 the image; the split and the fit hardly matter. On the CPU the chains take 10 percent
 less time than `LsdCC` on Linux and 24 to 30 percent less on Windows, with all
-threads; on one thread they take one and a half times as long. On Windows, 27.2 of the
+threads; on one thread they take 1.5 to 1.6 times as long. On Windows, 27.2 of the
 39.7 ms are the edge stage, which runs on one thread as in `LsdCC`.
 
 ## Related

@@ -6,7 +6,7 @@ Depends: none
 Touches: `libs/gpu/**`, `evaluation/performance/**`, `docs/adr/**`, `docs/internal/backlog.md`
 
 - [x] 1.1 Link the edge pixels only, in stripes on all threads
-  - Test: `libs/gpu/tests/test_line_chains.cpp::LineChains.TheNumberOfThreadsDoesNotChangeTheResult` -- new; it links the same edges on one and on four threads and compares points and chains. The cases that are there hold the result itself.
+  - Test: `libs/gpu/tests/test_line_chains.cpp::LineChains.TheNumberOfThreadsDoesNotChangeTheResult` -- new; it links the same edges on one thread and on OpenCV's default number and compares points and chains. The cases that are there hold the result itself.
   - Change: `libs/gpu/src/line_chains.cpp`, `libs/gpu/src/line_rules.hpp`, `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/tests/test_line_chains.cpp`
   - Validate: `bazel test -c opt //libs/gpu:test_line_chains`, `bazel test --config=tsan //libs/gpu:test_line_chains`
   - Outcome: test-after; both commands passed. The `tsan` configuration gives OpenCV one thread, because OpenCV's pool has a race of its own, so the cases also ran with four threads and that race suppressed: nothing else was reported. In a throwaway program 2829399 chains of 708 runs, over the 102 images of York Urban with two settings and 300 random maps, equal those of the code before
