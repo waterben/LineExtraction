@@ -7,13 +7,15 @@
 /// @file device_derivatives.hpp
 /// @brief The separable derivatives of an image on a CUDA device, which every stage that starts from a gradient shares.
 ///
-/// Only a build with CUDA includes this header: it names OpenCV's CUDA types.
+/// Empty in a build without CUDA, since it names OpenCV's CUDA types, whose headers only a CUDA build has.
 
 #pragma once
 
-#include <opencv2/core.hpp>
-#include <opencv2/core/cuda.hpp>
-#include <opencv2/cudafilters.hpp>
+#if defined(LSFM_WITH_CUDA)
+
+#  include <opencv2/core.hpp>
+#  include <opencv2/core/cuda.hpp>
+#  include <opencv2/cudafilters.hpp>
 
 namespace lsfm {
 namespace detail {
@@ -52,3 +54,5 @@ class DeviceDerivatives {
 
 }  // namespace detail
 }  // namespace lsfm
+
+#endif
