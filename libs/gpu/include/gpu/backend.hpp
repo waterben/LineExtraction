@@ -49,10 +49,10 @@ enum class Backend {
 
 /// @brief The default image size, in pixels, from which mode auto uses the GPU for an input on the CPU.
 ///
-/// With the copy to the GPU counted, a 3x3 convolution and the Sobel gradient were faster on
-/// all CPU cores at 1920x1080 (2 073 600 pixels) on both measured cards and tied at 3840x2160
-/// (8 294 400 pixels); this lies between the two and holds until a calibration replaces it.
-constexpr std::uint64_t kDefaultMinPixels = 4000000;
+/// 320x240, the smallest measured size at which every calibrated image operation was faster on the
+/// GPU, with the copies counted, on both measured cards (GTX 1060 and RTX A3000 Laptop). It
+/// holds until a calibration replaces it, which a slower card needs.
+constexpr std::uint64_t kDefaultMinPixels = 76800;
 
 /// @brief The inputs of the decision between the CPU and CUDA that a program or its environment sets.
 ///
