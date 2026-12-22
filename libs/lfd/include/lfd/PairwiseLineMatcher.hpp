@@ -398,13 +398,13 @@ class PairwiseLineMatcher {
     // ARPACK++'s constructor copies two members before it sets them, and copies them again once they are
     // set. An optimized build inlines it here, where GCC reports the first copy.
 #if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
     ARluSymStdEig<FT> dprob(2, arMatrix,
                             "LM");  // Defining what we need: the first eigenvector of arMatrix with largest magnitude.
 #if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
+#  pragma GCC diagnostic pop
 #endif
     // Finding eigenvalues and eigenvectors.
     dprob.FindEigenvectors();
