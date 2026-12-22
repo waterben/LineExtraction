@@ -313,6 +313,8 @@
     "LsdHoughP": {
       "fast": {
         "params": {
+          "nms_th_low": 0.004,
+          "nms_th_high": 0.012,
           "hough_rho": 1.334272,
           "hough_vote_th": 200,
           "edge_min_len": 22.701814,
