@@ -1,5 +1,19 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- 39ba1c5.. -- WP-003 Calibration and benchmark and WP-004 Python
+
+Four findings, all `fix`, all fixed; no `decide`:
+
+- `README.md` still said that `le_gpu` needs lines for its LBD descriptor alone.
+- `gpu_binding.cpp`: the docstring of `describe` left out that a line shorter
+  than a pixel counts as one pixel long.
+- `test_calibrate.cpp`: the timer's spec was compared by its `lstep` only.
+- `libs/gpu/README.md` referred to the LBD paragraph for the image size, whose
+  factor for `float` images differs. It states its own.
+
+The machine timer and the `cuda` benchmark rows need a device and are not covered
+by this pass.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 15e3cae.. -- WP-001 The CPU path and WP-002 The GPU path
 
 One pass over both packages, which were written together: the CPU path uses the

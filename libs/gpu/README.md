@@ -34,6 +34,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
 | **calibrate_lbd** | `gpu/calibrate.hpp` | Times the CPU and the GPU LBD descriptor over the same counts and adds it to the device's `Calibration` |
+| **calibrate_lr** | `gpu/calibrate.hpp` | The same for the left-right descriptor |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
@@ -373,7 +374,8 @@ alone. Measured times are in the
 
 `bench_lbd` times `SwitchedLbd` in the same three modes on 1000, 4000 and 10000
 lines of 20 to 180 pixels in `short` gradient images of 1920x1080 pixels;
-`lines_per_second` counts the lines described.
+`lines_per_second` counts the lines described. `bench_lr_descriptor` does the same
+for `SwitchedLrDescriptor`, with a `uchar` image of that size.
 
 ## Measuring the crossover
 
@@ -388,11 +390,11 @@ the CPU paths are far slower and the crossover comes out too low.
 At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
-`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the LBD
-descriptor at each number of descriptors. It prints the crossover it finds for each and writes one
-`Calibration` that holds them all to `--out`, by default the file the policy
-reads. Every run measures everything and replaces the file, so a sweep of one's
-own needs both `--sizes` and `--counts`.
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the line
+descriptors at each number of descriptors. It prints the crossover it finds for
+each and writes one `Calibration` that holds them all to `--out`, by default the
+file the policy reads. Every run measures everything and replaces the file, so a
+sweep of one's own needs both `--sizes` and `--counts`.
 
 A timed pass is what a caller with a host image pays: the upload, the computation
 and the download of every result. For a gradient these are `gx`, `gy`, the
@@ -407,15 +409,16 @@ card's own architecture avoids. A caller that reads fewer
 results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
-card that wins from a few tens of thousands of pixels has its crossover inside the
-sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
-NaN; a size given with `--sizes` that does is timed on those values. When the GPU
-path cannot run a frequency operator, the matcher or the LBD descriptor at one size, for example because
-the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
-writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
-crossover also applies above the largest size measured: in mode `auto` an image
-too large for the card is tried on the GPU, runs out of memory and is then
-computed on the CPU, every time. Use mode `cpu` for such images.
+card that wins from a few tens of thousands of pixels has its crossover inside
+the sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf`
+gives NaN; a size given with `--sizes` that does is timed on those values. When
+the GPU path cannot run a frequency operator, the matcher or a line descriptor
+at one size, for example because the device runs out of memory for a filter bank
+at 3840x2160, the command reports the reason, writes the other operations, and
+exits with 1; `--sizes` and `--counts` limit the sweep. A crossover also applies
+above the largest size measured: in mode `auto` an image too large for the card
+is tried on the GPU, runs out of memory and is then computed on the CPU, every
+time. Use mode `cpu` for such images.
 
 For matching it times `SwitchedMatcher` with `k` = 2 on random descriptors of
 unit length with 72 values, the size of an LBD descriptor, as many queries as
@@ -435,6 +438,13 @@ the two images is most of the GPU's time for a few lines and grows with the
 image, which the policy does not see, so a crossover measured at 1920x1080 is
 too high for smaller images, and too low for larger ones and for `float`
 gradients, which are twice the size.
+
+For the left-right descriptor it times `SwitchedLrDescriptor` with the default
+`LrSpec` on the same lines and gradients and a `uchar` image, and writes the
+operation `lr.grad_img`. Its sizes are sampled positions: 1000 lines of 100
+pixels are 400 000. As for the LBD descriptor, a crossover measured at
+1920x1080 is too high for smaller images and too low for larger ones, and also
+too low for `float` images: the three take 12 bytes per pixel, not 5.
 
 On a machine without a usable CUDA device it prints so and writes nothing.
 
@@ -474,8 +484,8 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient, the frequency operators, the LBD
-descriptor, the matcher and the calibration ([bindings](python/README.md)), and
+`le_gpu` exposes the same switch, the gradient, the frequency operators, the line
+descriptors, the matcher and the calibration ([bindings](python/README.md)), and
 is part of the `lsfm` wheel, where the GPU is never available unless the wheel
 was built with CUDA.
 

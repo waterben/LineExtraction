@@ -88,7 +88,7 @@ TEST(GradImgRows, TheLeftRightDescriptorOfAStepEdgeIsTheOneWorkedOutByHand) {
   for (int row = 0; row != 4; ++row) {
     const bool above = (row == 0 || row == 3) == first_is_above;
     const int across = edge.normalY() > 0 ? 2 : 3;
-    const float* const values = descriptor.ptr<float>() + row * 10;
+    const float* const values = descriptor.ptr<float>() + static_cast<std::ptrdiff_t>(row) * 10;
     for (int i = 0; i != 10; ++i) {
       float expected = 0.0F;
       if (above && i == across) expected = 50.0F;           // half of 100
@@ -102,8 +102,8 @@ TEST(GradImgRows, TheLeftRightDescriptorOfAStepEdgeIsTheOneWorkedOutByHand) {
 /// @brief The left-right descriptor written out position by position, without the class the library uses.
 std::vector<float> written_out(const Line& line, const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& img) {
   const auto pixel = [&](float x, float y) {
-    const int col = std::clamp(static_cast<int>(x + 0.5), 0, img.cols - 1);
-    const int row = std::clamp(static_cast<int>(y + 0.5), 0, img.rows - 1);
+    const int col = std::clamp(static_cast<int>(std::floor(x + 0.5)), 0, img.cols - 1);
+    const int row = std::clamp(static_cast<int>(std::floor(y + 0.5)), 0, img.rows - 1);
     return cv::Point(col, row);
   };
   const lsfm::Vec2<float> along = line.direction();

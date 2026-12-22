@@ -2,8 +2,8 @@
 
 Python bindings for the `libs/gpu` C++ library using
 [pybind11](https://pybind11.readthedocs.io/). The module imports `le_geometry`,
-whose line segments `SwitchedLbd` takes, and works in a build without CUDA,
-where `cuda_available()` is `False` and every choice is `'cpu'`.
+whose line segments the line descriptors take, and works in a build without
+CUDA, where `cuda_available()` is `False` and every choice is `'cpu'`.
 
 ## Quick Start
 
@@ -51,12 +51,12 @@ le_gpu.calibrate_frequency(calibration, sizes=sizes)  # adds the frequency opera
 calibration.save("image-calibration.json")
 ```
 
-`save` replaces the whole file, and a program reads one calibration file: the one
-`LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the file
-does not hold is decided by `min_pixels`. A calibration from `calibrate_gradient`
-alone holds no frequency operator, and no function here times matching or the LBD
-descriptor, so a file saved from Python leaves them out. The `lsfm_gpu_calibrate` command measures all of
-them into one file.
+`save` replaces the whole file, and a program reads one calibration file: the
+one `LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the
+file does not hold is decided by `min_pixels`. A calibration from
+`calibrate_gradient` alone holds no frequency operator, and no function here
+times matching or the line descriptors, so a file saved from Python leaves them
+out. The `lsfm_gpu_calibrate` command measures all of them into one file.
 
 Describe line segments from their gradient, one row per line:
 
@@ -67,6 +67,10 @@ lines = [le_geometry.LineSegment.from_endpoints(10.0, 20.0, 90.0, 35.0)]  # x1, 
 lbd = le_gpu.SwitchedLbd(policy=policy)     # 9 bands of 7 rows
 descriptors = lbd.describe(gx, gy, lines)   # float32, 72 values per line
 lbd.backend, lbd.reason                     # 'cpu' or 'cuda' for this call, and why
+
+# The left-right descriptor of the stereo and motion matchers also reads the image
+lr = le_gpu.SwitchedLrDescriptor(policy=policy)
+descriptors = lr.describe(gx, gy, image, lines)  # float32, 40 values per line
 ```
 
 Match descriptors, one per row, by L2 distance:
@@ -98,6 +102,7 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `SwitchedQuadratureLgf(wavelength=5.0, sigma_on_f=0.55, policy=BackendPolicy())` | The Log-Gabor quadrature filter: `process(image)`, then `even`, `odd_x`, `odd_y`, `odd` (the magnitude), `direction`, `energy`, `phase`, `backend`, `choice`, `reason`, `operation`, `parameters` (a dict by keyword) |
 | `SwitchedPhaseCongruency(kind="pc_lgf", scales=4, policy=BackendPolicy(), ...)` | Phase congruency with the bank of `PCLgf` (`'pc_lgf'`) or `PCSqf` (`'pc_sqf'`): what the quadrature filter reads back, and `phase_congruency`. Keyword only: `min_wavelength`, `wavelength_factor`, `sigma_on_f` (`pc_lgf`), `scale`, `scale_factor`, `kernel_spacing` (`pc_sqf`), `k`, `cut_off`, `gain`, `deviation_gain`, `noise_method` (-1, the median, or a fixed threshold); `ValueError` for a value out of range |
 | `SwitchedLbd(bands=9, band_width=7, policy=BackendPolicy())` | `describe(dx, dy, lines)` returns the LBD descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of `8 * bands` values per line, from two gradient arrays, both `int16` or both `float32`: what `le_lfd.FdcLBD` gives for the same gradients as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
+| `SwitchedLrDescriptor(pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | `describe(gx, gy, img, lines)` returns the left-right descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of 40 values per line, from `int16` gradients with a `uint8` image or from three `float32` arrays: what `le_lfd.FdcGenericLR` gives for the same arrays as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
 | `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |
 | `matcher_operation(descriptor_size)` | The operation name of the policy and the calibration, such as `'match.l2.72'` |
 | `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs of the gradients; `RuntimeError` without a usable CUDA device |

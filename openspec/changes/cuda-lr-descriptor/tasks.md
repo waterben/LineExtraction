@@ -35,10 +35,11 @@ Depends: WP-002
 Covers: The calibration command measures the left-right descriptor
 Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
 
-- [ ] 3.1 Time the left-right descriptor and write its crossover with `lsfm_gpu_calibrate`
+- [x] 3.1 Time the left-right descriptor and write its crossover with `lsfm_gpu_calibrate`
   - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateLrDescriptor` -- fails today because the calibration has no such operation
   - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
+  - Outcome: 2026-12-22: red: `bazel test //libs/gpu:test_calibrate` would not build, `CalibrationHost` had no member `time_lr`; green: the same command passes, 7 `CalibrateLrDescriptor` cases among it, and the command builds. `random_gradient` was split off the LBD timer, whose images stay the same.
 - [ ] 3.2 Add a Google Benchmark of the left-right descriptor in each mode
   - Test: none -- a benchmark row has no assertion; building and listing it is its check
   - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/benchmarks/bench_lr_descriptor.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`, `evaluation/performance/README.md`, `evaluation/performance/calibration/oxygen-gtx1060-lr.json`
@@ -50,7 +51,8 @@ Depends: WP-001
 Covers: The switched left-right descriptor is available from Python
 Touches: `libs/gpu/python/**`, `docs/BAZEL.md`, `README.md`
 
-- [ ] 4.1 Expose `SwitchedLrDescriptor` in `le_gpu`
+- [x] 4.1 Expose `SwitchedLrDescriptor` in `le_gpu`
   - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_lr_descriptor_cpu_mode` -- fails today because `le_gpu` has no such class
   - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `docs/BAZEL.md`, `README.md`
   - Validate: `bazel test //libs/gpu/python/...`, `python3 -m tools.ci.targets run typecheck-py`
+  - Outcome: 2026-12-22: red: `le_gpu` had no attribute `SwitchedLrDescriptor`; green: `bazel test //libs/gpu/python/...` passes, 7 `test_switched_lr_descriptor_*` cases, which compare with `le_lfd.FdcGenericLR` value by value; `typecheck-py` and ruff pass.
