@@ -14,6 +14,7 @@ All tools are in [tools/](tools/).
 | [detector_statistics.py](tools/detector_statistics.py) | Compute detection statistics for LSD detectors across benchmark datasets |
 | [lbd_benchmark.py](tools/lbd_benchmark.py) | Benchmark LBD descriptor matching accuracy + runtime across HPatches sequences |
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
+| [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |
 | [chart_plot.py](tools/chart_plot.py) | Parse Excel chart XML files and render publication-quality charts using matplotlib |
 | [csv_table.py](tools/csv_table.py) | Convert CSV files into formatted PDF tables using ReportLab (simple and scientific styles) |
 | [replace_underscore.py](tools/replace_underscore.py) | Replace underscores with hyphens in LaTeX `\label{}` and `\ref{}` commands |
@@ -127,6 +128,36 @@ bazel run //evaluation/python:lbd_param_sweep -- \
     --params 9,7 11,7 13,9 --idx-range 2 6
 ```
 
+## Junction Benchmark
+
+The `junction_benchmark.py` script scores the validated junctions of
+`LineGraph`, built from `LsdEL` segments, at 3 and 5 px. The known junctions are
+those that the annotated segments of the Wireframe and York Urban photos imply,
+and the visible corners of a rendered 3D scene. It prints precision and recall
+beside those of randomly placed junctions, and for photos also for junctions
+with longer segments only.
+
+> **Latest results:** See [`reports/line_graph_report.md`](reports/line_graph_report.md).
+
+### Prerequisites
+
+```bash
+./tools/scripts/setup_wireframe.sh
+./tools/scripts/setup_york_urban.sh
+```
+
+A photo set that is missing is skipped with a warning.
+
+### Usage
+
+```bash
+# All images
+bazel run //evaluation/python:junction_benchmark -- --jobs 4
+
+# Quick check on 20 images per set
+bazel run //evaluation/python:junction_benchmark -- --limit 20
+```
+
 ## Other Tools
 
 ```bash
@@ -195,6 +226,7 @@ Dependencies are managed in the project's [pyproject.toml](../../pyproject.toml)
 
 - [LBD Benchmark Documentation](tools/LBD_BENCHMARK.md) — Extensive documentation for the LBD benchmark and comparison scripts
 - [LBD Benchmark Report](reports/lbd_benchmark_report.md) — Latest benchmark results
+- [Line Graph Report](reports/line_graph_report.md) — Junction scores on photos and rendered views
 - [evaluation/performance](../performance/) — C++ performance benchmarks (generates CSV results)
 - [evaluation/thesis](../thesis/) — C++ precision evaluations (generates CSV and image results)
 - [libs/lfd](../../libs/lfd/) — C++ LBD descriptor implementation

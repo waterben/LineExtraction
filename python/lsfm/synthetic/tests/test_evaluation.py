@@ -11,6 +11,7 @@ from lsfm.synthetic.evaluation import (
     DetectionMetrics,
     MatchMetrics,
     ReconstructionMetrics,
+    annotated_junctions,
     evaluate_detection,
     evaluate_junctions,
     evaluate_reconstruction,
@@ -113,6 +114,61 @@ class TestEvaluateJunctions:
             covariances=[[[4, 0], [0, 1]]],  # type: ignore[arg-type]
         )
         assert metrics.normalized_error == pytest.approx(0.25)
+
+
+class TestAnnotatedJunctions:
+    """Tests for the junctions annotated segments imply."""
+
+    def test_corner_of_two_segments(self) -> None:
+        segments = np.array([[10.0, 10.0, 50.0, 10.0], [50.0, 11.0, 50.0, 40.0]])
+        np.testing.assert_allclose(annotated_junctions(segments), [[50.0, 10.5]])
+
+    def test_end_on_the_interior_of_another_segment(self) -> None:
+        segments = np.array([[0.0, 50.0, 100.0, 50.0], [40.0, 51.5, 40.0, 90.0]])
+        np.testing.assert_allclose(annotated_junctions(segments), [[40.0, 51.5]])
+        # farther from the line than the tolerance
+        assert annotated_junctions(segments, tolerance=1.0).shape == (0, 2)
+
+    @pytest.mark.parametrize("x", [37.5, 38.5, 39.5])
+    def test_end_beside_another_segment_near_its_end(self, x: float) -> None:
+        # 1.5 px off the segment, whether or not its end is in reach too
+        segments = np.array([[0.0, 0.0, 40.0, 0.0], [x, 1.5, x, 40.0]])
+        assert annotated_junctions(segments).shape == (1, 2)
+
+    def test_free_ends_give_nothing(self) -> None:
+        segments = np.array([[0.0, 0.0, 40.0, 0.0], [44.0, 0.0, 44.0, 30.0]])
+        assert annotated_junctions(segments).shape == (0, 2)
+
+    def test_both_ends_of_one_short_segment_are_no_junction(self) -> None:
+        segments = np.array([[10.0, 10.0, 11.0, 10.0]])
+        assert annotated_junctions(segments).shape == (0, 2)
+
+    def test_crossing_without_an_end_is_no_junction(self) -> None:
+        segments = np.array([[0.0, 0.0, 40.0, 40.0], [0.0, 40.0, 40.0, 0.0]])
+        assert annotated_junctions(segments).shape == (0, 2)
+
+    def test_close_ends_are_clustered_transitively(self) -> None:
+        # the outer two ends are 3 px apart, the one between them joins them
+        segments = np.array(
+            [
+                [50.0, 50.0, 10.0, 50.0],
+                [51.5, 50.0, 51.5, 90.0],
+                [53.0, 50.0, 90.0, 20.0],
+            ]
+        )
+        np.testing.assert_allclose(annotated_junctions(segments), [[51.5, 50.0]])
+
+    def test_empty_input(self) -> None:
+        assert annotated_junctions(np.empty((0, 4))).shape == (0, 2)
+
+    def test_refuses_wrong_arguments(self) -> None:
+        with pytest.raises(ValueError, match=r"\(N, 4\)"):
+            annotated_junctions(np.zeros((3, 2)))
+        with pytest.raises(ValueError, match="finite"):
+            annotated_junctions(np.array([[0.0, 0.0, np.nan, 1.0]]))
+        for tolerance in (-1.0, float("nan")):
+            with pytest.raises(ValueError, match="tolerance"):
+                annotated_junctions(np.zeros((1, 4)), tolerance=tolerance)
 
 
 class TestEvaluateReconstruction:

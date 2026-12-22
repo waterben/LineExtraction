@@ -59,10 +59,11 @@ come; each one would have caught a bug that was fixed by hand instead.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
-- **Junctions against real and rendered images.** `LineGraph` is measured on
-  painted rectangles only. Score its junctions with
-  `lsfm.synthetic.evaluate_junctions` on the Wireframe dataset (images read from
-  a local path, never committed) and on rendered 3D scenes with known corners.
+- **Pixel positions of the photo annotations.** The detectors put the center of
+  the first pixel at 0, the ground truth files of Wireframe put it at 0.5 and
+  those of York Urban at 1. `junction_benchmark` corrects for it; the other
+  tools that compare detections with these files do not. Correct it once, in
+  `tools/scripts/convert_ground_truth.py`, and measure again.
 - **Line graph descriptors and matching.** Describe a segment by its place in
   the `LineGraph` (types of its nodes, angles and length ratios to its
   neighbors) and match graphs, so that lines whose surroundings look alike are
