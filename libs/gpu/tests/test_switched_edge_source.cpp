@@ -50,6 +50,28 @@ using Sobel8 = CpuEdges<lsfm::SobelDerivative, FastNMS8<short, int, float>>;
 using Sobel4 = CpuEdges<lsfm::SobelDerivative, FastNMS4<short, int, float>>;
 using Scharr8 = CpuEdges<lsfm::ScharrDerivative, FastNMS8<short, int, float>>;
 using Gauss8 = CpuEdges<lsfm::GaussianDerivative, FastNMS8<short, int, float>>;
+template <class LAPLACE, class ZC, class FT = float>
+using LaplaceEdges =
+    lsfm::EdgeSourceLAPLACE<LAPLACE,
+                            DerivativeGradient<uchar, short, int, FT, lsfm::SobelDerivative, QuadraticMagnitude>,
+                            lsfm::ZeroCrossing<short, short, FT, ZC>>;
+
+using Laplace3 = lsfm::LaplaceSimple<uchar, short>;
+using LaplaceLoG = lsfm::LoG<uchar, short>;
+using LaplaceOpenCv = lsfm::LaplaceCV<uchar, short>;
+using Zc8 = lsfm::FastZC<short, short, float>;
+using Zc4 = lsfm::FastZC<short, short, float, lsfm::NCC_BASIC, lsfm::EZCMap4>;
+using Zc8First = lsfm::FastZC<short, short, float, lsfm::NCC_NONE>;
+using Zc8Double = lsfm::FastZC<short, short, double>;
+
+using Simple8 = LaplaceEdges<Laplace3, Zc8>;
+using Simple4 = LaplaceEdges<Laplace3, Zc4>;
+using SimpleFirst = LaplaceEdges<Laplace3, Zc8First>;
+using SimpleDouble = LaplaceEdges<Laplace3, Zc8Double, double>;
+using LoG8 = LaplaceEdges<LaplaceLoG, Zc8>;
+using OpenCv8 = LaplaceEdges<LaplaceOpenCv, Zc8>;
+using OpenCv4 = LaplaceEdges<LaplaceOpenCv, Zc4>;
+
 using SobelDouble = CpuEdges<lsfm::SobelDerivative, FastNMS8<short, int, double>, double>;
 
 BackendPolicy policy_of(BackendMode mode) {
@@ -90,6 +112,8 @@ template <class CPU>
 void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& img) {
   CPU cpu;
   cpu.value(switched.values());
+  // A Laplacian's option may hide the gradient's of the same name.
+  cpu.responseFilter().value(switched.responseFilter().values());
   cpu.process(img);
   EXPECT_TRUE(equal(switched.gx(), cpu.gx()));
   EXPECT_TRUE(equal(switched.gy(), cpu.gy()));
@@ -258,6 +282,124 @@ TEST(SwitchedEdgeSource, ADeviceThatFailsFallsBackToTheCpu) {
   expect_equals_cpu(edges, img);
 }
 
+TEST(SwitchedLaplaceSource, CpuModeEqualsTheCpuSource) {
+  expect_cpu_mode_equals_cpu<Simple8>();
+  expect_cpu_mode_equals_cpu<Simple4>();
+  expect_cpu_mode_equals_cpu<SimpleFirst>();
+  expect_cpu_mode_equals_cpu<SimpleDouble>();
+  expect_cpu_mode_equals_cpu<OpenCv8>();
+}
+
+TEST(SwitchedLaplaceSource, KeepsTheOptionsConstantsAndConstructorsOfTheCpuSource) {
+  EXPECT_EQ(SwitchedEdgeSource<Simple8>::NUM_DIR, 8);
+  EXPECT_EQ(SwitchedEdgeSource<Simple4>::NUM_DIR, 4);
+  const SwitchedEdgeSource<LoG8> edges({NV("es_dir_ops", 1), NV("grad_kernel_size", 7), NV("nms_th_low", 0.02)});
+  EXPECT_EQ(edges.laplaceFilter().kernelSize(), 7);
+  EXPECT_EQ(edges.pixelExtractor().thresholdLow(), 0.02);
+  EXPECT_EQ(edges.name(), "switched_" + LoG8().name());
+  EXPECT_EQ(edges.values().size(), LoG8().values().size());
+  EXPECT_EQ(lsfm::SwitchedLaplaceEdgeSource<float>(lsfm::ESDO_GXGY).valueDirOps().getInt(), 1);
+}
+
+TEST(SwitchedLaplaceSource, AutoFollowsTheCalibrationOfItsOperation) {
+  const cv::Mat img = test_image();
+  lsfm::Calibration calibration;
+  calibration.set_samples("edges.sobel.3.laplace.3", {{100, 2.0, 1.0}, {1000, 20.0, 1.0}});
+  BackendContext context = context_of(true);
+  context.calibration = &calibration;
+
+  SwitchedEdgeSource<Simple8> edges;
+  edges.policy(policy_of(BackendMode::kAuto), context);
+  edges.responseFilter().value("grad_kernel_size", 5);
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+  const std::string too_small = edges.choice().reason;
+
+  edges.responseFilter().value("grad_kernel_size", 3);
+  edges.process(img);
+  EXPECT_NE(edges.choice().reason, too_small);
+  expect_equals_cpu(edges, img);
+}
+
+TEST(SwitchedLaplaceSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
+  const cv::Mat img = test_image();
+  {
+    SwitchedEdgeSource<Simple8> edges(lsfm::ESDO_DIR);
+    expect_stays_on_cpu(edges, img, "es_dir_ops");
+  }
+  {
+    SwitchedEdgeSource<LoG8> edges({NV("grad_kernel_size", 13), NV("grad_kernel_scale", 20)});
+    expect_stays_on_cpu(edges, img, "13x13");
+  }
+  {
+    SwitchedEdgeSource<LoG8> edges(
+        {NV("grad_kernel_size", 11), NV("grad_kernel_spacing", 0.35), NV("grad_kernel_scale", 30000)});
+    expect_stays_on_cpu(edges, img, "the Laplacian's response");
+  }
+  {
+    SwitchedEdgeSource<LoG8> edges({NV("grad_kernel_size", 11), NV("grad_kernel_scale", 20)});
+    expect_stays_on_cpu(edges, img.colRange(60, 65).clone(), "reach of 5");
+  }
+  {
+    SwitchedEdgeSource<Simple8> edges;
+    expect_stays_on_cpu(edges, img(cv::Rect(5, 5, 80, 60)), "region");
+  }
+}
+
+TEST(SwitchedLaplaceSource, ABorderTheDeviceCannotUseIsNamed) {
+  // Asked for the reason only, since the CPU source reads outside the image for such borders.
+  lsfm::detail::EdgeStage stage;
+  stage.policy(policy_of(BackendMode::kCuda), context_of(true));
+  lsfm::detail::EdgeRequest request;
+  request.derivative = "sobel";
+  request.derivative_kernel = lsfm::SobelDerivative<uchar, short>(3).derivativeKernel();
+  request.smoothing_kernel = lsfm::SobelDerivative<uchar, short>(3).smoothingKernel();
+  request.crossing.emplace();
+  request.crossing->laplace = "laplace";
+  request.crossing->kernel = Laplace3().kernel();
+  request.border = 1;
+  EXPECT_FALSE(stage.process(test_image(), request));
+  EXPECT_NE(stage.choice().reason.find("at least 2"), std::string::npos) << stage.choice().reason;
+  request.crossing->along_gradient = true;
+  request.border = 0;
+  EXPECT_FALSE(stage.process(test_image(), request));
+  EXPECT_NE(stage.choice().reason.find("at least 1"), std::string::npos) << stage.choice().reason;
+}
+
+TEST(SwitchedLaplaceSource, ADeviceThatFailsFallsBackToTheCpu) {
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 99;
+  SwitchedEdgeSource<Simple8> edges;
+  edges.policy(policy, context_of(true));
+  const cv::Mat img = test_image();
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+  expect_equals_cpu(edges, img);
+}
+
+TEST(SwitchedLaplaceSource, TheHostRoundsTheLengthOfAGradientAsTheDeviceDoes) {
+  // The device takes the correctly rounded length. Where the host's std::hypot is another one, the direction of a
+  // gradient next to a boundary could differ. The convergents of tan(22.5 degrees) and tan(30 degrees) come closest.
+  const auto expect_rounded = [](int x, int y) {
+    const double exact = std::sqrt(static_cast<double>(x) * x + static_cast<double>(y) * y);
+    EXPECT_EQ(std::hypot(static_cast<float>(x), static_cast<float>(y)), static_cast<float>(exact)) << x << " " << y;
+  };
+  for (const auto& [y, x] : std::vector<std::pair<int, int>>{{1, 2},
+                                                             {5, 12},
+                                                             {29, 70},
+                                                             {169, 408},
+                                                             {985, 2378},
+                                                             {5741, 13860},
+                                                             {4, 7},
+                                                             {56, 97},
+                                                             {780, 1351},
+                                                             {10864, 18817}}) {
+    for (int step = 1; step * x < 32768; step *= 2) expect_rounded(step * x, step * y);
+  }
+  cv::RNG rng(7);
+  for (int i = 0; i < 100000; ++i) expect_rounded(rng.uniform(-32768, 32768), rng.uniform(-32768, 32768));
+}
+
 /// A spiral whose contour winds four times around the center, too weak for a seed but for its outer end, and next to
 /// it a bar that is weak all along.
 cv::Mat winding_image() {
@@ -370,6 +512,25 @@ void expect_detectors_match(BackendMode mode, Backend backend) {
   }
 }
 
+/// Run a detector on the zero crossings of a Laplacian and expect the segments it finds on the CPU's source.
+void expect_laplace_detector_matches(BackendMode mode, Backend backend) {
+  using lsfm::Vec2;
+  using lsfm::Vec2i;
+  for (const int direction_options : {0, 1}) {
+    SCOPED_TRACE(direction_options);
+    lsfm::LsdEL<float, Vec2, Vec2i, Simple8> cpu;
+    lsfm::LsdEL<float, Vec2, Vec2i, lsfm::SwitchedLaplaceEdgeSource<float>> switched;
+    cpu.edgeSource().value("es_dir_ops", direction_options);
+    switched.edgeSource().value("es_dir_ops", direction_options);
+    switched.edgeSource().policy(policy_of(mode));
+    expect_same_segments(switched, cpu, backend);
+  }
+}
+
+TEST(SwitchedEdgeSourceDetectors, FindTheSameSegmentsOnZeroCrossingsOnTheCpu) {
+  expect_laplace_detector_matches(BackendMode::kCpu, Backend::kCpu);
+}
+
 TEST(SwitchedEdgeSourceDetectors, FindTheSameSegmentsOnTheCpu) {
   expect_detectors_match(BackendMode::kCpu, Backend::kCpu);
 }
@@ -425,7 +586,97 @@ class SwitchedEdgeSourceOnDevice : public ::testing::Test {
       }
     }
   }
+
+  /// The same for zero crossings, over where they are searched too.
+  template <class CPU>
+  void expect_crossings_equal_cpu_for_all_options(const lsfm::ValueManager::NameValueVector& filter = {}) {
+    SwitchedEdgeSource<CPU> edges;
+    edges.policy(policy_of(BackendMode::kCuda), context());
+    edges.value(filter);
+    for (const auto& [low, high] :
+         std::vector<std::pair<double, double>>{{0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}}) {
+      for (const int border : {2, 3}) {
+        for (const int direction_options : {0, 1}) {
+          SCOPED_TRACE(edges.name() + " " + std::to_string(low) + " " + std::to_string(high) + " border " +
+                       std::to_string(border) + " es_dir_ops " + std::to_string(direction_options));
+          edges.value({NV("nms_th_low", low), NV("nms_th_high", high), NV("nms_border", border),
+                       NV("es_dir_ops", direction_options)});
+          expect_device_equals_cpu(edges, test_image());
+        }
+      }
+    }
+  }
 };
+
+TEST_F(SwitchedEdgeSourceOnDevice, FindsTheZeroCrossingsOfTheCpuSource) {
+  expect_crossings_equal_cpu_for_all_options<Simple8>();
+  expect_crossings_equal_cpu_for_all_options<Simple4>();
+  expect_crossings_equal_cpu_for_all_options<SimpleFirst>();
+  expect_crossings_equal_cpu_for_all_options<SimpleDouble>();
+  for (const int size : {1, 3, 5, 9}) {
+    expect_crossings_equal_cpu_for_all_options<OpenCv8>({NV("grad_kernel_size", size)});
+  }
+  expect_crossings_equal_cpu_for_all_options<OpenCv4>();
+  for (const int size : {5, 11}) {
+    expect_crossings_equal_cpu_for_all_options<LoG8>({NV("grad_kernel_size", size), NV("grad_kernel_scale", 50)});
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, FindsZeroCrossingsWhileTheImageSizeChanges) {
+  SwitchedEdgeSource<Simple8> edges;
+  edges.policy(policy_of(BackendMode::kCuda), context());
+  for (const cv::Size size : {cv::Size(131, 97), cv::Size(1920, 1080), cv::Size(33, 9), cv::Size(32, 8), cv::Size(5, 5),
+                              cv::Size(5, 400), cv::Size(400, 5), cv::Size(640, 480)}) {
+    cv::Mat img(size, CV_8UC1);
+    cv::RNG rng(5);
+    rng.fill(img, cv::RNG::UNIFORM, 0, 256);
+    for (const int direction_options : {0, 1}) {
+      SCOPED_TRACE(std::to_string(size.width) + "x" + std::to_string(size.height) + " es_dir_ops " +
+                   std::to_string(direction_options));
+      edges.value("es_dir_ops", direction_options);
+      expect_device_equals_cpu(edges, img);
+    }
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, SettlesZeroCrossingsThatDependOnEachOther) {
+  // In a checkerboard of single pixels the crossing of each pixel takes the next one, so each decision waits for all
+  // before it in its row; with a step in the contrast the chains turn down as well.
+  cv::Mat checkers(120, 700, CV_8UC1);
+  cv::Mat growing(120, 700, CV_8UC1);
+  for (int row = 0; row < checkers.rows; ++row) {
+    for (int col = 0; col < checkers.cols; ++col) {
+      const bool bright = (row + col) % 2 == 0;
+      checkers.at<uchar>(row, col) = bright ? 255 : 0;
+      growing.at<uchar>(row, col) = cv::saturate_cast<uchar>(bright ? 128 + (col / 7 + row) % 120 : 100 - row / 2);
+    }
+  }
+  for (const cv::Mat& img :
+       {checkers, growing, cv::Mat(checkers.t()), cv::Mat(growing.t()), cv::Mat(64, 80, CV_8UC1, cv::Scalar(77))}) {
+    SwitchedEdgeSource<Simple8> simple({NV("nms_th_low", 0.0), NV("nms_th_high", 0.0)});
+    simple.policy(policy_of(BackendMode::kCuda), context());
+    expect_device_equals_cpu(simple, img);
+    // Responses that saturate, whose differences wrap in `short`.
+    SwitchedEdgeSource<OpenCv8> large({NV("grad_kernel_size", 9), NV("nms_th_low", 0.0), NV("nms_th_high", 0.0)});
+    large.policy(policy_of(BackendMode::kCuda), context());
+    expect_device_equals_cpu(large, img);
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, KeepsTheZeroCrossingsWhenThePolicyChanges) {
+  SwitchedEdgeSource<Simple8> edges;
+  const cv::Mat img = test_image();
+  edges.policy(policy_of(BackendMode::kCuda), context());
+  edges.process(img);
+  ASSERT_EQ(edges.backend(), Backend::kCuda) << edges.choice().reason;
+  edges.policy(policy_of(BackendMode::kCpu));
+  EXPECT_EQ(edges.backend(), Backend::kCuda);
+  expect_equals_cpu(edges, img);
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, ALaplaceDetectorFindsTheSameSegments) {
+  expect_laplace_detector_matches(BackendMode::kCuda, Backend::kCuda);
+}
 
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForEveryKernelAndSuppression) {
   expect_device_equals_cpu_for_all_options<Sobel8>(3);

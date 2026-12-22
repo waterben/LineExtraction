@@ -23,7 +23,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **BackendContext** | `gpu/backend.hpp` | What the machine offers: a usable device, the calibration, where warnings go |
 | **Calibration** | `gpu/calibration.hpp` | Timed CPU and GPU runs per operation, the crossover found in them, and their JSON file |
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
-| **SwitchedEdgeSource** | `gpu/edge_source.hpp` | A detector's edge source (gradient, non-maximum suppression, seeds) on the CPU or on a CUDA device as the policy decides per image |
+| **SwitchedEdgeSource** | `gpu/edge_source.hpp` | A detector's edge source (gradient, and non-maximum suppression or the zero crossings of a Laplacian, seeds) on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
@@ -137,14 +137,15 @@ detector.edgeSource().choice().reason;  // why it ran where it did
 
 `CPU` is an `EdgeSourceGRAD` whose gradient is a `DerivativeGradient<uchar,
 short, int, ...>` with `QuadraticMagnitude` and a Sobel, Scharr or Gaussian
-derivative, and whose suppression is `FastNMS8` or `FastNMS4`. Another type is
+derivative, and whose suppression is `FastNMS8` or `FastNMS4`; or an
+`EdgeSourceLAPLACE`, described [below](#zero-crossings). Another type is
 refused at compile time.
 
 On the device the image is uploaded once; the derivatives, the squared magnitude,
-the suppression and the seed list are computed there, and the direction map and
-the seeds come back. `gx`, `gy` and the magnitude follow when they are first read,
-and the direction is then computed on the CPU. Every result is equal to the CPU
-source's, the order of the seeds included.
+the edge pixels and the seed list are computed there, and the direction map and
+the seeds come back. `gx`, `gy`, the magnitude and a Laplacian follow when they are
+first read, and the direction is then computed on the CPU. Every result is equal to
+the CPU source's, the order of the seeds included.
 
 What reads the edges next stays on the device too:
 
@@ -178,6 +179,30 @@ the CPU runs:
   and a Gaussian whose `grad_scale` is too large for its size (at 7 taps, 49 still
   runs on the device and 100 does not);
 - `es_use_dir`, and an `nms_border` below 1 or that leaves no pixel.
+
+### Zero crossings
+
+`SwitchedLaplaceEdgeSource<FT, LAPLACE, ZC>` finds edges where a Laplacian changes
+its sign. `LAPLACE` is `LaplaceSimple` (the default), `LoG` or `LaplaceCV`, from
+`uchar` to `short`, and `ZC` a `FastZC` for 8 or 4 directions:
+
+```cpp
+using Log = lsfm::LoG<uchar, short>;
+lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, lsfm::SwitchedLaplaceEdgeSource<float, Log>> detector;
+detector.edgeSource().laplaceFilter().kernelScale(50);      // a `short` kernel of scale 1 is all but zero
+detector.edgeSource().value("es_dir_ops", lsfm::ESDO_GXGY);  // look along the gradient
+```
+
+With `es_dir_ops` 0, the default, a crossing is looked for between a pixel and its
+right and lower neighbor, and with 1 along the gradient. The policy is asked about
+both filters, as in `edges.sobel.3.laplace.3` or `edges.sobel.3.LoG.5`.
+
+What holds for the gradient source holds here, but for these points. The CPU also
+runs `es_dir_ops` 2; an `nms_border` below 2 where `es_dir_ops` is 0; and a
+Laplacian of more than 11x11 weights. The largest response of either filter is 2^24
+rather than 27 145, so a Sobel of 7 taps runs on the device. `magnitudeMax()` is the
+maximum of the whole image, as the CPU source gives it. A `float` Laplacian has no
+device path, because the rounding of OpenCV's `float` sums depends on the CPU.
 
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).

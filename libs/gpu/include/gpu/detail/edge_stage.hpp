@@ -14,22 +14,33 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace lsfm {
 namespace detail {
 
+/// @brief The settings that only an edge source of zero crossings has.
+struct CrossingRequest {
+  std::string laplace{};         ///< @brief The name of the Laplacian, for the operation name
+  cv::Mat kernel{};              ///< @brief Its square 2-D kernel, integral values
+  bool along_gradient = false;   ///< @brief Search along the gradient, else at the right and the lower neighbor
+  bool nearest = true;           ///< @brief Mark the pixel nearer to zero, else the one the crossing was found from
+  bool single_precision = true;  ///< @brief Whether the CPU source computes quotients in `float`, else in `double`
+};
+
 /// @brief The current settings of a CPU edge source, as the device path needs them.
 struct EdgeRequest {
   std::string derivative{};     ///< @brief The name of the derivative, for the operation name
   cv::Mat derivative_kernel{};  ///< @brief The derivative's 1-D derivative kernel
   cv::Mat smoothing_kernel{};   ///< @brief The derivative's 1-D smoothing kernel
-  bool use_direction = false;   ///< @brief True when the suppression reads the direction image
-  int low = 0;                  ///< @brief The lower threshold of the squared magnitude
-  int high = 0;                 ///< @brief The upper threshold of the squared magnitude
+  bool use_direction = false;   ///< @brief True when the source looks for edges with the direction image
+  int low = 0;                  ///< @brief The lower threshold of the squared magnitude or of the crossing
+  int high = 0;                 ///< @brief The upper threshold of the same
   int border = 1;               ///< @brief The width of the frame without edges
   int directions = 8;           ///< @brief The directions of the direction map, 8 or 4
+  std::optional<CrossingRequest> crossing{};  ///< @brief Set for zero crossings instead of a suppression
 };
 
 /// @brief Chooses the backend per image and holds the device path with its results.
@@ -81,7 +92,12 @@ class EdgeStage {
   /// @return A `CV_32S` image.
   [[nodiscard]] const cv::Mat& magnitude() const;
 
-  /// @brief The largest squared magnitude inside the border, found on the device where it still can.
+  /// @brief The Laplacian, downloaded on the first call.
+  /// @return A `CV_16S` image; empty after an image without zero crossings.
+  [[nodiscard]] const cv::Mat& laplace() const;
+
+  /// @brief The largest squared magnitude, found on the device where it still can: that inside the border after a
+  /// suppression, and that of the whole image after a search for zero crossings, as the CPU sources give it.
   /// @return The maximum.
   [[nodiscard]] double magnitude_max() const;
 

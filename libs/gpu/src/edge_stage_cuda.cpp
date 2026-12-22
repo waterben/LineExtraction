@@ -8,7 +8,9 @@
 
 #if defined(LSFM_WITH_CUDA)
 #  include "compaction_kernel.hpp"
+#  include "crossing_kernel.hpp"
 #  include "device_derivatives.hpp"
+#  include "laplace_kernel.hpp"
 #  include "linking_kernel.hpp"
 #  include "magnitude_kernel.hpp"
 #  include "nms_kernel.hpp"
@@ -41,25 +43,47 @@ class CudaDeviceEdges final : public DeviceEdges {
                const Suppression& suppression,
                cv::Mat& direction_map,
                std::vector<std::size_t>& seeds) override {
-    // Makes the device current, for the kernels below too.
-    derivatives_.process(img);
-    magnitude_.create(img.size(), CV_32SC1);
-    direction_map_.create(img.size(), CV_8SC1);
-    seed_mask_.create(img.size(), CV_8UC1);
+    derive(img);
     suppress_on_device(as_device_image<const short>(derivatives_.gx()), as_device_image<const short>(derivatives_.gy()),
-                       img.rows, img.cols, suppression, as_device_image<int>(magnitude_),
+                       img.rows, img.cols, suppression, as_device_image<const int>(magnitude_),
                        as_device_image<signed char>(direction_map_), as_device_image<unsigned char>(seed_mask_));
+    download_seeds(list_pixels(seed_mask_), seeds);
+    direction_map_.download(direction_map);
+  }
 
-    // One row, so its pixels are contiguous.
-    cv::cuda::ensureSizeIsEnough(1, static_cast<int>(img.total()), CV_32SC1, indices_);
-    const std::size_t count = compact_nonzero(seed_mask_.ptr<unsigned char>(), seed_mask_.step, img.rows, img.cols,
-                                              scratch_, indices_.ptr<int>());
-    host_indices_.resize(count);
-    if (count > 0) {
-      cv::Mat host(1, static_cast<int>(count), CV_32SC1, host_indices_.data());
-      indices_.colRange(0, static_cast<int>(count)).download(host);
+  void process_crossings(const cv::Mat& img,
+                         const LaplaceWeights& laplace,
+                         const CrossingSearch& search,
+                         bool along_gradient,
+                         cv::Mat& direction_map,
+                         std::vector<std::size_t>& seeds) override {
+    derive(img);
+    laplace_.create(img.size(), CV_16SC1);
+    laplace_on_device(as_device_image<const unsigned char>(derivatives_.image()), img.rows, img.cols, laplace,
+                      as_device_image<short>(laplace_));
+    const auto response = as_device_image<const short>(laplace_);
+    const auto map = as_device_image<signed char>(direction_map_);
+    const auto mask = as_device_image<unsigned char>(seed_mask_);
+    int count = 0;
+    if (along_gradient) {
+      cross_along_gradient(as_device_image<const short>(derivatives_.gx()),
+                           as_device_image<const short>(derivatives_.gy()), response, img.rows, img.cols, search, map,
+                           mask);
+      count = list_pixels(seed_mask_);
+    } else {
+      candidates_.create(img.size(), CV_8UC1);
+      states_.create(img.size(), CV_8UC1);
+      visits_.create(img.size(), CV_8UC1);
+      cv::cuda::GpuMat waiting = zeros(1);
+      cross_neighbors(response, img.rows, img.cols, search,
+                      CrossingScratch{as_device_image<unsigned char>(candidates_),
+                                      as_device_image<unsigned char>(states_), waiting.ptr<int>()},
+                      map, mask, as_device_image<unsigned char>(visits_));
+      // The CPU lists a seed where it finds the crossing, which may be a neighbor of the seed.
+      count = list_pixels(visits_);
+      seeds_of_visits(as_device_image<const unsigned char>(visits_), img.cols, indices_.ptr<int>(), count);
     }
-    seeds.assign(host_indices_.begin(), host_indices_.end());
+    download_seeds(count, seeds);
     direction_map_.download(direction_map);
   }
 
@@ -73,6 +97,9 @@ class CudaDeviceEdges final : public DeviceEdges {
         break;
       case EdgeResult::kMagnitude:
         magnitude_.download(out);
+        break;
+      case EdgeResult::kLaplace:
+        laplace_.download(out);
         break;
     }
   }
@@ -116,6 +143,35 @@ class CudaDeviceEdges final : public DeviceEdges {
   }
 
  private:
+  /// @brief Upload an image and compute its derivatives and squared magnitude; makes the device current.
+  void derive(const cv::Mat& img) {
+    derivatives_.process(img);
+    magnitude_.create(img.size(), CV_32SC1);
+    direction_map_.create(img.size(), CV_8SC1);
+    seed_mask_.create(img.size(), CV_8UC1);
+    square_magnitude(as_device_image<const short>(derivatives_.gx()), as_device_image<const short>(derivatives_.gy()),
+                     img.rows, img.cols, as_device_image<int>(magnitude_));
+  }
+
+  /// @brief Write the linear indices of a mask's nonzero pixels to `indices_`.
+  /// @return How many there are.
+  int list_pixels(const cv::cuda::GpuMat& mask) {
+    // One row, so its values are contiguous.
+    cv::cuda::ensureSizeIsEnough(1, mask.rows * mask.cols, CV_32SC1, indices_);
+    return static_cast<int>(
+        compact_nonzero(mask.ptr<unsigned char>(), mask.step, mask.rows, mask.cols, scratch_, indices_.ptr<int>()));
+  }
+
+  /// @brief Download the first values of `indices_`.
+  void download_seeds(int count, std::vector<std::size_t>& seeds) {
+    host_indices_.resize(static_cast<std::size_t>(count));
+    if (count > 0) {
+      cv::Mat host(1, count, CV_32SC1, host_indices_.data());
+      indices_.colRange(0, count).download(host);
+    }
+    seeds.assign(host_indices_.begin(), host_indices_.end());
+  }
+
   /// @brief The first values of the buffer for reductions, set to 0.
   cv::cuda::GpuMat zeros(int count) {
     cv::cuda::ensureSizeIsEnough(1, count, CV_32SC1, reduced_);
@@ -132,6 +188,10 @@ class CudaDeviceEdges final : public DeviceEdges {
   cv::cuda::GpuMat seed_mask_{};
   cv::cuda::GpuMat indices_{};  // one row: the seeds' indices in `process`, the labels in `link`
   cv::cuda::GpuMat linked_{};
+  cv::cuda::GpuMat laplace_{};
+  cv::cuda::GpuMat candidates_{};
+  cv::cuda::GpuMat states_{};
+  cv::cuda::GpuMat visits_{};
   cv::cuda::GpuMat reduced_{};
   std::vector<int> host_indices_{};
 };

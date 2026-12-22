@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "crossing_kernel.hpp"
+#include "laplace_kernel.hpp"
 #include "linking_kernel.hpp"
 #include "nms_kernel.hpp"
 #include <opencv2/core.hpp>
@@ -23,9 +25,10 @@ namespace detail {
 
 /// @brief One result of the device edges that is downloaded when it is read.
 enum class EdgeResult : std::uint8_t {
-  kGx,        ///< @brief The x derivative, `CV_16S`
-  kGy,        ///< @brief The y derivative, `CV_16S`
-  kMagnitude  ///< @brief The squared magnitude, `CV_32S`
+  kGx,         ///< @brief The x derivative, `CV_16S`
+  kGy,         ///< @brief The y derivative, `CV_16S`
+  kMagnitude,  ///< @brief The squared magnitude, `CV_32S`
+  kLaplace     ///< @brief The Laplacian, `CV_16S`, after `process_crossings` only
 };
 
 /// @brief An edge source that runs on a CUDA device with given separable kernels.
@@ -34,7 +37,7 @@ class DeviceEdges {
   /// @brief Destroy the device state.
   virtual ~DeviceEdges() = default;
 
-  /// @brief Upload an image, compute its edges on the device and download the direction map and the seeds.
+  /// @brief Upload an image, suppress its gradient on the device and download the direction map and the seeds.
   /// @param img A single-channel 8-bit host image.
   /// @param suppression The thresholds, the border and the directions.
   /// @param[out] direction_map The `CV_8S` direction map, -1 where no edge is kept.
@@ -44,23 +47,38 @@ class DeviceEdges {
                        cv::Mat& direction_map,
                        std::vector<std::size_t>& seeds) = 0;
 
-  /// @brief Download one more result of the last `process`.
+  /// @brief Upload an image, find the zero crossings of its Laplacian on the device and download the direction map and
+  /// the seeds. The derivatives and the magnitude are computed as well.
+  /// @param img A single-channel 8-bit host image.
+  /// @param laplace The weights of the Laplacian.
+  /// @param search The thresholds, the border and how to mark a crossing.
+  /// @param along_gradient True to search along the gradient, false between a pixel and its right and lower neighbor.
+  /// @param[out] direction_map The `CV_8S` direction map, -1 or -2 where no edge is kept.
+  /// @param[out] seeds The linear indices of the seeds in the order the CPU finds them.
+  virtual void process_crossings(const cv::Mat& img,
+                                 const LaplaceWeights& laplace,
+                                 const CrossingSearch& search,
+                                 bool along_gradient,
+                                 cv::Mat& direction_map,
+                                 std::vector<std::size_t>& seeds) = 0;
+
+  /// @brief Download one more result of the last image.
   /// @param which The result.
   /// @param[out] out The host image.
   virtual void fetch(EdgeResult which, cv::Mat& out) const = 0;
 
-  /// @brief Link the edges of the last `process` to their seeds on the device and download the map.
+  /// @brief Link the edges of the last image to their seeds on the device and download the map.
   /// @param map Which map to make.
   /// @param[out] out The host image, `CV_8S` or `CV_8U` as the map says.
   virtual void link(LinkedMap map, cv::Mat& out) = 0;
 
-  /// @brief Count the squared magnitudes of the last `process` as `ThresholdOtsu` does.
+  /// @brief Count the squared magnitudes of the last image as `ThresholdOtsu` does.
   /// @param scale The bins per unit of magnitude, positive and finite.
   /// @param single_precision True to compute the bin in `float`, false in `double`.
   /// @param[in,out] bins The counts; the size says how many bins there are, at most `kMaxDeviceBins`.
   virtual void histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) = 0;
 
-  /// @brief The largest squared magnitude of the last `process`.
+  /// @brief The largest squared magnitude of the last image.
   /// @param border The width of the frame that is left out.
   /// @return The maximum, at least 0.
   virtual int magnitude_max(int border) = 0;

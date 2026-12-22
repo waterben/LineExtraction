@@ -11,15 +11,16 @@
 
 #include <edge/edge_source.hpp>
 #include <edge/threshold_estimator.hpp>
+#include <edge/zc.hpp>
 #include <gpu/backend.hpp>
 #include <gpu/detail/edge_stage.hpp>
 #include <imgproc/derivative_gradient.hpp>
+#include <imgproc/laplace.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <string>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 namespace lsfm {
@@ -37,18 +38,49 @@ struct HasDeviceSuppression<FastNMS8<short, int, DT>> : std::true_type {};
 template <class DT>
 struct HasDeviceSuppression<FastNMS4<short, int, DT>> : std::true_type {};
 
-/// @brief What the device path has to know of a CPU edge source's type; not supported unless specialized.
-/// @tparam CPU The CPU edge source.
-template <class CPU>
-struct EdgeSourceTraits {
+/// @brief True for a detector of zero crossings that has a counterpart on the device.
+/// @tparam ZC The detector policy of `ZeroCrossing`.
+template <class ZC>
+struct HasDeviceCrossing : std::false_type {};
+
+template <class DT, template <class, class> class EM, template <class, class> class P>
+struct HasDeviceCrossing<FastZC<short, short, DT, NCC_BASIC, EM, P>>
+    : std::bool_constant<std::is_same_v<EM<short, DT>, EZCMap8<short, DT>> ||
+                         std::is_same_v<EM<short, DT>, EZCMap4<short, DT>>> {
+  static constexpr bool kNearest = true;
+};
+
+template <class DT, template <class, class> class EM, template <class, class> class P>
+struct HasDeviceCrossing<FastZC<short, short, DT, NCC_NONE, EM, P>>
+    : HasDeviceCrossing<FastZC<short, short, DT, NCC_BASIC, EM, P>> {
+  static constexpr bool kNearest = false;
+};
+
+/// @brief True for a Laplacian that has a counterpart on the device.
+/// @tparam LAPLACE The Laplacian filter.
+template <class LAPLACE>
+struct HasDeviceLaplace : std::false_type {};
+
+template <>
+struct HasDeviceLaplace<LaplaceSimple<uchar, short>> : std::true_type {};
+
+template <>
+struct HasDeviceLaplace<LoG<uchar, short>> : std::true_type {};
+
+template <>
+struct HasDeviceLaplace<LaplaceCV<uchar, short>> : std::true_type {};
+
+/// @brief What the device path has to know of a gradient's type; not supported unless specialized.
+/// @tparam GRAD The gradient filter.
+template <class GRAD>
+struct GradientTraits {
   static constexpr bool kSupported = false;
 };
 
-template <class DT, template <class, class> class GO, template <class, class> class DO, class NT, class NMS>
-struct EdgeSourceTraits<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, DT, GO, QuadraticMagnitude, DO>,
-                                       NonMaximaSuppression<short, int, NT, NMS>>> {
+template <class DT, template <class, class> class GO, template <class, class> class DO>
+struct GradientTraits<DerivativeGradient<uchar, short, int, DT, GO, QuadraticMagnitude, DO>> {
   // Another backend applies the kernels, so the derivative has to give them.
-  static constexpr bool kSupported = HasDeviceSuppression<NMS>::value && requires(const GO<uchar, short>& derivative) {
+  static constexpr bool kSupported = requires(const GO<uchar, short>& derivative) {
     derivative.derivativeKernel();
     derivative.smoothingKernel();
   };
@@ -56,10 +88,107 @@ struct EdgeSourceTraits<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, DT,
   using DirectionOperator = DO<short, DT>;
 };
 
+/// @brief The part of a request that describes the gradient and the frame without edges.
+/// @tparam CPU The CPU edge source.
+/// @param source The source with its current settings.
+/// @return The request, whose thresholds are to be set.
+template <class CPU>
+EdgeRequest gradient_request(const CPU& source) {
+  const auto& derivative = source.responseFilter().derivative();
+  EdgeRequest request;
+  request.derivative = derivative.name();
+  request.derivative_kernel = derivative.derivativeKernel();
+  request.smoothing_kernel = derivative.smoothingKernel();
+  request.border = source.pixelExtractor().border();
+  request.directions = CPU::NUM_DIR;
+  return request;
+}
+
+/// @brief Set the absolute thresholds as the CPU sources do: not below 0, and the smaller one first.
+/// @param request The request.
+/// @param low One threshold.
+/// @param high The other one.
+inline void set_thresholds(EdgeRequest& request, int low, int high) {
+  request.low = std::max(std::min(low, high), 0);
+  request.high = std::max(std::max(low, high), 0);
+}
+
+/// @brief What the device path has to know of a CPU edge source's type; not supported unless specialized.
+/// @tparam CPU The CPU edge source.
+template <class CPU>
+struct EdgeSourceTraits {
+  static constexpr bool kSupported = false;
+};
+
+template <class GRAD, class DT, class NMS>
+struct EdgeSourceTraits<EdgeSourceGRAD<GRAD, NonMaximaSuppression<short, int, DT, NMS>>> : GradientTraits<GRAD> {
+  static constexpr bool kSupported = GradientTraits<GRAD>::kSupported && HasDeviceSuppression<NMS>::value;
+
+  /// @brief The settings of a source as they are now.
+  /// @tparam CPU The CPU edge source.
+  /// @param source The source.
+  /// @return The request for the device path.
+  template <class CPU>
+  static EdgeRequest request(CPU& source) {
+    EdgeRequest request = gradient_request(source);
+    const auto& gradient = source.responseFilter();
+    const auto& suppression = source.pixelExtractor();
+    request.use_direction = source.valueUseDir().getInt() != 0;
+    set_thresholds(request, gradient.magnitudeThreshold(suppression.thresholdLow()),
+                   gradient.magnitudeThreshold(suppression.thresholdHigh()));
+    return request;
+  }
+
+  /// @brief Add the results that are not the gradient's: there are none.
+  /// @tparam CPU The CPU edge source.
+  /// @param source The source.
+  /// @param stage The device path with the last image's results.
+  /// @param results The results to add to.
+  template <class CPU>
+  static void add_results([[maybe_unused]] const CPU& source,
+                          [[maybe_unused]] const EdgeStage& stage,
+                          [[maybe_unused]] FilterResults& results) {}
+};
+
+template <class LAPLACE, class GRAD, class DT, class ZC>
+struct EdgeSourceTraits<EdgeSourceLAPLACE<LAPLACE, GRAD, ZeroCrossing<short, short, DT, ZC>>> : GradientTraits<GRAD> {
+  static constexpr bool kSupported =
+      GradientTraits<GRAD>::kSupported && HasDeviceLaplace<LAPLACE>::value && HasDeviceCrossing<ZC>::value;
+
+  /// @brief The settings of a source as they are now.
+  /// @tparam CPU The CPU edge source.
+  /// @param source The source.
+  /// @return The request for the device path.
+  template <class CPU>
+  static EdgeRequest request(CPU& source) {
+    EdgeRequest request = gradient_request(source);
+    const LAPLACE& laplace = source.laplaceFilter();
+    const auto& crossings = source.pixelExtractor();
+    const int options = source.valueDirOps().getInt();
+    request.use_direction = options == ESDO_DIR;
+    set_thresholds(request, laplace.laplaceThreshold(crossings.thresholdLow()),
+                   laplace.laplaceThreshold(crossings.thresholdHigh()));
+    request.crossing = CrossingRequest{laplace.name(), laplace.kernel(), options == ESDO_GXGY,
+                                       HasDeviceCrossing<ZC>::kNearest, std::is_same_v<DT, float>};
+    return request;
+  }
+
+  /// @brief Add the results that are not the gradient's: the Laplacian.
+  /// @tparam CPU The CPU edge source.
+  /// @param source The source.
+  /// @param stage The device path with the last image's results.
+  /// @param results The results to add to.
+  template <class CPU>
+  static void add_results(const CPU& source, const EdgeStage& stage, FilterResults& results) {
+    results["laplace"] = FilterData(stage.laplace(), source.laplaceFilter().laplaceRange());
+  }
+};
+
 }  // namespace detail
 
 /// @brief An edge source that runs where the backend policy says: the CPU edge source it derives from, or the same
-/// derivative, squared magnitude, non-maximum suppression and seed list on a CUDA device.
+/// derivative, squared magnitude, edge pixels and seed list on a CUDA device. The edge pixels are those of a
+/// non-maximum suppression of the gradient, or the zero crossings of a Laplacian.
 ///
 /// It takes the place of its CPU source as the edge source type of a line detector:
 ///
@@ -71,21 +200,26 @@ struct EdgeSourceTraits<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, DT,
 ///
 /// Options, constructors, constants and types are the CPU source's, and every result is equal to the CPU source's on
 /// either backend. The policy is mode auto with the default threshold until `policy` sets another one; it is asked
-/// per image about the operation `edges.<derivative>.<taps>`, such as `edges.sobel.3`.
+/// per image about the operation `edges.<derivative>.<taps>`, such as `edges.sobel.3`, to which a source of zero
+/// crossings adds its Laplacian, as in `edges.sobel.3.laplace.3`.
 ///
 /// In every mode the CPU runs an image that is not `CV_8UC1`, is a region of a larger one or is not larger than the
-/// kernel's reach; a kernel of more than `kMaxGpuKernelTaps` taps, or whose response to an 8-bit image can exceed
-/// 27145, as a Sobel of 7 taps does; `es_use_dir`; and an `nms_border` below 1 or that leaves no pixel.
+/// kernel's reach; a derivative of more than `kMaxGpuKernelTaps` taps; `es_use_dir`, or `es_dir_ops` 2; and an
+/// `nms_border` that leaves no pixel or is below 1, or below 2 for zero crossings with `es_dir_ops` 0. It also runs a
+/// suppression of derivatives whose response to an 8-bit image can exceed 27145, as a Sobel of 7 taps does; and zero
+/// crossings of a Laplacian of more than 11x11 weights, or where the response of a filter can exceed 2^24.
 /// `choice` names the cause.
 ///
-/// @note Read the results through this class. After an image on the device, `responseFilter()` and `pixelExtractor()`
-/// hold the current options but not the image's results.
-/// @note The derivatives and the magnitude stay on the device until they are first read. A getter that reads them, and
-/// `policy` where they are not read yet, throws `cv::Exception` when the device fails then.
+/// @note Read the results through this class. After an image on the device, `responseFilter()`, `laplaceFilter()` and
+/// `pixelExtractor()` hold the current options but not the image's results.
+/// @note The derivatives, the magnitude and the Laplacian stay on the device until they are first read. A getter that
+/// reads them, and `policy` where they are not read yet, throws `cv::Exception` when the device fails then.
 /// `hysteresis`, `hysteresis_binary`, `threshold` and `magnitudeMax` turn to the CPU instead, and the context's warner
 /// says so; the last two throw as well where the magnitude they then need cannot be downloaded.
 /// @tparam CPU An `EdgeSourceGRAD` of a `DerivativeGradient<uchar, short, int, ...>` with `QuadraticMagnitude` and a
-/// derivative that gives its kernels, and of a `NonMaximaSuppression<short, int, ...>` with `FastNMS8` or `FastNMS4`.
+/// derivative that gives its kernels, and of a `NonMaximaSuppression<short, int, ...>` with `FastNMS8` or `FastNMS4`;
+/// or an `EdgeSourceLAPLACE` of a `LaplaceSimple`, `LoG` or `LaplaceCV<uchar, short>`, of such a gradient, and of a
+/// `ZeroCrossing<short, short, ...>` with a `FastZC` that takes `NCC_BASIC` or `NCC_NONE` and `EZCMap8` or `EZCMap4`.
 template <class CPU>
 class SwitchedEdgeSource : public CPU {
   using Traits = detail::EdgeSourceTraits<CPU>;
@@ -141,11 +275,12 @@ class SwitchedEdgeSource : public CPU {
   /// @param img The image.
   void process(const cv::Mat& img) override {
     direction_.release();
-    if (!stage_.process(img, request())) CPU::process(img);
+    if (!stage_.process(img, Traits::request(static_cast<CPU&>(*this)))) CPU::process(img);
   }
 
-  /// @brief All results of the gradient.
-  /// @return `gx`, `gy`, `mag` and `dir` with their ranges, as the CPU source gives them.
+  /// @brief All results of the filters.
+  /// @return `gx`, `gy`, `mag` and `dir`, and `laplace` of a source that has one, with their ranges, as the CPU source
+  /// gives them.
   FilterResults results() const override {
     if (!stage_.on_device()) return CPU::results();
     const auto& gradient = this->responseFilter();
@@ -154,6 +289,7 @@ class SwitchedEdgeSource : public CPU {
     ret["gy"] = FilterData(gy(), gradient.gradientRange());
     ret["mag"] = FilterData(magnitude(), gradient.magnitudeRange());
     ret["dir"] = FilterData(direction(), gradient.directionRange());
+    Traits::add_results(static_cast<const CPU&>(*this), stage_, ret);
     return ret;
   }
 
@@ -169,7 +305,8 @@ class SwitchedEdgeSource : public CPU {
   /// @return A `CV_32S` image.
   cv::Mat magnitude() const override { return stage_.on_device() ? stage_.magnitude() : CPU::magnitude(); }
 
-  /// @brief The largest squared magnitude inside the border, found on the device after an image there.
+  /// @brief The largest squared magnitude the CPU source gives, found on the device after an image there: that inside
+  /// the border for a suppression, and that of the whole image for zero crossings.
   /// @return The maximum.
   double magnitudeMax() const override { return stage_.on_device() ? stage_.magnitude_max() : CPU::magnitudeMax(); }
 
@@ -182,11 +319,11 @@ class SwitchedEdgeSource : public CPU {
   }
 
   /// @brief The direction map of the last image.
-  /// @return A `CV_8S` image, -1 where no edge is kept.
+  /// @return A `CV_8S` image, negative where no edge is kept.
   cv::Mat directionMap() const override { return stage_.on_device() ? stage_.direction_map() : CPU::directionMap(); }
 
   /// @brief The seeds of the last image.
-  /// @return Their linear indices in row-major order.
+  /// @return Their linear indices in the CPU source's order, which is row-major for a suppression.
   const IndexVector& seeds() const override { return stage_.on_device() ? stage_.seeds() : CPU::seeds(); }
 
   /// @brief The threshold an estimator finds in the last image's squared magnitude, counted on the device after an
@@ -226,25 +363,6 @@ class SwitchedEdgeSource : public CPU {
   std::string name() const override { return "switched_" + CPU::name(); }
 
  private:
-  /// @brief The settings of the CPU source as they are now.
-  /// @return The request for the device path.
-  detail::EdgeRequest request() {
-    const auto& gradient = this->responseFilter();
-    const auto& suppression = this->pixelExtractor();
-    detail::EdgeRequest request;
-    request.derivative = gradient.derivative().name();
-    request.derivative_kernel = gradient.derivative().derivativeKernel();
-    request.smoothing_kernel = gradient.derivative().smoothingKernel();
-    request.use_direction = this->valueUseDir().getInt() != 0;
-    // As NonMaximaSuppression::process turns its relative thresholds into absolute ones.
-    request.low = std::max(gradient.magnitudeThreshold(suppression.thresholdLow()), 0);
-    request.high = std::max(gradient.magnitudeThreshold(suppression.thresholdHigh()), 0);
-    if (request.low > request.high) std::swap(request.low, request.high);
-    request.border = suppression.border();
-    request.directions = CPU::NUM_DIR;
-    return request;
-  }
-
   detail::EdgeStage stage_{};
   mutable cv::Mat direction_{};
 };
@@ -256,5 +374,15 @@ template <class FT, class NMS = FastNMS8<short, int, FT>>
 using SwitchedSobelEdgeSource =
     SwitchedEdgeSource<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, FT, SobelDerivative, QuadraticMagnitude>,
                                       NonMaximaSuppression<short, int, FT, NMS>>>;
+
+/// @brief A switched edge source that finds the zero crossings of a Laplacian, with a Sobel gradient.
+/// @tparam FT The floating-point type of the detector.
+/// @tparam LAPLACE The Laplacian: `LaplaceSimple`, `LoG` or `LaplaceCV`, from `uchar` to `short`.
+/// @tparam ZC The detector of the crossings, a `FastZC`.
+template <class FT, class LAPLACE = LaplaceSimple<uchar, short>, class ZC = FastZC<short, short, FT>>
+using SwitchedLaplaceEdgeSource =
+    SwitchedEdgeSource<EdgeSourceLAPLACE<LAPLACE,
+                                         DerivativeGradient<uchar, short, int, FT, SobelDerivative, QuadraticMagnitude>,
+                                         ZeroCrossing<short, short, FT, ZC>>>;
 
 }  // namespace lsfm
