@@ -1,9 +1,16 @@
 """lib_gpu - the runtime switch between the CPU and CUDA"""
 
 load("//tools/bazel:cc.bzl", "project_cc_binary", "project_cc_library", "project_cc_tests")
+load("//tools/bazel:cuda.bzl", "project_cuda_library")
 load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
 
 package(default_visibility = ["//visibility:public"])
+
+# The .cu files; only a build with CUDA compiles them.
+project_cuda_library(
+    name = "gpu_kernels",
+    visibility = ["//visibility:private"],
+)
 
 project_cc_library(
     name = "lib_gpu",
@@ -15,6 +22,7 @@ project_cc_library(
         "@nlohmann_json//:json",
         "@opencv//:core",
     ] + if_cuda_enabled([
+        ":gpu_kernels",
         "@opencv_contrib//:cudaarithm",
         "@opencv_contrib//:cudafilters",
     ]),
