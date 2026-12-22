@@ -9,6 +9,7 @@
 #include <gpu/calibration.hpp>
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
+#include <gpu/lbd.hpp>
 #include <gpu/matcher.hpp>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
@@ -342,6 +343,39 @@ void bind_gpu(py::module_& m) {
       .def_property_readonly("reason", [](const SwitchedGradient& g) { return g.choice().reason; })
       .def_property_readonly("operation", &SwitchedGradient::operation,
                              "The operation name of the policy and the calibration, such as 'gradient.sobel.3'.");
+
+  py::class_<SwitchedLbd>(m, "SwitchedLbd",
+                          "The LBD descriptors of line segments, on the CPU or on a CUDA device as the policy decides\n"
+                          "per call.")
+      .def(py::init([](int bands, int band_width, const BackendPolicy& policy) {
+             LbdSpec spec;
+             spec.bands = bands;
+             spec.band_width = band_width;
+             return std::make_unique<SwitchedLbd>(spec, policy);
+           }),
+           py::arg("bands") = LbdSpec().bands, py::arg("band_width") = LbdSpec().band_width,
+           py::arg("policy") = BackendPolicy(),
+           "bands is the number of bands along a line and band_width the rows of pixels of one; both from 1 to 100.")
+      .def(
+          "describe",
+          // Every call fills a matrix of its own, so the returned array never changes.
+          [](SwitchedLbd& lbd, const cv::Mat& dx, const cv::Mat& dy, const std::vector<LineSegment2f>& lines) {
+            return cv::Mat(lbd.describe(dx, dy, lines));
+          },
+          py::arg("dx"), py::arg("dy"), py::arg("lines"),
+          "The descriptors of a list of le_geometry.LineSegment as a float32 array of one row of 8 * bands values per\n"
+          "line. dx and dy are 2-D gradient arrays of one shape, both int16 or both float32. The row of a line "
+          "shorter\n"
+          "than a pixel, or over a region without a gradient, is NaN. Raises ValueError for other arrays and for a "
+          "line\n"
+          "that is not finite or reaches beyond 2^24 pixels.")
+      .def_property_readonly(
+          "backend", [](const SwitchedLbd& lbd) { return backend_name(lbd.backend()); },
+          "'cpu' or 'cuda': where the last call ran.")
+      .def_property_readonly("reason", [](const SwitchedLbd& lbd) { return lbd.choice().reason; })
+      .def_property_readonly(
+          "operation", [](const SwitchedLbd& lbd) { return lbd_operation(lbd.spec()); },
+          "The operation name of the policy and the calibration, such as 'lbd.9x7'.");
 
   py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
                               "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"
