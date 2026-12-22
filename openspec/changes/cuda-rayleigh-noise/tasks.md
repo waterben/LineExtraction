@@ -33,7 +33,8 @@ Covers: The GPU results agree with the CPU results
   - Test: none -- the benchmark's tasks have no test; its baseline is compared for two odd DFT sides by `evaluation/performance/tests/test_parallel_frequency.cpp`, which gains that size
   - Change: `evaluation/performance/src/gpuFrequency.cpp`, `evaluation/performance/tests/test_parallel_frequency.cpp`, `evaluation/performance/README.md`
   - Validate: `bazel test //evaluation/performance:test_parallel_frequency`
-- [ ] 2.3 Run the device cases on a GTX 1060, on Linux and on Windows
+- [x] 2.3 Run the device cases on a GTX 1060, on Linux and on Windows
   - Test: none -- records the run of the cases 1.1 and 2.1 name on a device, which no CI job of this branch has
   - Change: `openspec/changes/cuda-rayleigh-noise/tasks.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 //libs/gpu:test_frequency`
+  - Outcome: 2026-12-22 at accebb6, GTX 1060, CUDA 12.6, Linux and Windows: 26 of 26 cases of `test_frequency` pass on both and none skips. With noise method -2 the phase congruency differs by at most 6.0e-5, for `pc_sqf` with two odd DFT sides included.
