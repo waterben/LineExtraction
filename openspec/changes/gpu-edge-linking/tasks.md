@@ -12,7 +12,7 @@ Touches: `libs/gpu/**`, `libs/edge/**`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/edge/...`
 - [ ] 1.2 Give the Otsu threshold and the maximum of the last image from the device
   - Test: `libs/gpu/tests/test_switched_edge_source.cpp::SwitchedEdgeSource` -- fails today because `threshold` does not exist; the device cases compare it over bins, precisions and ranges
-  - Change: `libs/gpu/src/magnitude_kernel.hpp`, `libs/gpu/src/magnitude_kernel.cu`, `libs/gpu/src/device_image.hpp`, `libs/gpu/src/nms_kernel.hpp`, `libs/gpu/src/nms_kernel.cu`, `libs/gpu/src/device_edges.hpp`, `libs/gpu/src/edge_stage.cpp`, `libs/gpu/src/edge_stage_cuda.cpp`, `libs/gpu/include/gpu/detail/edge_stage.hpp`, `libs/gpu/include/gpu/edge_source.hpp`, `libs/gpu/README.md`, `libs/gpu/tests/test_switched_edge_source.cpp`
+  - Change: `libs/gpu/src/magnitude_kernel.hpp`, `libs/gpu/src/magnitude_kernel.cu`, `libs/gpu/src/device_image.hpp`, `libs/gpu/src/device_image.cuh`, `libs/gpu/src/nms_kernel.hpp`, `libs/gpu/src/nms_kernel.cu`, `libs/gpu/src/device_edges.hpp`, `libs/gpu/src/edge_stage.cpp`, `libs/gpu/src/edge_stage_cuda.cpp`, `libs/gpu/include/gpu/detail/edge_stage.hpp`, `libs/gpu/include/gpu/edge_source.hpp`, `libs/gpu/README.md`, `libs/gpu/tests/test_switched_edge_source.cpp`
   - Validate: `bazel test //libs/gpu/...`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:all`, `python3 -m tools.ci.targets run lint-cpp format-check-cpp docs-cpp`
 
 ## 2. WP-002 Hysteresis on the device

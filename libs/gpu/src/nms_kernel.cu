@@ -5,11 +5,10 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include "current_device.cuh"
+#include "device_image.cuh"
 #include "nms_kernel.hpp"
 
-#include <cstddef>
 #include <cuda_runtime.h>
-#include <type_traits>
 
 namespace lsfm {
 namespace detail {
@@ -24,14 +23,6 @@ constexpr int kTileRows = 8;
 constexpr int kOne = 1 << 15;
 constexpr int kTan22 = 13573;
 constexpr int kTwo = 1 << 16;
-
-/// @brief A pixel of a pitched image; the byte pointer is const where the pixel type is.
-template <class T>
-__device__ T& at(const DeviceImage<T>& image, int row, int col) {
-  using Byte = std::conditional_t<std::is_const_v<T>, const char, char>;
-  auto* const line = reinterpret_cast<Byte*>(image.data) + static_cast<std::size_t>(row) * image.step;
-  return reinterpret_cast<T*>(line)[col];
-}
 
 /// @brief The direction of a pixel that is a maximum across its edge, else -1.
 /// @param m The pixel's magnitude.
@@ -106,7 +97,7 @@ void suppress_on_device(DeviceImage<const short> gx,
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   const dim3 tile(kTileCols, kTileRows);
-  const dim3 grid((cols + kTileCols - 1) / kTileCols, (rows + kTileRows - 1) / kTileRows);
+  const dim3 grid = grid_over(rows, cols, kTileRows, kTileCols);
   square_magnitude<<<grid, tile>>>(gx, gy, rows, cols, magnitude);
   check(cudaGetLastError(), "edge source", "launch the magnitude kernel");
   suppress<<<grid, tile>>>(gx, gy, rows, cols, suppression, magnitude, direction_map, seeds);

@@ -17,6 +17,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +40,7 @@ using lsfm::NV;
 using lsfm::QuadraticMagnitude;
 using lsfm::SwitchedEdgeSource;
 using lsfm::SwitchedSobelEdgeSource;
+using lsfm::ThresholdOtsu;
 
 template <template <class, class> class DERIVATIVE, class NMS, class FT = float>
 using CpuEdges = EdgeSourceGRAD<DerivativeGradient<uchar, short, int, FT, DERIVATIVE, QuadraticMagnitude>,
@@ -74,6 +79,12 @@ bool equal(const cv::Mat& a, const cv::Mat& b) {
   return a.size() == b.size() && a.type() == b.type() && cv::norm(a, b, cv::NORM_INF) == 0.0;
 }
 
+/// Expect an estimator to find the same threshold in both sources.
+template <class SWITCHED, class CPU, int N, class FT>
+void expect_equal_threshold(const SWITCHED& switched, const CPU& cpu, const ThresholdOtsu<int, N, FT>& estimator) {
+  EXPECT_EQ(switched.threshold(estimator), estimator.process(cpu.magnitude())) << N << " bins";
+}
+
 /// Expect every result of a source to equal the CPU source's with the same options.
 template <class CPU>
 void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& img) {
@@ -87,7 +98,17 @@ void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& i
   EXPECT_TRUE(equal(switched.directionMap(), cpu.directionMap()));
   EXPECT_EQ(switched.seeds(), cpu.seeds());
   EXPECT_EQ(switched.magnitudeMax(), cpu.magnitudeMax());
+  EXPECT_TRUE(equal(switched.hysteresis(), cpu.hysteresis()));
   EXPECT_TRUE(equal(switched.hysteresis_binary(), cpu.hysteresis_binary()));
+  EXPECT_EQ(switched.hysteresis_edgels(), cpu.hysteresis_edgels());
+
+  // Over the image's own range, as a caller estimates a threshold; over one that leaves pixels out; and with more
+  // bins than the device takes.
+  const int max = static_cast<int>(cpu.magnitudeMax());
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, float>(max + 1));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 512, float>(max / 3 + 1));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, double>(max + 1));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 8192, float>(max + 1));
 
   const lsfm::FilterResults results = switched.results();
   const lsfm::FilterResults expected = cpu.results();
@@ -234,6 +255,58 @@ TEST(SwitchedEdgeSource, ADeviceThatFailsFallsBackToTheCpu) {
   EXPECT_NE(edges.choice().reason.find("no CUDA edge source"), std::string::npos) << edges.choice().reason;
 #endif
   expect_equals_cpu(edges, img);
+}
+
+/// A spiral whose contour winds four times around the center, too weak for a seed but for its outer end, and next to
+/// it a bar that is weak all along.
+cv::Mat winding_image() {
+  cv::Mat img(260, 300, CV_8UC1, cv::Scalar(100));
+  constexpr double kWeak = 112.0;
+  constexpr int kSteps = 1440;
+  const auto point = [](int step) {
+    const double angle = step * CV_PI / 180.0;
+    const double radius = 15.0 + step * 100.0 / kSteps;
+    return cv::Point(cvRound(125.0 + radius * std::cos(angle)), cvRound(130.0 + radius * std::sin(angle)));
+  };
+  for (int step = 1; step < kSteps; ++step) {
+    // The last quarter turn brightens little by little, so the contour has no gap.
+    const double value = kWeak + std::max(0, step - kSteps + 90);
+    cv::line(img, point(step - 1), point(step), cv::Scalar(value), 9);
+  }
+  cv::rectangle(img, cv::Rect(260, 20, 20, 200), cv::Scalar(kWeak), cv::FILLED);
+  cv::GaussianBlur(img, img, cv::Size(7, 7), 1.5);
+  return img;
+}
+
+/// Expect a source to link the winding edge, to drop the weak one and to equal the CPU source.
+void expect_links_the_winding_edge(SwitchedEdgeSource<Sobel8>& edges) {
+  edges.value({NV("nms_th_low", 0.01), NV("nms_th_high", 0.1)});
+  const cv::Mat img = winding_image();
+  edges.process(img);
+  ASSERT_FALSE(edges.seeds().empty());
+  const lsfm::EdgeSourceI& source = edges;
+  const cv::Mat linked = source.hysteresis();
+  const cv::Rect winding(0, 0, 252, img.rows);
+  const cv::Rect weak(252, 0, img.cols - 252, img.rows);
+  EXPECT_GT(cv::countNonZero(linked(winding) >= 0), 1000);
+  EXPECT_GT(cv::countNonZero(edges.directionMap()(weak) >= 0), 200);
+  EXPECT_EQ(cv::countNonZero(linked(weak) >= 0), 0);
+  expect_equals_cpu(edges, img);
+}
+
+TEST(SwitchedEdgeSource, LinksAWeakEdgeToItsSeedOnTheCpu) {
+  SwitchedEdgeSource<Sobel8> edges;
+  edges.policy(policy_of(BackendMode::kCpu));
+  expect_links_the_winding_edge(edges);
+}
+
+TEST(SwitchedEdgeSource, AStageWithoutADeviceLeavesTheWorkToTheCpu) {
+  const lsfm::detail::EdgeStage stage;
+  cv::Mat linked;
+  std::vector<std::size_t> bins(256);
+  EXPECT_FALSE(stage.hysteresis(linked));
+  EXPECT_FALSE(stage.hysteresis_binary(linked));
+  EXPECT_FALSE(stage.histogram(1.0, true, bins));
 }
 
 /// An image with lines a detector finds, large enough for the vote thresholds of the Hough transforms.
@@ -419,6 +492,53 @@ TEST_F(SwitchedEdgeSourceOnDevice, KeepsTheResultsWhenThePolicyChanges) {
   edges.process(img);
   EXPECT_EQ(edges.backend(), Backend::kCpu);
   expect_equals_cpu(edges, img);
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, LinksAWeakEdgeToItsSeed) {
+  SwitchedEdgeSource<Sobel8> edges;
+  edges.policy(policy_of(BackendMode::kCuda));
+  expect_links_the_winding_edge(edges);
+  EXPECT_EQ(edges.backend(), Backend::kCuda) << edges.choice().reason;
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, LinksAndCountsOnTheDevice) {
+  // The source would hide a device that fails here behind the CPU, so the stage is asked itself.
+  std::ostringstream warnings;
+  lsfm::OnceWarner warner(warnings);
+  BackendContext context = context_of(true);
+  context.warner = &warner;
+  lsfm::detail::EdgeStage stage;
+  stage.policy(policy_of(BackendMode::kCuda), context);
+  lsfm::detail::EdgeRequest request;
+  request.derivative = "sobel";
+  request.derivative_kernel = lsfm::SobelDerivative<uchar, short>(3).derivativeKernel();
+  request.smoothing_kernel = lsfm::SobelDerivative<uchar, short>(3).smoothingKernel();
+  request.low = 1000;
+  request.high = 20000;
+  const cv::Mat img = test_image();
+  ASSERT_TRUE(stage.process(img, request)) << stage.choice().reason;
+
+  cv::Mat linked;
+  EXPECT_TRUE(stage.hysteresis(linked));
+  EXPECT_EQ(linked.type(), CV_8SC1);
+  EXPECT_TRUE(stage.hysteresis_binary(linked));
+  EXPECT_EQ(linked.type(), CV_8UC1);
+  std::vector<std::size_t> bins(4096);
+  EXPECT_TRUE(stage.histogram(0.5, true, bins));
+  EXPECT_TRUE(stage.histogram(0.5, false, bins));
+  EXPECT_GT(stage.magnitude_max(), 0.0);
+  EXPECT_EQ(warnings.str(), "");
+
+  // What the device does not take, and what is left once another policy dropped it.
+  bins.resize(4097);
+  EXPECT_FALSE(stage.histogram(0.5, true, bins));
+  bins.resize(256);
+  EXPECT_FALSE(stage.histogram(std::numeric_limits<double>::infinity(), true, bins));
+  const double max = stage.magnitude_max();
+  stage.policy(policy_of(BackendMode::kCpu), context);
+  EXPECT_FALSE(stage.hysteresis(linked));
+  EXPECT_FALSE(stage.histogram(0.5, true, bins));
+  EXPECT_EQ(stage.magnitude_max(), max);
 }
 
 TEST_F(SwitchedEdgeSourceOnDevice, DetectorsFindTheSameSegments) {

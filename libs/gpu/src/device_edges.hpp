@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "linking_kernel.hpp"
 #include "nms_kernel.hpp"
 #include <opencv2/core.hpp>
 
@@ -47,6 +48,22 @@ class DeviceEdges {
   /// @param which The result.
   /// @param[out] out The host image.
   virtual void fetch(EdgeResult which, cv::Mat& out) const = 0;
+
+  /// @brief Link the edges of the last `process` to their seeds on the device and download the map.
+  /// @param map Which map to make.
+  /// @param[out] out The host image, `CV_8S` or `CV_8U` as the map says.
+  virtual void link(LinkedMap map, cv::Mat& out) = 0;
+
+  /// @brief Count the squared magnitudes of the last `process` as `ThresholdOtsu` does.
+  /// @param scale The bins per unit of magnitude, positive and finite.
+  /// @param single_precision True to compute the bin in `float`, false in `double`.
+  /// @param[in,out] bins The counts; the size says how many bins there are, at most `kMaxDeviceBins`.
+  virtual void histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) = 0;
+
+  /// @brief The largest squared magnitude of the last `process`.
+  /// @param border The width of the frame that is left out.
+  /// @return The maximum, at least 0.
+  virtual int magnitude_max(int border) = 0;
 };
 
 /// @brief Create the device edges.

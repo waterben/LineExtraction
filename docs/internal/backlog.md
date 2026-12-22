@@ -29,23 +29,26 @@ change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
 ## GPU edge source
 
 The edge source on the GPU, in five changes, each one branch and one pull
-request, in this order; the first two, the build of the package's own CUDA
-kernels and `SwitchedEdgeSource` with its suppression and seeds, are done. Each
-is removed from this list in the change that executes it.
+request, in this order; the first three, the build of the package's own CUDA
+kernels, `SwitchedEdgeSource` with its suppression and seeds, and its thresholds
+and hysteresis, are done. Each is removed from this list in the change that
+executes it.
 
-3. **Thresholds and hysteresis.** Otsu from a device histogram, equal to
-   `ThresholdOtsu`, and hysteresis linking on the GPU.
 4. **Zero crossing.** The Laplace and zero-crossing edge source.
-   Independent of 3.
 5. **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
    rows and the `le_gpu` binding, for the measurement on the machines with a
-   GPU. Depends on 3 and 4 for their rows.
+   GPU. Depends on 4 for its rows.
 
 ## Other
 
 - **`LsdLdES` does not compile.** Its `const` `imageData()` changes `imageData_`,
   which is not `mutable` as it is in the other detectors, so no program can
   instantiate the class. Make the member `mutable` and add a test.
+- **`hysteresis_binary` does not follow every edge.** It converts the direction
+  map to `uchar`, where -1 (no edge) and direction 0 are both 0, so it stops at an
+  edge pixel of direction 0 that is not a seed; `hysteresis` follows it. `LsdLd`,
+  and so `LsdHough`, reads the binary map. A fix changes the segments it finds, and
+  has to change `libs/gpu/src/linking_kernel.cu` with it.
 - **The suppression reads outside the image for some borders.** With an
   `nms_border` of 0, or one wider than half the image, `FastNMS8` and `FastNMS4`
   (`edge/nms.hpp`) read past the image. Limit the border to at least 1 and skip

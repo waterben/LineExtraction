@@ -143,6 +143,25 @@ the seeds come back. `gx`, `gy` and the magnitude follow when they are first rea
 and the direction is then computed on the CPU. Every result is equal to the CPU
 source's, the order of the seeds included.
 
+What reads the edges next stays on the device too:
+
+- `hysteresis()` and `hysteresis_binary()` link the weak edges to the seeds there,
+  by labeling the connected edge pixels, and download the linked map.
+  `hysteresis_edgels()` runs on the CPU, since the order of its indices is that of
+  the CPU's search.
+- `threshold(estimator)` gives what a `ThresholdOtsu<int, N, FT>` finds in the
+  squared magnitude, from a histogram counted on the device, and `magnitudeMax()`
+  finds the maximum there. Neither downloads the magnitude:
+
+```cpp
+const int max = static_cast<int>(source.magnitudeMax());
+const int otsu = source.threshold(lsfm::ThresholdOtsu<int>(max));
+```
+
+If the device fails in one of these four, the CPU computes the result and the
+context's warner says so once. A histogram of more than 4096 bins is counted on the
+CPU.
+
 The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`.
 Nothing measures that operation yet, so `auto` uses `min_pixels`. In every mode
 the CPU runs:

@@ -6,14 +6,19 @@
 //*****************************************************************************************
 #include "device_edges.hpp"
 #include "device_support.hpp"
+#include "magnitude_kernel.hpp"
 #include <gpu/detail/edge_stage.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace lsfm {
 namespace detail {
@@ -78,6 +83,25 @@ struct EdgeStage::Impl {
   const cv::Mat& fetch(EdgeResult which, cv::Mat& cache) const {
     if (cache.empty()) device->fetch(which, cache);
     return cache;
+  }
+
+  /// @brief Ask the device about the last image; the CPU can answer as well, so a failure is a warning.
+  /// @param what What the device is asked to do, for the warning.
+  /// @param ask Asks it.
+  /// @return False without a device that holds the last image, and when it failed.
+  template <class ASK>
+  bool ask_device(const char* what, const ASK& ask) const {
+    if (choice.backend != Backend::kCuda || !device) return false;
+    try {
+      ask(*device);
+      return true;
+    } catch (const std::exception& e) {
+      if (context.warner != nullptr) {
+        context.warner->warn("edges-device-failed",
+                             std::string("the device could not ") + what + " (" + e.what() + "); the CPU does it");
+      }
+      return false;
+    }
   }
 
   /// @brief Run the device path; an exception leaves no result behind.
@@ -155,11 +179,30 @@ const cv::Mat& EdgeStage::gy() const { return impl_->fetch(EdgeResult::kGy, impl
 const cv::Mat& EdgeStage::magnitude() const { return impl_->fetch(EdgeResult::kMagnitude, impl_->magnitude); }
 
 double EdgeStage::magnitude_max() const {
-  const cv::Mat& mag = magnitude();
   const int border = impl_->border;
+  int device_max = 0;
+  if (impl_->ask_device("find the largest magnitude",
+                        [&](DeviceEdges& device) { device_max = device.magnitude_max(border); })) {
+    return device_max;
+  }
+  const cv::Mat& mag = magnitude();
   double max = 0.0;
   cv::minMaxLoc(mag(cv::Range(border, mag.rows - border), cv::Range(border, mag.cols - border)), nullptr, &max);
   return max;
+}
+
+bool EdgeStage::histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) const {
+  if (bins.size() > static_cast<std::size_t>(kMaxDeviceBins) || !std::isfinite(scale) || scale <= 0.0) return false;
+  return impl_->ask_device("count the magnitudes",
+                           [&](DeviceEdges& device) { device.histogram(scale, single_precision, bins); });
+}
+
+bool EdgeStage::hysteresis(cv::Mat& out) const {
+  return impl_->ask_device("link the edges", [&](DeviceEdges& device) { device.link(LinkedMap::kDirections, out); });
+}
+
+bool EdgeStage::hysteresis_binary(cv::Mat& out) const {
+  return impl_->ask_device("link the edges", [&](DeviceEdges& device) { device.link(LinkedMap::kBinary, out); });
 }
 
 const cv::Mat& EdgeStage::direction_map() const { return impl_->direction_map; }

@@ -10,14 +10,17 @@
 #pragma once
 
 #include <edge/edge_source.hpp>
+#include <edge/threshold_estimator.hpp>
 #include <gpu/backend.hpp>
 #include <gpu/detail/edge_stage.hpp>
 #include <imgproc/derivative_gradient.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace lsfm {
 
@@ -79,6 +82,8 @@ struct EdgeSourceTraits<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, DT,
 /// hold the current options but not the image's results.
 /// @note The derivatives and the magnitude stay on the device until they are first read. A getter that reads them, and
 /// `policy` where they are not read yet, throws `cv::Exception` when the device fails then.
+/// `hysteresis`, `hysteresis_binary`, `threshold` and `magnitudeMax` turn to the CPU instead, and the context's warner
+/// says so.
 /// @tparam CPU An `EdgeSourceGRAD` of a `DerivativeGradient<uchar, short, int, ...>` with `QuadraticMagnitude` and a
 /// derivative that gives its kernels, and of a `NonMaximaSuppression<short, int, ...>` with `FastNMS8` or `FastNMS4`.
 template <class CPU>
@@ -164,7 +169,7 @@ class SwitchedEdgeSource : public CPU {
   /// @return A `CV_32S` image.
   cv::Mat magnitude() const override { return stage_.on_device() ? stage_.magnitude() : CPU::magnitude(); }
 
-  /// @brief The largest squared magnitude inside the border.
+  /// @brief The largest squared magnitude inside the border, found on the device after an image there.
   /// @return The maximum.
   double magnitudeMax() const override { return stage_.on_device() ? stage_.magnitude_max() : CPU::magnitudeMax(); }
 
@@ -183,6 +188,38 @@ class SwitchedEdgeSource : public CPU {
   /// @brief The seeds of the last image.
   /// @return Their linear indices in row-major order.
   const IndexVector& seeds() const override { return stage_.on_device() ? stage_.seeds() : CPU::seeds(); }
+
+  /// @brief The threshold an estimator finds in the last image's squared magnitude, counted on the device after an
+  /// image there.
+  /// @tparam N The estimator's number of bins; the CPU counts more than 4096.
+  /// @tparam FT The estimator's floating-point type, `float` or `double`.
+  /// @param estimator The estimator, whose range is one of the squared magnitude.
+  /// @return What `estimator.process(magnitude())` returns.
+  template <int N, class FT>
+  [[nodiscard]] int threshold(const ThresholdOtsu<int, N, FT>& estimator) const {
+    static_assert(std::is_same_v<FT, float> || std::is_same_v<FT, double>, "the device computes in float or double");
+    if (stage_.on_device()) {
+      std::vector<std::size_t> bins(static_cast<std::size_t>(N));
+      if (stage_.histogram(estimator.scale(), std::is_same_v<FT, float>, bins)) {
+        return estimator.processHistogram(bins.data(), static_cast<int>(stage_.direction_map().total()));
+      }
+    }
+    return estimator.process(magnitude());
+  }
+
+  /// @brief The direction map of the edges that are connected to a seed, linked on the device after an image there.
+  /// @return A `CV_8S` image, -1 where no linked edge is.
+  cv::Mat hysteresis() const override {
+    cv::Mat linked;
+    return stage_.hysteresis(linked) ? linked : CPU::hysteresis();
+  }
+
+  /// @brief The edges that are connected to a seed, linked on the device after an image there.
+  /// @return A `CV_8U` image, 1 for a linked edge and 0 elsewhere.
+  cv::Mat hysteresis_binary() const override {
+    cv::Mat linked;
+    return stage_.hysteresis_binary(linked) ? linked : CPU::hysteresis_binary();
+  }
 
   /// @brief The name of the edge source.
   /// @return `switched_` and the CPU source's name.

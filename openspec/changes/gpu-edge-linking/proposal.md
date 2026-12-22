@@ -10,8 +10,8 @@ pixel, to end in one number. All three can be computed where the data is.
 
 ## What Changes
 
-- `EdgeSourceI::hysteresis`, `hysteresis_binary` and `hysteresis_edgels` become
-  virtual. Their results do not change.
+- `EdgeSourceI::hysteresis` and `hysteresis_binary` become virtual. Their results
+  do not change.
 - `SwitchedEdgeSource` overrides `hysteresis` and `hysteresis_binary`: after an
   image on the device it links there, by labeling the connected edge pixels, and
   downloads the linked map. The results equal the CPU's.
@@ -50,7 +50,7 @@ Non-goals:
 - Code: `libs/gpu` (`include/gpu/edge_source.hpp`,
   `include/gpu/detail/edge_stage.hpp`, `src/edge_stage.cpp`,
   `src/edge_stage_cuda.cpp`, `src/device_edges.hpp`, `src/linking_kernel.{hpp,cu}`,
-  `src/magnitude_kernel.{hpp,cu}`, `src/device_image.hpp`, `src/nms_kernel.{hpp,cu}`,
+  `src/magnitude_kernel.{hpp,cu}`, `src/device_image.{hpp,cuh}`, `src/nms_kernel.{hpp,cu}`,
   a test), `libs/edge/include/edge/edge_source.hpp`,
   `libs/edge/include/edge/threshold_estimator.hpp` and a test for the latter.
 - Dependencies: none.
