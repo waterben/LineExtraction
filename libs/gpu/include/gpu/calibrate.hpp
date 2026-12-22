@@ -5,8 +5,8 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file calibrate.hpp
-/// @brief Measure where the GPU gradient, frequency operators, line descriptors and matcher beat the CPU on this
-/// machine and write the file the policy reads.
+/// @brief Measure where the GPU gradient, frequency operators, line descriptors, line filters and matcher beat the
+/// CPU on this machine and write the file the policy reads.
 
 #pragma once
 
@@ -34,10 +34,11 @@ constexpr int kCalibrationDescriptorSize = 72;
 /// @brief The nearest candidates per query matching is timed with, `MatcherSpec::k`.
 constexpr int kCalibrationNeighbors = 2;
 
-/// @brief The width of the images the line descriptors are timed with; the policy does not see their upload.
+/// @brief The width of the images the line descriptors and the line filters are timed for; a descriptor also uploads
+/// images of it, which the policy does not see.
 constexpr int kCalibrationLineImageWidth = 1920;
 
-/// @brief The height of the images the line descriptors are timed with.
+/// @brief The height of those images.
 constexpr int kCalibrationLineImageHeight = 1080;
 
 /// @brief One frequency-domain operator to time: the quadrature filter or a phase congruency operator.

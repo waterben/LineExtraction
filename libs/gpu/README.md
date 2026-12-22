@@ -598,9 +598,9 @@ CUDA headers.
 ## Python
 
 `le_gpu` exposes the same switch, the gradient, the frequency operators, the line
-descriptors, the matcher and the calibration ([bindings](python/README.md)), and
-is part of the `lsfm` wheel, where the GPU is never available unless the wheel
-was built with CUDA.
+descriptors, the line filters, the matcher and the calibration
+([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
+never available unless the wheel was built with CUDA.
 
 The specification is
 [the gpu-backend-policy spec](../../openspec/specs/gpu-backend-policy/spec.md).

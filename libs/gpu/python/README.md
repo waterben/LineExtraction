@@ -2,8 +2,9 @@
 
 Python bindings for the `libs/gpu` C++ library using
 [pybind11](https://pybind11.readthedocs.io/). The module imports `le_geometry`,
-whose line segments the line descriptors take, and works in a build without
-CUDA, where `cuda_available()` is `False` and every choice is `'cpu'`.
+whose line segments the line descriptors and the line filters take, and works in a
+build without CUDA, where `cuda_available()` is `False` and every choice is
+`'cpu'`.
 
 ## Quick Start
 
