@@ -57,8 +57,8 @@ The change is worth merging when both hold on the GTX 1060:
 
 - A list of unfinished pixels, not a fixed number of passes. On the 1920x1080 frame
   467232 of 746590 edge pixels have not found their head after one pass, 150932 after
-  three and 25554 after five, so the lists hold about 1.1 million pixels in all passes
-  together, where the fixed passes visit 30 million.
+  three and 25554 after five, so all passes together visit about 1.8 million pixels
+  where the fixed ones visit 30 million.
 - In place, not from one array to another: a pixel's state is one 64-bit word, and any
   state of its target, old or new, gives a valid next one. What the passes end with
   does not depend on the order of the threads.
