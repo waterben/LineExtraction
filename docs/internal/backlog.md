@@ -29,8 +29,8 @@ Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
   alone. Build a switched matcher of all four stages and time it against the CPU's.
 
 - **The line filters start late on the GPU.** Without a calibration `auto` sends them
-  to the GPU from 278 lines per side, but a GTX 1060 wins from 1000 (motion) and 4000
-  (stereo). One thread tests a first line against every second one, so few lines leave
+  to the GPU from 278 lines per side, but a GTX 1060 wins from about 1000 (motion)
+  and 4000 (stereo). One thread tests a first line against every second one, so few lines leave
   most of the card idle: split the second lines among threads and measure again. If
   the crossover stays far above `kDefaultMinPixels`, let an operation bring a default
   threshold of its own.

@@ -411,7 +411,8 @@ on one thread. The GPU's lists equal the CPU's, on Linux and natively on Windows
 (the `DeviceMatchesCpu` cases of `test_switched_line_filter`).
 
 `bench_line_filter`, means of 3 repetitions; the motion rows are those of a second
-run, since a repetition of the first took several times as long as the others:
+run, since one repetition of the first, at 4000 lines, took about twice as long as
+the others:
 
 | Filter | Lines per side | Pairs kept | CPU | GPU | CPU time / GPU time |
 |---|---|---|---|---|---|
