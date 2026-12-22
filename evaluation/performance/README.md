@@ -370,23 +370,12 @@ the CPU's to the last bit there, on Linux and natively on Windows
 | 4000 | 630 ms | 14.0 ms | 45 |
 | 10000 | 1608 ms | 32.2 ms | 50 |
 
-`lsfm_gpu_calibrate`, medians of 9 repetitions
-([oxygen-gtx1060-lbd.json](calibration/oxygen-gtx1060-lbd.json), the descriptor
-operation of the run):
-
-| Lines | Sampled pixels | CPU | GPU |
-|---|---|---|---|
-| 50 | 286272 | 7.36 ms | 1.20 ms |
-| 100 | 638127 | 16.4 ms | 1.37 ms |
-| 250 | 1529829 | 39.9 ms | 2.07 ms |
-| 500 | 3094434 | 80.7 ms | 3.37 ms |
-| 1000 | 6199137 | 162 ms | 4.80 ms |
-| 2000 | 12473937 | 323 ms | 8.55 ms |
-| 4000 | 24873345 | 676 ms | 14.8 ms |
-
-Other jobs used the machine's CPU during most of the calibration; an earlier run
-took 25.1 ms on the GPU for the largest size. The GPU is faster at every size
-measured, so the crossover is at 286 272 sampled pixels, 50 lines, or below.
+The `lbd.9x7` operation of an `lsfm_gpu_calibrate` run, medians of 9 repetitions
+from 50 to 4000 lines, is in
+[oxygen-gtx1060-lbd.json](calibration/oxygen-gtx1060-lbd.json). The GPU is faster
+at every size measured, so the crossover is at 50 lines or below. Other jobs used
+the machine's CPU during most of that run; the largest size took 1.7 times as
+long on the GPU in an earlier one.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
