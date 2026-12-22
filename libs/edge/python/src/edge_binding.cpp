@@ -26,6 +26,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <stdexcept>
 #include <string>
 
 namespace py = pybind11;
@@ -188,17 +189,45 @@ void bind_nms(py::module_& m, const std::string& suffix) {
 // EsdBase binding (abstract segment detector interface)
 // ============================================================================
 
+namespace {
+
+/// @brief Refuse a magnitude the detector would read as another type.
+template <class MT>
+void require_magnitude(const cv::Mat& magnitude) {
+  constexpr int kType = cv::traits::Type<MT>::value;
+  if (magnitude.empty() || magnitude.type() == kType) return;
+  throw std::invalid_argument("this detector reads magnitudes of type " + cv::typeToString(kType) + ", not " +
+                              cv::typeToString(magnitude.type()) +
+                              "; the suffix of a detector's name says which: none float32, _i32 int32, _f64 float64");
+}
+
+template <class Detector, class MT>
+auto detect_from_maps() {
+  return [](Detector& detector, const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
+    require_magnitude<MT>(mag);
+    detector.detect(dir, mag, seeds);
+  };
+}
+
+template <class Detector, class MT>
+auto detect_from_source() {
+  return [](Detector& detector, const EdgeSourceI& source) {
+    require_magnitude<MT>(source.magnitude());
+    detector.detect(source);
+  };
+}
+
+}  // namespace
+
 template <class MT>
 void bind_esd_base(py::module_& m, const std::string& suffix) {
   using Base = EsdBase<MT, index_type>;
   const std::string cls = "EsdBase" + suffix;
 
   py::class_<Base, ValueManager>(m, cls.c_str(), ("Abstract base for edge segment detectors" + suffix + ".").c_str())
-      .def("detect", static_cast<void (Base::*)(const cv::Mat&, const cv::Mat&, const IndexVector&)>(&Base::detect),
-           py::arg("dir"), py::arg("mag"), py::arg("seeds"),
+      .def("detect", detect_from_maps<Base, MT>(), py::arg("dir"), py::arg("mag"), py::arg("seeds"),
            "Detect edge segments from direction map, magnitude, and seeds.")
-      .def("detect", static_cast<void (Base::*)(const EdgeSourceI&)>(&Base::detect), py::arg("source"),
-           "Detect edge segments using an EdgeSourceI.")
+      .def("detect", detect_from_source<Base, MT>(), py::arg("source"), "Detect edge segments using an EdgeSourceI.")
       .def("points", &Base::points, "Get the detected edge points (linear indices).")
       .def("segments", &Base::segments, "Get the detected edge segments.")
       .def("name", &Base::name, "Get the name of this detector.");
@@ -225,11 +254,9 @@ void bind_esd_drawing(py::module_& m, const std::string& suffix) {
                              .c_str())
       .def(py::init<int, float, float>(), py::arg("min_pixels") = 10, py::arg("mag_mul") = 3.0f,
            py::arg("mag_th") = 5.0f, "Construct with minimum pixels, magnitude multiplier, and threshold.")
-      .def("detect", static_cast<void (Draw::*)(const cv::Mat&, const cv::Mat&, const IndexVector&)>(&Draw::detect),
-           py::arg("dir"), py::arg("mag"), py::arg("seeds"),
+      .def("detect", detect_from_maps<Draw, MT>(), py::arg("dir"), py::arg("mag"), py::arg("seeds"),
            "Detect edge segments from direction map, magnitude, and seeds.")
-      .def("detect", static_cast<void (Draw::*)(const EdgeSourceI&)>(&Draw::detect), py::arg("source"),
-           "Detect edge segments using an EdgeSourceI.")
+      .def("detect", detect_from_source<Draw, MT>(), py::arg("source"), "Detect edge segments using an EdgeSourceI.")
       .def("name", &Draw::name)
       .def("points", &Draw::points)
       .def("segments", &Draw::segments);
@@ -252,11 +279,9 @@ void bind_esd_simple(py::module_& m, const std::string& suffix) {
                             "    'edge_min_pixels': Minimum segment length (default: 10)")
                                .c_str())
       .def(py::init<int>(), py::arg("min_pixels") = 10, "Construct with minimum segment length.")
-      .def("detect", static_cast<void (Simple::*)(const cv::Mat&, const cv::Mat&, const IndexVector&)>(&Simple::detect),
-           py::arg("dir"), py::arg("mag"), py::arg("seeds"),
+      .def("detect", detect_from_maps<Simple, MT>(), py::arg("dir"), py::arg("mag"), py::arg("seeds"),
            "Detect edge segments from direction map, magnitude, and seeds.")
-      .def("detect", static_cast<void (Simple::*)(const EdgeSourceI&)>(&Simple::detect), py::arg("source"),
-           "Detect edge segments using an EdgeSourceI.")
+      .def("detect", detect_from_source<Simple, MT>(), py::arg("source"), "Detect edge segments using an EdgeSourceI.")
       .def("name", &Simple::name)
       .def("points", &Simple::points)
       .def("segments", &Simple::segments);
@@ -283,11 +308,9 @@ void bind_esd_linking(py::module_& m, const std::string& suffix) {
                              .c_str())
       .def(py::init<int, int, float, float>(), py::arg("min_pixels") = 10, py::arg("max_gap") = 3,
            py::arg("mag_mul") = 3.0f, py::arg("mag_th") = 5.0f, "Construct with linking parameters.")
-      .def("detect", static_cast<void (Link::*)(const cv::Mat&, const cv::Mat&, const IndexVector&)>(&Link::detect),
-           py::arg("dir"), py::arg("mag"), py::arg("seeds"),
+      .def("detect", detect_from_maps<Link, MT>(), py::arg("dir"), py::arg("mag"), py::arg("seeds"),
            "Detect edge segments from direction map, magnitude, and seeds.")
-      .def("detect", static_cast<void (Link::*)(const EdgeSourceI&)>(&Link::detect), py::arg("source"),
-           "Detect edge segments using an EdgeSourceI.")
+      .def("detect", detect_from_source<Link, MT>(), py::arg("source"), "Detect edge segments using an EdgeSourceI.")
       .def("name", &Link::name)
       .def("points", &Link::points)
       .def("segments", &Link::segments);
@@ -316,11 +339,9 @@ void bind_esd_pattern(py::module_& m, const std::string& suffix) {
       .def(py::init<int, int, float, float, int>(), py::arg("min_pixels") = 10, py::arg("max_gap") = 3,
            py::arg("mag_mul") = 3.0f, py::arg("mag_th") = 5.0f, py::arg("pat_tol") = 2,
            "Construct with pattern detection parameters.")
-      .def("detect", static_cast<void (Pat::*)(const cv::Mat&, const cv::Mat&, const IndexVector&)>(&Pat::detect),
-           py::arg("dir"), py::arg("mag"), py::arg("seeds"),
+      .def("detect", detect_from_maps<Pat, MT>(), py::arg("dir"), py::arg("mag"), py::arg("seeds"),
            "Detect edge segments from direction map, magnitude, and seeds.")
-      .def("detect", static_cast<void (Pat::*)(const EdgeSourceI&)>(&Pat::detect), py::arg("source"),
-           "Detect edge segments using an EdgeSourceI.")
+      .def("detect", detect_from_source<Pat, MT>(), py::arg("source"), "Detect edge segments using an EdgeSourceI.")
       .def("patterns", &Pat::patterns, "Get the extracted primitive patterns.")
       .def("pattern_segments", &Pat::patternSegments, "Get segments composed of linked patterns.")
       .def("name", &Pat::name)
@@ -476,6 +497,13 @@ template void bind_esd_linking<float>(py::module_&, const std::string&);
 template void bind_esd_pattern<float>(py::module_&, const std::string&);
 template void bind_edge_sources<uchar, short, float, float>(py::module_&, const std::string&);
 template void bind_edge_preset<uchar, short, float, float>(py::module_&, const std::string&);
+
+// Segment detectors for the squared magnitudes of 8-bit images (int) — suffix "_i32"
+template void bind_esd_base<int>(py::module_&, const std::string&);
+template void bind_esd_drawing<int>(py::module_&, const std::string&);
+template void bind_esd_simple<int>(py::module_&, const std::string&);
+template void bind_esd_linking<int>(py::module_&, const std::string&);
+template void bind_esd_pattern<int>(py::module_&, const std::string&);
 
 // 16-bit unsigned (ushort) — suffix "_16u"
 template void bind_nms<float, float, float>(py::module_&, const std::string&);

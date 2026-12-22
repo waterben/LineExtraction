@@ -7,6 +7,7 @@
 #include <gpu/backend.hpp>
 #include <gpu/calibrate.hpp>
 #include <gpu/calibration.hpp>
+#include <gpu/edge_source.hpp>
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
@@ -92,20 +93,27 @@ std::tuple<py::array_t<std::int32_t>, py::array_t<std::int32_t>, py::array_t<flo
 /// CPU operators reuse their buffers.
 /// @tparam Filter One of the two switched frequency operators.
 /// @param cls The Python class of the operator.
+/// @brief Call a function with an image a caller passes as an array.
+/// @throws pybind11::value_error When it is not a two-dimensional uint8 array.
+template <class Function>
+void with_image(const py::array& image, const Function& function) {
+  // The conversion to cv::Mat would take an array of rows x columns x 1 for an image of rows x columns.
+  if (image.ndim() != 2 || !py::isinstance<py::array_t<std::uint8_t>>(image)) {
+    throw py::value_error("the image must be a two-dimensional uint8 array");
+  }
+  // cvnp converts only arrays that are contiguous and writeable, so a slice, a transpose or a read-only array is
+  // copied first.
+  const bool plain = (image.flags() & py::array::c_style) != 0 && image.writeable();
+  const py::object converted = plain ? py::object(image) : image.attr("copy")();
+  function(converted.cast<cv::Mat>());
+}
+
 template <class Filter>
 void bind_frequency_results(py::class_<Filter>& cls) {
   cls.def(
          "process",
          [](Filter& filter, const py::array& image) {
-           // The conversion to cv::Mat would take an array of rows x columns x 1 for an image of rows x columns.
-           if (image.ndim() != 2 || !py::isinstance<py::array_t<std::uint8_t>>(image)) {
-             throw py::value_error("the image must be a two-dimensional uint8 array");
-           }
-           // cvnp converts only arrays that are contiguous and writeable, so a slice, a transpose or a read-only array
-           // is copied first.
-           const bool plain = (image.flags() & py::array::c_style) != 0 && image.writeable();
-           const py::object converted = plain ? py::object(image) : image.attr("copy")();
-           filter.process(converted.cast<cv::Mat>());
+           with_image(image, [&filter](const cv::Mat& img) { filter.process(img); });
          },
          py::arg("image"), "Filter a two-dimensional uint8 array; raises ValueError for any other array.")
       .def_property_readonly("even", [](const Filter& f) { return f.even().clone(); })
@@ -141,6 +149,107 @@ void bind_frequency_results(py::class_<Filter>& cls) {
 
 /// @brief Register the quadrature filter and the phase congruency operators of the frequency domain.
 /// @param m The module.
+/// @brief Bind a switched edge source as an `EdgeSourceI` of le_edge, whose methods it has.
+///
+/// The getters are bound again to return copies, as every array of this module is one; the interface's return views
+/// that the next image overwrites.
+template <class Source>
+void bind_edge_source(py::module_& m, const char* name, const std::string& doc) {
+  py::class_<Source, EdgeSourceI>(
+      m, name,
+      (doc +
+       "\non the CPU or on a CUDA device as the policy decides per image. The magnitude is the squared one, int32, so\n"
+       "the edge segment detectors of le_edge that take the source are those with the suffix _i32. low and high are "
+       "the\n"
+       "thresholds nms_th_low and nms_th_high; values() lists every option.")
+          .c_str())
+      .def(py::init([](double low, double high, const BackendPolicy& policy) {
+             auto source = std::make_unique<Source>();
+             source->policy(policy);
+             source->value("nms_th_low", low);
+             source->value("nms_th_high", high);
+             return source;
+           }),
+           py::arg("low") = 0.004, py::arg("high") = 0.012, py::arg("policy") = BackendPolicy())
+      .def(
+          "process",
+          [](Source& source, const py::array& image) {
+            with_image(image, [&source](const cv::Mat& img) { source.process(img); });
+          },
+          py::arg("img"), "Find the edges of a two-dimensional uint8 array; raises ValueError for any other array.")
+      .def(
+          "results",
+          [](const Source& source) {
+            FilterResults results = source.results();
+            for (auto& [key, result] : results) result.data = result.data.clone();
+            return results;
+          },
+          "All results of the filters, each with its value range.")
+      .def("gx", [](const Source& source) { return source.gx().clone(); })
+      .def("gy", [](const Source& source) { return source.gy().clone(); })
+      .def(
+          "magnitude", [](const Source& source) { return source.magnitude().clone(); }, "The squared magnitude, int32.")
+      .def("direction", [](const Source& source) { return source.direction().clone(); })
+      .def(
+          "direction_map", [](const Source& source) { return source.directionMap().clone(); },
+          "The direction of each edge pixel, int8, negative where there is none.")
+      .def_property(
+          "policy", [](const Source& source) { return source.policy(); },
+          [](Source& source, const BackendPolicy& policy) { source.policy(policy); },
+          "The policy the next image is decided with; a copy, so assign a changed one.")
+      .def_property_readonly(
+          "backend", [](const Source& source) { return backend_name(source.backend()); },
+          "'cpu' or 'cuda': where the last image ran.")
+      .def_property_readonly("choice", [](const Source& source) { return source.choice(); })
+      .def_property_readonly("reason", [](const Source& source) { return source.choice().reason; })
+      .def_property_readonly(
+          "operation", [](const Source& source) { return source.operation(); },
+          "The operation name of the policy and the calibration, such as 'edges.sobel.3'.");
+}
+
+void bind_edges(py::module_& m) {
+  using Scharr = SwitchedEdgeSource<
+      EdgeSourceGRAD<DerivativeGradient<uchar, short, int, float, ScharrDerivative, QuadraticMagnitude>,
+                     NonMaximaSuppression<short, int, float, FastNMS8<short, int, float>>>>;
+  bind_edge_source<SwitchedSobelEdgeSource<float>>(
+      m, "SwitchedEdgeSourceSobel",
+      "The edges of an 8-bit image by non-maximum suppression of its Sobel gradient, found and linked");
+  bind_edge_source<Scharr>(
+      m, "SwitchedEdgeSourceScharr",
+      "The edges of an 8-bit image by non-maximum suppression of its Scharr gradient, found and linked");
+  bind_edge_source<SwitchedLaplaceEdgeSource<float>>(m, "SwitchedEdgeSourceLaplace",
+                                                     "The edges of an 8-bit image at the zero crossings of its "
+                                                     "Laplacian, beside its Sobel gradient, found and linked");
+}
+
+/// @brief What a sweep over image sizes measures.
+CalibrationRequest size_request(const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
+  CalibrationRequest request;
+  for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
+  request.repetitions = repetitions;
+  request.device = device;
+  return request;
+}
+
+/// @brief Add operations to a calibration a Python program holds.
+///
+/// The sweep takes long, so other Python threads run meanwhile and may read or change the calibration: it times into a
+/// copy, and the new operations are added once the interpreter lock is held again.
+/// @param calibration The calibration to add to.
+/// @param calibrate Times the operations into the calibration it gets.
+/// @param operations The names of the operations it adds.
+template <class Calibrate>
+void add_operations(Calibration& calibration, const Calibrate& calibrate, const std::vector<std::string>& operations) {
+  Calibration timed = calibration;
+  {
+    const py::gil_scoped_release release;
+    calibrate(timed);
+  }
+  for (const std::string& operation : operations) {
+    calibration.set_samples(operation, timed.entries().at(operation).samples);
+  }
+}
+
 void bind_frequency(py::module_& m) {
   py::class_<SwitchedQuadratureLgf> quadrature(
       m, "SwitchedQuadratureLgf",
@@ -412,36 +521,47 @@ void bind_gpu(py::module_& m) {
   m.def(
       "calibrate_gradient",
       [](const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
-        CalibrationRequest request;
-        for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
-        request.repetitions = repetitions;
-        request.device = device;
-        return calibrate_gradient(request, machine_calibration_host());
+        return calibrate_gradient(size_request(sizes, repetitions, device), machine_calibration_host());
       },
       py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9, py::arg("device") = 0,
       py::call_guard<py::gil_scoped_release>(),
       "Time the CPU and the GPU gradient (Sobel 3 and 7, Scharr, Gaussian 7) at (width, height) sizes, 0.02 MP to 4K\n"
       "by default, and return the Calibration of the device. Raises RuntimeError without a usable CUDA device.");
 
+  bind_edges(m);
+  m.def(
+      "calibrate_edges",
+      [](Calibration& calibration, const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
+        const CalibrationRequest request = size_request(sizes, repetitions, device);
+        std::vector<std::string> operations;
+        for (const EdgeCalibrationSpec spec : default_edge_calibration_specs()) {
+          operations.push_back(edge_operation(spec));
+        }
+        add_operations(
+            calibration,
+            [&request](Calibration& timed) { calibrate_edges(timed, request, machine_calibration_host()); },
+            operations);
+      },
+      py::arg("calibration"), py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9,
+      py::arg("device") = 0,
+      "Time the CPU and the GPU edge sources, Sobel, Scharr and Laplace, with their default options, and add them to "
+      "a\n"
+      "Calibration of the same device. Raises RuntimeError without a usable CUDA device and ValueError for a\n"
+      "calibration of another device.");
+
   bind_frequency(m);
   m.def(
       "calibrate_frequency",
       [](Calibration& calibration, const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
-        CalibrationRequest request;
-        for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
-        request.repetitions = repetitions;
-        request.device = device;
-        // The sweep takes long, so other Python threads run meanwhile and may read or change the calibration: time into
-        // a copy, and add the new operations once the interpreter lock is held again.
-        Calibration timed = calibration;
-        {
-          const py::gil_scoped_release release;
-          calibrate_frequency(timed, request, machine_calibration_host());
-        }
+        const CalibrationRequest request = size_request(sizes, repetitions, device);
+        std::vector<std::string> operations;
         for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
-          const std::string operation = frequency_operation(spec);
-          calibration.set_samples(operation, timed.entries().at(operation).samples);
+          operations.push_back(frequency_operation(spec));
         }
+        add_operations(
+            calibration,
+            [&request](Calibration& timed) { calibrate_frequency(timed, request, machine_calibration_host()); },
+            operations);
       },
       py::arg("calibration"), py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9,
       py::arg("device") = 0,

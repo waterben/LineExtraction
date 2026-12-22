@@ -5,8 +5,8 @@ What: a timed calibration pass reads the direction map, the seeds and the magnit
 Why: the question was whether to read every result, as the other image operations do; every line detector reads these three and none reads the rest by default, and the policy decides for detectors.
 
 ## D-002 -- 2026-12-22 -- proposal -- defaulted
-What: the calibration runs the edge sources on smooth random texture instead of the noise image the other operations use.
-Why: the question was whether one image serves all; the time of the CPU's suppression depends on the content, and noise is its worst case.
+What: the calibration runs the edge sources on the noise image the other operations use.
+Why: the question was whether noise favors the GPU, since the CPU's time depends on the content. Measured: 38 ns per pixel on noise and 27 to 36 on five photos for the Sobel source, 34 and 27 to 34 for the Laplace source, at nearly the same share of edge pixels; a smooth texture took 19 with a third of them.
 
 ## D-003 -- 2026-12-22 -- proposal -- defaulted
 What: the multi-threaded baseline is a parallel edge source in the benchmark's support code.

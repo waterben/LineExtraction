@@ -7,6 +7,8 @@
 PYBIND11_MODULE(le_gpu, m) {
   // Registers LineSegment, which SwitchedLbd takes.
   pybind11::module_::import("le_geometry");
+  // Registers EdgeSourceI, the base of the switched edge sources.
+  pybind11::module_::import("le_edge");
 
   m.doc() =
       "LineExtraction runtime switch between the CPU and CUDA.\n\n"
@@ -14,7 +16,9 @@ PYBIND11_MODULE(le_gpu, m) {
       "choose_backend decide where one piece of work runs; a Calibration\n"
       "replaces the default threshold with a crossover measured on the device.\n"
       "SwitchedGradient, SwitchedQuadratureLgf and SwitchedPhaseCongruency are\n"
-      "operators that follow that choice for each image; SwitchedLbd and\n"
+      "operators that follow that choice for each image, and\n"
+      "SwitchedEdgeSourceSobel, SwitchedEdgeSourceScharr and\n"
+      "SwitchedEdgeSourceLaplace edge sources of le_edge that do; SwitchedLbd and\n"
       "SwitchedMatcher compute and match line descriptors per call.\n"
       "In a build without CUDA the GPU is never available.";
   lsfm::python::bind_gpu(m);

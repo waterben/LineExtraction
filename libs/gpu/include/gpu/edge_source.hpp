@@ -126,13 +126,22 @@ template <class GRAD, class DT, class NMS>
 struct EdgeSourceTraits<EdgeSourceGRAD<GRAD, NonMaximaSuppression<short, int, DT, NMS>>> : GradientTraits<GRAD> {
   static constexpr bool kSupported = GradientTraits<GRAD>::kSupported && HasDeviceSuppression<NMS>::value;
 
+  /// @brief The filters of a source, which its operation name is made of.
+  /// @tparam CPU The CPU edge source.
+  /// @param source The source.
+  /// @return The request, whose thresholds and options are to be set.
+  template <class CPU>
+  static EdgeRequest filters(const CPU& source) {
+    return gradient_request(source);
+  }
+
   /// @brief The settings of a source as they are now.
   /// @tparam CPU The CPU edge source.
   /// @param source The source.
   /// @return The request for the device path.
   template <class CPU>
   static EdgeRequest request(CPU& source) {
-    EdgeRequest request = gradient_request(source);
+    EdgeRequest request = filters(source);
     const auto& gradient = source.responseFilter();
     const auto& suppression = source.pixelExtractor();
     request.use_direction = source.valueUseDir().getInt() != 0;
@@ -157,21 +166,36 @@ struct EdgeSourceTraits<EdgeSourceLAPLACE<LAPLACE, GRAD, ZeroCrossing<short, sho
   static constexpr bool kSupported =
       GradientTraits<GRAD>::kSupported && HasDeviceLaplace<LAPLACE>::value && HasDeviceCrossing<ZC>::value;
 
+  /// @brief The filters of a source, which its operation name is made of.
+  /// @tparam CPU The CPU edge source.
+  /// @param source The source.
+  /// @return The request, whose thresholds and options are to be set.
+  template <class CPU>
+  static EdgeRequest filters(const CPU& source) {
+    EdgeRequest request = gradient_request(source);
+    CrossingRequest crossing;
+    crossing.laplace = source.laplaceFilter().name();
+    crossing.kernel = source.laplaceFilter().kernel();
+    request.crossing = crossing;
+    return request;
+  }
+
   /// @brief The settings of a source as they are now.
   /// @tparam CPU The CPU edge source.
   /// @param source The source.
   /// @return The request for the device path.
   template <class CPU>
   static EdgeRequest request(CPU& source) {
-    EdgeRequest request = gradient_request(source);
+    EdgeRequest request = filters(source);
     const LAPLACE& laplace = source.laplaceFilter();
     const auto& crossings = source.pixelExtractor();
     const int options = source.valueDirOps().getInt();
     request.use_direction = options == ESDO_DIR;
     set_thresholds(request, laplace.laplaceThreshold(crossings.thresholdLow()),
                    laplace.laplaceThreshold(crossings.thresholdHigh()));
-    request.crossing = CrossingRequest{laplace.name(), laplace.kernel(), options == ESDO_GXGY,
-                                       HasDeviceCrossing<ZC>::kNearest, HasDeviceCrossing<ZC>::kSinglePrecision};
+    request.crossing->along_gradient = options == ESDO_GXGY;
+    request.crossing->nearest = HasDeviceCrossing<ZC>::kNearest;
+    request.crossing->single_precision = HasDeviceCrossing<ZC>::kSinglePrecision;
     return request;
   }
 
@@ -273,6 +297,12 @@ class SwitchedEdgeSource : public CPU {
   /// @brief The choice of the last `process` and why.
   /// @return The choice; its backend is the CPU before the first call.
   [[nodiscard]] const BackendChoice& choice() const { return stage_.choice(); }
+
+  /// @brief The operation the policy is asked about with the current filters, the name a calibration holds.
+  /// @return `edges.<derivative>.<taps>`, and for zero crossings the same of the Laplacian behind it.
+  [[nodiscard]] std::string operation() const {
+    return detail::edge_operation(Traits::filters(static_cast<const CPU&>(*this)));
+  }
 
   /// @brief Compute the edges of an image on the backend the policy chooses for its size.
   /// @param img The image.

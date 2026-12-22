@@ -106,13 +106,13 @@ LaplaceWeights weights_of(const cv::Mat& kernel) {
   return weights;
 }
 
-std::string operation_name(const EdgeRequest& request) {
+}  // namespace
+
+std::string edge_operation(const EdgeRequest& request) {
   std::string name = "edges." + request.derivative + "." + std::to_string(request.derivative_kernel.total());
   if (request.crossing) name += "." + request.crossing->laplace + "." + std::to_string(request.crossing->kernel.rows);
   return name;
 }
-
-}  // namespace
 
 struct EdgeStage::Impl {
   BackendPolicy policy{};
@@ -218,7 +218,7 @@ bool EdgeStage::process(const cv::Mat& img, const EdgeRequest& request) {
     choice = BackendChoice{Backend::kCpu, *std::move(reason)};
   } else {
     Workload work;
-    work.operation = operation_name(request);
+    work.operation = edge_operation(request);
     work.pixels = static_cast<std::uint64_t>(img.total());
     choice = choose_backend(impl.policy, work, impl.context);
   }

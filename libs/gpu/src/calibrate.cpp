@@ -5,6 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
+#include <gpu/edge_source.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/matcher.hpp>
 
@@ -152,6 +153,16 @@ void run_pass(SwitchedLbd& lbd, const cv::Mat& dx, const cv::Mat& dy, const std:
   if (lbd.describe(dx, dy, lines).empty()) throw std::runtime_error("the LBD descriptor returned an empty result");
 }
 
+/// @brief The same for an edge source, whose reader is a line detector.
+template <class CPU>
+void run_pass(SwitchedEdgeSource<CPU>& source, const cv::Mat& img) {
+  source.process(img);
+  static_cast<void>(source.seeds());  // may hold none, in a tiny image
+  if (source.directionMap().empty() || source.magnitude().empty()) {
+    throw std::runtime_error("the edge source returned an empty result");
+  }
+}
+
 /// @brief The same for a frequency operator, which has more results.
 template <class Operator>
 void run_frequency_pass(Operator& op, const cv::Mat& img) {
@@ -234,6 +245,42 @@ CalibrationSample time_operator(const Spec& spec, const cv::Size& size, int repe
   Operator gpu(spec, setup.cuda, setup.usable);
   const auto device_pass = [&] {
     run_frequency_pass(gpu, img);
+    require_device_pass(gpu, gpu.operation(), size_text(size));
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
+  return sample;
+}
+
+using ScharrEdgeSource =
+    EdgeSourceGRAD<DerivativeGradient<uchar, short, int, float, ScharrDerivative, QuadraticMagnitude>,
+                   NonMaximaSuppression<short, int, float, FastNMS8<short, int, float>>>;
+
+/// @brief Call a function with the type of an edge source.
+template <class Function>
+auto with_edge_source(EdgeCalibrationSpec spec, const Function& function) {
+  switch (spec) {
+    case EdgeCalibrationSpec::kScharr:
+      return function(std::type_identity<SwitchedEdgeSource<ScharrEdgeSource>>());
+    case EdgeCalibrationSpec::kLaplace:
+      return function(std::type_identity<SwitchedLaplaceEdgeSource<float>>());
+    default:
+      return function(std::type_identity<SwitchedSobelEdgeSource<float>>());
+  }
+}
+
+template <class Source>
+CalibrationSample time_edge_source(const cv::Size& size, int repetitions, int device) {
+  const cv::Mat img = noise_image(size);
+  const TimerSetup setup = timer_setup(device);
+  CalibrationSample sample;
+  sample.pixels = static_cast<std::uint64_t>(size.area());
+  Source cpu;
+  cpu.policy(setup.cpu, setup.usable);
+  sample.cpu_ms = median_ms([&] { run_pass(cpu, img); }, repetitions);
+  Source gpu;
+  gpu.policy(setup.cuda, setup.usable);
+  const auto device_pass = [&] {
+    run_pass(gpu, img);
     require_device_pass(gpu, gpu.operation(), size_text(size));
   };
   sample.gpu_ms = median_ms(device_pass, repetitions);
@@ -407,6 +454,18 @@ std::vector<FrequencyCalibrationSpec> default_frequency_calibration_specs() {
   return {QuadratureLgfSpec(), PhaseCongruencySpec(), sqf};
 }
 
+std::string edge_operation(EdgeCalibrationSpec spec) {
+  // Asked of the CPU source: a switched one looks for a device and a calibration file when it is made.
+  return with_edge_source(spec, []<class Source>(std::type_identity<Source>) {
+    using Cpu = typename Source::CpuSource;
+    return detail::edge_operation(detail::EdgeSourceTraits<Cpu>::filters(Cpu()));
+  });
+}
+
+std::vector<EdgeCalibrationSpec> default_edge_calibration_specs() {
+  return {EdgeCalibrationSpec::kSobel, EdgeCalibrationSpec::kScharr, EdgeCalibrationSpec::kLaplace};
+}
+
 std::vector<cv::Size> default_calibration_sizes() {
   return {cv::Size(160, 120),  cv::Size(320, 240),   cv::Size(480, 320),   cv::Size(640, 480),  cv::Size(1024, 768),
           cv::Size(1280, 720), cv::Size(1920, 1080), cv::Size(2560, 1440), cv::Size(3840, 2160)};
@@ -440,6 +499,11 @@ CalibrationHost machine_calibration_host() {
   };
   host.time_matching = time_matcher;
   host.time_lbd = time_lbd;
+  host.time_edges = [](EdgeCalibrationSpec spec, const cv::Size& size, int repetitions, int device) {
+    return with_edge_source(spec, [&]<class Source>(std::type_identity<Source>) {
+      return time_edge_source<Source>(size, repetitions, device);
+    });
+  };
   return host;
 }
 
@@ -484,6 +548,23 @@ void calibrate_frequency(Calibration& calibration, const CalibrationRequest& req
       return host.time_frequency(spec, size, request.repetitions, request.device);
     };
     updated.set_samples(frequency_operation(spec), time_sizes(checked.sizes, time));
+  }
+  calibration = std::move(updated);
+}
+
+void calibrate_edges(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
+  require_timer(host.time_edges, "edge sources");
+  const CheckedRequest checked = check_request(request, host);
+  require_same_device(calibration, checked.device, request.device);
+  const std::vector<EdgeCalibrationSpec> specs =
+      request.edge_specs.empty() ? default_edge_calibration_specs() : request.edge_specs;
+
+  Calibration updated = calibration;
+  for (const EdgeCalibrationSpec spec : specs) {
+    const auto time = [&](const cv::Size& size) {
+      return host.time_edges(spec, size, request.repetitions, request.device);
+    };
+    updated.set_samples(edge_operation(spec), time_sizes(checked.sizes, time));
   }
   calibration = std::move(updated);
 }
@@ -544,6 +625,12 @@ int run_calibrate_command(const std::vector<std::string>& args,
     for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
       request.frequency_specs = {spec};
       add(frequency_operation(spec), [&] { calibrate_frequency(calibration, request, host); });
+    }
+    if (host.time_edges) {
+      for (const EdgeCalibrationSpec spec : default_edge_calibration_specs()) {
+        request.edge_specs = {spec};
+        add(edge_operation(spec), [&] { calibrate_edges(calibration, request, host); });
+      }
     }
     if (host.time_matching) {
       add(matcher_operation(kCalibrationDescriptorSize), [&] {

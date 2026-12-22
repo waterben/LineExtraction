@@ -8,7 +8,7 @@ take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedEdgeSource`), the frequency-domain operators (`SwitchedQuadratureLgf`,
 `SwitchedPhaseCongruency`), the LBD line descriptor (`SwitchedLbd`) and the
 brute-force descriptor matcher (`SwitchedMatcher`). The command that measures the
-crossovers is in this package too; it does not time the edge source yet.
+crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -29,6 +29,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, computed on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
+| **calibrate_edges** | `gpu/calibrate.hpp` | Times the edge sources of the Sobel, Scharr and Laplace kind the same way and adds them to the device's `Calibration` |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
 | **calibrate_lbd** | `gpu/calibrate.hpp` | Times the CPU and the GPU LBD descriptor over the same counts and adds it to the device's `Calibration` |
@@ -168,9 +169,10 @@ magnitude: where it was not read before and cannot be downloaded either, they th
 `cv::Exception`. A histogram of more than 4096 bins is counted on the
 CPU.
 
-The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`.
-Nothing measures that operation yet, so `auto` uses `min_pixels`. In every mode
-the CPU runs:
+The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`, which
+`operation()` gives. `lsfm_gpu_calibrate` times that one, `edges.scharr.3` and
+`edges.sobel.3.laplace.3`; for another filter `auto` uses `min_pixels`. In every
+mode the CPU runs:
 
 - an image that is not `CV_8UC1`, is a region of a larger one or is not larger
   than the kernel's reach;
@@ -389,7 +391,8 @@ Measure with `-c opt`, as the programs that use the file are built: without it
 the CPU paths are far slower and the crossover comes out too low.
 
 At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
-7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
+7, Scharr and Gaussian 7, of the edge sources (`edges.sobel.3`, `edges.scharr.3`,
+`edges.sobel.3.laplace.3`), and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
 `frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the LBD
 descriptor at each number of descriptors. It prints the crossover it finds for each and writes one
@@ -401,8 +404,10 @@ A timed pass is what a caller with a host image pays: the upload, the computatio
 and the download of every result. For a gradient these are `gx`, `gy`, the
 magnitude and the direction; for a frequency operator the even response, both odd
 components and their magnitude, the direction, the energy, the phase and, for
-phase congruency, the phase congruency itself. The CPU pass computes the same
-results. The time is the median of the repetitions after two warm-up passes,
+phase congruency, the phase congruency itself. For an edge source they are what
+every line detector reads: the direction map, the seeds and the squared magnitude;
+its derivatives stay on the device, and linking there, as `LsdHoughP` and `LsdHough`
+do, is not timed. The CPU pass computes the same results. The time is the median of the repetitions after two warm-up passes,
 which also build a frequency operator's filter bank and transform plans, so a
 program pays for those once per image size on top. The first use of the GPU in a
 process may also wait for the driver to compile the kernels, which a build for the
@@ -411,13 +416,21 @@ results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside the
-sweep. When the GPU path cannot run a frequency operator, the matcher or the LBD
+sweep. When the GPU path cannot run an edge source, a frequency operator, the matcher or the LBD
 descriptor at one size, for example because
 the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
 writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
 too large for the card is tried on the GPU, runs out of memory and is then
 computed on the CPU, every time. Use mode `cpu` for such images.
+
+Every image operation runs on noise. For an edge source the content matters, since the
+CPU takes longer to suppress a pixel on an edge than on a flat area: with the default
+thresholds about 37 % of the noise are edge pixels, and 31 to 36 % of the first five
+test photos of BSDS500, on which the CPU needs 70 to 95 % of the time per pixel. On an
+image with large flat areas the GPU gains less than the calibration says. The
+operation's name says neither the thresholds nor whether the
+suppression knows 4 or 8 directions, and both are timed with the defaults.
 
 For matching it times `SwitchedMatcher` with `k` = 2 on random descriptors of
 unit length with 72 values, the size of an LBD descriptor, as many queries as
@@ -476,8 +489,8 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient, the frequency operators, the LBD
-descriptor, the matcher and the calibration ([bindings](python/README.md)), and
+`le_gpu` exposes the same switch, the gradient, the edge sources, the frequency
+operators, the LBD descriptor, the matcher and the calibration ([bindings](python/README.md)), and
 is part of the `lsfm` wheel, where the GPU is never available unless the wheel
 was built with CUDA.
 

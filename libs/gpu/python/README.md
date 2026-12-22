@@ -2,7 +2,8 @@
 
 Python bindings for the `libs/gpu` C++ library using
 [pybind11](https://pybind11.readthedocs.io/). The module imports `le_geometry`,
-whose line segments `SwitchedLbd` takes, and works in a build without CUDA,
+whose line segments `SwitchedLbd` takes, and `le_edge`, whose `EdgeSourceI` the
+switched edge sources are, and works in a build without CUDA,
 where `cuda_available()` is `False` and every choice is `'cpu'`.
 
 ## Quick Start
@@ -47,6 +48,7 @@ congruency.phase_congruency      # float32, 0 to 1
 # On a machine with a CUDA device: time both paths and keep the result
 sizes = [(640, 480), (1920, 1080)]
 calibration = le_gpu.calibrate_gradient(sizes=sizes)
+le_gpu.calibrate_edges(calibration, sizes=sizes)      # adds the edge sources
 le_gpu.calibrate_frequency(calibration, sizes=sizes)  # adds the frequency operators
 calibration.save("image-calibration.json")
 ```
@@ -54,9 +56,28 @@ calibration.save("image-calibration.json")
 `save` replaces the whole file, and a program reads one calibration file: the one
 `LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the file
 does not hold is decided by `min_pixels`. A calibration from `calibrate_gradient`
-alone holds no frequency operator, and no function here times matching or the LBD
+alone holds no edge source and no frequency operator, and no function here times matching or the LBD
 descriptor, so a file saved from Python leaves them out. The `lsfm_gpu_calibrate` command measures all of
 them into one file.
+
+Find edges and trace them into segments:
+
+```python
+import le_edge
+
+edges = le_gpu.SwitchedEdgeSourceSobel(low=0.004, high=0.012, policy=policy)
+edges.process(image)
+edges.backend, edges.reason          # where this image ran, and why
+edges.direction_map(), edges.seeds()  # an int8 array, a list of linear indices
+
+linking = le_edge.EsdLinking_i32()   # _i32: the magnitude is the squared one, int32
+linking.detect(edges)
+segments, points = linking.segments(), linking.points()
+```
+
+The line detectors of `le_lsd` have an edge source of their own on the CPU. In C++ a
+detector takes the switched one as a type
+([the switched edge source](../README.md#the-switched-edge-source)).
 
 Describe line segments from their gradient, one row per line:
 
@@ -95,20 +116,23 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `BackendPolicy(mode="auto", min_pixels=76_800, device=0)` | What the caller asks for; `from_environment()` reads the variables |
 | `choose_backend(policy, operation, pixels, on_device=False, *, cuda_usable=None, calibration=None)` | A `BackendChoice` with `.backend` (`'cpu'` or `'cuda'`) and `.reason`; `cuda_usable` and `calibration` replace what the machine offers, for a test or a what-if |
 | `SwitchedGradient(kind="sobel", kernel_size=3, policy=BackendPolicy(), range=3.0, scale=100.0)` | `process(image)`, then `gx`, `gy`, `magnitude`, `direction`, `backend`, `reason`, `operation`; each result is a copy that later images do not change |
+| `SwitchedEdgeSourceSobel(low=0.004, high=0.012, policy=BackendPolicy())`, `SwitchedEdgeSourceScharr(...)`, `SwitchedEdgeSourceLaplace(...)` | Edge sources of a gradient, or of the zero crossings of a Laplacian beside a Sobel gradient. Each is a `le_edge.EdgeSourceI` with its methods (`process`, `gx`, `gy`, `magnitude`, `direction`, `direction_map`, `seeds`, `hysteresis`, `hysteresis_binary`, `results`, ...) and options (`values()`, `set_int`, ...); then `policy`, `backend`, `choice`, `reason`, `operation`. The magnitude is the squared one, `int32` |
 | `SwitchedQuadratureLgf(wavelength=5.0, sigma_on_f=0.55, policy=BackendPolicy())` | The Log-Gabor quadrature filter: `process(image)`, then `even`, `odd_x`, `odd_y`, `odd` (the magnitude), `direction`, `energy`, `phase`, `backend`, `choice`, `reason`, `operation`, `parameters` (a dict by keyword) |
 | `SwitchedPhaseCongruency(kind="pc_lgf", scales=4, policy=BackendPolicy(), ...)` | Phase congruency with the bank of `PCLgf` (`'pc_lgf'`) or `PCSqf` (`'pc_sqf'`): what the quadrature filter reads back, and `phase_congruency`. Keyword only: `min_wavelength`, `wavelength_factor`, `sigma_on_f` (`pc_lgf`), `scale`, `scale_factor`, `kernel_spacing` (`pc_sqf`), `k`, `cut_off`, `gain`, `deviation_gain`, `noise_method` (-1, the median, -2, the Rayleigh mode, or a fixed threshold); `ValueError` for a value out of range |
 | `SwitchedLbd(bands=9, band_width=7, policy=BackendPolicy())` | `describe(dx, dy, lines)` returns the LBD descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of `8 * bands` values per line, from two gradient arrays, both `int16` or both `float32`: what `le_lfd.FdcLBD` gives for the same gradients as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
 | `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |
 | `matcher_operation(descriptor_size)` | The operation name of the policy and the calibration, such as `'match.l2.72'` |
 | `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs of the gradients; `RuntimeError` without a usable CUDA device |
+| `calibrate_edges(calibration, sizes=[], repetitions=9, device=0)` | Times the three edge sources with their default options and adds them to a `Calibration` of the device; errors as for `calibrate_frequency` |
 | `calibrate_frequency(calibration, sizes=[], repetitions=9, device=0)` | Times the three frequency operators with their default parameters and adds them to a `Calibration` of the device; `RuntimeError` without a usable CUDA device, `ValueError` for another device's calibration |
 | `cuda_device_count()`, `cuda_device(index)`, `cuda_available(device=0)` | The CUDA devices the process can use |
 | `Calibration`, `CalibrationSample`, `CudaDevice`, `find_crossover` | Timed runs per operation and the crossover found in them, with `save`, `load`, `to_json`, `from_json` |
 | `default_calibration_path()` | The file `LSFM_CALIBRATION` or the per-user place names |
 | `DEFAULT_MIN_PIXELS`, `NEVER_PIXELS` | The default threshold, and the crossover of an operation the GPU never wins |
 
-Every array an operator returns is `float32` (the gradient's `gx` and `gy` are
-`int16`) and a copy that later images do not change. `process` takes a
+Every array an operator returns is `float32` (the `gx` and `gy` of a gradient or an
+edge source are `int16`, its magnitude is `int32` and its maps `int8` or `uint8`) and
+a copy that later images do not change. `process` takes a
 two-dimensional `uint8` array.
 
 See [libs/gpu/README.md](../README.md) for the rule `choose_backend` applies.

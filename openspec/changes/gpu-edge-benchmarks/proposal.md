@@ -58,9 +58,10 @@ Non-goals:
 
 - The calibration times what every line detector reads: the direction map, the seeds
   and the magnitude. The derivatives stay on the device, as in a detector.
-- It runs on an image with edges about as dense as a photo's, not on noise: noise
-  makes the CPU's suppression mispredict its branches at every pixel, which would
-  favor the GPU.
+- It runs on the noise image of the other operations. The CPU's time depends on the
+  share of edge pixels, and with the default thresholds noise is close to a photo
+  there (37 % against 31 to 36 % in five photos of BSDS500), while a smooth random
+  texture has 11 % and no zero crossings.
 - Three sources, those the detectors can use by an alias or by the default taps. The
   operation name does not say 4 or 8 directions, whose cost is the same.
 - The multi-threaded baseline spreads the edge source over all cores, in bands of

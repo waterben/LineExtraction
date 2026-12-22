@@ -1,8 +1,9 @@
 /// @file test_calibrate.cpp
-/// @brief Tests of the calibration of the gradients, the frequency operators, matching and the LBD descriptor, and of
-/// the command that runs it
+/// @brief Tests of the calibration of the gradients, the edge sources, the frequency operators, matching and the LBD
+/// descriptor, and of the command that runs it
 
 #include <gpu/calibrate.hpp>
+#include <gpu/edge_source.hpp>
 
 #include <gtest/gtest.h>
 
@@ -19,6 +20,7 @@ using lsfm::CalibrationHost;
 using lsfm::CalibrationRequest;
 using lsfm::CalibrationSample;
 using lsfm::CudaDevice;
+using lsfm::EdgeCalibrationSpec;
 using lsfm::FrequencyCalibrationSpec;
 using lsfm::GradientKind;
 using lsfm::GradientSpec;
@@ -397,6 +399,131 @@ TEST_F(CalibrateFixture, UsageErrorsAreReported) {
   EXPECT_EQ(lsfm::run_calibrate_command({}, out, err, stub_host(), environment_with("")), 2);
   EXPECT_NE(err.str().find("no place to write"), std::string::npos);
   EXPECT_FALSE(std::filesystem::exists(path));
+}
+
+/// @brief `stub_host` with an edge source timer whose GPU wins from 1 000 000 pixels on, but never for Scharr.
+CalibrationHost edge_host(int* calls = nullptr) {
+  CalibrationHost host = stub_host();
+  host.time_edges = [calls](EdgeCalibrationSpec spec, const cv::Size& size, int repetitions, int device) {
+    if (calls != nullptr) ++*calls;
+    EXPECT_GE(repetitions, 1);
+    EXPECT_EQ(device, 0);
+    return stub_sample(size, spec == EdgeCalibrationSpec::kScharr);
+  };
+  return host;
+}
+
+const char* const kEdgeOperations[] = {"edges.sobel.3", "edges.scharr.3", "edges.sobel.3.laplace.3"};
+
+TEST(CalibrateEdges, TheDefaultsNameTheOperationsTheSourcesAskFor) {
+  std::vector<std::string> names;
+  for (const EdgeCalibrationSpec spec : lsfm::default_edge_calibration_specs()) {
+    names.push_back(lsfm::edge_operation(spec));
+  }
+  EXPECT_EQ(names, std::vector<std::string>(std::begin(kEdgeOperations), std::end(kEdgeOperations)));
+
+  // What the policy is really asked about: a calibration that holds only this name decides.
+  lsfm::SwitchedSobelEdgeSource<float> source;
+  EXPECT_EQ(source.operation(), names[0]);
+  EXPECT_EQ(lsfm::SwitchedLaplaceEdgeSource<float>().operation(), names[2]);
+  source.value("grad_kernel_size", 5);
+  EXPECT_EQ(source.operation(), "edges.sobel.5");
+}
+
+TEST(CalibrateEdges, TheTimingsAreAddedToTheCalibration) {
+  int calls = 0;
+  CalibrationRequest request;
+  request.sizes = {cv::Size(500, 500), cv::Size(1000, 1000), cv::Size(2000, 1000)};
+  const CalibrationHost host = edge_host(&calls);
+  lsfm::Calibration calibration = lsfm::calibrate_gradient(request, host);
+  const auto gradients = calibration.entries();
+
+  lsfm::calibrate_edges(calibration, request, host);
+
+  EXPECT_EQ(calls, 9);
+  ASSERT_EQ(calibration.entries().size(), gradients.size() + 3);
+  for (const auto& [operation, entry] : gradients) EXPECT_EQ(calibration.entries().at(operation), entry) << operation;
+  EXPECT_EQ(calibration.min_pixels("edges.sobel.3"), std::optional<std::uint64_t>(1000000));
+  EXPECT_EQ(calibration.min_pixels("edges.scharr.3"), std::optional<std::uint64_t>(lsfm::kNeverPixels));
+  EXPECT_EQ(calibration.min_pixels("edges.sobel.3.laplace.3"), std::optional<std::uint64_t>(1000000));
+
+  request.edge_specs = {EdgeCalibrationSpec::kLaplace};
+  lsfm::Calibration one(stub_device());
+  lsfm::calibrate_edges(one, request, host);
+  EXPECT_EQ(one.entries().size(), 1U);
+  EXPECT_EQ(one.entries().count("edges.sobel.3.laplace.3"), 1U);
+}
+
+TEST(CalibrateEdges, BadRequestsAreRefusedBeforeAnythingIsTimed) {
+  int calls = 0;
+  const CalibrationHost host = edge_host(&calls);
+  lsfm::Calibration calibration(stub_device());
+  CalibrationRequest request;
+  request.sizes = {cv::Size(100, 100)};
+  request.device = 3;
+  EXPECT_THROW(lsfm::calibrate_edges(calibration, request, host), std::runtime_error);
+  request.device = 0;
+  request.repetitions = 0;
+  EXPECT_THROW(lsfm::calibrate_edges(calibration, request, host), std::invalid_argument);
+  request.repetitions = 1;
+  EXPECT_THROW(lsfm::calibrate_edges(calibration, request, stub_host()), std::invalid_argument);
+  CudaDevice other = stub_device();
+  other.name = "Another GPU";
+  lsfm::Calibration of_another_device(other);
+  EXPECT_THROW(lsfm::calibrate_edges(of_another_device, request, host), std::invalid_argument);
+  EXPECT_EQ(calls, 0);
+  EXPECT_TRUE(calibration.entries().empty());
+}
+
+// Without a device mode cuda runs on the CPU, and on one an image smaller than the kernel does: the timer of this
+// machine has to refuse both.
+TEST(CalibrateEdges, TheMachineTimerRefusesAPathThatDidNotRunOnTheDevice) {
+  try {
+    static_cast<void>(lsfm::machine_calibration_host().time_edges(EdgeCalibrationSpec::kSobel, cv::Size(1, 64), 1, 0));
+    FAIL() << "the timer accepted a CPU run as the GPU's";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("the GPU path did not run for edges.sobel.3 at 1x64"), std::string::npos)
+        << e.what();
+  }
+}
+
+TEST(CalibrateEdges, TheMachineTimerTimesEveryDefaultSourceOnADevice) {
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  for (const EdgeCalibrationSpec spec : lsfm::default_edge_calibration_specs()) {
+    const CalibrationSample sample = host.time_edges(spec, cv::Size(160, 120), 1, 0);
+    EXPECT_EQ(sample.pixels, 19200U) << lsfm::edge_operation(spec);
+    EXPECT_GT(sample.cpu_ms, 0.0) << lsfm::edge_operation(spec);
+    EXPECT_GT(sample.gpu_ms, 0.0) << lsfm::edge_operation(spec);
+  }
+}
+
+TEST_F(CalibrateFixture, CalibrateCommandWritesTheEdgeSourcesItCouldTime) {
+  const std::string path = (dir_ / "calibration.json").string();
+  CalibrationHost host = edge_host();
+  const std::vector<std::string> args = {"--sizes", "500x500,1000x1000,2000x1000"};
+  std::ostringstream out;
+  std::ostringstream err;
+  EXPECT_EQ(lsfm::run_calibrate_command(args, out, err, host, environment_with(path)), 0) << err.str();
+  EXPECT_NE(out.str().find("edges.sobel.3: the GPU wins from 1000000 pixels"), std::string::npos) << out.str();
+  EXPECT_NE(out.str().find("edges.scharr.3: the GPU never wins"), std::string::npos) << out.str();
+  const std::size_t all = lsfm::Calibration::load(path).entries().size();
+  EXPECT_EQ(all, lsfm::default_calibration_specs().size() + 6);
+
+  host.time_edges = [](EdgeCalibrationSpec spec, const cv::Size& size, int, int) {
+    if (spec == EdgeCalibrationSpec::kLaplace && size.width == 2000) throw std::runtime_error("out of device memory");
+    return stub_sample(size, false);
+  };
+  EXPECT_EQ(lsfm::run_calibrate_command(args, out, err, host, environment_with(path)), 1);
+  EXPECT_NE(err.str().find("edges.sobel.3.laplace.3 is not in the calibration: out of device memory"),
+            std::string::npos)
+      << err.str();
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path);
+  EXPECT_EQ(loaded.entries().size(), all - 1);
+  EXPECT_EQ(loaded.entries().count("edges.sobel.3.laplace.3"), 0U);
 }
 
 /// @brief One call of the stub's matching timer.

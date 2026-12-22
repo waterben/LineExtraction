@@ -2,8 +2,8 @@
 /// @brief GPU performance tests of the frequency-domain operators: the Log-Gabor
 /// quadrature filter and phase congruency, on the CPU and switched by lib_gpu
 
+#include "device_task.hpp"
 #include "evaluation/performance/support/parallel_frequency.hpp"
-#include "performance_test.hpp"
 #include <gpu/frequency.hpp>
 #include <imgproc/pc_lgf.hpp>
 #include <imgproc/pc_sqf.hpp>
@@ -51,69 +51,35 @@ class ParallelOperator {
 /// line detector reads: both odd components, for the non-maximum suppression,
 /// and the magnitude it thresholds, which is the odd magnitude of a quadrature
 /// filter and the phase congruency of a phase congruency operator
-///
-/// The operator is made for each image and freed after it: the filter banks and
-/// buffers of all the tasks at once would not fit a GPU at ETH3D's size.
 /// @tparam Op The CPU class, the multi-threaded baseline or the switched operator of lib_gpu
 template <class Op>
-class EntryFrequency : public CVPerformanceTaskBase {
+class EntryFrequency : public DeviceTask<Op> {
  public:
-  /// @brief Creates the operator of one image
-  using Make = std::function<std::unique_ptr<Op>()>;
-
-  using CVPerformanceTaskBase::run;
-
-  /// @brief Construct a task
-  /// @param name The row's name
-  /// @param make Creates the operator
-  /// @param needs_cuda Whether the row is a GPU time, which is dropped when the operator ran on the CPU
-  EntryFrequency(const std::string& name, Make make, bool needs_cuda = false)
-      : CVPerformanceTaskBase(name), make_(std::move(make)), needs_cuda_(needs_cuda) {}
+  using DeviceTask<Op>::DeviceTask;
+  using DeviceTask<Op>::run;
 
  protected:
-  void run(const std::string& src_name, const cv::Mat& src, int loops, bool verbose_flag) override {
-    // An image without a time must not show the time of an earlier image of the same file name
-    measures_.erase(src_name);
-    op_ = make_();
-    fallback_.clear();
-    if (needs_cuda_)
-      compute(src);  // shows whether the device takes the image, before the CPU runs every loop for nothing
-    if (fallback_.empty()) CVPerformanceTaskBase::run(src_name, src, loops, verbose_flag);
-    op_.reset();
-    if (!fallback_.empty()) {
-      std::cout << name << " on " << src_name << " not timed: " << fallback_ << std::endl;
-      measure_ref().durations.clear();
-    }
-  }
-
-  void prepareImpl(const cv::Mat& src) override { compute(src); }
-
-  void runImpl(const std::string& /*src_name*/, const cv::Mat& src) override { compute(src); }
-
- private:
-  void compute(const cv::Mat& src) {
-    op_->process(src);
+  void compute(Op& op, const cv::Mat& src) override {
+    op.process(src);
     cv::Mat ox;
     cv::Mat oy;
-    op_->odd(ox, oy);
+    op.odd(ox, oy);
     if constexpr (std::is_base_of_v<PhaseCongruencyI<float>, Op>) {
-      const cv::Mat magnitude = op_->phaseCongruency();
+      const cv::Mat magnitude = op.phaseCongruency();
     } else if constexpr (std::is_same_v<ParallelOperator, Op>) {
-      const cv::Mat magnitude = op_->magnitude();
+      const cv::Mat magnitude = op.magnitude();
     } else {
-      const cv::Mat magnitude = op_->odd();
-    }
-    if constexpr (requires { op_->choice(); }) {
-      // A device that fails, out of memory for one, falls back to the CPU, whose time is not the GPU's. Checked in
-      // every run, because the next one tries the device again.
-      if (needs_cuda_ && op_->backend() != Backend::kCuda) fallback_ = op_->choice().reason;
+      const cv::Mat magnitude = op.odd();
     }
   }
 
-  Make make_;
-  std::unique_ptr<Op> op_{};
-  std::string fallback_{};
-  bool needs_cuda_{false};
+  BackendChoice choice([[maybe_unused]] const Op& op) const override {
+    if constexpr (requires { op.choice(); }) {
+      return op.choice();
+    } else {
+      return {};
+    }
+  }
 };
 
 

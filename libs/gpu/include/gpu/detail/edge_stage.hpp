@@ -43,6 +43,11 @@ struct EdgeRequest {
   std::optional<CrossingRequest> crossing{};  ///< @brief Set for zero crossings instead of a suppression
 };
 
+/// @brief The operation name of an edge source.
+/// @param request What describes its filters.
+/// @return `edges.<derivative>.<taps>`, and with a crossing search `.<laplacian>.<rows>` behind it.
+[[nodiscard]] std::string edge_operation(const EdgeRequest& request);
+
 /// @brief Chooses the backend per image and holds the device path with its results.
 class EdgeStage {
  public:
