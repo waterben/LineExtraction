@@ -12,9 +12,12 @@ cannot break `--//tools/bazel/features:cuda=true` unnoticed.
 A CI workflow SHALL build `//libs/...` and `//evaluation/performance/...` with
 `--//tools/bazel/features:cuda=true` against the CUDA toolkit
 `containers/packages/toolchain.env` pins on every pull request, whatever its base branch, that changes `libs/`, `evaluation/performance/`,
-`tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc`, `.bazelversion` or the
-workflow itself, on every such push to `main` or `cuda`, and when started by hand. It
-MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
+`tools/bazel/`, `python/BUILD.bazel`, `tools/release/`, `tools/dev/install-cuda.sh`,
+`containers/packages/toolchain.env`, `MODULE.bazel`, its lock, `.bazelrc`,
+`.bazelversion` or the workflow itself, on every such push to `main` or `cuda`,
+and when started by hand. It SHALL also build the `lsfm` wheel with the flag and
+run `tools/release/wheel_check.py` on it, which fails when a module takes an
+NVIDIA library from the toolkit instead of the installed packages. It MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 `ci:skip` label.
 
 #### Scenario: A pull request into cuda that changes the benchmark is built with CUDA
@@ -39,6 +42,12 @@ MUST NOT run any test that needs a GPU, and it MUST NOT be skipped by the
 
 - **WHEN** a pull request labeled `ci:skip` changes a file under `libs/`
 - **THEN** the CUDA workflow still runs
+
+#### Scenario: A wheel that cannot load its libraries fails the check
+
+- **WHEN** a pull request makes a module link an NVIDIA library no requirement of
+  the wheel provides
+- **THEN** the CUDA workflow's check fails
 
 ### Requirement: A GPU job runs the CUDA tests on the project's own runners
 

@@ -7,6 +7,7 @@ tools/dev/bootstrap.sh
 tools/dev/check-available.sh
 tools/dev/dev-image-check.sh
 tools/dev/doctor.sh
+tools/dev/install-cuda.sh
 tools/dev/install-tools.sh
 tools/dev/online-session-setup.sh
 tools/dev/shell-profile.sh
