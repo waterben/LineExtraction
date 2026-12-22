@@ -1,0 +1,53 @@
+# Tasks
+
+## 1. WP-001 The CPU path of the switched LBD descriptor
+
+Depends: none
+Covers: The switched LBD descriptor follows the backend policy; The CPU path is the CPU descriptor
+Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/internal/backlog.md`
+
+- [ ] 1.1 Compute descriptors on the CPU through `SwitchedLbd` and report the backend and the reason
+  - Test: `libs/gpu/tests/test_switched_lbd.cpp::CpuPath` -- fails today because `gpu/lbd.hpp` does not exist
+  - Change: `libs/lfd/BUILD.bazel`, `libs/lfd/README.md`, `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/lbd.hpp`, `libs/gpu/src/lbd.cpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/gpu:test_switched_lbd`, `bazel build //libs/lfd/...`, `python3 -m tools.ci.targets run lint-cpp`, `python3 -m tools.ci.targets run license-check`
+
+## 2. WP-002 The GPU path
+
+Depends: WP-001
+Covers: The GPU descriptors equal the CPU descriptors
+Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/LICENSES.md`
+
+- [ ] 2.1 Give the band weights and the step from band sums to descriptor a class of their own
+  - Test: `libs/lfd/tests/test_lbd_bands.cpp::LbdBands` -- fails today because `lfd/detail/lbd_bands.hpp` does not exist
+  - Change: `libs/lfd/include/lfd/detail/lbd_bands.hpp`, `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp`, `libs/lfd/BUILD.bazel`, `libs/lfd/tests/test_lbd_bands.cpp`, `docs/LICENSES.md`
+  - Validate: `bazel test //libs/lfd/... //libs/gpu:test_switched_lbd`
+- [ ] 2.2 Sum the bands on the device and return the CPU path's descriptors
+  - Test: `libs/gpu/tests/test_switched_lbd.cpp::DeviceMatchesCpu` -- fails today because there is no CUDA path; skips without a device
+  - Change: `libs/gpu/src/lbd_kernel.hpp`, `libs/gpu/src/lbd_kernel.cu`, `libs/gpu/src/device_block.cuh`, `libs/gpu/src/compaction_kernel.cu`, `libs/gpu/src/lbd.cpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/README.md`, `docs/LICENSES.md`
+  - Validate: `bazel test //libs/gpu/...`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_lbd //libs/gpu:test_compaction`
+
+## 3. WP-003 Calibration and benchmark
+
+Depends: WP-002
+Covers: The calibration command measures the LBD descriptor
+Touches: `libs/gpu/**`, `docs/BAZEL.md`
+
+- [ ] 3.1 Time the LBD descriptor and write its crossover with `lsfm_gpu_calibrate`
+  - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateLbd` -- fails today because the calibration has no descriptor operation
+  - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
+  - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
+- [ ] 3.2 Add a Google Benchmark of the LBD descriptor in each mode
+  - Test: none -- a benchmark row has no assertion; building and listing it is its check
+  - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/benchmarks/bench_lbd.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
+  - Validate: `bazel build //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
+
+## 4. WP-004 Python
+
+Depends: WP-001
+Covers: The switched LBD descriptor is available from Python
+Touches: `libs/gpu/python/**`, `docs/BAZEL.md`
+
+- [ ] 4.1 Expose `SwitchedLbd` in `le_gpu`
+  - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_lbd_cpu_mode` -- fails today because `le_gpu` has no LBD descriptor
+  - Change: `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `docs/BAZEL.md`
+  - Validate: `bazel test //libs/gpu/python/...`, `python3 -m tools.ci.targets run typecheck-py`
