@@ -13,6 +13,7 @@
 #include <gpu/backend.hpp>
 #include <opencv2/core.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,6 +30,12 @@ struct LbdSpec {
 /// @param spec The bands and their width.
 /// @return `lbd.<bands>x<band width>`, such as `lbd.9x7`.
 [[nodiscard]] std::string lbd_operation(const LbdSpec& spec);
+
+/// @brief The number of pixels the descriptor of a line samples, its share of the size the policy is asked with.
+/// @param line The line segment, shorter than 2^31 pixels.
+/// @param spec The bands and their width.
+/// @return The line's length in whole pixels times `bands` times `band_width`.
+[[nodiscard]] std::uint64_t lbd_sampled_pixels(const LineSegment2f& line, const LbdSpec& spec);
 
 /// @brief The LBD descriptors of line segments, computed where the backend policy says.
 ///

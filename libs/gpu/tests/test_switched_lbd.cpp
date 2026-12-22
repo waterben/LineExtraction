@@ -198,6 +198,12 @@ TEST(CpuPath, OperationNameCarriesTheBandsAndTheirWidth) {
   EXPECT_EQ(lsfm::lbd_operation(spec_of(5, 3)), "lbd.5x3");
 }
 
+TEST(CpuPath, SampledPixelsAreWholePixelsTimesTheRowsOfTheRegion) {
+  EXPECT_EQ(lsfm::lbd_sampled_pixels(line(5.0F, 5.0F, 15.75F, 5.0F), LbdSpec()), 630U);
+  EXPECT_EQ(lsfm::lbd_sampled_pixels(line(15.0F, 5.0F, 5.0F, 5.0F), spec_of(5, 3)), 150U);
+  EXPECT_EQ(lsfm::lbd_sampled_pixels(line(5.0F, 5.0F, 5.75F, 5.0F), LbdSpec()), 0U);
+}
+
 TEST(CpuPath, EveryModeWithoutADeviceRunsOnTheCpuAndSaysWhy) {
   const cv::Mat dx = gradient(CV_16SC1, 13);
   const cv::Mat dy = gradient(CV_16SC1, 14);

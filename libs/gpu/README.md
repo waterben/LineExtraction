@@ -29,6 +29,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
+| **calibrate_lbd** | `gpu/calibrate.hpp` | Times the CPU and the GPU LBD descriptor over the same counts and adds it to the device's `Calibration` |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
@@ -285,6 +286,10 @@ error message, and the `auto` rows show `cpu`. The CPU matcher takes 1.6 GB for
 alone. Measured times are in the
 [performance README](../../evaluation/performance/README.md#oxygen-descriptor-matching).
 
+`bench_lbd` times `SwitchedLbd` in the same three modes on 1000, 4000 and 10000
+lines of 20 to 180 pixels in `short` gradient images of 1920x1080 pixels;
+`lines_per_second` counts the lines described.
+
 ## Measuring the crossover
 
 ```bash
@@ -298,8 +303,8 @@ the CPU paths are far slower and the crossover comes out too low.
 At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
-`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher at each number
-of descriptors. It prints the crossover it finds for each and writes one
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the LBD
+descriptor at each number of descriptors. It prints the crossover it finds for each and writes one
 `Calibration` that holds them all to `--out`, by default the file the policy
 reads. Every run measures everything and replaces the file, so a sweep of one's
 own needs both `--sizes` and `--counts`.
@@ -320,7 +325,7 @@ Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside the
 sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
 NaN; a size given with `--sizes` that does is timed on those values. When the GPU
-path cannot run a frequency operator or the matcher at one size, for example because
+path cannot run a frequency operator, the matcher or the LBD descriptor at one size, for example because
 the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
 writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
@@ -336,6 +341,15 @@ counts from 1 to 20000; without it they are 50, 100, 250, 500, 1000, 2000 and
 matcher. For `k` other than 2 the device makes one pass per neighbor over all
 pairs, so its time grows with `k` while the policy sees only the pairs, and a
 crossover measured at `k` = 2 is optimistic for a large `k`.
+
+For the LBD descriptor it times `SwitchedLbd` with 9 bands of 7 rows on as many
+random lines as the count says, of 20 to 180 pixels, in `short` gradient images
+of 1920x1080 pixels, copies included, and writes the operation `lbd.9x7`. Its
+sizes are sampled pixels: 1000 lines of 100 pixels are 6 300 000. The upload of
+the two images is most of the GPU's time for a few lines and grows with the
+image, which the policy does not see, so a crossover measured at 1920x1080 is
+too high for smaller images, and too low for larger ones and for `float`
+gradients, which are twice the size.
 
 On a machine without a usable CUDA device it prints so and writes nothing.
 
@@ -375,10 +389,10 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient, the frequency operators, the
-matcher and the calibration ([bindings](python/README.md)), and is part of the
-`lsfm` wheel, where the GPU is never available unless the wheel was built with
-CUDA.
+`le_gpu` exposes the same switch, the gradient, the frequency operators, the LBD
+descriptor, the matcher and the calibration ([bindings](python/README.md)), and
+is part of the `lsfm` wheel, where the GPU is never available unless the wheel
+was built with CUDA.
 
 The specification is
 [the gpu-backend-policy spec](../../openspec/specs/gpu-backend-policy/spec.md).

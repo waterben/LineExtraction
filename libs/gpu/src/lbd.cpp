@@ -65,16 +65,6 @@ void check_line(const LineSegment2f& line, const LbdSpec& spec, std::size_t inde
   }
 }
 
-/// @brief The number of pixels the descriptors of the lines sample.
-std::uint64_t sampled_pixels(const std::vector<LineSegment2f>& lines, const LbdSpec& spec) {
-  const auto rows = static_cast<std::uint64_t>(spec.bands) * static_cast<std::uint64_t>(spec.band_width);
-  std::uint64_t pixels = 0;
-  for (const LineSegment2f& line : lines) {
-    pixels += static_cast<std::uint64_t>(static_cast<int>(line.length())) * rows;
-  }
-  return pixels;
-}
-
 /// @brief Describe the lines with `FdcLBD` from gradient images of element type `MT`.
 template <class MT>
 cv::Mat describe_on_cpu(const cv::Mat& dx,
@@ -126,6 +116,11 @@ std::string lbd_operation(const LbdSpec& spec) {
   return "lbd." + std::to_string(spec.bands) + "x" + std::to_string(spec.band_width);
 }
 
+std::uint64_t lbd_sampled_pixels(const LineSegment2f& line, const LbdSpec& spec) {
+  return static_cast<std::uint64_t>(static_cast<int>(line.length())) * static_cast<std::uint64_t>(spec.bands) *
+         static_cast<std::uint64_t>(spec.band_width);
+}
+
 struct SwitchedLbd::Impl {
   LbdSpec spec;
   BackendPolicy policy;
@@ -173,7 +168,8 @@ const cv::Mat& SwitchedLbd::describe(const cv::Mat& dx, const cv::Mat& dy, const
   check_images(dx, dy, !lines.empty());
   for (std::size_t i = 0; i != lines.size(); ++i) check_line(lines[i], impl.spec, i);
 
-  const std::uint64_t pixels = sampled_pixels(lines, impl.spec);
+  std::uint64_t pixels = 0;
+  for (const LineSegment2f& line : lines) pixels += lbd_sampled_pixels(line, impl.spec);
   BackendChoice choice;
   if (pixels == 0) {
     choice = BackendChoice{Backend::kCpu, "there is no pixel to sample: no line is one pixel long or longer"};
