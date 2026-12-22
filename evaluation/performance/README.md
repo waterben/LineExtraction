@@ -24,6 +24,8 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU (one thread and all cores) vs OpenCL vs CUDA |
 | [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |
+| [gpuFrequency.cpp](src/gpuFrequency.cpp) | GPU frequency-domain operators: the Log-Gabor quadrature filter and phase congruency (`PCLgf`, `PCSqf`) with their default parameters, CPU (one thread and all cores) and the switched operators of `lib_gpu` in mode cpu, cuda and auto |
+| [support/parallel_frequency.hpp](support/parallel_frequency.hpp) | The multi-threaded CPU baseline of the frequency-domain operators, tested by `test_parallel_frequency` |
 | [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
 ## Building & Running
@@ -76,7 +78,7 @@ provider to being empty without a download and to naming each image by its scene
 The required behavior of these benchmarks is specified in
 [the evaluation-gpu-benchmark spec](../../openspec/specs/evaluation-gpu-benchmark/spec.md).
 
-The GPU benchmarks (gpuConv, gpuFFT, gpuGradient) run in a build with CUDA, which needs a
+The GPU benchmarks (gpuConv, gpuFFT, gpuGradient, gpuFrequency) run in a build with CUDA, which needs a
 CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 
 ```bash
@@ -105,6 +107,43 @@ both to those results:
 
 ```bash
 bazel test //evaluation/performance:test_parallel_bands
+```
+
+The CPU classes of the frequency-domain operators run on one thread, and the
+library has no parallel version of them. The `CPU MT` rows of `gpuFrequency` are
+[support/parallel_frequency.hpp](support/parallel_frequency.hpp): the same
+filters, with every transform a parallel FFT as above and the per-pixel work in
+bands. `test_parallel_frequency` holds its responses to those of the CPU classes
+within 1e-3 of the largest value, and its magnitude within 5e-3.
+
+```bash
+bazel test //evaluation/performance:test_parallel_frequency
+```
+
+Each row of `GPU Frequency` is timed from the image in host memory to the
+results a line detector reads, the same on the CPU and on the GPU: both odd
+components (`odd(ox, oy)`, for the non-maximum suppression) and the magnitude
+it thresholds, which is the odd magnitude `odd()` for `QuadratureLGF` and
+`phaseCongruency()` for `PCLgf` and `PCSqf`. The even response, direction,
+energy and phase are not read. A `Switched Cuda` time holds the upload, the
+transforms on the card, the download of those three planes and, for phase
+congruency, the noise estimate on the host. The filter bank is built before the
+timed runs, and each task makes its operator for one image and frees it
+afterwards, so the banks of all rows are never held at once.
+
+Two cells stay empty rather than hold a wrong time. A `Switched Cuda` task whose
+operator ran on the CPU, for lack of a device or of its memory, prints the
+reason and records nothing. The `PCSqf` tasks skip an image whose DFT size has
+two odd sides, where the difference of Poisson bank is not a number. The
+column's `TOTAL` then covers fewer images than the others and is not comparable
+with them; it reads `0.000` when the column holds no time at all.
+
+`Switched Auto` follows the calibration file of the machine, and without one the
+default threshold of 4,000,000 pixels. When the card fails on an image, its time
+holds the failed attempt and the CPU run, which is what a caller pays.
+
+```bash
+bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f "GPU Frequency"
 ```
 
 The CUDA FFT tasks plan the transform once per image

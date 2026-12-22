@@ -35,10 +35,25 @@ gradient.backend                 # 'cpu' or 'cuda': where this image ran
 gx, gy = gradient.gx, gradient.gy                    # int16
 magnitude, direction = gradient.magnitude, gradient.direction  # float32, radians
 
+# The frequency-domain operators follow the policy the same way
+quadrature = le_gpu.SwitchedQuadratureLgf(wavelength=5.0, policy=policy)
+quadrature.process(image)
+even, odd_x, odd_y = quadrature.even, quadrature.odd_x, quadrature.odd_y  # float32
+
+congruency = le_gpu.SwitchedPhaseCongruency("pc_lgf", scales=4, policy=policy)
+congruency.process(image)
+congruency.phase_congruency      # float32, 0 to 1
+
 # On a machine with a CUDA device: time both paths and keep the result
-calibration = le_gpu.calibrate_gradient(sizes=[(640, 480), (1920, 1080)])
+sizes = [(640, 480), (1920, 1080)]
+calibration = le_gpu.calibrate_gradient(sizes=sizes)
+le_gpu.calibrate_frequency(calibration, sizes=sizes)  # adds the frequency operators
 calibration.save(le_gpu.default_calibration_path())
 ```
+
+`save` replaces the whole file, also one `lsfm_gpu_calibrate` wrote. A
+calibration from `calibrate_gradient` alone holds no frequency operator, so
+saving it drops their crossovers: add them with `calibrate_frequency` first.
 
 ## API
 
@@ -47,10 +62,17 @@ calibration.save(le_gpu.default_calibration_path())
 | `BackendPolicy(mode="auto", min_pixels=4_000_000, device=0)` | What the caller asks for; `from_environment()` reads the variables |
 | `choose_backend(policy, operation, pixels, on_device=False, *, cuda_usable=None, calibration=None)` | A `BackendChoice` with `.backend` (`'cpu'` or `'cuda'`) and `.reason`; `cuda_usable` and `calibration` replace what the machine offers, for a test or a what-if |
 | `SwitchedGradient(kind="sobel", kernel_size=3, policy=BackendPolicy(), range=3.0, scale=100.0)` | `process(image)`, then `gx`, `gy`, `magnitude`, `direction`, `backend`, `reason`, `operation`; each result is a copy that later images do not change |
-| `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs; `RuntimeError` without a usable CUDA device |
+| `SwitchedQuadratureLgf(wavelength=5.0, sigma_on_f=0.55, policy=BackendPolicy())` | The Log-Gabor quadrature filter: `process(image)`, then `even`, `odd_x`, `odd_y`, `odd` (the magnitude), `direction`, `energy`, `phase`, `backend`, `choice`, `reason`, `operation`, `parameters` (a dict by keyword) |
+| `SwitchedPhaseCongruency(kind="pc_lgf", scales=4, policy=BackendPolicy(), ...)` | Phase congruency with the bank of `PCLgf` (`'pc_lgf'`) or `PCSqf` (`'pc_sqf'`): what the quadrature filter reads back, and `phase_congruency`. Keyword only: `min_wavelength`, `wavelength_factor`, `sigma_on_f` (`pc_lgf`), `scale`, `scale_factor`, `kernel_spacing` (`pc_sqf`), `k`, `cut_off`, `gain`, `deviation_gain`, `noise_method` (-1, the median, or a fixed threshold); `ValueError` for a value out of range |
+| `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs of the gradients; `RuntimeError` without a usable CUDA device |
+| `calibrate_frequency(calibration, sizes=[], repetitions=9, device=0)` | Times the three frequency operators with their default parameters and adds them to a `Calibration` of the device; `RuntimeError` without a usable CUDA device, `ValueError` for another device's calibration |
 | `cuda_device_count()`, `cuda_device(index)`, `cuda_available(device=0)` | The CUDA devices the process can use |
 | `Calibration`, `CalibrationSample`, `CudaDevice`, `find_crossover` | Timed runs per operation and the crossover found in them, with `save`, `load`, `to_json`, `from_json` |
 | `default_calibration_path()` | The file `LSFM_CALIBRATION` or the per-user place names |
 | `DEFAULT_MIN_PIXELS`, `NEVER_PIXELS` | The default threshold, and the crossover of an operation the GPU never wins |
+
+Every array an operator returns is `float32` (the gradient's `gx` and `gy` are
+`int16`) and a copy that later images do not change. `process` takes a
+two-dimensional `uint8` array.
 
 See [libs/gpu/README.md](../README.md) for the rule `choose_backend` applies.

@@ -25,7 +25,9 @@ per image between the CPU and CUDA; these operators are the next ones to ask it.
   so mode `auto` decides them from measurements.
 - `le_gpu` exposes both classes.
 - `evaluation/performance` gets benchmark rows for both classes in each mode,
-  beside the multi-threaded CPU rows.
+  beside a single-threaded and a multi-threaded CPU row. The CPU classes run on
+  one thread, so the multi-threaded row is a parallel version of the same
+  computation that lives with the benchmark.
 
 Non-goals:
 

@@ -648,7 +648,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 | `le_imgproc.so` + `.pyi` | Image processing module |
 | `le_edge.so` + `.pyi` | Edge detection module |
 | `le_geometry.so` + `.pyi` | Geometry primitives module |
-| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient and calibration module |
+| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient and frequency operators, and calibration module |
 | `le_eval.so` + `.pyi` | Evaluation framework module |
 | `le_lsd.so` + `.pyi` | Line segment detection module |
 | `le_lfd.so` + `.pyi` | Line feature descriptor / matcher module |

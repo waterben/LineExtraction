@@ -53,11 +53,14 @@ Depends: 2.2
 Covers: The switched frequency operators are available from Python
 Touches: `libs/gpu/python/**`, `evaluation/performance/**`
 
-- [ ] 4.1 Expose both operators in `le_gpu`
+- [x] 4.1 Expose both operators in `le_gpu`
   - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_phase_congruency_cpu_mode` -- fails today because `le_gpu` has no such class
   - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`
   - Validate: `bazel test //libs/gpu/python/...`
-- [ ] 4.2 Add benchmark rows for both operators in each mode
+  - Outcome: 2026-12-22: red: `le_gpu` had no `SwitchedQuadratureLgf`, `SwitchedPhaseCongruency` or `calibrate_frequency`; green: `bazel test //libs/gpu/python/...` passes (also with the CUDA 12.6 flag: in mode cpu the quadrature results equal `le_imgproc.QuadratureLGF` bit for bit, phase congruency peaks on a step edge, results a later image does not change, bad input and parameters refused). The test file had no `__main__` block, so the Bazel target had run no case before; it does now. `calibrate_frequency` is bound too, `parameters` reads the parameters back, which pins every keyword, and `docs/BAZEL.md` names the operators. `bindings-env`, `typecheck-py`, `ruff` and clang-tidy pass. Not run: the wheel build.
+- [x] 4.2 Add benchmark rows for both operators in each mode
   - Test: none -- a benchmark row has no assertion; the build is its check
   - Change: `evaluation/performance/src/gpuFrequency.cpp`, `evaluation/performance/src/main.cpp`, `evaluation/performance/README.md`
   - Validate: `bazel build //evaluation/performance/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //evaluation/performance/...`
+  - Outcome: 2026-12-22: `bazel build //evaluation/performance/...` passes, with and without the CUDA 12.6 flag. `GPU Frequency` has `CPU ST`, `CPU MT` and switched cpu, cuda and auto rows for `QuadratureLGF`, `PCLgf` and `PCSqf`. The CPU classes run on one thread (CPU time equals wall time on 4 cores), so the multi-threaded rows are a baseline of their own, `evaluation/performance/support/parallel_frequency.hpp`, with the same filters, a parallel FFT and banded per-pixel work; `//evaluation/performance:test_parallel_frequency` holds it to the CPU classes. It, its test, `support/parallel_bands.hpp` (the inverse transform) and both `BUILD.bazel` files changed beside the planned files. `main.cpp` needed no change. Run without a device on the two synthetic frames: the cuda rows record no time. NOT PROVEN on a device: no GPU row has been timed.
+    Deferred: `bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f "GPU Frequency"` on a machine with a CUDA device -- this session has no GPU

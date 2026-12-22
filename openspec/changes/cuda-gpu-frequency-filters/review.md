@@ -1,5 +1,27 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- dbb8e7c.. -- WP-004 Python and benchmark rows
+
+No wrong result was found in the bindings. Eight `fix` findings and one
+`decide`, none high; all are resolved in this commit.
+
+- Medium, `decide`: there was no multi-threaded CPU row, although the proposal
+  promises one and the benchmark's spec asks for the crossover against it. No
+  decision was needed: the row exists now, as a parallel version of the same
+  computation that a test holds to the CPU classes. The README's claim that the
+  single-threaded time divided by the threads bounds it is gone with it.
+- Medium: an image without a time could show the time of an earlier image with
+  the same file name. The entry is erased first.
+- Medium: most phase congruency keywords could be swapped without a failing
+  test. `parameters` reads them back, and a test sets each to its own value.
+- Low to medium: `calibrate_frequency` changed the caller's calibration without
+  the interpreter lock. It times into a copy and merges with the lock held.
+- Low to medium: after a device failure every timed loop ran on the CPU for
+  nothing. One untimed pass decides first.
+- Low: `TOTAL` reads `0.000` for a column without a time. The README says so.
+- Low: the `Switched Auto` row was not described. It is.
+- Low: an array of rows x columns x 1 was accepted from Python. It is refused.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 482efd1.. -- WP-003 Calibration of the frequency operators
 
 Six `fix` findings, no `decide`; all are fixed in this commit.

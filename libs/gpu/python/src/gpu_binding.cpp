@@ -7,9 +7,11 @@
 #include <gpu/backend.hpp>
 #include <gpu/calibrate.hpp>
 #include <gpu/calibration.hpp>
+#include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <pybind11/stl.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +46,132 @@ BackendChoice choose(const BackendPolicy& policy,
   }
   if (calibration != nullptr) context.calibration = calibration;
   return choose_backend(policy, work, context);
+}
+
+/// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
+/// CPU operators reuse their buffers.
+/// @tparam Filter One of the two switched frequency operators.
+/// @param cls The Python class of the operator.
+template <class Filter>
+void bind_frequency_results(py::class_<Filter>& cls) {
+  cls.def(
+         "process",
+         [](Filter& filter, const py::array& image) {
+           // The conversion to cv::Mat would take an array of rows x columns x 1 for an image of rows x columns.
+           if (image.ndim() != 2 || !py::isinstance<py::array_t<std::uint8_t>>(image)) {
+             throw py::value_error("the image must be a two-dimensional uint8 array");
+           }
+           filter.process(image.cast<cv::Mat>());
+         },
+         py::arg("image"), "Filter a two-dimensional uint8 array; raises ValueError for any other array.")
+      .def_property_readonly("even", [](const Filter& f) { return f.even().clone(); })
+      .def_property_readonly("odd_x",
+                             [](const Filter& f) {
+                               cv::Mat ox;
+                               cv::Mat oy;
+                               f.odd(ox, oy);
+                               return ox.clone();
+                             })
+      .def_property_readonly("odd_y",
+                             [](const Filter& f) {
+                               cv::Mat ox;
+                               cv::Mat oy;
+                               f.odd(ox, oy);
+                               return oy.clone();
+                             })
+      .def_property_readonly(
+          "odd", [](const Filter& f) { return f.odd().clone(); }, "The magnitude of the odd response.")
+      .def_property_readonly(
+          "direction", [](const Filter& f) { return f.direction().clone(); }, "atan2(odd_y, odd_x), radians.")
+      .def_property_readonly("energy", [](const Filter& f) { return f.energy().clone(); })
+      .def_property_readonly(
+          "phase", [](const Filter& f) { return f.phase().clone(); }, "atan2(even, odd), radians.")
+      .def_property_readonly(
+          "backend", [](const Filter& f) { return backend_name(f.backend()); },
+          "'cpu' or 'cuda': where the last image ran.")
+      .def_property_readonly("choice", [](const Filter& f) { return f.choice(); })
+      .def_property_readonly("reason", [](const Filter& f) { return f.choice().reason; })
+      .def_property_readonly("operation", &Filter::operation,
+                             "The operation name of the policy and the calibration, frequency.<kind>.<scales>.");
+}
+
+/// @brief Register the quadrature filter and the phase congruency operators of the frequency domain.
+/// @param m The module.
+void bind_frequency(py::module_& m) {
+  py::class_<SwitchedQuadratureLgf> quadrature(
+      m, "SwitchedQuadratureLgf",
+      "The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy\n"
+      "decides per image. Every result is float32.");
+  quadrature.def(py::init([](float wavelength, float sigma_on_f, const BackendPolicy& policy) {
+                   QuadratureLgfSpec spec;
+                   spec.wavelength = wavelength;
+                   spec.sigma_on_f = sigma_on_f;
+                   return std::make_unique<SwitchedQuadratureLgf>(spec, policy);
+                 }),
+                 py::arg("wavelength") = QuadratureLgfSpec().wavelength,
+                 py::arg("sigma_on_f") = QuadratureLgfSpec().sigma_on_f, py::arg("policy") = BackendPolicy());
+  bind_frequency_results(quadrature);
+  quadrature.def_property_readonly(
+      "parameters",
+      [](const SwitchedQuadratureLgf& f) {
+        const QuadratureLgfSpec& spec = f.spec();
+        return py::dict(py::arg("wavelength") = spec.wavelength, py::arg("sigma_on_f") = spec.sigma_on_f);
+      },
+      "The filter's parameters by keyword.");
+
+  py::class_<SwitchedPhaseCongruency> congruency(
+      m, "SwitchedPhaseCongruency",
+      "Phase congruency of an 8-bit image with the Log-Gabor bank of PCLgf ('pc_lgf') or the difference\n"
+      "of Poisson bank of PCSqf ('pc_sqf'), on the CPU or on a CUDA device as the policy decides per\n"
+      "image. Every result is float32.");
+  const PhaseCongruencySpec defaults;
+  congruency.def(
+      py::init([](const std::string& kind, int scales, const BackendPolicy& policy, float min_wavelength,
+                  float wavelength_factor, float sigma_on_f, float scale, float scale_factor, float kernel_spacing,
+                  float k, float cut_off, float gain, float deviation_gain, double noise_method) {
+        PhaseCongruencySpec spec;
+        spec.kind = parse_phase_congruency_kind(kind);
+        spec.scales = scales;
+        spec.min_wavelength = min_wavelength;
+        spec.wavelength_factor = wavelength_factor;
+        spec.sigma_on_f = sigma_on_f;
+        spec.scale = scale;
+        spec.scale_factor = scale_factor;
+        spec.kernel_spacing = kernel_spacing;
+        spec.k = k;
+        spec.cut_off = cut_off;
+        spec.gain = gain;
+        spec.deviation_gain = deviation_gain;
+        spec.noise_method = noise_method;
+        return std::make_unique<SwitchedPhaseCongruency>(spec, policy);
+      }),
+      py::arg("kind") = to_string(defaults.kind), py::arg("scales") = defaults.scales,
+      py::arg("policy") = BackendPolicy(), py::kw_only(), py::arg("min_wavelength") = defaults.min_wavelength,
+      py::arg("wavelength_factor") = defaults.wavelength_factor, py::arg("sigma_on_f") = defaults.sigma_on_f,
+      py::arg("scale") = defaults.scale, py::arg("scale_factor") = defaults.scale_factor,
+      py::arg("kernel_spacing") = defaults.kernel_spacing, py::arg("k") = defaults.k,
+      py::arg("cut_off") = defaults.cut_off, py::arg("gain") = defaults.gain,
+      py::arg("deviation_gain") = defaults.deviation_gain, py::arg("noise_method") = defaults.noise_method,
+      "min_wavelength, wavelength_factor and sigma_on_f are read for 'pc_lgf'; scale, scale_factor and\n"
+      "kernel_spacing for 'pc_sqf'. noise_method is -1 (the median) or a fixed threshold. ValueError for a\n"
+      "parameter out of range.");
+  bind_frequency_results(congruency);
+  congruency.def_property_readonly(
+      "parameters",
+      [](const SwitchedPhaseCongruency& f) {
+        const PhaseCongruencySpec& spec = f.spec();
+        return py::dict(py::arg("kind") = to_string(spec.kind), py::arg("scales") = spec.scales,
+                        py::arg("min_wavelength") = spec.min_wavelength,
+                        py::arg("wavelength_factor") = spec.wavelength_factor, py::arg("sigma_on_f") = spec.sigma_on_f,
+                        py::arg("scale") = spec.scale, py::arg("scale_factor") = spec.scale_factor,
+                        py::arg("kernel_spacing") = spec.kernel_spacing, py::arg("k") = spec.k,
+                        py::arg("cut_off") = spec.cut_off, py::arg("gain") = spec.gain,
+                        py::arg("deviation_gain") = spec.deviation_gain, py::arg("noise_method") = spec.noise_method);
+      },
+      "The operator's parameters by keyword.");
+  congruency.def_property_readonly(
+      "phase_congruency", [](const SwitchedPhaseCongruency& f) { return f.phaseCongruency().clone(); },
+      "Values from 0 to 1.");
 }
 
 }  // namespace
@@ -185,6 +313,32 @@ void bind_gpu(py::module_& m) {
       py::call_guard<py::gil_scoped_release>(),
       "Time the CPU and the GPU gradient (Sobel 3 and 7, Scharr, Gaussian 7) at (width, height) sizes, 0.02 MP to 4K\n"
       "by default, and return the Calibration of the device. Raises RuntimeError without a usable CUDA device.");
+
+  bind_frequency(m);
+  m.def(
+      "calibrate_frequency",
+      [](Calibration& calibration, const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
+        CalibrationRequest request;
+        for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
+        request.repetitions = repetitions;
+        request.device = device;
+        // The sweep takes long, so other Python threads run meanwhile and may read or change the calibration: time into
+        // a copy, and add the new operations once the interpreter lock is held again.
+        Calibration timed = calibration;
+        {
+          const py::gil_scoped_release release;
+          calibrate_frequency(timed, request, machine_calibration_host());
+        }
+        for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
+          const std::string operation = frequency_operation(spec);
+          calibration.set_samples(operation, timed.entries().at(operation).samples);
+        }
+      },
+      py::arg("calibration"), py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9,
+      py::arg("device") = 0,
+      "Time the CPU and the GPU quadrature filter and phase congruency operators, with their default parameters,\n"
+      "and add them to a Calibration of the same device. Raises RuntimeError without a usable CUDA device and\n"
+      "ValueError for a calibration of another device.");
 
   m.def(
       "choose_backend",

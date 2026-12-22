@@ -11,6 +11,18 @@ cc_library(
     deps = ["@opencv"],
 )
 
+# The multi-threaded frequency-domain operators, which take their filters from lib_gpu.
+cc_library(
+    name = "frequency",
+    hdrs = ["parallel_frequency.hpp"],
+    visibility = ["//evaluation/performance:__pkg__"],
+    deps = [
+        ":support",
+        "//libs/gpu:lib_gpu",
+        "@opencv",
+    ],
+)
+
 # The benchmark's data providers beyond the file-based ones of libs/eval.
 cc_library(
     name = "providers",

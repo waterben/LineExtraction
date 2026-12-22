@@ -1,10 +1,11 @@
-"""Tests of the le_gpu module: the backend policy, the choice and the calibration."""
+"""Tests of the le_gpu module: the backend policy, the calibration and the operators."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import le_gpu
+import le_imgproc
 import numpy as np
 import pytest
 
@@ -214,8 +215,241 @@ def test_switched_gradient_rejects_bad_input() -> None:
         le_gpu.SwitchedGradient("prewitt")
 
 
+def _cpu() -> le_gpu.BackendPolicy:
+    return le_gpu.BackendPolicy(mode="cpu")
+
+
+_QUADRATURE_RESULTS = (
+    "even",
+    "odd_x",
+    "odd_y",
+    "odd",
+    "direction",
+    "energy",
+    "phase",
+)
+_CONGRUENCY_RESULTS = (*_QUADRATURE_RESULTS, "phase_congruency")
+
+
+def _step_image(rows: int = 64, cols: int = 80) -> "np.ndarray":
+    """Dark on the left, bright from column cols / 2 on: one vertical edge inside."""
+    img = np.full((rows, cols), 40, dtype=np.uint8)
+    img[:, cols // 2 :] = 200
+    return img
+
+
+def _check_odd_derived_results(
+    op: "le_gpu.SwitchedQuadratureLgf | le_gpu.SwitchedPhaseCongruency",
+) -> None:
+    """The magnitude, direction, energy and phase follow from even and odd."""
+    even, odd_x, odd_y = op.even, op.odd_x, op.odd_y
+    odd = np.hypot(odd_x, odd_y)
+    scale = float(odd.max())
+    np.testing.assert_allclose(op.odd, odd, atol=1e-4 * scale)
+    np.testing.assert_allclose(op.energy, np.hypot(odd, even), atol=1e-4 * scale)
+    strong = odd > 0.1 * scale
+    for angle, expected in (
+        (op.direction, np.arctan2(odd_y, odd_x)),
+        (op.phase, np.arctan2(even, odd)),
+    ):
+        difference = np.angle(np.exp(1j * (angle - expected)))
+        assert float(np.abs(difference[strong]).max()) < 1e-2
+
+
+def test_switched_quadrature_cpu_mode() -> None:
+    img = _image(45, 61)
+    quadrature = le_gpu.SwitchedQuadratureLgf(policy=_cpu())
+    quadrature.process(img)
+    assert quadrature.backend == "cpu"
+    assert quadrature.choice.backend == "cpu"
+    assert quadrature.reason == quadrature.choice.reason != ""
+    assert quadrature.operation == "frequency.quadrature_lgf.1"
+    for name in _QUADRATURE_RESULTS:
+        result = getattr(quadrature, name)
+        assert result.dtype == np.float32 and result.shape == img.shape, name
+
+    expected = le_imgproc.QuadratureLGF()
+    expected.process(img)
+    odd_x, odd_y = expected.odd_xy()
+    np.testing.assert_array_equal(quadrature.even, expected.even())
+    np.testing.assert_array_equal(quadrature.odd_x, odd_x)
+    np.testing.assert_array_equal(quadrature.odd_y, odd_y)
+    np.testing.assert_array_equal(quadrature.odd, expected.odd())
+    np.testing.assert_array_equal(quadrature.direction, expected.direction())
+    np.testing.assert_array_equal(quadrature.energy, expected.energy())
+    np.testing.assert_array_equal(quadrature.phase, expected.phase())
+    _check_odd_derived_results(quadrature)
+
+
+def test_switched_quadrature_takes_its_parameters() -> None:
+    img = _image()
+    quadrature = le_gpu.SwitchedQuadratureLgf(
+        wavelength=8.0, sigma_on_f=0.65, policy=_cpu()
+    )
+    quadrature.process(img)
+    expected = le_imgproc.QuadratureLGF(8.0, 0.65)
+    expected.process(img)
+    np.testing.assert_array_equal(quadrature.even, expected.even())
+
+
+@pytest.mark.parametrize("kind", ["pc_lgf", "pc_sqf"])
+def test_switched_phase_congruency_cpu_mode(kind: str) -> None:
+    img = _step_image()
+    congruency = le_gpu.SwitchedPhaseCongruency(kind, policy=_cpu())
+    congruency.process(img)
+    assert congruency.backend == "cpu"
+    assert congruency.choice.backend == "cpu"
+    assert congruency.reason == congruency.choice.reason != ""
+    assert congruency.operation == f"frequency.{kind}.4"
+    for name in _CONGRUENCY_RESULTS:
+        result = getattr(congruency, name)
+        assert result.dtype == np.float32 and result.shape == img.shape, name
+
+    _check_odd_derived_results(congruency)
+    measure = congruency.phase_congruency
+    assert float(measure.min()) >= 0.0 and float(measure.max()) <= 1.0
+    # Away from the borders, where the transform wraps around, the peak is on the
+    # step between columns 39 and 40; the flat areas stay well below it
+    assert set(np.argmax(measure[:, 8:72], axis=1) + 8) <= {39, 40}
+    peak = float(measure[:, 39:41].max())
+    assert peak > 0.5
+    assert float(measure[:, 16:24].max()) < 0.1
+    assert float(measure[:, 56:64].max()) < 0.6 * peak
+    # The odd response of a vertical edge points along x
+    assert float(np.abs(congruency.odd_x[:, 39:41]).min()) > 3 * float(
+        np.abs(congruency.odd_y[:, 39:41]).max()
+    )
+
+
+@pytest.mark.parametrize("kind", ["pc_lgf", "pc_sqf"])
+def test_switched_phase_congruency_maps_each_keyword(kind: str) -> None:
+    # Values a float holds exactly, each used once, so a swapped pair shows
+    parameters = {
+        "kind": kind,
+        "scales": 3,
+        "min_wavelength": 3.5,
+        "wavelength_factor": 2.25,
+        "sigma_on_f": 0.625,
+        "scale": 1.25,
+        "scale_factor": 2.5,
+        "kernel_spacing": 1.75,
+        "k": 2.75,
+        "cut_off": 0.375,
+        "gain": 9.5,
+        "deviation_gain": 1.125,
+        "noise_method": 4.5,
+    }
+    congruency = le_gpu.SwitchedPhaseCongruency(**parameters, policy=_cpu())
+    assert congruency.parameters == parameters
+
+
+def test_switched_quadrature_maps_each_keyword() -> None:
+    quadrature = le_gpu.SwitchedQuadratureLgf(
+        wavelength=8.5, sigma_on_f=0.625, policy=_cpu()
+    )
+    assert quadrature.parameters == {"wavelength": 8.5, "sigma_on_f": 0.625}
+
+
+def test_switched_phase_congruency_takes_its_parameters() -> None:
+    congruency = le_gpu.SwitchedPhaseCongruency(
+        "pc_lgf", scales=2, noise_method=1e9, policy=_cpu()
+    )
+    assert congruency.operation == "frequency.pc_lgf.2"
+    congruency.process(_step_image())
+    # A noise threshold above every energy leaves no phase congruency
+    assert float(congruency.phase_congruency.max()) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("kind", "results"),
+    [
+        ("quadrature", _QUADRATURE_RESULTS),
+        ("pc_lgf", _CONGRUENCY_RESULTS),
+        ("pc_sqf", _CONGRUENCY_RESULTS),
+    ],
+)
+def test_switched_frequency_results_survive_the_next_image(
+    kind: str, results: "tuple[str, ...]"
+) -> None:
+    op = (
+        le_gpu.SwitchedQuadratureLgf(policy=_cpu())
+        if kind == "quadrature"
+        else le_gpu.SwitchedPhaseCongruency(kind, policy=_cpu())
+    )
+    first = _image()
+    op.process(first)
+    kept = {name: getattr(op, name) for name in results}
+    saved = {name: array.copy() for name, array in kept.items()}
+    op.process(255 - first)
+    for name, array in kept.items():
+        np.testing.assert_array_equal(array, saved[name], err_msg=name)
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        np.zeros((8, 8), dtype=np.float32),
+        np.zeros((8, 8, 3), dtype=np.uint8),
+        np.zeros((8, 8, 1), dtype=np.uint8),
+        np.zeros(8, dtype=np.uint8),
+        np.zeros((0, 0), dtype=np.uint8),
+    ],
+    ids=["float32", "color", "three-dimensional", "one-dimensional", "empty"],
+)
+def test_switched_frequency_rejects_bad_input(image: "np.ndarray") -> None:
+    with pytest.raises(ValueError):
+        le_gpu.SwitchedQuadratureLgf(policy=_cpu()).process(image)
+    with pytest.raises(ValueError):
+        le_gpu.SwitchedPhaseCongruency(policy=_cpu()).process(image)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"kind": "pc_lgsf"},
+        {"noise_method": -2.0},
+        {"noise_method": -0.5},
+        {"scales": 0},
+        {"min_wavelength": 0.0},
+        {"wavelength_factor": 1.0},
+        {"k": float("nan")},
+        {"kind": "pc_sqf", "scale_factor": 1.0},
+    ],
+)
+def test_switched_phase_congruency_rejects_bad_parameters(
+    arguments: "dict[str, object]",
+) -> None:
+    with pytest.raises(ValueError):
+        le_gpu.SwitchedPhaseCongruency(**arguments)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "arguments", [{"wavelength": 0.0}, {"sigma_on_f": 1.0}, {"sigma_on_f": -1.0}]
+)
+def test_switched_quadrature_rejects_bad_parameters(
+    arguments: "dict[str, float]",
+) -> None:
+    with pytest.raises(ValueError):
+        le_gpu.SwitchedQuadratureLgf(**arguments)
+
+
+def test_calibrate_frequency_needs_a_device() -> None:
+    if le_gpu.cuda_available():
+        pytest.skip("this machine has a CUDA device; calibrating would time it")
+    calibration = make_calibration()
+    with pytest.raises(RuntimeError):
+        le_gpu.calibrate_frequency(calibration, [(64, 64)], repetitions=1)
+    assert calibration == make_calibration()
+
+
 def test_calibrate_gradient_needs_a_device() -> None:
     if le_gpu.cuda_available():
         pytest.skip("this machine has a CUDA device; calibrating would time it")
     with pytest.raises(RuntimeError):
         le_gpu.calibrate_gradient([(64, 64)], repetitions=1)
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(pytest.main([__file__, "-v"]))
