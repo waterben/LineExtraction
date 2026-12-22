@@ -1,5 +1,27 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 7e952e6 -- first pass: no CRITICAL, 1 WARNING, 5 SUGGESTION
+
+Mode `first` (0 earlier passes), against `origin/main` 6f10256, which the branch contains. Nothing was fixed.
+
+- `WARNING` `libs/lfd/README.md:427`, `libs/lfd/python/README.md:377` and `:394`: they say `test_le_lfd` has 62 tests. It has 63, as the last test log and the Outcome of task 3.3 say.
+- `SUGGESTION` `evaluation/python/reports/line_graph_report.md`, "What is compared": the size and camera of the rendered views are missing. They are 800 x 600 px with the ground shown, unlike the 640 x 480 px without ground of the junction part, which a reader would otherwise assume.
+- `SUGGESTION` same file, both "Reading" parts, and `libs/lsd/README.md:349-354`: 48.5 is given as 48 %, but 63.5 and 33.5 as 64 % and 34 %. This may come from rounding the unrounded values; if not, make it alike.
+- `SUGGESTION` `libs/lfd/include/lfd/LineGraphMatcher.hpp`, in `view()`: "All segments describe their surroundings, also those that are not matched" can be read as the opposite of what the code does now. Only the matched segments are described, by all segments around them.
+- `SUGGESTION` `README.md:174`: the list of Python evaluation tools leaves out the two new benchmarks. What it says is still right.
+- `SUGGESTION` `tasks.md`, WP-004: its commit also changes `LineGraphDescriptor.hpp`, `LineGraphMatcher.hpp`, their test and `libs/lfd/README.md`, which neither `Touches:` nor a `Change:` line of the package names. The Outcome of 4.2 names the two headers, and the tests of WP-002 and WP-003 were rerun afterwards, so no evidence is missing.
+
+What was checked:
+
+- **Completeness:** all 8 tasks are ticked, none has a `Deferred:` line, and every test they name exists.
+- **Proposal and result:** everything under What Changes is there. The answer "yes" meets all three conditions: the average precision on the 50 HPatches pairs rises by 0.259 (0.15 asked), every level gains, and so do the rendered views (0.459 to 0.841). The sequences are those of the LBD benchmark. The rendered part rests on about 8 segments with a counterpart per view; the report and the backlog say that it is one small scene.
+- **Decisions:** the code follows them. There is no `decisions.md`, so no decision is open.
+- **Numbers:** the overall precisions in the report agree with their columns per level and pair counts. The figures in the READMEs, the backlog, the Outcomes and the commit messages agree with the report.
+- **Documents:** all five that the proposal names are changed, and both finished backlog items are gone. Of the documents the lister shows as unchanged, those that touch on matching, junctions or evaluation (`README.md`, `docs/JUPYTER.md`, `libs/eval/README.md`, `libs/lsd/python/README.md`) were searched for such statements, not read in full; none is outdated. The others are listed only because they link to a changed file.
+- **Whole branch:** the matcher, descriptor, binding, metrics and both benchmarks were read; no defect found. Nothing outside `openspec/` cites planning material. The name of the template appears in no change and no commit message.
+- **Run now, passed:** `openspec validate --strict`, `task-format-check`, `proposals-check`, `adr-check`, `architecture-check`, `skill-refs-check`, `hollow-tests-check`, ruff (check and format) on the Python directories changed, `codespell` on the changed files, `git diff --check`.
+- **Not run:** `lint-spell` as a whole fails here, because it reads the downloaded, untracked HPatches photos. Bazel tests, clang-tidy, mypy and the benchmarks were not run again: their passes on this content are taken from the Outcomes and from the main session. `make check` and the sanitizers are left to CI.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- f0a66ae.. -- WP-004 Compare graph matching with LBD alone
 
 - `fix` `evaluation/python/tools/line_graph_benchmark.py`: the rendered views had the edges of the scene drawn into them, hidden ones too, so they did not test matching across depth. Fixed: clean views with occlusion, from all around the scene; the figures were measured again, and the top 30 is left out where there are too few segments.

@@ -73,8 +73,8 @@ at least a given length:
 
 ### Reading
 
-- **About half of the annotated junctions are found:** 48 % on Wireframe and
-  55 % on York Urban within 3 px. This is far above chance (3 % and 5 %). The
+- **About half of the annotated junctions are found:** 48.5 % on Wireframe and
+  55.2 % on York Urban within 3 px. This is far above chance (3 % and 5 %). The
   other half is missed.
 - **Most found junctions are not annotated.** There are 3.5 to 7 times as many
   found as annotated junctions. Annotations mark only the lines people found
@@ -82,8 +82,8 @@ at least a given length:
   are real was not measured.
 - **Long branches are more precise.** Asking for two segments of at least 20 px
   raises the precision at 3 px from 14 % to 40 % on Wireframe and from 8 % to
-  21 % on York Urban. The price is recall, which falls from 48 % to 23 % and
-  from 55 % to 21 %. At 50 px only a few junctions per image are left.
+  21 % on York Urban. The price is recall, which falls from 48.5 % to 22.6 % and
+  from 55.2 % to 21.4 %. At 50 px only a few junctions per image are left.
 - **The rendered scene** shows that 91 % of its visible corners are found. Its
   precision says little: the textures of the walls and roofs draw many small
   corners of their own, which are not in the list. Precision on rendered
@@ -115,7 +115,8 @@ has 9 bands of 7 px, and every segment runs in the direction of its contrast.
 | HPatches | 50: ten sequences of buildings, images 2 to 6 against image 1 | Same direction within 8 degrees, ends within 4 px, 30 % overlap, after mapping by the known homography |
 | Rendered church | 102: views 10, 20 and 30 degrees apart, all around it | Both lie on the same 3D line of the scene |
 
-Photos are scaled down to 800 px on the longer side. On the rendered views, a
+Photos are scaled down to 800 px on the longer side. The rendered views have 800
+x 600 px and show textured faces and the ground, without drawn edges. On them, a
 match counts only if the segment of the first image lies on a listed 3D line.
 The others come from textures, and their true partner is not known. A listed
 line matched to a texture counts as wrong.

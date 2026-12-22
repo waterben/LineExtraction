@@ -374,7 +374,7 @@ matcher.train(desc_q, desc_t)
 # Build the module
 bazel build //libs/lfd/python:le_lfd
 
-# Run tests (62 integration tests)
+# Run tests (63 integration tests)
 bazel test //libs/lfd/python:test_le_lfd
 
 # Run all LFD library tests (C++ and Python)
@@ -391,7 +391,7 @@ python/
 │   ├── line_graph_matcher_binding.hpp/.cpp  # Line graph descriptor and matcher
 │   └── module_le_lfd.cpp      # PYBIND11_MODULE entry
 ├── tests/
-│   └── test_le_lfd.py         # 62 Python integration tests
+│   └── test_le_lfd.py         # 63 Python integration tests
 ├── BUILD.bazel
 └── README.md
 ```

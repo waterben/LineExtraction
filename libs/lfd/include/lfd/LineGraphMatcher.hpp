@@ -321,7 +321,7 @@ class LineGraphMatcher {
       ret.frames.push_back(oriented[i]);
     }
     if (!rows.empty()) ret.appearance = pickRows(rows, ret.index);
-    // All segments describe their surroundings, also those that are not matched.
+    // Segments too short to be matched still count as surroundings.
     if (options_.context_weight > 0) ret.context = descriptor_.compute(segments, graph, ret.index);
     return ret;
   }
