@@ -81,7 +81,7 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 
 | Name | Description |
 |---|---|
-| `BackendPolicy(mode="auto", min_pixels=4_000_000, device=0)` | What the caller asks for; `from_environment()` reads the variables |
+| `BackendPolicy(mode="auto", min_pixels=76_800, device=0)` | What the caller asks for; `from_environment()` reads the variables |
 | `choose_backend(policy, operation, pixels, on_device=False, *, cuda_usable=None, calibration=None)` | A `BackendChoice` with `.backend` (`'cpu'` or `'cuda'`) and `.reason`; `cuda_usable` and `calibration` replace what the machine offers, for a test or a what-if |
 | `SwitchedGradient(kind="sobel", kernel_size=3, policy=BackendPolicy(), range=3.0, scale=100.0)` | `process(image)`, then `gx`, `gy`, `magnitude`, `direction`, `backend`, `reason`, `operation`; each result is a copy that later images do not change |
 | `SwitchedQuadratureLgf(wavelength=5.0, sigma_on_f=0.55, policy=BackendPolicy())` | The Log-Gabor quadrature filter: `process(image)`, then `even`, `odd_x`, `odd_y`, `odd` (the magnitude), `direction`, `energy`, `phase`, `backend`, `choice`, `reason`, `operation`, `parameters` (a dict by keyword) |

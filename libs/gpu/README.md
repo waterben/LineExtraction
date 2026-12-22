@@ -48,11 +48,12 @@ and what the machine offers:
 | `cuda` | CUDA when a device is usable, else the CPU |
 | `auto` | The CPU without a usable device; CUDA for an input already on the GPU; otherwise CUDA exactly when the pixel count reaches `min_pixels` |
 
-`kDefaultMinPixels` is 4 000 000 pixels. With the copy to the GPU counted, the
-GPU benchmark found the 3x3 convolution and the Sobel gradient faster on all
-CPU cores at 1920x1080 on both measured cards and tied at 3840x2160
-([results](../../evaluation/performance/README.md#measured-results)); the
-default lies between the two.
+`kDefaultMinPixels` is 76 800 pixels, a 320x240 image: the smallest measured size
+at which the calibration found every image operation it times faster on the GPU,
+copies counted, on both measured cards, a GTX 1060 and an RTX A3000 Laptop
+([results](../../evaluation/performance/README.md#measured-results)). The CPU
+side of that comparison is the library's own single-threaded code. A slower card
+may win only at larger sizes, or never: run `lsfm_gpu_calibrate` there.
 
 ### The threshold of auto
 
@@ -192,8 +193,8 @@ Per call it asks `choose_backend` for the operation `match.l2.<size>`, `<size>`
 being the number of values of a descriptor (such as `match.l2.72`). The size of
 the work is the number of query and candidate pairs the masks include, so where
 no calibration holds the operation, `min_pixels` and `LSFM_MIN_PIXELS` are read
-as a number of pairs: with the default, `auto` takes the GPU from 4 000 000
-pairs, such as 2000 queries against 2000 candidates. `backend()` and `choice()`
+as a number of pairs: with the default, `auto` takes the GPU from 76 800
+pairs, such as 300 queries against 256 candidates. `backend()` and `choice()`
 say where the last call ran and why.
 
 A call with `k` = 0, which keeps every candidate, runs on the CPU in every mode:

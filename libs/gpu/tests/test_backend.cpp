@@ -144,9 +144,11 @@ TEST(ChooseBackend, TheDetectedContextOfAMachineWithoutADeviceIsTheCpu) {
   EXPECT_EQ(lsfm::choose_backend(policy(BackendMode::kAuto), work(100000000ULL)).backend, Backend::kCpu);
 }
 
-TEST(ChooseBackend, DefaultMinPixelsIsBetween1080pAnd4k) {
-  EXPECT_GT(lsfm::kDefaultMinPixels, k1080p);
-  EXPECT_LT(lsfm::kDefaultMinPixels, 3840ULL * 2160ULL);
+TEST(ChooseBackend, ByDefaultAutoUsesTheGpuFrom320x240) {
+  const auto below = lsfm::choose_backend(policy(BackendMode::kAuto), work(320ULL * 240ULL - 1), device());
+  EXPECT_EQ(below.backend, Backend::kCpu);
+  const auto at = lsfm::choose_backend(policy(BackendMode::kAuto), work(320ULL * 240ULL), device());
+  EXPECT_EQ(at.backend, Backend::kCuda);
 }
 
 }  // namespace

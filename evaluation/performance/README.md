@@ -139,7 +139,7 @@ column's `TOTAL` then covers fewer images than the others and is not comparable
 with them; it reads `0.000` when the column holds no time at all.
 
 `Switched Auto` follows the calibration file of the machine, and without one the
-default threshold of 4,000,000 pixels. When the card fails on an image, its time
+default threshold of 76,800 pixels. When the card fails on an image, its time
 holds the failed attempt and the CPU run, which is what a caller pays.
 
 ```bash
@@ -247,8 +247,7 @@ to 65 000 pixels (the smallest sizes are noisy: 0.7 ms is the floor of a GPU
 call). The CPU path here is the one the calibration times, which also computes
 magnitude and direction, so it is not comparable to the `Gradient CPU MT`
 rows above, which are the two Sobel derivatives alone on all cores. The
-`kDefaultMinPixels` of 4 000 000 therefore applies only to a machine with no
-calibration; `auto` with this card's file switches at the crossover found.
+`kDefaultMinPixels` applies only to a machine with no calibration; `auto` with this card's file switches at the crossover found.
 
 ### oxygen: the frequency-domain operators
 
@@ -287,8 +286,9 @@ was loaded. Other jobs ran on the machine for 13 s, most likely during the
   and by 4.4 to 5.4 above. The crossover therefore lies below 0.15 MP.
 - At 1080p the quadrature filter takes 8 ms, phase congruency 40 to 44 ms, more
   than a 30 Hz frame allows on this card.
-- `Switched Auto` shows the default threshold of 4,000,000 pixels: it stays on
-  the CPU at 1080p, where the GPU takes a fourteenth to a twenty-first of its time.
+- `Switched Auto` shows the default threshold of that time, 4,000,000 pixels: it
+  stayed on the CPU at 1080p, where the GPU takes a fourteenth to a twenty-first
+  of its time.
   A calibration file removes that.
 - At 24.4 MP up to 5294 of the card's 6144 MiB were in use, about 650 of them by
   other programs, so an image much larger does not fit.
@@ -349,8 +349,8 @@ matching operation of the run):
 | 4000 | 16000000 | 2694 ms | 10.5 ms |
 
 The GPU is faster at every size measured, so the crossover is at 2500 pairs or
-below. Without a calibration `auto` applies `kDefaultMinPixels`, 4 000 000 pairs,
-and so matched 1000 against 1000 on the CPU; on a card like this one, run
+below. The run used the default threshold of that time, 4 000 000 pairs, and
+so matched 1000 against 1000 on the CPU; on a card like this one, run
 `lsfm_gpu_calibrate` once.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
@@ -484,7 +484,8 @@ started right after the build, under load; the GPU's lead at 16 384 pixels is a 
 
 `GPU Frequency` in the same build, 10 runs per image: mean and standard deviation
 per frame in ms, over five BSDS500 images (0.15 MP) and the two synthetic frames.
-ETH3D was not measured here. No calibration file was loaded.
+ETH3D was not measured here. No calibration file was loaded, so `Switched Auto`
+used the default threshold of that time, 4,000,000 pixels.
 
 | Task | BSDS500 | 1920x1080 | 3840x2160 |
 |---|---|---|---|
