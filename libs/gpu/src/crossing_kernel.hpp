@@ -18,7 +18,7 @@ namespace detail {
 struct CrossingSearch {
   int low = 0;                   ///< @brief A crossing is kept where the response changes by more than this
   int high = 0;                  ///< @brief A kept crossing is a seed where it changes by more than this
-  int border = 2;                ///< @brief The width of the frame that is not searched
+  int border = 2;                ///< @brief The width of the frame that is not searched, at least 1
   int directions = 8;            ///< @brief How many directions the direction map tells apart: 8 or 4
   bool nearest = true;           ///< @brief Of the two pixels, mark the one nearer to zero (`NCC_BASIC`)
   bool single_precision = true;  ///< @brief Compute quotients in `float`, else in `double`
@@ -38,7 +38,8 @@ struct CrossingScratch {
 /// @param response The Laplacian.
 /// @param rows The rows of every image.
 /// @param cols The columns of every image.
-/// @param search The thresholds, a border of at least 2 that leaves pixels, and how to mark a crossing.
+/// @param search The thresholds, the border and how to mark a crossing. Below and to the right at least 2 pixels are
+/// not searched.
 /// @param scratch The images to work in.
 /// @param direction_map Receives the direction of a marked pixel, -2 for a crossing's other pixel and -1 elsewhere.
 /// @param seeds Receives 255 for a seed and 0 elsewhere.
@@ -71,7 +72,7 @@ void seeds_of_visits(DeviceImage<const unsigned char> visits, int cols, int* ind
 /// @param response The Laplacian.
 /// @param rows The rows of every image.
 /// @param cols The columns of every image.
-/// @param search The thresholds and a border of at least 1.
+/// @param search The thresholds and the border.
 /// @param direction_map Receives the direction of a crossing and -1 elsewhere.
 /// @param seeds Receives 255 for a seed and 0 elsewhere.
 /// @throws std::runtime_error When a CUDA call fails.
