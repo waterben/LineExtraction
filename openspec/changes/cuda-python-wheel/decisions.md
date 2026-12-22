@@ -6,7 +6,7 @@ What: the CUDA wheel requires NVIDIA's runtime packages from PyPI and contains n
 NVIDIA library.
 Why: bundling them would make the wheel hundreds of megabytes larger and make this
 project a distributor of proprietary files. The price is that an installation
-downloads about 1 GB from PyPI, or takes the packages from a mirror.
+downloads about 1.2 GB from PyPI, or takes the packages from a mirror.
 
 ## D-002 -- 2026-12-22 -- proposal -- defaulted
 

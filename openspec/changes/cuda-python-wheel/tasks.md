@@ -38,7 +38,8 @@ Touches: `tools/release/build.sh`, `tools/dev/install-cuda.sh`, `containers/pack
   - Change: `tools/dev/install-cuda.sh`, `containers/packages/toolchain.env`, `tools/quality/shell-scripts.txt`, `.github/workflows/cuda.yml`, `.github/workflows/release.yml`, `docs/development/release.md`, `docs/development/ci.md`, `docs/BAZEL.md`
   - Validate: `python3 -m tools.ci.targets run lint-actions lint-shell`, `bash tools/quality/lint_contract_test.sh`
   - Outcome: both pass. `tools/dev/install-cuda.sh` was not run: this session's toolkit came from the same packages by hand. Neither workflow has run yet; the pull request runs `cuda.yml`, and only a release runs `release.yml`.
-- [ ] 2.3 Run the wheel on a GPU without a toolkit on its library path
+- [x] 2.3 Run the wheel on a GPU without a toolkit on its library path
   - Test: none -- a run on another machine with a GTX 1060; this one has no GPU
   - Change: `openspec/changes/cuda-python-wheel/tasks.md`
   - Validate: `python3 -m tools.release.wheel_check <wheel> --cuda 12.6 --require-device`
+  - Outcome: passed on 2026-12-22 on a GTX 1060 6GB (driver 561.17), with the wheel built from dec25de, in a plain Ubuntu 24.04 container without a toolkit. Exit 0: the policy `auto` chose the device, the gradient and the filter ran there and match the CPU, and all 16 NVIDIA libraries came from the environment. With `CUDA_VISIBLE_DEVICES=-1` the check passes on the CPU, and with `--require-device` added it fails, as it must. Beside the check, `SwitchedQuadratureLgf` differs from the CPU by at most 9.2e-5 at values up to 160, and `SwitchedMatcher` and `SwitchedLbd` do not differ. Without `libarpack2t64` only `le_lfd` fails to import. The packages an install downloads are 1,157 MiB.
