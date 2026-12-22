@@ -31,8 +31,8 @@ reproduced on `main` before this was written:
   of every other caller of `ZeroCrossing` that passes no gradient.
 - The zero crossings keep a border of at least the pixels their neighbor reads
   need (1, and 2 to the right and below for `zc_base`), and report no edge for an
-  image the border covers. Every border that worked before gives the results it
-  gave before.
+  image the border covers. A border of 2 or more, and with a gradient one of 1 or
+  more, gives the results it gave before.
 - `FastZC::processN` reads the neighbor the gradient points to. **The edges of
   `EdgeSourceLAPLACE` with `es_dir_ops` 2 change.**
 - `Magnitude` computes an integer magnitude without `cv::sqrt`, truncated as its
@@ -74,8 +74,9 @@ lands the change.
 ## Decisions
 
 - `zc_base` keeps separate bounds: 1 above and to the left, 2 below and to the
-  right. A border of 1 so keeps the first row and column it searched before,
-  and only the reads outside the image go.
+  right. A border of 1 so keeps the first row and column it searched before. It
+  no longer searches the second to last ones, where the read of the second pixel
+  leaves the row or the image.
 - `PreciseZC` gets the border fix with `FastZC`: it takes the same `nms_border`
   and has the same loops.
 - `Magnitude` is made to work with integers instead of refusing them at compile

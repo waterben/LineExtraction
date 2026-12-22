@@ -599,7 +599,6 @@ libs/edge/include/edge/zc.hpp: test: no @param for l1
 libs/edge/include/edge/zc.hpp: test: no @param for l2
 libs/edge/include/edge/zc.hpp: type has no /// comment
 libs/edge/include/edge/zc.hpp: type has no /// comment
-libs/edge/include/edge/zc.hpp: zc_base has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: CVDataProvider has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: name has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: src has no /// comment
