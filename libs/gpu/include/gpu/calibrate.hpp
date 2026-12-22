@@ -5,8 +5,8 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file calibrate.hpp
-/// @brief Measure where the GPU gradient, frequency operators, LBD descriptor and matcher beat the CPU on this machine
-/// and write the file the policy reads.
+/// @brief Measure where the GPU gradient, frequency operators, line descriptors and matcher beat the CPU on this
+/// machine and write the file the policy reads.
 
 #pragma once
 
@@ -15,6 +15,7 @@
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
+#include <gpu/lr_descriptor.hpp>
 #include <opencv2/core.hpp>
 
 #include <functional>
@@ -32,11 +33,11 @@ constexpr int kCalibrationDescriptorSize = 72;
 /// @brief The nearest candidates per query matching is timed with, `MatcherSpec::k`.
 constexpr int kCalibrationNeighbors = 2;
 
-/// @brief The width of the gradient images the LBD descriptor is timed with; the policy does not see their upload.
-constexpr int kCalibrationLbdWidth = 1920;
+/// @brief The width of the images the line descriptors are timed with; the policy does not see their upload.
+constexpr int kCalibrationLineImageWidth = 1920;
 
-/// @brief The height of the gradient images the LBD descriptor is timed with.
-constexpr int kCalibrationLbdHeight = 1080;
+/// @brief The height of the images the line descriptors are timed with.
+constexpr int kCalibrationLineImageHeight = 1080;
 
 /// @brief One frequency-domain operator to time: the quadrature filter or a phase congruency operator.
 using FrequencyCalibrationSpec = std::variant<QuadratureLgfSpec, PhaseCongruencySpec>;
@@ -54,8 +55,8 @@ struct CalibrationRequest {
   int device = 0;                     ///< @brief The CUDA device to measure
   /// @brief The frequency operators to time; empty means `default_frequency_calibration_specs()`
   std::vector<FrequencyCalibrationSpec> frequency_specs{};
-  /// @brief The descriptor counts to time matching at, each as many queries as candidates, and the LBD descriptor, each
-  /// as many lines; empty means `default_matching_counts()`
+  /// @brief The descriptor counts to time matching at, each as many queries as candidates, and the line descriptors,
+  /// each as many lines; empty means `default_matching_counts()`
   std::vector<int> counts{};
 };
 
@@ -73,7 +74,7 @@ struct CalibrationRequest {
 /// @return Nine sizes in ascending order of pixels.
 [[nodiscard]] std::vector<cv::Size> default_calibration_sizes();
 
-/// @brief The descriptor counts the command times matching and the LBD descriptor at by default, from 50 (2500 pairs)
+/// @brief The descriptor counts the command times matching and the line descriptors at by default, from 50 (2500 pairs)
 /// to 4000, which is 16 million pairs and 256 MB in the CPU matcher.
 /// @return Seven counts in ascending order.
 [[nodiscard]] std::vector<int> default_matching_counts();
@@ -93,16 +94,20 @@ struct CalibrationHost {
   /// @brief Times the LBD descriptors of `count` lines: the CPU and the GPU path, in milliseconds, with the copies; the
   /// sample's `pixels` is the number of pixels the descriptors sample.
   std::function<CalibrationSample(const LbdSpec&, int count, int repetitions, int device)> time_lbd{};
+  /// @brief Times the left-right descriptors of `count` lines, as `time_lbd` does the LBD ones; the sample's `pixels`
+  /// is the number of positions the descriptors sample.
+  std::function<CalibrationSample(const LrSpec&, int count, int repetitions, int device)> time_lr{};
 };
 
 /// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient`, `SwitchedQuadratureLgf`,
-/// `SwitchedPhaseCongruency`, `SwitchedLbd` and `SwitchedMatcher` in mode cpu and mode cuda.
+/// `SwitchedPhaseCongruency`, `SwitchedLbd`, `SwitchedLrDescriptor` and `SwitchedMatcher` in mode cpu and mode cuda.
 /// @return The host. Its timers run two warm-up passes before the timed ones, and time each pass from the upload
 /// to the last download of every result, so it is what a caller with a host image or host descriptors pays. The
 /// matching timer draws random descriptors of unit length from a fixed seed and asks for `kCalibrationNeighbors`
-/// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLbdWidth` by `kCalibrationLbdHeight` pixels
-/// and lines of 20 to 180 pixels in them from a fixed seed. The timers throw `std::runtime_error` when a pass of the
-/// GPU path did not run on the device.
+/// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLineImageWidth` by
+/// `kCalibrationLineImageHeight` pixels and lines of 20 to 180 pixels in them from a fixed seed; the left-right timer
+/// draws the same and a `uchar` image. The timers throw `std::runtime_error` when a pass of the GPU path did not run on
+/// the device.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 
 /// @brief Time each gradient at each size and build the calibration of the device.
@@ -152,12 +157,26 @@ void calibrate_frequency(Calibration& calibration, const CalibrationRequest& req
 /// the host's timer is passed on.
 void calibrate_lbd(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
 
+/// @brief Time the left-right descriptor at each descriptor count and add it to the calibration of the device.
+///
+/// The descriptor is that of the default `LrSpec`. The sizes of the samples are numbers of sampled positions, so the
+/// crossover is one too.
+/// @param calibration A calibration of the device at `request.device`; it gains the operation `lr_operation()`, and is
+/// left unchanged when the function throws.
+/// @param request What to measure: its counts, repetitions and device.
+/// @param host The device and the left-right timer.
+/// @throws std::runtime_error When the host has no usable device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` or a count is below 1, two counts are the same, the host
+/// has no timer for the left-right descriptor, or the calibration is of another device; nothing is timed then. An
+/// exception of the host's timer is passed on.
+void calibrate_lr(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
+
 /// @brief Run the `lsfm_gpu_calibrate` command.
 ///
 /// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, `--sizes WxH,WxH,...`
-/// for the gradients and the frequency operators, and `--counts N,N,...` (1 to 20000 each) for matching and the LBD
-/// descriptor. It prints the crossover of each operation and writes them all to one file, which it replaces. When a
-/// frequency operator, matching or the LBD descriptor cannot be timed, it reports that on `err`, still writes the
+/// for the gradients and the frequency operators, and `--counts N,N,...` (1 to 20000 each) for matching and the line
+/// descriptors. It prints the crossover of each operation and writes them all to one file, which it replaces. When a
+/// frequency operator, matching or a line descriptor cannot be timed, it reports that on `err`, still writes the
 /// operations it could time, and returns 1. When a gradient cannot be timed, it writes no file.
 /// @param args The arguments after the program name.
 /// @param out Where the report goes.

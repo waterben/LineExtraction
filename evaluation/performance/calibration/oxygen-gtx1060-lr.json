@@ -1,0 +1,50 @@
+{
+  "device": {
+    "major": 6,
+    "minor": 1,
+    "name": "NVIDIA GeForce GTX 1060 6GB"
+  },
+  "format_version": 1,
+  "operations": {
+    "lr.grad_img": {
+      "min_pixels": 97132,
+      "samples": [
+        {
+          "cpu_ms": 0.332345,
+          "gpu_ms": 1.265165,
+          "pixels": 18176
+        },
+        {
+          "cpu_ms": 0.762491,
+          "gpu_ms": 1.29851,
+          "pixels": 40516
+        },
+        {
+          "cpu_ms": 1.579335,
+          "gpu_ms": 1.312862,
+          "pixels": 97132
+        },
+        {
+          "cpu_ms": 3.651114,
+          "gpu_ms": 1.381309,
+          "pixels": 196472
+        },
+        {
+          "cpu_ms": 7.07983,
+          "gpu_ms": 1.454747,
+          "pixels": 393596
+        },
+        {
+          "cpu_ms": 13.270745,
+          "gpu_ms": 1.831226,
+          "pixels": 791996
+        },
+        {
+          "cpu_ms": 26.704534,
+          "gpu_ms": 3.691115,
+          "pixels": 1579260
+        }
+      ]
+    }
+  }
+}

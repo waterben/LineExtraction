@@ -48,6 +48,8 @@ The `lfd` library provides a unified framework for:
 - Custom feature extraction
 - Multiple distance metrics
 - Type-agnostic design
+- Of its helpers only `GchGradImgInterpolate` and `GchImgMean` compile with the library's line type today
+- With the LR descriptor it is the target `//libs/lfd:lib_lfd_lr`, which links no detector and no ARPACK
 
 #### Point Feature Descriptors
 
