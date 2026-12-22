@@ -5,14 +5,16 @@
 Depends: none
 Touches: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/internal/backlog.md`
 
-- [ ] 1.1 Find no crossing where the Laplacian only touches zero
+- [x] 1.1 Find no crossing where the Laplacian only touches zero
   - Test: `libs/edge/tests/test_zc.cpp::ZCTest.TouchingZeroIsNoCrossing` -- fails today because `zc_base` accepts a zero whose neighbors have the same sign; covers rows and columns, both signs, scalar and matrix thresholds, `short` and `float`, for which a value below `eps_zero` of either sign counts as zero
   - Change: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/edge/...`
-- [ ] 1.2 Find a crossing whose step exceeds the Laplacian's type
+  - Outcome: `bazel test //libs/edge/...`, 10 of 10 test targets pass (`test_zc` 15 of 15 tests). With the header of `HEAD` restored, `bazel test //libs/edge:test_zc --test_timeout=60` fails `TouchingZeroIsNoCrossing` and passes the other 14 tests: minus, zero, minus and plus, zero, plus are found in `short` and in `float`, for a zero of +0, -0, +0.0005 and -0.0005 and for two small values of opposite sign, along rows and columns, with scalar and with matrix thresholds. The test asserts no seeds and a map of -1 for all of them. `SignChangeThroughASmallFloatCountsOnce`, which passes with either header, holds that a sign change through such a `float` value gives one seed per row on that pixel, its direction, and no other edge, rows and columns alike. clang-format `--dry-run --Werror` on the two C++ files, `uv run --no-sync python -m tools.cpp.doc_comments libs/edge/include/edge/zc.hpp` and `uv run --no-sync python -m tools.cpp.clang_tidy --files libs/edge/tests/test_zc.cpp` are clean.
+- [x] 1.2 Find a crossing whose step exceeds the Laplacian's type
   - Test: `libs/edge/tests/test_zc.cpp::ZCTest.StepsBeyondShortCount` -- fails today because the difference of two `short` responses is stored in a `short` and wraps; covers `zc_base`, every overload of `FastZC` and the direction `zc_base` gives a diagonal step
   - Change: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/edge/...`
+  - Outcome: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`, 49 of 49 test targets pass (`test_zc` 16 of 16 tests). With the header of `HEAD` restored, `test_zc` does not build under the strict flags, because the overloads with threshold maps narrow the `int` step to `short`; with `--per_file_copt=libs/edge/tests/test_zc.cpp@-Wno-error`, `StepsBeyondShortCount` and `TouchingZeroIsNoCrossing` fail and the others pass. The test asserts the exact seeds, directions and edge count for steps of 60000 and 65535 in `short` and of 4000000000 in `int`, in all eight calls of `FastZC`, along rows and columns, and across a diagonal with `EZCMap8` and `EZCMap4`. `EZCMap4::mapDiff` compares signs instead of multiplying the two steps, whose product overflows. A temporary program gave for `resources/office.png` (640 x 428), default thresholds, before and after: `LaplaceSimple<uchar, short>` 12712 and 12681 seeds, 32868 and 32714 edge pixels; `LoG<uchar, float>` 13087 and 13085 seeds, 31945 and 31943 edge pixels. clang-format, `tools.cpp.doc_comments` on `zc.hpp` and `tools.cpp.clang_tidy --files libs/edge/tests/test_zc.cpp` are clean.
 
 ## 2. WP-002 Compute large Sobel gradients and absolute magnitudes in range
 

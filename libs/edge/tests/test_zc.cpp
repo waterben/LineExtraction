@@ -35,15 +35,15 @@ struct Crossings {
   IndexVector seeds{};
 };
 
-/// @brief Run both process overloads of a detector that take the Laplacian only.
-Crossings crossings_of(const std::string& call, const Mat& laplacian, bool threshold_maps) {
-  using Detector = FastZC<short, short, float>;
-  const short low = 10;
-  const short high = 20;
+/// @brief Run one of the process overloads of a detector that take the Laplacian only.
+template <class LT = short>
+Crossings crossings_of(
+    const std::string& call, const Mat& laplacian, bool threshold_maps, LT low = LT{10}, LT high = LT{20}) {
+  using Detector = FastZC<LT, LT, float>;
   Crossings result{call, Mat(), IndexVector()};
   if (threshold_maps) {
-    const Mat low_map(laplacian.size(), CV_16S, Scalar(low));
-    const Mat high_map(laplacian.size(), CV_16S, Scalar(high));
+    const Mat low_map(laplacian.size(), cv::DataType<LT>::type, Scalar(low));
+    const Mat high_map(laplacian.size(), cv::DataType<LT>::type, Scalar(high));
     Detector::process(laplacian, low_map, high_map, result.seeds, result.dmap);
   } else {
     Detector::process(laplacian, low, high, result.seeds, result.dmap);
@@ -57,6 +57,16 @@ Mat column_step(short before, short after, int zeros) {
   Mat laplacian(8, 10, CV_16S, Scalar(before));
   laplacian.colRange(zero, zero + zeros).setTo(0);
   laplacian.colRange(zero + zeros, laplacian.cols).setTo(after);
+  return laplacian;
+}
+
+/// @brief The same columns in `float`, with `values` in turn from the column of the first zero on.
+Mat float_column_step(short before, short after, const std::vector<float>& values) {
+  Mat laplacian;
+  column_step(before, after, static_cast<int>(values.size())).convertTo(laplacian, CV_32F);
+  for (int y = 0; y < laplacian.rows; ++y) {
+    for (size_t i = 0; i < values.size(); ++i) laplacian.at<float>(y, 4 + static_cast<int>(i)) = values[i];
+  }
   return laplacian;
 }
 
@@ -90,12 +100,10 @@ ZeroCrossingInput checkerboard(int rows, int cols) {
 }
 
 /// @brief Run every process overload of a zero crossing detector.
-template <class Zc>
-std::vector<Crossings> detect_all(const ZeroCrossingInput& in, int border) {
-  const float low = 2.F;
-  const float high = 3.F;
-  const Mat low_map(in.laplacian.size(), CV_32F, Scalar(low));
-  const Mat high_map(in.laplacian.size(), CV_32F, Scalar(high));
+template <class Zc, class LT = float>
+std::vector<Crossings> detect_all(const ZeroCrossingInput& in, int border, LT low = LT{2}, LT high = LT{3}) {
+  const Mat low_map(in.laplacian.size(), cv::DataType<LT>::type, Scalar(low));
+  const Mat high_map(in.laplacian.size(), cv::DataType<LT>::type, Scalar(high));
   const auto turn = static_cast<float>(2 * CV_PI);
 
   std::vector<Crossings> results;
@@ -172,6 +180,61 @@ void expect_covering_borders_find_nothing() {
   for (const Size size : {Size(1, 1), Size(2, 2), Size(2, 6), Size(6, 2)}) {
     const ZeroCrossingInput in = checkerboard(size.height, size.width);
     for (const int border : {0, 1, 2}) expect_nothing_found(detect_all<Zc>(in, border), size, border);
+  }
+}
+
+/// @brief Expect every overload to find the crossing of a step between the columns 3 and 4, and no other edge.
+///
+/// The gradient points to the right, so the calls that take one or a direction mark column 3. The others mark
+/// `column` with `direction`.
+template <class LT>
+void expect_step_along_rows(const Mat& laplacian, LT low, LT high, int column, int direction) {
+  const ZeroCrossingInput in{Mat(laplacian.size(), CV_32F, Scalar(1)), Mat::zeros(laplacian.size(), CV_32F),
+                             Mat::zeros(laplacian.size(), CV_32F), laplacian};
+  for (const Crossings& result : detect_all<FastZC<float, LT, float>, LT>(in, 2, low, high)) {
+    SCOPED_TRACE(result.call);
+    const bool laplacian_only = result.call.rfind("Laplacian only", 0) == 0;
+    const int marked = laplacian_only ? column : 3;
+    IndexVector expected;
+    for (int y = 2; y < laplacian.rows - 2; ++y) {
+      expected.push_back(static_cast<size_t>(y * laplacian.cols + marked));
+      EXPECT_EQ(result.dmap.template at<schar>(y, marked), laplacian_only ? direction : 2);
+    }
+    EXPECT_EQ(result.seeds, expected);
+    EXPECT_EQ(countNonZero(result.dmap >= 0), static_cast<int>(expected.size()));
+  }
+}
+
+/// @brief Expect `zc_base` to mark a step across the diagonal x + y = 8.5 with `direction`.
+template <template <class, class> class EM>
+void expect_diagonal_step(short first, short second, int direction) {
+  Mat laplacian(10, 10, CV_16S, Scalar(second));
+  for (int y = 0; y < laplacian.rows; ++y) {
+    for (int x = 0; x < laplacian.cols && x + y < 9; ++x) laplacian.at<short>(y, x) = first;
+  }
+  // of the two pixels of a crossing, the one with the value closer to zero is marked
+  const int sum = std::abs(first) > std::abs(second) ? 9 : 8;
+  const int shift = sum - 8;
+  IndexVector expected;
+  for (int y = 2; y <= 6; ++y) expected.push_back(static_cast<size_t>(y * laplacian.cols + 8 - y + shift));
+
+  const short low = 10;
+  const short high = std::numeric_limits<short>::max();
+  const Mat low_map(laplacian.size(), CV_16S, Scalar(low));
+  const Mat high_map(laplacian.size(), CV_16S, Scalar(high));
+  for (const bool threshold_maps : {false, true}) {
+    SCOPED_TRACE(std::to_string(first) + " to " + std::to_string(second) +
+                 (threshold_maps ? ", threshold maps" : ", scalar thresholds"));
+    IndexVector seeds;
+    Mat dmap;
+    if (threshold_maps) {
+      zc_base<short, float, NCC_BASIC, EM>(laplacian, low_map, high_map, seeds, dmap);
+    } else {
+      zc_base<short, float, NCC_BASIC, EM>(laplacian, low, high, seeds, dmap);
+    }
+    EXPECT_EQ(seeds, expected);
+    EXPECT_EQ(countNonZero(dmap >= 0), static_cast<int>(expected.size()));
+    for (const size_t seed : expected) EXPECT_EQ(dmap.at<schar>(static_cast<int>(seed)), direction);
   }
 }
 
@@ -381,6 +444,104 @@ TEST_F(ZCTest, TwoZerosAreNoCrossing) {
       }
     }
   }
+}
+
+TEST_F(ZCTest, TouchingZeroIsNoCrossing) {
+  // for float, what counts as zero: both signed zeros and small values of either sign
+  const std::vector<std::vector<float>> float_zeros{
+      {0.F}, {-0.F}, {0.0005F}, {-0.0005F}, {0.0005F, -0.0005F}, {-0.0005F, 0.0005F}};
+  for (const short side : {static_cast<short>(-100), static_cast<short>(100)}) {
+    const Mat short_columns = column_step(side, side, 1);
+    for (const bool threshold_maps : {false, true}) {
+      SCOPED_TRACE(std::to_string(side) + (threshold_maps ? ", threshold maps" : ", scalar thresholds"));
+      for (const Mat& laplacian : {short_columns, Mat(short_columns.t())}) {
+        SCOPED_TRACE("short, " + std::to_string(laplacian.rows) + " rows");
+        const Crossings result = crossings_of("short", laplacian, threshold_maps);
+        EXPECT_TRUE(result.seeds.empty());
+        EXPECT_EQ(countNonZero(result.dmap != -1), 0);
+      }
+      for (const std::vector<float>& zeros : float_zeros) {
+        const Mat float_columns = float_column_step(side, side, zeros);
+        for (const Mat& laplacian : {float_columns, Mat(float_columns.t())}) {
+          SCOPED_TRACE("float, zero " + std::to_string(zeros.front()) + " (sign " +
+                       (std::signbit(zeros.front()) ? "-" : "+") + "), " + std::to_string(zeros.size()) + " wide, " +
+                       std::to_string(laplacian.rows) + " rows");
+          // thresholds of 0, which any step exceeds
+          const Crossings result = crossings_of<float>("float", laplacian, threshold_maps, 0.F, 0.F);
+          EXPECT_TRUE(result.seeds.empty());
+          EXPECT_EQ(countNonZero(result.dmap != -1), 0);
+        }
+      }
+    }
+  }
+}
+
+TEST_F(ZCTest, SignChangeThroughASmallFloatCountsOnce) {
+  for (const short before : {static_cast<short>(-100), static_cast<short>(100)}) {
+    for (const float zero : {0.F, -0.F, 0.0005F, -0.0005F}) {
+      const Mat columns = float_column_step(before, static_cast<short>(-before), {zero});
+      for (const bool threshold_maps : {false, true}) {
+        SCOPED_TRACE(std::to_string(before) + ", zero " + std::to_string(zero) + " (sign " +
+                     (std::signbit(zero) ? "-" : "+") + ")" +
+                     (threshold_maps ? ", threshold maps" : ", scalar thresholds"));
+        const Crossings across_columns = crossings_of<float>("columns", columns, threshold_maps, 0.F, 0.F);
+        const Crossings across_rows = crossings_of<float>("rows", columns.t(), threshold_maps, 0.F, 0.F);
+
+        // the pixel of the small value in each row inside the border of 2, and no other edge
+        IndexVector expected;
+        for (int y = 2; y < columns.rows - 2; ++y) {
+          expected.push_back(static_cast<size_t>(y * columns.cols + 4));
+          EXPECT_EQ(across_columns.dmap.at<schar>(y, 4), before < 0 ? 6 : 2);
+          EXPECT_EQ(across_rows.dmap.at<schar>(4, y), before < 0 ? 0 : 4);
+        }
+        EXPECT_EQ(across_columns.seeds, expected);
+        EXPECT_EQ(transposed_seeds(across_rows.seeds, Size(columns.rows, columns.cols)), expected);
+        EXPECT_EQ(countNonZero(across_columns.dmap >= 0), static_cast<int>(expected.size()));
+        EXPECT_EQ(countNonZero(across_rows.dmap >= 0), static_cast<int>(expected.size()));
+      }
+    }
+  }
+}
+
+TEST_F(ZCTest, StepsBeyondShortCount) {
+  struct Step {
+    short before;
+    short after;
+    int column;       // marked without a gradient: the value closer to zero, the left one of equal ones
+    int direction_x;  // of a crossing along a row, without a gradient
+    int direction_y;  // of a crossing along a column, without a gradient
+    int diagonal8;
+  };
+  // the steps of 60000 and 65535 exceed `short`, and so does the upper threshold plus one
+  const short low = 10;
+  const short high = std::numeric_limits<short>::max();
+  for (const Step step : {Step{-30000, 30000, 3, 6, 0, 7}, Step{30000, -30000, 3, 2, 4, 3},
+                          Step{-32768, 32767, 4, 6, 0, 7}, Step{32767, -32768, 3, 2, 4, 3}}) {
+    SCOPED_TRACE(std::to_string(step.before) + " to " + std::to_string(step.after));
+    const Mat columns = column_step(step.before, step.after, 0);
+    expect_step_along_rows<short>(columns, low, high, step.column, step.direction_x);
+
+    for (const bool threshold_maps : {false, true}) {
+      const Crossings across_rows = crossings_of("rows", columns.t(), threshold_maps, low, high);
+      SCOPED_TRACE(threshold_maps ? "across rows, threshold maps" : "across rows, scalar thresholds");
+      IndexVector expected;
+      for (int x = 2; x < columns.rows - 2; ++x) {
+        EXPECT_EQ(across_rows.dmap.at<schar>(step.column, x), step.direction_y);
+        expected.push_back(static_cast<size_t>(step.column * columns.rows + x));
+      }
+      EXPECT_EQ(across_rows.seeds, expected);
+      EXPECT_EQ(countNonZero(across_rows.dmap >= 0), static_cast<int>(expected.size()));
+    }
+
+    expect_diagonal_step<EZCMap8>(step.before, step.after, step.diagonal8);
+    expect_diagonal_step<EZCMap4>(step.before, step.after, 3);
+  }
+
+  // a step of an `int` Laplacian that exceeds `int`
+  Mat int_columns;
+  column_step(-20000, 20000, 0).convertTo(int_columns, CV_32S, 100000);
+  SCOPED_TRACE("int");
+  expect_step_along_rows<int>(int_columns, 10, 2000000000, 3, 6);
 }
 
 TEST_F(ZCTest, BorderBelowTheNeighborsActsAsTheSmallest) {
