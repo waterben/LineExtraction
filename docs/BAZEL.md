@@ -128,10 +128,15 @@ repository on a hosted Linux runner and builds `//libs/...` and
 (whatever its base branch) and every push to `main` or `cuda` that changes
 `libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock,
 `.bazelrc` or `.bazelversion`, and by hand. The hosted runner has no GPU, so
-that job only compiles; a second workflow runs `test_cuda` by hand, or for a
+that job only compiles; a second workflow runs `test_cuda` and the
+`//libs/gpu` tests by hand, or for a
 pull request from this repository labeled `ci:gpu`, on the project's own GPU
 runners
 ([GPU runners](development/ci.md#gpu-runners)).
+
+The tests that need a CUDA device skip on a machine without one. Pass
+`--test_env=LSFM_REQUIRE_CUDA_DEVICE=1`, as the GPU runners do, to make a
+missing device a failure instead.
 
 A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
 `cuda_library` and takes them, and the OpenCV modules, through

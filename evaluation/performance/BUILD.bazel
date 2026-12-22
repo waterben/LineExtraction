@@ -46,7 +46,8 @@ cc_binary(
 )
 
 # The CUDA calls the GPU benchmarks time, held to their CPU counterparts. Only a
-# CUDA build has it, and it skips itself on a machine without a CUDA device.
+# CUDA build has it, and it skips itself on a machine without a CUDA device,
+# unless LSFM_REQUIRE_CUDA_DEVICE is set, which makes it fail there.
 cc_test(
     name = "test_cuda",
     size = "medium",  # the driver compiles the kernels on their first run
