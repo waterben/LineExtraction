@@ -395,8 +395,17 @@ class PairwiseLineMatcher {
     /* Second step, solve the principal eigenvector of the adjacency matrix using Arpack lib.
      */
     ARluSymMatrix<FT> arMatrix(static_cast<int>(dim), nnz, adjacenceMat.data(), irow.data(), pcol.data());
+    // ARPACK++'s constructor copies two members before it sets them, and copies them again once they are
+    // set. An optimized build inlines it here, where GCC reports the first copy.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
     ARluSymStdEig<FT> dprob(2, arMatrix,
                             "LM");  // Defining what we need: the first eigenvector of arMatrix with largest magnitude.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
     // Finding eigenvalues and eigenvectors.
     dprob.FindEigenvectors();
     // cout << "Number of 'converged' eigenvalues  : " << dprob.ConvergedEigenvalues() << endl;
