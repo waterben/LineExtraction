@@ -1,5 +1,58 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 981f920bf96630936ef7d7defb085a49ed2cd40c -- 0 CRITICAL, 1 WARNING, 0 SUGGESTION
+
+Mode `delta`: one earlier pass, at 43367388. Recommended for verify: opus
+(claude-opus-5-5, effort medium); this turn runs claude-opus-5-6, effort unknown.
+
+CRITICAL: none.
+
+WARNING:
+
+- Carried forward from the pass at 43367388: the proposal's Impact list names the
+  `LsdHoughP` scores in `evaluation/python/results.md:56` and its other
+  `LsdHoughP` rows, and the presets in `resources/presets/lsd_presets.json`, as
+  made stale, and the branch does not change them. It now names their copy in
+  `apps/line_analyzer/README.md:241` too, which the branch does not change
+  either. All three are measurements that need a new evaluation run, which the
+  "Hough results to measure again" item in `docs/internal/backlog.md` records.
+  Name all three in the pull request's body.
+
+SUGGESTION: none.
+
+Earlier findings that no longer stand:
+
+- `apps/line_analyzer/README.md` missing from the Impact list and the backlog
+  item: both name it now. What remains is the warning above.
+- `libs/edge/python/README.md:64` giving 0/255 for `es.hysteresis_binary()`: it
+  says 0/1 now, which matches the default `val` of 1 that
+  `EdgeSourceI::hysteresis_binary` uses, and the `es` of that example is an
+  `EdgeSourceSobel`.
+
+What was checked:
+
+- The delta, `git diff 43367388..HEAD`: `docs/internal/backlog.md`,
+  `libs/edge/python/README.md`, `proposal.md` and `review.md`. It changes no
+  code, build file or test, and raises no new finding.
+- Completeness: all 4 tasks are ticked, with an `Outcome:` each and no
+  `Deferred:` line.
+- Correctness: no spec deltas, so no scenario needs a test. No path of the delta
+  is an input of a recorded test, so the recorded results stand and none was
+  rerun.
+- Coherence: the document lister ran in full against the fetched `origin/main`
+  with the proposal's terms; no document it shows as `unchanged` describes the
+  old behavior.
+- Decision log: none exists, and `decisions open` exits 0.
+- Checks run now: `openspec validate fix-cpu-line-detector-bugs --strict` and
+  `task-format-check` pass. `HEAD` is not behind `origin/main`.
+- Left to CI: `make check`, in the pull request's gate.
+  `tools/cpp/doc-comments-baseline.txt` and `libs/edge/python/README.md` lie
+  outside the tasks' `Change:` lines, which is a cause to run it, so the change
+  rests on that gate passing. The build of every consumer of the changed headers
+  is no evidence here: its result was not available to this pass, and it cannot
+  cover `//evaluation/performance:eval_performance`, whose BSDS500 download is
+  refused in this environment (403), as the earlier pass recorded.
+
 ## 2026-12-22 -- openspec-verify -- 43367388b6c719f5f81e76d82582ffb49bdb3dda -- 0 CRITICAL, 2 WARNING, 1 SUGGESTION
 
 Mode `first`: no earlier pass. Recommended for verify: opus (claude-opus-5-5,
