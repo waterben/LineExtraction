@@ -22,8 +22,8 @@ struct Suppression {
   int directions = 8;  ///< @brief How many directions the direction map tells apart: 8 or 4
 };
 
-/// @brief Square the magnitude, suppress what is not a maximum across the edge and mark the seeds, on the current
-/// device and its default stream.
+/// @brief Suppress what is not a maximum across the edge and mark the seeds, on the current device and its default
+/// stream.
 ///
 /// The result is that of `FastNMS8<short, int, FT>` and `FastNMS4<short, int, FT>` on the squared magnitude. All
 /// images have the same size, larger than twice the border.
@@ -32,7 +32,7 @@ struct Suppression {
 /// @param rows The rows of every image.
 /// @param cols The columns of every image.
 /// @param suppression The thresholds, the border and the directions.
-/// @param magnitude Receives `gx * gx + gy * gy`.
+/// @param magnitude The squared magnitude of the two.
 /// @param direction_map Receives the direction of a kept pixel and -1 elsewhere.
 /// @param seeds Receives 255 for a seed and 0 elsewhere.
 /// @throws std::runtime_error When a CUDA call fails.
@@ -41,7 +41,7 @@ void suppress_on_device(DeviceImage<const short> gx,
                         int rows,
                         int cols,
                         const Suppression& suppression,
-                        DeviceImage<int> magnitude,
+                        DeviceImage<const int> magnitude,
                         DeviceImage<signed char> direction_map,
                         DeviceImage<unsigned char> seeds);
 

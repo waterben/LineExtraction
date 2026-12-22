@@ -29,16 +29,12 @@ descriptor (`SwitchedLbd`) are done.
 
 ## GPU edge source
 
-The edge source on the GPU, in five changes, each one branch and one pull
-request, in this order; the first three, the build of the package's own CUDA
-kernels, `SwitchedEdgeSource` with its suppression and seeds, and its thresholds
-and hysteresis, are done. Each is removed from this list in the change that
-executes it.
+`SwitchedEdgeSource` in `libs/gpu` finds and links the edges of a gradient or a
+Laplacian on the device. What is left is its measurement:
 
-4. **Zero crossing.** The Laplace and zero-crossing edge source.
-5. **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
-   rows and the `le_gpu` binding, for the measurement on the machines with a
-   GPU. Depends on 4 for its rows.
+- **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
+  rows and the `le_gpu` binding, for the measurement on the machines with a
+  GPU.
 
 ## Other
 
@@ -54,6 +50,16 @@ executes it.
   `nms_border` of 0, or one wider than half the image, `FastNMS8` and `FastNMS4`
   (`edge/nms.hpp`) read past the image. Limit the border to at least 1 and skip
   an image it covers.
+- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
+  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
+  the right it looks at the first one twice, so it drops a crossing that ends in a
+  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
+  `libs/gpu/src/crossing_kernel.cu` with it.
+- **`DerivativeGradient`'s default magnitude reads outside its memory.** The class
+  defaults to an `int` magnitude and to `Magnitude`, whose square root needs `float`
+  or `double`: `cv::sqrt` on the `int` image then reads and writes past its end.
+  `DerivativeGradient<uchar, short, int, float, SobelDerivative>` does this when its
+  magnitude is read. Refuse the combination at compile time, or change a default.
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
   so a target's `includes` reach its dependents as system paths and their
   headers' warnings stay hidden. Without it, `-Werror` rejects
