@@ -38,7 +38,7 @@ class GradImgRows {
   /// @param direction The direction from a row to the next: 1 along the normal, -1 against it
   /// @param line_step The distance of two samples of a row in pixels, more than 0
   GradImgRows(const LineSegment<FT>& line, int rows, unsigned int row_distance, FT offset, FT direction, FT line_step)
-      : along_(line.direction()) {
+      : first_(), along_(line.direction()), across_() {
     // The length in whole pixels; a shorter line counts as one pixel long.
     unsigned int length = static_cast<unsigned int>(line.length());
     if (length < 1) length = 1;

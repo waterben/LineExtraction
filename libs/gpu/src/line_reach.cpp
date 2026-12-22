@@ -36,7 +36,7 @@ void check_line_reach(const std::string& descriptor, const LineSegment2f& line, 
   // Not `reach > limit`, which is false for a value that is not a number.
   if (!(reach_x <= kReachLimit && reach_y <= kReachLimit)) {
     throw std::invalid_argument(descriptor + " got line " + std::to_string(index) +
-                                " whose region reaches beyond 2^24 pixels from the origin");
+                                " that reaches beyond 2^24 pixels from the origin");
   }
 }
 
