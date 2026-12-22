@@ -19,10 +19,11 @@ Touches: `python/lsfm/synthetic/`, `evaluation/python/`, `libs/lsd/README.md`, `
 Depends: none
 Touches: `libs/lfd/include/lfd/LineGraphDescriptor.hpp`, `libs/lfd/tests/`, `libs/lfd/README.md`
 
-- [ ] 2.1 The descriptor stays the same when the image is turned and moved, and tells equal-looking segments apart
+- [x] 2.1 The descriptor stays the same when the image is turned and moved, and tells equal-looking segments apart
   - Test: `libs/lfd/tests/test_line_graph_matcher.cpp::LineGraphDescriptor.IgnoresRotationAndTranslation` -- fails today because no such descriptor exists
   - Change: `libs/lfd/include/lfd/LineGraphDescriptor.hpp`, `libs/lfd/tests/test_line_graph_matcher.cpp`, `libs/lfd/README.md`
   - Validate: `bazel test //libs/lfd:test_line_graph_matcher`
+  - Outcome: `bazel test //libs/lfd:test_line_graph_matcher` passed with 12 tests (2026-12-22); it failed to build without the header. The rows also agreed with the prototype's to 5e-7 on 600 synthetic segments given the same end points; exactly on a bin border, rounding of the end points can decide the bin.
 
 ## 3. WP-003 Match the segments and junctions of two graphs
 

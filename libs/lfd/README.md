@@ -34,6 +34,15 @@ The `lfd` library provides a unified framework for:
 - Rotation normalization support
 - Template-based for flexible types
 
+**Line Graph Descriptor** (`LineGraphDescriptor.hpp`):
+
+- Describes a segment by the segments around it: in which direction and at
+  which distance they lie, and how they are turned against it
+- Tells apart segments that look alike, such as the edges of a facade
+- Unchanged by rotation and translation, not by scale
+- One `CV_32F` row per segment, 192 elements by default, compared by the
+  Euclidean distance
+
 **LR Descriptor** (`LRDescriptor.hpp`):
 
 - Left-Right symmetric descriptor
@@ -236,6 +245,28 @@ bf.match(lbd1, lbd2, rf, candidates);
 
 PairwiseLineMatcher<float, FdLBD<float>> pairwise;
 pairwise.match1D(lines1, lines2, lbd1, lbd2, candidates, matches);
+```
+
+### Describing Segments by Their Neighbors
+
+The [line graph](../lsd/README.md) gives every segment its direction, so that
+its brighter side is always on the same hand. The neighbors of a segment are
+the segments of at least `min_length` pixels with a midpoint within `radius`
+pixels, whether or not they meet it. A segment without neighbors gets a zero
+row.
+
+```cpp
+#include <lfd/LineGraphDescriptor.hpp>
+#include <lsd/lsd_cc.hpp>
+
+lsfm::LsdCC<float> det;
+det.detect(img);
+const lsfm::LineGraph<float> graph = lsfm::LineGraphBuilder<float>().build(det);
+
+lsfm::LineGraphDescriptorOptions<float> options;
+options.radius = 100.F;  // the default
+const lsfm::LineGraphDescriptor<float> descriptor(options);
+const cv::Mat rows = descriptor.compute(det.lineSegments(), graph);  // one row per segment
 ```
 
 ### Stereo Line Matching
