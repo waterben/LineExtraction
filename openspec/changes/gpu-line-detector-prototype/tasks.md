@@ -52,4 +52,4 @@ Touches: `evaluation/performance/**`, `docs/adr/**`, `docs/internal/backlog.md`
   - Test: none -- documentation
   - Change: `docs/adr/0100-link-edge-pixels-in-parallel.md`, `docs/adr/README.md`, `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run adr-check`
-  - Outcome: `adr-check` passed; the record is `Proposed`, since it waits for a person like the decisions it rests on
+  - Outcome: `adr-check` passed; the record is `Accepted` with the merge, which accepts the decisions it rests on

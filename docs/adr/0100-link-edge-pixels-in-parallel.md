@@ -1,6 +1,6 @@
 # ADR 0100: A line detector on the GPU links edge pixels by local rules
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-22
 
 ## Context

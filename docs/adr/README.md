@@ -33,4 +33,4 @@ pull request description, not an ADR.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [0100](0100-link-edge-pixels-in-parallel.md) | A line detector on the GPU links edge pixels by local rules | Proposed |
+| [0100](0100-link-edge-pixels-in-parallel.md) | A line detector on the GPU links edge pixels by local rules | Accepted |
