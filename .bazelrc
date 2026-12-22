@@ -56,11 +56,6 @@ build --features=external_include_paths
 # searched as ordinary includes, though --per_file_copt still silences the
 # warnings of external sources.
 build:windows --features=-external_include_paths
-# A target's `includes` reach its dependents as system include paths, as they
-# did under Bazel 8's native rules: the headers still carry warnings that
-# -Werror would reject once they are searched with -I. Dropping this line is
-# the backlog's header-warnings item.
-build --features=system_include_paths
 
 test --test_output=errors
 

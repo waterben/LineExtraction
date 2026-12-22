@@ -601,6 +601,7 @@ class MEstimatorFit {
   }
 
   void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) const {
+    static_cast<void>(data);
     fit(beg, end, cx, cy, nx, ny);
   }
 
@@ -616,6 +617,7 @@ class MEstimatorFit {
 
   template <template <class> class LPT>
   void fit(const PT* beg, const PT* end, Line<FT, LPT>& l, const cv::Mat& data) const {
+    static_cast<void>(data);
     fit(beg, end, l);
   }
 };
@@ -653,6 +655,7 @@ class MEstimatorFit<FT, cv::Point> {
   }
 
   void fit(const cv::Point* beg, const cv::Point* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) const {
+    static_cast<void>(data);
     fit(beg, end, cx, cy, nx, ny);
   }
 
@@ -666,6 +669,7 @@ class MEstimatorFit<FT, cv::Point> {
 
   template <template <class> class LPT>
   void fit(const cv::Point* beg, const cv::Point* end, Line<FT, LPT>& l, const cv::Mat& data) const {
+    static_cast<void>(data);
     fit(beg, end, l);
   }
 };

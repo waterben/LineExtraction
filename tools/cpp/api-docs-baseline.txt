@@ -573,7 +573,6 @@ libs/lfd/include/lfd/FeatureFilter.hpp: function lsfm::FeatureFilter::~FeatureFi
 libs/lfd/include/lfd/GenericDescriptor.hpp: variable lsfm::FdcGeneric::pos_
 libs/lfd/include/lfd/GenericDescriptor.hpp: variable lsfm::FdcGeneric::stepDir_
 libs/lfd/include/lfd/LRDescriptor.hpp: function lsfm::LRDescritpor::LRDescritpor
-libs/lfd/include/lfd/MotionDescriptor.hpp: function lsfm::MotionDescritpor::MotionDescritpor
 libs/lfd/include/lfd/MotionLineFilter.hpp: variable lsfm::MotionLineFilter::LineData::angle
 libs/lfd/include/lfd/MotionLineFilter.hpp: variable lsfm::MotionLineFilter::LineData::beg
 libs/lfd/include/lfd/lineMatching.hpp: macro MATCHES_DIST_THRESHOLD_LM

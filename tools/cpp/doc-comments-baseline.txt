@@ -1583,10 +1583,7 @@ libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on ldRight_ does not 
 libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on length does not open with @brief
 libs/lfd/include/lfd/LRDescriptor.hpp: LRDescritpor<FT, cn> has no /// comment
 libs/lfd/include/lfd/LRDescriptor.hpp: the comment on data does not open with @brief
-libs/lfd/include/lfd/MotionDescriptor.hpp: MotionDescritpor<FT> has no /// comment
 libs/lfd/include/lfd/MotionDescriptor.hpp: the comment on midPoint does not open with @brief
-libs/lfd/include/lfd/MotionPointMatcher.hpp: clang could not parse this header
-libs/lfd/include/lfd/PairwiseLineMatcher.hpp: clang could not parse this header
 libs/lfd/include/lfd/StereoLineFilter.hpp: float_type has no /// comment
 libs/lfd/include/lfd/StereoLineFilter.hpp: geometric_type has no /// comment
 libs/lfd/include/lfd/StereoLineFilter.hpp: geometric_vector has no /// comment

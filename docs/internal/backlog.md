@@ -26,19 +26,6 @@ motion matchers (`SwitchedLrDescriptor`) are done.
   distance is the product of its halves' distances, which the GPU matcher does
   not compute; the matchers that use it need it too.
 
-## Generic descriptor helpers
-
-- **Repair or remove the helpers nothing can use.** Seven of the nine helpers in
-  `GenericDescriptor.hpp` do not compile with `LineSegment`: they still assign
-  its points to `cv::Point_`. `GchImgInterpolate`, one of them, is the default
-  of `FdcGeneric` and `FdcGenericLR`. `GchGradImgMean` also declares 8 values per
-  band and writes 10, one of them twice. `GchImgMean` compiles and has no user.
-  Each one kept needs a test.
-- **`LinearInterpolator` reads outside the image.** `LinearInterpolator::get` in
-  `interpolate.hpp` calls `src.at(yi, xi)` without checking `yi` where `y` is a
-  whole number and `x` is not, so a row above or below the image is read from
-  other memory. A debug build stops with OpenCV's assertion.
-
 ## GPU edge source
 
 `SwitchedEdgeSource` in `libs/gpu` finds and links the edges of a gradient or a
@@ -108,26 +95,45 @@ is one change, in this order.
   that image to `FastNMS8` as `int`, which reads past its end. The test
   `MagnitudeTest.L1Mat` holds the wrong type and has to change with a fix.
 
+## Descriptors and matchers
+
+Each of these changes matches or descriptor values, so measure the matching
+before and after.
+
+- **Distance thresholds without effect.** The line and point matchers of
+  `libs/lfd` store `distTh` and `MotionLineFilter` stores `maxPixelDist`, but no
+  matching reads them. Use them, or drop the options.
+- **Angles around 0 degrees.** `MotionLineFilter::filter` compares two angles
+  without wrapping, so lines at 1 and 359 degrees are 358 degrees apart and never
+  match.
+- **`PairwiseLineMatcher` mixes its two images.** The length ratio of a left line
+  is computed with the length of the right line, and the side a right line lies
+  on with the direction of the left one.
+- **Samples just outside the image.** The interpolators cast a position to `int`,
+  which rounds toward 0, so a position between -1 and 0 is extrapolated from the
+  first two pixels instead of interpolated with the border.
+- **`FastMean` leaves the image.** `imgproc/mean.hpp` trims the line to the image
+  and then samples the untrimmed one, bounded along its main axis only, and
+  leaves the variance unset when nothing is sampled.
+- **`GchGradImgInterpolate` with one band.** On equal float values rounding can put
+  the variance just below 0, and its root is NaN. `GchImgInterpolate` and
+  `GchGradInterpolate` clamp it.
+
 ## Other
 
 - **The match radius in `evaluation/python/results.md`.** It says 10 pixels, but its
   pooled F1 of `LsdCC`, 0.065 and 0.171, comes out at 5 pixels in
   `compare_line_chains`; at 10 it is 0.085 and 0.219. Find out which one the script
   used and correct the document.
-- **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
-  so a target's `includes` reach its dependents as system paths and their
-  headers' warnings stay hidden. Without it, `-Werror` rejects
-  `libs/lfd/include/lfd/MotionLineFilter.hpp`, `MotionLineMatcher.hpp` and
-  `PairwiseLineMatcher.hpp` (sign comparisons, unused parameters and
-  variables) and the hidden `OptionManager::setOptionImpl` overloads. Fix the
-  headers, then drop the feature.
-- **`setOptionImpl(FT)` does not override for `float`.** `GlobalRotationFilter`,
-  `StereoLineMatcher` and the other `OptionManager` subclasses declare
-  `setOptionImpl(const std::string&, FT)`, while the base's virtual takes
-  `double`. For `FT = float` the subclass method is an overload, not an
-  override, so an option set through the base may never reach it. A
-  using-declaration keeps both visible; decide whether the subclasses should
-  take `double`.
+- **Clang-tidy skips the libraries' headers.** `tools/cpp/clang_tidy.py` builds
+  its database with the `system_include_paths` feature, so clang-tidy stays
+  silent about a header another target includes. Without it, 48 headers have
+  about 170 findings, `signed char` conversions and parameters passed by value
+  the most common. Fix them, then drop the feature there.
+- **Header warnings no build shows.** `lfd/lineMatching.hpp`, `lfd/FeatureTools.hpp`,
+  `utility/camera_utilities.hpp`, `edge/segment_sampler.hpp` and `lsd/lsd_edta.hpp`
+  warn under the libraries' flags, but no target with those flags includes them.
+  Give each a test that does, and fix it.
 - **Virtual calls from constructors.** The quadrature and phase-congruency
   filters in `libs/imgproc` (`QuadratureS`, `QuadratureSF`, `QuadratureG2`,
   `QuadratureLGF`, `PCLgf`, `PCMatlab`, `PCLSq`) and the LBD, OpenCV LBD and
@@ -151,10 +157,9 @@ is one change, in this order.
   `docs/untracked/`); two call the bindings in ways they no longer support.
   Fix one, then remove its line.
 - **Headers that do not compile on their own.** `make doc-check-cpp` parses
-  every header alone, and eight fail: `edge/segment_sampler.hpp` (pointer and
-  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp`,
-  `lfd/MotionPointMatcher.hpp`, `lfd/PairwiseLineMatcher.hpp` and the
-  `lsd_edlz`, `lsd_edta`, `lsd_ep` and `lsd_fgioi` headers (missing includes
+  every header alone, and five fail: `edge/segment_sampler.hpp` (pointer and
+  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp` and the
+  `lsd_edlz`, `lsd_ep` and `lsd_fgioi` headers (missing includes
   or contrib dependencies). Each is in `tools/cpp/doc-comments-baseline.txt`
   as "clang could not parse this header"; make one self-contained, then
   remove its line.

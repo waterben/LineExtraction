@@ -14,6 +14,8 @@
 #include <lfd/LRDescriptor.hpp>
 #include <lfd/StereoLineFilter.hpp>
 
+#include <limits>
+
 namespace lsfm {
 
 
@@ -164,7 +166,7 @@ class StereoLineMatcher : public OptionManager {
 
   /// @brief Get the brute force matcher.
   /// @return Reference to the internal brute force matcher
-  FmBruteForce<FT, descriptor_type, std::vector<match_vector>>& getMatcher() { return bfm; }
+  FmBruteForce<FT, descriptor_type, match_type>& getMatcher() { return bfm; }
 
   /// @brief Get left descriptors.
   /// @return Copy of the left descriptor vector
@@ -284,27 +286,15 @@ class StereoLineMatcher : public OptionManager {
       startL = endL;
     });
   }
-  using OptionManager::setOptionImpl;
 
-  /// @brief Handle option value changes.
+  /// @brief Apply an option: distTh, the distance threshold, which the matching does not read yet.
   /// @param name Option name
-  /// @param value New option value
-  void setOptionImpl(const std::string& name, FT value) {
-    static_cast<void>(name);
-    static_cast<void>(value);
-    /*if (name == "k") {
-        if (value >= 0 && value <= std::numeric_limits<int>::max()) {
-            k_ =
-    static_cast<int>(value);
-            this->options_[0].value = k_;
-        }
+  /// @param value New option value; one out of range is ignored
+  void setOptionImpl(const std::string& name, double value) override {
+    if (name == "distTh" && value >= 0 && value <= std::numeric_limits<FT>::max()) {
+      distTh_ = static_cast<FT>(value);
+      this->options_[0].value = distTh_;
     }
-    else if (name == "radius") {
-        if (value >= 0 && value <= std::numeric_limits<float_type>::max()) {
-            radius_ = static_cast<float_type>(value);
-            this->options_[1].value = radius_;
-        }
-    }*/
   }
 
  private:

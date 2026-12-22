@@ -53,11 +53,12 @@ The `lfd` library provides a unified framework for:
 
 **Generic Descriptors** (`GenericDescriptor.hpp`):
 
-- Flexible descriptor framework
-- Custom feature extraction
-- Multiple distance metrics
-- Type-agnostic design
-- Of its helpers only `GchGradImgInterpolate` and `GchImgMean` compile with the library's line type today
+- `FdcGeneric` samples bands along a segment and stores, per band, the sum of
+  what a helper reads and the root of its variance, both scaled by the number of
+  samples in all bands together: with one band the mean and the deviation
+- `GchImgInterpolate` reads the image, `GchGradInterpolate` its gradient split
+  by sign and turned to the segment, `GchGradImgInterpolate` both
+- The helper's interpolator decides how a position between pixels is read
 - With the LR descriptor it is the target `//libs/lfd:lib_lfd_lr`, which links no detector and no ARPACK
 
 #### Point Feature Descriptors
@@ -101,6 +102,8 @@ class LineMatching;
 - Geometric constraint support
 - Distance ratio testing
 - Cross-checking
+- Needs ARPACK, BLAS and SuperLU, so a target using it links `@superlu` and does
+  not build on Windows
 
 **Feature Matcher** (`FeatureMatcher.hpp`):
 

@@ -119,7 +119,7 @@ struct LineEdge {
   /// @brief Whether a straight continuation of the segment has the opposite contrast.
   bool contrast_reversal{false};
   /// @brief Uncertainty of the segment's line.
-  LineUncertainty<FT> uncertainty;
+  LineUncertainty<FT> uncertainty{};
 };
 
 /// @brief Junctions as constraints for a reconstruction, in flat arrays.
@@ -130,22 +130,22 @@ struct LineEdge {
 template <class FT>
 struct JunctionConstraints {
   /// @brief Index of each junction's node in the graph.
-  std::vector<std::size_t> nodes;
+  std::vector<std::size_t> nodes{};
   /// @brief Type of each junction.
-  std::vector<LineNodeType> types;
+  std::vector<LineNodeType> types{};
   /// @brief Image position of each junction.
-  std::vector<Vec2<FT>> positions;
+  std::vector<Vec2<FT>> positions{};
   /// @brief Covariance of each position: xx, xy, yy.
-  std::vector<std::array<FT, 3>> covariances;
+  std::vector<std::array<FT, 3>> covariances{};
   /// @brief 1 for a T junction, whose lines may not meet in space, else 0. A crossing (X, or a Multi that a
   /// segment passes through) is not marked, but can be accidental too: see `types` and `roles`.
-  std::vector<std::uint8_t> occlusions;
+  std::vector<std::uint8_t> occlusions{};
   /// @brief Start of each junction's lines, and the total at the end.
-  std::vector<std::size_t> offsets;
+  std::vector<std::size_t> offsets{};
   /// @brief Segment indices, junction by junction.
-  std::vector<std::size_t> lines;
+  std::vector<std::size_t> lines{};
   /// @brief Role of each entry of `lines`.
-  std::vector<LineNodeRole> roles;
+  std::vector<LineNodeRole> roles{};
 };
 
 /// @brief Line segments as a directed graph.
