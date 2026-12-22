@@ -11,7 +11,10 @@
 #include <charconv>
 #include <chrono>
 #include <ostream>
+#include <set>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 
 namespace lsfm {
 
@@ -27,6 +30,79 @@ GradientSpec spec_of(GradientKind kind, int kernel_size) {
   spec.kind = kind;
   spec.kernel_size = kernel_size;
   return spec;
+}
+
+/// @brief What a calibration times once its arguments are checked.
+struct CheckedRequest {
+  std::vector<cv::Size> sizes{};
+  CudaDevice device{};
+};
+
+/// @brief Check the repetitions and read the device, which every calibration needs.
+CudaDevice checked_device(const CalibrationRequest& request, const CalibrationHost& host) {
+  if (request.repetitions < 1) throw std::invalid_argument("the number of repetitions must be at least 1");
+  const std::optional<CudaDevice> device = host.device ? host.device(request.device) : std::nullopt;
+  if (!device || !device->compatible) {
+    throw std::runtime_error("no usable CUDA device " + std::to_string(request.device) + " to calibrate");
+  }
+  return *device;
+}
+
+/// @brief Check the arguments the calibrations over image sizes share and read the device.
+CheckedRequest check_request(const CalibrationRequest& request, const CalibrationHost& host) {
+  CheckedRequest checked;
+  checked.sizes = request.sizes.empty() ? default_calibration_sizes() : request.sizes;
+  std::set<long long> pixels;
+  for (const cv::Size& size : checked.sizes) {
+    const long long count = static_cast<long long>(size.width) * size.height;
+    if (count < 1) throw std::invalid_argument("an image size has no pixels");
+    if (!pixels.insert(count).second) {
+      throw std::invalid_argument("two image sizes have " + std::to_string(count) +
+                                  " pixels; a calibration keeps one sample for each number of pixels");
+    }
+  }
+
+  checked.device = checked_device(request, host);
+  return checked;
+}
+
+/// @brief Refuse a host that cannot time the operations asked for, before anything is timed.
+template <class Timer>
+void require_timer(const Timer& timer, const std::string& operations) {
+  if (!timer) throw std::invalid_argument("the calibration host has no timer for the " + operations);
+}
+
+/// @brief One sample of an operation per size.
+template <class Time>
+std::vector<CalibrationSample> time_sizes(const std::vector<cv::Size>& sizes, const Time& time) {
+  std::vector<CalibrationSample> samples;
+  samples.reserve(sizes.size());
+  for (const cv::Size& size : sizes) samples.push_back(time(size));
+  return samples;
+}
+
+/// @brief The image the timers run on, the same for every run.
+cv::Mat noise_image(const cv::Size& size) {
+  cv::Mat img(size, CV_8UC1);
+  cv::RNG rng(42);
+  rng.fill(img, cv::RNG::UNIFORM, 0, 256);
+  return img;
+}
+
+/// @brief What makes a switched operator take the CPU path or the GPU path.
+struct TimerSetup {
+  BackendPolicy cpu{};
+  BackendPolicy cuda{};
+  BackendContext usable{};
+};
+
+TimerSetup timer_setup(int device) {
+  TimerSetup setup;
+  setup.cpu.mode = BackendMode::kCpu;
+  setup.cuda.mode = BackendMode::kCuda;
+  setup.cuda.device = device;
+  setup.usable.cuda_usable = true;
+  return setup;
 }
 
 /// @brief One pass the way a caller with a host image runs it: process and read every result.
@@ -49,15 +125,21 @@ void run_pass(SwitchedMatcher& matcher, const cv::Mat& queries, const cv::Mat& c
   }
 }
 
-/// @brief Refuse a pass that fell back to the CPU, whose time would count as the GPU's.
-template <class Switched>
-void require_cuda(const Switched& gpu, const std::string& operation) {
-  if (gpu.backend() != Backend::kCuda) {
-    throw std::runtime_error("the GPU path did not run for " + operation + ": " + gpu.choice().reason);
+/// @brief The same for a frequency operator, which has more results.
+template <class Operator>
+void run_frequency_pass(Operator& op, const cv::Mat& img) {
+  op.process(img);
+  cv::Mat ox;
+  cv::Mat oy;
+  op.odd(ox, oy);
+  std::vector<cv::Mat> results{ox, oy, op.even(), op.odd(), op.direction(), op.energy(), op.phase()};
+  if constexpr (std::is_same_v<Operator, SwitchedPhaseCongruency>) results.push_back(op.phaseCongruency());
+  if (std::any_of(results.begin(), results.end(), [](const cv::Mat& result) { return result.empty(); })) {
+    throw std::runtime_error("the frequency operator returned an empty result");
   }
 }
 
-/// @brief The median time of a pass, after the warm-up passes.
+/// @brief The median time of a pass, after the warm-up passes that are not timed.
 template <class Pass>
 double median_ms(const Pass& pass, int repetitions) {
   for (int i = 0; i < kWarmupPasses; ++i) pass();
@@ -84,39 +166,33 @@ cv::Mat unit_descriptors(int count, int size, cv::RNG& rng) {
   return descriptors;
 }
 
-/// @brief The policies and the context that force each backend on a device.
-struct Forced {
-  BackendPolicy cpu{};
-  BackendPolicy cuda{};
-  BackendContext usable{};
-};
-
-Forced forced_backends(int device) {
-  Forced forced;
-  forced.cpu.mode = BackendMode::kCpu;
-  forced.cuda.mode = BackendMode::kCuda;
-  forced.cuda.device = device;
-  forced.usable.cuda_usable = true;
-  return forced;
+/// @brief Refuse a pass that ran on the CPU as a time of the GPU path. Called in every pass: after a device error the
+/// next image tries the device again, so a check at the end would miss a pass that fell back.
+template <class Operator>
+void require_device_pass(const Operator& op, const std::string& operation, const cv::Size& size) {
+  if (op.backend() == Backend::kCuda) return;
+  throw std::runtime_error("the GPU path did not run for " + operation + " at " + std::to_string(size.width) + "x" +
+                           std::to_string(size.height) + ": " + op.choice().reason);
 }
 
-CalibrationSample time_gradient(const GradientSpec& spec, const cv::Size& size, int repetitions, int device) {
-  cv::Mat img(size, CV_8UC1);
-  cv::RNG rng(42);
-  rng.fill(img, cv::RNG::UNIFORM, 0, 256);
-
-  const Forced forced = forced_backends(device);
-  SwitchedGradient cpu(spec, forced.cpu, forced.usable);
-  SwitchedGradient gpu(spec, forced.cuda, forced.usable);
+/// @brief Time one frequency operator on both paths. The operators and the device memory they hold are released on
+/// return, so the next one has the card to itself.
+template <class Operator, class Spec>
+CalibrationSample time_operator(const Spec& spec, const cv::Size& size, int repetitions, int device) {
+  const cv::Mat img = noise_image(size);
+  const TimerSetup setup = timer_setup(device);
   CalibrationSample sample;
   sample.pixels = static_cast<std::uint64_t>(size.area());
-  sample.cpu_ms = median_ms([&] { run_pass(cpu, img); }, repetitions);
-  sample.gpu_ms = median_ms(
-      [&] {
-        run_pass(gpu, img);
-        require_cuda(gpu, gpu.operation());
-      },
-      repetitions);
+  {
+    Operator cpu(spec, setup.cpu, setup.usable);
+    sample.cpu_ms = median_ms([&] { run_frequency_pass(cpu, img); }, repetitions);
+  }
+  Operator gpu(spec, setup.cuda, setup.usable);
+  const auto device_pass = [&] {
+    run_frequency_pass(gpu, img);
+    require_device_pass(gpu, gpu.operation(), size);
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
   return sample;
 }
 
@@ -128,28 +204,18 @@ CalibrationSample time_matcher(int descriptor_size, int count, int repetitions, 
   MatcherSpec spec;
   spec.k = kCalibrationNeighbors;
   const std::string operation = matcher_operation(descriptor_size);
-  const Forced forced = forced_backends(device);
-  SwitchedMatcher cpu(spec, forced.cpu, forced.usable);
-  SwitchedMatcher gpu(spec, forced.cuda, forced.usable);
+  const TimerSetup setup = timer_setup(device);
+  SwitchedMatcher cpu(spec, setup.cpu, setup.usable);
+  SwitchedMatcher gpu(spec, setup.cuda, setup.usable);
   CalibrationSample sample;
   sample.pixels = static_cast<std::uint64_t>(count) * static_cast<std::uint64_t>(count);
   sample.cpu_ms = median_ms([&] { run_pass(cpu, queries, candidates); }, repetitions);
-  sample.gpu_ms = median_ms(
-      [&] {
-        run_pass(gpu, queries, candidates);
-        require_cuda(gpu, operation);
-      },
-      repetitions);
+  const auto device_pass = [&] {
+    run_pass(gpu, queries, candidates);
+    require_device_pass(gpu, operation, cv::Size(count, count));
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
   return sample;
-}
-
-/// @brief The device to calibrate; refuse to go on without it and a timer.
-CudaDevice usable_device(const CalibrationHost& host, int index, bool has_timer) {
-  const std::optional<CudaDevice> device = host.device ? host.device(index) : std::nullopt;
-  if (!device || !device->compatible || !has_timer) {
-    throw std::runtime_error("no usable CUDA device " + std::to_string(index) + " to calibrate");
-  }
-  return *device;
 }
 
 std::optional<cv::Size> parse_size(const std::string& text) {
@@ -218,6 +284,10 @@ bool apply_option(const std::string& option,
           << "\n";
       return false;
     }
+    if (std::set<int>(counts->begin(), counts->end()).size() != counts->size()) {
+      err << "lsfm_gpu_calibrate: '" << value << "' holds a descriptor count twice\n";
+      return false;
+    }
     request.counts = std::move(*counts);
   } else {
     const auto count = parse_count(value);
@@ -253,6 +323,16 @@ std::vector<GradientSpec> default_calibration_specs() {
           spec_of(GradientKind::kGaussian, 7)};
 }
 
+std::string frequency_operation(const FrequencyCalibrationSpec& spec) {
+  return std::visit([](const auto& held) { return frequency_operation(held); }, spec);
+}
+
+std::vector<FrequencyCalibrationSpec> default_frequency_calibration_specs() {
+  PhaseCongruencySpec sqf;
+  sqf.kind = PhaseCongruencyKind::kSqf;
+  return {QuadratureLgfSpec(), PhaseCongruencySpec(), sqf};
+}
+
 std::vector<cv::Size> default_calibration_sizes() {
   return {cv::Size(160, 120),  cv::Size(320, 240),   cv::Size(480, 320),   cv::Size(640, 480),  cv::Size(1024, 768),
           cv::Size(1280, 720), cv::Size(1920, 1080), cv::Size(2560, 1440), cv::Size(3840, 2160)};
@@ -263,47 +343,84 @@ std::vector<int> default_matching_counts() { return {50, 100, 250, 500, 1000, 20
 CalibrationHost machine_calibration_host() {
   CalibrationHost host;
   host.device = [](int index) { return cuda_device(index); };
-  host.time = time_gradient;
+  host.time = [](const GradientSpec& spec, const cv::Size& size, int repetitions, int device) {
+    const cv::Mat img = noise_image(size);
+    const TimerSetup setup = timer_setup(device);
+    SwitchedGradient cpu(spec, setup.cpu, setup.usable);
+    SwitchedGradient gpu(spec, setup.cuda, setup.usable);
+    CalibrationSample sample;
+    sample.pixels = static_cast<std::uint64_t>(size.area());
+    sample.cpu_ms = median_ms([&] { run_pass(cpu, img); }, repetitions);
+    const auto device_pass = [&] {
+      run_pass(gpu, img);
+      require_device_pass(gpu, gradient_operation(spec), size);
+    };
+    sample.gpu_ms = median_ms(device_pass, repetitions);
+    return sample;
+  };
+  host.time_frequency = [](const FrequencyCalibrationSpec& spec, const cv::Size& size, int repetitions, int device) {
+    if (const auto* quadrature = std::get_if<QuadratureLgfSpec>(&spec)) {
+      return time_operator<SwitchedQuadratureLgf>(*quadrature, size, repetitions, device);
+    }
+    return time_operator<SwitchedPhaseCongruency>(std::get<PhaseCongruencySpec>(spec), size, repetitions, device);
+  };
   host.time_matching = time_matcher;
   return host;
 }
 
 Calibration calibrate_gradient(const CalibrationRequest& request, const CalibrationHost& host) {
-  if (request.repetitions < 1) throw std::invalid_argument("the number of repetitions must be at least 1");
+  require_timer(host.time, "gradients");
+  const CheckedRequest checked = check_request(request, host);
   const std::vector<GradientSpec> specs = request.specs.empty() ? default_calibration_specs() : request.specs;
-  const std::vector<cv::Size> sizes = request.sizes.empty() ? default_calibration_sizes() : request.sizes;
-  for (const cv::Size& size : sizes) {
-    if (static_cast<long long>(size.width) * size.height < 1)
-      throw std::invalid_argument("an image size has no pixels");
-  }
 
-  Calibration calibration(usable_device(host, request.device, static_cast<bool>(host.time)));
+  Calibration calibration(checked.device);
   for (const GradientSpec& spec : specs) {
-    std::vector<CalibrationSample> samples;
-    samples.reserve(sizes.size());
-    for (const cv::Size& size : sizes) {
-      samples.push_back(host.time(spec, size, request.repetitions, request.device));
-    }
-    calibration.set_samples(gradient_operation(spec), std::move(samples));
+    const auto time = [&](const cv::Size& size) { return host.time(spec, size, request.repetitions, request.device); };
+    calibration.set_samples(gradient_operation(spec), time_sizes(checked.sizes, time));
   }
   return calibration;
 }
 
 Calibration calibrate_matching(const CalibrationRequest& request, const CalibrationHost& host) {
-  if (request.repetitions < 1) throw std::invalid_argument("the number of repetitions must be at least 1");
+  require_timer(host.time_matching, "matcher");
+  const CudaDevice device = checked_device(request, host);
   const std::vector<int> counts = request.counts.empty() ? default_matching_counts() : request.counts;
-  if (std::any_of(counts.begin(), counts.end(), [](int count) { return count < 1; })) {
-    throw std::invalid_argument("a descriptor count must be at least 1");
+  std::set<int> seen;
+  for (const int count : counts) {
+    if (count < 1) throw std::invalid_argument("a descriptor count must be at least 1");
+    if (!seen.insert(count).second) {
+      throw std::invalid_argument("the descriptor count " + std::to_string(count) + " is given twice");
+    }
   }
 
-  Calibration calibration(usable_device(host, request.device, static_cast<bool>(host.time_matching)));
   std::vector<CalibrationSample> samples;
   samples.reserve(counts.size());
   for (const int count : counts) {
     samples.push_back(host.time_matching(kCalibrationDescriptorSize, count, request.repetitions, request.device));
   }
+  Calibration calibration(device);
   calibration.set_samples(matcher_operation(kCalibrationDescriptorSize), std::move(samples));
   return calibration;
+}
+
+void calibrate_frequency(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
+  require_timer(host.time_frequency, "frequency operators");
+  const CheckedRequest checked = check_request(request, host);
+  if (!calibration.matches(checked.device)) {
+    throw std::invalid_argument("the calibration is of " + calibration.device().name + ", not of CUDA device " +
+                                std::to_string(request.device) + ", " + checked.device.name);
+  }
+  const std::vector<FrequencyCalibrationSpec> specs =
+      request.frequency_specs.empty() ? default_frequency_calibration_specs() : request.frequency_specs;
+
+  Calibration updated = calibration;
+  for (const FrequencyCalibrationSpec& spec : specs) {
+    const auto time = [&](const cv::Size& size) {
+      return host.time_frequency(spec, size, request.repetitions, request.device);
+    };
+    updated.set_samples(frequency_operation(spec), time_sizes(checked.sizes, time));
+  }
+  calibration = std::move(updated);
 }
 
 int run_calibrate_command(const std::vector<std::string>& args,
@@ -334,11 +451,29 @@ int run_calibrate_command(const std::vector<std::string>& args,
     return 2;
   }
 
+  int code = 0;
   try {
+    require_timer(host.time_frequency, "frequency operators");
     Calibration calibration = calibrate_gradient(request, host);
+    // One operation at a time, so one that the device cannot run at some size, for example for want of memory, does not
+    // discard those already timed.
+    const auto add = [&](const std::string& operation, const auto& calibrate) {
+      try {
+        calibrate();
+      } catch (const std::exception& e) {
+        err << "lsfm_gpu_calibrate: " << operation << " is not in the calibration: " << e.what() << "\n";
+        code = 1;
+      }
+    };
+    for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
+      request.frequency_specs = {spec};
+      add(frequency_operation(spec), [&] { calibrate_frequency(calibration, request, host); });
+    }
     if (host.time_matching) {
-      const Calibration matching = calibrate_matching(request, host);
-      for (const auto& [operation, entry] : matching.entries()) calibration.set_samples(operation, entry.samples);
+      add(matcher_operation(kCalibrationDescriptorSize), [&] {
+        const Calibration matching = calibrate_matching(request, host);
+        for (const auto& [operation, entry] : matching.entries()) calibration.set_samples(operation, entry.samples);
+      });
     }
     calibration.save(path);
     report(calibration, out);
@@ -347,7 +482,7 @@ int run_calibrate_command(const std::vector<std::string>& args,
     err << "lsfm_gpu_calibrate: " << e.what() << "\n";
     return 1;
   }
-  return 0;
+  return code;
 }
 
 }  // namespace lsfm

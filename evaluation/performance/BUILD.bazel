@@ -27,6 +27,7 @@ cc_binary(
     local_defines = if_cuda_enabled(["ENABLE_CUDA"]),
     deps = [
         "//evaluation/performance/support",
+        "//evaluation/performance/support:frequency",
         "//evaluation/performance/support:providers",
         "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
@@ -73,6 +74,21 @@ cc_test(
     srcs = ["tests/test_parallel_bands.cpp"],
     deps = [
         "//evaluation/performance/support",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The multi-threaded frequency-domain operators, held to the CPU classes.
+cc_test(
+    name = "test_parallel_frequency",
+    size = "medium",
+    srcs = ["tests/test_parallel_frequency.cpp"],
+    deps = [
+        "//evaluation/performance/support:frequency",
+        "//libs/gpu:lib_gpu",
+        "//libs/imgproc:lib_imgproc",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "@opencv",
