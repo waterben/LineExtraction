@@ -19,10 +19,10 @@ come; each one would have caught a bug that was fixed by hand instead.
 The rest of the work on line descriptors on the GPU, in order; each is one
 change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
 
-- **LBD on the GPU.** Compute the LBD descriptor (`FdcLBD`) per line on the
-  device, one block per line, and compare it with the CPU's.
-- **Generic descriptors on the GPU.** The same for the helpers of
-  `GenericDescriptor.hpp`. Depends on the LBD change's line and image upload.
+- **Generic descriptors on the GPU.** Compute the helpers of
+  `GenericDescriptor.hpp` per line on the device and compare them with the
+  CPU's. Depends on the line and image upload of the LBD descriptor's device
+  path.
 - **Per-pair filters on the GPU.** The stereo and motion line filters that test
   one pair at a time, as a mask for the GPU matcher.
 

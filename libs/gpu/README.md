@@ -6,8 +6,9 @@ its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`), the frequency-domain operators
 (`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`) and the brute-force
-descriptor matcher (`SwitchedMatcher`). The command that measures their
-crossovers is in this package too.
+descriptor matcher (`SwitchedMatcher`). The LBD line descriptor (`SwitchedLbd`)
+asks it too and has no CUDA path yet. The command that measures the crossovers
+is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -25,6 +26,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
+| **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, with the backend the policy chooses reported per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
@@ -59,7 +61,7 @@ default lies between the two.
 For an input on the CPU, `auto` takes the threshold of the operation from the
 calibration when it has one, and `min_pixels` otherwise. A calibration holds,
 per operation name such as `gradient.sobel.3`, timed samples (the size in pixels,
-or in descriptor pairs for matching, CPU
+in descriptor pairs for matching or in sampled pixels for the LBD descriptor, CPU
 milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
@@ -220,6 +222,40 @@ Both paths need memory that grows with the number of pairs. For `k` other than 2
 the device holds one `float` per pair, queries times candidates, while it
 selects. On the CPU, `FmBruteForce` holds 16 bytes per pair before it trims to
 `k`.
+
+## The switched LBD descriptor
+
+`SwitchedLbd` computes the LBD descriptor of each of a set of line segments from
+the two gradient images, both `CV_16SC1` or both `CV_32FC1`. An `LbdSpec` gives
+the support region: `bands` (9) bands of `band_width` (7) pixel rows each. The
+result is a `CV_32FC1` matrix with one row of `bands` times 8 values per line,
+the layout `SwitchedMatcher` takes, and it holds what `FdcLBD` of
+[`lib_lfd`](../lfd/README.md) gives for the same input.
+
+```cpp
+lsfm::SwitchedLbd lbd;
+const cv::Mat& descriptors = lbd.describe(dx, dy, lines);  // std::vector<lsfm::LineSegment2f>
+```
+
+Per call it asks `choose_backend` for the operation `lbd.<bands>x<width>` (such
+as `lbd.9x7`). The size of the work is the number of pixels the descriptors
+sample: over the lines, the length in whole pixels times `bands` times
+`band_width`. Where no calibration holds the operation, `min_pixels` and
+`LSFM_MIN_PIXELS` are read as a number of those: with the default, `auto` takes
+the GPU from 4 000 000 sampled pixels, such as 635 lines of 100 pixels.
+`backend()` and `choice()` say where the last call ran and why.
+There is no CUDA path yet: where the policy chooses CUDA, the CPU runs and the
+reason says so. A call whose lines are none or all shorter than a pixel runs on
+the CPU in every mode.
+
+The reference `describe` returns shows the last call's result; a `cv::Mat` copied
+from it keeps its own. A line shorter than a pixel, or one over a region without
+a gradient, gets a row that is not a number, as `FdcLBD` gives it; leave such
+rows out of a match with the matcher's masks. A line that is not finite is
+refused with `std::invalid_argument`, and so is one whose region reaches beyond
+2^24 pixels from the origin: the center's coordinate plus half the length plus
+half the region's height, in x or in y. A normal longer than one, which a
+`LineSegment` accepts, stretches both halves by its larger component.
 
 ## Benchmark
 

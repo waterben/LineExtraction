@@ -6,10 +6,11 @@ Depends: none
 Covers: The switched LBD descriptor follows the backend policy; The CPU path is the CPU descriptor
 Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/internal/backlog.md`
 
-- [ ] 1.1 Compute descriptors on the CPU through `SwitchedLbd` and report the backend and the reason
+- [x] 1.1 Compute descriptors on the CPU through `SwitchedLbd` and report the backend and the reason
   - Test: `libs/gpu/tests/test_switched_lbd.cpp::CpuPath` -- fails today because `gpu/lbd.hpp` does not exist
-  - Change: `libs/lfd/BUILD.bazel`, `libs/lfd/README.md`, `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/lbd.hpp`, `libs/gpu/src/lbd.cpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`
+  - Change: `libs/lfd/BUILD.bazel`, `libs/lfd/README.md`, `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/lbd.hpp`, `libs/gpu/src/lbd.cpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/include/gpu/backend.hpp`, `libs/gpu/include/gpu/calibration.hpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/gpu:test_switched_lbd`, `bazel build //libs/lfd/...`, `python3 -m tools.ci.targets run lint-cpp`, `python3 -m tools.ci.targets run license-check`
+  - Outcome: 2026-12-22: red: `bazel test //libs/gpu:test_switched_lbd` failed to build, `gpu/lbd.hpp: No such file or directory`; green: the same command passes, 17 `CpuPath` cases (descriptors equal to `FdcLBD` value by value for `short` and `float` gradients, several bands and widths and regions of a larger image; the backend and reason in each mode; the threshold on the sampled pixels and the calibration of `lbd.9x7`; nothing to sample; refused specs, images and lines; a kept result unchanged), and also with `--//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6` on a machine without a GPU. `bazel build //libs/lfd/... //libs/gpu/...` builds; `lint-cpp`, `format-check-cpp`, `doc-check-cpp`, `lint-spell`, `license-check` and `core-build` (97 of 97 tests) pass through `python3 -m tools.ci.targets run <target>`; `.venv/bin/python -m tools.cpp.api_docs` passes, and `.venv/bin/python -m tools.cpp.clang_tidy --files libs/gpu/src/lbd.cpp libs/gpu/tests/test_switched_lbd.cpp` reports no finding. `bazel cquery 'somepath(//libs/gpu:lib_gpu, @arpackpp//...)'` is empty.
 
 ## 2. WP-002 The GPU path
 

@@ -23,13 +23,32 @@ project_cc_library(
     ],
 )
 
+_LBD_HDRS = ["include/lfd/FeatureDescriptorLBD.hpp"]
+
+# The LBD descriptor alone, header only: a target that computes it links neither
+# the detectors nor ARPACK.
+project_cc_library(
+    name = "lib_lfd_lbd",
+    srcs = [],
+    hdrs = _LBD_HDRS,
+    deps = [
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
 project_cc_library(
     name = "lib_lfd",
     hdrs = glob(
         ["include/**/*.hpp"],
-        exclude = _MATCHING_HDRS,
+        exclude = _MATCHING_HDRS + _LBD_HDRS,
     ),
     deps = [
+        ":lib_lfd_lbd",
         ":lib_lfd_matching",
         "//libs/geometry:lib_geometry",
         "//libs/lsd:lib_lsd",
