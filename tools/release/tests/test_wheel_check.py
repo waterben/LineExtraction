@@ -16,7 +16,6 @@ Metadata-Version: 2.1
 Name: lsfm
 Version: 2026.1.5.1+cu126
 Requires-Dist: numpy>=1.24.0
-Requires-Dist: nvidia-cublas-cu12>=12.6
 Requires-Dist: nvidia-cuda-runtime-cu12>=12.6
 Requires-Dist: nvidia-cufft-cu12>=11.3
 Requires-Dist: nvidia-npp-cu12>=12.3.1

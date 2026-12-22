@@ -31,7 +31,6 @@ sudo apt-get install --yes --no-install-recommends \
   "cuda-nvcc-$packages" \
   "cuda-cudart-dev-$packages" \
   "cuda-cccl-$packages" \
-  "libcublas-dev-$packages" \
   "libcufft-dev-$packages" \
   "libnpp-dev-$packages"
 

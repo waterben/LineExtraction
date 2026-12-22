@@ -85,11 +85,10 @@ which NVIDIA publishes on PyPI and `pip` installs from there.
 
 | Package | Library | License |
 |---------|---------|---------|
-| `nvidia-cublas-cu12` | `libcublas`, `libcublasLt` | **NVIDIA proprietary** (CUDA EULA) |
 | `nvidia-cuda-runtime-cu12` | `libcudart` | **NVIDIA proprietary** (CUDA EULA) |
 | `nvidia-cufft-cu12` | `libcufft` | **NVIDIA proprietary** (CUDA EULA) |
 | `nvidia-npp-cu12` | `libnppc` and the `libnpp*` image libraries | **NVIDIA proprietary** (CUDA EULA) |
-| `nvidia-nvjitlink-cu12`, `nvidia-cuda-nvrtc-cu12` | none; `nvidia-cufft-cu12` and `nvidia-cublas-cu12` require them | **NVIDIA proprietary** (CUDA EULA) |
+| `nvidia-nvjitlink-cu12` | none; `nvidia-cufft-cu12` requires it | **NVIDIA proprietary** (CUDA EULA) |
 
 Whoever installs the wheel accepts NVIDIA's terms for them, and whoever passes
 them on, in an image for example, needs to follow the terms too. The CPU wheel

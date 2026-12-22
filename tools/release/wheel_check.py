@@ -44,7 +44,6 @@ _SYSTEM_LIBRARY = re.compile(
     r"^(ld-linux-.*|lib(c|m|mvec|dl|rt|pthread|stdc\+\+|gcc_s|arpack|lapack|blas))\.so"
 )
 _NVIDIA_PACKAGES = (
-    "nvidia-cublas",
     "nvidia-cuda-runtime",
     "nvidia-cufft",
     "nvidia-npp",
