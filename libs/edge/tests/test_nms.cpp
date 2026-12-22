@@ -427,3 +427,54 @@ TEST_F(NMSTest, SaturatedDiagonalPlateauHasOneEdge) {
   EXPECT_TRUE(edges_of(32766, FastNMS8<short, int, float>()).empty());
   EXPECT_TRUE(edges_of(32766, FastNMS4<short, int, float>()).empty());
 }
+
+TEST_F(NMSTest, LargeSobelKeepsDiagonalEdges) {
+  const int size = 80;
+  const double center = (size - 1) / 2.0;
+  for (const int taps : {3, 7, 11}) {
+    DerivativeGradient<uchar, short, int, float, SobelDerivative, QuadraticMagnitude> grad;
+    grad.value("grad_kernel_size", taps);
+    for (int degrees = 0; degrees < 360; degrees += 15) {
+      // black to white across a line through the center, gray where the line cuts a pixel
+      const double angle = degrees * CV_PI / 180;
+      const double nx = std::cos(angle);
+      const double ny = std::sin(angle);
+      Mat image(size, size, CV_8U);
+      for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+          const double distance = (x - center) * nx + (y - center) * ny;
+          image.at<uchar>(y, x) = saturate_cast<uchar>((distance + 0.5) * 255);
+        }
+      }
+      grad.process(image);
+
+      const int quantized = ((degrees + 22) / 45 + 2) % 8;
+      const bool steep = std::abs(nx) >= std::abs(ny);  // the line passes every row
+      for (const bool from_direction : {false, true}) {
+        SCOPED_TRACE(std::to_string(taps) + " taps, " + std::to_string(degrees) + " degrees, " +
+                     (from_direction ? "from the direction" : "from the gradient"));
+        NonMaximaSuppression<short, int, float> nms(0.1, 0.3);
+        nms.process(grad, from_direction);
+        int broken = 0;
+        int misplaced = 0;
+        int turned = 0;
+        for (int i = 15; i < size - 15; ++i) {
+          int found = 0;
+          for (int j = 0; j < size; ++j) {
+            const int x = steep ? j : i;
+            const int y = steep ? i : j;
+            const schar direction = nms.directionMap().at<schar>(y, x);
+            if (direction < 0) continue;
+            ++found;
+            if (std::abs((x - center) * nx + (y - center) * ny) > 1) ++misplaced;
+            if (direction != quantized) ++turned;
+          }
+          if (found == 0) ++broken;
+        }
+        EXPECT_EQ(broken, 0);
+        EXPECT_EQ(misplaced, 0);
+        EXPECT_EQ(turned, 0);
+      }
+    }
+  }
+}

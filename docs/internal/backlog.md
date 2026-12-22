@@ -28,19 +28,6 @@ come; each one would have caught a bug that was fixed by hand instead.
   their arguments in the wrong order. No overload of `tracePoints` hands the `id`
   it takes to its segments. No code calls the ones with indexes; fix or remove
   them.
-- **A 7-tap Sobel and larger saturate `short` on an 8-bit image**, and
-  `SobelDerivative::max()` times the intensity wraps around, so
-  `gradientRange()`, `magnitudeRange()` and every threshold derived from them
-  are arbitrary: on `short` and `int`, `gradientRange().upper` is 12240 for 5
-  taps and 32128 for 7 taps, where the real maximum is 163200. The suppression from
-  a direction map (`es_use_dir`) also drops a saturated diagonal edge, whose
-  pixels tie: unlike the one from the gradient, it does not see the saturation. A
-  wider gradient type, a scaled kernel or a saturated range would do.
-- **`AbsoluteMagnitude` ignores its magnitude type for an image.** With `short`
-  gradients and an `int` magnitude it returns a `CV_16S` image, which saturates
-  at 32767, where its scalar form gives 65534. A `DerivativeGradient` on it hands
-  that image to `FastNMS8` as `int`, which reads past its end. The test
-  `MagnitudeTest.L1Mat` holds the wrong type and has to change with a fix.
 
 ## Descriptors and matchers
 

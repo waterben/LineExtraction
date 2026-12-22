@@ -21,18 +21,21 @@ Touches: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/i
 Depends: none
 Touches: `libs/imgproc/include/imgproc/derivative.hpp`, `libs/imgproc/include/imgproc/derivative_gradient.hpp`, `libs/imgproc/include/imgproc/magnitude.hpp`, `libs/imgproc/tests/test_derivative.cpp`, `libs/imgproc/tests/test_gradient.cpp`, `libs/imgproc/tests/test_magnitude.cpp`, `libs/imgproc/README.md`, `libs/edge/tests/test_nms.cpp`, `docs/internal/backlog.md`
 
-- [ ] 2.1 Fill the absolute magnitude in its own type
+- [x] 2.1 Fill the absolute magnitude in its own type
   - Test: `libs/imgproc/tests/test_magnitude.cpp::MagnitudeTest.L1Mat` and `MagnitudeTest.L1MatHoldsTheLargestSum` -- fail today because the image is `CV_16S` and saturates at 32767; the first held that type and changes with the fix; also a submatrix, which the function accepts today
   - Change: `libs/imgproc/include/imgproc/magnitude.hpp`, `libs/imgproc/tests/test_magnitude.cpp`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/imgproc/...`
-- [ ] 2.2 Keep the response of a large Sobel kernel inside its type
+  - Outcome: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`, 49 of 49 test targets pass. With the headers of `HEAD` restored and `--copt=-Wno-error`, `L1Mat` and `L1MatHoldsTheLargestSum` fail. The second asserts sums of 65536, 65535 and 32773 in `int` and in `float` and 32767 in `short`, for a part of a larger image, and the same sums where the output is one of the inputs.
+- [x] 2.2 Keep the response of a large Sobel kernel inside its type
   - Test: `libs/imgproc/tests/test_derivative.cpp::DerivativeTest.LargeSobelDoesNotSaturate` and `libs/edge/tests/test_nms.cpp::NMSTest.LargeSobelKeepsDiagonalEdges` -- fail today because a step of 255 reaches 163200 with 7 taps; the first compares 7 to 31 taps with the filter in `double`, checks that `max()` is the response to a step, and that 3 and 5 taps give the integer responses; the second suppresses a strong edge every 15 degrees from the gradient and from its direction and finds it unbroken with both
   - Change: `libs/imgproc/include/imgproc/derivative.hpp`, `libs/imgproc/tests/test_derivative.cpp`, `libs/edge/tests/test_nms.cpp`, `libs/imgproc/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`
-- [ ] 2.3 End the ranges at the limit of the gradient type
+  - Outcome: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`, 49 of 49 test targets pass. With the headers of `HEAD` restored, `LargeSobelDoesNotSaturate` and `LargeSobelKeepsDiagonalEdges` fail; `SobelScalesNoOtherType`, which holds the unscaled response of 640 for `float` and for 16-bit images, passes with both. A temporary program on `resources/office.png` (640 x 428), `QuadraticMagnitude<short, int>`, high threshold 0.012 and 0.05, a third of it as the low one: 3 and 5 taps give the same edge pixels and seeds before and after; 7 taps 64558 and 45640 edge pixels before, 39503 and 15014 after; 11 taps 52190 for either threshold before, 32590 and 13497 after. The two filters of the gradient take, with OpenCV 4.13 on one core, 0.94 ms with the integer kernels of 7 taps and 0.29 ms with the scaled ones; 11 taps 2.05 and 0.45 ms.
+- [x] 2.3 End the ranges at the limit of the gradient type
   - Test: `libs/imgproc/tests/test_gradient.cpp::GradientTest.RangesDoNotWrap` -- fails today because the largest response is multiplied with the intensity and cut to `short`; uses a derivative whose response exceeds `short`, with each magnitude, and checks that a Sobel of 3 to 31 taps has the range its responses reach; and `libs/imgproc/tests/test_magnitude.cpp::MagnitudeTest.L1MaxScalesWithTheIntensity` -- fails today because one of the two cases ignores the intensity
   - Change: `libs/imgproc/include/imgproc/derivative_gradient.hpp`, `libs/imgproc/include/imgproc/magnitude.hpp`, `libs/imgproc/tests/test_gradient.cpp`, `libs/imgproc/tests/test_magnitude.cpp`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/...`
+  - Outcome: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`, 49 of 49 test targets pass. With the headers of `HEAD` restored, `RangesDoNotWrap`, `SobelRangeIsTheLargestResponse` and `L1MaxScalesWithTheIntensity` fail. The second holds for 3 to 31 taps that `gradientRange()` ends at the response to a step of 255: 1020, 12240 and, from 7 taps on, 32640.
 
 ## 3. WP-003 Give traced points and pattern pieces their place and direction
 

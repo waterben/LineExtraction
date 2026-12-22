@@ -13,6 +13,10 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/value_manager.hpp>
 
+#include <cmath>
+#include <limits>
+#include <string>
+#include <type_traits>
 
 namespace lsfm {
 
@@ -172,6 +176,9 @@ class PrewittDerivative : public Derivative<IT, GT> {
 /// Uses separable Gaussian-weighted kernels for noise-robust gradient estimation.
 /// The most commonly used derivative operator with good balance of accuracy and
 /// noise reduction. Supports kernel sizes from 3 to 31.
+///
+/// From 8-bit images to a short gradient, the largest response of a kernel of 7 taps or more does not fit. Such a
+/// kernel is scaled so that a step of one gray value gives 128 and one of 255 gives 32640, rounded to whole numbers.
 /// @tparam IT Input image pixel type (default: uchar)
 /// @tparam GT Gradient output type (default: short)
 template <class IT = uchar, class GT = short>
@@ -180,6 +187,17 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   DerivativeMax<GT> gm;
   cv::Point anchor;
   int ksize_;
+
+  /// @brief Factor that keeps the responses to an 8-bit image inside a short gradient.
+  /// @param response Response of the unscaled kernel to a step of one gray value
+  /// @return The factor, 1 if the responses fit or for other types
+  static double responseScale(double response) {
+    if constexpr (std::is_same_v<IT, uchar> && std::is_same_v<GT, short>) {
+      constexpr int kLargest = std::numeric_limits<GT>::max() / std::numeric_limits<IT>::max();
+      if (response > kLargest) return kLargest / response;
+    }
+    return 1;
+  }
 
  public:
   typedef IT img_type;   ///< Input image pixel type
@@ -210,29 +228,29 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   ///
   /// Larger kernels provide more noise reduction but less localization.
   /// @param ks New kernel size (3-31, odd values only, even values rounded up)
-  /// @note Large kernels require larger GT type (float or double)
+  /// @note Large kernels require a floating-point GT, except from 8-bit images to short, where they are scaled
   void kernelSize(int ks) {
     if (ksize_ == ks) return;
     if (ks < 3) ks = 3;
     if (ks % 2 == 0) ++ks;
     if (ks > 31) ks = 31;
 
-    cv::getDerivKernels(kx, ky, 1, 0, ks, false, std::max<int>(CV_32F, cv::DataType<GT>::type));
-    kx.convertTo(kx, cv::DataType<GT>::type);
-    ky.convertTo(ky, cv::DataType<GT>::type);
-    GT s = static_cast<GT>(sum(ky)[0]);
-    GT c = ky.at<GT>(ks / 2);
-    gm.max_1st = gm.max_2nd = gm.max_3rd = 0;
-    for (int i = ks / 2 + 1; i != ks; ++i) {
-      GT v = kx.at<GT>(i);
-      gm.max_1st += static_cast<typename DerivativeMax<GT>::grad_type>(s * v);
-      gm.max_3rd += static_cast<typename DerivativeMax<GT>::grad_type>(c * v);
-    }
-    for (int i = 0; i != ks / 2; ++i) {
-      GT sc = static_cast<GT>(std::abs(kx.at<GT>(i)));
-      for (int j = i; j < ks - i - 1; ++j)
-        gm.max_2nd += static_cast<typename DerivativeMax<GT>::grad_type>(ky.at<GT>(j) * sc);
-    }
+    cv::getDerivKernels(kx, ky, 1, 0, ks, false, CV_64F);
+    const int middle = ks / 2;
+    const double steepness = cv::sum(kx.rowRange(middle + 1, ks))[0];
+    const double scale = responseScale(cv::sum(ky)[0] * steepness);
+    ky *= scale;
+
+    double diagonal = 0;
+    for (int i = 0; i != middle; ++i) diagonal -= kx.at<double>(i) * cv::sum(ky.rowRange(i, ks - i - 1))[0];
+    gm.max_1st = cv::saturate_cast<GT>(cv::sum(ky)[0] * steepness);
+    gm.max_2nd = cv::saturate_cast<GT>(diagonal);
+    gm.max_3rd = cv::saturate_cast<GT>(ky.at<double>(middle) * steepness);
+
+    // a scaled kernel has fractions, which cv::sepFilter2D rounds once, in its result
+    const int depth = scale < 1 ? CV_32F : static_cast<int>(cv::DataType<GT>::type);
+    kx.convertTo(kx, depth);
+    ky.convertTo(ky, depth);
     ksize_ = ks;
   }
 
