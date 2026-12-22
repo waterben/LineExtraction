@@ -25,7 +25,8 @@ project_cc_tests(
     deps = [":lib_gpu"],
 )
 
-# The command that times the CPU and the GPU gradient and writes the calibration the policy reads.
+# The command that times the gradients and the frequency operators on the CPU and the GPU and writes the calibration
+# the policy reads.
 project_cc_binary(
     name = "lsfm_gpu_calibrate",
     srcs = ["apps/gpu_calibrate.cpp"],

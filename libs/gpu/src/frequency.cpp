@@ -183,6 +183,12 @@ PhaseCongruencyKind parse_phase_congruency_kind(const std::string& name) {
   throw std::invalid_argument("unknown phase congruency kind '" + name + "'; expected pc_lgf or pc_sqf");
 }
 
+std::string frequency_operation(const QuadratureLgfSpec&) { return "frequency.quadrature_lgf.1"; }
+
+std::string frequency_operation(const PhaseCongruencySpec& spec) {
+  return "frequency." + to_string(spec.kind) + "." + std::to_string(spec.scales);
+}
+
 namespace detail {
 
 FrequencyBank make_quadrature_lgf_bank(const cv::Size& image, const QuadratureLgfSpec& spec) {
@@ -266,7 +272,7 @@ struct SwitchedQuadratureLgf::Impl {
   CpuQuadrature cpu;
 
   Impl(const QuadratureLgfSpec& s, const BackendPolicy& p, const BackendContext& c)
-      : spec(validated(s)), state(p, c, "frequency.quadrature_lgf.1"), cpu(spec.wavelength, spec.sigma_on_f) {}
+      : spec(validated(s)), state(p, c, frequency_operation(spec)), cpu(spec.wavelength, spec.sigma_on_f) {}
 };
 
 SwitchedQuadratureLgf::SwitchedQuadratureLgf(const QuadratureLgfSpec& spec, const BackendPolicy& policy)
@@ -353,9 +359,7 @@ struct SwitchedPhaseCongruency::Impl {
   CpuPhaseCongruency cpu;
 
   Impl(const PhaseCongruencySpec& s, const BackendPolicy& p, const BackendContext& c)
-      : spec(validated(s)),
-        state(p, c, "frequency." + to_string(spec.kind) + "." + std::to_string(spec.scales)),
-        cpu(make_cpu(spec)) {
+      : spec(validated(s)), state(p, c, frequency_operation(spec)), cpu(make_cpu(spec)) {
     // PCSqf builds its filter bank only when the image size changes, and its constructor leaves behind the size of the
     // 128 x 128 image its base filter probes its ranges with, so a first image of that size would find no bank. An
     // image of any other size builds it.

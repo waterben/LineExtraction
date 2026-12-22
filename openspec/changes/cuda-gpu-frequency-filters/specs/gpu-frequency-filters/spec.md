@@ -89,6 +89,12 @@ operation name into the calibration file beside the gradients'.
 - **THEN** the file holds an entry for `frequency.quadrature_lgf.1`,
   `frequency.pc_lgf.4` and `frequency.pc_sqf.4`
 
+#### Scenario: An operator the device cannot run
+
+- **WHEN** the GPU path of one frequency operator cannot run at one of the sizes
+- **THEN** the command names it with the reason, writes the operations it could
+  time, and exits with an error
+
 #### Scenario: No device
 
 - **WHEN** there is no usable device

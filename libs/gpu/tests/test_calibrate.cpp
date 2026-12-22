@@ -1,5 +1,5 @@
 /// @file test_calibrate.cpp
-/// @brief Tests of the gradient calibration and of the command that runs it
+/// @brief Tests of the calibration of the gradients and the frequency operators, and of the command that runs it
 
 #include <gpu/calibrate.hpp>
 
@@ -7,6 +7,10 @@
 
 #include <filesystem>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <variant>
+#include <vector>
 
 namespace {
 
@@ -14,8 +18,12 @@ using lsfm::CalibrationHost;
 using lsfm::CalibrationRequest;
 using lsfm::CalibrationSample;
 using lsfm::CudaDevice;
+using lsfm::FrequencyCalibrationSpec;
 using lsfm::GradientKind;
 using lsfm::GradientSpec;
+using lsfm::PhaseCongruencyKind;
+using lsfm::PhaseCongruencySpec;
+using lsfm::QuadratureLgfSpec;
 
 CudaDevice stub_device() {
   CudaDevice device;
@@ -27,7 +35,16 @@ CudaDevice stub_device() {
   return device;
 }
 
-/// @brief A host whose GPU wins from 1 000 000 pixels on, and a 3x3 Sobel whose GPU never wins.
+/// @brief A sample whose GPU wins from 1 000 000 pixels on, or never.
+CalibrationSample stub_sample(const cv::Size& size, bool never) {
+  CalibrationSample sample;
+  sample.pixels = static_cast<std::uint64_t>(size.area());
+  sample.cpu_ms = static_cast<double>(sample.pixels) * 1e-6;
+  sample.gpu_ms = never ? sample.cpu_ms * 2.0 : (sample.pixels >= 1000000 ? sample.cpu_ms * 0.5 : sample.cpu_ms * 2.0);
+  return sample;
+}
+
+/// @brief A host whose GPU wins from 1 000 000 pixels on, except for a 3x3 Sobel and `pc_sqf`, where it never wins.
 CalibrationHost stub_host(int* calls = nullptr) {
   CalibrationHost host;
   host.device = [](int index) -> std::optional<CudaDevice> {
@@ -37,13 +54,13 @@ CalibrationHost stub_host(int* calls = nullptr) {
   host.time = [calls](const GradientSpec& spec, const cv::Size& size, int repetitions, int) {
     if (calls != nullptr) ++*calls;
     EXPECT_GE(repetitions, 1);
-    CalibrationSample sample;
-    sample.pixels = static_cast<std::uint64_t>(size.area());
-    sample.cpu_ms = static_cast<double>(sample.pixels) * 1e-6;
-    const bool never = spec.kind == GradientKind::kSobel && spec.kernel_size == 3;
-    sample.gpu_ms =
-        never ? sample.cpu_ms * 2.0 : (sample.pixels >= 1000000 ? sample.cpu_ms * 0.5 : sample.cpu_ms * 2.0);
-    return sample;
+    return stub_sample(size, spec.kind == GradientKind::kSobel && spec.kernel_size == 3);
+  };
+  host.time_frequency = [calls](const FrequencyCalibrationSpec& spec, const cv::Size& size, int repetitions, int) {
+    if (calls != nullptr) ++*calls;
+    EXPECT_GE(repetitions, 1);
+    const auto* congruency = std::get_if<PhaseCongruencySpec>(&spec);
+    return stub_sample(size, congruency != nullptr && congruency->kind == PhaseCongruencyKind::kSqf);
   };
   return host;
 }
@@ -125,6 +142,206 @@ TEST(Calibrate, BadRequestsAreRefused) {
   request.repetitions = 3;
   request.sizes = {cv::Size(0, 10)};
   EXPECT_THROW(static_cast<void>(lsfm::calibrate_gradient(request, stub_host())), std::invalid_argument);
+
+  int calls = 0;
+  request.sizes = {cv::Size(640, 480), cv::Size(480, 640)};
+  EXPECT_THROW(static_cast<void>(lsfm::calibrate_gradient(request, stub_host(&calls))), std::invalid_argument);
+  request.sizes = {cv::Size(100, 100)};
+  CalibrationHost no_timer = stub_host(&calls);
+  no_timer.time = nullptr;
+  EXPECT_THROW(static_cast<void>(lsfm::calibrate_gradient(request, no_timer)), std::invalid_argument);
+  EXPECT_EQ(calls, 0);
+}
+
+TEST(CalibrateFrequency, TheDefaultsNameTheOperationsTheOperatorsAskFor) {
+  std::vector<std::string> names;
+  for (const FrequencyCalibrationSpec& spec : lsfm::default_frequency_calibration_specs()) {
+    names.push_back(lsfm::frequency_operation(spec));
+  }
+  EXPECT_EQ(names,
+            (std::vector<std::string>{"frequency.quadrature_lgf.1", "frequency.pc_lgf.4", "frequency.pc_sqf.4"}));
+
+  lsfm::BackendContext context;
+  context.cuda_usable = false;
+  const lsfm::SwitchedQuadratureLgf quadrature(QuadratureLgfSpec(), lsfm::BackendPolicy(), context);
+  EXPECT_EQ(quadrature.operation(), names[0]);
+  const lsfm::SwitchedPhaseCongruency congruency(PhaseCongruencySpec(), lsfm::BackendPolicy(), context);
+  EXPECT_EQ(congruency.operation(), names[1]);
+}
+
+TEST(CalibrateFrequency, TheTimingsAreAddedToTheCalibration) {
+  int calls = 0;
+  CalibrationRequest request;
+  request.sizes = {cv::Size(500, 500), cv::Size(1000, 1000), cv::Size(2000, 1000)};
+  const CalibrationHost host = stub_host(&calls);
+  lsfm::Calibration calibration = lsfm::calibrate_gradient(request, host);
+  const auto gradients = calibration.entries();
+  calls = 0;
+
+  lsfm::calibrate_frequency(calibration, request, host);
+
+  EXPECT_EQ(calls, static_cast<int>(3 * request.sizes.size()));
+  ASSERT_EQ(calibration.entries().size(), gradients.size() + 3);
+  for (const auto& [operation, entry] : gradients) EXPECT_EQ(calibration.entries().at(operation), entry) << operation;
+  EXPECT_EQ(calibration.min_pixels("frequency.quadrature_lgf.1"), std::optional<std::uint64_t>(1000000));
+  EXPECT_EQ(calibration.min_pixels("frequency.pc_lgf.4"), std::optional<std::uint64_t>(1000000));
+  EXPECT_EQ(calibration.min_pixels("frequency.pc_sqf.4"), std::optional<std::uint64_t>(lsfm::kNeverPixels));
+  const auto& samples = calibration.entries().at("frequency.pc_lgf.4").samples;
+  ASSERT_EQ(samples.size(), 3U);
+  EXPECT_EQ(samples.front().pixels, 250000U);
+}
+
+TEST(CalibrateFrequency, ARequestNamesItsOwnOperators) {
+  CalibrationRequest request;
+  PhaseCongruencySpec spec;
+  spec.kind = PhaseCongruencyKind::kSqf;
+  spec.scales = 3;
+  request.frequency_specs = {spec};
+  request.sizes = {cv::Size(100, 100), cv::Size(2000, 2000)};
+  lsfm::Calibration calibration(stub_device());
+  lsfm::calibrate_frequency(calibration, request, stub_host());
+  ASSERT_EQ(calibration.entries().size(), 1U);
+  EXPECT_EQ(calibration.entries().count("frequency.pc_sqf.3"), 1U);
+}
+
+TEST(CalibrateFrequency, NothingIsTimedWithoutADevice) {
+  CalibrationRequest request;
+  request.device = 3;
+  int calls = 0;
+  lsfm::Calibration calibration(stub_device());
+  EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, stub_host(&calls)), std::runtime_error);
+  EXPECT_EQ(calls, 0);
+
+  request.device = 0;
+  CalibrationHost no_timer = stub_host(&calls);
+  no_timer.time_frequency = nullptr;
+  EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, no_timer), std::invalid_argument);
+  EXPECT_EQ(calls, 0);
+  EXPECT_TRUE(calibration.entries().empty());
+
+  if (!lsfm::cuda_available(0)) {
+    EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, lsfm::machine_calibration_host()), std::runtime_error);
+  }
+}
+
+TEST(CalibrateFrequency, BadRequestsAreRefused) {
+  int calls = 0;
+  const CalibrationHost host = stub_host(&calls);
+  lsfm::Calibration calibration(stub_device());
+  CalibrationRequest request;
+  request.repetitions = 0;
+  EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, host), std::invalid_argument);
+  request.repetitions = 3;
+  request.sizes = {cv::Size(0, 10)};
+  EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, host), std::invalid_argument);
+  request.sizes = {cv::Size(640, 480), cv::Size(480, 640)};
+  EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, host), std::invalid_argument);
+
+  CudaDevice other = stub_device();
+  other.name = "Another GPU";
+  lsfm::Calibration of_another_device(other);
+  request.sizes = {cv::Size(100, 100)};
+  EXPECT_THROW(lsfm::calibrate_frequency(of_another_device, request, host), std::invalid_argument);
+  EXPECT_EQ(calls, 0);
+}
+
+TEST(CalibrateFrequency, AFailedTimingLeavesTheCalibrationUnchanged) {
+  CalibrationHost host = stub_host();
+  host.time_frequency = [](const FrequencyCalibrationSpec& spec, const cv::Size& size, int, int) {
+    if (std::holds_alternative<PhaseCongruencySpec>(spec)) throw std::runtime_error("out of device memory");
+    return stub_sample(size, false);
+  };
+  CalibrationRequest request;
+  request.sizes = {cv::Size(100, 100)};
+  lsfm::Calibration calibration(stub_device());
+  EXPECT_THROW(lsfm::calibrate_frequency(calibration, request, host), std::runtime_error);
+  EXPECT_TRUE(calibration.entries().empty());
+}
+
+// With two odd sides of the DFT size, pc_sqf gives NaN, which would not be a fair thing to time.
+TEST(CalibrateFrequency, NoDefaultSizeHasTwoOddDftSides) {
+  for (const cv::Size& size : lsfm::default_calibration_sizes()) {
+    const int width = cv::getOptimalDFTSize(size.width);
+    const int height = cv::getOptimalDFTSize(size.height);
+    EXPECT_TRUE(width % 2 == 0 || height % 2 == 0) << size.width << "x" << size.height;
+  }
+}
+
+// A bank of one scale stays on the CPU on every machine, so the timer of this machine has to refuse it.
+TEST(CalibrateFrequency, TheMachineTimerRefusesAPathThatDidNotRunOnTheDevice) {
+  PhaseCongruencySpec spec;
+  spec.scales = 1;
+  try {
+    static_cast<void>(lsfm::machine_calibration_host().time_frequency(spec, cv::Size(64, 48), 1, 0));
+    FAIL() << "the timer accepted a CPU run as the GPU's";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("the GPU path did not run for frequency.pc_lgf.1"), std::string::npos)
+        << e.what();
+  }
+}
+
+TEST(CalibrateFrequency, TheMachineTimerTimesEveryDefaultOperatorOnADevice) {
+  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  for (const FrequencyCalibrationSpec& spec : lsfm::default_frequency_calibration_specs()) {
+    const CalibrationSample sample = host.time_frequency(spec, cv::Size(160, 120), 1, 0);
+    EXPECT_EQ(sample.pixels, 19200U) << lsfm::frequency_operation(spec);
+    EXPECT_GT(sample.cpu_ms, 0.0) << lsfm::frequency_operation(spec);
+    EXPECT_GT(sample.gpu_ms, 0.0) << lsfm::frequency_operation(spec);
+  }
+}
+
+TEST_F(CalibrateFixture, CalibrateCommandWritesTheFrequencyOperationsBesideTheGradients) {
+  const std::string path = (dir_ / "calibration.json").string();
+  std::ostringstream out;
+  std::ostringstream err;
+  const int code = lsfm::run_calibrate_command({"--sizes", "500x500,1000x1000,2000x1000", "--repetitions", "3"}, out,
+                                               err, stub_host(), environment_with(path));
+  EXPECT_EQ(code, 0) << err.str();
+  EXPECT_NE(out.str().find("frequency.quadrature_lgf.1: the GPU wins from 1000000 pixels"), std::string::npos)
+      << out.str();
+  EXPECT_NE(out.str().find("frequency.pc_lgf.4: the GPU wins from 1000000 pixels"), std::string::npos) << out.str();
+  EXPECT_NE(out.str().find("frequency.pc_sqf.4: the GPU never wins"), std::string::npos) << out.str();
+
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path);
+  EXPECT_EQ(loaded.entries().size(), lsfm::default_calibration_specs().size() + 3);
+  EXPECT_EQ(loaded.min_pixels("gradient.sobel.7"), std::optional<std::uint64_t>(1000000));
+  EXPECT_EQ(loaded.min_pixels("frequency.pc_lgf.4"), std::optional<std::uint64_t>(1000000));
+}
+
+TEST_F(CalibrateFixture, AnOperatorTheDeviceCannotRunIsReportedAndTheOthersAreWritten) {
+  const std::string path = (dir_ / "calibration.json").string();
+  CalibrationHost host = stub_host();
+  host.time_frequency = [](const FrequencyCalibrationSpec& spec, const cv::Size& size, int, int) {
+    const auto* congruency = std::get_if<PhaseCongruencySpec>(&spec);
+    if (congruency != nullptr && congruency->kind == PhaseCongruencyKind::kLgf && size.width == 2000)
+      throw std::runtime_error("out of device memory");
+    return stub_sample(size, false);
+  };
+  std::ostringstream out;
+  std::ostringstream err;
+  EXPECT_EQ(lsfm::run_calibrate_command({"--sizes", "500x500,2000x1000"}, out, err, host, environment_with(path)), 1);
+  EXPECT_NE(err.str().find("frequency.pc_lgf.4 is not in the calibration: out of device memory"), std::string::npos)
+      << err.str();
+  EXPECT_EQ(out.str().find("frequency.pc_lgf.4"), std::string::npos) << out.str();
+  EXPECT_NE(out.str().find("frequency.pc_sqf.4: the GPU wins from"), std::string::npos) << out.str();
+
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path);
+  EXPECT_EQ(loaded.entries().size(), lsfm::default_calibration_specs().size() + 2);
+  EXPECT_EQ(loaded.entries().count("frequency.pc_lgf.4"), 0U);
+}
+
+TEST_F(CalibrateFixture, AHostThatCannotTimeTheFrequencyOperatorsWritesNoFile) {
+  const std::string path = (dir_ / "calibration.json").string();
+  int calls = 0;
+  CalibrationHost host = stub_host(&calls);
+  host.time_frequency = nullptr;
+  std::ostringstream out;
+  std::ostringstream err;
+  EXPECT_EQ(lsfm::run_calibrate_command({"--sizes", "100x100,2000x2000"}, out, err, host, environment_with(path)), 1);
+  EXPECT_NE(err.str().find("no timer for the frequency operators"), std::string::npos) << err.str();
+  EXPECT_EQ(calls, 0);
+  EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 TEST_F(CalibrateFixture, CalibrateCommandWritesTheFileThePolicyReads) {

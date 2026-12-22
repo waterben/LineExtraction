@@ -6,7 +6,7 @@ its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`) and the frequency-domain operators
 (`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`). The command that measures
-the gradient's crossover is in this package too.
+their crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -24,7 +24,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
-| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
+| **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
+| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs both and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 
 All code resides in the `lsfm` namespace.
@@ -168,17 +169,41 @@ bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
     --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160
 ```
 
-For Sobel 3 and 7, Scharr and Gaussian 7 at each size it times the CPU path and
-the GPU path (upload, filters, magnitude, direction and the downloads, the median
-of the repetitions after two warm-up passes), prints the crossover it finds for
-each and writes the `Calibration` to `--out`, by default the file the policy reads.
-Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a card that wins from a few tens of
-thousands of pixels has its crossover inside the sweep.
+At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
+7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
+with their default parameters (`frequency.quadrature_lgf.1`,
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It prints the crossover it finds for
+each and writes one `Calibration` that holds them all to `--out`, by default the
+file the policy reads.
+
+A timed pass is what a caller with a host image pays: the upload, the computation
+and the download of every result. For a gradient these are `gx`, `gy`, the
+magnitude and the direction; for a frequency operator the even response, both odd
+components and their magnitude, the direction, the energy, the phase and, for
+phase congruency, the phase congruency itself. The CPU pass computes the same
+results. The time is the median of the repetitions after two warm-up passes,
+which also build a frequency operator's filter bank and transform plans, so a
+program pays for those once per image size on top. The first use of the GPU in a
+process may also wait for the driver to compile the kernels, which a build for the
+card's own architecture avoids. A caller that reads fewer
+results downloads less, and its own crossover may differ.
+
+Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
+card that wins from a few tens of thousands of pixels has its crossover inside the
+sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
+NaN; a size given with `--sizes` that does is timed on those values. When the GPU
+path cannot run a frequency operator at one size, for example because the device
+runs out of memory for a filter bank at 3840x2160, the command reports the reason,
+writes the other operations, and exits with 1; `--sizes` limits the sweep. A
+crossover also applies above the largest size measured: in mode `auto` an image
+too large for the card is tried on the GPU, runs out of memory and is then
+computed on the CPU, every time. Use mode `cpu` for such images.
 On a machine without a usable CUDA device it prints so and writes nothing.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient and the calibration ([bindings](python/README.md)), and is part of
+`le_gpu` exposes the same switch, the gradient, the frequency operators and the
+calibration ([bindings](python/README.md)), and is part of
 the `lsfm` wheel, where the GPU is never available unless the wheel was built
 with CUDA.
 

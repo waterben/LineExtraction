@@ -1,5 +1,25 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- 482efd1.. -- WP-003 Calibration of the frequency operators
+
+Six `fix` findings, no `decide`; all are fixed in this commit.
+
+- Medium: a frequency operator that ran out of device memory at 3840x2160
+  discarded the gradient calibration the command used to write. The command now
+  writes what it could time, names the operator with the reason and exits with 1;
+  `AnOperatorTheDeviceCannotRunIsReportedAndTheOthersAreWritten` holds it.
+- Low: the gradient timer looked at the backend once, after the last pass, so a
+  pass that fell back to the CPU could enter the median. Both timers check every
+  pass.
+- Low: a crossover has no upper end, so `auto` tries the card for images too
+  large for it. The README says so and names mode `cpu`.
+- Low: a host without a frequency timer was reported as a missing device, after
+  the gradients were timed. It has its own message and is refused first.
+- Low: two sizes with the same number of pixels were refused after the first
+  operator was timed. They are refused before, and the header documents it.
+- Low: the README did not say that the warm-up also hides the driver's
+  compilation of the kernels.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- 3630fdf.. -- WP-002 The switched phase congruency operators
 
 No wrong result was found on the device path by reading it against OpenCV's

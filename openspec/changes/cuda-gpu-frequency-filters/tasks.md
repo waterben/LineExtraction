@@ -32,8 +32,7 @@ Touches: `libs/gpu/**`
   - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyDeviceMatchesCpu` -- skips without a device
   - Change: `libs/gpu/src/device_frequency.hpp`, `libs/gpu/src/frequency_cuda.cpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`, `python3 -m tools.ci.targets run doc-check-cpp`
-  - Outcome: 2026-12-21: red: no `make_phase_congruency_bank` or `noise_threshold`; green: `bazel test //libs/gpu/...` passes, the CUDA 12.6 build of `//libs/gpu/...` compiles and links, `//libs/gpu:all` passes with the CUDA flag and `doc-check-cpp` passes. `TheFilterBankReproducesTheCpuResults` applies each bank with `cv::dft`, accumulates and computes phase congruency with OpenCV's CPU calls and the device's noise estimate, and reaches `PCLgf` and `PCSqf` within the bounds (largest phase congruency difference 4.2e-5, no pixel off by 0.01). NOT PROVEN on a device: the CUDA calls have not run; `PhaseCongruencyDeviceMatchesCpu` skips here.
-    Deferred: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_frequency` on a machine with a CUDA device -- this session has no GPU, so `PhaseCongruencyDeviceMatchesCpu` skips
+  - Outcome: 2026-12-21: red: no `make_phase_congruency_bank` or `noise_threshold`; green: `bazel test //libs/gpu/...` passes, the CUDA 12.6 build of `//libs/gpu/...` compiles and links, `//libs/gpu:all` passes with the CUDA flag and `doc-check-cpp` passes. `TheFilterBankReproducesTheCpuResults` applies each bank with `cv::dft`, accumulates and computes phase congruency with OpenCV's CPU calls and the device's noise estimate, and reaches `PCLgf` and `PCSqf` within the bounds (largest phase congruency difference 4.2e-5, no pixel off by 0.01). On a device: 2026-12-21, `bazel test -c opt --//tools/bazel/features:cuda=true //libs/gpu:test_frequency` at 482efd1 on a GTX 1060 (driver 561.17, CUDA 12.6, Linux) passes all 25 cases, none skipped; phase congruency differs by at most 5.7e-5 over 22 comparisons and no pixel is off by 0.01.
 
 ## 3. WP-003 Calibration of the frequency operators
 
@@ -41,10 +40,12 @@ Depends: 2.2
 Covers: The calibration covers the frequency operators
 Touches: `libs/gpu/**`, `docs/BAZEL.md`
 
-- [ ] 3.1 Time the frequency operators and write their crossovers with `lsfm_gpu_calibrate`
+- [x] 3.1 Time the frequency operators and write their crossovers with `lsfm_gpu_calibrate`
   - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateFrequency` -- fails today because the calibration knows only gradients
   - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu/...`
+  - Outcome: 2026-12-21: red: `test_calibrate` did not build, no `FrequencyCalibrationSpec` or `CalibrationHost::time_frequency`; green: `bazel test //libs/gpu/...` passes, `//libs/gpu:all` passes with the CUDA 12.6 flag, and `doc-check-cpp`, `format-check-cpp`, `lint-cpp` and clang-tidy on the changed sources pass. `frequency_operation`, now in `gpu/frequency.hpp`, is the one definition of the operation names; `libs/gpu/include/gpu/frequency.hpp`, `libs/gpu/src/frequency.cpp`, `libs/gpu/apps/gpu_calibrate.cpp` and `libs/gpu/BUILD.bazel` (a comment) changed beside the planned files. A host without a timer is refused before anything is timed; an operator the device cannot run is reported and the others are written. The nine default sizes are their own DFT sizes, none with two odd sides. NOT PROVEN on a device: the timing has not run on one here; `TheMachineTimerTimesEveryDefaultOperatorOnADevice` skips.
+    Deferred: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_calibrate` and a run of `lsfm_gpu_calibrate` on a machine with a CUDA device -- this session has no GPU
 
 ## 4. WP-004 Python and benchmark rows
 

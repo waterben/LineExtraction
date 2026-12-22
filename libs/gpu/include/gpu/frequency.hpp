@@ -64,6 +64,16 @@ struct PhaseCongruencySpec {
   double noise_method = -1;        ///< @brief -1: from the median, >= 0: the threshold itself
 };
 
+/// @brief The operation name of the policy and of the calibration for the quadrature filter.
+/// @param spec The filter's parameters.
+/// @return `frequency.quadrature_lgf.1`, the 1 being the number of scales.
+[[nodiscard]] std::string frequency_operation(const QuadratureLgfSpec& spec);
+
+/// @brief The operation name of the policy and of the calibration for a phase congruency operator.
+/// @param spec The operator's parameters; its kind and number of scales make the name.
+/// @return `frequency.<kind>.<scales>`, such as `frequency.pc_lgf.4`.
+[[nodiscard]] std::string frequency_operation(const PhaseCongruencySpec& spec);
+
 /// @brief The Log-Gabor quadrature filter of 8-bit images that runs where the backend policy says.
 ///
 /// The results, ranges and thresholds are those of `QuadratureLGF<uchar, float>`, which the CPU path runs.
