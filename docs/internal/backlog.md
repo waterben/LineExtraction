@@ -29,27 +29,12 @@ come; each one would have caught a bug that was fixed by hand instead.
   `resources/presets/lsd_presets.json` and their copy in
   `apps/line_analyzer/README.md` were measured before that. Run the evaluation
   again and tune the presets anew.
-- **The line tracer searches along the line instead of across it.** For a line
-  whose main axis is x, `LineTracer` (`edge/line_tracer.hpp`) looks for an edge
-  pixel at neighboring columns, never at neighboring rows, and the same in y. A
-  Hough line that rounds to the row beside a horizontal edge traces nothing: with
-  the default `hough_rho` of 1.5, `LsdLd` finds no segment on a clean edge in row
-  99 of a 200 x 200 image. The fix changes the segments of every Hough detector.
-- **The line tracer passes a line's number as its flags.** It calls
-  `EdgeSegment(beg, end, id)`, whose third parameter is the flags, so every odd
-  line counts as reversed and every `id()` is 0. A segment's direction then
-  depends on its line's position in the list.
-- **Point tracing over pixel indices does not compile.** The overloads of
-  `tracePoints` in `edge/line_tracer.hpp` that take indices assign to `const`
-  points, and those that forward to them pass 0 for the image width.
-- **`LD_TRACER_DIRMAP` follows one edge polarity only** with the 8-direction
-  tracer, the default of `LsdLd` and `LsdLdES`: a Hough line's normal points one
-  way, so an edge of the opposite contrast is rejected. `LsdHough` uses the
-  4-direction tracer and is not affected.
-- **`LsdLdES` sets its two edge sources apart.** A value both sources know, such
-  as `nms_th_low`, reaches only its own source when it is set by name or through
-  the constructors that take options, and `imageData()` returns the maps of the
-  line detector rather than the ones it traced.
+- **`LineTracer::tracePoints` with indexes does not build.** The overloads of
+  `tracePoints` (`edge/line_tracer.hpp`) that take indexes compile in no
+  program: they assign to `const` points, and the forwarding overloads pass
+  their arguments in the wrong order. No overload of `tracePoints` hands the `id`
+  it takes to its segments. No code calls the ones with indexes; fix or remove
+  them.
 
 ## Descriptors and matchers
 
