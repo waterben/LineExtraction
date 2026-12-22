@@ -16,11 +16,11 @@ This guide explains what each run must do.
 | `.github/workflows/ci.yml` | `dev-image` | `make dev-image-check`: builds `containers/dev.Dockerfile`, then runs `make setup-deps`, `make doctor` and the smoke run `make agents-check lint format-check` inside the image, not the full gate again -- when `containers/dev.Dockerfile`, `containers/packages/`, the files directly under `tools/dev/` (not its tests), `.devcontainer/` or `.dockerignore` change, less what a valid proof covers, and in every full run ([The slow jobs](#the-slow-jobs), [The dev image](#the-dev-image)) |
 | `.github/workflows/coverage.yml` | `cpp` | `make coverage-cpp`: each package's line coverage against its floor in `tools/cpp/coverage-floors.txt` -- only in a full run: monthly, by hand, and on a pull request labeled `ci:full` ([The slow jobs](#the-slow-jobs)) |
 | `.github/workflows/sanitizers.yml` | `cpp` | `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`, and `make sanitize-cpp-tsan` only when dispatched by hand with `sanitizer=tsan` -- only in a full run: monthly, by hand, and on a pull request labeled `ci:full` ([The slow jobs](#the-slow-jobs)) |
-| `.github/workflows/release.yml` | `release` | run by hand on the default branch, in the `release` environment: the next free `YYYY.MM.DD.N` version, `make check`, the release's files, and a tag and GitHub release with generated notes ([Releases](release.md)) |
+| `.github/workflows/release.yml` | `version`, `cuda-wheel`, `release` | run by hand on the default branch: the next free `YYYY.MM.DD.N` version and the CUDA wheel, each in a job of its own, then, in the `release` environment, `make check`, the release's files, and a tag and GitHub release with generated notes ([Releases](release.md)) |
 | `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request and on `main`, and weekly where the `schedule` answer is `weekly`; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
 | `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
-| `.github/workflows/cuda.yml` | `build` | The the C++ libraries and the performance benchmark built with `--//tools/bazel/features:cuda=true` against the CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, on GitHub's hosted Linux runner, which has no GPU, so nothing runs on one -- on a pull request, whatever its base branch, or a push to `main` or `cuda` that changes `libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`, and by hand; `ci:skip` does not skip it, since no local proof covers a CUDA build, and `ci:self-hosted` does ([Runners](#runners)) |
+| `.github/workflows/cuda.yml` | `build` | The C++ libraries, the performance benchmark and the CUDA wheel built with `--//tools/bazel/features:cuda=true` against the CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, on GitHub's hosted Linux runner, which has no GPU, so nothing runs on one; the wheel is installed and run on the CPU -- on a pull request, whatever its base branch, or a push to `main` or `cuda` that changes `libs/`, `evaluation/performance/`, `tools/bazel/`, `tools/release/`, `tools/dev/install-cuda.sh`, `containers/packages/toolchain.env`, `python/BUILD.bazel`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`, and by hand; `ci:skip` does not skip it, since no local proof covers a CUDA build, and `ci:self-hosted` does ([Runners](#runners)) |
 | `.github/workflows/cuda-gpu.yml` | `gpu` | `test_cuda` and the `//libs/gpu` tests on the project's own GPU runners, one run per entry of the repository variable `CUDA_RUNNERS` ([GPU runners](#gpu-runners)) -- only by hand or for a pull request from this repository labeled `ci:gpu`, whatever the files it changes |
 
 ## What runs when
@@ -809,9 +809,9 @@ workflow to:
   overflow.
 - **A job no self-hosted machine can run**, a Windows or macOS one, keeps its
   own `runs-on:`, and its `if:` names the label, so the label skips it. So
-  does `cuda.yml`'s `build`, which deletes the hosted image's preinstalled
-  SDKs and installs CUDA system-wide, steps that must never run on someone's
-  own machine.
+  do `cuda.yml`'s `build` and `release.yml`'s `cuda-wheel`, which delete the
+  hosted image's preinstalled SDKs and install CUDA system-wide, steps that must
+  never run on someone's own machine.
 
 A label is read when a run starts, like every CI label: apply
 `ci:self-hosted` before the push it should hold ([The labels](#the-labels)).

@@ -93,8 +93,7 @@ removed, so the registry's OpenCV carries a patch that reads them through
 `bazel shutdown`: the running server keeps the old entry.
 The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
 always agree. Everything that links OpenCV then also links the CUDA runtime
-libraries, the Python wheel included: build a wheel for other machines with the
-flag off.
+libraries, the Python wheel included ([the CUDA wheel](#the-cuda-wheel)).
 
 The flag builds the code; whether it runs on the GPU is decided at run time by
 [`libs/gpu`](../libs/gpu/README.md). A CUDA build runs on a machine without a
@@ -127,9 +126,11 @@ release oxygen's GTX 1060 runs, from NVIDIA's apt
 repository on a hosted Linux runner and builds `//libs/...` and
 `//evaluation/performance/...` with the flag on, on every pull request
 (whatever its base branch) and every push to `main` or `cuda` that changes
-`libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock,
-`.bazelrc` or `.bazelversion`, and by hand. The hosted runner has no GPU, so
-that job only compiles; a second workflow runs `test_cuda` and the
+`libs/`, `evaluation/performance/`, `tools/bazel/`, `tools/release/`,
+`tools/dev/install-cuda.sh`, `containers/packages/toolchain.env`,
+`python/BUILD.bazel`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`,
+and by hand. It also builds the CUDA wheel and runs it on the CPU. The hosted
+runner has no GPU, so that job tests nothing on one; a second workflow runs `test_cuda` and the
 `//libs/gpu` tests by hand, or for a
 pull request from this repository labeled `ci:gpu`, on the project's own GPU
 runners
@@ -645,7 +646,7 @@ types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 
 The Python bindings can be packaged as a pip-installable wheel file (`.whl`).
 The wheel contains all 8 native extension modules with statically linked C++ dependencies
-(OpenCV, Eigen, etc.), so users only need `pip install` — no compiler or system libraries required.
+(OpenCV, Eigen, etc.), so users need `pip install` and [the system's ARPACK](#distribute-to-other-machines), no compiler.
 
 ### Build the Wheel
 
@@ -707,8 +708,8 @@ from lsfm.data import TestImages
 
 ### Distribute to Other Machines
 
-The wheel is a self-contained `.whl` file that can be copied to any Linux x86_64 machine
-with Python 3.12:
+The wheel is one `.whl` file that can be copied to another Linux x86_64 machine that
+meets the requirements below:
 
 ```bash
 # Copy the wheel
@@ -723,7 +724,45 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
 - Python 3.12 (matching the `cp312` ABI tag)
 - Linux x86_64
 - `numpy >= 1.24.0` (installed automatically by pip)
-- No C++ compiler, OpenCV, Eigen, or other system libraries needed
+- glibc 2.38 or newer for a wheel built on Ubuntu 24.04, as a release's is; on an
+  older system such as Ubuntu 22.04 the modules do not load
+- ARPACK, with the LAPACK and BLAS it depends on, for `le_lfd`:
+  `sudo apt-get install libarpack2t64` on Ubuntu 24.04
+- No C++ compiler, OpenCV or Eigen needed
+
+### The CUDA Wheel
+
+With `--//tools/bazel/features:cuda=true` the same target is another wheel, which
+a release ships beside the CPU-only one:
+
+```bash
+bazel build --config=release --//tools/bazel/features:cuda=true //python:lsfm_wheel
+# bazel-bin/python/lsfm-0.0.0+cu126-cp312-cp312-linux_x86_64.whl
+pip install bazel-bin/python/lsfm-0.0.0+cu126-*.whl
+```
+
+- Its version ends in the CUDA toolkit it was built with, `+cu126` for 12.6. Both
+  wheels are the distribution `lsfm`, so installing one replaces the other. Name the
+  file you want: where pip chooses from a directory with both, it takes the CUDA one,
+  whose version sorts higher.
+- It holds no NVIDIA library. It requires NVIDIA's `nvidia-cuda-runtime-cu12`,
+  `nvidia-cublas-cu12`, `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about
+  1.2 GB, under [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load
+  the libraries from there.
+  The machine needs an NVIDIA driver to use the GPU and no CUDA toolkit; without a
+  driver or a device the same wheel runs on the CPU.
+- The requirements are for the toolkit `containers/packages/toolchain.env` pins
+  (`nvidia_requires` in `python/BUILD.bazel`). A wheel built with another toolkit
+  carries that one's suffix, requires no NVIDIA package and needs the toolkit's
+  libraries on the machine.
+- The kernels are compiled for the architecture of the CUDA build
+  ([CUDA](#cuda)): on a newer GPU the driver compiles them on their first use,
+  which takes a while once, and keeps the result.
+
+`python3 -m tools.release.wheel_check <wheel> --cuda 12.6` installs it into an empty
+environment and runs it ([Releases](development/release.md#the-cuda-wheel)). The
+requirements are in
+[the python-cuda-wheel spec](../openspec/specs/python-cuda-wheel/spec.md).
 
 ### Platform and Python Version
 
