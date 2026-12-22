@@ -207,6 +207,42 @@ rows above, which are the two Sobel derivatives alone on all cores. The
 `kDefaultMinPixels` of 4 000 000 therefore applies only to a machine with no
 calibration; `auto` with this card's file switches at the crossover found.
 
+### oxygen: descriptor matching
+
+`SwitchedMatcher` on the GTX 1060 above (driver 561.17, CUDA 12.6, `sm_61`,
+`-c opt`, WSL container), measured on 2026-12-21: n query against n candidate
+descriptors of 72 values, `k` = 2, copies included. The CPU matcher runs on one
+thread, so the last column compares the GPU with one core of the Ryzen 5 3600.
+The tests of `//libs/gpu`, `DevicePath.DeviceMatchesCpu` among them, pass there,
+and `test_switched_matcher` and `test_calibrate` pass natively on Windows.
+
+`bench_matcher`, means of 3 repetitions:
+
+| n | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|
+| 1000 | 155 ms | 1.38 ms | 112 |
+| 4000 | 2706 ms | 10.2 ms | 265 |
+| 10000 | 17489 ms | 52.8 ms | 331 |
+
+`lsfm_gpu_calibrate`, medians of 9 repetitions
+([oxygen-gtx1060-matching.json](calibration/oxygen-gtx1060-matching.json), the
+matching operation of the run):
+
+| n | Pairs | CPU | GPU |
+|---|---|---|---|
+| 50 | 2500 | 0.32 ms | 0.24 ms |
+| 100 | 10000 | 1.61 ms | 0.27 ms |
+| 250 | 62500 | 9.12 ms | 0.37 ms |
+| 500 | 250000 | 37.4 ms | 0.89 ms |
+| 1000 | 1000000 | 154 ms | 1.45 ms |
+| 2000 | 4000000 | 656 ms | 3.30 ms |
+| 4000 | 16000000 | 2694 ms | 10.5 ms |
+
+The GPU is faster at every size measured, so the crossover is at 2500 pairs or
+below. Without a calibration `auto` applies `kDefaultMinPixels`, 4 000 000 pairs,
+and so matched 1000 against 1000 on the CPU; on a card like this one, run
+`lsfm_gpu_calibrate` once.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,

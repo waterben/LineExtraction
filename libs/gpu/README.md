@@ -171,7 +171,8 @@ backend that ran, and `pairs_per_second` counts the descriptor pairs compared.
 On a machine without a usable CUDA device the `cuda` rows are skipped with an
 error message, and the `auto` rows show `cpu`. The CPU matcher takes 1.6 GB for
 10000 against 10000; `-- --benchmark_filter=/1000/` runs the smallest rows
-alone.
+alone. Measured times are in the
+[performance README](../../evaluation/performance/README.md#oxygen-descriptor-matching).
 
 ## Measuring the crossover
 
