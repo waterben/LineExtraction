@@ -1,5 +1,38 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- f853fdb -- no CRITICAL, no warning, no open decision
+
+Mode `final`: two earlier passes, the last at 0cae775. Base `origin/cuda` at
+138e49e, merged into the branch since. Run by the session that made the change,
+not by a fresh reviewer. Nothing blocks the archive.
+
+**CRITICAL**: none. **WARNING**: none.
+
+**Settled since 0cae775**
+
+- `expect_no_match` compares the text `there is no pair of descriptors to
+  compare`, so the scenario without a pair has a test that can fail.
+- The long line of `specs/gpu-matcher/spec.md` is wrapped.
+- The matcher's device cases fail where `LSFM_REQUIRE_CUDA_DEVICE` is set and no
+  device is usable, checked here without a GPU: 3 fail, 21 pass.
+
+**SUGGESTION** (carried)
+
+- `libs/gpu/README.md`: link `openspec/specs/gpu-matcher/spec.md`, which the
+  archive creates.
+- `openspec/specs/gpu-backend-policy/spec.md:14` and `:91` say "pixel count",
+  where `match.*` passes pairs.
+
+**Checks**
+
+- `openspec validate --strict`, `task-format-check`, `decisions open` (none),
+  `bazel test //libs/gpu:all` (8 of 8), `format-check-cpp`, `lint-spell` and
+  clang-tidy on the changed test pass.
+- The document lister ran in full. The documents it names as unchanged name the
+  changed paths without describing the changed behavior.
+- Left to CI: the gate and the CUDA compile on the merged branch. The device
+  cases run by hand on the GTX 1060 before the merge.
+
 ## 2026-12-22 -- openspec-verify -- 0cae775 -- no CRITICAL, 1 warning, no open decision
 
 Mode `delta`: one earlier pass, at 5345ea3. Base `origin/cuda` at cb76126, which
