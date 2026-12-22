@@ -74,11 +74,11 @@ PhaseCongruencySpec validated(const PhaseCongruencySpec& spec) {
   require_positive(spec.cut_off, owner, "cut_off");
   require_positive(spec.gain, owner, "gain");
   require_positive(spec.deviation_gain, owner, "deviation_gain");
-  // The CPU classes also take -2, the Rayleigh mode, whose `rayleighMode` writes past its array of edges for some
-  // images and throws for a black one.
-  if (!std::isfinite(spec.noise_method) || (spec.noise_method < 0 && spec.noise_method != -1)) {
-    throw std::invalid_argument(std::string(owner) +
-                                " needs a noise_method of -1 (the median) or a fixed threshold of at least 0");
+  const double method = spec.noise_method;
+  if (!std::isfinite(method) || (method < 0 && method != detail::kNoiseMedian && method != detail::kNoiseRayleigh)) {
+    throw std::invalid_argument(
+        std::string(owner) +
+        " needs a noise_method of -1 (the median), -2 (the Rayleigh mode) or a fixed threshold of at least 0");
   }
   return spec;
 }
@@ -255,7 +255,9 @@ bool needs_first_amplitude(const PhaseCongruencyParameters& parameters) { return
 float noise_threshold(const cv::Mat& first_amplitude, int scales, const PhaseCongruencyParameters& parameters) {
   if (parameters.noise_method >= 0) return static_cast<float>(parameters.noise_method);
 
-  const float tau = median<float>(first_amplitude) / std::sqrt(std::log(4.0F));
+  const float tau = parameters.noise_method == kNoiseRayleigh
+                        ? rayleighMode<float>(first_amplitude)
+                        : median<float>(first_amplitude) / std::sqrt(std::log(4.0F));
   // The amplitude of the noise falls off geometrically over the scales.
   const float factor = parameters.scale_factor;
   const float total = tau * (1 - std::pow(1 / factor, static_cast<float>(scales))) / (1 - (1 / factor));
@@ -359,14 +361,7 @@ struct SwitchedPhaseCongruency::Impl {
   CpuPhaseCongruency cpu;
 
   Impl(const PhaseCongruencySpec& s, const BackendPolicy& p, const BackendContext& c)
-      : spec(validated(s)), state(p, c, frequency_operation(spec)), cpu(make_cpu(spec)) {
-    // PCSqf builds its filter bank only when the image size changes, and its constructor leaves behind the size of the
-    // 128 x 128 image its base filter probes its ranges with, so a first image of that size would find no bank. An
-    // image of any other size builds it.
-    if (auto* sqf = std::get_if<CpuSqf>(&cpu)) {
-      sqf->process(cv::Mat(8, 8, CV_8UC1, cv::Scalar(0)));
-    }
-  }
+      : spec(validated(s)), state(p, c, frequency_operation(spec)), cpu(make_cpu(spec)) {}
 
   /// @brief The CPU operator as the quadrature filter both classes are.
   const QuadratureI<uchar, float, float, float, float>& filter() const {

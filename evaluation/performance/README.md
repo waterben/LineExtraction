@@ -135,10 +135,9 @@ congruency, the noise estimate on the host. The filter bank is built before the
 timed runs, and each task makes its operator for one image and frees it
 afterwards, so the banks of all rows are never held at once.
 
-Two cells stay empty rather than hold a wrong time. A `Switched Cuda` task whose
+One cell stays empty rather than hold a wrong time: a `Switched Cuda` task whose
 operator ran on the CPU, for lack of a device or of its memory, prints the
-reason and records nothing. The `PCSqf` tasks skip an image whose DFT size has
-two odd sides, where the difference of Poisson bank is not a number. The
+reason and records nothing. The
 column's `TOTAL` then covers fewer images than the others and is not comparable
 with them; it reads `0.000` when the column holds no time at all.
 

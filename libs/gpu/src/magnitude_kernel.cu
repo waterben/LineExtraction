@@ -22,6 +22,16 @@ constexpr int kThreads = 256;
 
 constexpr const char* kStage = "edge source";
 
+__global__ void square(
+    DeviceImage<const short> gx, DeviceImage<const short> gy, int rows, int cols, DeviceImage<int> mag) {
+  const int col = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int row = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
+  if (row >= rows || col >= cols) return;
+  const int xs = at(gx, row, col);
+  const int ys = at(gy, row, col);
+  at(mag, row, col) = xs * xs + ys * ys;
+}
+
 /// @brief The counts of one block; their number is set by the launch.
 extern __shared__ int block_bins[];
 
@@ -62,6 +72,14 @@ __global__ void find_max(DeviceImage<const int> magnitude, int rows, int cols, i
 }
 
 }  // namespace
+
+void square_magnitude(
+    DeviceImage<const short> gx, DeviceImage<const short> gy, int rows, int cols, DeviceImage<int> magnitude) {
+  static_cast<void>(cudaGetLastError());
+  const dim3 tile(32, 8);
+  square<<<grid_over(rows, cols, 8, 32), tile>>>(gx, gy, rows, cols, magnitude);
+  check(cudaGetLastError(), kStage, "launch the magnitude kernel");
+}
 
 template <class FT>
 void count_magnitudes(DeviceImage<const int> magnitude, int rows, int cols, FT scale, int bin_count, int* bins) {

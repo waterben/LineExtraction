@@ -29,9 +29,7 @@ struct QuadratureLgfSpec {
 /// @brief The filter bank of a switched phase congruency operator.
 enum class PhaseCongruencyKind : std::uint8_t {
   kLgf,  ///< @brief The Log-Gabor filters of `PCLgf`
-  /// @brief The difference of Poisson filters of `PCSqf`. When both sides of the DFT size are odd, its odd filter is
-  /// not a number at the zero frequency, and so is every result but the even response, on the CPU and on a device.
-  kSqf
+  kSqf   ///< @brief The difference of Poisson filters of `PCSqf`
 };
 
 /// @brief The name of a kind, as it appears in an operation name.
@@ -61,7 +59,7 @@ struct PhaseCongruencySpec {
   float cut_off = 0.5F;            ///< @brief The frequency spread below which a pixel is penalized, positive
   float gain = 10;                 ///< @brief How sharply the frequency spread is weighted, positive
   float deviation_gain = 1.5F;     ///< @brief The weight of the phase deviation, positive
-  double noise_method = -1;        ///< @brief -1: from the median, >= 0: the threshold itself
+  double noise_method = -1;        ///< @brief -1: from the median, -2: from the Rayleigh mode, >= 0: the threshold
 };
 
 /// @brief The operation name of the policy and of the calibration for the quadrature filter.

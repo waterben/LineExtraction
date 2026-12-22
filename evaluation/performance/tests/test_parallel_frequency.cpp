@@ -59,8 +59,8 @@ void expectMatches(ParallelFrequencyFilter& parallel, Cpu& cpu, cv::Size size, c
   }
 }
 
-// 640 x 480 is its own DFT size, 811 x 601 is padded to 864 x 625.
-const cv::Size kSizes[] = {cv::Size(640, 480), cv::Size(811, 601)};
+// 640 x 480 is its own DFT size, 811 x 601 is padded to 864 x 625 and 361 x 241 to 375 x 243, two odd sides.
+const cv::Size kSizes[] = {cv::Size(640, 480), cv::Size(811, 601), cv::Size(361, 241)};
 
 TEST(ParallelFrequency, QuadratureMatchesTheCpuClass) {
   for (const cv::Size& size : kSizes) {

@@ -23,7 +23,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **BackendContext** | `gpu/backend.hpp` | What the machine offers: a usable device, the calibration, where warnings go |
 | **Calibration** | `gpu/calibration.hpp` | Timed CPU and GPU runs per operation, the crossover found in them, and their JSON file |
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
-| **SwitchedEdgeSource** | `gpu/edge_source.hpp` | A detector's edge source (gradient, non-maximum suppression, seeds) on the CPU or on a CUDA device as the policy decides per image |
+| **SwitchedEdgeSource** | `gpu/edge_source.hpp` | A detector's edge source (gradient, and non-maximum suppression or the zero crossings of a Laplacian, seeds) on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
@@ -137,14 +137,15 @@ detector.edgeSource().choice().reason;  // why it ran where it did
 
 `CPU` is an `EdgeSourceGRAD` whose gradient is a `DerivativeGradient<uchar,
 short, int, ...>` with `QuadraticMagnitude` and a Sobel, Scharr or Gaussian
-derivative, and whose suppression is `FastNMS8` or `FastNMS4`. Another type is
+derivative, and whose suppression is `FastNMS8` or `FastNMS4`; or an
+`EdgeSourceLAPLACE`, described [below](#zero-crossings). Another type is
 refused at compile time.
 
 On the device the image is uploaded once; the derivatives, the squared magnitude,
-the suppression and the seed list are computed there, and the direction map and
-the seeds come back. `gx`, `gy` and the magnitude follow when they are first read,
-and the direction is then computed on the CPU. Every result is equal to the CPU
-source's, the order of the seeds included.
+the edge pixels and the seed list are computed there, and the direction map and
+the seeds come back. `gx`, `gy`, the magnitude and a Laplacian follow when they are
+first read, and the direction is then computed on the CPU. Every result is equal to
+the CPU source's, the order of the seeds included.
 
 What reads the edges next stays on the device too:
 
@@ -178,6 +179,31 @@ the CPU runs:
   and a Gaussian whose `grad_scale` is too large for its size (at 7 taps, 49 still
   runs on the device and 100 does not);
 - `es_use_dir`, and an `nms_border` below 1 or that leaves no pixel.
+
+### Zero crossings
+
+`SwitchedLaplaceEdgeSource<FT, LAPLACE, ZC>` finds edges where a Laplacian changes
+its sign. `LAPLACE` is `LaplaceSimple` (the default), `LoG` or `LaplaceCV`, from
+`uchar` to `short`, and `ZC` a `FastZC` for 8 or 4 directions:
+
+```cpp
+using Log = lsfm::LoG<uchar, short>;
+lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, lsfm::SwitchedLaplaceEdgeSource<float, Log>> detector;
+detector.edgeSource().laplaceFilter().kernelScale(50);      // a `short` kernel of scale 1 is all but zero
+detector.edgeSource().value("es_dir_ops", lsfm::ESDO_GXGY);  // look along the gradient
+```
+
+With `es_dir_ops` 0, the default, a crossing is looked for between a pixel and its
+right and lower neighbor, and with 1 along the gradient. The policy is asked about
+both filters, as in `edges.sobel.3.laplace.3` or `edges.sobel.3.LoG.5`.
+
+What holds for the gradient source holds here, but for these points. The CPU also
+runs `es_dir_ops` 2; an `nms_border` below 2 where `es_dir_ops` is 0; and a
+Laplacian of more than 11x11 weights (7x7 on a CPU without SSE3, where OpenCV
+turns to a DFT earlier), or whose response can exceed 2^24. The largest response
+of the derivative is 32 767 rather than 27 145. `magnitudeMax()` is the maximum of
+the whole image, as the CPU source gives it. A `float` Laplacian has no device
+path, because the rounding of OpenCV's `float` sums depends on the CPU.
 
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).
@@ -244,9 +270,9 @@ replicating its last row and column as the CPU does, and transformed by
 filter and transforms both back. Phase congruency sums the responses and the
 amplitudes over the scales there, and every result, phase congruency included,
 is computed on the card and downloaded when it is first read. The one exception
-is the noise estimate (noise method -1), which downloads the amplitude of the
-first scale and runs the CPU operators' own `median` on the host; a fixed
-threshold downloads nothing. A
+is the noise estimate (noise methods -1 and -2), which downloads the amplitude of
+the first scale and runs the CPU operators' own `median` or `rayleighMode` on the
+host; a fixed threshold downloads nothing. A
 region of a larger image runs on the device and is filtered alone, as on the
 CPU. A phase congruency bank of fewer than two scales runs on the CPU in every
 mode, because the frequency spread divides by the number of scales less one. A
@@ -273,12 +299,10 @@ without one, or fail where `LSFM_REQUIRE_CUDA_DEVICE=1` is set. The same file al
 OpenCV's CPU transform, phase congruency formula included, and compares that with
 the CPU classes, which needs no device.
 
-**Differences from the CPU classes.** The Rayleigh noise estimate of `PCLgf` and
-`PCSqf` (noise method -2) is refused: `rayleighMode` writes past the end of an
-array for some images and throws for a black one. `PCSqf`'s odd filter is not
-defined at the zero frequency when both sides of the DFT size are odd (a 361x241
-image is padded to 375x243, for example); `pc_sqf` then gives NaN in every
-result but the even response, on both backends, as `PCSqf` does.
+With noise method -2 the bound on phase congruency needs one thing more. The
+Rayleigh mode is the center of the fullest of 50 bins of the amplitude, so where
+two bins are almost equally full, rounding can make the two backends pick different
+ones. Their noise thresholds, and with them the phase congruency, then differ.
 
 ## The switched matcher
 
@@ -431,9 +455,8 @@ results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside the
-sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
-NaN; a size given with `--sizes` that does is timed on those values. When the GPU
-path cannot run a frequency operator, the matcher or the LBD descriptor at one size, for example because
+sweep. When the GPU path cannot run a frequency operator, the matcher or the LBD
+descriptor at one size, for example because
 the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
 writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image

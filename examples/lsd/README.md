@@ -11,7 +11,7 @@ Examples demonstrating various Line Segment Detection (LSD) algorithms and their
 | `lsd` | [lsd.cpp](src/lsd.cpp) | Comprehensive comparison of all LSD algorithm variants (see below) |
 | `lsd_cc_test` | [lsd_cc_test.cpp](src/lsd_cc_test.cpp) | Connected component-based LSD with edge map analysis |
 | `lsd_edge` | [lsd_edge.cpp](src/lsd_edge.cpp) | Edge-based LSD using edge linking (EL) and edge pattern (EP) strategies |
-| `lsd_graph` | [lsd_graph.cpp](src/lsd_graph.cpp) | Graph-based line segment detection with junction handling |
+| `lsd_graph` | [lsd_graph.cpp](src/lsd_graph.cpp) | Builds the graph of an image's line segments and draws its junctions with their types and uncertainty |
 | `lsd_nfa` | [lsd_nfa.cpp](src/lsd_nfa.cpp) | NFA-validated line detection — a contrario false positive rejection |
 | `lsd_video` | [lsd_video.cpp](src/lsd_video.cpp) | Real-time LSD on webcam or video file |
 

@@ -362,6 +362,20 @@ def test_switched_phase_congruency_takes_its_parameters() -> None:
     assert float(congruency.phase_congruency.max()) == 0.0
 
 
+@pytest.mark.parametrize("kind", ["pc_lgf", "pc_sqf"])
+def test_switched_phase_congruency_takes_the_rayleigh_noise(kind: str) -> None:
+    congruency = le_gpu.SwitchedPhaseCongruency(kind, noise_method=-2, policy=_cpu())
+    assert congruency.parameters["noise_method"] == -2
+    congruency.process(_step_image())
+    rayleigh = congruency.phase_congruency
+    assert np.isfinite(rayleigh).all()
+    assert float(rayleigh.max()) > 0.0
+
+    median = le_gpu.SwitchedPhaseCongruency(kind, policy=_cpu())
+    median.process(_step_image())
+    assert not np.array_equal(rayleigh, median.phase_congruency)
+
+
 @pytest.mark.parametrize(
     ("kind", "results"),
     [
@@ -422,7 +436,7 @@ def test_switched_frequency_rejects_bad_input(image: "np.ndarray") -> None:
     "arguments",
     [
         {"kind": "pc_lgsf"},
-        {"noise_method": -2.0},
+        {"noise_method": -3.0},
         {"noise_method": -0.5},
         {"scales": 0},
         {"min_wavelength": 0.0},

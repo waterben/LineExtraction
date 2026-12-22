@@ -29,16 +29,12 @@ descriptor (`SwitchedLbd`) are done.
 
 ## GPU edge source
 
-The edge source on the GPU, in five changes, each one branch and one pull
-request, in this order; the first three, the build of the package's own CUDA
-kernels, `SwitchedEdgeSource` with its suppression and seeds, and its thresholds
-and hysteresis, are done. Each is removed from this list in the change that
-executes it.
+`SwitchedEdgeSource` in `libs/gpu` finds and links the edges of a gradient or a
+Laplacian on the device. What is left is its measurement:
 
-4. **Zero crossing.** The Laplace and zero-crossing edge source.
-5. **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
-   rows and the `le_gpu` binding, for the measurement on the machines with a
-   GPU. Depends on 4 for its rows.
+- **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
+  rows and the `le_gpu` binding, for the measurement on the machines with a
+  GPU.
 
 ## GPU line detector
 
@@ -82,6 +78,16 @@ is one change, in this order.
   `nms_border` of 0, or one wider than half the image, `FastNMS8` and `FastNMS4`
   (`edge/nms.hpp`) read past the image. Limit the border to at least 1 and skip
   an image it covers.
+- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
+  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
+  the right it looks at the first one twice, so it drops a crossing that ends in a
+  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
+  `libs/gpu/src/crossing_kernel.cu` with it.
+- **`DerivativeGradient`'s default magnitude reads outside its memory.** The class
+  defaults to an `int` magnitude and to `Magnitude`, whose square root needs `float`
+  or `double`: `cv::sqrt` on the `int` image then reads and writes past its end.
+  `DerivativeGradient<uchar, short, int, float, SobelDerivative>` does this when its
+  magnitude is read. Refuse the combination at compile time, or change a default.
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
   so a target's `includes` reach its dependents as system paths and their
   headers' warnings stay hidden. Without it, `-Werror` rejects
@@ -129,6 +135,22 @@ is one change, in this order.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
+- **Junctions against real and rendered images.** `LineGraph` is measured on
+  painted rectangles only. Score its junctions with
+  `lsfm.synthetic.evaluate_junctions` on the Wireframe dataset (images read from
+  a local path, never committed) and on rendered 3D scenes with known corners.
+- **Line graph descriptors and matching.** Describe a segment by its place in
+  the `LineGraph` (types of its nodes, angles and length ratios to its
+  neighbors) and match graphs, so that lines whose surroundings look alike are
+  told apart by what they meet. It is done when it beats LBD alone on one
+  benchmark. It belongs in `libs/lfd`, on top of `lsd/line_graph.hpp`.
+- **Support segments of `LsdCC` and `LsdCP`.** `LsdCC::lineSupportSegments()`
+  returns the chains before the split and `segments()` the pieces after it, the
+  reverse of their names. `LsdCP::lineSupportSegments()` does not compile once it
+  is used, and would list the short pieces `computeLines()` leaves out;
+  `LsdCP::segments()` starts with empty ranges, from a `resize` that should be a
+  `reserve`. Make both follow `LsdExt`, with one support range per segment; `LineGraph` can then
+  use their support points and chains.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

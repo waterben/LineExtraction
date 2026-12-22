@@ -29,7 +29,7 @@ constexpr int kTwo = 1 << 16;
 /// @param xs Its x derivative.
 /// @param ys Its y derivative.
 __device__ signed char direction_of_maximum(
-    const DeviceImage<int>& mag, int row, int col, int m, int xs, int ys, bool eight_directions) {
+    const DeviceImage<const int>& mag, int row, int col, int m, int xs, int ys, bool eight_directions) {
   const int axs = abs(xs);
   const int ays = abs(ys) * kOne;
   const int tan22 = axs * kTan22;
@@ -47,22 +47,12 @@ __device__ signed char direction_of_maximum(
   return eight_directions && xs < 0 ? 5 : 1;
 }
 
-__global__ void square_magnitude(
-    DeviceImage<const short> gx, DeviceImage<const short> gy, int rows, int cols, DeviceImage<int> mag) {
-  const int col = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int row = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (row >= rows || col >= cols) return;
-  const int xs = at(gx, row, col);
-  const int ys = at(gy, row, col);
-  at(mag, row, col) = xs * xs + ys * ys;
-}
-
 __global__ void suppress(DeviceImage<const short> gx,
                          DeviceImage<const short> gy,
                          int rows,
                          int cols,
                          Suppression suppression,
-                         DeviceImage<int> mag,
+                         DeviceImage<const int> mag,
                          DeviceImage<signed char> direction_map,
                          DeviceImage<unsigned char> seeds) {
   const int col = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -91,15 +81,13 @@ void suppress_on_device(DeviceImage<const short> gx,
                         int rows,
                         int cols,
                         const Suppression& suppression,
-                        DeviceImage<int> magnitude,
+                        DeviceImage<const int> magnitude,
                         DeviceImage<signed char> direction_map,
                         DeviceImage<unsigned char> seeds) {
   // An error an earlier, unrelated call left behind is not this one's.
   static_cast<void>(cudaGetLastError());
   const dim3 tile(kTileCols, kTileRows);
   const dim3 grid = grid_over(rows, cols, kTileRows, kTileCols);
-  square_magnitude<<<grid, tile>>>(gx, gy, rows, cols, magnitude);
-  check(cudaGetLastError(), "edge source", "launch the magnitude kernel");
   suppress<<<grid, tile>>>(gx, gy, rows, cols, suppression, magnitude, direction_map, seeds);
   check(cudaGetLastError(), "edge source", "launch the suppression kernel");
 }
