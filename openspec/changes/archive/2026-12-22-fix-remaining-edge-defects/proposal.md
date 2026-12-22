@@ -73,7 +73,9 @@ unchanged? Yes is the answer that lands the change.
   `libs/imgproc/include/imgproc/magnitude.hpp` and their tests.
 - Consumers whose results move: `EdgeSourceLAPLACE` without a direction option and the
   detectors on it; every detector on a Sobel of 7 taps or more, among them those a
-  `DetectorProfile` with a precision above 70 sets up; `LsdEP`. No recorded score or
+  `DetectorProfile` with a precision above 70 sets up; `LsdEP`; the entries with such a
+  kernel in `evaluation/thesis/src/filter_results.cpp` and
+  `evaluation/performance/src/gradient.cpp`. No recorded score or
   preset uses such a kernel.
 - Made stale: `docs/internal/backlog.md`, which loses the six items, and
   `libs/imgproc/README.md`, which gains the scaling of the large Sobel kernels.
