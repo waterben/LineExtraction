@@ -11,6 +11,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <vector>
+
+using lsfm::ColorSobelDerivative;
 using lsfm::GaussianDerivative;
 using lsfm::PrewittDerivative;
 using lsfm::RobertsDerivative;
@@ -66,6 +70,94 @@ TEST(DerivativeTest, SobelProcessAndKernelSize) {
   // central pixel should have some gradient
   EXPECT_NE(gx.at<short>(1, 1), 0);
   EXPECT_NE(gy.at<short>(1, 1), 0);
+}
+
+// Two colors of the same gray value, on either side of a vertical edge.
+static cv::Mat makeColorStep() {
+  cv::Mat img(8, 8, CV_8UC3, cv::Scalar(100, 100, 100));
+  img.colRange(4, 8).setTo(cv::Scalar(100, 60, 178));
+  return img;
+}
+
+TEST(DerivativeTest, ColorSobelOfEqualChannelsIsSobel) {
+  cv::Mat gray(31, 29, CV_8U), color, gx, gy, cx, cy;
+  cv::RNG rng(3);
+  rng.fill(gray, cv::RNG::UNIFORM, 0, 256);
+  cv::merge(std::vector<cv::Mat>{gray, gray, gray}, color);
+  const SobelDerivative<uchar, short> sobel(5);
+  const ColorSobelDerivative<uchar, short> color_sobel(5);
+  sobel.process(gray, gx, gy);
+  color_sobel.process(color, cx, cy);
+  ASSERT_EQ(cx.type(), CV_16S);
+  EXPECT_EQ(cv::norm(gx, cx, cv::NORM_INF), 0.0);
+  EXPECT_EQ(cv::norm(gy, cy, cv::NORM_INF), 0.0);
+  color_sobel.process(gray, cx, cy);
+  EXPECT_EQ(cv::norm(gx, cx, cv::NORM_INF), 0.0);
+  EXPECT_EQ(cv::norm(gy, cy, cv::NORM_INF), 0.0);
+}
+
+TEST(DerivativeTest, ColorSobelSeesAnEdgeWithoutGrayContrast) {
+  const cv::Mat color = makeColorStep();
+  cv::Mat gray, gx, gy;
+  cv::cvtColor(color, gray, cv::COLOR_BGR2GRAY);
+  SobelDerivative<uchar, short>().process(gray, gx, gy);
+  EXPECT_EQ(cv::norm(gx, cv::NORM_INF), 0.0);
+
+  ColorSobelDerivative<uchar, short>().process(color, gx, gy);
+  // Green falls by 40, red rises by 78: the root mean square over three
+  // channels, times the operator's weight of 4, with the sign of red.
+  const double expected = 4 * std::sqrt((40.0 * 40.0 + 78.0 * 78.0) / 3.0);
+  EXPECT_NEAR(gx.at<short>(4, 3), expected, 0.5);
+  EXPECT_NEAR(gx.at<short>(4, 4), expected, 0.5);
+  EXPECT_EQ(cv::norm(gy, cv::NORM_INF), 0.0);
+
+  // The same edge, horizontal: only the other derivative answers.
+  ColorSobelDerivative<uchar, short>().process(color.t(), gx, gy);
+  EXPECT_NEAR(gy.at<short>(4, 4), expected, 0.5);
+  EXPECT_EQ(cv::norm(gx, cv::NORM_INF), 0.0);
+}
+
+TEST(DerivativeTest, ColorSobelWhereNoDirectionChangesMost) {
+  // Blue rises to the right and green, as fast, downwards.
+  cv::Mat color(9, 9, CV_8UC3), gx, gy;
+  for (int row = 0; row != color.rows; ++row)
+    for (int col = 0; col != color.cols; ++col)
+      color.at<cv::Vec3b>(row, col) = {static_cast<uchar>(10 * col), static_cast<uchar>(10 * row), 50};
+  ColorSobelDerivative<uchar, short>().process(color, gx, gy);
+  // Each channel's derivative is 80, one channel in three along any direction.
+  EXPECT_NEAR(std::hypot(gx.at<short>(4, 4), gy.at<short>(4, 4)), 80 / std::sqrt(3.0), 1.0);
+}
+
+TEST(DerivativeTest, ColorSobelStaysInTheRangeOfSobel) {
+  cv::Mat color(64, 64, CV_8UC3), gx, gy;
+  cv::RNG rng(5);
+  rng.fill(color, cv::RNG::UNIFORM, 0, 2);
+  color *= 255;
+  const ColorSobelDerivative<uchar, float> derivative;
+  derivative.process(color, gx, gy);
+  const double most = 255.0 * derivative.max().max_1st;
+  EXPECT_LE(cv::norm(gx, cv::NORM_INF), most);
+  EXPECT_LE(cv::norm(gy, cv::NORM_INF), most);
+
+  // A pixel whose channels change in different directions: the length is at
+  // most the strongest channel's, and at least the mean over the channels
+  // allows for the best single direction.
+  std::vector<cv::Mat> channels;
+  cv::split(color, channels);
+  cv::Mat strongest(color.size(), CV_32F, cv::Scalar(0));
+  for (const cv::Mat& channel : channels) {
+    cv::Mat x, y, length;
+    SobelDerivative<uchar, float>().process(channel, x, y);
+    cv::magnitude(x, y, length);
+    strongest = cv::max(strongest, length);
+  }
+  cv::Mat length;
+  cv::magnitude(gx, gy, length);
+  // Counting the pixels that hold, so that a NaN fails.
+  const int pixels = static_cast<int>(length.total());
+  EXPECT_EQ(cv::countNonZero(length <= strongest + 0.01), pixels);
+  EXPECT_EQ(cv::countNonZero(length >= strongest / std::sqrt(3.0) - 0.01), pixels);
+  EXPECT_EQ(derivative.name(), "color_sobel");
 }
 
 TEST(DerivativeTest, ScharrProcess) {
