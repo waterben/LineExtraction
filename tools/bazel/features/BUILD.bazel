@@ -37,6 +37,15 @@ config_setting(
     },
 )
 
+# For linker options, which Windows spells its own way.
+config_setting(
+    name = "cuda_enabled_on_linux",
+    constraint_values = ["@platforms//os:linux"],
+    flag_values = {
+        ":cuda": "true",
+    },
+)
+
 bool_flag(
     name = "opengl",
     build_setting_default = False,  # Disabled by default

@@ -181,6 +181,14 @@ before and after.
   answer in `docs/LICENSES.md`.
 - **qplot3d origin.** Compare `third-party/qplot3d/` with upstream QwtPlot3D
   0.2.x to confirm the version and where the Qt5 changes came from.
+- **Wheels without system ARPACK.** `le_lfd` links the system's ARPACK, LAPACK and
+  BLAS, so both wheels need `libarpack2t64` installed. Linking them statically or
+  bundling them would drop that, at the price of their entry in the wheel's
+  licenses.
+- **CUDA wheel without cuBLAS.** OpenCV's `cudaarithm` links cuBLAS for `gemm`,
+  which nothing here calls, and the wheel requires the package. With nvrtc, which
+  it brings along, that is more than half of the download. Building OpenCV without `HAVE_CUBLAS` drops both; it edits the
+  OpenCV and opencv_contrib entries of the local registry.
 - **Optional contrib wheel.** `le_lsd_contrib` and `le_imgproc_contrib` are not
   in the MIT wheel. If Python users outside Bazel need them, add a separate
   wheel with AGPL-3.0 metadata rather than adding them to `lsfm`.

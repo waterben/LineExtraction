@@ -8,21 +8,34 @@
 # environment, and the `lsfm` wheel, with the bindings inside, is Bazel's
 # //python:lsfm_wheel.
 #
-# Usage: tools/release/build.sh <version> <directory>
+# Usage: tools/release/build.sh [--cuda] <version> <directory> [<prebuilt>]
+#   --cuda       only the bindings wheels, built with CUDA, and no SHA256SUMS:
+#                the files another run takes as <prebuilt>. It needs the
+#                toolkit containers/packages/toolchain.env pins
+#                (tools/dev/install-cuda.sh)
 #   <version>    YYYY.MM.DD.N (tools/release/version.py)
 #   <directory>  where the files go; created, and must be empty
+#   <prebuilt>   a directory of wheels built elsewhere, for this version, to
+#                ship beside the ones built here
 #
 # .github/workflows/release.yml runs it; run it locally to see what a release
-# would ship. The production images are not files: the workflow builds and
-# pushes them itself.
+# would ship.
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-  echo "usage: $0 <version> <directory>" >&2
+cuda=false
+if [[ "${1:-}" == "--cuda" ]]; then
+  cuda=true
+  shift
+fi
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+  echo "usage: $0 [--cuda] <version> <directory> [<prebuilt>]" >&2
   exit 2
 fi
 version="$1"
 out="$2"
+prebuilt=""
+# Resolved before the script changes directory, and a failure if it is absent.
+[[ $# -eq 3 ]] && prebuilt="$(cd -- "$3" && pwd)"
 
 root="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../.." && pwd)"
 cd "$root"
@@ -44,7 +57,7 @@ trap 'rm -rf "$work"' EXIT
 # The Python package: a wheel and a source distribution, from the committed
 # tree. `uv version --frozen` stamps the export's pyproject.toml and leaves
 # uv.lock alone, so the build reads the locked resolution.
-if grep -q '^\[build-system\]' pyproject.toml; then
+if ! "$cuda" && grep -q '^\[build-system\]' pyproject.toml; then
   echo "=== Python package ${wheel_version} ==="
   git archive HEAD | tar -x -C "$work"
   (cd "$work" && uv version --frozen "$version" >/dev/null && uv build --wheel --sdist --out-dir dist)
@@ -63,12 +76,38 @@ query="$(bazel query "kind(\"^py_wheel rule\$\", $universe)")"
 mapfile -t wheels < <(printf '%s\n' "$query" | sed '/^$/d')
 if [[ ${#wheels[@]} -gt 0 ]]; then
   # Bazel's default compiles without optimization, which makes the detectors
-  # several times slower.
-  flags=(--config=release "--define=PROJECT_VERSION=${wheel_version}")
+  # several times slower. The CUDA flag either way: a .bazelrc.user on a machine
+  # with a toolkit turns it on, and the CPU wheel would then be a second CUDA one.
+  flags=(--config=release "--define=PROJECT_VERSION=${wheel_version}" "--//tools/bazel/features:cuda=$cuda")
   bazel build "${flags[@]}" "${wheels[@]}"
   execroot="$(bazel info "${flags[@]}" execution_root)"
   bazel cquery "${flags[@]}" --output=files "${wheels[@]}" 2>/dev/null \
     | while read -r file; do cp "$execroot/$file" "$out/"; done
+fi
+
+if [[ -n "$prebuilt" ]]; then
+  echo "=== Prebuilt wheels ==="
+  # Each must be of this version: a leftover of another one never ships.
+  shopt -s nullglob
+  prebuilt_wheels=("$prebuilt"/*.whl)
+  if [[ ${#prebuilt_wheels[@]} -eq 0 ]]; then
+    echo "error: no wheel in $prebuilt" >&2
+    exit 1
+  fi
+  for wheel in "${prebuilt_wheels[@]}"; do
+    case "$(basename "$wheel")" in
+      *-"$wheel_version"-* | *-"$wheel_version"+*) cp "$wheel" "$out/" ;;
+      *)
+        echo "error: $wheel is not of version $wheel_version" >&2
+        exit 1
+        ;;
+    esac
+  done
+fi
+
+if "$cuda"; then
+  ls -l "$out"
+  exit 0
 fi
 
 # A selection with neither stack has no files to ship; its release is the tag

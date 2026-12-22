@@ -269,7 +269,7 @@ line descriptors take.
 ### Pip Package (Wheel)
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
-containing all 8 native modules with no external C++ dependencies:
+containing all 8 native modules:
 
 ```bash
 # Build the wheel, optimized
@@ -287,8 +287,11 @@ from lsfm import le_edge, le_geometry
 from lsfm.data import TestImages
 ```
 
-The wheel is self-contained (OpenCV, Eigen etc. statically linked) and can be distributed
-to any Linux x86_64 machine with Python 3.12 — no compiler or system libraries needed.
+OpenCV, Eigen etc. are statically linked, so the wheel runs without a compiler on any
+Linux x86_64 machine with Python 3.12, glibc 2.38 (Ubuntu 24.04) and the system's ARPACK
+(`libarpack2t64`), which `le_lfd` needs.
+A build with CUDA gives [a wheel of its own](docs/BAZEL.md#the-cuda-wheel), which takes
+NVIDIA's libraries from PyPI.
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies

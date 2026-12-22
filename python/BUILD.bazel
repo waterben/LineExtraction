@@ -6,12 +6,17 @@ Build the wheel:
 The resulting .whl file is at:
     bazel-bin/python/lsfm-<version>-<tags>.whl
 
+With --//tools/bazel/features:cuda=true the version ends in the CUDA toolkit's,
+such as +cu126, and the wheel requires NVIDIA's runtime packages.
+
 Install in a virtualenv:
     pip install bazel-bin/python/lsfm-*.whl
 """
 
 load("@rules_python//python:packaging.bzl", "py_wheel")
+load("//tools/bazel:cuda.bzl", "cuda_wheel_runtime")
 load("//tools/bazel:pybind.bzl", "PYTHON_TAG")
+load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -36,6 +41,24 @@ filegroup(
     srcs = ["//python/lsfm:py.typed"],
 )
 
+# A build with CUDA links NVIDIA's libraries, which the wheel requires from PyPI
+# instead of carrying them. The bounds are what the toolkit release itself
+# ships; a later library of the same major version runs the same code. No code
+# here calls cuBLAS: OpenCV's cudaarithm does, in the file that has its FFT.
+cuda_wheel_runtime(
+    name = "_wheel_runtime",
+    cuda = if_cuda_enabled(True, False),
+    nvidia_requires = {
+        "12.6": [
+            "nvidia-cublas-cu12>=12.6.4.1",
+            "nvidia-cuda-runtime-cu12>=12.6.77",
+            "nvidia-cufft-cu12>=11.3.0.4",
+            "nvidia-npp-cu12>=12.3.1.54",
+        ],
+    },
+    requires = ["numpy>=1.24.0"],
+)
+
 py_wheel(
     name = "lsfm_wheel",
     abi = PYTHON_TAG,
@@ -49,9 +72,7 @@ py_wheel(
     }),
     python_requires = ">=3.12",
     python_tag = PYTHON_TAG,
-    requires = [
-        "numpy>=1.24.0",
-    ],
+    requires_file = ":_wheel_runtime",
     strip_path_prefixes = [
         "libs/algorithm/python",
         "libs/imgproc/python",
@@ -66,7 +87,8 @@ py_wheel(
     summary = "Line detection and analysis library with edge, LSD, and LFD algorithms",
     # A sanitized build cannot load the extensions into the host Python.
     tags = ["no-sanitizers"],
-    version = "$(PROJECT_VERSION)",
+    toolchains = [":_wheel_runtime"],
+    version = "$(PROJECT_VERSION)$(CUDA_LOCAL_VERSION)",
     deps = [
         # ── Python package ─────────────────────────────────────────────
         "//python/lsfm",
