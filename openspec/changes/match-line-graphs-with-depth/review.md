@@ -1,5 +1,15 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- fa1e3eb.. -- WP-003 Score graph matching on photos with depth
+
+- `fix` `python/lsfm/synthetic/depth_transfer.py` and the report: an edge with depth on one side only gets that depth, which nothing said and the report denied. Fixed: both say it, `test_outline_against_nothing_keeps_its_depth` covers it, and a run that leaves such points out is reported beside the result: the gain over LBD stays (0.262 to 0.499), the descriptor adds 0.010 and raises six scenes instead of four.
+- `fix` `evaluation/python/reports/line_graph_report.md`: it said the descriptor costs nothing on photos, but the 30 best matches get slightly worse. Fixed.
+- `fix` same file: the rules both answers rest on were missing. Fixed.
+- `fix` same file: the time per HPatches pair was not that of the log. Fixed: 0.3 s.
+- `fix` same file: a figure over all angles stood under large angles. Fixed.
+- `fix` `evaluation/python/tools/line_graph_benchmark.py`: the hint for missing ETH3D scenes left out which. Fixed.
+- `fix` `python/lsfm/synthetic/tests/test_depth_transfer.py`: the test of reduced depth could not notice a shifted lookup. Fixed: the wall is seen at an angle; a lookup shifted by one image pixel, and one shifted by a block, now fail it.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 17cec0a.. -- WP-002 Fetch ETH3D scenes with their depth
 
 - `fix` `tools/scripts/setup_eth3d.sh`: a failed extraction or copy was recorded as success. Fixed: both stop the scene, and the converter refuses a scene in which a photo has no depth map; `test_refuses_a_scene_with_a_depth_map_missing`.

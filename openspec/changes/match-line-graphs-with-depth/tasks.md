@@ -33,11 +33,12 @@ Touches: `tools/scripts/`, `resources/`
 Depends: WP-002
 Touches: `python/lsfm/synthetic/`, `evaluation/python/`, `libs/lfd/README.md`, `docs/internal/backlog.md`
 
-- [ ] 3.1 Segments of one image are found in another by its depth and pose, hidden ones told from unknown ones
+- [x] 3.1 Segments of one image are found in another by its depth and pose, hidden ones told from unknown ones
   - Test: `python/lsfm/synthetic/tests/test_depth_transfer.py::TestTransferSegments` -- fails today because no such function exists
   - Change: `python/lsfm/synthetic/depth_transfer.py`, `python/lsfm/synthetic/__init__.py`, `python/lsfm/synthetic/BUILD.bazel`, `python/lsfm/synthetic/tests/test_depth_transfer.py`
   - Validate: `bazel test //python/lsfm/synthetic:test_depth_transfer`
-- [ ] 3.2 One command scores the four ways to match on ETH3D, and the report answers both questions
+- [x] 3.2 One command scores the four ways to match on ETH3D, and the report answers both questions
   - Test: none -- a command over downloaded photos that never enter the repository; what it computes is tested by 3.1
   - Change: `evaluation/python/tools/line_graph_benchmark.py`, `evaluation/python/BUILD.bazel`, `evaluation/python/README.md`, `evaluation/python/reports/line_graph_report.md`, `libs/lfd/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4`
+  - Outcome: matching graphs beats LBD alone on ETH3D, 0.251 to 0.483, at every level. The descriptor is not shown to help: +0.006, four scenes of eight up. The benchmark ran from an optimized build made just before the last edits, which changed no code it uses. The figures of HPatches and the rendered views are those of the report before.

@@ -12,8 +12,9 @@ segments in four ways:
 - **graph matching**: ``LineGraphMatcher`` with its default settings.
 
 It does so on photos of flat scenes from HPatches, whose homography tells
-which segments show the same line, and on rendered views of a 3D scene, whose
-known lines tell it.
+which segments show the same line, on photos of 3D scenes from ETH3D, whose
+laser-scanned depth tells it, and on rendered views of a 3D scene, whose known
+lines tell it. A photo set that is not downloaded is skipped.
 
 Usage::
 
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import json
 import logging
 import multiprocessing
 import time
@@ -42,6 +44,27 @@ log = logging.getLogger("line_graph_benchmark")
 
 #: Target images of an HPatches sequence, from the easiest to the hardest.
 LEVELS: tuple[int, ...] = (2, 3, 4, 5, 6)
+
+#: ETH3D scenes with depth that show buildings, rooms or machines.
+ETH3D_SCENES: tuple[str, ...] = (
+    "courtyard",
+    "delivery_area",
+    "electro",
+    "facade",
+    "kicker",
+    "office",
+    "pipes",
+    "terrace",
+)
+
+#: Largest angles in degrees between the views of an ETH3D pair, per level.
+ETH3D_ANGLES: tuple[int, ...] = (10, 20, 30)
+
+#: Number of pairs per ETH3D scene and level.
+ETH3D_PAIRS = 5
+
+#: Least share of the points one ETH3D photo sees that the other must see too.
+ETH3D_SHARE = 0.2
 
 #: Longest side of a photo in pixels; larger ones are scaled down.
 MAX_SIDE = 800
@@ -285,6 +308,84 @@ def score_photo_pair(pair: tuple[str, int]) -> tuple[int, Score | None]:
     return pair[1], score
 
 
+def select_eth3d_pairs(scene: str) -> list[tuple[str, int, int, int]]:
+    """Choose pairs of photos of an ETH3D scene, evenly among all that qualify.
+
+    :param scene: Name of the scene.
+    :return: For each pair the scene, the largest angle of its level and the
+        places of the two photos among the frames of the scene.
+    """
+    pairs = _eth3d_calibration(scene)["pairs"]
+    ret = []
+    for low, high in zip((0, *ETH3D_ANGLES), ETH3D_ANGLES):
+        fitting = [
+            pair["photos"]
+            for pair in pairs
+            if low < pair["angle"] <= high and pair["share"] >= ETH3D_SHARE
+        ]
+        chosen = np.linspace(0, len(fitting) - 1, min(ETH3D_PAIRS, len(fitting)))
+        ret += [(scene, high, *fitting[k]) for k in np.rint(chosen).astype(int)]
+    return ret
+
+
+@functools.lru_cache(maxsize=1)
+def _eth3d_calibration(scene: str) -> dict[str, Any]:
+    """Read the cameras and pairs of an ETH3D scene."""
+    from lsfm.data import TestImages
+
+    path = TestImages().eth3d_scene(scene)["cameras_json"]
+    with path.open(encoding="utf-8") as file:
+        ret: dict[str, Any] = json.load(file)
+    if "pairs" not in ret or "depth" not in ret["frames"][0]:
+        raise FileNotFoundError(f"ETH3D scene '{scene}' was set up without depth")
+    return ret
+
+
+def load_eth3d_view(scene: str, index: int) -> tuple[np.ndarray, Any]:
+    """Load a photo of an ETH3D scene with its depth, scaled as other photos.
+
+    :param scene: Name of the scene.
+    :param index: Place of the photo among the frames of the scene.
+    :return: The gray image and its ``DepthView``.
+    """
+    from lsfm.data import TestImages
+    from lsfm.synthetic import DepthView
+
+    paths = TestImages().eth3d_scene(scene)
+    frame = _eth3d_calibration(scene)["frames"][index]
+    image, to_scaled = load_photo(paths["images_dir"] / frame["image"])
+    # K counts from the corner of the first pixel, the detector from its center
+    to_centers = np.array([[1.0, 0.0, -0.5], [0.0, 1.0, -0.5], [0.0, 0.0, 1.0]])
+    depth = np.load(paths["scene_dir"] / frame["depth"])
+    return image, DepthView(
+        depth=depth,
+        size=(image.shape[1], image.shape[0]),
+        matrix=to_scaled @ to_centers @ np.array(frame["K"]),
+        rotation=np.array(frame["R"]),
+        translation=np.array(frame["t"]),
+    )
+
+
+def score_eth3d_pair(
+    pair: tuple[str, int, int, int],
+) -> tuple[tuple[str, int], Score | None]:
+    """Score one pair of photos of a scene with depth.
+
+    :param pair: What :func:`select_eth3d_pairs` gives.
+    :return: The scene and level of the pair, and the score.
+    """
+    from lsfm.synthetic import line_correspondences, transfer_segments
+
+    scene, level, *indices = pair
+    (first_image, first_depth), (second_image, second_depth) = (
+        load_eth3d_view(scene, index) for index in indices
+    )
+    first, second = describe(first_image), describe(second_image)
+    moved = transfer_segments(first.ends, first_depth, second_depth)
+    same = line_correspondences(moved.ends, second.ends)
+    return (scene, level), score_pair(first, second, same, ~moved.known)
+
+
 def render_view(index: int) -> tuple[View, np.ndarray]:
     """Render a view of the church scene and describe it.
 
@@ -344,7 +445,7 @@ def score_step(step: int) -> tuple[int, list[Score | None]]:
     return step * 360 // RENDERED_VIEWS, scores
 
 
-def format_tables(groups: dict[str, dict[int, list[Score]]]) -> str:
+def format_tables(groups: dict[str, dict[Any, list[Score]]]) -> str:
     """Format the mean scores of all sets of image pairs.
 
     :param groups: Scores per level, for each set of pairs.
@@ -373,6 +474,11 @@ def format_tables(groups: dict[str, dict[int, list[Score]]]) -> str:
             f"{1000 * np.mean([score.seconds for score in scores]):.0f} ms for "
             "graph matching.",
         ]
+        gains = [score.metrics[3, 0] - score.metrics[2, 0] for score in scores]
+        lines.append(
+            f"The graph descriptor changes the AP by {np.mean(gains):+.3f}, and "
+            f"raises it in {np.sum(np.array(gains) > 0)} of {len(gains)} pairs."
+        )
         junctions = [score.junctions for score in scores if score.junctions]
         if junctions:
             right, found = np.mean(junctions, axis=0)
@@ -382,8 +488,8 @@ def format_tables(groups: dict[str, dict[int, list[Score]]]) -> str:
 
 
 def _run(
-    function: Callable[[Any], tuple[int, Any]], work: Sequence[Any], jobs: int
-) -> list[tuple[int, Any]]:
+    function: Callable[[Any], tuple[Any, Any]], work: Sequence[Any], jobs: int
+) -> list[tuple[Any, Any]]:
     """Apply a function to all items, in several processes if asked to."""
     if jobs == 1:
         return [function(item) for item in work]
@@ -405,6 +511,12 @@ def main() -> None:
         help="HPatches sequences (default: ten with buildings).",
     )
     parser.add_argument(
+        "--scenes",
+        nargs="+",
+        default=list(ETH3D_SCENES),
+        help="ETH3D scenes (default: eight with buildings, rooms or machines).",
+    )
+    parser.add_argument(
         "--jobs",
         type=int,
         choices=range(1, 65),
@@ -416,7 +528,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     run = functools.partial(_run, jobs=args.jobs)
 
-    groups: dict[str, dict[int, list[Score]]] = {}
+    groups: dict[str, dict[Any, list[Score]]] = {}
     try:
         TestImages().hpatches_pair(args.sequences[0], LEVELS[0])
     except FileNotFoundError as exc:
@@ -431,6 +543,26 @@ def main() -> None:
             if score is not None:
                 photos[level].append(score)
         groups["HPatches, by target image"] = photos
+
+    try:
+        work = [pair for name in args.scenes for pair in select_eth3d_pairs(name)]
+    except FileNotFoundError as exc:
+        missing = str(exc).splitlines()[0]
+        log.warning(
+            "Skipping ETH3D, run ./tools/scripts/setup_eth3d.sh --depth --scenes %s",
+            ",".join(args.scenes),
+        )
+        log.warning("%s", missing)
+    else:
+        log.info("Scoring %d pairs of %d ETH3D scenes", len(work), len(args.scenes))
+        by_angle: dict[Any, list[Score]] = {}
+        by_scene: dict[Any, list[Score]] = {}
+        for (scene, angle), score in run(score_eth3d_pair, work):
+            if score is not None:
+                by_angle.setdefault(angle, []).append(score)
+                by_scene.setdefault(scene, []).append(score)
+        groups["ETH3D, by largest angle in degrees"] = dict(sorted(by_angle.items()))
+        groups["ETH3D, by scene"] = by_scene
 
     log.info("Scoring rendered views")
     groups["Rendered views, by angle in degrees"] = {
