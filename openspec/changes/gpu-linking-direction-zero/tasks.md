@@ -1,0 +1,19 @@
+# Tasks
+
+## 1. WP-001 Follow direction 0 on the device
+
+Depends: none
+Covers: Hysteresis on the device equals the CPU's
+
+- [ ] 1.1 Link an edge pixel of every direction into both maps
+  - Test: `libs/gpu/tests/test_switched_edge_source.cpp::LinksAWeakEdgeToItsSeed`, which expects both maps to keep the same pixels -- fails today on a device, because the kernel leaves direction 0 out of the binary map; `LinksAWeakEdgeToItsSeedOnTheCpu` will pass on arrival, because the CPU function follows it already
+  - Change: `libs/gpu/src/linking_kernel.cu`, `libs/gpu/src/linking_kernel.hpp`, `libs/gpu/tests/test_switched_edge_source.cpp`
+  - Validate: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_switched_edge_source`
+- [ ] 1.2 Hold the switched source to the CPU's results for a border of 0 and one that covers the image
+  - Test: `libs/gpu/tests/test_switched_edge_source.cpp::ABorderTheDeviceCannotUseRunsOnTheCpu` -- will pass on arrival, because the CPU suppression bounds the border itself; taking the bound out of `FastNMS8::process` makes it fail
+  - Change: `libs/gpu/tests/test_switched_edge_source.cpp`
+  - Validate: `bazel test //libs/gpu:test_switched_edge_source`
+- [ ] 1.3 Run the device cases on a GTX 1060, on Linux and on Windows
+  - Test: none -- records the run of the cases 1.1 names on a device, which no CI job of this branch has
+  - Change: `openspec/changes/gpu-linking-direction-zero/tasks.md`
+  - Validate: `bazel test --//tools/bazel/features:cuda=true --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 //libs/gpu:test_switched_edge_source`
