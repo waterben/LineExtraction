@@ -36,10 +36,12 @@ Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
   change `libs/gpu` with it: `is_pair` in `gpu/detail/line_pairs.hpp` and
   `current_motion_lines` in `src/line_pairs.cpp`.
 - **A line inside the image can stop the program.** `pixelOfLine` can end one cell
-  above the grid for a line that ends near the right and the upper border, and
-  `MotionLineFilter::create` then fails an assertion or throws. Of 3 million lines
-  whose ends lie on a raster of 20 pixels in 1920x1080, 1930 did. The same happens
-  for a line that the movement takes beyond 12/11 of the image. After a repair,
+  above the grid for a line whose right end lies in the top row on the edge of a
+  column, a multiple of 1/11 of the width, and `MotionLineFilter::create` then
+  fails an assertion or throws. Of random lines whose ends lie on a raster of 20
+  pixels in 1920x1080, about 1 in 3000 did. The same happens for a line that the
+  movement takes beyond 12/11 of the image, and some lines of the new frame beyond
+  about 400 times the image size never end the loop. After a repair,
   `SwitchedMotionLineFilter` need not refuse these lines.
 
 ## Generic descriptor helpers

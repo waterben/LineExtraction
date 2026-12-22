@@ -36,7 +36,7 @@ void check_stereo_lines(const std::vector<LineSegment2f>& lines, const char* sid
 /// @brief Refuse lines of the new frame the motion filter cannot take.
 /// @param current The lines.
 /// @param spec The filter's settings.
-/// @throws std::invalid_argument When a line is not finite or reaches beyond 2^24 pixels, or as many bins, from the
+/// @throws std::invalid_argument When a line is not finite or reaches beyond 2^24 pixels, or 4096 bins, from the
 /// origin.
 void check_current_lines(const std::vector<LineSegment2f>& current, const MotionFilterSpec& spec);
 

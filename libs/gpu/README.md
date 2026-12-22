@@ -39,6 +39,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
 | **calibrate_lbd** | `gpu/calibrate.hpp` | Times the CPU and the GPU LBD descriptor over the same counts and adds it to the device's `Calibration` |
 | **calibrate_lr** | `gpu/calibrate.hpp` | The same for the left-right descriptor |
+| **calibrate_stereo_filter** | `gpu/calibrate.hpp` | The same for the stereo line filter |
+| **calibrate_motion_filter** | `gpu/calibrate.hpp` | The same for the motion line filter |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
@@ -438,17 +440,23 @@ of `SwitchedLbd` above.
 On a device one thread per first line tests that line with every second one, once
 to count the pairs it keeps and once to write them. The test only compares and
 subtracts what the host took from the lines, so its list is the CPU's, pair for
-pair; `tests/test_line_pairs.cpp` compares the test on the host, and the
-`DeviceMatchesCpu` cases of `tests/test_switched_line_filter.cpp` do on a device.
+pair, under the condition stated for the LBD descriptor: a CPU build that fuses no
+multiplication and addition. `tests/test_line_pairs.cpp` compares the test on the
+host, and the `DeviceMatchesCpu` cases of `tests/test_switched_line_filter.cpp` do
+on a device.
 
-A line that is not finite, or that reaches beyond 2^24 pixels from the origin, is
-refused with `std::invalid_argument`. The motion filter also refuses a line of the
-previous frame that leaves its grid of bins after the movement, where
-`MotionLineFilter` stops the program or throws. The grid ends at 12/11 of the
-width and of the height, and coordinates below 0 count as 0. Rarely it refuses a
-line inside the image too, one that ends near the right and the upper border:
-`MotionLineFilter` rounds its last cell to a row above the grid. Remove such a line
-before the call; the error names it.
+Lines the CPU filters have no result for are refused with `std::invalid_argument`,
+which names the line; remove it before the call:
+
+- a line that is not finite, or that reaches beyond 2^24 pixels from the origin;
+- in the motion filter, a line of the new frame that reaches beyond 4096 bins,
+  341 times the image size;
+- in the motion filter, a line of the previous frame that leaves the grid of bins
+  after the movement. The grid ends at 12/11 of the width and of the height, and
+  coordinates below 0 count as 0. This includes a few lines inside the image:
+  `MotionLineFilter` can round the last cell of a line out of the grid when the
+  line's right end lies in the top row, on the edge of a column, a multiple of
+  1/11 of the width.
 
 ## Benchmark
 
@@ -471,6 +479,10 @@ lines of 20 to 180 pixels in `short` gradient images of 1920x1080 pixels;
 `lines_per_second` counts the lines described. `bench_lr_descriptor` does the same
 for `SwitchedLrDescriptor`, with a `uchar` image of that size.
 
+`bench_line_filter` times both line filters with their default settings in the
+three modes on 1000, 4000 and 10000 lines per side, drawn the same way;
+`pairs_per_second` counts the pairs tested and `kept` those in the result.
+
 ## Measuring the crossover
 
 ```bash
@@ -485,7 +497,8 @@ At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
 `frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the line
-descriptors at each number of descriptors. It prints the crossover it finds for
+descriptors at each number of descriptors, and the line filters at as many lines
+per side. It prints the crossover it finds for
 each and writes one `Calibration` that holds them all to `--out`, by default the
 file the policy reads. Every run measures everything and replaces the file, so a
 sweep of one's own needs both `--sizes` and `--counts`.
@@ -504,8 +517,8 @@ results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside
-the sweep. When the GPU path cannot run a frequency operator, the matcher or a
-line descriptor at one size, for example because the device runs out of memory
+the sweep. When the GPU path cannot run a frequency operator, the matcher, a line
+descriptor or a line filter at one size, for example because the device runs out of memory
 for a filter bank at 3840x2160, the command reports the reason, writes the other
 operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
@@ -537,6 +550,14 @@ operation `lr.grad_img`. Its sizes are sampled positions: 1000 lines of 100
 pixels are 400 000. As for the LBD descriptor, a crossover measured at
 1920x1080 is too high for smaller images and too low for larger ones, and also
 too low for `float` images: the three take 12 bytes per pixel, not 5.
+
+For the line filters it times `SwitchedStereoLineFilter` and
+`SwitchedMotionLineFilter` with their default settings on two sets of such lines
+in an image of 1920x1080 pixels, without a movement, and writes the operations
+`filter.stereo` and `filter.motion`. Their sizes are line pairs: a count of 1000
+is a size of 1 000 000. The device tests every pair, and the CPU only those that
+share a bin, so the crossover moves with how the lines lie: lines spread over
+fewer bins cost the CPU more.
 
 On a machine without a usable CUDA device it prints so and writes nothing.
 

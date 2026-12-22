@@ -56,8 +56,9 @@ struct MotionFilterSpec {
 /// The pairs are those `StereoLineFilter<float>::create`, called with match counts, gives, sorted by the left and then
 /// by the right line. The policy is asked with the number of pairs, the product of the two line counts, as its size. A
 /// call without a pair runs on the CPU in every mode, and so does every call of a build without CUDA. A device tests
-/// every pair with comparisons and subtractions alone, so its list is the CPU's. Where the device fails, the call runs
-/// on the CPU and the reason says so.
+/// every pair with comparisons and subtractions alone, so its list is the CPU's, given a CPU build that fuses no
+/// multiplication and addition, which is the default on x86-64. Where the device fails, the call runs on the CPU and
+/// the reason says so.
 class SwitchedStereoLineFilter {
  public:
   /// @brief Create a filter that decides per call with the policy and this machine's context.
@@ -147,11 +148,12 @@ class SwitchedMotionLineFilter {
   /// @param previous The lines of the previous frame.
   /// @param movement The movement of the image from the previous frame to the new one, in pixels.
   /// @return The pairs, `pairs()`.
-  /// @throws std::invalid_argument When the movement or a line is not finite, a line reaches beyond 2^24 pixels, or
-  /// as many bins, from the origin, or a line of the previous frame leaves the grid of bins after the movement, where
-  /// `MotionLineFilter` has no result: beyond 12/11 of the width or of the height, and for a rare line that ends near
-  /// the right and the upper border, whose cells the filter rounds to a row above the grid. Coordinates below 0 count
-  /// as 0.
+  /// @throws std::invalid_argument When the movement or a line is not finite, a line reaches beyond 2^24 pixels from
+  /// the origin, a line of the new frame reaches beyond 4096 bins, 341 times the image size, or a line of the previous
+  /// frame leaves the grid of bins after the movement, where `MotionLineFilter` has no result. The grid ends at 12/11
+  /// of the width and of the height, and coordinates below 0 count as 0. `MotionLineFilter` also rounds the last cell
+  /// of a few lines out of the grid: lines in its top row whose right end lies on the edge of a column, a multiple of
+  /// 1/11 of the width.
   const LinePairs& candidates(const std::vector<LineSegment2f>& current,
                               const std::vector<LineSegment2f>& previous,
                               const Vec2f& movement);

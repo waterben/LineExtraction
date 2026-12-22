@@ -25,7 +25,12 @@ constexpr int kHeightBins = 12;                   // the default of StereoLineFi
 constexpr unsigned int kAngleBins = kMotionBins;  // unsigned, as in MotionLineFilter
 constexpr float kBinDegrees = 30.0F;
 constexpr int kWordBits = 64;
-constexpr float kReachLimit = 16777216.0F;  // 2^24
+
+/// @brief The most bins from the origin a line of the new frame may reach.
+///
+/// `pixelOfLine` adds up steps between the edges of the bins. From some 5000 bins on a step can be lost in the rounding
+/// of a `float`, and then it does not end.
+constexpr float kMaxBins = 4096.0F;
 
 static_assert(kMotionBins * kMotionBins <= kMotionCellWords * kWordBits);
 
@@ -85,10 +90,9 @@ std::vector<StereoLine> stereo_lines(const std::vector<LineSegment2f>& lines, co
 void check_current_lines(const std::vector<LineSegment2f>& current, const MotionFilterSpec& spec) {
   check_lines(current, "SwitchedMotionLineFilter (new frame)");
   for (std::size_t i = 0; i != current.size(); ++i) {
-    // Beyond, a step of one cell is lost in the rounding and pixelOfLine does not end.
-    if (Ends(current[i], spec, kMotionBins).largest() >= kReachLimit) {
+    if (Ends(current[i], spec, kMotionBins).largest() > kMaxBins) {
       throw std::invalid_argument("SwitchedMotionLineFilter (new frame) got line " + std::to_string(i) +
-                                  " that reaches beyond 2^24 bins from the origin");
+                                  " that reaches beyond 4096 bins from the origin");
     }
   }
 }

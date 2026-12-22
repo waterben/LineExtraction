@@ -402,14 +402,25 @@ TEST(CpuPath, AMovedLineOutsideTheBinsIsRefused) {
   expect_refused([&] { filter.candidates(current, previous, Vec2f(0.0F, 104.0F)); }, "line 0 of the previous frame");
 }
 
-TEST(CpuPath, ANewLineBeyondTheLastWholeBinIsRefused) {
-  MotionFilterSpec tiny;
-  tiny.width = 1;
-  tiny.height = 1;
-  SwitchedMotionLineFilter filter = cpu_motion(tiny);
-  const Lines previous{line(0.0F, 0.0F, 1.0F, 1.0F)};
-  expect_refused([&] { filter.candidates({line(0.0F, 0.0F, 2.0e6F, 0.0F)}, previous, Vec2f(0.0F, 0.0F)); },
-                 "2^24 bins");
+TEST(CpuPath, ALineWhoseLastCellIsRoundedOutOfTheGridIsRefused) {
+  MotionFilterSpec spec;
+  spec.width = 1920;
+  spec.height = 1080;
+  SwitchedMotionLineFilter filter = cpu_motion(spec);
+  const Lines line_inside{line(1600.0F, 800.0F, 1920.0F, 60.0F)};
+  expect_refused([&] { filter.candidates(line_inside, line_inside, Vec2f(0.0F, 0.0F)); }, "leaves the grid of bins");
+}
+
+TEST(CpuPath, ANewLineTooManyBinsAwayIsRefused) {
+  SwitchedMotionLineFilter filter = cpu_motion();
+  const Lines previous{line(10.0F, 10.0F, 60.0F, 40.0F)};
+  const Vec2f still(0.0F, 0.0F);
+  // MotionLineFilter never returns for this line.
+  const Lines endless{line(572493.875F, 613775.062F, 11182.5566F, 613920.562F)};
+  expect_refused([&] { filter.candidates(endless, previous, still); }, "beyond 4096 bins");
+  // 4096 bins are 218453 pixels.
+  EXPECT_NO_THROW(filter.candidates({line(0.0F, 0.0F, 218000.0F, 160000.0F)}, previous, still));
+  expect_refused([&] { filter.candidates({line(0.0F, 0.0F, 219000.0F, 0.0F)}, previous, still); }, "beyond 4096 bins");
 }
 
 #if defined(LSFM_WITH_CUDA)

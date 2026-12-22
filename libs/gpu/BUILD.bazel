@@ -46,8 +46,8 @@ project_cc_tests(
 # 10 000 descriptors against 10 000 take 1.6 GB on the CPU and seconds per row.
 project_cc_benchmarks(deps = [":lib_gpu"])
 
-# The command that times the gradients, the frequency operators, the line descriptors and the matcher on the CPU and the
-# GPU and writes the calibration the policy reads.
+# The command that times the gradients, the frequency operators, the line descriptors, the line filters and the matcher
+# on the CPU and the GPU and writes the calibration the policy reads.
 project_cc_binary(
     name = "lsfm_gpu_calibrate",
     srcs = ["apps/gpu_calibrate.cpp"],

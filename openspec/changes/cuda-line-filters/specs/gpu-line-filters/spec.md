@@ -47,8 +47,9 @@ of the second. The motion filter SHALL take the movement of the image between th
 two frames. A spec outside the range the CPU filter accepts, or not finite, or
 without an image size, or with a negative angle, MUST be refused with
 `std::invalid_argument`, and so MUST a line that is not finite or reaches beyond
-2^24 pixels, or as many bins of the motion filter, from the origin, and a line of
-the previous frame that leaves the grid of bins after the movement.
+2^24 pixels from the origin, a line of the new frame that reaches beyond 4096 bins
+of the motion filter, and a line of the previous frame that leaves its grid of bins
+after the movement.
 
 #### Scenario: Equal to the CPU filters
 
@@ -64,7 +65,8 @@ the previous frame that leaves the grid of bins after the movement.
 
 ### Requirement: The GPU pairs equal the CPU pairs
 
-On a CUDA device `candidates` SHALL return the CPU path's list, pair for pair.
+On a CUDA device `candidates` SHALL return the CPU path's list, pair for pair,
+given a CPU build that fuses no multiplication and addition.
 
 #### Scenario: Device and CPU agree
 
