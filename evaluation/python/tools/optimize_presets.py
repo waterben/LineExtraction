@@ -250,8 +250,12 @@ DETECTOR_DEFS: list[DetectorDef] = [
         name="LsdHoughP",
         cls_name="LsdHoughP_f64",
         params=[
+            ("nms_th_low", "float", 0.002, 0.020, 0.002),
+            ("nms_th_high", "float", 0.005, 0.050, 0.005),
             ("hough_rho", "float", 0.5, 3.0, 0.5),
-            ("hough_vote_th", "int", 50, 300, 50),
+            # The votes of a whole line count, so a high threshold loses short
+            # edges that no other edge continues.
+            ("hough_vote_th", "int", 10, 300, 10),
             ("edge_min_len", "float", 5.0, 30.0, 5.0),
             ("edge_max_gap", "float", 1.0, 10.0, 2.0),
         ],

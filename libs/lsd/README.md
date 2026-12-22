@@ -45,7 +45,7 @@ All detectors follow a common pipeline, differing in how each stage is implement
 | **LsdFBW** | Fast Burns | Directional buckets | Length | ★★★★★ | Optimized Burns variant |
 | **LsdEL** | NMS + Linking | Edge linking | Length | ★★★★ | Simple, configurable |
 | **LsdEP** | NMS + Pattern | Edge patterns | Length | ★★★★ | Pattern-aware linking |
-| **LsdHoughP** | Sobel thresh | Probabilistic Hough | Votes | ★★★★★ | OpenCV-based, very fast |
+| **LsdHoughP** | Sobel thresh | Probabilistic Hough | Votes | ★★ | OpenCV-based |
 
 ## Architecture
 

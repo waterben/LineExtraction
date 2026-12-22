@@ -24,12 +24,12 @@ come; each one would have caught a bug that was fixed by hand instead.
   the difference of two responses in the Laplacian's type, so a step beyond 32767
   wraps and the crossing can be lost (found by reading the code). No code in the
   repository uses a Laplacian that strong.
-- **Hough results to measure again.** The binary edge map now follows every edge
-  the direction map holds, so the Hough detectors get more edge pixels. The
-  `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
-  `resources/presets/lsd_presets.json` and their copy in
-  `apps/line_analyzer/README.md` were measured before that. Run the evaluation
-  again and tune the presets anew.
+- **The search for "fast" presets ignores how much it finds.**
+  `optimize_presets.py` takes the parameters with the highest precision, so among
+  many samples it picks a set that finds almost nothing: of 300 samples for
+  `LsdHoughP`, the winner finds 11 lines per York Urban image and 2 per Wireframe
+  image, so its "fast" preset was not replaced. Give this target a lowest recall
+  before the other detectors, tuned with 10 samples, are tuned with more.
 - **`LineTracer::tracePoints` with indexes does not build.** The overloads of
   `tracePoints` (`edge/line_tracer.hpp`) that take indexes compile in no
   program: they assign to `const` points, and the forwarding overloads pass
