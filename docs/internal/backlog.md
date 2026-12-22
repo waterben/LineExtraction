@@ -22,12 +22,6 @@ come; each one would have caught a bug that was fixed by hand instead.
   `resources/presets/lsd_presets.json` and their copy in
   `apps/line_analyzer/README.md` were measured before that. Run the evaluation
   again and tune the presets anew.
-- **`LineTracer::tracePoints` with indexes does not build.** The overloads of
-  `tracePoints` (`edge/line_tracer.hpp`) that take indexes compile in no
-  program: they assign to `const` points, and the forwarding overloads pass
-  their arguments in the wrong order. No overload of `tracePoints` hands the `id`
-  it takes to its segments. No code calls the ones with indexes; fix or remove
-  them.
 
 ## Descriptors and matchers
 
@@ -97,10 +91,6 @@ before and after.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
-- **`LsdEP` runs its segments both ways.** The segments and support points of
-  `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
-  that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
-  Make it run all of them the same way and add it to that test.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

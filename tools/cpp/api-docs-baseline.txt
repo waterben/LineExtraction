@@ -157,8 +157,6 @@ libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceBinary
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceBinaryTrimmed
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceDirmap
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::traceDirmapTrimmed
-libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::tracePointList
-libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::tracePoints
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueMaxGap
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueMinPix
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueSearchSteps

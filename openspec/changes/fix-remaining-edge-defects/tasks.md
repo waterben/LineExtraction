@@ -42,11 +42,13 @@ Touches: `libs/imgproc/include/imgproc/derivative.hpp`, `libs/imgproc/include/im
 Depends: none
 Touches: `libs/edge/include/edge/line_tracer.hpp`, `libs/edge/include/edge/edge_pattern.hpp`, `libs/edge/tests/test_line_tracer.cpp`, `libs/lsd/tests/test_lsd_support.cpp`, `tools/cpp/doc-comments-baseline.txt`, `tools/cpp/api-docs-baseline.txt`, `docs/internal/backlog.md`
 
-- [ ] 3.1 Split points into segments at their gaps
+- [x] 3.1 Split points into segments at their gaps
   - Test: `libs/edge/tests/test_line_tracer.cpp::LineTracerTest.SplitsPointsAtGaps` -- fails today because `tracePoints` compares with the first point of a segment, so 20 pixels in a row give nothing; covers a gap of the allowed size and one more, a segment of exactly the smallest size and one less, the `id`, and a part of the points
   - Change: `libs/edge/include/edge/line_tracer.hpp`, `libs/edge/tests/test_line_tracer.cpp`, `tools/cpp/doc-comments-baseline.txt`, `tools/cpp/api-docs-baseline.txt`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/edge/...`, `uv run python -m tools.cpp.doc_comments libs/edge/include/edge/line_tracer.hpp`
-- [ ] 3.2 Run every segment of `LsdEP` with the bright side on the left
+  - Outcome: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`, 49 of 49 test targets pass. With the header of `HEAD` restored, `SplitsPointsAtGaps` fails: no call finds a segment, since every fourth point starts a new one. No code of the repository calls these functions.
+- [x] 3.2 Run every segment of `LsdEP` with the bright side on the left
   - Test: `libs/lsd/tests/test_lsd_support.cpp::LsdDirection/4.RunsWithTheBrightSideOnTheLeft` -- the suite gains `LsdEP`, which fails today because the pieces of a cut chain lose the flag for the reversed order
   - Change: `libs/edge/include/edge/edge_pattern.hpp`, `libs/lsd/tests/test_lsd_support.cpp`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/edge/... //libs/lsd/...`
+  - Outcome: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`, 49 of 49 test targets pass. With the header of `HEAD` restored, `LsdDirection/4.RunsWithTheBrightSideOnTheLeft` fails with 16 of 20 segments on the left; now it is 20 of 20. The parts of a closed chain are no longer marked as closed, which would make `segment_sampler.hpp` leave out their last point: `EsdPatternTest.PartsOfAnOutlineAreReversedButNotClosed` in `libs/edge/tests/test_edge_linking.cpp` fails with the header of `HEAD`, and `WholeOutlineIsClosed` holds that an outline that is not cut keeps both flags.
