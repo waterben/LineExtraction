@@ -1,19 +1,24 @@
 /// @file compare_line_chains.cpp
-/// @brief Compares the line chains of lib_gpu, a prototype, with LsdCC on the annotated images of a dataset
+/// @brief Compares the line chains of lib_gpu, a prototype, with LsdCC: their segments on the annotated images of a
+/// dataset, or their times on synthetic frames, on a CUDA device too where there is one
 
+#include "evaluation/performance/support/providers.hpp"
 #include <algorithm/accuracy_measure.hpp>
 #include <algorithm/detector_profile.hpp>
 #include <algorithm/ground_truth.hpp>
+#include <gpu/detail/device_line_chains.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/imgcodecs.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -25,6 +30,9 @@ using lsfm::AccuracyMeasure;
 using lsfm::AccuracyResult;
 using lsfm::LsdCC;
 using lsfm::detail::ChainSettings;
+using lsfm::detail::ChainTimes;
+using lsfm::detail::DeviceLineChains;
+using lsfm::detail::LineChains;
 using Segments = std::vector<lsfm::LineSegment<double>>;
 
 /// @brief What the command line asks for.
@@ -32,6 +40,7 @@ struct Arguments {
   std::string ground_truth{};  ///< @brief The CSV file of annotated segments
   std::string images{};        ///< @brief The folder of the images it names
   double radius = 10;          ///< @brief The mean end point distance up to which two segments match
+  int time_runs = 0;           ///< @brief How often every detector is timed; 0 compares segments instead
 };
 
 /// @brief The matches of one detector over all images, pooled.
@@ -61,6 +70,7 @@ struct Pooled {
 
 void print_usage(std::ostream& out) {
   out << "Usage: compare_line_chains --ground-truth CSV --images DIR [--radius PIXELS]\n"
+         "       compare_line_chains --time RUNS\n"
          "\n"
          "Compares the segments of the line chains with those of LsdCC, both with LsdCC's default parameters and with\n"
          "the ones DetectorProfile adapts to each image, on the images a ground truth file annotates.\n"
@@ -68,7 +78,11 @@ void print_usage(std::ostream& out) {
          "  --ground-truth  the CSV file, such as resources/datasets/ground_truth/york_urban_gt.csv, which\n"
          "                  tools/scripts/setup_york_urban.sh writes\n"
          "  --images        the folder of its images\n"
-         "  --radius        the mean end point distance up to which two segments match, 10 by default\n";
+         "  --radius        the mean end point distance up to which two segments match, 10 by default\n"
+         "  --time          instead of comparing segments, time the detectors with their default parameters this often "
+         "on\n"
+         "                  synthetic frames of 1920x1080 and 3840x2160, and print the medians; on CUDA device 0 too,\n"
+         "                  where there is one\n";
 }
 
 Arguments parse(int argc, char** argv) {
@@ -83,10 +97,14 @@ Arguments parse(int argc, char** argv) {
       arguments.images = value;
     } else if (name == "--radius") {
       arguments.radius = std::stod(value);
+    } else if (name == "--time") {
+      arguments.time_runs = std::stoi(value);
+      if (arguments.time_runs < 1) throw std::invalid_argument("--time needs at least one run");
     } else {
       throw std::invalid_argument("unknown option " + name);
     }
   }
+  if (arguments.time_runs > 0) return arguments;
   if (arguments.ground_truth.empty() || arguments.images.empty()) {
     throw std::invalid_argument("--ground-truth and --images are needed");
   }
@@ -161,6 +179,86 @@ int compare(const Arguments& arguments) {
   return EXIT_SUCCESS;
 }
 
+/// @brief The median of some times.
+double median(std::vector<double> times) {
+  const auto middle = times.begin() + static_cast<std::ptrdiff_t>(times.size() / 2);
+  std::nth_element(times.begin(), middle, times.end());
+  return *middle;
+}
+
+/// @brief The median time of a call in milliseconds, after one call that is not timed.
+template <class Call>
+double time_call(int runs, const Call& call) {
+  std::vector<double> times;
+  call();
+  for (int run = 0; run < runs; ++run) {
+    const auto start = std::chrono::steady_clock::now();
+    call();
+    times.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+  }
+  return median(times);
+}
+
+std::unique_ptr<DeviceLineChains> make_device() {
+  try {
+    return std::make_unique<DeviceLineChains>(0);
+  } catch (const std::out_of_range& error) {
+    std::cout << "no device times: " << error.what() << "\n";
+    return nullptr;
+  }
+}
+
+/// @brief Refuse to time a device that does not find what the CPU finds.
+void check_same(const LineChains& device, const LineChains& reference) {
+  bool same = device.points == reference.points && device.chains == reference.chains &&
+              device.segments.size() == reference.segments.size();
+  for (std::size_t i = 0; same && i < device.segments.size(); ++i) {
+    same = device.segments[i].range == reference.segments[i].range;
+  }
+  if (!same) throw std::runtime_error("the device does not find the segments of the CPU");
+}
+
+void time_device(DeviceLineChains& device, const cv::Mat& frame, const LineChains& reference, int runs) {
+  const ChainSettings settings;
+  check_same(device.detect(frame, settings), reference);
+  std::cout << "  line chains, device        "
+            << time_call(runs, [&] { static_cast<void>(device.detect(frame, settings)); }) << "\n";
+
+  std::vector<ChainTimes> stages(static_cast<std::size_t>(runs));
+  for (ChainTimes& times : stages) static_cast<void>(device.detect(frame, settings, &times));
+  const std::vector<std::pair<const char*, double ChainTimes::*>> names{{"edges", &ChainTimes::edges},
+                                                                        {"link", &ChainTimes::link},
+                                                                        {"split", &ChainTimes::split},
+                                                                        {"fit", &ChainTimes::fit},
+                                                                        {"download", &ChainTimes::download}};
+  for (const auto& [name, stage] : names) {
+    std::vector<double> times;
+    for (const ChainTimes& run : stages) times.push_back(run.*stage);
+    std::cout << "    " << std::left << std::setw(25) << name << median(times) << "\n";
+  }
+}
+
+int time_detectors(int runs) {
+  const std::unique_ptr<DeviceLineChains> device = make_device();
+  std::cout << std::fixed << std::setprecision(2);
+  for (const cv::Size size : {cv::Size(1920, 1080), cv::Size(3840, 2160)}) {
+    const cv::Mat frame = lsfm::perf::syntheticFrame(size);
+    const ChainSettings settings;
+    const LineChains reference = lsfm::detail::detect_line_chains(frame, settings);
+    LsdCC<float> detector;
+    std::cout << size.width << "x" << size.height << ", " << reference.points.size() << " points in "
+              << reference.chains.size() << " chains and " << reference.segments.size() << " segments, median of "
+              << runs << " runs in ms\n";
+    std::cout << "  LsdCC                      " << time_call(runs, [&] { detector.detect(frame); }) << "\n";
+    std::cout << "  line chains, CPU           "
+              << time_call(runs, [&] { static_cast<void>(lsfm::detail::detect_line_chains(frame, settings)); }) << "\n";
+    std::cout << "    edges                    "
+              << time_call(runs, [&] { static_cast<void>(lsfm::detail::find_edges(frame, settings)); }) << "\n";
+    if (device) time_device(*device, frame, reference, runs);
+  }
+  return EXIT_SUCCESS;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -169,7 +267,8 @@ int main(int argc, char** argv) {
     return EXIT_SUCCESS;
   }
   try {
-    return compare(parse(argc, argv));
+    const Arguments arguments = parse(argc, argv);
+    return arguments.time_runs > 0 ? time_detectors(arguments.time_runs) : compare(arguments);
   } catch (const std::exception& error) {
     std::cerr << "compare_line_chains: " << error.what() << "\n";
     print_usage(std::cerr);

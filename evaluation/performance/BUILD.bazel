@@ -45,11 +45,12 @@ cc_binary(
     ]),
 )
 
-# The line chains of lib_gpu, a prototype, beside LsdCC on annotated images.
+# The line chains of lib_gpu, a prototype, beside LsdCC: the segments on annotated images, or the times.
 cc_binary(
     name = "compare_line_chains",
     srcs = ["tools/compare_line_chains.cpp"],
     deps = [
+        "//evaluation/performance/support:providers",
         "//libs/algorithm:lib_algorithm",
         "//libs/gpu:lib_gpu",
         "//libs/lsd:lib_lsd",
