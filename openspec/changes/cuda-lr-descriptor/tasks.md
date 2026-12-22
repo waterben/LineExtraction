@@ -28,6 +28,7 @@ Touches: `libs/gpu/**`, `libs/lfd/**`
   - Change: `libs/gpu/src/lr_kernel.hpp`, `libs/gpu/src/lr_kernel.cu`, `libs/gpu/src/host_image.hpp`, `libs/gpu/src/kernel_support.cuh`, `libs/gpu/src/lbd_kernel.hpp`, `libs/gpu/src/lbd_kernel.cu`, `libs/gpu/src/lr_descriptor.cpp`, `libs/gpu/include/gpu/lr_descriptor.hpp`, `libs/gpu/tests/test_switched_lr_descriptor.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu/...`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_lr_descriptor //libs/gpu:test_switched_lbd`
   - Outcome: 2026-12-22: red: with the CUDA flags a build of the CPU path alone has no device path to run; it was written together with 1.1, so no failing run was recorded. green: `bazel test //libs/gpu/...` passes, and with the CUDA flags `//libs/gpu:all` compiles and passes, 14 of 14 targets; the cases that need a device skip on this machine without a GPU.
+    2026-12-22: at f438ca2 on a GTX 1060 (CUDA 12.6), with a missing device a failure, `//evaluation/performance:test_cuda`, `//libs/gpu:all`, `//libs/lfd:test_grad_img_rows` and `//libs/lfd:test_lbd_bands` pass on Windows (17 of 17 targets) and Linux (18 of 18, with `//libs/gpu/python:test_le_gpu`). All 22 cases of `test_switched_lr_descriptor` run and pass on both, none skipped: `DeviceMatchesCpu` finds every value equal.
 
 ## 3. WP-003 Calibration and benchmark
 
@@ -40,10 +41,11 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
   - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
   - Outcome: 2026-12-22: red: `bazel test //libs/gpu:test_calibrate` would not build, `CalibrationHost` had no member `time_lr`; green: the same command passes, 7 `CalibrateLrDescriptor` cases among it, and the command builds. `random_gradient` was split off the LBD timer, whose images stay the same.
-- [ ] 3.2 Add a Google Benchmark of the left-right descriptor in each mode
+- [x] 3.2 Add a Google Benchmark of the left-right descriptor in each mode
   - Test: none -- a benchmark row has no assertion; building and listing it is its check
   - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/benchmarks/bench_lr_descriptor.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`, `evaluation/performance/README.md`, `evaluation/performance/calibration/oxygen-gtx1060-lr.json`
   - Validate: `bazel build //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
+  - Outcome: 2026-12-22: both builds pass and `bench_lr_descriptor` lists its 9 rows. On a GTX 1060 (Linux, CUDA 12.6, `-c opt`) at f438ca2 it and `lsfm_gpu_calibrate` exit 0: 1000, 4000 and 10000 lines take 6.87, 27.4 and 71.0 ms on the CPU and 1.54, 2.86 and 5.25 ms on the GPU; the crossover is 97132 sampled positions, 250 lines.
 
 ## 4. WP-004 Python
 
