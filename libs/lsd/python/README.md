@@ -216,6 +216,33 @@ seg2 = le_geometry.LineSegment.from_endpoints(10, 20, 90, 80)
 See [le_geometry](../../geometry/python/README.md) for the complete
 `Line` and `LineSegment` API reference.
 
+## Line Graph
+
+`LineGraphBuilder` finds where the segments of a detection meet and returns a
+`LineGraph`: typed nodes with a sub-pixel position and a covariance, and one
+directed edge per segment. Everything is read as NumPy arrays:
+
+```python
+det = le_lsd.LsdEL()
+det.detect(img)
+graph = le_lsd.LineGraphBuilder().build(det)
+
+graph.node_positions      # (N, 2)
+graph.node_covariances    # (N, 2, 2)
+graph.node_types          # (N,), compare with int(le_lsd.LineNodeType.T)
+graph.edge_nodes          # (M, 2), start and end node of segment i
+
+# the validated junctions, as "these lines pass through this image point"
+junctions = graph.constraints()
+for j in range(len(junctions)):
+    lines = junctions.lines[junctions.offsets[j]:junctions.offsets[j + 1]]
+    print(junctions.positions[j], junctions.occlusions[j], lines)
+```
+
+Settings are the fields of `LineGraphOptions`. Double-precision detectors go with
+`LineGraphBuilder_f64`. What the types and flags mean is described in the
+[LSD library README](../README.md#3-line-graph).
+
 ## Flags & Constants
 
 ### CC Detector Flags
@@ -318,6 +345,8 @@ bazel test //libs/lsd/...
 ```
 python/
 ├── src/
+│   ├── line_graph_binding.hpp # Line graph binding declaration
+│   ├── line_graph_binding.cpp # Line graph, its options and constraints
 │   ├── lsd_binding.hpp        # Binding declarations
 │   ├── lsd_binding.cpp        # Detector + core type bindings
 │   └── module_le_lsd.cpp      # PYBIND11_MODULE entry

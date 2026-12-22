@@ -19,12 +19,6 @@ using namespace lsfm;
 #ifdef ENABLE_CUDA
 namespace {
 
-/// @brief Whether both sides of an image's DFT size are odd, where the
-/// difference of Poisson bank of PCSqf is not a number at the zero frequency
-bool hasOddDftSides(const cv::Size& image) {
-  return cv::getOptimalDFTSize(image.width) % 2 == 1 && cv::getOptimalDFTSize(image.height) % 2 == 1;
-}
-
 /// @brief The multi-threaded baseline as an operator that builds its filters for
 /// the first image it gets
 class ParallelOperator {
@@ -72,16 +66,14 @@ class EntryFrequency : public CVPerformanceTaskBase {
   /// @brief Construct a task
   /// @param name The row's name
   /// @param make Creates the operator
-  /// @param sqf Whether the operator is PCSqf, which skips an image whose DFT size has two odd sides
   /// @param needs_cuda Whether the row is a GPU time, which is dropped when the operator ran on the CPU
-  EntryFrequency(const std::string& name, Make make, bool sqf, bool needs_cuda = false)
-      : CVPerformanceTaskBase(name), make_(std::move(make)), sqf_(sqf), needs_cuda_(needs_cuda) {}
+  EntryFrequency(const std::string& name, Make make, bool needs_cuda = false)
+      : CVPerformanceTaskBase(name), make_(std::move(make)), needs_cuda_(needs_cuda) {}
 
  protected:
   void run(const std::string& src_name, const cv::Mat& src, int loops, bool verbose_flag) override {
     // An image without a time must not show the time of an earlier image of the same file name
     measures_.erase(src_name);
-    if (sqf_ && hasOddDftSides(src.size())) return;
     op_ = make_();
     fallback_.clear();
     if (needs_cuda_)
@@ -121,7 +113,6 @@ class EntryFrequency : public CVPerformanceTaskBase {
   Make make_;
   std::unique_ptr<Op> op_{};
   std::string fallback_{};
-  bool sqf_{false};
   bool needs_cuda_{false};
 };
 
@@ -139,26 +130,23 @@ namespace {
 /// @param make_cpu Creates the CPU class
 /// @param make_bank Creates the filters of the multi-threaded baseline
 /// @param make_switched Creates the switched operator for a policy
-/// @param sqf Whether the operator is PCSqf
 template <class Cpu, class Switched>
 void addOperatorRows(CVPerformanceTest& test,
                      const std::string& name,
                      const typename EntryFrequency<Cpu>::Make& make_cpu,
                      const ParallelOperator::MakeBank& make_bank,
-                     const std::function<std::unique_ptr<Switched>(const BackendPolicy&)>& make_switched,
-                     bool sqf) {
+                     const std::function<std::unique_ptr<Switched>(const BackendPolicy&)>& make_switched) {
   const auto switched = [&](const std::string& row, BackendMode mode) {
     BackendPolicy policy;
     policy.mode = mode;
     test.input_tasks.push_back(std::make_shared<EntryFrequency<Switched>>(
-        name + " Switched " + row, [make_switched, policy] { return make_switched(policy); }, sqf,
+        name + " Switched " + row, [make_switched, policy] { return make_switched(policy); },
         mode == BackendMode::kCuda));
   };
 
-  test.input_tasks.push_back(
-      std::make_shared<SingleThreadedTask<EntryFrequency<Cpu>>>(name + " CPU ST", make_cpu, sqf));
+  test.input_tasks.push_back(std::make_shared<SingleThreadedTask<EntryFrequency<Cpu>>>(name + " CPU ST", make_cpu));
   test.input_tasks.push_back(std::make_shared<EntryFrequency<ParallelOperator>>(
-      name + " CPU MT", [make_bank] { return std::make_unique<ParallelOperator>(make_bank); }, sqf));
+      name + " CPU MT", [make_bank] { return std::make_unique<ParallelOperator>(make_bank); }));
   switched("CPU", BackendMode::kCpu);
   switched("Cuda", BackendMode::kCuda);
   switched("Auto", BackendMode::kAuto);
@@ -178,8 +166,7 @@ void addPhaseCongruencyRows(CVPerformanceTest& test,
   spec.kind = kind;
   addOperatorRows<Cpu, SwitchedPhaseCongruency>(
       test, name, make_cpu, [spec](const cv::Size& size) { return detail::make_phase_congruency_bank(size, spec); },
-      [spec](const BackendPolicy& policy) { return std::make_unique<SwitchedPhaseCongruency>(spec, policy); },
-      kind == PhaseCongruencyKind::kSqf);
+      [spec](const BackendPolicy& policy) { return std::make_unique<SwitchedPhaseCongruency>(spec, policy); });
 }
 
 }  // namespace
@@ -196,23 +183,12 @@ CVPerformanceTestPtr createGpuFrequencyPerformanceTest(const DataProviderList& p
   using PcSqf = PCSqf<uchar, float>;
   auto test = std::make_shared<CVPerformanceTest>(provider, "GPU Frequency");
 
-  // The result table has a row for each image the first task timed, so the first one skips none
   addOperatorRows<Lgf, SwitchedQuadratureLgf>(
       *test, "QuadratureLGF", [] { return std::make_unique<Lgf>(); },
       [](const cv::Size& size) { return detail::make_quadrature_lgf_bank(size, QuadratureLgfSpec()); },
-      [](const BackendPolicy& policy) { return std::make_unique<SwitchedQuadratureLgf>(QuadratureLgfSpec(), policy); },
-      false);
+      [](const BackendPolicy& policy) { return std::make_unique<SwitchedQuadratureLgf>(QuadratureLgfSpec(), policy); });
   addPhaseCongruencyRows<PcLgf>(*test, "PCLgf", [] { return std::make_unique<PcLgf>(); }, PhaseCongruencyKind::kLgf);
-  addPhaseCongruencyRows<PcSqf>(
-      *test, "PCSqf",
-      [] {
-        auto op = std::make_unique<PcSqf>();
-        // PCSqf builds its filter bank only for a new image size, and its constructor leaves behind the size
-        // 128 x 128: a first image of that size would find no bank. An image of any other size builds it.
-        op->process(cv::Mat(8, 8, CV_8UC1, cv::Scalar(0)));
-        return op;
-      },
-      PhaseCongruencyKind::kSqf);
+  addPhaseCongruencyRows<PcSqf>(*test, "PCSqf", [] { return std::make_unique<PcSqf>(); }, PhaseCongruencyKind::kSqf);
 
   return test;
 }

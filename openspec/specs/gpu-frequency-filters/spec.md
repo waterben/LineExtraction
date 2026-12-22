@@ -7,54 +7,6 @@ agrees with the CPU classes, their calibration and their Python binding.
 
 ## Requirements
 
-### Requirement: The switched frequency operators follow the backend policy
-
-`SwitchedQuadratureLgf::process` and `SwitchedPhaseCongruency::process` SHALL ask
-`choose_backend` with the operation name `frequency.<kind>.<number of scales>`,
-the pixel count of the image and an input that is not on the GPU, and SHALL run
-the CPU operator when it returns the CPU and the GPU path when it returns CUDA.
-They MUST report the backend they ran last and the reason of the choice.
-
-#### Scenario: The CPU mode is the CPU operator
-
-- **WHEN** the policy's mode is `cpu` and an image is processed
-- **THEN** every result equals the result of the CPU class with the same
-  parameters
-
-#### Scenario: A build without CUDA runs on the CPU in every mode
-
-- **WHEN** the build has no CUDA and the mode is `cuda` or `auto`
-- **THEN** the operator runs on the CPU and reports the CPU
-
-#### Scenario: A bank of fewer than two scales stays on the CPU
-
-- **WHEN** a phase congruency operator has fewer than two scales and the mode is
-  `cuda`
-- **THEN** it runs on the CPU and the reason names the number of scales
-
-#### Scenario: A region of a larger image
-
-- **WHEN** the image is a region of a larger one and the mode is `cuda`
-- **THEN** the results are those of the region alone, as the CPU operator gives
-  them
-
-#### Scenario: A device error falls back to the CPU
-
-- **WHEN** the device fails while processing an image
-- **THEN** the image runs on the CPU, the reason names the failure and no
-  half-written result is returned
-
-#### Scenario: The Rayleigh noise estimate is refused
-
-- **WHEN** a phase congruency operator is created with noise method -2, or another
-  negative value than -1
-- **THEN** the constructor throws `std::invalid_argument`
-
-#### Scenario: A bad image is refused
-
-- **WHEN** the image is empty or not `CV_8UC1`
-- **THEN** `process` throws `std::invalid_argument`
-
 ### Requirement: The GPU results agree with the CPU results
 
 For the same parameters and image, the GPU path SHALL use the filters of the CPU
@@ -64,7 +16,10 @@ of that CPU result. The energy MUST agree within the same bound. The
 direction MUST agree within 1e-2 radians modulo a full turn where the CPU's odd
 magnitude is above a tenth of its largest value, and the phase where the CPU's
 energy is. The phase congruency MUST agree
-within 1e-2 in at least 99 percent of the pixels.
+within 1e-2 in at least 99 percent of the pixels. For noise method
+-2 this last bound holds where the amplitudes of both paths have the same fullest
+histogram bin; where rounding picks another bin of almost equal count, the noise
+threshold differs by the distance between the two.
 
 #### Scenario: Every result on the device matches the CPU
 
@@ -81,6 +36,11 @@ within 1e-2 in at least 99 percent of the pixels.
 
 - **WHEN** a result is read and another image is processed
 - **THEN** the result read before is unchanged on the GPU path
+
+#### Scenario: Two odd sides of the DFT size
+
+- **WHEN** both sides of an image's DFT size are odd
+- **THEN** every result of both kinds is finite and agrees within the bounds above
 
 ### Requirement: The calibration covers the frequency operators
 
@@ -121,3 +81,70 @@ operation name into the calibration file beside the gradients'.
 
 - **WHEN** the array is not two-dimensional `uint8` or the kind is unknown
 - **THEN** a `ValueError` or `TypeError` is raised
+
+#### Scenario: The Rayleigh noise estimate from Python
+
+- **WHEN** `SwitchedPhaseCongruency` is created with `noise_method=-2`
+- **THEN** it processes images and reads `noise_method` back as -2
+
+### Requirement: The switched frequency operators ask the backend policy
+
+`SwitchedQuadratureLgf::process` and `SwitchedPhaseCongruency::process` SHALL ask
+`choose_backend` with the operation name `frequency.<kind>.<number of scales>`,
+the pixel count of the image and an input that is not on the GPU, and SHALL run
+the CPU operator when it returns the CPU and the GPU path when it returns CUDA.
+They MUST report the backend they ran last and the reason of the choice.
+
+#### Scenario: The CPU mode is the CPU operator
+
+- **WHEN** the policy's mode is `cpu` and an image is processed
+- **THEN** every result equals the result of the CPU class with the same
+  parameters
+
+#### Scenario: A build without CUDA runs on the CPU in every mode
+
+- **WHEN** the build has no CUDA and the mode is `cuda` or `auto`
+- **THEN** the operator runs on the CPU and reports the CPU
+
+#### Scenario: A bank of fewer than two scales stays on the CPU
+
+- **WHEN** a phase congruency operator has fewer than two scales and the mode is
+  `cuda`
+- **THEN** it runs on the CPU and the reason names the number of scales
+
+#### Scenario: A region of a larger image
+
+- **WHEN** the image is a region of a larger one and the mode is `cuda`
+- **THEN** the results are those of the region alone, as the CPU operator gives
+  them
+
+#### Scenario: A device error falls back to the CPU
+
+- **WHEN** the device fails while processing an image
+- **THEN** the image runs on the CPU, the reason names the failure and no
+  half-written result is returned
+
+#### Scenario: A bad image is refused
+
+- **WHEN** the image is empty or not `CV_8UC1`
+- **THEN** `process` throws `std::invalid_argument`
+
+### Requirement: The noise threshold of phase congruency is the CPU operators'
+
+`SwitchedPhaseCongruency` SHALL take the noise methods of `PCLgf` and `PCSqf`: -1,
+the median of the amplitude of the first scale, -2, its Rayleigh mode, and a fixed
+threshold of at least 0. On both backends the threshold MUST come from the
+functions the CPU classes use.
+
+#### Scenario: The Rayleigh noise estimate
+
+- **WHEN** a phase congruency operator is created with noise method -2 and an image
+  is processed, a black one included
+- **THEN** the noise threshold is computed from the Rayleigh mode of the amplitude
+  of the first scale, and a black image has no phase congruency
+
+#### Scenario: An unknown noise method is refused
+
+- **WHEN** a phase congruency operator is created with a negative noise method other
+  than -1 and -2, or one that is not finite
+- **THEN** the constructor throws `std::invalid_argument`

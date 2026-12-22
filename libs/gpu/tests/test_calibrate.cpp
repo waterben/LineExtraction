@@ -262,15 +262,6 @@ TEST(CalibrateFrequency, AFailedTimingLeavesTheCalibrationUnchanged) {
   EXPECT_TRUE(calibration.entries().empty());
 }
 
-// With two odd sides of the DFT size, pc_sqf gives NaN, which would not be a fair thing to time.
-TEST(CalibrateFrequency, NoDefaultSizeHasTwoOddDftSides) {
-  for (const cv::Size& size : lsfm::default_calibration_sizes()) {
-    const int width = cv::getOptimalDFTSize(size.width);
-    const int height = cv::getOptimalDFTSize(size.height);
-    EXPECT_TRUE(width % 2 == 0 || height % 2 == 0) << size.width << "x" << size.height;
-  }
-}
-
 // A bank of one scale stays on the CPU on every machine, so the timer of this machine has to refuse it.
 TEST(CalibrateFrequency, TheMachineTimerRefusesAPathThatDidNotRunOnTheDevice) {
   PhaseCongruencySpec spec;
