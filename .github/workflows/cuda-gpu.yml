@@ -58,20 +58,27 @@ jobs:
           tools/dev/install-tools.sh --prefix "$RUNNER_TEMP/tools" bazel
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
 
-      # test_cuda skips itself without a device, which would pass for nothing.
-      # The runner needs nvcc on its PATH.
+      # The GPU tests skip themselves without a device, which would pass for
+      # nothing: this step fails on a machine without one, and
+      # LSFM_REQUIRE_CUDA_DEVICE fails them when the build sees none. The
+      # runner needs nvcc on its PATH.
       - name: Check the runner has a GPU
         run: |
           nvidia-smi -L
           nvcc --version
 
+      # Bazel does not see the GPU or its driver, so a cached pass would hide a
+      # device that is gone: every run tests again. The timeout leaves room for
+      # the driver to compile the kernels on their first run.
       - name: Build and test with CUDA on the GPU
         run: >-
           bazel test --//tools/bazel/features:cuda=true
-          --test_output=errors //evaluation/performance:test_cuda
+          --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 --cache_test_results=no
+          --test_timeout=300 --test_output=errors
+          //evaluation/performance:test_cuda //libs/gpu:all
 
   windows:
-    # The same CUDA test on a Windows machine, with the same gates as gpu. The
+    # The same CUDA tests on a Windows machine, with the same gates as gpu. The
     # runner needs Bazel (Bazelisk, which reads .bazelversion), Visual Studio's
     # C++ tools, Git for Windows (its bash runs the steps), an NVIDIA driver and
     # a CUDA toolkit with nvcc on its PATH.
@@ -101,7 +108,12 @@ jobs:
           nvcc --version
           bazel --version
 
+      # Bazel does not see the GPU or its driver, so a cached pass would hide a
+      # device that is gone: every run tests again. The timeout leaves room for
+      # the driver to compile the kernels on their first run.
       - name: Build and test with CUDA on the GPU
         run: >-
           bazel test --//tools/bazel/features:cuda=true
-          --test_output=errors //evaluation/performance:test_cuda
+          --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 --cache_test_results=no
+          --test_timeout=300 --test_output=errors
+          //evaluation/performance:test_cuda //libs/gpu:all

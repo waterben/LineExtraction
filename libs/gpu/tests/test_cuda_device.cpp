@@ -2,6 +2,7 @@
 /// @brief Tests of the CUDA device probe, with and without CUDA in the build
 
 #include <gpu/backend.hpp>
+#include <gpu/environment.hpp>
 
 #include <gtest/gtest.h>
 
@@ -25,8 +26,14 @@ TEST(CudaDevice, AvailabilityFollowsTheDevice) {
 
 #if defined(LSFM_WITH_CUDA)
 
+/// @brief True when the job requires a device: a missing one then fails the test instead of skipping it
+bool device_required() { return !lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty(); }
+
 TEST(CudaDevice, ADeviceHasANameAndACapability) {
-  if (lsfm::cuda_device_count() < 1) GTEST_SKIP() << "no CUDA device";
+  if (lsfm::cuda_device_count() < 1) {
+    if (device_required()) FAIL() << "no CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   const auto device = lsfm::cuda_device(0);
   ASSERT_TRUE(device.has_value());
   EXPECT_FALSE(device->name.empty());
