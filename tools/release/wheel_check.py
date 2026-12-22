@@ -1,12 +1,15 @@
-"""Installs a CUDA wheel into an empty environment and reports what is wrong.
+"""Installs an `lsfm` wheel into an empty environment and reports what is wrong.
 
     python3 -m tools.release.wheel_check <wheel> --cuda 12.6 [--require-device]
+    python3 -m tools.release.wheel_check <wheel>
 
-First the file: its version names the toolkit, it requires NVIDIA's runtime
-packages, and it contains no NVIDIA library. Then the installed wheel, run by
+First the file: the version of a CUDA wheel names the toolkit, it requires
+NVIDIA's runtime packages and contains no NVIDIA library. Without `--cuda` the
+wheel is the CPU one, which must have none of that. Then the installed wheel, run by
 tools/release/wheel_smoke.py: every `le_*` module imports, every NVIDIA
 library comes from the environment rather than from a toolkit on the machine,
-no module needs another library than a documented one, and the gradient runs, on the CPU and, where there is a CUDA device, on it.
+no module needs another library than a documented one, and the gradient runs on the CPU. Where there is a CUDA device, the gradient
+and a frequency filter run on it too and must match the CPU.
 Without a device that last part is left out, unless `--require-device` asks
 for one. Exits 1 with one line per finding. It needs `uv`, `readelf` and PyPI.
 """
@@ -52,20 +55,27 @@ def is_nvidia_library(path: str) -> bool:
     return _NVIDIA_LIBRARY.match(PurePosixPath(path).name) is not None
 
 
-def wheel_findings(files: Iterable[str], metadata: str, cuda: str) -> list[str]:
+def wheel_findings(files: Iterable[str], metadata: str, cuda: str | None) -> list[str]:
     """What the wheel's file list and METADATA say that a wheel built with
-    the toolkit release `cuda`, such as 12.6, must not."""
+    the toolkit release `cuda`, such as 12.6, or without CUDA must not."""
     findings = [f"contains {name}" for name in files if is_nvidia_library(name)]
     headers = Parser().parsestr(metadata)
-    suffix = "+cu" + cuda.replace(".", "")
     version = headers["Version"] or ""
-    if not version.endswith(suffix):
-        findings.append(f"its version {version!r} does not end in {suffix}")
-    major = cuda.split(".")[0]
     required = {
         re.split(r"[^A-Za-z0-9._-]", requirement, maxsplit=1)[0]
         for requirement in headers.get_all("Requires-Dist") or []
     }
+    if cuda is None:
+        if "+" in version:
+            findings.append(f"its version {version!r} has a local part")
+        return findings + [
+            f"it requires {name}, which the CPU wheel does not need"
+            for name in sorted(required - {"numpy"})
+        ]
+    suffix = "+cu" + cuda.replace(".", "")
+    if not version.endswith(suffix):
+        findings.append(f"its version {version!r} does not end in {suffix}")
+    major = cuda.split(".")[0]
     findings += [
         f"it does not require {package}-cu{major}"
         for package in _NVIDIA_PACKAGES
@@ -87,10 +97,16 @@ def needed_findings(needed: Mapping[str, Iterable[str]]) -> list[str]:
 
 
 def run_findings(
-    report: Mapping[str, Any], environment: Path, *, require_device: bool
+    report: Mapping[str, Any],
+    environment: Path,
+    *,
+    cuda: bool = True,
+    require_device: bool,
 ) -> list[str]:
     """What wheel_smoke.py's report on the installed wheel shows is wrong."""
     libraries = [path for path in report["libraries"] if is_nvidia_library(path)]
+    if not cuda:
+        return [f"loads {path}, though it is the CPU wheel" for path in libraries]
     findings = [
         f"loads {path}, from outside the environment"
         for path in libraries
@@ -99,8 +115,10 @@ def run_findings(
     if not libraries:
         findings.append("loads no NVIDIA library, so it is no CUDA build")
     if report["device"]:
-        if not report["device_matches_cpu"]:
-            findings.append("the gradient on the device differs from the CPU's")
+        if set(report["device_backends"]) != {"cuda"}:
+            findings.append("an operator ran on the CPU under the policy 'cuda'")
+        elif not report["device_matches_cpu"]:
+            findings.append("a result of the device differs from the CPU's")
     elif require_device:
         findings.append("no CUDA device is usable, and one is required")
     elif report["auto_backend"] != "cpu":
@@ -156,9 +174,11 @@ def needed_libraries(environment: Path) -> dict[str, list[str]]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("wheel", type=Path)
-    parser.add_argument("--cuda", required=True, help="the toolkit release, as 12.6")
+    parser.add_argument("--cuda", help="the toolkit release of a CUDA wheel, as 12.6")
     parser.add_argument("--require-device", action="store_true")
     args = parser.parse_args(argv)
+    if args.require_device and args.cuda is None:
+        parser.error("--require-device needs --cuda")
 
     findings = wheel_findings(*read_wheel(args.wheel), args.cuda)
     # A wheel that is wrong as a file would only fail to install or import.
@@ -174,7 +194,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 libraries = [p for p in report["libraries"] if is_nvidia_library(p)]
                 print(json.dumps(report | {"libraries": libraries}, indent=2))
                 findings = run_findings(
-                    report, environment, require_device=args.require_device
+                    report,
+                    environment,
+                    cuda=args.cuda is not None,
+                    require_device=args.require_device,
                 ) + needed_findings(needed)
     for finding in findings:
         print(f"{args.wheel.name}: {finding}", file=sys.stderr)

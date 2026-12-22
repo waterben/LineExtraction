@@ -98,7 +98,8 @@ python3 -m tools.release.wheel_check build/release-cuda/*.whl --cuda 12.6 --requ
 The check needs `uv` and PyPI. It installs the wheel into an empty environment and
 fails if a module does not import, if an NVIDIA library comes from anywhere but the
 installed packages, if a module needs any other library than a documented one, or if
-the gradient on the device differs from the CPU's.
+the gradient or a frequency filter on the device differs from the CPU's. Without
+`--cuda` it checks the CPU wheel, as the release does before it publishes.
 
 ## The notes
 

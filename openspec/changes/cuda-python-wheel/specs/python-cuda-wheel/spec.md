@@ -35,16 +35,18 @@ library.
 
 #### Scenario: A machine with a CUDA device
 
-- **WHEN** the installed wheel computes a Sobel gradient with the policy `cuda`
-- **THEN** it runs on the device and equals the CPU's result
+- **WHEN** the installed wheel computes a Sobel gradient and a Log-Gabor quadrature
+  filter with the policy `cuda`
+- **THEN** both run on the device, the gradient equals the CPU's, and the filter
+  differs by at most a thousandth of its largest value
 
 ### Requirement: A release ships both wheels
 
 The release workflow SHALL build the CUDA wheel against the toolkit
 `containers/packages/toolchain.env` pins, on a hosted runner, and publish it with
 the CPU wheel under the same version and in the same `SHA256SUMS`. A CUDA wheel
-that fails to build or fails its check MUST stop the release before anything is
-published.
+that fails to build, or either wheel failing its check, MUST stop the release
+before anything is published.
 
 #### Scenario: The CUDA wheel does not import
 

@@ -105,6 +105,11 @@ jobs:
       - name: Install CUDA
         run: tools/dev/install-cuda.sh
 
+      # The settings of a CI build, as .github/actions/setup gives them to the
+      # other jobs: a stale MODULE.bazel.lock fails instead of being updated.
+      - name: Select the CI configuration
+        run: echo "common --config=ci" >> "$HOME/.bazelrc"
+
       - name: Build the CUDA wheel
         run: tools/release/build.sh --cuda "$VERSION" "$RUNNER_TEMP/cuda-wheel"
 
@@ -150,6 +155,13 @@ jobs:
 
       - name: Build the release files
         run: tools/release/build.sh "$VERSION" "$RUNNER_TEMP/release" "$RUNNER_TEMP/cuda-wheel"
+
+      # A CPU wheel that says or loads anything of CUDA, or does not import,
+      # stops the release here.
+      - name: Check the CPU wheel
+        run: |
+          shopt -s extglob
+          uv run python -m tools.release.wheel_check "$RUNNER_TEMP"/release/lsfm-!(*+*).whl
 
       - name: Publish the release
         env:

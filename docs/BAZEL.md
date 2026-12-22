@@ -706,8 +706,8 @@ from lsfm.data import TestImages
 
 ### Distribute to Other Machines
 
-The wheel is a self-contained `.whl` file that can be copied to any Linux x86_64 machine
-with Python 3.12:
+The wheel is one `.whl` file that can be copied to another Linux x86_64 machine that
+meets the requirements below:
 
 ```bash
 # Copy the wheel
@@ -740,7 +740,9 @@ pip install bazel-bin/python/lsfm-0.0.0+cu126-*.whl
 ```
 
 - Its version ends in the CUDA toolkit it was built with, `+cu126` for 12.6. Both
-  wheels are the distribution `lsfm`, so installing one replaces the other.
+  wheels are the distribution `lsfm`, so installing one replaces the other. Name the
+  file you want: where pip chooses from a directory with both, it takes the CUDA one,
+  whose version sorts higher.
 - It holds no NVIDIA library. It requires NVIDIA's `nvidia-cuda-runtime-cu12`,
   `nvidia-cublas-cu12`, `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about
   1 GB, under [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load

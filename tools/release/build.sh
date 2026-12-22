@@ -19,8 +19,7 @@
 #                ship beside the ones built here
 #
 # .github/workflows/release.yml runs it; run it locally to see what a release
-# would ship. The production images are not files: the workflow builds and
-# pushes them itself.
+# would ship.
 set -euo pipefail
 
 cuda=false

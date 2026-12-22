@@ -1,4 +1,4 @@
-"""What an installed CUDA wheel does, printed as one JSON object.
+"""What an installed wheel does, printed as one JSON object.
 
 tools/release/wheel_check.py runs this file with the interpreter of an
 environment that holds the wheel and nothing of this repository. So it
@@ -31,18 +31,30 @@ def main() -> None:
         gradient.process(image)
         gradients[mode] = gradient
 
+    # cuFFT is called on the device only.
     device = bool(le_gpu.cuda_available())
     matches = None
+    device_backends: list[str] = []
     if device:
         on_device = le_gpu.SwitchedGradient(
             "sobel", 3, le_gpu.BackendPolicy(mode="cuda")
         )
         on_device.process(image)
         cpu = gradients["cpu"]
-        matches = (
-            on_device.backend == "cuda"
-            and np.array_equal(on_device.gx, cpu.gx)
+        filters = {}
+        for mode in ("cpu", "cuda"):
+            filters[mode] = le_gpu.SwitchedQuadratureLgf(
+                policy=le_gpu.BackendPolicy(mode=mode)
+            )
+            filters[mode].process(image)
+        device_backends = [on_device.backend, filters["cuda"].backend]
+        even = filters["cpu"].even
+        matches = bool(
+            np.array_equal(on_device.gx, cpu.gx)
             and np.array_equal(on_device.gy, cpu.gy)
+            and np.allclose(
+                filters["cuda"].even, even, rtol=0, atol=1e-3 * np.abs(even).max()
+            )
         )
 
     # Read last, so a library a call loads late is in the list.
@@ -57,6 +69,7 @@ def main() -> None:
         "libraries": sorted(path for path in mapped if _SHARED_OBJECT.search(path)),
         "device": device,
         "auto_backend": gradients["auto"].backend,
+        "device_backends": device_backends,
         "device_matches_cpu": matches,
     }
     print(json.dumps(report))

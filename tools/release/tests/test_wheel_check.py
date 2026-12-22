@@ -31,6 +31,7 @@ def report(**changes: Any) -> dict[str, Any]:
         ],
         "device": False,
         "auto_backend": "cpu",
+        "device_backends": [],
         "device_matches_cpu": None,
     }
     return sound | changes
@@ -112,10 +113,42 @@ def test_leaving_the_cpu_without_a_device_is_a_finding() -> None:
     ]
 
 
-def test_a_device_that_differs_from_the_cpu_is_a_finding() -> None:
-    changed = report(device=True, auto_backend="cuda", device_matches_cpu=False)
-    assert wheel_check.run_findings(changed, ENVIRONMENT, require_device=True) == [
-        "the gradient on the device differs from the CPU's"
-    ]
-    sound = report(device=True, auto_backend="cuda", device_matches_cpu=True)
-    assert wheel_check.run_findings(sound, ENVIRONMENT, require_device=True) == []
+@pytest.mark.parametrize(
+    ("backends", "matches", "findings"),
+    [
+        (["cuda", "cuda"], True, []),
+        (
+            ["cuda", "cuda"],
+            False,
+            ["a result of the device differs from the CPU's"],
+        ),
+        (
+            ["cuda", "cpu"],
+            True,
+            ["an operator ran on the CPU under the policy 'cuda'"],
+        ),
+    ],
+)
+def test_a_device_must_run_both_operators_and_match_the_cpu(
+    backends: list[str], matches: bool, findings: list[str]
+) -> None:
+    changed = report(
+        device=True,
+        auto_backend="cuda",
+        device_backends=backends,
+        device_matches_cpu=matches,
+    )
+    found = wheel_check.run_findings(changed, ENVIRONMENT, require_device=True)
+    assert found == findings
+
+
+def test_the_cpu_wheel_must_have_no_trace_of_cuda() -> None:
+    cpu = "Name: lsfm\nVersion: 2026.1.5.1\nRequires-Dist: numpy>=1.24.0\n"
+    assert wheel_check.wheel_findings(FILES, cpu, None) == []
+    found = wheel_check.wheel_findings(FILES, METADATA, None)
+    assert found[0] == "its version '2026.1.5.1+cu126' has a local part"
+    assert "it requires nvidia-npp-cu12, which the CPU wheel does not need" in found
+    library = "/env/nvidia/npp/lib/libnppc.so.12"
+    assert wheel_check.run_findings(
+        report(libraries=[library]), ENVIRONMENT, cuda=False, require_device=False
+    ) == [f"loads {library}, though it is the CPU wheel"]
