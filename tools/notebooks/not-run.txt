@@ -1,8 +1,4 @@
 # Notebooks `make test-notebooks` leaves out, one path per line with the
-# reason. Each predates the check and is listed in docs/internal/backlog.md;
-# fix one, run it with `uv run python -m tools.notebooks.execute <path>`,
-# then remove its line.
-examples/notebooks/demo_stereo_reconstruction.ipynb  # needs the MDB download
-examples/notebooks/tutorial_1_fundamentals.ipynb  # needs the BSDS500 images; without them it plots an empty list
-examples/notebooks/tutorial_2_pipelines.ipynb  # needs the BSDS500 images under resources/datasets
-examples/notebooks/tutorial_3_evaluation.ipynb  # LsdFGioi moved to le_lsd_contrib
+# reason after two spaces and a `#`. None at present. A notebook in the gate
+# needs no download; list one here only with a reason, and remove its line
+# once `uv run python -m tools.notebooks.execute <path>` runs it.
