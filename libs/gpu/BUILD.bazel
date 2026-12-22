@@ -18,6 +18,7 @@ project_cc_library(
     # builds with CUDA; the define is private, so no header depends on it.
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
     deps = [
+        "//libs/edge:lib_edge",
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
         "//libs/lfd:lib_lfd_lbd",
@@ -34,7 +35,10 @@ project_cc_library(
 
 project_cc_tests(
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
-    deps = [":lib_gpu"],
+    deps = [
+        ":lib_gpu",
+        "//libs/lsd:lib_lsd",
+    ],
 )
 
 # 10 000 descriptors against 10 000 take 1.6 GB on the CPU and seconds per row.

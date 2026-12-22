@@ -1,0 +1,49 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+#if defined(LSFM_WITH_CUDA)
+
+#  include "device_derivatives.hpp"
+
+namespace lsfm {
+namespace detail {
+
+namespace {
+
+/// @brief A 1-D kernel as the row of `CV_32F` the CUDA filters take.
+cv::Mat as_float_row(const cv::Mat& kernel) {
+  cv::Mat row;
+  kernel.reshape(1, 1).convertTo(row, CV_32F);
+  return row;
+}
+
+}  // namespace
+
+DeviceDerivatives::DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& smoothing, int device)
+    : device_(device) {
+  cv::cuda::setDevice(device_);
+  const cv::Mat d = as_float_row(derivative);
+  const cv::Mat s = as_float_row(smoothing);
+  // gx: derivative along the rows, smoothing along the columns, as `cv::sepFilter2D(img, gx, ..., kx, ky)` does.
+  filter_x_ = cv::cuda::createSeparableLinearFilter(CV_8UC1, CV_32FC1, d, s, cv::Point(-1, -1), cv::BORDER_REFLECT_101,
+                                                    cv::BORDER_REFLECT_101);
+  filter_y_ = cv::cuda::createSeparableLinearFilter(CV_8UC1, CV_32FC1, s, d, cv::Point(-1, -1), cv::BORDER_REFLECT_101,
+                                                    cv::BORDER_REFLECT_101);
+}
+
+void DeviceDerivatives::process(const cv::Mat& img) {
+  cv::cuda::setDevice(device_);
+  src_.upload(img);
+  filter_x_->apply(src_, gx32_);
+  filter_y_->apply(src_, gy32_);
+  gx32_.convertTo(gx16_, CV_16S);
+  gy32_.convertTo(gy16_, CV_16S);
+}
+
+}  // namespace detail
+}  // namespace lsfm
+
+#endif

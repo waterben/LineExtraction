@@ -1,0 +1,102 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file edge_stage.hpp
+/// @brief The part of the switched edge source that does not depend on the CPU source's type.
+
+#pragma once
+
+#include <gpu/backend.hpp>
+#include <opencv2/core.hpp>
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace lsfm {
+namespace detail {
+
+/// @brief The current settings of a CPU edge source, as the device path needs them.
+struct EdgeRequest {
+  std::string derivative{};     ///< @brief The name of the derivative, for the operation name
+  cv::Mat derivative_kernel{};  ///< @brief The derivative's 1-D derivative kernel
+  cv::Mat smoothing_kernel{};   ///< @brief The derivative's 1-D smoothing kernel
+  bool use_direction = false;   ///< @brief True when the suppression reads the direction image
+  int low = 0;                  ///< @brief The lower threshold of the squared magnitude
+  int high = 0;                 ///< @brief The upper threshold of the squared magnitude
+  int border = 1;               ///< @brief The width of the frame without edges
+  int directions = 8;           ///< @brief The directions of the direction map, 8 or 4
+};
+
+/// @brief Chooses the backend per image and holds the device path with its results.
+class EdgeStage {
+ public:
+  /// @brief Create a stage with the default policy and this machine's context.
+  /// @throws std::runtime_error When `BackendContext::detect` does.
+  EdgeStage();
+
+  /// @brief Destroy the stage and its device state.
+  ~EdgeStage();
+
+  EdgeStage(const EdgeStage&) = delete;
+  EdgeStage& operator=(const EdgeStage&) = delete;
+
+  /// @brief Decide the next images with another policy.
+  /// @param policy What the caller asks for.
+  /// @param context What the machine offers; its warner and calibration must outlive the stage.
+  /// @throws cv::Exception When the download of the last image's results fails; the policy is then unchanged.
+  void policy(const BackendPolicy& policy, const BackendContext& context);
+
+  /// @brief The policy.
+  /// @return What the caller asked for last.
+  [[nodiscard]] const BackendPolicy& policy() const;
+
+  /// @brief Process an image on the device where the policy and the image allow it.
+  /// @param img The image.
+  /// @param request The settings of the source.
+  /// @return True when the device processed the image; false when the caller has to run the CPU source.
+  [[nodiscard]] bool process(const cv::Mat& img, const EdgeRequest& request);
+
+  /// @brief The choice of the last `process` and why.
+  /// @return The choice; its backend is the CPU before the first call.
+  [[nodiscard]] const BackendChoice& choice() const;
+
+  /// @brief Whether the last image's results are the device's.
+  /// @return False before the first call.
+  [[nodiscard]] bool on_device() const;
+
+  /// @brief The x derivative, downloaded on the first call.
+  /// @return A `CV_16S` image.
+  [[nodiscard]] const cv::Mat& gx() const;
+
+  /// @brief The y derivative, downloaded on the first call.
+  /// @return A `CV_16S` image.
+  [[nodiscard]] const cv::Mat& gy() const;
+
+  /// @brief The squared magnitude, downloaded on the first call.
+  /// @return A `CV_32S` image.
+  [[nodiscard]] const cv::Mat& magnitude() const;
+
+  /// @brief The largest squared magnitude inside the border.
+  /// @return The maximum.
+  [[nodiscard]] double magnitude_max() const;
+
+  /// @brief The direction map.
+  /// @return A `CV_8S` image.
+  [[nodiscard]] const cv::Mat& direction_map() const;
+
+  /// @brief The seeds.
+  /// @return Their linear indices in row-major order.
+  [[nodiscard]] const std::vector<std::size_t>& seeds() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace detail
+}  // namespace lsfm

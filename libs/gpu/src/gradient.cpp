@@ -5,12 +5,14 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include "device_gradient.hpp"
+#include "device_support.hpp"
 #include <gpu/gradient.hpp>
 #include <imgproc/derivative.hpp>
 #include <imgproc/derivative_gradient.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -155,21 +157,9 @@ void SwitchedGradient::process(const cv::Mat& img) {
   Impl& impl = *impl_;
   impl.have_gx = impl.have_gy = impl.have_mag = impl.have_dir = false;
 
-  const std::size_t reach = impl.taps / 2;
   BackendChoice choice;
-  if (impl.taps > static_cast<std::size_t>(kMaxGpuKernelTaps)) {
-    choice = BackendChoice{Backend::kCpu, "the kernel has " + std::to_string(impl.taps) + " taps, more than the " +
-                                              std::to_string(kMaxGpuKernelTaps) + " the GPU filters support"};
-  } else if (img.isSubmatrix()) {
-    // The CPU filters read the pixels around a region of interest from its parent image; an upload keeps
-    // only the region, so the borders would differ.
-    choice = BackendChoice{Backend::kCpu,
-                           "the image is a region of a larger one, whose surrounding pixels the GPU cannot see"};
-  } else if (static_cast<std::size_t>(std::min(img.rows, img.cols)) <= reach) {
-    // The GPU filters reflect a border once, the CPU's reflect periodically; they agree only when the image is
-    // larger than the kernel's reach.
-    choice = BackendChoice{Backend::kCpu, "the image is not larger than the kernel's reach of " +
-                                              std::to_string(reach) + " pixels, where the GPU border differs"};
+  if (std::optional<std::string> reason = detail::reason_to_filter_on_cpu(img, impl.taps)) {
+    choice = BackendChoice{Backend::kCpu, *std::move(reason)};
   } else {
     Workload work;
     work.operation = impl.operation;
