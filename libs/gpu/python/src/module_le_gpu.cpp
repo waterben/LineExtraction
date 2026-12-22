@@ -19,7 +19,8 @@ PYBIND11_MODULE(le_gpu, m) {
       "operators that follow that choice for each image; SwitchedLbd,\n"
       "SwitchedLrDescriptor and SwitchedMatcher compute and match line\n"
       "descriptors per call. LsdChains is a line detector, a le_lsd.LsdBase,\n"
-      "that runs where the policy says from the image to the segments.\n"
+      "that runs where the policy says from the image to the segments, and\n"
+      "LineStream detects the same lines frame after frame in the background.\n"
       "In a build without CUDA the GPU is never available.";
   lsfm::python::bind_gpu(m);
 }

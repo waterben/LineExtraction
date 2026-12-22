@@ -31,6 +31,9 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
 compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
+[measure_line_stream](tools/measure_line_stream.cpp) plays frames into the
+`LineStream` of `lib_gpu` at a camera's rate and prints how long each took to its
+segments ([results](#line-segments-at-a-cameras-rate)).
 
 ## Building & Running
 

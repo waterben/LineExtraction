@@ -33,7 +33,11 @@ class DeviceDerivatives {
   /// @param img A single-channel 8-bit host image.
   void process(const cv::Mat& img);
 
-  /// @brief The last image.
+  /// @brief Make the device current and filter an image that is there already.
+  /// @param img A single-channel 8-bit image on the device.
+  void process(const cv::cuda::GpuMat& img);
+
+  /// @brief The last image that was uploaded here.
   /// @return A `CV_8U` device image.
   [[nodiscard]] const cv::cuda::GpuMat& image() const { return src_; }
 
@@ -46,6 +50,8 @@ class DeviceDerivatives {
   [[nodiscard]] const cv::cuda::GpuMat& gy() const { return gy16_; }
 
  private:
+  void filter(const cv::cuda::GpuMat& img);
+
   int device_;
   cv::Ptr<cv::cuda::Filter> filter_x_{};
   cv::Ptr<cv::cuda::Filter> filter_y_{};

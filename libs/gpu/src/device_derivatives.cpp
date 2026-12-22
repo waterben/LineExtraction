@@ -37,8 +37,17 @@ DeviceDerivatives::DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& s
 void DeviceDerivatives::process(const cv::Mat& img) {
   cv::cuda::setDevice(device_);
   src_.upload(img);
-  filter_x_->apply(src_, gx32_);
-  filter_y_->apply(src_, gy32_);
+  filter(src_);
+}
+
+void DeviceDerivatives::process(const cv::cuda::GpuMat& img) {
+  cv::cuda::setDevice(device_);
+  filter(img);
+}
+
+void DeviceDerivatives::filter(const cv::cuda::GpuMat& img) {
+  filter_x_->apply(img, gx32_);
+  filter_y_->apply(img, gy32_);
   gx32_.convertTo(gx16_, CV_16S);
   gy32_.convertTo(gy16_, CV_16S);
 }

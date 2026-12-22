@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <opencv2/core.hpp>
 
@@ -59,6 +60,16 @@ class DeviceLineChains {
   /// @throws std::bad_alloc When the device memory does not suffice for the kernels. OpenCV holds the images and the
   /// results on the device and does the copies; it reports both failures as a `cv::Exception`.
   [[nodiscard]] LineChains detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times = nullptr);
+
+  /// @brief Do the same for a frame whose upload was started, after waiting for that upload.
+  /// @param frame The frame, on the device of this object.
+  /// @param settings The settings.
+  /// @param times As in the other overload; the upload is what of it was left to wait for.
+  /// @return The points, the chains and the segments of `detect_line_chains`.
+  /// @throws cv::Exception As the other overload does, and for a frame without an image or on another device.
+  /// @throws std::runtime_error When a CUDA call of the kernels fails.
+  /// @throws std::bad_alloc When the device memory does not suffice for the kernels.
+  [[nodiscard]] LineChains detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times = nullptr);
 
  private:
   struct Impl;

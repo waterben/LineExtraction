@@ -1,0 +1,354 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file test_line_stream.cpp
+/// @brief Tests of the line detection in the background: the order, the bound and the errors on the CPU, and the device
+/// against `LsdChains`
+
+#include <gpu/environment.hpp>
+#include <gpu/line_stream.hpp>
+#include <gpu/lsd_chains.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using lsfm::Backend;
+using lsfm::BackendContext;
+using lsfm::BackendMode;
+using lsfm::BackendPolicy;
+using lsfm::LineStream;
+using lsfm::LineStreamSettings;
+using lsfm::LsdChains;
+using lsfm::StreamedLines;
+
+using Segments = std::vector<lsfm::LineSegment2f>;
+
+BackendPolicy policy_of(BackendMode mode) {
+  BackendPolicy policy;
+  policy.mode = mode;
+  return policy;
+}
+
+BackendContext context_of(bool cuda_usable) {
+  BackendContext context;
+  context.cuda_usable = cuda_usable;
+  return context;
+}
+
+/// @brief A stream or a detector on the CPU.
+const BackendPolicy kCpuPolicy = policy_of(BackendMode::kCpu);
+
+/// @brief A frame under noise whose quadrangle moves with the index, so that no two frames have the same segments.
+cv::Mat frame_of(int index, const cv::Size& size = cv::Size(320, 240)) {
+  cv::Mat image(size, CV_8UC1, cv::Scalar(60));
+  const int shift = 3 * index % (size.width / 3);
+  const std::vector<cv::Point> quad{{10 + shift, 20},
+                                    {size.width / 2 + shift, 10 + index % 7},
+                                    {size.width / 2 + shift, size.height - 20},
+                                    {25 + shift, size.height - 35}};
+  cv::fillConvexPoly(image, quad, cv::Scalar(200));
+  cv::Mat noise(size, CV_8UC1);
+  cv::RNG rng(static_cast<std::uint64_t>(index) + 1);
+  rng.fill(noise, cv::RNG::UNIFORM, 0, 50);
+  cv::GaussianBlur(image + noise, image, cv::Size(5, 5), 1.0);
+  return image;
+}
+
+/// @brief What the detector finds, with the settings of a stream.
+Segments reference(const cv::Mat& image,
+                   const LineStreamSettings& settings = {},
+                   BackendMode mode = BackendMode::kCpu) {
+  LsdChains<float> detector(policy_of(mode), context_of(mode != BackendMode::kCpu));
+  detector.thresholdLow(settings.nms_th_low);
+  detector.thresholdHigh(settings.nms_th_high);
+  detector.minPixels(settings.edge_min_pixels);
+  detector.distance(settings.split_error_distance);
+  detector.kernelSize(settings.grad_kernel_size);
+  detector.detect(image);
+  const auto& segments = detector.lineSegments();
+  return Segments(segments.begin(), segments.end());
+}
+
+/// @brief Both come from the same code on the same backend, so they are equal to the last bit.
+void expect_equal(const Segments& actual, const Segments& expected) {
+  ASSERT_EQ(actual.size(), expected.size());
+  for (std::size_t i = 0; i != expected.size(); ++i) {
+    EXPECT_EQ(actual[i].normalX(), expected[i].normalX()) << i;
+    EXPECT_EQ(actual[i].normalY(), expected[i].normalY()) << i;
+    EXPECT_EQ(actual[i].endPoints(), expected[i].endPoints()) << i;
+  }
+}
+
+LineStream<float> cpu_stream(int depth = 2) {
+  LineStreamSettings settings;
+  settings.depth = depth;
+  return LineStream<float>(settings, kCpuPolicy, context_of(false));
+}
+
+TEST(Stream, FramesComeBackInOrder) {
+  LineStream<float> stream = cpu_stream(3);
+  EXPECT_FALSE(stream.pop().has_value());
+  EXPECT_FALSE(stream.ready());
+  int popped = 0;
+  const auto pop = [&] {
+    const auto lines = stream.pop();
+    ASSERT_TRUE(lines.has_value());
+    EXPECT_EQ(lines->frame, static_cast<std::uint64_t>(popped));
+    EXPECT_EQ(lines->choice.backend, Backend::kCpu);
+    EXPECT_FALSE(lines->choice.reason.empty());
+    EXPECT_GT(lines->milliseconds, 0.0);
+    const Segments expected = reference(frame_of(popped));
+    EXPECT_GT(expected.size(), 3U);
+    expect_equal(lines->segments, expected);
+    ++popped;
+  };
+  for (int index = 0; index != 10; ++index) {
+    ASSERT_TRUE(stream.push(frame_of(index)));
+    if (stream.pending() == 3) pop();
+  }
+  while (stream.pending() > 0) pop();
+  EXPECT_EQ(popped, 10);
+  EXPECT_FALSE(stream.pop().has_value());
+}
+
+TEST(Stream, AFullStreamTakesNothing) {
+  for (const int depth : {1, 2, 4}) {
+    SCOPED_TRACE(depth);
+    LineStream<float> stream = cpu_stream(depth);
+    for (int index = 0; index != depth; ++index) ASSERT_TRUE(stream.push(frame_of(index)));
+    EXPECT_FALSE(stream.push(frame_of(90)));
+    EXPECT_EQ(stream.pending(), depth);
+    ASSERT_TRUE(stream.pop().has_value());
+    EXPECT_EQ(stream.pending(), depth - 1);
+    ASSERT_TRUE(stream.push(frame_of(depth)));
+    // The refused frame got no number and left nothing behind.
+    std::uint64_t number = 1;
+    while (const auto lines = stream.pop()) {
+      EXPECT_EQ(lines->frame, number);
+      expect_equal(lines->segments, reference(frame_of(static_cast<int>(number))));
+      ++number;
+    }
+    EXPECT_EQ(number, static_cast<std::uint64_t>(depth) + 1);
+  }
+}
+
+TEST(Stream, TheCallerMayReuseItsImage) {
+  LineStream<float> stream = cpu_stream();
+  cv::Mat image = frame_of(4);
+  ASSERT_TRUE(stream.push(image));
+  image.setTo(0);
+  expect_equal(stream.pop()->segments, reference(frame_of(4)));
+}
+
+TEST(Stream, OneThreadPushesAndAnotherPops) {
+  constexpr int kFrames = 40;
+  LineStream<float> stream = cpu_stream();
+  std::thread camera([&stream] {
+    for (int index = 0; index != kFrames;) {
+      if (stream.push(frame_of(index))) {
+        ++index;
+      } else {
+        std::this_thread::yield();
+      }
+    }
+  });
+  std::vector<StreamedLines<float>> results;
+  while (results.size() != kFrames) {
+    if (auto lines = stream.pop()) {
+      results.push_back(std::move(*lines));
+    } else {
+      std::this_thread::yield();
+    }
+  }
+  camera.join();
+  for (int index = 0; index != kFrames; ++index) {
+    SCOPED_TRACE(index);
+    const auto& lines = results[static_cast<std::size_t>(index)];
+    EXPECT_EQ(lines.frame, static_cast<std::uint64_t>(index));
+    expect_equal(lines.segments, reference(frame_of(index)));
+  }
+}
+
+TEST(Stream, ReadySaysThatAFrameIsDone) {
+  LineStream<float> stream = cpu_stream();
+  ASSERT_TRUE(stream.push(frame_of(0)));
+  while (!stream.ready()) std::this_thread::yield();
+  EXPECT_EQ(stream.pending(), 1);
+  EXPECT_TRUE(stream.pop().has_value());
+  EXPECT_FALSE(stream.ready());
+}
+
+TEST(Stream, EndsWithFramesPending) {
+  for (int round = 0; round != 20; ++round) {
+    LineStream<float> stream = cpu_stream(4);
+    for (int index = 0; index != round % 5; ++index) ASSERT_TRUE(stream.push(frame_of(index)));
+  }
+}
+
+TEST(Stream, TheFrameSizeMayChange) {
+  LineStream<float> stream = cpu_stream();
+  const std::vector<cv::Size> sizes{{320, 240}, {200, 300}, {64, 64}, {640, 480}, {320, 240}};
+  for (std::size_t i = 0; i != sizes.size(); ++i) {
+    ASSERT_TRUE(stream.push(frame_of(static_cast<int>(i), sizes[i])));
+    if (stream.pending() == 2) static_cast<void>(stream.pop());
+  }
+  expect_equal(stream.pop()->segments, reference(frame_of(4, sizes[4])));
+}
+
+TEST(Stream, ARegionIsAnImageOfItsOwn) {
+  LineStream<float> stream = cpu_stream();
+  const cv::Mat region = frame_of(2)(cv::Rect(40, 30, 200, 160));
+  ASSERT_TRUE(stream.push(region));
+  expect_equal(stream.pop()->segments, reference(region.clone()));
+}
+
+TEST(Stream, GivesDoubleSegmentsToo) {
+  LineStream<double> stream(LineStreamSettings{}, kCpuPolicy, context_of(false));
+  ASSERT_TRUE(stream.push(frame_of(3)));
+  const auto lines = stream.pop();
+  const Segments expected = reference(frame_of(3));
+  ASSERT_EQ(lines->segments.size(), expected.size());
+  EXPECT_NEAR(lines->segments[0].normalX(), static_cast<double>(expected[0].normalX()), 1e-6);
+}
+
+TEST(Settings, AreThoseOfLsdChains) {
+  const LsdChains<float> detector(kCpuPolicy, context_of(false));
+  const LineStreamSettings defaults;
+  EXPECT_EQ(defaults.nms_th_low, detector.thresholdLow());
+  EXPECT_EQ(defaults.nms_th_high, detector.thresholdHigh());
+  EXPECT_EQ(defaults.edge_min_pixels, detector.minPixels());
+  EXPECT_EQ(defaults.split_error_distance, detector.distance());
+  EXPECT_EQ(defaults.grad_kernel_size, detector.kernelSize());
+
+  LineStreamSettings settings;
+  settings.nms_th_low = 0.03F;
+  settings.nms_th_high = 0.05F;
+  settings.edge_min_pixels = 20;
+  settings.split_error_distance = 1.F;
+  settings.grad_kernel_size = 5;
+  LineStream<float> stream(settings, kCpuPolicy, context_of(false));
+  ASSERT_TRUE(stream.push(frame_of(5)));
+  const Segments expected = reference(frame_of(5), settings);
+  EXPECT_NE(expected.size(), reference(frame_of(5)).size());
+  expect_equal(stream.pop()->segments, expected);
+}
+
+TEST(Settings, OutOfRangeAreRefused) {
+  const auto refused = [](auto change) {
+    LineStreamSettings settings;
+    change(settings);
+    EXPECT_THROW(LineStream<float>(settings, kCpuPolicy, context_of(false)), std::invalid_argument);
+  };
+  refused([](LineStreamSettings& s) { s.nms_th_low = 0.F; });
+  refused([](LineStreamSettings& s) { s.nms_th_high = 1.5F; });
+  refused([](LineStreamSettings& s) { s.nms_th_low = 0.5F; });
+  refused([](LineStreamSettings& s) { s.edge_min_pixels = 1; });
+  refused([](LineStreamSettings& s) { s.split_error_distance = -1.F; });
+  refused([](LineStreamSettings& s) { s.grad_kernel_size = 7; });
+  refused([](LineStreamSettings& s) { s.depth = 0; });
+}
+
+TEST(Stream, ARefusedImageIsNotTaken) {
+  LineStream<float> stream = cpu_stream();
+  ASSERT_TRUE(stream.push(frame_of(0)));
+  cv::Mat color;
+  cv::cvtColor(frame_of(0), color, cv::COLOR_GRAY2BGR);
+  EXPECT_THROW(static_cast<void>(stream.push(color)), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(stream.push(cv::Mat())), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(stream.push(cv::Mat::zeros(1, 32768, CV_8UC1))), std::invalid_argument);
+  EXPECT_EQ(stream.pending(), 1);
+  ASSERT_TRUE(stream.push(frame_of(1)));
+  EXPECT_EQ(stream.pop()->frame, 0U);
+  const auto second = stream.pop();
+  EXPECT_EQ(second->frame, 1U);
+  expect_equal(second->segments, reference(frame_of(1)));
+}
+
+TEST(Backends, ADeviceErrorRunsOnTheCpuAndSaysSo) {
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 1000;  // No machine has this many devices, and a build without CUDA has none, so using it fails.
+  LineStream<float> stream(LineStreamSettings{}, policy, context_of(true));
+  for (int index = 0; index != 5; ++index) {
+    ASSERT_TRUE(stream.push(frame_of(index)));
+    const auto lines = stream.pop();
+    EXPECT_EQ(lines->choice.backend, Backend::kCpu);
+    EXPECT_EQ(lines->choice.reason.rfind("the device failed (", 0), 0U) << lines->choice.reason;
+    expect_equal(lines->segments, reference(frame_of(index)));
+  }
+}
+
+TEST(Backends, TheThresholdCountsThePixelsOfEachFrame) {
+  BackendPolicy policy;
+  policy.device = 1000;  // Where the policy chooses CUDA, the device is tried and fails.
+  policy.min_pixels = 320 * 240;
+  LineStream<float> stream(LineStreamSettings{}, policy, context_of(true));
+  for (const bool enough : {true, false}) {
+    ASSERT_TRUE(stream.push(frame_of(0, enough ? cv::Size(320, 240) : cv::Size(319, 240))));
+    const std::string reason = stream.pop()->choice.reason;
+    EXPECT_EQ(reason.rfind("the device failed (", 0) == 0, enough) << reason;
+  }
+}
+
+/// @brief Whether device 0 can run the kernels; without it the running test is skipped or, where a device is required,
+/// failed.
+bool have_device() {
+  if (lsfm::cuda_available(0)) return true;
+  if (!lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty()) {
+    ADD_FAILURE() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+  } else {
+    [] { GTEST_SKIP() << "no usable CUDA device"; }();
+  }
+  return false;
+}
+
+TEST(DevicePath, AFullStreamGivesWhatTheDetectorGives) {
+  if (!have_device()) return;
+  // A size change in the middle makes the buffers anew while other frames are in work.
+  constexpr int kFrames = 60;
+  const auto size_of = [](int index) { return index / 20 == 1 ? cv::Size(640, 480) : cv::Size(1920, 1080); };
+  for (const int depth : {1, 3}) {
+    SCOPED_TRACE(depth);
+    LineStreamSettings settings;
+    settings.depth = depth;
+    LineStream<float> stream(settings, policy_of(BackendMode::kCuda), context_of(true));
+    int pushed = 0;
+    for (int popped = 0; popped != kFrames; ++popped) {
+      SCOPED_TRACE(popped);
+      while (pushed != kFrames && stream.push(frame_of(pushed, size_of(pushed)))) ++pushed;
+      const auto lines = stream.pop();
+      ASSERT_TRUE(lines.has_value());
+      ASSERT_EQ(lines->choice.backend, Backend::kCuda) << lines->choice.reason;
+      EXPECT_EQ(lines->frame, static_cast<std::uint64_t>(popped));
+      const Segments expected = reference(frame_of(popped, size_of(popped)), settings, BackendMode::kCuda);
+      EXPECT_FALSE(expected.empty());
+      expect_equal(lines->segments, expected);
+    }
+  }
+}
+
+TEST(DevicePath, EndsWithUploadsUnderWay) {
+  if (!have_device()) return;
+  for (int round = 0; round != 10; ++round) {
+    LineStreamSettings settings;
+    settings.depth = 4;
+    LineStream<float> stream(settings, policy_of(BackendMode::kCuda), context_of(true));
+    for (int index = 0; index != 4; ++index) ASSERT_TRUE(stream.push(frame_of(index, cv::Size(1920, 1080))));
+  }
+}
+
+}  // namespace
