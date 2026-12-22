@@ -4,27 +4,31 @@
 
 Depends: none
 
-- [ ] 1.1 Interpolate rows above and below the image from the border
+- [x] 1.1 Interpolate rows above and below the image from the border
   - Test: `libs/imgproc/tests/test_interpolate.cpp::LinearReadsBorderRows` -- fails today because the row index is not checked where only `x` has a fraction
   - Change: `libs/imgproc/include/imgproc/interpolate.hpp`, `libs/imgproc/tests/test_interpolate.cpp`
   - Validate: `bazel test //libs/imgproc:test_interpolate`
-- [ ] 1.2 Create image and gradient descriptors for a `LineSegment`
+  - Outcome: passes; without the row check the test reads 1000, the pixel past the image, instead of 1.5 (`bazel test -c opt //libs/imgproc:test_interpolate`)
+- [x] 1.2 Create image and gradient descriptors for a `LineSegment`
   - Test: `libs/lfd/tests/test_generic_descriptor.cpp::ImageMatchesDirectSums` -- fails today because the helpers assign its points to `cv::Point_`
   - Change: `libs/lfd/include/lfd/GenericDescriptor.hpp`, `libs/lfd/tests/test_generic_descriptor.cpp`
   - Validate: `bazel test //libs/lfd:test_generic_descriptor`
-- [ ] 1.3 Remove the mean and iterate helpers
+  - Outcome: passes; both helpers equal sums over positions computed from the end points. The test of one band found NaN from a variance rounded below 0, now 0
+- [x] 1.3 Remove the mean and iterate helpers
   - Test: none -- removes code no target can use
   - Change: `libs/lfd/include/lfd/GenericDescriptor.hpp`, `libs/lfd/README.md`, `examples/lfd/src/dsc_test.cpp`
   - Validate: `bazel build //libs/lfd/... //examples/lfd/...`
+  - Outcome: builds
 
 ## 2. WP-002 Options of the matchers and filters
 
 Depends: none
 
-- [ ] 2.1 Apply an option set through `OptionManager`
+- [x] 2.1 Apply an option set through `OptionManager`
   - Test: `libs/lfd/tests/test_matcher_options.cpp::StereoLineFilterAppliesOptions` -- fails today because the value never reaches the class
   - Change: `libs/lfd/include/lfd/GlobalRotationFilter.hpp`, `libs/lfd/include/lfd/StereoLineFilter.hpp`, `libs/lfd/include/lfd/StereoLineMatcher.hpp`, `libs/lfd/include/lfd/StereoPointFilter.hpp`, `libs/lfd/include/lfd/StereoPointMatcher.hpp`, `libs/lfd/include/lfd/MotionLineFilter.hpp`, `libs/lfd/include/lfd/MotionLineMatcher.hpp`, `libs/lfd/include/lfd/MotionPointFilter.hpp`, `libs/lfd/include/lfd/MotionPointMatcher.hpp`, `libs/lfd/include/lfd/FeatureMatcher.hpp`, `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp`, `libs/lfd/tests/test_matcher_options.cpp`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/lfd/...`
+  - Outcome: 6 of 6 test targets pass, the existing ones unedited
 
 ## 3. WP-003 Headers without hidden defects
 

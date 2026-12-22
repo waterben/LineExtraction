@@ -15,6 +15,7 @@
 #include <utility/option_manager.hpp>
 
 #include <algorithm>
+#include <limits>
 
 namespace lsfm {
 
@@ -647,7 +648,7 @@ class FmBruteForce : public OptionManager {
   /// @brief Apply an option value by name.
   /// @param name Option name ("k" or "radius").
   /// @param value New value for the option.
-  void setOptionImpl(const std::string& name, double value) {
+  void setOptionImpl(const std::string& name, double value) override {
     if (name == "k") {
       if (value >= 0 && value <= std::numeric_limits<int>::max()) {
         k_ = static_cast<int>(value);

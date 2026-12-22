@@ -19,5 +19,7 @@ project_cc_library(
 project_cc_tests(
     deps = [
         ":lib_lfd",
+        # The sparse solver PairwiseLineMatcher.hpp calls through ARPACK++
+        "@superlu",
     ],
 )

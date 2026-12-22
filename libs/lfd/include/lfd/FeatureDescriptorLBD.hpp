@@ -464,7 +464,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   /// Supports "num_band" (1-100) and "width_band" (1-100).
   /// @param name Option name
   /// @param value New option value
-  void setOptionImpl(const std::string& name, double value) {
+  void setOptionImpl(const std::string& name, double value) override {
     if (name == "num_band") {
       if (value >= 1 && value <= 100) {
         numBand = static_cast<ushort>(value);

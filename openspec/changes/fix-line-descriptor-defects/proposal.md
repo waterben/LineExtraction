@@ -15,14 +15,20 @@ by a Bazel feature.
 ## What Changes
 
 - `LinearInterpolator::get` reads border rows through the border rule of the
-  overload, in all three overloads, instead of past the image.
+  overload, in all three overloads, instead of past the image. The border
+  overloads of `LinearInterpolator` and `CubicInterpolator` apply that rule at
+  whole positions too, and the row and column forms with a border compile.
 - `GchImgInterpolate` and `GchGradInterpolate` compile with `LineSegment` and
-  are tested against sums computed independently of them.
+  are tested against sums computed independently of them. A single band of equal
+  values has deviation 0, not NaN from a variance rounded below 0. The descriptors'
+  constructors from a pointer compile.
 - The mean and iterate variants (`GchImgMean`, `GchGradMean`, `GchGradImgMean`,
   `GchImgIterate`, `GchGradIterate`, `GchGradImgIterate`) are removed.
 - Every `OptionManager` subclass in `libs/lfd` that registers an option applies
   it: `setOptionImpl` overrides the base's with `double`. One that registers
-  none has no `setOptionImpl`.
+  none has no `setOptionImpl`. `getMatcher()` of the matchers compiles, so the
+  options of the matcher inside can be set. The matching still does not read
+  `distTh` and `maxPixelDist`, which the backlog records.
 - `StereoPointMatcher` keeps the distance threshold and the matcher settings its
   constructor takes, instead of asserting on an uninitialized value.
 - `MotionPointMatcher.hpp` and `PairwiseLineMatcher.hpp` compile on their own.

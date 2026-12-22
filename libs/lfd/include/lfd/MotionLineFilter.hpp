@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <assert.h>
+#include <limits>
 
 namespace lsfm {
 
@@ -47,7 +48,7 @@ void pixelOfLine(FT x1, FT y1, FT x2, FT y2, std::vector<std::pair<int, int>>& p
 
   int prevX = static_cast<int>(std::floor(currX));
   int prevY = static_cast<int>(std::floor(currY));
-  pixel.push_back(std::pair<int, int>(std::floor(prevX), std::floor(prevY)));
+  pixel.push_back(std::pair<int, int>(prevX, prevY));
 
   if (dirY < 0) {
     while (prevX < static_cast<int>(std::floor(x2)) || prevY > static_cast<int>(std::floor(y2))) {
@@ -56,7 +57,7 @@ void pixelOfLine(FT x1, FT y1, FT x2, FT y2, std::vector<std::pair<int, int>>& p
       if (std::floor(currX) == std::floor(x2) || dirX == 0) {
         xStep = std::numeric_limits<FT>::max();
       } else {
-        xStep = std::abs((std::floor(currX + 1.0) - currX) / dirX);
+        xStep = static_cast<FT>(std::abs((std::floor(currX + 1.0) - currX) / dirX));
       }
       if (std::floor(currY) == std::floor(y2) || dirY == 0) {
         yStep = std::numeric_limits<FT>::max();
@@ -82,7 +83,7 @@ void pixelOfLine(FT x1, FT y1, FT x2, FT y2, std::vector<std::pair<int, int>>& p
         }
 
       } else {
-        currX = std::floor(currX + 1.0);
+        currX = static_cast<FT>(std::floor(currX + 1.0));
         currY += xStep * dirY;
 
         prevX = static_cast<int>(std::floor(currX));
@@ -97,22 +98,22 @@ void pixelOfLine(FT x1, FT y1, FT x2, FT y2, std::vector<std::pair<int, int>>& p
       if (std::floor(currX) == std::floor(x2) || dirX == 0) {
         xStep = std::numeric_limits<FT>::max();
       } else {
-        xStep = std::abs((std::floor(currX + 1.0) - currX) / dirX);
+        xStep = static_cast<FT>(std::abs((std::floor(currX + 1.0) - currX) / dirX));
       }
       if (std::floor(currY) == std::floor(y2)) {
         yStep = std::numeric_limits<FT>::max();
       } else {
-        yStep = std::abs((std::floor(currY + 1.0) - currY) / dirY);
+        yStep = static_cast<FT>(std::abs((std::floor(currY + 1.0) - currY) / dirY));
       }
 
       if (xStep > yStep) {
         currX += yStep * dirX;
-        currY = std::floor(currY + 1.0);
+        currY = static_cast<FT>(std::floor(currY + 1.0));
 
         prevX = static_cast<int>(std::floor(currX));
         prevY = static_cast<int>(std::floor(currY));
       } else {
-        currX = std::floor(currX + 1.0);
+        currX = static_cast<FT>(std::floor(currX + 1.0));
         currY += xStep * dirY;
 
         prevX = static_cast<int>(std::floor(currX));
@@ -135,16 +136,15 @@ template <int nrBinsX, int nrBinsY = nrBinsX>
 void getNeighbouringBins(const std::vector<std::pair<int, int>>& pixel,
                          std::vector<std::pair<int, int>>& pixelNeighbors,
                          const int searchRange) {
-  std::array<std::vector<char>, nrBinsX> used;
-  for (int i = 0; i < used.size(); ++i) {
-    used.at(i).assign(nrBinsY, 0);
-  }
+  std::array<std::vector<char>, static_cast<size_t>(nrBinsX)> used;
+  for (auto& column : used) column.assign(static_cast<size_t>(nrBinsY), 0);
 
   for_each(pixel.begin(), pixel.end(), [&used, &searchRange, &pixelNeighbors](const std::pair<int, int>& p) {
     for (int x = std::max(0, p.first - searchRange); x <= std::min(nrBinsX - 1, p.first + searchRange); ++x) {
       for (int y = std::max(0, p.second - searchRange); y <= std::min(nrBinsY - 1, p.second + searchRange); ++y) {
-        if (used.at(x).at(y) == 0) {
-          used.at(x).at(y) = 1;
+        char& mark = used.at(static_cast<size_t>(x)).at(static_cast<size_t>(y));
+        if (mark == 0) {
+          mark = 1;
           pixelNeighbors.push_back(std::pair<int, int>(x, y));
         }
       }
@@ -207,7 +207,13 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param width Image width in pixels
   /// @param height Image height in pixels
   MotionLineFilter(FT maxPixDist = 200, FT angleTh = 5, int width = 0, int height = 0)
-      : maxPixelDist_(maxPixDist), angleTh_(angleTh), height_(height), width_(width) {
+      : maxPixelDist_(maxPixDist),
+        angleTh_(angleTh),
+        height_(height),
+        width_(width),
+        newLines_(),
+        oldLines_(),
+        bins_() {
     CV_Assert(height_ >= 0 && width_ >= 0);
 
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
@@ -235,8 +241,8 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
     //            return false;
 
 
-    const LineData& nd = newLines_[nfIdx];
-    const LineData& od = oldLines_[ofIdx];
+    const LineData& nd = newLines_[static_cast<size_t>(nfIdx)];
+    const LineData& od = oldLines_[static_cast<size_t>(ofIdx)];
     /*
                 FT maxPixelDistSQ = maxPixelDist_ * maxPixelDist_;
 
@@ -284,7 +290,7 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
     // GV predictions;
     std::vector<LineSegment<FT>> predictions;
     predictions.reserve(previousLines.size());
-    for (int i = 0; i < previousLines.size(); ++i) {
+    for (size_t i = 0; i < previousLines.size(); ++i) {
       predictions.push_back(LineSegment<FT>(lsfm::Vec2<FT>(previousLines.at(i).startPoint().x() + avgMovement.first,
                                                            previousLines.at(i).startPoint().y() + avgMovement.second),
                                             lsfm::Vec2<FT>(previousLines.at(i).endPoint().x() + avgMovement.first,
@@ -301,43 +307,42 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
       });
     });
 
-    FT bstep_h = static_cast<FT>(height_) / bins;
-    FT bstep_w = static_cast<FT>(width_) / bins;
-
     trainSide(newLines, newLines_);
-    trainSideAndBins(predictions, oldLines_, bstep_h, bstep_w);
+    trainSideAndBins(predictions, oldLines_);
 
     std::vector<char> pIdxList;
-    size_t nsize = newLines_.size();
     size_t pSize = previousLines.size();
     pIdxList.reserve(pSize);
 
-    for (int nIdx = 0; nIdx < newLines_.size(); ++nIdx) {
-      const LineData ld = newLines_[nIdx];
+    const int angleBinCount = static_cast<int>(angleBins);
+    const int size = static_cast<int>(newLines_.size());
+    for (int nIdx = 0; nIdx < size; ++nIdx) {
+      const LineData ld = newLines_[static_cast<size_t>(nIdx)];
       pIdxList.assign(pSize, 0);
 
       std::vector<std::pair<int, int>> pixel, pixelNeighbors;
-      pixelOfLine((ld.beg.x() / width_) * static_cast<FT>(bins), (ld.beg.y() / height_) * static_cast<FT>(bins),
-                  (ld.end.x() / width_) * static_cast<FT>(bins), (ld.end.y() / height_) * static_cast<FT>(bins), pixel);
+      const FT width = static_cast<FT>(width_), height = static_cast<FT>(height_), scale = static_cast<FT>(bins);
+      pixelOfLine((ld.beg.x() / width) * scale, (ld.beg.y() / height) * scale, (ld.end.x() / width) * scale,
+                  (ld.end.y() / height) * scale, pixel);
       int searchRange = 1;
-      getNeighbouringBins<bins>(pixel, pixelNeighbors, searchRange);
+      getNeighbouringBins<static_cast<int>(bins)>(pixel, pixelNeighbors, searchRange);
 
       // loop through same and neighboring angle-bins
-      int aBinIdx = static_cast<int>(ld.angle / (360 / angleBins)) % angleBins;
+      int aBinIdx = angleBin(ld.angle);
       for (int bidx = -1; bidx <= 1; ++bidx) {
-        int currABin = (aBinIdx + bidx) % angleBins;
-        currABin = (currABin < 0 ? (currABin + angleBins) : currABin);
-        std::array<std::array<std::vector<int>, bins>, bins>& aBin = this->bins_[currABin];
+        const int currABin = (aBinIdx + bidx + angleBinCount) % angleBinCount;
+        std::array<std::array<std::vector<int>, bins>, bins>& aBin = this->bins_[static_cast<size_t>(currABin)];
 
         for_each(pixelNeighbors.begin(), pixelNeighbors.end(),
                  [this, &aBin, &nIdx, &matches, &pIdxList, &nm, &pm](std::pair<int, int>& p) {
-                   std::vector<int>& bin = aBin.at(p.first).at(p.second);
+                   std::vector<int>& bin = aBin.at(static_cast<size_t>(p.first)).at(static_cast<size_t>(p.second));
                    for_each(bin.begin(), bin.end(), [this, &matches, &pIdxList, &nIdx, &nm, &pm](int pIdx) {
-                     if (!pIdxList[pIdx] && !this->filter(nIdx, pIdx)) {
+                     char& used = pIdxList[static_cast<size_t>(pIdx)];
+                     if (!used && !this->filter(nIdx, pIdx)) {
                        matches.push_back(typename FMV::value_type(nIdx, pIdx));
-                       ++nm[nIdx];
-                       ++pm[pIdx];
-                       ++pIdxList[pIdx];
+                       ++nm[static_cast<size_t>(nIdx)];
+                       ++pm[static_cast<size_t>(pIdx)];
+                       used = 1;
                      }
                    });
                  });
@@ -346,25 +351,26 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
  protected:
-  /// @brief Set a filter option by name.
-  /// @param name Option name to set
-  /// @param value New value for the option
-  void setOptionImpl(const std::string& name, FT value) {
-    /*if (name == "k") {
-        if (value >= 0 && value <= std::numeric_limits<int>::max()) {
-            k_ = static_cast<int>(value);
-            this->options_[0].value = k_;
-        }
+  /// @brief Apply an option: maxPixelDist, the largest distance of two corresponding lines, which
+  /// the filter does not test yet.
+  /// @param name Option name
+  /// @param value New option value; one out of range is ignored
+  void setOptionImpl(const std::string& name, double value) override {
+    if (name == "maxPixelDist" && value >= 0 && value <= std::numeric_limits<FT>::max()) {
+      maxPixelDist_ = static_cast<FT>(value);
+      this->options_[0].value = maxPixelDist_;
     }
-    else if (name == "radius") {
-        if (value >= 0 && value <= std::numeric_limits<float_type>::max()) {
-            radius_ = static_cast<float_type>(value);
-            this->options_[1].value = radius_;
-        }
-    }*/
   }
 
  private:
+  /// @brief Angular bin of a line.
+  /// @param angle Angle of the line in degrees, [0, 360]
+  /// @return Index of the bin
+  static int angleBin(FT angle) {
+    constexpr int count = static_cast<int>(angleBins);
+    return static_cast<int>(angle / static_cast<FT>(360 / count)) % count;
+  }
+
   /// @brief Extract line data from a set of line segments.
   /// @param lines Input line segments
   /// @param data Output vector of extracted LineData
@@ -379,12 +385,7 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @brief Extract line data and populate spatial bins for a set of lines.
   /// @param lines Input line segments (potentially projected)
   /// @param data Output vector of extracted LineData
-  /// @param bstep_h Bin step size along the height axis
-  /// @param bstep_w Bin step size along the width axis
-  inline void trainSideAndBins(std::vector<LineSegment<FT>>& lines,
-                               std::vector<LineData>& data,
-                               FT bstep_h,
-                               FT bstep_w) {
+  inline void trainSideAndBins(std::vector<LineSegment<FT>>& lines, std::vector<LineData>& data) {
     // clear line data
     data.clear();
     data.reserve(lines.size());
@@ -400,12 +401,12 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
 
     int size = static_cast<int>(lines.size());
     for (int idx = 0; idx != size; ++idx) {
-      const geometric_type& line = lines[idx];
+      const geometric_type& line = lines[static_cast<size_t>(idx)];
       LineData ld(line.startPoint(), line.endPoint(), line.anglef(), std::abs(1 / line.normalX()));
       data.push_back(ld);
 
       std::array<std::array<std::vector<int>, bins>, bins>& qbins =
-          this->bins_[static_cast<int>(ld.angle / (360 / angleBins)) % angleBins];
+          this->bins_[static_cast<size_t>(angleBin(ld.angle))];
 
       std::vector<std::pair<int, int>> pixel;
 
@@ -424,14 +425,15 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
                       }
       */
       // just getting the bins, not the neighbors, neighbors are calculated in the calling function for the other set
-      pixelOfLine((ld.beg.x() / width_) * (bins - 1), (ld.beg.y() / height_) * (bins - 1),
-                  (ld.end.x() / width_) * (bins - 1), (ld.end.y() / height_) * (bins - 1), pixel);
+      const FT width = static_cast<FT>(width_), height = static_cast<FT>(height_), scale = static_cast<FT>(bins - 1);
+      pixelOfLine((ld.beg.x() / width) * scale, (ld.beg.y() / height) * scale, (ld.end.x() / width) * scale,
+                  (ld.end.y() / height) * scale, pixel);
 
-      for_each(pixel.begin(), pixel.end(), [&qbins, &ld, &idx](std::pair<int, int>& p) {
+      for_each(pixel.begin(), pixel.end(), [&qbins, &idx](std::pair<int, int>& p) {
         // these checks ensure that the array size is not exceeded, alternatively cut the line?
         // if(p.first >= 0 && p.first < bins && p.second >= 0 && p.second < bins)
-        assert(p.first >= 0 && p.first < bins && p.second >= 0 && p.second < bins);
-        ((qbins.at(p.first)).at(p.second)).push_back(idx);
+        assert(p.first >= 0 && p.first < static_cast<int>(bins) && p.second >= 0 && p.second < static_cast<int>(bins));
+        qbins.at(static_cast<size_t>(p.first)).at(static_cast<size_t>(p.second)).push_back(idx);
       });
 
 

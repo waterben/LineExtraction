@@ -76,12 +76,9 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
   /// @brief Construct a motion point filter.
   /// @param width Image width (must be >= 0)
   /// @param height Image height (must be >= 0)
-  MotionPointFilter(int width = 1, int height = 1) : height_(height), width_(width) {
+  MotionPointFilter(int width = 1, int height = 1)
+      : height_(height), width_(width), newPoints_(), oldPoints_(), bins_() {
     CV_Assert(height_ >= 0 && width_ >= 0);
-
-    std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    //            this->options_.push_back(OptionManager::OptionEntry("maxPixelDist", maxPixDist, type, "Maximal
-    //            distance between two corresponding Points."));
   }
 
   /// @brief Train the filter with new and old point sets.
@@ -103,8 +100,8 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
     //            return false;
 
 
-    const PointData& nd = newPoints_[nfIdx];
-    const PointData& od = oldPoints_[ofIdx];
+    static_cast<void>(nfIdx);
+    static_cast<void>(ofIdx);
     /*
                 FT maxPixelDistSQ = maxPixelDist_ * maxPixelDist_;
 
@@ -161,10 +158,10 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
     // GV predictions;
     std::vector<geometric_type> predictions;
     predictions.reserve(previousPoints.size());
-    for (int i = 0; i < previousPoints.size(); ++i) {
+    for (size_t i = 0; i < previousPoints.size(); ++i) {
       geometric_type pt(previousPoints.at(i));
-      pt.pt.x += avgMovement.first;
-      pt.pt.y += avgMovement.second;
+      pt.pt.x += static_cast<float>(avgMovement.first);
+      pt.pt.y += static_cast<float>(avgMovement.second);
 
       // predictions.push_back(geometric_type(previousPoints.at(i).pt.x + avgMovement.first, previousPoints.at(i).pt.y +
       // avgMovement.second));
@@ -187,22 +184,23 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
     trainSideAndBins(predictions, oldPoints_);
 
     std::vector<char> pIdxList;
-    size_t nsize = newPoints_.size();
     size_t pSize = previousPoints.size();
     pIdxList.reserve(pSize);
 
-    for (int nIdx = 0; nIdx < newPoints_.size(); ++nIdx) {
-      const PointData pd = newPoints_[nIdx];
+    const int size = static_cast<int>(newPoints_.size());
+    for (int nIdx = 0; nIdx < size; ++nIdx) {
+      const PointData pd = newPoints_[static_cast<size_t>(nIdx)];
       pIdxList.assign(pSize, 0);
 
       std::vector<std::pair<int, int>> pixel, pixelNeighbors;
       //                pixelOfLine((ld.beg.x() / width_ ) * static_cast<FT>(bins), (ld.beg.y() / height_ ) *
       //                static_cast<FT>(bins), (ld.end.x() / width_ ) * static_cast<FT>(bins), (ld.end.y() / height_ ) *
       //                static_cast<FT>(bins), pixel);
-      pixel.push_back(std::pair<int, int>((pd.position.x() / width_) * static_cast<FT>(bins),
-                                          (pd.position.y() / height_) * static_cast<FT>(bins)));
+      pixel.push_back(
+          std::pair<int, int>(static_cast<int>((pd.position.x() / static_cast<FT>(width_)) * static_cast<FT>(bins)),
+                              static_cast<int>((pd.position.y() / static_cast<FT>(height_)) * static_cast<FT>(bins))));
       int searchRange = 1;
-      getNeighbouringBins<bins>(pixel, pixelNeighbors, searchRange);
+      getNeighbouringBins<static_cast<int>(bins)>(pixel, pixelNeighbors, searchRange);
 
       // loop through same and neighboring angle-bins
       //                int aBinIdx = static_cast<int>(ld.angle);// (360 / angleBins)) % angleBins;
@@ -214,37 +212,19 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
 
       for_each(pixelNeighbors.begin(), pixelNeighbors.end(),
                [this, &aBin, &nIdx, &matches, &pIdxList, &nm, &pm](std::pair<int, int>& p) {
-                 std::vector<int>& bin = aBin.at(p.first).at(p.second);
+                 std::vector<int>& bin = aBin.at(static_cast<size_t>(p.first)).at(static_cast<size_t>(p.second));
                  for_each(bin.begin(), bin.end(), [this, &matches, &pIdxList, &nIdx, &nm, &pm](int pIdx) {
-                   if (!pIdxList[pIdx] && !this->filter(nIdx, pIdx)) {
+                   char& used = pIdxList[static_cast<size_t>(pIdx)];
+                   if (!used && !this->filter(nIdx, pIdx)) {
                      matches.push_back(typename FMV::value_type(nIdx, pIdx));
-                     ++nm[nIdx];
-                     ++pm[pIdx];
-                     ++pIdxList[pIdx];
+                     ++nm[static_cast<size_t>(nIdx)];
+                     ++pm[static_cast<size_t>(pIdx)];
+                     used = 1;
                    }
                  });
                });
       //                }
     }
-  }
-
- protected:
-  /// @brief Handle option value changes.
-  /// @param name Option name
-  /// @param value New option value
-  void setOptionImpl(const std::string& name, FT value) {
-    /*if (name == "k") {
-        if (value >= 0 && value <= std::numeric_limits<int>::max()) {
-            k_ = static_cast<int>(value);
-            this->options_[0].value = k_;
-        }
-    }
-    else if (name == "radius") {
-        if (value >= 0 && value <= std::numeric_limits<float_type>::max()) {
-            radius_ = static_cast<float_type>(value);
-            this->options_[1].value = radius_;
-        }
-    }*/
   }
 
  private:
@@ -274,15 +254,15 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
 
     int size = static_cast<int>(points.size());
     for (int idx = 0; idx != size; ++idx) {
-      const geometric_type& point = points[idx];
+      const geometric_type& point = points[static_cast<size_t>(idx)];
       PointData pd(point.pt);
       data.push_back(pd);
 
       // std::array<std::array<std::vector<int>,bins>,bins>& qbins = this->bins_;
 
-      int binX = point.pt.x / width_ * (bins - 1);
-      int binY = point.pt.y / height_ * (bins - 1);
-      this->bins_.at(binX).at(binY).push_back(idx);
+      const int binX = static_cast<int>(point.pt.x / static_cast<float>(width_) * static_cast<float>(bins - 1));
+      const int binY = static_cast<int>(point.pt.y / static_cast<float>(height_) * static_cast<float>(bins - 1));
+      this->bins_.at(static_cast<size_t>(binX)).at(static_cast<size_t>(binY)).push_back(idx);
 
       /*
                       std::vector<std::pair<int, int>> pixel;
