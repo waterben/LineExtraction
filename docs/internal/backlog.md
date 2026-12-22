@@ -77,6 +77,11 @@ before and after.
 
 ## Other
 
+- **Clang-tidy skips the libraries' headers.** `tools/cpp/clang_tidy.py` builds
+  its database with the `system_include_paths` feature, so clang-tidy stays
+  silent about a header another target includes. Without it, 48 headers have
+  about 170 findings, `signed char` conversions and parameters passed by value
+  the most common. Fix them, then drop the feature there.
 - **Header warnings no build shows.** `lfd/lineMatching.hpp`, `lfd/FeatureTools.hpp`,
   `utility/camera_utilities.hpp`, `edge/segment_sampler.hpp` and `lsd/lsd_edta.hpp`
   warn under the libraries' flags, but no target with those flags includes them.

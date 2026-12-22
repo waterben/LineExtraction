@@ -77,7 +77,7 @@ class StereoPointMatcher : public OptionManager {
   /// @param matches Output verified matches
   void match(const geometric_vector& left,
              const geometric_vector& right,
-             const match_vector candidates,
+             const match_vector& candidates,
              const descriptor_vector& dscL,
              const descriptor_vector& dscR,
              match_vector& matches) {

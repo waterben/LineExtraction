@@ -89,7 +89,7 @@ class MotionPointMatcher : public OptionManager {
   /// @param matches Output verified matches
   void match(const geometric_vector& newGeometry,
              const geometric_vector& previousGeometry,
-             match_vector candidates,
+             const match_vector& candidates,
              const descriptor_vector& dscL,
              const descriptor_vector& dscR,
              match_vector& matches) {

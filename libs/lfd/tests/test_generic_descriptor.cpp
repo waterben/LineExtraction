@@ -119,7 +119,7 @@ TEST(GenericDescriptorTest, GradientMatchesDirectSums) {
     }
     for (int part = 0; part != 4; ++part) {
       const Band expected(parts[part], Helper::numBands);
-      const size_t i = static_cast<size_t>(band * 8 + part);
+      const size_t i = static_cast<size_t>(band) * 8 + static_cast<size_t>(part);
       EXPECT_GT(expected.mean, 0) << part;
       EXPECT_NEAR(dsc[i], expected.mean, 1e-9) << part;
       EXPECT_NEAR(dsc[i + 4], expected.deviation, 1e-9) << part;

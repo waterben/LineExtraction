@@ -367,8 +367,9 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param angle Angle of the line in degrees, [0, 360]
   /// @return Index of the bin
   static int angleBin(FT angle) {
+    constexpr unsigned int width = 360 / angleBins;
     // unsigned, so that the index stays in range for any angle
-    const unsigned int bin = static_cast<unsigned int>(static_cast<int>(angle / static_cast<FT>(360 / angleBins)));
+    const unsigned int bin = static_cast<unsigned int>(static_cast<int>(angle / static_cast<FT>(width)));
     return static_cast<int>(bin % angleBins);
   }
 
