@@ -29,9 +29,7 @@ struct QuadratureLgfSpec {
 /// @brief The filter bank of a switched phase congruency operator.
 enum class PhaseCongruencyKind : std::uint8_t {
   kLgf,  ///< @brief The Log-Gabor filters of `PCLgf`
-  /// @brief The difference of Poisson filters of `PCSqf`. When both sides of the DFT size are odd, its odd filter is
-  /// not a number at the zero frequency, and so is every result but the even response, on the CPU and on a device.
-  kSqf
+  kSqf   ///< @brief The difference of Poisson filters of `PCSqf`
 };
 
 /// @brief The name of a kind, as it appears in an operation name.

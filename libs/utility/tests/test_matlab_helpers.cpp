@@ -72,6 +72,13 @@ TEST(MatlabHist, PutsAValueInTheBinWhoseEdgesHoldIt) {
   const cv::Mat_<float> wide_first = (cv::Mat_<float>(1, 4) << 0.0F, 92.0F, 95.0F, 100.0F);
   const cv::Mat_<int> in_first = (cv::Mat_<int>(1, 3) << 7, 0, 1);
   EXPECT_EQ(cv::norm(lsfm::hist<float>(cv::Mat(values), cv::Mat(wide_first)), in_first, cv::NORM_INF), 0.0);
+
+  // Open bins at both ends.
+  const float inf = std::numeric_limits<float>::infinity();
+  const cv::Mat_<float> open_values = (cv::Mat_<float>(1, 5) << -inf, -5.0F, 0.5F, 3.0F, inf);
+  const cv::Mat_<float> open_edges = (cv::Mat_<float>(1, 4) << -inf, 0.0F, 1.0F, inf);
+  const cv::Mat_<int> in_open = (cv::Mat_<int>(1, 3) << 1, 1, 2);
+  EXPECT_EQ(cv::norm(lsfm::hist<float>(cv::Mat(open_values), cv::Mat(open_edges)), in_open, cv::NORM_INF), 0.0);
 }
 
 TEST(RayleighMode, IsTheCenterOfTheFullestBinForEveryMaximum) {

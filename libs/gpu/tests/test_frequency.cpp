@@ -748,6 +748,8 @@ TEST(SwitchedPhaseCongruency, PhaseCongruencyDeviceMatchesCpu) {
   const std::vector<cv::Mat> images{
       scene(240, 320), mirrored, scene(241, 331), scene(240, 320), parent(cv::Rect(37, 41, 311, 200)), scene(243, 375)};
   for (const auto kind : kKinds) {
+    // With -2 the bound also needs the same fullest histogram bin on both backends. A failure for -2 alone can mean
+    // that two bins of one of these images are almost equally full, and not that the device computes something else.
     for (const double noise_method : {-1.0, -2.0, 5.0}) {
       const PhaseCongruencySpec spec = pc_spec(kind, noise_method);
       SwitchedPhaseCongruency device(spec, policy_of(BackendMode::kCuda));
@@ -762,6 +764,22 @@ TEST(SwitchedPhaseCongruency, PhaseCongruencyDeviceMatchesCpu) {
         expect_device_matches_cpu(device, *cpu.filter, img);
         expect_close_congruency(device.phaseCongruency(), cpu.congruency->phaseCongruency(), what);
       }
+    }
+  }
+}
+
+TEST(SwitchedPhaseCongruency, ABlackImageHasNoPhaseCongruencyOnADevice) {
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
+  for (const auto kind : kKinds) {
+    for (const double noise_method : {-1.0, -2.0}) {
+      SCOPED_TRACE(lsfm::to_string(kind) + " noise " + std::to_string(noise_method));
+      SwitchedPhaseCongruency device(pc_spec(kind, noise_method), policy_of(BackendMode::kCuda));
+      device.process(cv::Mat(240, 320, CV_8UC1, cv::Scalar(0)));
+      ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+      EXPECT_EQ(cv::countNonZero(device.phaseCongruency() != 0), 0);
     }
   }
 }

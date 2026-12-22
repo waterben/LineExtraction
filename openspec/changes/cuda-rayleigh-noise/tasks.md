@@ -6,7 +6,7 @@ Depends: none
 Covers: The switched frequency operators ask the backend policy; The noise threshold of phase congruency is the CPU operators'; The GPU results agree with the CPU results; The switched frequency operators are available from Python
 
 - [x] 1.1 Accept noise method -2 and compute its threshold as the CPU operators do
-  - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyCpuPath`, `TheFilterBankReproducesTheCpuResults`, `ABlackImageHasNoPhaseCongruency` and `PhaseCongruencyDeviceMatchesCpu` with noise method -2 -- fails today because the constructor throws for it
+  - Test: `libs/gpu/tests/test_frequency.cpp::PhaseCongruencyCpuPath`, `TheFilterBankReproducesTheCpuResults`, `ABlackImageHasNoPhaseCongruency`, `ABlackImageHasNoPhaseCongruencyOnADevice` and `PhaseCongruencyDeviceMatchesCpu` with noise method -2 -- fails today because the constructor throws for it
   - Change: `libs/gpu/src/frequency.cpp`, `libs/gpu/include/gpu/frequency.hpp`, `libs/gpu/include/gpu/detail/frequency_bank.hpp`, `libs/gpu/tests/test_frequency.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu:test_frequency`
 - [x] 1.2 Take `noise_method=-2` from Python

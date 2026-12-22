@@ -1546,8 +1546,10 @@ cv::Mat_<int> hist(const cv::Mat& src, const cv::Mat& edges, bool accum = false)
       const T value = psrc[j];
       // Also leaves out NaN, which no bin holds.
       if (!(value > pedges[0] && value <= pedges[bins])) continue;
-      // The bin if all were equally wide, then the steps to the one whose edges hold the value.
-      int k = static_cast<int>(std::min((static_cast<double>(value) - first) * bins_per_unit, bins - 1.0));
+      // The bin if all were equally wide, then the steps to the one whose edges hold the value. The guess is NaN for
+      // an infinite edge, and the steps then start from the last bin.
+      const double guess = (static_cast<double>(value) - first) * bins_per_unit;
+      int k = guess < bins - 1 ? static_cast<int>(guess) : bins - 1;
       while (value <= pedges[k]) --k;
       while (value > pedges[k + 1]) ++k;
       ++pret[k];
