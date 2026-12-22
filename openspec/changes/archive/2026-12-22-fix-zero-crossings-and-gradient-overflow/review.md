@@ -1,5 +1,39 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 360b587 -- no CRITICAL, no WARNING, 1 SUGGESTION
+
+Mode `delta`: one earlier pass, at 86df889. Recommended for verify: opus
+(claude-opus-5-5, effort medium); this turn runs claude-opus-5-6.
+
+Verdict: ready to archive.
+
+1. SUGGESTION, branch, carried forward: `origin/main` is still ahead by one merge
+   and touches `libs/lsd/include/lsd/lsd_cc_base.hpp` and
+   `docs/internal/backlog.md` too. The merge has no conflict, and the tests of
+   `libs/lsd` and `libs/edge` passed on a trial merge with 582b54b.
+
+The earlier findings:
+
+- D-001 is `accepted`, by the person's own answer.
+- The whole gate passed in CI at eb5a15c, the doc comment check over every header
+  included. Only `decisions.md` changed since.
+- Task 2.1 names the comment in `test_filter_binding.cpp`, the proposal says what
+  a floating-point magnitude changes, and the wrapping step of a crossing is on
+  the backlog.
+
+What was checked:
+
+- The delta changes no code: the backlog, the change's own files and
+  `tools/cpp/api-docs-baseline.txt`, whose line for `zc_base` was outdated.
+  `docs-cpp` failed on it before and passes now.
+- All 7 tasks are ticked, with no `Deferred:` line; the log blocks nothing.
+- `openspec validate --strict` and `make task-format-check` pass.
+  `bazel test //libs/edge/... //libs/imgproc/... //libs/lsd/...`: 42 of 42, from
+  Bazel's cache at this content.
+- Documents: the lister names 13 unchanged ones. `docs/BAZEL.md` and
+  `docs/development/api-docs.md`, new for the baseline, describe the file and not
+  its lines, and stay accurate, as do the others.
+
 ## 2026-12-22 -- openspec-verify -- 86df889 -- no CRITICAL, 2 WARNING, 4 SUGGESTION
 
 Mode `first`: no earlier pass. Recommended for verify: opus (claude-opus-5-5,
