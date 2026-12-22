@@ -11,3 +11,7 @@ Why: the question was what to equal where the CPU's `int` products overflow; tha
 ## D-003 -- 2026-12-22 -- proposal -- defaulted
 What: no calibration operation is measured for the edge source yet, so mode `auto` starts the device at `min_pixels`, 4 000 000 pixels by default.
 Why: the question was whether to add the measurement here; the benchmark change after this one measures all edge stages on the same machines.
+
+## D-004 -- 2026-12-22 -- 1.2 -- defaulted
+What: the tests were written with the code, not seen failing first, although the change runs on `testing: tdd`.
+Why: the question was whether to stage a red step; every case compares with the CPU edge source, which existed before, and the first run on a GPU did fail on a wrong expectation of the test.

@@ -37,6 +37,10 @@ They pass with CUDA 12.6 on a GTX 1060.
 - **`LsdLdES` does not compile.** Its `const` `imageData()` changes `imageData_`,
   which is not `mutable` as it is in the other detectors, so no program can
   instantiate the class. Make the member `mutable` and add a test.
+- **The suppression reads outside the image for some borders.** With an
+  `nms_border` of 0, or one wider than half the image, `FastNMS8` and `FastNMS4`
+  (`edge/nms.hpp`) read past the image. Limit the border to at least 1 and skip
+  an image it covers.
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
   so a target's `includes` reach its dependents as system paths and their
   headers' warnings stay hidden. Without it, `-Werror` rejects

@@ -65,7 +65,7 @@ Non-goals:
   `//libs/lsd:lib_lsd`. Neither library depends on `lib_gpu`. No external one.
 - Documents made stale: `libs/gpu/README.md` (it names the gradient as the only
   switched stage), `docs/internal/backlog.md` (the item this executes,
-  and one for `LsdLdES`).
+  one for `LsdLdES` and one for the suppression's border).
 - Staying accurate: `docs/LICENSES.md`, `docs/BAZEL.md`,
   `evaluation/performance/README.md`, `libs/edge/README.md`,
   `libs/imgproc/README.md`, `libs/lsd/README.md`, `libs/gpu/python/README.md`,
@@ -74,9 +74,9 @@ Non-goals:
   `openspec/specs/tooling-cuda-build-ci/spec.md`.
   Lister terms: `EdgeSourceI`, `EdgeSourceGRAD`, `SwitchedGradient`, `lib_gpu`,
   `DerivativeGradient`.
-- Other work: the GPU frequency filters and the GPU matcher add stages to
-  `libs/gpu/BUILD.bazel` and `libs/gpu/README.md` in open pull requests; the
-  edits here are lines beside theirs.
+- Other work: the GPU frequency filters, merged into `cuda` meanwhile, and the GPU
+  matcher in an open pull request add stages to `libs/gpu/BUILD.bazel` and
+  `libs/gpu/README.md`; the edits here are lines beside theirs.
 - CI: `cuda.yml` compiles the kernel. The device cases run by hand on a machine
   with a GPU.
 
