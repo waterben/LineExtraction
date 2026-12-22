@@ -851,4 +851,110 @@ TEST_F(CalibrateLrDescriptor, ADescriptorTheDeviceCannotComputeLeavesTheOthersIn
   EXPECT_EQ(loaded.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
 }
 
+/// @brief One call of the line chain detector's timer.
+struct LsdChainsCall {
+  cv::Size size{};
+  int repetitions = 0;
+  int device = -1;
+};
+
+/// @brief `matching_host` with a timer of the line chain detector whose GPU wins from 1 000 000 pixels on.
+CalibrationHost lsd_chains_host(std::vector<LsdChainsCall>* calls = nullptr) {
+  CalibrationHost host = matching_host();
+  host.time_lsd_chains = [calls](const cv::Size& size, int repetitions, int device) {
+    if (calls != nullptr) calls->push_back({size, repetitions, device});
+    return stub_sample(size, false);
+  };
+  return host;
+}
+
+using CalibrateLsdChains = CalibrateMatching;
+
+TEST_F(CalibrateLsdChains, TheTimingsAreAddedToTheCalibrationInPixels) {
+  std::vector<LsdChainsCall> calls;
+  lsfm::Calibration calibration(stub_device());
+  calibration.set_samples("gradient.sobel.3", {{1000, 1.0, 2.0}});
+  CalibrationRequest request;
+  request.sizes = {cv::Size(2000, 1000), cv::Size(500, 500), cv::Size(1000, 1000)};
+  request.repetitions = 3;
+  lsfm::calibrate_lsd_chains(calibration, request, lsd_chains_host(&calls));
+
+  EXPECT_EQ(calibration.entries().size(), 2U);
+  EXPECT_EQ(calibration.min_pixels("lsd.chains"), std::optional<std::uint64_t>(1000000));
+  ASSERT_EQ(calls.size(), 3U);
+  for (std::size_t i = 0; i < calls.size(); ++i) {
+    EXPECT_EQ(calls[i].size, request.sizes[i]);
+    EXPECT_EQ(calls[i].repetitions, 3);
+    EXPECT_EQ(calls[i].device, 0);
+  }
+
+  calls.clear();
+  request.sizes.clear();
+  lsfm::calibrate_lsd_chains(calibration, request, lsd_chains_host(&calls));
+  EXPECT_EQ(calls.size(), lsfm::default_calibration_sizes().size());
+}
+
+TEST_F(CalibrateLsdChains, BadRequestsAreRefusedBeforeAnythingIsTimed) {
+  std::vector<LsdChainsCall> calls;
+  const CalibrationHost host = lsd_chains_host(&calls);
+  lsfm::Calibration calibration(stub_device());
+  CalibrationRequest request;
+  request.repetitions = 0;
+  EXPECT_THROW(lsfm::calibrate_lsd_chains(calibration, request, host), std::invalid_argument);
+  request.repetitions = 3;
+  request.sizes = {cv::Size(100, 200), cv::Size(200, 100)};
+  EXPECT_THROW(lsfm::calibrate_lsd_chains(calibration, request, host), std::invalid_argument);
+  request.sizes = {cv::Size(100, 200)};
+  EXPECT_THROW(lsfm::calibrate_lsd_chains(calibration, request, matching_host()), std::invalid_argument);
+  CudaDevice other = stub_device();
+  other.name = "Another GPU";
+  lsfm::Calibration of_another(other);
+  EXPECT_THROW(lsfm::calibrate_lsd_chains(of_another, request, host), std::invalid_argument);
+  request.device = 3;
+  EXPECT_THROW(lsfm::calibrate_lsd_chains(calibration, request, host), std::runtime_error);
+  EXPECT_TRUE(calls.empty());
+  EXPECT_TRUE(calibration.entries().empty());
+}
+
+TEST_F(CalibrateLsdChains, TheMachineTimerTimesBothPathsOrSaysThatTheGpuDidNotRun) {
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  ASSERT_TRUE(host.time_lsd_chains);
+  if (lsfm::cuda_available(0)) {
+    const CalibrationSample sample = host.time_lsd_chains(cv::Size(320, 240), 1, 0);
+    EXPECT_EQ(sample.pixels, 76800U);
+    EXPECT_GT(sample.cpu_ms, 0.0);
+    EXPECT_GT(sample.gpu_ms, 0.0);
+  } else {
+    try {
+      static_cast<void>(host.time_lsd_chains(cv::Size(320, 240), 1, 0));
+      FAIL() << "a GPU time was reported on a machine without a device";
+    } catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("the GPU path did not run for lsd.chains at 320x240"), std::string::npos)
+          << error.what();
+    }
+  }
+}
+
+TEST_F(CalibrateLsdChains, TheCommandWritesItNextToTheOthers) {
+  EXPECT_EQ(run({"--sizes", "500x500,2000x1000"}, lsd_chains_host()), 0) << err_.str();
+  EXPECT_NE(out_.str().find("lsd.chains: the GPU wins from 2000000 pixels\n"), std::string::npos) << out_.str();
+
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.entries().size(),
+            lsfm::default_calibration_specs().size() + lsfm::default_frequency_calibration_specs().size() + 2);
+  EXPECT_EQ(loaded.min_pixels("lsd.chains"), std::optional<std::uint64_t>(2000000));
+}
+
+TEST_F(CalibrateLsdChains, ADetectorTheDeviceCannotRunLeavesTheOthersInTheFile) {
+  CalibrationHost host = lsd_chains_host();
+  host.time_lsd_chains = [](const cv::Size&, int, int) -> CalibrationSample {
+    throw std::runtime_error("out of memory");
+  };
+  EXPECT_EQ(run({"--sizes", "500x500,2000x1000"}, host), 1);
+  EXPECT_NE(err_.str().find("lsd.chains is not in the calibration: out of memory"), std::string::npos) << err_.str();
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.min_pixels("lsd.chains"), std::nullopt);
+  EXPECT_EQ(loaded.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
+}
+
 }  // namespace

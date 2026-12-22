@@ -8,7 +8,7 @@ Touches: `libs/gpu/**`, `docs/**`, `evaluation/performance/**`
 
 - [ ] 1.1 Detect line segments through `LsdChains` on the backend the policy chooses
   - Test: `libs/gpu/tests/test_lsd_chains.cpp` -- fails today because `gpu/lsd_chains.hpp` does not exist; its device cases skip without a device
-  - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/lsd_chains.hpp`, `libs/gpu/include/gpu/detail/chain_switch.hpp`, `libs/gpu/include/gpu/detail/chain_types.hpp`, `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/include/gpu/detail/device_line_chains.hpp`, `libs/gpu/src/chain_switch.cpp`, `libs/gpu/tests/test_lsd_chains.cpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`, `docs/adr/0100-link-edge-pixels-in-parallel.md`, `evaluation/performance/README.md`, `evaluation/performance/BUILD.bazel`
+  - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/lsd_chains.hpp`, `libs/gpu/include/gpu/detail/chain_switch.hpp`, `libs/gpu/include/gpu/detail/chain_types.hpp`, `libs/gpu/include/gpu/detail/line_chains.hpp`, `libs/gpu/include/gpu/detail/device_line_chains.hpp`, `libs/gpu/src/chain_switch.cpp`, `libs/gpu/tests/test_lsd_chains.cpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`, `docs/adr/0100-link-edge-pixels-in-parallel.md`, `evaluation/performance/README.md`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/tools/compare_line_chains.cpp`
   - Validate: `bazel test //libs/gpu:test_lsd_chains //libs/gpu:test_line_chains`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_lsd_chains`, `python3 -m tools.ci.targets run lint-cpp`, `python3 -m tools.ci.targets run license-check`
 
 ## 2. WP-002 Calibration and benchmarks
@@ -30,9 +30,9 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
 
 Depends: WP-001
 Covers: The line chain detector is available from Python
-Touches: `libs/gpu/python/**`, `README.md`
+Touches: `libs/gpu/python/**`, `README.md`, `docs/BAZEL.md`
 
 - [ ] 3.1 Expose `LsdChains` in `le_gpu`
   - Test: `libs/gpu/python/tests/test_le_gpu.py::test_lsd_chains_cpu_mode` -- fails today because `le_gpu` has no such class
-  - Change: `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `README.md`
+  - Change: `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`, `README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu/python/...`, `python3 -m tools.ci.targets run typecheck-py`

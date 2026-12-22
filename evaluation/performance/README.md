@@ -20,7 +20,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [split.cpp](src/split.cpp) | Edge segment splitting and refinement |
 | [spe.cpp](src/spe.cpp) | Sub-pixel edge localization: linear, quadratic, Gaussian interpolation |
 | [line_fit.cpp](src/line_fit.cpp) | Line fitting on edge segments |
-| [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, CP, EL, EP, Burns, FGIOI) |
+| [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, chains, CP, EL, EP, Burns, FGIOI) |
 | [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU (one thread and all cores) vs OpenCL vs CUDA |
 | [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |
@@ -29,7 +29,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
 A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
-compares the line chains of `lib_gpu`, a prototype, with `LsdCC` on annotated
+compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
 
 ## Building & Running
@@ -636,7 +636,7 @@ both GPUs at every size, with the transfer.
 
 ### The line chains beside LsdCC
 
-The line chains of [`lib_gpu`](../../libs/gpu/README.md#the-line-chains-a-prototype)
+The line chains of [`lib_gpu`](../../libs/gpu/README.md#the-line-chain-detector)
 split and fit as `LsdCC` does but link the edge pixels by local rules, which a GPU
 can apply to all pixels at once. `compare_line_chains` measures what that does to
 the segments, on the 102 images of York Urban with 12 122 segments drawn by hand:

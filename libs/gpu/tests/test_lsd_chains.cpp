@@ -1,0 +1,345 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file test_lsd_chains.cpp
+/// @brief Tests of the line chain detector that follows the backend policy
+
+#include <gpu/calibration.hpp>
+#include <gpu/detail/line_chains.hpp>
+#include <gpu/environment.hpp>
+#include <gpu/lsd_chains.hpp>
+#include <lsd/lsd_cc.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using lsfm::Backend;
+using lsfm::BackendContext;
+using lsfm::BackendMode;
+using lsfm::BackendPolicy;
+using lsfm::LineSegment2f;
+using lsfm::LsdBase;
+using lsfm::LsdCC;
+using lsfm::LsdChains;
+using lsfm::Value;
+using lsfm::detail::ChainSettings;
+
+using Segments = std::vector<LineSegment2f>;
+
+BackendPolicy policy_of(BackendMode mode) {
+  BackendPolicy policy;
+  policy.mode = mode;
+  return policy;
+}
+
+BackendContext context_of(bool cuda_usable) {
+  BackendContext context;
+  context.cuda_usable = cuda_usable;
+  return context;
+}
+
+/// @brief Polygons and lines with edges in several directions.
+cv::Mat shapes(const cv::Size& size = cv::Size(320, 240)) {
+  cv::Mat img(240, 320, CV_8UC1, cv::Scalar(30));
+  const std::vector<cv::Point> quad{{30, 50}, {150, 25}, {175, 160}, {55, 180}};
+  cv::fillConvexPoly(img, quad, cv::Scalar(220));
+  cv::rectangle(img, cv::Rect(200, 120, 90, 60), cv::Scalar(140), cv::FILLED);
+  cv::line(img, cv::Point(20, 215), cv::Point(300, 200), cv::Scalar(230), 3, cv::LINE_AA);
+  cv::Mat scaled;
+  cv::resize(img, scaled, size);
+  return scaled;
+}
+
+/// @brief The same shapes under noise, whose edges give many more chains.
+cv::Mat noisy_shapes(const cv::Size& size) {
+  cv::Mat img = shapes(size);
+  cv::Mat noise(size, CV_8UC1);
+  cv::RNG rng(7);
+  rng.fill(noise, cv::RNG::UNIFORM, 0, 60);
+  cv::GaussianBlur(img + noise, img, cv::Size(5, 5), 1.0);
+  return img;
+}
+
+/// @brief The segments of the CPU form the detector wraps.
+template <class FT = float>
+std::vector<lsfm::LineSegment<FT>> reference(const cv::Mat& image, const ChainSettings& settings = ChainSettings()) {
+  return lsfm::detail::to_line_segments<FT>(lsfm::detail::detect_line_chains(image, settings));
+}
+
+/// @brief How far a line may turn or lie apart; the device rounds the fit differently.
+struct Tolerance {
+  double angle = 0.0;
+  double offset = 0.0;
+};
+
+template <class LineSegments>
+void expect_segments(const LineSegments& actual, const LineSegments& expected, const Tolerance& tolerance = {}) {
+  ASSERT_EQ(actual.size(), expected.size());
+  const auto close = [&](auto a, auto b) { return std::abs(static_cast<double>(a - b)) <= tolerance.offset; };
+  for (std::size_t i = 0; i != expected.size(); ++i) {
+    EXPECT_NEAR(actual[i].normalX(), expected[i].normalX(), tolerance.angle) << i;
+    EXPECT_NEAR(actual[i].normalY(), expected[i].normalY(), tolerance.angle) << i;
+    for (const auto& [a, b] : {std::pair(actual[i].startPoint(), expected[i].startPoint()),
+                               std::pair(actual[i].endPoint(), expected[i].endPoint())}) {
+      EXPECT_TRUE(close(lsfm::getX(a), lsfm::getX(b)) && close(lsfm::getY(a), lsfm::getY(b))) << i;
+    }
+  }
+}
+
+/// @brief Whether two detections found segments between the same points.
+bool same_ends(const Segments& a, const Segments& b) {
+  return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                    [](const auto& one, const auto& other) { return one.endPoints() == other.endPoints(); });
+}
+
+TEST(CpuPath, EveryModeWithoutADeviceRunsOnTheCpuAndSaysWhy) {
+  const cv::Mat image = shapes();
+  const Segments expected = reference(image);
+  ASSERT_GT(expected.size(), 8U);
+  for (const BackendMode mode : {BackendMode::kCpu, BackendMode::kCuda, BackendMode::kAuto}) {
+    SCOPED_TRACE(lsfm::to_string(mode));
+    LsdChains<float> detector(policy_of(mode), context_of(false));
+    EXPECT_EQ(detector.backend(), Backend::kCpu);
+    EXPECT_EQ(detector.choice().reason, "nothing detected yet");
+    detector.detect(image);
+    expect_segments(detector.lineSegments(), expected);
+    EXPECT_EQ(detector.backend(), Backend::kCpu);
+    EXPECT_NE(detector.choice().reason, "nothing detected yet");
+  }
+}
+
+TEST(CpuPath, TheThresholdCountsThePixels) {
+  const cv::Mat image = shapes();
+  BackendPolicy policy;
+  policy.device = 1000;  // Where the policy chooses CUDA, the device is tried, and no machine has this one.
+  for (const bool enough : {true, false}) {
+    policy.min_pixels = image.total() + (enough ? 0 : 1);
+    LsdChains<float> detector(policy, context_of(true));
+    detector.detect(image);
+    EXPECT_EQ(detector.choice().reason.rfind("the device failed (", 0) == 0, enough) << detector.choice().reason;
+  }
+}
+
+TEST(CpuPath, ACalibrationIsReadUnderTheOperationsName) {
+  EXPECT_EQ(lsfm::lsd_chains_operation(), "lsd.chains");
+  lsfm::Calibration calibration(lsfm::CudaDevice{"test", 6, 1, 1U << 30U, true});
+  calibration.set_samples("lsd.chains", {lsfm::CalibrationSample{1000000000, 1.0, 2.0}});  // The GPU never wins.
+  BackendContext context = context_of(true);
+  context.calibration = &calibration;
+  BackendPolicy policy;
+  policy.min_pixels = 1;
+  policy.device = 1000;
+  LsdChains<float> detector(policy, context);
+  detector.detect(shapes());
+  EXPECT_EQ(detector.choice().reason.find("the device failed"), std::string::npos) << detector.choice().reason;
+}
+
+TEST(CpuPath, ARegionOfALargerImageRunsOnTheCpu) {
+  const cv::Mat image = shapes()(cv::Rect(40, 30, 200, 160));
+  LsdChains<float> detector(policy_of(BackendMode::kCuda), context_of(true));
+  detector.detect(image);
+  EXPECT_EQ(detector.backend(), Backend::kCpu);
+  EXPECT_NE(detector.choice().reason.find("region of a larger one"), std::string::npos) << detector.choice().reason;
+  expect_segments(detector.lineSegments(), reference(image));
+}
+
+TEST(CpuPath, ADeviceErrorRunsOnTheCpuAndSaysSo) {
+  const cv::Mat image = shapes();
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 1000;  // No machine has this many devices, and a build without CUDA has none, so using it fails.
+  LsdChains<float> detector(policy, context_of(true));
+  // Twice: the failure leaves no state behind that the next image would trip over.
+  for (int call = 0; call != 2; ++call) {
+    detector.detect(image);
+    expect_segments(detector.lineSegments(), reference(image));
+    EXPECT_EQ(detector.backend(), Backend::kCpu);
+    const std::string& reason = detector.choice().reason;
+    EXPECT_EQ(reason.rfind("the device failed (", 0), 0U) << reason;
+    EXPECT_NE(reason.find("); ran on the CPU"), std::string::npos) << reason;
+  }
+}
+
+TEST(Detector, IsUsedThroughItsBaseClass) {
+  const std::unique_ptr<LsdBase<float>> detector =
+      std::make_unique<LsdChains<float>>(policy_of(BackendMode::kCpu), context_of(false));
+  detector->detect(noisy_shapes(cv::Size(320, 240)));
+  EXPECT_GT(detector->lines().size(), 0U);
+  EXPECT_GT(detector->endPoints().size(), 0U);
+
+  const cv::Mat image = shapes();
+  detector->detect(image);
+  const Segments expected = reference(image);
+  expect_segments(detector->lineSegments(), expected);
+  EXPECT_EQ(detector->lines().size(), expected.size());
+  EXPECT_EQ(detector->endPoints().size(), expected.size());
+  EXPECT_TRUE(detector->imageData().empty());
+  EXPECT_TRUE(detector->imageDataDescriptor().empty());
+}
+
+TEST(Detector, GivesDoubleSegmentsToo) {
+  const cv::Mat image = shapes();
+  LsdChains<double> detector(policy_of(BackendMode::kCpu), context_of(false));
+  detector.detect(image);
+  expect_segments(detector.lineSegments(), reference<double>(image));
+}
+
+TEST(Detector, HasTheDefaultsOfLsdCC) {
+  const LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  const LsdCC<float> other;
+  const auto values = detector.values();
+  ASSERT_EQ(values.size(), 5U);
+  for (const auto& value : values) {
+    SCOPED_TRACE(value.name);
+    ASSERT_FALSE(other.valuePair(value.name).name.empty());
+    EXPECT_EQ(value.value.toString(), other.value(value.name).toString());
+  }
+}
+
+TEST(Detector, ASettingChangesTheResult) {
+  const cv::Mat image = noisy_shapes(cv::Size(320, 240));
+  LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  ChainSettings settings;
+  Segments before = reference(image);
+  const auto expect_change = [&](const std::string& name, const Value& value) {
+    SCOPED_TRACE(name);
+    detector.value(name, value);
+    detector.detect(image);
+    const Segments expected = reference(image, settings);
+    expect_segments(detector.lineSegments(), expected);
+    EXPECT_FALSE(same_ends(expected, before));
+    before = expected;
+  };
+  settings.high = 0.05F;
+  expect_change("nms_th_high", 0.05F);
+  settings.low = 0.03F;
+  expect_change("nms_th_low", 0.03F);
+  settings.min_pixels = 20;
+  expect_change("edge_min_pixels", 20);
+  settings.error_distance = 1.F;
+  expect_change("split_error_distance", 1.F);
+  settings.kernel_size = 5;
+  expect_change("grad_kernel_size", 5);
+
+  LsdChains<float> constructed(0.03F, 0.05F, 20, 1.F, policy_of(BackendMode::kCpu));
+  constructed.kernelSize(5);
+  constructed.detect(image);
+  expect_segments(constructed.lineSegments(), reference(image, settings));
+}
+
+TEST(Detector, SettingsOutOfRangeAreRefusedAndChangeNothing) {
+  LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float infinity = std::numeric_limits<float>::infinity();
+  for (const float threshold : {0.F, -0.1F, 1.5F, nan}) {
+    EXPECT_THROW(detector.thresholdLow(threshold), std::invalid_argument) << threshold;
+    EXPECT_THROW(detector.thresholdHigh(threshold), std::invalid_argument) << threshold;
+  }
+  for (const float distance : {0.F, -1.F, nan, infinity}) {
+    EXPECT_THROW(detector.distance(distance), std::invalid_argument) << distance;
+  }
+  EXPECT_THROW(detector.minPixels(1), std::invalid_argument);
+  for (const int taps : {1, 4, 7})
+    EXPECT_THROW(detector.value("grad_kernel_size", taps), std::invalid_argument) << taps;
+  EXPECT_FLOAT_EQ(detector.thresholdLow(), 0.004F);
+  EXPECT_FLOAT_EQ(detector.thresholdHigh(), 0.012F);
+  EXPECT_FLOAT_EQ(detector.distance(), 2.F);
+  EXPECT_EQ(detector.minPixels(), 10);
+  EXPECT_EQ(detector.kernelSize(), 3);
+}
+
+TEST(Detector, ARefusedImageLeavesNoLines) {
+  const cv::Mat image = shapes();
+  cv::Mat color;
+  cv::cvtColor(image, color, cv::COLOR_GRAY2BGR);
+  cv::Mat floats;
+  image.convertTo(floats, CV_32F);
+  const std::vector<cv::Mat> refused{cv::Mat(), color, floats, cv::Mat::zeros(1, 32768, CV_8UC1),
+                                     cv::Mat::zeros(32768, 1, CV_8UC1)};
+  LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  for (const cv::Mat& bad : refused) {
+    detector.detect(image);
+    ASSERT_FALSE(detector.lineSegments().empty());
+    EXPECT_THROW(detector.detect(bad), std::invalid_argument);
+    EXPECT_TRUE(detector.lineSegments().empty());
+    EXPECT_TRUE(detector.lines().empty());
+  }
+  detector.thresholdLow(0.5F);
+  EXPECT_THROW(detector.detect(image), std::invalid_argument);
+}
+
+TEST(Detector, ARingWithoutADirectionGivesNoSegment) {
+  // The contour of a small disc spreads equally in every direction; a wide error distance keeps it in one range.
+  cv::Mat image(40, 40, CV_8UC1, cv::Scalar(20));
+  cv::circle(image, cv::Point(20, 20), 3, cv::Scalar(200), cv::FILLED);
+  ChainSettings settings;
+  settings.error_distance = 50.F;
+  const Segments all = reference(image, settings);
+  const auto without_line =
+      std::count_if(all.begin(), all.end(), [](const auto& s) { return std::isnan(s.normalX()); });
+  ASSERT_GT(without_line, 0);
+  LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
+  detector.distance(50.F);
+  detector.detect(image);
+  EXPECT_EQ(detector.lineSegments().size(), all.size() - static_cast<std::size_t>(without_line));
+}
+
+/// @brief Whether device 0 can run the kernels; without it the running test is skipped or, where a device is required,
+/// failed.
+bool have_device() {
+  if (lsfm::cuda_available(0)) return true;
+  if (!lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty()) {
+    ADD_FAILURE() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+  } else {
+    [] { GTEST_SKIP() << "no usable CUDA device"; }();
+  }
+  return false;
+}
+
+TEST(DevicePath, DeviceMatchesCpu) {
+  if (!have_device()) return;
+  LsdChains<float> device(policy_of(BackendMode::kCuda), context_of(true));
+  LsdChains<float> cpu(policy_of(BackendMode::kCpu), context_of(false));
+  std::size_t segments = 0;
+  for (const int taps : {3, 5}) {
+    for (const int min_pixels : {10, 4}) {
+      for (const cv::Size size : {cv::Size(320, 240), cv::Size(1920, 1080), cv::Size(33, 65), cv::Size(640, 480)}) {
+        SCOPED_TRACE(std::to_string(taps) + " taps, " + std::to_string(min_pixels) + " pixels, " +
+                     std::to_string(size.width) + "x" + std::to_string(size.height));
+        for (LsdChains<float>* detector : {&device, &cpu}) {
+          detector->kernelSize(taps);
+          detector->minPixels(min_pixels);
+          detector->detect(noisy_shapes(size));
+        }
+        ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+        // The largest deviations of the fit: 1e-4 rad and 1e-3 pixels at the centroid.
+        expect_segments(device.lineSegments(), cpu.lineSegments(), Tolerance{1e-4, 0.05});
+        segments += cpu.lineSegments().size();
+      }
+    }
+  }
+  EXPECT_GT(segments, 1000U);
+}
+
+TEST(DevicePath, AnImageWithoutEdgesGivesNothing) {
+  if (!have_device()) return;
+  LsdChains<float> device(policy_of(BackendMode::kCuda), context_of(true));
+  device.detect(cv::Mat(240, 320, CV_8UC1, cv::Scalar(90)));
+  EXPECT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+  EXPECT_TRUE(device.lineSegments().empty());
+}
+
+}  // namespace

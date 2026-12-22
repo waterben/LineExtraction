@@ -13,6 +13,7 @@ project_pybind_library(
     deps = [
         "//libs/geometry:lib_geometry",
         "//libs/gpu:lib_gpu",
+        "//libs/lsd:lib_lsd",
         "@cvnp",
     ],
 )
@@ -21,9 +22,18 @@ project_pybind_library(
 project_pybind_module(
     name = "le_gpu",
     srcs = ["src/module_le_gpu.cpp"],
-    # le_geometry registers the line segments the line descriptors take.
-    py_deps = ["//libs/geometry/python:le_geometry_py"],
-    stub_deps = ["//libs/geometry/python:le_geometry.so"],
+    # le_geometry registers the line segments the line descriptors take, le_lsd the base of the line detector, and
+    # le_edge and le_imgproc what le_lsd imports.
+    py_deps = [
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
+    ],
+    stub_deps = [
+        "//libs/edge/python:le_edge.so",
+        "//libs/geometry/python:le_geometry.so",
+        "//libs/imgproc/python:le_imgproc.so",
+        "//libs/lsd/python:le_lsd.so",
+    ],
     deps = [":gpu_python_pybind"],
 )
 
@@ -35,6 +45,7 @@ project_pybind_tests(
         "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
         "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

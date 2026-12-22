@@ -29,7 +29,7 @@ Options:
   form simple paths and cycles, and they do not depend on the order in which the
   pixels are visited.
 
-The prototype in `libs/gpu` ([its description](../../libs/gpu/README.md#the-line-chains-a-prototype))
+The prototype in `libs/gpu` ([its description](../../libs/gpu/README.md#the-line-chain-detector))
 tried the last one, once as code for the CPU and once as kernels, and
 [its measurements](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)
 compare it with `LsdCC`.

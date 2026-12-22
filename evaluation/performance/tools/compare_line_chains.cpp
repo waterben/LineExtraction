@@ -1,5 +1,5 @@
 /// @file compare_line_chains.cpp
-/// @brief Compares the line chains of lib_gpu, a prototype, with LsdCC: their segments on the annotated images of a
+/// @brief Compares the line chains of lib_gpu with LsdCC: their segments on the annotated images of a
 /// dataset, or their times on synthetic frames, on a CUDA device too where there is one
 
 #include "evaluation/performance/support/parallel_bands.hpp"

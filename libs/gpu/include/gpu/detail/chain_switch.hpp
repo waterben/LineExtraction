@@ -1,0 +1,65 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file chain_switch.hpp
+/// @brief The part of `LsdChains` that does not depend on its floating-point type: the choice of the backend, the
+/// device state and the last result.
+
+#pragma once
+
+#include <gpu/backend.hpp>
+#include <gpu/detail/line_chains.hpp>
+#include <opencv2/core.hpp>
+
+#include <memory>
+
+namespace lsfm {
+namespace detail {
+
+/// @brief Refuse settings the line chains cannot be found with.
+/// @param settings The settings; that the upper threshold is not below the lower one is not checked.
+/// @throws std::invalid_argument When a threshold is outside (0, 1], `min_pixels` is below 2, `error_distance` is not
+/// a positive finite number, or `kernel_size` is neither 3 nor 5.
+void check_chain_settings(const ChainSettings& settings);
+
+/// @brief Finds line chains where the backend policy says.
+class ChainSwitch {
+ public:
+  /// @brief Decide per image with a policy and what the machine offers.
+  /// @param policy What the caller asks for.
+  /// @param context What the machine offers; its warner and calibration must outlive the object.
+  ChainSwitch(const BackendPolicy& policy, const BackendContext& context);
+
+  /// @brief Free the device memory.
+  ~ChainSwitch();
+
+  /// @brief The object owns device memory, so it is not copyable.
+  ChainSwitch(const ChainSwitch&) = delete;
+
+  /// @brief The object is not assignable, for the reason it is not copyable.
+  /// @return The object assigned to; the function is deleted.
+  ChainSwitch& operator=(const ChainSwitch&) = delete;
+
+  /// @brief Find the line chains of an image. A range without a line, whose points spread equally in every direction,
+  /// is not among the segments.
+  /// @param image The image, `CV_8UC1` with 1 to 32767 rows and columns.
+  /// @param settings The settings.
+  /// @return The points, the chains and the segments.
+  /// @throws std::invalid_argument For another image, for what `check_chain_settings` refuses, and when the upper
+  /// threshold is below the lower one.
+  [[nodiscard]] LineChains detect(const cv::Mat& image, const ChainSettings& settings);
+
+  /// @brief The choice of the last `detect` and why.
+  /// @return The choice; its backend is the CPU before the first call.
+  [[nodiscard]] const BackendChoice& choice() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace detail
+}  // namespace lsfm

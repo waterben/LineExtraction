@@ -1,0 +1,129 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+#include "device_support.hpp"
+#include <gpu/detail/chain_switch.hpp>
+#include <gpu/detail/device_line_chains.hpp>
+#include <gpu/lsd_chains.hpp>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace lsfm {
+
+namespace {
+
+constexpr int kLargestSide = std::numeric_limits<short>::max();
+
+void check_threshold(const std::string& name, float value) {
+  if (value > 0.F && value <= 1.F) return;
+  throw std::invalid_argument("LsdChains needs " + name + " above 0 and at most 1, got " + std::to_string(value));
+}
+
+void check_image(const cv::Mat& image) {
+  if (image.empty() || image.dims != 2 || image.type() != CV_8UC1) {
+    throw std::invalid_argument("LsdChains needs a 2-D CV_8UC1 image that is not empty");
+  }
+  if (image.rows > kLargestSide || image.cols > kLargestSide) {
+    throw std::invalid_argument("LsdChains takes at most " + std::to_string(kLargestSide) + " rows and columns, got " +
+                                std::to_string(image.cols) + "x" + std::to_string(image.rows));
+  }
+}
+
+}  // namespace
+
+std::string lsd_chains_operation() { return "lsd.chains"; }
+
+namespace detail {
+
+void check_chain_settings(const ChainSettings& settings) {
+  check_threshold("nms_th_low", settings.low);
+  check_threshold("nms_th_high", settings.high);
+  if (settings.min_pixels < 2) {
+    throw std::invalid_argument("LsdChains needs edge_min_pixels of at least 2, got " +
+                                std::to_string(settings.min_pixels));
+  }
+  if (!std::isfinite(settings.error_distance) || settings.error_distance <= 0.F) {
+    throw std::invalid_argument("LsdChains needs a finite split_error_distance above 0, got " +
+                                std::to_string(settings.error_distance));
+  }
+  if (settings.kernel_size != 3 && settings.kernel_size != 5) {
+    throw std::invalid_argument("LsdChains needs a grad_kernel_size of 3 or 5, got " +
+                                std::to_string(settings.kernel_size));
+  }
+}
+
+struct ChainSwitch::Impl {
+  BackendPolicy policy;
+  BackendContext context;
+  std::unique_ptr<DeviceLineChains> device{};
+  BackendChoice choice{};
+
+  Impl(const BackendPolicy& p, const BackendContext& c) : policy(p), context(c) {
+    choice.reason = "nothing detected yet";
+  }
+
+  /// @brief The backend of an image, before the device is tried.
+  [[nodiscard]] BackendChoice choose(const cv::Mat& image, const ChainSettings& settings) const {
+    Workload work;
+    work.operation = lsd_chains_operation();
+    work.pixels = static_cast<std::uint64_t>(image.total());
+    BackendChoice chosen = choose_backend(policy, work, context);
+    if (chosen.backend == Backend::kCuda) {
+      const auto taps = static_cast<std::size_t>(settings.kernel_size);
+      if (std::optional<std::string> reason = reason_to_filter_on_cpu(image, taps)) {
+        return BackendChoice{Backend::kCpu, std::move(*reason)};
+      }
+    }
+    return chosen;
+  }
+};
+
+ChainSwitch::ChainSwitch(const BackendPolicy& policy, const BackendContext& context)
+    : impl_(std::make_unique<Impl>(policy, context)) {}
+
+ChainSwitch::~ChainSwitch() = default;
+
+LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settings) {
+  check_image(image);
+  check_chain_settings(settings);
+  if (settings.high < settings.low) {
+    throw std::invalid_argument("LsdChains got nms_th_high " + std::to_string(settings.high) + " below nms_th_low " +
+                                std::to_string(settings.low));
+  }
+
+  Impl& impl = *impl_;
+  BackendChoice choice = impl.choose(image, settings);
+  LineChains found;
+  if (choice.backend == Backend::kCuda) {
+    try {
+      if (!impl.device) impl.device = std::make_unique<DeviceLineChains>(impl.policy.device);
+      found = impl.device->detect(image, settings);
+    } catch (const std::exception& e) {
+      // The device state may hold less than its bookkeeping says, so the next image starts with a new one.
+      impl.device.reset();
+      choice = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
+    }
+  }
+  if (choice.backend == Backend::kCpu) found = detect_line_chains(image, settings);
+
+  std::erase_if(found.segments, [](const FittedRange& segment) { return !std::isfinite(segment.nx); });
+  impl.choice = std::move(choice);
+  return found;
+}
+
+const BackendChoice& ChainSwitch::choice() const { return impl_->choice; }
+
+}  // namespace detail
+}  // namespace lsfm

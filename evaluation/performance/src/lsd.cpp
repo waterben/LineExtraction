@@ -2,6 +2,7 @@
 /// @brief Line Segment Detector performance tests
 
 #include "performance_test.hpp"
+#include <gpu/lsd_chains.hpp>
 #include <lsd/lsd_burns.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <lsd/lsd_cp.hpp>
@@ -97,6 +98,11 @@ CVPerformanceTestPtr createLSDPerformanceTest(const DataProviderList& provider) 
 
   test->input_tasks.push_back(std::make_shared<Entry<float>>(
       std::make_shared<LsdCC<float>>(0.004, 0.012, 15, 3, 2, CC_CORNER_RULE), "Lsd CC Corner"));
+
+  BackendPolicy cpu_policy;
+  cpu_policy.mode = BackendMode::kCpu;
+  test->input_tasks.push_back(std::make_shared<Entry<float>>(
+      std::make_shared<LsdChains<float>>(0.004F, 0.012F, 15, 2.F, cpu_policy), "Lsd Chains"));
 
   test->input_tasks.push_back(
       std::make_shared<Entry<float>>(std::make_shared<LsdCP<float>>(0.004, 0.012, 15, 0, 2, 2), "Lsd CP"));
