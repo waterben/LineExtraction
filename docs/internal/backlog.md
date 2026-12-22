@@ -25,9 +25,10 @@ come; each one would have caught a bug that was fixed by hand instead.
   `edge/nms.hpp`, keeping the larger bound `zc_base` needs.
 - **Hough results to measure again.** The binary edge map now follows every edge
   the direction map holds, so the Hough detectors get more edge pixels. The
-  `LsdHoughP` scores in `evaluation/python/results.md` and its presets in
-  `resources/presets/lsd_presets.json` were measured before that. Run the
-  evaluation again and tune the presets anew.
+  `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
+  `resources/presets/lsd_presets.json` and their copy in
+  `apps/line_analyzer/README.md` were measured before that. Run the evaluation
+  again and tune the presets anew.
 - **The line tracer searches along the line instead of across it.** For a line
   whose main axis is x, `LineTracer` (`edge/line_tracer.hpp`) looks for an edge
   pixel at neighboring columns, never at neighboring rows, and the same in y. A

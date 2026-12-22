@@ -49,11 +49,13 @@ the answer that lands the change.
 - Consumers whose results move: `LdHough`, `LsdHough`, `LsdHoughP`, the
   `hysteresis_binary` of the Python edge sources, the performance evaluation's
   `Lsd Hough` entry and the line analyzer.
-- Made stale: the `LsdHoughP` scores in `evaluation/python/results.md` and its
-  presets in `resources/presets/lsd_presets.json`, which are measurements and
-  need a new evaluation run, not an edit; the backlog records it.
-  `libs/edge/README.md`, `libs/edge/python/README.md` and `libs/lsd/README.md`
-  stay accurate.
+- Made stale: the `LsdHoughP` scores in `evaluation/python/results.md`, its
+  presets in `resources/presets/lsd_presets.json` and their copy in
+  `apps/line_analyzer/README.md`, which are measurements and need a new
+  evaluation run, not an edit; the backlog records it.
+  `libs/edge/README.md` and `libs/lsd/README.md` stay accurate;
+  `libs/edge/python/README.md` gave the wrong values for the binary map and is
+  corrected.
 - `docs/internal/backlog.md` gains the zero crossing item, the Hough one and
   four defects of the line tracer and `LsdLdES` found on the way.
 - Lister terms: `hysteresis_binary`, `nms_border`, `LsdLdES`, `lsd_ld`,
