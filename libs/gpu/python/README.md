@@ -1,9 +1,9 @@
 # le_gpu — Python Bindings for the CPU/CUDA Switch
 
 Python bindings for the `libs/gpu` C++ library using
-[pybind11](https://pybind11.readthedocs.io/). The module has no dependency on
-another `le_*` module and works in a build without CUDA, where `cuda_available()`
-is `False` and every choice is `'cpu'`.
+[pybind11](https://pybind11.readthedocs.io/). The module imports `le_geometry`,
+whose line segments `SwitchedLbd` takes, and works in a build without CUDA,
+where `cuda_available()` is `False` and every choice is `'cpu'`.
 
 ## Quick Start
 
@@ -54,9 +54,20 @@ calibration.save("image-calibration.json")
 `save` replaces the whole file, and a program reads one calibration file: the one
 `LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the file
 does not hold is decided by `min_pixels`. A calibration from `calibrate_gradient`
-alone holds no frequency operator, and no function here times matching, so a file
-saved from Python leaves it out. The `lsfm_gpu_calibrate` command measures all of
+alone holds no frequency operator, and no function here times matching or the LBD
+descriptor, so a file saved from Python leaves them out. The `lsfm_gpu_calibrate` command measures all of
 them into one file.
+
+Describe line segments from their gradient, one row per line:
+
+```python
+import le_geometry
+
+lines = [le_geometry.LineSegment.from_endpoints(10.0, 20.0, 90.0, 35.0)]  # x1, y1, x2, y2
+lbd = le_gpu.SwitchedLbd(policy=policy)     # 9 bands of 7 rows
+descriptors = lbd.describe(gx, gy, lines)   # float32, 72 values per line
+lbd.backend, lbd.reason                     # 'cpu' or 'cuda' for this call, and why
+```
 
 Match descriptors, one per row, by L2 distance:
 
@@ -86,6 +97,7 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `SwitchedGradient(kind="sobel", kernel_size=3, policy=BackendPolicy(), range=3.0, scale=100.0)` | `process(image)`, then `gx`, `gy`, `magnitude`, `direction`, `backend`, `reason`, `operation`; each result is a copy that later images do not change |
 | `SwitchedQuadratureLgf(wavelength=5.0, sigma_on_f=0.55, policy=BackendPolicy())` | The Log-Gabor quadrature filter: `process(image)`, then `even`, `odd_x`, `odd_y`, `odd` (the magnitude), `direction`, `energy`, `phase`, `backend`, `choice`, `reason`, `operation`, `parameters` (a dict by keyword) |
 | `SwitchedPhaseCongruency(kind="pc_lgf", scales=4, policy=BackendPolicy(), ...)` | Phase congruency with the bank of `PCLgf` (`'pc_lgf'`) or `PCSqf` (`'pc_sqf'`): what the quadrature filter reads back, and `phase_congruency`. Keyword only: `min_wavelength`, `wavelength_factor`, `sigma_on_f` (`pc_lgf`), `scale`, `scale_factor`, `kernel_spacing` (`pc_sqf`), `k`, `cut_off`, `gain`, `deviation_gain`, `noise_method` (-1, the median, -2, the Rayleigh mode, or a fixed threshold); `ValueError` for a value out of range |
+| `SwitchedLbd(bands=9, band_width=7, policy=BackendPolicy())` | `describe(dx, dy, lines)` returns the LBD descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of `8 * bands` values per line, from two gradient arrays, both `int16` or both `float32`: what `le_lfd.FdcLBD` gives for the same gradients as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
 | `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |
 | `matcher_operation(descriptor_size)` | The operation name of the policy and the calibration, such as `'match.l2.72'` |
 | `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs of the gradients; `RuntimeError` without a usable CUDA device |

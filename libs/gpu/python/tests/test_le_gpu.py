@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import le_geometry
 import le_gpu
 import le_imgproc
+import le_lfd
 import numpy as np
 import pytest
 
@@ -652,6 +654,92 @@ def test_switched_matcher_rejects_bad_input() -> None:
 
 def test_the_matcher_operation_names_the_descriptor_size() -> None:
     assert le_gpu.matcher_operation(72) == "match.l2.72"
+
+
+def _gradients(
+    dtype: str = "int16", rows: int = 80, cols: int = 96
+) -> "tuple[np.ndarray, np.ndarray]":
+    rng = np.random.default_rng(9)
+    dx, dy = rng.integers(-255, 256, size=(2, rows, cols)).astype(dtype)
+    return dx.copy(), dy.copy()
+
+
+def _lines() -> "list[le_geometry.LineSegment]":
+    ends = [
+        [10.0, 20.0, 60.0, 20.0],
+        [80.5, 10.25, 12.75, 61.5],
+        [-40.0, -10.0, 50.0, 30.0],  # leaves the image
+        [40.0, 40.0, 40.5, 40.0],  # shorter than a pixel
+    ]
+    return [le_geometry.LineSegment.from_endpoints(*points) for points in ends]
+
+
+@pytest.mark.parametrize("dtype", ["int16", "float32"])
+@pytest.mark.parametrize(("bands", "band_width"), [(9, 7), (5, 3)])
+def test_switched_lbd_cpu_mode(dtype: str, bands: int, band_width: int) -> None:
+    dx, dy = _gradients(dtype)
+    lbd = le_gpu.SwitchedLbd(bands, band_width, le_gpu.BackendPolicy(mode="cpu"))
+    descriptors = lbd.describe(dx, dy, _lines())
+    assert lbd.backend == "cpu"
+    assert lbd.reason == "mode cpu"
+    assert descriptors.dtype == np.float32
+    assert descriptors.shape == (4, 8 * bands)
+    creator = le_lfd.FdcLBD(
+        dx.astype(np.float32), dy.astype(np.float32), bands, band_width
+    )
+    np.testing.assert_array_equal(descriptors, creator.create_mat(_lines()))
+    # The comparison is not one of NaN alone, which only the short line gives.
+    np.testing.assert_array_equal(
+        np.isnan(descriptors).any(axis=1), [False, False, False, True]
+    )
+
+
+def test_switched_lbd_defaults_and_operation() -> None:
+    lbd = le_gpu.SwitchedLbd()
+    assert lbd.operation == "lbd.9x7"
+    assert le_gpu.SwitchedLbd(bands=5, band_width=3).operation == "lbd.5x3"
+    dx, dy = _gradients()
+    assert lbd.describe(dx, dy, []).shape == (0, 72)
+    assert lbd.backend == "cpu"
+
+
+def test_switched_lbd_results_survive_the_next_call() -> None:
+    dx, dy = _gradients()
+    lbd = le_gpu.SwitchedLbd(policy=le_gpu.BackendPolicy(mode="cpu"))
+    kept = lbd.describe(dx, dy, _lines())
+    saved = kept.copy()
+    lbd.describe(dy, dx, _lines())
+    np.testing.assert_array_equal(kept, saved)
+    del lbd
+    np.testing.assert_array_equal(kept, saved)
+
+
+def test_switched_lbd_descriptors_can_be_matched() -> None:
+    dx, dy = _gradients()
+    lbd = le_gpu.SwitchedLbd(policy=le_gpu.BackendPolicy(mode="cpu"))
+    descriptors = lbd.describe(dx, dy, _lines()[:3])
+    queries, candidates, distances = _cpu_matcher().match(descriptors, descriptors)
+    np.testing.assert_array_equal(queries, [0, 1, 2])
+    np.testing.assert_array_equal(candidates, [0, 1, 2])
+    np.testing.assert_array_equal(distances, [0.0, 0.0, 0.0])
+
+
+def test_switched_lbd_rejects_bad_input() -> None:
+    dx, dy = _gradients()
+    lbd = le_gpu.SwitchedLbd(policy=le_gpu.BackendPolicy(mode="cpu"))
+    with pytest.raises(ValueError, match="CV_16SC1"):
+        lbd.describe(dx, dy.astype(np.float32), _lines())
+    with pytest.raises(ValueError, match="CV_16SC1"):
+        lbd.describe(dx.astype(np.uint8), dy.astype(np.uint8), _lines())
+    with pytest.raises(ValueError, match="gradient images of 96x80 and 96x79"):
+        lbd.describe(dx, dy[:79], _lines())
+    far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 1e9, 0.0)
+    with pytest.raises(ValueError, match="line 1 whose region"):
+        lbd.describe(dx, dy, [_lines()[0], far])
+    with pytest.raises(ValueError, match="bands"):
+        le_gpu.SwitchedLbd(bands=0)
+    with pytest.raises(ValueError, match="band width"):
+        le_gpu.SwitchedLbd(band_width=101)
 
 
 if __name__ == "__main__":

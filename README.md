@@ -197,6 +197,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
+| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, filters, LBD descriptor and matcher that switch between CPU and GPU |
 
 ```python
 import numpy as np
@@ -220,7 +221,8 @@ result = geo.draw_lines_random(vis, segments)
 # Build all Python bindings
 bazel build //libs/imgproc/python:le_imgproc //libs/edge/python:le_edge \
             //libs/geometry/python:le_geometry //libs/eval/python:le_eval \
-            //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd
+            //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd \
+            //libs/gpu/python:le_gpu
 
 # Run all Python tests
 bazel test //libs/imgproc/python:test_le_imgproc \
@@ -228,7 +230,8 @@ bazel test //libs/imgproc/python:test_le_imgproc \
            //libs/geometry/python:test_le_geometry \
            //libs/eval/python:test_le_eval \
            //libs/lsd/python:test_le_lsd \
-           //libs/lfd/python:test_le_lfd
+           //libs/lfd/python:test_le_lfd \
+           //libs/gpu/python:test_le_gpu
 
 # Run Python example scripts
 bazel run //examples/lsd/python:lsd_demo
@@ -260,10 +263,13 @@ le_imgproc       le_geometry       le_eval
           accuracy, presets)
 ```
 
+`le_gpu` stands beside this graph: it needs only `le_geometry`, for the lines its
+LBD descriptor takes.
+
 ### Pip Package (Wheel)
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
-containing all 7 native modules with no external C++ dependencies:
+containing all 8 native modules with no external C++ dependencies:
 
 ```bash
 # Build the wheel

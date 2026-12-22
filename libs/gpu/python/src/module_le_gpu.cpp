@@ -5,13 +5,17 @@
 #include <pybind11/pybind11.h>
 
 PYBIND11_MODULE(le_gpu, m) {
+  // Registers LineSegment, which SwitchedLbd takes.
+  pybind11::module_::import("le_geometry");
+
   m.doc() =
       "LineExtraction runtime switch between the CPU and CUDA.\n\n"
       "A BackendPolicy (mode auto, cpu or cuda, min_pixels, device) and\n"
       "choose_backend decide where one piece of work runs; a Calibration\n"
       "replaces the default threshold with a crossover measured on the device.\n"
       "SwitchedGradient, SwitchedQuadratureLgf and SwitchedPhaseCongruency are\n"
-      "operators that follow that choice for each image.\n"
+      "operators that follow that choice for each image; SwitchedLbd and\n"
+      "SwitchedMatcher compute and match line descriptors per call.\n"
       "In a build without CUDA the GPU is never available.";
   lsfm::python::bind_gpu(m);
 }

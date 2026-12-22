@@ -5,11 +5,13 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
+#include <gpu/lbd.hpp>
 #include <gpu/matcher.hpp>
 
 #include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -64,6 +66,26 @@ CheckedRequest check_request(const CalibrationRequest& request, const Calibratio
 
   checked.device = checked_device(request, host);
   return checked;
+}
+
+/// @brief Check the descriptor counts of a request, or take the default ones.
+std::vector<int> checked_counts(const CalibrationRequest& request) {
+  const std::vector<int> counts = request.counts.empty() ? default_matching_counts() : request.counts;
+  std::set<int> seen;
+  for (const int count : counts) {
+    if (count < 1) throw std::invalid_argument("a descriptor count must be at least 1");
+    if (!seen.insert(count).second) {
+      throw std::invalid_argument("the descriptor count " + std::to_string(count) + " is given twice");
+    }
+  }
+  return counts;
+}
+
+/// @brief Refuse to add timings of one device to the calibration of another.
+void require_same_device(const Calibration& calibration, const CudaDevice& device, int index) {
+  if (calibration.matches(device)) return;
+  throw std::invalid_argument("the calibration is of " + calibration.device().name + ", not of CUDA device " +
+                              std::to_string(index) + ", " + device.name);
 }
 
 /// @brief Refuse a host that cannot time the operations asked for, before anything is timed.
@@ -125,6 +147,11 @@ void run_pass(SwitchedMatcher& matcher, const cv::Mat& queries, const cv::Mat& c
   }
 }
 
+/// @brief The same for the LBD descriptor of host gradient images.
+void run_pass(SwitchedLbd& lbd, const cv::Mat& dx, const cv::Mat& dy, const std::vector<LineSegment2f>& lines) {
+  if (lbd.describe(dx, dy, lines).empty()) throw std::runtime_error("the LBD descriptor returned an empty result");
+}
+
 /// @brief The same for a frequency operator, which has more results.
 template <class Operator>
 void run_frequency_pass(Operator& op, const cv::Mat& img) {
@@ -166,13 +193,30 @@ cv::Mat unit_descriptors(int count, int size, cv::RNG& rng) {
   return descriptors;
 }
 
+/// @brief Lines of 20 to 180 pixels in every direction, centered in an image of the calibration's size.
+std::vector<LineSegment2f> random_lines(int count, cv::RNG& rng) {
+  std::vector<LineSegment2f> lines;
+  lines.reserve(static_cast<std::size_t>(count));
+  for (int i = 0; i != count; ++i) {
+    const float x = rng.uniform(0.0F, static_cast<float>(kCalibrationLbdWidth));
+    const float y = rng.uniform(0.0F, static_cast<float>(kCalibrationLbdHeight));
+    const float half = rng.uniform(10.0F, 90.0F);
+    const float angle = rng.uniform(0.0F, static_cast<float>(2.0 * CV_PI));
+    const float dx = half * std::cos(angle);
+    const float dy = half * std::sin(angle);
+    lines.emplace_back(Vec4f(x - dx, y - dy, x + dx, y + dy));
+  }
+  return lines;
+}
+
+std::string size_text(const cv::Size& size) { return std::to_string(size.width) + "x" + std::to_string(size.height); }
+
 /// @brief Refuse a pass that ran on the CPU as a time of the GPU path. Called in every pass: after a device error the
 /// next image tries the device again, so a check at the end would miss a pass that fell back.
 template <class Operator>
-void require_device_pass(const Operator& op, const std::string& operation, const cv::Size& size) {
+void require_device_pass(const Operator& op, const std::string& operation, const std::string& size) {
   if (op.backend() == Backend::kCuda) return;
-  throw std::runtime_error("the GPU path did not run for " + operation + " at " + std::to_string(size.width) + "x" +
-                           std::to_string(size.height) + ": " + op.choice().reason);
+  throw std::runtime_error("the GPU path did not run for " + operation + " at " + size + ": " + op.choice().reason);
 }
 
 /// @brief Time one frequency operator on both paths. The operators and the device memory they hold are released on
@@ -190,7 +234,7 @@ CalibrationSample time_operator(const Spec& spec, const cv::Size& size, int repe
   Operator gpu(spec, setup.cuda, setup.usable);
   const auto device_pass = [&] {
     run_frequency_pass(gpu, img);
-    require_device_pass(gpu, gpu.operation(), size);
+    require_device_pass(gpu, gpu.operation(), size_text(size));
   };
   sample.gpu_ms = median_ms(device_pass, repetitions);
   return sample;
@@ -212,7 +256,31 @@ CalibrationSample time_matcher(int descriptor_size, int count, int repetitions, 
   sample.cpu_ms = median_ms([&] { run_pass(cpu, queries, candidates); }, repetitions);
   const auto device_pass = [&] {
     run_pass(gpu, queries, candidates);
-    require_device_pass(gpu, operation, cv::Size(count, count));
+    require_device_pass(gpu, operation, size_text(cv::Size(count, count)));
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
+  return sample;
+}
+
+CalibrationSample time_lbd(const LbdSpec& spec, int count, int repetitions, int device) {
+  cv::RNG rng(42);
+  // The range of a Sobel derivative of an 8-bit image.
+  cv::Mat dx(kCalibrationLbdHeight, kCalibrationLbdWidth, CV_16SC1);
+  cv::Mat dy(dx.size(), dx.type());
+  rng.fill(dx, cv::RNG::UNIFORM, -1020, 1021);
+  rng.fill(dy, cv::RNG::UNIFORM, -1020, 1021);
+  const std::vector<LineSegment2f> lines = random_lines(count, rng);
+
+  const std::string operation = lbd_operation(spec);
+  const TimerSetup setup = timer_setup(device);
+  SwitchedLbd cpu(spec, setup.cpu, setup.usable);
+  SwitchedLbd gpu(spec, setup.cuda, setup.usable);
+  CalibrationSample sample;
+  for (const LineSegment2f& line : lines) sample.pixels += lbd_sampled_pixels(line, spec);
+  sample.cpu_ms = median_ms([&] { run_pass(cpu, dx, dy, lines); }, repetitions);
+  const auto device_pass = [&] {
+    run_pass(gpu, dx, dy, lines);
+    require_device_pass(gpu, operation, std::to_string(count) + " lines");
   };
   sample.gpu_ms = median_ms(device_pass, repetitions);
   return sample;
@@ -301,6 +369,13 @@ bool apply_option(const std::string& option,
   return true;
 }
 
+/// @brief What the sizes of an operation count.
+std::string size_unit(const std::string& operation) {
+  if (operation.rfind("match.", 0) == 0) return "descriptor pairs";
+  if (operation.rfind("lbd.", 0) == 0) return "sampled pixels";
+  return "pixels";
+}
+
 /// @brief Print the device and, per operation, its crossover in the unit of its sizes.
 void report(const Calibration& calibration, std::ostream& out) {
   out << "device: " << calibration.device().name << " (compute " << calibration.device().major << "."
@@ -310,8 +385,7 @@ void report(const Calibration& calibration, std::ostream& out) {
     if (entry.min_pixels == kNeverPixels) {
       out << "the GPU never wins at the sizes measured\n";
     } else {
-      const bool matching = operation.rfind("match.", 0) == 0;
-      out << "the GPU wins from " << entry.min_pixels << (matching ? " descriptor pairs\n" : " pixels\n");
+      out << "the GPU wins from " << entry.min_pixels << " " << size_unit(operation) << "\n";
     }
   }
 }
@@ -353,7 +427,7 @@ CalibrationHost machine_calibration_host() {
     sample.cpu_ms = median_ms([&] { run_pass(cpu, img); }, repetitions);
     const auto device_pass = [&] {
       run_pass(gpu, img);
-      require_device_pass(gpu, gradient_operation(spec), size);
+      require_device_pass(gpu, gradient_operation(spec), size_text(size));
     };
     sample.gpu_ms = median_ms(device_pass, repetitions);
     return sample;
@@ -365,6 +439,7 @@ CalibrationHost machine_calibration_host() {
     return time_operator<SwitchedPhaseCongruency>(std::get<PhaseCongruencySpec>(spec), size, repetitions, device);
   };
   host.time_matching = time_matcher;
+  host.time_lbd = time_lbd;
   return host;
 }
 
@@ -384,14 +459,7 @@ Calibration calibrate_gradient(const CalibrationRequest& request, const Calibrat
 Calibration calibrate_matching(const CalibrationRequest& request, const CalibrationHost& host) {
   require_timer(host.time_matching, "matcher");
   const CudaDevice device = checked_device(request, host);
-  const std::vector<int> counts = request.counts.empty() ? default_matching_counts() : request.counts;
-  std::set<int> seen;
-  for (const int count : counts) {
-    if (count < 1) throw std::invalid_argument("a descriptor count must be at least 1");
-    if (!seen.insert(count).second) {
-      throw std::invalid_argument("the descriptor count " + std::to_string(count) + " is given twice");
-    }
-  }
+  const std::vector<int> counts = checked_counts(request);
 
   std::vector<CalibrationSample> samples;
   samples.reserve(counts.size());
@@ -406,10 +474,7 @@ Calibration calibrate_matching(const CalibrationRequest& request, const Calibrat
 void calibrate_frequency(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
   require_timer(host.time_frequency, "frequency operators");
   const CheckedRequest checked = check_request(request, host);
-  if (!calibration.matches(checked.device)) {
-    throw std::invalid_argument("the calibration is of " + calibration.device().name + ", not of CUDA device " +
-                                std::to_string(request.device) + ", " + checked.device.name);
-  }
+  require_same_device(calibration, checked.device, request.device);
   const std::vector<FrequencyCalibrationSpec> specs =
       request.frequency_specs.empty() ? default_frequency_calibration_specs() : request.frequency_specs;
 
@@ -421,6 +486,17 @@ void calibrate_frequency(Calibration& calibration, const CalibrationRequest& req
     updated.set_samples(frequency_operation(spec), time_sizes(checked.sizes, time));
   }
   calibration = std::move(updated);
+}
+
+void calibrate_lbd(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
+  require_timer(host.time_lbd, "LBD descriptor");
+  require_same_device(calibration, checked_device(request, host), request.device);
+  const LbdSpec spec;
+  std::vector<CalibrationSample> samples;
+  for (const int count : checked_counts(request)) {
+    samples.push_back(host.time_lbd(spec, count, request.repetitions, request.device));
+  }
+  calibration.set_samples(lbd_operation(spec), std::move(samples));
 }
 
 int run_calibrate_command(const std::vector<std::string>& args,
@@ -474,6 +550,9 @@ int run_calibrate_command(const std::vector<std::string>& args,
         const Calibration matching = calibrate_matching(request, host);
         for (const auto& [operation, entry] : matching.entries()) calibration.set_samples(operation, entry.samples);
       });
+    }
+    if (host.time_lbd) {
+      add(lbd_operation(LbdSpec()), [&] { calibrate_lbd(calibration, request, host); });
     }
     calibration.save(path);
     report(calibration, out);

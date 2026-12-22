@@ -1,0 +1,6 @@
+schema: lean
+created: 2026-12-22
+workflow: standard
+profile: balanced
+decisions: defaulted
+testing: test-after
