@@ -22,16 +22,22 @@ has four defects:
 ## What Changes
 
 - `LineTracer` searches across the line: `edge_Search_steps` positions to
-  either side, nearest first. Every position outside the image is skipped, so a
-  line is followed over the whole image instead of stopping `edge_Search_steps`
-  pixels before each border. **The segments of `LsdLd`, `LsdLdES` and
-  `LsdHough` change.**
+  either side, nearest first. Positions outside the image are skipped, so a line
+  is followed over the whole image instead of stopping `edge_Search_steps`
+  pixels before each border, and one just outside the image still finds the edge
+  within its reach. **The segments of `LsdLd`, `LsdLdES` and `LsdHough`
+  change.**
+- A traced `LineSegment` includes the pixel at its end, which the tracer left
+  out, and an end within 0.001 of a pixel counts as that pixel.
 - An `EdgeSegment` of the tracer carries its line's number as `id()` and
-  `ES_NONE` as its flags. **The direction of the segments of odd lines turns
-  around**: every segment now runs the way its line does.
+  `ES_NONE` as its flags. **The direction of many segments turns around**: every
+  segment now runs the way its line does. Before, those of odd lines were
+  reversed, and those of an infinite line ran toward the larger coordinate.
 - The direction map tracer compares orientations, not directions, so it follows
   an edge of either contrast. It accepts maps with 4 or 8 directions, whatever
-  the tracer's own `DM`.
+  the tracer's own `DM`. The `traceDirmap` overloads without indexes quantize
+  the line's normal as the others do; they mirrored it, and so rejected
+  diagonal edges.
 - A value both edge sources of `LsdLdES` know reaches both when it is set by
   name, and `imageData()` returns the gradient, direction and edge maps of the
   source that was traced.
@@ -64,11 +70,13 @@ the answer that lands the change.
 
 - The search, the test of a pixel and the grouping into segments each exist
   once in `LineTracer`. Today they are written out for every combination of
-  axis, map and output, and the first two defects sit in every copy: 8 for the
+  axis, map and output, and the first two defects sit in every copy: 12 for the
   search, 24 for the segments.
-- The search checks each position against the image instead of trimming lines
-  by the search width: the trimmed box let a line round to the first row past
-  the image, and cut every segment short at the borders.
+- The search checks each position against the image, and lines are trimmed to
+  the image plus the search width instead of minus it: the smaller box let a
+  line round to the first row past the image, and cut every segment short at the
+  borders. A segment that ends before the image takes nothing, which needs a
+  check of its own, since `trim2Box` moves such a segment to the box's border.
 - The line's position is computed from its start and the step count, and
   rounded on both axes, because adding up a step of nearly 1 and truncating
   visits a column twice or skips one.

@@ -14,7 +14,10 @@
 #include <edge/edge_segment.hpp>
 #include <geometry/line.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdlib>
 
 namespace lsfm {
 
@@ -47,8 +50,6 @@ class LineTracer : public ValueManager {
   EdgeSegmentVector segments_;
 
   cv::Mat edgeMap_;
-
-  static int idxSelector_[21];
 
   void init() {
     this->add("edge_min_pix", std::bind(&LineTracer<FT, LPT, PT, DM>::valueMinPix, this, std::placeholders::_1),
@@ -185,10 +186,7 @@ class LineTracer : public ValueManager {
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    traceBinaryTrimmed(
-        trim2Box<FT>(line, static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                     static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)),
-        edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
+    traceBinaryTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
@@ -197,10 +195,7 @@ class LineTracer : public ValueManager {
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    traceDirmapTrimmed(
-        trim2Box<FT>(line, static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                     static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)),
-        edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
+    traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
@@ -210,10 +205,7 @@ class LineTracer : public ValueManager {
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    traceDirmapTrimmed(
-        trim2Box<FT>(line, static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                     static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)),
-        edgeMap, dirMap, outSupportPoints, outSupportIndexes, outSegments, id);
+    traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, dirMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
   inline void traceBinary(const Line<FT, LPT>& line,
@@ -221,10 +213,7 @@ class LineTracer : public ValueManager {
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    traceBinaryTrimmed(
-        trim2Box<FT>(line, static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                     static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)),
-        edgeMap, outSupportPoints, outSegments, id);
+    traceBinaryTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSegments, id);
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
@@ -232,10 +221,7 @@ class LineTracer : public ValueManager {
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    traceDirmapTrimmed(
-        trim2Box<FT>(line, static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                     static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)),
-        edgeMap, outSupportPoints, outSegments, id);
+    traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSegments, id);
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
@@ -244,10 +230,7 @@ class LineTracer : public ValueManager {
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    traceDirmapTrimmed(
-        trim2Box<FT>(line, static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                     static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)),
-        edgeMap, dirMap, outSupportPoints, outSegments, id);
+    traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, dirMap, outSupportPoints, outSegments, id);
   }
 
   inline void traceBinary(const LineSegment<FT, LPT>& line,
@@ -257,8 +240,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
     LineSegment<FT, LPT> lineTrimmed = line;
-    if (lineTrimmed.trim2Box(static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                             static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)))
+    if (trimSegment(lineTrimmed, edgeMap))
       traceBinaryTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
@@ -269,8 +251,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
     LineSegment<FT, LPT> lineTrimmed = line;
-    if (lineTrimmed.trim2Box(static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                             static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)))
+    if (trimSegment(lineTrimmed, edgeMap))
       traceDirmapTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
@@ -282,8 +263,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
     LineSegment<FT, LPT> lineTrimmed = line;
-    if (lineTrimmed.trim2Box(static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                             static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)))
+    if (trimSegment(lineTrimmed, edgeMap))
       traceDirmapTrimmed(lineTrimmed, edgeMap, dirMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
@@ -293,9 +273,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
     LineSegment<FT, LPT> lineTrimmed = line;
-    if (lineTrimmed.trim2Box(static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                             static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)))
-      traceBinaryTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSegments, id);
+    if (trimSegment(lineTrimmed, edgeMap)) traceBinaryTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSegments, id);
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
@@ -304,9 +282,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
     LineSegment<FT, LPT> lineTrimmed = line;
-    if (lineTrimmed.trim2Box(static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                             static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)))
-      traceDirmapTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSegments, id);
+    if (trimSegment(lineTrimmed, edgeMap)) traceDirmapTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSegments, id);
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
@@ -316,8 +292,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
     LineSegment<FT, LPT> lineTrimmed = line;
-    if (lineTrimmed.trim2Box(static_cast<FT>(edgeMap.cols - searchSteps_), static_cast<FT>(edgeMap.rows - searchSteps_),
-                             static_cast<FT>(searchSteps_), static_cast<FT>(searchSteps_)))
+    if (trimSegment(lineTrimmed, edgeMap))
       traceDirmapTrimmed(lineTrimmed, edgeMap, dirMap, outSupportPoints, outSegments, id);
   }
 
@@ -327,50 +302,9 @@ class LineTracer : public ValueManager {
                                  IndexVector& outSupportIndexes,
                                  EdgeSegmentVector& outSegments,
                                  int id = 0) {
-    if (line.empty()) return;
-
-    LPT<FT> delta, startPoint, endPoint;
-    size_t gapCount = 0, beg = outSupportIndexes.size(), pixCount = 0, steps = 0;
-
-    if (prepare(line, delta, startPoint, endPoint, steps)) {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelBinaryX(startPoint, edgeMap, outSupportPoints, outSupportIndexes)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    } else {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelBinaryY(startPoint, edgeMap, outSupportPoints, outSupportIndexes)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    }
+    traceSteps(line, outSupportIndexes.size(), outSegments, id, [&](const LPT<FT>& pos, bool xMain) {
+      return takeBinary(pos, xMain, edgeMap, outSupportPoints, &outSupportIndexes);
+    });
   }
 
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
@@ -379,51 +313,10 @@ class LineTracer : public ValueManager {
                                  IndexVector& outSupportIndexes,
                                  EdgeSegmentVector& outSegments,
                                  int id = 0) {
-    if (line.empty()) return;
-
-    char dir = mapDir<DM>(static_cast<float>(line.normalX()), static_cast<float>(line.normalY()));
-    LPT<FT> delta, startPoint, endPoint;
-    size_t gapCount = 0, beg = outSupportIndexes.size(), pixCount = 0, steps = 0;
-
-    if (prepare(line, delta, startPoint, endPoint, steps)) {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapX(startPoint, edgeMap, dir, outSupportPoints, outSupportIndexes)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    } else {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapY(startPoint, edgeMap, dir, outSupportPoints, outSupportIndexes)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    }
+    const char dir = lineDirection(line);
+    traceSteps(line, outSupportIndexes.size(), outSegments, id, [&](const LPT<FT>& pos, bool xMain) {
+      return takeDirmap(pos, xMain, edgeMap, dir, outSupportPoints, &outSupportIndexes);
+    });
   }
 
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
@@ -433,51 +326,10 @@ class LineTracer : public ValueManager {
                                  IndexVector& outSupportIndexes,
                                  EdgeSegmentVector& outSegments,
                                  int id = 0) {
-    if (line.empty()) return;
-
-    char dir = mapDir<DM>(static_cast<float>(line.normalX()), static_cast<float>(line.normalY()));
-    LPT<FT> delta, startPoint, endPoint;
-    size_t gapCount = 0, beg = outSupportIndexes.size(), pixCount = 0, steps = 0;
-
-    if (prepare(line, delta, startPoint, endPoint, steps)) {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapX(startPoint, edgeMap, dirMap, dir, outSupportPoints, outSupportIndexes)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    } else {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapY(startPoint, edgeMap, dirMap, dir, outSupportPoints, outSupportIndexes)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    }
+    const char dir = lineDirection(line);
+    traceSteps(line, outSupportIndexes.size(), outSegments, id, [&](const LPT<FT>& pos, bool xMain) {
+      return takeEdgeAndDirmap(pos, xMain, edgeMap, dirMap, dir, outSupportPoints, &outSupportIndexes);
+    });
   }
 
   inline void traceBinaryTrimmed(const LineSegment<FT, LPT>& line,
@@ -485,50 +337,9 @@ class LineTracer : public ValueManager {
                                  PointVector& outSupportPoints,
                                  EdgeSegmentVector& outSegments,
                                  int id = 0) {
-    if (line.empty()) return;
-
-    LPT<FT> delta, startPoint, endPoint;
-    size_t gapCount = 0, beg = outSupportPoints.size(), pixCount = 0, steps = 0;
-
-    if (prepare(line, delta, startPoint, endPoint, steps)) {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelBinaryX(startPoint, edgeMap, outSupportPoints)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    } else {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelBinaryY(startPoint, edgeMap, outSupportPoints)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    }
+    traceSteps(line, outSupportPoints.size(), outSegments, id, [&](const LPT<FT>& pos, bool xMain) {
+      return takeBinary(pos, xMain, edgeMap, outSupportPoints, nullptr);
+    });
   }
 
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
@@ -536,51 +347,10 @@ class LineTracer : public ValueManager {
                                  PointVector& outSupportPoints,
                                  EdgeSegmentVector& outSegments,
                                  int id = 0) {
-    if (line.empty()) return;
-
-    char dir = mapDir<DM>(static_cast<float>(line.normalX()), -static_cast<float>(line.normalY()));
-    LPT<FT> delta, startPoint, endPoint;
-    size_t gapCount = 0, beg = outSupportPoints.size(), pixCount = 0, steps = 0;
-
-    if (prepare(line, delta, startPoint, endPoint, steps)) {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapX(startPoint, edgeMap, dir, outSupportPoints)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    } else {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapY(startPoint, edgeMap, dir, outSupportPoints)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    }
+    const char dir = lineDirection(line);
+    traceSteps(line, outSupportPoints.size(), outSegments, id, [&](const LPT<FT>& pos, bool xMain) {
+      return takeDirmap(pos, xMain, edgeMap, dir, outSupportPoints, nullptr);
+    });
   }
 
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
@@ -589,51 +359,10 @@ class LineTracer : public ValueManager {
                                  PointVector& outSupportPoints,
                                  EdgeSegmentVector& outSegments,
                                  int id = 0) {
-    if (line.empty()) return;
-
-    char dir = mapDir<DM>(static_cast<float>(line.normalX()), -static_cast<float>(line.normalY()));
-    LPT<FT> delta, startPoint, endPoint;
-    size_t gapCount = 0, beg = outSupportPoints.size(), pixCount = 0, steps = 0;
-
-    if (prepare(line, delta, startPoint, endPoint, steps)) {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapX(startPoint, edgeMap, dirMap, dir, outSupportPoints)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    } else {
-      for (size_t i = 0; i != steps; ++i, startPoint += delta) {
-        if (checkPixelDirmapY(startPoint, edgeMap, dirMap, dir, outSupportPoints)) {
-          gapCount = 0;
-          ++pixCount;
-        } else
-          ++gapCount;
-        if (gapCount > static_cast<size_t>(maxGap_)) {
-          if (pixCount >= static_cast<size_t>(minPix_)) {
-            outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-          }
-          beg += pixCount;
-          pixCount = 0;
-          gapCount = 0;
-        }
-      }
-      if (pixCount >= static_cast<size_t>(minPix_)) {
-        outSegments.push_back(EdgeSegment(beg, beg + pixCount, id));
-      }
-    }
+    const char dir = lineDirection(line);
+    traceSteps(line, outSupportPoints.size(), outSegments, id, [&](const LPT<FT>& pos, bool xMain) {
+      return takeEdgeAndDirmap(pos, xMain, edgeMap, dirMap, dir, outSupportPoints, nullptr);
+    });
   }
 
   inline void tracePoints(const index_type* beg,
@@ -760,324 +489,248 @@ class LineTracer : public ValueManager {
   }
 
  private:
-  inline bool prepare(
-      const LineSegment<FT, LPT>& line, LPT<FT>& delta, LPT<FT>& startPoint, LPT<FT>& endPoint, size_t& steps) {
-    delta = line.direction();
-    line.endPoints(startPoint, endPoint);
-    LPT<FT> delta_abs(std::abs(getX(delta)), std::abs(getY(delta)));
-    // y is main dir
-    if (getY(delta_abs) > getX(delta_abs)) {
-      FT scale = 1;
-      scale /= getY(delta_abs);
-      delta *= scale;
-      if (getY(startPoint) < getY(endPoint)) {
-        setY(startPoint, std::ceil(getY(startPoint)));
-        setY(endPoint, std::floor(getY(endPoint)));
-      } else {
-        setY(startPoint, std::floor(getY(startPoint)));
-        setY(endPoint, std::ceil(getY(endPoint)));
-      }
+  /// @brief Rounding error, in pixels, that the ends of a segment may have and still reach a pixel.
+  static constexpr FT kEndTolerance = static_cast<FT>(0.001);
 
-      setX(startPoint, line.x(getY(startPoint)));
-      setX(endPoint, line.x(getY(endPoint)));
-      steps = static_cast<size_t>(std::abs(getY(endPoint) - getY(startPoint)));
+  /// @brief The part of an infinite line whose search can reach the image, running the way the line does.
+  ///
+  /// @param line The infinite line.
+  /// @param map A map of the image's size.
+  /// @return The segment, empty if the line passes the image too far away.
+  LineSegment<FT, LPT> trimLine(const Line<FT, LPT>& line, const cv::Mat& map) const {
+    const FT margin = static_cast<FT>(searchSteps_);
+    LineSegment<FT, LPT> ret = trim2Box<FT>(line, static_cast<FT>(map.cols - 1) + margin,
+                                            static_cast<FT>(map.rows - 1) + margin, -margin, -margin);
+    // trim2Box lets its segment run toward the larger coordinate, whichever way the line runs
+    if (ret.directionX() * line.directionX() + ret.directionY() * line.directionY() < FT(0)) ret.normalFlip();
+    return ret;
+  }
+
+  /// @brief Trims a segment to the part whose search can reach the image.
+  ///
+  /// @param line The segment, trimmed in place.
+  /// @param map A map of the image's size.
+  /// @return False if nothing of the segment is left.
+  bool trimSegment(LineSegment<FT, LPT>& line, const cv::Mat& map) const {
+    const FT margin = static_cast<FT>(searchSteps_);
+    const FT low = std::min(line.start(), line.end()) - kEndTolerance;
+    const FT high = std::max(line.start(), line.end()) + kEndTolerance;
+    if (!line.trim2Box(static_cast<FT>(map.cols - 1) + margin, static_cast<FT>(map.rows - 1) + margin, -margin,
+                       -margin))
       return false;
-    }
+    // trim2Box moves a segment outside the box to the point where its infinite line enters the box
+    return std::max(line.start(), line.end()) >= low && std::min(line.start(), line.end()) <= high;
+  }
 
-    // x is main dir
+  /// @brief Finds the positions a segment passes, one for each pixel along its main axis, both ends included.
+  ///
+  /// @param line The segment to follow.
+  /// @param delta Receives the step from one position to the next, one pixel along the main axis.
+  /// @param startPoint Receives the first position; position i is startPoint + delta * i.
+  /// @param steps Receives the number of positions, 0 if no pixel lies between the ends.
+  /// @return True if x is the main axis, false if y is.
+  bool prepare(const LineSegment<FT, LPT>& line, LPT<FT>& delta, LPT<FT>& startPoint, size_t& steps) const {
+    delta = line.direction();
+    LPT<FT> endPoint;
+    line.endPoints(startPoint, endPoint);
+    const bool xMain = std::abs(getX(delta)) >= std::abs(getY(delta));
+    const FT mainDelta = xMain ? getX(delta) : getY(delta);
     FT scale = 1;
-    scale /= getX(delta_abs);
+    scale /= std::abs(mainDelta);
     delta *= scale;
-    if (getX(startPoint) < getX(endPoint)) {
-      setX(startPoint, std::ceil(getX(startPoint)));
-      setX(endPoint, std::floor(getX(endPoint)));
-    } else {
-      setX(startPoint, std::floor(getX(startPoint)));
-      setX(endPoint, std::ceil(getX(endPoint)));
-    }
 
-    setY(startPoint, line.y(getX(startPoint)));
-    setY(endPoint, line.y(getX(endPoint)));
-    steps = static_cast<size_t>(std::abs(getX(endPoint) - getX(startPoint)));
+    // Round the ends inward, seen in the direction of the line. An end that misses a pixel position by the rounding
+    // error of the line's coordinates still reaches it.
+    const bool forward = mainDelta > FT(0);
+    const FT inward = forward ? kEndTolerance : -kEndTolerance;
+    const FT from = (xMain ? getX(startPoint) : getY(startPoint)) - inward;
+    const FT to = (xMain ? getX(endPoint) : getY(endPoint)) + inward;
+    const FT first = forward ? std::ceil(from) : std::floor(from);
+    const FT last = forward ? std::floor(to) : std::ceil(to);
+    const FT distance = forward ? last - first : first - last;
+    steps = distance < FT(0) ? 0 : static_cast<size_t>(distance) + 1;
+
+    if (xMain) {
+      setX(startPoint, first);
+      setY(startPoint, line.y(first));
+    } else {
+      setX(startPoint, line.x(first));
+      setY(startPoint, first);
+    }
+    return xMain;
+  }
+
+  /// @brief Looks for an edge pixel across a line, nearest first and inside the map.
+  ///
+  /// Visits the offsets 0, 1, -1, 2, -2, ... up to searchSteps_ from the position, in y for an x-major line and in x
+  /// for a y-major one.
+  ///
+  /// @tparam EdgeTest Callable that says whether a pixel is on an edge.
+  /// @param pos Position on the line.
+  /// @param xMain Whether x is the line's main axis.
+  /// @param map The map whose size bounds the search.
+  /// @param pixel Receives the pixel found.
+  /// @param isEdge The test of a pixel.
+  /// @return True if a pixel was found.
+  template <class EdgeTest>
+  bool searchAcross(const LPT<FT>& pos, bool xMain, const cv::Mat& map, PT& pixel, EdgeTest isEdge) const {
+    const int x = static_cast<int>(std::round(getX(pos)));
+    const int y = static_cast<int>(std::round(getY(pos)));
+    for (int i = 0; i <= searchSteps_ * 2; ++i) {
+      const int offset = i % 2 != 0 ? (i + 1) / 2 : -(i / 2);
+      const int col = xMain ? x : x + offset;
+      const int row = xMain ? y + offset : y;
+      if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) continue;
+      pixel = PT(col, row);
+      if (isEdge(pixel)) return true;
+    }
+    return false;
+  }
+
+  /// @brief Appends a pixel to the support points and, where they are collected, its index to the indexes.
+  ///
+  /// @param pixel The pixel.
+  /// @param cols Width of the image.
+  /// @param outSupportPoints Receives the pixel.
+  /// @param outSupportIndexes Receives its index; may be null.
+  static void keep(const PT& pixel, int cols, PointVector& outSupportPoints, IndexVector* outSupportIndexes) {
+    outSupportPoints.push_back(pixel);
+    if (outSupportIndexes != nullptr) outSupportIndexes->push_back(point2Index(pixel, cols));
+  }
+
+  /// @brief The direction of a line's normal, quantized as a direction map is.
+  ///
+  /// @param line The line.
+  /// @return The direction, 0 to DM - 1.
+  static char lineDirection(const Line<FT, LPT>& line) {
+    return mapDir<DM>(static_cast<float>(line.normalX()), static_cast<float>(line.normalY()));
+  }
+
+  /// @brief Whether a pixel of the direction map lies on an edge that runs like the line, of either contrast.
+  ///
+  /// Both directions are compared modulo 180 degrees and may differ by 45 degrees. A pixel the map does not mark, with
+  /// a negative direction, never does.
+  ///
+  /// @param lineDir Direction of the line's normal.
+  /// @param pixelDir Direction of the pixel in the map.
+  /// @return True if the orientations fit.
+  static bool sameOrientation(char lineDir, schar pixelDir) {
+    return pixelDir >= 0 && absDiff<4>(static_cast<char>(lineDir % 4 - pixelDir % 4)) <= 1;
+  }
+
+  /// @brief Takes the edge pixel of a binary edge map and clears it there.
+  ///
+  /// @param pos Position on the line.
+  /// @param xMain Whether x is the line's main axis.
+  /// @param edgeMap Binary edge map.
+  /// @param outSupportPoints Receives the pixel.
+  /// @param outSupportIndexes Receives its index; may be null.
+  /// @return True if a pixel was taken.
+  bool takeBinary(const LPT<FT>& pos,
+                  bool xMain,
+                  cv::Mat& edgeMap,
+                  PointVector& outSupportPoints,
+                  IndexVector* outSupportIndexes) const {
+    PT pixel;
+    if (!searchAcross(pos, xMain, edgeMap, pixel,
+                      [&](const PT& p) { return edgeMap.at<uchar>(getY(p), getX(p)) != 0; }))
+      return false;
+    edgeMap.at<uchar>(getY(pixel), getX(pixel)) = 0;
+    keep(pixel, edgeMap.cols, outSupportPoints, outSupportIndexes);
     return true;
   }
 
-  inline bool checkPixelBinaryX(const LPT<FT>& pos,
-                                cv::Mat& map,
-                                PointVector& outSupportPoints,
-                                IndexVector& outSupportIndexes) {
-    PT ipos(static_cast<int>(getX(pos)), static_cast<int>(std::round(getY(pos))));
-    index_type idx = point2Index(ipos, map.cols);
-
-    uint8_t* val = map.ptr<uint8_t>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        outSupportIndexes.push_back(idx);
-        return true;
-      }
-      getX(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = idxSelector_[i];
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
+  /// @brief Takes the edge pixel of a direction map, which is -1 where there is no edge, and clears it there.
+  ///
+  /// @param pos Position on the line.
+  /// @param xMain Whether x is the line's main axis.
+  /// @param dirMap Direction map.
+  /// @param dir Direction of the line's normal.
+  /// @param outSupportPoints Receives the pixel.
+  /// @param outSupportIndexes Receives its index; may be null.
+  /// @return True if a pixel was taken, false also if the nearest edge pixel is badly orientated.
+  bool takeDirmap(const LPT<FT>& pos,
+                  bool xMain,
+                  cv::Mat& dirMap,
+                  char dir,
+                  PointVector& outSupportPoints,
+                  IndexVector* outSupportIndexes) const {
+    PT pixel;
+    if (!searchAcross(pos, xMain, dirMap, pixel, [&](const PT& p) { return dirMap.at<schar>(getY(p), getX(p)) > -1; }))
+      return false;
+    schar& val = dirMap.at<schar>(getY(pixel), getX(pixel));
+    // stop directly if we find badly orientated data
+    if (!sameOrientation(dir, val)) return false;
+    val = -1;
+    keep(pixel, dirMap.cols, outSupportPoints, outSupportIndexes);
+    return true;
   }
 
-  inline bool checkPixelBinaryX(const LPT<FT>& pos, cv::Mat& map, PointVector& outSupportPoints) {
-    PT ipos(static_cast<int>(getX(pos)), static_cast<int>(std::round(getY(pos))));
-    index_type idx = point2Index(ipos, map.cols);
-
-    uint8_t* val = map.ptr<uint8_t>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        return true;
-      }
-      getX(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = idxSelector_[i];
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
+  /// @brief Takes the edge pixel of a binary edge map whose direction fits, and clears it there.
+  ///
+  /// @param pos Position on the line.
+  /// @param xMain Whether x is the line's main axis.
+  /// @param edgeMap Binary edge map.
+  /// @param dirMap Direction map of the same size.
+  /// @param dir Direction of the line's normal.
+  /// @param outSupportPoints Receives the pixel.
+  /// @param outSupportIndexes Receives its index; may be null.
+  /// @return True if a pixel was taken, false also if the nearest edge pixel is badly orientated.
+  bool takeEdgeAndDirmap(const LPT<FT>& pos,
+                         bool xMain,
+                         cv::Mat& edgeMap,
+                         const cv::Mat& dirMap,
+                         char dir,
+                         PointVector& outSupportPoints,
+                         IndexVector* outSupportIndexes) const {
+    PT pixel;
+    if (!searchAcross(pos, xMain, edgeMap, pixel,
+                      [&](const PT& p) { return edgeMap.at<uchar>(getY(p), getX(p)) != 0; }))
+      return false;
+    // stop directly if we find badly orientated data
+    if (!sameOrientation(dir, dirMap.at<schar>(getY(pixel), getX(pixel)))) return false;
+    edgeMap.at<uchar>(getY(pixel), getX(pixel)) = 0;
+    keep(pixel, edgeMap.cols, outSupportPoints, outSupportIndexes);
+    return true;
   }
 
-  inline bool checkPixelBinaryY(const LPT<FT>& pos,
-                                cv::Mat& map,
-                                PointVector& outSupportPoints,
-                                IndexVector& outSupportIndexes) {
-    PT ipos(static_cast<int>(std::round(getX(pos))), static_cast<int>(getY(pos)));
-    index_type idx = point2Index(ipos, map.cols);
+  /// @brief Follows a segment and groups the pixels taken along it into edge segments.
+  ///
+  /// @tparam TakePixel Callable that takes the pixel at a position and says whether there was one.
+  /// @param line The segment to follow.
+  /// @param beg Position of the first taken pixel in the support vector.
+  /// @param outSegments Receives the edge segments.
+  /// @param id Number of the line, given to its edge segments.
+  /// @param takePixel Called with each position of the segment and whether x is its main axis.
+  template <class TakePixel>
+  void traceSteps(
+      const LineSegment<FT, LPT>& line, size_t beg, EdgeSegmentVector& outSegments, int id, TakePixel takePixel) const {
+    if (line.empty()) return;
 
-    uint8_t* val = map.ptr<uint8_t>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        outSupportIndexes.push_back(idx);
-        return true;
+    LPT<FT> delta, startPoint;
+    size_t gapCount = 0, pixCount = 0, steps = 0;
+    const bool xMain = prepare(line, delta, startPoint, steps);
+    const auto close = [&]() {
+      if (pixCount >= static_cast<size_t>(minPix_))
+        outSegments.push_back(EdgeSegment(beg, beg + pixCount, ES_NONE, id));
+    };
+
+    for (size_t i = 0; i != steps; ++i) {
+      const FT step = static_cast<FT>(i);
+      const LPT<FT> pos(getX(startPoint) + getX(delta) * step, getY(startPoint) + getY(delta) * step);
+      if (takePixel(pos, xMain)) {
+        gapCount = 0;
+        ++pixCount;
+      } else
+        ++gapCount;
+      if (gapCount > static_cast<size_t>(maxGap_)) {
+        close();
+        beg += pixCount;
+        pixCount = 0;
+        gapCount = 0;
       }
-      getY(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = static_cast<std::ptrdiff_t>(idxSelector_[i]) * map.cols;
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
     }
-    return false;
-  }
-
-  inline bool checkPixelBinaryY(const LPT<FT>& pos, cv::Mat& map, PointVector& outSupportPoints) {
-    PT ipos(static_cast<int>(std::round(getX(pos))), static_cast<int>(getY(pos)));
-    index_type idx = point2Index(ipos, map.cols);
-
-    uint8_t* val = map.ptr<uint8_t>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        return true;
-      }
-      getY(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = static_cast<std::ptrdiff_t>(idxSelector_[i]) * map.cols;
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapX(
-      const LPT<FT>& pos, cv::Mat& map, char dir, PointVector& outSupportPoints, IndexVector& outSupportIndexes) {
-    PT ipos(static_cast<int>(getX(pos)), static_cast<int>(std::round(getY(pos))));
-    index_type idx = point2Index(ipos, map.cols);
-
-    char* val = map.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx] > -1) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - val[idx]) > 1) return false;
-        val[idx] = -1;
-        outSupportPoints.push_back(ipos);
-        outSupportIndexes.push_back(idx);
-        return true;
-      }
-      getX(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = idxSelector_[i];
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapX(const LPT<FT>& pos, cv::Mat& map, char dir, PointVector& outSupportPoints) {
-    PT ipos(static_cast<int>(getX(pos)), static_cast<int>(std::round(getY(pos))));
-    index_type idx = point2Index(ipos, map.cols);
-
-    char* val = map.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx] > -1) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - val[idx]) > 1) return false;
-        val[idx] = -1;
-        outSupportPoints.push_back(ipos);
-        return true;
-      }
-      getX(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = idxSelector_[i];
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapY(
-      const LPT<FT>& pos, cv::Mat& map, char dir, PointVector& outSupportPoints, IndexVector& outSupportIndexes) {
-    PT ipos(static_cast<int>(std::round(getX(pos))), static_cast<int>(getY(pos)));
-    index_type idx = point2Index(ipos, map.cols);
-
-    char* val = map.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx] > -1) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - val[idx]) > 1) return false;
-        val[idx] = -1;
-        outSupportPoints.push_back(ipos);
-        outSupportIndexes.push_back(idx);
-        return true;
-      }
-      getY(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = static_cast<std::ptrdiff_t>(idxSelector_[i]) * map.cols;
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapY(const LPT<FT>& pos, cv::Mat& map, char dir, PointVector& outSupportPoints) {
-    PT ipos(static_cast<int>(std::round(getX(pos))), static_cast<int>(getY(pos)));
-    index_type idx = point2Index(ipos, map.cols);
-
-    char* val = map.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx] > -1) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - val[idx]) > 1) return false;
-        val[idx] = -1;
-        outSupportPoints.push_back(ipos);
-        return true;
-      }
-      getY(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = static_cast<std::ptrdiff_t>(idxSelector_[i]) * map.cols;
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapX(const LPT<FT>& pos,
-                                cv::Mat& edge,
-                                const cv::Mat& dirMap,
-                                char dir,
-                                PointVector& outSupportPoints,
-                                IndexVector& outSupportIndexes) {
-    PT ipos(static_cast<int>(getX(pos)), static_cast<int>(std::round(getY(pos))));
-    index_type idx = point2Index(ipos, edge.cols);
-
-    uint8_t* val = edge.ptr<uint8_t>();
-    const char* pdir = dirMap.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - pdir[idx]) > 1) return false;
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        outSupportIndexes.push_back(idx);
-        return true;
-      }
-      getX(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = idxSelector_[i];
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapX(
-      const LPT<FT>& pos, cv::Mat& edge, const cv::Mat& dirMap, char dir, PointVector& outSupportPoints) {
-    PT ipos(static_cast<int>(getX(pos)), static_cast<int>(std::round(getY(pos))));
-    index_type idx = point2Index(ipos, edge.cols);
-
-    uint8_t* val = edge.ptr<uint8_t>();
-    const char* pdir = dirMap.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - pdir[idx]) > 1) return false;
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        return true;
-      }
-      getX(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = idxSelector_[i];
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapY(const LPT<FT>& pos,
-                                cv::Mat& edge,
-                                const cv::Mat& dirMap,
-                                char dir,
-                                PointVector& outSupportPoints,
-                                IndexVector& outSupportIndexes) {
-    PT ipos(static_cast<int>(std::round(getX(pos))), static_cast<int>(getY(pos)));
-    index_type idx = point2Index(ipos, edge.cols);
-
-    uint8_t* val = edge.ptr<uint8_t>();
-    const char* pdir = dirMap.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - pdir[idx]) > 1) return false;
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        outSupportIndexes.push_back(idx);
-        return true;
-      }
-      getY(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = static_cast<std::ptrdiff_t>(idxSelector_[i]) * edge.cols;
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
-  }
-
-  inline bool checkPixelDirmapY(
-      const LPT<FT>& pos, cv::Mat& edge, const cv::Mat& dirMap, char dir, PointVector& outSupportPoints) {
-    PT ipos(static_cast<int>(std::round(getX(pos))), static_cast<int>(getY(pos)));
-    index_type idx = point2Index(ipos, edge.cols);
-
-    uint8_t* val = edge.ptr<uint8_t>();
-    const char* pdir = dirMap.ptr<char>();
-    int end = searchSteps_ * 2 + 1;
-    for (int i = 0; i < end; ++i) {
-      if (val[idx]) {
-        // stop directly if we find badly orientated data
-        if (absDiff<DM>(dir - pdir[idx]) > 1) return false;
-        val[idx] = 0;
-        outSupportPoints.push_back(ipos);
-        return true;
-      }
-      getY(ipos) += idxSelector_[i];
-      const std::ptrdiff_t offset = static_cast<std::ptrdiff_t>(idxSelector_[i]) * edge.cols;
-      idx = static_cast<index_type>(static_cast<std::ptrdiff_t>(idx) + offset);
-    }
-    return false;
+    close();
   }
 };
-
-template <class FT, template <class> class LPT, class PT, int DM>
-int LineTracer<FT, LPT, PT, DM>::idxSelector_[21] = {1,   -2, 3,   -4, 5,   -6, 7,   -8, 9,   -10, 11,
-                                                     -12, 13, -14, 15, -16, 17, -18, 19, -20, 21};
 }  // namespace lsfm
