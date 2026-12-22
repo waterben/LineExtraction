@@ -64,8 +64,9 @@ Features can be enabled/disabled via command-line flags or `.bazelrc.user`:
 
 ### CUDA
 
-The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm` and
-`cudafilters` of opencv_contrib, and compiles the CUDA tasks of
+The flag builds OpenCV with CUDA, adds the modules `cudev`, `cudaarithm`,
+`cudafilters`, `cudawarping` and `cudafeatures2d` of opencv_contrib, and
+compiles the CUDA paths of `//libs/gpu` and the CUDA tasks of
 `//evaluation/performance:eval_performance`:
 
 ```bash
@@ -104,9 +105,9 @@ in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
 (by default `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or
 `APPDATA`), which applies only on the device it was measured on. The rules are
 in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
-`bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradients
-and the frequency-domain operators on the machine's CPU and GPU and writes that file; its
-`--sizes` option limits the sweep ([the command](../libs/gpu/README.md#measuring-the-crossover)).
+`bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradients,
+the frequency-domain operators and the descriptor matcher on the machine's CPU and GPU and writes that file; its
+`--sizes` and `--counts` options limit the sweep ([the command](../libs/gpu/README.md#measuring-the-crossover)).
 
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
 `--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
@@ -384,6 +385,8 @@ The following opencv_contrib modules are available for use:
 | ximgproc | `@opencv_contrib//:ximgproc` | Extended image processing |
 | cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU (CUDA builds only) |
 | cudafilters | `@opencv_contrib//:cudafilters` | Image filters on the GPU (CUDA builds only) |
+| cudawarping | `@opencv_contrib//:cudawarping` | Resize, remap, warp and pyramids on the GPU (CUDA builds only) |
+| cudafeatures2d | `@opencv_contrib//:cudafeatures2d` | Descriptor matchers, FAST and ORB on the GPU (CUDA builds only) |
 | xphoto | `@opencv_contrib//:xphoto` | Extra photo processing |
 | features2d | `@opencv_contrib//:features2d` | Feature detection/description |
 | tracking | `@opencv_contrib//:tracking` | Visual object tracking |
@@ -434,6 +437,7 @@ Performance benchmarks using Google Benchmark:
 |--------|------------|-------------|
 | `//libs/lsd:bench_lsd` | LsdCC, LsdCP, LsdEL, LsdEP, LsdBurns, LsdFBW, LsdFGioi, LsdEDLZ | All 8 LSD variants |
 | `//libs/edge:bench_edge` | Sobel, Scharr, NMS, EsdSimple, EsdDrawing, EsdLinking, EsdPattern | Gradient, NMS and ESD benchmarks |
+| `//libs/gpu:bench_matcher` | SwitchedMatcher in mode cpu, cuda and auto | Descriptor matching ([benchmark](../libs/gpu/README.md#benchmark)) |
 
 ```bash
 # Run all LSD benchmarks
@@ -659,7 +663,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 | `le_imgproc.so` + `.pyi` | Image processing module |
 | `le_edge.so` + `.pyi` | Edge detection module |
 | `le_geometry.so` + `.pyi` | Geometry primitives module |
-| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient and frequency operators, and calibration module |
+| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient, frequency operators and matcher, and calibration module |
 | `le_eval.so` + `.pyi` | Evaluation framework module |
 | `le_lsd.so` + `.pyi` | Line segment detection module |
 | `le_lfd.so` + `.pyi` | Line feature descriptor / matcher module |

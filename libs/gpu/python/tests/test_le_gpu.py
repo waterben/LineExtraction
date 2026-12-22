@@ -462,7 +462,187 @@ def test_calibrate_gradient_needs_a_device() -> None:
         le_gpu.calibrate_gradient([(64, 64)], repetitions=1)
 
 
+def _descriptors(rows: int, seed: int, cols: int = 72) -> "np.ndarray":
+    return np.random.default_rng(seed).random((rows, cols), dtype=np.float32)
+
+
+def _cpu_matcher(k: int = 1, radius: float = 0.0) -> le_gpu.SwitchedMatcher:
+    return le_gpu.SwitchedMatcher(k, radius, le_gpu.BackendPolicy(mode="cpu"))
+
+
+def _brute_force(
+    queries: "np.ndarray",
+    candidates: "np.ndarray",
+    k: int,
+    radius: float = 0.0,
+    query_mask: "np.ndarray | None" = None,
+    candidate_mask: "np.ndarray | None" = None,
+) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """Per included query, the k nearest included candidates within the radius."""
+    matches: list[tuple[int, int, float]] = []
+    for q, query in enumerate(queries.astype(np.float64)):
+        if query_mask is not None and not query_mask[q]:
+            continue
+        distances = np.sqrt(((candidates.astype(np.float64) - query) ** 2).sum(axis=1))
+        order = [
+            int(c)
+            for c in np.argsort(distances, kind="stable")
+            if candidate_mask is None or candidate_mask[c]
+        ]
+        for c in order[: k if k > 0 else None]:
+            if radius <= 0.0 or distances[c] <= radius:
+                matches.append((q, c, float(distances[c])))
+    return (
+        np.array([m[0] for m in matches], dtype=np.int32),
+        np.array([m[1] for m in matches], dtype=np.int32),
+        np.array([m[2] for m in matches], dtype=np.float32),
+    )
+
+
+def _assert_matches(
+    result: "tuple[np.ndarray, np.ndarray, np.ndarray]",
+    expected: "tuple[np.ndarray, np.ndarray, np.ndarray]",
+) -> None:
+    for array, dtype in zip(result, (np.int32, np.int32, np.float32)):
+        assert array.dtype == dtype and array.ndim == 1
+    np.testing.assert_array_equal(result[0], expected[0])
+    np.testing.assert_array_equal(result[1], expected[1])
+    np.testing.assert_allclose(result[2], expected[2], rtol=1e-6)
+
+
+def test_switched_matcher_cpu_mode() -> None:
+    queries, candidates = _descriptors(20, seed=5), _descriptors(31, seed=6)
+    matcher = le_gpu.SwitchedMatcher(policy=le_gpu.BackendPolicy(mode="cpu"))
+    result = matcher.match(queries, candidates)
+    assert matcher.backend == "cpu"
+    assert matcher.reason == "mode cpu"
+    assert result[0].shape == (20,)
+    _assert_matches(result, _brute_force(queries, candidates, k=1))
+
+
+@pytest.mark.parametrize("k", [0, 3, 40])
+def test_switched_matcher_keeps_k_neighbors(k: int) -> None:
+    queries, candidates = _descriptors(20, seed=5), _descriptors(31, seed=6)
+    result = _cpu_matcher(k=k).match(queries, candidates)
+    _assert_matches(result, _brute_force(queries, candidates, k=k))
+
+
+def test_switched_matcher_drops_matches_beyond_the_radius() -> None:
+    queries, candidates = _descriptors(20, seed=5), _descriptors(31, seed=6)
+    all_distances = np.sort(_brute_force(queries, candidates, k=4)[2])
+    half = all_distances.size // 2
+    radius = float(all_distances[half - 1] + all_distances[half]) / 2.0
+    expected = _brute_force(queries, candidates, k=4, radius=radius)
+    assert 0 < expected[0].size < all_distances.size
+    _assert_matches(_cpu_matcher(4, radius).match(queries, candidates), expected)
+
+
+@pytest.mark.parametrize("masked", ["queries", "candidates", "both"])
+def test_switched_matcher_skips_masked_descriptors(masked: str) -> None:
+    queries, candidates = _descriptors(20, seed=5), _descriptors(31, seed=6)
+    query_mask = np.arange(20) % 3 != 0 if masked != "candidates" else None
+    candidate_mask = (
+        (np.arange(31) % 2).astype(np.uint8) if masked != "queries" else None
+    )
+    result = _cpu_matcher(k=2).match(queries, candidates, query_mask, candidate_mask)
+    expected = _brute_force(
+        queries, candidates, 2, query_mask=query_mask, candidate_mask=candidate_mask
+    )
+    _assert_matches(result, expected)
+
+
+def test_switched_matcher_takes_a_list_as_a_mask() -> None:
+    queries, candidates = _descriptors(3, seed=5), _descriptors(4, seed=6)
+    result = _cpu_matcher().match(queries, candidates, query_mask=[0, 1, 0])
+    np.testing.assert_array_equal(result[0], [1])
+
+
+def test_switched_matcher_mask_includes_every_non_zero_entry() -> None:
+    queries, candidates = _descriptors(4, seed=5), _descriptors(5, seed=6)
+    for mask in (np.array([1.0, 0.0, 0.5, 0.0]), np.array([256, 0, -1, 0])):
+        result = _cpu_matcher().match(queries, candidates, query_mask=mask)
+        np.testing.assert_array_equal(result[0], [0, 2])
+
+
+def test_switched_matcher_results_survive_the_next_match() -> None:
+    queries, candidates = _descriptors(20, seed=5), _descriptors(31, seed=6)
+    matcher = _cpu_matcher(k=2)
+    kept = matcher.match(queries, candidates)
+    saved = tuple(array.copy() for array in kept)
+    matcher.match(_descriptors(50, seed=7), _descriptors(9, seed=8))
+    for array, copy in zip(kept, saved):
+        assert array.flags.owndata
+        np.testing.assert_array_equal(array, copy)
+
+
+@pytest.mark.parametrize(
+    ("queries", "candidates"), [(0, 5), (5, 0), (0, 0)], ids=["q", "c", "both"]
+)
+def test_switched_matcher_without_a_pair_gives_empty_arrays(
+    queries: int, candidates: int
+) -> None:
+    matcher = _cpu_matcher()
+    result = matcher.match(
+        _descriptors(queries, seed=5), _descriptors(candidates, seed=6)
+    )
+    _assert_matches(result, _brute_force(np.zeros((0, 72)), np.zeros((0, 72)), k=1))
+    assert matcher.backend == "cpu"
+    masked = matcher.match(
+        _descriptors(queries, seed=5),
+        _descriptors(candidates, seed=6),
+        np.ones(queries, dtype=bool),
+        np.ones(candidates, dtype=bool),
+    )
+    assert masked[0].shape == (0,)
+
+
+def test_switched_matcher_without_a_match_gives_empty_arrays() -> None:
+    queries, candidates = _descriptors(4, seed=5), _descriptors(5, seed=6)
+    nothing = _brute_force(np.zeros((0, 72)), np.zeros((0, 72)), k=1)
+    _assert_matches(_cpu_matcher(radius=1e-3).match(queries, candidates), nothing)
+    _assert_matches(
+        _cpu_matcher().match(queries, candidates, candidate_mask=[0] * 5), nothing
+    )
+
+
+def test_switched_matcher_rejects_bad_input() -> None:
+    queries, candidates = _descriptors(4, seed=5), _descriptors(5, seed=6)
+    matcher = _cpu_matcher()
+    with pytest.raises(ValueError, match="CV_32FC1"):
+        matcher.match(queries.astype(np.float64), candidates)
+    with pytest.raises(ValueError):
+        matcher.match(queries, candidates.astype(np.int64))
+    with pytest.raises(ValueError, match="72"):
+        matcher.match(queries, _descriptors(5, seed=6, cols=36))
+    with pytest.raises(ValueError, match="two dimensions"):
+        matcher.match(queries[0], candidates)
+    with pytest.raises(ValueError, match="contiguous"):
+        matcher.match(queries, candidates[:, ::2])
+    with pytest.raises(ValueError, match="query mask"):
+        matcher.match(queries, candidates, query_mask=[1, 1])
+    with pytest.raises(ValueError, match="candidate mask"):
+        matcher.match(queries, candidates, candidate_mask=[1] * 4)
+    # An empty mask is a mask of the wrong length, not the absence of one.
+    with pytest.raises(ValueError, match="query mask"):
+        matcher.match(queries, candidates, query_mask=[])
+    with pytest.raises(ValueError, match="candidate mask"):
+        matcher.match(queries, candidates, candidate_mask=np.zeros(0, dtype=bool))
+    with pytest.raises(ValueError, match="query mask"):
+        matcher.match(queries, candidates, query_mask=np.ones((4, 1), dtype=bool))
+    with pytest.raises(ValueError, match="k of at least 0"):
+        le_gpu.SwitchedMatcher(k=-1)
+    for radius in (-1.0, float("nan")):
+        with pytest.raises(ValueError, match="radius"):
+            le_gpu.SwitchedMatcher(radius=radius)
+
+
+def test_the_matcher_operation_names_the_descriptor_size() -> None:
+    assert le_gpu.matcher_operation(72) == "match.l2.72"
+
+
 if __name__ == "__main__":
     import sys
 
-    sys.exit(pytest.main([__file__, "-v"]))
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

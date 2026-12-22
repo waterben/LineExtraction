@@ -9,12 +9,17 @@
 #include <gpu/calibration.hpp>
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
+#include <gpu/matcher.hpp>
+#include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -46,6 +51,40 @@ BackendChoice choose(const BackendPolicy& policy,
   }
   if (calibration != nullptr) context.calibration = calibration;
   return choose_backend(policy, work, context);
+}
+
+/// A mask as Python passes one: anything numpy turns into a 1-D array of truth values.
+using MaskArray = py::array_t<bool, py::array::c_style | py::array::forcecast>;
+
+/// @brief The mask in the matcher's form, empty without a mask.
+///
+/// The matcher reads an empty mask as none, so a given mask of the wrong length, 0 included, is refused here.
+std::vector<uchar> mask_vector(const std::optional<MaskArray>& mask, int rows, const std::string& name) {
+  if (!mask.has_value()) return {};
+  if (mask->ndim() != 1 || mask->size() != rows) {
+    throw std::invalid_argument("the " + name + " mask needs one dimension with " + std::to_string(rows) +
+                                " entries, one per row");
+  }
+  return {mask->data(), mask->data() + mask->size()};
+}
+
+/// The matches of a graph as query indices, candidate indices and distances, in the graph's order, copied.
+std::tuple<py::array_t<std::int32_t>, py::array_t<std::int32_t>, py::array_t<float>> match_arrays(
+    const MatchGraph& graph) {
+  const auto count = static_cast<py::ssize_t>(graph.distances.size());
+  py::array_t<std::int32_t> queries(count);
+  py::array_t<std::int32_t> candidates(count);
+  py::array_t<float> distances(count);
+  auto query = queries.mutable_unchecked<1>();
+  auto candidate = candidates.mutable_unchecked<1>();
+  auto distance = distances.mutable_unchecked<1>();
+  for (py::ssize_t i = 0; i != count; ++i) {
+    const auto& match = graph.distances[static_cast<std::size_t>(i)];
+    query(i) = match.queryIdx;
+    candidate(i) = match.matchIdx;
+    distance(i) = match.distance;
+  }
+  return {std::move(queries), std::move(candidates), std::move(distances)};
 }
 
 /// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
@@ -303,6 +342,38 @@ void bind_gpu(py::module_& m) {
       .def_property_readonly("reason", [](const SwitchedGradient& g) { return g.choice().reason; })
       .def_property_readonly("operation", &SwitchedGradient::operation,
                              "The operation name of the policy and the calibration, such as 'gradient.sobel.3'.");
+
+  py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
+                              "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"
+                              "or on a CUDA device as the policy decides per call.")
+      .def(py::init([](int k, float radius, const BackendPolicy& policy) {
+             MatcherSpec spec;
+             spec.k = k;
+             spec.radius = radius;
+             return std::make_unique<SwitchedMatcher>(spec, policy);
+           }),
+           py::arg("k") = 1, py::arg("radius") = 0.0F, py::arg("policy") = BackendPolicy(),
+           "k is the number of nearest candidates per query (0 keeps every one, on the CPU); radius is the largest\n"
+           "distance of a match (0 sets none).")
+      .def(
+          "match",
+          [](SwitchedMatcher& matcher, const cv::Mat& queries, const cv::Mat& candidates,
+             const std::optional<MaskArray>& query_mask, const std::optional<MaskArray>& candidate_mask) {
+            return match_arrays(matcher.match(queries, candidates, mask_vector(query_mask, queries.rows, "query"),
+                                              mask_vector(candidate_mask, candidates.rows, "candidate")));
+          },
+          py::arg("queries"), py::arg("candidates"), py::arg("query_mask") = py::none(),
+          py::arg("candidate_mask") = py::none(),
+          "Match 2-D float32 arrays and return (query indices, candidate indices, distances): int32, int32 and\n"
+          "float32, by query and then by distance. A mask has one entry per row, non-zero to include it. Raises\n"
+          "ValueError for an array that is not C-contiguous float32 rows of equal length, or a mask of another length.")
+      .def_property_readonly(
+          "backend", [](const SwitchedMatcher& matcher) { return backend_name(matcher.backend()); },
+          "'cpu' or 'cuda': where the last match ran.")
+      .def_property_readonly("reason", [](const SwitchedMatcher& matcher) { return matcher.choice().reason; });
+
+  m.def("matcher_operation", &matcher_operation, py::arg("descriptor_size"),
+        "The operation name of the policy and the calibration for a descriptor size, such as 'match.l2.72'.");
 
   m.def(
       "calibrate_gradient",

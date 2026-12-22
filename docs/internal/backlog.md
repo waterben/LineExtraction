@@ -14,6 +14,18 @@ come; each one would have caught a bug that was fixed by hand instead.
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
 
+## GPU descriptors and matching
+
+The rest of the work on line descriptors on the GPU, in order; each is one
+change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
+
+- **LBD on the GPU.** Compute the LBD descriptor (`FdcLBD`) per line on the
+  device, one block per line, and compare it with the CPU's.
+- **Generic descriptors on the GPU.** The same for the helpers of
+  `GenericDescriptor.hpp`. Depends on the LBD change's line and image upload.
+- **Per-pair filters on the GPU.** The stereo and motion line filters that test
+  one pair at a time, as a mask for the GPU matcher.
+
 ## GPU edge source
 
 The edge source on the GPU, in five changes, each one branch and one pull
@@ -64,6 +76,10 @@ They pass with CUDA 12.6 on a GTX 1060.
   explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
   `.clang-tidy`'s exclusions.
 
+- **Python binding tests that run nothing.** `py-test-exit-check` reads literal
+  `py_test` rules, not the `project_pybind_tests` macro, so a binding test
+  without a `__main__` block passes under Bazel without running a case, as
+  `libs/gpu/python/tests/test_le_gpu.py` did. Let the check read the macro too.
 - **Notebooks that no longer run.** `make test-notebooks` runs each notebook
   under `examples/notebooks/` in a fresh kernel. Nine predate that check and
   fail, so `tools/notebooks/not-run.txt` leaves them out, each with its

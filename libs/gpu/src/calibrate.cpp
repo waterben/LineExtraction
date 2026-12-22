@@ -5,6 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
+#include <gpu/matcher.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -21,6 +22,9 @@ namespace {
 
 constexpr int kWarmupPasses = 2;
 
+/// @brief The largest descriptor count the command accepts: the CPU matcher holds 16 bytes per pair, 6.4 GB at it.
+constexpr int kMaxMatchingCount = 20000;
+
 GradientSpec spec_of(GradientKind kind, int kernel_size) {
   GradientSpec spec;
   spec.kind = kind;
@@ -34,9 +38,18 @@ struct CheckedRequest {
   CudaDevice device{};
 };
 
-/// @brief Check the arguments every calibration shares and read the device.
-CheckedRequest check_request(const CalibrationRequest& request, const CalibrationHost& host) {
+/// @brief Check the repetitions and read the device, which every calibration needs.
+CudaDevice checked_device(const CalibrationRequest& request, const CalibrationHost& host) {
   if (request.repetitions < 1) throw std::invalid_argument("the number of repetitions must be at least 1");
+  const std::optional<CudaDevice> device = host.device ? host.device(request.device) : std::nullopt;
+  if (!device || !device->compatible) {
+    throw std::runtime_error("no usable CUDA device " + std::to_string(request.device) + " to calibrate");
+  }
+  return *device;
+}
+
+/// @brief Check the arguments the calibrations over image sizes share and read the device.
+CheckedRequest check_request(const CalibrationRequest& request, const CalibrationHost& host) {
   CheckedRequest checked;
   checked.sizes = request.sizes.empty() ? default_calibration_sizes() : request.sizes;
   std::set<long long> pixels;
@@ -49,11 +62,7 @@ CheckedRequest check_request(const CalibrationRequest& request, const Calibratio
     }
   }
 
-  const std::optional<CudaDevice> device = host.device ? host.device(request.device) : std::nullopt;
-  if (!device || !device->compatible) {
-    throw std::runtime_error("no usable CUDA device " + std::to_string(request.device) + " to calibrate");
-  }
-  checked.device = *device;
+  checked.device = checked_device(request, host);
   return checked;
 }
 
@@ -109,6 +118,13 @@ void run_pass(SwitchedGradient& gradient, const cv::Mat& img) {
   }
 }
 
+/// @brief One pass the way a caller with host descriptors runs it; the graph is on the host when `match` returns.
+void run_pass(SwitchedMatcher& matcher, const cv::Mat& queries, const cv::Mat& candidates) {
+  if (matcher.match(queries, candidates).distances.empty()) {
+    throw std::runtime_error("the matcher returned an empty result");
+  }
+}
+
 /// @brief The same for a frequency operator, which has more results.
 template <class Operator>
 void run_frequency_pass(Operator& op, const cv::Mat& img) {
@@ -137,6 +153,17 @@ double median_ms(const Pass& pass, int repetitions) {
   }
   std::sort(times.begin(), times.end());
   return times[times.size() / 2];
+}
+
+/// @brief Random descriptors of unit length, one per row.
+cv::Mat unit_descriptors(int count, int size, cv::RNG& rng) {
+  cv::Mat descriptors(count, size, CV_32FC1);
+  rng.fill(descriptors, cv::RNG::UNIFORM, -1.0, 1.0);
+  for (int row = 0; row != count; ++row) {
+    cv::Mat descriptor = descriptors.row(row);
+    cv::normalize(descriptor, descriptor);
+  }
+  return descriptors;
 }
 
 /// @brief Refuse a pass that ran on the CPU as a time of the GPU path. Called in every pass: after a device error the
@@ -169,6 +196,28 @@ CalibrationSample time_operator(const Spec& spec, const cv::Size& size, int repe
   return sample;
 }
 
+CalibrationSample time_matcher(int descriptor_size, int count, int repetitions, int device) {
+  cv::RNG rng(42);
+  const cv::Mat queries = unit_descriptors(count, descriptor_size, rng);
+  const cv::Mat candidates = unit_descriptors(count, descriptor_size, rng);
+
+  MatcherSpec spec;
+  spec.k = kCalibrationNeighbors;
+  const std::string operation = matcher_operation(descriptor_size);
+  const TimerSetup setup = timer_setup(device);
+  SwitchedMatcher cpu(spec, setup.cpu, setup.usable);
+  SwitchedMatcher gpu(spec, setup.cuda, setup.usable);
+  CalibrationSample sample;
+  sample.pixels = static_cast<std::uint64_t>(count) * static_cast<std::uint64_t>(count);
+  sample.cpu_ms = median_ms([&] { run_pass(cpu, queries, candidates); }, repetitions);
+  const auto device_pass = [&] {
+    run_pass(gpu, queries, candidates);
+    require_device_pass(gpu, operation, cv::Size(count, count));
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
+  return sample;
+}
+
 std::optional<cv::Size> parse_size(const std::string& text) {
   const auto x = text.find('x');
   if (x == std::string::npos) return std::nullopt;
@@ -189,6 +238,82 @@ std::optional<int> parse_count(const std::string& text) {
   const char* end = text.data() + text.size();
   if (text.empty() || std::from_chars(text.data(), end, value).ptr != end || value < 0) return std::nullopt;
   return value;
+}
+
+std::optional<int> parse_descriptor_count(const std::string& text) {
+  const std::optional<int> count = parse_count(text);
+  if (!count || *count < 1 || *count > kMaxMatchingCount) return std::nullopt;
+  return count;
+}
+
+/// @brief The values of a comma-separated list, or nothing where one of them does not parse.
+template <class Value>
+std::optional<std::vector<Value>> parse_list(const std::string& text,
+                                             std::optional<Value> (*parse)(const std::string&)) {
+  std::vector<Value> values;
+  std::size_t start = 0;
+  while (start <= text.size()) {
+    const std::size_t comma = std::min(text.find(',', start), text.size());
+    const std::optional<Value> value = parse(text.substr(start, comma - start));
+    if (!value) return std::nullopt;
+    values.push_back(*value);
+    start = comma + 1;
+  }
+  return values;
+}
+
+/// @brief Set the field of an option's value; on a value that does not parse, say why and return false.
+bool apply_option(const std::string& option,
+                  const std::string& value,
+                  CalibrationRequest& request,
+                  std::string& path,
+                  std::ostream& err) {
+  if (option == "--out") {
+    path = value;
+  } else if (option == "--sizes") {
+    auto sizes = parse_list(value, parse_size);
+    if (!sizes) {
+      err << "lsfm_gpu_calibrate: '" << value << "' is not a list of WxH sizes\n";
+      return false;
+    }
+    request.sizes = std::move(*sizes);
+  } else if (option == "--counts") {
+    auto counts = parse_list(value, parse_descriptor_count);
+    if (!counts) {
+      err << "lsfm_gpu_calibrate: '" << value << "' is not a list of descriptor counts from 1 to " << kMaxMatchingCount
+          << "\n";
+      return false;
+    }
+    if (std::set<int>(counts->begin(), counts->end()).size() != counts->size()) {
+      err << "lsfm_gpu_calibrate: '" << value << "' holds a descriptor count twice\n";
+      return false;
+    }
+    request.counts = std::move(*counts);
+  } else {
+    const auto count = parse_count(value);
+    if (!count || (option == "--repetitions" && *count < 1)) {
+      err << "lsfm_gpu_calibrate: " << option << " needs a " << (option == "--device" ? "non-negative" : "positive")
+          << " integer, not '" << value << "'\n";
+      return false;
+    }
+    (option == "--device" ? request.device : request.repetitions) = *count;
+  }
+  return true;
+}
+
+/// @brief Print the device and, per operation, its crossover in the unit of its sizes.
+void report(const Calibration& calibration, std::ostream& out) {
+  out << "device: " << calibration.device().name << " (compute " << calibration.device().major << "."
+      << calibration.device().minor << ")\n";
+  for (const auto& [operation, entry] : calibration.entries()) {
+    out << operation << ": ";
+    if (entry.min_pixels == kNeverPixels) {
+      out << "the GPU never wins at the sizes measured\n";
+    } else {
+      const bool matching = operation.rfind("match.", 0) == 0;
+      out << "the GPU wins from " << entry.min_pixels << (matching ? " descriptor pairs\n" : " pixels\n");
+    }
+  }
 }
 
 }  // namespace
@@ -212,6 +337,8 @@ std::vector<cv::Size> default_calibration_sizes() {
   return {cv::Size(160, 120),  cv::Size(320, 240),   cv::Size(480, 320),   cv::Size(640, 480),  cv::Size(1024, 768),
           cv::Size(1280, 720), cv::Size(1920, 1080), cv::Size(2560, 1440), cv::Size(3840, 2160)};
 }
+
+std::vector<int> default_matching_counts() { return {50, 100, 250, 500, 1000, 2000, 4000}; }
 
 CalibrationHost machine_calibration_host() {
   CalibrationHost host;
@@ -237,6 +364,7 @@ CalibrationHost machine_calibration_host() {
     }
     return time_operator<SwitchedPhaseCongruency>(std::get<PhaseCongruencySpec>(spec), size, repetitions, device);
   };
+  host.time_matching = time_matcher;
   return host;
 }
 
@@ -250,6 +378,28 @@ Calibration calibrate_gradient(const CalibrationRequest& request, const Calibrat
     const auto time = [&](const cv::Size& size) { return host.time(spec, size, request.repetitions, request.device); };
     calibration.set_samples(gradient_operation(spec), time_sizes(checked.sizes, time));
   }
+  return calibration;
+}
+
+Calibration calibrate_matching(const CalibrationRequest& request, const CalibrationHost& host) {
+  require_timer(host.time_matching, "matcher");
+  const CudaDevice device = checked_device(request, host);
+  const std::vector<int> counts = request.counts.empty() ? default_matching_counts() : request.counts;
+  std::set<int> seen;
+  for (const int count : counts) {
+    if (count < 1) throw std::invalid_argument("a descriptor count must be at least 1");
+    if (!seen.insert(count).second) {
+      throw std::invalid_argument("the descriptor count " + std::to_string(count) + " is given twice");
+    }
+  }
+
+  std::vector<CalibrationSample> samples;
+  samples.reserve(counts.size());
+  for (const int count : counts) {
+    samples.push_back(host.time_matching(kCalibrationDescriptorSize, count, request.repetitions, request.device));
+  }
+  Calibration calibration(device);
+  calibration.set_samples(matcher_operation(kCalibrationDescriptorSize), std::move(samples));
   return calibration;
 }
 
@@ -282,40 +432,17 @@ int run_calibrate_command(const std::vector<std::string>& args,
   std::string path;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string& option = args[i];
-    if (option != "--device" && option != "--out" && option != "--repetitions" && option != "--sizes") {
+    if (option != "--device" && option != "--out" && option != "--repetitions" && option != "--sizes" &&
+        option != "--counts") {
       err << "lsfm_gpu_calibrate: unknown option '" << option
-          << "'; options are --device N, --out PATH, --repetitions N, --sizes WxH,WxH\n";
+          << "'; options are --device N, --out PATH, --repetitions N, --sizes WxH,WxH, --counts N,N\n";
       return 2;
     }
     if (i + 1 >= args.size()) {
       err << "lsfm_gpu_calibrate: " << option << " needs a value\n";
       return 2;
     }
-    const std::string& value = args[++i];
-    if (option == "--out") {
-      path = value;
-    } else if (option == "--sizes") {
-      request.sizes.clear();
-      std::size_t start = 0;
-      while (start <= value.size()) {
-        const std::size_t comma = std::min(value.find(',', start), value.size());
-        const auto size = parse_size(value.substr(start, comma - start));
-        if (!size) {
-          err << "lsfm_gpu_calibrate: '" << value << "' is not a list of WxH sizes\n";
-          return 2;
-        }
-        request.sizes.push_back(*size);
-        start = comma + 1;
-      }
-    } else {
-      const auto count = parse_count(value);
-      if (!count || (option == "--repetitions" && *count < 1)) {
-        err << "lsfm_gpu_calibrate: " << option << " needs a " << (option == "--device" ? "non-negative" : "positive")
-            << " integer, not '" << value << "'\n";
-        return 2;
-      }
-      (option == "--device" ? request.device : request.repetitions) = *count;
-    }
+    if (!apply_option(option, args[++i], request, path, err)) return 2;
   }
 
   if (path.empty()) path = default_calibration_path(lookup);
@@ -328,29 +455,28 @@ int run_calibrate_command(const std::vector<std::string>& args,
   try {
     require_timer(host.time_frequency, "frequency operators");
     Calibration calibration = calibrate_gradient(request, host);
-    // One operator at a time, so an operator that the device cannot run at some size, for example for want of memory,
-    // does not discard the operations already timed.
-    for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
-      request.frequency_specs = {spec};
+    // One operation at a time, so one that the device cannot run at some size, for example for want of memory, does not
+    // discard those already timed.
+    const auto add = [&](const std::string& operation, const auto& calibrate) {
       try {
-        calibrate_frequency(calibration, request, host);
+        calibrate();
       } catch (const std::exception& e) {
-        err << "lsfm_gpu_calibrate: " << frequency_operation(spec) << " is not in the calibration: " << e.what()
-            << "\n";
+        err << "lsfm_gpu_calibrate: " << operation << " is not in the calibration: " << e.what() << "\n";
         code = 1;
       }
+    };
+    for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
+      request.frequency_specs = {spec};
+      add(frequency_operation(spec), [&] { calibrate_frequency(calibration, request, host); });
+    }
+    if (host.time_matching) {
+      add(matcher_operation(kCalibrationDescriptorSize), [&] {
+        const Calibration matching = calibrate_matching(request, host);
+        for (const auto& [operation, entry] : matching.entries()) calibration.set_samples(operation, entry.samples);
+      });
     }
     calibration.save(path);
-    out << "device: " << calibration.device().name << " (compute " << calibration.device().major << "."
-        << calibration.device().minor << ")\n";
-    for (const auto& [operation, entry] : calibration.entries()) {
-      out << operation << ": ";
-      if (entry.min_pixels == kNeverPixels) {
-        out << "the GPU never wins at the sizes measured\n";
-      } else {
-        out << "the GPU wins from " << entry.min_pixels << " pixels\n";
-      }
-    }
+    report(calibration, out);
     out << "written to " << path << "\n";
   } catch (const std::exception& e) {
     err << "lsfm_gpu_calibrate: " << e.what() << "\n";
