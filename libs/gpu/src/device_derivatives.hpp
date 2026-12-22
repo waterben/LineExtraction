@@ -33,6 +33,10 @@ class DeviceDerivatives {
   /// @param img A single-channel 8-bit host image.
   void process(const cv::Mat& img);
 
+  /// @brief The last image.
+  /// @return A `CV_8U` device image.
+  [[nodiscard]] const cv::cuda::GpuMat& image() const { return src_; }
+
   /// @brief The x derivative of the last image.
   /// @return A `CV_16S` device image.
   [[nodiscard]] const cv::cuda::GpuMat& gx() const { return gx16_; }

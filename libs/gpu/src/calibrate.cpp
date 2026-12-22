@@ -6,6 +6,7 @@
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
 #include <gpu/lbd.hpp>
+#include <gpu/lr_descriptor.hpp>
 #include <gpu/matcher.hpp>
 
 #include <algorithm>
@@ -152,6 +153,17 @@ void run_pass(SwitchedLbd& lbd, const cv::Mat& dx, const cv::Mat& dy, const std:
   if (lbd.describe(dx, dy, lines).empty()) throw std::runtime_error("the LBD descriptor returned an empty result");
 }
 
+/// @brief The same for the left-right descriptor of host gradient images and their image.
+void run_pass(SwitchedLrDescriptor& lr,
+              const cv::Mat& gx,
+              const cv::Mat& gy,
+              const cv::Mat& img,
+              const std::vector<LineSegment2f>& lines) {
+  if (lr.describe(gx, gy, img, lines).empty()) {
+    throw std::runtime_error("the left-right descriptor returned an empty result");
+  }
+}
+
 /// @brief The same for a frequency operator, which has more results.
 template <class Operator>
 void run_frequency_pass(Operator& op, const cv::Mat& img) {
@@ -198,8 +210,8 @@ std::vector<LineSegment2f> random_lines(int count, cv::RNG& rng) {
   std::vector<LineSegment2f> lines;
   lines.reserve(static_cast<std::size_t>(count));
   for (int i = 0; i != count; ++i) {
-    const float x = rng.uniform(0.0F, static_cast<float>(kCalibrationLbdWidth));
-    const float y = rng.uniform(0.0F, static_cast<float>(kCalibrationLbdHeight));
+    const float x = rng.uniform(0.0F, static_cast<float>(kCalibrationLineImageWidth));
+    const float y = rng.uniform(0.0F, static_cast<float>(kCalibrationLineImageHeight));
     const float half = rng.uniform(10.0F, 90.0F);
     const float angle = rng.uniform(0.0F, static_cast<float>(2.0 * CV_PI));
     const float dx = half * std::cos(angle);
@@ -262,13 +274,17 @@ CalibrationSample time_matcher(int descriptor_size, int count, int repetitions, 
   return sample;
 }
 
+/// @brief A random gradient image of the calibration's size, in the range of a Sobel derivative of an 8-bit image.
+cv::Mat random_gradient(cv::RNG& rng) {
+  cv::Mat gradient(kCalibrationLineImageHeight, kCalibrationLineImageWidth, CV_16SC1);
+  rng.fill(gradient, cv::RNG::UNIFORM, -1020, 1021);
+  return gradient;
+}
+
 CalibrationSample time_lbd(const LbdSpec& spec, int count, int repetitions, int device) {
   cv::RNG rng(42);
-  // The range of a Sobel derivative of an 8-bit image.
-  cv::Mat dx(kCalibrationLbdHeight, kCalibrationLbdWidth, CV_16SC1);
-  cv::Mat dy(dx.size(), dx.type());
-  rng.fill(dx, cv::RNG::UNIFORM, -1020, 1021);
-  rng.fill(dy, cv::RNG::UNIFORM, -1020, 1021);
+  const cv::Mat dx = random_gradient(rng);
+  const cv::Mat dy = random_gradient(rng);
   const std::vector<LineSegment2f> lines = random_lines(count, rng);
 
   const std::string operation = lbd_operation(spec);
@@ -280,6 +296,28 @@ CalibrationSample time_lbd(const LbdSpec& spec, int count, int repetitions, int 
   sample.cpu_ms = median_ms([&] { run_pass(cpu, dx, dy, lines); }, repetitions);
   const auto device_pass = [&] {
     run_pass(gpu, dx, dy, lines);
+    require_device_pass(gpu, operation, std::to_string(count) + " lines");
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
+  return sample;
+}
+
+CalibrationSample time_lr(const LrSpec& spec, int count, int repetitions, int device) {
+  cv::RNG rng(42);
+  const cv::Mat gx = random_gradient(rng);
+  const cv::Mat gy = random_gradient(rng);
+  const std::vector<LineSegment2f> lines = random_lines(count, rng);
+  const cv::Mat img = noise_image(gx.size());
+
+  const std::string operation = lr_operation();
+  const TimerSetup setup = timer_setup(device);
+  SwitchedLrDescriptor cpu(spec, setup.cpu, setup.usable);
+  SwitchedLrDescriptor gpu(spec, setup.cuda, setup.usable);
+  CalibrationSample sample;
+  for (const LineSegment2f& line : lines) sample.pixels += lr_sampled_positions(line, spec);
+  sample.cpu_ms = median_ms([&] { run_pass(cpu, gx, gy, img, lines); }, repetitions);
+  const auto device_pass = [&] {
+    run_pass(gpu, gx, gy, img, lines);
     require_device_pass(gpu, operation, std::to_string(count) + " lines");
   };
   sample.gpu_ms = median_ms(device_pass, repetitions);
@@ -373,6 +411,7 @@ bool apply_option(const std::string& option,
 std::string size_unit(const std::string& operation) {
   if (operation.rfind("match.", 0) == 0) return "descriptor pairs";
   if (operation.rfind("lbd.", 0) == 0) return "sampled pixels";
+  if (operation.rfind("lr.", 0) == 0) return "sampled positions";
   return "pixels";
 }
 
@@ -440,6 +479,7 @@ CalibrationHost machine_calibration_host() {
   };
   host.time_matching = time_matcher;
   host.time_lbd = time_lbd;
+  host.time_lr = time_lr;
   return host;
 }
 
@@ -499,6 +539,17 @@ void calibrate_lbd(Calibration& calibration, const CalibrationRequest& request, 
   calibration.set_samples(lbd_operation(spec), std::move(samples));
 }
 
+void calibrate_lr(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
+  require_timer(host.time_lr, "left-right descriptor");
+  require_same_device(calibration, checked_device(request, host), request.device);
+  const LrSpec spec;
+  std::vector<CalibrationSample> samples;
+  for (const int count : checked_counts(request)) {
+    samples.push_back(host.time_lr(spec, count, request.repetitions, request.device));
+  }
+  calibration.set_samples(lr_operation(), std::move(samples));
+}
+
 int run_calibrate_command(const std::vector<std::string>& args,
                           std::ostream& out,
                           std::ostream& err,
@@ -553,6 +604,9 @@ int run_calibrate_command(const std::vector<std::string>& args,
     }
     if (host.time_lbd) {
       add(lbd_operation(LbdSpec()), [&] { calibrate_lbd(calibration, request, host); });
+    }
+    if (host.time_lr) {
+      add(lr_operation(), [&] { calibrate_lr(calibration, request, host); });
     }
     calibration.save(path);
     report(calibration, out);

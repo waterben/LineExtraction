@@ -128,6 +128,10 @@ class LaplaceSimple : public Laplace<IT, LT> {
     return LaplaceRange(-val, val);
   }
 
+  /// @brief Get the kernel the image is correlated with.
+  /// @return The square kernel, of type LT
+  cv::Mat kernel() const { return k_; }
+
   /// @brief Get filter name.
   /// @return "laplace"
   std::string name() const { return "laplace"; }
@@ -396,6 +400,17 @@ class LaplaceCV : public Laplace<IT, LT> {
   /// @brief Get the Laplacian value range.
   /// @return Computed range based on kernel size and intensity
   LaplaceRange laplaceRange() const { return laplaceRange_; }
+
+  /// @brief Get the kernel the image is correlated with, as cv::Laplacian defines it for the kernel size.
+  /// @return The square `CV_64F` kernel, 3x3 for a kernel size of 1
+  cv::Mat kernel() const {
+    if (ksize_ == 1) return (cv::Mat_<double>(3, 3) << 0, 1, 0, 1, -4, 1, 0, 1, 0);
+    if (ksize_ == 3) return (cv::Mat_<double>(3, 3) << 2, 0, 2, 0, -8, 0, 2, 0, 2);
+    cv::Mat second, smoothing;
+    cv::getDerivKernels(second, smoothing, 2, 0, ksize_, false, CV_64F);
+    const cv::Mat along_x = smoothing * second.t();
+    return along_x + along_x.t();
+  }
 
   /// @brief Get filter name.
   /// @return "laplaceCV"

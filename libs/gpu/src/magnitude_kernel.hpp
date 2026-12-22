@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file magnitude_kernel.hpp
-/// @brief The CUDA kernels that reduce a magnitude image, behind an interface that names no CUDA type.
+/// @brief The CUDA kernels that make a magnitude image and reduce it, behind an interface that names no CUDA type.
 
 #pragma once
 
@@ -16,6 +16,16 @@ namespace detail {
 
 /// @brief The most bins `count_magnitudes` takes: they lie in a block's shared memory.
 constexpr int kMaxDeviceBins = 4096;
+
+/// @brief Compute the squared magnitude of two derivatives on the current device and its default stream.
+/// @param gx The x derivative.
+/// @param gy The y derivative.
+/// @param rows The rows of every image.
+/// @param cols The columns of every image.
+/// @param magnitude Receives `gx * gx + gy * gy`.
+/// @throws std::runtime_error When a CUDA call fails.
+void square_magnitude(
+    DeviceImage<const short> gx, DeviceImage<const short> gy, int rows, int cols, DeviceImage<int> magnitude);
 
 /// @brief Count magnitudes into bins on the current device and its default stream, as `ThresholdOtsu` does.
 ///

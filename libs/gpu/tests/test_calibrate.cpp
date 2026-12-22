@@ -1,5 +1,5 @@
 /// @file test_calibrate.cpp
-/// @brief Tests of the calibration of the gradients, the frequency operators, matching and the LBD descriptor, and of
+/// @brief Tests of the calibration of the gradients, the frequency operators, matching and the line descriptors, and of
 /// the command that runs it
 
 #include <gpu/calibrate.hpp>
@@ -710,6 +710,144 @@ TEST_F(CalibrateLbd, ADescriptorTheDeviceCannotComputeLeavesTheOthersInTheFile) 
   EXPECT_NE(err_.str().find("lbd.9x7 is not in the calibration: out of memory"), std::string::npos) << err_.str();
   const lsfm::Calibration loaded = lsfm::Calibration::load(path());
   EXPECT_EQ(loaded.min_pixels("lbd.9x7"), std::nullopt);
+  EXPECT_EQ(loaded.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
+}
+
+/// @brief One call of the left-right timer.
+struct LrCall {
+  lsfm::LrSpec spec{};
+  int count = 0;
+  int repetitions = 0;
+  int device = -1;
+};
+
+/// @brief `matching_host` with a left-right timer of 1000 sampled positions per line, whose GPU wins from 500 lines on.
+CalibrationHost lr_host(std::vector<LrCall>* calls = nullptr) {
+  CalibrationHost host = matching_host();
+  host.time_lr = [calls](const lsfm::LrSpec& spec, int count, int repetitions, int device) {
+    if (calls != nullptr) calls->push_back({spec, count, repetitions, device});
+    CalibrationSample sample;
+    sample.pixels = static_cast<std::uint64_t>(count) * 1000U;
+    sample.cpu_ms = static_cast<double>(count);
+    sample.gpu_ms = count >= 500 ? sample.cpu_ms * 0.5 : sample.cpu_ms * 2.0;
+    return sample;
+  };
+  return host;
+}
+
+using CalibrateLrDescriptor = CalibrateMatching;
+
+TEST_F(CalibrateLrDescriptor, TheTimingsAreAddedToTheCalibrationInSampledPositions) {
+  lsfm::Calibration calibration(stub_device());
+  calibration.set_samples("gradient.sobel.3", {{1000, 1.0, 2.0}});
+  CalibrationRequest request;
+  request.counts = {2000, 100, 500};
+  lsfm::calibrate_lr(calibration, request, lr_host());
+
+  EXPECT_EQ(calibration.entries().size(), 2U);
+  EXPECT_EQ(calibration.min_pixels("lr.grad_img"), std::optional<std::uint64_t>(500000));
+  const auto& samples = calibration.entries().at("lr.grad_img").samples;
+  ASSERT_EQ(samples.size(), 3U);
+  EXPECT_EQ(samples.front().pixels, 100000U);
+  EXPECT_EQ(samples.back().pixels, 2000000U);
+}
+
+TEST_F(CalibrateLrDescriptor, TheTimerGetsTheDefaultSpecTheCountsAndTheRequest) {
+  std::vector<LrCall> calls;
+  lsfm::Calibration calibration(stub_device());
+  CalibrationRequest request;
+  request.repetitions = 3;
+  lsfm::calibrate_lr(calibration, request, lr_host(&calls));
+
+  const std::vector<int> counts = lsfm::default_matching_counts();
+  ASSERT_EQ(calls.size(), counts.size());
+  for (std::size_t i = 0; i < calls.size(); ++i) {
+    EXPECT_EQ(calls[i].spec.pos, lsfm::LrSpec().pos);
+    EXPECT_EQ(calls[i].spec.step_dir, lsfm::LrSpec().step_dir);
+    EXPECT_EQ(calls[i].spec.lstep, lsfm::LrSpec().lstep);
+    EXPECT_EQ(calls[i].count, counts[i]);
+    EXPECT_EQ(calls[i].repetitions, 3);
+    EXPECT_EQ(calls[i].device, 0);
+  }
+}
+
+TEST_F(CalibrateLrDescriptor, BadRequestsAreRefusedBeforeAnythingIsTimed) {
+  std::vector<LrCall> calls;
+  lsfm::Calibration calibration(stub_device());
+  CalibrationRequest request;
+  request.repetitions = 0;
+  EXPECT_THROW(lsfm::calibrate_lr(calibration, request, lr_host(&calls)), std::invalid_argument);
+  request.repetitions = 3;
+  for (const int bad : {0, -1, 100}) {
+    request.counts = {100, bad};
+    EXPECT_THROW(lsfm::calibrate_lr(calibration, request, lr_host(&calls)), std::invalid_argument);
+  }
+  request.counts = {100};
+  EXPECT_THROW(lsfm::calibrate_lr(calibration, request, matching_host()), std::invalid_argument);
+  CudaDevice other = stub_device();
+  other.name = "Another GPU";
+  lsfm::Calibration of_another(other);
+  EXPECT_THROW(lsfm::calibrate_lr(of_another, request, lr_host(&calls)), std::invalid_argument);
+  request.device = 3;
+  EXPECT_THROW(lsfm::calibrate_lr(calibration, request, lr_host(&calls)), std::runtime_error);
+  EXPECT_TRUE(calls.empty());
+  EXPECT_TRUE(calibration.entries().empty());
+}
+
+TEST_F(CalibrateLrDescriptor, TheMachineTimerTimesBothPathsOrSaysThatTheGpuDidNotRun) {
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  ASSERT_TRUE(host.time_lr);
+  if (lsfm::cuda_available(0)) {
+    const CalibrationSample few = host.time_lr(lsfm::LrSpec(), 20, 1, 0);
+    const CalibrationSample more = host.time_lr(lsfm::LrSpec(), 21, 1, 0);
+    // Lines of 20 to 180 pixels and 4 rows, the first ones the same for every count.
+    EXPECT_GE(few.pixels, 20U * 19U * 4U);
+    EXPECT_LE(few.pixels, 20U * 180U * 4U);
+    EXPECT_GT(more.pixels, few.pixels);
+    EXPECT_GT(few.cpu_ms, 0.0);
+    EXPECT_GT(few.gpu_ms, 0.0);
+  } else {
+    try {
+      static_cast<void>(host.time_lr(lsfm::LrSpec(), 20, 1, 0));
+      FAIL() << "a GPU time was reported on a machine without a device";
+    } catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("the GPU path did not run for lr.grad_img at 20 lines"),
+                std::string::npos)
+          << error.what();
+    }
+  }
+}
+
+TEST_F(CalibrateLrDescriptor, TheCommandWritesItNextToTheOthersAndReportsSampledPositions) {
+  EXPECT_EQ(run({"--sizes", "500x500,2000x1000"}, lr_host()), 0) << err_.str();
+  EXPECT_NE(out_.str().find("lr.grad_img: the GPU wins from 500000 sampled positions\n"), std::string::npos)
+      << out_.str();
+
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.entries().size(),
+            lsfm::default_calibration_specs().size() + lsfm::default_frequency_calibration_specs().size() + 2);
+  EXPECT_EQ(loaded.min_pixels("lr.grad_img"), std::optional<std::uint64_t>(500000));
+  EXPECT_EQ(loaded.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
+}
+
+TEST_F(CalibrateLrDescriptor, TheCountsOptionReachesTheTimer) {
+  std::vector<LrCall> calls;
+  EXPECT_EQ(run({"--counts", "10,20000", "--repetitions", "3"}, lr_host(&calls)), 0) << err_.str();
+  ASSERT_EQ(calls.size(), 2U);
+  EXPECT_EQ(calls[0].count, 10);
+  EXPECT_EQ(calls[1].count, 20000);
+  EXPECT_EQ(calls[1].repetitions, 3);
+}
+
+TEST_F(CalibrateLrDescriptor, ADescriptorTheDeviceCannotComputeLeavesTheOthersInTheFile) {
+  CalibrationHost host = lr_host();
+  host.time_lr = [](const lsfm::LrSpec&, int, int, int) -> CalibrationSample {
+    throw std::runtime_error("out of memory");
+  };
+  EXPECT_EQ(run({"--sizes", "500x500,2000x1000"}, host), 1);
+  EXPECT_NE(err_.str().find("lr.grad_img is not in the calibration: out of memory"), std::string::npos) << err_.str();
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.min_pixels("lr.grad_img"), std::nullopt);
   EXPECT_EQ(loaded.min_pixels("match.l2.72"), std::optional<std::uint64_t>(250000));
 }
 
