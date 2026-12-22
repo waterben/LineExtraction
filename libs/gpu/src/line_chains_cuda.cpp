@@ -10,6 +10,7 @@
 #  include "chain_edges.hpp"
 #  include "chain_kernel.hpp"
 #  include "device_derivatives.hpp"
+#  include "magnitude_kernel.hpp"
 #  include "nms_kernel.hpp"
 #  include "segment_kernel.hpp"
 #  include <gpu/device_memory_pool.hpp>
@@ -137,13 +138,14 @@ LineChains DeviceLineChains::detect(const cv::Mat& image, const ChainSettings& s
   device.magnitude.create(image.size(), CV_32SC1);
   device.direction_map.create(image.size(), CV_8SC1);
   device.seeds.create(image.size(), CV_8UC1);
+  const auto gx = as_device_image<const short>(device.derivatives->gx());
+  const auto gy = as_device_image<const short>(device.derivatives->gy());
+  square_magnitude(gx, gy, image.rows, image.cols, as_device_image<int>(device.magnitude));
   Suppression suppression;
   suppression.low = setup.low;
   suppression.high = setup.high;
-  suppress_on_device(as_device_image<const short>(device.derivatives->gx()),
-                     as_device_image<const short>(device.derivatives->gy()), image.rows, image.cols, suppression,
-                     as_device_image<int>(device.magnitude), as_device_image<signed char>(device.direction_map),
-                     as_device_image<unsigned char>(device.seeds));
+  suppress_on_device(gx, gy, image.rows, image.cols, suppression, as_device_image<const int>(device.magnitude),
+                     as_device_image<signed char>(device.direction_map), as_device_image<unsigned char>(device.seeds));
   clock.stop(measured.edges);
 
   const int size = image.rows * image.cols;
