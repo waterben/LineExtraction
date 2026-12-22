@@ -450,6 +450,7 @@ void bind_gpu(py::module_& m) {
       .def(
           "detect",
           [](Chains& detector, const py::array& image) {
+            detector.clearData();  // so that an array refused here leaves no lines of an earlier image either
             with_image(image, [&](const cv::Mat& mat) { detector.detect(mat); });
           },
           py::arg("image"),

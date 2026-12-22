@@ -54,15 +54,11 @@ The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from th
 image to the segments on the device. It is `LsdChains` in `libs/gpu`; each item
 is one change, in this order.
 
-1. **A faster linking on the device.** It takes 10 of 14 ms at 1920x1080 on a
-   GTX 1060. The successors are found for every pixel instead of the edge pixels, and
-   all edge pixels are ranked in every pass, a second time where a cycle was cut.
-   Measure each step first.
-2. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
+1. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
    Compare with `compare_line_chains`.
-3. **Flags.** The complex search, the corner rule and thick pixels, each only if it
+2. **Flags.** The complex search, the corner rule and thick pixels, each only if it
    gains accuracy on York Urban.
-4. **Segments that stay on the device** for the LBD descriptor, so that only the
+3. **Segments that stay on the device** for the LBD descriptor, so that only the
    descriptors are downloaded. `DeviceLineChains::Impl` holds them already: `points` as
    `ChainPoint` and `segments` as `FittedRange`, whose `nx` is not a number where a
    range has no line. `LineStream` is the place that would run both stages per frame.

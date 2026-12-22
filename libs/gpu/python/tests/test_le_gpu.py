@@ -814,68 +814,6 @@ def test_switched_lr_descriptor_rejects_bad_input() -> None:
         le_gpu.SwitchedLrDescriptor(pos=float("nan"))
 
 
-def end_points(lines: le_gpu.StreamedLines) -> list[object]:
-    return [(s.start_point(), s.end_point()) for s in lines.segments]
-
-
-def test_line_stream_cpu_mode() -> None:
-    policy = le_gpu.BackendPolicy(mode="cpu")
-    detector = le_gpu.LsdChains(policy=policy)
-    stream = le_gpu.LineStream(policy=policy)
-    assert stream.pop() is None
-    assert not stream.ready()
-
-    # Two frames, whose array the caller reuses at once.
-    first = rectangle_image()
-    second = np.roll(first, 9, axis=1)
-    frame = first.copy()
-    assert stream.push(frame)
-    frame[:] = second
-    assert stream.push(frame)
-    frame[:] = 0
-    assert not stream.push(frame)  # the default depth is 2
-    assert stream.pending == 2
-
-    for number, image in enumerate((first, second)):
-        lines = stream.pop()
-        assert lines is not None
-        assert lines.frame == number
-        assert lines.backend == "cpu"
-        assert lines.reason
-        assert lines.milliseconds > 0
-        detector.detect(image)
-        assert len(lines.segments) == 4
-        assert end_points(lines) == [
-            (s.start_point(), s.end_point()) for s in detector.line_segments()
-        ]
-    assert stream.pop() is None
-
-
-def test_line_stream_settings_and_refused_arrays() -> None:
-    policy = le_gpu.BackendPolicy(mode="cpu")
-    stream = le_gpu.LineStream(min_pix=80, kernel_size=5, depth=1, policy=policy)
-    assert stream.push(rectangle_image())
-    assert not stream.push(rectangle_image())
-    lines = stream.pop()
-    assert lines is not None
-    assert len(lines.segments) == 2  # the short sides have 60 pixels
-    with pytest.raises(ValueError, match="two-dimensional uint8"):
-        stream.push(rectangle_image().astype(np.float32))
-    assert stream.pending == 0
-    with pytest.raises(ValueError, match="depth"):
-        le_gpu.LineStream(depth=0, policy=policy)
-    with pytest.raises(ValueError, match="nms_th_high"):
-        le_gpu.LineStream(th_low=0.5, policy=policy)
-
-
-if __name__ == "__main__":
-    import sys
-
-    # Propagate pytest's exit status: py_test runs this file as a script and
-    # passes only when the script exits 0.
-    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))
-
-
 def rectangle_image() -> np.ndarray:
     """Return a bright rectangle, 100 by 60 pixels, on dark ground."""
     image = np.full((120, 160), 20, np.uint8)
@@ -945,7 +883,72 @@ def test_lsd_chains_takes_any_layout_and_refuses_other_arrays() -> None:
         detector.detect(same)
         assert detector.end_points() == expected
     for other in (image.astype(np.float32), np.dstack([image] * 3), image[:, :, None]):
+        detector.detect(image)
+        assert detector.line_segments()
         with pytest.raises(ValueError, match="two-dimensional uint8"):
             detector.detect(other)
+        assert detector.line_segments() == []
     with pytest.raises(ValueError, match="not empty"):
         detector.detect(np.zeros((0, 0), np.uint8))
+
+
+def end_points(lines: le_gpu.StreamedLines) -> list[object]:
+    return [(s.start_point(), s.end_point()) for s in lines.segments]
+
+
+def test_line_stream_cpu_mode() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    detector = le_gpu.LsdChains(policy=policy)
+    stream = le_gpu.LineStream(policy=policy)
+    assert stream.pop() is None
+    assert not stream.ready()
+
+    # Two frames, whose array the caller reuses at once.
+    first = rectangle_image()
+    second = np.roll(first, 9, axis=1)
+    frame = first.copy()
+    assert stream.push(frame)
+    frame[:] = second
+    assert stream.push(frame)
+    frame[:] = 0
+    assert not stream.push(frame)  # the default depth is 2
+    assert stream.pending == 2
+
+    for number, image in enumerate((first, second)):
+        lines = stream.pop()
+        assert lines is not None
+        assert lines.frame == number
+        assert lines.backend == "cpu"
+        assert lines.reason
+        assert lines.milliseconds > 0
+        detector.detect(image)
+        assert len(lines.segments) == 4
+        assert end_points(lines) == [
+            (s.start_point(), s.end_point()) for s in detector.line_segments()
+        ]
+    assert stream.pop() is None
+
+
+def test_line_stream_settings_and_refused_arrays() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    stream = le_gpu.LineStream(min_pix=80, kernel_size=5, depth=1, policy=policy)
+    assert stream.push(rectangle_image())
+    assert not stream.push(rectangle_image())
+    lines = stream.pop()
+    assert lines is not None
+    assert len(lines.segments) == 2  # the short sides have 60 pixels
+    with pytest.raises(ValueError, match="two-dimensional uint8"):
+        stream.push(rectangle_image().astype(np.float32))
+    assert stream.pending == 0
+    with pytest.raises(ValueError, match="depth"):
+        le_gpu.LineStream(depth=0, policy=policy)
+    with pytest.raises(ValueError, match="nms_th_high"):
+        le_gpu.LineStream(th_low=0.5, policy=policy)
+
+
+if __name__ == "__main__":
+    import sys
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

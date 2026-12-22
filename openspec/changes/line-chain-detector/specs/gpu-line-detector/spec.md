@@ -8,7 +8,8 @@
 `lsd.chains`, the number of pixels of the image and an input that is not on the
 GPU, and SHALL detect on the backend it returns. It MUST report the backend it ran
 last and the reason of the choice. It SHALL run on the CPU in every mode for a
-region of a larger image and where the device fails, and give that as the reason.
+region of a larger image, for an image with a side of no more than half the
+kernel's taps and where the device fails, and give that as the reason.
 
 #### Scenario: The CPU mode runs on the CPU
 
@@ -30,6 +31,11 @@ region of a larger image and where the device fails, and give that as the reason
 
 - **WHEN** the mode is `cuda` and the image is a region of a larger one
 - **THEN** the segments are found on the CPU and the reason names the region
+
+#### Scenario: An image as small as the kernel
+
+- **WHEN** the mode is `cuda` and the image has one row
+- **THEN** it is detected on the CPU and the reason names the kernel's reach
 
 #### Scenario: The device fails
 

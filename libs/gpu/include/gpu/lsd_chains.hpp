@@ -36,7 +36,8 @@ namespace lsfm {
 /// segments in the same order; the lines differ by the rounding of the fit, where the CPU code fuses no multiplication
 /// and addition, as a build for baseline x86-64 does not. The CPU path uses OpenCV's threads (`cv::setNumThreads`), and
 /// its result does not depend on their number. A region of a larger image runs on the CPU, which reads the pixels
-/// around it, and so does an image whose device run fails; `choice()` says why.
+/// around it, and so do an image with a side of no more than half the kernel's taps, where the borders would differ,
+/// and one whose device run fails; `choice()` says why.
 ///
 /// Only the segments leave the device, so there are no auxiliary images: `imageData()` is empty. An object is used by
 /// one thread at a time.
@@ -46,11 +47,13 @@ namespace lsfm {
 /// detector.detect(image);
 /// const auto& segments = detector.lineSegments();
 /// @endcode
-/// @tparam FT The floating-point type of the lines, `float` or `double`. The lines are fitted in `float`.
+/// @tparam FT The floating-point type of the lines, `float` or `double`. The fitted lines are
+/// rounded to `float` for both.
 template <class FT>
 class LsdChains : public LsdBase<FT> {
  public:
   using LsdBase<FT>::detect;
+  using LsdBase<FT>::clearData;  ///< Forgets the lines of the last image
 
   /// @brief Create a detector with the default settings that decides with the policy and this machine's context.
   /// @param policy What the caller asks for; the default is mode auto with the default threshold.
@@ -144,6 +147,9 @@ class LsdChains : public LsdBase<FT> {
 
  private:
   /// @brief Change one setting, or none when its new value is refused.
+  /// @tparam T The setting's type.
+  /// @param field The setting.
+  /// @param value Its new value.
   template <class T>
   void set(T detail::ChainSettings::* field, T value) {
     detail::ChainSettings changed = settings_;
