@@ -77,15 +77,6 @@ int main(int argc, char** argv) {
   dataR["gy"] = lsdR.imageData()[1];
   dataR["img"] = srcR;
 
-  // typedef GchGradImgMean<MyFloat,1,2,NoAlign<MyFloat>,
-  //         FastMean<MyFloat,short,FastRoundNearestInterpolator<MyFloat, short> >,
-  //         FastMean<MyFloat,uchar,FastRoundNearestInterpolator<MyFloat, uchar> > > MyGchHelper;
-
-  // typedef GchGradMean<MyFloat,1,2,NoAlign<MyFloat>,
-  //         FastMean<MyFloat,short,FastRoundNearestInterpolator<MyFloat, short> > > MyGchHelper;
-
-  // typedef GchImgMean<MyFloat,1,2,FastMean<MyFloat,uchar,FastRoundNearestInterpolator<MyFloat, uchar> > > MyGchHelper;
-
   /*typedef GchGradImgInterpolate<MyFloat,1,2,NoAlign<MyFloat>,
           LinearInterpolator<MyFloat, short>,
           LinearInterpolator<MyFloat, uchar> > MyGchHelper;*/

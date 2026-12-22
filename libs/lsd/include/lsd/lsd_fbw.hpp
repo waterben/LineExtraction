@@ -304,8 +304,6 @@ class LsdFBW : public LsdBase<FT, LPT> {
       min_pix_ = static_cast<int>(
           -(5 * (log10(static_cast<FT>(cols_)) + log10(static_cast<FT>(rows_))) / 2 + log10(static_cast<FT>(11))) /
           log10(nang_));  // minimal number of points in region that can give a meaningful even
-    else
-      min_pix_ = min_pix_;
 
     // the algorithm
     preprocess();

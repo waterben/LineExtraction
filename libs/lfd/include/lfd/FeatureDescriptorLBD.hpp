@@ -138,7 +138,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   /// band statistics with Gaussian weighting, and normalizes the result.
   /// @param line The line segment to compute the descriptor for
   /// @param dst Pointer to output buffer (must hold at least descriptorSize elements)
-  virtual void create(const GT& line, FT* dst) {
+  void create(const GT& line, FT* dst) override {
     // the summation of {g_dL |g_dL>0 } etc. for each row of the region;
     FT pgdLRowSum, ngdLRowSum, pgdL2RowSum, ngdL2RowSum, pgdORowSum, ngdORowSum, pgdO2RowSum, ngdO2RowSum;
 
@@ -409,7 +409,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   /// @brief Create a single LBD descriptor from a geometric object.
   /// @param input The geometric object (line segment) to describe
   /// @param dst Output descriptor object
-  virtual void create(const GT& input, FdLBD<FT>& dst) {
+  void create(const GT& input, FdLBD<FT>& dst) override {
     if (dst.data.empty() || dst.data.cols != descriptorSize) dst.data.create(1, descriptorSize, cv::DataType<FT>::type);
     this->create(input, dst.data.template ptr<FT>());
   }
@@ -417,19 +417,19 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   /// @brief Create a single LBD descriptor as a cv::Mat from a geometric object.
   /// @param input The geometric object (line segment) to describe
   /// @param dst Output matrix (1 x descriptorSize)
-  virtual void create(const GT& input, cv::Mat& dst) {
+  void create(const GT& input, cv::Mat& dst) override {
     if (dst.empty() || dst.cols != descriptorSize) dst.create(1, descriptorSize, cv::DataType<FT>::type);
     this->create(input, dst.template ptr<FT>());
   }
 
   /// @brief Get the size of a single descriptor.
   /// @return Number of elements (columns in cv::Mat) per descriptor
-  virtual size_t size() const { return static_cast<size_t>(descriptorSize); }
+  size_t size() const override { return static_cast<size_t>(descriptorSize); }
 
   /// @brief Set internal gradient data after construction.
   /// Accepts "dx"/"gx" and "dy"/"gy" keys from the matrix map and re-initializes.
   /// @param data Map of named matrices containing gradient data
-  virtual void setData(const MatMap& data) {
+  void setData(const MatMap& data) override {
     bool doInit = false;
 
     MatMap::const_iterator f = data.find("dx");
@@ -464,7 +464,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
   /// Supports "num_band" (1-100) and "width_band" (1-100).
   /// @param name Option name
   /// @param value New option value
-  void setOptionImpl(const std::string& name, double value) {
+  void setOptionImpl(const std::string& name, double value) override {
     if (name == "num_band") {
       if (value >= 1 && value <= 100) {
         numBand = static_cast<ushort>(value);

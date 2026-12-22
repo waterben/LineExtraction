@@ -45,11 +45,6 @@ build --nolegacy_external_runfiles
 # A dependency's warnings are its own; this repository's are not hidden.
 build --per_file_copt=external/.*@-w --host_per_file_copt=external/.*@-w
 build --features=external_include_paths
-# A target's `includes` reach its dependents as system include paths, as they
-# did under Bazel 8's native rules: the headers still carry warnings that
-# -Werror would reject once they are searched with -I. Dropping this line is
-# the backlog's header-warnings item.
-build --features=system_include_paths
 
 test --test_output=errors
 

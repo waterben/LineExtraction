@@ -638,7 +638,7 @@ class NfaBinom : public ValueManager {
 
   inline static FT angleDiff(FT a, FT b, FT r) {
     FT d = std::abs(a - b);
-    if (d > r) d -= r * static_cast<int>(d / r);
+    if (d > r) d -= r * static_cast<FT>(static_cast<int>(d / r));
     return d > r / 2 ? r - d : d;
   }
 

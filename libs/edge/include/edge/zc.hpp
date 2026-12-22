@@ -81,7 +81,12 @@ inline bool eps_zero(double v) { return std::abs(v) < 0.001; }
 template <class LT>
 struct NCC_NONE {
   /// @brief No-op test (never swaps indices).
-  static inline void test(size_t& idx1, size_t& idx2, LT l1, LT l2) {}
+  static inline void test(size_t& idx1, size_t& idx2, LT l1, LT l2) {
+    static_cast<void>(idx1);
+    static_cast<void>(idx2);
+    static_cast<void>(l1);
+    static_cast<void>(l2);
+  }
 };
 
 

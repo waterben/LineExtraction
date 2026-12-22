@@ -10,11 +10,21 @@
 
 #pragma once
 
-#include <arpack++/arlsmat.h>
-#include <arpack++/arlssym.h>
+// clang-format off
+// OpenCV before ARPACK++, whose EMPTY macro breaks cv::FileNode
 #include <geometry/line.hpp>
 
+#include <arpack++/arlsmat.h>
+#include <arpack++/arlssym.h>
+// clang-format on
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <limits>
 #include <map>
+#include <utility>
+#include <vector>
 
 namespace lsfm {
 
@@ -43,17 +53,20 @@ class PairwiseLineMatcher {
   /// @brief Precomputed geometric data for a single line segment.
   struct LineData {
     /// @brief Default constructor.
-    LineData() {};
+    LineData() : angle(0), start(), end() {}
 
     /// @brief Construct LineData from angle and endpoints.
     /// @param a Angle of the line segment.
     /// @param s Start point of the line segment.
     /// @param e End point of the line segment.
-    LineData(FT a, const Vec2<FT>& s, const Vec2<FT>& e) : angle(a), start(s), end(e) {};
+    LineData(FT a, const Vec2<FT>& s, const Vec2<FT>& e) : angle(a), start(s), end(e) {}
 
-    FT angle;        ///< Angle of the line segment.
-    Vec2<FT> start;  ///< Start point of the line segment.
-    Vec2<FT> end;    ///< End point of the line segment.
+    /// @brief Angle of the line segment.
+    FT angle;
+    /// @brief Start point of the line segment.
+    Vec2<FT> start;
+    /// @brief End point of the line segment.
+    Vec2<FT> end;
   };
 
   /// @brief Precomputed geometric data for left image lines.
@@ -62,19 +75,25 @@ class PairwiseLineMatcher {
   std::vector<LineData> lineDataRight_;
 
  public:
-  typedef FT float_type;                   ///< Floating-point type.
-  typedef DT descriptor_type;              ///< Descriptor type for line appearance.
-  typedef LineSegment<FT> geometric_type;  ///< Geometric primitive type (line segment).
+  /// @brief Floating-point type.
+  typedef FT float_type;
+  /// @brief Descriptor type for line appearance.
+  typedef DT descriptor_type;
+  /// @brief Geometric primitive type (line segment).
+  typedef LineSegment<FT> geometric_type;
 
 
   /// @brief Construct a PairwiseLineMatcher with default thresholds.
   PairwiseLineMatcher()
-      : relativeAngleDifferenceThreshold_(static_cast<FT>(0.7854)),
+      : lineDataLeft_(),
+        lineDataRight_(),
+        relativeAngleDifferenceThreshold_(static_cast<FT>(0.7854)),
         intersectionRationDifThreshold_(1),
         projectionRationDifThreshold_(1),
         descriptorDifThreshold_(static_cast<FT>(0.35)),
         weightOfMeanEigenVec_(static_cast<FT>(0.1)),
-        minOfEigenVec_(0) {};
+        minOfEigenVec_(0),
+        eigenMap_() {}
 
   /// @brief Match lines using a 1D candidate list.
   ///
@@ -94,7 +113,7 @@ class PairwiseLineMatcher {
   void match1D(
       const GV& left, const GV& right, const DV<DT, DVArgs...>& qDsc, const DV<DT, DVArgs...>& mDsc, MV& cm, MV& ret) {
     buildAdjacencyMatrix_(left, right, qDsc, mDsc, cm);
-    matchingResultFromPrincipalEigenvector_(left, right, cm, ret);
+    matchingResultFromPrincipalEigenvector_(cm, ret);
   }
 
   /// @brief Match lines using a 2D candidate matrix (multiple match lists).
@@ -129,9 +148,12 @@ class PairwiseLineMatcher {
     match1D(left, right, qDsc, mDsc, mv, ret);
   }
 
-  static const FT TwoPI;  ///< Constant: 2 * pi.
-  static const FT PI;     ///< Constant: pi.
-  static const FT Inf;    ///< Constant: infinity (numeric max of FT).
+  /// @brief Constant: 2 * pi.
+  static constexpr FT TwoPI = static_cast<FT>(2 * CV_PI);
+  /// @brief Constant: pi.
+  static constexpr FT PI = static_cast<FT>(CV_PI);
+  /// @brief Constant: infinity (numeric max of FT).
+  static constexpr FT Inf = std::numeric_limits<FT>::max();
 
  private:
   /// @brief Build the symmetric non-negative adjacency matrix.
@@ -154,14 +176,14 @@ class PairwiseLineMatcher {
   template <class GV, template <class, class...> class DV, class... DVArgs, class MV>
   void buildAdjacencyMatrix_(
       const GV& left, const GV& right, const DV<DT, DVArgs...>& qDsc, const DV<DT, DVArgs...>& mDsc, MV& cm) {
-    int numLineLeft = static_cast<int>(left.size());
-    int numLineRight = static_cast<int>(right.size());
+    const size_t numLineLeft = left.size();
+    const size_t numLineRight = right.size();
 
     // precompute often used data
     lineDataLeft_.clear();
-    lineDataLeft_.reserve(static_cast<size_t>(numLineLeft));
+    lineDataLeft_.reserve(numLineLeft);
     lineDataRight_.clear();
-    lineDataRight_.reserve(static_cast<size_t>(numLineLeft));
+    lineDataRight_.reserve(numLineRight);
 
     for_each(left.begin(), left.end(), [this](const geometric_type& l) {
       this->lineDataLeft_.push_back(LineData(l.angle(), l.startPoint(), l.endPoint()));
@@ -174,8 +196,8 @@ class PairwiseLineMatcher {
 
     // Build the adjacency matrix which reflect the geometric constraints between nodes.
     // The matrix is stored in the Compressed Sparse Column(CSC) format.
-    int dim = static_cast<int>(cm.size());  // Dimension of the problem.
-    int nnz = 0;                            // Number of nonzero elements in adjacenceMat.
+    const size_t dim = cm.size();  // Dimension of the problem.
+    int nnz = 0;                   // Number of nonzero elements in adjacenceMat.
     // adjacenceVec only store the lower part of the adjacency matrix which is a symmetric matrix.
     //                     | 0  1  0  2  0 |
     //                     | 1  0  3  0  1 |
@@ -185,7 +207,7 @@ class PairwiseLineMatcher {
     //     adjacenceVec = [0,1,0,2,0,0,3,0,1,0,2,0,0,3,0]
     //
 
-    std::vector<FT> adjacenceVec(dim * (dim + 1) / 2, 0);
+    std::vector<FT> adjacenceVec(dim * (dim + 1) / 2, FT(0));
 
     // In order to save computational time, the following variables are used to store
     // the pairwise geometric information which has been computed and will be reused many times
@@ -202,8 +224,8 @@ class PairwiseLineMatcher {
     std::vector<Data> vecDataRight(numLineRight * numLineRight, Data());
     // cv::Mat_<FT> dis(numLineLeft, numLineRight, Inf);
 
-    int idLeft1, idLeft2;    // the id of lines in the left pair
-    int idRight1, idRight2;  // the id of lines in the right pair
+    size_t idLeft1, idLeft2;    // the id of lines in the left pair
+    size_t idRight1, idRight2;  // the id of lines in the right pair
 
     FT relativeAngleLeft, relativeAngleRight;  // the relative angle of each line pair
     FT relativeAngleDif, iRatioDif, pRatioDif;
@@ -213,12 +235,12 @@ class PairwiseLineMatcher {
     Vec2<FT> sc, se;
     FT similarity;
 
-    for (int j = 0; j != dim; ++j) {  // column
-      idLeft1 = cm[j].queryIdx;
-      idRight1 = cm[j].matchIdx;
-      for (int i = j + 1; i != dim; ++i) {  // row
-        idLeft2 = cm[i].queryIdx;
-        idRight2 = cm[i].matchIdx;
+    for (size_t j = 0; j != dim; ++j) {  // column
+      idLeft1 = static_cast<size_t>(cm[j].queryIdx);
+      idRight1 = static_cast<size_t>(cm[j].matchIdx);
+      for (size_t i = j + 1; i != dim; ++i) {  // row
+        idLeft2 = static_cast<size_t>(cm[i].queryIdx);
+        idRight2 = static_cast<size_t>(cm[i].matchIdx);
 
         if ((idLeft1 == idLeft2) || (idRight1 == idRight2)) {
           continue;  // not satisfy the one to one match condition
@@ -238,7 +260,7 @@ class PairwiseLineMatcher {
         relativeAngleRight = (relativeAngleRight < PI) ? relativeAngleRight : (relativeAngleRight - TwoPI);
         relativeAngleRight = (relativeAngleRight > (-PI)) ? relativeAngleRight : (relativeAngleRight + TwoPI);
 
-        relativeAngleDif = fabs(relativeAngleLeft - relativeAngleRight);
+        relativeAngleDif = std::abs(relativeAngleLeft - relativeAngleRight);
         relativeAngleDif = (relativeAngleDif < PI) ? relativeAngleDif : (TwoPI - relativeAngleDif);
 
         if (relativeAngleDif > relativeAngleDifferenceThreshold_) {
@@ -322,8 +344,8 @@ class PairwiseLineMatcher {
           dataRight2.bComputed = true;
         }
 
-        pRatioDif =
-            MIN(fabs(dataLeft1.projRatio - dataRight1.projRatio), fabs(dataLeft2.projRatio - dataRight2.projRatio));
+        pRatioDif = std::min(std::abs(dataLeft1.projRatio - dataRight1.projRatio),
+                             std::abs(dataLeft2.projRatio - dataRight2.projRatio));
         if (pRatioDif > projectionRationDifThreshold_) {
           continue;  // the projection length ratio difference is too large;
         }
@@ -336,8 +358,8 @@ class PairwiseLineMatcher {
           adjacenceVec[(2 * dim - j - 1) * j / 2 + i] = similarity;
           nnz++;
         } else {
-          iRatioDif = MIN(fabs(dataLeft1.intersecRatio - dataRight1.intersecRatio),
-                          fabs(dataLeft2.intersecRatio - dataRight2.intersecRatio));
+          iRatioDif = std::min(std::abs(dataLeft1.intersecRatio - dataRight1.intersecRatio),
+                               std::abs(dataLeft2.intersecRatio - dataRight2.intersecRatio));
           if (iRatioDif > intersectionRationDifThreshold_) {
             continue;  // the intersection length ratio difference is too large;
           }
@@ -351,30 +373,28 @@ class PairwiseLineMatcher {
       }
     }
 
-    // pointer to an array that stores the nonzero elements of Adjacency matrix.
-    FT* adjacenceMat = new FT[nnz];
-    // pointer to an array that stores the row indices of the non-zeros in adjacenceMat.
-    int* irow = new int[nnz];
-    // pointer to an array of pointers to the beginning of each column of adjacenceMat.
-    int* pcol = new int[dim + 1];
-    int idOfNNZ = 0;  // the order of none zero element
-    pcol[0] = 0;
-    int tempValue;
-    for (int j = 0; j < dim; j++) {    // column
-      for (int i = j; i < dim; i++) {  // row
-        tempValue = (2 * dim - j - 1) * j / 2 + i;
-        if (adjacenceVec[tempValue] != 0) {
-          adjacenceMat[idOfNNZ] = adjacenceVec[tempValue];
-          irow[idOfNNZ] = i;
-          idOfNNZ++;
+    // The nonzero elements of the adjacency matrix, column by column.
+    std::vector<FT> adjacenceMat;
+    adjacenceMat.reserve(static_cast<size_t>(nnz));
+    // The row of each element.
+    std::vector<int> irow;
+    irow.reserve(static_cast<size_t>(nnz));
+    // The first element of each column.
+    std::vector<int> pcol(dim + 1, 0);
+    for (size_t j = 0; j < dim; j++) {    // column
+      for (size_t i = j; i < dim; i++) {  // row
+        const FT value = adjacenceVec[(2 * dim - j - 1) * j / 2 + i];
+        if (value != 0) {
+          adjacenceMat.push_back(value);
+          irow.push_back(static_cast<int>(i));
         }
       }
-      pcol[j + 1] = idOfNNZ;
+      pcol[j + 1] = static_cast<int>(irow.size());
     }
 
     /* Second step, solve the principal eigenvector of the adjacency matrix using Arpack lib.
      */
-    ARluSymMatrix<FT> arMatrix(dim, nnz, adjacenceMat, irow, pcol);
+    ARluSymMatrix<FT> arMatrix(static_cast<int>(dim), nnz, adjacenceMat.data(), irow.data(), pcol.data());
     ARluSymStdEig<FT> dprob(2, arMatrix,
                             "LM");  // Defining what we need: the first eigenvector of arMatrix with largest magnitude.
     // Finding eigenvalues and eigenvectors.
@@ -385,16 +405,13 @@ class PairwiseLineMatcher {
     FT meanEigenVec = 0;
     if (dprob.EigenvectorsFound()) {
       FT value;
-      for (int j = 0; j < dim; j++) {
-        value = fabs(dprob.Eigenvector(1, j));
+      for (unsigned int j = 0; j < dim; j++) {
+        value = std::abs(dprob.Eigenvector(1, static_cast<int>(j)));
         meanEigenVec += value;
         eigenMap_.insert(std::make_pair(value, j));
       }
     }
-    minOfEigenVec_ = weightOfMeanEigenVec_ * meanEigenVec / dim;
-    delete[] adjacenceMat;
-    delete[] irow;
-    delete[] pcol;
+    minOfEigenVec_ = weightOfMeanEigenVec_ * meanEigenVec / static_cast<FT>(dim);
   }
 
 
@@ -403,20 +420,17 @@ class PairwiseLineMatcher {
   /// Iteratively selects the highest-scoring assignment from the eigenvector map,
   /// enforces one-to-one constraints and sidedness/angle consistency, and removes
   /// conflicting candidates.
-  /// @tparam GV Container type for geometric line segments.
   /// @tparam MV Container type for match results.
-  /// @param left Line segments from the left (query) image.
-  /// @param right Line segments from the right (match) image.
   /// @param cm Candidate matches used to build the adjacency matrix.
   /// @param matchResult Output container for the accepted match correspondences.
-  template <class GV, class MV>
-  void matchingResultFromPrincipalEigenvector_(const GV& left, const GV& right, const MV& cm, MV& matchResult) {
+  template <class MV>
+  void matchingResultFromPrincipalEigenvector_(const MV& cm, MV& matchResult) {
     matchResult.clear();
     matchResult.reserve(cm.size());
 
-    double matchScore1 = 0;
     typename EigenMAP::iterator iter;
-    int id, idLeft2, idRight2, dim = static_cast<int>(cm.size());
+    size_t id;
+    int idLeft2, idRight2;
     FT sideValueL, sideValueR;
     Vec2<FT> point;
     FT relativeAngleLeft, relativeAngleRight;  // the relative angle of each line pair
@@ -445,27 +459,25 @@ class PairwiseLineMatcher {
     while (1) {
       iter = eigenMap_.begin();
       // if the top element in the map has small value, then there is no need to continue find more matching line pairs;
-      if (iter->first < minOfEigenVec_) {
+      if (iter == eigenMap_.end() || iter->first < minOfEigenVec_) {
         break;
       }
       id = iter->second;
       const auto& match = cm[id];
       int idLeft1 = match.queryIdx;
       int idRight1 = match.matchIdx;
-      ;
       matchResult.push_back(match);
-      matchScore1 += iter->first;
       eigenMap_.erase(iter++);
 
-      const LineData& lineDataLeft1 = lineDataLeft_[idLeft1];
-      const LineData& lineDataRight1 = lineDataRight_[idRight1];
+      const LineData& lineDataLeft1 = lineDataLeft_[static_cast<size_t>(idLeft1)];
+      const LineData& lineDataRight1 = lineDataRight_[static_cast<size_t>(idRight1)];
 
       // remove all potential assignments in conflict with top matched line pair
       Vec2<FT> e_sLeft = lineDataLeft1.end - lineDataLeft1.start;
       Vec2<FT> e_sRight = lineDataRight1.end - lineDataRight1.start;
-      FT coefLeft = sqrt(e_sLeft.x() * e_sLeft.x() + e_sLeft.y() * e_sLeft.y());
-      FT coefRight = sqrt(e_sRight.x() * e_sRight.x() + e_sRight.y() * e_sRight.y());
-      for (; iter->first >= minOfEigenVec_;) {
+      FT coefLeft = std::sqrt(e_sLeft.x() * e_sLeft.x() + e_sLeft.y() * e_sLeft.y());
+      FT coefRight = std::sqrt(e_sRight.x() * e_sRight.x() + e_sRight.y() * e_sRight.y());
+      for (; iter != eigenMap_.end() && iter->first >= minOfEigenVec_;) {
         id = iter->second;
         idLeft2 = cm[id].queryIdx;
         idRight2 = cm[id].matchIdx;
@@ -476,8 +488,8 @@ class PairwiseLineMatcher {
           continue;  // not satisfy the one to one match condition
         }
 
-        const LineData& lineDataLeft2 = lineDataLeft_[idLeft2];
-        const LineData& lineDataRight2 = lineDataRight_[idRight2];
+        const LineData& lineDataLeft2 = lineDataLeft_[static_cast<size_t>(idLeft2)];
+        const LineData& lineDataRight2 = lineDataRight_[static_cast<size_t>(idRight2)];
 
         // check sidedness constraint, the middle point of line2 should lie on the same side of line1.
         // sideValue = (y-ys)*(xe-xs)-(x-xs)*(ye-ys);
@@ -491,8 +503,8 @@ class PairwiseLineMatcher {
             (point.y() - lineDataRight1.start.y()) * e_sLeft.x() - (point.x() - lineDataRight1.start.x()) * e_sLeft.y();
         sideValueR = sideValueR / coefRight;
 
-        if (sideValueL * sideValueR < 0 && fabs(sideValueL) > 5 &&
-            fabs(sideValueR) > 5) {  // have the different sign, conflict happens.
+        if (sideValueL * sideValueR < 0 && std::abs(sideValueL) > 5 &&
+            std::abs(sideValueR) > 5) {  // have the different sign, conflict happens.
           eigenMap_.erase(iter++);
           continue;
         }
@@ -506,7 +518,7 @@ class PairwiseLineMatcher {
         relativeAngleRight = (relativeAngleRight < PI) ? relativeAngleRight : (relativeAngleRight - TwoPI);
         relativeAngleRight = (relativeAngleRight > (-PI)) ? relativeAngleRight : (relativeAngleRight + TwoPI);
 
-        relativeAngleDif = fabs(relativeAngleLeft - relativeAngleRight);
+        relativeAngleDif = std::abs(relativeAngleLeft - relativeAngleRight);
         relativeAngleDif = (relativeAngleDif < PI) ? relativeAngleDif : (TwoPI - relativeAngleDif);
 
         if (relativeAngleDif > relativeAngleDifferenceThreshold_) {
@@ -519,12 +531,18 @@ class PairwiseLineMatcher {
   }
 
  private:
-  FT relativeAngleDifferenceThreshold_;  ///< Max allowed relative angle difference between line pairs.
-  FT intersectionRationDifThreshold_;    ///< Max allowed intersection ratio difference.
-  FT projectionRationDifThreshold_;      ///< Max allowed projection ratio difference.
-  FT descriptorDifThreshold_;            ///< Max allowed descriptor distance for a valid match.
-  FT weightOfMeanEigenVec_;              ///< Weight factor applied to mean eigenvector for threshold.
-  FT minOfEigenVec_;                     ///< Minimum acceptable value in the principal eigenvector.
+  /// @brief Max allowed relative angle difference between line pairs.
+  FT relativeAngleDifferenceThreshold_;
+  /// @brief Max allowed intersection ratio difference.
+  FT intersectionRationDifThreshold_;
+  /// @brief Max allowed projection ratio difference.
+  FT projectionRationDifThreshold_;
+  /// @brief Max allowed descriptor distance for a valid match.
+  FT descriptorDifThreshold_;
+  /// @brief Weight factor applied to mean eigenvector for threshold.
+  FT weightOfMeanEigenVec_;
+  /// @brief Minimum acceptable value in the principal eigenvector.
+  FT minOfEigenVec_;
 
   /// @brief Map storing the principal eigenvector entries and their indices.
   ///
@@ -533,15 +551,5 @@ class PairwiseLineMatcher {
   /// greedy extraction of the best assignments.
   EigenMAP eigenMap_;
 };
-
-
-template <class FT, class DT>
-const FT PairwiseLineMatcher<FT, DT>::TwoPI = static_cast<FT>(2 * CV_PI);
-
-template <class FT, class DT>
-const FT PairwiseLineMatcher<FT, DT>::PI = static_cast<FT>(CV_PI);
-
-template <class FT, class DT>
-const FT PairwiseLineMatcher<FT, DT>::Inf = std::numeric_limits<FT>::max();
 
 }  // namespace lsfm

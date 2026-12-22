@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <geometry/eigen2cv.hpp>
 #include <geometry/line3.hpp>
 
 namespace lsfm {
@@ -208,27 +209,24 @@ class Plane {
   /// @param rotMat 3x3 rotation matrix.
   /// @return Reference to this plane for chaining.
   inline Plane<FT>& rotate(const Matx33<FT>& rotMat) {
+    // the distance to the center of the rotation does not change
     n_ = rotMat * n_;
-    d_ = n_.dot(rotMat * origin());
     return *this;
   }
 
   /// @brief Rotate plane around coordinate origin using Rodrigues vector.
   /// @param rot Rodrigues rotation vector.
   /// @return Reference to this plane for chaining.
-  inline Plane<FT>& rotate(const Vec3<FT>& rot) {
-    Matx33<FT> rotMat;
-    Rodrigues(rot, rotMat);
-    return rotate(rotMat);
-  }
+  inline Plane<FT>& rotate(const Vec3<FT>& rot) { return rotate(rodrigues(rot)); }
 
   /// @brief Rotate plane around given pivot point.
   /// @param rotMat 3x3 rotation matrix.
   /// @param pivot Pivot point for rotation.
   /// @return Reference to this plane for chaining.
   inline Plane<FT>& rotate(const Matx33<FT>& rotMat, const Vec3<FT>& pivot) {
+    const Vec3<FT> p = rotMat * (origin() - pivot) + pivot;
     n_ = rotMat * n_;
-    d_ = n_.dot((rotMat * (origin() - pivot)) + pivot);
+    d_ = n_.dot(p);
     return *this;
   }
 
@@ -236,11 +234,7 @@ class Plane {
   /// @param rot Rodrigues rotation vector.
   /// @param pivot Pivot point for rotation.
   /// @return Reference to this plane for chaining.
-  inline Plane<FT>& rotate(const Vec3<FT>& rot, const Vec3<FT>& pivot) {
-    Matx33<FT> rotMat;
-    Rodrigues(rot, rotMat);
-    return rotate(rotMat);
-  }
+  inline Plane<FT>& rotate(const Vec3<FT>& rot, const Vec3<FT>& pivot) { return rotate(rodrigues(rot), pivot); }
 
   /// @brief Translate plane by a vector.
   ///
