@@ -39,7 +39,7 @@ Touches: `libs/gpu/**`, `libs/lfd/**`, `README.md`, `docs/**`
 
 Depends: WP-002
 Covers: The calibration command measures the LBD descriptor
-Touches: `libs/gpu/**`, `docs/BAZEL.md`
+Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
 
 - [x] 3.1 Time the LBD descriptor and write its crossover with `lsfm_gpu_calibrate`
   - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateLbd` -- fails today because the calibration has no descriptor operation
@@ -52,6 +52,11 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`
   - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/benchmarks/bench_lbd.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel build //libs/gpu/...`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu/...`
   - Outcome: 2026-12-22: red: none, a benchmark row has no assertion; green: both commands pass. `bazel run -c opt //libs/gpu:bench_lbd` on a 4-core machine without a GPU lists the nine rows: the CPU takes 228, 910 and 2049 ms for 1000, 4000 and 10000 lines, and the `cuda` rows report `no usable CUDA device`.
+- [x] 3.3 Record the measured times
+  - Test: none -- measurements; the two commands are their source
+  - Change: `evaluation/performance/README.md`, `evaluation/performance/calibration/oxygen-gtx1060-lbd.json`
+  - Validate: `python3 -m tools.ci.targets run lint-spell`
+  - Outcome: 2026-12-22: red: none, a record has no assertion; green: `bench_lbd` and `lsfm_gpu_calibrate --device 0 --repetitions 9` ran at 7e68889 with `-c opt` on a GTX 1060 (Linux, CUDA 12.6) with exit code 0; the file holds the `lbd.9x7` operation of that run, and `lint-spell` passes.
 
 ## 4. WP-004 Python
 

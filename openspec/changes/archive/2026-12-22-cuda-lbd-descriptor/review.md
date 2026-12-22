@@ -1,5 +1,70 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- c565995 -- no CRITICAL, 1 warning
+
+Mode `delta`: one earlier pass, at 7e68889. Base `origin/cuda` at e382b91,
+fetched, which the branch contains. Nothing blocks the archive. Recommended for
+verify: opus (claude-opus-5-5, effort medium); this turn ran claude-opus-5-6.
+
+**WARNING**
+
+- `tasks.md`: no task's `Change:` line names `evaluation/performance/README.md`
+  or `evaluation/performance/calibration/oxygen-gtx1060-lbd.json`, which the
+  branch changes, and no group's `Touches:` covers them. Add them to the task
+  that recorded the times (`openspec-update`).
+
+**SUGGESTION**
+
+- `tasks.md:48`, the `Outcome:` of 3.1: it records `test_calibrate` on the
+  device, not the run of `lsfm_gpu_calibrate` there. The committed file holds
+  `lbd.9x7` alone, so that the run wrote it next to the other operations rests
+  on the stub-timer test and the report of the run. Name the run and its exit
+  code 0.
+- `README.md:221-232`: the lists that build and test "all" Python bindings leave
+  out `le_gpu`, now in the table above them. `le_algorithm` was missing before.
+- `libs/gpu/README.md:226`: link `openspec/specs/gpu-lbd/spec.md` once the
+  archive has created it. Carried forward, left on purpose.
+- `openspec/specs/gpu-backend-policy/spec.md:14`, `:19` and `:91`: "pixel count"
+  where the size can be pairs or sampled pixels. Carried forward, left on
+  purpose: another open pull request edits that file.
+
+**Findings of the pass at 7e68889 that are settled**
+
+- CRITICAL, `lbd_bands.hpp`: both comments are complete; `doc_comments` passes on
+  the six changed public headers, run by this pass.
+- D-001 to D-003 are `accepted`, each with its `Reviewed:` line.
+- `evaluation/performance/README.md` holds the measured times; its calibration
+  table agrees with the committed file, and its factors with its times.
+- The device branch of the machine timer: task 3.1 records `test_calibrate` at
+  7e68889 on a GTX 1060, on Windows and Linux, with a missing device a failure.
+- The module table and graph of `README.md`, the backlog's sentence, "size" in
+  `libs/gpu/README.md` and `gpu/backend.hpp`, and the long line of the spec.
+
+**Checked**
+
+- Delta: the only two source files in it, `lbd_bands.hpp` and `backend.hpp`,
+  change in comments alone, so the device results at 7e68889 hold for this
+  commit. The spec delta was only wrapped again; coverage stands as in the pass
+  below, with the device cases now recorded at 7e68889.
+- Tasks: 7 of 7 ticked, no `Deferred:` line; `decisions open` and
+  `decisions check` exit 0.
+- Documents: the lister ran in full with the Impact list's terms; no unchanged
+  document describes the old behavior. "8 native modules" matches
+  `python/BUILD.bazel`.
+- Ran and passed: `openspec validate --strict`, `task-format-check`,
+  `lint-spell`, `lint_contract_test.sh`, `tools.cpp.api_docs`, and `bazel test`
+  of `test_lbd_bands`, `test_switched_lbd`, `test_backend` and `test_calibrate`
+  on the CPU build, without a device.
+- Reused, as reported by the session that made the change: the device runs at
+  7e68889 (14 of 14 targets on Windows, 15 of 15 on Linux).
+- Not run: `make check`, for which the two unplanned paths are a cause. They are
+  a document and a data file that no code reads, and the run is too long for
+  this pass, so the whole gate is left to CI, with the sanitizers, coverage, the
+  wheel and `doc-check-cpp` over every header.
+
+Next: `openspec-archive cuda-lbd-descriptor`, after `openspec-update` for the
+warning.
+
 ## 2026-12-22 -- openspec-verify -- 7e68889 -- 1 CRITICAL, 5 warnings (3 of them the open decisions)
 
 Mode `first`: no earlier pass. Base `origin/cuda` at e382b91, which the branch
