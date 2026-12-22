@@ -29,26 +29,27 @@ change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
 ## GPU edge source
 
 The edge source on the GPU, in five changes, each one branch and one pull
-request, in this order; the first, the build of the package's own CUDA kernels,
-is done. Each is removed from this list in the change that executes it.
+request, in this order; the first two, the build of the package's own CUDA
+kernels and `SwitchedEdgeSource` with its suppression and seeds, are done. Each
+is removed from this list in the change that executes it.
 
-2. **NMS and seeds.** Non-maximum suppression with the CPU's low and high
-   thresholds, seeds in the CPU's row-major order, and a `GpuEdgeSource`
-   behind `EdgeSourceI` fed by `SwitchedGradient`; `lsd_el`, `lsd_ep`,
-   `lsd_hcv` and `lsd_ld` run on it unchanged. Depends on the kernel build.
 3. **Thresholds and hysteresis.** Otsu from a device histogram, equal to
-   `ThresholdOtsu`, and hysteresis linking on the GPU. Depends on 2.
-4. **Zero crossing.** The Laplace and zero-crossing edge source. Depends on 2;
-   independent of 3.
+   `ThresholdOtsu`, and hysteresis linking on the GPU.
+4. **Zero crossing.** The Laplace and zero-crossing edge source.
+   Independent of 3.
 5. **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
    rows and the `le_gpu` binding, for the measurement on the machines with a
-   GPU. Depends on 2, and on 3 and 4 for their rows.
-
-Still to run: the device cases of `//libs/gpu:all` with CUDA 13 on an RTX A3000.
-They pass with CUDA 12.6 on a GTX 1060.
+   GPU. Depends on 3 and 4 for their rows.
 
 ## Other
 
+- **`LsdLdES` does not compile.** Its `const` `imageData()` changes `imageData_`,
+  which is not `mutable` as it is in the other detectors, so no program can
+  instantiate the class. Make the member `mutable` and add a test.
+- **The suppression reads outside the image for some borders.** With an
+  `nms_border` of 0, or one wider than half the image, `FastNMS8` and `FastNMS4`
+  (`edge/nms.hpp`) read past the image. Limit the border to at least 1 and skip
+  an image it covers.
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
   so a target's `includes` reach its dependents as system paths and their
   headers' warnings stay hidden. Without it, `-Werror` rejects

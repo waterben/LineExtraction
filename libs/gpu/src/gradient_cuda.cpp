@@ -7,9 +7,9 @@
 #include "device_gradient.hpp"
 
 #if defined(LSFM_WITH_CUDA)
+#  include "device_derivatives.hpp"
 #  include <opencv2/core/cuda.hpp>
 #  include <opencv2/cudaarithm.hpp>
-#  include <opencv2/cudafilters.hpp>
 #endif
 
 namespace lsfm {
@@ -21,36 +21,16 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-/// @brief A 1-D kernel as the row of `CV_32F` the CUDA filters take.
-cv::Mat as_float_row(const cv::Mat& kernel) {
-  cv::Mat row;
-  kernel.reshape(1, 1).convertTo(row, CV_32F);
-  return row;
-}
-
 class CudaDeviceGradient final : public DeviceGradient {
  public:
-  CudaDeviceGradient(const cv::Mat& derivative, const cv::Mat& smoothing, int device) : device_(device) {
-    cv::cuda::setDevice(device_);
-    const cv::Mat d = as_float_row(derivative);
-    const cv::Mat s = as_float_row(smoothing);
-    // gx: derivative along the rows, smoothing along the columns, as `cv::sepFilter2D(img, gx, ..., kx, ky)` does.
-    filter_x_ = cv::cuda::createSeparableLinearFilter(CV_8UC1, CV_32FC1, d, s, cv::Point(-1, -1),
-                                                      cv::BORDER_REFLECT_101, cv::BORDER_REFLECT_101);
-    filter_y_ = cv::cuda::createSeparableLinearFilter(CV_8UC1, CV_32FC1, s, d, cv::Point(-1, -1),
-                                                      cv::BORDER_REFLECT_101, cv::BORDER_REFLECT_101);
-  }
+  CudaDeviceGradient(const cv::Mat& derivative, const cv::Mat& smoothing, int device)
+      : derivatives_(derivative, smoothing, device) {}
 
   void process(const cv::Mat& img) override {
-    cv::cuda::setDevice(device_);
-    src_.upload(img);
-    filter_x_->apply(src_, gx32_);
-    filter_y_->apply(src_, gy32_);
-    gx32_.convertTo(gx16_, CV_16S);
-    gy32_.convertTo(gy16_, CV_16S);
+    derivatives_.process(img);
     // The CPU computes magnitude and direction from the saturated `short` derivatives, so the device does too.
-    gx16_.convertTo(gx_sat_, CV_32F);
-    gy16_.convertTo(gy_sat_, CV_32F);
+    derivatives_.gx().convertTo(gx_sat_, CV_32F);
+    derivatives_.gy().convertTo(gy_sat_, CV_32F);
     cv::cuda::magnitude(gx_sat_, gy_sat_, mag_);
     // phase gives 0 to 2 pi; fold what is above pi to the range of atan2, from -pi to pi.
     cv::cuda::phase(gx_sat_, gy_sat_, dir_, false);
@@ -61,10 +41,10 @@ class CudaDeviceGradient final : public DeviceGradient {
   void fetch(DeviceResult which, cv::Mat& out) const override {
     switch (which) {
       case DeviceResult::kGx:
-        gx16_.download(out);
+        derivatives_.gx().download(out);
         break;
       case DeviceResult::kGy:
-        gy16_.download(out);
+        derivatives_.gy().download(out);
         break;
       case DeviceResult::kMagnitude:
         mag_.download(out);
@@ -76,14 +56,7 @@ class CudaDeviceGradient final : public DeviceGradient {
   }
 
  private:
-  int device_;
-  cv::Ptr<cv::cuda::Filter> filter_x_{};
-  cv::Ptr<cv::cuda::Filter> filter_y_{};
-  cv::cuda::GpuMat src_{};
-  cv::cuda::GpuMat gx32_{};
-  cv::cuda::GpuMat gy32_{};
-  cv::cuda::GpuMat gx16_{};
-  cv::cuda::GpuMat gy16_{};
+  DeviceDerivatives derivatives_;
   cv::cuda::GpuMat gx_sat_{};
   cv::cuda::GpuMat gy_sat_{};
   cv::cuda::GpuMat mag_{};

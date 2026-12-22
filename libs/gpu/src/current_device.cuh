@@ -10,6 +10,8 @@
 #pragma once
 
 #include <cuda_runtime.h>
+#include <stdexcept>
+#include <string>
 
 namespace lsfm {
 namespace detail {
@@ -24,6 +26,17 @@ inline int runtime_device_count() noexcept {
     return 0;
   }
   return count;
+}
+
+/// @brief Throw what a failed CUDA call says, leaving no last error behind.
+/// @param status What the call returned.
+/// @param stage The stage that made the call, which starts the message.
+/// @param action What the call was to do.
+/// @throws std::runtime_error When the status is not success.
+inline void check(cudaError_t status, const char* stage, const char* action) {
+  if (status == cudaSuccess) return;
+  static_cast<void>(cudaGetLastError());
+  throw std::runtime_error(std::string(stage) + ": cannot " + action + ": " + cudaGetErrorString(status));
 }
 
 /// @brief Makes a device the calling thread's current one and gives the caller's back on leaving.

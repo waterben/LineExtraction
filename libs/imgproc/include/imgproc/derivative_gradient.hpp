@@ -240,6 +240,10 @@ class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
   /// @return DerivativeMax structure with max response values.
   DerivativeMax<GT> derivativeMax() const { return derivative_.max(); }
 
+  /// @brief Get the derivative operator, as another backend needs it to apply the same kernels.
+  /// @return The operator with its current options.
+  const GO<IT, GT>& derivative() const { return derivative_; }
+
   /// @brief Get the name of this gradient operator.
   /// @return Name string combining "derivative_" with the derivative operator name.
   inline std::string name() const { return "derivative_" + derivative_.name(); }
