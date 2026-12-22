@@ -33,6 +33,9 @@ Deliberate choices:
 """
 
 load("@rules_cuda//cuda:defs.bzl", "cuda_library")
+
+# buildifier: disable=bzl-visibility
+load("@rules_cuda//cuda/private:providers.bzl", "CudaToolkitInfo")
 load("//tools/bazel:cc.bzl", "BASE_WARNINGS", "warning_copts")
 load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
 
@@ -76,3 +79,37 @@ def project_cuda_library(name, srcs = None, hdrs = None, **kwargs):
         ["@platforms//:incompatible"],
     )
     cuda_library(name = name, srcs = srcs, hdrs = hdrs, **kwargs)
+
+_CUDA_TOOLCHAIN = "@rules_cuda//cuda:toolchain_type"
+
+def _cuda_wheel_runtime_impl(ctx):
+    local_version = ""
+    requires = ctx.attr.requires
+    if ctx.attr.cuda:
+        toolkit = ctx.toolchains[_CUDA_TOOLCHAIN].cuda_toolkit[CudaToolkitInfo]
+        local_version = "+cu%d%d" % (toolkit.version_major, toolkit.version_minor)
+        release = "%d.%d" % (toolkit.version_major, toolkit.version_minor)
+        requires = requires + ctx.attr.nvidia_requires.get(release, [])
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(out, "".join([line + "\n" for line in requires]))
+    return [
+        DefaultInfo(files = depset([out])),
+        platform_common.TemplateVariableInfo({"CUDA_LOCAL_VERSION": local_version}),
+    ]
+
+cuda_wheel_runtime = rule(
+    doc = """What a wheel says of the CUDA toolkit it is built with.
+
+Its file lists the wheel's requirements, for `requires_file`. In the wheel's
+`toolchains` it gives `$(CUDA_LOCAL_VERSION)`: `+cu126` in a build with CUDA
+12.6, empty without CUDA. Both come from the toolkit the build uses, so a wheel
+cannot claim another. A toolkit `nvidia_requires` does not list adds no
+requirement: such a wheel needs the toolkit's libraries on the machine.""",
+    implementation = _cuda_wheel_runtime_impl,
+    attrs = {
+        "cuda": attr.bool(mandatory = True, doc = "Whether the build has CUDA: if_cuda_enabled(True, False)."),
+        "nvidia_requires": attr.string_list_dict(doc = "NVIDIA's packages by toolkit release, such as 12.6."),
+        "requires": attr.string_list(doc = "The requirements of every build."),
+    },
+    toolchains = [config_common.toolchain_type(_CUDA_TOOLCHAIN, mandatory = False)],
+)
