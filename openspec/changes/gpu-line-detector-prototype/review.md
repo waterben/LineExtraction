@@ -26,6 +26,8 @@ Checks:
 
 Not run here: `make check`, the evaluation on York Urban, and anything on a GPU. The device results are those recorded for oxygen at 4e8fd46; f641ce2 changed `line_rules.hpp` and the test after them. Known open steps: the Windows run, and a second run on oxygen at the final commit.
 
+Afterwards: the reason for D-001 and the list in the Impact section are corrected, the case for the CPU path is added, and the Windows run passed, 15 of 15 targets.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 03e11f1.. -- WP-001 The parallel detector's rules, as a reference on the CPU
 
 - **fix (low)** `libs/gpu/src/line_rules.hpp`: the comment promised equal rounding on every host, while a host compiler may fuse a multiply and an add where the target has it. Fixed: the comment names the condition.

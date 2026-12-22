@@ -47,7 +47,7 @@ Touches: `evaluation/performance/**`, `docs/adr/**`, `docs/internal/backlog.md`
   - Test: none -- a measuring program
   - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
   - Validate: `bazel build -c opt --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //evaluation/performance:compare_line_chains`
-  - Outcome: built and run with `--time 5` without CUDA here, and with CUDA on oxygen (GTX 1060, Linux) with `--time 50` three times: 13.8 ms against `LsdCC`'s 56.6 at 1920x1080, 50.0 against 229.0 at 3840x2160. At the same commit, 4e8fd46, `//libs/gpu:all` and `//evaluation/performance:test_cuda` passed there with `LSFM_REQUIRE_CUDA_DEVICE=1`, 15 of 15 targets, and the device's lines equal the reference's with a deviation of 0 over 172749 segments
+  - Outcome: built and run with `--time 5` without CUDA here, and with CUDA on oxygen (GTX 1060) with `--time 50` three times each on Linux and Windows: 13.8 and 14.1 ms against `LsdCC`'s 56.6 and 52.8 at 1920x1080, 50.0 and 49.9 against 229.0 and 215.9 at 3840x2160. At the same commit, 4e8fd46, `//libs/gpu:all` and `//evaluation/performance:test_cuda` passed there on both systems with `LSFM_REQUIRE_CUDA_DEVICE=1`, 15 of 15 targets, and the device's lines equal the reference's with a deviation of 0 over 172749 segments
 - [x] 4.2 Record the design of the detector and what building it still takes
   - Test: none -- documentation
   - Change: `docs/adr/0100-link-edge-pixels-in-parallel.md`, `docs/adr/README.md`, `docs/internal/backlog.md`

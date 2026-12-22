@@ -663,14 +663,16 @@ bazel run -c opt --//tools/bazel/features:cuda=true \
     //evaluation/performance:compare_line_chains -- --time 50
 ```
 
-On oxygen (GTX 1060, CUDA 12.6, Linux in WSL), with the default parameters, in ms;
+On oxygen (GTX 1060, CUDA 12.6; Linux is in WSL), with the default parameters, in ms;
 each value is the median of 50 calls, and of three such runs the middle one. The
 stages are measured in calls of their own that wait for the device after each stage.
 
-| Frame | Segments | `LsdCC` | line chains, CPU | line chains, GPU | edges | link | split | fit | download |
-|---|---|---|---|---|---|---|---|---|---|
-| 1920x1080 | 1678 | 56.6 | 141.9 | 13.8 | 1.7 | 10.4 | 1.5 | 0.2 | 0.2 |
-| 3840x2160 | 5367 | 229.0 | 578.0 | 50.0 | 5.9 | 41.4 | 1.9 | 0.4 | 0.4 |
+| System | Frame | Segments | `LsdCC` | line chains, CPU | line chains, GPU | edges | link | split | fit | download |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | 1678 | 56.6 | 141.9 | 13.8 | 1.7 | 10.4 | 1.5 | 0.2 | 0.2 |
+| Linux | 3840x2160 | 5367 | 229.0 | 578.0 | 50.0 | 5.9 | 41.4 | 1.9 | 0.4 | 0.4 |
+| Windows | 1920x1080 | 1678 | 52.8 | 134.4 | 14.1 | 1.5 | 10.4 | 1.8 | 0.1 | 0.2 |
+| Windows | 3840x2160 | 5367 | 215.9 | 542.8 | 49.9 | 5.5 | 41.2 | 1.9 | 0.3 | 0.4 |
 
 The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
 Three quarters of it and more go into the linking, which grows with the pixels of
