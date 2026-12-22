@@ -200,6 +200,57 @@ struct EZCMap4 {
   static inline char type() { return '4'; }
 };
 
+namespace detail {
+
+/// @brief Step of a zero crossing between a pixel and its next neighbor in a row or a column.
+///
+/// A zero of the pair counts only if the value beyond it is not zero as well: two zeros in a row are no crossing.
+///
+/// @tparam LT Laplacian element type
+/// @param before Value in front of the pixel
+/// @param here Value of the pixel
+/// @param next Value of the neighbor
+/// @param behind Value behind the neighbor
+/// @return The pixel's value less the neighbor's one, or 0 without a crossing
+template <class LT>
+inline LT zc_difference(LT before, LT here, LT next, LT behind) {
+  const bool crossing =
+      neg_sign(here, next) && (!eps_zero(here) || !eps_zero(before)) && (!eps_zero(next) || !eps_zero(behind));
+  return crossing ? static_cast<LT>(here - next) : LT{0};
+}
+
+/// @brief Index of the neighbor a normalized gradient points to.
+///
+/// @tparam FT Floating-point type
+/// @param idx Linear index of the pixel
+/// @param xs X component of the gradient, between -1 and 1
+/// @param ys Y component of the gradient, between -1 and 1
+/// @param cols Image width
+/// @return Linear index of the neighbor, each component rounded to a step of -1, 0 or 1
+template <class FT>
+inline int zc_neighbor_index(int idx, FT xs, FT ys, int cols) {
+  return idx + static_cast<int>(std::round(xs)) + static_cast<int>(std::round(ys)) * cols;
+}
+
+}  // namespace detail
+
+/// @brief Find the zero crossings of a Laplacian without gradient information.
+///
+/// Each pixel is compared with its right and its lower neighbor, and the larger step of the two counts.
+///
+/// @tparam LT Laplacian element type
+/// @tparam FT Floating-point type of the direction quantizer
+/// @tparam NCC Nearest crossing check policy
+/// @tparam EM Edge map direction quantizer
+/// @param l Laplacian image
+/// @param low Step a crossing has to exceed to be marked
+/// @param high Step a crossing has to exceed to become a seed
+/// @param seeds Output indices of the seed pixels
+/// @param dmap Output direction map (CV_8S), negative where there is no edge
+/// @param border Width of the border that is skipped
+/// @note The neighbor reads need a border of at least 1 above and to the left, and 2 below and to the right; a
+/// smaller border acts as that. A border that covers the image leaves every pixel of the direction map at -1,
+/// with no seeds.
 template <class LT, class FT, template <class> class NCC, template <class, class> class EM>
 void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dmap, int border = 2) {
   seeds.clear();
@@ -207,6 +258,9 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
   seeds.reserve(reserveCount);
   dmap.create(l.rows, l.cols, CV_8S);
   dmap.setTo(-1);
+  const int border_start = detail::bounded_nms_border(border, l.rows, l.cols);
+  const int border_end = std::max(border_start, 2);
+  if (!detail::set_nms_border(dmap, border_start, border_end)) return;
 
   if (low > high) std::swap(high, low);
 
@@ -217,11 +271,11 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
   LT lp, lx, ly;
   LT xdiff, ydiff, mdiff;
 
-  int last_row = l.rows - border, idx, r_end;
-  for (int r = border; r != last_row; ++r) {
+  int last_row = l.rows - border_end, idx, r_end;
+  for (int r = border_start; r != last_row; ++r) {
     idx = r * l.cols;
-    r_end = idx + (l.cols - border);
-    idx += border;
+    r_end = idx + (l.cols - border_end);
+    idx += border_start;
 
     for (; idx < r_end; ++idx) {
       if (pdmap[idx] != -1) continue;
@@ -231,14 +285,8 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
       ly = pl[idx + l.cols];
 
 
-      xdiff =
-          (neg_sign(lp, lx) && (!eps_zero(lp) || !eps_zero(pl[idx - 1])) && (!eps_zero(lx) || !eps_zero(pl[idx + 1])))
-              ? lp - lx
-              : 0;
-      ydiff = (neg_sign(lp, ly) && (!eps_zero(lp) || !eps_zero(pl[idx - l.cols])) &&
-               (!eps_zero(ly) || !eps_zero(pl[idx + 2 * l.cols])))
-                  ? lp - ly
-                  : 0;
+      xdiff = detail::zc_difference<LT>(pl[idx - 1], lp, lx, pl[idx + 2]);
+      ydiff = detail::zc_difference<LT>(pl[idx - l.cols], lp, ly, pl[idx + 2 * l.cols]);
 
       idxm = static_cast<size_t>(idx) + 1;
       mdiff = static_cast<LT>(std::abs(xdiff));
@@ -259,6 +307,23 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
   }
 }
 
+/// @brief Find the zero crossings of a Laplacian without gradient information, with thresholds per pixel.
+///
+/// Each pixel is compared with its right and its lower neighbor, and the larger step of the two counts.
+///
+/// @tparam LT Laplacian element type
+/// @tparam FT Floating-point type of the direction quantizer
+/// @tparam NCC Nearest crossing check policy
+/// @tparam EM Edge map direction quantizer
+/// @param l Laplacian image
+/// @param low Image of the steps a crossing has to exceed to be marked
+/// @param high Image of the steps a crossing has to exceed to become a seed
+/// @param seeds Output indices of the seed pixels
+/// @param dmap Output direction map (CV_8S), negative where there is no edge
+/// @param border Width of the border that is skipped
+/// @note The neighbor reads need a border of at least 1 above and to the left, and 2 below and to the right; a
+/// smaller border acts as that. A border that covers the image leaves every pixel of the direction map at -1,
+/// with no seeds.
 template <class LT, class FT, template <class> class NCC, template <class, class> class EM>
 void zc_base(
     const cv::Mat& l, const cv::Mat& low, const cv::Mat& high, IndexVector& seeds, cv::Mat& dmap, int border = 2) {
@@ -267,6 +332,9 @@ void zc_base(
   seeds.reserve(reserveCount);
   dmap.create(l.rows, l.cols, CV_8S);
   dmap.setTo(-1);
+  const int border_start = detail::bounded_nms_border(border, l.rows, l.cols);
+  const int border_end = std::max(border_start, 2);
+  if (!detail::set_nms_border(dmap, border_start, border_end)) return;
 
   const LT* pl = l.ptr<LT>();
   const LT* plow = low.ptr<LT>();
@@ -277,11 +345,11 @@ void zc_base(
   LT lp, lx, ly;
   LT xdiff, ydiff, mdiff;
 
-  int last_row = l.rows - border, idx, r_end;
-  for (int r = border; r != last_row; ++r) {
+  int last_row = l.rows - border_end, idx, r_end;
+  for (int r = border_start; r != last_row; ++r) {
     idx = r * l.cols;
-    r_end = idx + (l.cols - border);
-    idx += border;
+    r_end = idx + (l.cols - border_end);
+    idx += border_start;
 
     for (; idx < r_end; ++idx) {
       if (pdmap[idx] != -1) continue;
@@ -291,14 +359,8 @@ void zc_base(
       ly = pl[idx + l.cols];
 
 
-      xdiff =
-          (neg_sign(lp, lx) && (!eps_zero(lp) || !eps_zero(pl[idx - 1])) && (!eps_zero(lx) || !eps_zero(pl[idx + 1])))
-              ? lp - lx
-              : 0;
-      ydiff = (neg_sign(lp, ly) && (!eps_zero(lp) || !eps_zero(pl[idx - l.cols])) &&
-               (!eps_zero(ly) || !eps_zero(pl[idx + 2 * l.cols])))
-                  ? lp - ly
-                  : 0;
+      xdiff = detail::zc_difference<LT>(pl[idx - 1], lp, lx, pl[idx + 2]);
+      ydiff = detail::zc_difference<LT>(pl[idx - l.cols], lp, ly, pl[idx + 2 * l.cols]);
 
       idxm = static_cast<size_t>(idx) + 1;
       mdiff = static_cast<LT>(std::abs(xdiff));
@@ -329,6 +391,10 @@ void zc_base(
 /// @tparam EM Edge map direction quantizer (default: EZCMap8)
 /// @tparam Interpolate Interpolation method (default: LinearInterpolator)
 /// @tparam P Polar coordinate converter (default: Polar)
+/// @note The overloads with a gradient or a direction keep a border of at least what the interpolation reads:
+/// `Interpolate::BorderStart + 1` above and to the left, `Interpolate::BorderEnd + 1` below and to the right. The
+/// overloads without one keep at least 1 and 2. A smaller border acts as that minimum. A border that covers the
+/// image leaves every pixel of the direction map at -1, with no seeds.
 template <class GT,
           class LT,
           class FT = float,
@@ -352,9 +418,10 @@ struct PreciseZC {
     const auto reserveCount = static_cast<IndexVector::size_type>(l.total() / 3);
     seeds.reserve(reserveCount);
     dmap.create(l.rows, l.cols, CV_8S);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
     int borderStart = std::max(Interpolate<FT, LT>::BorderStart + 1, border),
         borderEnd = std::max(Interpolate<FT, LT>::BorderEnd + 1, border);
-    setBorder<char>(dmap, borderStart, borderEnd, -1);
+    if (!detail::set_nms_border(dmap, borderStart, borderEnd)) return;
 
     if (low > high) std::swap(high, low);
 
@@ -404,9 +471,10 @@ struct PreciseZC {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(l.total() / 3));
     dmap.create(l.rows, l.cols, CV_8S);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
     int borderStart = std::max(Interpolate<FT, LT>::BorderStart + 1, border),
         borderEnd = std::max(Interpolate<FT, LT>::BorderEnd + 1, border);
-    setBorder<char>(dmap, borderStart, borderEnd, -1);
+    if (!detail::set_nms_border(dmap, borderStart, borderEnd)) return;
 
 
     const LT* pl = l.ptr<LT>();
@@ -458,9 +526,10 @@ struct PreciseZC {
     const auto reserveCount = static_cast<IndexVector::size_type>(l.total() / 3);
     seeds.reserve(reserveCount);
     dmap.create(l.rows, l.cols, CV_8S);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
     int borderStart = std::max(Interpolate<FT, LT>::BorderStart + 1, border),
         borderEnd = std::max(Interpolate<FT, LT>::BorderEnd + 1, border);
-    setBorder<char>(dmap, borderStart, borderEnd, -1);
+    if (!detail::set_nms_border(dmap, borderStart, borderEnd)) return;
 
     if (low > high) std::swap(high, low);
 
@@ -505,9 +574,10 @@ struct PreciseZC {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(l.total() / 3));
     dmap.create(l.rows, l.cols, CV_8S);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
     int borderStart = std::max(Interpolate<FT, LT>::BorderStart + 1, border),
         borderEnd = std::max(Interpolate<FT, LT>::BorderEnd + 1, border);
-    setBorder<char>(dmap, borderStart, borderEnd, -1);
+    if (!detail::set_nms_border(dmap, borderStart, borderEnd)) return;
 
     const LT* pl = l.ptr<LT>();
     const LT* plow = low.ptr<LT>();
@@ -603,6 +673,9 @@ struct PreciseZC {
 /// @tparam NCC Nearest crossing check policy (default: NCC_BASIC)
 /// @tparam EM Edge map direction quantizer (default: EZCMap8)
 /// @tparam P Polar coordinate converter (default: Polar)
+/// @note A border below 1 acts as 1; the overloads without a gradient or a direction also keep at least 2 pixels
+/// below and to the right. A border that covers the image leaves every pixel of the direction map at -1, with no
+/// seeds.
 template <class GT,
           class LT,
           class FT = float,
@@ -624,7 +697,8 @@ struct FastZC {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(l.total() / 3));
     dmap.create(l.rows, l.cols, CV_8S);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return;
 
     if (low > high) std::swap(high, low);
 
@@ -650,8 +724,7 @@ struct FastZC {
         ys /= n;
 
         LT l1 = pl[idx];
-        LT l2 = pl[static_cast<index_type>(idx + static_cast<int>(std::round(xs)) +
-                                           static_cast<int>(std::round(ys)) * l.cols)];
+        LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           LT diff = static_cast<LT>(std::abs(l1 - l2));
@@ -676,7 +749,8 @@ struct FastZC {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(l.total() / 3));
     dmap.create(l.rows, l.cols, CV_8S);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return;
 
     const LT* pl = l.ptr<LT>();
     const LT* plow = low.ptr<LT>();
@@ -702,8 +776,7 @@ struct FastZC {
         ys /= n;
 
         LT l1 = pl[idx];
-        LT l2 = pl[static_cast<index_type>(idx + static_cast<int>(std::round(xs)) +
-                                           static_cast<int>(std::round(ys)) * l.cols)];
+        LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           LT diff = std::abs(l1 - l2);
@@ -728,7 +801,8 @@ struct FastZC {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(l.total() / 3));
     dmap.create(l.rows, l.cols, CV_8S);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return;
 
     if (low > high) std::swap(high, low);
 
@@ -750,8 +824,7 @@ struct FastZC {
         FT ys = pgy[idx];
 
         LT l1 = pl[idx];
-        LT l2 = pl[static_cast<index_type>(idx + static_cast<int>(std::round(xs)) +
-                                           static_cast<int>(std::round(ys * static_cast<FT>(l.cols))))];
+        LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           LT diff = static_cast<LT>(std::abs(l1 - l2));
@@ -776,7 +849,8 @@ struct FastZC {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(l.total() / 3));
     dmap.create(l.rows, l.cols, CV_8S);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, l.rows, l.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return;
 
     const LT* pl = l.ptr<LT>();
     const LT* plow = low.ptr<LT>();
@@ -798,8 +872,7 @@ struct FastZC {
         FT ys = pgy[idx];
 
         LT l1 = pl[idx];
-        LT l2 = pl[static_cast<index_type>(idx + static_cast<int>(std::round(xs)) +
-                                           static_cast<int>(std::round(ys * static_cast<FT>(l.cols))))];
+        LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           LT diff = std::abs(l1 - l2);

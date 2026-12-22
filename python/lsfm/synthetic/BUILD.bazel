@@ -107,6 +107,17 @@ py_test(
 )
 
 py_test(
+    name = "test_depth_transfer",
+    srcs = ["tests/test_depth_transfer.py"],
+    main = "tests/test_depth_transfer.py",
+    deps = [
+        ":synthetic",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
     name = "test_evaluation",
     srcs = ["tests/test_evaluation.py"],
     main = "tests/test_evaluation.py",

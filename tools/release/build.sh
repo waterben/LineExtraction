@@ -62,10 +62,12 @@ universe="$(python3 -m tools.cpp.roots --universe) + //python/..."
 query="$(bazel query "kind(\"^py_wheel rule\$\", $universe)")"
 mapfile -t wheels < <(printf '%s\n' "$query" | sed '/^$/d')
 if [[ ${#wheels[@]} -gt 0 ]]; then
-  define="--define=PROJECT_VERSION=${wheel_version}"
-  bazel build "$define" "${wheels[@]}"
-  execroot="$(bazel info "$define" execution_root)"
-  bazel cquery "$define" --output=files "${wheels[@]}" 2>/dev/null \
+  # Bazel's default compiles without optimization, which makes the detectors
+  # several times slower.
+  flags=(--config=release "--define=PROJECT_VERSION=${wheel_version}")
+  bazel build "${flags[@]}" "${wheels[@]}"
+  execroot="$(bazel info "${flags[@]}" execution_root)"
+  bazel cquery "${flags[@]}" --output=files "${wheels[@]}" 2>/dev/null \
     | while read -r file; do cp "$execroot/$file" "$out/"; done
 fi
 

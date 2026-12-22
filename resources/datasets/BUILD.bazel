@@ -9,6 +9,20 @@ See docs/LICENSES.md for each dataset's terms.
 
 package(default_visibility = ["//visibility:public"])
 
+# tools/scripts/setup_eth3d.sh. The calibration as ETH3D gives it and the raw
+# depth stay out: cameras.json and depth/ hold what the tools read.
+filegroup(
+    name = "eth3d",
+    srcs = glob(
+        [
+            "ETH3D/*/cameras.json",
+            "ETH3D/*/depth/*.npy",
+            "ETH3D/*/images/dslr_images_undistorted/*",
+        ],
+        allow_empty = True,
+    ),
+)
+
 # Ground-truth CSVs written by the conversion scripts.
 filegroup(
     name = "ground_truth",

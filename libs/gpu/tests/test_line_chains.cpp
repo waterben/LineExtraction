@@ -372,11 +372,11 @@ TEST(LineChains, SplitAndFitEqualLsdCc) {
         chains.points.push_back(
             ChainPoint{static_cast<short>(lsfm::getX(point)), static_cast<short>(lsfm::getY(point))});
       }
-      for (const auto& segment : lsd.lineSupportSegments()) {
+      for (const auto& segment : lsd.segments()) {
         chains.chains.push_back(PointRange{static_cast<int>(segment.begin()), static_cast<int>(segment.end())});
       }
       std::vector<PointRange> expected;
-      for (const auto& segment : lsd.segments()) {
+      for (const auto& segment : lsd.lineSupportSegments()) {
         expected.push_back(PointRange{static_cast<int>(segment.begin()), static_cast<int>(segment.end())});
       }
       angle_checks += count_angle_checks(chains.points, chains.chains, static_cast<double>(setting.error_distance));

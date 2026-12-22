@@ -74,42 +74,39 @@ is one change, in this order.
 
 ## Edge detection
 
-- **Borders of the zero crossing detectors.** The loops of `edge/zc.hpp` read
-  outside the image for some values of `nms_border`. `FastZC` and `zc_base` keep
-  no lower bound, so a border of 0 reads before the first row; `zc_base` also
-  reads two rows below the pixel, so a border of 1 is too small for it. A border
-  that covers the image makes a row loop start past its last row and never meet
-  its end condition. Reuse the border helpers of the non-maximum suppression in
-  `edge/nms.hpp`, keeping the larger bound `zc_base` needs.
-- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
-  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
-  the right it looks at the first one twice, so it drops a crossing that ends in a
-  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
-  `libs/gpu/src/crossing_kernel.cu` with it.
+- **A response that only touches zero counts as a crossing.** In `zc_base`
+  (`edge/zc.hpp`), minus, zero, minus still counts as a crossing along rows and
+  along columns, although the sign does not change (observed on a test image).
+  Decide whether it should.
+- **The step of a crossing wraps in a `short` Laplacian.** `edge/zc.hpp` stores
+  the difference of two responses in the Laplacian's type, so a step beyond 32767
+  wraps and the crossing can be lost (found by reading the code). No code in the
+  repository uses a Laplacian that strong.
 - **Hough results to measure again.** The binary edge map now follows every edge
   the direction map holds, so the Hough detectors get more edge pixels. The
   `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
   `resources/presets/lsd_presets.json` and their copy in
   `apps/line_analyzer/README.md` were measured before that. Run the evaluation
   again and tune the presets anew.
-- **The line tracer searches along the line instead of across it.** For a line
-  whose main axis is x, `LineTracer` (`edge/line_tracer.hpp`) looks for an edge
-  pixel at neighboring columns, never at neighboring rows, and the same in y. A
-  Hough line that rounds to the row beside a horizontal edge traces nothing: with
-  the default `hough_rho` of 1.5, `LsdLd` finds no segment on a clean edge in row
-  99 of a 200 x 200 image. The fix changes the segments of every Hough detector.
-- **The line tracer passes a line's number as its flags.** It calls
-  `EdgeSegment(beg, end, id)`, whose third parameter is the flags, so every odd
-  line counts as reversed and every `id()` is 0. A segment's direction then
-  depends on its line's position in the list.
-- **`LD_TRACER_DIRMAP` follows one edge polarity only** with the 8-direction
-  tracer, the default of `LsdLd` and `LsdLdES`: a Hough line's normal points one
-  way, so an edge of the opposite contrast is rejected. `LsdHough` uses the
-  4-direction tracer and is not affected.
-- **`LsdLdES` sets its two edge sources apart.** A value both sources know, such
-  as `nms_th_low`, reaches only its own source when it is set by name or through
-  the constructors that take options, and `imageData()` returns the maps of the
-  line detector rather than the ones it traced.
+- **`LineTracer::tracePoints` with indexes does not build.** The overloads of
+  `tracePoints` (`edge/line_tracer.hpp`) that take indexes compile in no
+  program: they assign to `const` points, and the forwarding overloads pass
+  their arguments in the wrong order. No overload of `tracePoints` hands the `id`
+  it takes to its segments. No code calls the ones with indexes; fix or remove
+  them.
+- **A 7-tap Sobel and larger saturate `short` on an 8-bit image**, and
+  `SobelDerivative::max()` times the intensity wraps around, so
+  `gradientRange()`, `magnitudeRange()` and every threshold derived from them
+  are arbitrary: on `short` and `int`, `gradientRange().upper` is 12240 for 5
+  taps and 32128 for 7 taps, where the real maximum is 163200. The suppression from
+  a direction map (`es_use_dir`) also drops a saturated diagonal edge, whose
+  pixels tie: unlike the one from the gradient, it does not see the saturation. A
+  wider gradient type, a scaled kernel or a saturated range would do.
+- **`AbsoluteMagnitude` ignores its magnitude type for an image.** With `short`
+  gradients and an `int` magnitude it returns a `CV_16S` image, which saturates
+  at 32767, where its scalar form gives 65534. A `DerivativeGradient` on it hands
+  that image to `FastNMS8` as `int`, which reads past its end. The test
+  `MagnitudeTest.L1Mat` holds the wrong type and has to change with a fix.
 
 ## Other
 
@@ -117,11 +114,6 @@ is one change, in this order.
   pooled F1 of `LsdCC`, 0.065 and 0.171, comes out at 5 pixels in
   `compare_line_chains`; at 10 it is 0.085 and 0.219. Find out which one the script
   used and correct the document.
-- **`DerivativeGradient`'s default magnitude reads outside its memory.** The class
-  defaults to an `int` magnitude and to `Magnitude`, whose square root needs `float`
-  or `double`: `cv::sqrt` on the `int` image then reads and writes past its end.
-  `DerivativeGradient<uchar, short, int, float, SobelDerivative>` does this when its
-  magnitude is read. Refuse the combination at compile time, or change a default.
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
   so a target's `includes` reach its dependents as system paths and their
   headers' warnings stay hidden. Without it, `-Werror` rejects
@@ -174,18 +166,10 @@ is one change, in this order.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
-- **Graph matching on photos with depth.** `LineGraphMatcher` is measured on
-  flat photographed scenes and on one small rendered scene with depth, with about
-  13 segments in a view. Score it on photos whose cameras and depth are known,
-  such as ETH3D (`lsfm.data.TestImages.eth3d_scene`), and see there whether the
-  graph descriptor helps, which it does not on the rendered scene.
-- **Support segments of `LsdCC` and `LsdCP`.** `LsdCC::lineSupportSegments()`
-  returns the chains before the split and `segments()` the pieces after it, the
-  reverse of their names. `LsdCP::lineSupportSegments()` does not compile once it
-  is used, and would list the short pieces `computeLines()` leaves out;
-  `LsdCP::segments()` starts with empty ranges, from a `resize` that should be a
-  `reserve`. Make both follow `LsdExt`, with one support range per segment; `LineGraph` can then
-  use their support points and chains.
+- **`LsdEP` runs its segments both ways.** The segments and support points of
+  `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
+  that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
+  Make it run all of them the same way and add it to that test.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

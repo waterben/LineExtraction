@@ -45,7 +45,7 @@ TEST(FilterBindingTest, FilterDataBasics) {
 
 /// @brief Test SobelGradient (DerivativeGradient) construction and processing.
 TEST(FilterBindingTest, SobelGradientProcess) {
-  // Use float for MT (matching existing tests) to avoid cv::sqrt SIMD issues with int
+  // Use float for MT, as the bindings do
   using SobelGrad = DerivativeGradient<uchar, short, float, float>;
 
   SobelGrad grad;

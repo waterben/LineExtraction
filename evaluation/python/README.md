@@ -15,7 +15,7 @@ All tools are in [tools/](tools/).
 | [lbd_benchmark.py](tools/lbd_benchmark.py) | Benchmark LBD descriptor matching accuracy + runtime across HPatches sequences |
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
 | [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |
-| [line_graph_benchmark.py](tools/line_graph_benchmark.py) | Compare matching line graphs with matching LBD descriptors alone on HPatches and rendered views |
+| [line_graph_benchmark.py](tools/line_graph_benchmark.py) | Compare matching line graphs with matching LBD descriptors alone on HPatches, ETH3D and rendered views |
 | [chart_plot.py](tools/chart_plot.py) | Parse Excel chart XML files and render publication-quality charts using matplotlib |
 | [csv_table.py](tools/csv_table.py) | Convert CSV files into formatted PDF tables using ReportLab (simple and scientific styles) |
 | [replace_underscore.py](tools/replace_underscore.py) | Replace underscores with hyphens in LaTeX `\label{}` and `\ref{}` commands |
@@ -163,8 +163,8 @@ bazel run //evaluation/python:junction_benchmark -- --limit 20
 
 The `line_graph_benchmark.py` script matches the same `LsdEL` segments by LBD
 alone, with the graph descriptor added, and with `LineGraphMatcher`. It scores
-the ranked matches on ten HPatches sequences of buildings and on rendered views
-of a 3D scene, by average precision, best F1 and the precision of the 30 best.
+the ranked matches on ten HPatches sequences of buildings, on photos of eight ETH3D
+scenes with depth and on rendered views of a 3D scene, by average precision, best F1 and the precision of the 30 best.
 
 > **Latest results:** See [`reports/line_graph_report.md`](reports/line_graph_report.md#matching).
 
@@ -172,9 +172,14 @@ of a 3D scene, by average precision, best F1 and the precision of the 30 best.
 
 ```bash
 ./tools/scripts/setup_hpatches.sh
+
+# About 1.3 GB per scene to download, for non-commercial use only
+./tools/scripts/setup_eth3d.sh --depth \
+  --scenes courtyard,delivery_area,electro,facade,kicker,office,pipes,terrace
 ```
 
-Without HPatches only the rendered views are scored.
+A photo set that is not there is skipped, ETH3D also if one of the scenes is
+missing. The rendered views need no download.
 
 ### Usage
 
@@ -182,8 +187,8 @@ Without HPatches only the rendered views are scored.
 # Everything, optimized: matching is slow in a default build
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
 
-# Some sequences
-bazel run -c opt //evaluation/python:line_graph_benchmark -- --sequences v_london v_wall
+# Some sequences and scenes
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --sequences v_london v_wall --scenes pipes
 ```
 
 ## Other Tools

@@ -11,6 +11,7 @@
 
 #include <edge/fit.hpp>
 #include <edge/index.hpp>
+#include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
@@ -21,8 +22,8 @@
 namespace lsfm {
 
 /// @brief Base class for line segment detectors using connected component analysis.
-/// Provides gradient computation, Non-Maxima Suppression (NMS), line fitting,
-/// and edge/segment map generation as shared infrastructure for derived CC detectors.
+/// Provides access to the support points of the segments (see LsdExt), gradient computation, Non-Maxima Suppression
+/// (NMS), line fitting, and edge/segment map generation as shared infrastructure for derived CC detectors.
 ///
 /// @tparam FT Floating-point type (float, double)
 /// @tparam LPT Line point template (default Vec2)
@@ -34,7 +35,7 @@ template <class FT,
           class PT = LPT<int>,
           class GRAD = DerivativeGradient<uchar, short, int, FT, SobelDerivative, QuadraticMagnitude>,
           class FIT = FitLine<EigenFit<FT, PT>>>
-class LsdCCBase : public LsdBase<FT, LPT> {
+class LsdCCBase : public LsdExt<FT, LPT, PT> {
  public:
   typedef FT value_type;                                                   ///< Floating-point value type
   typedef LPT<FT> line_point;                                              ///< Line point type
@@ -56,14 +57,18 @@ class LsdCCBase : public LsdBase<FT, LPT> {
   //! @brief Get the points vector containing all detected line points.
   //! Individual line segments reference ranges in this vector.
   //! @return Constant reference to vector of point coordinates.
-  const PointVector& points() const { return points_; }
+  virtual const PointVector& points() const final { return points_; }
+
+  /// @brief Get the support points of each detected line segment.
+  /// @return The range of points() that segment `i` of lineSegments() was fitted to, for every `i`. Its first() point
+  /// is the start of the segment and its last() point the end.
+  virtual const EdgeSegmentVector& lineSupportSegments() const final { return supports_; }
 
   //! @brief Convert point vector to linear indexes for image dimensions.
-  //! @return Vector of linear indexes computed from point coordinates.
-  IndexVector indexes() const {
-    IndexVector ret;
-    if (!points_.empty()) IndexConvert<PT>::toIndexV(points_, ret, grad_.gx().cols);
-    return ret;
+  //! @return Constant reference to vector of linear indexes computed from point coordinates.
+  virtual const IndexVector& indexes() const final {
+    if (indexes_.empty() && !points_.empty()) IndexConvert<PT>::toIndexV(points_, indexes_, grad_.gx().cols);
+    return indexes_;
   }
 
   //! @brief Get descriptor for available internal image data layers.
@@ -171,7 +176,9 @@ class LsdCCBase : public LsdBase<FT, LPT> {
 
   std::vector<PT> seeds_{};  ///< Seed edge pixels from Non-Maxima Suppression
 
-  PointVector points_{};  ///< All line support points sorted by segment
+  PointVector points_{};           ///< All line support points sorted by segment
+  EdgeSegmentVector supports_{};   ///< Range of points_ of each line segment
+  mutable IndexVector indexes_{};  ///< Indexes of points_ in the image (lazy computed)
 
   GRAD grad_{};  ///< Gradient computation object
   FIT fit_{};    ///< Line fitting object
@@ -186,6 +193,9 @@ class LsdCCBase : public LsdBase<FT, LPT> {
   virtual void clearData() final {
     LsdBase<FT, LPT>::clearData();
     imageData_.clear();
+    points_.clear();
+    supports_.clear();
+    indexes_.clear();
   }
 
  private:
@@ -193,8 +203,6 @@ class LsdCCBase : public LsdBase<FT, LPT> {
   /// Produces an edge map with direction labels and collects seed pixels
   /// that exceed the upper threshold.
   inline void computeNMS() {
-    static const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     seeds_.clear();
     seeds_.reserve(static_cast<size_t>(size_ / 3));
     emap_.create(rows_, cols_, CV_8SC1);
@@ -237,34 +245,28 @@ class LsdCCBase : public LsdBase<FT, LPT> {
         pemap[x] = -1;
 
         if (m > low) {
-          mag_type xs = static_cast<int>(pgx[x]);
-          mag_type ys = static_cast<int>(pgy[x]);
-          mag_type axs = std::abs(xs);
-          mag_type ays = std::abs(ys) * 32768;
-
-          int tg22x = axs * TG22;
+          mag_type xs = static_cast<mag_type>(pgx[x]);
+          mag_type ys = static_cast<mag_type>(pgy[x]);
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
           // normal -22 < m < 22 deg -> edge at region 3 -> look left, look right
-          if (ays < tg22x) {
+          if (sector == detail::GradientSector::kHorizontal) {
             if (m > pmag[x - 1] && m >= pmag[x + 1]) {
               pemap[x] = (xs < 0) ? 2 : 6;
               if (m > high) seeds_.push_back(PT(x, y));
             }
-          } else {
-            int tg67x = tg22x + axs * 65536;
+          } else if (sector == detail::GradientSector::kVertical) {
             // normal 67 < m < 112 -> edge at region 1 -> look up, look down
-            if (ays > tg67x) {
-              if (m > pmag[x - cols_] && m >= pmag[x + cols_]) {
-                pemap[x] = (ys < 0) ? 4 : 0;
-                if (m > high) seeds_.push_back(PT(x, y));
-              }
-            } else {
-              // normal 22 <= m <= 67 || 112 <= m <= 157 -> region 2 or 4 -> look diagonal
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[x - cols_ - s] && m > pmag[x + cols_ + s]) {
-                pemap[x] = (s > 0 ? (xs < 0 ? 3 : 7) : (xs < 0 ? 1 : 5));
-                if (m > high) seeds_.push_back(PT(x, y));
-              }
+            if (m > pmag[x - cols_] && m >= pmag[x + cols_]) {
+              pemap[x] = (ys < 0) ? 4 : 0;
+              if (m > high) seeds_.push_back(PT(x, y));
+            }
+          } else {
+            // normal 22 <= m <= 67 || 112 <= m <= 157 -> region 2 or 4 -> look diagonal
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[x - cols_ - s], pmag[x + cols_ + s], pgx[x], pgy[x])) {
+              pemap[x] = (s > 0 ? (xs < 0 ? 3 : 7) : (xs < 0 ? 1 : 5));
+              if (m > high) seeds_.push_back(PT(x, y));
             }
           }
         }
