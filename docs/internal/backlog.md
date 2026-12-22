@@ -51,6 +51,10 @@ change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
   explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
   `.clang-tidy`'s exclusions.
 
+- **Python binding tests that run nothing.** `py-test-exit-check` reads literal
+  `py_test` rules, not the `project_pybind_tests` macro, so a binding test
+  without a `__main__` block passes under Bazel without running a case, as
+  `libs/gpu/python/tests/test_le_gpu.py` did. Let the check read the macro too.
 - **Notebooks that no longer run.** `make test-notebooks` runs each notebook
   under `examples/notebooks/` in a fresh kernel. Nine predate that check and
   fail, so `tools/notebooks/not-run.txt` leaves them out, each with its

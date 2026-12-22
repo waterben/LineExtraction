@@ -1,5 +1,24 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- b2bd5b1.. -- WP-004 Python
+
+The returned arrays own their data, equal the graph's entries in value and order,
+and the inputs are shared for the call alone. Four findings, all `fix`, all fixed:
+
+- An empty mask matched every row, because the C++ matcher reads an empty mask
+  as none. A given mask must have one entry per row now, 0 rows included.
+- The stub refused a NumPy mask, and a float mask raised `TypeError`. A mask is
+  anything NumPy turns into truth values.
+- The README sent a gradients-only calibration to `LSFM_CALIBRATION`, which
+  replaces the file with the matching crossover rather than adding to it. It
+  says so and names the command that measures both.
+- The assertion on `reason` held before any match; it compares the text now.
+
+Found by the implementation: `test_le_gpu.py` had no main block, so Bazel
+reported it as passed without running a case. It runs all of them now. The check
+meant to catch this reads `py_test` rules only, not the `project_pybind_tests`
+macro, which is recorded in the backlog.
+
 ## 2026-12-21 -- fresh-context reviewer (task loop) -- 3680fd5.. -- WP-003 Calibration and benchmark
 
 The timing, the option parsing, the written file and the stub cases were read

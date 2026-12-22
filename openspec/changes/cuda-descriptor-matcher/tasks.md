@@ -53,7 +53,8 @@ Depends: WP-001
 Covers: The switched matcher is available from Python
 Touches: `libs/gpu/python/**`
 
-- [ ] 4.1 Expose `SwitchedMatcher` in `le_gpu`
+- [x] 4.1 Expose `SwitchedMatcher` in `le_gpu`
   - Test: `libs/gpu/python/tests/test_le_gpu.py::test_switched_matcher_cpu_mode` -- fails today because `le_gpu` has no matcher
   - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/python/README.md`
   - Validate: `bazel test //libs/gpu/python/...`, `python3 -m tools.ci.targets run typecheck-py`
+  - Outcome: 2026-12-22: red: `bazel test //libs/gpu/python/...` failed the 16 new cases with `module 'le_gpu' has no attribute 'SwitchedMatcher'` (one with `matcher_operation`), after `test_le_gpu.py` got the `__main__` block it lacked: without it the Bazel test ran no case and passed. green: the same command passes, 36 cases, and so does the run with `--//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6`; no device case was run: this session has no GPU. `typecheck-py`, `lint-cpp`, `format-check-cpp`, `doc-check-cpp`, `lint-spell` and `py-test-exit-check` pass through `python3 -m tools.ci.targets run <target>`; `uv run ruff check --force-exclude .` and `uv run ruff format --check libs/gpu/python` pass; `uv run python -m tools.cpp.clang_tidy --files libs/gpu/python/src/gpu_binding.cpp` reports no finding. `le_gpu.matcher_operation(size)` is exposed beside the class, and `libs/gpu/README.md` and `docs/BAZEL.md` name the matcher among what `le_gpu` holds. After the review (masks through NumPy, a mask of 0 entries refused): `bazel test //libs/gpu/python/...` passes 37 cases, `typecheck-py`, `lint-cpp`, `format-check-cpp`, `lint-spell`, `ruff check`, clang-tidy and mypy on the test file pass.
