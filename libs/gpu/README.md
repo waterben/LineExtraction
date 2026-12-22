@@ -4,8 +4,9 @@ The runtime switch between the CPU and CUDA. The library decides, for each piece
 of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
-take; the gradient (`SwitchedGradient`) is the first, and the command that
-measures the crossover is in this package too.
+take: the gradient (`SwitchedGradient`) and the edge source of the line detectors
+(`SwitchedEdgeSource`). The command that measures the gradient's crossover is in
+this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -20,6 +21,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **BackendContext** | `gpu/backend.hpp` | What the machine offers: a usable device, the calibration, where warnings go |
 | **Calibration** | `gpu/calibration.hpp` | Timed CPU and GPU runs per operation, the crossover found in them, and their JSON file |
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
+| **SwitchedEdgeSource** | `gpu/edge_source.hpp` | A detector's edge source (gradient, non-maximum suppression, seeds) on the CPU or on a CUDA device as the policy decides per image |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
@@ -107,6 +109,44 @@ device and runs on the GPU runners, where `LSFM_REQUIRE_CUDA_DEVICE=1` makes a
 missing device a failure.
 The requirements are in
 [the gpu-gradient spec](../../openspec/specs/gpu-gradient/spec.md).
+
+## The switched edge source
+
+`SwitchedEdgeSource<CPU>` derives from a CPU edge source of `lib_edge` and takes
+its place as the edge source type of a line detector, with the same options and
+constructors:
+
+```cpp
+using Edges = lsfm::SwitchedSobelEdgeSource<float>;  // the detectors' default source, switched
+lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, Edges> detector;
+detector.edgeSource().policy(lsfm::BackendPolicy::from_environment());
+detector.detect(image);
+detector.edgeSource().choice().reason;  // why it ran where it did
+```
+
+`CPU` is an `EdgeSourceGRAD` whose gradient is a `DerivativeGradient<uchar,
+short, int, ...>` with `QuadraticMagnitude` and a Sobel, Scharr or Gaussian
+derivative, and whose suppression is `FastNMS8` or `FastNMS4`. Another type is
+refused at compile time.
+
+On the device the image is uploaded once; the derivatives, the squared magnitude,
+the suppression and the seed list are computed there, and the direction map and
+the seeds come back. `gx`, `gy` and the magnitude follow when they are first read,
+and the direction is then computed on the CPU. Every result is equal to the CPU
+source's, the order of the seeds included.
+
+The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`.
+Nothing measures that operation yet, so `auto` uses `min_pixels`. In every mode
+the CPU runs:
+
+- an image that is not `CV_8UC1`, is a region of a larger one or is not larger
+  than the kernel's reach;
+- a kernel of more than 31 taps, or whose response to an 8-bit image can exceed
+  27 145, where the suppression's `int` products overflow: Sobel from 7 taps on;
+- `es_use_dir`, and an `nms_border` below 1 or that leaves no pixel.
+
+The requirements are in
+[the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).
 
 ## Measuring the crossover
 

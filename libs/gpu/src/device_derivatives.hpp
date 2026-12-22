@@ -1,0 +1,54 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file device_derivatives.hpp
+/// @brief The separable derivatives of an image on a CUDA device, which every stage that starts from a gradient shares.
+///
+/// Only a build with CUDA includes this header: it names OpenCV's CUDA types.
+
+#pragma once
+
+#include <opencv2/core.hpp>
+#include <opencv2/core/cuda.hpp>
+#include <opencv2/cudafilters.hpp>
+
+namespace lsfm {
+namespace detail {
+
+/// @brief The two `short` derivatives of 8-bit images, computed on a CUDA device and equal to the CPU's.
+class DeviceDerivatives {
+ public:
+  /// @brief Create the filters on a device.
+  /// @param derivative The derivative kernel, 1-D, integral values.
+  /// @param smoothing The smoothing kernel, 1-D, integral values.
+  /// @param device The CUDA device index.
+  DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& smoothing, int device);
+
+  /// @brief Make the device current, upload an image and filter it.
+  /// @param img A single-channel 8-bit host image.
+  void process(const cv::Mat& img);
+
+  /// @brief The x derivative of the last image.
+  /// @return A `CV_16S` device image.
+  [[nodiscard]] const cv::cuda::GpuMat& gx() const { return gx16_; }
+
+  /// @brief The y derivative of the last image.
+  /// @return A `CV_16S` device image.
+  [[nodiscard]] const cv::cuda::GpuMat& gy() const { return gy16_; }
+
+ private:
+  int device_;
+  cv::Ptr<cv::cuda::Filter> filter_x_{};
+  cv::Ptr<cv::cuda::Filter> filter_y_{};
+  cv::cuda::GpuMat src_{};
+  cv::cuda::GpuMat gx32_{};
+  cv::cuda::GpuMat gy32_{};
+  cv::cuda::GpuMat gx16_{};
+  cv::cuda::GpuMat gy16_{};
+};
+
+}  // namespace detail
+}  // namespace lsfm

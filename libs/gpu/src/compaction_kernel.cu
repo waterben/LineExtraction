@@ -75,12 +75,7 @@ struct NonZero {
   }
 };
 
-/// @brief Throw what a failed CUDA call says, leaving no last error behind.
-void check(cudaError_t status, const char* action) {
-  if (status == cudaSuccess) return;
-  static_cast<void>(cudaGetLastError());
-  throw std::runtime_error(std::string("device_nonzero_indices: cannot ") + action + ": " + cudaGetErrorString(status));
-}
+constexpr const char* kStage = "device_nonzero_indices";
 
 }  // namespace
 
@@ -109,19 +104,20 @@ std::vector<std::size_t> nonzero_indices_on_device(
                             std::to_string(count));
   }
   const CurrentDevice current(device);
-  if (!current.ok()) check(cudaGetLastError(), "use the device");
+  if (!current.ok()) check(cudaGetLastError(), kStage, "use the device");
 
   const auto width = static_cast<std::size_t>(cols);
   const auto height = static_cast<std::size_t>(rows);
   const std::size_t pitch = (width + kRowAlignment - 1) / kRowAlignment * kRowAlignment;
   const DeviceBlock uploaded(memory, pitch * height);
   const DeviceBlock found(memory, width * height * sizeof(int));
-  check(cudaMemcpy2D(uploaded.as<void>(), pitch, mask, step, width, height, cudaMemcpyHostToDevice), "upload the mask");
+  check(cudaMemcpy2D(uploaded.as<void>(), pitch, mask, step, width, height, cudaMemcpyHostToDevice), kStage,
+        "upload the mask");
 
   const std::size_t marked = compact_nonzero(uploaded.as<unsigned char>(), pitch, rows, cols, memory, found.as<int>());
   std::vector<int> indices(marked);
   if (marked > 0) {
-    check(cudaMemcpy(indices.data(), found.as<void>(), marked * sizeof(int), cudaMemcpyDeviceToHost),
+    check(cudaMemcpy(indices.data(), found.as<void>(), marked * sizeof(int), cudaMemcpyDeviceToHost), kStage,
           "download the indices");
   }
   return {indices.begin(), indices.end()};

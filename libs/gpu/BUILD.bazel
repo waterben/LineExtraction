@@ -18,6 +18,7 @@ project_cc_library(
     # builds with CUDA; the define is private, so no header depends on it.
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
     deps = [
+        "//libs/edge:lib_edge",
         "//libs/imgproc:lib_imgproc",
         "@nlohmann_json//:json",
         "@opencv//:core",
@@ -30,7 +31,10 @@ project_cc_library(
 
 project_cc_tests(
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
-    deps = [":lib_gpu"],
+    deps = [
+        ":lib_gpu",
+        "//libs/lsd:lib_lsd",
+    ],
 )
 
 # The command that times the CPU and the GPU gradient and writes the calibration the policy reads.

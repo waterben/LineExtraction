@@ -76,8 +76,8 @@ suppression.
 
 ### Requirement: The line detectors run on the switched edge source unchanged
 
-`LsdEL`, `LsdEP`, `LsdHoughP`, `LsdHough` and `LsdLdES` SHALL accept
-`SwitchedEdgeSource` as their edge source type without a change to their code,
+`LsdEL`, `LsdEP`, `LsdHoughP` and `LsdHough`, which is `LsdLd` over `LdHough`,
+SHALL accept `SwitchedEdgeSource` as their edge source type without a change to their code,
 and SHALL find the same line segments with it as with the CPU source it derives
 from, on either backend.
 

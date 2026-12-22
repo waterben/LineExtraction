@@ -2,8 +2,8 @@
 
 ## Why
 
-The line detectors `LsdEL`, `LsdEP`, `LsdHoughP`, `LdHough` and `LsdLdES` start
-from an edge source: a gradient, non-maximum suppression (NMS) and the list of
+The line detectors `LsdEL`, `LsdEP`, `LsdHoughP` and, through `LdHough`, `LsdLd`
+start from an edge source: a gradient, non-maximum suppression (NMS) and the list of
 seed pixels. `SwitchedGradient` moved the gradient to the GPU, but its result
 goes back to the CPU for the suppression, and its `float` L2 magnitude is not
 the squared `int` magnitude the detectors use, so none of them can take it. This
@@ -38,6 +38,8 @@ Non-goals:
 - No interpolating NMS (`PreciseNMS`), no NMS from the direction image
   (`es_use_dir`) and no threshold images on the device; the first is refused at
   compile time, the second runs on the CPU.
+- `LsdLdES` is left out: it does not compile with any edge source, its default
+  included, since its `const` `imageData()` changes a member. The backlog says so.
 - No default of a detector changes, and `lib_edge` and `lib_lsd` do not depend on
   `lib_gpu`.
 
@@ -61,7 +63,8 @@ Non-goals:
 - Dependencies: `lib_gpu` gains `//libs/edge:lib_edge`; its tests gain
   `//libs/lsd:lib_lsd`. Neither library depends on `lib_gpu`. No external one.
 - Documents made stale: `libs/gpu/README.md` (it names the gradient as the only
-  switched stage), `docs/internal/backlog.md` (the item this executes).
+  switched stage), `docs/internal/backlog.md` (the item this executes,
+  and one for `LsdLdES`).
 - Staying accurate: `docs/LICENSES.md`, `docs/BAZEL.md`,
   `evaluation/performance/README.md`, `libs/edge/README.md`,
   `libs/imgproc/README.md`, `libs/lsd/README.md`, `libs/gpu/python/README.md`,

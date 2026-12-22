@@ -1,0 +1,406 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file test_switched_edge_source.cpp
+/// @brief Tests of the edge source that follows the backend policy, alone and inside the line detectors
+
+#include <gpu/calibration.hpp>
+#include <gpu/edge_source.hpp>
+#include <gpu/environment.hpp>
+#include <lsd/lsd_el.hpp>
+#include <lsd/lsd_ep.hpp>
+#include <lsd/lsd_hcv.hpp>
+#include <lsd/lsd_ld.hpp>
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using lsfm::Backend;
+using lsfm::BackendContext;
+using lsfm::BackendMode;
+using lsfm::BackendPolicy;
+using lsfm::DerivativeGradient;
+using lsfm::EdgeSourceGRAD;
+using lsfm::FastNMS4;
+using lsfm::FastNMS8;
+using lsfm::NonMaximaSuppression;
+using lsfm::NV;
+using lsfm::QuadraticMagnitude;
+using lsfm::SwitchedEdgeSource;
+using lsfm::SwitchedSobelEdgeSource;
+
+template <template <class, class> class DERIVATIVE, class NMS, class FT = float>
+using CpuEdges = EdgeSourceGRAD<DerivativeGradient<uchar, short, int, FT, DERIVATIVE, QuadraticMagnitude>,
+                                NonMaximaSuppression<short, int, FT, NMS>>;
+
+using Sobel8 = CpuEdges<lsfm::SobelDerivative, FastNMS8<short, int, float>>;
+using Sobel4 = CpuEdges<lsfm::SobelDerivative, FastNMS4<short, int, float>>;
+using Scharr8 = CpuEdges<lsfm::ScharrDerivative, FastNMS8<short, int, float>>;
+using SobelDouble = CpuEdges<lsfm::SobelDerivative, FastNMS8<short, int, double>, double>;
+
+BackendPolicy policy_of(BackendMode mode) {
+  BackendPolicy policy;
+  policy.mode = mode;
+  return policy;
+}
+
+BackendContext context_of(bool usable) {
+  BackendContext context;
+  context.cuda_usable = usable;
+  return context;
+}
+
+/// Noise under a few shapes: edges of every direction, equal neighbors and flat parts.
+cv::Mat test_image(int rows = 97, int cols = 131) {
+  cv::Mat img(rows, cols, CV_8UC1);
+  cv::RNG rng(11);
+  rng.fill(img, cv::RNG::UNIFORM, 0, 64);
+  cv::circle(img, cv::Point(cols / 2, rows / 2), rows / 4, cv::Scalar(255), cv::FILLED);
+  cv::rectangle(img, cv::Rect(3, 3, cols / 4, rows / 4), cv::Scalar(180), cv::FILLED);
+  cv::line(img, cv::Point(0, rows - 1), cv::Point(cols - 1, rows / 2), cv::Scalar(120), 3);
+  return img;
+}
+
+bool equal(const cv::Mat& a, const cv::Mat& b) {
+  return a.size() == b.size() && a.type() == b.type() && cv::norm(a, b, cv::NORM_INF) == 0.0;
+}
+
+/// Expect every result of a source to equal the CPU source's with the same options.
+template <class CPU>
+void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& img) {
+  CPU cpu;
+  cpu.value(switched.values());
+  cpu.process(img);
+  EXPECT_TRUE(equal(switched.gx(), cpu.gx()));
+  EXPECT_TRUE(equal(switched.gy(), cpu.gy()));
+  EXPECT_TRUE(equal(switched.magnitude(), cpu.magnitude()));
+  EXPECT_TRUE(equal(switched.direction(), cpu.direction()));
+  EXPECT_TRUE(equal(switched.directionMap(), cpu.directionMap()));
+  EXPECT_EQ(switched.seeds(), cpu.seeds());
+  EXPECT_EQ(switched.magnitudeMax(), cpu.magnitudeMax());
+  EXPECT_TRUE(equal(switched.hysteresis_binary(), cpu.hysteresis_binary()));
+
+  const lsfm::FilterResults results = switched.results();
+  const lsfm::FilterResults expected = cpu.results();
+  ASSERT_EQ(results.size(), expected.size());
+  for (const auto& [name, result] : expected) {
+    ASSERT_EQ(results.count(name), 1U) << name;
+    EXPECT_TRUE(equal(results.at(name).data, result.data)) << name;
+    EXPECT_EQ(results.at(name).range.lower, result.range.lower) << name;
+    EXPECT_EQ(results.at(name).range.upper, result.range.upper) << name;
+  }
+}
+
+template <class CPU>
+void expect_cpu_mode_equals_cpu() {
+  SwitchedEdgeSource<CPU> edges;
+  edges.policy(policy_of(BackendMode::kCpu), context_of(true));
+  const cv::Mat img = test_image();
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+  EXPECT_FALSE(edges.seeds().empty());
+  expect_equals_cpu(edges, img);
+}
+
+TEST(SwitchedEdgeSource, CpuModeEqualsTheCpuSource) {
+  expect_cpu_mode_equals_cpu<Sobel8>();
+  expect_cpu_mode_equals_cpu<Sobel4>();
+  expect_cpu_mode_equals_cpu<Scharr8>();
+  expect_cpu_mode_equals_cpu<SobelDouble>();
+}
+
+TEST(SwitchedEdgeSource, KeepsTheOptionsConstantsAndConstructorsOfTheCpuSource) {
+  EXPECT_EQ(SwitchedEdgeSource<Sobel8>::NUM_DIR, 8);
+  EXPECT_EQ(SwitchedEdgeSource<Sobel4>::NUM_DIR, 4);
+
+  SwitchedEdgeSource<Sobel8> edges({NV("nms_th_low", 0.02), NV("nms_th_high", 0.05), NV("grad_kernel_size", 5)});
+  EXPECT_EQ(edges.pixelExtractor().thresholdLow(), 0.02);
+  EXPECT_EQ(edges.pixelExtractor().thresholdHigh(), 0.05);
+  EXPECT_EQ(edges.value("grad_kernel_size").getInt(), 5);
+  EXPECT_EQ(edges.name(), "switched_" + Sobel8().name());
+  EXPECT_EQ(edges.values().size(), Sobel8().values().size());
+}
+
+TEST(SwitchedEdgeSource, IsOnTheCpuBeforeTheFirstImage) {
+  const SwitchedEdgeSource<Sobel8> edges;
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+  EXPECT_FALSE(edges.choice().reason.empty());
+  EXPECT_TRUE(edges.seeds().empty());
+  EXPECT_EQ(edges.policy().mode, BackendMode::kAuto);
+}
+
+TEST(SwitchedEdgeSource, AutoFollowsTheCalibrationOfItsOperation) {
+  // Below the default threshold only a calibration of exactly this operation asks for the device. Without a device
+  // the choice then fails or finds no CUDA, which the reason tells apart from an image that is too small.
+  const cv::Mat img = test_image();
+  lsfm::Calibration calibration;
+  calibration.set_samples("edges.sobel.5", {{100, 2.0, 1.0}, {1000, 20.0, 1.0}});
+  BackendContext context = context_of(true);
+  context.calibration = &calibration;
+
+  SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 3), NV("nms_border", 1)});
+  edges.policy(policy_of(BackendMode::kAuto), context);
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+  const std::string too_small = edges.choice().reason;
+
+  edges.value("grad_kernel_size", 5);
+  edges.process(img);
+  EXPECT_NE(edges.choice().reason, too_small);
+  expect_equals_cpu(edges, img);
+}
+
+/// Expect mode cuda to run an image on the CPU for a reason that names the cause, with the CPU source's results.
+template <class CPU>
+void expect_stays_on_cpu(SwitchedEdgeSource<CPU>& edges, const cv::Mat& img, const std::string& cause) {
+  edges.policy(policy_of(BackendMode::kCuda), context_of(true));
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu) << cause;
+  EXPECT_NE(edges.choice().reason.find(cause), std::string::npos) << edges.choice().reason;
+  expect_equals_cpu(edges, img);
+}
+
+TEST(SwitchedEdgeSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
+  const cv::Mat img = test_image();
+  {
+    SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 7), NV("nms_border", 1)});
+    expect_stays_on_cpu(edges, img, "response");
+  }
+  {
+    SwitchedEdgeSource<Sobel8> edges(true);
+    expect_stays_on_cpu(edges, img, "es_use_dir");
+  }
+  {
+    SwitchedEdgeSource<Sobel8> edges;
+    expect_stays_on_cpu(edges, img(cv::Rect(5, 5, 80, 60)), "region");
+  }
+  {
+    SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 5), NV("nms_border", 1)});
+    expect_stays_on_cpu(edges, test_image(40, 41)(cv::Range::all(), cv::Range(0, 3)).clone(), "");
+  }
+  {
+    using Gauss8 = CpuEdges<lsfm::GaussianDerivative, FastNMS8<short, int, float>>;
+    SwitchedEdgeSource<Gauss8> edges({NV("grad_kernel_size", 33), NV("nms_border", 1)});
+    edges.policy(policy_of(BackendMode::kCuda), context_of(true));
+    edges.process(img);
+    EXPECT_EQ(edges.backend(), Backend::kCpu);
+    EXPECT_NE(edges.choice().reason.find("33 taps"), std::string::npos) << edges.choice().reason;
+  }
+}
+
+TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseIsNamed) {
+  // Asked for the reason only: with a border of 0, and with one that leaves no pixel, the CPU source reads outside
+  // the image, so neither is processed here.
+  lsfm::detail::EdgeStage stage;
+  stage.policy(policy_of(BackendMode::kCuda), context_of(true));
+  lsfm::detail::EdgeRequest request;
+  request.derivative = "sobel";
+  request.derivative_kernel = lsfm::SobelDerivative<uchar, short>(3).derivativeKernel();
+  request.smoothing_kernel = lsfm::SobelDerivative<uchar, short>(3).smoothingKernel();
+  request.border = 0;
+  EXPECT_FALSE(stage.process(test_image(), request));
+  EXPECT_NE(stage.choice().reason.find("nms_border is 0"), std::string::npos) << stage.choice().reason;
+  request.border = 10;
+  EXPECT_FALSE(stage.process(test_image(20, 60), request));
+  EXPECT_NE(stage.choice().reason.find("no pixel"), std::string::npos) << stage.choice().reason;
+  request.border = 1;
+  EXPECT_FALSE(stage.process(cv::Mat(20, 60, CV_16SC1, cv::Scalar(0)), request));
+  EXPECT_NE(stage.choice().reason.find("8-bit"), std::string::npos) << stage.choice().reason;
+  EXPECT_FALSE(stage.process(cv::Mat(), request));
+  EXPECT_NE(stage.choice().reason.find("non-empty"), std::string::npos) << stage.choice().reason;
+}
+
+TEST(SwitchedEdgeSource, ADeviceThatFailsFallsBackToTheCpu) {
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 99;
+  SwitchedEdgeSource<Sobel8> edges;
+  edges.policy(policy, context_of(true));
+  const cv::Mat img = test_image();
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+#if defined(LSFM_WITH_CUDA)
+  EXPECT_NE(edges.choice().reason.find("the device failed"), std::string::npos) << edges.choice().reason;
+#else
+  EXPECT_NE(edges.choice().reason.find("no CUDA edge source"), std::string::npos) << edges.choice().reason;
+#endif
+  expect_equals_cpu(edges, img);
+}
+
+/// An image with lines a detector finds, large enough for the vote thresholds of the Hough transforms.
+cv::Mat line_image() {
+  cv::Mat img(240, 320, CV_8UC1, cv::Scalar(20));
+  cv::rectangle(img, cv::Rect(40, 40, 230, 150), cv::Scalar(200), cv::FILLED);
+  cv::line(img, cv::Point(60, 60), cv::Point(250, 170), cv::Scalar(90), 3);
+  cv::GaussianBlur(img, img, cv::Size(3, 3), 0.8);
+  return img;
+}
+
+/// Expect a detector on the switched source to find the segments it finds on its default source.
+template <class SWITCHED, class DEFAULT>
+void expect_same_segments(SWITCHED& switched, DEFAULT& cpu, Backend backend) {
+  const cv::Mat img = line_image();
+  switched.detect(img);
+  cpu.detect(img);
+  EXPECT_EQ(switched.edgeSource().backend(), backend) << switched.edgeSource().choice().reason;
+  ASSERT_FALSE(cpu.lineSegments().empty());
+  ASSERT_EQ(switched.lineSegments().size(), cpu.lineSegments().size());
+  for (std::size_t i = 0; i < cpu.lineSegments().size(); ++i) {
+    EXPECT_EQ(switched.lineSegments()[i].startPoint(), cpu.lineSegments()[i].startPoint()) << i;
+    EXPECT_EQ(switched.lineSegments()[i].endPoint(), cpu.lineSegments()[i].endPoint()) << i;
+  }
+}
+
+/// Run every detector whose edge source is a template argument in a mode, and expect its default source's segments.
+void expect_detectors_match(BackendMode mode, Backend backend) {
+  using lsfm::Vec2;
+  using lsfm::Vec2i;
+  const auto prepare = [mode](auto& detector) { detector.edgeSource().policy(policy_of(mode)); };
+  {
+    lsfm::LsdEL<float> cpu;
+    lsfm::LsdEL<float, Vec2, Vec2i, SwitchedSobelEdgeSource<float>> switched;
+    prepare(switched);
+    expect_same_segments(switched, cpu, backend);
+  }
+  {
+    lsfm::LsdEP<float> cpu;
+    lsfm::LsdEP<float, Vec2, true, Vec2i, SwitchedSobelEdgeSource<float>> switched;
+    prepare(switched);
+    expect_same_segments(switched, cpu, backend);
+  }
+  {
+    lsfm::LsdHoughP<float> cpu(0.004F, 0.012F, 1.5, CV_PI / 180, 50);
+    lsfm::LsdHoughP<float, Vec2, SwitchedSobelEdgeSource<float>> switched(0.004F, 0.012F, 1.5, CV_PI / 180, 50);
+    prepare(switched);
+    // OpenCV's transform draws from a generator of its own that starts anew per call.
+    expect_same_segments(switched, cpu, backend);
+  }
+  {
+    using Switched4 = SwitchedSobelEdgeSource<float, FastNMS4<short, int, float>>;
+    lsfm::LsdHough<float> cpu;
+    lsfm::LsdHough<float, Vec2, Vec2i, lsfm::LineTracer<float, Vec2, Vec2i, 4>, lsfm::PixelEstimator<float, Vec2i>,
+                   lsfm::FitLine<lsfm::EigenFit<float, Vec2i>>, Switched4>
+        switched;
+    prepare(switched);
+    expect_same_segments(switched, cpu, backend);
+  }
+}
+
+TEST(SwitchedEdgeSourceDetectors, FindTheSameSegmentsOnTheCpu) {
+  expect_detectors_match(BackendMode::kCpu, Backend::kCpu);
+}
+
+#if defined(LSFM_WITH_CUDA)
+
+/// The cases that need a device: they skip without one, and fail where the job says there must be one.
+class SwitchedEdgeSourceOnDevice : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    if (lsfm::cuda_available(0)) return;
+    if (!lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty()) {
+      FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    }
+    GTEST_SKIP() << "no CUDA device";
+  }
+
+  /// Process an image on the device and compare every result with the CPU source's.
+  template <class CPU>
+  static void expect_device_equals_cpu(SwitchedEdgeSource<CPU>& edges, const cv::Mat& img) {
+    edges.policy(policy_of(BackendMode::kCuda));
+    edges.process(img);
+    ASSERT_EQ(edges.backend(), Backend::kCuda) << edges.choice().reason;
+    expect_equals_cpu(edges, img);
+  }
+
+  /// The same over thresholds and borders.
+  template <class CPU>
+  static void expect_device_equals_cpu_for_all_options(int kernel_size) {
+    SwitchedEdgeSource<CPU> edges;
+    if (kernel_size > 0) edges.value("grad_kernel_size", kernel_size);
+    for (const auto& [low, high] : std::vector<std::pair<double, double>>{
+             {0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}, {1.5, 1.5}}) {
+      for (const int border : {1, 3}) {
+        SCOPED_TRACE(edges.name() + " " + std::to_string(kernel_size) + " " + std::to_string(low) + " " +
+                     std::to_string(high) + " border " + std::to_string(border));
+        edges.value({NV("nms_th_low", low), NV("nms_th_high", high), NV("nms_border", border)});
+        expect_device_equals_cpu(edges, test_image());
+      }
+    }
+  }
+};
+
+TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForEveryKernelAndSuppression) {
+  expect_device_equals_cpu_for_all_options<Sobel8>(3);
+  expect_device_equals_cpu_for_all_options<Sobel8>(5);
+  expect_device_equals_cpu_for_all_options<Sobel4>(3);
+  expect_device_equals_cpu_for_all_options<Sobel4>(5);
+  expect_device_equals_cpu_for_all_options<Scharr8>(0);
+  expect_device_equals_cpu_for_all_options<SobelDouble>(3);
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceWhileTheImageSizeChanges) {
+  SwitchedEdgeSource<Sobel8> edges;
+  for (const cv::Size size : {cv::Size(131, 97), cv::Size(1920, 1080), cv::Size(33, 9), cv::Size(32, 8), cv::Size(3, 3),
+                              cv::Size(5, 400), cv::Size(400, 5), cv::Size(640, 480)}) {
+    SCOPED_TRACE(size);
+    // Below 16 pixels the shapes of test_image leave the image, so small ones are noise.
+    cv::Mat img(size, CV_8UC1);
+    cv::RNG rng(5);
+    rng.fill(img, cv::RNG::UNIFORM, 0, 256);
+    expect_device_equals_cpu(edges, img);
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnEqualNeighborsAndExtremes) {
+  // Steps, stripes and a checkerboard give equal magnitudes side by side, where the suppression's strict and
+  // non-strict comparisons differ, and the largest responses.
+  cv::Mat stripes(64, 80, CV_8UC1);
+  cv::Mat checkers(64, 80, CV_8UC1);
+  for (int row = 0; row < stripes.rows; ++row) {
+    for (int col = 0; col < stripes.cols; ++col) {
+      stripes.at<uchar>(row, col) = (col / 4) % 2 == 0 ? 0 : 255;
+      checkers.at<uchar>(row, col) = (row / 5 + col / 5) % 2 == 0 ? 0 : 255;
+    }
+  }
+  const cv::Mat flat(64, 80, CV_8UC1, cv::Scalar(77));
+  for (const int kernel_size : {3, 5}) {
+    SwitchedEdgeSource<Sobel8> eight;
+    SwitchedEdgeSource<Sobel4> four;
+    eight.value("grad_kernel_size", kernel_size);
+    four.value("grad_kernel_size", kernel_size);
+    for (const cv::Mat& img : {stripes, cv::Mat(stripes.t()), checkers, flat}) {
+      expect_device_equals_cpu(eight, img);
+      expect_device_equals_cpu(four, img);
+    }
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, KeepsTheResultsWhenThePolicyChanges) {
+  SwitchedEdgeSource<Sobel8> edges;
+  const cv::Mat img = test_image();
+  edges.policy(policy_of(BackendMode::kCuda));
+  edges.process(img);
+  ASSERT_EQ(edges.backend(), Backend::kCuda) << edges.choice().reason;
+  edges.policy(policy_of(BackendMode::kCpu));
+  EXPECT_EQ(edges.backend(), Backend::kCuda);
+  expect_equals_cpu(edges, img);
+
+  edges.process(img);
+  EXPECT_EQ(edges.backend(), Backend::kCpu);
+  expect_equals_cpu(edges, img);
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, DetectorsFindTheSameSegments) {
+  expect_detectors_match(BackendMode::kCuda, Backend::kCuda);
+}
+
+#endif
+
+}  // namespace
