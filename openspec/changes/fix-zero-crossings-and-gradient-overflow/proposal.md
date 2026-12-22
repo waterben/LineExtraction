@@ -39,8 +39,10 @@ reproduced on `main` before this was written:
   scalar form does. `DerivativeGradient` keeps its defaults, which now work.
 - The suppressions and the three detectors share one comparison of a gradient
   with the 22.5 and 67.5 degree lines, computed in 64 bits for integers. The
-  squared magnitude of two `short` responses saturates. **Results change only
-  where a response exceeds 27145.**
+  squared magnitude of two `short` responses saturates. **With an
+  integer magnitude, results change only where a response exceeds 27145.** With a
+  floating-point one, `FastNMS4` and the detectors can class a gradient that lies
+  almost on the 22.5 degree line differently, as the Decisions say.
 - Across a diagonal edge whose responses saturate, the first of the pixels that
   share the largest magnitude is the edge. All of them were dropped once their
   direction was right, since a diagonal, unlike a row or a column, accepts no tie.

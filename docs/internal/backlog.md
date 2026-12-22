@@ -20,6 +20,10 @@ come; each one would have caught a bug that was fixed by hand instead.
   (`edge/zc.hpp`), minus, zero, minus still counts as a crossing along rows and
   along columns, although the sign does not change (observed on a test image).
   Decide whether it should.
+- **The step of a crossing wraps in a `short` Laplacian.** `edge/zc.hpp` stores
+  the difference of two responses in the Laplacian's type, so a step beyond 32767
+  wraps and the crossing can be lost (found by reading the code). No code in the
+  repository uses a Laplacian that strong.
 - **Hough results to measure again.** The binary edge map now follows every edge
   the direction map holds, so the Hough detectors get more edge pixels. The
   `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
