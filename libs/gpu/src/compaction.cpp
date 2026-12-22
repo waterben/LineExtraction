@@ -25,11 +25,13 @@ std::vector<std::size_t> device_nonzero_indices(const cv::Mat& mask,
     throw std::invalid_argument("device_nonzero_indices: the mask has " + std::to_string(mask.total()) +
                                 " pixels, more than INT_MAX");
   }
-#if defined(LSFM_WITH_CUDA)
   if (mask.empty()) return {};
+#if defined(LSFM_WITH_CUDA)
   return detail::nonzero_indices_on_device(mask.ptr(), mask.step[0], mask.rows, mask.cols, memory, device);
 #else
-  throw std::runtime_error("device_nonzero_indices: this build has no CUDA");
+  // No device exists here, so the index is refused as on a machine that has none.
+  throw std::out_of_range("device_nonzero_indices: no CUDA device " + std::to_string(device) +
+                          ", this build has no CUDA");
 #endif
 }
 

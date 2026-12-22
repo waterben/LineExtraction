@@ -42,6 +42,20 @@ TEST(DeviceCompaction, RefusesMorePixelsThanAnIntCounts) {
   EXPECT_THROW((void)lsfm::device_nonzero_indices(mask, *std::pmr::null_memory_resource()), std::invalid_argument);
 }
 
+TEST(DeviceCompaction, AnEmptyMaskNeedsNoDevice) {
+  std::pmr::memory_resource& none = *std::pmr::null_memory_resource();
+  EXPECT_TRUE(lsfm::device_nonzero_indices(cv::Mat(), none).empty());
+  EXPECT_TRUE(lsfm::device_nonzero_indices(cv::Mat(0, 5, CV_8UC1), none, lsfm::cuda_device_count()).empty());
+}
+
+// Without a device, and in a build without CUDA, the count is 0 and so every index is refused.
+TEST(DeviceCompaction, RefusesAnIndexThatNamesNoDevice) {
+  std::pmr::memory_resource& none = *std::pmr::null_memory_resource();
+  const cv::Mat mask(2, 2, CV_8UC1, cv::Scalar(1));
+  EXPECT_THROW((void)lsfm::device_nonzero_indices(mask, none, lsfm::cuda_device_count()), std::out_of_range);
+  EXPECT_THROW((void)lsfm::device_nonzero_indices(mask, none, -1), std::out_of_range);
+}
+
 #if defined(LSFM_WITH_CUDA)
 
 /// The indices of the nonzero pixels as a loop over the rows finds them, which is what the device has to give.
@@ -102,19 +116,6 @@ class DeviceProbe final : public std::pmr::memory_resource {
 
   std::pmr::memory_resource* device_;
 };
-
-TEST(DeviceCompaction, AnEmptyMaskNeedsNoDevice) {
-  std::pmr::memory_resource& none = *std::pmr::null_memory_resource();
-  EXPECT_TRUE(lsfm::device_nonzero_indices(cv::Mat(), none).empty());
-  EXPECT_TRUE(lsfm::device_nonzero_indices(cv::Mat(0, 5, CV_8UC1), none, lsfm::cuda_device_count()).empty());
-}
-
-TEST(DeviceCompaction, RefusesAnIndexThatNamesNoDevice) {
-  std::pmr::memory_resource& none = *std::pmr::null_memory_resource();
-  const cv::Mat mask(2, 2, CV_8UC1, cv::Scalar(1));
-  EXPECT_THROW((void)lsfm::device_nonzero_indices(mask, none, lsfm::cuda_device_count()), std::out_of_range);
-  EXPECT_THROW((void)lsfm::device_nonzero_indices(mask, none, -1), std::out_of_range);
-}
 
 /// The cases that need a device: they skip without one, and fail where the job says there must be one.
 class DeviceCompactionOnDevice : public ::testing::Test {
@@ -208,14 +209,6 @@ TEST_F(DeviceCompactionOnDevice, FreesWhatItTookWhenTheMemoryRunsOut) {
   device.limit = std::numeric_limits<int>::max();
   EXPECT_EQ(lsfm::device_nonzero_indices(mask, device), host_nonzero_indices(mask));
   EXPECT_EQ(device.live, 0);
-}
-
-#else
-
-TEST(DeviceCompaction, ABuildWithoutCudaThrows) {
-  std::pmr::memory_resource& none = *std::pmr::null_memory_resource();
-  EXPECT_THROW((void)lsfm::device_nonzero_indices(cv::Mat(2, 2, CV_8UC1, cv::Scalar(1)), none), std::runtime_error);
-  EXPECT_THROW((void)lsfm::device_nonzero_indices(cv::Mat(), none), std::runtime_error);
 }
 
 #endif

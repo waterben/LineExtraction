@@ -34,8 +34,9 @@ namespace lsfm {
 /// empty list, for which neither `memory` nor `device` is looked at.
 /// @throws std::invalid_argument When the mask is not a two-dimensional `CV_8UC1` image, or has more than
 /// `INT_MAX` pixels.
-/// @throws std::out_of_range When the mask has pixels and `device` names no CUDA device.
-/// @throws std::runtime_error In a build without CUDA, for an empty mask too, and when a CUDA call fails.
+/// @throws std::out_of_range When the mask has pixels and `device` names no CUDA device, as no index does on a
+/// machine without one and in a build without CUDA.
+/// @throws std::runtime_error When a CUDA call fails.
 /// @throws std::bad_alloc When `memory` cannot serve a request.
 [[nodiscard]] std::vector<std::size_t> device_nonzero_indices(const cv::Mat& mask,
                                                               std::pmr::memory_resource& memory,

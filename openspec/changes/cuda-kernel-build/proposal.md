@@ -22,7 +22,8 @@ that follow add algorithms only.
   `std::pmr::memory_resource` that keeps freed blocks of another resource and
   hands them out again, so a stage that asks for the same sizes on every frame
   allocates on the first one only. `lsfm::cuda_memory(device)` is the resource
-  of a CUDA device's memory, and null in a build without CUDA.
+  of a CUDA device's memory; without a device, and in a build without CUDA, every
+  index is refused with `std::out_of_range`.
 - `lsfm::device_nonzero_indices` (header `gpu/compaction.hpp`) lists the
   nonzero pixels of an 8-bit mask, computed on a CUDA device, as linear indices
   in row-major order: the order in which the CPU's `NonMaximaSuppression` fills

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 
 namespace lsfm {
 
@@ -79,7 +80,10 @@ void DeviceMemoryPool::return_upstream(std::vector<Block>::iterator block) {
 #if !defined(LSFM_WITH_CUDA)
 
 // A build with CUDA defines it in cuda_memory.cu, the only kind of file that includes the CUDA runtime.
-std::pmr::memory_resource* cuda_memory(int /*device*/) { return nullptr; }
+// Without it there is no device, so every index is refused as on a machine that has none.
+std::pmr::memory_resource* cuda_memory(int device) {
+  throw std::out_of_range("cuda_memory: no CUDA device " + std::to_string(device) + ", this build has no CUDA");
+}
 
 #endif
 

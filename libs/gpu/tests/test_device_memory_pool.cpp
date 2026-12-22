@@ -204,6 +204,12 @@ TEST(DeviceMemoryPool, StaysUsableWhenTheUpstreamThrows) {
   EXPECT_TRUE(upstream.live.empty());
 }
 
+// Without a device, and in a build without CUDA, the count is 0 and so every index is refused.
+TEST(CudaMemory, RefusesAnIndexThatNamesNoDevice) {
+  EXPECT_THROW((void)lsfm::cuda_memory(lsfm::cuda_device_count()), std::out_of_range);
+  EXPECT_THROW((void)lsfm::cuda_memory(-1), std::out_of_range);
+}
+
 #if defined(LSFM_WITH_CUDA)
 
 /// The cases that need a device: they skip without one, and fail where the job says there must be one.
@@ -217,11 +223,6 @@ class CudaMemoryOnDevice : public ::testing::Test {
     GTEST_SKIP() << "no CUDA device";
   }
 };
-
-TEST(CudaMemory, RefusesAnIndexThatNamesNoDevice) {
-  EXPECT_THROW((void)lsfm::cuda_memory(lsfm::cuda_device_count()), std::out_of_range);
-  EXPECT_THROW((void)lsfm::cuda_memory(-1), std::out_of_range);
-}
 
 TEST_F(CudaMemoryOnDevice, AllocatesReusesAndFrees) {
   std::pmr::memory_resource* device = lsfm::cuda_memory(0);
@@ -243,13 +244,6 @@ TEST_F(CudaMemoryOnDevice, ThrowsBadAllocForMoreThanItHas) {
   // More than any machine has: a Windows driver may serve what exceeds the device from the host's memory.
   constexpr std::size_t too_much = std::size_t{1} << 50U;
   EXPECT_THROW((void)lsfm::cuda_memory(0)->allocate(too_much), std::bad_alloc);
-}
-
-#else
-
-TEST(CudaMemory, ABuildWithoutCudaHasNone) {
-  EXPECT_EQ(lsfm::cuda_memory(), nullptr);
-  EXPECT_EQ(lsfm::cuda_memory(1), nullptr);
 }
 
 #endif

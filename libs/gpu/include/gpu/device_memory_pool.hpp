@@ -16,12 +16,17 @@
 #include <memory_resource>
 #include <vector>
 
+/// @namespace std::pmr
+/// @brief The standard library's memory resources, the interface device memory is passed around by.
+
 namespace lsfm {
 
 /// @brief Keeps the blocks freed to it and hands them out again, so that a stage that asks for the same sizes
 /// on every frame stops allocating from the upstream resource once the blocks have grown to its needs.
 ///
 /// That is after the first frame where one size is used at a time, and can take a few more where sizes are mixed.
+/// It takes requests of one alignment: where a stage mixes them, a large block of a weak alignment and a small one of
+/// a strict alignment can displace each other for good.
 ///
 /// A request takes the smallest free block that holds it. Where none does, the pool first returns its largest
 /// free block upstream and then allocates a new one, so it never holds more blocks than were in use at the same
@@ -72,11 +77,12 @@ class DeviceMemoryPool final : public std::pmr::memory_resource {
   [[nodiscard]] std::size_t bytes_held() const noexcept;
 
  private:
+  /// @brief A piece of upstream memory the pool holds.
   struct Block {
-    void* ptr = nullptr;
-    std::size_t bytes = 0;
-    std::size_t alignment = 0;
-    bool in_use = false;
+    void* ptr = nullptr;        ///< @brief What the upstream returned
+    std::size_t bytes = 0;      ///< @brief The size it was allocated with
+    std::size_t alignment = 0;  ///< @brief The alignment it was allocated with
+    bool in_use = false;        ///< @brief True while it is handed out
   };
 
   void* do_allocate(std::size_t bytes, std::size_t alignment) override;
@@ -97,9 +103,9 @@ class DeviceMemoryPool final : public std::pmr::memory_resource {
 /// Free what came from it, and destroy a pool over it, before `main` returns: the CUDA runtime does not promise
 /// to work afterwards.
 /// @param device The device's index.
-/// @return The resource, the same one for every call with this index, or null in a build without CUDA.
-/// @throws std::out_of_range In a build with CUDA, when the index names no device; on a machine without a
-/// device that is every index.
+/// @return The resource, the same one for every call with this index, never null.
+/// @throws std::out_of_range When the index names no device; on a machine without a device, and in a build without
+/// CUDA, that is every index.
 [[nodiscard]] std::pmr::memory_resource* cuda_memory(int device = 0);
 
 }  // namespace lsfm

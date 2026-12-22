@@ -32,6 +32,9 @@ is done. Each is removed from this list in the change that executes it.
    rows and the `le_gpu` binding, for the measurement on the machines with a
    GPU. Depends on 2, and on 3 and 4 for their rows.
 
+Still to run: the device cases of `//libs/gpu:all` with CUDA 13 on an RTX A3000.
+They pass with CUDA 12.6 on a GTX 1060.
+
 ## Other
 
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
