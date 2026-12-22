@@ -105,8 +105,16 @@ class ThresholdOtsu {
         if (idx < N) h[idx]++;
       }
     }
+    return processHistogram(h, size.width * size.height);
+  }
 
-    FT mu = 0, scale = static_cast<FT>(1.) / static_cast<FT>(size.width * size.height);
+  /// @brief Compute the Otsu threshold from a histogram that is already counted.
+  /// @param h The counts of the N bins, where a value `v` falls into bin `v * scale()`, rounded down
+  /// @param total The number of values, including those above the range, which no bin counts
+  /// @return Computed threshold value
+  inline IT processHistogram(const size_t* h, int total) const {
+    int i;
+    FT mu = 0, scale = static_cast<FT>(1.) / static_cast<FT>(total);
     for (i = 0; i < N; ++i) mu += static_cast<FT>(i) * static_cast<FT>(h[i]);
 
     mu *= scale;
@@ -136,6 +144,10 @@ class ThresholdOtsu {
 
     return static_cast<IT>(max_val / scale_);
   }
+
+  /// @brief Get the number of bins per unit of magnitude.
+  /// @return The factor that turns a value into its bin
+  FT scale() const { return scale_; }
 
   /// @brief Get the maximum magnitude value.
   /// @return Maximum value from the intensity range

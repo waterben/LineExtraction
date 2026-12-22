@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include <cstddef>
+#include "device_image.hpp"
 
 namespace lsfm {
 namespace detail {
@@ -20,14 +20,6 @@ struct Suppression {
   int high = 0;        ///< @brief A kept pixel is a seed where its magnitude is above this
   int border = 1;      ///< @brief The width of the frame that is never kept, at least 1
   int directions = 8;  ///< @brief How many directions the direction map tells apart: 8 or 4
-};
-
-/// @brief An image in device memory whose rows start `step` bytes apart.
-/// @tparam T The pixel type, `const` for an image that is only read.
-template <class T>
-struct DeviceImage {
-  T* data = nullptr;     ///< @brief The first pixel
-  std::size_t step = 0;  ///< @brief The bytes from one row to the next
 };
 
 /// @brief Square the magnitude, suppress what is not a maximum across the edge and mark the seeds, on the current
