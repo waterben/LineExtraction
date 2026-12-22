@@ -10,7 +10,7 @@ frame that was taken and not popped, and return its segments, its number, the
 backend that ran with the reason, and the time from `push` to the segments; with
 no such frame it SHALL return nothing at once. `ready` SHALL say whether `pop` would
 return a frame without waiting. Frames are numbered from 0 in the
-order they were taken. One thread MAY push while another one pops.
+order they were taken. Any thread MAY push or pop.
 
 #### Scenario: Frames come back in order
 

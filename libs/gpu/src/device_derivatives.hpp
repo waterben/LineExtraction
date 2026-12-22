@@ -53,6 +53,9 @@ class DeviceDerivatives {
   void filter(const cv::cuda::GpuMat& img);
 
   int device_;
+  // Without a stream OpenCV waits for everything the device does after each filter, uploads for other work included.
+  // This one takes turns with the default stream, so a kernel started there afterwards finds the derivatives finished.
+  cv::cuda::Stream stream_ = cv::cuda::Stream::Null();
   cv::Ptr<cv::cuda::Filter> filter_x_{};
   cv::Ptr<cv::cuda::Filter> filter_y_{};
   cv::cuda::GpuMat src_{};

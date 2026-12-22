@@ -19,7 +19,6 @@
 #include <opencv2/imgproc.hpp>
 
 #include <cstddef>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -70,14 +69,11 @@ bool set_mode(benchmark::State& state, lsfm::BackendMode mode, lsfm::BackendPoli
   return true;
 }
 
-/// @brief Label a row with the backend it was to run on, or fail it where a frame ran elsewhere.
-void check_backend(benchmark::State& state, lsfm::BackendMode mode, const lsfm::BackendChoice& choice) {
-  const bool on_device = choice.backend == lsfm::Backend::kCuda;
-  if (on_device != (mode == lsfm::BackendMode::kCuda)) {
-    state.SkipWithError(("the backend changed: " + choice.reason).c_str());
-    return;
-  }
-  state.SetLabel(on_device ? "cuda" : "cpu");
+/// @brief Whether a frame ran on the backend of its row; one that did not fails the row, which would mix both.
+bool ran_on(benchmark::State& state, lsfm::BackendMode mode, const lsfm::BackendChoice& choice) {
+  if ((choice.backend == lsfm::Backend::kCuda) == (mode == lsfm::BackendMode::kCuda)) return true;
+  state.SkipWithError(("the backend changed: " + choice.reason).c_str());
+  return false;
 }
 
 void BM_LsdChains(benchmark::State& state, lsfm::BackendMode mode) {
@@ -90,8 +86,9 @@ void BM_LsdChains(benchmark::State& state, lsfm::BackendMode mode) {
   for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     detector.detect(camera.next());
     benchmark::DoNotOptimize(detector.lineSegments().data());
+    if (!ran_on(state, mode, detector.choice())) break;
   }
-  check_backend(state, mode, detector.choice());
+  state.SetLabel(lsfm::to_string(mode));
 }
 
 void run_stream(benchmark::State& state, lsfm::BackendMode mode, int pending) {
@@ -103,17 +100,16 @@ void run_stream(benchmark::State& state, lsfm::BackendMode mode, int pending) {
   for (int i = 0; i != settings.depth; ++i) benchmark::DoNotOptimize(stream.push(camera.next()));
   while (stream.pending() > pending) benchmark::DoNotOptimize(stream.pop());
 
-  lsfm::BackendChoice choice;
   for (auto _ : state) {  // NOLINT(clang-analyzer-deadcode.DeadStores)
     if (!stream.push(camera.next())) {
       state.SkipWithError("the stream is full");
       return;
     }
-    auto lines = stream.pop();
+    const auto lines = stream.pop();
     benchmark::DoNotOptimize(lines->segments.data());
-    choice = std::move(lines->choice);
+    if (!ran_on(state, mode, lines->choice)) break;
   }
-  check_backend(state, mode, choice);
+  state.SetLabel(lsfm::to_string(mode));
 }
 
 void BM_OneByOne(benchmark::State& state, lsfm::BackendMode mode) { run_stream(state, mode, 0); }

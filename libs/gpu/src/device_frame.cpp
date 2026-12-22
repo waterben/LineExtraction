@@ -44,6 +44,8 @@ void DeviceFrame::start_upload(const cv::Mat& image) {
   cv::cuda::setDevice(frame.device);
   // An earlier upload nobody waited for may still read the buffer.
   frame.stream.waitForCompletion();
+  // Before `create` frees the memory it points to.
+  frame.host.release();
   frame.pinned.create(image.rows, image.cols, CV_8UC1);
   frame.host = frame.pinned.createMatHeader();
   image.copyTo(frame.host);

@@ -55,7 +55,8 @@ None.
 
 - Code: `libs/gpu` (`include/gpu/line_stream.hpp`,
   `include/gpu/detail/chain_stream.hpp`, `src/chain_stream.cpp`,
-  `src/device_frame.hpp`, `src/device_frame.cpp`,
+  `include/gpu/detail/device_frame.hpp`, `src/device_frame_buffers.hpp`,
+  `src/device_frame.cpp`,
   `include/gpu/detail/chain_switch.hpp`, `src/chain_switch.cpp`,
   `include/gpu/detail/device_line_chains.hpp`, `src/line_chains_cuda.cpp`,
   `src/device_derivatives.hpp`, `src/device_derivatives.cpp`, tests, a benchmark,

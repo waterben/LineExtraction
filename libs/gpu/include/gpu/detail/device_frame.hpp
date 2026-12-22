@@ -18,8 +18,8 @@ namespace detail {
 
 /// @brief The buffers of one frame, kept from frame to frame of one size.
 ///
-/// The upload runs beside whatever else the device does: from page-locked memory, and on a device stream that does not
-/// wait for the default stream, where the kernels run. One thread uses an object at a time; it may be another one for
+/// The upload runs beside the kernels: from page-locked memory, and on a device stream that neither waits for the
+/// default stream, where they run, nor holds it up. One thread uses an object at a time; it may be another one for
 /// every call.
 class DeviceFrame {
  public:

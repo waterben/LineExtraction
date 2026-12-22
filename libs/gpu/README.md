@@ -334,7 +334,7 @@ a device the frames are detected on the CPU, in the background too.
 The stream holds at most `depth` frames from `push` to `pop`. When it is full,
 `push` returns false and takes nothing: whoever follows a camera drops the frame, and
 whoever reads a file pops first. A second frame keeps the thread busy; more of them
-only wait longer. One thread may push while another one pops.
+only wait longer. Any thread may push or pop.
 
 On a device, `push` copies the frame into page-locked memory and starts its upload on
 a device stream that does not wait for the kernels of the frame in work. The

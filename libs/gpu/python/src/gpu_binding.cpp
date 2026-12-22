@@ -106,6 +106,14 @@ void with_image(const py::array& image, const Function& function) {
   function(converted.cast<cv::Mat>());
 }
 
+/// @brief Deletes a stream with the interpreter lock released, since its thread first finishes the frame in work.
+struct DeleteWithoutLock {
+  void operator()(LineStream<float>* stream) const {
+    const py::gil_scoped_release release;
+    std::default_delete<LineStream<float>>()(stream);
+  }
+};
+
 /// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
 /// CPU operators reuse their buffers.
 /// @tparam Filter One of the two switched frequency operators.
@@ -471,10 +479,11 @@ void bind_gpu(py::module_& m) {
       .def_property_readonly("reason", [](const Lines& lines) { return lines.choice.reason; });
 
   using Stream = LineStream<float>;
-  py::class_<Stream>(m, "LineStream",
-                     "Detects the line segments of one frame after the other in the background, as LsdChains does\n"
-                     "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
-                     "the results in the order of the frames.")
+  py::class_<Stream, std::unique_ptr<Stream, DeleteWithoutLock>>(
+      m, "LineStream",
+      "Detects the line segments of one frame after the other in the background, as LsdChains does\n"
+      "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
+      "the results in the order of the frames.")
       .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, int kernel_size, int depth,
                        const BackendPolicy& policy) {
              LineStreamSettings settings;
@@ -484,7 +493,7 @@ void bind_gpu(py::module_& m) {
              settings.split_error_distance = err_dist;
              settings.grad_kernel_size = kernel_size;
              settings.depth = depth;
-             return std::make_unique<Stream>(settings, policy);
+             return std::unique_ptr<Stream, DeleteWithoutLock>(std::make_unique<Stream>(settings, policy).release());
            }),
            py::arg("th_low") = LineStreamSettings().nms_th_low, py::arg("th_high") = LineStreamSettings().nms_th_high,
            py::arg("min_pix") = LineStreamSettings().edge_min_pixels,

@@ -8,6 +8,8 @@
 /// @brief Tests of the line detection in the background: the order, the bound and the errors on the CPU, and the device
 /// against `LsdChains`
 
+#include <gpu/detail/chain_stream.hpp>
+#include <gpu/detail/device_line_chains.hpp>
 #include <gpu/environment.hpp>
 #include <gpu/line_stream.hpp>
 #include <gpu/lsd_chains.hpp>
@@ -15,9 +17,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
+#include <mutex>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -35,6 +40,9 @@ using lsfm::LineStream;
 using lsfm::LineStreamSettings;
 using lsfm::LsdChains;
 using lsfm::StreamedLines;
+using lsfm::detail::ChainFinders;
+using lsfm::detail::ChainSettings;
+using lsfm::detail::ChainStream;
 
 using Segments = std::vector<lsfm::LineSegment2f>;
 
@@ -158,7 +166,8 @@ TEST(Stream, TheCallerMayReuseItsImage) {
 TEST(Stream, OneThreadPushesAndAnotherPops) {
   constexpr int kFrames = 40;
   LineStream<float> stream = cpu_stream();
-  std::thread camera([&stream] {
+  // Joined on leaving, also where an expectation throws.
+  const std::jthread camera([&stream] {
     for (int index = 0; index != kFrames;) {
       if (stream.push(frame_of(index))) {
         ++index;
@@ -175,7 +184,6 @@ TEST(Stream, OneThreadPushesAndAnotherPops) {
       std::this_thread::yield();
     }
   }
-  camera.join();
   for (int index = 0; index != kFrames; ++index) {
     SCOPED_TRACE(index);
     const auto& lines = results[static_cast<std::size_t>(index)];
@@ -193,21 +201,133 @@ TEST(Stream, ReadySaysThatAFrameIsDone) {
   EXPECT_FALSE(stream.ready());
 }
 
-TEST(Stream, EndsWithFramesPending) {
-  for (int round = 0; round != 20; ++round) {
-    LineStream<float> stream = cpu_stream(4);
-    for (int index = 0; index != round % 5; ++index) ASSERT_TRUE(stream.push(frame_of(index)));
+/// @brief Holds the detection of every frame up until it is told to go on.
+class Gate {
+ public:
+  ChainFinders finders() {
+    ChainFinders finders;
+    finders.on_cpu = [this](const cv::Mat& image, const ChainSettings& settings) {
+      std::unique_lock lock(mutex_);
+      ++entered_;
+      changed_.notify_all();
+      changed_.wait(lock, [this] { return open_; });
+      return lsfm::detail::detect_line_chains(image, settings);
+    };
+    return finders;
   }
+
+  /// @brief Wait until a frame is held up.
+  void wait_for_a_frame() {
+    std::unique_lock lock(mutex_);
+    changed_.wait(lock, [this] { return entered_ != 0; });
+  }
+
+  void open() {
+    const std::lock_guard lock(mutex_);
+    open_ = true;
+    changed_.notify_all();
+  }
+
+  int entered() {
+    const std::lock_guard lock(mutex_);
+    return entered_;
+  }
+
+ private:
+  std::mutex mutex_{};
+  std::condition_variable changed_{};
+  int entered_ = 0;
+  bool open_ = false;
+};
+
+TEST(Stream, PushDoesNotWaitForTheDetection) {
+  Gate gate;
+  ChainStream stream(ChainSettings{}, 3, kCpuPolicy, context_of(false), gate.finders());
+  // Were a frame detected in `push`, the first call would never return.
+  for (int index = 0; index != 3; ++index) ASSERT_TRUE(stream.push(frame_of(index)));
+  EXPECT_FALSE(stream.ready());
+  EXPECT_EQ(stream.pending(), 3);
+  gate.open();
+  for (std::uint64_t number = 0; number != 3; ++number) EXPECT_EQ(stream.pop()->number, number);
+}
+
+TEST(Stream, EndsAfterTheFrameInWorkAndDropsTheOthers) {
+  Gate gate;
+  {
+    std::optional<ChainStream> stream;
+    stream.emplace(ChainSettings{}, 4, kCpuPolicy, context_of(false), gate.finders());
+    for (int index = 0; index != 4; ++index) ASSERT_TRUE(stream->push(frame_of(index)));
+    gate.wait_for_a_frame();
+    // The gate opens a while after the stream was told to end; until then the stream waits for its frame.
+    const std::jthread opener([&gate] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      gate.open();
+    });
+    stream.reset();
+  }
+  EXPECT_EQ(gate.entered(), 1);
+}
+
+TEST(Stream, AnErrorBelongsToItsFrame) {
+  ChainFinders finders;
+  int calls = 0;
+  finders.on_cpu = [&calls](const cv::Mat& image, const ChainSettings& settings) {
+    if (calls++ == 1) throw std::bad_alloc();
+    return lsfm::detail::detect_line_chains(image, settings);
+  };
+  ChainStream stream(ChainSettings{}, 2, kCpuPolicy, context_of(false), finders);
+  for (std::uint64_t number = 0; number != 5; ++number) {
+    ASSERT_TRUE(stream.push(frame_of(static_cast<int>(number))));
+    if (number == 1) {
+      EXPECT_THROW(static_cast<void>(stream.pop()), std::bad_alloc);
+      EXPECT_EQ(stream.pending(), 0);
+      continue;
+    }
+    const auto found = stream.pop();
+    EXPECT_EQ(found->number, number);
+    expect_equal(lsfm::detail::to_line_segments<float>(found->chains), reference(frame_of(static_cast<int>(number))));
+  }
+}
+
+TEST(Stream, SeveralThreadsMayPop) {
+  constexpr std::size_t kFrames = 60;
+  LineStream<float> stream = cpu_stream(4);
+  std::mutex mutex;
+  std::vector<std::uint64_t> numbers;
+  {
+    std::vector<std::jthread> threads;  // joined on leaving
+    for (int i = 0; i != 3; ++i) {
+      threads.emplace_back([&] {
+        for (;;) {
+          const auto lines = stream.pop();
+          const std::lock_guard lock(mutex);
+          if (lines) numbers.push_back(lines->frame);
+          if (numbers.size() == kFrames) return;
+        }
+      });
+    }
+    for (std::size_t taken = 0; taken != kFrames;) {
+      if (stream.push(frame_of(static_cast<int>(taken), cv::Size(64, 64)))) ++taken;
+    }
+  }
+  std::sort(numbers.begin(), numbers.end());
+  ASSERT_EQ(numbers.size(), kFrames);
+  for (std::size_t i = 0; i != kFrames; ++i) EXPECT_EQ(numbers[i], i);
 }
 
 TEST(Stream, TheFrameSizeMayChange) {
   LineStream<float> stream = cpu_stream();
   const std::vector<cv::Size> sizes{{320, 240}, {200, 300}, {64, 64}, {640, 480}, {320, 240}};
+  const auto pop = [&] {
+    const auto lines = stream.pop();
+    const auto i = static_cast<std::size_t>(lines->frame);
+    expect_equal(lines->segments, reference(frame_of(static_cast<int>(i), sizes[i])));
+  };
   for (std::size_t i = 0; i != sizes.size(); ++i) {
     ASSERT_TRUE(stream.push(frame_of(static_cast<int>(i), sizes[i])));
-    if (stream.pending() == 2) static_cast<void>(stream.pop());
+    if (stream.pending() == 2) pop();
   }
-  expect_equal(stream.pop()->segments, reference(frame_of(4, sizes[4])));
+  pop();
 }
 
 TEST(Stream, ARegionIsAnImageOfItsOwn) {
@@ -215,6 +335,14 @@ TEST(Stream, ARegionIsAnImageOfItsOwn) {
   const cv::Mat region = frame_of(2)(cv::Rect(40, 30, 200, 160));
   ASSERT_TRUE(stream.push(region));
   expect_equal(stream.pop()->segments, reference(region.clone()));
+
+  // It may go to the device, which fails here, while `LsdChains` keeps a region on the CPU.
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 1000;
+  LineStream<float> other(LineStreamSettings{}, policy, context_of(true));
+  ASSERT_TRUE(other.push(region));
+  const std::string reason = other.pop()->choice.reason;
+  EXPECT_EQ(reason.rfind("the device failed (", 0), 0U) << reason;
 }
 
 TEST(Stream, GivesDoubleSegmentsToo) {
@@ -338,6 +466,27 @@ TEST(DevicePath, AFullStreamGivesWhatTheDetectorGives) {
       EXPECT_FALSE(expected.empty());
       expect_equal(lines->segments, expected);
     }
+  }
+}
+
+TEST(DevicePath, AFailureInTheWorkerCostsOnlyItsFrameTheDevice) {
+  if (!have_device()) return;
+  lsfm::detail::DeviceLineChains detector(0);
+  int calls = 0;
+  ChainFinders finders;
+  finders.on_device = [&](lsfm::detail::DeviceFrame& frame, const ChainSettings& settings) {
+    if (calls++ % 2 == 1) throw std::runtime_error("out of order");
+    return detector.detect(frame, settings);
+  };
+  ChainStream stream(ChainSettings{}, 2, policy_of(BackendMode::kCuda), context_of(true), finders);
+  for (int index = 0; index != 6; ++index) {
+    ASSERT_TRUE(stream.push(frame_of(index)));
+    const auto found = stream.pop();
+    const bool failed = index % 2 == 1;
+    EXPECT_EQ(found->choice.backend, failed ? Backend::kCpu : Backend::kCuda);
+    EXPECT_EQ(found->choice.reason.find("out of order") != std::string::npos, failed) << found->choice.reason;
+    expect_equal(lsfm::detail::to_line_segments<float>(found->chains),
+                 reference(frame_of(index), {}, failed ? BackendMode::kCpu : BackendMode::kCuda));
   }
 }
 

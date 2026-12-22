@@ -100,9 +100,9 @@ class StageClock {
 }  // namespace
 
 struct DeviceLineChains::Impl {
-  explicit Impl(int device) : index(device), scratch(cuda_memory(device)) {}
+  explicit Impl(int index) : device(index), scratch(cuda_memory(index)) {}
 
-  int index;  // of the device
+  int device;
   DeviceMemoryPool scratch;
   int kernel_size = 0;  // the taps `derivatives` was made with
   std::unique_ptr<DeviceDerivatives> derivatives{};
@@ -114,10 +114,6 @@ struct DeviceLineChains::Impl {
   IntArray<PointRange> ranges{};
   IntArray<FittedRange> segments{};
   cv::cuda::GpuMat packed{};
-
-  /// @brief Find the chains of an image that was checked, whose derivatives `derive` computes.
-  template <class Derive>
-  LineChains detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times, Derive derive);
 };
 
 DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(device)) {}
@@ -125,33 +121,33 @@ DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(de
 LineChains DeviceLineChains::detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times) {
   check_chain_image(image);
   CV_Assert(!image.isSubmatrix());
-  return impl_->detect(image, settings, times, [&](DeviceDerivatives& derivatives) { derivatives.process(image); });
+  return find(image, settings, times, [&](DeviceDerivatives& derivatives) { derivatives.process(image); });
 }
 
 LineChains DeviceLineChains::detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times) {
-  CV_Assert(frame.impl_->device == impl_->index);
+  CV_Assert(frame.impl_->device == impl_->device);
   check_chain_image(frame.host());
-  return impl_->detect(frame.host(), settings, times, [&](DeviceDerivatives& derivatives) {
+  return find(frame.host(), settings, times, [&](DeviceDerivatives& derivatives) {
     frame.wait();
     derivatives.process(frame.impl_->image);
   });
 }
 
 template <class Derive>
-LineChains DeviceLineChains::Impl::detect(const cv::Mat& image,
-                                          const ChainSettings& settings,
-                                          ChainTimes* times,
-                                          Derive derive) {
+LineChains DeviceLineChains::find(const cv::Mat& image,
+                                  const ChainSettings& settings,
+                                  ChainTimes* times,
+                                  Derive derive) {
   check_split_settings(settings);
   const ChainEdgeSetup setup = chain_edge_setup(settings);
   ChainTimes measured;
   if (times != nullptr) *times = measured;
   if (is_all_frame(image)) return LineChains{};
 
-  Impl& device = *this;
-  cv::cuda::setDevice(device.index);
+  Impl& device = *impl_;
+  cv::cuda::setDevice(device.device);
   if (device.kernel_size != settings.kernel_size) {
-    device.derivatives = std::make_unique<DeviceDerivatives>(setup.derivative, setup.smoothing, device.index);
+    device.derivatives = std::make_unique<DeviceDerivatives>(setup.derivative, setup.smoothing, device.device);
     device.kernel_size = settings.kernel_size;
   }
 

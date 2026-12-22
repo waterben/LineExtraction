@@ -563,6 +563,19 @@ TEST(LineChainsOnDevice, AFrameUploadedBesideAnotherDetectionGivesTheSame) {
     expect_reference(found, lsfm::detail::detect_line_chains(inputs[i], ChainSettings{}), deviation);
     EXPECT_EQ(cv::norm(frame_of(i).host(), inputs[i], cv::NORM_INF), 0.0);
   }
+
+  // Two large images in turn, each read right after its own upload was started, in buffers that stay.
+  const cv::Mat other = 255 - large;
+  frame_of(0).start_upload(large);
+  const void* const buffer = frame_of(0).host().data;
+  const std::vector<LineChains> expected{lsfm::detail::detect_line_chains(large, ChainSettings{}),
+                                         lsfm::detail::detect_line_chains(other, ChainSettings{})};
+  for (int i = 0; i != 20; ++i) {
+    SCOPED_TRACE(i);
+    frame_of(0).start_upload(i % 2 == 0 ? large : other);
+    EXPECT_EQ(frame_of(0).host().data, buffer);
+    expect_reference(device->detect(frame_of(0), ChainSettings{}), expected[i % 2 == 0 ? 0 : 1], deviation);
+  }
 }
 
 TEST(LineChainsOnDevice, AFrameWithoutAnImageThrows) {

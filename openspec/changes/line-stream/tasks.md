@@ -8,7 +8,7 @@ Touches: `libs/gpu/**`, `docs/internal/backlog.md`
 
 - [ ] 1.1 Detect an image that is already on the device
   - Test: `libs/gpu/tests/test_line_chains.cpp::LineChainsOnDevice` -- fails today because `DeviceLineChains` takes host images alone; it skips without a device
-  - Change: `libs/gpu/src/device_frame.hpp`, `libs/gpu/src/device_frame.cpp`, `libs/gpu/include/gpu/detail/device_line_chains.hpp`, `libs/gpu/src/line_chains_cuda.cpp`, `libs/gpu/src/device_derivatives.hpp`, `libs/gpu/src/device_derivatives.cpp`, `libs/gpu/tests/test_line_chains.cpp`
+  - Change: `libs/gpu/include/gpu/detail/device_frame.hpp`, `libs/gpu/src/device_frame_buffers.hpp`, `libs/gpu/src/device_frame.cpp`, `libs/gpu/include/gpu/detail/device_line_chains.hpp`, `libs/gpu/src/line_chains_cuda.cpp`, `libs/gpu/src/device_derivatives.hpp`, `libs/gpu/src/device_derivatives.cpp`, `libs/gpu/tests/test_line_chains.cpp`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_line_chains`
 - [ ] 1.2 Stream frames through `LineStream`
   - Test: `libs/gpu/tests/test_line_stream.cpp` -- fails today because `gpu/line_stream.hpp` does not exist; its device cases skip without a device

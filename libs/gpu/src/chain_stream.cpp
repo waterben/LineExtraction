@@ -51,12 +51,14 @@ struct Slot {
 
 /// The frames are numbered as they are taken, and frame n lives in buffer n modulo the depth. The three counters say
 /// who may touch a buffer: from `popped` to `detected` the thread that pops, from there to `pushed` the worker, and
-/// the others the thread that pushes. So the mutex guards the counters alone, and no buffer is used under it.
+/// the others the thread that pushes. So `mutex` guards the counters alone, and no buffer is used under it. Of several
+/// threads that push, or pop, one does so at a time.
 struct ChainStream::Impl {
-  Impl(const ChainSettings& chain_settings, int depth, const BackendPolicy& p, const BackendContext& c)
+  Impl(const ChainSettings& chain_settings, int depth, const BackendPolicy& p, const BackendContext& c, ChainFinders f)
       : settings(chain_settings),
         policy(p),
         context(c),
+        finders(std::move(f)),
         slots(checked_depth(chain_settings, depth)),
         worker([this](const std::stop_token& stop) { work(stop); }) {}
 
@@ -82,20 +84,25 @@ struct ChainStream::Impl {
     slot.found.choice = std::move(choice);
   }
 
+  LineChains detect_on_device(DeviceFrame& frame) {
+    if (finders.on_device) return finders.on_device(frame, settings);
+    if (!detector) detector = std::make_unique<DeviceLineChains>(policy.device);
+    return detector->detect(frame, settings);
+  }
+
   /// @brief Find the chains of a frame that was filled in.
   void detect(Slot& slot) {
     StreamedChains& found = slot.found;
     if (found.choice.backend == Backend::kCuda) {
       try {
-        if (!detector) detector = std::make_unique<DeviceLineChains>(policy.device);
-        found.chains = detector->detect(*slot.device, settings);
+        found.chains = detect_on_device(*slot.device);
       } catch (const std::exception& e) {
         // The device state may hold less than its bookkeeping says, so the next frame starts with a new one.
         detector.reset();
         found.choice = device_failed(e);
       }
     }
-    if (found.choice.backend == Backend::kCpu) found.chains = detect_line_chains(slot.image, settings);
+    if (found.choice.backend == Backend::kCpu) found.chains = finders.on_cpu(slot.image, settings);
     remove_undirected(found.chains);
   }
 
@@ -121,9 +128,12 @@ struct ChainStream::Impl {
   ChainSettings settings;
   BackendPolicy policy;
   BackendContext context;
+  ChainFinders finders;
   std::vector<Slot> slots;
   std::unique_ptr<DeviceLineChains> detector{};  // the worker's
 
+  std::mutex pushing{};  // held for a whole call, and taken before `mutex`
+  std::mutex popping{};
   mutable std::mutex mutex{};
   std::condition_variable_any taken{};
   std::condition_variable done{};
@@ -137,8 +147,9 @@ struct ChainStream::Impl {
 ChainStream::ChainStream(const ChainSettings& settings,
                          int depth,
                          const BackendPolicy& policy,
-                         const BackendContext& context)
-    : impl_(std::make_unique<Impl>(settings, depth, policy, context)) {}
+                         const BackendContext& context,
+                         ChainFinders finders)
+    : impl_(std::make_unique<Impl>(settings, depth, policy, context, std::move(finders))) {}
 
 ChainStream::~ChainStream() = default;
 
@@ -146,6 +157,7 @@ bool ChainStream::push(const cv::Mat& image) {
   const Clock::time_point start = Clock::now();
   check_detector_image(image);
   Impl& stream = *impl_;
+  const std::lock_guard one_at_a_time(stream.pushing);
   std::uint64_t number = 0;
   {
     const std::lock_guard lock(stream.mutex);
@@ -156,7 +168,7 @@ bool ChainStream::push(const cv::Mat& image) {
   slot.pushed = start;
   slot.error = nullptr;
   slot.found.number = number;
-  // The copy has no pixels around it, so a region of a larger image is an image like any other from here on.
+  // The copy has no pixels around it, so a region of a larger image may go to the device like any other image.
   stream.fill(slot, cv::Mat(image.rows, image.cols, image.type(), image.data, image.step));
   {
     const std::lock_guard lock(stream.mutex);
@@ -168,6 +180,7 @@ bool ChainStream::push(const cv::Mat& image) {
 
 std::optional<StreamedChains> ChainStream::pop() {
   Impl& stream = *impl_;
+  const std::lock_guard one_at_a_time(stream.popping);
   std::unique_lock lock(stream.mutex);
   if (stream.popped == stream.pushed) return std::nullopt;
   stream.done.wait(lock, [&] { return stream.detected != stream.popped; });

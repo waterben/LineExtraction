@@ -11,10 +11,12 @@
 #pragma once
 
 #include <gpu/backend.hpp>
+#include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -29,7 +31,15 @@ struct StreamedChains {
   double milliseconds = 0;   ///< @brief The time from the call of `push` to the segments
 };
 
-/// @brief Finds the line chains of frames on a thread of its own.
+/// @brief What the thread runs on a frame, so that a test can hold it up or let it fail.
+struct ChainFinders {
+  /// @brief The CPU form
+  std::function<LineChains(const cv::Mat&, const ChainSettings&)> on_cpu = detect_line_chains;
+  /// @brief The device form; none is a `DeviceLineChains` of the stream
+  std::function<LineChains(DeviceFrame&, const ChainSettings&)> on_device{};
+};
+
+/// @brief Finds the line chains of frames on a thread of its own. Any thread may push or pop.
 class ChainStream {
  public:
   /// @brief Start the thread.
@@ -37,9 +47,14 @@ class ChainStream {
   /// @param depth The most frames between `push` and `pop`.
   /// @param policy What the caller asks for.
   /// @param context What the machine offers; its warner and calibration must outlive the object.
+  /// @param finders What finds the chains of a frame.
   /// @throws std::invalid_argument For what `check_chain_settings` and `check_threshold_order` refuse and for a depth
   /// below 1.
-  ChainStream(const ChainSettings& settings, int depth, const BackendPolicy& policy, const BackendContext& context);
+  ChainStream(const ChainSettings& settings,
+              int depth,
+              const BackendPolicy& policy,
+              const BackendContext& context,
+              ChainFinders finders = {});
 
   /// @brief Finish the frame in work, drop the others and end the thread.
   ~ChainStream();

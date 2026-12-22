@@ -13,4 +13,4 @@
   and Windows. Everything else runs here.
 - Questions became D-001 to D-003.
 
-Verdict: ready
+Verdict: ready: unattended

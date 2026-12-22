@@ -54,7 +54,8 @@ struct StreamedLines {
 /// caller that follows a camera drops the frame, one that reads a file pops first. Depth 2 keeps the thread busy; more
 /// frames only wait longer.
 ///
-/// One thread pushes and one pops at a time; they may be the same one.
+/// Any thread may push or pop, also while another one waits in `pop`. Where a frame goes to a device, `push` makes that
+/// device the calling thread's current one, as the other classes of this library do.
 ///
 /// @code{cpp}
 /// lsfm::LineStreamSettings settings;
