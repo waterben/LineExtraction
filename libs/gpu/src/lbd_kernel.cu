@@ -14,15 +14,12 @@
 
 #include "current_device.cuh"
 #include "device_block.cuh"
+#include "kernel_support.cuh"
 #include "lbd_kernel.hpp"
 
-#include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <cuda_runtime.h>
 #include <memory_resource>
-#include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace lsfm {
@@ -30,15 +27,7 @@ namespace detail {
 namespace {
 
 constexpr const char* kStage = "LBD descriptor";
-constexpr int kThreadsPerBlock = 64;
 constexpr int kSumsPerBand = 8;
-
-// The regions of one launch have at most this many rows (16 MB of row sums) and samples, unless one alone has more.
-// The second bound keeps a launch of lines as long as an image well below the two seconds after which Windows resets a
-// card that drives a display; one thread samples a whole row, so a single line of millions of pixels can still exceed
-// it.
-constexpr std::int64_t kMaxRows = std::int64_t{1} << 20;
-constexpr std::int64_t kMaxSamples = std::int64_t{1} << 28;
 
 /// @brief A gradient on the device; both components have the same distance between two rows.
 template <class T>
@@ -64,8 +53,6 @@ struct RowSums {
   float across_positive = 0.0F;
   float across_negative = 0.0F;
 };
-
-__device__ std::size_t thread_index() { return static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x; }
 
 /// @brief One thread per row of a region.
 template <class T>
@@ -143,36 +130,6 @@ __global__ void sum_bands(
   for (int k = 0; k < kSumsPerBand; ++k) out[k * bands] = band_sums[k];
 }
 
-/// @brief The blocks that hold a number of threads.
-dim3 blocks_for(std::size_t threads) {
-  return dim3(static_cast<unsigned int>((threads + kThreadsPerBlock - 1) / kThreadsPerBlock));
-}
-
-/// @brief The end of the regions one launch takes, from `first` on.
-std::size_t batch_end(const std::vector<LbdRegion>& regions, std::size_t first, int rows) {
-  std::int64_t batch_rows = 0;
-  std::int64_t batch_samples = 0;
-  std::size_t end = first;
-  while (end != regions.size()) {
-    batch_rows += rows;
-    batch_samples += static_cast<std::int64_t>(rows) * regions[end].length;
-    if (end != first && (batch_rows > kMaxRows || batch_samples > kMaxSamples)) break;
-    ++end;
-  }
-  return end;
-}
-
-template <class T>
-void upload_image(const HostImage<T>& image, int rows, int cols, void* target, std::size_t pitch) {
-  check(cudaMemcpy2D(target, pitch, image.data, image.step, static_cast<std::size_t>(cols) * sizeof(T),
-                     static_cast<std::size_t>(rows), cudaMemcpyHostToDevice),
-        kStage, "upload the gradient");
-}
-
-void upload(const void* source, std::size_t bytes, void* target) {
-  check(cudaMemcpy(target, source, bytes, cudaMemcpyHostToDevice), kStage, "upload the regions");
-}
-
 }  // namespace
 
 template <class T>
@@ -182,39 +139,34 @@ void lbd_band_sums_on_device(const HostGradient<T>& gradient,
                              std::pmr::memory_resource& memory,
                              int device,
                              float* sums) {
-  const int devices = runtime_device_count();
-  if (device < 0 || device >= devices) {
-    throw std::out_of_range(std::string(kStage) + ": no CUDA device " + std::to_string(device) + ", the machine has " +
-                            std::to_string(devices));
-  }
+  require_device(device, kStage);
   const CurrentDevice current(device);
-  if (!current.ok()) check(cudaGetLastError(), kStage, "use the device");
-  // An error an earlier, unrelated call left behind is not this one's.
-  static_cast<void>(cudaGetLastError());
+  start_on(current, kStage);
 
   const std::size_t pitch = aligned_pitch(static_cast<std::size_t>(gradient.cols) * sizeof(T));
   const std::size_t image_bytes = pitch * static_cast<std::size_t>(gradient.rows);
   const DeviceBlock dx(memory, image_bytes);
   const DeviceBlock dy(memory, image_bytes);
-  upload_image(gradient.dx, gradient.rows, gradient.cols, dx.as<void>(), pitch);
-  upload_image(gradient.dy, gradient.rows, gradient.cols, dy.as<void>(), pitch);
+  upload_image(gradient.dx, gradient.rows, gradient.cols, dx.as<void>(), pitch, kStage);
+  upload_image(gradient.dy, gradient.rows, gradient.cols, dy.as<void>(), pitch, kStage);
   const DeviceGradient<T> on_device{dx.as<char>(), dy.as<char>(), pitch, gradient.rows, gradient.cols};
 
   const int rows = weights.bands * weights.band_width;
   const std::size_t local_count = 3 * static_cast<std::size_t>(weights.band_width);
   const DeviceBlock local_weights(memory, local_count * sizeof(float));
   const DeviceBlock row_weights(memory, static_cast<std::size_t>(rows) * sizeof(float));
-  upload(weights.local, local_count * sizeof(float), local_weights.as<void>());
-  upload(weights.rows, static_cast<std::size_t>(rows) * sizeof(float), row_weights.as<void>());
+  upload(weights.local, local_count * sizeof(float), local_weights.as<void>(), kStage);
+  upload(weights.rows, static_cast<std::size_t>(rows) * sizeof(float), row_weights.as<void>(), kStage);
 
   const std::size_t sums_per_region = static_cast<std::size_t>(kSumsPerBand) * static_cast<std::size_t>(weights.bands);
   for (std::size_t first = 0; first != regions.size();) {
-    const std::size_t end = batch_end(regions, first, rows);
+    const std::size_t end =
+        launch_end(first, regions.size(), rows, [&](std::size_t region) { return regions[region].length; });
     const std::size_t count = end - first;
     const DeviceBlock batch(memory, count * sizeof(LbdRegion));
     const DeviceBlock row_sums(memory, count * static_cast<std::size_t>(rows) * sizeof(RowSums));
     const DeviceBlock band_sums(memory, count * sums_per_region * sizeof(float));
-    upload(regions.data() + first, count * sizeof(LbdRegion), batch.as<void>());
+    upload(regions.data() + first, count * sizeof(LbdRegion), batch.as<void>(), kStage);
 
     sum_rows<T><<<blocks_for(count * static_cast<std::size_t>(rows)), kThreadsPerBlock>>>(
         on_device, batch.as<LbdRegion>(), count, rows, row_weights.as<float>(), row_sums.as<RowSums>());
