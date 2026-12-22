@@ -14,8 +14,10 @@ Usage::
         render_wireframe, render_all_views,
         render_textured, render_all_textured_views,
         oracle_match, assign_detected_to_gt,
+        annotated_junctions,
         evaluate_detection, evaluate_junctions, evaluate_matching,
-        evaluate_reconstruction,
+        evaluate_ranked_matches, evaluate_reconstruction,
+        line_correspondences,
     )
 """
 
@@ -31,12 +33,16 @@ from lsfm.synthetic.evaluation import (
     DetectionMetrics,
     JunctionMetrics,
     MatchMetrics,
+    RankedMatchMetrics,
     ReconstructionMetrics,
+    annotated_junctions,
     evaluate_detection,
     evaluate_junctions,
     evaluate_matching,
+    evaluate_ranked_matches,
     evaluate_reconstruction,
     evaluation_summary,
+    line_correspondences,
 )
 from lsfm.synthetic.ground_truth import (
     SceneGroundTruth,
@@ -91,10 +97,14 @@ __all__ = [
     "DetectionMetrics",
     "JunctionMetrics",
     "MatchMetrics",
+    "RankedMatchMetrics",
     "ReconstructionMetrics",
+    "annotated_junctions",
     "evaluate_detection",
     "evaluate_junctions",
     "evaluate_matching",
+    "evaluate_ranked_matches",
     "evaluate_reconstruction",
     "evaluation_summary",
+    "line_correspondences",
 ]
