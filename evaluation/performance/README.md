@@ -28,6 +28,10 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [support/parallel_frequency.hpp](support/parallel_frequency.hpp) | The multi-threaded CPU baseline of the frequency-domain operators, tested by `test_parallel_frequency` |
 | [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
+A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
+compares the line chains of `lib_gpu`, a prototype, with `LsdCC` on annotated
+images and times both ([results](#the-line-chains-beside-lsdcc)).
+
 ## Building & Running
 
 ```bash
@@ -629,6 +633,71 @@ The frames of the drone's low-latency mode are 1920x1080: a 3x3 convolution and
 the gradient stay on the CPU there when the frame has to be copied, and every
 other task is faster on either GPU. The frequency-domain operators are faster on
 both GPUs at every size, with the transfer.
+
+### The line chains beside LsdCC
+
+The line chains of [`lib_gpu`](../../libs/gpu/README.md#the-line-chains-a-prototype)
+split and fit as `LsdCC` does but link the edge pixels by local rules, which a GPU
+can apply to all pixels at once. `compare_line_chains` measures what that does to
+the segments, on the 102 images of York Urban with 12 122 segments drawn by hand:
+
+```bash
+./tools/scripts/setup_york_urban.sh
+bazel run -c opt //evaluation/performance:compare_line_chains -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --images $PWD/resources/datasets/YorkUrban/images
+```
+
+A found segment matches a drawn one when their end points are at most 10 pixels
+apart on average, or 5 with `--radius 5`. Each segment matches at most once, the
+nearest pairs first. The counts of all images are pooled. "Adaptive" are the
+parameters of `DetectorProfile::from_image`, which on these images let `LsdCC`
+search gaps of 2 or 3 pixels; the chains have no such search, so `LsdCC` is listed
+without it too. On two images the profile asks for a Sobel kernel of 7 taps, which
+overflows the integers of the non-maximum suppression, so both detectors use 5
+there. The last column is the share of `LsdCC`'s segments that a detector finds
+within 2 pixels.
+
+| Parameters | Detector | Precision | Recall | F1 | F1 at 5 pixels | Segments per image | As `LsdCC` |
+|---|---|---|---|---|---|---|---|
+| default | `LsdCC` | 0.0456 | 0.6708 | 0.0854 | 0.0653 | 1748 | 1 |
+| default | line chains | 0.0470 | 0.6646 | 0.0879 | 0.0673 | 1679 | 0.707 |
+| adaptive | `LsdCC` | 0.1546 | 0.3744 | 0.2188 | 0.1721 | 288 | 1 |
+| adaptive | `LsdCC`, no gaps | 0.1570 | 0.3646 | 0.2195 | 0.1723 | 276 | 0.805 |
+| adaptive | line chains | 0.1538 | 0.3560 | 0.2148 | 0.1686 | 275 | 0.616 |
+
+With the default parameters the F1 of the chains is 0.0025 higher than `LsdCC`'s,
+from a higher precision with 4 percent fewer segments; their recall is 0.006 lower.
+With the adaptive ones their F1 is 0.004 lower and their recall 0.018, of which
+`LsdCC` loses 0.010 itself without the gap search. The two detectors do not find
+the same segments: 29 percent of `LsdCC`'s have no counterpart within 2 pixels with
+the default parameters, where only the linking differs. With the adaptive ones it
+is 38 percent, and `LsdCC` without its gap search already misses 20 percent.
+
+`--time` measures the time instead, from the image in host memory to the segments
+there, on the synthetic frames, and refuses to time a device whose points, chains or
+ranges differ from the CPU's:
+
+```bash
+bazel run -c opt --//tools/bazel/features:cuda=true \
+    //evaluation/performance:compare_line_chains -- --time 50
+```
+
+On oxygen (GTX 1060, CUDA 12.6; Linux is in WSL), with the default parameters, in ms;
+each value is the median of 50 calls, and of three such runs the middle one. The
+stages are measured in calls of their own that wait for the device after each stage.
+
+| System | Frame | Segments | `LsdCC` | line chains, CPU | line chains, GPU | edges | link | split | fit | download |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | 1678 | 56.6 | 141.9 | 13.8 | 1.7 | 10.4 | 1.5 | 0.2 | 0.2 |
+| Linux | 3840x2160 | 5367 | 229.0 | 578.0 | 50.0 | 5.9 | 41.4 | 1.9 | 0.4 | 0.4 |
+| Windows | 1920x1080 | 1678 | 52.8 | 134.4 | 14.1 | 1.5 | 10.4 | 1.8 | 0.1 | 0.2 |
+| Windows | 3840x2160 | 5367 | 215.9 | 542.8 | 49.9 | 5.5 | 41.2 | 1.9 | 0.3 | 0.4 |
+
+The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
+Three quarters of it and more go into the linking, which grows with the pixels of
+the image; the split and the fit hardly matter. Both CPU detectors run on one
+thread. The sequential form of the chains takes 2.5 times as long as `LsdCC`.
 
 ## Related
 

@@ -1,0 +1,69 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file device_line_chains.hpp
+/// @brief The prototype line detector of `line_chains.hpp` as kernels on a CUDA device.
+
+#pragma once
+
+#include <gpu/detail/line_chains.hpp>
+#include <opencv2/core.hpp>
+
+#include <memory>
+
+namespace lsfm {
+namespace detail {
+
+/// @brief How long the stages of one image took, in milliseconds.
+struct ChainTimes {
+  double edges = 0;     ///< @brief The upload, the gradient and the suppression
+  double link = 0;      ///< @brief The linking, up to the ordered points of the kept chains
+  double split = 0;     ///< @brief The split into straight ranges
+  double fit = 0;       ///< @brief The fit of a line to every range
+  double download = 0;  ///< @brief The copy of points, chains and segments to the host
+};
+
+/// @brief Finds the segments of `detect_line_chains` on a CUDA device.
+///
+/// The image is uploaded, everything is computed on the device, and the result comes back in one copy; besides it only
+/// single counters are read. Device memory is kept from image to image. An object is used by one thread at a time.
+class DeviceLineChains {
+ public:
+  /// @brief Prepare a device.
+  /// @param device The CUDA device index.
+  /// @throws std::out_of_range When there is no such device, which is always so in a build without CUDA.
+  explicit DeviceLineChains(int device = 0);
+
+  /// @brief Free the device memory.
+  ~DeviceLineChains();
+
+  /// @brief The object owns device memory, so it is not copyable.
+  DeviceLineChains(const DeviceLineChains&) = delete;
+
+  /// @brief The object is not assignable, for the reason it is not copyable.
+  /// @return The object assigned to; the function is deleted.
+  DeviceLineChains& operator=(const DeviceLineChains&) = delete;
+
+  /// @brief Find the edges of an image, link them, split the chains and fit the segments, on the device.
+  /// @param image A non-empty `CV_8UC1` image with at most 32767 rows and columns, not a region of a larger one.
+  /// @param settings The settings.
+  /// @param times Receives how long each stage took. The device then finishes a stage before the next one is started,
+  /// so all of them together take longer than without. May be null.
+  /// @return The points, the chains and the segments of `detect_line_chains`.
+  /// @throws cv::Exception For what `detect_line_chains` refuses, and for a region of a larger image, whose surrounding
+  /// pixels the CPU would read.
+  /// @throws std::runtime_error When a CUDA call of the kernels fails.
+  /// @throws std::bad_alloc When the device memory does not suffice for the kernels. OpenCV holds the images and the
+  /// results on the device and does the copies; it reports both failures as a `cv::Exception`.
+  [[nodiscard]] LineChains detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times = nullptr);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace detail
+}  // namespace lsfm
