@@ -23,7 +23,7 @@ Baseline:
 Findings, applied:
 
 1. The pair tests are plain functions in a header that both the kernel and a host
-   test compile (`src/pair_test.hpp`), so the kernel's logic is compared with the
+   test compile (`gpu/detail/line_pairs.hpp`), so the kernel's logic is compared with the
    CPU filters on machines without a GPU too. In task 2.1.
 2. Two passes, count and write, one thread per first line, give the sorted order
    without sorting on the device.
@@ -32,7 +32,7 @@ Findings, applied:
 
 ## 2026-12-22 -- readiness
 
-- Dry red: `test_switched_line_filter.cpp`, `test_pair_test.cpp` and the cases
+- Dry red: `test_switched_line_filter.cpp`, `test_line_pairs.cpp` and the cases
   named in `test_calibrate.cpp` and `test_le_gpu.py` do not exist yet. Read, not
   run.
 - Checks that cannot run: every `Validate:` command is available here. No device:

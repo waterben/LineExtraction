@@ -16,15 +16,31 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## GPU descriptors and matching
 
-The rest of the work on line descriptors on the GPU, in order; each is one
-change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD
-descriptor (`SwitchedLbd`) and the left-right descriptor of the stereo and
-motion matchers (`SwitchedLrDescriptor`) are done.
+Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
+(`SwitchedLbd`), the left-right descriptor of the stereo and motion matchers
+(`SwitchedLrDescriptor`) and their line filters (`SwitchedStereoLineFilter`,
+`SwitchedMotionLineFilter`) are done.
 
-- **Per-pair filters on the GPU.** The stereo and motion line filters that test
-  one pair at a time, as a mask for the GPU matcher. The left-right descriptor's
-  distance is the product of its halves' distances, which the GPU matcher does
-  not compute; the matchers that use it need it too.
+- **Stereo and motion matching from end to end on the GPU.** `StereoLineMatcher`
+  and `MotionLineMatcher` compute descriptors, filter, compare and check left
+  against right. The first two stages have a GPU path. The distance of two
+  left-right descriptors is the product of their halves' distances, which
+  `SwitchedMatcher` does not compute, and it needs to run on the filter's pairs
+  alone. Build a switched matcher of all four stages and time it against the CPU's.
+
+## Motion line filter
+
+- **Nearly horizontal lines lose their partners.** `MotionLineFilter` compares the
+  directions 359 and 1 degree as 358 degrees apart, and looks beside its first bin
+  of directions in bin 3 instead of bin 11. A repair changes the pairs, and has to
+  change `libs/gpu` with it: `is_pair` in `gpu/detail/line_pairs.hpp` and
+  `current_motion_lines` in `src/line_pairs.cpp`.
+- **A line inside the image can stop the program.** `pixelOfLine` can end one cell
+  above the grid for a line that ends near the right and the upper border, and
+  `MotionLineFilter::create` then fails an assertion or throws. Of 3 million lines
+  whose ends lie on a raster of 20 pixels in 1920x1080, 1930 did. The same happens
+  for a line that the movement takes beyond 12/11 of the image. After a repair,
+  `SwitchedMotionLineFilter` need not refuse these lines.
 
 ## Generic descriptor helpers
 

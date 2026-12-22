@@ -45,9 +45,10 @@ and `MotionLineFilter::create`, called with match counts, give for the same line
 and settings, each once, sorted by the index of the first line and then by that
 of the second. The motion filter SHALL take the movement of the image between the
 two frames. A spec outside the range the CPU filter accepts, or not finite, or
-without an image size, MUST be refused with `std::invalid_argument`, and so MUST
-a line that is not finite or reaches beyond 2^24 pixels from the origin, and a
-line of the previous frame that, after the movement, lies in no bin of the image.
+without an image size, or with a negative angle, MUST be refused with
+`std::invalid_argument`, and so MUST a line that is not finite or reaches beyond
+2^24 pixels, or as many bins of the motion filter, from the origin, and a line of
+the previous frame that leaves the grid of bins after the movement.
 
 #### Scenario: Equal to the CPU filters
 

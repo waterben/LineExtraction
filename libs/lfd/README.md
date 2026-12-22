@@ -103,6 +103,8 @@ class LineMatching;
 
 **Stereo Line Filter** (`StereoLineFilter.hpp`):
 
+- Header only, in the target `//libs/lfd:lib_lfd_filters` with the motion filter,
+  which `lib_gpu` uses without the detectors
 - Epipolar constraint validation
 - Stereo line compatibility checking
 - Disparity consistency

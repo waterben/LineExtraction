@@ -7,9 +7,11 @@ the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedEdgeSource`), the frequency-domain operators (`SwitchedQuadratureLgf`,
 `SwitchedPhaseCongruency`), the LBD and the left-right line descriptor
-(`SwitchedLbd`, `SwitchedLrDescriptor`) and the brute-force descriptor matcher
-(`SwitchedMatcher`). The command that measures the
-crossovers is in this package too; it does not time the edge source yet.
+(`SwitchedLbd`, `SwitchedLrDescriptor`), the brute-force descriptor matcher
+(`SwitchedMatcher`) and the stereo and motion line filters
+(`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`). The command that
+measures the crossovers is in this package too; it does not time the edge source
+yet.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -30,6 +32,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, computed on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedLrDescriptor** | `gpu/lr_descriptor.hpp` | The left-right descriptors of line segments from their gradient images and the image, computed on the CPU or on a CUDA device as the policy decides per call |
+| **SwitchedStereoLineFilter** | `gpu/line_filter.hpp` | The candidate pairs of the lines of a rectified stereo image pair, chosen on the CPU or on a CUDA device as the policy decides per call |
+| **SwitchedMotionLineFilter** | `gpu/line_filter.hpp` | The same for the lines of two frames of a video |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
@@ -67,9 +71,9 @@ may win only at larger sizes, or never: run `lsfm_gpu_calibrate` there.
 For an input on the CPU, `auto` takes the threshold of the operation from the
 calibration when it has one, and `min_pixels` otherwise. A calibration holds,
 per operation name such as `gradient.sobel.3`, timed samples (the size in
-pixels, in descriptor pairs for matching, in sampled pixels for the LBD
-descriptor or in sampled positions for the left-right descriptor, CPU
-milliseconds, GPU milliseconds with the copies) and the crossover in them: the
+pixels, in descriptor pairs for matching, in line pairs for the line filters, in
+sampled pixels for the LBD descriptor or in sampled positions for the left-right
+descriptor, CPU milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
 largest. `Calibration::save` and `Calibration::load` write and read it as JSON;
@@ -402,6 +406,49 @@ descriptor. That comparison is `DeviceMatchesCpu` in
 `FdcGenericLR`'s distance of two descriptors is the product of the distances of
 their halves. `SwitchedMatcher` compares whole rows, so its matches of these
 descriptors are not those of `FmBruteForce` with that distance.
+
+## The switched line filters
+
+`SwitchedStereoLineFilter` and `SwitchedMotionLineFilter` choose which pairs of
+lines a matcher compares. They give the pairs `create` of `StereoLineFilter` and
+of `MotionLineFilter` in [`lib_lfd`](../lfd/README.md) gives, called with match
+counts, as a list sorted by the first and then by the second line.
+`FmBruteForce::trainMatches` takes the list and computes the distances:
+
+```cpp
+lsfm::StereoFilterSpec spec;
+spec.height = image.rows;
+lsfm::SwitchedStereoLineFilter filter(spec);
+const lsfm::LinePairs& pairs = filter.candidates(left, right);  // std::vector<lsfm::LineSegment2f>
+matcher.trainMatches(left_descriptors, right_descriptors, pairs);
+```
+
+A `StereoFilterSpec` holds the arguments of `StereoLineFilter`: the image height,
+the largest disparity (10000), the largest difference of the directions (45
+degrees) and the overlap in y (0.5). A `MotionFilterSpec` holds the image size and
+the largest difference of the directions (5 degrees); its `candidates` also takes
+the movement of the image from the previous frame to the new one.
+
+Per call they ask `choose_backend` for the operation `filter.stereo` or
+`filter.motion`. The size of the work is the number of pairs, the product of the
+two line counts. A call without a pair runs on the CPU in every mode. The fallback
+of a failing device, the kept device memory and the result's reference are those
+of `SwitchedLbd` above.
+
+On a device one thread per first line tests that line with every second one, once
+to count the pairs it keeps and once to write them. The test only compares and
+subtracts what the host took from the lines, so its list is the CPU's, pair for
+pair; `tests/test_line_pairs.cpp` compares the test on the host, and the
+`DeviceMatchesCpu` cases of `tests/test_switched_line_filter.cpp` do on a device.
+
+A line that is not finite, or that reaches beyond 2^24 pixels from the origin, is
+refused with `std::invalid_argument`. The motion filter also refuses a line of the
+previous frame that leaves its grid of bins after the movement, where
+`MotionLineFilter` stops the program or throws. The grid ends at 12/11 of the
+width and of the height, and coordinates below 0 count as 0. Rarely it refuses a
+line inside the image too, one that ends near the right and the upper border:
+`MotionLineFilter` rounds its last cell to a row above the grid. Remove such a line
+before the call; the error names it.
 
 ## Benchmark
 
