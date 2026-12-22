@@ -72,29 +72,51 @@ is one change, in this order.
 6. **Segments that stay on the device** for the LBD descriptor, so that only the
    descriptors are downloaded.
 
+## Edge detection
+
+- **Borders of the zero crossing detectors.** The loops of `edge/zc.hpp` read
+  outside the image for some values of `nms_border`. `FastZC` and `zc_base` keep
+  no lower bound, so a border of 0 reads before the first row; `zc_base` also
+  reads two rows below the pixel, so a border of 1 is too small for it. A border
+  that covers the image makes a row loop start past its last row and never meet
+  its end condition. Reuse the border helpers of the non-maximum suppression in
+  `edge/nms.hpp`, keeping the larger bound `zc_base` needs.
+- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
+  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
+  the right it looks at the first one twice, so it drops a crossing that ends in a
+  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
+  `libs/gpu/src/crossing_kernel.cu` with it.
+- **Hough results to measure again.** The binary edge map now follows every edge
+  the direction map holds, so the Hough detectors get more edge pixels. The
+  `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
+  `resources/presets/lsd_presets.json` and their copy in
+  `apps/line_analyzer/README.md` were measured before that. Run the evaluation
+  again and tune the presets anew.
+- **The line tracer searches along the line instead of across it.** For a line
+  whose main axis is x, `LineTracer` (`edge/line_tracer.hpp`) looks for an edge
+  pixel at neighboring columns, never at neighboring rows, and the same in y. A
+  Hough line that rounds to the row beside a horizontal edge traces nothing: with
+  the default `hough_rho` of 1.5, `LsdLd` finds no segment on a clean edge in row
+  99 of a 200 x 200 image. The fix changes the segments of every Hough detector.
+- **The line tracer passes a line's number as its flags.** It calls
+  `EdgeSegment(beg, end, id)`, whose third parameter is the flags, so every odd
+  line counts as reversed and every `id()` is 0. A segment's direction then
+  depends on its line's position in the list.
+- **`LD_TRACER_DIRMAP` follows one edge polarity only** with the 8-direction
+  tracer, the default of `LsdLd` and `LsdLdES`: a Hough line's normal points one
+  way, so an edge of the opposite contrast is rejected. `LsdHough` uses the
+  4-direction tracer and is not affected.
+- **`LsdLdES` sets its two edge sources apart.** A value both sources know, such
+  as `nms_th_low`, reaches only its own source when it is set by name or through
+  the constructors that take options, and `imageData()` returns the maps of the
+  line detector rather than the ones it traced.
+
 ## Other
 
 - **The match radius in `evaluation/python/results.md`.** It says 10 pixels, but its
   pooled F1 of `LsdCC`, 0.065 and 0.171, comes out at 5 pixels in
   `compare_line_chains`; at 10 it is 0.085 and 0.219. Find out which one the script
   used and correct the document.
-- **`LsdLdES` does not compile.** Its `const` `imageData()` changes `imageData_`,
-  which is not `mutable` as it is in the other detectors, so no program can
-  instantiate the class. Make the member `mutable` and add a test.
-- **`hysteresis_binary` does not follow every edge.** It converts the direction
-  map to `uchar`, where -1 (no edge) and direction 0 are both 0, so it stops at an
-  edge pixel of direction 0 that is not a seed; `hysteresis` follows it. `LsdLd`,
-  and so `LsdHough`, reads the binary map. A fix changes the segments it finds, and
-  has to change `libs/gpu/src/linking_kernel.cu` with it.
-- **The suppression reads outside the image for some borders.** With an
-  `nms_border` of 0, or one wider than half the image, `FastNMS8` and `FastNMS4`
-  (`edge/nms.hpp`) read past the image. Limit the border to at least 1 and skip
-  an image it covers.
-- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
-  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
-  the right it looks at the first one twice, so it drops a crossing that ends in a
-  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
-  `libs/gpu/src/crossing_kernel.cu` with it.
 - **`DerivativeGradient`'s default magnitude reads outside its memory.** The class
   defaults to an `int` magnitude and to `Magnitude`, whose square root needs `float`
   or `double`: `cv::sqrt` on the `int` image then reads and writes past its end.
@@ -147,15 +169,16 @@ is one change, in this order.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
-- **Junctions against real and rendered images.** `LineGraph` is measured on
-  painted rectangles only. Score its junctions with
-  `lsfm.synthetic.evaluate_junctions` on the Wireframe dataset (images read from
-  a local path, never committed) and on rendered 3D scenes with known corners.
-- **Line graph descriptors and matching.** Describe a segment by its place in
-  the `LineGraph` (types of its nodes, angles and length ratios to its
-  neighbors) and match graphs, so that lines whose surroundings look alike are
-  told apart by what they meet. It is done when it beats LBD alone on one
-  benchmark. It belongs in `libs/lfd`, on top of `lsd/line_graph.hpp`.
+- **Pixel positions of the photo annotations.** The detectors put the center of
+  the first pixel at 0, the ground truth files of Wireframe put it at 0.5 and
+  those of York Urban at 1. `junction_benchmark` corrects for it; the other
+  tools that compare detections with these files do not. Correct it once, in
+  `tools/scripts/convert_ground_truth.py`, and measure again.
+- **Graph matching on photos with depth.** `LineGraphMatcher` is measured on
+  flat photographed scenes and on one small rendered scene with depth, with about
+  13 segments in a view. Score it on photos whose cameras and depth are known,
+  such as ETH3D (`lsfm.data.TestImages.eth3d_scene`), and see there whether the
+  graph descriptor helps, which it does not on the rendered scene.
 - **Support segments of `LsdCC` and `LsdCP`.** `LsdCC::lineSupportSegments()`
   returns the chains before the split and `segments()` the pieces after it, the
   reverse of their names. `LsdCP::lineSupportSegments()` does not compile once it

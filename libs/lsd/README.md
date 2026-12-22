@@ -346,6 +346,14 @@ found: closer together, the edges between them are too short for the detector to
 report. The mean squared error, normalized by the reported covariance, was 2.2 to
 2.5 where 2 is exact.
 
+On photos the graph finds about half of the junctions that the annotated
+segments imply: 48.5 % on Wireframe and 55.2 % on York Urban, within 3 px. Only
+14 % and 8 % of the found junctions are annotated. That is a lower bound of the
+precision, because the annotations mark only the lines people found important.
+Junctions with two segments of at least 50 px are far more often annotated (63.5
+% and 33.5 %), but there are only a few of them. See the [line graph
+report](../../evaluation/python/reports/line_graph_report.md).
+
 ## Usage Examples
 
 ### Basic Line Detection
