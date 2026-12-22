@@ -10,6 +10,7 @@
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
+#include <gpu/line_filter.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/matcher.hpp>
 #include <pybind11/numpy.h>
@@ -87,6 +88,98 @@ std::tuple<py::array_t<std::int32_t>, py::array_t<std::int32_t>, py::array_t<flo
     distance(i) = match.distance;
   }
   return {std::move(queries), std::move(candidates), std::move(distances)};
+}
+
+/// @brief Candidate pairs as an array of one row per pair: the index in the first and in the second list, copied.
+py::array_t<std::int32_t> pair_array(const LinePairs& pairs) {
+  py::array_t<std::int32_t> array({static_cast<py::ssize_t>(pairs.size()), py::ssize_t{2}});
+  auto rows = array.mutable_unchecked<2>();
+  for (py::ssize_t i = 0; i != rows.shape(0); ++i) {
+    const auto& pair = pairs[static_cast<std::size_t>(i)];
+    rows(i, 0) = pair.queryIdx;
+    rows(i, 1) = pair.matchIdx;
+  }
+  return array;
+}
+
+/// @brief What the two switched line filters say about their last call.
+/// @tparam Filter One of the two filters.
+/// @param cls The Python class of the filter.
+template <class Filter>
+void bind_filter_choice(py::class_<Filter>& cls) {
+  cls.def_property_readonly(
+         "backend", [](const Filter& filter) { return backend_name(filter.backend()); },
+         "'cpu' or 'cuda': where the last call ran.")
+      .def_property_readonly("reason", [](const Filter& filter) { return filter.choice().reason; });
+}
+
+/// @brief Bind the line filters.
+/// @param m The module.
+void bind_line_filters(py::module_& m) {
+  py::class_<SwitchedStereoLineFilter> stereo(
+      m, "SwitchedStereoLineFilter",
+      "The candidate pairs of the lines of a rectified stereo image pair, those StereoLineFilter::create\n"
+      "of lib_lfd gives, on the CPU or on a CUDA device as the policy decides per call.");
+  stereo
+      .def(py::init(
+               [](int height, float max_disparity, float angle_th, float min_y_overlap, const BackendPolicy& policy) {
+                 StereoFilterSpec spec;
+                 spec.height = height;
+                 spec.max_disparity = max_disparity;
+                 spec.angle_th = angle_th;
+                 spec.min_y_overlap = min_y_overlap;
+                 return std::make_unique<SwitchedStereoLineFilter>(spec, policy);
+               }),
+           py::arg("height"), py::arg("max_disparity") = StereoFilterSpec().max_disparity,
+           py::arg("angle_th") = StereoFilterSpec().angle_th,
+           py::arg("min_y_overlap") = StereoFilterSpec().min_y_overlap, py::arg("policy") = BackendPolicy(),
+           "height is the height of the images in pixels, max_disparity the largest disparity of the lines' middles,\n"
+           "angle_th the largest difference of the directions in degrees and min_y_overlap the overlap in y a pair\n"
+           "needs, as a part of the height of one of its lines.")
+      .def(
+          "candidates",
+          [](SwitchedStereoLineFilter& filter, const std::vector<LineSegment2f>& left,
+             const std::vector<LineSegment2f>& right) { return pair_array(filter.candidates(left, right)); },
+          py::arg("left"), py::arg("right"),
+          "The pairs of two lists of le_geometry.LineSegment as an int32 array of rows (left index, right index),\n"
+          "sorted. Raises ValueError for a line that is not finite or reaches beyond 2^24 pixels.")
+      .def_property_readonly(
+          "operation", [](const SwitchedStereoLineFilter&) { return stereo_filter_operation(); },
+          "The operation name of the policy and the calibration, 'filter.stereo'.");
+  bind_filter_choice(stereo);
+
+  py::class_<SwitchedMotionLineFilter> motion(
+      m, "SwitchedMotionLineFilter",
+      "The candidate pairs of the lines of two frames of a video, those MotionLineFilter::create of lib_lfd\n"
+      "gives, on the CPU or on a CUDA device as the policy decides per call.");
+  motion
+      .def(py::init([](int width, int height, float angle_th, const BackendPolicy& policy) {
+             MotionFilterSpec spec;
+             spec.width = width;
+             spec.height = height;
+             spec.angle_th = angle_th;
+             return std::make_unique<SwitchedMotionLineFilter>(spec, policy);
+           }),
+           py::arg("width"), py::arg("height"), py::arg("angle_th") = MotionFilterSpec().angle_th,
+           py::arg("policy") = BackendPolicy(),
+           "width and height are those of the images in pixels, angle_th the largest difference of the directions in\n"
+           "degrees, which does not step from 360 to 0.")
+      .def(
+          "candidates",
+          [](SwitchedMotionLineFilter& filter, const std::vector<LineSegment2f>& current,
+             const std::vector<LineSegment2f>& previous, const std::pair<float, float>& movement) {
+            return pair_array(filter.candidates(current, previous, Vec2f(movement.first, movement.second)));
+          },
+          py::arg("current"), py::arg("previous"), py::arg("movement") = std::make_pair(0.0F, 0.0F),
+          "The pairs of two lists of le_geometry.LineSegment as an int32 array of rows (index in current, index in\n"
+          "previous), sorted. movement is that of the image from the previous frame to the new one, (x, y) in pixels.\n"
+          "Raises ValueError for a movement or a line that is not finite, a line that reaches too far from the origin\n"
+          "and a line of the previous frame that leaves the filter's grid of bins after the movement; the message\n"
+          "names the line.")
+      .def_property_readonly(
+          "operation", [](const SwitchedMotionLineFilter&) { return motion_filter_operation(); },
+          "The operation name of the policy and the calibration, 'filter.motion'.");
+  bind_filter_choice(motion);
 }
 
 /// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
@@ -411,6 +504,8 @@ void bind_gpu(py::module_& m) {
       .def_property_readonly(
           "operation", [](const SwitchedLrDescriptor&) { return lr_operation(); },
           "The operation name of the policy and the calibration, 'lr.grad_img'.");
+
+  bind_line_filters(m);
 
   py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
                               "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"

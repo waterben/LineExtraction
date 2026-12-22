@@ -21,7 +21,7 @@ project_pybind_library(
 project_pybind_module(
     name = "le_gpu",
     srcs = ["src/module_le_gpu.cpp"],
-    # le_geometry registers the line segments the line descriptors take.
+    # le_geometry registers the line segments the line descriptors and filters take.
     py_deps = ["//libs/geometry/python:le_geometry_py"],
     stub_deps = ["//libs/geometry/python:le_geometry.so"],
     deps = [":gpu_python_pybind"],

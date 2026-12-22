@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file kernel_support.cuh
-/// @brief What the `.cu` files that sum the regions of lines share: the use of a device, the uploads and the launches.
+/// @brief What the `.cu` files that work on lines share: the use of a device, the uploads and the launches.
 
 #pragma once
 
@@ -43,7 +43,7 @@ inline dim3 blocks_for(std::size_t threads) {
   return dim3(static_cast<unsigned int>((threads + kThreadsPerBlock - 1) / kThreadsPerBlock));
 }
 
-/// @brief The end of the regions one launch takes.
+/// @brief The end of the regions, or lines, one launch takes.
 /// @tparam SamplesOf A function from a region's index to the samples of one of its rows.
 /// @param first The first region of the launch.
 /// @param count The number of all regions.
@@ -108,7 +108,7 @@ void upload_image(const HostImage<T>& image, int rows, int cols, void* target, s
 /// @param stage The stage that asks, which starts the message.
 /// @throws std::runtime_error When the copy fails.
 inline void upload(const void* source, std::size_t bytes, void* target, const char* stage) {
-  check(cudaMemcpy(target, source, bytes, cudaMemcpyHostToDevice), stage, "upload the regions");
+  check(cudaMemcpy(target, source, bytes, cudaMemcpyHostToDevice), stage, "upload the lines");
 }
 
 }  // namespace detail

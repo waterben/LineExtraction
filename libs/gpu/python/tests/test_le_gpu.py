@@ -734,7 +734,7 @@ def test_switched_lbd_rejects_bad_input() -> None:
     with pytest.raises(ValueError, match="gradient images of 96x80 and 96x79"):
         lbd.describe(dx, dy[:79], _lines())
     far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 1e9, 0.0)
-    with pytest.raises(ValueError, match="line 1 whose region"):
+    with pytest.raises(ValueError, match="line 1 that reaches beyond"):
         lbd.describe(dx, dy, [_lines()[0], far])
     with pytest.raises(ValueError, match="bands"):
         le_gpu.SwitchedLbd(bands=0)
@@ -805,12 +805,98 @@ def test_switched_lr_descriptor_rejects_bad_input() -> None:
     with pytest.raises(ValueError, match="an image of 96x79"):
         lr.describe(gx, gy, img[:79], _lines())
     far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 1e9, 0.0)
-    with pytest.raises(ValueError, match="line 1 whose region"):
+    with pytest.raises(ValueError, match="line 1 that reaches beyond"):
         lr.describe(gx, gy, img, [_lines()[0], far])
     with pytest.raises(ValueError, match="lstep above 0"):
         le_gpu.SwitchedLrDescriptor(lstep=0.0)
     with pytest.raises(ValueError, match="finite pos"):
         le_gpu.SwitchedLrDescriptor(pos=float("nan"))
+
+
+def _random_lines(count: int, seed: int) -> "list[le_geometry.LineSegment]":
+    """Return lines of 10 to 150 pixels inside an image of 640x480 pixels."""
+    rng = np.random.default_rng(seed)
+    lines: list[le_geometry.LineSegment] = []
+    while len(lines) < count:
+        start = rng.uniform([5.0, 5.0], [630.0, 470.0])
+        angle, length = rng.uniform([0.0, 10.0], [2.0 * np.pi, 150.0])
+        end = start + length * np.array([np.cos(angle), np.sin(angle)])
+        if np.all((end > 5.0) & (end < [630.0, 470.0])):
+            lines.append(le_geometry.LineSegment.from_endpoints(*start, *end))
+    return lines
+
+
+def _shifted(
+    lines: "list[le_geometry.LineSegment]", x: float, y: float
+) -> "list[le_geometry.LineSegment]":
+    ends = [line.end_points() for line in lines]
+    return [
+        le_geometry.LineSegment.from_endpoints(
+            points[0] + x, points[1] + y, points[2] + x, points[3] + y
+        )
+        for points in ends
+    ]
+
+
+def test_switched_stereo_line_filter_cpu_mode() -> None:
+    left = _random_lines(150, 1)
+    right = _shifted(left, -4.0, 0.0) + _random_lines(150, 2)
+    spec = (64.0, 20.0, 0.5)
+    stereo = le_gpu.SwitchedStereoLineFilter(
+        480, *spec, le_gpu.BackendPolicy(mode="cpu")
+    )
+    pairs = stereo.candidates(left, right)
+    assert stereo.backend == "cpu"
+    assert stereo.reason == "mode cpu"
+    assert pairs.dtype == np.int32
+    assert pairs.shape[1] == 2
+    rows = pairs.tolist()
+    assert rows == sorted(rows)
+    # Every moved line is found again.
+    assert {(i, i) for i in range(150)} <= {(i, j) for i, j in rows}
+
+    reference = le_lfd.StereoLineFilter(480, *spec)
+    reference.train(left, right)
+    assert not any(reference.filter(i, j) for i, j in rows)
+
+
+def test_switched_motion_line_filter_takes_the_movement() -> None:
+    previous = [le_geometry.LineSegment.from_endpoints(100.0, 100.0, 160.0, 130.0)]
+    current = _shifted(previous, 300.0, 200.0)
+    motion = le_gpu.SwitchedMotionLineFilter(
+        640, 480, policy=le_gpu.BackendPolicy(mode="cpu")
+    )
+    assert motion.candidates(current, previous).shape == (0, 2)
+    pairs = motion.candidates(current, previous, movement=(300.0, 200.0))
+    assert pairs.tolist() == [[0, 0]]
+    assert pairs.dtype == np.int32
+    assert motion.backend == "cpu"
+    assert motion.reason == "mode cpu"
+
+
+def test_switched_line_filter_operations_and_empty_lists() -> None:
+    stereo = le_gpu.SwitchedStereoLineFilter(480)
+    motion = le_gpu.SwitchedMotionLineFilter(640, 480)
+    assert stereo.operation == "filter.stereo"
+    assert motion.operation == "filter.motion"
+    assert stereo.candidates([], _lines()).shape == (0, 2)
+    assert motion.candidates(_lines(), []).shape == (0, 2)
+    assert "no pair" in stereo.reason
+    assert "no pair" in motion.reason
+
+
+def test_switched_line_filters_reject_bad_input() -> None:
+    with pytest.raises(ValueError, match="height"):
+        le_gpu.SwitchedStereoLineFilter(0)
+    with pytest.raises(ValueError, match="image size"):
+        le_gpu.SwitchedMotionLineFilter(0, 480)
+    far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 3.0e7, 0.0)
+    stereo = le_gpu.SwitchedStereoLineFilter(480)
+    with pytest.raises(ValueError, match="right image.* got line 1"):
+        stereo.candidates(_lines(), [_lines()[0], far])
+    motion = le_gpu.SwitchedMotionLineFilter(640, 480)
+    with pytest.raises(ValueError, match="line 0 of the previous frame"):
+        motion.candidates(_lines(), _lines(), movement=(700.0, 0.0))
 
 
 if __name__ == "__main__":

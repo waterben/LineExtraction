@@ -1,0 +1,90 @@
+{
+  "device": {
+    "major": 6,
+    "minor": 1,
+    "name": "NVIDIA GeForce GTX 1060 6GB"
+  },
+  "format_version": 1,
+  "operations": {
+    "filter.motion": {
+      "min_pixels": 1000000,
+      "samples": [
+        {
+          "cpu_ms": 0.095385,
+          "gpu_ms": 0.251347,
+          "pixels": 2500
+        },
+        {
+          "cpu_ms": 0.155813,
+          "gpu_ms": 0.284648,
+          "pixels": 10000
+        },
+        {
+          "cpu_ms": 0.277419,
+          "gpu_ms": 0.455907,
+          "pixels": 62500
+        },
+        {
+          "cpu_ms": 0.569109,
+          "gpu_ms": 0.678402,
+          "pixels": 250000
+        },
+        {
+          "cpu_ms": 1.223627,
+          "gpu_ms": 1.129719,
+          "pixels": 1000000
+        },
+        {
+          "cpu_ms": 2.893302,
+          "gpu_ms": 2.107673,
+          "pixels": 4000000
+        },
+        {
+          "cpu_ms": 8.570548,
+          "gpu_ms": 4.214213,
+          "pixels": 16000000
+        }
+      ]
+    },
+    "filter.stereo": {
+      "min_pixels": 16000000,
+      "samples": [
+        {
+          "cpu_ms": 0.005585,
+          "gpu_ms": 0.546318,
+          "pixels": 2500
+        },
+        {
+          "cpu_ms": 0.011367,
+          "gpu_ms": 0.412253,
+          "pixels": 10000
+        },
+        {
+          "cpu_ms": 0.054666,
+          "gpu_ms": 0.660427,
+          "pixels": 62500
+        },
+        {
+          "cpu_ms": 0.260517,
+          "gpu_ms": 1.029232,
+          "pixels": 250000
+        },
+        {
+          "cpu_ms": 0.880815,
+          "gpu_ms": 1.852248,
+          "pixels": 1000000
+        },
+        {
+          "cpu_ms": 3.730264,
+          "gpu_ms": 3.687979,
+          "pixels": 4000000
+        },
+        {
+          "cpu_ms": 15.027178,
+          "gpu_ms": 6.808572,
+          "pixels": 16000000
+        }
+      ]
+    }
+  }
+}
