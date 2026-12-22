@@ -29,10 +29,12 @@ compiling, or read memory outside the image:
   their neighbor reads need, and report no edge for an image the border
   covers. A border of 1 or more that leaves an interior gives the results it
   gave before.
+- `PreciseZC` writes -1 for a pixel without a gradient. It left such an entry
+  unwritten, and an unwritten 0 would now count as an edge.
 
-Non-goals: the zero crossing detectors of `edge/zc.hpp`, whose loops have the
-same border defect, which goes on the backlog; the GPU code, which is not on
-this branch's base.
+Non-goals: the borders of the zero crossing detectors in `edge/zc.hpp`, whose
+loops have the same defect, which goes on the backlog; the GPU code, which is
+not on this branch's base.
 
 ## Question
 
@@ -43,15 +45,18 @@ the answer that lands the change.
 ## Impact
 
 - `libs/edge/include/edge/hysteresis.hpp`, `libs/edge/include/edge/nms.hpp`,
-  `libs/lsd/include/lsd/lsd_ld.hpp` and their tests.
+  `libs/edge/include/edge/zc.hpp`, `libs/lsd/include/lsd/lsd_ld.hpp` and their tests.
 - Consumers whose results move: `LdHough`, `LsdHough`, `LsdHoughP`, the
   `hysteresis_binary` of the Python edge sources, the performance evaluation's
   `Lsd Hough` entry and the line analyzer.
-- Made stale: none. `libs/edge/README.md`, `libs/edge/python/README.md` and
-  `libs/lsd/README.md` stay accurate.
-- `docs/internal/backlog.md` gains the zero crossing item.
+- Made stale: the `LsdHoughP` scores in `evaluation/python/results.md` and its
+  presets in `resources/presets/lsd_presets.json`, which are measurements and
+  need a new evaluation run, not an edit; the backlog records it.
+  `libs/edge/README.md`, `libs/edge/python/README.md` and `libs/lsd/README.md`
+  stay accurate.
+- `docs/internal/backlog.md` gains the zero crossing item and the Hough one.
 - Lister terms: `hysteresis_binary`, `nms_border`, `LsdLdES`, `lsd_ld`,
-  `FastNMS8`, `FastNMS4`, `PreciseNMS`
+  `FastNMS8`, `FastNMS4`, `PreciseNMS`, `LsdHoughP`
 
 ## Decisions
 
@@ -62,5 +67,7 @@ the answer that lands the change.
   gets the widest result the 3x3 neighborhood allows.
 - `PreciseNMS` is fixed with the two fast variants because it takes the same
   `nms_border` through `NonMaximaSuppression` and has the same loops.
+- The `PreciseZC` entry is part of this change because the `hysteresis_binary`
+  fix would otherwise make its unwritten entries visible as false edges.
 - Profile balanced: a small change across two libraries, one part of which
   moves computed results, so the reviews run on the stronger model.
