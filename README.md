@@ -221,7 +221,8 @@ result = geo.draw_lines_random(vis, segments)
 # Build all Python bindings
 bazel build //libs/imgproc/python:le_imgproc //libs/edge/python:le_edge \
             //libs/geometry/python:le_geometry //libs/eval/python:le_eval \
-            //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd
+            //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd \
+            //libs/gpu/python:le_gpu
 
 # Run all Python tests
 bazel test //libs/imgproc/python:test_le_imgproc \
@@ -229,7 +230,8 @@ bazel test //libs/imgproc/python:test_le_imgproc \
            //libs/geometry/python:test_le_geometry \
            //libs/eval/python:test_le_eval \
            //libs/lsd/python:test_le_lsd \
-           //libs/lfd/python:test_le_lfd
+           //libs/lfd/python:test_le_lfd \
+           //libs/gpu/python:test_le_gpu
 
 # Run Python example scripts
 bazel run //examples/lsd/python:lsd_demo
