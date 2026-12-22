@@ -100,6 +100,8 @@ class LineMatching;
 - Geometric constraint support
 - Distance ratio testing
 - Cross-checking
+- Needs ARPACK, BLAS and SuperLU, so a target using it links `@superlu` and does
+  not build on Windows
 
 **Feature Matcher** (`FeatureMatcher.hpp`):
 
