@@ -1,0 +1,47 @@
+# Tasks
+
+## 1. WP-001 Report a zero crossing only where the sign changes
+
+Depends: none
+Touches: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/internal/backlog.md`
+
+- [ ] 1.1 Find no crossing where the Laplacian only touches zero
+  - Test: `libs/edge/tests/test_zc.cpp::ZCTest.TouchingZeroIsNoCrossing` -- fails today because `zc_base` accepts a zero whose neighbors have the same sign; covers rows and columns, both signs, scalar and matrix thresholds, `short` and `float`, for which a value below `eps_zero` of either sign counts as zero
+  - Change: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/edge/...`
+- [ ] 1.2 Find a crossing whose step exceeds the Laplacian's type
+  - Test: `libs/edge/tests/test_zc.cpp::ZCTest.StepsBeyondShortCount` -- fails today because the difference of two `short` responses is stored in a `short` and wraps; covers `zc_base`, every overload of `FastZC` and the direction `zc_base` gives a diagonal step
+  - Change: `libs/edge/include/edge/zc.hpp`, `libs/edge/tests/test_zc.cpp`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/edge/...`
+
+## 2. WP-002 Compute large Sobel gradients and absolute magnitudes in range
+
+Depends: none
+Touches: `libs/imgproc/include/imgproc/derivative.hpp`, `libs/imgproc/include/imgproc/derivative_gradient.hpp`, `libs/imgproc/include/imgproc/magnitude.hpp`, `libs/imgproc/tests/test_derivative.cpp`, `libs/imgproc/tests/test_gradient.cpp`, `libs/imgproc/tests/test_magnitude.cpp`, `libs/imgproc/README.md`, `libs/edge/tests/test_nms.cpp`, `docs/internal/backlog.md`
+
+- [ ] 2.1 Fill the absolute magnitude in its own type
+  - Test: `libs/imgproc/tests/test_magnitude.cpp::MagnitudeTest.L1Mat` and `MagnitudeTest.L1MatHoldsTheLargestSum` -- fail today because the image is `CV_16S` and saturates at 32767; the first held that type and changes with the fix; also a submatrix, which the function accepts today
+  - Change: `libs/imgproc/include/imgproc/magnitude.hpp`, `libs/imgproc/tests/test_magnitude.cpp`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/imgproc/...`
+- [ ] 2.2 Keep the response of a large Sobel kernel inside its type
+  - Test: `libs/imgproc/tests/test_derivative.cpp::DerivativeTest.LargeSobelDoesNotSaturate` and `libs/edge/tests/test_nms.cpp::NMSTest.LargeSobelKeepsDiagonalEdges` -- fail today because a step of 255 reaches 163200 with 7 taps; the first compares 7 to 31 taps with the filter in `double`, checks that `max()` is the response to a step, and that 3 and 5 taps give the integer responses; the second suppresses a strong edge every 15 degrees from the gradient and from its direction and finds it unbroken with both
+  - Change: `libs/imgproc/include/imgproc/derivative.hpp`, `libs/imgproc/tests/test_derivative.cpp`, `libs/edge/tests/test_nms.cpp`, `libs/imgproc/README.md`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/... //libs/algorithm/...`
+- [ ] 2.3 End the ranges at the limit of the gradient type
+  - Test: `libs/imgproc/tests/test_gradient.cpp::GradientTest.RangesDoNotWrap` -- fails today because the largest response is multiplied with the intensity and cut to `short`; uses a derivative whose response exceeds `short`, with each magnitude, and checks that a Sobel of 3 to 31 taps has the range its responses reach; and `libs/imgproc/tests/test_magnitude.cpp::MagnitudeTest.L1MaxScalesWithTheIntensity` -- fails today because one of the two cases ignores the intensity
+  - Change: `libs/imgproc/include/imgproc/derivative_gradient.hpp`, `libs/imgproc/include/imgproc/magnitude.hpp`, `libs/imgproc/tests/test_gradient.cpp`, `libs/imgproc/tests/test_magnitude.cpp`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/imgproc/... //libs/edge/... //libs/lsd/...`
+
+## 3. WP-003 Give traced points and pattern pieces their place and direction
+
+Depends: none
+Touches: `libs/edge/include/edge/line_tracer.hpp`, `libs/edge/include/edge/edge_pattern.hpp`, `libs/edge/tests/test_line_tracer.cpp`, `libs/lsd/tests/test_lsd_support.cpp`, `tools/cpp/doc-comments-baseline.txt`, `tools/cpp/api-docs-baseline.txt`, `docs/internal/backlog.md`
+
+- [ ] 3.1 Split points into segments at their gaps
+  - Test: `libs/edge/tests/test_line_tracer.cpp::LineTracerTest.SplitsPointsAtGaps` -- fails today because `tracePoints` compares with the first point of a segment, so 20 pixels in a row give nothing; covers a gap of the allowed size and one more, a segment of exactly the smallest size and one less, the `id`, and a part of the points
+  - Change: `libs/edge/include/edge/line_tracer.hpp`, `libs/edge/tests/test_line_tracer.cpp`, `tools/cpp/doc-comments-baseline.txt`, `tools/cpp/api-docs-baseline.txt`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/edge/...`, `uv run python -m tools.cpp.doc_comments libs/edge/include/edge/line_tracer.hpp`
+- [ ] 3.2 Run every segment of `LsdEP` with the bright side on the left
+  - Test: `libs/lsd/tests/test_lsd_support.cpp::LsdDirection/4.RunsWithTheBrightSideOnTheLeft` -- the suite gains `LsdEP`, which fails today because the pieces of a cut chain lose the flag for the reversed order
+  - Change: `libs/edge/include/edge/edge_pattern.hpp`, `libs/lsd/tests/test_lsd_support.cpp`, `docs/internal/backlog.md`
+  - Validate: `bazel test //libs/edge/... //libs/lsd/...`
