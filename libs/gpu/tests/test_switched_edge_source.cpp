@@ -290,6 +290,7 @@ void expect_links_the_winding_edge(SwitchedEdgeSource<Sobel8>& edges) {
   const cv::Rect winding(0, 0, 252, img.rows);
   const cv::Rect weak(252, 0, img.cols - 252, img.rows);
   EXPECT_GT(cv::countNonZero(linked(winding) >= 0), 1000);
+  EXPECT_TRUE(equal(linked(winding), edges.directionMap()(winding)));
   EXPECT_GT(cv::countNonZero(edges.directionMap()(weak) >= 0), 200);
   EXPECT_EQ(cv::countNonZero(linked(weak) >= 0), 0);
   expect_equals_cpu(edges, img);

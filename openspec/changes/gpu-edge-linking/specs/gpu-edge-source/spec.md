@@ -29,7 +29,7 @@ CPU's order.
 `estimator.process(magnitude())` for a `ThresholdOtsu` on `int`, and
 `magnitudeMax` the CPU source's maximum. After an image on the device both SHALL be
 computed from the device's magnitude, except a histogram of more than 4096 bins,
-which the CPU counts.
+or one whose bin scale is not positive and finite, which the CPU counts.
 
 #### Scenario: The threshold matches the estimator's
 
