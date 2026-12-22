@@ -564,7 +564,7 @@ that translates the 4 human-readable sliders to a `ParamConfig` vector:
 | `LSD_EDLZ` | LsdEDLZ | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `min_length` |
 | `LSD_EL` | LsdEL | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
 | `LSD_EP` | LsdEP | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error`, `pat_tol` |
-| `LSD_HOUGHP` | LsdHoughP | `nms_th_low`, `nms_th_high`, `rho`, `theta`, `threshold`, `min_line_length`, `max_line_gap` |
+| `LSD_HOUGHP` | LsdHoughP | `nms_th_low`, `nms_th_high`, `hough_rho`, `hough_theta`, `hough_vote_th`, `edge_min_len`, `edge_max_gap` |
 
 #### Usage
 
