@@ -1,6 +1,7 @@
 /// @file test_switched_gradient.cpp
 /// @brief Tests of the gradient that follows the backend policy
 
+#include <gpu/environment.hpp>
 #include <gpu/gradient.hpp>
 #include <imgproc/derivative_gradient.hpp>
 
@@ -200,8 +201,14 @@ TEST(SwitchedGradient, TheLastImageDecidesTheBackendAndTheResults) {
 /// @brief True when a device is usable; the device cases run only there.
 bool have_device() { return lsfm::cuda_available(0); }
 
+/// @brief True when the job requires a device: a missing one then fails the test instead of skipping it
+bool device_required() { return !lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty(); }
+
 TEST(SwitchedGradient, DeviceMatchesCpu) {
-  if (!have_device()) GTEST_SKIP() << "no CUDA device";
+  if (!have_device()) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
   cv::Mat img = test_image(200, 311);
   // A vertical 0 to 255 step: the Sobel 7 derivative leaves the `short` range, which the CPU saturates.
   img.colRange(0, 100).setTo(0);

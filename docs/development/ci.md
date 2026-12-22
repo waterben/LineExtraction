@@ -21,7 +21,7 @@ This guide explains what each run must do.
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
 | `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
 | `.github/workflows/cuda.yml` | `build` | The the C++ libraries and the performance benchmark built with `--//tools/bazel/features:cuda=true` against the CUDA release `CUDA_VERSION` in `containers/packages/toolchain.env` names, on GitHub's hosted Linux runner, which has no GPU, so nothing runs on one -- on a pull request, whatever its base branch, or a push to `main` or `cuda` that changes `libs/`, `evaluation/performance/`, `tools/bazel/`, `MODULE.bazel`, its lock, `.bazelrc` or `.bazelversion`, and by hand; `ci:skip` does not skip it, since no local proof covers a CUDA build, and `ci:self-hosted` does ([Runners](#runners)) |
-| `.github/workflows/cuda-gpu.yml` | `gpu` | `test_cuda` on the project's own GPU runners, one run per entry of the repository variable `CUDA_RUNNERS` ([GPU runners](#gpu-runners)) -- only by hand or for a pull request from this repository labeled `ci:gpu`, whatever the files it changes |
+| `.github/workflows/cuda-gpu.yml` | `gpu` | `test_cuda` and the `//libs/gpu` tests on the project's own GPU runners, one run per entry of the repository variable `CUDA_RUNNERS` ([GPU runners](#gpu-runners)) -- only by hand or for a pull request from this repository labeled `ci:gpu`, whatever the files it changes |
 
 ## What runs when
 
@@ -773,7 +773,7 @@ signed in to the repository.
 | `ci:full` | A draft runs the full gate, any pull request runs every slow job and every check that runs only in a full run, and ignores its proof |
 | `ci:self-hosted` | Every job of the pull request runs only on a runner `LINUX_RUNS_ON` names as `self-hosted`, and fails rather than falling back to a GitHub-hosted one ([Runners](#runners)) |
 | `ci:self-hosted` | Every job of the pull request runs only on a runner `LINUX_RUNS_ON` names as `self-hosted`, and fails rather than falling back to a GitHub-hosted one ([Runners](#runners)) |
-| `ci:gpu` | `cuda-gpu.yml` runs `test_cuda` on the GPU runners `CUDA_RUNNERS` lists, for a pull request from this repository ([GPU runners](#gpu-runners)) |
+| `ci:gpu` | `cuda-gpu.yml` runs `test_cuda` and the `//libs/gpu` tests on the GPU runners `CUDA_RUNNERS` lists, for a pull request from this repository ([GPU runners](#gpu-runners)) |
 | `ci:skip` | No job of `ci.yml` runs on this pull request, and no check that runs only in a full run; `ci:full` beside it changes nothing. Any `[ci_only]` workflow is skipped too, and `security.yml` still runs ([When `ci:skip` is safe](#when-ciskip-is-safe)) |
 
 A person applies them, or an agent following [the change
@@ -821,7 +821,7 @@ A label is read when a run starts, like every CI label: apply
 The required behavior is specified in
 [the tooling-cuda-build-ci spec](../../openspec/specs/tooling-cuda-build-ci/spec.md).
 
-`cuda-gpu.yml`'s `gpu` job runs `//evaluation/performance:test_cuda` on machines
+`cuda-gpu.yml`'s `gpu` job runs `//evaluation/performance:test_cuda` and `//libs/gpu:all` on machines
 with an NVIDIA GPU that the project registers as its own self-hosted runners.
 They are chosen by a repository variable, `CUDA_RUNNERS`, a JSON list of
 runner label lists, one entry per machine:
@@ -835,17 +835,21 @@ a machine is registering its runner with its labels and adding its entry. The
 variable is separate from `LINUX_RUNS_ON`, which routes every other Linux job:
 the lint and the gate must never queue on a GPU machine. The job installs no
 package and no toolkit, only the pinned Bazel into its own temporary directory,
-and fails when `nvidia-smi` finds no GPU, since `test_cuda` skips itself
-without a device. It does not run for a pull request labeled `ci:self-hosted`,
+and fails when `nvidia-smi` finds no GPU, since the GPU tests skip themselves
+without a device. It also sets `LSFM_REQUIRE_CUDA_DEVICE=1`, which makes those
+tests fail instead of skip, so a build that sees no usable device (one compiled
+for an architecture the card cannot run, say) does not pass for nothing, and
+reuses no cached test result, since Bazel does not notice a device that is gone.
+It does not run for a pull request labeled `ci:self-hosted`,
 as every job with a `runs-on` of its own, because that label's rule is that every
 job runs on `LINUX_RUNS_ON`'s runners.
 
 The repository is public, so a self-hosted runner must never run a fork's code:
 the job runs only by hand or for a pull request whose head branch is in this
 repository and that carries the `ci:gpu` label, which a person applies after
-reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
+reading the change; it stays in force for the pull request's later pushes, so remove it to stop them. These conditions guard this workflow only: a fork's pull request can bring a workflow of its own that names the runner's labels, so a registered runner also needs the approval setting [below](#setting-up-a-gpu-runner). The label is the one label that does start a run when applied, which is why the job is a workflow of its own: a label event on the CUDA build's workflow would cancel its run in flight and leave a skipped check behind. The runner needs `nvcc` on its `PATH`, and Bazel's output base stays in the runner user's home. Without the variable, or without the label, no job starts.
 
-The `windows` job of the same workflow runs the same test on Windows machines
+The `windows` job of the same workflow runs the same tests on Windows machines
 the repository variable `CUDA_WINDOWS_RUNNERS` lists, in the same format and
 under the same gates. The runner needs Bazelisk, Visual Studio's C++ tools, Git
 for Windows (its bash runs the steps), an NVIDIA driver and a CUDA toolkit with
@@ -855,8 +859,17 @@ for Windows (its bash runs the steps), an NVIDIA driver and a CUDA toolkit with
 
 A machine such as oxygen needs, before its entry goes into `CUDA_RUNNERS`:
 
-- a Linux runner registered for this repository with the labels its entry
-  lists, for example `self-hosted`, `linux`, `gpu` and `cuda12`;
+- a Linux runner registered for this repository itself, with the labels its entry
+  lists, for example `self-hosted`, `linux`, `gpu` and `cuda12`. The repository
+  belongs to a personal account, so a runner registered for an organization never
+  takes its jobs, and they stay queued;
+- the repository's Actions setting "Require approval for all external
+  contributors", and no approval for a fork's pull request that a person has not
+  read, its workflow files included. GitHub
+  [advises against](https://docs.github.com/en/actions/reference/security/secure-use)
+  self-hosted runners on a public repository, so prefer a runner that takes one
+  job (`--ephemeral`), runs only while it is wanted, and shares no user account
+  with anything private;
 - a working `nvidia-smi` and `nvcc` on the `PATH` of the runner's own
   environment, which a runner service or container started outside a login
   shell often lacks (`/usr/local/cuda/bin`), and, in a container, access to the
