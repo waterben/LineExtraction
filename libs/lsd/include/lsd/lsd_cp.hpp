@@ -9,7 +9,10 @@
 
 #pragma once
 
+#include <edge/edge_segment.hpp>
 #include <lsd/lsd_cc_base.hpp>
+
+#include <cmath>
 
 namespace lsfm {
 
@@ -144,7 +147,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     //! @return Pointer to array of 2 shorts: {dx, dy}
     static const short* dir_step(char d) {
       static short steps[9][2] = {{0, 0}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}, {1, 0}, {1, -1}, {0, -1}, {-1, -1}};
-      return steps[static_cast<int>(d)];
+      return steps[directionIndex(d)];
     }
 
     //! @brief Convert direction difference to cyclic difference.
@@ -649,8 +652,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     int* plsmap = lsmap_.template ptr<int>();
     const mag_type* pmag = grad_.magnitude().template ptr<mag_type>();
 
-    const short (*dmap)[4] = &dmapStore[8];
-    const short (*pdmap)[4] = dmap;
+    const short(*dmap)[4] = &dmapStore[8];
+    const short(*pdmap)[4] = dmap;
     const char* diffmap = &diffmapStore[7];
     const char* abs_diffmap = &abs_diffmapStore[7];
 
@@ -658,7 +661,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
     // check for pixel in ndir direction
     auto find_pixel = [&](SearchState& fs, char edir, char ndir) {
-      const int dirIndex = static_cast<int>(ndir);
+      const int dirIndex = directionIndex(ndir);
       int idx2 = fs.idx + pdmap[dirIndex][0];
       char edir2 = pemap[idx2];
       // pixel is already used
@@ -753,7 +756,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
     // check for thick lines and remove pixels
     auto check_dir = [&](const SearchState& ls, char ndir) -> void {
-      int idx2 = ls.idx + pdmap[static_cast<int>(ndir)][0];
+      int idx2 = ls.idx + pdmap[directionIndex(ndir)][0];
       if (pemap[idx2] < 0 || plsmap[idx2]) return;
       plsmap[idx2] = -2;
     };
@@ -777,7 +780,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     };
 
     auto move_idx = [&pemap, &pdmap, this](int& idx, char ndir) -> char {
-      idx += pdmap[static_cast<int>(ndir)][0];
+      idx += pdmap[directionIndex(ndir)][0];
       if (idx < 0 || idx >= this->size_) {
         return -2;
       }
@@ -936,7 +939,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
             if (lp.primitive.dir_next == p.primitive.dir_next) {
               float repeat = static_cast<float>(lp.size) / lp.primitive.size + 1;
               lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
-              lp.primitive.size = static_cast<ushort>(round(lp.size / repeat));
+              lp.primitive.size = static_cast<ushort>(std::round(lp.size / repeat));
             }
             // no more repeat, but current element fits to last, add last pattern and reset to no last pattern
             else {
@@ -1039,16 +1042,17 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         if (p.primitive.size > 1 && ls_dir != seg.sstate.dir) {
           // get new direction
           p.primitive.dir_next = seg.sstate.dir;
-          int diff_s = abs_diffmap[static_cast<int>(ls_dir - seg.sstate.dir)];
+          int diff_s = directionIndex(abs_diffmap[static_cast<int>(ls_dir - seg.sstate.dir)]);
 
           // check corner rule
           if (next) {
-            int diff_fs = abs_diffmap[static_cast<int>(ls_dir - fs.dir)];
+            int diff_fs = directionIndex(abs_diffmap[static_cast<int>(ls_dir - fs.dir)]);
             //                           |        |
             //                           |       /     |
             // check for hard corners  _/   or _|  or _|
-            if (find_next(fs2 = fs)) {
-              int diff_fs2 = abs_diffmap[static_cast<int>(ls_dir - fs2.dir)];
+            fs2 = fs;
+            if (find_next(fs2)) {
+              int diff_fs2 = directionIndex(abs_diffmap[static_cast<int>(ls_dir - fs2.dir)]);
               if (diff_fs > 1) {
                 if (diff_s == 2) {
                   checkEnd(CP_PATTERN_TERMINATE);
@@ -1096,7 +1100,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
             if (lp.primitive.dir_next == p.primitive.dir_next) {
               float repeat = static_cast<float>(lp.size) / lp.primitive.size + 1;
               lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
-              lp.primitive.size = static_cast<ushort>(round(lp.size / repeat));
+              lp.primitive.size = static_cast<ushort>(std::round(lp.size / repeat));
             }
             // no more repeat, but current element fits to last, add last pattern and reset to no last pattern
             else {
@@ -1195,8 +1199,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       Pattern lp, p(this->points_.size());
       SearchState ls;
 
-      const short (*fwdmap)[4] = dmap;
-      const short (*rvdmap)[4] = dmap + 4;
+      const short(*fwdmap)[4] = dmap;
+      const short(*rvdmap)[4] = dmap + 4;
 
       // CV_Assert(seg.sstate.x != 83 || seg.sstate.y != 61);
       switch (seg.sstate.dir) {
@@ -1373,7 +1377,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       max_h = 0;
 
       a = this->points_[beg->endpos() - 1] - first;
-      if ((h2 = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
+      h2 = std::abs(getX(n) * getX(a) + getY(n) * getY(a));
+      if (h2 > max_h) {
         max_h = h2;
         p_idx = beg + 1;
         no_gap = true;
@@ -1382,7 +1387,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       ++beg;
       for (; beg < end; ++beg) {
         a = this->points_[beg->begpos()] - first;
-        if ((h1 = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
+        h1 = std::abs(getX(n) * getX(a) + getY(n) * getY(a));
+        if (h1 > max_h) {
           max_h = h1;
           p_idx = beg;
           no_gap = true;
@@ -1392,7 +1398,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
 
         a = this->points_[beg->endpos() - 1] - first;
-        if ((h2 = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
+        h2 = std::abs(getX(n) * getX(a) + getY(n) * getY(a));
+        if (h2 > max_h) {
           max_h = h2;
           p_idx = beg + 1;
           no_gap = true;
@@ -1404,7 +1411,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       }
 
       a = this->points_[beg->begpos()] - first;
-      if ((h1 = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
+      h1 = std::abs(getX(n) * getX(a) + getY(n) * getY(a));
+      if (h1 > max_h) {
         max_h = h1;
         p_idx = beg;
         no_gap = true;

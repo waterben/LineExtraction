@@ -70,29 +70,14 @@ before and after.
 - **`FastMean` leaves the image.** `imgproc/mean.hpp` trims the line to the image
   and then samples the untrimmed one, bounded along its main axis only, and
   leaves the variance unset when nothing is sampled.
+- **`lineMatching.hpp` ignores a mask.** `lineMatchingLsdAndCV(cam0, cam1, lines0,
+  lines1, mask)` never passes its mask on. The header also puts `using namespace cv`
+  and a `typedef double FT` into every file that includes it.
 - **`GchGradImgInterpolate` with one band.** On equal float values rounding can put
   the variance just below 0, and its root is NaN. `GchImgInterpolate` and
   `GchGradInterpolate` clamp it.
 
 ## Other
-
-- **Clang-tidy skips the libraries' headers.** `tools/cpp/clang_tidy.py` builds
-  its database with the `system_include_paths` feature, so clang-tidy stays
-  silent about a header another target includes. Without it, 48 headers have
-  about 170 findings, `signed char` conversions and parameters passed by value
-  the most common. Fix them, then drop the feature there.
-- **Header warnings no build shows.** `lfd/lineMatching.hpp`, `lfd/FeatureTools.hpp`,
-  `utility/camera_utilities.hpp`, `edge/segment_sampler.hpp` and `lsd/lsd_edta.hpp`
-  warn under the libraries' flags, but no target with those flags includes them.
-  Give each a test that does, and fix it.
-- **Virtual calls from constructors.** The quadrature and phase-congruency
-  filters in `libs/imgproc` (`QuadratureS`, `QuadratureSF`, `QuadratureG2`,
-  `QuadratureLGF`, `PCLgf`, `PCMatlab`, `PCLSq`) and the LBD, OpenCV LBD and
-  generic LR descriptor creators in `libs/lfd` call their own virtual
-  `process()`, `odd()`, `even()`, `create_kernels()` or `setData()` from a
-  constructor. Qualify those calls with the class name (same behavior, made
-  explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
-  `.clang-tidy`'s exclusions.
 
 - **Notebooks that no longer run.** `make test-notebooks` runs each notebook
   under `examples/notebooks/` in a fresh kernel. Nine predate that check and
@@ -103,13 +88,6 @@ before and after.
   gate needs no download, so these either ship a small sample or move to
   `docs/untracked/`); two call the bindings in ways they no longer support.
   Fix one, then remove its line.
-- **Headers that do not compile on their own.** `make doc-check-cpp` parses
-  every header alone, and five fail: `edge/segment_sampler.hpp` (pointer and
-  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp` and the
-  `lsd_edlz`, `lsd_ep` and `lsd_fgioi` headers (missing includes
-  or contrib dependencies). Each is in `tools/cpp/doc-comments-baseline.txt`
-  as "clang could not parse this header"; make one self-contained, then
-  remove its line.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
@@ -122,6 +100,10 @@ before and after.
   `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
   that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
   Make it run all of them the same way and add it to that test.
+- **`LsdCP` swaps its two thresholds.** Its constructor passes `th_high` and
+  `th_low` to `LsdCCBase` in the wrong order (found by reading the code), so the
+  defaults keep only pixels above the upper threshold. Values set by name are not
+  affected. Swap them back, then measure the detector again.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

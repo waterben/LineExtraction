@@ -473,7 +473,7 @@ class Line {
 
   /// @brief Implementation of draw method.
   virtual void drawImpl(
-      cv::Mat& img, cv::Scalar color, int thickness, int lineType, double normalLength, double tipLength) const;
+      cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const;
 
  public:
   /// @brief Virtual destructor for proper inheritance.
@@ -1015,7 +1015,7 @@ class LineSegment : public Line<FT, PT> {
 
   /// @brief Implementation of draw method.
   virtual void drawImpl(
-      cv::Mat& img, cv::Scalar color, int thickness, int lineType, double normalLength, double tipLength) const {
+      cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const {
     if (this->empty()) return;
 
     point_type pt1 = this->startPoint(), pt2 = this->endPoint();
@@ -1139,7 +1139,7 @@ inline LineSegment<FT, LPT> trim2Box(const Line<FT, LPT>& l, FT max_x, FT max_y,
 /// @param tipLength Arrow tip length for normal visualization.
 template <class FT, template <class> class LPT>
 void Line<FT, LPT>::drawImpl(
-    cv::Mat& img, cv::Scalar color, int thickness, int lineType, double normalLength, double tipLength) const {
+    cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const {
   trim2Box<FT, LPT>(*this, FT(img.cols), FT(img.rows)).draw(img, color, thickness, lineType, normalLength, tipLength);
 }
 

@@ -451,7 +451,7 @@ struct PreciseZC {
         ys /= n;
 
         FT l1 = pl[idx];
-        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(idx / l.cols) + ys);
+        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(r) + ys);
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           FT diff = std::abs(l1 - l2);
@@ -505,7 +505,7 @@ struct PreciseZC {
         ys /= n;
 
         FT l1 = pl[idx];
-        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(idx / l.cols) + ys);
+        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(r) + ys);
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           FT diff = std::abs(l1 - l2);
@@ -553,7 +553,7 @@ struct PreciseZC {
         FT l1 = pl[idx];
         FT xs = pgx[idx];
         FT ys = pgy[idx];
-        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(idx / l.cols) + ys);
+        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(r) + ys);
         pdmap[idx] = -1;
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
@@ -601,7 +601,7 @@ struct PreciseZC {
         FT l1 = pl[idx];
         FT xs = pgx[idx];
         FT ys = pgy[idx];
-        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(idx / l.cols) + ys);
+        FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(r) + ys);
         pdmap[idx] = -1;
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {

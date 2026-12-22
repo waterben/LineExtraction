@@ -202,7 +202,7 @@ void solve_lbfgspp(
   double fx = 0;
   try {
     solver.minimize(objective, x, fx, Eigen::VectorXd::Constant(2, -1.0), Eigen::VectorXd::Constant(2, 1.0));
-  } catch (const std::exception&) {
+  } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): handled, see below.
     // The line search gives up on a flat or noisy stretch of the objective;
     // the best point evaluated so far is the result.
   }
@@ -347,7 +347,7 @@ void run_cppoptlib(Solver& solver,
   stop.num_iterations = static_cast<std::size_t>(iterations);
   try {
     static_cast<void>(solver.Minimize(function, cppoptlib::function::FunctionState(start)));
-  } catch (const std::exception&) {
+  } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): handled, see below.
     // As with LBFGS++: the best point evaluated so far is the result.
   }
 }

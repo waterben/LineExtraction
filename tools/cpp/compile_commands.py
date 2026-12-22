@@ -13,7 +13,9 @@ The database is made under `--config=clang`, because both of its readers are
 clang and a gcc-only flag would be an error to them. Each entry runs in
 Bazel's execution root, where every relative path in the command resolves,
 and names its source by its path in the workspace, which is where an editor
-and clang-tidy look for it. Only the packages under the C++ roots
+and clang-tidy look for it. A vendored library's include directory is a system
+one here, as a fetched dependency's is, since nothing here edits its headers.
+Only the packages under the C++ roots
 (tools/cpp/roots.txt) are built and listed; a source outside them -- a
 dependency's, or a vendored library's -- is left out, since nothing here edits
 or analyzes it.
@@ -23,6 +25,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -30,6 +34,34 @@ from pathlib import Path
 from typing import Any
 
 from tools.cpp import roots as cpp_roots
+
+
+# The output tree Bazel keeps a second copy of every include directory in.
+_OUTPUT_TREE = re.compile(r"^bazel-out/[^/]+/bin/")
+
+
+def _vendored(directory: str, roots: Sequence[str]) -> bool:
+    """Whether an include directory is in this repository, but under no root."""
+    inside = posixpath.normpath(_OUTPUT_TREE.sub("", directory))
+    if posixpath.isabs(inside) or inside == ".":
+        return False
+    return cpp_roots.root_of(f"{inside}/header", roots) is None
+
+
+def vendored_as_system(arguments: Sequence[str], roots: Sequence[str]) -> list[str]:
+    """The arguments, a vendored library's `-I<directory>` as `-isystem`.
+
+    Bazel searches a fetched dependency's headers with `-isystem`, and those of
+    a library vendored into this repository with `-I`, like its own.
+    """
+    found: list[str] = []
+    for argument in arguments:
+        directory = argument[2:] if argument.startswith("-I") else ""
+        if directory and _vendored(directory, roots):
+            found += ["-isystem", directory]
+        else:
+            found.append(argument)
+    return found
 
 
 def entries(
@@ -52,7 +84,7 @@ def entries(
         arguments[at] = absolute
         found[absolute] = {
             "directory": execroot,
-            "arguments": arguments,
+            "arguments": vendored_as_system(arguments, roots),
             "file": absolute,
         }
     return [found[path] for path in sorted(found)]

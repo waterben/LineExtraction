@@ -484,6 +484,15 @@ inline cv::Point_<T> dir2Vec8(char dir) {
   return tmp;
 }
 
+/// @brief Index of a direction into a table of offsets or differences.
+///
+/// Directions are kept in maps of char. Negative ones are regular values here: a table is addressed from its
+/// middle, so that one step past either end still finds an entry.
+///
+/// @param dir Direction or signed difference of two directions
+/// @return The same number as an int
+constexpr int directionIndex(char dir) noexcept { return static_cast<int>(dir); }
+
 /// @brief Fix a 4-direction index to valid range [0,3].
 /// Handles wraparound for direction values outside the valid range.
 /// @param dir Input direction index (may be out of range)
@@ -531,7 +540,7 @@ inline char absDiff8(char dir) {
   static char absDiffMap[] = {1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1};
   static const char* pdiff = absDiffMap + 7;
   // dir should be in range [-7, 7], use signed arithmetic for correct indexing
-  return pdiff[static_cast<int>(dir)];
+  return pdiff[directionIndex(dir)];
 }
 
 /// @brief Compute absolute direction difference for 4-direction encoding.
@@ -542,7 +551,7 @@ inline char absDiff4(char dir) {
   static char absDiffMap[] = {1, 2, 1, 0, 1, 2, 1};
   static const char* pdiff = absDiffMap + 3;
   // dir should be in range [-3, 3], use signed arithmetic for correct indexing
-  return pdiff[static_cast<int>(dir)];
+  return pdiff[directionIndex(dir)];
 }
 
 /// @brief Compute absolute direction difference for NUM_DIR directions.
@@ -582,15 +591,15 @@ inline char mapDir<8>(float xs, float ys) {
   char dmap = 0;
   // we are within +-pi/8 at x
   if (std::abs(xs) > 0.923879533f) {
-    dmap = (xs > 0 ? 2 : 6);
+    dmap = static_cast<char>(xs > 0 ? 2 : 6);
     // we are within +-pi/8 at y
   } else if (std::abs(ys) > 0.923879533f) {
-    dmap = (ys > 0 ? 4 : 0);
+    dmap = static_cast<char>(ys > 0 ? 4 : 0);
   } else {
     if (xs > 0)
-      dmap = (ys > 0 ? 3 : 1);
+      dmap = static_cast<char>(ys > 0 ? 3 : 1);
     else
-      dmap = (ys > 0 ? 5 : 7);
+      dmap = static_cast<char>(ys > 0 ? 5 : 7);
   }
   return dmap;
 }
@@ -610,7 +619,7 @@ inline char mapDir<4>(float xs, float ys) {
   } else if (std::abs(ys) > 0.923879533f) {
     dmap = 0;
   } else {
-    dmap = (xs * ys > 0 ? 3 : 1);
+    dmap = static_cast<char>(xs * ys > 0 ? 3 : 1);
   }
   return dmap;
 }

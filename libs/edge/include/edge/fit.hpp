@@ -646,7 +646,7 @@ class MEstimatorFit<FT, cv::Point> {
 
   void fit(const cv::Point* beg, const cv::Point* end, FT& cx, FT& cy, FT& nx, FT& ny) const {
     cv::Vec<float, 4> res;
-    cv::Mat tmp(end - beg, 2, CV_32SC1, const_cast<cv::Point*>(beg));
+    cv::Mat tmp(static_cast<int>(end - beg), 2, CV_32SC1, const_cast<cv::Point*>(beg));
     cv::fitLine(tmp, res, dist, param, reps, aeps);
     nx = -res[1];
     ny = res[0];

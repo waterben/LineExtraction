@@ -576,23 +576,23 @@ namespace Eigen {
 namespace internal {
 
 /// @brief Traits specialization for lsfm::Matx matrix type.
-/// @tparam _Scalar Scalar element type.
-/// @tparam _Rows Number of rows at compile time.
-/// @tparam _Cols Number of columns at compile time.
-template <typename _Scalar, int _Rows, int _Cols>
-struct traits<lsfm::Matx<_Scalar, _Rows, _Cols> > {
-  typedef _Scalar Scalar;           ///< Scalar element type.
+/// @tparam Scalar_ Scalar element type.
+/// @tparam Rows_ Number of rows at compile time.
+/// @tparam Cols_ Number of columns at compile time.
+template <typename Scalar_, int Rows_, int Cols_>
+struct traits<lsfm::Matx<Scalar_, Rows_, Cols_> > {
+  typedef Scalar_ Scalar;           ///< Scalar element type.
   typedef Dense StorageKind;        ///< Dense storage.
   typedef DenseIndex StorageIndex;  ///< Index type.
   typedef MatrixXpr XprKind;        ///< Expression kind.
   enum {
-    RowsAtCompileTime = _Rows,       ///< Compile-time rows.
-    ColsAtCompileTime = _Cols,       ///< Compile-time columns.
+    RowsAtCompileTime = Rows_,       ///< Compile-time rows.
+    ColsAtCompileTime = Cols_,       ///< Compile-time columns.
     MaxRowsAtCompileTime = Dynamic,  ///< Maximum rows (dynamic).
     MaxColsAtCompileTime = Dynamic,  ///< Maximum columns (dynamic).
-    Flags = compute_matrix_flags<_Scalar, _Rows, _Cols, lsfm::Major<_Rows, _Cols>::type, Dynamic, Dynamic>::ret,
+    Flags = compute_matrix_flags<Scalar_, Rows_, Cols_, lsfm::Major<Rows_, Cols_>::type, Dynamic, Dynamic>::ret,
     CoeffReadCost = NumTraits<Scalar>::ReadCost,
-    Options = lsfm::Major<_Rows, _Cols>::type,
+    Options = lsfm::Major<Rows_, Cols_>::type,
     InnerStrideAtCompileTime = 1,
     OuterStrideAtCompileTime = (Options & RowMajor) ? ColsAtCompileTime : RowsAtCompileTime
   };

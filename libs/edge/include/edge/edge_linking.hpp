@@ -207,7 +207,7 @@ class EsdLinking : public EsdBase<MT, index_type> {
   /// @param dir Desired movement direction
   /// @return Adjacent pixel index if valid, 0 otherwise
   inline index_type checkAdjacent(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     char ndir = pdir_[nidx];
     // is pixel already used / not set and direction is -+1
@@ -225,12 +225,12 @@ class EsdLinking : public EsdBase<MT, index_type> {
 
   // check for valid adjacent pixel by magnitude and given direction and return new index
   inline index_type checkAdjacentMag(index_type idx, char& dir) {
-    char dirn = dir - 1;
-    char dirp = dir + 1;
+    char dirn = static_cast<char>(dir - 1);
+    char dirp = static_cast<char>(dir + 1);
 
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
-    const ptrdiff_t offsetN = pdmap[static_cast<int>(dirn)];
-    const ptrdiff_t offsetP = pdmap[static_cast<int>(dirp)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
+    const ptrdiff_t offsetN = pdmap[directionIndex(dirn)];
+    const ptrdiff_t offsetP = pdmap[directionIndex(dirp)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     index_type nidxn = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offsetN);
     index_type nidxp = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offsetP);
@@ -277,7 +277,7 @@ class EsdLinking : public EsdBase<MT, index_type> {
 
   // check for thick lines and remove pixels
   inline void checkThick(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < 0) return;
     pdir_[nidx] = -4;
@@ -285,7 +285,7 @@ class EsdLinking : public EsdBase<MT, index_type> {
 
   // check for thick lines and remove pixels
   inline void checkThickMag(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < -1) return;
     pdir_[nidx] = -4;
@@ -378,8 +378,8 @@ class EsdLinking : public EsdBase<MT, index_type> {
 
 #  ifndef NO_GRADIENT_MAX_CHECK
   inline index_type findNear(index_type idx, char& dir) {
-    char dirp = dir + 1;
-    char dirn = dir - 1;
+    char dirp = static_cast<char>(dir + 1);
+    char dirn = static_cast<char>(dir - 1);
     index_type nidxp = checkAdjacent(idx, dirp);
     index_type nidxn = checkAdjacent(idx, dirn);
     if (nidxp == 0 && nidxn == 0) {

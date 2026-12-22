@@ -106,8 +106,8 @@ class ValueManager {
     NameValuePair() = default;
 
     /// @brief Construct with name, value, and optional description.
-    NameValuePair(std::string n, Value v, std::string d = std::string())
-        : name(std::move(n)), description(std::move(d)), value(std::move(v)) {}
+    NameValuePair(std::string n, const Value& v, std::string d = std::string())
+        : name(std::move(n)), description(std::move(d)), value(v) {}
   };
 
 

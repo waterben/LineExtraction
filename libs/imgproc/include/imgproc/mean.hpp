@@ -53,6 +53,7 @@ struct Mean {
     PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
     FT ret = 0;
     int n = 0;
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
     for (; offset <= length; offset += dist) {
       ret += IP::getNB(mag, tl.lineDist(offset, start));
       ++n;
@@ -90,6 +91,7 @@ struct Mean {
     FT ret = 0, ret2 = 0, val;
     variance = 0;
     int n = 0;
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
     for (; offset <= length; offset += dist) {
       val = IP::getNB(mag, tl.lineDist(offset, start));
       ret += val;
@@ -129,6 +131,7 @@ struct Mean {
     ret.reserve(static_cast<size_t>(length));
     FT offset = fmod(length, dist) / 2;
     PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
     for (; offset <= length; offset += dist) {
       ret.push_back(IP::get(mag, tl.lineDist(offset, start)));
     }
@@ -250,7 +253,7 @@ struct FastMean {
       nstep = ny / nx;
       if (getX(start) > getX(end)) nstep = -nstep;
 
-      int ybeg = static_cast<int>(getY(start) + 0.5), yend = static_cast<int>(getY(end) + 0.5);
+      int ybeg = fastRound(getY(start)), yend = fastRound(getY(end));
       if (ybeg < 1) ybeg = 1;
       if (ybeg > rows) ybeg = rows;
 
@@ -286,7 +289,7 @@ struct FastMean {
       nstep = nx / ny;
       if (getY(start) > getY(end)) nstep = -nstep;
 
-      int xbeg = static_cast<int>(getX(start) + 0.5), xend = static_cast<int>(getX(end) + 0.5);
+      int xbeg = fastRound(getX(start)), xend = fastRound(getX(end));
       if (xbeg < 1) xbeg = 1;
       if (xbeg > cols) xbeg = cols;
 
@@ -348,7 +351,7 @@ struct FastMean {
       nstep = ny / nx;
       if (getX(start) > getX(end)) nstep = -nstep;
 
-      int ybeg = static_cast<int>(getY(start) + 0.5), yend = static_cast<int>(getY(end) + 0.5);
+      int ybeg = fastRound(getY(start)), yend = fastRound(getY(end));
       if (ybeg < 1) ybeg = 1;
       if (ybeg > rows) ybeg = rows;
 
@@ -386,7 +389,7 @@ struct FastMean {
       nstep = nx / ny;
       if (getY(start) > getY(end)) nstep = -nstep;
 
-      int xbeg = static_cast<int>(getX(start) + 0.5), xend = static_cast<int>(getX(end) + 0.5);
+      int xbeg = fastRound(getX(start)), xend = fastRound(getX(end));
       if (xbeg < 1) xbeg = 1;
       if (xbeg > cols) xbeg = cols;
 
@@ -451,7 +454,7 @@ struct FastMean {
       nstep = ny / nx;
       if (getX(start) > getX(end)) nstep = -nstep;
 
-      int ybeg = static_cast<int>(getY(start) + 0.5), yend = static_cast<int>(getY(end) + 0.5);
+      int ybeg = fastRound(getY(start)), yend = fastRound(getY(end));
       if (ybeg < 1) ybeg = 1;
       if (ybeg > rows) ybeg = rows;
 
@@ -488,7 +491,7 @@ struct FastMean {
       nstep = nx / ny;
       if (getY(start) > getY(end)) nstep = -nstep;
 
-      int xbeg = static_cast<int>(getX(start) + 0.5), xend = static_cast<int>(getX(end) + 0.5);
+      int xbeg = fastRound(getX(start)), xend = fastRound(getX(end));
       if (xbeg < 1) xbeg = 1;
       if (xbeg > cols) xbeg = cols;
 

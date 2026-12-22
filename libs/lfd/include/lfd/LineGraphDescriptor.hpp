@@ -252,7 +252,8 @@ class LineGraphDescriptor {
            double weight,
            std::vector<double>& histogram) const {
     const auto index = [this, ring](int p, int d) {
-      return static_cast<std::size_t>((ring * options_.position_bins + p) * options_.direction_bins + d);
+      const int bin = (ring * options_.position_bins + p) * options_.direction_bins + d;
+      return static_cast<std::size_t>(bin);
     };
     const double upper = weight * position.fraction, lower = weight - upper;
     histogram[index(position.lower, direction.lower)] += lower * (1 - direction.fraction);

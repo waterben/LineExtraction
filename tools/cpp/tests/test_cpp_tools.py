@@ -42,7 +42,7 @@ def test_compile_commands_names_workspace_sources_and_skips_dependencies() -> No
                 "mnemonic": "CppCompile",
                 "arguments": [
                     "clang",
-                    "-Iinclude",
+                    "-Inative/a/include",
                     "-c",
                     "native/a/src/a.cpp",
                     "-o",
@@ -66,7 +66,7 @@ def test_compile_commands_names_workspace_sources_and_skips_dependencies() -> No
             "directory": "/exec",
             "arguments": [
                 "clang",
-                "-Iinclude",
+                "-Inative/a/include",
                 "-c",
                 "/work/native/a/src/a.cpp",
                 "-o",
@@ -74,6 +74,35 @@ def test_compile_commands_names_workspace_sources_and_skips_dependencies() -> No
             ],
             "file": "/work/native/a/src/a.cpp",
         }
+    ]
+
+
+def test_a_vendored_include_directory_is_a_system_one() -> None:
+    arguments = [
+        "clang",
+        "-Inative/a/include",
+        "-Ibazel-out/k8-fastbuild/bin/native/a/include",
+        "-Ivendored/lib/include",
+        "-Ibazel-out/k8-fastbuild/bin/vendored/lib/include",
+        "-Inative",
+        "-I.",
+        "-I/usr/include/lib",
+        "-isystem",
+        "external/lib",
+    ]
+    assert compile_commands.vendored_as_system(arguments, ["native"]) == [
+        "clang",
+        "-Inative/a/include",
+        "-Ibazel-out/k8-fastbuild/bin/native/a/include",
+        "-isystem",
+        "vendored/lib/include",
+        "-isystem",
+        "bazel-out/k8-fastbuild/bin/vendored/lib/include",
+        "-Inative",
+        "-I.",
+        "-I/usr/include/lib",
+        "-isystem",
+        "external/lib",
     ]
 
 

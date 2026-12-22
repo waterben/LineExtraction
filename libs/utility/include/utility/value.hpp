@@ -59,10 +59,9 @@ class Value {
       data_.str = new char[1];
       data_.str[0] = 0;
     } else {
-      size_t s = std::strlen(data);
-      data_.str = new char[s + 1];
-      data_.str[s] = 0;
-      strcpy(data_.str, data);
+      const size_t size = std::strlen(data) + 1;
+      data_.str = new char[size];
+      std::memcpy(data_.str, data, size);
     }
   }
 
@@ -106,7 +105,10 @@ class Value {
 
   /// @brief Construct from char (INT type).
   /// @param ival Character value.
-  Value(char ival) : data_(), type_(INT) { data_.ival = ival; }
+  Value(char ival) : data_(), type_(INT) {
+    // The number is meant, so its sign is kept.
+    data_.ival = ival;  // NOLINT(bugprone-signed-char-misuse)
+  }
 
   /// @brief Construct from unsigned char (INT type).
   /// @param ival Unsigned character value.
