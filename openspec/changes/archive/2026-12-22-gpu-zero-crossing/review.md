@@ -93,6 +93,13 @@ What was checked:
 Next: `openspec-apply` for the test, the header and the outcomes, `openspec-update`
 for the paths and the spec's wording.
 
+Resolved after the pass, at 1077abd: the four warnings and the first five suggestions. The
+SSE3 limit and the range between the two derivative limits have a test, the device
+cases a border of 1, the header and the README the limits, the task and the
+proposal the right paths, and the older requirement names the gradient source.
+AddressSanitizer passed again on the edge source test; the rest of `make check` is
+left to CI.
+
 ## 2026-12-22 -- task review -- 30fbfc9
 
 Fresh-context review of the whole change (one scope), read-only.

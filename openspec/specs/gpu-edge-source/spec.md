@@ -10,7 +10,8 @@ line detectors.
 ### Requirement: The switched edge source follows the backend policy
 
 `SwitchedEdgeSource::process` SHALL ask `choose_backend` with the operation name
-`edges.<derivative>.<kernel taps>`, the pixel count of the image and an input
+`edges.<derivative>.<kernel taps>`, to which a Laplace source adds
+`.<Laplacian>.<kernel taps>`, the pixel count of the image and an input
 that is not on the GPU, and SHALL run the CPU edge source it derives from when
 the choice is the CPU, and the device path when it is CUDA. It MUST report the
 backend of the last `process` and the reason of the choice. The policy MUST be
@@ -35,9 +36,15 @@ settable after construction, since a detector constructs its edge source.
 - **THEN** the image runs on the CPU, the reason names the failure and no result
   of the device is returned
 
+#### Scenario: The operation of a Laplace source names both filters
+
+- **WHEN** the calibration has a row for `edges.sobel.3.laplace.3` only and a source
+  with a Sobel of 3 taps and `LaplaceSimple` processes an image in mode `auto`
+- **THEN** the choice follows that row
+
 ### Requirement: What the device cannot do equally stays on the CPU
 
-In every mode the source SHALL run on the CPU, with a reason that names the
+In every mode a switched gradient source SHALL run on the CPU, with a reason that names the
 cause, when the derivative kernel has more taps than the GPU filters support,
 when its largest response to an 8-bit image exceeds 27 145, when the image is a
 region of a larger one or not larger than the kernel's reach, when it is not
@@ -133,3 +140,71 @@ failure once.
 
 - **WHEN** an image was processed on the device and another policy is set
 - **THEN** all four still give the last image's results
+
+### Requirement: Zero crossings of a Laplacian on the device equal the CPU's
+
+`SwitchedEdgeSource` SHALL accept an `EdgeSourceLAPLACE` of `LaplaceSimple`, `LoG` or
+`LaplaceCV` from `uchar` to `short`, of a gradient it accepts, and of `ZeroCrossing`
+with `FastZC` for 8 or 4 directions. On the device the Laplacian, the direction map
+with its -1 and -2, the seeds with their order and repetitions, and the results
+of the gradient, the linking, `threshold` and `magnitudeMax` SHALL equal those of
+the CPU source with the same options, with `es_dir_ops` 0 and 1.
+
+#### Scenario: Every result matches the CPU source
+
+- **WHEN** a device is usable, the mode is `cuda` and test images are processed with
+  each Laplacian, both numbers of directions, `es_dir_ops` 0 and 1, borders of 2 and
+  3 and several thresholds
+- **THEN** every result is equal to the CPU source's
+
+#### Scenario: Crossings that depend on each other across the whole image
+
+- **WHEN** the image is a checkerboard of single pixels, where every pixel has a
+  crossing with its right neighbor
+- **THEN** the direction map and the seeds equal the CPU source's
+
+#### Scenario: A line detector on the switched Laplace source
+
+- **WHEN** `LsdEL` processes an image with lines once with the CPU's Laplace source
+  and once with the switched one
+- **THEN** both find the same, nonzero number of segments with equal end points
+
+### Requirement: What the device cannot do equally for a Laplacian stays on the CPU
+
+In every mode a switched Laplace source SHALL run on the CPU, with a reason that
+names the cause, for the images and gradient kernels the gradient source leaves to
+the CPU, except that a derivative's response may reach 32 767; and
+when the Laplacian's kernel is larger than 11x11, or 7x7 on a CPU without SSE3, reaches
+beyond the image or can give a response above 2^24, when `es_dir_ops` is 2, when `nms_border` leaves no
+pixel, and when it is below 2 with `es_dir_ops` 0 or below 1 with `es_dir_ops` 1.
+
+#### Scenario: A zero crossing along the direction image stays on the CPU
+
+- **WHEN** `es_dir_ops` is 2 and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the option
+
+#### Scenario: A derivative whose squared magnitude can overflow stays on the CPU
+
+- **WHEN** the gradient is a Sobel of 7 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the response
+
+#### Scenario: A large Laplacian stays on the CPU
+
+- **WHEN** the Laplacian is a `LoG` of 13 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the size
+
+### Requirement: The Laplace edge source gives access to its filter
+
+`EdgeSourceLAPLACE` SHALL give access to its Laplacian filter, and every
+constructor SHALL register `es_dir_ops` and the filter's options. `LaplaceSimple`,
+`LoG` and `LaplaceCV` SHALL give the kernel they correlate the image with.
+
+#### Scenario: A source without options has them registered
+
+- **WHEN** an `EdgeSourceLAPLACE` is constructed without arguments
+- **THEN** `es_dir_ops` can be set through the options and takes effect
+
+#### Scenario: The kernel gives the filter's response
+
+- **WHEN** an image is correlated with the kernel of a `LaplaceCV` of 1 to 9 taps
+- **THEN** the result equals the filter's
