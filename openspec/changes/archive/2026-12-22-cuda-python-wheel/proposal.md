@@ -72,7 +72,7 @@ Non-goals:
   install the same modules, so two names would overwrite each other's files; with
   one name pip replaces one with the other. PyTorch names its wheels this way.
 - NVIDIA's libraries come from NVIDIA's PyPI packages and are not bundled:
-  cuBLAS, cuFFT and NPP are about 1.2 GB, and this way the project redistributes no
+  cuBLAS, cuFFT and NPP are about 1.1 GB, and this way the project redistributes no
   proprietary file.
 - The requirements are lower bounds, not pins, so the wheel installs next to a
   PyTorch of the same CUDA major version.

@@ -1,5 +1,75 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 9e4b9ba -- no critical finding, no warning, eight suggestions
+
+Mode: delta, one earlier pass, at 0c537f7. Compared with `origin/cuda` (7738d2d), which
+is merged in. Recommended for verify: opus (claude-opus-5-5, effort medium); this turn
+runs claude-opus-5-6.
+
+CRITICAL: none.
+
+WARNING: none.
+
+SUGGESTION
+
+- `openspec/changes/cuda-python-wheel/proposal.md:75`: it now gives cuBLAS, cuFFT and
+  NPP 1.2 GB. The three are 1,015 MiB on PyPI, about 1.1 GB; 1.2 GB is everything an
+  install downloads, as `decisions.md` and `docs/BAZEL.md` say.
+- `docs/internal/backlog.md:206`: cuBLAS alone is 554 of the 1,157 MiB, a little less
+  than half. It is more than half only with nvrtc (85 MiB), which nothing else
+  requires. Say "with the nvrtc package it brings".
+- `tools/release/wheel_smoke.py:51`: the filter is compared by its even response only.
+  A wrong `odd_x` or `odd_y` on the device would pass, while the spec says that the
+  filter matches.
+- `tools/release/wheel_check.py:108`: for the CPU wheel, nothing reads the modules'
+  run path, though the requirement says that the library search path stays unchanged.
+  The first pass read it by hand and found none.
+- `.github/workflows/release.yml:8`: the header names only the CUDA wheel's check, and
+  `docs/development/release.md:54` leaves the CPU wheel's out of the numbered steps.
+  The release now runs both.
+- D-001, `defaulted`: NVIDIA's packages are required, not bundled.
+  `openspec-walkthrough` can review it.
+- D-002, `defaulted`: both wheels are the distribution `lsfm`.
+  `openspec-walkthrough` can review it.
+- D-003, `defaulted`: the wheel requires cuBLAS. `openspec-walkthrough` can review it.
+
+The first pass's findings, checked again
+
+- Dropped, the CRITICAL: task 2.3 is ticked. Its outcome records a run on a GTX 1060
+  without a toolkit, where the gradient and the filter ran on the device and matched
+  the CPU. That covers the scenario "A machine with a CUDA device". This pass could not
+  repeat it.
+- Dropped, all four WARNINGs: `docs/LICENSES.md` lists nvrtc; the release checks the CPU
+  wheel before it publishes; every path the change touches is on a `Change:` line; the
+  `cuda-wheel` job selects `--config=ci`.
+- Dropped, the first six SUGGESTIONs: which wheel pip prefers, a filter on the device,
+  the finding for a fallback to the CPU, the header of `build.sh`, "self-contained", and
+  the count of 16 libraries. The three `defaulted` decisions stand, above.
+
+Checked in this pass
+
+- `wheel_check --cuda 12.6` on the CUDA wheel built from the merged tree
+  (`/tmp/rel-merged`): no finding, eight modules, 16 NVIDIA libraries, all from the
+  environment. Without `--cuda` it gives five findings on that wheel, and none on the
+  CPU wheel built before the merge. The release's pattern for the CPU wheel's file name
+  does not match the CUDA wheel's.
+- The tests under `tools/release` (30 passed, 17 of them in `test_wheel_check.py`),
+  `ruff` and `mypy` on it, `lint-shell`, `lint-actions`, `lint-spell`, `license-check`,
+  `lint_contract_test.sh`, `openspec validate --strict`, `task-format-check` and the
+  decision log: all pass.
+- Each document the lister shows as unchanged is still accurate.
+
+Not checked
+
+- The merged tree on a GPU. Task 2.3's wheel is from dec25de; since then the merge
+  changed the edge linking on the device and added line graph matching to `le_lfd`,
+  and nothing in the gradient or the filter.
+- A CPU wheel of the merged tree. `make check` and `make core-build`, which
+  `.agents/project.toml` asks for on `python/BUILD.bazel`, were not run; the pull
+  request's gate must.
+- `tools/dev/install-cuda.sh`, and both workflows: `cuda.yml` runs on the pull request,
+  `release.yml` only in a release. Disk and time on a hosted runner.
+
 ## 2026-12-22 -- openspec-verify -- 0c537f7 -- one open task, four warnings, no defect in the wheel
 
 Mode: first, no earlier pass. Compared with `origin/cuda`. Recommended for verify:
