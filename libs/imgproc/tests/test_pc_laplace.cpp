@@ -60,3 +60,18 @@ TEST(PCLSqTest, Smoke) {
   EXPECT_GE(rr.upper, rr.lower);
   // Some parameterizations can yield near-zero maps; type/shape suffices as smoke
 }
+
+// The constructor already sizes the base filter for 128x128, so a first image of that size is no change of size.
+TEST(PCLSqfTest, TakesAFirstImageOf128x128) {
+  using PCL = lsfm::PCLSqf<uchar, float>;
+  cv::Mat img(128, 128, CV_8U, cv::Scalar(20));
+  img.colRange(64, 128).setTo(200);
+  PCL fresh;
+  fresh.process(img);
+
+  PCL used;
+  used.process(img(cv::Rect(0, 0, 32, 32)));
+  used.process(img);
+  EXPECT_EQ(cv::norm(fresh.pclMag(), used.pclMag(), cv::NORM_INF), 0.0);
+  EXPECT_GT(cv::norm(fresh.pclMag(), cv::NORM_INF), 0.0);
+}

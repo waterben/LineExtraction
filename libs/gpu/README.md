@@ -200,9 +200,9 @@ replicating its last row and column as the CPU does, and transformed by
 filter and transforms both back. Phase congruency sums the responses and the
 amplitudes over the scales there, and every result, phase congruency included,
 is computed on the card and downloaded when it is first read. The one exception
-is the noise estimate (noise method -1), which downloads the amplitude of the
-first scale and runs the CPU operators' own `median` on the host; a fixed
-threshold downloads nothing. A
+is the noise estimate (noise methods -1 and -2), which downloads the amplitude of
+the first scale and runs the CPU operators' own `median` or `rayleighMode` on the
+host; a fixed threshold downloads nothing. A
 region of a larger image runs on the device and is filtered alone, as on the
 CPU. A phase congruency bank of fewer than two scales runs on the CPU in every
 mode, because the frequency spread divides by the number of scales less one. A
@@ -229,12 +229,10 @@ without one, or fail where `LSFM_REQUIRE_CUDA_DEVICE=1` is set. The same file al
 OpenCV's CPU transform, phase congruency formula included, and compares that with
 the CPU classes, which needs no device.
 
-**Differences from the CPU classes.** The Rayleigh noise estimate of `PCLgf` and
-`PCSqf` (noise method -2) is refused: `rayleighMode` writes past the end of an
-array for some images and throws for a black one. `PCSqf`'s odd filter is not
-defined at the zero frequency when both sides of the DFT size are odd (a 361x241
-image is padded to 375x243, for example); `pc_sqf` then gives NaN in every
-result but the even response, on both backends, as `PCSqf` does.
+With noise method -2 the bound on phase congruency needs one thing more. The
+Rayleigh mode is the center of the fullest of 50 bins of the amplitude, so where
+two bins are almost equally full, rounding can make the two backends pick different
+ones. Their noise thresholds, and with them the phase congruency, then differ.
 
 ## The switched matcher
 
@@ -387,9 +385,8 @@ results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside the
-sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
-NaN; a size given with `--sizes` that does is timed on those values. When the GPU
-path cannot run a frequency operator, the matcher or the LBD descriptor at one size, for example because
+sweep. When the GPU path cannot run a frequency operator, the matcher or the LBD
+descriptor at one size, for example because
 the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
 writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image

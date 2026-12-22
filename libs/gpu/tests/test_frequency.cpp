@@ -128,13 +128,8 @@ CpuReference make_reference(const PhaseCongruencySpec& spec) {
                                                  spec.sigma_on_f, spec.k, spec.cut_off, spec.gain, spec.deviation_gain,
                                                  spec.noise_method));
   }
-  auto sqf = std::make_unique<CpuSqf>(spec.scale, spec.scale_factor, spec.kernel_spacing, spec.scales, spec.k,
-                                      spec.cut_off, spec.gain, spec.deviation_gain, spec.noise_method);
-  // PCSqf has no filter bank for a first image of 128 x 128; an image of another size builds it.
-  sqf->noiseMethod(0.0);
-  sqf->process(scene(16, 24));
-  sqf->noiseMethod(static_cast<float>(spec.noise_method));
-  return reference_of(std::move(sqf));
+  return reference_of(std::make_unique<CpuSqf>(spec.scale, spec.scale_factor, spec.kernel_spacing, spec.scales, spec.k,
+                                               spec.cut_off, spec.gain, spec.deviation_gain, spec.noise_method));
 }
 
 /// @brief Expect every result of the switched operator to equal the CPU class's on an image, bit for bit.
@@ -417,11 +412,11 @@ TEST(SwitchedQuadratureLgf, ADeviceFailureFallsBackToTheCpu) {
 }
 
 TEST(SwitchedPhaseCongruency, PhaseCongruencyCpuPath) {
-  // 64 x 80 is already a DFT size, 61 x 83 is padded to 64 x 90, and 128 x 128 is the size of the CPU classes' own
-  // probe image.
-  for (const cv::Mat& img : {scene(128, 128), scene(64, 80), scene(61, 83)}) {
+  // 64 x 80 is already a DFT size, 61 x 83 is padded to 64 x 90, 45 x 75 has two odd sides, and 128 x 128 is the size
+  // of the CPU classes' own probe image.
+  for (const cv::Mat& img : {scene(128, 128), scene(64, 80), scene(61, 83), scene(45, 75)}) {
     for (const auto kind : kKinds) {
-      for (const double noise_method : {-1.0, 5.0}) {
+      for (const double noise_method : {-1.0, -2.0, 5.0}) {
         SCOPED_TRACE(lsfm::to_string(kind) + " noise " + std::to_string(noise_method));
         const PhaseCongruencySpec spec = pc_spec(kind, noise_method);
         SwitchedPhaseCongruency switched(spec, policy_of(BackendMode::kCpu), no_device());
@@ -572,8 +567,8 @@ TEST(SwitchedPhaseCongruency, ABadSpecIsRefused) {
     refused(spec);
     refused(pc_spec(kind, std::numeric_limits<double>::quiet_NaN()));
     refused(pc_spec(kind, std::numeric_limits<double>::infinity()));
-    // -2 is the CPU classes' Rayleigh estimate, which is not safe to run; other negative values mean nothing.
-    for (const double method : {-2.0, -3.0, -1.5, -0.5}) refused(pc_spec(kind, method));
+    // Negative values other than -1 and -2 mean nothing.
+    for (const double method : {-3.0, -2.5, -1.5, -0.5}) refused(pc_spec(kind, method));
     EXPECT_NO_THROW(SwitchedPhaseCongruency(pc_spec(kind, 0.0), policy_of(BackendMode::kCpu), no_device()));
   }
 }
@@ -582,9 +577,7 @@ TEST(SwitchedPhaseCongruency, TheFilterBankReproducesTheCpuResults) {
   // 64 x 80 is already a DFT size, 61 x 83 is padded to 64 x 90, 45 x 80 has one odd side and 45 x 75 two.
   for (const cv::Mat& img : {scene(64, 80), scene(61, 83), scene(45, 80), scene(45, 75)}) {
     for (const auto kind : kKinds) {
-      // With both sides odd PCSqf's odd filter is not defined at the zero frequency.
-      if (kind == PhaseCongruencyKind::kSqf && img.rows % 2 == 1 && img.cols % 2 == 1) continue;
-      for (const double noise_method : {-1.0, 0.0, 5.0}) {
+      for (const double noise_method : {-1.0, -2.0, 0.0, 5.0}) {
         const PhaseCongruencySpec spec = pc_spec(kind, noise_method);
         const std::string what = lsfm::to_string(kind) + " noise " + std::to_string(noise_method) + " of " +
                                  std::to_string(img.cols) + "x" + std::to_string(img.rows);
@@ -618,12 +611,20 @@ TEST(SwitchedPhaseCongruency, TheFilterBankReproducesTheCpuResults) {
   }
 }
 
-TEST(SwitchedPhaseCongruency, TwoOddDftSidesLeavePcSqfOnlyItsEvenResponse) {
-  SwitchedPhaseCongruency switched(pc_spec(PhaseCongruencyKind::kSqf), policy_of(BackendMode::kCpu), no_device());
-  switched.process(scene(45, 75));
-  EXPECT_TRUE(cv::checkRange(switched.even()));
-  EXPECT_FALSE(cv::checkRange(switched.odd()));
-  EXPECT_FALSE(cv::checkRange(switched.phaseCongruency()));
+TEST(SwitchedPhaseCongruency, ABlackImageHasNoPhaseCongruency) {
+  const cv::Mat black(48, 64, CV_8UC1, cv::Scalar(0));
+  for (const auto kind : kKinds) {
+    for (const double noise_method : {-1.0, -2.0}) {
+      SCOPED_TRACE(lsfm::to_string(kind) + " noise " + std::to_string(noise_method));
+      const PhaseCongruencySpec spec = pc_spec(kind, noise_method);
+      SwitchedPhaseCongruency switched(spec, policy_of(BackendMode::kCpu), no_device());
+      switched.process(black);
+      EXPECT_EQ(cv::countNonZero(switched.phaseCongruency() != 0), 0);
+
+      const lsfm::detail::FrequencyBank bank = lsfm::detail::make_phase_congruency_bank(black.size(), spec);
+      EXPECT_EQ(cv::countNonZero(accumulate(bank, black).congruency != 0), 0);
+    }
+  }
 }
 
 TEST(SwitchedPhaseCongruency, ADeviceFailureFallsBackToTheCpu) {
@@ -739,21 +740,21 @@ TEST(SwitchedPhaseCongruency, PhaseCongruencyDeviceMatchesCpu) {
     GTEST_SKIP() << "no CUDA device";
   }
   const cv::Mat parent = scene(300, 400);
-  // 240 x 320 is already a DFT size, 241 x 331 is padded to 243 x 360. Two different images of one size follow each
-  // other, as in a video, then the size changes and comes back, and the last image is a region of a larger one.
+  // 240 x 320 is already a DFT size, 241 x 331 is padded to 243 x 360 and 243 x 375 has two odd sides. Two different
+  // images of one size follow each other, as in a video, then the size changes and comes back, and one image is a
+  // region of a larger one.
   cv::Mat mirrored;
   cv::flip(scene(240, 320), mirrored, -1);
-  const std::vector<cv::Mat> images{scene(240, 320), mirrored, scene(241, 331), scene(240, 320),
-                                    parent(cv::Rect(37, 41, 311, 200))};
+  const std::vector<cv::Mat> images{
+      scene(240, 320), mirrored, scene(241, 331), scene(240, 320), parent(cv::Rect(37, 41, 311, 200)), scene(243, 375)};
   for (const auto kind : kKinds) {
-    std::vector<cv::Mat> of_kind = images;
-    // Two odd DFT sides, where PCSqf's odd filter is not defined.
-    if (kind == PhaseCongruencyKind::kLgf) of_kind.push_back(scene(243, 375));
-    for (const double noise_method : {-1.0, 5.0}) {
+    // With -2 the bound also needs the same fullest histogram bin on both backends. A failure for -2 alone can mean
+    // that two bins of one of these images are almost equally full, and not that the device computes something else.
+    for (const double noise_method : {-1.0, -2.0, 5.0}) {
       const PhaseCongruencySpec spec = pc_spec(kind, noise_method);
       SwitchedPhaseCongruency device(spec, policy_of(BackendMode::kCuda));
       CpuReference cpu = make_reference(spec);
-      for (const cv::Mat& img : of_kind) {
+      for (const cv::Mat& img : images) {
         const std::string what = lsfm::to_string(kind) + " noise " + std::to_string(noise_method) + " of " +
                                  std::to_string(img.cols) + "x" + std::to_string(img.rows);
         SCOPED_TRACE(what);
@@ -763,6 +764,22 @@ TEST(SwitchedPhaseCongruency, PhaseCongruencyDeviceMatchesCpu) {
         expect_device_matches_cpu(device, *cpu.filter, img);
         expect_close_congruency(device.phaseCongruency(), cpu.congruency->phaseCongruency(), what);
       }
+    }
+  }
+}
+
+TEST(SwitchedPhaseCongruency, ABlackImageHasNoPhaseCongruencyOnADevice) {
+  if (!lsfm::cuda_available(0)) {
+    if (device_required()) FAIL() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+    GTEST_SKIP() << "no CUDA device";
+  }
+  for (const auto kind : kKinds) {
+    for (const double noise_method : {-1.0, -2.0}) {
+      SCOPED_TRACE(lsfm::to_string(kind) + " noise " + std::to_string(noise_method));
+      SwitchedPhaseCongruency device(pc_spec(kind, noise_method), policy_of(BackendMode::kCuda));
+      device.process(cv::Mat(240, 320, CV_8UC1, cv::Scalar(0)));
+      ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+      EXPECT_EQ(cv::countNonZero(device.phaseCongruency() != 0), 0);
     }
   }
 }

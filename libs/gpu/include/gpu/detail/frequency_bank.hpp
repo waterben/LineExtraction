@@ -30,14 +30,20 @@ struct FrequencyScale {
 /// @brief What keeps the divisions of the phase congruency away from zero, the value of `PCLgf` and `PCSqf`.
 constexpr float kPhaseCongruencyEpsilon = 1e-4F;
 
+/// @brief The noise method that estimates the threshold from the median of the first scale's amplitude.
+constexpr double kNoiseMedian = -1;
+
+/// @brief The noise method that estimates the threshold from the Rayleigh mode of the first scale's amplitude.
+constexpr double kNoiseRayleigh = -2;
+
 /// @brief How the responses of a phase congruency bank are accumulated into the phase congruency.
 struct PhaseCongruencyParameters {
-  float scale_factor = 2;       ///< @brief The factor between scales, over which the noise estimate is summed
-  float k = 3;                  ///< @brief Deviations of the noise above its mean that are cut off
-  float cut_off = 0.5F;         ///< @brief The frequency spread below which a pixel is penalized
-  float gain = 10;              ///< @brief How sharply the frequency spread is weighted
-  float deviation_gain = 1.5F;  ///< @brief The weight of the phase deviation
-  double noise_method = -1;     ///< @brief -1: from the median, >= 0: the threshold itself
+  float scale_factor = 2;              ///< @brief The factor between scales, over which the noise estimate is summed
+  float k = 3;                         ///< @brief Deviations of the noise above its mean that are cut off
+  float cut_off = 0.5F;                ///< @brief The frequency spread below which a pixel is penalized
+  float gain = 10;                     ///< @brief How sharply the frequency spread is weighted
+  float deviation_gain = 1.5F;         ///< @brief The weight of the phase deviation
+  double noise_method = kNoiseMedian;  ///< @brief `kNoiseMedian`, `kNoiseRayleigh`, or >= 0: the threshold itself
 };
 
 /// @brief The filters of one image size.
@@ -65,10 +71,10 @@ struct FrequencyBank {
 
 /// @brief Whether the noise threshold is estimated from the amplitude of the first scale.
 /// @param parameters The accumulation parameters.
-/// @return True for a noise method of -1.
+/// @return True for the noise methods `kNoiseMedian` and `kNoiseRayleigh`.
 [[nodiscard]] bool needs_first_amplitude(const PhaseCongruencyParameters& parameters);
 
-/// @brief The noise threshold, as `PCLgf` and `PCSqf` compute it, with their `median`.
+/// @brief The noise threshold, as `PCLgf` and `PCSqf` compute it, with their `median` or `rayleighMode`.
 /// @param first_amplitude The amplitude of the first scale, a continuous `CV_32F` image; read only when
 /// `needs_first_amplitude` says so.
 /// @param scales The number of scales.

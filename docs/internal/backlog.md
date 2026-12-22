@@ -101,6 +101,22 @@ executes it.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
+- **Junctions against real and rendered images.** `LineGraph` is measured on
+  painted rectangles only. Score its junctions with
+  `lsfm.synthetic.evaluate_junctions` on the Wireframe dataset (images read from
+  a local path, never committed) and on rendered 3D scenes with known corners.
+- **Line graph descriptors and matching.** Describe a segment by its place in
+  the `LineGraph` (types of its nodes, angles and length ratios to its
+  neighbors) and match graphs, so that lines whose surroundings look alike are
+  told apart by what they meet. It is done when it beats LBD alone on one
+  benchmark. It belongs in `libs/lfd`, on top of `lsd/line_graph.hpp`.
+- **Support segments of `LsdCC` and `LsdCP`.** `LsdCC::lineSupportSegments()`
+  returns the chains before the split and `segments()` the pieces after it, the
+  reverse of their names. `LsdCP::lineSupportSegments()` does not compile once it
+  is used, and would list the short pieces `computeLines()` leaves out;
+  `LsdCP::segments()` starts with empty ranges, from a `resize` that should be a
+  `reserve`. Make both follow `LsdExt`, with one support range per segment; `LineGraph` can then
+  use their support points and chains.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

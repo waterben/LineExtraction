@@ -10,6 +10,7 @@
 #include <imgproc/gradient_adapter.hpp>
 #include <imgproc/pc_sqf.hpp>
 #include <imgproc/quadratureG2.hpp>
+#include <imgproc/quadratureSF.hpp>
 
 #include <gtest/gtest.h>
 
@@ -21,6 +22,14 @@ static cv::Mat makeSinus(int rows = 32, int cols = 32, double period = 8.0) {
       img.at<uchar>(r, c) = static_cast<uchar>(std::clamp(v, 0.0, 255.0));
     }
   }
+  return img;
+}
+
+// One vertical step: a feature the noise estimate of phase congruency leaves over, unlike a texture that fills the
+// image.
+static cv::Mat makeStep(int rows, int cols) {
+  cv::Mat img(rows, cols, CV_8U, cv::Scalar(20));
+  img.colRange(cols / 2, cols).setTo(200);
   return img;
 }
 
@@ -105,4 +114,49 @@ TEST(PhaseCongruencyTest, PCSqfSmoke) {
   cv::minMaxIdx(pcmap, &minv, &maxv);
   EXPECT_GE(minv, 0.0);
   EXPECT_LE(maxv, 1.0);
+}
+
+// The constructor already sizes the base filter for 128x128, so a first image of that size is no change of size.
+TEST(PhaseCongruencyTest, PCSqfTakesAFirstImageOf128x128) {
+  using PC = lsfm::PCSqf<uchar, float>;
+  const cv::Mat img = makeStep(128, 128);
+  PC fresh;
+  fresh.process(img);
+
+  PC used;
+  used.process(makeSinus(32, 32));
+  used.process(img);
+  EXPECT_EQ(cv::norm(fresh.phaseCongruency(), used.phaseCongruency(), cv::NORM_INF), 0.0);
+  EXPECT_GT(cv::norm(fresh.phaseCongruency(), cv::NORM_INF), 0.0);
+}
+
+// With both sides of the DFT odd, one filter sample is at frequency zero, where the odd filter has no direction.
+TEST(PhaseCongruencyTest, OddDftSidesGiveFiniteResults) {
+  const cv::Mat img = makeStep(45, 75);
+  ASSERT_EQ(cv::getOptimalDFTSize(img.rows), img.rows);
+  ASSERT_EQ(cv::getOptimalDFTSize(img.cols), img.cols);
+
+  lsfm::QuadratureSF<uchar, float> quadrature;
+  quadrature.process(img);
+  EXPECT_TRUE(cv::checkRange(quadrature.odd()));
+  EXPECT_TRUE(cv::checkRange(quadrature.energy()));
+
+  lsfm::PCSqf<uchar, float> pc;
+  pc.process(img);
+  EXPECT_TRUE(cv::checkRange(pc.oddx()));
+  EXPECT_TRUE(cv::checkRange(pc.oddy()));
+  EXPECT_TRUE(cv::checkRange(pc.phaseCongruency()));
+  EXPECT_GT(cv::norm(pc.phaseCongruency(), cv::NORM_INF), 0.0);
+}
+
+TEST(PhaseCongruencyTest, RayleighNoiseTakesEveryImage) {
+  lsfm::PCSqf<uchar, float> pc;
+  pc.noiseMethod(-2);
+  for (int level = 1; level <= 255; ++level) {
+    const cv::Mat img = makeSinus() * (level / 255.0);
+    pc.process(img);
+    ASSERT_TRUE(cv::checkRange(pc.phaseCongruency())) << level;
+  }
+  pc.process(cv::Mat::zeros(32, 32, CV_8U));
+  EXPECT_EQ(cv::norm(pc.phaseCongruency(), cv::NORM_INF), 0.0);
 }

@@ -115,12 +115,9 @@ inline cv::Mat_<T> range(T start, T end) {
 /// @return Row vector containing values [start, start+inc, ..., end].
 template <class T>
 inline cv::Mat_<T> range(T start, T end, T inc) {
+  // Each value comes from its index: adding `inc` up rounds, and then gives more or fewer values than were allocated.
   cv::Mat_<T> ret(1, static_cast<int>((end - start) / inc) + 1);
-  int idx = 0;
-  while (start <= end) {
-    ret(0, idx++) = start;
-    start += inc;
-  }
+  for (int i = 0; i < ret.cols; ++i) ret(0, i) = static_cast<T>(start + static_cast<T>(i) * inc);
   return ret;
 }
 
@@ -1522,7 +1519,7 @@ inline T median(const cv::Mat_<T>& src) {
 /// @brief Compute histogram of matrix values.
 /// @tparam T Element type.
 /// @param src Input matrix.
-/// @param edges Bin edges (n+1 values for n bins).
+/// @param edges Bin edges in ascending order (n+1 values for n bins); a value on an edge counts for the bin below it.
 /// @param accum If true, return cumulative histogram.
 /// @return Histogram counts (1 x nbins).
 template <class T>
@@ -1536,15 +1533,26 @@ cv::Mat_<int> hist(const cv::Mat& src, const cv::Mat& edges, bool accum = false)
     s.height = 1;
   }
 
+  if (bins < 1) return ret;
+
   int* pret = ret.ptr<int>();
+  const T* pedges = edges.ptr<T>();
+  const double first = static_cast<double>(pedges[0]);
+  const double bins_per_unit = bins / (static_cast<double>(pedges[bins]) - first);
   for (int i = 0; i < s.height; ++i) {
     const T* psrc = src.ptr<T>(i);
-    const T* pedges = edges.ptr<T>();
 
     for (int j = 0; j < s.width; ++j) {
-      for (int k = 0; k != bins; ++k) {
-        if (psrc[j] > pedges[k] && psrc[j] <= pedges[k + 1]) ++pret[k];
-      }
+      const T value = psrc[j];
+      // Also leaves out NaN, which no bin holds.
+      if (!(value > pedges[0] && value <= pedges[bins])) continue;
+      // The bin if all were equally wide, then the steps to the one whose edges hold the value. The guess is NaN for
+      // an infinite edge, and the steps then start from the last bin.
+      const double guess = (static_cast<double>(value) - first) * bins_per_unit;
+      int k = guess < bins - 1 ? static_cast<int>(guess) : bins - 1;
+      while (value <= pedges[k]) --k;
+      while (value > pedges[k + 1]) ++k;
+      ++pret[k];
     }
   }
 
@@ -1566,6 +1574,19 @@ inline cv::Mat_<int> histT(const cv::Mat_<T>& src, const cv::Mat_<T>& edges, boo
   return hist<T>(src, edges, accum);
 }
 
+/// @brief The edges of equal histogram bins from 0 to a maximum.
+/// @tparam T Element type.
+/// @param vmax The upper edge of the last bin, exactly.
+/// @param nbins Number of bins.
+/// @return Row vector of nbins + 1 edges.
+template <class T>
+inline cv::Mat_<T> histEdges(double vmax, int nbins) {
+  cv::Mat_<T> edges(1, nbins + 1);
+  for (int i = 0; i < nbins; ++i) edges(0, i) = static_cast<T>(vmax * i / nbins);
+  edges(0, nbins) = static_cast<T>(vmax);
+  return edges;
+}
+
 /// @brief Compute histogram with automatic bin edges.
 /// @tparam T Element type.
 /// @param src Input matrix.
@@ -1576,7 +1597,7 @@ template <class T>
 inline cv::Mat_<int> hist(const cv::Mat& src, int nbins = 50, bool accum = false) {
   double vmin, vmax;
   cv::minMaxIdx(src, &vmin, &vmax);
-  return hist<T>(src, range<T>(0, vmax / nbins, vmax), accum);
+  return hist<T>(src, histEdges<T>(vmax, nbins), accum);
 }
 
 /// @brief Compute histogram of typed matrix with automatic bins.
@@ -1594,12 +1615,13 @@ inline cv::Mat_<int> hist(const cv::Mat_<T>& src, int bins = 50, bool accum = fa
 /// @tparam T Element type.
 /// @param src Input matrix.
 /// @param nbins Number of histogram bins.
-/// @return Estimated mode value.
+/// @return Estimated mode value; 0 if no value is above 0.
 template <class T>
 T rayleighMode(const cv::Mat& src, int nbins = 50) {
   double vmin, vmax;
   cv::minMaxIdx(src, &vmin, &vmax);
-  cv::Mat_<T> edges = range<T>(0, static_cast<T>(vmax), static_cast<T>(vmax / nbins));
+  if (!(vmax > 0)) return 0;
+  const cv::Mat_<T> edges = histEdges<T>(vmax, nbins);
   cv::Mat_<int> h = hist<T>(src, edges);
   cv::Point midx;
   cv::minMaxLoc(h, nullptr, nullptr, nullptr, &midx);

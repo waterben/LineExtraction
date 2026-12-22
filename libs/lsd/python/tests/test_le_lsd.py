@@ -9,6 +9,7 @@ Tests cover:
   - Multi-preset support (float default, double _f64)
   - DataDescriptorEntry properties
   - Flag constants
+  - The line graph and its junction constraints
 """
 
 from __future__ import annotations
@@ -494,6 +495,131 @@ class TestCustomParams:
         det.detect(square_image_u8)
         segments = det.line_segments()
         assert isinstance(segments, list)
+
+
+# ============================================================================
+# Line graph
+# ============================================================================
+
+
+class TestLineGraph:
+    """Test the graph of a detection and its junction constraints."""
+
+    CORNERS = np.array([[29.5, 29.5], [69.5, 29.5], [69.5, 69.5], [29.5, 69.5]])
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_square_has_four_corners(
+        self, square_image_u8: np.ndarray, suffix: str
+    ) -> None:
+        det = getattr(le_lsd, f"LsdEL{suffix}")()
+        det.detect(square_image_u8)
+        graph = getattr(le_lsd, f"LineGraphBuilder{suffix}")().build(det)
+        dtype = np.float64 if suffix else np.float32
+
+        junctions = graph.constraints()
+        assert len(junctions) == 4
+        assert junctions.positions.shape == (4, 2)
+        assert junctions.positions.dtype == dtype
+        distances = np.linalg.norm(
+            junctions.positions[:, None] - self.CORNERS[None], axis=2
+        )
+        assert distances.min(axis=0).max() < 1
+        assert not junctions.occlusions.any()
+
+        # the arrays of the export fit each other
+        np.testing.assert_array_equal(junctions.offsets, [0, 2, 4, 6, 8])
+        assert junctions.lines.shape == junctions.roles.shape == (8,)
+        assert junctions.covariances.shape == (4, 2, 2)
+        assert (np.linalg.eigvalsh(junctions.covariances) > 0).all()
+        np.testing.assert_array_equal(
+            graph.node_positions[junctions.nodes], junctions.positions
+        )
+
+        # a closed outline: one edge ends where the next starts
+        ends = {int(le_lsd.LineNodeRole.Start), int(le_lsd.LineNodeRole.End)}
+        for j in range(4):
+            roles = junctions.roles[junctions.offsets[j] : junctions.offsets[j + 1]]
+            assert set(roles.tolist()) == ends
+
+    def test_graph_arrays_describe_every_segment(
+        self, square_image_u8: np.ndarray
+    ) -> None:
+        det = le_lsd.LsdEL()
+        det.detect(square_image_u8)
+        segments = det.line_segments()
+        graph = le_lsd.LineGraphBuilder().build(det)
+
+        assert graph.num_edges == len(segments)
+        assert graph.edge_nodes.shape == (graph.num_edges, 2)
+        assert graph.edge_nodes.max() < graph.num_nodes
+        assert (graph.edge_chains >= 0).all()
+        assert (graph.edge_contrasts > 0).all()
+        for i, segment in enumerate(segments):
+            start = segment.start_point()
+            node = graph.edge_nodes[i, 1 if graph.edge_reversed[i] else 0]
+            assert math.dist(graph.node_positions[node], start) < 6
+        assert graph.node_offsets[0] == 0
+        assert graph.node_offsets[-1] == len(graph.incidence_lines)
+        assert graph.node_types.shape == graph.node_validated.shape
+        assert graph.node_log_nfas[graph.node_validated].min() > 0
+        assert np.abs(graph.incidence_distances).max() <= 1
+        assert not graph.edge_occluders.any()
+        assert not graph.edge_contrast_reversals.any()
+
+    @pytest.mark.parametrize("name", ["LsdCC", "LsdCP", "LsdBurns", "LsdFBW", "LsdEP"])
+    def test_other_detectors_build_a_graph(
+        self, square_image_u8: np.ndarray, name: str
+    ) -> None:
+        det = getattr(le_lsd, name)()
+        det.detect(square_image_u8)
+        graph = le_lsd.LineGraphBuilder().build(det)
+        assert graph.num_edges == len(det.line_segments()) > 0
+        # only a detector with support ranges knows the chains
+        assert ((graph.edge_chains >= 0) == (name == "LsdEP")).all()
+
+    def test_segments_with_gradients_are_validated(
+        self, square_image_u8: np.ndarray
+    ) -> None:
+        det = le_lsd.LsdEL()
+        det.detect(square_image_u8)
+        segments = det.line_segments()
+        gx, gy = det.image_data_by_name("gx"), det.image_data_by_name("gy")
+        builder = le_lsd.LineGraphBuilder()
+        assert len(builder.build(segments, gx, gy).constraints()) == 4
+        # swapped gradients point along the edges, not across them
+        assert len(builder.build(segments, gy, gx).constraints()) == 0
+
+    def test_segments_alone_are_not_validated(self) -> None:
+        segments = [
+            le_lsd.LineSegment.from_endpoints(10, 50, 90, 50),
+            le_lsd.LineSegment.from_endpoints(50, 51, 50, 90),
+        ]
+        graph = le_lsd.LineGraphBuilder().build(segments)
+        assert len(graph.constraints()) == 0
+        junctions = graph.constraints(validated_only=False)
+        assert junctions.types.tolist() == [int(le_lsd.LineNodeType.T)]
+        assert junctions.occlusions.tolist() == [True]
+        assert junctions.lines.tolist() == [0, 1]
+        assert junctions.roles[0] == int(le_lsd.LineNodeRole.Through)
+
+    def test_options_reach_the_builder(self) -> None:
+        segments = [
+            le_lsd.LineSegment.from_endpoints(10, 50, 42, 50),
+            le_lsd.LineSegment.from_endpoints(50, 58, 50, 90),
+        ]
+        options = le_lsd.LineGraphOptions()
+        assert (
+            len(le_lsd.LineGraphBuilder(options).build(segments).constraints(False))
+            == 0
+        )
+        options.max_gap = 10
+        assert (
+            len(le_lsd.LineGraphBuilder(options).build(segments).constraints(False))
+            == 1
+        )
+        options.common_std = -1
+        with pytest.raises(ValueError, match="common_std"):
+            le_lsd.LineGraphBuilder(options)
 
 
 if __name__ == "__main__":

@@ -9,10 +9,12 @@ project_pybind_library(
     name = "lsd_python_pybind",
     srcs = [
         "src/contour_lines_binding.cpp",
+        "src/line_graph_binding.cpp",
         "src/lsd_binding.cpp",
     ],
     hdrs = [
         "src/contour_lines_binding.hpp",
+        "src/line_graph_binding.hpp",
         "src/lsd_binding.hpp",
     ],
     includes = ["src"],
