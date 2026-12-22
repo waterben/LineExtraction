@@ -4,9 +4,33 @@ load("//tools/bazel:cc.bzl", "project_cc_library", "project_cc_tests")
 
 package(default_visibility = ["//visibility:public"])
 
+_MATCHING_HDRS = [
+    "include/lfd/FeatureDescriptor.hpp",
+    "include/lfd/FeatureFilter.hpp",
+    "include/lfd/FeatureMatcher.hpp",
+]
+
+# The brute-force matcher alone, header only: a target that needs no more links
+# neither the detectors nor ARPACK, which only the pairwise matcher uses.
+project_cc_library(
+    name = "lib_lfd_matching",
+    srcs = [],
+    hdrs = _MATCHING_HDRS,
+    deps = [
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
 project_cc_library(
     name = "lib_lfd",
+    hdrs = glob(
+        ["include/**/*.hpp"],
+        exclude = _MATCHING_HDRS,
+    ),
     deps = [
+        ":lib_lfd_matching",
         "//libs/geometry:lib_geometry",
         "//libs/lsd:lib_lsd",
         "//libs/utility:lib_utility",

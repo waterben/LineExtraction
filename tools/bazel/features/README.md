@@ -22,7 +22,9 @@ This directory contains the feature flags for conditional compilation: Qt5, Open
   An alias of `@opencv//:with_cuda`, so OpenCV and its callers always agree
 - **Affects**:
   - `@opencv//:core` and, through it, everything that links OpenCV
-  - `@opencv_contrib//:cudev`, `:cudaarithm`, `:cudafilters`
+  - `@opencv_contrib//:cudev`, `:cudaarithm`, `:cudafilters`, `:cudawarping`,
+    `:cudafeatures2d`
+  - `//libs/gpu`, whose CUDA paths exist only with the flag
   - `//evaluation/performance:eval_performance` and `:test_cuda`
 
 ### cppoptlib Line Optimizer

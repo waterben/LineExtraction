@@ -48,12 +48,34 @@ congruency.phase_congruency      # float32, 0 to 1
 sizes = [(640, 480), (1920, 1080)]
 calibration = le_gpu.calibrate_gradient(sizes=sizes)
 le_gpu.calibrate_frequency(calibration, sizes=sizes)  # adds the frequency operators
-calibration.save(le_gpu.default_calibration_path())
+calibration.save("image-calibration.json")
 ```
 
-`save` replaces the whole file, also one `lsfm_gpu_calibrate` wrote. A
-calibration from `calibrate_gradient` alone holds no frequency operator, so
-saving it drops their crossovers: add them with `calibrate_frequency` first.
+`save` replaces the whole file, and a program reads one calibration file: the one
+`LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the file
+does not hold is decided by `min_pixels`. A calibration from `calibrate_gradient`
+alone holds no frequency operator, and no function here times matching, so a file
+saved from Python leaves it out. The `lsfm_gpu_calibrate` command measures all of
+them into one file.
+
+Match descriptors, one per row, by L2 distance:
+
+```python
+# float32, C-contiguous, the same number of columns (random stand-ins here)
+queries = np.random.random((500, 72)).astype(np.float32)
+candidates = np.random.random((600, 72)).astype(np.float32)
+
+matcher = le_gpu.SwitchedMatcher(k=2, radius=0.0, policy=policy)  # radius 0: no limit
+query_idx, candidate_idx, distances = matcher.match(queries, candidates)
+matcher.backend, matcher.reason  # 'cpu' or 'cuda' for this call, and why
+
+# Only the rows a mask marks non-zero take part; the indices still count every row
+query_mask = np.arange(len(queries)) % 2 == 0
+query_idx, candidate_idx, distances = matcher.match(queries, candidates, query_mask)
+```
+
+As in the other `le_*` modules, arrays must be writable and C-contiguous; wrap a
+slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 
 ## API
 
@@ -64,6 +86,8 @@ saving it drops their crossovers: add them with `calibrate_frequency` first.
 | `SwitchedGradient(kind="sobel", kernel_size=3, policy=BackendPolicy(), range=3.0, scale=100.0)` | `process(image)`, then `gx`, `gy`, `magnitude`, `direction`, `backend`, `reason`, `operation`; each result is a copy that later images do not change |
 | `SwitchedQuadratureLgf(wavelength=5.0, sigma_on_f=0.55, policy=BackendPolicy())` | The Log-Gabor quadrature filter: `process(image)`, then `even`, `odd_x`, `odd_y`, `odd` (the magnitude), `direction`, `energy`, `phase`, `backend`, `choice`, `reason`, `operation`, `parameters` (a dict by keyword) |
 | `SwitchedPhaseCongruency(kind="pc_lgf", scales=4, policy=BackendPolicy(), ...)` | Phase congruency with the bank of `PCLgf` (`'pc_lgf'`) or `PCSqf` (`'pc_sqf'`): what the quadrature filter reads back, and `phase_congruency`. Keyword only: `min_wavelength`, `wavelength_factor`, `sigma_on_f` (`pc_lgf`), `scale`, `scale_factor`, `kernel_spacing` (`pc_sqf`), `k`, `cut_off`, `gain`, `deviation_gain`, `noise_method` (-1, the median, or a fixed threshold); `ValueError` for a value out of range |
+| `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |
+| `matcher_operation(descriptor_size)` | The operation name of the policy and the calibration, such as `'match.l2.72'` |
 | `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs of the gradients; `RuntimeError` without a usable CUDA device |
 | `calibrate_frequency(calibration, sizes=[], repetitions=9, device=0)` | Times the three frequency operators with their default parameters and adds them to a `Calibration` of the device; `RuntimeError` without a usable CUDA device, `ValueError` for another device's calibration |
 | `cuda_device_count()`, `cuda_device(index)`, `cuda_available(device=0)` | The CUDA devices the process can use |

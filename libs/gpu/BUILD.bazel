@@ -1,6 +1,6 @@
 """lib_gpu - the runtime switch between the CPU and CUDA"""
 
-load("//tools/bazel:cc.bzl", "project_cc_binary", "project_cc_library", "project_cc_tests")
+load("//tools/bazel:cc.bzl", "project_cc_benchmarks", "project_cc_binary", "project_cc_library", "project_cc_tests")
 load("//tools/bazel:cuda.bzl", "project_cuda_library")
 load("//tools/bazel/features:features.bzl", "if_cuda_enabled")
 
@@ -19,11 +19,13 @@ project_cc_library(
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "//libs/lfd:lib_lfd_matching",
         "@nlohmann_json//:json",
         "@opencv//:core",
     ] + if_cuda_enabled([
         ":gpu_kernels",
         "@opencv_contrib//:cudaarithm",
+        "@opencv_contrib//:cudafeatures2d",
         "@opencv_contrib//:cudafilters",
     ]),
 )
@@ -33,8 +35,11 @@ project_cc_tests(
     deps = [":lib_gpu"],
 )
 
-# The command that times the gradients and the frequency operators on the CPU and the GPU and writes the calibration
-# the policy reads.
+# 10 000 descriptors against 10 000 take 1.6 GB on the CPU and seconds per row.
+project_cc_benchmarks(deps = [":lib_gpu"])
+
+# The command that times the gradients, the frequency operators and the matcher on the CPU and the GPU and writes the
+# calibration the policy reads.
 project_cc_binary(
     name = "lsfm_gpu_calibrate",
     srcs = ["apps/gpu_calibrate.cpp"],

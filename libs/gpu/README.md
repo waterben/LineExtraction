@@ -4,9 +4,10 @@ The runtime switch between the CPU and CUDA. The library decides, for each piece
 of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
-take: the gradient (`SwitchedGradient`) and the frequency-domain operators
-(`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`). The command that measures
-their crossovers is in this package too.
+take: the gradient (`SwitchedGradient`), the frequency-domain operators
+(`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`) and the brute-force
+descriptor matcher (`SwitchedMatcher`). The command that measures their
+crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -23,9 +24,11 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
+| **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
-| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs both and writes the file the policy reads |
+| **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
+| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
 | **cuda_memory** | `gpu/device_memory_pool.hpp` | A CUDA device's memory as such a resource |
@@ -55,7 +58,8 @@ default lies between the two.
 
 For an input on the CPU, `auto` takes the threshold of the operation from the
 calibration when it has one, and `min_pixels` otherwise. A calibration holds,
-per operation name such as `gradient.sobel.3`, timed samples (pixels, CPU
+per operation name such as `gradient.sobel.3`, timed samples (the size in pixels,
+or in descriptor pairs for matching, CPU
 milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
@@ -166,19 +170,91 @@ defined at the zero frequency when both sides of the DFT size are odd (a 361x241
 image is padded to 375x243, for example); `pc_sqf` then gives NaN in every
 result but the even response, on both backends, as `PCSqf` does.
 
+## The switched matcher
+
+`SwitchedMatcher` matches two sets of `float` descriptors, one per row of a
+`CV_32FC1` matrix, by L2 distance. A `MatcherSpec` says which matches to keep:
+the `k` nearest candidates of each query, and of those the ones no farther than
+`radius` (0 sets no maximum). Optional masks leave queries and candidates out.
+The result, a `MatchGraph`, is the `Graph` that `FmBruteForce<float,
+FdMat<float>>` of [`lib_lfd`](../lfd/README.md) fills, and on the CPU it is that
+matcher that runs.
+
+```cpp
+lsfm::MatcherSpec spec;
+spec.k = 2;
+lsfm::SwitchedMatcher matcher(spec);
+const lsfm::MatchGraph& graph = matcher.match(queries, candidates);
+// graph.distances[graph.relations[q] .. graph.relations[q + 1]) are the matches of query q.
+```
+
+Per call it asks `choose_backend` for the operation `match.l2.<size>`, `<size>`
+being the number of values of a descriptor (such as `match.l2.72`). The size of
+the work is the number of query and candidate pairs the masks include, so where
+no calibration holds the operation, `min_pixels` and `LSFM_MIN_PIXELS` are read
+as a number of pairs: with the default, `auto` takes the GPU from 4 000 000
+pairs, such as 2000 queries against 2000 candidates. `backend()` and `choice()`
+say where the last call ran and why.
+
+A call with `k` = 0, which keeps every candidate, runs on the CPU in every mode:
+the result is as large as the search, so copying and sorting it would dominate.
+Where the device fails, running out of its memory included, the call runs on the
+CPU and the reason starts with `the device failed`. The device cannot rank a
+distance that is not a finite `float`, such as that of a descriptor holding a
+NaN; where that leaves a query with fewer than `k` candidates, the call runs on
+the CPU too and says so. A NaN in a candidate that enough others outrank goes
+unnoticed, and has no defined place on the CPU either.
+
+On a device, `cv::cuda::DescriptorMatcher` chooses the `k` candidates of each
+query and the host computes their distances again with `FdMat<float>::distance`,
+then orders them and applies `radius`. A pair's distance is therefore the CPU's;
+only the choice among candidates at nearly equal distances can differ. Per query
+the device gives as many matches as the CPU, at distances equal within a
+relative 1e-4, and the same candidate where the neighboring distances differ by
+more than that; a candidate within 1e-4 of `radius` may be kept on one side and
+dropped on the other. That comparison is `DeviceMatchesCpu` in
+`tests/test_switched_matcher.cpp`, which skips without a device and fails instead
+where `LSFM_REQUIRE_CUDA_DEVICE=1` is set.
+
+Both paths need memory that grows with the number of pairs. For `k` other than 2
+the device holds one `float` per pair, queries times candidates, while it
+selects. On the CPU, `FmBruteForce` holds 16 bytes per pair before it trims to
+`k`.
+
+## Benchmark
+
+```bash
+bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:bench_matcher
+```
+
+`bench_matcher` times `SwitchedMatcher` in mode `cpu`, `cuda` and `auto`, `auto`
+with the default `BackendPolicy`, on 1000, 4000 and 10000 query and as many
+candidate descriptors of 72 values with `k` = 2. Each row's label names the
+backend that ran, and `pairs_per_second` counts the descriptor pairs compared.
+On a machine without a usable CUDA device the `cuda` rows are skipped with an
+error message, and the `auto` rows show `cpu`. The CPU matcher takes 1.6 GB for
+10000 against 10000; `-- --benchmark_filter=/1000/` runs the smallest rows
+alone. Measured times are in the
+[performance README](../../evaluation/performance/README.md#oxygen-descriptor-matching).
+
 ## Measuring the crossover
 
 ```bash
-bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
-    --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160
+bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
+    --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160 --counts 250,1000,4000
 ```
+
+Measure with `-c opt`, as the programs that use the file are built: without it
+the CPU paths are far slower and the crossover comes out too low.
 
 At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
-`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It prints the crossover it finds for
-each and writes one `Calibration` that holds them all to `--out`, by default the
-file the policy reads.
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher at each number
+of descriptors. It prints the crossover it finds for each and writes one
+`Calibration` that holds them all to `--out`, by default the file the policy
+reads. Every run measures everything and replaces the file, so a sweep of one's
+own needs both `--sizes` and `--counts`.
 
 A timed pass is what a caller with a host image pays: the upload, the computation
 and the download of every result. For a gradient these are `gx`, `gy`, the
@@ -196,12 +272,23 @@ Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside the
 sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
 NaN; a size given with `--sizes` that does is timed on those values. When the GPU
-path cannot run a frequency operator at one size, for example because the device
-runs out of memory for a filter bank at 3840x2160, the command reports the reason,
-writes the other operations, and exits with 1; `--sizes` limits the sweep. A
+path cannot run a frequency operator or the matcher at one size, for example because
+the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
+writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
 too large for the card is tried on the GPU, runs out of memory and is then
 computed on the CPU, every time. Use mode `cpu` for such images.
+
+For matching it times `SwitchedMatcher` with `k` = 2 on random descriptors of
+unit length with 72 values, the size of an LBD descriptor, as many queries as
+candidates, copies included, and writes the operation `match.l2.72`. Its sizes
+are descriptor pairs: a count of 1000 is a size of 1 000 000. `--counts` takes
+counts from 1 to 20000; without it they are 50, 100, 250, 500, 1000, 2000 and
+4000, the last of which is 16 million pairs and takes 256 MB in the CPU
+matcher. For `k` other than 2 the device makes one pass per neighbor over all
+pairs, so its time grows with `k` while the policy sees only the pairs, and a
+crossover measured at `k` = 2 is optimistic for a large `k`.
+
 On a machine without a usable CUDA device it prints so and writes nothing.
 
 ## Device memory
@@ -240,10 +327,10 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient, the frequency operators and the
-calibration ([bindings](python/README.md)), and is part of
-the `lsfm` wheel, where the GPU is never available unless the wheel was built
-with CUDA.
+`le_gpu` exposes the same switch, the gradient, the frequency operators, the
+matcher and the calibration ([bindings](python/README.md)), and is part of the
+`lsfm` wheel, where the GPU is never available unless the wheel was built with
+CUDA.
 
 The specification is
 [the gpu-backend-policy spec](../../openspec/specs/gpu-backend-policy/spec.md).

@@ -12,6 +12,8 @@ CUDA components, which exist only with --@opencv//:with_cuda:
 - cudev: The device-side templates the CUDA modules are written with
 - cudaarithm: Matrix arithmetic, reductions and the FFT
 - cudafilters: Image filters
+- cudawarping: Resize, remap, warp and image pyramids
+- cudafeatures2d: Descriptor matchers, FAST and ORB
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
@@ -261,6 +263,92 @@ cc_library(
         ":cudafilters_headers",
         "@cuda//:npp",
         "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+# cudawarping - Resize, remap, warp and pyramids
+cc_library(
+    name = "cudawarping_headers",
+    hdrs = glob([
+        "modules/cudawarping/include/**/*.hpp",
+        "modules/cudawarping/src/**/*.hpp",
+    ]),
+    includes = ["modules/cudawarping/include"],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudev",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+cuda_library(
+    name = "cudawarping_cuda",
+    srcs = glob(["modules/cudawarping/src/cuda/*.cu"]),
+    copts = _CUDA_COPTS,
+    target_compatible_with = _CUDA_ONLY,
+    deps = [":cudawarping_headers"],
+)
+
+cc_library(
+    name = "cudawarping",
+    srcs = glob(["modules/cudawarping/src/*.cpp"]),
+    copts = [
+        "-D__OPENCV_BUILD=1",
+        "-DHAVE_OPENCV_CUDEV",
+    ],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudawarping_cuda",
+        ":cudawarping_headers",
+        "@cuda//:npp",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+# cudafeatures2d - Descriptor matchers, FAST, ORB
+cc_library(
+    name = "cudafeatures2d_headers",
+    hdrs = glob([
+        "modules/cudafeatures2d/include/**/*.hpp",
+        "modules/cudafeatures2d/src/**/*.hpp",
+    ]),
+    includes = ["modules/cudafeatures2d/include"],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudaarithm_headers",
+        ":cudafilters_headers",
+        ":cudawarping_headers",
+        "@opencv//:features2d",
+    ],
+)
+
+cuda_library(
+    name = "cudafeatures2d_cuda",
+    srcs = glob(["modules/cudafeatures2d/src/cuda/*.cu"]),
+    copts = _CUDA_COPTS,
+    target_compatible_with = _CUDA_ONLY,
+    deps = [":cudafeatures2d_headers"],
+)
+
+cc_library(
+    name = "cudafeatures2d",
+    srcs = glob(["modules/cudafeatures2d/src/*.cpp"]),
+    copts = [
+        "-D__OPENCV_BUILD=1",
+        "-DHAVE_OPENCV_CUDEV",
+    ],
+    target_compatible_with = _CUDA_ONLY,
+    deps = [
+        ":cudaarithm",
+        ":cudafeatures2d_cuda",
+        ":cudafeatures2d_headers",
+        ":cudafilters",
+        ":cudawarping",
+        "@opencv//:core",
+        "@opencv//:features2d",
         "@opencv//:imgproc",
     ],
 )
