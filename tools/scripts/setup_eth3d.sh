@@ -5,7 +5,9 @@
 #
 # Downloads selected scenes from the ETH3D multi-view stereo benchmark.
 # These provide calibrated multi-view image sets with ground truth point
-# clouds for evaluating 3D line reconstruction.
+# clouds for evaluating 3D line reconstruction. With --depth it also downloads
+# the laser-scanned depth of the photos, which evaluation/python's
+# line_graph_benchmark needs.
 #
 # The archives are .7z format hosted at https://www.eth3d.net/data/.
 # Extraction uses p7zip (7z) if available, otherwise falls back to the
@@ -27,6 +29,9 @@
 # Options:
 #   --scenes LIST       Comma-separated scene names
 #                       (default: courtyard,delivery_area,electro)
+#   --depth             Also download the depth maps, training scenes only.
+#                       This triples the download (about 1.3 GB a scene) and
+#                       leaves about 6 MB per photo.
 #   --type TYPE         "training" or "test" (default: training)
 #   --clean             Remove existing data before download
 #   --skip-checksum     Bypass SHA-256 verification (use only to obtain initial hash)
@@ -34,9 +39,12 @@
 #
 # Output:
 #   resources/datasets/ETH3D/<scene>/images/       - Multi-view images
-#   resources/datasets/ETH3D/<scene>/cameras.txt   - Camera parameters
-#   resources/datasets/ETH3D/<scene>/images.txt    - Image list
+#   resources/datasets/ETH3D/<scene>/dslr_calibration_undistorted/
+#                                                  - Calibration as provided
 #   resources/datasets/ETH3D/<scene>/cameras.json  - Converted camera params
+#                                                    and pairs of photos
+#   resources/datasets/ETH3D/<scene>/depth/        - Depth of the undistorted
+#                                                    photos (--depth)
 #
 # =============================================================================
 
@@ -50,34 +58,47 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 DATASET_DIR="${WORKSPACE_ROOT}/resources/datasets/ETH3D"
 VENV_PYTHON="${WORKSPACE_ROOT}/.venv/bin/python"
+CONVERTER="${SCRIPT_DIR}/convert_eth3d.py"
 
 # Defaults
 SCENES="courtyard,delivery_area,electro"
 SPLIT="training"
 CLEAN=false
+WITH_DEPTH=false
 SKIP_CHECKSUM=false
 
 # ETH3D download base URL
 BASE_URL="https://www.eth3d.net/data"
 
-# SHA-256 checksums for ETH3D undistorted archives.
-# Populate each entry after a trusted download by running:
-#   sha256sum <scene>_dslr_undistorted.7z
-# Leave empty to require --skip-checksum.
-declare -A SCENE_SHA256=(
-    ["courtyard"]=""
-    ["delivery_area"]=""
-    ["electro"]=""
-    ["facade"]=""
-    ["kicker"]=""
-    ["meadow"]=""
-    ["office"]=""
-    ["pipes"]=""
-    ["playground"]=""
-    ["relief"]=""
-    ["relief_2"]=""
-    ["terrace"]=""
-    ["terrains"]=""
+# SHA-256 checksums of the archives, by name. ETH3D publishes none: these were
+# taken from downloads on 2026-12-22. For another scene, run
+#   sha256sum <archive>
+# after a trusted download, or pass --skip-checksum.
+declare -A ARCHIVE_SHA256=(
+    ["courtyard_dslr_depth"]="c0a149fd43c3f3aaad2ea12cd070613ceb8b4835f115eeb2557cd8212c862639"
+    ["courtyard_dslr_jpg"]="91addd6e1f8be6d68ebac1c967ca934c06e8acaeee002d7cd9480fc223a37aef"
+    ["courtyard_dslr_undistorted"]="9dc3126363bc89b229e2b564c7725f1b858a52b46a5452ccfb9e9eb8e72ba26d"
+    ["delivery_area_dslr_depth"]="e6edc65b5b6de343876382040c839405eef79abed33319aa377883f4ddc5775a"
+    ["delivery_area_dslr_jpg"]="f8190ebdf670935fb93ed2a6e66210a2bcc4633b6f698033855a75cac254f973"
+    ["delivery_area_dslr_undistorted"]="9acf5efec4b99a69b89ebb87b403259730756c1a510307c92e5f2ce2d22658f3"
+    ["electro_dslr_depth"]="6bc610ebaca28411992100d07fed6d06e878b5fdd328f5a5bdfee5a8e2ad12aa"
+    ["electro_dslr_jpg"]="79458010d309828aa59daa62e8b7cd88edd7cd5bd282d614b3e1da11bbb7f357"
+    ["electro_dslr_undistorted"]="0d2bc31fec0032b8fb20703abba8e45ef7a395c13d2d3476adc1f4dd4ffd7d8b"
+    ["facade_dslr_depth"]="f44b013efed624fb90b5e10e651ef3dd750cf621017db021c5b7dfcff868131d"
+    ["facade_dslr_jpg"]="d9570f38fcb026b6a10946b83fa42b7bd7ff40ed7ead044aab4fd0364329a13b"
+    ["facade_dslr_undistorted"]="046e577388db0633eeb2d8d72da6a2de53857434b4a7a98e4c97485795f9ce82"
+    ["kicker_dslr_depth"]="fbb7f269604edf78a3f28733d6aa4153d829c41d0fc3dc325d7d4d0c93d0325f"
+    ["kicker_dslr_jpg"]="b0d0d73accc6fc8fa87db81fc8053d4c27ca5cbb776982533f30149d929fe493"
+    ["kicker_dslr_undistorted"]="cc4ee2c119f296dc8f8fbce97fd76a25ce2f21d983bf81b2ca0f7849949fc070"
+    ["office_dslr_depth"]="aa2e421079eff69a25332e41c81f2f7ecfea54de97bd30f49e2435cc7c700d8b"
+    ["office_dslr_jpg"]="bc2bfdf784b0cb8139832b8339ad533be022901a635969fefe9d8bc2b9fff07d"
+    ["office_dslr_undistorted"]="316c0c10c79cc173e4b5c26102fed3caedbde7e1865fd896ae15423f0f8cf04c"
+    ["pipes_dslr_depth"]="12300888d47911d453727c439072ea1da309f307ed443a5c43abb53bdee6c628"
+    ["pipes_dslr_jpg"]="e2f81386e24dbefcd7090b02431e510b288f61df69591c04fb483056ad0f6ab6"
+    ["pipes_dslr_undistorted"]="718981351c14e84759fcc73215e7251fce93d6e9ea1fe24f9e15f1028232c12c"
+    ["terrace_dslr_depth"]="eadb9463742d3fcf8824938804c91f0e43591b775f6feb7ccfede770ee4819ea"
+    ["terrace_dslr_jpg"]="7b0e31d726fe2d085f5b17b58fb73faa38bfcda1ff00367e841b492fc3192afb"
+    ["terrace_dslr_undistorted"]="586980a32f660bbe1f5107f031246440347ad4ce8d0d0e863e829e818c66d957"
 )
 
 # Colors for output
@@ -93,7 +114,7 @@ log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_step()  { echo -e "${BLUE}[STEP]${NC} $1"; }
 
 show_help() {
-    head -35 "$0" | tail -30
+    sed -n '5,/^set /{/^#/s/^# \{0,1\}//p}' "$0"
     exit 0
 }
 
@@ -105,9 +126,12 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --type)
-            # shellcheck disable=SC2034 # accepted for compatibility, not used yet
             SPLIT="$2"
             shift 2
+            ;;
+        --depth)
+            WITH_DEPTH=true
+            shift
             ;;
         --clean)
             CLEAN=true
@@ -133,6 +157,16 @@ done
 
 if ! command -v curl &> /dev/null && ! command -v wget &> /dev/null; then
     log_error "Neither curl nor wget found. Install one and retry."
+    exit 1
+fi
+
+if ! "$VENV_PYTHON" -c "import numpy" 2> /dev/null; then
+    log_error "No Python venv with numpy found; run 'uv sync' and then this script again."
+    exit 1
+fi
+
+if [[ "$WITH_DEPTH" == true ]] && [[ "$SPLIT" != "training" ]]; then
+    log_error "ETH3D has depth for its training scenes only."
     exit 1
 fi
 
@@ -192,7 +226,7 @@ verify_sha256() {
 
     if [[ -z "${expected}" ]]; then
         log_error "  No SHA-256 checksum configured for ${label}."
-        log_error "  Run: sha256sum \"${archive}\" and add the hash to SCENE_SHA256 in this script."
+        log_error "  Run: sha256sum \"${archive}\" and add the hash to ARCHIVE_SHA256 in this script."
         log_error "  Re-run with --skip-checksum to bypass temporarily."
         rm -f "${archive}"
         return 1
@@ -218,22 +252,65 @@ verify_sha256() {
     log_info "  Checksum OK for ${label}."
 }
 
+# Usage: extract_7z <archive> <directory> [path in the archive]
 extract_7z() {
     local archive="$1"
     local dest_dir="$2"
+    local only=("${@:3}")
     if [[ "$USE_7Z" == true ]]; then
         if command -v 7z &> /dev/null; then
-            7z x -o"$dest_dir" -y "$archive" > /dev/null
+            7z x -o"$dest_dir" -y "$archive" "${only[@]}" > /dev/null
         else
-            7za x -o"$dest_dir" -y "$archive" > /dev/null
+            7za x -o"$dest_dir" -y "$archive" "${only[@]}" > /dev/null
         fi
     elif [[ "$USE_PY7ZR" == true ]]; then
         "$VENV_PYTHON" -c "
 import py7zr, sys
 with py7zr.SevenZipFile(sys.argv[1], 'r') as z:
-    z.extractall(sys.argv[2])
-" "$archive" "$dest_dir"
+    only = sys.argv[3:]
+    names = [n for n in z.getnames() if not only or n.startswith(only[0] + '/')]
+    z.extract(sys.argv[2], targets=names)
+" "$archive" "$dest_dir" "${only[@]}"
     fi
+}
+
+# Download, check and unpack one archive of a scene into its directory.
+# Usage: fetch_archive <scene> <kind> [path in the archive]
+fetch_archive() {
+    local scene="$1"
+    local name="$1_dslr_$2"
+    local archive="${DATASET_DIR}/${name}.7z"
+    local unpacked="${DATASET_DIR}/${name}"
+
+    log_info "  Fetching ${BASE_URL}/${name}.7z..."
+    if ! download_file "${BASE_URL}/${name}.7z" "$archive"; then
+        rm -f "$archive"
+        log_warn "  Download failed for ${name}."
+        log_warn "  See: https://www.eth3d.net/datasets"
+        return 1
+    fi
+    verify_sha256 "$archive" "${ARCHIVE_SHA256[$name]:-}" "$name" || exit 1
+
+    log_info "  Extracting ${name}.7z..."
+    rm -rf "$unpacked"
+    # "set -e" does not hold in here, since the caller tests the result.
+    if ! extract_7z "$archive" "$unpacked" "${@:3}"; then
+        rm -rf "$archive" "$unpacked"
+        log_error "  Extraction failed for ${name}."
+        return 1
+    fi
+    rm -f "$archive"
+    # Every archive holds one folder named after the scene.
+    local folder target
+    for folder in "${unpacked}/${scene}"/*; do
+        target="${DATASET_DIR}/${scene}/$(basename "$folder")"
+        if ! rm -rf "$target" || ! mv "$folder" "$target"; then
+            rm -rf "$unpacked"
+            log_error "  Cannot write ${target}."
+            return 1
+        fi
+    done
+    rm -rf "$unpacked"
 }
 
 # --------------------------------------------------------------------------
@@ -249,143 +326,47 @@ mkdir -p "$DATASET_DIR"
 
 IFS=',' read -ra SCENE_ARRAY <<< "$SCENES"
 
+FAILED=()
 for scene in "${SCENE_ARRAY[@]}"; do
     scene_dir="${DATASET_DIR}/${scene}"
     marker="${scene_dir}/.download_complete"
+    depth_marker="${scene_dir}/.depth_complete"
 
-    if [[ -f "$marker" ]]; then
-        log_info "Scene ${scene} already downloaded, skipping."
-        continue
-    fi
-
-    log_step "Downloading scene: ${scene}"
+    log_step "Setting up scene: ${scene}"
     mkdir -p "$scene_dir"
-
-    # ETH3D per-scene undistorted images archive:
-    #   https://www.eth3d.net/data/{scene}_dslr_undistorted.7z
-    archive_name="${scene}_dslr_undistorted.7z"
-    archive_url="${BASE_URL}/${archive_name}"
-    archive_path="${DATASET_DIR}/${archive_name}"
-
-    log_info "  Fetching ${archive_url}..."
-    if download_file "$archive_url" "$archive_path"; then
-        verify_sha256 "$archive_path" "${SCENE_SHA256[$scene]:-}" "$scene" || exit 1
-        log_info "  Extracting (${archive_name})..."
-        extract_7z "$archive_path" "$scene_dir"
-        rm -f "$archive_path"
-
-        # ETH3D archives extract into a subfolder named after the scene;
-        # flatten so that images/ and calibration/ live directly under scene_dir.
-        inner_dir="${scene_dir}/${scene}"
-        if [[ -d "$inner_dir" ]]; then
-            # Move contents up one level.
-            shopt -s dotglob
-            mv "$inner_dir"/* "$scene_dir/" 2>/dev/null || true
-            shopt -u dotglob
-            rmdir "$inner_dir" 2>/dev/null || true
-        fi
-
-        touch "$marker"
-        log_info "  Scene ${scene} extracted."
+    if [[ -f "$marker" ]]; then
+        log_info "  Photos already downloaded."
     else
-        log_warn "  Download failed for ${scene}."
-        log_warn "  ETH3D may require manual download (registration)."
-        log_warn "  See: https://www.eth3d.net/datasets"
-        log_warn "  Place extracted data in: ${scene_dir}/"
-        continue
-    fi
-
-    # Try to parse COLMAP cameras.txt → cameras.json for convenience.
-    # ETH3D undistorted archives contain:
-    #   dslr_calibration_undistorted/cameras.txt  (COLMAP cameras)
-    #   dslr_calibration_undistorted/images.txt   (COLMAP images)
-    #   images/dslr_images_undistorted/*.JPG       (actual images)
-    colmap_cameras="${scene_dir}/dslr_calibration_undistorted/cameras.txt"
-    colmap_images="${scene_dir}/dslr_calibration_undistorted/images.txt"
-
-    if [[ -f "$colmap_cameras" ]] && [[ -f "$colmap_images" ]]; then
-        log_info "  Converting COLMAP calibration to cameras.json..."
-        if [[ -x "$VENV_PYTHON" ]]; then
-            "$VENV_PYTHON" -c "
-import json, sys, os
-from pathlib import Path
-
-import numpy as np
-
-scene_dir = Path('${scene_dir}')
-cam_file = scene_dir / 'dslr_calibration_undistorted' / 'cameras.txt'
-img_file = scene_dir / 'dslr_calibration_undistorted' / 'images.txt'
-
-# Parse cameras.txt (COLMAP format)
-cameras = {}
-with open(cam_file) as f:
-    for line in f:
-        line = line.strip()
-        if line.startswith('#') or not line:
+        if ! fetch_archive "$scene" undistorted; then
+            FAILED+=("$scene")
             continue
-        parts = line.split()
-        cam_id = int(parts[0])
-        model = parts[1]
-        w, h = int(parts[2]), int(parts[3])
-        params = [float(x) for x in parts[4:]]
-        if model == 'PINHOLE':
-            fx, fy, cx, cy = params[:4]
-        elif model in ('SIMPLE_PINHOLE', 'SIMPLE_RADIAL'):
-            fx = fy = params[0]
-            cx, cy = params[1], params[2]
-        else:
-            fx = fy = params[0] if params else 500.0
-            cx, cy = w / 2, h / 2
-        cameras[cam_id] = {
-            'K': [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],
-            'width': w,
-            'height': h,
-        }
-
-# Parse images.txt (COLMAP format — every other line is an image)
-frames = []
-with open(img_file) as f:
-    lines = [l.strip() for l in f if l.strip() and not l.startswith('#')]
-
-for i in range(0, len(lines), 2):
-    parts = lines[i].split()
-    if len(parts) < 10:
-        continue
-    qw, qx, qy, qz = [float(x) for x in parts[1:5]]
-    tx, ty, tz = [float(x) for x in parts[5:8]]
-    cam_id = int(parts[8])
-    img_name = parts[9]
-
-    # Quaternion to rotation matrix
-    q = np.array([qw, qx, qy, qz])
-    q = q / np.linalg.norm(q)
-    w_, x_, y_, z_ = q
-    R = np.array([
-        [1 - 2*(y_**2 + z_**2), 2*(x_*y_ - w_*z_), 2*(x_*z_ + w_*y_)],
-        [2*(x_*y_ + w_*z_), 1 - 2*(x_**2 + z_**2), 2*(y_*z_ - w_*x_)],
-        [2*(x_*z_ - w_*y_), 2*(y_*z_ + w_*x_), 1 - 2*(x_**2 + y_**2)],
-    ])
-
-    cam = cameras.get(cam_id, {})
-    frames.append({
-        'image': img_name,
-        'R': R.tolist(),
-        't': [tx, ty, tz],
-        **cam,
-    })
-
-out_path = scene_dir / 'cameras.json'
-with open(out_path, 'w') as f:
-    json.dump({'scene': '${scene}', 'n_images': len(frames), 'frames': frames}, f, indent=2)
-print(f'  Wrote cameras.json with {len(frames)} frames')
-" 2>&1 || log_warn "  COLMAP conversion failed."
-        else
-            log_warn "  Python venv not found; COLMAP conversion skipped."
         fi
-    else
-        log_warn "  COLMAP calibration files not found in extracted data."
+        touch "$marker"
     fi
 
+    # The depth belongs to the original, distorted photos, so it needs their
+    # calibration, which only comes with these photos.
+    convert_args=()
+    if [[ "$WITH_DEPTH" == true ]] && [[ -f "$depth_marker" ]]; then
+        log_info "  Depth already downloaded."
+    elif [[ "$WITH_DEPTH" == true ]]; then
+        if ! fetch_archive "$scene" depth || ! fetch_archive "$scene" jpg "${scene}/dslr_calibration_jpg"; then
+            FAILED+=("$scene")
+            continue
+        fi
+        convert_args+=(--depth)
+    fi
+
+    log_info "  Converting the calibration..."
+    if ! "$VENV_PYTHON" "$CONVERTER" "$scene_dir" "${convert_args[@]}"; then
+        FAILED+=("$scene")
+        continue
+    fi
+    if [[ ${#convert_args[@]} -gt 0 ]]; then
+        # 97 MB per photo, resampled into depth/ by now
+        rm -rf "${scene_dir}/ground_truth_depth" "${scene_dir}/dslr_calibration_jpg"
+        touch "$depth_marker"
+    fi
     log_info "  Scene ${scene} ready."
 done
 
@@ -395,10 +376,17 @@ echo ""
 echo "Available scenes:"
 for scene in "${SCENE_ARRAY[@]}"; do
     scene_dir="${DATASET_DIR}/${scene}"
+    depth_marker="${scene_dir}/.depth_complete"
     if [[ -d "$scene_dir" ]]; then
         n_images=$(find "$scene_dir" -name "*.JPG" -o -name "*.jpg" -o -name "*.png" 2>/dev/null | wc -l)
         has_json="no"
         [[ -f "${scene_dir}/cameras.json" ]] && has_json="yes"
-        echo "  ${scene}: ${n_images} images, cameras.json: ${has_json}"
+        has_depth="no"
+        [[ -f "${depth_marker}" ]] && has_depth="yes"
+        echo "  ${scene}: ${n_images} images, cameras.json: ${has_json}, depth: ${has_depth}"
     fi
 done
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+    log_error "Not set up: ${FAILED[*]}"
+    exit 1
+fi

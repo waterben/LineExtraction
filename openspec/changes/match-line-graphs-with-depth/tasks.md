@@ -19,11 +19,11 @@ Touches: `libs/lsd/`, `docs/internal/backlog.md`
 Depends: none
 Touches: `tools/scripts/`, `resources/`
 
-- [ ] 2.1 Depth of the original photos is brought to the undistorted ones, and photos that see the same points are listed
+- [x] 2.1 Depth of the original photos is brought to the undistorted ones, and photos that see the same points are listed
   - Test: `tools/scripts/tests/test_convert_eth3d.py::test_converts_a_scene` -- fails today because no such converter exists
   - Change: `tools/scripts/convert_eth3d.py`, `tools/scripts/__init__.py`, `tools/scripts/tests/__init__.py`, `tools/scripts/tests/test_convert_eth3d.py`
   - Validate: `uv run pytest tools/scripts/tests/test_convert_eth3d.py`
-- [ ] 2.2 One command downloads, checks and converts a scene with its depth
+- [x] 2.2 One command downloads, checks and converts a scene with its depth
   - Test: none -- it downloads data that never enters the repository; what it converts is tested by 2.1
   - Change: `tools/scripts/setup_eth3d.sh`, `resources/README.md`, `resources/datasets/BUILD.bazel`
   - Validate: `shellcheck -x tools/scripts/setup_eth3d.sh`, `./tools/scripts/setup_eth3d.sh --scenes pipes --depth`

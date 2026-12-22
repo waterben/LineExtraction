@@ -141,8 +141,11 @@ High-resolution calibrated multi-view image sets with ground-truth point clouds 
 
 - **Source:** [eth3d.net](https://www.eth3d.net/) (Schops et al., CVPR 2017)
 - **Archives:** `.7z` format hosted at `https://www.eth3d.net/data/`
+- **License:** CC BY-NC-SA 4.0, for non-commercial use only. The script says so before
+  it downloads. Never commit the data or files converted from it.
 - **Default scenes:** `courtyard`, `delivery_area`, `electro`
-- **Content:** Multi-view images, COLMAP camera parameters, converted `cameras.json`
+- **Content:** Undistorted photos, COLMAP camera parameters, converted `cameras.json`,
+  and with `--depth` the laser-scanned depth of each photo
 - **Bazel target:** `//resources/datasets:eth3d`
 
 **Setup:**
@@ -158,11 +161,16 @@ This downloads the selected scenes (`.7z` archives), extracts them to
 ```
 ETH3D/
 └── <scene>/
-    ├── images/          # Multi-view images
-    ├── cameras.txt      # COLMAP camera parameters
-    ├── images.txt       # Image list
-    └── cameras.json     # Converted camera parameters
+    ├── images/                         # Undistorted photos
+    ├── dslr_calibration_undistorted/   # COLMAP model as text files
+    ├── depth/                          # With --depth: one .npy per photo
+    └── cameras.json                    # Cameras, poses, and photos that see the same points
 ```
+
+A depth map holds, in meters and at a quarter of the photo's size, the distance
+along the viewing axis, and `NaN` where the scanner saw nothing. `cameras.json`
+follows the original data: the corner of the first pixel is at 0, while the
+detectors put its center there.
 
 **Options:**
 
@@ -170,8 +178,8 @@ ETH3D/
 # Download specific scenes
 ./tools/scripts/setup_eth3d.sh --scenes courtyard,facade,terrace
 
-# Test split instead of training
-./tools/scripts/setup_eth3d.sh --type test
+# With depth, for matching photos of scenes with depth (training scenes only)
+./tools/scripts/setup_eth3d.sh --scenes pipes --depth
 ```
 
 ### Hypersim Synthetic Indoor Scenes
