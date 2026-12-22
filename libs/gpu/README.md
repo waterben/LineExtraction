@@ -236,20 +236,24 @@ OpenCV's threads. A pixel's links are written by the stripe that holds the pixel
 chain by the stripe that holds its head, so the result does not depend on the
 number of threads.
 
-On a device, the edge pixels are numbered in row-major order and find the head
-of their chain and their rank in it by looking back twice as far in every pass:
-log2(n) passes for n edge pixels in the image, and as many again where a cycle
-was cut. Prefix sums place them in chain
-order and drop the surplus corners. The split goes level by level: each point
-offers its distance to its range, which keeps the greatest by an atomic maximum
-over the distance and the index. The fit reads the sums of a range from integer
-prefix sums. The image goes up once, and the points, chains and segments come
-back in one copy; besides, the host reads one counter per level and a few more.
-`LineChainsOnDevice` in `tests/test_line_chains.cpp` holds the points, the chains
-and the ranges to those of the CPU form exactly and the lines to 1e-4 rad
-and 1e-3 pixels, and skips without a device, or fails where
-`LSFM_REQUIRE_CUDA_DEVICE=1` is set. A region of a larger image is refused, and
-so is a Sobel kernel of more than 5 taps, on the CPU too. A build without CUDA
+On a device, the edge pixels are numbered in row-major order. Each claims its
+successor by an atomic maximum over a key of 64 bits that holds what decides
+between two claimants. Then every pixel looks for the head of its chain and counts
+the steps to it: in each pass it adds the look of the pixel it looks at, which at
+least doubles the steps, and a list takes only the pixels without a head on to the
+next pass. That takes about log2 of the longest chain's pixels in passes. When a
+pass finishes no pixel, the rest lies on cycles, which are cut and ranked by
+themselves. Chains that are too short or too weak are dropped, prefix sums place
+the others in chain order, and the surplus corners go. The split goes level by
+level: each point offers its distance to its range, which keeps the greatest by an
+atomic maximum over the distance and the index. The fit reads the sums of a range
+from integer prefix sums. The image goes up once, and the points, chains and
+segments come back in one copy; besides, the host reads one counter per pass and
+per level, and a few more. `LineChainsOnDevice` in `tests/test_line_chains.cpp`
+holds the points, the chains and the ranges to those of the CPU form exactly and
+the lines to 1e-4 rad and 1e-3 pixels, and skips without a device, or fails where
+`LSFM_REQUIRE_CUDA_DEVICE=1` is set. A region of a larger image is refused, and so
+is a Sobel kernel of more than 5 taps, on the CPU too. A build without CUDA
 behaves as a machine without a device: `DeviceLineChains` throws
 `std::out_of_range`.
 
