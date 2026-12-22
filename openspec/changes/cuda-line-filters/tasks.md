@@ -8,7 +8,7 @@ Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/internal/backlog.md`
 
 - [x] 1.1 Give the candidate pairs of both filters on the CPU and report the backend and the reason
   - Test: `libs/gpu/tests/test_switched_line_filter.cpp::CpuPath` -- fails today because `gpu/line_filter.hpp` does not exist
-  - Change: `libs/lfd/BUILD.bazel`, `libs/lfd/README.md`, `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/line_filter.hpp`, `libs/gpu/include/gpu/detail/line_pairs.hpp`, `libs/gpu/include/gpu/detail/line_pair_inputs.hpp`, `libs/gpu/src/line_pairs.cpp`, `libs/gpu/src/line_filter.cpp`, `libs/gpu/tests/test_switched_line_filter.cpp`, `libs/gpu/include/gpu/backend.hpp`, `libs/gpu/include/gpu/calibration.hpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`
+  - Change: `libs/lfd/BUILD.bazel`, `libs/lfd/README.md`, `libs/gpu/BUILD.bazel`, `libs/gpu/include/gpu/line_filter.hpp`, `libs/gpu/include/gpu/detail/line_pairs.hpp`, `libs/gpu/include/gpu/detail/line_pair_inputs.hpp`, `libs/gpu/src/line_pairs.cpp`, `libs/gpu/src/line_filter.cpp`, `libs/gpu/src/line_reach.hpp`, `libs/gpu/src/line_reach.cpp`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/gpu/tests/test_switched_line_filter.cpp`, `libs/gpu/include/gpu/backend.hpp`, `libs/gpu/include/gpu/calibration.hpp`, `libs/gpu/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/gpu:test_switched_line_filter`, `bazel build //libs/lfd/...`, `python3 -m tools.ci.targets run lint-cpp`, `python3 -m tools.ci.targets run license-check`
   - Outcome: 2026-12-22: red: `gpu/line_filter.hpp` did not exist, so the test did not build; green: `bazel test //libs/gpu:test_switched_line_filter` passes, 13 `CpuPath` cases, also with `--//tools/bazel/features:cuda=true` on this machine without a GPU. `//libs/lfd/...` builds. Found on the way: `MotionLineFilter::create` stops or throws for a few lines inside the image, which the switched filter refuses by name; the backlog has it.
 
@@ -20,7 +20,7 @@ Touches: `libs/gpu/**`
 
 - [x] 2.1 Test the pairs on the device and return the CPU path's list
   - Test: `libs/gpu/tests/test_switched_line_filter.cpp::DeviceMatchesCpu` -- fails today because there is no CUDA path; skips without a device
-  - Change: `libs/gpu/src/pair_kernel.hpp`, `libs/gpu/src/pair_kernel.cu`, `libs/gpu/src/line_filter.cpp`, `libs/gpu/include/gpu/line_filter.hpp`, `libs/gpu/tests/test_switched_line_filter.cpp`, `libs/gpu/tests/test_line_pairs.cpp`, `libs/gpu/README.md`
+  - Change: `libs/gpu/src/pair_kernel.hpp`, `libs/gpu/src/pair_kernel.cu`, `libs/gpu/src/kernel_support.cuh`, `libs/gpu/src/line_filter.cpp`, `libs/gpu/include/gpu/line_filter.hpp`, `libs/gpu/tests/test_switched_line_filter.cpp`, `libs/gpu/tests/test_line_pairs.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test //libs/gpu:test_line_pairs`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_line_filter`
   - Outcome: 2026-12-22: red: `is_pair` and its inputs did not exist; green: `bazel test //libs/gpu:test_line_pairs` passes, which runs the device's test of a pair on the host over 500 to 1000 lines on a raster and on the edges of the direction bins and finds the pairs of `lib_lfd` for 12 stereo and 18 motion settings. With the CUDA flags `//libs/gpu:all` compiles and passes, 16 of 16 targets; the cases that need a device skip here.
 

@@ -99,14 +99,17 @@ descriptor's change, whose kernel support header and calibration it extends.
 - Where the two overloads of `StereoLineFilter::create` round the bins
   differently, the one with match counts is followed, which the matcher calls
   with its own descriptors.
-- The kernel only compares and subtracts, so the kept pairs are the CPU's exactly.
+- The kernel only compares and subtracts, so the kept pairs are the CPU's exactly,
+  given a CPU build that fuses no multiplication and addition, the default on
+  x86-64.
 - Two passes over the pairs, one to count and one to write, need no memory beyond
   the result.
 - The policy's size is the number of pairs, the product of the two counts.
 - Lines the CPU code cannot take are refused on both backends: a line that is not
-  finite or reaches beyond 2^24 pixels, and for the motion filter a moved line of
-  the previous frame that leaves the grid of bins, where `MotionLineFilter` stops
-  the program or throws. The caller removes them; the error names the line.
+  finite or reaches beyond 2^24 pixels, for the motion filter also a line of the
+  new frame beyond 4096 bins, from where on `MotionLineFilter` can loop forever,
+  and a moved line of the previous frame that leaves the grid of bins, where
+  `MotionLineFilter` stops the program or throws. The caller removes them; the error names the line.
 - The motion filter compares angles without the step from 360 to 0 degrees, so it
   loses pairs of nearly horizontal lines. The switched filter does the same, since
   it promises the CPU's result; the backlog gains an item.

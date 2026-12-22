@@ -734,7 +734,7 @@ def test_switched_lbd_rejects_bad_input() -> None:
     with pytest.raises(ValueError, match="gradient images of 96x80 and 96x79"):
         lbd.describe(dx, dy[:79], _lines())
     far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 1e9, 0.0)
-    with pytest.raises(ValueError, match="line 1 whose region"):
+    with pytest.raises(ValueError, match="line 1 that reaches beyond"):
         lbd.describe(dx, dy, [_lines()[0], far])
     with pytest.raises(ValueError, match="bands"):
         le_gpu.SwitchedLbd(bands=0)
@@ -805,7 +805,7 @@ def test_switched_lr_descriptor_rejects_bad_input() -> None:
     with pytest.raises(ValueError, match="an image of 96x79"):
         lr.describe(gx, gy, img[:79], _lines())
     far = le_geometry.LineSegment.from_endpoints(0.0, 0.0, 1e9, 0.0)
-    with pytest.raises(ValueError, match="line 1 whose region"):
+    with pytest.raises(ValueError, match="line 1 that reaches beyond"):
         lr.describe(gx, gy, img, [_lines()[0], far])
     with pytest.raises(ValueError, match="lstep above 0"):
         le_gpu.SwitchedLrDescriptor(lstep=0.0)
