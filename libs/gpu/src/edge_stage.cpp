@@ -116,7 +116,7 @@ std::string edge_operation(const EdgeRequest& request) {
 
 struct EdgeStage::Impl {
   BackendPolicy policy{};
-  BackendContext context = BackendContext::detect(BackendPolicy());
+  std::optional<BackendContext> context{};  // detected with the first image where the caller gave none
   BackendChoice choice{Backend::kCpu, "no image processed yet"};
 
   std::unique_ptr<DeviceEdges> device{};
@@ -150,9 +150,9 @@ struct EdgeStage::Impl {
       ask(*device);
       return true;
     } catch (const std::exception& e) {
-      if (context.warner != nullptr) {
-        context.warner->warn("edges-device-failed",
-                             std::string("the device could not ") + what + " (" + e.what() + "); the CPU does it");
+      if (context && context->warner != nullptr) {
+        context->warner->warn("edges-device-failed",
+                              std::string("the device could not ") + what + " (" + e.what() + "); the CPU does it");
       }
       return false;
     }
@@ -220,7 +220,8 @@ bool EdgeStage::process(const cv::Mat& img, const EdgeRequest& request) {
     Workload work;
     work.operation = edge_operation(request);
     work.pixels = static_cast<std::uint64_t>(img.total());
-    choice = choose_backend(impl.policy, work, impl.context);
+    if (!impl.context) impl.context = BackendContext::detect(impl.policy);
+    choice = choose_backend(impl.policy, work, *impl.context);
   }
 
   if (choice.backend == Backend::kCuda) {

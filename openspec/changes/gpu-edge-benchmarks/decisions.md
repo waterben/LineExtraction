@@ -2,7 +2,7 @@
 
 ## D-001 -- 2026-12-22 -- proposal -- defaulted
 What: a timed calibration pass reads the direction map, the seeds and the magnitude, and leaves the derivatives and the linked maps on the device.
-Why: the question was whether to read every result, as the other image operations do; every line detector reads these three and none reads the rest by default, and the policy decides for detectors.
+Why: the question was whether to read every result, as the other image operations do; every line detector needs these three, and the policy decides for detectors. `LsdHough` alone reads the derivatives and the direction as well, through `LsdLd`, which computes them for a result it does not use.
 
 ## D-002 -- 2026-12-22 -- proposal -- defaulted
 What: the calibration runs the edge sources on the noise image the other operations use.

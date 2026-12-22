@@ -257,7 +257,9 @@ class SwitchedEdgeSource : public CPU {
   using CpuSource = CPU;
 
   /// @brief Create an edge source with the CPU source's default options.
-  /// @throws std::runtime_error When `BackendContext::detect` does, for a calibration file that cannot be read.
+  ///
+  /// Without a call of `policy`, the first image asks for this machine's context, and `process` throws
+  /// `std::runtime_error` where `BackendContext::detect` does, for a calibration file that cannot be read.
   SwitchedEdgeSource() = default;
 
   using CPU::CPU;

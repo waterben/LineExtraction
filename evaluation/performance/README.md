@@ -26,6 +26,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |
 | [gpuFrequency.cpp](src/gpuFrequency.cpp) | GPU frequency-domain operators: the Log-Gabor quadrature filter and phase congruency (`PCLgf`, `PCSqf`) with their default parameters, CPU (one thread and all cores) and the switched operators of `lib_gpu` in mode cpu, cuda and auto |
 | [gpuLsd.cpp](src/gpuLsd.cpp) | GPU line detectors, end to end: `LsdEL`, `LsdEP`, `LsdHoughP` and `LsdHough` from the image to the line segments, on the CPU's edge source (one thread and all cores) and on the switched one of `lib_gpu` in mode cpu, cuda and auto |
+| [support/device_task.hpp](support/device_task.hpp) | The task of the GPU tests that drops a time the CPU was measured for, tested by `test_device_task` |
 | [support/parallel_edges.hpp](support/parallel_edges.hpp) | The multi-threaded CPU baseline of the edge source, tested by `test_parallel_edges` |
 | [support/parallel_frequency.hpp](support/parallel_frequency.hpp) | The multi-threaded CPU baseline of the frequency-domain operators, tested by `test_parallel_frequency` |
 | [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
@@ -151,7 +152,9 @@ Each row of `GPU Lsd` is timed from the image in host memory to the line segment
 with the parameters the test `LSD` uses for the detector; `LsdHough` keeps its
 default of 150 votes. The detectors differ in their edge source only. In a
 `Switched Cuda` row the card computes the derivatives, the magnitude, the
-suppression and the seeds, and for `LsdHoughP` and `LsdHough` links the edges; what
+suppression and the seeds, and for `LsdHoughP` and `LsdHough` links the edges.
+`LsdHough` also downloads the derivatives and computes the direction on the CPU,
+because `LsdLd`, which it uses, fills results that nobody reads. What
 follows (tracing, splitting and fitting, or OpenCV's Hough transform) runs on one
 CPU thread in every row, so its share bounds the gain. `CPU MT` spreads the same
 edge source over all cores with

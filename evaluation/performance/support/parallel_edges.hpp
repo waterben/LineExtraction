@@ -19,7 +19,8 @@ namespace lsfm::perf {
 /// Each band is processed by a CPU source of its own, as a region of the image, so the derivatives at the band's edges
 /// see the rows around it. The region has as many extra rows as the suppression leaves out at its border. The results
 /// are put together in full images, in parallel too, and equal those of the CPU source, the order of the seeds
-/// included. It takes the CPU source's place as the edge source type of a line detector.
+/// included. The derivatives and the direction are put together when first read, since most detectors read neither. It
+/// takes the CPU source's place as the edge source type of a line detector.
 ///
 /// `responseFilter()` and `pixelExtractor()` hold the options but no results.
 /// @tparam CPU An `EdgeSourceGRAD` of a `DerivativeGradient`
@@ -31,41 +32,41 @@ class ParallelEdgeSource : public CPU {
   /// @brief Compute the edges of an image in parallel bands
   /// @param img The image
   void process(const cv::Mat& img) override {
-    const int border = this->pixelExtractor().border();
+    size_ = img.size();
+    border_ = this->pixelExtractor().border();
     // A band is higher than the border, so that no two bands share a border row of the image.
-    const int bands = std::max(1, std::min(bandCount(img.rows), img.rows / (border + 1)));
+    const int bands = std::max(1, std::min(bandCount(img.rows), img.rows / (border_ + 1)));
     const auto options = this->values();
     while (parts_.size() < static_cast<std::size_t>(bands)) parts_.push_back(std::make_unique<CPU>());
     parts_.resize(static_cast<std::size_t>(bands));
     for (const auto& part : parts_) part->value(options);
 
+    gx_.release();
+    gy_.release();
     direction_.release();
-    gx_.create(img.size(), cv::DataType<typename CPU::EdgeResponseFilter::grad_type>::type);
-    gy_.create(img.size(), gx_.type());
-    magnitude_.create(img.size(), cv::DataType<typename CPU::EdgeResponseFilter::mag_type>::type);
-    direction_map_.create(img.size(), CV_8SC1);
-
-    cv::parallel_for_(cv::Range(0, bands), [&](const cv::Range& range) {
-      for (int band = range.start; band < range.end; ++band) {
-        const Rows rows = rowsOf(band, img.rows, border);
-        CPU& part = *parts_[static_cast<std::size_t>(band)];
-        part.process(img.rowRange(rows.top, rows.bottom));
-        copyRows(part.gx(), rows, gx_);
-        copyRows(part.gy(), rows, gy_);
-        copyRows(part.magnitude(), rows, magnitude_);
-        copyRows(part.directionMap(), rows, direction_map_);
-      }
+    magnitude_.create(size_, cv::DataType<typename CPU::EdgeResponseFilter::mag_type>::type);
+    direction_map_.create(size_, CV_8SC1);
+    forEachPart([&](CPU& part, const Rows& rows, std::size_t /*band*/) {
+      part.process(img.rowRange(rows.top, rows.bottom));
+      copyRows(part.magnitude(), rows, magnitude_);
+      copyRows(part.directionMap(), rows, direction_map_);
     });
 
     magnitude_max_ = 0.0;
-    seeds_.clear();
-    for (int band = 0; band < bands; ++band) {
-      const CPU& part = *parts_[static_cast<std::size_t>(band)];
-      magnitude_max_ = std::max(magnitude_max_, part.magnitudeMax());
-      const auto offset =
-          static_cast<index_type>(rowsOf(band, img.rows, border).top) * static_cast<index_type>(img.cols);
-      for (const index_type seed : part.seeds()) seeds_.push_back(seed + offset);
+    std::vector<std::size_t> starts;
+    std::size_t count = 0;
+    for (const auto& part : parts_) {
+      magnitude_max_ = std::max(magnitude_max_, part->magnitudeMax());
+      starts.push_back(count);
+      count += part->seeds().size();
     }
+    seeds_.resize(count);
+    forEachPart([&](const CPU& part, const Rows& rows, std::size_t band) {
+      const index_type offset = static_cast<index_type>(rows.top) * static_cast<index_type>(size_.width);
+      std::transform(part.seeds().begin(), part.seeds().end(),
+                     seeds_.begin() + static_cast<IndexVector::difference_type>(starts[band]),
+                     [offset](index_type seed) { return seed + offset; });
+    });
   }
 
   /// @brief All results of the filters
@@ -73,8 +74,8 @@ class ParallelEdgeSource : public CPU {
   FilterResults results() const override {
     const auto& gradient = this->responseFilter();
     FilterResults ret;
-    ret["gx"] = FilterData(gx_, gradient.gradientRange());
-    ret["gy"] = FilterData(gy_, gradient.gradientRange());
+    ret["gx"] = FilterData(gx(), gradient.gradientRange());
+    ret["gy"] = FilterData(gy(), gradient.gradientRange());
     ret["mag"] = FilterData(magnitude_, gradient.magnitudeRange());
     ret["dir"] = FilterData(direction(), gradient.directionRange());
     return ret;
@@ -82,11 +83,15 @@ class ParallelEdgeSource : public CPU {
 
   /// @brief The x derivative
   /// @return The image
-  cv::Mat gx() const override { return gx_; }
+  cv::Mat gx() const override {
+    return assembled(gx_, [](const CPU& part) { return part.gx(); });
+  }
 
   /// @brief The y derivative
   /// @return The image
-  cv::Mat gy() const override { return gy_; }
+  cv::Mat gy() const override {
+    return assembled(gy_, [](const CPU& part) { return part.gy(); });
+  }
 
   /// @brief The magnitude
   /// @return The image
@@ -99,13 +104,7 @@ class ParallelEdgeSource : public CPU {
   /// @brief The direction, computed when first read
   /// @return The image
   cv::Mat direction() const override {
-    if (!direction_.empty() || gx_.empty()) return direction_;
-    for (std::size_t band = 0; band < parts_.size(); ++band) {
-      const cv::Mat part = parts_[band]->direction();
-      if (direction_.empty()) direction_.create(gx_.size(), part.type());
-      copyRows(part, rowsOf(static_cast<int>(band), gx_.rows, this->pixelExtractor().border()), direction_);
-    }
-    return direction_;
+    return assembled(direction_, [](const CPU& part) { return part.direction(); });
   }
 
   /// @brief The direction map
@@ -125,14 +124,34 @@ class ParallelEdgeSource : public CPU {
     int bottom{0};
   };
 
-  Rows rowsOf(int band, int rows, int border) const {
+  Rows rowsOf(int band) const {
     const auto bands = static_cast<int>(parts_.size());
     Rows result;
-    result.first = rows * band / bands;
-    result.last = rows * (band + 1) / bands;
-    result.top = std::max(0, result.first - border);
-    result.bottom = std::min(rows, result.last + border);
+    result.first = size_.height * band / bands;
+    result.last = size_.height * (band + 1) / bands;
+    result.top = std::max(0, result.first - border_);
+    result.bottom = std::min(size_.height, result.last + border_);
     return result;
+  }
+
+  /// @brief Call function(source of the band, its rows, its number) for every band in parallel
+  template <class Function>
+  void forEachPart(const Function& function) const {
+    cv::parallel_for_(cv::Range(0, static_cast<int>(parts_.size())), [&](const cv::Range& range) {
+      for (int band = range.start; band < range.end; ++band) {
+        const auto index = static_cast<std::size_t>(band);
+        function(*parts_[index], rowsOf(band), index);
+      }
+    });
+  }
+
+  /// @brief Put a result of the bands together when it is first read
+  template <class Getter>
+  const cv::Mat& assembled(cv::Mat& cache, const Getter& getter) const {
+    if (!cache.empty() || parts_.empty()) return cache;
+    cache.create(size_, getter(*parts_.front()).type());
+    forEachPart([&](const CPU& part, const Rows& rows, std::size_t /*band*/) { copyRows(getter(part), rows, cache); });
+    return cache;
   }
 
   static void copyRows(const cv::Mat& part, const Rows& rows, cv::Mat& whole) {
@@ -141,8 +160,10 @@ class ParallelEdgeSource : public CPU {
   }
 
   std::vector<std::unique_ptr<CPU>> parts_{};
-  cv::Mat gx_{};
-  cv::Mat gy_{};
+  cv::Size size_{};  // of the last image
+  int border_{0};    // of its suppression
+  mutable cv::Mat gx_{};
+  mutable cv::Mat gy_{};
   cv::Mat magnitude_{};
   mutable cv::Mat direction_{};
   cv::Mat direction_map_{};

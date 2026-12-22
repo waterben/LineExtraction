@@ -27,15 +27,6 @@ descriptor (`SwitchedLbd`) are done.
 - **Per-pair filters on the GPU.** The stereo and motion line filters that test
   one pair at a time, as a mask for the GPU matcher.
 
-## GPU edge source
-
-`SwitchedEdgeSource` in `libs/gpu` finds and links the edges of a gradient or a
-Laplacian on the device. What is left is its measurement:
-
-- **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
-  rows and the `le_gpu` binding, for the measurement on the machines with a
-  GPU.
-
 ## Other
 
 - **`LsdLdES` does not compile.** Its `const` `imageData()` changes `imageData_`,
@@ -60,6 +51,11 @@ Laplacian on the device. What is left is its measurement:
   or `double`: `cv::sqrt` on the `int` image then reads and writes past its end.
   `DerivativeGradient<uchar, short, int, float, SobelDerivative>` does this when its
   magnitude is read. Refuse the combination at compile time, or change a default.
+- **`LsdLd` computes results that nobody asked for.** Its `detect` calls
+  `imageData("canny_map")` of `LdHough`, which fills every image of the detector: the
+  derivatives, the direction and the magnitude beside the binary edge map. `LsdHough`
+  pays for them on every image, and with a `SwitchedEdgeSource` they are downloaded
+  from the GPU. Read the binary map alone.
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
   so a target's `includes` reach its dependents as system paths and their
   headers' warnings stay hidden. Without it, `-Werror` rejects

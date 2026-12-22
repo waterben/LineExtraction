@@ -51,8 +51,8 @@ struct EdgeRequest {
 /// @brief Chooses the backend per image and holds the device path with its results.
 class EdgeStage {
  public:
-  /// @brief Create a stage with the default policy and this machine's context.
-  /// @throws std::runtime_error When `BackendContext::detect` does.
+  /// @brief Create a stage with the default policy. It asks for this machine's context with the first image, unless
+  /// `policy` gives it one before.
   EdgeStage();
 
   /// @brief Destroy the stage and its device state.
@@ -75,6 +75,7 @@ class EdgeStage {
   /// @param img The image.
   /// @param request The settings of the source.
   /// @return True when the device processed the image; false when the caller has to run the CPU source.
+  /// @throws std::runtime_error When no context was given and `BackendContext::detect` throws.
   [[nodiscard]] bool process(const cv::Mat& img, const EdgeRequest& request);
 
   /// @brief The choice of the last `process` and why.

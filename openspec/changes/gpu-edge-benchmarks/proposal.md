@@ -41,14 +41,15 @@ Non-goals:
 - Code: `libs/gpu` (`include/gpu/edge_source.hpp`, `include/gpu/detail/edge_stage.hpp`,
   `src/edge_stage.cpp`, `include/gpu/calibrate.hpp`, `src/calibrate.cpp`, `python/`,
   tests), `libs/edge/python`, `evaluation/performance` (`src/gpuLsd.cpp`,
-  `src/device_task.hpp`, `src/gpuFrequency.cpp`, `support/parallel_edges.hpp`, a
-  test, a calibration file).
+  `src/gpuFrequency.cpp`, `support/device_task.hpp`, `support/parallel_edges.hpp`, two
+  tests, a calibration file).
 - Dependencies: none.
 - Documents made stale: `libs/gpu/README.md`, `libs/gpu/python/README.md`,
   `libs/edge/python/README.md`, `evaluation/performance/README.md`,
-  `docs/internal/backlog.md` (the item this executes).
-- Staying accurate: `libs/edge/README.md`, `libs/lsd/README.md`, `docs/BAZEL.md`,
-  `docs/JUPYTER.md`, `docs/LICENSES.md`. Lister terms: `SwitchedEdgeSource`,
+  `docs/BAZEL.md` (what `le_gpu` holds), `docs/internal/backlog.md` (the item this
+  executes).
+- Staying accurate: `libs/edge/README.md`, `libs/lsd/README.md`, `docs/JUPYTER.md`,
+  `docs/LICENSES.md`. Lister terms: `SwitchedEdgeSource`,
   `lsfm_gpu_calibrate`, `EsdLinking`.
 - CI: the CPU build runs the calibration, binding and baseline tests; `cuda.yml`
   compiles `GPU Lsd`. The device cases and the measurement run by hand on a machine
@@ -56,8 +57,9 @@ Non-goals:
 
 ## Decisions
 
-- The calibration times what every line detector reads: the direction map, the seeds
-  and the magnitude. The derivatives stay on the device, as in a detector.
+- The calibration times what a line detector needs: the direction map, the seeds and
+  the magnitude. The derivatives stay on the device, though `LsdHough` reads them, and
+  the direction, through `LsdLd` without using them; the backlog gets that defect.
 - It runs on the noise image of the other operations. The CPU's time depends on the
   share of edge pixels, and with the default thresholds noise is close to a photo
   there (37 % against 31 to 36 % in five photos of BSDS500), while a smooth random

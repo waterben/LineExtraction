@@ -29,7 +29,7 @@ The Python module `le_gpu` SHALL expose the switched edge sources of the Sobel, 
 Scharr and the Laplace kind as subclasses of `le_edge.EdgeSourceI`, with the policy,
 the backend, the reason and the operation of the last image, and a function that adds
 their timings to a calibration. Every array SHALL be a copy that later images do not
-change. `le_edge` SHALL offer its edge segment detectors for `int` magnitudes, and a
+change. An image without a pixel inside `nms_border` MUST raise `ValueError`. `le_edge` SHALL offer its edge segment detectors for `int` magnitudes, and a
 detector given a source whose magnitude has another type MUST raise `ValueError`.
 
 #### Scenario: Edge segments from a switched source

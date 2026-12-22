@@ -153,7 +153,7 @@ void run_pass(SwitchedLbd& lbd, const cv::Mat& dx, const cv::Mat& dy, const std:
   if (lbd.describe(dx, dy, lines).empty()) throw std::runtime_error("the LBD descriptor returned an empty result");
 }
 
-/// @brief The same for an edge source, whose reader is a line detector.
+/// @brief The same for an edge source, of which it reads what a line detector needs.
 template <class CPU>
 void run_pass(SwitchedEdgeSource<CPU>& source, const cv::Mat& img) {
   source.process(img);
@@ -270,11 +270,14 @@ auto with_edge_source(EdgeCalibrationSpec spec, const Function& function) {
 
 template <class Source>
 CalibrationSample time_edge_source(const cv::Size& size, int repetitions, int device) {
+  Source cpu;
+  if (std::min(size.width, size.height) <= 2 * cpu.pixelExtractor().border()) {
+    throw std::runtime_error("nms_border leaves no pixel of " + size_text(size));
+  }
   const cv::Mat img = noise_image(size);
   const TimerSetup setup = timer_setup(device);
   CalibrationSample sample;
   sample.pixels = static_cast<std::uint64_t>(size.area());
-  Source cpu;
   cpu.policy(setup.cpu, setup.usable);
   sample.cpu_ms = median_ms([&] { run_pass(cpu, img); }, repetitions);
   Source gpu;

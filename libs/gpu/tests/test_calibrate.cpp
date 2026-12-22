@@ -422,12 +422,24 @@ TEST(CalibrateEdges, TheDefaultsNameTheOperationsTheSourcesAskFor) {
   }
   EXPECT_EQ(names, std::vector<std::string>(std::begin(kEdgeOperations), std::end(kEdgeOperations)));
 
-  // What the policy is really asked about: a calibration that holds only this name decides.
+  // The sources that a detector uses ask the policy about the same names.
   lsfm::SwitchedSobelEdgeSource<float> source;
   EXPECT_EQ(source.operation(), names[0]);
   EXPECT_EQ(lsfm::SwitchedLaplaceEdgeSource<float>().operation(), names[2]);
   source.value("grad_kernel_size", 5);
   EXPECT_EQ(source.operation(), "edges.sobel.5");
+}
+
+TEST(CalibrateEdges, AnImageTheBorderCoversIsRefusedBeforeTheCpuRunsIt) {
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  for (const EdgeCalibrationSpec spec : lsfm::default_edge_calibration_specs()) {
+    try {
+      static_cast<void>(host.time_edges(spec, cv::Size(100, 1), 1, 0));
+      FAIL() << "expected an exception";
+    } catch (const std::runtime_error& e) {
+      EXPECT_EQ(std::string(e.what()), "nms_border leaves no pixel of 100x1");
+    }
+  }
 }
 
 TEST(CalibrateEdges, TheTimingsAreAddedToTheCalibration) {
@@ -478,11 +490,13 @@ TEST(CalibrateEdges, BadRequestsAreRefusedBeforeAnythingIsTimed) {
 // Without a device mode cuda runs on the CPU, and on one an image smaller than the kernel does: the timer of this
 // machine has to refuse both.
 TEST(CalibrateEdges, TheMachineTimerRefusesAPathThatDidNotRunOnTheDevice) {
+  constexpr int kNoSuchDevice = 1000;
+  const CalibrationHost host = lsfm::machine_calibration_host();
   try {
-    static_cast<void>(lsfm::machine_calibration_host().time_edges(EdgeCalibrationSpec::kSobel, cv::Size(1, 64), 1, 0));
+    static_cast<void>(host.time_edges(EdgeCalibrationSpec::kSobel, cv::Size(64, 48), 1, kNoSuchDevice));
     FAIL() << "the timer accepted a CPU run as the GPU's";
   } catch (const std::runtime_error& e) {
-    EXPECT_NE(std::string(e.what()).find("the GPU path did not run for edges.sobel.3 at 1x64"), std::string::npos)
+    EXPECT_NE(std::string(e.what()).find("the GPU path did not run for edges.sobel.3 at 64x48"), std::string::npos)
         << e.what();
   }
 }

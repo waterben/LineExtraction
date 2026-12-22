@@ -594,6 +594,19 @@ def test_switched_edge_source_takes_any_array_layout() -> None:
             source.process(bad)
 
 
+@pytest.mark.parametrize(
+    "cls", [le_gpu.SwitchedEdgeSourceSobel, le_gpu.SwitchedEdgeSourceLaplace]
+)
+def test_switched_edge_source_refuses_an_image_its_border_covers(cls: type) -> None:
+    source = cls(policy=_cpu())
+    source.set_int("nms_border", 3)
+    for bad in (_image(6, 90), _image(90, 5), np.zeros((0, 0), np.uint8)):
+        with pytest.raises(ValueError, match="nms_border is 3"):
+            source.process(bad)
+    source.process(_image(7, 90))
+    assert source.direction_map().shape == (7, 90)
+
+
 def test_calibrate_edges_needs_a_device() -> None:
     calibration = make_calibration()
     if le_gpu.cuda_available():

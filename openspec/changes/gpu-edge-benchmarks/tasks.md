@@ -18,19 +18,19 @@ Covers: The line detectors are benchmarked end to end; Every CPU task in the GPU
 Touches: `evaluation/performance/src/**`, `evaluation/performance/support/**`, `evaluation/performance/tests/**`, `evaluation/performance/BUILD.bazel`
 
 - [ ] 2.1 Time four detectors on the CPU's and on the switched edge source
-  - Test: `evaluation/performance/tests/test_parallel_edges.cpp::ParallelEdges` -- fails today because the baseline does not exist
-  - Change: `evaluation/performance/src/gpuLsd.cpp`, `evaluation/performance/src/device_task.hpp`, `evaluation/performance/src/gpuFrequency.cpp`, `evaluation/performance/support/parallel_edges.hpp`, `evaluation/performance/support/BUILD.bazel`, `evaluation/performance/tests/test_parallel_edges.cpp`, `evaluation/performance/BUILD.bazel`
+  - Test: `evaluation/performance/tests/test_parallel_edges.cpp::ParallelEdges`, `evaluation/performance/tests/test_device_task.cpp::DeviceTask` -- fail today because the baseline and the shared task do not exist
+  - Change: `evaluation/performance/src/gpuLsd.cpp`, `evaluation/performance/support/device_task.hpp`, `evaluation/performance/src/gpuFrequency.cpp`, `evaluation/performance/support/parallel_edges.hpp`, `evaluation/performance/support/BUILD.bazel`, `evaluation/performance/tests/test_parallel_edges.cpp`, `evaluation/performance/tests/test_device_task.cpp`, `evaluation/performance/BUILD.bazel`
   - Validate: `bazel test //evaluation/performance:all`, `bazel build --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //evaluation/performance:eval_performance`
 
 ## 3. WP-003 The edge sources in Python
 
 Depends: WP-001
 Covers: The switched edge sources are edge sources in Python
-Touches: `libs/gpu/python/**`, `libs/edge/python/**`
+Touches: `libs/gpu/python/**`, `libs/edge/python/**`, `docs/BAZEL.md`
 
 - [ ] 3.1 Bind the switched edge sources, their calibration and the segment detectors they need
   - Test: `libs/gpu/python/tests/test_le_gpu.py`, `libs/edge/python/tests/test_le_edge.py` -- fail today because the names do not exist
-  - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/README.md`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/edge/python/src/edge_binding.cpp`, `libs/edge/python/src/module_le_edge.cpp`, `libs/edge/python/README.md`, `libs/edge/python/tests/test_le_edge.py`
+  - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/README.md`, `docs/BAZEL.md`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/edge/python/src/edge_binding.cpp`, `libs/edge/python/src/module_le_edge.cpp`, `libs/edge/python/README.md`, `libs/edge/python/tests/test_le_edge.py`
   - Validate: `bazel test //libs/gpu/python/... //libs/edge/python/...`, `python3 -m tools.ci.targets run typecheck-py lint-py`
 
 ## 4. WP-004 The measurement

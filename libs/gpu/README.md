@@ -404,10 +404,11 @@ A timed pass is what a caller with a host image pays: the upload, the computatio
 and the download of every result. For a gradient these are `gx`, `gy`, the
 magnitude and the direction; for a frequency operator the even response, both odd
 components and their magnitude, the direction, the energy, the phase and, for
-phase congruency, the phase congruency itself. For an edge source they are what
-every line detector reads: the direction map, the seeds and the squared magnitude;
-its derivatives stay on the device, and linking there, as `LsdHoughP` and `LsdHough`
-do, is not timed. The CPU pass computes the same results. The time is the median of the repetitions after two warm-up passes,
+phase congruency, the phase congruency itself. For an edge source they are what a
+line detector needs: the direction map, the seeds and the squared magnitude; its
+derivatives stay on the device. Not timed is what `LsdHoughP` and `LsdHough` do on
+top: both link the edges on the device, and `LsdHough` also reads the derivatives and
+the direction, through `LsdLd`. The CPU pass computes the same results. The time is the median of the repetitions after two warm-up passes,
 which also build a frequency operator's filter bank and transform plans, so a
 program pays for those once per image size on top. The first use of the GPU in a
 process may also wait for the driver to compile the kernels, which a build for the
@@ -425,9 +426,10 @@ too large for the card is tried on the GPU, runs out of memory and is then
 computed on the CPU, every time. Use mode `cpu` for such images.
 
 Every image operation runs on noise. For an edge source the content matters, since the
-CPU takes longer to suppress a pixel on an edge than on a flat area: with the default
-thresholds about 37 % of the noise are edge pixels, and 31 to 36 % of the first five
-test photos of BSDS500, on which the CPU needs 70 to 95 % of the time per pixel. On an
+CPU takes longer to suppress a pixel on an edge than on a flat area. With the default
+thresholds the Sobel source finds edge pixels on about 37 % of the noise and on 31 to
+36 % of the first five test photos of BSDS500, on which the CPU needs 70 to 95 % of the
+time per pixel. For the Laplace source these are 47 %, 20 to 37 %, and 79 to 100 %. On an
 image with large flat areas the GPU gains less than the calibration says. The
 operation's name says neither the thresholds nor whether the
 suppression knows 4 or 8 directions, and both are timed with the defaults.

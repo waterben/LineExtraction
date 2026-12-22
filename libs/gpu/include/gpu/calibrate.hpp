@@ -123,7 +123,7 @@ struct CalibrationHost {
 /// matching timer draws random descriptors of unit length from a fixed seed and asks for `kCalibrationNeighbors`
 /// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLbdWidth` by `kCalibrationLbdHeight` pixels
 /// and lines of 20 to 180 pixels in them from a fixed seed. The timer of the edge sources reads what a line
-/// detector does: the direction map, the seeds and the squared magnitude. The timers throw `std::runtime_error` when a
+/// detector needs: the direction map, the seeds and the squared magnitude. The timers throw `std::runtime_error` when a
 /// pass of the GPU path did not run on the device.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 

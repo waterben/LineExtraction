@@ -15,6 +15,7 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -89,10 +90,6 @@ std::tuple<py::array_t<std::int32_t>, py::array_t<std::int32_t>, py::array_t<flo
   return {std::move(queries), std::move(candidates), std::move(distances)};
 }
 
-/// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
-/// CPU operators reuse their buffers.
-/// @tparam Filter One of the two switched frequency operators.
-/// @param cls The Python class of the operator.
 /// @brief Call a function with an image a caller passes as an array.
 /// @throws pybind11::value_error When it is not a two-dimensional uint8 array.
 template <class Function>
@@ -108,6 +105,10 @@ void with_image(const py::array& image, const Function& function) {
   function(converted.cast<cv::Mat>());
 }
 
+/// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
+/// CPU operators reuse their buffers.
+/// @tparam Filter One of the two switched frequency operators.
+/// @param cls The Python class of the operator.
 template <class Filter>
 void bind_frequency_results(py::class_<Filter>& cls) {
   cls.def(
@@ -147,8 +148,6 @@ void bind_frequency_results(py::class_<Filter>& cls) {
                              "The operation name of the policy and the calibration, frequency.<kind>.<scales>.");
 }
 
-/// @brief Register the quadrature filter and the phase congruency operators of the frequency domain.
-/// @param m The module.
 /// @brief Bind a switched edge source as an `EdgeSourceI` of le_edge, whose methods it has.
 ///
 /// The getters are bound again to return copies, as every array of this module is one; the interface's return views
@@ -174,9 +173,20 @@ void bind_edge_source(py::module_& m, const char* name, const std::string& doc) 
       .def(
           "process",
           [](Source& source, const py::array& image) {
-            with_image(image, [&source](const cv::Mat& img) { source.process(img); });
+            with_image(image, [&source](const cv::Mat& img) {
+              // The CPU's search does not end on an image its border covers.
+              const int border = source.pixelExtractor().border();
+              if (std::min(img.rows, img.cols) <= 2 * static_cast<std::int64_t>(border)) {
+                throw py::value_error("nms_border is " + std::to_string(border) +
+                                      ", which leaves no pixel of the image");
+              }
+              source.process(img);
+            });
           },
-          py::arg("img"), "Find the edges of a two-dimensional uint8 array; raises ValueError for any other array.")
+          py::arg("img"),
+          "Find the edges of a two-dimensional uint8 array; raises ValueError for any other array, and for one without "
+          "a\n"
+          "pixel inside nms_border.")
       .def(
           "results",
           [](const Source& source) {
@@ -250,6 +260,8 @@ void add_operations(Calibration& calibration, const Calibrate& calibrate, const 
   }
 }
 
+/// @brief Register the quadrature filter and the phase congruency operators of the frequency domain.
+/// @param m The module.
 void bind_frequency(py::module_& m) {
   py::class_<SwitchedQuadratureLgf> quadrature(
       m, "SwitchedQuadratureLgf",

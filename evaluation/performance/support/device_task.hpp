@@ -3,8 +3,9 @@
 
 #pragma once
 
-#include "performance_test.hpp"
+#include <eval/cv_performance_task.hpp>
 #include <gpu/backend.hpp>
+#include <opencv2/core.hpp>
 
 #include <functional>
 #include <iostream>
@@ -12,7 +13,7 @@
 #include <string>
 #include <utility>
 
-namespace lsfm {
+namespace lsfm::perf {
 
 /// @brief Times an operator that is made for each image and freed after it: the buffers of all the tasks at once would
 /// not fit a GPU at the largest images
@@ -80,4 +81,4 @@ class DeviceTask : public CVPerformanceTaskBase {
   bool needs_cuda_{false};
 };
 
-}  // namespace lsfm
+}  // namespace lsfm::perf

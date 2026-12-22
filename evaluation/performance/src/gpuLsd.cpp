@@ -2,7 +2,7 @@
 /// @brief GPU performance tests of the line detectors, end to end: from the image to the line segments, with the
 /// edges found by the CPU's edge source or by the switched one of lib_gpu
 
-#include "device_task.hpp"
+#include "evaluation/performance/support/device_task.hpp"
 #include "evaluation/performance/support/parallel_edges.hpp"
 #include "performance_test.hpp"
 #include <gpu/edge_source.hpp>
@@ -11,12 +11,53 @@
 #include <lsd/lsd_hcv.hpp>
 
 #include <memory>
+#include <sstream>
 #include <string>
+#include <utility>
 
 
 using namespace lsfm;
 
 #ifdef ENABLE_CUDA
+
+namespace {
+
+/// @brief A switched edge source that also tells when it turned to the CPU after the edges were found
+///
+/// Linking the edges falls back to the CPU on its own when the device fails, and only the warner of the context hears
+/// of it.
+/// @tparam CPU The CPU edge source
+template <class CPU>
+class WatchedEdgeSource : public SwitchedEdgeSource<CPU> {
+ public:
+  using SwitchedEdgeSource<CPU>::SwitchedEdgeSource;
+
+  /// @brief Decide the images with a mode, and keep the warnings instead of printing them
+  /// @param mode The mode
+  void watch(BackendMode mode) {
+    BackendPolicy policy;
+    policy.mode = mode;
+    BackendContext context = BackendContext::detect(policy);
+    context.warner = &warner_;
+    this->policy(policy, context);
+  }
+
+  /// @brief Where the last image ran
+  /// @return The choice, which is the CPU once the source has warned
+  BackendChoice watchedChoice() const {
+    std::string warnings = warnings_.str();
+    if (warnings.empty()) return this->choice();
+    warnings.pop_back();  // the line break after the last one
+    return {Backend::kCpu, std::move(warnings)};
+  }
+
+ private:
+  std::ostringstream warnings_{};
+  OnceWarner warner_{warnings_};
+};
+
+}  // namespace
+
 
 // =============================================================================
 // Line Detector Performance Task
@@ -25,17 +66,17 @@ using namespace lsfm;
 /// @brief One line detector, timed from the image to its line segments
 /// @tparam Detector The detector with one of the edge sources
 template <class Detector>
-class EntryLsd : public DeviceTask<Detector> {
+class EntryLsd : public perf::DeviceTask<Detector> {
  public:
-  using DeviceTask<Detector>::DeviceTask;
-  using DeviceTask<Detector>::run;
+  using perf::DeviceTask<Detector>::DeviceTask;
+  using perf::DeviceTask<Detector>::run;
 
  protected:
   void compute(Detector& detector, const cv::Mat& src) override { detector.detect(src); }
 
   BackendChoice choice([[maybe_unused]] const Detector& detector) const override {
-    if constexpr (requires { detector.edgeSource().choice(); }) {
-      return detector.edgeSource().choice();
+    if constexpr (requires { detector.edgeSource().watchedChoice(); }) {
+      return detector.edgeSource().watchedChoice();
     } else {
       return {};
     }
@@ -120,7 +161,7 @@ template <class Family>
 void addDetectorRows(CVPerformanceTest& test) {
   using Cpu = CpuEdges<typename Family::Nms>;
   using Parallel = perf::ParallelEdgeSource<Cpu>;
-  using Switched = SwitchedEdgeSource<Cpu>;
+  using Switched = WatchedEdgeSource<Cpu>;
   const std::string name = std::string("Lsd ") + Family::kName;
 
   using CpuTask = SingleThreadedTask<EntryLsd<typename Family::template Detector<Cpu>>>;
@@ -131,9 +172,7 @@ void addDetectorRows(CVPerformanceTest& test) {
   const auto switched = [&](const std::string& row, BackendMode mode) {
     const auto make = [mode] {
       auto detector = Family::template make<Switched>();
-      BackendPolicy policy;
-      policy.mode = mode;
-      detector->edgeSource().policy(policy);
+      detector->edgeSource().watch(mode);
       return detector;
     };
     test.input_tasks.push_back(std::make_shared<EntryLsd<typename Family::template Detector<Switched>>>(

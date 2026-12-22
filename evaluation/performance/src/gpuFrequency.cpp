@@ -2,8 +2,9 @@
 /// @brief GPU performance tests of the frequency-domain operators: the Log-Gabor
 /// quadrature filter and phase congruency, on the CPU and switched by lib_gpu
 
-#include "device_task.hpp"
+#include "evaluation/performance/support/device_task.hpp"
 #include "evaluation/performance/support/parallel_frequency.hpp"
+#include "performance_test.hpp"
 #include <gpu/frequency.hpp>
 #include <imgproc/pc_lgf.hpp>
 #include <imgproc/pc_sqf.hpp>
@@ -53,10 +54,10 @@ class ParallelOperator {
 /// filter and the phase congruency of a phase congruency operator
 /// @tparam Op The CPU class, the multi-threaded baseline or the switched operator of lib_gpu
 template <class Op>
-class EntryFrequency : public DeviceTask<Op> {
+class EntryFrequency : public perf::DeviceTask<Op> {
  public:
-  using DeviceTask<Op>::DeviceTask;
-  using DeviceTask<Op>::run;
+  using perf::DeviceTask<Op>::DeviceTask;
+  using perf::DeviceTask<Op>::run;
 
  protected:
   void compute(Op& op, const cv::Mat& src) override {
