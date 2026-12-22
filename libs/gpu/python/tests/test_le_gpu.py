@@ -814,14 +814,6 @@ def test_switched_lr_descriptor_rejects_bad_input() -> None:
         le_gpu.SwitchedLrDescriptor(pos=float("nan"))
 
 
-if __name__ == "__main__":
-    import sys
-
-    # Propagate pytest's exit status: py_test runs this file as a script and
-    # passes only when the script exits 0.
-    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))
-
-
 def rectangle_image() -> np.ndarray:
     """Return a bright rectangle, 100 by 60 pixels, on dark ground."""
     image = np.full((120, 160), 20, np.uint8)
@@ -891,7 +883,18 @@ def test_lsd_chains_takes_any_layout_and_refuses_other_arrays() -> None:
         detector.detect(same)
         assert detector.end_points() == expected
     for other in (image.astype(np.float32), np.dstack([image] * 3), image[:, :, None]):
+        detector.detect(image)
+        assert detector.line_segments()
         with pytest.raises(ValueError, match="two-dimensional uint8"):
             detector.detect(other)
+        assert detector.line_segments() == []
     with pytest.raises(ValueError, match="not empty"):
         detector.detect(np.zeros((0, 0), np.uint8))
+
+
+if __name__ == "__main__":
+    import sys
+
+    # Propagate pytest's exit status: py_test runs this file as a script and
+    # passes only when the script exits 0.
+    sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))

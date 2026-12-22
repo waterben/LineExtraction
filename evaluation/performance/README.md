@@ -20,7 +20,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [split.cpp](src/split.cpp) | Edge segment splitting and refinement |
 | [spe.cpp](src/spe.cpp) | Sub-pixel edge localization: linear, quadratic, Gaussian interpolation |
 | [line_fit.cpp](src/line_fit.cpp) | Line fitting on edge segments |
-| [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, chains, CP, EL, EP, Burns, FGIOI) |
+| [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, chains, CP, EL, EP, Burns, FGIOI), each on one thread except `Lsd Chains CPU MT`, `LsdChains` on all cores |
 | [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU (one thread and all cores) vs OpenCL vs CUDA |
 | [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |

@@ -157,6 +157,14 @@ TEST(CpuPath, ARegionOfALargerImageRunsOnTheCpu) {
   expect_segments(detector.lineSegments(), reference(image));
 }
 
+TEST(CpuPath, AnImageAsSmallAsTheKernelRunsOnTheCpu) {
+  LsdChains<float> detector(policy_of(BackendMode::kCuda), context_of(true));
+  detector.detect(cv::Mat::zeros(1, 50, CV_8UC1));
+  EXPECT_EQ(detector.backend(), Backend::kCpu);
+  EXPECT_NE(detector.choice().reason.find("the kernel's reach"), std::string::npos) << detector.choice().reason;
+  EXPECT_TRUE(detector.lineSegments().empty());
+}
+
 TEST(CpuPath, ADeviceErrorRunsOnTheCpuAndSaysSo) {
   const cv::Mat image = shapes();
   BackendPolicy policy = policy_of(BackendMode::kCuda);
@@ -277,8 +285,11 @@ TEST(Detector, ARefusedImageLeavesNoLines) {
     EXPECT_TRUE(detector.lineSegments().empty());
     EXPECT_TRUE(detector.lines().empty());
   }
+  detector.detect(image);
+  ASSERT_FALSE(detector.lineSegments().empty());
   detector.thresholdLow(0.5F);
   EXPECT_THROW(detector.detect(image), std::invalid_argument);
+  EXPECT_TRUE(detector.lineSegments().empty());
 }
 
 TEST(Detector, ARingWithoutADirectionGivesNoSegment) {
