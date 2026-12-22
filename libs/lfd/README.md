@@ -52,10 +52,12 @@ The `lfd` library provides a unified framework for:
 
 **Generic Descriptors** (`GenericDescriptor.hpp`):
 
-- Flexible descriptor framework
-- Custom feature extraction
-- Multiple distance metrics
-- Type-agnostic design
+- `FdcGeneric` samples bands along a segment and stores, per band, the sum of
+  what a helper reads and the root of its variance, both scaled by the number of
+  samples in all bands together: with one band the mean and the deviation
+- `GchImgInterpolate` reads the image, `GchGradInterpolate` its gradient split
+  by sign and turned to the segment, `GchGradImgInterpolate` both
+- The helper's interpolator decides how a position between pixels is read
 
 #### Point Feature Descriptors
 
