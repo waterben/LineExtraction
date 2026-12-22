@@ -44,14 +44,36 @@ project_cc_library(
     ],
 )
 
+_LR_HDRS = [
+    "include/lfd/GenericDescriptor.hpp",
+    "include/lfd/LRDescriptor.hpp",
+    "include/lfd/detail/grad_img_rows.hpp",
+]
+
+# The generic and the left-right descriptor alone, header only: a target that
+# computes them links neither the detectors nor ARPACK.
+project_cc_library(
+    name = "lib_lfd_lr",
+    srcs = [],
+    hdrs = _LR_HDRS,
+    deps = [
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/imgproc:lib_imgproc",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
 project_cc_library(
     name = "lib_lfd",
     hdrs = glob(
         ["include/**/*.hpp"],
-        exclude = _MATCHING_HDRS + _LBD_HDRS,
+        exclude = _MATCHING_HDRS + _LBD_HDRS + _LR_HDRS,
     ),
     deps = [
         ":lib_lfd_lbd",
+        ":lib_lfd_lr",
         ":lib_lfd_matching",
         "//libs/geometry:lib_geometry",
         "//libs/lsd:lib_lsd",

@@ -5,12 +5,11 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include "lbd_kernel.hpp"
+#include "line_reach.hpp"
 #include <gpu/device_memory_pool.hpp>
 #include <gpu/lbd.hpp>
 #include <lfd/FeatureDescriptorLBD.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -21,10 +20,6 @@
 namespace lsfm {
 
 namespace {
-
-/// @brief The largest distance from the origin a line's region may reach, in x and in y: 2^24, up to which a `float`
-/// holds every whole number.
-constexpr double kReachLimit = 16777216.0;
 
 /// @brief Refuse gradient images the descriptor cannot read.
 void check_images(const cv::Mat& dx, const cv::Mat& dy, bool has_lines) {
@@ -39,29 +34,6 @@ void check_images(const cv::Mat& dx, const cv::Mat& dy, bool has_lines) {
   }
   if (has_lines && dx.empty()) {
     throw std::invalid_argument("SwitchedLbd got lines and empty gradient images");
-  }
-}
-
-/// @brief Refuse a line whose sampled positions are not all defined.
-void check_line(const LineSegment2f& line, const LbdSpec& spec, std::size_t index) {
-  const float values[] = {line.normalX(), line.normalY(), line.originDist(), line.start(), line.end()};
-  if (!std::all_of(std::begin(values), std::end(values), [](float value) { return std::isfinite(value); })) {
-    throw std::invalid_argument("SwitchedLbd got line " + std::to_string(index) + " that is not finite");
-  }
-  // A normal longer than one stretches the steps along the region by as much.
-  const double scale =
-      std::max({1.0, std::abs(static_cast<double>(line.normalX())), std::abs(static_cast<double>(line.normalY()))});
-  const double half_extent = scale *
-                             (std::abs(static_cast<double>(line.end()) - static_cast<double>(line.start())) +
-                              static_cast<double>(spec.bands * spec.band_width)) /
-                             2.0;
-  const Vec2f center = line.centerPoint();
-  const double reach_x = std::abs(static_cast<double>(getX(center))) + half_extent;
-  const double reach_y = std::abs(static_cast<double>(getY(center))) + half_extent;
-  // Not `reach > limit`, which is false for a value that is not a number.
-  if (!(reach_x <= kReachLimit && reach_y <= kReachLimit)) {
-    throw std::invalid_argument("SwitchedLbd got line " + std::to_string(index) +
-                                " whose region reaches beyond 2^24 pixels from the origin");
   }
 }
 
@@ -166,7 +138,8 @@ SwitchedLbd::~SwitchedLbd() = default;
 const cv::Mat& SwitchedLbd::describe(const cv::Mat& dx, const cv::Mat& dy, const std::vector<LineSegment2f>& lines) {
   Impl& impl = *impl_;
   check_images(dx, dy, !lines.empty());
-  for (std::size_t i = 0; i != lines.size(); ++i) check_line(lines[i], impl.spec, i);
+  const double half_height = static_cast<double>(impl.spec.bands * impl.spec.band_width) / 2.0;
+  for (std::size_t i = 0; i != lines.size(); ++i) detail::check_line_reach("SwitchedLbd", lines[i], i, half_height);
 
   std::uint64_t pixels = 0;
   for (const LineSegment2f& line : lines) pixels += lbd_sampled_pixels(line, impl.spec);

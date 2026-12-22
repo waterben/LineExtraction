@@ -380,6 +380,27 @@ at every size measured, so the crossover is at 50 lines or below. Other jobs use
 the machine's CPU during most of that run; the largest size took 1.7 times as
 long on the GPU in an earlier one.
 
+### oxygen: the left-right descriptor
+
+`SwitchedLrDescriptor` on the same card, build and lines, measured on 2026-12-22,
+with a `uchar` image beside the gradients, copies included. The CPU path is
+`FdcGenericLR` on one thread. The GPU's descriptors equal the CPU's to the last
+bit there, on Linux and natively on Windows (`DevicePath.DeviceMatchesCpu`).
+
+`bench_lr_descriptor`, means of 3 repetitions:
+
+| Lines | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|
+| 1000 | 6.87 ms | 1.54 ms | 4.5 |
+| 4000 | 27.4 ms | 2.86 ms | 9.6 |
+| 10000 | 71.0 ms | 5.25 ms | 13.5 |
+
+The `lr.grad_img` operation of an `lsfm_gpu_calibrate` run, medians of 9
+repetitions from 50 to 4000 lines, is in
+[oxygen-gtx1060-lr.json](calibration/oxygen-gtx1060-lr.json). The descriptor
+samples 4 rows where the LBD descriptor samples 63, so the upload of the images
+decides: the CPU is faster up to 100 lines, the GPU from 250.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,

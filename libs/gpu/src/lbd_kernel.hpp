@@ -9,20 +9,13 @@
 
 #pragma once
 
-#include <cstddef>
+#include "host_image.hpp"
+
 #include <memory_resource>
 #include <vector>
 
 namespace lsfm {
 namespace detail {
-
-/// @brief One gradient component in host memory.
-/// @tparam T The element type, `short` or `float`.
-template <class T>
-struct HostImage {
-  const T* data = nullptr;  ///< @brief The first pixel
-  std::size_t step = 0;     ///< @brief The distance between two rows in bytes
-};
 
 /// @brief The gradient of an image in host memory.
 /// @tparam T The element type, `short` or `float`.
