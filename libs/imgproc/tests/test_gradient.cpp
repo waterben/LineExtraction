@@ -11,7 +11,9 @@
 
 #include <gtest/gtest.h>
 
-// Use float for magnitude type (MT) so cv::sqrt/cv::pow paths accept depth
+#include <cmath>
+
+// A float magnitude (MT) keeps the fraction that an integer one cuts off
 using Grad = lsfm::DerivativeGradient<uchar, short, float, float>;
 
 static cv::Mat makeImg() { return (cv::Mat_<uchar>(2, 3) << 0, 50, 100, 150, 200, 250); }
@@ -39,4 +41,33 @@ TEST(GradientTest, ProcessAndAccessors) {
   auto th = g.magnitudeThreshold(0.5);
   EXPECT_GT(th, 0);
   EXPECT_LE(th, mr.upper);
+}
+
+TEST(GradientTest, DefaultMagnitudeIsTheIntegerNorm) {
+  // a slanted pattern of 9 x 11 pixels with gradients in every direction
+  cv::Mat img(9, 11, CV_8U);
+  for (int y = 0; y < img.rows; ++y) {
+    for (int x = 0; x < img.cols; ++x) img.at<uchar>(y, x) = static_cast<uchar>((x * x * 7 + y * 31 + x * y * 5) % 256);
+  }
+
+  lsfm::DerivativeGradient<> g;
+  g.process(img);
+  const cv::Mat gx = g.gx();
+  const cv::Mat gy = g.gy();
+  const cv::Mat mag = g.magnitude();
+
+  ASSERT_EQ(mag.type(), CV_32S);
+  ASSERT_EQ(mag.size(), img.size());
+  int truncated = 0;
+  for (int y = 0; y < img.rows; ++y) {
+    for (int x = 0; x < img.cols; ++x) {
+      SCOPED_TRACE(cv::Point(x, y));
+      const double dx = gx.at<short>(y, x);
+      const double dy = gy.at<short>(y, x);
+      const double norm = std::sqrt((dx * dx) + (dy * dy));
+      EXPECT_EQ(mag.at<int>(y, x), static_cast<int>(norm));
+      if (norm - std::floor(norm) > 0.5) ++truncated;
+    }
+  }
+  EXPECT_GT(truncated, 0) << "no pixel tells truncation from rounding";
 }
