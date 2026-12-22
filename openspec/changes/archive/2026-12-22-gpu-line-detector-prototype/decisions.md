@@ -2,7 +2,7 @@
 
 ## D-001 -- 2026-12-22 -- proposal -- defaulted
 What: accurate enough means, on York Urban at 10 pixels, a pooled F1 at most 0.005 and a pooled recall at most 0.02 below `LsdCC`'s, with the default and with the adaptive parameters.
-Why: the question was which tolerance counts as close to the CPU version. With adaptive parameters `LsdCC` is 0.017 in F1 ahead of `LsdEDLZ`, the next detector in `evaluation/python/results.md`, so 0.005 is well below the difference between two detectors.
+Why: the question was which tolerance counts as close to the CPU version. With adaptive parameters `LsdCC` is 0.017 in F1 ahead of `LsdEDLZ`, the next detector in `evaluation/python/results.md`, whose numbers match a radius of 5 pixels (D-005), so 0.005 is well below the difference between two detectors.
 
 ## D-002 -- 2026-12-22 -- proposal -- defaulted
 What: the prototype is merged as private code of `libs/gpu` with its tests, not kept on a branch.

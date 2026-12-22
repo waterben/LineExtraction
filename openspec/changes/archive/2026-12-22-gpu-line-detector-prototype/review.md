@@ -1,5 +1,33 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- cbea8ef -- no CRITICAL, 2 WARNING, 8 SUGGESTION
+
+Mode `delta`: the last pass is be1f598, nine files changed since. Base `origin/cuda`, now 013153a, schema `poc`, no spec deltas, so no scenario to prove. Recommended for verify: opus (`claude-opus-5-5`, effort medium); this turn runs `claude-opus-5-6`.
+
+- **WARNING** `decisions.md:3`: the six decisions are recorded validly as `defaulted`, but the description of PR 84 still calls them "all open" and to be confirmed before the merge, and ADR 0100 `Proposed`. All six were `open` when the run took them; cbea8ef changed them and added the `decisions: defaulted` line (`.openspec.yaml:6`) afterwards, and no person reviewed one. Merging accepts them only if the person merging is told so: the description has to list each as `defaulted` with its reason, say that merging accepts them, and name `openspec-walkthrough` as the way to review them first. The same merge is what the ADR's `Accepted` (`docs/adr/0100-link-edge-pixels-in-parallel.md:3`) rests on.
+- **WARNING** branch: `cuda` moved from 7654492 to 013153a after the gate of dda143b finished, and also changed `libs/gpu`, `libs/lsd` and `evaluation/performance`. A trial merge has no conflict, but no build or test has seen the merged tree. CI on the updated branch, or on `cuda` after the merge, has to show it.
+- **SUGGESTION**, one for each `defaulted` entry, open to `openspec-walkthrough` and not blocking the archive:
+  - D-001 (`decisions.md:3`): the F1 at most 0.005 and the recall at most 0.02 below `LsdCC`'s
+  - D-002 (`decisions.md:7`): merged as private code of `libs/gpu`
+  - D-003 (`decisions.md:11`): `LsdCC` with its default flags, no gap search, no false-alarm test
+  - D-004 (`decisions.md:15`): on a diagonal, the pixels beside the straight one first
+  - D-005 (`decisions.md:19`): match radii of 10 and 5 pixels
+  - D-006 (`decisions.md:23`): a Sobel kernel of 3 or 5 taps
+- **SUGGESTION** `decisions.md:5`: the lead of 0.017 over `LsdEDLZ` comes from the numbers that D-005 says were matched at 5 pixels, while D-001 sets its limit at 10. Say so in the reason.
+- **SUGGESTION** `proposal.md:33` and `proposal.md:74` call the hysteresis linking an open pull request; it is merged, and its `linking_kernel.cu` is in this branch.
+
+Findings of the pass at be1f598, all dropped: the decisions are no longer `open`; the numbers in the reason for D-001 are corrected; the four files outside the `Change:` lines called for the full gate, which passed in CI at dda143b; the refused settings have a case that needs no device (`libs/gpu/tests/test_line_chains.cpp:334`); the Impact list names the four files.
+
+Checks:
+
+- Tasks: 6 of 6 ticked, no `Deferred:` line.
+- The decision log: `decisions open` and `decisions check` exit 0, and `change_settings resolve` reads `decisions defaulted` from the change's own line. No entry rests on a grant or is a scope overflow, the two kinds that must stay `open`, and none claims `accepted`.
+- `openspec validate gpu-line-detector-prototype --strict`, `task-format-check`, `adr-check`, `git diff --check`, `codespell` on the files changed since be1f598 and `clang-format` on the test pass.
+- `test_line_chains.cpp` changed after the commits of its tasks. Not rerun here, as asked; the evidence is the recorded run at 46b2959 on oxygen, on Linux and Windows, 15 of 15 targets each, and the `gate` and `build` jobs at dda143b, both green. Only documents changed after 46b2959.
+- Documents: the lister ran against 013153a. The four the proposal names as stale are updated, the added Windows timings agree with task 4.1, and no unchanged document describes an old behavior.
+
+Not run here: `make check`, any build, and anything on a GPU. cbea8ef is not pushed, so CI has not seen it; it changes documents only.
+
 ## 2026-12-22 -- openspec-verify -- be1f598 -- no CRITICAL, 8 WARNING, 2 SUGGESTION
 
 Mode `first`: no earlier pass. Base `origin/cuda` (7654492), schema `poc`, no spec deltas, so no scenario to prove. Recommended for verify: opus (`claude-opus-5-5`, effort medium); this turn runs `claude-opus-5-6`.

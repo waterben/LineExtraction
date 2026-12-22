@@ -30,7 +30,7 @@ Non-goals:
 - No prototype of `LsdCP`'s patterns, of `LsdCC`'s flags (complex search, corner
   rule, thick pixels) or of its gap search: the design covers them.
 - No prototype of a false-alarm test (NFA): neither `LsdCC` nor `LsdCP` has one.
-- No use of the union-find labels of the open pull request on hysteresis linking.
+- No use of the union-find labels of the hysteresis linking.
   Chains give the hysteresis of their own pixels; the design says where labels fit.
 
 ## Question
