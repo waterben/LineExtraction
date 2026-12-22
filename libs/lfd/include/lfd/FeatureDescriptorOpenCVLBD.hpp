@@ -96,7 +96,7 @@ class FdcOpenCVLBD : public FdcObj<FT, GT, FdOpenCVLBD<FT>> {
   /// @param data Map of named matrices
   explicit FdcOpenCVLBD(const MatMap& data) {
     init();
-    setData(data);
+    FdcOpenCVLBD::setData(data);
   }
 
   /// @brief Create a single binary LBD descriptor for one line segment.
@@ -145,7 +145,7 @@ class FdcOpenCVLBD : public FdcObj<FT, GT, FdOpenCVLBD<FT>> {
     for (size_t i = 0; i < kls.size(); ++i) {
       int orig_idx = kls[i].class_id;
       if (orig_idx >= 0 && orig_idx < static_cast<int>(lines.size()) && static_cast<int>(i) < desc.rows) {
-        dst[orig_idx].data = desc.row(static_cast<int>(i)).clone();
+        dst[static_cast<size_t>(orig_idx)].data = desc.row(static_cast<int>(i)).clone();
       }
     }
   }
