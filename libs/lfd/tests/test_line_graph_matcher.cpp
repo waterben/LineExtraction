@@ -5,11 +5,13 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file test_line_graph_matcher.cpp
-/// @brief Tests of the descriptor that describes a segment by the segments around it.
+/// @brief Tests of the descriptor that describes a segment by the segments around it, and of the matcher of two
+/// line graphs.
 
 #include <geometry/line.hpp>
 #include <geometry/point.hpp>
 #include <lfd/LineGraphDescriptor.hpp>
+#include <lfd/LineGraphMatcher.hpp>
 #include <lsd/line_graph.hpp>
 #include <opencv2/core.hpp>
 
@@ -20,7 +22,9 @@
 #include <cstddef>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -69,9 +73,9 @@ Directed around(double x, double y, double degrees, double length) {
   return {x - dx, y - dy, x + dx, y + dy};
 }
 
-std::vector<Directed> randomSegments(std::size_t count, unsigned int seed) {
+std::vector<Directed> randomSegments(std::size_t count, unsigned int seed, double shortest = 10) {
   std::mt19937 rng(seed);
-  std::uniform_real_distribution<double> position(0, 200), degrees(0, 360), length(10, 40);
+  std::uniform_real_distribution<double> position(0, 200), degrees(0, 360), length(shortest, 40);
   std::vector<Directed> ret;
   ret.reserve(count);
   for (std::size_t i = 0; i != count; ++i) {
@@ -277,6 +281,472 @@ TEST(LineGraphDescriptor, RejectsBadOptions) {
   const lsfm::LineGraphDescriptor<double> descriptor(Options{50, 2, 4, 6, 0});
   EXPECT_EQ(descriptor.size(), 48U);
   EXPECT_EQ(descriptor.options().direction_bins, 6);
+}
+
+/// Appearance rows that are all the same.
+cv::Mat equalRows(std::size_t count) { return {static_cast<int>(count), 8, CV_32F, cv::Scalar(std::sqrt(0.125))}; }
+
+/// Appearance rows of unit length that are all different.
+cv::Mat randomRows(std::size_t count, unsigned int seed) {
+  std::mt19937 rng(seed);
+  std::normal_distribution<float> value(0, 1);
+  cv::Mat rows(static_cast<int>(count), 16, CV_32F);
+  for (int i = 0; i != rows.rows; ++i) {
+    for (int c = 0; c != rows.cols; ++c) rows.at<float>(i, c) = value(rng);
+    cv::normalize(rows.row(i), rows.row(i));
+  }
+  return rows;
+}
+
+/// A second view of some segments: changed, moved a little and in another order.
+struct SecondView {
+  std::vector<Directed> segments{};
+  /// Position of segment i of the first view in the second one.
+  std::vector<std::size_t> to{};
+};
+
+/// Maps the end points by a 2x3 matrix, adds up to noise pixels and shuffles.
+SecondView secondView(const std::vector<Directed>& first,
+                      const cv::Matx23d& map,
+                      double noise,
+                      unsigned int seed = 17) {
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<double> offset(-noise, noise);
+  SecondView view;
+  view.to.resize(first.size());
+  std::iota(view.to.begin(), view.to.end(), std::size_t{0});
+  std::shuffle(view.to.begin(), view.to.end(), rng);
+  view.segments.resize(first.size());
+  for (std::size_t i = 0; i != first.size(); ++i) {
+    const Directed& d = first[i];
+    const cv::Vec2d from = map * cv::Vec3d(d.x1, d.y1, 1), to = map * cv::Vec3d(d.x2, d.y2, 1);
+    view.segments[view.to[i]] = {from[0] + offset(rng), from[1] + offset(rng), to[0] + offset(rng),
+                                 to[1] + offset(rng)};
+  }
+  return view;
+}
+
+/// Turns by an angle in degrees about the origin and moves.
+cv::Matx23d turned(double degrees, double tx, double ty) {
+  const double angle = degrees * std::numbers::pi / 180;
+  return {std::cos(angle), -std::sin(angle), tx, std::sin(angle), std::cos(angle), ty};
+}
+
+/// Reorders rows of the first view as the second view has its segments.
+cv::Mat reordered(const cv::Mat& rows, const std::vector<std::size_t>& to) {
+  cv::Mat ret = rows.clone();
+  for (std::size_t i = 0; i != to.size(); ++i) rows.row(static_cast<int>(i)).copyTo(ret.row(static_cast<int>(to[i])));
+  return ret;
+}
+
+template <class FT>
+lsfm::LineGraphMatches<FT> match(const Scene<FT>& a,
+                                 const cv::Mat& rows_a,
+                                 const Scene<FT>& b,
+                                 const cv::Mat& rows_b,
+                                 const lsfm::LineGraphMatcherOptions<FT>& options = {}) {
+  return lsfm::LineGraphMatcher<FT>(options).match(a.segments, a.graph, rows_a, b.segments, b.graph, rows_b);
+}
+
+/// Distances ascend from at least 0, and nothing is matched twice.
+template <class FT>
+void expectRanked(const std::vector<lsfm::DescriptorMatch<FT>>& matches) {
+  std::set<int> first, second;
+  FT last = 0;
+  for (const auto& m : matches) {
+    EXPECT_GE(m.distance, last);
+    last = m.distance;
+    EXPECT_TRUE(first.insert(m.queryIdx).second) << "segment " << m.queryIdx << " twice";
+    EXPECT_TRUE(second.insert(m.matchIdx).second) << "partner " << m.matchIdx << " twice";
+  }
+}
+
+/// Number of matches that pair a segment with itself in the second view.
+template <class FT>
+std::size_t countRight(const std::vector<lsfm::DescriptorMatch<FT>>& matches, const std::vector<std::size_t>& to) {
+  return static_cast<std::size_t>(std::count_if(matches.begin(), matches.end(), [&to](const auto& m) {
+    const auto i = static_cast<std::size_t>(m.queryIdx);
+    return i < to.size() && to[i] == static_cast<std::size_t>(m.matchIdx);
+  }));
+}
+
+template <class FT>
+void expectSameMatches(const std::vector<lsfm::DescriptorMatch<FT>>& a,
+                       const std::vector<lsfm::DescriptorMatch<FT>>& b) {
+  ASSERT_EQ(a.size(), b.size());
+  for (std::size_t i = 0; i != a.size(); ++i) {
+    EXPECT_EQ(a[i].queryIdx, b[i].queryIdx) << "match " << i;
+    EXPECT_EQ(a[i].matchIdx, b[i].matchIdx) << "match " << i;
+    EXPECT_EQ(a[i].distance, b[i].distance) << "match " << i;
+  }
+}
+
+/// All segments look the same, and every one is a candidate of every other, so
+/// that only the support of the neighbors can tell them apart.
+template <class FT>
+void expectEqualLookingSegmentsToBeMatched() {
+  const std::vector<Directed> segments = randomSegments(60, 7, 16);
+  const SecondView view = secondView(segments, turned(40, 35, -12), 0.3);
+  const auto a = makeScene<FT>(segments, [](std::size_t i) { return i % 3 == 0; });
+  const auto b = makeScene<FT>(view.segments, [](std::size_t i) { return i % 2 == 0; });
+  const cv::Mat rows = equalRows(segments.size());
+
+  lsfm::LineGraphMatcherOptions<FT> options;
+  options.context_weight = 0;
+  options.candidates = 60;
+  const lsfm::LineGraphMatches<FT> matches = match(a, rows, b, rows, options);
+  expectRanked(matches.lines);
+  EXPECT_GE(countRight(matches.lines, view.to), 58U);
+  EXPECT_EQ(countRight(matches.lines, view.to), matches.lines.size());
+  EXPECT_TRUE(matches.nodes.empty());
+}
+
+TEST(LineGraphMatcher, TellsEqualLookingSegmentsApart) {
+  expectEqualLookingSegmentsToBeMatched<float>();
+  expectEqualLookingSegmentsToBeMatched<double>();
+}
+
+TEST(LineGraphMatcher, ChoosesCandidatesByTheGraphDescriptor) {
+  // Without the descriptor a third of the segments at most would be candidates.
+  const std::vector<Directed> segments = randomSegments(60, 23, 16);
+  const SecondView view = secondView(segments, turned(110, 5, 80), 0.3);
+  const Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  const cv::Mat rows = equalRows(segments.size());
+  const auto matches = match(a, rows, b, rows);
+  expectRanked(matches.lines);
+  EXPECT_GE(countRight(matches.lines, view.to), 58U);
+  EXPECT_EQ(countRight(matches.lines, view.to), matches.lines.size());
+  // Missing appearance rows and equal ones say the same.
+  expectSameMatches(match(a, cv::Mat(), b, cv::Mat()).lines, matches.lines);
+}
+
+/// Distance of the match of the first segment after one round. Every segment has a row of its own, so that its
+/// distance to the right partner is 0.
+double firstDistance(const std::vector<Directed>& first,
+                     const std::vector<Directed>& second,
+                     const cv::Mat& rows_a,
+                     const cv::Mat& rows_b) {
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.context_weight = 0;
+  options.iterations = 1;
+  const auto matches = match(makeScene(first), rows_a, makeScene(second), rows_b, options);
+  const auto found =
+      std::find_if(matches.lines.begin(), matches.lines.end(), [](const auto& m) { return m.queryIdx == 0; });
+  if (found == matches.lines.end() || found->matchIdx != 0) return std::numeric_limits<double>::quiet_NaN();
+  return found->distance;
+}
+
+/// Distance of a match whose neighbors give it a certain support, with the default settings.
+double distanceOfSupport(double support) { return -std::log((0.05 + support) / 25.05); }
+
+TEST(LineGraphMatcher, WeighsTheNeighborByItsDirectionAndPlace) {
+  const cv::Mat rows = cv::Mat::eye(2, 2, CV_32F);
+  const std::vector<Directed> first = {around(0, 0, 20, 30), around(40, 0, 70, 30)};
+  // The belief in the neighbor's only good candidate.
+  const double belief = 1 / 1.001;
+  EXPECT_NEAR(firstDistance(first, first, rows, rows), distanceOfSupport(belief), 1e-5);
+
+  for (const double turn : {-20.0, 10.0, 30.0}) {
+    const double error = turn / 15;
+    EXPECT_NEAR(firstDistance(first, {first[0], around(40, 0, 70 + turn, 30)}, rows, rows),
+                distanceOfSupport(belief * std::exp(-error * error / 2)), 1e-5)
+        << "turned by " << turn;
+  }
+  // The other way round, the neighbor does not fit at all.
+  EXPECT_NEAR(firstDistance(first, {first[0], around(40, 0, 250, 30)}, rows, rows), distanceOfSupport(0), 1e-5);
+
+  for (const double shift : {-8.0, 12.0}) {
+    const double error = std::abs(shift) / ((40 + 40 + shift) / 2 + 5) / 0.35;
+    EXPECT_NEAR(firstDistance(first, {first[0], around(40 + shift, 0, 70, 30)}, rows, rows),
+                distanceOfSupport(belief * std::exp(-error * error / 2)), 1e-5)
+        << "moved by " << shift;
+  }
+}
+
+TEST(LineGraphMatcher, SharesTheBeliefBetweenEqualCandidates) {
+  const std::vector<Directed> first = {around(0, 0, 20, 30), around(40, 0, 70, 30)};
+  // The neighbor is there twice, so each of the two gets half of the belief.
+  const std::vector<Directed> second = {first[0], first[1], first[1]};
+  const cv::Mat rows_a = cv::Mat::eye(2, 2, CV_32F);
+  cv::Mat rows_b;
+  cv::vconcat(rows_a, rows_a.row(1), rows_b);
+  EXPECT_NEAR(firstDistance(first, second, rows_a, rows_b), distanceOfSupport(1 / 2.001), 1e-5);
+}
+
+TEST(LineGraphMatcher, GivesTheSameDistancesHoweverTheImageIsTurned) {
+  const std::vector<Directed> segments = randomSegments(30, 25, 16);
+  const cv::Mat rows = cv::Mat::eye(30, 30, CV_32F);
+  const Scene<double> scene = makeScene(segments);
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.context_weight = 0;
+  const auto byLine = [&](double degrees) {
+    std::vector<double> ret(segments.size(), std::numeric_limits<double>::quiet_NaN());
+    const auto matches = match(scene, rows, makeScene(moved(segments, degrees, 5, 9)), rows, options);
+    for (const auto& m : matches.lines) {
+      if (m.queryIdx == m.matchIdx) ret[static_cast<std::size_t>(m.queryIdx)] = m.distance;
+    }
+    return ret;
+  };
+  const std::vector<double> reference = byLine(0);
+  for (const double degrees : {90.0, 170.0, 275.0}) {
+    const std::vector<double> distances = byLine(degrees);
+    for (std::size_t i = 0; i != segments.size(); ++i)
+      EXPECT_NEAR(distances[i], reference[i], 1e-5) << "segment " << i << " at " << degrees << " degrees";
+  }
+}
+
+TEST(LineGraphMatcher, KeepsMatchesAmongSegmentsOfOneViewOnly) {
+  std::vector<Directed> first = randomSegments(50, 31, 16);
+  SecondView view = secondView(first, turned(-25, 10, 20), 0.5);
+  for (const Directed& d : randomSegments(15, 32, 16)) first.push_back(d);
+  for (const Directed& d : randomSegments(15, 33, 16)) view.segments.push_back(d);
+  const auto matches =
+      match(makeScene(first), equalRows(first.size()), makeScene(view.segments), equalRows(view.segments.size()));
+  expectRanked(matches.lines);
+  const std::size_t right = countRight(matches.lines, view.to);
+  EXPECT_GE(right, 45U);
+  // Few of the segments that are in both views are matched wrongly.
+  const auto common =
+      std::count_if(matches.lines.begin(), matches.lines.end(), [](const auto& m) { return m.queryIdx < 50; });
+  EXPECT_LE(static_cast<std::size_t>(common) - right, 2U);
+}
+
+TEST(LineGraphMatcher, MatchesUnderAMildAffineChange) {
+  const std::vector<Directed> segments = randomSegments(60, 41, 18);
+  const SecondView view = secondView(segments, {1.08, 0.08, 12, -0.05, 0.93, -7}, 0.5);
+  const cv::Mat rows = equalRows(segments.size());
+  const auto matches = match(makeScene(segments), rows, makeScene(view.segments), rows);
+  expectRanked(matches.lines);
+  const std::size_t right = countRight(matches.lines, view.to);
+  EXPECT_GE(right, 54U);
+  EXPECT_LE(matches.lines.size() - right, 2U);
+}
+
+/// One node of a graph built by hand.
+struct Junction {
+  lsfm::LineNodeType type{lsfm::LineNodeType::L};
+  bool validated{true};
+  std::vector<std::size_t> lines{};
+};
+
+/// The graph of some segments with the given nodes.
+lsfm::LineGraph<double> withNodes(const lsfm::LineGraph<double>& graph, const std::vector<Junction>& junctions) {
+  std::vector<lsfm::LineNode<double>> nodes;
+  std::vector<lsfm::LineIncidence<double>> incidences;
+  for (const Junction& junction : junctions) {
+    lsfm::LineNode<double> node;
+    node.type = junction.type;
+    node.validated = junction.validated;
+    node.first = incidences.size();
+    node.count = junction.lines.size();
+    nodes.push_back(node);
+    for (const std::size_t line : junction.lines) incidences.push_back({line, lsfm::LineNodeRole::Through, 0, 0});
+  }
+  return {nodes, graph.edges(), incidences};
+}
+
+TEST(LineGraphMatcher, MatchesJunctionsOfMatchedSegments) {
+  using Type = lsfm::LineNodeType;
+  const std::vector<Directed> segments = randomSegments(20, 51, 16);
+  const SecondView view = secondView(segments, turned(15, 3, 4), 0.2);
+  Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  // One row of its own per segment, so that the line matches are certain.
+  const cv::Mat rows_a = cv::Mat::eye(20, 20, CV_32F);
+  const cv::Mat rows_b = reordered(rows_a, view.to);
+
+  a.graph = withNodes(a.graph, {{Type::L, true, {0, 1}},
+                                {Type::T, true, {2, 3, 4}},
+                                {Type::L, false, {5, 6}},
+                                {Type::Bend, true, {7, 8}},
+                                {Type::L, true, {9, 10}},
+                                {Type::X, true, {11, 12}},
+                                {Type::Y, true, {14, 15, 16}},
+                                // Shares two segments with the junction above and loses.
+                                {Type::Corner, true, {14, 15}},
+                                // One segment twice is one segment.
+                                {Type::Multi, true, {17, 17}}});
+  const auto to = [&view](std::initializer_list<std::size_t> lines) {
+    std::vector<std::size_t> ret;
+    for (const std::size_t line : lines) ret.push_back(view.to[line]);
+    return ret;
+  };
+  // The same junctions in reverse order, with what keeps some of them apart.
+  b.graph = withNodes(b.graph, {{Type::Multi, true, to({17, 18})},
+                                {Type::Y, true, to({14, 15, 16})},
+                                {Type::X, true, to({11, 13})},
+                                {Type::Endpoint, true, to({9, 10})},
+                                {Type::L, true, to({7, 8})},
+                                {Type::L, true, to({5, 6})},
+                                {Type::T, true, to({4, 3, 2})},
+                                {Type::L, true, to({1, 0})}});
+
+  const auto matches = match(a, rows_a, b, rows_b);
+  ASSERT_EQ(matches.lines.size(), segments.size());
+  EXPECT_EQ(countRight(matches.lines, view.to), segments.size());
+  expectRanked(matches.nodes);
+  std::set<std::pair<int, int>> pairs;
+  for (const auto& m : matches.nodes) pairs.emplace(m.queryIdx, m.matchIdx);
+  EXPECT_EQ(pairs, (std::set<std::pair<int, int>>{{0, 7}, {1, 6}, {6, 1}}));
+
+  // The distance of a junction is the mean of its line matches.
+  std::vector<double> of_line(segments.size());
+  for (const auto& m : matches.lines) of_line[static_cast<std::size_t>(m.queryIdx)] = m.distance;
+  for (const auto& m : matches.nodes) {
+    if (m.queryIdx == 0) {
+      EXPECT_DOUBLE_EQ(m.distance, (of_line[0] + of_line[1]) / 2);
+    }
+    if (m.queryIdx == 6) {
+      EXPECT_DOUBLE_EQ(m.distance, (of_line[14] + of_line[15] + of_line[16]) / 3);
+    }
+  }
+
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.min_common = 1;
+  const auto loose = match(a, rows_a, b, rows_b, options);
+  std::set<int> found;
+  for (const auto& m : loose.nodes) found.insert(m.queryIdx);
+  EXPECT_EQ(found, (std::set<int>{0, 1, 5, 6, 8}));
+}
+
+TEST(LineGraphMatcher, ReturnsNothingForEmptyViews) {
+  const Scene<double> none = makeScene({});
+  const Scene<double> some = makeScene(randomSegments(5, 61, 16));
+  const cv::Mat rows = equalRows(5);
+  EXPECT_TRUE(match(none, cv::Mat(), none, cv::Mat()).lines.empty());
+  EXPECT_TRUE(match(none, cv::Mat(), some, rows).lines.empty());
+  EXPECT_TRUE(match(some, rows, none, cv::Mat()).lines.empty());
+  EXPECT_TRUE(match(some, rows, none, equalRows(0)).nodes.empty());
+  // Segments that are all too short.
+  const Scene<double> small = makeScene({around(0, 0, 0, 5), around(20, 0, 90, 6)});
+  EXPECT_TRUE(match(small, cv::Mat(), some, cv::Mat()).lines.empty());
+}
+
+TEST(LineGraphMatcher, MatchesASingleSegment) {
+  const Scene<double> a = makeScene({around(50, 50, 30, 20)});
+  const Scene<double> b = makeScene({around(80, 40, 75, 20)});
+  const auto matches = match(a, equalRows(1), b, equalRows(1));
+  ASSERT_EQ(matches.lines.size(), 1U);
+  EXPECT_EQ(matches.lines[0].queryIdx, 0);
+  EXPECT_EQ(matches.lines[0].matchIdx, 0);
+  // Without a neighbor the score is the isolated support.
+  EXPECT_NEAR(matches.lines[0].distance, -std::log(0.05 / 25.05), 1e-6);
+}
+
+TEST(LineGraphMatcher, NeverMatchesUnusableSegments) {
+  std::vector<Directed> first = randomSegments(40, 71, 16);
+  SecondView view = secondView(first, turned(60, 10, 5), 0.5);
+  cv::Mat rows_a = randomRows(first.size(), 72);
+  cv::Mat rows_b = reordered(rows_a, view.to);
+  const auto reference = match(makeScene(first), rows_a, makeScene(view.segments), rows_b);
+  EXPECT_EQ(countRight(reference.lines, view.to), first.size());
+
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  // No geometry, too short, and two far from all others with an appearance that is not finite.
+  const std::vector<Directed> bad = {{nan, 100, 120, 100},    {100, 100, inf, 100},      {100, 100, 100, 100},
+                                     around(100, 100, 45, 7), around(5000, 5000, 0, 30), around(5030, 5000, 90, 30)};
+  cv::Mat bad_rows = randomRows(bad.size(), 73);
+  bad_rows.at<float>(4, 0) = std::numeric_limits<float>::quiet_NaN();
+  bad_rows.at<float>(5, 3) = std::numeric_limits<float>::infinity();
+  first.insert(first.end(), bad.begin(), bad.end());
+  view.segments.insert(view.segments.end(), bad.begin(), bad.end());
+  cv::vconcat(rows_a.clone(), bad_rows, rows_a);
+  cv::vconcat(rows_b.clone(), bad_rows, rows_b);
+
+  expectSameMatches(match(makeScene(first), rows_a, makeScene(view.segments), rows_b).lines, reference.lines);
+}
+
+TEST(LineGraphMatcher, TakesAppearanceRowsOfAnyFloatType) {
+  const std::vector<Directed> segments = randomSegments(30, 75, 16);
+  const SecondView view = secondView(segments, turned(8, 1, 2), 0.5);
+  const cv::Mat rows_a = randomRows(segments.size(), 76);
+  const cv::Mat rows_b = reordered(rows_a, view.to);
+  cv::Mat wide_a, wide_b;
+  rows_a.convertTo(wide_a, CV_64F);
+  rows_b.convertTo(wide_b, CV_64F);
+  const Scene<double> a = makeScene(segments), b = makeScene(view.segments);
+  expectSameMatches(match(a, wide_a, b, wide_b).lines, match(a, rows_a, b, rows_b).lines);
+}
+
+TEST(LineGraphMatcher, RejectsInputsThatDoNotFit) {
+  const Scene<double> scene = makeScene(randomSegments(4, 81, 16));
+  const Scene<double> other = makeScene(randomSegments(3, 82, 16));
+  const cv::Mat rows = equalRows(4);
+  const lsfm::LineGraphMatcher<double> matcher;
+  const auto expectRejected = [&](const cv::Mat& a, const cv::Mat& b) {
+    EXPECT_THROW((void)match(scene, a, scene, b), std::invalid_argument);
+  };
+  expectRejected(equalRows(3), rows);
+  expectRejected(rows, equalRows(5));
+  expectRejected(rows, cv::Mat());
+  expectRejected(cv::Mat(), rows);
+  expectRejected(rows, cv::Mat(4, 9, CV_32F, cv::Scalar(0)));
+  expectRejected(cv::Mat(4, 8, CV_32FC3, cv::Scalar(0)), rows);
+  const int sizes[] = {4, 2, 2};
+  expectRejected(rows, cv::Mat(3, sizes, CV_32F, cv::Scalar(0)));
+  EXPECT_THROW((void)matcher.match(scene.segments, other.graph, rows, scene.segments, scene.graph, rows),
+               std::invalid_argument);
+  EXPECT_THROW((void)matcher.match(scene.segments, scene.graph, rows, scene.segments, other.graph, rows),
+               std::invalid_argument);
+  // A node that names a segment the view does not have.
+  Scene<double> broken = scene;
+  broken.graph = withNodes(scene.graph, {{lsfm::LineNodeType::L, true, {0, 4}}});
+  EXPECT_THROW((void)match(broken, rows, scene, rows), std::invalid_argument);
+}
+
+TEST(LineGraphMatcher, RejectsBadOptions) {
+  using Options = lsfm::LineGraphMatcherOptions<double>;
+  const std::vector<void (*)(Options&)> bad = {
+      [](Options& o) { o.min_length = -1; },
+      [](Options& o) { o.min_length = std::numeric_limits<double>::quiet_NaN(); },
+      [](Options& o) { o.candidates = 0; },
+      [](Options& o) { o.neighbors = 0; },
+      [](Options& o) { o.context_weight = -0.5; },
+      [](Options& o) { o.context_weight = std::numeric_limits<double>::infinity(); },
+      [](Options& o) { o.context_weight = 1e39; },
+      [](Options& o) { o.temperature = 0; },
+      [](Options& o) { o.distance_scale = 0; },
+      [](Options& o) { o.angle_std = 0; },
+      [](Options& o) { o.offset_std = -1; },
+      [](Options& o) { o.offset_slack = 0; },
+      [](Options& o) { o.isolated_support = -0.1; },
+      [](Options& o) { o.iterations = 0; },
+      [](Options& o) { o.min_common = 0; },
+      [](Options& o) { o.context.radius = 0; },
+  };
+  for (std::size_t i = 0; i != bad.size(); ++i) {
+    Options options;
+    bad[i](options);
+    EXPECT_THROW(lsfm::LineGraphMatcher<double>{options}, std::invalid_argument) << "case " << i;
+  }
+  Options options;
+  options.context_weight = 0;
+  options.isolated_support = 0;
+  options.min_length = 0;
+  EXPECT_EQ(lsfm::LineGraphMatcher<double>(options).options().isolated_support, 0);
+}
+
+template <class FT>
+void expectDirectedSegments() {
+  const std::vector<Directed> directed = randomSegments(20, 91);
+  const auto scene = makeScene<FT>(directed, [](std::size_t i) { return i % 2 == 0; });
+  const auto ret = lsfm::directedSegments(scene.segments, scene.graph);
+  ASSERT_EQ(ret.size(), scene.segments.size());
+  for (std::size_t i = 0; i != ret.size(); ++i) {
+    const auto& segment = scene.segments[i];
+    const bool swapped = i % 2 == 0;
+    EXPECT_EQ(ret[i].startPoint(), swapped ? segment.endPoint() : segment.startPoint()) << "segment " << i;
+    EXPECT_EQ(ret[i].endPoint(), swapped ? segment.startPoint() : segment.endPoint()) << "segment " << i;
+    EXPECT_NEAR(ret[i].startPoint()[0], directed[i].x1, 1e-3) << "segment " << i;
+    EXPECT_NEAR(ret[i].startPoint()[1], directed[i].y1, 1e-3) << "segment " << i;
+  }
+}
+
+TEST(LineGraphMatcher, DirectsSegmentsAlongTheirEdges) {
+  expectDirectedSegments<float>();
+  expectDirectedSegments<double>();
+  const Scene<double> scene = makeScene(randomSegments(3, 92));
+  EXPECT_THROW((void)lsfm::directedSegments(scene.segments, lsfm::LineGraph<double>()), std::invalid_argument);
 }
 
 }  // namespace

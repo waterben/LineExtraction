@@ -1,5 +1,12 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- d9559c3.. -- WP-003 Match the segments and junctions of two graphs
+
+- `fix` `libs/lfd/tests/test_line_graph_matcher.cpp`: the tests passed without the neighbors' support, and hardly noticed a missing angle, offset or normalization term, or missing wrapping of angles. Fixed: `TellsEqualLookingSegmentsApart` leaves the graph descriptor out, and three tests compare distances with closed forms. Each of four such mutations now fails at least one test.
+- `fix` `libs/lfd/include/lfd/LineGraphMatcher.hpp`: `directedSegments` built the turned segment by hand. Fixed: it calls `LineSegment::normalFlip`.
+- `fix` `libs/lfd/python/src/line_graph_matcher_binding.cpp`: a failed conversion of the appearance array lost its error. Fixed; `test_failed_conversion_keeps_its_error`.
+- `fix` `libs/lfd/include/lfd/LineGraphMatcher.hpp`: a `context_weight` beyond the range of float gave NaN distances. Fixed: the constructor refuses it; `RejectsBadOptions`.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 24c48d1.. -- WP-002 Describe a segment by the segments around it -- clean
 
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 24c48d1.. -- WP-001 Score junctions on photos and rendered scenes

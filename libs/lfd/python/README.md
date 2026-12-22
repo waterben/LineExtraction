@@ -10,6 +10,8 @@ This module provides a complete line feature matching pipeline:
 - **Creators** — `FdcLBD` and `FdcGenericLR` for computing descriptors from gradient images
 - **Matchers** — `BruteForceLBD` and `BruteForceLR` with k-NN, radius, and best-match queries
 - **Filters** — `GlobalRotationFilter` and `StereoLineFilter` for outlier rejection
+- **Line graphs** — `LineGraphDescriptor` and `LineGraphMatcher` describe and match
+  segments by the segments around them
 - **Match types** — `FeatureMatch` and `DescriptorMatch` with distance metrics
 - **Dual precision** — float (default) and double (`_f64` suffix)
 
@@ -253,6 +255,51 @@ should_reject = slf.filter(left_idx=0, right_idx=3)
 candidates = slf.create_matches(len(seg_left), len(seg_right))
 ```
 
+## Matching Line Graphs
+
+`LineGraphMatcher` matches the segments of two
+[line graphs](../../lsd/python/README.md) by an appearance descriptor such as
+LBD and by the segments around each segment. It also matches the junctions whose
+segments are matched. The two images must show the scene at a similar scale and
+from a moderately different view.
+
+```python
+def describe(img):
+    det = le_lsd.LsdEL()
+    det.detect(img)
+    segments = det.line_segments()
+    graph = le_lsd.LineGraphBuilder().build(det)
+    # LBD depends on the direction of a segment: take the graph's.
+    gx, gy = gradients(img)
+    rows = le_lfd.FdcLBD(gx, gy).create_mat(le_lfd.directed_segments(segments, graph))
+    return segments, graph, rows
+
+
+seg_a, graph_a, lbd_a = describe(img1)
+seg_b, graph_b, lbd_b = describe(img2)
+
+options = le_lfd.LineGraphMatcherOptions()
+options.min_length = 20  # pixels
+matcher = le_lfd.LineGraphMatcher(options)
+# Pass the segments as detected, not the directed ones.
+matches = matcher.match(seg_a, graph_a, lbd_a, seg_b, graph_b, lbd_b)
+
+matches.lines           # (N, 2) indices into seg_a and seg_b, best first
+matches.line_distances  # (N,) at least 0, smaller is better
+matches.nodes           # (M, 2) node indices of graph_a and graph_b
+matches.node_distances  # (M,)
+```
+
+`appearance` is any 2-D float array with one row per segment, compared by the
+Euclidean distance. The default distance thresholds fit rows of unit length, as
+LBD's are. With `None` for both images, only the graph descriptors are compared.
+Inputs that do not fit raise `ValueError`.
+
+`LineGraphDescriptor().compute(segments, graph)` returns the graph descriptor
+alone as a `(N, size())` float32 array. `LineGraphDescriptorOptions` sets its
+radius, rings and bins, and `LineGraphMatcherOptions.context` holds those the
+matcher uses. All classes and `directed_segments` have an `_f64` variant.
+
 ## Constants
 
 ```python
@@ -327,7 +374,7 @@ matcher.train(desc_q, desc_t)
 # Build the module
 bazel build //libs/lfd/python:le_lfd
 
-# Run tests (54 integration tests)
+# Run tests (62 integration tests)
 bazel test //libs/lfd/python:test_le_lfd
 
 # Run all LFD library tests (C++ and Python)
@@ -341,9 +388,10 @@ python/
 ├── src/
 │   ├── lfd_binding.hpp        # Binding declarations
 │   ├── lfd_binding.cpp        # Type, creator, matcher, filter bindings
+│   ├── line_graph_matcher_binding.hpp/.cpp  # Line graph descriptor and matcher
 │   └── module_le_lfd.cpp      # PYBIND11_MODULE entry
 ├── tests/
-│   └── test_le_lfd.py         # 54 Python integration tests
+│   └── test_le_lfd.py         # 62 Python integration tests
 ├── BUILD.bazel
 └── README.md
 ```

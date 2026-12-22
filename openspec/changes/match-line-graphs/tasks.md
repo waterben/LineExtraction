@@ -32,18 +32,21 @@ Touches: `libs/lfd/include/lfd/LineGraphDescriptor.hpp`, `libs/lfd/tests/`, `lib
 Depends: WP-002
 Touches: `libs/lfd/include/lfd/LineGraphMatcher.hpp`, `libs/lfd/tests/`, `libs/lfd/README.md`, `libs/lfd/python/`
 
-- [ ] 3.1 Segments with equal appearance are matched by their neighbors
+- [x] 3.1 Segments with equal appearance are matched by their neighbors
   - Test: `libs/lfd/tests/test_line_graph_matcher.cpp::LineGraphMatcher.TellsEqualLookingSegmentsApart` -- fails today because no such matcher exists
   - Change: `libs/lfd/include/lfd/LineGraphMatcher.hpp`, `libs/lfd/tests/test_line_graph_matcher.cpp`, `libs/lfd/README.md`
   - Validate: `bazel test //libs/lfd:test_line_graph_matcher`
-- [ ] 3.2 Junctions are matched where at least two of their segments are
+  - Outcome: `bazel test //libs/lfd:test_line_graph_matcher` passed with 27 tests (2026-12-22). With the same distances and pruning, the line matches of the binding and of the prototype agreed on three image pairs, the distances to 2e-6.
+- [x] 3.2 Junctions are matched where at least two of their segments are
   - Test: `libs/lfd/tests/test_line_graph_matcher.cpp::LineGraphMatcher.MatchesJunctionsOfMatchedSegments` -- fails today because no such matcher exists
   - Change: `libs/lfd/include/lfd/LineGraphMatcher.hpp`, `libs/lfd/tests/test_line_graph_matcher.cpp`
   - Validate: `bazel test //libs/lfd:test_line_graph_matcher`
-- [ ] 3.3 Python describes and matches graphs as arrays
+  - Outcome: `bazel test //libs/lfd:test_line_graph_matcher` passed, `MatchesJunctionsOfMatchedSegments` included (2026-12-22).
+- [x] 3.3 Python describes and matches graphs as arrays
   - Test: `libs/lfd/python/tests/test_le_lfd.py::TestLineGraphMatcher` -- fails today because `le_lfd` has no such classes
   - Change: `libs/lfd/python/src/line_graph_matcher_binding.cpp`, `libs/lfd/python/src/line_graph_matcher_binding.hpp`, `libs/lfd/python/src/module_le_lfd.cpp`, `libs/lfd/python/BUILD.bazel`, `libs/lfd/python/README.md`, `libs/lfd/python/tests/test_le_lfd.py`
   - Validate: `bazel test //libs/lfd/python:all`
+  - Outcome: `bazel test //libs/lfd/python:all` passed with 63 tests (2026-12-22).
 
 ## 4. WP-004 Compare graph matching with LBD alone
 
