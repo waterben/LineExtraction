@@ -1519,7 +1519,7 @@ inline T median(const cv::Mat_<T>& src) {
 /// @brief Compute histogram of matrix values.
 /// @tparam T Element type.
 /// @param src Input matrix.
-/// @param edges Bin edges (n+1 values for n bins).
+/// @param edges Bin edges in ascending order (n+1 values for n bins); a value on an edge counts for the bin below it.
 /// @param accum If true, return cumulative histogram.
 /// @return Histogram counts (1 x nbins).
 template <class T>
@@ -1533,15 +1533,24 @@ cv::Mat_<int> hist(const cv::Mat& src, const cv::Mat& edges, bool accum = false)
     s.height = 1;
   }
 
+  if (bins < 1) return ret;
+
   int* pret = ret.ptr<int>();
+  const T* pedges = edges.ptr<T>();
+  const double first = static_cast<double>(pedges[0]);
+  const double bins_per_unit = bins / (static_cast<double>(pedges[bins]) - first);
   for (int i = 0; i < s.height; ++i) {
     const T* psrc = src.ptr<T>(i);
-    const T* pedges = edges.ptr<T>();
 
     for (int j = 0; j < s.width; ++j) {
-      for (int k = 0; k != bins; ++k) {
-        if (psrc[j] > pedges[k] && psrc[j] <= pedges[k + 1]) ++pret[k];
-      }
+      const T value = psrc[j];
+      // Also leaves out NaN, which no bin holds.
+      if (!(value > pedges[0] && value <= pedges[bins])) continue;
+      // The bin if all were equally wide, then the steps to the one whose edges hold the value.
+      int k = static_cast<int>(std::min((static_cast<double>(value) - first) * bins_per_unit, bins - 1.0));
+      while (value <= pedges[k]) --k;
+      while (value > pedges[k + 1]) ++k;
+      ++pret[k];
     }
   }
 

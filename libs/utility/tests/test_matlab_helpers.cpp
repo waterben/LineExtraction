@@ -11,6 +11,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 namespace {
 
 /// @brief Pixels of which most are near `mode` and one is `maximum`.
@@ -52,6 +54,24 @@ TEST(MatlabHist, CountsEveryPixelAboveZeroInTheGivenNumberOfBins) {
     ASSERT_EQ(cv::sum(counts)[0], 64) << maximum;
     ASSERT_EQ(counts(0, 49), 1) << maximum;
   }
+}
+
+TEST(MatlabHist, PutsAValueInTheBinWhoseEdgesHoldIt) {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const cv::Mat_<float> values =
+      (cv::Mat_<float>(2, 6) << -1.0F, 0.0F, 0.01F, 0.1F, 0.11F, 7.0F, 7.5F, 8.0F, 90.0F, 100.0F, 100.5F, nan);
+  // Bins of very different widths, the third of them empty.
+  const cv::Mat_<float> edges = (cv::Mat_<float>(1, 6) << 0.0F, 0.1F, 7.0F, 7.0F, 8.0F, 100.0F);
+  const cv::Mat_<int> expected = (cv::Mat_<int>(1, 5) << 2, 2, 0, 2, 2);
+  EXPECT_EQ(cv::norm(lsfm::hist<float>(cv::Mat(values), cv::Mat(edges)), expected, cv::NORM_INF), 0.0);
+
+  const cv::Mat_<int> accumulated = (cv::Mat_<int>(1, 5) << 2, 4, 4, 6, 8);
+  EXPECT_EQ(cv::norm(lsfm::hist<float>(cv::Mat(values), cv::Mat(edges), true), accumulated, cv::NORM_INF), 0.0);
+
+  // The first bin holds most of the range, so equal widths would put its upper values into the later bins.
+  const cv::Mat_<float> wide_first = (cv::Mat_<float>(1, 4) << 0.0F, 92.0F, 95.0F, 100.0F);
+  const cv::Mat_<int> in_first = (cv::Mat_<int>(1, 3) << 7, 0, 1);
+  EXPECT_EQ(cv::norm(lsfm::hist<float>(cv::Mat(values), cv::Mat(wide_first)), in_first, cv::NORM_INF), 0.0);
 }
 
 TEST(RayleighMode, IsTheCenterOfTheFullestBinForEveryMaximum) {

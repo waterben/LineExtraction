@@ -15,6 +15,8 @@ the documents that warn of them, are out of date.
   backends. On the device the amplitude of the first scale is downloaded, as for
   the median, and the CPU operators' own `rayleighMode` runs on it.
 - `le_gpu.SwitchedPhaseCongruency` takes `noise_method=-2`.
+- `hist` in `libs/utility`, which `rayleighMode` uses, finds the bin of a value from
+  its size instead of comparing it with all 50 bins. The counts stay the same.
 - `pc_sqf` gives finite results for an image whose DFT size has two odd sides, on
   both backends. This comes with the CPU fix; the change tests and documents it.
 - The first small image that `SwitchedPhaseCongruency` and the benchmark ran
@@ -24,7 +26,7 @@ the documents that warn of them, are out of date.
 Non-goals:
 
 - No histogram on the device: the estimate stays on the host, like the median.
-- No change to the CPU operators and no new noise method.
+- No change to the results of the CPU operators and no new noise method.
 - No new benchmark or calibration row for noise method -2.
 
 ## Capabilities
@@ -43,7 +45,8 @@ None.
 
 - Code: `libs/gpu` (`frequency.hpp`, `detail/frequency_bank.hpp`,
   `frequency.cpp`, tests), `libs/gpu/python` (binding text, tests),
-  `evaluation/performance/src/gpuFrequency.cpp`.
+  `evaluation/performance/src/gpuFrequency.cpp`,
+  `libs/utility/include/utility/matlab_helpers.hpp` and its test.
 - Dependencies: none.
 - Documents: `libs/gpu/README.md`, `libs/gpu/python/README.md` and
   `evaluation/performance/README.md` are made stale and are updated by tasks.

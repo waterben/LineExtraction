@@ -196,8 +196,8 @@ void bind_frequency(py::module_& m) {
       py::arg("cut_off") = defaults.cut_off, py::arg("gain") = defaults.gain,
       py::arg("deviation_gain") = defaults.deviation_gain, py::arg("noise_method") = defaults.noise_method,
       "min_wavelength, wavelength_factor and sigma_on_f are read for 'pc_lgf'; scale, scale_factor and\n"
-      "kernel_spacing for 'pc_sqf'. noise_method is -1 (the median) or a fixed threshold. ValueError for a\n"
-      "parameter out of range.");
+      "kernel_spacing for 'pc_sqf'. noise_method is -1 (the median), -2 (the Rayleigh mode) or a fixed\n"
+      "threshold. ValueError for a parameter out of range.");
   bind_frequency_results(congruency);
   congruency.def_property_readonly(
       "parameters",
