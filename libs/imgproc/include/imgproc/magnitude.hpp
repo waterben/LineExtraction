@@ -12,7 +12,9 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/option_manager.hpp>
 
+#include <cmath>
 #include <string>
+#include <type_traits>
 
 namespace lsfm {
 
@@ -50,10 +52,21 @@ struct QuadraticMagnitude {
   inline static double singled(double val) { return val * val; }
 
   /// @brief Compute quadratic magnitude from gradient components.
+  ///
+  /// For short gradients and an int magnitude, the result saturates at the largest int: two responses of
+  /// -32768 give one more than int holds.
   /// @param gx X-direction gradient
   /// @param gy Y-direction gradient
   /// @return gx² + gy²
-  inline static MT process(GT gx, GT gy) { return static_cast<MT>(gx) * gx + static_cast<MT>(gy) * gy; }
+  inline static MT process(GT gx, GT gy) {
+    if constexpr (std::is_same_v<GT, short> && std::is_same_v<MT, int>) {
+      const unsigned sum = static_cast<unsigned>(gx * gx) + static_cast<unsigned>(gy * gy);
+      // 2^31 is the only sum of two short squares with the top bit set: take one off it, without a branch.
+      return static_cast<MT>(sum - (sum >> 31U));
+    } else {
+      return static_cast<MT>(gx) * gx + static_cast<MT>(gy) * gy;
+    }
+  }
 
   /// @brief Compute quadratic magnitude for arrays.
   /// @param gx Pointer to X-gradient array
@@ -98,7 +111,7 @@ struct QuadraticMagnitude {
 ///
 /// Computes sqrt(gx² + gy²) for true distance magnitude.
 /// @tparam GT Gradient input type (short, float, or double)
-/// @tparam MT Magnitude output type (must be float or double)
+/// @tparam MT Magnitude output type (float, double, or int, which truncates toward zero)
 template <class GT = short, class MT = float>
 struct Magnitude {
   Magnitude() {}
@@ -119,8 +132,16 @@ struct Magnitude {
   /// @brief Compute Euclidean magnitude from gradient components.
   /// @param gx X-direction gradient
   /// @param gy Y-direction gradient
-  /// @return sqrt(gx² + gy²)
-  inline static MT process(GT gx, GT gy) { return std::sqrt(static_cast<MT>(gx) * gx + static_cast<MT>(gy) * gy); }
+  /// @return sqrt(gx² + gy²), truncated toward zero for an integer magnitude type
+  inline static MT process(GT gx, GT gy) {
+    if constexpr (std::is_same_v<GT, short> && std::is_same_v<MT, int>) {
+      // two responses of -32768 give a square sum of 2^31, one more than int holds
+      const unsigned sum = static_cast<unsigned>(gx * gx) + static_cast<unsigned>(gy * gy);
+      return static_cast<MT>(std::sqrt(static_cast<double>(sum)));
+    } else {
+      return std::sqrt(static_cast<MT>(gx) * gx + static_cast<MT>(gy) * gy);
+    }
+  }
 
   /// @brief Compute Euclidean magnitude for arrays.
   /// @param gx Pointer to X-gradient array
@@ -133,17 +154,28 @@ struct Magnitude {
 
   /// @brief Compute Euclidean magnitude from cv::Mat gradient images.
   ///
-  /// Uses cv::magnitude() for float types for efficiency.
+  /// Uses cv::magnitude() for float types for efficiency. An integer magnitude type gives each element
+  /// as process(GT, GT) does: the Euclidean norm truncated toward zero.
   /// @param gx X-direction gradient matrix
   /// @param gy Y-direction gradient matrix
-  /// @param[out] mag Output magnitude matrix (float or double)
+  /// @param[out] mag Output magnitude matrix of the magnitude type
   inline static void process(const cv::Mat& gx, const cv::Mat& gy, cv::Mat& mag) {
-    int type = gx.type() & CV_MAT_DEPTH_MASK;
-    if ((type == CV_32F || type == CV_64F) && type == cv::DataType<MT>::type)
-      cv::magnitude(gx, gy, mag);
-    else {
-      QuadraticMagnitude<GT, MT>::process(gx, gy, mag);
-      cv::sqrt(mag, mag);
+    if constexpr (std::is_integral_v<MT>) {
+      // not cv::sqrt, which takes a matrix of any depth but CV_32F for a CV_64F one
+      CV_Assert(gx.type() == gy.type() && (gx.type() & CV_MAT_DEPTH_MASK) == cv::DataType<GT>::type &&
+                gx.rows == gy.rows && gx.cols == gy.cols);
+      mag.create(gx.size(), CV_MAKETYPE(cv::DataType<MT>::type, gx.channels()));
+      Magnitude<GT, MT>::process(
+          gx.ptr<GT>(), gy.ptr<GT>(), mag.ptr<MT>(),
+          static_cast<size_t>(gx.rows) * static_cast<size_t>(gx.cols) * static_cast<size_t>(gx.channels()));
+    } else {
+      int type = gx.type() & CV_MAT_DEPTH_MASK;
+      if ((type == CV_32F || type == CV_64F) && type == cv::DataType<MT>::type)
+        cv::magnitude(gx, gy, mag);
+      else {
+        QuadraticMagnitude<GT, MT>::process(gx, gy, mag);
+        cv::sqrt(mag, mag);
+      }
     }
   }
 
