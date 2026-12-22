@@ -123,6 +123,9 @@ class LbdBands {
   static constexpr FT kClipThreshold = FT(0.4);
 
   /// @brief The weights exp(-(i - size / 2)^2 / (2 sigma^2)).
+  /// @param size Number of weights
+  /// @param sigma Standard deviation of the Gaussian, in rows
+  /// @return The weights of the rows 0 to size - 1
   static std::vector<FT> gaussian(int size, FT sigma) {
     std::vector<FT> weights(static_cast<std::size_t>(size));
     const FT center = static_cast<FT>(size) / static_cast<FT>(2);
@@ -135,6 +138,11 @@ class LbdBands {
   }
 
   /// @brief The mean and the standard deviation from a sum and a sum of squares.
+  /// @param sum Sum of the values
+  /// @param squares Sum of the squared values
+  /// @param inv One over the number of values
+  /// @param[out] mean Mean of the values
+  /// @param[out] deviation Standard deviation of the values
   static void set_mean_and_deviation(FT sum, FT squares, FT inv, FT& mean, FT& deviation) {
     mean = sum * inv;
     deviation = static_cast<FT>(sqrt(std::max(FT(0), squares * inv - mean * mean)));

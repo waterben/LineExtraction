@@ -17,7 +17,8 @@ come; each one would have caught a bug that was fixed by hand instead.
 ## GPU descriptors and matching
 
 The rest of the work on line descriptors on the GPU, in order; each is one
-change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) comes first.
+change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`) and the LBD
+descriptor (`SwitchedLbd`) are done.
 
 - **Generic descriptors on the GPU.** Compute the helpers of
   `GenericDescriptor.hpp` per line on the device and compare them with the

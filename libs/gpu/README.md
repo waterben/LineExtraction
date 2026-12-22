@@ -41,14 +41,14 @@ All code resides in the `lsfm` namespace.
 ## The choice
 
 `choose_backend(policy, work, context)` takes the policy, the work (its
-operation name, its pixel count and whether its input is already on the GPU)
+operation name, its size and whether its input is already on the GPU)
 and what the machine offers:
 
 | Mode | Choice |
 |---|---|
 | `cpu` | Always the CPU |
 | `cuda` | CUDA when a device is usable, else the CPU |
-| `auto` | The CPU without a usable device; CUDA for an input already on the GPU; otherwise CUDA exactly when the pixel count reaches `min_pixels` |
+| `auto` | The CPU without a usable device; CUDA for an input already on the GPU; otherwise CUDA exactly when the size reaches `min_pixels` |
 
 `kDefaultMinPixels` is 4 000 000 pixels. With the copy to the GPU counted, the
 GPU benchmark found the 3x3 convolution and the Sobel gradient faster on all

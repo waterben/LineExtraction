@@ -16,7 +16,7 @@ Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/internal/backlog.md`
 
 Depends: WP-001
 Covers: The GPU descriptors equal the CPU descriptors
-Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/LICENSES.md`
+Touches: `libs/gpu/**`, `libs/lfd/**`, `README.md`, `docs/**`
 
 - [x] 2.1 Give the band weights and the step from band sums to descriptor a class of their own
   - Test: `libs/lfd/tests/test_lbd_bands.cpp::LbdBands` -- fails today because `lfd/detail/lbd_bands.hpp` does not exist
@@ -29,6 +29,11 @@ Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/LICENSES.md`
   - Validate: `bazel test //libs/gpu/...`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_lbd //libs/gpu:test_compaction`
   - Outcome: 2026-12-22: red: with the CUDA flags a call on device 1000 gave the reason `this build has no CUDA LBD descriptor`, not a device failure; the four cases that need a device skip here. green: `bazel test //libs/gpu/...` passes, and so does the second command: 21 cases compile, 17 pass and the 4 device cases skip on this machine without a GPU.
     2026-12-22: at 8e9bd77 on a GTX 1060 (Windows, CUDA 12.6) all 21 cases pass and none skips: `DeviceMatchesCpu` finds every value equal.
+- [x] 2.3 Complete the comments and documents the verification found wanting
+  - Test: none -- comments and prose; the comment check is its proof
+  - Change: `libs/lfd/include/lfd/detail/lbd_bands.hpp`, `libs/gpu/include/gpu/backend.hpp`, `libs/gpu/README.md`, `README.md`, `docs/BAZEL.md`, `docs/internal/backlog.md`
+  - Validate: `.venv/bin/python -m tools.cpp.doc_comments libs/lfd/include/lfd/detail/lbd_bands.hpp`, `python3 -m tools.ci.targets run lint-spell`
+  - Outcome: 2026-12-22: red: the first command reported 8 findings on `lbd_bands.hpp`; green: it reports none on the six changed public headers, and `lint-spell` passes.
 
 ## 3. WP-003 Calibration and benchmark
 
@@ -41,6 +46,7 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`
   - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/include/gpu/lbd.hpp`, `libs/gpu/src/lbd.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
   - Outcome: 2026-12-22: red: `bazel test //libs/gpu:test_calibrate` failed to build, `CalibrationHost` has no member named `time_lbd`; green: the same command passes, 40 cases, 7 of them `CalibrateLbd`, and the command builds. The count of sampled pixels became the public `lbd_sampled_pixels`, so the timer and the policy use one definition.
+    2026-12-22: at 7e68889 on a GTX 1060 (CUDA 12.6), with a missing device a failure, all of `//libs/gpu:all`, `//evaluation/performance:test_cuda` and `//libs/lfd:test_lbd_bands` pass on Windows and Linux, `test_calibrate` with its 40 cases among them, and `//libs/gpu/python:test_le_gpu` on Linux.
 - [x] 3.2 Add a Google Benchmark of the LBD descriptor in each mode
   - Test: none -- a benchmark row has no assertion; building and listing it is its check
   - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/benchmarks/bench_lbd.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`

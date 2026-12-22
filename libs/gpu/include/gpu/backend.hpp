@@ -116,7 +116,7 @@ struct BackendChoice {
 ///
 /// Mode cpu is the CPU. Mode cuda is CUDA where the context has a usable device and the CPU
 /// otherwise, with a warning through the context's warner. Mode auto is the CPU without a usable device, CUDA for an
-/// input already on the GPU, and otherwise CUDA exactly when the pixel count reaches `policy.min_pixels`.
+/// input already on the GPU, and otherwise CUDA exactly when the size reaches `policy.min_pixels`.
 /// @param policy What the caller asks for and the default threshold.
 /// @param work The piece of work.
 /// @param context What the machine and the build offer.

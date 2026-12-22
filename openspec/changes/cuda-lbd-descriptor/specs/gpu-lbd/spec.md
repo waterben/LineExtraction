@@ -46,9 +46,10 @@ the order of the lines, holding what `FdcLBD` of `lib_lfd` gives for the same
 gradient images, bands and band width. No line SHALL give a matrix with no row
 and the descriptor's number of columns. The gradient images MUST both be
 `CV_16SC1` or both `CV_32FC1`, of one size and, where there is a line, not
-empty; without a line, two empty images of any type are accepted. Other images, a line that is not finite, a line whose region reaches
-beyond 2^24 pixels from the origin, and bands or a band width outside 1 to 100
-MUST be refused with `std::invalid_argument`.
+empty; without a line, two empty images of any type are accepted. Other images,
+a line that is not finite, a line whose region reaches beyond 2^24 pixels from
+the origin, and bands or a band width outside 1 to 100 MUST be refused with
+`std::invalid_argument`.
 
 #### Scenario: Equal to `FdcLBD`
 

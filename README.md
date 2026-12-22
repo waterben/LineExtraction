@@ -197,6 +197,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
+| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, filters, LBD descriptor and matcher that switch between CPU and GPU |
 
 ```python
 import numpy as np
@@ -260,10 +261,13 @@ le_imgproc       le_geometry       le_eval
           accuracy, presets)
 ```
 
+`le_gpu` stands beside this graph: it needs only `le_geometry`, for the lines its
+LBD descriptor takes.
+
 ### Pip Package (Wheel)
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
-containing all 7 native modules with no external C++ dependencies:
+containing all 8 native modules with no external C++ dependencies:
 
 ```bash
 # Build the wheel

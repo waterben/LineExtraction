@@ -642,7 +642,7 @@ types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 ## Python Wheel Package
 
 The Python bindings can be packaged as a pip-installable wheel file (`.whl`).
-The wheel contains all 7 native extension modules with statically linked C++ dependencies
+The wheel contains all 8 native extension modules with statically linked C++ dependencies
 (OpenCV, Eigen, etc.), so users only need `pip install` — no compiler or system libraries required.
 
 ### Build the Wheel
