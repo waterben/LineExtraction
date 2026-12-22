@@ -21,10 +21,11 @@ Touches: `libs/gpu/**`
 Depends: WP-001
 Touches: `evaluation/performance/**`, `libs/gpu/**`
 
-- [ ] 2.1 Compare the reference with `LsdCC` on annotated images
+- [x] 2.1 Compare the reference with `LsdCC` on annotated images
   - Test: none -- a measuring program; the detectors and the accuracy measure it calls have their own tests
   - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`, `libs/gpu/src/line_rules.hpp`, `libs/gpu/src/line_chains.cpp`, `libs/gpu/tests/test_line_chains.cpp`
   - Validate: `bazel run -c opt //evaluation/performance:compare_line_chains -- --help`, `bazel test //libs/gpu:test_line_chains`
+  - Outcome: `bazel run -c opt //evaluation/performance:compare_line_chains -- --help` prints the usage; on York Urban at 10 pixels the pooled F1 against `LsdCC`'s is 0.0879 to 0.0854 with the default and 0.2148 to 0.2188 with the adaptive parameters, the recall 0.6646 to 0.6708 and 0.3560 to 0.3744; at 5 pixels the F1 is 0.0673 to 0.0653 and 0.1686 to 0.1721, the recall 0.5095 to 0.5131 and 0.2795 to 0.2946, all within the limits. `bazel test -c opt //libs/gpu:test_line_chains`: 12 of 12
 
 ## 3. WP-003 The same detector as CUDA kernels
 
