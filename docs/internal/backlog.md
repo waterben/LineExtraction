@@ -175,6 +175,13 @@ before and after.
   `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
   that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
   Make it run all of them the same way and add it to that test.
+- **ETH3D depth is read up to three pixels off.** `DepthResampler` in
+  `tools/scripts/convert_eth3d.py` stores the depth of whole blocks of 4x4 pixels
+  and drops the rest, while `DepthView.lookup` in
+  `python/lsfm/synthetic/depth_transfer.py` stretches the grid over the whole
+  image. Where a side is no multiple of 4 the position is off, most at the right
+  and lower edge. Give `DepthView` the size of a block, test both together with such an
+  image, and run the ETH3D part of `line_graph_benchmark` again.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the
