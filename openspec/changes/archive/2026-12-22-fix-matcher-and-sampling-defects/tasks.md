@@ -13,7 +13,7 @@ Depends: none
   - Test: `libs/imgproc/tests/test_mean.cpp::FastMeanStaysInsideTheImage` -- fails today because the samples come from the untrimmed line
   - Change: `libs/imgproc/include/imgproc/mean.hpp`, `libs/imgproc/tests/test_mean.cpp`
   - Validate: `bazel test //libs/imgproc:test_mean //libs/algorithm/...`
-  - Outcome: 7 of 7 test targets pass; all `FastMeanTest` tests fail with the old header.
+  - Outcome: 7 of 7 test targets pass; all `FastMeanTest` tests fail with the old header. The pixels around the test image are not a number, so a read outside shows even with no weight.
 - [x] 1.3 Clamp the variance of `GchGradImgInterpolate`
   - Test: `libs/lfd/tests/test_generic_descriptor.cpp::OneBandOfEqualValuesHasNoDeviation` -- fails today with NaN for float gradients of equal value
   - Change: `libs/lfd/include/lfd/GenericDescriptor.hpp`, `libs/lfd/tests/test_generic_descriptor.cpp`
