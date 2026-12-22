@@ -348,7 +348,7 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
   ESDirectionOptions dirOps_;
 
  public:
-  EdgeSourceLAPLACE(ESDirectionOptions dirOp = ESDO_NONE) : dirOps_(dirOp) {}
+  EdgeSourceLAPLACE(ESDirectionOptions dirOp = ESDO_NONE) : dirOps_(dirOp) { init(); }
   EdgeSourceLAPLACE(const ValueManager::NameValueVector& options) : dirOps_(ESDO_NONE) {
     init();
     this->value(options);
@@ -362,6 +362,14 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
     if (v.type()) dirOps_ = static_cast<ESDirectionOptions>(v.getInt());
     return static_cast<int>(dirOps_);
   }
+
+  /// @brief Get const reference to the Laplacian filter.
+  /// @return Const reference to the filter
+  const LAPLACE& laplaceFilter() const { return laplace_; }
+
+  /// @brief Get mutable reference to the Laplacian filter.
+  /// @return Mutable reference to the filter
+  LAPLACE& laplaceFilter() { return laplace_; }
 
   using EdgeSourceT<GRAD, ZC>::responseFilter;
   using EdgeSourceT<GRAD, ZC>::pixelExtractor;
