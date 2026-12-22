@@ -37,6 +37,31 @@ settable after construction, since a detector constructs its edge source.
   with a Sobel of 3 taps and `LaplaceSimple` processes an image in mode `auto`
 - **THEN** the choice follows that row
 
+### Requirement: What the device cannot do equally stays on the CPU
+
+In every mode a switched gradient source SHALL run on the CPU, with a reason that names the
+cause, when the derivative kernel has more taps than the GPU filters support,
+when its largest response to an 8-bit image exceeds 27 145, when the image is a
+region of a larger one or not larger than the kernel's reach, when it is not
+`CV_8UC1`, when `es_use_dir` is set, and when `nms_border` is below 1 or leaves
+no pixel to suppress.
+
+#### Scenario: A response the NMS would overflow on stays on the CPU
+
+- **WHEN** the derivative is a Sobel of 7 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the response
+
+#### Scenario: Suppression from the direction image stays on the CPU
+
+- **WHEN** `es_use_dir` is set and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the option
+
+#### Scenario: Options changed between two images apply to the next one
+
+- **WHEN** the thresholds or the kernel size are changed through the options after
+  an image was processed
+- **THEN** the next image is processed with the new values
+
 ## ADDED Requirements
 
 ### Requirement: Zero crossings of a Laplacian on the device equal the CPU's
@@ -74,7 +99,7 @@ names the cause, for the images and gradient kernels the gradient source leaves 
 the CPU, except that a derivative's response may reach 32 767; and
 when the Laplacian's kernel is larger than 11x11, or 7x7 on a CPU without SSE3, reaches
 beyond the image or can give a response above 2^24, when `es_dir_ops` is 2, when `nms_border` leaves no
-pixel, and when it is below 2, or below 1 with `es_dir_ops` 1.
+pixel, and when it is below 2 with `es_dir_ops` 0 or below 1 with `es_dir_ops` 1.
 
 #### Scenario: A zero crossing along the direction image stays on the CPU
 

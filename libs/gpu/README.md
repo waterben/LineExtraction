@@ -199,10 +199,11 @@ both filters, as in `edges.sobel.3.laplace.3` or `edges.sobel.3.LoG.5`.
 
 What holds for the gradient source holds here, but for these points. The CPU also
 runs `es_dir_ops` 2; an `nms_border` below 2 where `es_dir_ops` is 0; and a
-Laplacian of more than 11x11 weights (7x7 on a CPU without SSE3, where OpenCV turns
-to a DFT earlier), or whose response can exceed 2^24. The largest response of the
-derivative is 32 767 rather than 27 145. `magnitudeMax()` is the maximum of the whole image, as the CPU source gives it. A `float` Laplacian has no
-device path, because the rounding of OpenCV's `float` sums depends on the CPU.
+Laplacian of more than 11x11 weights (7x7 on a CPU without SSE3, where OpenCV
+turns to a DFT earlier), or whose response can exceed 2^24. The largest response
+of the derivative is 32 767 rather than 27 145. `magnitudeMax()` is the maximum of
+the whole image, as the CPU source gives it. A `float` Laplacian has no device
+path, because the rounding of OpenCV's `float` sums depends on the CPU.
 
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).

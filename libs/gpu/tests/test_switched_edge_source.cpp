@@ -354,6 +354,32 @@ TEST(SwitchedLaplaceSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   }
 }
 
+TEST(SwitchedLaplaceSource, FollowsTheSizeFromWhichOpenCvRounds) {
+  // Without SSE3 the CPU's filter turns to a DFT from fewer weights on.
+  const bool optimized = cv::useOptimized();
+  cv::setUseOptimized(false);
+  SwitchedEdgeSource<LoG8> edges({NV("grad_kernel_size", 9), NV("grad_kernel_scale", 20)});
+  expect_stays_on_cpu(edges, test_image(), "9x9");
+  cv::setUseOptimized(optimized);
+}
+
+TEST(SwitchedLaplaceSource, TakesDerivativesTheSuppressionCannot) {
+  lsfm::detail::EdgeStage stage;
+  stage.policy(policy_of(BackendMode::kCuda), context_of(true));
+  lsfm::detail::EdgeRequest request;
+  request.derivative = "test";
+  request.derivative_kernel = (cv::Mat_<short>(1, 3) << -1, 0, 1);
+  request.smoothing_kernel = (cv::Mat_<short>(1, 3) << 59, 0, 59);  // a response of up to 30090
+  request.border = 2;
+  EXPECT_FALSE(stage.process(test_image(), request));
+  EXPECT_NE(stage.choice().reason.find("response"), std::string::npos) << stage.choice().reason;
+  request.crossing.emplace();
+  request.crossing->laplace = "laplace";
+  request.crossing->kernel = Laplace3().kernel();
+  static_cast<void>(stage.process(test_image(), request));
+  EXPECT_EQ(stage.choice().reason.find("response"), std::string::npos) << stage.choice().reason;
+}
+
 TEST(SwitchedLaplaceSource, ABorderTheDeviceCannotUseIsNamed) {
   // Asked for the reason only, since the CPU source reads outside the image for such borders.
   lsfm::detail::EdgeStage stage;
@@ -603,8 +629,10 @@ class SwitchedEdgeSourceOnDevice : public ::testing::Test {
     edges.value(filter);
     for (const auto& [low, high] :
          std::vector<std::pair<double, double>>{{0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}}) {
-      for (const int border : {2, 3}) {
+      for (const int border : {1, 2, 3}) {
         for (const int direction_options : {0, 1}) {
+          // Between neighbors the search needs a border of 2.
+          if (border == 1 && direction_options == 0) continue;
           SCOPED_TRACE(edges.name() + " " + std::to_string(low) + " " + std::to_string(high) + " border " +
                        std::to_string(border) + " es_dir_ops " + std::to_string(direction_options));
           edges.value({NV("nms_th_low", low), NV("nms_th_high", high), NV("nms_border", border),

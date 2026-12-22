@@ -46,7 +46,7 @@ Non-goals:
 
 - Code: `libs/gpu` (`include/gpu/edge_source.hpp`,
   `include/gpu/detail/edge_stage.hpp`, `src/edge_stage.cpp`,
-  `src/edge_stage_cuda.cpp`, `src/device_edges.hpp`, `src/device_support.{hpp,cpp}`,
+  `src/edge_stage_cuda.cpp`, `src/device_edges.hpp`, `src/device_derivatives.hpp`,
   `src/laplace_kernel.{hpp,cu}`, `src/crossing_kernel.{hpp,cu}`,
   `src/magnitude_kernel.{hpp,cu}`, `src/nms_kernel.{hpp,cu}`, a test),
   `libs/edge/include/edge/edge_source.hpp`, `libs/imgproc/include/imgproc/laplace.hpp`
