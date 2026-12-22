@@ -145,6 +145,10 @@ class TestAnnotatedJunctions:
         segments = np.array([[10.0, 10.0, 11.0, 10.0]])
         assert annotated_junctions(segments).shape == (0, 2)
 
+    def test_nothing_lies_on_a_segment_without_a_length(self) -> None:
+        segments = np.array([[0.0, 0.0, 0.0, 0.0], [90.0, 90.0, 120.0, 90.0]])
+        assert annotated_junctions(segments).shape == (0, 2)
+
     def test_crossing_without_an_end_is_no_junction(self) -> None:
         segments = np.array([[0.0, 0.0, 40.0, 40.0], [0.0, 40.0, 40.0, 0.0]])
         assert annotated_junctions(segments).shape == (0, 2)
@@ -223,6 +227,19 @@ class TestLineCorrespondences:
         target = np.array([[0.0, 0.0, 40.0, 0.0], [0.0, 0.0, -40.0, 0.0]])
         assert not line_correspondences(self.REFERENCE, target, homography).any()
 
+    @pytest.mark.parametrize("factor", [-1.0, 0.5, -3.0])
+    def test_scale_and_sign_of_the_homography_do_not_matter(
+        self, factor: float
+    ) -> None:
+        homography = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.05, 0.0, 1.0]])
+        # the first is seen, the second reaches beyond the horizon
+        reference = np.array([[0.0, 0.0, 10.0, 0.0], [0.0, 0.0, 40.0, 0.0]])
+        target = np.array([[0.0, 0.0, 20.0, 0.0]])
+        np.testing.assert_array_equal(
+            line_correspondences(reference, target, factor * homography),
+            [[True], [False]],
+        )
+
     def test_empty_and_wrong_shapes(self) -> None:
         none = np.empty((0, 4))
         assert line_correspondences(none, self.REFERENCE).shape == (0, 1)
@@ -233,6 +250,9 @@ class TestLineCorrespondences:
             line_correspondences(none, np.zeros(4))
         with pytest.raises(ValueError, match="homography"):
             line_correspondences(none, none, np.eye(2))
+        for homography in (np.zeros((3, 3)), np.full((3, 3), np.nan)):
+            with pytest.raises(ValueError, match="invertible"):
+                line_correspondences(none, none, homography)
 
 
 class TestEvaluateRankedMatches:

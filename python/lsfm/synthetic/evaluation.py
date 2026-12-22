@@ -276,6 +276,8 @@ def annotated_junctions(
         along = np.sum(offset * unit, axis=1)
         across = np.abs(offset[:, 0] * unit[:, 1] - offset[:, 1] * unit[:, 0])
         inside = (across <= tolerance) & (along >= 0) & (along <= length)
+        # a segment without a length has no line, so nothing lies on it
+        inside &= length > 0
         inside[own] = False
         if len(own) > 1 or inside.any():
             junctions.append(position)
@@ -463,14 +465,17 @@ def line_correspondences(
     :param reference: Segments as ``(x1, y1, x2, y2)`` rows, shape ``(N, 4)``.
     :param target: Segments of the other image, shape ``(M, 4)``.
     :param homography: Maps reference to target pixels, shape ``(3, 3)``, or
-        None if both are in the same image frame.
+        None if both are in the same image frame. Its scale and sign do not
+        matter. Both images must show the scene from the same side, not
+        mirrored.
     :param max_distance: Largest distance in pixels of the target's ends.
     :param max_angle: Largest angle in degrees between the directions.
     :param min_overlap: Least overlap, as a share of the shorter segment.
     :return: Whether reference ``i`` and target ``j`` correspond, shape
         ``(N, M)``. A segment without a length, with a value that is not
         finite or mapped beyond the horizon corresponds to none.
-    :raises ValueError: If an array does not have the stated shape.
+    :raises ValueError: If an array does not have the stated shape, or the
+        homography cannot be inverted.
     """
     first = _segment_array(reference, "reference")
     second = _segment_array(target, "target")
@@ -480,7 +485,12 @@ def line_correspondences(
         matrix = np.asarray(homography, dtype=np.float64)
         if matrix.shape != (3, 3):
             raise ValueError(f"homography must have shape (3, 3), not {matrix.shape}")
-        mapped = np.column_stack([ends, np.ones(len(ends))]) @ matrix.T
+        # H and -H map alike; with a positive determinant, what both images
+        # see from the same side has a positive third coordinate
+        sign = np.sign(np.linalg.det(matrix))
+        if sign not in (-1, 1):
+            raise ValueError("homography must be finite and invertible")
+        mapped = np.column_stack([ends, np.ones(len(ends))]) @ (sign * matrix).T
         visible = (mapped[:, 2].reshape(-1, 2) > 0).all(axis=1)
         ends = mapped[:, :2] / np.where(mapped[:, 2:] > 0, mapped[:, 2:], np.nan)
     start, stop = ends[0::2], ends[1::2]

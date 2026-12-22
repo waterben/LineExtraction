@@ -136,7 +136,9 @@ def describe(image: np.ndarray) -> View:
 
 def _distances(first: np.ndarray, second: np.ndarray) -> np.ndarray:
     """Compute the Euclidean distances of all pairs of rows."""
-    # the matrix form of le_lfd.BruteForceLBD, which takes no second descriptor
+    # le_lfd.BruteForceLBD takes no second descriptor to add the distance of.
+    # The difference of squares needs double precision for near-equal rows.
+    first, second = first.astype(np.float64), second.astype(np.float64)
     squares = (first**2).sum(1)[:, None] + (second**2).sum(1) - 2 * first @ second.T
     ret: np.ndarray = np.sqrt(np.maximum(squares, 0))
     return ret
