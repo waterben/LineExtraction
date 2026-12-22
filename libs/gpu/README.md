@@ -152,7 +152,8 @@ the device gives as many matches as the CPU, at distances equal within a
 relative 1e-4, and the same candidate where the neighboring distances differ by
 more than that; a candidate within 1e-4 of `radius` may be kept on one side and
 dropped on the other. That comparison is `DeviceMatchesCpu` in
-`tests/test_switched_matcher.cpp`, which skips without a device.
+`tests/test_switched_matcher.cpp`, which skips without a device and fails instead
+where `LSFM_REQUIRE_CUDA_DEVICE=1` is set.
 
 Both paths need memory that grows with the number of pairs. For `k` other than 2
 the device holds one `float` per pair, queries times candidates, while it

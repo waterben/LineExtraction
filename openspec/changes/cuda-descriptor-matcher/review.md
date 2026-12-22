@@ -1,5 +1,71 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 0cae775 -- no CRITICAL, 1 warning, no open decision
+
+Mode `delta`: one earlier pass, at 5345ea3. Base `origin/cuda` at cb76126, which
+the branch contains. Nothing blocks the archive.
+
+**CRITICAL**: none.
+
+**WARNING**
+
+- `libs/gpu/tests/test_switched_matcher.cpp:115`: the new scenario "There is no
+  pair to compare" (`specs/gpu-matcher/spec.md:26`) promises "a reason of its
+  own", but `expect_no_match` asserts only that the reason is not empty. By
+  reading, without the `pairs == 0` branch of `libs/gpu/src/matcher.cpp:215` a
+  build without CUDA would still report the CPU, with `this build has no CUDA
+  matcher`, and both cases would pass. No test names the text `there is no pair
+  of descriptors to compare`. The code is right; the assertion should compare
+  the text (`openspec-apply`, as a new task).
+
+**SUGGESTION**
+
+- `specs/gpu-matcher/spec.md:11`: the edited sentence left one line of 122
+  characters in a file wrapped at 80. Rewrap it.
+- Carried forward from the pass at 5345ea3, their files unchanged since:
+  - `openspec/specs/gpu-backend-policy/spec.md:14` (and `:91`) says "pixel
+    count" where `match.*` passes pairs. D-001, which accepts that reuse, is
+    settled, so only the wording is left.
+  - No workflow runs the `DevicePath` cases
+    (`libs/gpu/tests/test_switched_matcher.cpp:533-603`); the file changed, the
+    finding stands. `libs/gpu/README.md:107` is wrong for the same reason that
+    the gradient's device case "runs on the GPU runners".
+  - `libs/gpu/README.md:111-159` has no link to the matcher's spec; add it once
+    the archive has created `openspec/specs/gpu-matcher/spec.md`.
+
+**Settled since 5345ea3**
+
+- D-001 to D-004 are `accepted`; the log is well formed, with none `open`,
+  `parked` or `defaulted`.
+- The spec states the exception for a call with no pair to compare, as the code
+  does.
+- The reason of mode `auto` says "the size <n>", and its test follows. No other
+  file quotes the old text.
+- The proposal's Impact list names `libs/lfd/BUILD.bazel` and the performance
+  README, and no longer names `MODULE.bazel.lock`.
+- The files outside the tasks' `Change:` lines, `libs/gpu/src/backend.cpp` now
+  among them, were a cause for `make check`. CI's `gate` job ran it and passed
+  on 1bbb25a.
+
+**Checked**
+
+- Tasks: 6 of 6 ticked, no `Deferred:` line; every requirement is on a `Covers:`
+  line. The device evidence is still the GTX 1060 run at b2bd5b1; since then the
+  library changed only in the wording of a reason.
+- Documents: the lister ran in full against `origin/cuda`. The unchanged
+  documents it names are still accurate, apart from the suggestions above.
+- Ran and passed: `openspec validate --strict`, `task-format-check`,
+  `decisions check`, `bazel test //libs/gpu/...` (9 of 9, cached),
+  `format-check-cpp`, `lint-spell`.
+- CI on 1bbb25a (pull request 72): `gate`, `cpp` and the CUDA `build` passed.
+  0cae775 is not pushed; it changes only `decisions.md`.
+- Not run by this pass: `make check`, whole-tree clang-tidy and `doc-check-cpp`,
+  as asked. Run by nothing so far: the sanitizers and coverage, which need the
+  `ci:full` label, and the device cases in any CI run.
+
+Next: `/opsx:archive cuda-descriptor-matcher`, after the warning if it is to be
+fixed on this branch.
+
 ## 2026-12-22 -- openspec-verify -- 5345ea3 -- no CRITICAL, 6 warnings (4 of them the open decisions)
 
 Mode `first`: no earlier pass. Base `origin/cuda` at cb76126, which the branch

@@ -7,8 +7,9 @@
 masks, and an input that is not on the GPU, and SHALL match on the backend it
 returns. It MUST report the backend it ran last and the reason of the choice.
 It SHALL run on the CPU in every mode where the masks and sizes leave no pair to
-compare, where every candidate is asked for (`k` = 0), where the device fails, and where the device finds fewer candidates
-than asked for because a distance is not a finite number.
+compare, where every candidate is asked for (`k` = 0), where the device fails,
+and where the device finds fewer candidates than asked for because a distance is
+not a finite number.
 
 #### Scenario: The CPU mode matches on the CPU
 

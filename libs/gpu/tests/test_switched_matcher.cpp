@@ -3,6 +3,7 @@
 
 #include <gpu/calibration.hpp>
 #include <gpu/detail/match_graph.hpp>
+#include <gpu/environment.hpp>
 #include <gpu/matcher.hpp>
 
 #include <gtest/gtest.h>
@@ -112,7 +113,7 @@ void expect_no_match(const SwitchedMatcher& matcher, int queries) {
   EXPECT_EQ(matcher.matches().relations, std::vector<std::size_t>(static_cast<std::size_t>(queries) + 1, 0));
   EXPECT_EQ(matcher.matches().radius, 0.0F);
   EXPECT_EQ(matcher.backend(), Backend::kCpu);
-  EXPECT_FALSE(matcher.choice().reason.empty());
+  EXPECT_EQ(matcher.choice().reason, "there is no pair of descriptors to compare");
 }
 
 TEST(CpuPath, HandComputedNeighborsAndBoundaries) {
@@ -530,8 +531,20 @@ void expect_device_equals_cpu(const cv::Mat& queries,
   }
 }
 
+/// @brief True on a machine with a usable device; without one, skip the test, or fail it where the job requires a
+/// device
+bool have_device() {
+  if (lsfm::cuda_available(0)) return true;
+  if (!lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty()) {
+    ADD_FAILURE() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+  } else {
+    [] { GTEST_SKIP() << "no CUDA device"; }();
+  }
+  return false;
+}
+
 TEST(DevicePath, DeviceMatchesCpu) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!have_device()) return;
   const cv::Mat queries = unit_descriptors(3000, 72, 31);
   const cv::Mat candidates = unit_descriptors(2500, 72, 32);
   expect_device_equals_cpu(queries, candidates);
@@ -547,7 +560,7 @@ TEST(DevicePath, DeviceMatchesCpu) {
 }
 
 TEST(DevicePath, OneMatcherFollowsChangingSizes) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!have_device()) return;
   // k = 2 has a result layout of its own on the device, which a single candidate leaves.
   SwitchedMatcher device(spec_of(2), policy_of(BackendMode::kCuda));
   SwitchedMatcher host = cpu_matcher(spec_of(2));
@@ -569,7 +582,7 @@ TEST(DevicePath, OneMatcherFollowsChangingSizes) {
 }
 
 TEST(DevicePath, ADistanceTheDeviceCannotRankRunsOnTheCpu) {
-  if (!lsfm::cuda_available(0)) GTEST_SKIP() << "no CUDA device";
+  if (!have_device()) return;
   cv::Mat queries = unit_descriptors(5, 72, 47);
   const cv::Mat candidates = unit_descriptors(6, 72, 48);
   SwitchedMatcher matcher(spec_of(2), policy_of(BackendMode::kCuda));
