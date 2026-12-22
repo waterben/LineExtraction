@@ -30,7 +30,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 
 A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
 compares the line chains of `lib_gpu`, a prototype, with `LsdCC` on annotated
-images ([results](#the-line-chains-beside-lsdcc)).
+images and times both ([results](#the-line-chains-beside-lsdcc)).
 
 ## Building & Running
 
@@ -653,6 +653,29 @@ With the adaptive ones their F1 is 0.004 lower and their recall 0.018, of which
 the same segments: 29 percent of `LsdCC`'s have no counterpart within 2 pixels with
 the default parameters, where only the linking differs. With the adaptive ones it
 is 38 percent, and `LsdCC` without its gap search already misses 20 percent.
+
+`--time` measures the time instead, from the image in host memory to the segments
+there, on the synthetic frames, and refuses to time a device whose points, chains or
+ranges differ from the CPU's:
+
+```bash
+bazel run -c opt --//tools/bazel/features:cuda=true \
+    //evaluation/performance:compare_line_chains -- --time 50
+```
+
+On oxygen (GTX 1060, CUDA 12.6, Linux in WSL), with the default parameters, in ms;
+each value is the median of 50 calls, and of three such runs the middle one. The
+stages are measured in calls of their own that wait for the device after each stage.
+
+| Frame | Segments | `LsdCC` | line chains, CPU | line chains, GPU | edges | link | split | fit | download |
+|---|---|---|---|---|---|---|---|---|---|
+| 1920x1080 | 1678 | 56.6 | 141.9 | 13.8 | 1.7 | 10.4 | 1.5 | 0.2 | 0.2 |
+| 3840x2160 | 5367 | 229.0 | 578.0 | 50.0 | 5.9 | 41.4 | 1.9 | 0.4 | 0.4 |
+
+The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
+Three quarters of it and more go into the linking, which grows with the pixels of
+the image; the split and the fit hardly matter. Both CPU detectors run on one
+thread. The sequential form of the chains takes 2.5 times as long as `LsdCC`.
 
 ## Related
 

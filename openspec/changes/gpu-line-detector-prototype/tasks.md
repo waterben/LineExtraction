@@ -43,11 +43,13 @@ Touches: `libs/gpu/**`
 Depends: WP-003
 Touches: `evaluation/performance/**`, `docs/adr/**`, `docs/internal/backlog.md`
 
-- [ ] 4.1 Time the device against the reference and `LsdCC`, by stage
+- [x] 4.1 Time the device against the reference and `LsdCC`, by stage
   - Test: none -- a measuring program
   - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/BUILD.bazel`, `evaluation/performance/README.md`
   - Validate: `bazel build -c opt --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //evaluation/performance:compare_line_chains`
-- [ ] 4.2 Record the design of the detector and what building it still takes
+  - Outcome: built and run with `--time 5` without CUDA here, and with CUDA on oxygen (GTX 1060, Linux) with `--time 50` three times: 13.8 ms against `LsdCC`'s 56.6 at 1920x1080, 50.0 against 229.0 at 3840x2160. At the same commit, 4e8fd46, `//libs/gpu:all` and `//evaluation/performance:test_cuda` passed there with `LSFM_REQUIRE_CUDA_DEVICE=1`, 15 of 15 targets, and the device's lines equal the reference's with a deviation of 0 over 172749 segments
+- [x] 4.2 Record the design of the detector and what building it still takes
   - Test: none -- documentation
   - Change: `docs/adr/0100-link-edge-pixels-in-parallel.md`, `docs/adr/README.md`, `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run adr-check`
+  - Outcome: `adr-check` passed; the record is `Proposed`, since it waits for a person like the decisions it rests on

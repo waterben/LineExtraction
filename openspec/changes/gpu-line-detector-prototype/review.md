@@ -27,3 +27,15 @@ No `decide` finding. Checked and found right: the matching, the pooling, the opt
 - **fix (low)** `libs/gpu/src/chain_kernel.cu`: locals named `near` and `far`, which Windows headers define as macros. Fixed.
 
 No `decide` finding. Checked and found right: races, blocks returned to the pool, uninitialized memory, integer ranges, the equality with the reference by reading, a build without CUDA. Still open then: a run on a GPU, and the build with MSVC.
+
+## 2026-12-22 -- fresh-context reviewer (task loop) -- 08ec3e4.. -- WP-004 The timings and the design they support
+
+All five in `docs/adr/0100-link-edge-pixels-in-parallel.md`:
+
+- **fix** `LsdCP`'s patterns were described as single runs, so the claim that `LsdCC`'s split finds the same points did not hold. Fixed.
+- **fix** `LsdCP`'s merge mode and its flags were missing. Fixed.
+- **fix** `SwitchedEdgeSource` serves neither `LsdCC` nor `LsdCP` today. Fixed.
+- **fix (low)** the search that depends on the last step, which both detectors have and the prototype does not, was missing. Fixed.
+- **fix (low)** the lines are compared within a tolerance, not exactly. Fixed.
+
+No `decide` finding. Checked and found right: what the program times, the table against the raw output, the other statements about the code, the figures in the backlog.
