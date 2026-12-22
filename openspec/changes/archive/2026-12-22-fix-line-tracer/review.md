@@ -1,5 +1,27 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 21bbfae01334307663b1fc3ca2de86f243ca9f70 -- 0 CRITICAL, 0 WARNING, 0 SUGGESTION
+
+Mode `delta`: one earlier pass, at ebece754. Checked by the run itself, on the
+delta alone: `searchReach()`, its two callers and three test cases.
+
+CRITICAL: none. WARNING: none. SUGGESTION: none.
+
+Earlier findings that no longer stand:
+
+- The trim box half a pixel too small: both functions trim to `searchSteps_` plus
+  0.5, and `FindsABorderEdgeFromALineJustOutside` covers -2.4 rows and 1.4 columns
+  past the width. Both fail with the margin of the earlier pass.
+- The doc comment baseline is on the `Change:` line of task 1.1 now.
+
+Run on this tree: `bazel test //libs/edge/... //libs/lsd/...` (19 of 19),
+AddressSanitizer on `//libs/edge:test_line_tracer`, the doc check of
+`line_tracer.hpp` and `task-format-check` pass. The affected documents are as the
+earlier pass graded them; the delta touches none.
+
+Left to CI: `make check`, the build of `apps/line_analyzer` and
+`evaluation/performance`, and the tree merged with `origin/main`.
+
 ## 2026-12-22 -- openspec-verify -- ebece7549c617549b1006ca4fb56c7e35325eaf2 -- 0 CRITICAL, 1 WARNING, 1 SUGGESTION
 
 Mode `first`: no earlier pass. Recommended for verify: opus (claude-opus-5-5,
