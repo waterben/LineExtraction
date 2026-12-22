@@ -7,6 +7,7 @@
 #include "chain_kernel.hpp"
 #include "index_steps.cuh"
 #include "line_rules.hpp"
+#include <cuda/atomic>
 #include <thrust/functional.h>
 #include <thrust/scan.h>
 #include <thrust/system_error.h>
@@ -76,8 +77,8 @@ struct ClaimSuccessor {
   }
 };
 
-/// @brief What an edge pixel knows about the pixels before it, in one word, so that a thread that reads it while
-/// another one writes it gets the old or the new state and never a mix of both.
+/// @brief What an edge pixel knows about the pixels before it, in one word that is read and written atomically, so that
+/// a thread that reads it while another one writes it gets the old or the new state and never a mix of both.
 ///
 /// The low half is the pixel it looks back to; the high half and the top bit of the low half depend on the step.
 struct Look {
@@ -90,12 +91,15 @@ struct Look {
   __device__ static unsigned high(unsigned long long look) { return static_cast<unsigned>(look >> 32); }
   __device__ static int target(unsigned long long look) { return static_cast<int>(low(look) & ~kDone); }
   __device__ static bool done(unsigned long long look) { return (low(look) & kDone) != 0; }
-  __device__ static unsigned long long read(const unsigned long long* looks, int edge) {
-    return *static_cast<const volatile unsigned long long*>(looks + edge);
+  __device__ static unsigned long long read(unsigned long long* looks, int edge) {
+    return Shared(looks[edge]).load(cuda::memory_order_relaxed);
   }
   __device__ static void write(unsigned long long* looks, int edge, unsigned long long look) {
-    *static_cast<volatile unsigned long long*>(looks + edge) = look;
+    Shared(looks[edge]).store(look, cuda::memory_order_relaxed);
   }
+
+ private:
+  using Shared = cuda::atomic_ref<unsigned long long, cuda::thread_scope_device>;
 };
 
 // While the heads are looked for, the high half is the number of steps to the target, and `kDone` says that the target
