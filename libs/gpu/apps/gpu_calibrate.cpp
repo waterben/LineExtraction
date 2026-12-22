@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file gpu_calibrate.cpp
-/// @brief The `lsfm_gpu_calibrate` command: time the gradients, the frequency operators, the LBD descriptor and
+/// @brief The `lsfm_gpu_calibrate` command: time the gradients, the frequency operators, the line descriptors and
 /// matching on the CPU and the GPU and write the calibration.
 
 #include <gpu/calibrate.hpp>

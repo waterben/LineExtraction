@@ -6,8 +6,9 @@ its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedEdgeSource`), the frequency-domain operators (`SwitchedQuadratureLgf`,
-`SwitchedPhaseCongruency`), the LBD line descriptor (`SwitchedLbd`) and the
-brute-force descriptor matcher (`SwitchedMatcher`). The command that measures the
+`SwitchedPhaseCongruency`), the LBD and the left-right line descriptor
+(`SwitchedLbd`, `SwitchedLrDescriptor`) and the brute-force descriptor matcher
+(`SwitchedMatcher`). The command that measures the
 crossovers is in this package too; it does not time the edge source yet.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
@@ -28,10 +29,12 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, computed on the CPU or on a CUDA device as the policy decides per call |
+| **SwitchedLrDescriptor** | `gpu/lr_descriptor.hpp` | The left-right descriptors of line segments from their gradient images and the image, computed on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
 | **calibrate_lbd** | `gpu/calibrate.hpp` | Times the CPU and the GPU LBD descriptor over the same counts and adds it to the device's `Calibration` |
+| **calibrate_lr** | `gpu/calibrate.hpp` | The same for the left-right descriptor |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
@@ -63,12 +66,15 @@ may win only at larger sizes, or never: run `lsfm_gpu_calibrate` there.
 
 For an input on the CPU, `auto` takes the threshold of the operation from the
 calibration when it has one, and `min_pixels` otherwise. A calibration holds,
-per operation name such as `gradient.sobel.3`, timed samples (the size in pixels,
-in descriptor pairs for matching or in sampled pixels for the LBD descriptor, CPU
+per operation name such as `gradient.sobel.3`, timed samples (the size in
+pixels, in descriptor pairs for matching, in sampled pixels for the LBD
+descriptor or in sampled positions for the left-right descriptor, CPU
 milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
 that size and at every larger one, or `never` where it does not win at the
-largest. `Calibration::save` and `Calibration::load` write and read it as JSON; a file whose stored crossover is not the one its samples give, or whose samples are empty or repeat a size, is refused.
+largest. `Calibration::save` and `Calibration::load` write and read it as JSON;
+a file whose stored crossover is not the one its samples give, or whose samples
+are empty or repeat a size, is refused.
 
 The calibration applied by default is the file named by `LSFM_CALIBRATION`, else
 `lsfm/calibration.json` under `XDG_CONFIG_HOME`, `~/.config` or `APPDATA`. It
@@ -358,6 +364,45 @@ refused with `std::invalid_argument`, and so is one whose region reaches beyond
 half the region's height, in x or in y. A normal longer than one, which a
 `LineSegment` accepts, stretches both halves by its larger component.
 
+## The switched left-right descriptor
+
+`SwitchedLrDescriptor` computes the descriptor the stereo and motion line matchers
+of [`lib_lfd`](../lfd/README.md) use: from the two gradient images and the image,
+`CV_16SC1` twice and `CV_8UC1`, or `CV_32FC1` three times. The result is a
+`CV_32FC1` matrix with one row of 40 values per line, and it holds what
+`FdcGenericLR` with `GchGradImgInterpolate` gives for the same input.
+
+```cpp
+lsfm::SwitchedLrDescriptor lr;
+const cv::Mat& descriptors = lr.describe(gx, gy, img, lines);  // std::vector<lsfm::LineSegment2f>
+```
+
+An `LrSpec` says where it samples, with the arguments of `FdcGenericLR`: `pos`
+(-1), the offset of the left side's first row from the line, `step_dir` (1), the
+direction to its second row two pixels further, and `lstep` (1), the step along
+the line. The right side negates the first two.
+
+Per call it asks `choose_backend` for the operation `lr.grad_img`. The size of
+the work is the number of positions the descriptors sample,
+`lr_sampled_positions` over the lines: a line of 100 pixels has 400. Unlike in
+the LBD descriptor a line shorter than a pixel counts as one pixel long; a line
+whose length in whole pixels is below `lstep` gets a row that is not a number. A
+call without a line, or with an `lstep` above every line's length in whole
+pixels, runs on the CPU in every mode. The fallback of a failing device, the
+kept device memory and the result's reference are those of `SwitchedLbd` above,
+and so are the lines it refuses, with the rows' offset in place of the region's
+height; an `lstep` that gives a row more than 2^24 positions is refused too.
+
+On a device one thread sums each of a line's four rows, and the host makes the
+values from the sums with the code `GchGradImgInterpolate` runs, so the
+descriptors are equal to the last bit under the condition stated for the LBD
+descriptor. That comparison is `DeviceMatchesCpu` in
+`tests/test_switched_lr_descriptor.cpp`.
+
+`FdcGenericLR`'s distance of two descriptors is the product of the distances of
+their halves. `SwitchedMatcher` compares whole rows, so its matches of these
+descriptors are not those of `FmBruteForce` with that distance.
+
 ## Benchmark
 
 ```bash
@@ -376,7 +421,8 @@ alone. Measured times are in the
 
 `bench_lbd` times `SwitchedLbd` in the same three modes on 1000, 4000 and 10000
 lines of 20 to 180 pixels in `short` gradient images of 1920x1080 pixels;
-`lines_per_second` counts the lines described.
+`lines_per_second` counts the lines described. `bench_lr_descriptor` does the same
+for `SwitchedLrDescriptor`, with a `uchar` image of that size.
 
 ## Measuring the crossover
 
@@ -391,11 +437,11 @@ the CPU paths are far slower and the crossover comes out too low.
 At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
-`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the LBD
-descriptor at each number of descriptors. It prints the crossover it finds for each and writes one
-`Calibration` that holds them all to `--out`, by default the file the policy
-reads. Every run measures everything and replaces the file, so a sweep of one's
-own needs both `--sizes` and `--counts`.
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the line
+descriptors at each number of descriptors. It prints the crossover it finds for
+each and writes one `Calibration` that holds them all to `--out`, by default the
+file the policy reads. Every run measures everything and replaces the file, so a
+sweep of one's own needs both `--sizes` and `--counts`.
 
 A timed pass is what a caller with a host image pays: the upload, the computation
 and the download of every result. For a gradient these are `gx`, `gy`, the
@@ -410,11 +456,11 @@ card's own architecture avoids. A caller that reads fewer
 results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
-card that wins from a few tens of thousands of pixels has its crossover inside the
-sweep. When the GPU path cannot run a frequency operator, the matcher or the LBD
-descriptor at one size, for example because
-the device runs out of memory for a filter bank at 3840x2160, the command reports the reason,
-writes the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
+card that wins from a few tens of thousands of pixels has its crossover inside
+the sweep. When the GPU path cannot run a frequency operator, the matcher or a
+line descriptor at one size, for example because the device runs out of memory
+for a filter bank at 3840x2160, the command reports the reason, writes the other
+operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
 too large for the card is tried on the GPU, runs out of memory and is then
 computed on the CPU, every time. Use mode `cpu` for such images.
@@ -437,6 +483,13 @@ the two images is most of the GPU's time for a few lines and grows with the
 image, which the policy does not see, so a crossover measured at 1920x1080 is
 too high for smaller images, and too low for larger ones and for `float`
 gradients, which are twice the size.
+
+For the left-right descriptor it times `SwitchedLrDescriptor` with the default
+`LrSpec` on the same lines and gradients and a `uchar` image, and writes the
+operation `lr.grad_img`. Its sizes are sampled positions: 1000 lines of 100
+pixels are 400 000. As for the LBD descriptor, a crossover measured at
+1920x1080 is too high for smaller images and too low for larger ones, and also
+too low for `float` images: the three take 12 bytes per pixel, not 5.
 
 On a machine without a usable CUDA device it prints so and writes nothing.
 
@@ -476,8 +529,8 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient, the frequency operators, the LBD
-descriptor, the matcher and the calibration ([bindings](python/README.md)), and
+`le_gpu` exposes the same switch, the gradient, the frequency operators, the line
+descriptors, the matcher and the calibration ([bindings](python/README.md)), and
 is part of the `lsfm` wheel, where the GPU is never available unless the wheel
 was built with CUDA.
 
