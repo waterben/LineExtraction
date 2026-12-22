@@ -4,9 +4,10 @@ The runtime switch between the CPU and CUDA. The library decides, for each piece
 of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
-take: the gradient (`SwitchedGradient`) and the edge source of the line detectors
-(`SwitchedEdgeSource`). The command that measures the gradient's crossover is in
-this package too.
+take: the gradient (`SwitchedGradient`), the edge source of the line detectors
+(`SwitchedEdgeSource`) and the frequency-domain operators
+(`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`). The command that measures
+the crossovers of the gradient and the frequency operators is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -22,8 +23,11 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **Calibration** | `gpu/calibration.hpp` | Timed CPU and GPU runs per operation, the crossover found in them, and their JSON file |
 | **SwitchedGradient** | `gpu/gradient.hpp` | The Sobel, Scharr or Gaussian gradient of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedEdgeSource** | `gpu/edge_source.hpp` | A detector's edge source (gradient, non-maximum suppression, seeds) on the CPU or on a CUDA device as the policy decides per image |
+| **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
+| **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
-| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs it and writes the file the policy reads |
+| **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
+| **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs both and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
 | **cuda_memory** | `gpu/device_memory_pool.hpp` | A CUDA device's memory as such a resource |
@@ -150,6 +154,60 @@ the CPU runs:
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).
 
+## The switched frequency operators
+
+`SwitchedQuadratureLgf` is a `Quadrature<uchar, float, float, float, float>` that
+gives what `QuadratureLGF<uchar, float>` gives. `SwitchedPhaseCongruency` is a
+`PhaseCongruency<uchar, float, float, float, float>` whose `PhaseCongruencySpec`
+picks the CPU class it stands for: `pc_lgf` for `PCLgf` (Log-Gabor filters) or
+`pc_sqf` for `PCSqf` (differences of Poisson kernels). Per image each asks
+`choose_backend` for `frequency.<kind>.<number of scales>`, such as
+`frequency.quadrature_lgf.1` or `frequency.pc_lgf.4`. The value ranges and the
+thresholds are the CPU class's on both backends.
+
+**What runs where.** On the CPU path the CPU class runs, so its results are the
+class's own. On the device the image is uploaded, padded to the DFT size by
+replicating its last row and column as the CPU does, and transformed by
+`cv::cuda::DFT`; each scale multiplies the spectrum by its even and its odd
+filter and transforms both back. Phase congruency sums the responses and the
+amplitudes over the scales there, and every result, phase congruency included,
+is computed on the card and downloaded when it is first read. The one exception
+is the noise estimate (noise method -1), which downloads the amplitude of the
+first scale and runs the CPU operators' own `median` on the host; a fixed
+threshold downloads nothing. A
+region of a larger image runs on the device and is filtered alone, as on the
+CPU. A phase congruency bank of fewer than two scales runs on the CPU in every
+mode, because the frequency spread divides by the number of scales less one. A
+build without CUDA runs on the CPU in every mode, and an image the device fails
+on runs on the CPU, with the reason in `choice()`.
+
+**What the device keeps.** The filters, built on the host from the CPU classes'
+own filter functions, and the transform plans are made for one image size and
+reused until the size changes. Each scale holds two complex filters at the DFT
+size, 16 bytes per pixel: about 33 MB per scale at 1920x1080 and 133 MB at
+3840x2160, so four scales take about 530 MB at 3840x2160. The working images add
+about 80 bytes per pixel, phase congruency about 36 more, and cuFFT takes its own
+work area.
+
+**Agreement with the CPU.** cuFFT and OpenCV's CPU transform round differently,
+so the results agree within bounds rather than bit for bit: the even and both odd
+responses and the energy within 1e-3 of the largest absolute value of the CPU's
+result, the direction within 1e-2 radians where the CPU's odd magnitude is above
+a tenth of its largest value and the phase where its energy is, and the phase
+congruency within 1e-2 in at least 99 percent of the pixels.
+`QuadratureDeviceMatchesCpu` and `PhaseCongruencyDeviceMatchesCpu` in
+`tests/test_frequency.cpp` hold these bounds on a machine with a device, and skip
+without one, or fail where `LSFM_REQUIRE_CUDA_DEVICE=1` is set. The same file also applies each filter bank with
+OpenCV's CPU transform, phase congruency formula included, and compares that with
+the CPU classes, which needs no device.
+
+**Differences from the CPU classes.** The Rayleigh noise estimate of `PCLgf` and
+`PCSqf` (noise method -2) is refused: `rayleighMode` writes past the end of an
+array for some images and throws for a black one. `PCSqf`'s odd filter is not
+defined at the zero frequency when both sides of the DFT size are odd (a 361x241
+image is padded to 375x243, for example); `pc_sqf` then gives NaN in every
+result but the even response, on both backends, as `PCSqf` does.
+
 ## Measuring the crossover
 
 ```bash
@@ -157,12 +215,35 @@ bazel run --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate -- \
     --device 0 --repetitions 9 --sizes 640x480,1920x1080,3840x2160
 ```
 
-For Sobel 3 and 7, Scharr and Gaussian 7 at each size it times the CPU path and
-the GPU path (upload, filters, magnitude, direction and the downloads, the median
-of the repetitions after two warm-up passes), prints the crossover it finds for
-each and writes the `Calibration` to `--out`, by default the file the policy reads.
-Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a card that wins from a few tens of
-thousands of pixels has its crossover inside the sweep.
+At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
+7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
+with their default parameters (`frequency.quadrature_lgf.1`,
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It prints the crossover it finds for
+each and writes one `Calibration` that holds them all to `--out`, by default the
+file the policy reads.
+
+A timed pass is what a caller with a host image pays: the upload, the computation
+and the download of every result. For a gradient these are `gx`, `gy`, the
+magnitude and the direction; for a frequency operator the even response, both odd
+components and their magnitude, the direction, the energy, the phase and, for
+phase congruency, the phase congruency itself. The CPU pass computes the same
+results. The time is the median of the repetitions after two warm-up passes,
+which also build a frequency operator's filter bank and transform plans, so a
+program pays for those once per image size on top. The first use of the GPU in a
+process may also wait for the driver to compile the kernels, which a build for the
+card's own architecture avoids. A caller that reads fewer
+results downloads less, and its own crossover may differ.
+
+Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
+card that wins from a few tens of thousands of pixels has its crossover inside the
+sweep. None of them pads to a DFT size with two odd sides, where `pc_sqf` gives
+NaN; a size given with `--sizes` that does is timed on those values. When the GPU
+path cannot run a frequency operator at one size, for example because the device
+runs out of memory for a filter bank at 3840x2160, the command reports the reason,
+writes the other operations, and exits with 1; `--sizes` limits the sweep. A
+crossover also applies above the largest size measured: in mode `auto` an image
+too large for the card is tried on the GPU, runs out of memory and is then
+computed on the CPU, every time. Use mode `cpu` for such images.
 On a machine without a usable CUDA device it prints so and writes nothing.
 
 ## Device memory
@@ -201,7 +282,8 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient and the calibration ([bindings](python/README.md)), and is part of
+`le_gpu` exposes the same switch, the gradient, the frequency operators and the
+calibration ([bindings](python/README.md)), and is part of
 the `lsfm` wheel, where the GPU is never available unless the wheel was built
 with CUDA.
 

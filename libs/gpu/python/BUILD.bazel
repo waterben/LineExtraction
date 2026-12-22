@@ -28,6 +28,7 @@ project_pybind_tests(
     srcs = ["tests/test_le_gpu.py"],
     deps = [
         ":le_gpu_py",
+        "//libs/imgproc/python:le_imgproc_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

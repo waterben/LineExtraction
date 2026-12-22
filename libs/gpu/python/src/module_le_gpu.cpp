@@ -10,6 +10,8 @@ PYBIND11_MODULE(le_gpu, m) {
       "A BackendPolicy (mode auto, cpu or cuda, min_pixels, device) and\n"
       "choose_backend decide where one piece of work runs; a Calibration\n"
       "replaces the default threshold with a crossover measured on the device.\n"
+      "SwitchedGradient, SwitchedQuadratureLgf and SwitchedPhaseCongruency are\n"
+      "operators that follow that choice for each image.\n"
       "In a build without CUDA the GPU is never available.";
   lsfm::python::bind_gpu(m);
 }
