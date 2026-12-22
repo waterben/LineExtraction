@@ -161,3 +161,19 @@ TEST_F(ZCTest, EmptyImage) {
   ZeroCrossing<uchar, float, float, FastZC<uchar, float, float>> zc;
   EXPECT_NO_THROW(zc.process(empty_laplace));
 }
+
+TEST_F(ZCTest, PreciseClearsPixelsWithoutGradient) {
+  const Mat no_gradient = Mat::zeros(8, 9, CV_32F);
+  const Mat laplacian = Mat::zeros(8, 9, CV_32F);
+  using Precise = PreciseZC<float, float, float>;
+
+  // The map a caller passes, or a new one, may hold any value, direction 0 included.
+  Mat dmap(8, 9, CV_8S, Scalar(0));
+  IndexVector seeds;
+  Precise::process(no_gradient, no_gradient, laplacian, 1.F, 2.F, seeds, dmap);
+  EXPECT_EQ(countNonZero(dmap != -1), 0);
+
+  dmap.setTo(0);
+  Precise::process(no_gradient, no_gradient, laplacian, laplacian, laplacian, seeds, dmap);
+  EXPECT_EQ(countNonZero(dmap != -1), 0);
+}
