@@ -24,9 +24,6 @@ namespace {
 constexpr int kSize = 200;
 constexpr int kEdgeRow = kSize / 2;
 constexpr int kVotes = 100;
-/// The line tracer looks for edge pixels along a line's main axis only, so a Hough line has to round to the row of
-/// its edge. A resolution of one pixel gives lines on whole rows; the default of 1.5 does not.
-constexpr double kRho = 1.0;
 
 using SeparateSource = LsdLdES<LdHough<float>>;
 
@@ -41,11 +38,10 @@ using SeparateFourDirSource = LsdLdES<LdHough<float>,
                                       FitLine<EigenFit<float, Vec2i>>,
                                       FourDirSource>;
 
-/// One horizontal step edge across the whole image, dark above and bright below, so that its gradient points the
-/// same way as the normal of a Hough line, which the direction map tracer requires.
-cv::Mat step_image() {
-  cv::Mat img(kSize, kSize, CV_8UC1, cv::Scalar(40));
-  img.rowRange(kEdgeRow, kSize).setTo(200);
+/// One horizontal step edge across the whole image, between a dark and a bright half.
+cv::Mat step_image(bool bright_below = true) {
+  cv::Mat img(kSize, kSize, CV_8UC1, cv::Scalar(bright_below ? 40 : 200));
+  img.rowRange(kEdgeRow, kSize).setTo(bright_below ? 200 : 40);
   return img;
 }
 
@@ -64,20 +60,21 @@ void expect_step_edge(const Detector& detector) {
 }  // namespace
 
 TEST(LsdLdTest, SeparateEdgeSourceFindsTheLine) {
-  for (const int flags : {LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE, LD_TRACER_DIRMAP | LD_USE_PRECISE_SPE}) {
-    SCOPED_TRACE(flags);
-    SeparateSource detector(0.02F, 0.1F, 10, 3, flags);
-    detector.value("hough_rho", kRho);
-    detector.value("hough_vote_th", kVotes);
-    detector.detect(step_image());
+  for (const bool bright_below : {true, false}) {
+    for (const int flags : {LD_NONE, LD_TRACER_DIRMAP, LD_USE_PRECISE_SPE, LD_TRACER_DIRMAP | LD_USE_PRECISE_SPE}) {
+      SCOPED_TRACE(testing::Message() << "flags " << flags << ", bright below " << bright_below);
+      SeparateSource detector(0.02F, 0.1F, 10, 3, flags);
+      detector.value("hough_vote_th", kVotes);
+      detector.detect(step_image(bright_below));
 
-    expect_step_edge(detector);
-    ASSERT_EQ(detector.points().size(), detector.indexes().size());
-    ASSERT_FALSE(detector.points().empty());
-    for (std::size_t i = 0; i != detector.points().size(); ++i) {
-      const Vec2i& point = detector.points()[i];
-      EXPECT_EQ(static_cast<std::size_t>(detector.indexes()[i]),
-                static_cast<std::size_t>(getY(point) * kSize + getX(point)));
+      expect_step_edge(detector);
+      ASSERT_EQ(detector.points().size(), detector.indexes().size());
+      ASSERT_FALSE(detector.points().empty());
+      for (std::size_t i = 0; i != detector.points().size(); ++i) {
+        const Vec2i& point = detector.points()[i];
+        EXPECT_EQ(static_cast<std::size_t>(detector.indexes()[i]),
+                  static_cast<std::size_t>(getY(point) * kSize + getX(point)));
+      }
     }
   }
 }
@@ -99,15 +96,16 @@ TEST(LsdLdTest, SeparateEdgeSourceKeepsItsFlagsAndThresholds) {
   EXPECT_FLOAT_EQ(static_cast<float>(other.edgeSource().pixelExtractor().thresholdHigh()), 0.2F);
   other.value("line_flags", LD_USE_PRECISE_SPE);
   EXPECT_EQ(other.flags(), LD_USE_PRECISE_SPE);
-  other.value("hough_rho", kRho);
   other.value("hough_vote_th", kVotes);
-  other.detect(step_image());
-  expect_step_edge(other);
+  for (const bool bright_below : {true, false}) {
+    SCOPED_TRACE(bright_below);
+    other.detect(step_image(bright_below));
+    expect_step_edge(other);
+  }
 }
 
 TEST(LsdLdTest, SeparateEdgeSourceImageDataMatchesItsDescriptor) {
   SeparateSource detector;
-  detector.value("hough_rho", kRho);
   detector.value("hough_vote_th", kVotes);
   detector.detect(step_image());
 
@@ -125,6 +123,73 @@ TEST(LsdLdTest, SeparateEdgeSourceImageDataMatchesItsDescriptor) {
   ASSERT_EQ(detector.imageData().size(), detector.imageDataDescriptor().size());
   EXPECT_EQ(detector.imageData("canny_map").cols, kSize / 2);
   EXPECT_TRUE(detector.lineSegments().empty());
+}
+
+TEST(LsdLdTest, SeparateEdgeSourceSharesNamedValues) {
+  constexpr float kLow = 0.03F;
+  constexpr float kHigh = 0.2F;
+  const auto expect_both = [](SeparateSource& detector, float low, float high) {
+    EXPECT_FLOAT_EQ(static_cast<float>(detector.edgeSource().pixelExtractor().thresholdLow()), low);
+    EXPECT_FLOAT_EQ(static_cast<float>(detector.edgeSource().pixelExtractor().thresholdHigh()), high);
+    EXPECT_FLOAT_EQ(static_cast<float>(detector.lineDetector().edgeSource().pixelExtractor().thresholdLow()), low);
+    EXPECT_FLOAT_EQ(static_cast<float>(detector.lineDetector().edgeSource().pixelExtractor().thresholdHigh()), high);
+    EXPECT_FLOAT_EQ(detector.value("nms_th_low").getFloat(), low);
+    EXPECT_FLOAT_EQ(detector.value("nms_th_high").getFloat(), high);
+  };
+
+  const ValueManager::NameValueVector options = {NV("nms_th_low", kLow), NV("nms_th_high", kHigh)};
+  SeparateSource from_vector(options);
+  expect_both(from_vector, kLow, kHigh);
+  SeparateSource from_list({NV("nms_th_low", kLow), NV("nms_th_high", kHigh)});
+  expect_both(from_list, kLow, kHigh);
+
+  SeparateSource detector;
+  detector.value("nms_th_low", kLow);
+  detector.value("nms_th_high", kHigh);
+  expect_both(detector, kLow, kHigh);
+
+  // Every value both know, not only the thresholds.
+  detector.value("grad_kernel_size", 5);
+  EXPECT_EQ(detector.edgeSource().value("grad_kernel_size").getInt(), 5);
+  EXPECT_EQ(detector.lineDetector().value("grad_kernel_size").getInt(), 5);
+  EXPECT_EQ(detector.value("grad_kernel_size").getInt(), 5);
+  EXPECT_FALSE(detector.valuePair("nms_th_low").description.empty());
+
+  // Each source can still be set alone, and the value read by name is that of the traced one.
+  detector.lineDetector().value("nms_th_high", 0.5F);
+  EXPECT_FLOAT_EQ(detector.value("nms_th_high").getFloat(), kHigh);
+  detector.edgeSource().value("nms_th_high", 0.4F);
+  EXPECT_FLOAT_EQ(detector.value("nms_th_high").getFloat(), 0.4F);
+  EXPECT_FLOAT_EQ(detector.lineDetector().value("nms_th_high").getFloat(), 0.5F);
+}
+
+TEST(LsdLdTest, SeparateEdgeSourceReturnsTheTracedMaps) {
+  // A weak edge above the strong one of step_image(). The traced source keeps the strong edge only, the line
+  // detector's both.
+  constexpr int kWeakRow = kEdgeRow / 2;
+  constexpr int kBand = 5;
+  cv::Mat img = step_image();
+  img.rowRange(0, kWeakRow).setTo(10);
+
+  SeparateSource detector;
+  detector.edgeSource().value("nms_th_low", 0.2F);
+  detector.edgeSource().value("nms_th_high", 0.3F);
+  detector.lineDetector().value("nms_th_low", 0.004F);
+  detector.lineDetector().value("nms_th_high", 0.012F);
+  detector.detect(img);
+
+  EXPECT_EQ(detector.imageData("gx").data, detector.edgeSource().gx().data);
+  EXPECT_EQ(detector.imageData("gy").data, detector.edgeSource().gy().data);
+  EXPECT_EQ(detector.imageData("dir").data, detector.edgeSource().direction().data);
+  EXPECT_EQ(detector.imageData("mag").data, detector.edgeSource().magnitude().data);
+  EXPECT_EQ(detector.imageData("edge_map").data, detector.edgeSource().directionMap().data);
+
+  const cv::Mat canny = detector.imageData("canny_map");
+  EXPECT_EQ(cv::norm(canny, detector.edgeSource().hysteresis_binary(), cv::NORM_INF), 0.0);
+  EXPECT_EQ(cv::countNonZero(canny.rowRange(kWeakRow - kBand, kWeakRow + kBand)), 0);
+  EXPECT_GT(cv::countNonZero(canny.rowRange(kEdgeRow - kBand, kEdgeRow + kBand)), 0);
+  const cv::Mat other = detector.lineDetector().imageData("canny_map");
+  EXPECT_GT(cv::countNonZero(other.rowRange(kWeakRow - kBand, kWeakRow + kBand)), 0);
 }
 
 TEST(LsdLdTest, FollowsAWeakEdgeOfDirectionZero) {
@@ -148,7 +213,6 @@ TEST(LsdLdTest, FollowsAWeakEdgeOfDirectionZero) {
   LsdHough<float> detector;
   detector.value("nms_th_low", kLow);
   detector.value("nms_th_high", kHigh);
-  detector.value("hough_rho", kRho);
   // Below the length of the strong part, so the line is found even if the weak part is lost.
   detector.value("hough_vote_th", kStrongCols - 10);
   detector.detect(img);

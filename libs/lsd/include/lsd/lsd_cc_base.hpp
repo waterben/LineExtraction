@@ -22,8 +22,8 @@
 namespace lsfm {
 
 /// @brief Base class for line segment detectors using connected component analysis.
-/// Provides gradient computation, Non-Maxima Suppression (NMS), line fitting,
-/// and edge/segment map generation as shared infrastructure for derived CC detectors.
+/// Provides access to the support points of the segments (see LsdExt), gradient computation, Non-Maxima Suppression
+/// (NMS), line fitting, and edge/segment map generation as shared infrastructure for derived CC detectors.
 ///
 /// @tparam FT Floating-point type (float, double)
 /// @tparam LPT Line point template (default Vec2)
@@ -35,7 +35,7 @@ template <class FT,
           class PT = LPT<int>,
           class GRAD = DerivativeGradient<uchar, short, int, FT, SobelDerivative, QuadraticMagnitude>,
           class FIT = FitLine<EigenFit<FT, PT>>>
-class LsdCCBase : public LsdBase<FT, LPT> {
+class LsdCCBase : public LsdExt<FT, LPT, PT> {
  public:
   typedef FT value_type;                                                   ///< Floating-point value type
   typedef LPT<FT> line_point;                                              ///< Line point type
@@ -57,14 +57,18 @@ class LsdCCBase : public LsdBase<FT, LPT> {
   //! @brief Get the points vector containing all detected line points.
   //! Individual line segments reference ranges in this vector.
   //! @return Constant reference to vector of point coordinates.
-  const PointVector& points() const { return points_; }
+  virtual const PointVector& points() const final { return points_; }
+
+  /// @brief Get the support points of each detected line segment.
+  /// @return The range of points() that segment `i` of lineSegments() was fitted to, for every `i`. Its first() point
+  /// is the start of the segment and its last() point the end.
+  virtual const EdgeSegmentVector& lineSupportSegments() const final { return supports_; }
 
   //! @brief Convert point vector to linear indexes for image dimensions.
-  //! @return Vector of linear indexes computed from point coordinates.
-  IndexVector indexes() const {
-    IndexVector ret;
-    if (!points_.empty()) IndexConvert<PT>::toIndexV(points_, ret, grad_.gx().cols);
-    return ret;
+  //! @return Constant reference to vector of linear indexes computed from point coordinates.
+  virtual const IndexVector& indexes() const final {
+    if (indexes_.empty() && !points_.empty()) IndexConvert<PT>::toIndexV(points_, indexes_, grad_.gx().cols);
+    return indexes_;
   }
 
   //! @brief Get descriptor for available internal image data layers.
@@ -172,7 +176,9 @@ class LsdCCBase : public LsdBase<FT, LPT> {
 
   std::vector<PT> seeds_{};  ///< Seed edge pixels from Non-Maxima Suppression
 
-  PointVector points_{};  ///< All line support points sorted by segment
+  PointVector points_{};           ///< All line support points sorted by segment
+  EdgeSegmentVector supports_{};   ///< Range of points_ of each line segment
+  mutable IndexVector indexes_{};  ///< Indexes of points_ in the image (lazy computed)
 
   GRAD grad_{};  ///< Gradient computation object
   FIT fit_{};    ///< Line fitting object
@@ -187,6 +193,9 @@ class LsdCCBase : public LsdBase<FT, LPT> {
   virtual void clearData() final {
     LsdBase<FT, LPT>::clearData();
     imageData_.clear();
+    points_.clear();
+    supports_.clear();
+    indexes_.clear();
   }
 
  private:

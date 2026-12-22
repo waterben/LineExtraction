@@ -8,6 +8,8 @@
 #include <geometry/point.hpp>
 #include <lsd/line_graph.hpp>
 #include <lsd/lsd_base.hpp>
+#include <lsd/lsd_cc.hpp>
+#include <lsd/lsd_cp.hpp>
 #include <lsd/lsd_el.hpp>
 #include <lsd/lsd_ep.hpp>
 #include <pybind11/numpy.h>
@@ -277,6 +279,8 @@ void bindBuilder(py::module_& m, const std::string& suffix) {
       // the first overload that fits is taken, so the detectors with support points come before their base
       .def("build", &buildFrom<FT, LsdEL<FT>>, py::arg("detector"), kDoc)
       .def("build", &buildFrom<FT, LsdEP<FT>>, py::arg("detector"), kDoc)
+      .def("build", &buildFrom<FT, LsdCC<FT>>, py::arg("detector"), kDoc)
+      .def("build", &buildFrom<FT, LsdCP<FT>>, py::arg("detector"), kDoc)
       .def("build", &buildFrom<FT, LsdBase<FT, Vec2>>, py::arg("detector"), kDoc)
       .def(
           "build",

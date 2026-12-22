@@ -575,7 +575,8 @@ class TestLineGraph:
         graph = le_lsd.LineGraphBuilder().build(det)
         assert graph.num_edges == len(det.line_segments()) > 0
         # only a detector with support ranges knows the chains
-        assert ((graph.edge_chains >= 0) == (name == "LsdEP")).all()
+        known = name in ("LsdCC", "LsdCP", "LsdEP")
+        assert ((graph.edge_chains >= 0) == known).all()
 
     def test_segments_with_gradients_are_validated(
         self, square_image_u8: np.ndarray
