@@ -73,6 +73,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::lsmap_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::seeds_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::points_;
+  using LsdCCBase<FT, LPT, PT, GRAD, FIT>::supports_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::emap_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::th_low_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::th_high_;
@@ -338,34 +339,27 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     computeLines();
   }
 
-  //! @brief Get the line data segments detected in the image.
-  //! @return Constant reference to vector of LineData structures for detected line segments.
-  const LineDataVector& lineDataSegments() const { return segments_; }
+  //! @brief Get the line data of the detected line segments.
+  //! @return Constant reference to vector of LineData structures, one per line segment.
+  const LineDataVector& lineDataSegments() const { return lineData_; }
 
-  //! @brief Get edge segments that support each detected line segment.
-  //! @return Vector of EdgeSegment structures representing the supporting edge segments for line data.
-  EdgeSegmentVector lineSupportSegments() const {
-    EdgeSegmentVector ret;
-    ret.resize(segments_.size());
-    for (size_t i = 0; i != segments_.size(); ++i)
-      ret[i] = EdgeSegment(segments_[i].begpos(), segments_[i].endpos(), segments_[i].reverse ? ES_REVERSE : ES_NONE,
-                           segments_[i].id);
-    return ret;
-  }
-
-  //! @brief Get edge segments for all detected line data.
-  //! @return Vector of EdgeSegment structures representing all line data as edge segments.
+  //! @brief Get the connected edge segments the line segments were split from.
+  //! @return Vector of EdgeSegment structures, ranges of points().
   EdgeSegmentVector segments() const {
     EdgeSegmentVector ret;
-    ret.resize(lineData_.size());
-    for (size_t i = 0; i != lineData_.size(); ++i)
-      ret[i] = EdgeSegment(lineData_[i].begpos(), lineData_[i].endpos(), lineData_[i].reverse ? ES_REVERSE : ES_NONE);
+    ret.reserve(segments_.size());
+    for (const LineData& segment : segments_) ret.push_back(toEdgeSegment(segment));
     return ret;
   }
 
  private:
-  LineDataVector lineData_{};  ///< Raw connected component segments
-  LineDataVector segments_{};  ///< Segments after splitting
+  LineDataVector lineData_{};  ///< Pieces after splitting, one per line segment
+  LineDataVector segments_{};  ///< Connected edge segments before splitting
+
+  // computeLines() starts a line segment at the last of its ordered points, so the range runs against LineData
+  static EdgeSegment toEdgeSegment(const LineData& data) {
+    return EdgeSegment(data.begpos(), data.endpos(), data.reverse ? ES_NONE : ES_REVERSE, data.id);
+  }
 
   /// @brief Detect connected edge segments from the NMS edge map.
   void computeSeg() {
@@ -895,6 +889,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           l.normalFlip();*/
 
       lineSegments_.push_back(LineSegment(l, first, last));
+      supports_.push_back(toEdgeSegment(ldata));
     });
   }
 };
