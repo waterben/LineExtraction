@@ -1,5 +1,56 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- f18bc6c -- no CRITICAL, 1 WARNING, 3 SUGGESTION
+
+Mode `final`: two earlier passes, the last at 0891127; the cap is reached. Base:
+`cuda` at cb76126, fetched; the branch is not behind it. Recommended for verify:
+opus (claude-opus-5-5, effort medium); this turn runs claude-opus-5-6. No CRITICAL
+stands, so this pass adds no entry to `decisions.md`.
+
+- WARNING, `tasks.md:61`: WP-004 now covers "Every CPU task in the GPU comparison
+  has a single-threaded and a multi-threaded variant", but no `Test:` line names
+  the tests that prove it; 4.2 says `Test: none`. The tests exist and pass:
+  `test_parallel_frequency` for the new scenario, `test_parallel_bands` for the
+  four unchanged ones. Only the line is missing: name them there with
+  `openspec-update`.
+- SUGGESTION, D-002 is `defaulted`: the frequency-domain results are recorded over
+  10 runs, with the number stated. Open to review with `openspec-walkthrough`.
+- SUGGESTION, D-001 is `defaulted`: `SwitchedPhaseCongruency` refuses noise method
+  -2, the Rayleigh mode. Open to review with `openspec-walkthrough`.
+- SUGGESTION, `libs/gpu/README.md:107`, carried forward: the gradient's device test
+  is said to run on the GPU runners, and no CI job on this branch runs it. The text
+  predates this change and is left on purpose; the caller reports an open pull
+  request into `cuda` that adds the job, which this pass did not check.
+
+What became of the second pass's findings: the README's reason for the higher
+calibration times, the factor at 1080p, the 95 % rule and the note on the other
+jobs, the MODIFIED requirement, the `Covers:` line and D-002's reason are corrected.
+All seven are dropped.
+
+What was checked:
+
+1. Completeness: all 6 tasks are ticked, and no `Deferred:` line is left.
+2. Correctness: the bounds in the new requirement and scenario are the ones
+   `test_parallel_frequency` asserts, for all three operators. The four existing
+   scenarios of that requirement are unchanged, word for word.
+3. The diff since 0891127: `gpuFrequency.cpp` only moves the `ENABLE_CUDA` guard up
+   to its first helper. The README's new factor (14.1 to 21.0) and D-002's 2.5 hours
+   follow from the table.
+4. Documents: the lister was run in full. The current `evaluation-gpu-benchmark`
+   spec is stale until the archive applies the delta; no other unchanged document
+   describes the old behavior.
+5. The decision log is well formed and has no open or parked entry.
+6. Checks run: `openspec validate cuda-gpu-frequency-filters --strict`,
+   `task-format-check` and `format-check-cpp` pass;
+   `bazel test //libs/gpu/... //evaluation/performance/...` has 12 passes, all
+   cached, and `test_cuda` skipped, as this build has no CUDA;
+   `test_parallel_frequency` and `test_parallel_bands` pass uncached; the CUDA 12.6
+   build of `//evaluation/performance/...` compiles and links.
+
+Not run here, left to CI: `make check`, clang-tidy on the whole tree, the
+sanitizers and the wheel build. No CI job on this branch runs the frequency
+operators' device cases, and nothing was run on a device in this pass.
+
 ## 2026-12-22 -- openspec-verify -- 0891127 -- no CRITICAL, 3 WARNING, 6 SUGGESTION
 
 Mode `delta`: one earlier pass, at 67b542e. Base: `cuda` at cb76126, fetched; the
