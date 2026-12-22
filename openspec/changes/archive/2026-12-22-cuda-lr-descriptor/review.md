@@ -1,5 +1,73 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 2761c04 -- no CRITICAL, 2 warnings (the base moved, how the decisions were defaulted)
+
+Mode `delta`: one earlier pass, at a142053. Base `origin/cuda`, fetched. Of the
+merge 2761c04 only the files it shares with this change were read; the rest was
+verified in its own change. Recommended for verify: opus (claude-opus-5-5, effort
+medium); this turn ran claude-opus-5-6.
+
+**WARNING**
+
+- The branch: the fetch moved `origin/cuda` from 013153a to 8e4b796 (the zero
+  crossings on the GPU), which the branch does not contain. A trial merge has no
+  conflict; `libs/gpu/README.md` and `docs/internal/backlog.md` are changed on both
+  sides and still agree with the code. No source of this change is touched, but
+  the merged tree has not been built or tested. Merge the base and rerun
+  `bazel test //libs/gpu/...` before the pull request.
+- `decisions.md:3` and `:7`: D-001 and D-002 were recorded `open` and set to
+  `defaulted` in 7a4b48d, with the `decisions:` line added in the same commit,
+  because the person had not answered. The setting is for decisions a run records
+  under it, and `openspec-walkthrough` leaves an unanswered decision `open`. The
+  note below states the reason, and the archive no longer stops for them, so the
+  person has to hear it elsewhere. The note says that the pull request names both;
+  this change has no pull request yet, so its body must.
+
+**SUGGESTION**
+
+- D-001 is `defaulted`: only `GchGradImgInterpolate` with its default parameters
+  goes to the GPU. `openspec-walkthrough` can review it.
+- D-002 is `defaulted`: lines that are not finite or reach beyond 2^24 pixels, and
+  steps that are not positive or give more than 2^24 positions on a row, are
+  refused. `openspec-walkthrough` can review it.
+- Carried forward from a142053, files unchanged: `libs/gpu/src/lr_kernel.cu:32`,
+  the kernel's own `DeviceImage` beside the shared one, left for a later change on
+  purpose; and `openspec/specs/gpu-backend-policy/spec.md:14`, `:19` and `:91`,
+  "pixel count" where "size" would be exact.
+
+**Dropped, fixed since a142053**
+
+- Task 4.1 names `libs/gpu/python/BUILD.bazel` on its `Change:` line.
+- `libs/gpu/README.md:359-368` says that a line shorter than a pixel counts as one
+  pixel long and which line gets a row that is not a number. Both agree with
+  `GradImgRows` and `lr_descriptor.hpp`.
+
+**Checked**
+
+- The merge: the one conflict, in `libs/gpu/README.md`, keeps the base's text
+  without the passage on two odd DFT sides and this change's "a line descriptor".
+  `gpu_binding.cpp`, `test_le_gpu.py` and `test_calibrate.cpp` merged cleanly, and
+  the parts of this change in them are intact.
+- Tasks: 6 of 6 ticked, no `Deferred:` line. Specs and proposal are unchanged, so
+  the coverage stated at a142053 stands.
+- Documents: the lister ran in full with the Impact list's terms. Every document
+  that list names as stale is changed, and no unchanged one describes the old
+  behavior.
+- Ran and passed: `openspec validate --strict`, `task-format-check`, `decisions
+  check` and `open` (none), `lint-spell`, `format-check-cpp`, `typecheck-py`, ruff
+  on `libs/gpu/python`, `tools.cpp.api_docs`, and `bazel test` of `test_calibrate`,
+  `test_le_gpu`, `test_switched_lr_descriptor` and `test_grad_img_rows` on the CPU
+  build (all four from the cache, so for these sources).
+- Reused, as reported by the session that made the change: at 2761c04 `bazel test
+  //libs/gpu/... //libs/lfd/...`, 20 of 20, and `lint_contract_test.sh`; at f438ca2
+  the device runs. Since f438ca2 no source of the descriptor or its kernel changed.
+- Not run: a CUDA build or a device run of the merged tree, and `make check`. Both
+  are left to CI, with the sanitizers, coverage and the wheel.
+
+Next: merge `origin/cuda`, then `openspec-archive cuda-lr-descriptor`, or
+`openspec-walkthrough cuda-lr-descriptor` first if the person wants to answer
+D-001 and D-002.
+
 ## 2026-12-22 -- decisions -- D-001 and D-002 defaulted
 
 Both were put before the person, who had not answered when the change went on.
