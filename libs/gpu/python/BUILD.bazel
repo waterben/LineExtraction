@@ -11,6 +11,7 @@ project_pybind_library(
     hdrs = ["src/gpu_binding.hpp"],
     includes = ["src"],
     deps = [
+        "//libs/geometry:lib_geometry",
         "//libs/gpu:lib_gpu",
         "@cvnp",
     ],
@@ -20,6 +21,9 @@ project_pybind_library(
 project_pybind_module(
     name = "le_gpu",
     srcs = ["src/module_le_gpu.cpp"],
+    # le_geometry registers the line segments SwitchedLbd takes.
+    py_deps = ["//libs/geometry/python:le_geometry_py"],
+    stub_deps = ["//libs/geometry/python:le_geometry.so"],
     deps = [":gpu_python_pybind"],
 )
 
@@ -28,7 +32,9 @@ project_pybind_tests(
     srcs = ["tests/test_le_gpu.py"],
     deps = [
         ":le_gpu_py",
+        "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lfd/python:le_lfd_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

@@ -82,11 +82,11 @@ class EdgeSourceI : public ValueManager {
 
   /// @brief Compute hysteresis-linked direction map from seeds and direction map.
   /// @return Direction map with only hysteresis-linked edgels retaining their values
-  cv::Mat hysteresis() const { return lsfm::hysteresis(directionMap(), seeds()); }
+  virtual cv::Mat hysteresis() const { return lsfm::hysteresis(directionMap(), seeds()); }
 
   /// @brief Compute binary hysteresis map from seeds and direction map.
   /// @return Binary edge map marking all hysteresis-linked edgels
-  cv::Mat hysteresis_binary() const { return lsfm::hysteresis_binary(directionMap(), seeds()); }
+  virtual cv::Mat hysteresis_binary() const { return lsfm::hysteresis_binary(directionMap(), seeds()); }
 
   /// @brief Compute hysteresis-linked edgel indices from seeds and direction map.
   /// @return Vector of all edgel indices after hysteresis linking

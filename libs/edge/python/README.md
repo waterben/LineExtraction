@@ -61,7 +61,7 @@ direc = es.direction()         # float32 ndarray
 dmap  = es.direction_map()     # int8 ndarray
 
 # Hysteresis thresholding
-binary = es.hysteresis_binary()  # uint8 edge map (0/255)
+binary = es.hysteresis_binary()  # uint8 edge map (0/1)
 edgels = es.hysteresis_edgels()  # list[int] edge pixel indices
 seeds  = es.seeds()              # list[int] strong-edge seeds
 ```

@@ -81,9 +81,27 @@ class EdgeStage {
   /// @return A `CV_32S` image.
   [[nodiscard]] const cv::Mat& magnitude() const;
 
-  /// @brief The largest squared magnitude inside the border.
+  /// @brief The largest squared magnitude inside the border, found on the device where it still can.
   /// @return The maximum.
   [[nodiscard]] double magnitude_max() const;
+
+  /// @brief Count the squared magnitudes on the device as `ThresholdOtsu` does.
+  /// @param scale The bins per unit of magnitude.
+  /// @param single_precision True to compute the bin in `float`, false in `double`.
+  /// @param[out] bins The counts, whose size says how many bins there are.
+  /// @return False when the caller has to count on the CPU: there are too many bins, the scale is not positive and
+  /// finite, or the device is gone or failed.
+  [[nodiscard]] bool histogram(double scale, bool single_precision, std::vector<std::size_t>& bins) const;
+
+  /// @brief Link the last image's edges to their seeds on the device, as `lsfm::hysteresis` does.
+  /// @param[out] out The `CV_8S` map.
+  /// @return False when the caller has to link on the CPU, because the device is gone or failed.
+  [[nodiscard]] bool hysteresis(cv::Mat& out) const;
+
+  /// @brief Link the last image's edges to their seeds on the device, as `lsfm::hysteresis_binary` does.
+  /// @param[out] out The `CV_8U` map.
+  /// @return False when the caller has to link on the CPU, because the device is gone or failed.
+  [[nodiscard]] bool hysteresis_binary(cv::Mat& out) const;
 
   /// @brief The direction map.
   /// @return A `CV_8S` image.
