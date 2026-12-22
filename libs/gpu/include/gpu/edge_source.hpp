@@ -72,10 +72,13 @@ struct EdgeSourceTraits<EdgeSourceGRAD<DerivativeGradient<uchar, short, int, DT,
 ///
 /// In every mode the CPU runs an image that is not `CV_8UC1`, is a region of a larger one or is not larger than the
 /// kernel's reach; a kernel of more than `kMaxGpuKernelTaps` taps, or whose response to an 8-bit image can exceed
-/// 27145, as a Sobel of 7 taps does; `es_use_dir`; and an `nms_border` below 1. `choice` names the cause.
+/// 27145, as a Sobel of 7 taps does; `es_use_dir`; and an `nms_border` below 1 or that leaves no pixel.
+/// `choice` names the cause.
 ///
 /// @note Read the results through this class. After an image on the device, `responseFilter()` and `pixelExtractor()`
 /// hold the current options but not the image's results.
+/// @note The derivatives and the magnitude stay on the device until they are first read. A getter that reads them, and
+/// `policy` where they are not read yet, throws `cv::Exception` when the device fails then.
 /// @tparam CPU An `EdgeSourceGRAD` of a `DerivativeGradient<uchar, short, int, ...>` with `QuadraticMagnitude` and a
 /// derivative that gives its kernels, and of a `NonMaximaSuppression<short, int, ...>` with `FastNMS8` or `FastNMS4`.
 template <class CPU>
@@ -104,13 +107,17 @@ class SwitchedEdgeSource : public CPU {
   SwitchedEdgeSource& operator=(const SwitchedEdgeSource&) = delete;
 
   /// @brief Decide the next images with another policy on this machine.
+  ///
+  /// The last image's results stay readable: what is still on the device is downloaded first.
   /// @param policy What the caller asks for.
+  /// @throws cv::Exception When that download fails; the policy is then unchanged.
   /// @throws std::runtime_error When `BackendContext::detect` does, for a calibration file that cannot be read.
   void policy(const BackendPolicy& policy) { stage_.policy(policy, BackendContext::detect(policy)); }
 
   /// @brief Decide the next images with another policy and a given context, which tests use.
   /// @param policy What the caller asks for.
   /// @param context What the machine offers; its warner and calibration must outlive the edge source.
+  /// @throws cv::Exception When the download of the last image's results fails; the policy is then unchanged.
   void policy(const BackendPolicy& policy, const BackendContext& context) { stage_.policy(policy, context); }
 
   /// @brief The policy the next image is decided with.

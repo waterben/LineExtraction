@@ -57,8 +57,9 @@ Non-goals:
 - Code: `libs/gpu` (`include/gpu/edge_source.hpp`,
   `include/gpu/detail/edge_stage.hpp`, `src/edge_stage.cpp`,
   `src/edge_stage_cuda.cpp`, `src/device_edges.hpp`, `src/nms_kernel.hpp`,
-  `src/nms_kernel.cu`, `src/device_derivatives.hpp`,
-  `src/device_support.hpp`, `src/gradient.cpp`, `src/gradient_cuda.cpp`, a test,
+  `src/nms_kernel.cu`, `src/device_derivatives.{hpp,cpp}`,
+  `src/device_support.{hpp,cpp}`, `src/compaction_kernel.cu`,
+  `src/current_device.cuh`, `src/gradient.cpp`, `src/gradient_cuda.cpp`, a test,
   `BUILD.bazel`), `libs/imgproc/include/imgproc/derivative_gradient.hpp`.
 - Dependencies: `lib_gpu` gains `//libs/edge:lib_edge`; its tests gain
   `//libs/lsd:lib_lsd`. Neither library depends on `lib_gpu`. No external one.

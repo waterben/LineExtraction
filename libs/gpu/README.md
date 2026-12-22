@@ -142,7 +142,9 @@ the CPU runs:
 - an image that is not `CV_8UC1`, is a region of a larger one or is not larger
   than the kernel's reach;
 - a kernel of more than 31 taps, or whose response to an 8-bit image can exceed
-  27 145, where the suppression's `int` products overflow: Sobel from 7 taps on;
+  27 145, where the suppression's `int` products overflow: Sobel from 7 taps on,
+  and a Gaussian whose `grad_scale` is too large for its size (at 7 taps, 49 still
+  runs on the device and 100 does not);
 - `es_use_dir`, and an `nms_border` below 1 or that leaves no pixel.
 
 The requirements are in

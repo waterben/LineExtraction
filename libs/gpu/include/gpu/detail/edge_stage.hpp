@@ -48,6 +48,7 @@ class EdgeStage {
   /// @brief Decide the next images with another policy.
   /// @param policy What the caller asks for.
   /// @param context What the machine offers; its warner and calibration must outlive the stage.
+  /// @throws cv::Exception When the download of the last image's results fails; the policy is then unchanged.
   void policy(const BackendPolicy& policy, const BackendContext& context);
 
   /// @brief The policy.
