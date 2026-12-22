@@ -528,11 +528,14 @@ class PairwiseLineMatcher {
   /// that lies almost on the line, and the farther away the point is, the less it does.
   /// @param line The line
   /// @param other The other line, which stands for its middle point
-  /// @return 1 or -1 for the two sides, 0 if the point is too close to the line to tell
+  /// @return 1 or -1 for the two sides, 0 if the point is too close to the line to tell or the line has
+  /// no direction
   static int sideOf(const LineData& line, const LineData& other) {
     const Vec2<FT> direction = line.end - line.start;
     const Vec2<FT> offset = static_cast<FT>(0.5) * (other.start + other.end - line.start - line.end);
-    const FT distance = (offset.y() * direction.x() - offset.x() * direction.y()) / direction.norm();
+    const FT length = direction.norm();
+    if (!(length > 0)) return 0;
+    const FT distance = (offset.y() * direction.x() - offset.x() * direction.y()) / length;
     // at least 5 pixels, and about 3 degrees seen from the middle of the line
     const FT margin = std::max(static_cast<FT>(5), static_cast<FT>(0.05) * offset.norm());
     if (std::abs(distance) <= margin) return 0;

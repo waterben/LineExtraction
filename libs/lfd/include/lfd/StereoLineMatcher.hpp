@@ -54,7 +54,7 @@ class StereoLineMatcher : public OptionManager {
   std::vector<size_t> mLeft_;   ///< Left match counts
   std::vector<size_t> mRight_;  ///< Right match counts
 
-  FT distTh_;  ///< Distance threshold (0 = auto)
+  FT distTh_;  ///< Largest descriptor distance of a match (0 = no limit)
 
  public:
   typedef typename descriptor_creator::FdcPtr FdcPtr;  ///< Descriptor creator pointer type

@@ -217,7 +217,8 @@ struct FastMean {
   /// @param[in] mag Input image (magnitude or intensity).
   /// @param[in] l Line segment to sample along.
   /// @param[in] dist Distance between sample points in pixels (default: 1).
-  /// @return Mean value of all samples along the line, 0 if the line is outside the image.
+  /// @return Mean value of all samples along the line, 0 if no sample lies where the interpolator
+  /// can read the image.
   template <template <class> class PT>
   static inline FT process(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
     FT ret = 0;
@@ -227,11 +228,11 @@ struct FastMean {
 
   /// @brief Compute mean and variance along a line using fast axis-aligned traversal.
   /// @tparam PT Point template type (e.g., Vec2).
-  /// @param[out] variance Computed variance of the sampled values, 0 if the line is outside the image.
+  /// @param[out] variance Computed variance of the sampled values, 0 without a sample.
   /// @param[in] mag Input image (magnitude or intensity).
   /// @param[in] l Line segment to sample along.
   /// @param[in] dist Distance between sample points in pixels (default: 1).
-  /// @return Mean value of all samples along the line, 0 if the line is outside the image.
+  /// @return Mean value of all samples along the line, 0 without a sample.
   template <template <class> class PT>
   static inline FT process(FT& variance, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
     FT ret = 0, ret2 = 0;
@@ -268,6 +269,13 @@ struct FastMean {
     int end;   ///< Position after the last one.
     FT cross;  ///< Position across the main axis at the first position.
     FT slope;  ///< Change across the main axis for each step.
+    FT low;    ///< Smallest position across the main axis the interpolator can read.
+    FT high;   ///< Largest one.
+
+    /// @brief Position of a sample across the main axis.
+    /// @param n Index of the sample.
+    /// @return The position, which rounding cannot move out of the image.
+    FT crossAt(int n) const { return std::min(std::max(cross + slope * static_cast<FT>(n), low), high); }
   };
 
   /// @brief Find the samples of a line inside the image.
@@ -281,19 +289,23 @@ struct FastMean {
   /// @return The samples, all of which the interpolator can read.
   static inline Range clip(FT from, FT to, int size, int cross_size, FT slope, FT offset, int step) {
     if (from > to) std::swap(from, to);
+    // the interpolator reads BorderStart pixels before and BorderEnd pixels after a position
+    const int edge = cross_size - std::max(static_cast<int>(IP::BorderEnd), 1);
+    const FT low = static_cast<FT>(IP::BorderStart), high = static_cast<FT>(edge);
+    Range r{0, 0, 0, 0, low, high};
+    // the image is too small, or an end of the line is not a number
+    if (edge < IP::BorderStart + (IP::BorderEnd > 0 ? 1 : 0) || !std::isfinite(from) || !std::isfinite(to)) return r;
+    // on the last position itself the pixel after it has no weight, but would still be read
+    if (IP::BorderEnd > 0) r.high = std::nextafter(high, low);
+
     const FT last = static_cast<FT>(size);
-    Range r;
     r.beg = static_cast<int>(std::min(std::max(from + FT(0.5), FT(0)), last));
     r.end = static_cast<int>(std::min(std::max(to + FT(0.5), FT(0)), last));
     r.beg += ((r.end - r.beg) % step) / 2;
     r.slope = slope * static_cast<FT>(step);
     r.cross = offset + slope * static_cast<FT>(r.beg);
 
-    // the interpolator reads BorderStart pixels before and BorderEnd pixels after a position
-    const FT low = static_cast<FT>(IP::BorderStart), high = static_cast<FT>(cross_size - 1);
-    const auto inside = [low, high, cross_size](FT pos) {
-      return pos >= low && pos <= high && (IP::BorderEnd == 0 || pos < static_cast<FT>(cross_size - IP::BorderEnd));
-    };
+    const auto inside = [low, high](FT pos) { return pos >= low && pos <= high; };
     int n = (r.end - r.beg + step - 1) / step;
     while (n > 0 && !inside(r.cross + r.slope * static_cast<FT>(n - 1))) --n;
     int skip = 0;
@@ -327,12 +339,11 @@ struct FastMean {
     if (std::abs(nx) > std::abs(ny)) {
       // x = (d - ny * y) / nx
       const Range r = clip(getY(start), getY(end), mag.rows, mag.cols, -ny / nx, l.x(FT(0)), step);
-      for (int y = r.beg; y < r.end; y += step, ++n)
-        f(static_cast<FT>(IP::getXNB(mag.ptr<MT>(y), r.cross + r.slope * static_cast<FT>(n))));
+      for (int y = r.beg; y < r.end; y += step, ++n) f(static_cast<FT>(IP::getXNB(mag.ptr<MT>(y), r.crossAt(n))));
     } else {
       const Range r = clip(getX(start), getX(end), mag.cols, mag.rows, -nx / ny, l.y(FT(0)), step);
       for (int x = r.beg; x < r.end; x += step, ++n)
-        f(static_cast<FT>(IP::getYNB(mag.ptr<MT>(0, x), stride, r.cross + r.slope * static_cast<FT>(n))));
+        f(static_cast<FT>(IP::getYNB(mag.ptr<MT>(0, x), stride, r.crossAt(n))));
     }
     return n;
   }

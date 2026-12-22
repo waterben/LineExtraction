@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace lsfm;
@@ -119,9 +120,10 @@ class FastMeanTest : public ::testing::Test {
 
   static constexpr int kCols = 9;
   static constexpr int kRows = 7;
-  static constexpr FT kOutside = static_cast<FT>(1e6);
+  static constexpr float kOutside = std::numeric_limits<float>::quiet_NaN();
 
-  /// An image of the plane 10 + 3x + 2y; the pixels around it hold a value that spoils any mean.
+  /// An image of the plane 10 + 3x + 2y; the pixels around it are not a number, which spoils
+  /// any sample that reads them, even with no weight.
   FastMeanTest() : outer(kRows + 8, kCols + 8, CV_32F, cv::Scalar(kOutside)), image() {
     image = outer(cv::Rect(4, 4, kCols, kRows));
     for (int y = 0; y != kRows; ++y) {
@@ -195,6 +197,20 @@ TYPED_TEST(FastMeanTest, SamplesFollowTheLine) {
   }
 }
 
+TYPED_TEST(FastMeanTest, SamplesTheLastRowAndColumn) {
+  std::vector<TypeParam> values;
+  FastMean<TypeParam, float>::process(values, this->image, this->segment(8, 0, 8, 6));
+  ASSERT_EQ(values.size(), 6u);
+  for (size_t y = 0; y != values.size(); ++y) EXPECT_NEAR(values[y], 34 + 2 * static_cast<int>(y), 1e-3);
+  FastMean<TypeParam, float>::process(values, this->image, this->segment(0, 6, 8, 6));
+  ASSERT_EQ(values.size(), 8u);
+  for (size_t x = 0; x != values.size(); ++x) EXPECT_NEAR(values[x], 22 + 3 * static_cast<int>(x), 1e-3);
+  FastMean<TypeParam, float, CubicInterpolator<TypeParam, float>>::process(values, this->image,
+                                                                           this->segment(7, 0, 7, 6));
+  ASSERT_EQ(values.size(), 6u);
+  for (size_t y = 0; y != values.size(); ++y) EXPECT_NEAR(values[y], 31 + 2 * static_cast<int>(y), 1e-3);
+}
+
 TYPED_TEST(FastMeanTest, NothingInsideTheImage) {
   TypeParam variance = 5;
   EXPECT_EQ((FastMean<TypeParam, float>::process(variance, this->image, this->segment(-5, -3, 15, -2))), 0);
@@ -203,4 +219,10 @@ TYPED_TEST(FastMeanTest, NothingInsideTheImage) {
   FastMean<TypeParam, float>::process(values, this->image, this->segment(20, 0, 22, 6));
   EXPECT_TRUE(values.empty());
   EXPECT_EQ((FastMean<TypeParam, float>::process(this->image, LineSegment<TypeParam>())), 0);
+  // linear interpolation needs two pixels
+  const cv::Mat column = this->image.col(2);
+  EXPECT_EQ((FastMean<TypeParam, float>::process(column, this->segment(0, 0, 0, 6))), 0);
+  const TypeParam nan = std::numeric_limits<TypeParam>::quiet_NaN();
+  const auto l = this->segment(2, 1, 6, 1);
+  EXPECT_EQ((FastMean<TypeParam, float>::process(this->image, LineSegment<TypeParam>(l, 0, nan))), 0);
 }

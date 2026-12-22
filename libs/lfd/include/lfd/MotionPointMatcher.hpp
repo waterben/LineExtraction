@@ -153,7 +153,7 @@ class MotionPointMatcher : public OptionManager {
               final(newGeomerty, previousGeometry, dscLeft_, dscRight_, candidates, matches);
           }
   */
-  /// @brief Get the motion line filter.
+  /// @brief Get the motion line filter. Matching points does not use it: distTh limits their distance.
   /// @return Reference to the internal filter
   MotionLineFilter<FT, GV>& getFilter() { return mlf; }
 

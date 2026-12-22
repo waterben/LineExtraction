@@ -13,6 +13,8 @@
 #include <opencv2/core/core.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
+#include <cmath>
+
 namespace lsfm {
 
 /// @defgroup interpolation Interpolation Functions and Classes
@@ -33,8 +35,7 @@ namespace detail {
 /// @return floor(v), where a cast would round a negative position toward 0
 template <class FT>
 inline int pixelBefore(FT v) {
-  const int i = static_cast<int>(v);
-  return static_cast<FT>(i) > v ? i - 1 : i;
+  return static_cast<int>(std::floor(v));
 }
 
 }  // namespace detail
