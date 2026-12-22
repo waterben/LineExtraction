@@ -233,7 +233,7 @@ class LsdLd : public LsdExt<typename LD::float_type, LPT, PT> {
 /// Like LsdLd, but uses its own edge source (ESOURCE) for gradient computation
 /// rather than relying on the line detector's built-in edge source.
 ///
-/// @tparam LD Underlying line detector type (must provide lines() and process())
+/// @tparam LD Underlying line detector type (must provide lines() and detect())
 /// @tparam LPT Line point template (default Vec2)
 /// @tparam PT Point type for pixel coordinates (default Vec2i)
 /// @tparam TRACER Edge-tracing algorithm type
@@ -283,11 +283,12 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
     this->addManager(fit_);
     this->addManager(tracer_);
 
-    this->add("line_flags", std::bind(&LsdLdES<LD, LPT, PT, TRACER, SPE, FIT>::valueFlags, this, std::placeholders::_1),
+    this->add("line_flags",
+              std::bind(&LsdLdES<LD, LPT, PT, TRACER, SPE, FIT, ESOURCE>::valueFlags, this, std::placeholders::_1),
               "Flags for line detector: 0 - none, 1 - use tracer with dirmap, 2 - use precise sub pixel estimation.");
   }
 
-  typename MyLsdBase::ImageData imageData_{};  ///< Cached auxiliary image data
+  mutable typename MyLsdBase::ImageData imageData_{};  ///< Cached auxiliary image data
 
   PointVector points_{};  ///< Sub-pixel edge points used for fitting
 
@@ -310,7 +311,10 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
           int minPix = 10,
           int maxGap = 3,
           int flags = 0)
-      : lineDetector_(th_low, th_high), tracer_(minPix, maxGap) {
+      : esource_({NV("nms_th_low", th_low), NV("nms_th_high", th_high)}),
+        lineDetector_(th_low, th_high),
+        tracer_(minPix, maxGap),
+        flags_(flags) {
     init();
   }
 
@@ -359,7 +363,7 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
   /// @param image Input image (8-bit single-channel or color)
   virtual void detect(const cv::Mat& image) override {
     clearData();
-    lineDetector_.process(image);
+    lineDetector_.detect(image);
     esource_.process(image);
     binaryEdgeMap_ = esource_.hysteresis_binary();
 

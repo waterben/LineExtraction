@@ -18,6 +18,7 @@
 #include <imgproc/interpolate.hpp>
 #include <opencv2/core/core.hpp>
 
+#include <algorithm>
 #include <vector>
 
 
@@ -164,6 +165,38 @@ inline void setBorder(cv::Mat& mat, int border, MT val) {
   mat.colRange(mat.cols - border, mat.cols).setTo(val);
 }
 
+namespace detail {
+
+/// @brief Bound a suppression border for an image of the given size.
+///
+/// The neighbor reads need a border of at least 1. A border beyond the larger image side covers the image as
+/// that side does, so lowering it keeps sums with it from overflowing.
+///
+/// @param border Requested border width
+/// @param rows Image height
+/// @param cols Image width
+/// @return Border width between 1 and the larger image side (1 for an empty image)
+inline int bounded_nms_border(int border, int rows, int cols) {
+  return std::clamp(border, 1, std::max({1, rows, cols}));
+}
+
+/// @brief Mark the border of a suppression direction map, or all of it if the borders cover it.
+///
+/// @param dmap Direction map (CV_8S) to mark with -1
+/// @param border_start Width of the top and left border, at least 0
+/// @param border_end Width of the bottom and right border, at least 0
+/// @return False if the borders leave no pixel to suppress
+inline bool set_nms_border(cv::Mat& dmap, int border_start, int border_end) {
+  if (border_start >= dmap.rows - border_end || border_start >= dmap.cols - border_end) {
+    dmap.setTo(-1);
+    return false;
+  }
+  setBorder<char>(dmap, border_start, border_end, -1);
+  return true;
+}
+
+}  // namespace detail
+
 /// @brief Precise Non-Maximum Suppression (NMS) template.
 /// Implements high-precision non-maximum suppression using interpolation for sub-pixel
 /// accuracy. Supports multiple direction mapping schemes and interpolation methods.
@@ -174,6 +207,8 @@ inline void setBorder(cv::Mat& mat, int border, MT val) {
 /// @tparam EM Direction encoder (EMap8 or EMap4)
 /// @tparam Interpolate Interpolation method (LinearInterpolator, etc.)
 /// @tparam P Polar/Cartesian converter
+/// @note A border below 1 acts as 1. A border that covers the image leaves every pixel of the direction
+/// map at -1, with no seeds and a maximum of 0.
 template <class GT,
           class MT,
           bool SQR,
@@ -350,9 +385,10 @@ struct PreciseNMS {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8S);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
     int borderStart = std::max(Interpolate<DT, MT>::BorderStart + 1, border),
         borderEnd = std::max(Interpolate<DT, MT>::BorderEnd + 1, border);
-    setBorder<char>(dmap, borderStart, borderEnd, -1);
+    if (!detail::set_nms_border(dmap, borderStart, borderEnd)) return 0;
 
     if (low > high) std::swap(high, low);
 
@@ -403,8 +439,9 @@ struct PreciseNMS {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8S);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
     int borderStart = Interpolate<DT, MT>::BorderStart + border, borderEnd = Interpolate<DT, MT>::BorderEnd + border;
-    setBorder<char>(dmap, borderStart, borderEnd, -1);
+    if (!detail::set_nms_border(dmap, borderStart, borderEnd)) return 0;
 
     const MT* pmag = mag.ptr<MT>();
     const MT* plow = low.ptr<MT>();
@@ -451,6 +488,8 @@ struct PreciseNMS {
 /// @tparam GT Gradient element type
 /// @tparam MT Magnitude element type
 /// @tparam DT Direction/floating-point type (default: float)
+/// @note A border below 1 acts as 1. A border that covers the image leaves every pixel of the direction
+/// map at -1, with no seeds and a maximum of 0.
 template <class GT, class MT, class DT = float>
 struct FastNMS8 {
   static constexpr int NUM_DIR = 8;
@@ -469,7 +508,8 @@ struct FastNMS8 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8S);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     if (low > high) std::swap(high, low);
 
@@ -543,7 +583,8 @@ struct FastNMS8 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8S);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     const MT* pmag = mag.ptr<MT>();
     const MT* plow = low.ptr<MT>();
@@ -617,7 +658,8 @@ struct FastNMS8 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     if (low > high) std::swap(high, low);
 
@@ -643,7 +685,8 @@ struct FastNMS8 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     if (r_low > r_high) std::swap(r_high, r_low);
 
@@ -918,6 +961,8 @@ struct FastNMS8 {
 /// @tparam GT Gradient element type
 /// @tparam MT Magnitude element type
 /// @tparam DT Direction/floating-point type (default: float)
+/// @note A border below 1 acts as 1. A border that covers the image leaves every pixel of the direction
+/// map at -1, with no seeds and a maximum of 0.
 template <class GT, class MT, class DT = float>
 struct FastNMS4 {
   static constexpr int NUM_DIR = 4;
@@ -936,7 +981,8 @@ struct FastNMS4 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     if (low > high) std::swap(high, low);
 
@@ -1010,7 +1056,8 @@ struct FastNMS4 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     const MT* pmag = mag.ptr<MT>();
     const MT* plow = low.ptr<MT>();
@@ -1084,7 +1131,8 @@ struct FastNMS4 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     if (low > high) std::swap(high, low);
 
@@ -1110,7 +1158,8 @@ struct FastNMS4 {
     seeds.clear();
     seeds.reserve(static_cast<IndexVector::size_type>(mag.total() / 3));
     dmap.create(mag.rows, mag.cols, CV_8SC1);
-    setBorder<char>(dmap, border, -1);
+    border = detail::bounded_nms_border(border, mag.rows, mag.cols);
+    if (!detail::set_nms_border(dmap, border, border)) return 0;
 
     if (r_low > r_high) std::swap(r_high, r_low);
 
@@ -1378,7 +1427,7 @@ template <class GT, class MT, class DT = float, class NMS = FastNMS8<GT, MT, DT>
 class NonMaximaSuppression : public ValueManager {
   cv::Mat dmap_;       // direction map, storing direction 0-X for each value that is above lower
                        // threshold, else -1 (border values are set all to -1); be 4, 8
-  IndexVector seeds_;  // indexes of values above higher treshold (border values not included)
+  IndexVector seeds_;  // indexes of values above higher threshold (border values not included)
 
   double th_low_, th_high_;
   MT mag_max_;

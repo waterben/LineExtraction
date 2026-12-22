@@ -14,6 +14,40 @@ come; each one would have caught a bug that was fixed by hand instead.
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
 
+## Edge detection
+
+- **Borders of the zero crossing detectors.** The loops of `edge/zc.hpp` read
+  outside the image for some values of `nms_border`. `FastZC` and `zc_base` keep
+  no lower bound, so a border of 0 reads before the first row; `zc_base` also
+  reads two rows below the pixel, so a border of 1 is too small for it. A border
+  that covers the image makes a row loop start past its last row and never meet
+  its end condition. Reuse the border helpers of the non-maximum suppression in
+  `edge/nms.hpp`, keeping the larger bound `zc_base` needs.
+- **Hough results to measure again.** The binary edge map now follows every edge
+  the direction map holds, so the Hough detectors get more edge pixels. The
+  `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
+  `resources/presets/lsd_presets.json` and their copy in
+  `apps/line_analyzer/README.md` were measured before that. Run the evaluation
+  again and tune the presets anew.
+- **The line tracer searches along the line instead of across it.** For a line
+  whose main axis is x, `LineTracer` (`edge/line_tracer.hpp`) looks for an edge
+  pixel at neighboring columns, never at neighboring rows, and the same in y. A
+  Hough line that rounds to the row beside a horizontal edge traces nothing: with
+  the default `hough_rho` of 1.5, `LsdLd` finds no segment on a clean edge in row
+  99 of a 200 x 200 image. The fix changes the segments of every Hough detector.
+- **The line tracer passes a line's number as its flags.** It calls
+  `EdgeSegment(beg, end, id)`, whose third parameter is the flags, so every odd
+  line counts as reversed and every `id()` is 0. A segment's direction then
+  depends on its line's position in the list.
+- **`LD_TRACER_DIRMAP` follows one edge polarity only** with the 8-direction
+  tracer, the default of `LsdLd` and `LsdLdES`: a Hough line's normal points one
+  way, so an edge of the opposite contrast is rejected. `LsdHough` uses the
+  4-direction tracer and is not affected.
+- **`LsdLdES` sets its two edge sources apart.** A value both sources know, such
+  as `nms_th_low`, reaches only its own source when it is set by name or through
+  the constructors that take options, and `imageData()` returns the maps of the
+  line detector rather than the ones it traced.
+
 ## Other
 
 - **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
