@@ -365,12 +365,13 @@ TEST(LineTracerTest, IgnoresASegmentOutsideTheImage) {
 TEST(LineTracerTest, FindsABorderEdgeFromALineJustOutside) {
   Maps maps(kRows, kCols);
   maps.row(0, 0, kCols);
-  for (const float y : {-0.4F, -1.0F, -2.0F}) expectTrace(segment(0, y, kCols - 1, y), maps, rowPixels(0, 0, kCols));
+  for (const float y : {-0.4F, -1.0F, -2.0F, -2.4F})
+    expectTrace(segment(0, y, kCols - 1, y), maps, rowPixels(0, 0, kCols));
   expectTrace(segment(0, -3, kCols - 1, -3), maps, {});
 
   Maps far_side(kRows, kCols);
   far_side.col(kCols - 1, 0, kRows);
-  for (const float x : {kCols - 0.6F, kCols + 1.0F}) {
+  for (const float x : {kCols - 0.6F, kCols + 1.0F, kCols + 1.4F}) {
     expectTrace(segment(x, 0, x, kRows - 1), far_side, colPixels(kCols - 1, 0, kRows));
   }
   expectTrace(segment(kCols + 2, 0, kCols + 2, kRows - 1), far_side, {});

@@ -73,7 +73,7 @@ the answer that lands the change.
   axis, map and output, and the first two defects sit in every copy: 12 for the
   search, 24 for the segments.
 - The search checks each position against the image, and lines are trimmed to
-  the image plus the search width instead of minus it: the smaller box let a
+  the image plus the search's reach instead of minus it: the smaller box let a
   line round to the first row past the image, and cut every segment short at the
   borders. A segment that ends before the image takes nothing, which needs a
   check of its own, since `trim2Box` moves such a segment to the box's border.

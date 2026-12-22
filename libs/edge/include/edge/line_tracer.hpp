@@ -492,13 +492,18 @@ class LineTracer : public ValueManager {
   /// @brief Rounding error, in pixels, that the ends of a segment may have and still reach a pixel.
   static constexpr FT kEndTolerance = static_cast<FT>(0.001);
 
+  /// @brief How far from a line, in pixels, the search finds an edge pixel.
+  ///
+  /// @return The search steps and the half pixel by which a position is rounded.
+  FT searchReach() const { return static_cast<FT>(searchSteps_) + static_cast<FT>(0.5); }
+
   /// @brief The part of an infinite line whose search can reach the image, running the way the line does.
   ///
   /// @param line The infinite line.
   /// @param map A map of the image's size.
   /// @return The segment, empty if the line passes the image too far away.
   LineSegment<FT, LPT> trimLine(const Line<FT, LPT>& line, const cv::Mat& map) const {
-    const FT margin = static_cast<FT>(searchSteps_);
+    const FT margin = searchReach();
     LineSegment<FT, LPT> ret = trim2Box<FT>(line, static_cast<FT>(map.cols - 1) + margin,
                                             static_cast<FT>(map.rows - 1) + margin, -margin, -margin);
     // trim2Box lets its segment run toward the larger coordinate, whichever way the line runs
@@ -512,7 +517,7 @@ class LineTracer : public ValueManager {
   /// @param map A map of the image's size.
   /// @return False if nothing of the segment is left.
   bool trimSegment(LineSegment<FT, LPT>& line, const cv::Mat& map) const {
-    const FT margin = static_cast<FT>(searchSteps_);
+    const FT margin = searchReach();
     const FT low = std::min(line.start(), line.end()) - kEndTolerance;
     const FT high = std::max(line.start(), line.end()) + kEndTolerance;
     if (!line.trim2Box(static_cast<FT>(map.cols - 1) + margin, static_cast<FT>(map.rows - 1) + margin, -margin,
