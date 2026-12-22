@@ -45,6 +45,11 @@ Laplacian on the device. What is left is its measurement:
   that covers the image makes a row loop start past its last row and never meet
   its end condition. Reuse the border helpers of the non-maximum suppression in
   `edge/nms.hpp`, keeping the larger bound `zc_base` needs.
+- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
+  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
+  the right it looks at the first one twice, so it drops a crossing that ends in a
+  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
+  `libs/gpu/src/crossing_kernel.cu` with it.
 - **Hough results to measure again.** The binary edge map now follows every edge
   the direction map holds, so the Hough detectors get more edge pixels. The
   `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
@@ -72,11 +77,6 @@ Laplacian on the device. What is left is its measurement:
 
 ## Other
 
-- **The zero crossings test a zero on one side twice.** `zc_base` (`edge/zc.hpp`)
-  ignores a crossing next to two zeros in a row. Below a pixel it looks at both; to
-  the right it looks at the first one twice, so it drops a crossing that ends in a
-  single zero. A fix changes the edges `EdgeSourceLAPLACE` finds, and has to change
-  `libs/gpu/src/crossing_kernel.cu` with it.
 - **`DerivativeGradient`'s default magnitude reads outside its memory.** The class
   defaults to an `int` magnitude and to `Magnitude`, whose square root needs `float`
   or `double`: `cv::sqrt` on the `int` image then reads and writes past its end.

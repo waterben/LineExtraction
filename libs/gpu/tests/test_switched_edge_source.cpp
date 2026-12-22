@@ -483,7 +483,7 @@ void expect_links_the_winding_edge(SwitchedEdgeSource<Sobel8>& edges) {
   EXPECT_GT(cv::countNonZero(edges.directionMap()(weak) >= 0), 200);
   EXPECT_EQ(cv::countNonZero(linked(weak) >= 0), 0);
 
-  // Both maps keep the same pixels, also those of direction 0 that are no seeds.
+  // Both maps link the same pixels, also those of direction 0 that are no seeds.
   cv::Mat no_seed(img.size(), CV_8UC1, cv::Scalar(255));
   for (const auto seed : edges.seeds()) no_seed.at<uchar>(static_cast<int>(seed)) = 0;
   EXPECT_GT(cv::countNonZero((linked == 0) & no_seed), 0);

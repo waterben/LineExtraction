@@ -3,7 +3,7 @@
 ## 2026-12-22 -- architecture
 
 Baseline: `link_edges` passes 1 as the smallest direction for the binary map and 0
-for the other (`libs/gpu/src/linking_kernel.cu:149`); `lsfm::hysteresis_binary` marks
+for the other (`libs/gpu/src/linking_kernel.cu:132`); `lsfm::hysteresis_binary` marks
 what `detail::hysteresis_map` follows, every direction above -1
 (`libs/edge/include/edge/hysteresis.hpp`).
 

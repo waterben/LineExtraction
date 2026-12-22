@@ -11,7 +11,7 @@ GPU than on the CPU.
 ## What Changes
 
 - On the device `hysteresis_binary` follows an edge pixel of every direction, 0
-  included, as the CPU function does. Both maps now keep the same pixels.
+  included, as the CPU function does. Both maps now link the same pixels.
 - The CPU suppression takes an `nms_border` of 0 and one that covers the image, so
   the switched source is tested with both. They still run on the CPU.
 
@@ -28,7 +28,7 @@ None.
 
 ### Modified Capabilities
 
-- `gpu-edge-source`: `hysteresis_binary` keeps the pixels `hysteresis` keeps,
+- `gpu-edge-source`: `hysteresis_binary` links the pixels `hysteresis` links,
   instead of stopping at direction 0.
 
 ## Impact
