@@ -5,7 +5,7 @@ name: Release
 # `v<YYYY.MM.DD.N>`, a GitHub release with notes generated from the merged
 # pull requests' labels (.github/release.yml), and the files
 # tools/release/build.sh builds, the CUDA wheel among them. Nothing is
-# published until the gate, every build and the CUDA wheel's check have
+# published until the gate, every build and both wheels' checks have
 # passed, and a release is never cut from another branch.
 #
 # The `release` job runs in the `release` environment. Give it required

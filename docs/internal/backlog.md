@@ -203,8 +203,8 @@ is one change, in this order.
   bundling them would drop that, at the price of their entry in the wheel's
   licenses.
 - **CUDA wheel without cuBLAS.** OpenCV's `cudaarithm` links cuBLAS for `gemm`,
-  which nothing here calls, and the wheel requires the package, more than half of
-  its download. Building OpenCV without `HAVE_CUBLAS` drops both; it edits the
+  which nothing here calls, and the wheel requires the package. With nvrtc, which
+  it brings along, that is more than half of the download. Building OpenCV without `HAVE_CUBLAS` drops both; it edits the
   OpenCV and opencv_contrib entries of the local registry.
 - **Optional contrib wheel.** `le_lsd_contrib` and `le_imgproc_contrib` are not
   in the MIT wheel. If Python users outside Bazel need them, add a separate

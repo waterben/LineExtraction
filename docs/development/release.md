@@ -52,7 +52,7 @@ The run goes, in order:
 3. **The gate.** `make check`, on the commit being released, so a release
    never rests on a run that may have tested another tree.
 4. **The files.** `tools/release/build.sh`, described below, which takes the
-   CUDA wheel in.
+   CUDA wheel in, and `tools/release/wheel_check.py` on the CPU wheel.
 5. **The release.** The tag on the commit, and the GitHub release with the
    files attached.
 
