@@ -247,8 +247,6 @@ TEST(SwitchedEdgeSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
 }
 
 TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseIsNamed) {
-  // Asked for the reason only: with a border of 0, and with one that leaves no pixel, the CPU source reads outside
-  // the image, so neither is processed here.
   lsfm::detail::EdgeStage stage;
   stage.policy(policy_of(BackendMode::kCuda), context_of(true));
   lsfm::detail::EdgeRequest request;
@@ -266,6 +264,21 @@ TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseIsNamed) {
   EXPECT_NE(stage.choice().reason.find("8-bit"), std::string::npos) << stage.choice().reason;
   EXPECT_FALSE(stage.process(cv::Mat(), request));
   EXPECT_NE(stage.choice().reason.find("non-empty"), std::string::npos) << stage.choice().reason;
+}
+
+TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseRunsOnTheCpu) {
+  const cv::Mat img = test_image();
+  // Below the smallest border, the smallest that leaves no pixel, and one that reaches beyond the image.
+  for (const int border : {-1, 0, (img.rows + 1) / 2, 1000}) {
+    SCOPED_TRACE(border);
+    SwitchedEdgeSource<Sobel8> edges({NV("nms_border", border)});
+    edges.policy(policy_of(BackendMode::kCuda), context_of(true));
+    edges.process(img);
+    EXPECT_EQ(edges.backend(), Backend::kCpu);
+    EXPECT_NE(edges.choice().reason.find("nms_border"), std::string::npos) << edges.choice().reason;
+    EXPECT_EQ(edges.seeds().empty(), border > 0);
+    expect_equals_cpu(edges, img);
+  }
 }
 
 TEST(SwitchedEdgeSource, ADeviceThatFailsFallsBackToTheCpu) {
@@ -469,6 +482,12 @@ void expect_links_the_winding_edge(SwitchedEdgeSource<Sobel8>& edges) {
   EXPECT_TRUE(equal(linked(winding), edges.directionMap()(winding)));
   EXPECT_GT(cv::countNonZero(edges.directionMap()(weak) >= 0), 200);
   EXPECT_EQ(cv::countNonZero(linked(weak) >= 0), 0);
+
+  // Both maps link the same pixels, also those of direction 0 that are no seeds.
+  cv::Mat no_seed(img.size(), CV_8UC1, cv::Scalar(255));
+  for (const auto seed : edges.seeds()) no_seed.at<uchar>(static_cast<int>(seed)) = 0;
+  EXPECT_GT(cv::countNonZero((linked == 0) & no_seed), 0);
+  EXPECT_EQ(cv::countNonZero((source.hysteresis_binary() == 1) != (linked >= 0)), 0);
   expect_equals_cpu(edges, img);
 }
 

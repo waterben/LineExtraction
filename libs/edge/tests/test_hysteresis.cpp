@@ -12,6 +12,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 namespace {
 
 /// @brief Test hysteresis with single seed pixel.
@@ -176,10 +178,6 @@ TEST(HysteresisTest, BinaryCustomValue) {
   EXPECT_EQ(cv::countNonZero(result), 1);
 }
 
-// Note: The non-binary hysteresis() function has implementation issues
-// with pointer arithmetic and is not safely testable in current form.
-// Tests focus on the working hysteresis_binary() implementation.
-
 /// @brief Test hysteresis_edgels modifying edgels vector.
 TEST(HysteresisTest, EdgelsVectorExpansion) {
   cv::Mat dmap(5, 5, CV_8SC1);
@@ -197,6 +195,50 @@ TEST(HysteresisTest, EdgelsVectorExpansion) {
   // Edgels should have expanded to include neighbors
   EXPECT_GT(edgels.size(), initial_size);
   EXPECT_EQ(edgels.size(), 3u);  // 3 connected pixels
+}
+
+/// @brief Test that hysteresis_binary follows edge pixels of direction 0.
+TEST(HysteresisTest, BinaryFollowsDirectionZero) {
+  cv::Mat dmap(5, 7, CV_8SC1, cv::Scalar(-1));
+  for (int col = 1; col < 6; ++col) {
+    dmap.at<char>(2, col) = 0;
+  }
+
+  lsfm::IndexVector seeds = {2 * 7 + 1};  // Left end of the line
+
+  cv::Mat result = lsfm::hysteresis_binary(dmap, seeds);
+
+  EXPECT_EQ(cv::countNonZero(result), 5);
+  for (int col = 1; col < 6; ++col) {
+    EXPECT_EQ(result.at<uchar>(2, col), 1) << "column " << col;
+  }
+  EXPECT_EQ(seeds.size(), 5u);
+}
+
+/// @brief Test that the binary map marks the pixels of the direction map for all eight directions.
+TEST(HysteresisTest, BinaryMatchesDirectionMap) {
+  cv::Mat dmap(5, 10, CV_8SC1, cv::Scalar(-1));
+  // A line holding every direction, with 0 in its middle
+  const std::array<char, 8> directions = {3, 4, 5, 0, 6, 7, 1, 2};
+  int col = 1;
+  for (const char direction : directions) {
+    dmap.at<char>(1, col++) = direction;
+  }
+  dmap.at<char>(3, 2) = 0;  // Not connected to the line
+  dmap.at<char>(3, 6) = 3;  // Not connected to the line
+
+  lsfm::IndexVector binary_edgels = {1 * 10 + 1};
+  lsfm::IndexVector direction_edgels = binary_edgels;
+  lsfm::IndexVector tracked_edgels = binary_edgels;
+
+  const cv::Mat binary = lsfm::hysteresis_binary(dmap, binary_edgels);
+  const cv::Mat direction_map = lsfm::hysteresis(dmap, direction_edgels);
+  lsfm::hysteresis_edgels(dmap, tracked_edgels);
+
+  EXPECT_EQ(cv::countNonZero(binary), 8);
+  EXPECT_EQ(cv::countNonZero((binary != 0) != (direction_map != -1)), 0);
+  EXPECT_EQ(binary_edgels, direction_edgels);
+  EXPECT_EQ(binary_edgels, tracked_edgels);
 }
 
 /// @brief Test empty seed vector.

@@ -13,8 +13,136 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <limits>
+#include <string>
+#include <vector>
+
 using namespace lsfm;
 using namespace cv;
+
+namespace {
+
+/// @brief Gradient, magnitude and direction maps of one synthetic image, for every kind of process call.
+struct SuppressionInput {
+  Mat gx{};
+  Mat gy{};
+  Mat mag{};
+  Mat dir{};  // 0 or pi/2, valid in a full and in a signed range
+};
+
+/// @brief What one process call reported.
+struct Suppression {
+  std::string call{};
+  Mat dmap{};
+  IndexVector seeds{};
+  float mag_max{0};
+};
+
+// Ridges along column 0, row 0 and column 3. Those along column 0 and row 0 are the strongest, so a
+// suppression that reaches the outermost pixels reports other edges and another maximum.
+SuppressionInput border_ridges(int rows, int cols) {
+  SuppressionInput in;
+  in.gx = Mat::zeros(rows, cols, CV_32F);
+  in.gy = Mat::zeros(rows, cols, CV_32F);
+  in.mag = Mat::zeros(rows, cols, CV_32F);
+  in.dir = Mat::zeros(rows, cols, CV_32F);
+  for (int y = 0; y < rows; ++y) {
+    for (int x = 0; x < cols; ++x) {
+      const bool across_rows = y < 2 && x >= 2;  // the gradient points down there, else to the right
+      float mag = x == 3 ? 6.F : 1.F;
+      if (across_rows) mag = y == 0 ? 8.F : 4.F;
+      if (x < 2) mag = x == 0 ? 9.F : 5.F;
+      in.mag.at<float>(y, x) = mag;
+      (across_rows ? in.gy : in.gx).at<float>(y, x) = mag;
+      in.dir.at<float>(y, x) = across_rows ? static_cast<float>(CV_PI / 2) : 0.F;
+    }
+  }
+  return in;
+}
+
+/// @brief Run every process overload of a suppression, the direction ones with both kinds of range.
+template <class Nms>
+std::vector<Suppression> suppress_all(const SuppressionInput& in, int border) {
+  const float low = 2.F;
+  const float high = 3.F;
+  const Mat low_map(in.mag.size(), CV_32F, Scalar(low));
+  const Mat high_map(in.mag.size(), CV_32F, Scalar(high));
+  const auto pi = static_cast<float>(CV_PI);
+
+  std::vector<Suppression> results;
+  const auto run = [&results](const std::string& call, const auto& suppress) {
+    // stale content, which the call has to replace
+    Suppression result{call, Mat(2, 2, CV_8S, Scalar(5)), IndexVector{1, 2}, 0.F};
+    result.mag_max = suppress(result.seeds, result.dmap);
+    results.push_back(result);
+  };
+  run("gradient, scalar thresholds", [&](IndexVector& seeds, Mat& dmap) {
+    return Nms::process(in.gx, in.gy, in.mag, low, high, seeds, dmap, border);
+  });
+  run("gradient, threshold maps", [&](IndexVector& seeds, Mat& dmap) {
+    return Nms::process(in.gx, in.gy, in.mag, low_map, high_map, seeds, dmap, border);
+  });
+  run("full range direction, scalar thresholds", [&](IndexVector& seeds, Mat& dmap) {
+    return Nms::process(in.dir, in.mag, low, high, 0.F, 2 * pi, seeds, dmap, border);
+  });
+  run("full range direction, threshold maps", [&](IndexVector& seeds, Mat& dmap) {
+    return Nms::process(in.dir, in.mag, low_map, high_map, 0.F, 2 * pi, seeds, dmap, border);
+  });
+  run("signed range direction, scalar thresholds", [&](IndexVector& seeds, Mat& dmap) {
+    return Nms::process(in.dir, in.mag, low, high, -pi, pi, seeds, dmap, border);
+  });
+  run("signed range direction, threshold maps", [&](IndexVector& seeds, Mat& dmap) {
+    return Nms::process(in.dir, in.mag, low_map, high_map, -pi, pi, seeds, dmap, border);
+  });
+  return results;
+}
+
+template <class Nms>
+void expect_borders_below_one_act_as_one() {
+  const SuppressionInput in = border_ridges(6, 7);
+  const std::vector<Suppression> expected = suppress_all<Nms>(in, 1);
+  for (const int border : {0, -3, std::numeric_limits<int>::min()}) {
+    const std::vector<Suppression> actual = suppress_all<Nms>(in, border);
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
+      SCOPED_TRACE(expected[i].call + ", border " + std::to_string(border));
+      EXPECT_FALSE(expected[i].seeds.empty());
+      EXPECT_EQ(actual[i].mag_max, expected[i].mag_max);
+      EXPECT_EQ(actual[i].seeds, expected[i].seeds);
+      ASSERT_EQ(actual[i].dmap.size(), expected[i].dmap.size());
+      EXPECT_EQ(countNonZero(actual[i].dmap != expected[i].dmap), 0);
+    }
+  }
+}
+
+template <class Nms>
+void expect_covering_borders_find_nothing() {
+  for (const Size size : {Size(7, 5), Size(8, 6), Size(5, 7), Size(6, 8)}) {
+    const SuppressionInput in = border_ridges(size.height, size.width);
+    const int shorter = std::min(size.width, size.height);
+    const int longer = std::max(size.width, size.height);
+    // half of the shorter side (rounded up), more than half, the whole side, and beyond the image
+    for (const int border :
+         {(shorter + 1) / 2, shorter - 1, shorter, longer, longer + 3, std::numeric_limits<int>::max()}) {
+      for (const Suppression& result : suppress_all<Nms>(in, border)) {
+        SCOPED_TRACE(result.call + ", " + std::to_string(size.height) + "x" + std::to_string(size.width) + ", border " +
+                     std::to_string(border));
+        EXPECT_EQ(result.mag_max, 0.F);
+        EXPECT_TRUE(result.seeds.empty());
+        ASSERT_EQ(result.dmap.size(), size);
+        ASSERT_EQ(result.dmap.type(), CV_8SC1);
+        EXPECT_EQ(countNonZero(result.dmap != -1), 0);
+      }
+    }
+  }
+}
+
+using Fast8 = FastNMS8<float, float, float>;
+using Fast4 = FastNMS4<float, float, float>;
+using Precise = PreciseNMS<float, float, false, float>;
+
+}  // namespace
 
 class NMSTest : public ::testing::Test {
  protected:
@@ -169,4 +297,34 @@ TEST_F(NMSTest, UniformImage) {
 
   // Uniform image should have no edges
   EXPECT_TRUE(seeds.empty());
+}
+
+TEST_F(NMSTest, BorderBelowOneActsAsOne) {
+  {
+    SCOPED_TRACE("FastNMS8");
+    expect_borders_below_one_act_as_one<Fast8>();
+  }
+  {
+    SCOPED_TRACE("FastNMS4");
+    expect_borders_below_one_act_as_one<Fast4>();
+  }
+  {
+    SCOPED_TRACE("PreciseNMS");
+    expect_borders_below_one_act_as_one<Precise>();
+  }
+}
+
+TEST_F(NMSTest, BorderCoveringTheImageFindsNothing) {
+  {
+    SCOPED_TRACE("FastNMS8");
+    expect_covering_borders_find_nothing<Fast8>();
+  }
+  {
+    SCOPED_TRACE("FastNMS4");
+    expect_covering_borders_find_nothing<Fast4>();
+  }
+  {
+    SCOPED_TRACE("PreciseNMS");
+    expect_covering_borders_find_nothing<Precise>();
+  }
 }

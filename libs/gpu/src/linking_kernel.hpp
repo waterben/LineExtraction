@@ -24,9 +24,9 @@ enum class LinkedMap : std::uint8_t {
 
 /// @brief Keep the edge pixels that are connected to a seed, on the current device and its default stream.
 ///
-/// A pixel is connected through its eight neighbors. The result is that of `hysteresis`, or of `hysteresis_binary`,
-/// which does not follow a pixel of direction 0 unless it is a seed.
-/// @param direction_map The direction of an edge pixel, and -1 elsewhere; its outer frame is -1.
+/// A pixel is connected through its eight neighbors. The result is that of `hysteresis` or of `hysteresis_binary`,
+/// which keep the same pixels: every seed, whatever its direction, and the edge pixels connected to one.
+/// @param direction_map The direction of an edge pixel, and -1 or -2 elsewhere; its outer frame is -1.
 /// @param seeds Nonzero for a seed.
 /// @param rows The rows of every image.
 /// @param cols The columns of every image; `rows * cols` fits an `int`.

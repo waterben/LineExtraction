@@ -370,6 +370,7 @@ struct PreciseZC {
       idx += borderStart;
 
       for (; idx < r_end; ++idx) {
+        pdmap[idx] = -1;
         FT xs = pgx[idx];
         FT ys = pgy[idx];
         FT n = std::hypot(xs, ys);
@@ -379,7 +380,6 @@ struct PreciseZC {
 
         FT l1 = pl[idx];
         FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(idx / l.cols) + ys);
-        pdmap[idx] = -1;
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           FT diff = std::abs(l1 - l2);
@@ -423,6 +423,7 @@ struct PreciseZC {
       idx += borderStart;
 
       for (; idx < r_end; ++idx) {
+        pdmap[idx] = -1;
         FT xs = pgx[idx];
         FT ys = pgy[idx];
         FT n = std::hypot(xs, ys);
@@ -432,7 +433,6 @@ struct PreciseZC {
 
         FT l1 = pl[idx];
         FT l2 = Interpolate<FT, LT>::getNB(l, static_cast<FT>(idx % l.cols) + xs, static_cast<FT>(idx / l.cols) + ys);
-        pdmap[idx] = -1;
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
           FT diff = std::abs(l1 - l2);
