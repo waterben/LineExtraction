@@ -66,7 +66,7 @@ set to something else.
 #### Scenario: Unset variables leave the defaults
 
 - **WHEN** none of the three variables is set
-- **THEN** the policy has mode `auto`, `min_pixels` 4 000 000 and device 0
+- **THEN** the policy has mode `auto`, `min_pixels` 76 800 and device 0
 
 #### Scenario: A malformed value is an error
 

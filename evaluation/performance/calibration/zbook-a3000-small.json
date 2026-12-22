@@ -1,0 +1,295 @@
+{
+  "device": {
+    "major": 8,
+    "minor": 6,
+    "name": "NVIDIA RTX A3000 Laptop GPU"
+  },
+  "format_version": 1,
+  "operations": {
+    "frequency.pc_lgf.4": {
+      "min_pixels": 16384,
+      "samples": [
+        {
+          "cpu_ms": 0.644185,
+          "gpu_ms": 0.746652,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 3.368406,
+          "gpu_ms": 0.8931,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 3.9737,
+          "gpu_ms": 0.922259,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 11.950796,
+          "gpu_ms": 2.010019,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 15.96905,
+          "gpu_ms": 2.269897,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 48.253904,
+          "gpu_ms": 4.230877,
+          "pixels": 196608
+        }
+      ]
+    },
+    "frequency.pc_sqf.4": {
+      "min_pixels": 16384,
+      "samples": [
+        {
+          "cpu_ms": 0.603578,
+          "gpu_ms": 0.74829,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 3.071889,
+          "gpu_ms": 0.907844,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 4.157356,
+          "gpu_ms": 0.959599,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 11.335205,
+          "gpu_ms": 1.642291,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 14.836033,
+          "gpu_ms": 2.310182,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 48.338161,
+          "gpu_ms": 4.518626,
+          "pixels": 196608
+        }
+      ]
+    },
+    "frequency.quadrature_lgf.1": {
+      "min_pixels": 4096,
+      "samples": [
+        {
+          "cpu_ms": 0.291409,
+          "gpu_ms": 0.18434,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 1.594781,
+          "gpu_ms": 0.256401,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 1.820471,
+          "gpu_ms": 0.273586,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 5.173498,
+          "gpu_ms": 0.407314,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 6.57478,
+          "gpu_ms": 0.455529,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 18.555888,
+          "gpu_ms": 1.139217,
+          "pixels": 196608
+        }
+      ]
+    },
+    "gradient.gaussian.7": {
+      "min_pixels": 16384,
+      "samples": [
+        {
+          "cpu_ms": 0.095902,
+          "gpu_ms": 0.120701,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 0.416995,
+          "gpu_ms": 0.132595,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 0.496373,
+          "gpu_ms": 0.139795,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 1.881418,
+          "gpu_ms": 0.224566,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 2.014674,
+          "gpu_ms": 0.382445,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 5.926557,
+          "gpu_ms": 0.502162,
+          "pixels": 196608
+        }
+      ]
+    },
+    "gradient.scharr.3": {
+      "min_pixels": 16384,
+      "samples": [
+        {
+          "cpu_ms": 0.089997,
+          "gpu_ms": 0.114586,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 0.472706,
+          "gpu_ms": 0.147396,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 0.570487,
+          "gpu_ms": 0.141192,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 2.004083,
+          "gpu_ms": 0.223747,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 2.30897,
+          "gpu_ms": 0.388303,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 5.43066,
+          "gpu_ms": 0.588314,
+          "pixels": 196608
+        }
+      ]
+    },
+    "gradient.sobel.3": {
+      "min_pixels": 16384,
+      "samples": [
+        {
+          "cpu_ms": 0.102837,
+          "gpu_ms": 0.111398,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 0.41896,
+          "gpu_ms": 0.130562,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 0.429431,
+          "gpu_ms": 0.136188,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 1.778329,
+          "gpu_ms": 0.203228,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 1.708847,
+          "gpu_ms": 0.249275,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 5.086572,
+          "gpu_ms": 0.674781,
+          "pixels": 196608
+        }
+      ]
+    },
+    "gradient.sobel.7": {
+      "min_pixels": 4096,
+      "samples": [
+        {
+          "cpu_ms": 0.126773,
+          "gpu_ms": 0.112395,
+          "pixels": 4096
+        },
+        {
+          "cpu_ms": 0.441022,
+          "gpu_ms": 0.132848,
+          "pixels": 16384
+        },
+        {
+          "cpu_ms": 0.505433,
+          "gpu_ms": 0.137815,
+          "pixels": 19200
+        },
+        {
+          "cpu_ms": 1.931229,
+          "gpu_ms": 0.223401,
+          "pixels": 65536
+        },
+        {
+          "cpu_ms": 2.470108,
+          "gpu_ms": 0.244782,
+          "pixels": 76800
+        },
+        {
+          "cpu_ms": 5.691555,
+          "gpu_ms": 0.435323,
+          "pixels": 196608
+        }
+      ]
+    },
+    "match.l2.72": {
+      "min_pixels": 2500,
+      "samples": [
+        {
+          "cpu_ms": 0.260814,
+          "gpu_ms": 0.064365,
+          "pixels": 2500
+        },
+        {
+          "cpu_ms": 1.476818,
+          "gpu_ms": 0.097955,
+          "pixels": 10000
+        },
+        {
+          "cpu_ms": 8.648873,
+          "gpu_ms": 0.195989,
+          "pixels": 62500
+        },
+        {
+          "cpu_ms": 37.098508,
+          "gpu_ms": 0.346475,
+          "pixels": 250000
+        },
+        {
+          "cpu_ms": 149.654725,
+          "gpu_ms": 0.710439,
+          "pixels": 1000000
+        },
+        {
+          "cpu_ms": 634.84882,
+          "gpu_ms": 2.180174,
+          "pixels": 4000000
+        },
+        {
+          "cpu_ms": 2644.31938,
+          "gpu_ms": 6.205229,
+          "pixels": 16000000
+        }
+      ]
+    }
+  }
+}

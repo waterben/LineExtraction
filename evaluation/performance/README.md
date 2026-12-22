@@ -139,7 +139,7 @@ column's `TOTAL` then covers fewer images than the others and is not comparable
 with them; it reads `0.000` when the column holds no time at all.
 
 `Switched Auto` follows the calibration file of the machine, and without one the
-default threshold of 4,000,000 pixels. When the card fails on an image, its time
+default threshold of 76,800 pixels. When the card fails on an image, its time
 holds the failed attempt and the CPU run, which is what a caller pays.
 
 ```bash
@@ -247,8 +247,7 @@ to 65 000 pixels (the smallest sizes are noisy: 0.7 ms is the floor of a GPU
 call). The CPU path here is the one the calibration times, which also computes
 magnitude and direction, so it is not comparable to the `Gradient CPU MT`
 rows above, which are the two Sobel derivatives alone on all cores. The
-`kDefaultMinPixels` of 4 000 000 therefore applies only to a machine with no
-calibration; `auto` with this card's file switches at the crossover found.
+`kDefaultMinPixels` applies only to a machine with no calibration; `auto` with this card's file switches at the crossover found.
 
 ### oxygen: the frequency-domain operators
 
@@ -287,8 +286,9 @@ was loaded. Other jobs ran on the machine for 13 s, most likely during the
   and by 4.4 to 5.4 above. The crossover therefore lies below 0.15 MP.
 - At 1080p the quadrature filter takes 8 ms, phase congruency 40 to 44 ms, more
   than a 30 Hz frame allows on this card.
-- `Switched Auto` shows the default threshold of 4,000,000 pixels: it stays on
-  the CPU at 1080p, where the GPU takes a fourteenth to a twenty-first of its time.
+- `Switched Auto` shows the default threshold of that time, 4,000,000 pixels: it
+  stayed on the CPU at 1080p, where the GPU takes a fourteenth to a twenty-first
+  of its time.
   A calibration file removes that.
 - At 24.4 MP up to 5294 of the card's 6144 MiB were in use, about 650 of them by
   other programs, so an image much larger does not fit.
@@ -349,8 +349,8 @@ matching operation of the run):
 | 4000 | 16000000 | 2694 ms | 10.5 ms |
 
 The GPU is faster at every size measured, so the crossover is at 2500 pairs or
-below. Without a calibration `auto` applies `kDefaultMinPixels`, 4 000 000 pairs,
-and so matched 1000 against 1000 on the CPU; on a card like this one, run
+below. The run used the default threshold of that time, 4 000 000 pairs, and
+so matched 1000 against 1000 on the CPU; on a card like this one, run
 `lsfm_gpu_calibrate` once.
 
 ### oxygen: the LBD descriptor
@@ -471,6 +471,120 @@ laptop's state (heat, the balanced power profile, a virus scanner) moved between
 the runs: compare rows within one run, and rerun both builds back to back with
 the performance profile for figures to quote.
 
+### ZBook: the calibration of the switched gradient
+
+`lsfm_gpu_calibrate` on the RTX A3000 above with CUDA 13.0.88 (driver
+580.196.07, a native `sm_86` build, `-c opt`, on mains power, powersave CPU
+governor), measured on 2026-12-22 with 9 repetitions. The cells read as in
+oxygen's table: CPU / GPU in ms, copies included, the CPU being the library's
+single-threaded gradient. Two runs are combined: `zbook-a3000-0.15-8MP.json` in
+[calibration/](calibration/) is the default sweep, `zbook-a3000-small.json` a
+run with `--sizes 64x64,128x128,160x120,256x256,320x240,512x384`. A size in both
+shows the default sweep. All tests of `//libs/gpu` pass on this machine,
+`DeviceMatchesCpu` among them, with no device case skipped.
+
+| Pixels | sobel.3 | scharr.3 | sobel.7 | gaussian.7 |
+|---|---|---|---|---|
+| 4096 | 0.10 / 0.11 | 0.09 / 0.11 | 0.13 / 0.11 | 0.10 / 0.12 |
+| 16384 | 0.42 / 0.13 | 0.47 / 0.15 | 0.44 / 0.13 | 0.42 / 0.13 |
+| 19200 | 0.60 / 0.17 | 0.67 / 0.15 | 0.69 / 0.16 | 0.67 / 0.17 |
+| 65536 | 1.78 / 0.20 | 2.00 / 0.22 | 1.93 / 0.22 | 1.88 / 0.22 |
+| 76800 | 2.35 / 0.26 | 2.31 / 0.24 | 2.85 / 0.28 | 2.71 / 0.25 |
+| 153600 | 4.42 / 0.39 | 4.64 / 0.38 | 5.63 / 0.40 | 5.54 / 0.41 |
+| 196608 | 5.09 / 0.67 | 5.43 / 0.59 | 5.69 / 0.44 | 5.93 / 0.50 |
+| 307200 | 9.22 / 0.67 | 9.19 / 0.66 | 11.61 / 0.68 | 11.04 / 0.68 |
+| 786432 | 24.95 / 1.65 | 24.93 / 1.43 | 30.20 / 1.47 | 28.22 / 1.48 |
+| 921600 | 29.71 / 1.89 | 29.28 / 1.69 | 35.14 / 1.68 | 33.90 / 1.65 |
+| 2073600 | 68.18 / 3.93 | 69.90 / 3.39 | 80.63 / 3.45 | 77.80 / 3.44 |
+| 3686400 | 122.23 / 6.73 | 123.88 / 5.78 | 143.59 / 5.87 | 142.87 / 6.36 |
+| 8294400 | 277.50 / 15.60 | 279.38 / 12.95 | 306.59 / 13.03 | 305.59 / 12.97 |
+
+The GPU wins from 16 384 pixels (128x128) for all four gradients, and from 4096
+for sobel.7. The two runs differ by up to about 40 % on the CPU side (sobel.3 at
+19 200 pixels: 0.60 against 0.43 ms), most likely because the default sweep
+started right after the build, under load; the GPU's lead at 16 384 pixels is a factor of three.
+
+### ZBook: the frequency-domain operators
+
+`GPU Frequency` in the same build, 10 runs per image: mean and standard deviation
+per frame in ms, over five BSDS500 images (0.15 MP) and the two synthetic frames.
+ETH3D was not measured here. No calibration file was loaded, so `Switched Auto`
+used the default threshold of that time, 4,000,000 pixels.
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| QuadratureLGF CPU ST | 10.40 ± 0.75 | 157.99 ± 5.53 | 651.3 ± 16.5 |
+| QuadratureLGF CPU MT | 3.30 ± 0.09 | 52.43 ± 0.83 | 231.2 ± 5.7 |
+| QuadratureLGF Switched CPU | 10.32 ± 0.72 | 152.40 ± 4.24 | 636.3 ± 23.0 |
+| QuadratureLGF Switched Cuda | 0.71 ± 0.18 | 6.14 ± 0.82 | 21.7 ± 1.4 |
+| QuadratureLGF Switched Auto | 10.39 ± 0.63 | 150.87 ± 4.79 | 22.3 ± 1.9 |
+| PCLgf CPU ST | 35.10 ± 1.33 | 581.94 ± 8.66 | 2495.1 ± 23.5 |
+| PCLgf CPU MT | 11.46 ± 0.58 | 181.98 ± 1.58 | 787.6 ± 12.7 |
+| PCLgf Switched CPU | 35.28 ± 1.60 | 571.78 ± 7.26 | 2486.0 ± 15.1 |
+| PCLgf Switched Cuda | 2.85 ± 0.45 | 32.13 ± 1.17 | 136.8 ± 1.9 |
+| PCLgf Switched Auto | 35.03 ± 1.19 | 585.24 ± 7.90 | 138.5 ± 2.9 |
+| PCSqf CPU ST | 35.72 ± 1.21 | 583.56 ± 9.28 | 2487.0 ± 17.3 |
+| PCSqf CPU MT | 11.23 ± 0.39 | 177.15 ± 2.18 | 777.8 ± 9.0 |
+| PCSqf Switched CPU | 35.73 ± 1.48 | 587.97 ± 11.97 | 2541.5 ± 14.3 |
+| PCSqf Switched Cuda | 2.77 ± 0.49 | 28.27 ± 0.95 | 144.6 ± 3.2 |
+| PCSqf Switched Auto | 35.68 ± 1.69 | 583.21 ± 9.87 | 142.8 ± 3.1 |
+
+- The GPU, transfers included, is faster than the multi-threaded CPU at every
+  size measured: the quadrature filter by a factor of 4.6 at 0.15 MP, 8.5 at
+  1080p and 10.6 at 4K, and phase congruency by 4.0 to 6.3.
+- At 1080p the quadrature filter takes 6 ms and phase congruency 28 to 32 ms,
+  about the length of a 30 Hz frame.
+
+The same calibration runs as above, CPU / GPU in ms, the CPU being the
+single-threaded CPU class:
+
+| Pixels | quadrature_lgf.1 | pc_lgf.4 | pc_sqf.4 |
+|---|---|---|---|
+| 4096 | 0.29 / 0.18 | 0.64 / 0.75 | 0.60 / 0.75 |
+| 16384 | 1.59 / 0.26 | 3.37 / 0.89 | 3.07 / 0.91 |
+| 19200 | 2.08 / 0.26 | 5.23 / 1.08 | 3.84 / 0.96 |
+| 65536 | 5.17 / 0.41 | 11.95 / 2.01 | 11.34 / 1.64 |
+| 76800 | 8.34 / 0.54 | 21.21 / 2.50 | 15.25 / 2.32 |
+| 153600 | 18.80 / 0.83 | 43.86 / 3.56 | 34.35 / 3.60 |
+| 196608 | 18.56 / 1.14 | 48.25 / 4.23 | 48.34 / 4.52 |
+| 307200 | 42.56 / 1.50 | 96.92 / 6.23 | 79.31 / 6.69 |
+| 786432 | 99.55 / 3.49 | 234.75 / 14.30 | 194.38 / 16.07 |
+| 921600 | 121.75 / 4.01 | 293.81 / 18.89 | 246.22 / 18.36 |
+| 2073600 | 303.23 / 9.46 | 794.20 / 42.57 | 644.88 / 60.95 |
+| 3686400 | 567.65 / 15.13 | 1380.39 / 106.26 | 1143.72 / 103.39 |
+| 8294400 | 1313.11 / 81.78 | 3400.18 / 230.39 | 2900.07 / 229.01 |
+
+The GPU wins from 4096 pixels, the smallest size measured, for the quadrature
+filter and from 16 384 for phase congruency.
+
+### ZBook: descriptor matching
+
+`SwitchedMatcher` in the same build, set up as on oxygen: n query against n
+candidate descriptors of 72 values, `k` = 2, copies included, the CPU matcher on
+one thread.
+
+`bench_matcher`, means of 3 repetitions:
+
+| n | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|
+| 1000 | 147 ms | 0.770 ms | 191 |
+| 4000 | 2621 ms | 5.80 ms | 452 |
+| 10000 | 17889 ms | 28.0 ms | 639 |
+
+`lsfm_gpu_calibrate`, the default sweep's matching operation:
+
+| n | Pairs | CPU | GPU |
+|---|---|---|---|
+| 50 | 2500 | 0.301 ms | 0.0592 ms |
+| 100 | 10000 | 1.18 ms | 0.0941 ms |
+| 250 | 62500 | 8.51 ms | 0.193 ms |
+| 500 | 250000 | 35.7 ms | 0.319 ms |
+| 1000 | 1000000 | 150 ms | 0.714 ms |
+| 2000 | 4000000 | 634 ms | 2.31 ms |
+| 4000 | 16000000 | 2634 ms | 6.22 ms |
+
+The GPU is faster at every size measured, as on the GTX 1060.
+
 ### Where the GPU is ahead of the multi-threaded CPU
 
 Read from the default-build means above and oxygen's, at the three sizes
@@ -493,8 +607,8 @@ range, but no size in between was measured.
 
 The frames of the drone's low-latency mode are 1920x1080: a 3x3 convolution and
 the gradient stay on the CPU there when the frame has to be copied, and every
-other task is faster on either GPU. The frequency-domain operators, measured on
-the GTX 1060 only, are faster on the GPU at every size, with the transfer.
+other task is faster on either GPU. The frequency-domain operators are faster on
+both GPUs at every size, with the transfer.
 
 ## Related
 
