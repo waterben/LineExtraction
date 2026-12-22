@@ -1,5 +1,38 @@
 # Review
 
+## 2026-12-22 -- openspec-verify -- 95cc16a -- no CRITICAL, four WARNING, two SUGGESTION
+
+Mode `first`: no earlier pass, so everything was checked. All seven tasks are ticked, no
+`Deferred:` line is left, and no section of the nine notebooks is gone. The change is not
+ready to archive while D-001 to D-003 are open.
+
+- **WARNING** `proposal.md`, Question: the answer on the stereo depth depends on what "the
+  scene's" median means. The rebuilt lines have a median of 1150. That is 4 % off the distance
+  to the church's center (1200, the comparison in task 2.3) and 7 % off the median depth of the
+  church's visible pixels (1073), but 11 % off the median over all rendered pixels (1034).
+  Against the true depth at the same 47 lines it is 1140 to 1285, also 11 %. The limit is
+  10 %, so say which comparison counts and record it: `openspec-update`, together with D-001.
+- **WARNING** D-001, the painted patterns of the rendered pair, is open:
+  `openspec-walkthrough`. Measured again here: 18 of 47 lines are off by 10 % or more.
+- **WARNING** D-002, the merge threshold on the rendered pair, is open: `openspec-walkthrough`.
+- **WARNING** D-003, the memory error of `LsdEDLZ`, is open: `openspec-walkthrough`. With
+  glibc's heap check on, the detector aborts on `synthetic_simple.png` and runs clean 20 times
+  each on `windmill.jpg`, `office.png`, `synthetic_challenge.png` and tutorial 2's drawn image.
+- **SUGGESTION** `demo_stereo_reconstruction.ipynb`, cell 5: `tempfile.mkdtemp` leaves a
+  directory with two images behind on every run.
+- **SUGGESTION** `libs/eval/python/README.md:262,352,353` still takes `LsdFGioi` and `LsdEDLZ`
+  from `le_lsd`. It was wrong before this change, and the document lister does not name it.
+
+Documents: `docs/JUPYTER.md` and `docs/internal/backlog.md` are updated. The unchanged ones that
+the lister names for the notebooks, the datasets and the contrib modules are still accurate.
+
+Checks: `openspec validate --strict`, `task-format-check`, `project-check`, `lint-py` and
+`format-check-notebooks` pass. The seven notebooks `demo_stereo_reconstruction`,
+`demo_rerun_lsd` and tutorials 1, 2, 3, 4 and 7 ran again without an error; for the other
+seven the recorded run of all 14 on this tree is reused. `make check` was not run: no
+cause for it. Left to CI: the rest of the gate, and the notebooks together with the three
+commits of `main` the branch lacks, which merge without a conflict.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- a4c32129194b9afa1ab428c76d9abe0aac1eef62.. -- WP-002 Repair the notebooks that need a download
 
 Four `fix` and three `decide` findings. The `fix` findings are fixed in this commit, the
