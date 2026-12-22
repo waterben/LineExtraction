@@ -1,0 +1,44 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file magnitude_kernel.hpp
+/// @brief The CUDA kernels that reduce a magnitude image, behind an interface that names no CUDA type.
+
+#pragma once
+
+#include "device_image.hpp"
+
+namespace lsfm {
+namespace detail {
+
+/// @brief The most bins `count_magnitudes` takes: they lie in a block's shared memory.
+constexpr int kMaxDeviceBins = 4096;
+
+/// @brief Count magnitudes into bins on the current device and its default stream, as `ThresholdOtsu` does.
+///
+/// A magnitude `m` falls into bin `m * scale`, rounded down, and is left out where that is not below `bin_count`.
+/// @tparam FT The type the product is computed in: `float` or `double`.
+/// @param magnitude The image; no value is negative.
+/// @param rows Its rows.
+/// @param cols Its columns.
+/// @param scale The bins per unit of magnitude, positive and finite.
+/// @param bin_count The number of bins, at most `kMaxDeviceBins`.
+/// @param bins The counts in device memory; the caller sets them to 0.
+/// @throws std::runtime_error When a CUDA call fails.
+template <class FT>
+void count_magnitudes(DeviceImage<const int> magnitude, int rows, int cols, FT scale, int bin_count, int* bins);
+
+/// @brief Find the largest magnitude inside a border on the current device and its default stream.
+/// @param magnitude The image.
+/// @param rows Its rows.
+/// @param cols Its columns.
+/// @param border The width of the frame that is left out.
+/// @param max One value in device memory, which the caller sets to 0; it receives the maximum, at least 0.
+/// @throws std::runtime_error When a CUDA call fails.
+void find_magnitude_max(DeviceImage<const int> magnitude, int rows, int cols, int border, int* max);
+
+}  // namespace detail
+}  // namespace lsfm
