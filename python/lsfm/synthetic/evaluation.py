@@ -111,6 +111,29 @@ class MatchMetrics:
 
 
 @dataclass
+class RankedMatchMetrics:
+    """Quality of a list of segment matches ranked from best to worst.
+
+    :param average_precision: Mean over all segments that have a counterpart
+        of the precision down to the segment's correct match, 0 for a segment
+        without one; NaN if no segment has a counterpart.
+    :param best_f1: Largest F1 score of any first part of the list, recall
+        counting the segments that have a counterpart.
+    :param top_precision: Share of correct matches among the best ones.
+    :param n_correct: Number of correct matches.
+    :param n_matches: Number of matches.
+    :param n_possible: Number of segments that have a counterpart.
+    """
+
+    average_precision: float
+    best_f1: float
+    top_precision: float
+    n_correct: int
+    n_matches: int
+    n_possible: int
+
+
+@dataclass
 class ReconstructionMetrics:
     """3D reconstruction evaluation results.
 
@@ -199,6 +222,66 @@ def evaluate_detection(
         false_positives=result.false_positives,
         false_negatives=result.false_negatives,
     )
+
+
+def annotated_junctions(
+    segments: NDArray[np.floating[Any]],
+    tolerance: float = 2.0,
+) -> NDArray[np.float64]:
+    """Find the junctions that a set of annotated segments implies.
+
+    End points within *tolerance* of each other form a cluster, also over a
+    chain of close end points. A cluster is a junction if it holds end points
+    of at least two segments, or if it lies on another segment: at most
+    *tolerance* off its line and between its ends. Two segments that cross
+    where neither ends are no junction.
+
+    :param segments: Segments as ``(x1, y1, x2, y2)`` rows, shape ``(N, 4)``.
+    :param tolerance: Largest distance in pixels that still counts as meeting.
+    :return: Junction positions, the means of their end points, shape
+        ``(M, 2)``.
+    :raises ValueError: If the array does not have the stated shape or holds a
+        value that is not finite, or the tolerance is negative.
+    """
+    lines = np.asarray(segments, dtype=np.float64)
+    if lines.ndim != 2 or lines.shape[1] != 4:
+        raise ValueError(f"segments must have shape (N, 4), not {lines.shape}")
+    if not np.isfinite(lines).all():
+        row = int(np.nonzero(~np.isfinite(lines).all(axis=1))[0][0])
+        raise ValueError(f"segments must be finite, row {row} is {lines[row]}")
+    if not tolerance >= 0:
+        raise ValueError(f"tolerance must not be negative, not {tolerance}")
+
+    ends = lines.reshape(-1, 2)
+    close = np.linalg.norm(ends[:, None] - ends[None], axis=2) <= tolerance
+    # a cluster is named by the smallest index its chain of close ends reaches
+    labels = np.arange(len(ends))
+    while True:
+        lowest = np.where(close, labels, len(ends)).min(axis=1, initial=len(ends))
+        if np.array_equal(lowest, labels):
+            break
+        labels = lowest
+
+    start = lines[:, :2]
+    direction = lines[:, 2:] - start
+    length = np.linalg.norm(direction, axis=1)
+    unit = direction / np.maximum(length, 1e-12)[:, None]
+
+    junctions = []
+    for label in np.unique(labels):
+        members = np.nonzero(labels == label)[0]
+        position = ends[members].mean(axis=0)
+        own = np.unique(members // 2)
+        offset = position - start
+        along = np.sum(offset * unit, axis=1)
+        across = np.abs(offset[:, 0] * unit[:, 1] - offset[:, 1] * unit[:, 0])
+        inside = (across <= tolerance) & (along >= 0) & (along <= length)
+        # a segment without a length has no line, so nothing lies on it
+        inside &= length > 0
+        inside[own] = False
+        if len(own) > 1 or inside.any():
+            junctions.append(position)
+    return np.array(junctions, dtype=np.float64).reshape(-1, 2)
 
 
 def evaluate_junctions(
@@ -350,6 +433,133 @@ def evaluate_matching(
         f1=f1,
         n_correct=n_correct,
         n_matches=n_matches,
+        n_possible=n_possible,
+    )
+
+
+def _segment_array(segments: NDArray[np.floating[Any]], name: str) -> NDArray[Any]:
+    """Check an array of segments and return it in double precision."""
+    lines = np.asarray(segments, dtype=np.float64)
+    if lines.ndim != 2 or lines.shape[1] != 4:
+        raise ValueError(f"{name} must have shape (N, 4), not {lines.shape}")
+    return lines
+
+
+def line_correspondences(
+    reference: NDArray[np.floating[Any]],
+    target: NDArray[np.floating[Any]],
+    homography: NDArray[np.floating[Any]] | None = None,
+    max_distance: float = 4.0,
+    max_angle: float = 8.0,
+    min_overlap: float = 0.3,
+) -> NDArray[np.bool_]:
+    """Find which segments of two images show the same line.
+
+    A reference segment is mapped into the target image first. Two segments
+    correspond if they run in the same direction, both ends of the target
+    segment lie close to the line of the mapped reference segment, and the two
+    overlap along it. A line that is broken into pieces in one image therefore
+    corresponds to several segments. Segments that run in opposite directions
+    never correspond, so give both the direction of their contrast.
+
+    :param reference: Segments as ``(x1, y1, x2, y2)`` rows, shape ``(N, 4)``.
+    :param target: Segments of the other image, shape ``(M, 4)``.
+    :param homography: Maps reference to target pixels, shape ``(3, 3)``, or
+        None if both are in the same image frame. Its scale and sign do not
+        matter. Both images must show the scene from the same side, not
+        mirrored.
+    :param max_distance: Largest distance in pixels of the target's ends.
+    :param max_angle: Largest angle in degrees between the directions.
+    :param min_overlap: Least overlap, as a share of the shorter segment.
+    :return: Whether reference ``i`` and target ``j`` correspond, shape
+        ``(N, M)``. A segment without a length, with a value that is not
+        finite or mapped beyond the horizon corresponds to none.
+    :raises ValueError: If an array does not have the stated shape, or the
+        homography cannot be inverted.
+    """
+    first = _segment_array(reference, "reference")
+    second = _segment_array(target, "target")
+    ends = first.reshape(-1, 2)
+    visible = np.ones(len(first), dtype=bool)
+    if homography is not None:
+        matrix = np.asarray(homography, dtype=np.float64)
+        if matrix.shape != (3, 3):
+            raise ValueError(f"homography must have shape (3, 3), not {matrix.shape}")
+        # H and -H map alike; with a positive determinant, what both images
+        # see from the same side has a positive third coordinate
+        sign = np.sign(np.linalg.det(matrix))
+        if sign not in (-1, 1):
+            raise ValueError("homography must be finite and invertible")
+        mapped = np.column_stack([ends, np.ones(len(ends))]) @ (sign * matrix).T
+        visible = (mapped[:, 2].reshape(-1, 2) > 0).all(axis=1)
+        ends = mapped[:, :2] / np.where(mapped[:, 2:] > 0, mapped[:, 2:], np.nan)
+    start, stop = ends[0::2], ends[1::2]
+    target_ends = (second[:, :2], second[:, 2:])
+
+    length = np.linalg.norm(stop - start, axis=1)
+    other_length = np.linalg.norm(second[:, 2:] - second[:, :2], axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        unit = (stop - start) / length[:, None]
+        other_unit = (second[:, 2:] - second[:, :2]) / other_length[:, None]
+        aligned = unit @ other_unit.T >= np.cos(np.radians(max_angle))
+        # both ends of every target segment along and across every reference line
+        normal = np.column_stack([-unit[:, 1], unit[:, 0]])
+        along, across = (
+            [
+                axis @ end.T - np.sum(axis * start, axis=1)[:, None]
+                for end in target_ends
+            ]
+            for axis in (unit, normal)
+        )
+        near = np.maximum(np.abs(across[0]), np.abs(across[1])) <= max_distance
+        shared = np.minimum(np.maximum(*along), length[:, None])
+        shared -= np.maximum(np.minimum(*along), 0)
+        overlaps = shared >= min_overlap * np.minimum(length[:, None], other_length)
+    ret: NDArray[np.bool_] = aligned & near & overlaps & visible[:, None]
+    return ret
+
+
+def evaluate_ranked_matches(
+    matches: NDArray[np.integer[Any]],
+    correct: NDArray[np.bool_],
+    top: int = 30,
+) -> RankedMatchMetrics:
+    """Score a list of segment matches against known correspondences.
+
+    :param matches: Pairs of reference and target index, the best match first,
+        shape ``(K, 2)``. No reference segment may be matched twice.
+    :param correct: Whether reference ``i`` and target ``j`` show the same
+        line, shape ``(N, M)``, as :func:`line_correspondences` returns it.
+    :param top: Number of best matches ``top_precision`` looks at.
+    :return: The metrics.
+    :raises ValueError: If an array does not have the stated shape, a
+        reference segment is matched twice, or *top* is not positive.
+    """
+    pairs = np.asarray(matches)
+    truth = np.asarray(correct, dtype=bool)
+    if pairs.ndim != 2 or pairs.shape[1] != 2:
+        raise ValueError(f"matches must have shape (K, 2), not {pairs.shape}")
+    if truth.ndim != 2:
+        raise ValueError(f"correct must have shape (N, M), not {truth.shape}")
+    if len(np.unique(pairs[:, 0])) != len(pairs):
+        raise ValueError("matches must name every reference segment at most once")
+    if top < 1:
+        raise ValueError(f"top must be positive, not {top}")
+
+    n_possible = int(truth.any(axis=1).sum())
+    hits = truth[pairs[:, 0], pairs[:, 1]] if len(pairs) else np.zeros(0, dtype=bool)
+    found = np.cumsum(hits)
+    precision = found / np.arange(1, len(hits) + 1)
+    # F1 = 2 * correct / (matches + possible)
+    f1 = 2 * found / (np.arange(1, len(hits) + 1) + n_possible)
+    return RankedMatchMetrics(
+        average_precision=(
+            float(precision[hits].sum() / n_possible) if n_possible else float("nan")
+        ),
+        best_f1=float(f1.max(initial=0.0)),
+        top_precision=float(hits[:top].mean()) if len(hits) else 0.0,
+        n_correct=int(hits.sum()),
+        n_matches=len(hits),
         n_possible=n_possible,
     )
 

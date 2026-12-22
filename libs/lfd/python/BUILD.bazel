@@ -9,9 +9,11 @@ project_pybind_library(
     name = "lfd_python_pybind",
     srcs = [
         "src/lfd_binding.cpp",
+        "src/line_graph_matcher_binding.cpp",
     ],
     hdrs = [
         "src/lfd_binding.hpp",
+        "src/line_graph_matcher_binding.hpp",
     ],
     includes = ["src"],
     deps = [
