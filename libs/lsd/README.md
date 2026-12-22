@@ -57,7 +57,10 @@ LdBase (abstract base)
        ├─ LsdEDLZ (EDLines algorithm)
        ├─ LsdFGioi (FGioi/PLSD algorithm)
        ├─ LsdBurns (Burns algorithm)
-       └─ LsdExt (extended interface for internal data access)
+       └─ LsdExt (also gives the points behind each segment)
+            ├─ LsdCC, LsdCP (connected components)
+            ├─ LsdEL, LsdEP (edge linking)
+            └─ LsdLd (segments along detected lines)
 ```
 
 ### Type Parameters
@@ -328,8 +331,8 @@ for (const auto& node : graph.nodes()) {
 
 Any detector works. The support points come from detectors derived from `LsdExt`;
 for others the uncertainty is a rule of thumb from the segment's length. Only
-`LsdEL` and `LsdEP` also tell the edge chains; for others a corner is reported as
-`L`.
+`LsdCC`, `LsdCP`, `LsdEL` and `LsdEP` also tell the edge chains; for others a
+corner is reported as `L`.
 
 `LineGraph::constraints()` exports the validated junctions for a reconstruction,
 as flat arrays: junction `j`, seen at `positions[j]` with `covariances[j]`, lies

@@ -103,13 +103,10 @@ come; each one would have caught a bug that was fixed by hand instead.
   13 segments in a view. Score it on photos whose cameras and depth are known,
   such as ETH3D (`lsfm.data.TestImages.eth3d_scene`), and see there whether the
   graph descriptor helps, which it does not on the rendered scene.
-- **Support segments of `LsdCC` and `LsdCP`.** `LsdCC::lineSupportSegments()`
-  returns the chains before the split and `segments()` the pieces after it, the
-  reverse of their names. `LsdCP::lineSupportSegments()` does not compile once it
-  is used, and would list the short pieces `computeLines()` leaves out;
-  `LsdCP::segments()` starts with empty ranges, from a `resize` that should be a
-  `reserve`. Make both follow `LsdExt`, with one support range per segment; `LineGraph` can then
-  use their support points and chains.
+- **`LsdEP` runs its segments both ways.** The segments and support points of
+  `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
+  that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
+  Make it run all of them the same way and add it to that test.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the
