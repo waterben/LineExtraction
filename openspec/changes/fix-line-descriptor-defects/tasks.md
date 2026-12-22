@@ -34,11 +34,13 @@ Depends: none
 
 Depends: WP-001, WP-002
 
-- [ ] 3.1 Compile `MotionPointMatcher.hpp` and `PairwiseLineMatcher.hpp` on their own
-  - Test: `libs/lfd/tests/test_motion_point_matcher.cpp::MatchesShiftedPoints` -- fails today because the header does not declare what it uses
-  - Change: `libs/lfd/include/lfd/MotionPointMatcher.hpp`, `libs/lfd/include/lfd/MotionPointFilter.hpp`, `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `libs/lfd/tests/test_motion_point_matcher.cpp`, `libs/lfd/tests/test_pairwise_line_matcher.cpp`, `tools/cpp/doc-comments-baseline.txt`, `docs/internal/backlog.md`
+- [x] 3.1 Compile `MotionPointMatcher.hpp` and `PairwiseLineMatcher.hpp` on their own
+  - Test: `libs/lfd/tests/test_point_matchers.cpp::MotionMatchesShiftedPoints` -- fails today because the header does not declare what it uses
+  - Change: `libs/lfd/include/lfd/MotionPointMatcher.hpp`, `libs/lfd/include/lfd/MotionPointFilter.hpp`, `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `libs/lfd/BUILD.bazel`, `libs/lfd/tests/test_point_matchers.cpp`, `libs/lfd/tests/test_pairwise_line_matcher.cpp`, `tools/cpp/doc-comments-baseline.txt`, `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 3.2 Build without `system_include_paths`
-  - Test: none -- `-Werror` rejects the headers once the feature is gone; the build is the test
-  - Change: `.bazelrc`, `libs/lfd/include/lfd/MotionLineFilter.hpp`, `libs/lfd/include/lfd/MotionLineMatcher.hpp`, `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `docs/internal/backlog.md`
+  - Outcome: both headers parse; the full run left findings on `PairwiseLineMatcher.hpp` and one fixed line of the list, and after their fix the check of the changed headers passes
+- [x] 3.2 Build without `system_include_paths`
+  - Test: `libs/geometry/tests/test_plane.cpp::RotateAroundOriginAndPivot` -- fails today because a rotation given as a vector does not compile; for the rest `-Werror` is the test, since it rejects the headers once the feature is gone
+  - Change: `.bazelrc`, `libs/lfd/include/lfd/**`, `libs/lfd/tests/test_motion_line_matcher.cpp`, `libs/edge/include/edge/**`, `libs/eval/include/eval/results.hpp`, `libs/geometry/include/geometry/**`, `libs/geometry/tests/test_plane.cpp`, `libs/lsd/include/lsd/**`, `docs/internal/backlog.md`
   - Validate: `bazel test //...`
+  - Outcome: 101 tests pass and 1 is skipped; `//libs/...` also builds with clang, and all of it with the Qt5, OpenGL and cppoptlib flags

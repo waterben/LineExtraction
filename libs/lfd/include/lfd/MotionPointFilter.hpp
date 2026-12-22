@@ -12,6 +12,7 @@
 
 #include <geometry/point.hpp>
 #include <lfd/FeatureMatcher.hpp>
+#include <lfd/MotionLineFilter.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/option_manager.hpp>
 
@@ -95,7 +96,7 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param nfIdx New frame point index
   /// @param ofIdx Old frame point index
   /// @return True if the match should be rejected
-  virtual bool filter(int nfIdx, int ofIdx) const {
+  bool filter(int nfIdx, int ofIdx) const override {
     // both filters given by binning
     //            return false;
 
@@ -160,8 +161,9 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
     predictions.reserve(previousPoints.size());
     for (size_t i = 0; i < previousPoints.size(); ++i) {
       geometric_type pt(previousPoints.at(i));
-      pt.pt.x += static_cast<float>(avgMovement.first);
-      pt.pt.y += static_cast<float>(avgMovement.second);
+      // the sum is rounded once, so that a movement in double keeps its precision
+      pt.pt.x = static_cast<float>(static_cast<FT>(pt.pt.x) + avgMovement.first);
+      pt.pt.y = static_cast<float>(static_cast<FT>(pt.pt.y) + avgMovement.second);
 
       // predictions.push_back(geometric_type(previousPoints.at(i).pt.x + avgMovement.first, previousPoints.at(i).pt.y +
       // avgMovement.second));

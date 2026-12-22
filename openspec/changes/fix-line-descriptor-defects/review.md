@@ -1,5 +1,30 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- cd87c41.. -- WP-003 Headers without hidden defects
+
+Reviewed by a fresh opus agent, read-only, which compiled the headers of `main`
+and of the branch side by side and compared 200 random scenes in float and
+double: equal, and clean under the address and undefined-behavior sanitizers but
+for one report inside ARPACK++.
+
+- Critical: `MotionPointFilter` rounded a movement in double to float before
+  adding it, which changed a match on a bin's edge. Fixed: the sum is rounded
+  once, `test_point_matchers.cpp::RoundsTheMovedPointOnce`.
+- `MotionLineFilter::filter` compares angles without wrapping, so the repaired
+  neighbor of the first angular bin changes nothing at the default threshold.
+  Not changed here, since it would change matches; the backlog has an item.
+- The proposal promised every header free of warnings; five that no target with
+  the libraries' flags includes still have some. The proposal says so now and
+  the backlog has an item.
+- The backlog counted `lsd_edta.hpp` among the headers that do not parse; it
+  does. Corrected.
+- `MotionPointFilter.hpp` did not include what declares `getNeighbouringBins`.
+  Fixed.
+- The static distance of `MotionDescritpor` had no test. Fixed:
+  `test_generic_descriptor.cpp::DistancesOfMidpoints`.
+- An angle that is not a number could give a negative bin. Fixed: the remainder
+  is taken unsigned, as before.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- 6800ab4.. -- WP-002 Options of the matchers and filters
 
 Reviewed by a fresh opus agent, read-only, together with WP-001.

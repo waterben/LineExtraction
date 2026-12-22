@@ -32,8 +32,13 @@ by a Bazel feature.
 - `StereoPointMatcher` keeps the distance threshold and the matcher settings its
   constructor takes, instead of asserting on an uninitialized value.
 - `MotionPointMatcher.hpp` and `PairwiseLineMatcher.hpp` compile on their own.
-- The headers under `libs/` compile without warnings when searched with `-I`,
+- The headers a library target compiles have no warnings when searched with `-I`,
   and `.bazelrc` no longer asks for `system_include_paths`.
+- Three defects the hidden warnings pointed at are fixed: `Plane::rotate` keeps
+  the plane at its distance from the center of the rotation, uses the pivot, and
+  compiles with a rotation vector; `MotionLineFilter` looks at the last angular
+  bin beside the first one instead of at the fourth; the distance of two
+  `MotionDescritpor` compiles.
 
 Not in this change: any value `GchGradImgInterpolate` computes, the matching
 rules, the headers of `libs/edge`, `libs/imgproc` and `libs/lsd` that do not

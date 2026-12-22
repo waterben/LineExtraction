@@ -188,7 +188,7 @@ class Polygon {
   /// @brief Scale polygon relative to pivot.
   /// @param s Scale factor.
   virtual void scale(FT s) {
-    for_each(verticies_.begin(), verticies_.end(), [&, this](point_type& p) { p *= s; });
+    for_each(verticies_.begin(), verticies_.end(), [&](point_type& p) { p *= s; });
   }
 
   /// @brief Scale polygon relative to arbitrary point.
@@ -196,7 +196,7 @@ class Polygon {
   /// @param o Center of scaling.
   virtual void scale(FT s, const point_type& o) {
     point_type t = piviot_ - o;
-    for_each(verticies_.begin(), verticies_.end(), [&, this](point_type& p) {
+    for_each(verticies_.begin(), verticies_.end(), [&](point_type& p) {
       p += t;
       p *= s;
       p -= t;

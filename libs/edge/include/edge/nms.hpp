@@ -1086,9 +1086,9 @@ struct FastNMS4 {
           // MT ays = std::abs(ys) << 15;
           MT ays = std::abs(ys) * 32768;
 
-          int tg22x = axs * TG22;
+          int tg22x = static_cast<int>(axs * TG22);
 
-          if (ays < tg22x)  // |
+          if (ays < static_cast<MT>(tg22x))  // |
           {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
@@ -1096,7 +1096,7 @@ struct FastNMS4 {
             }
           } else {
             // int tg67x = tg22x + (axs << 16);
-            MT tg67x = tg22x + (axs * 65536);
+            MT tg67x = static_cast<MT>(tg22x) + (axs * 65536);
             if (ays > tg67x)  // -
             {
               if (m > pmag[idx - mag.cols] && m >= pmag[idx + mag.cols]) {

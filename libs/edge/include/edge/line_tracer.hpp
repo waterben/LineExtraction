@@ -642,6 +642,7 @@ class LineTracer : public ValueManager {
                           size_t cols,
                           size_t offset = 0,
                           int id = 0) {
+    static_cast<void>(id);
     const index_type* last = beg;
     const PT lastPoint, currentPoint;
     index2Point(*beg, lastPoint, cols);
@@ -652,14 +653,14 @@ class LineTracer : public ValueManager {
       if (std::abs(getX(lastPoint) - getX(currentPoint)) > maxGap_ ||
           std::abs(getY(lastPoint) - getY(currentPoint)) > maxGap_) {
         dist = beg - last;
-        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + dist));
-        offset += dist;
+        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
+        offset += static_cast<size_t>(dist);
         last = beg;
         lastPoint = currentPoint;
       }
     }
     dist = beg - last;
-    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + dist));
+    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
   }
 
   inline void tracePoints(const EdgeSegment& seg,
@@ -667,6 +668,7 @@ class LineTracer : public ValueManager {
                           EdgeSegmentVector& outSegments,
                           size_t cols,
                           int id = 0) {
+    static_cast<void>(cols);
     if (supportPoints.empty() || supportPoints.size() < seg.end()) return;
     tracePoints(supportPoints.data() + seg.begin(), supportPoints.data() + seg.end(), outSegments, 0, id);
   }
@@ -684,11 +686,12 @@ class LineTracer : public ValueManager {
                           size_t cols,
                           size_t offset = 0,
                           int id = 0) {
+    static_cast<void>(id);
     const index_type* last = beg;
     const PT lastPoint, currentPoint;
     index2Point(*beg, lastPoint, cols);
     outPoints.clear();
-    outPoints.reserve(end - beg);
+    outPoints.reserve(static_cast<size_t>(end - beg));
     outPoints.push_back(lastPoint);
     ptrdiff_t dist = 0;
     ++beg;
@@ -698,14 +701,14 @@ class LineTracer : public ValueManager {
       if (std::abs(getX(lastPoint) - getX(currentPoint)) > maxGap_ ||
           std::abs(getY(lastPoint) - getY(currentPoint)) > maxGap_) {
         dist = beg - last;
-        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + dist));
-        offset += dist;
+        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
+        offset += static_cast<size_t>(dist);
         last = beg;
         lastPoint = currentPoint;
       }
     }
     dist = beg - last;
-    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + dist));
+    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
   }
 
   inline void tracePoints(const EdgeSegment& seg,
@@ -730,19 +733,20 @@ class LineTracer : public ValueManager {
   }
 
   inline void tracePoints(const PT* beg, const PT* end, EdgeSegmentVector& outSegments, size_t offset = 0, int id = 0) {
+    static_cast<void>(id);
     const PT* last = beg;
     ptrdiff_t dist = 0;
     ++beg;
     for (; beg < end; ++beg) {
       if (std::abs(getX(*last) - getX(*beg)) > maxGap_ || std::abs(getY(*last) - getY(*beg)) > maxGap_) {
         dist = beg - last;
-        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + dist));
-        offset += dist;
+        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
+        offset += static_cast<size_t>(dist);
         last = beg;
       }
     }
     dist = beg - last;
-    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + dist));
+    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
   }
 
   inline void tracePoints(const EdgeSegment& seg,

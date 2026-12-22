@@ -307,6 +307,7 @@ struct IndexConvert<index_type> {
 
   template <class COL>
   static inline index_type toPoint(index_type idx, const COL& cols) {
+    static_cast<void>(cols);
     return idx;
   }
 

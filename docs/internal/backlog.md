@@ -39,6 +39,9 @@ come; each one would have caught a bug that was fixed by hand instead.
   `EdgeSegment(beg, end, id)`, whose third parameter is the flags, so every odd
   line counts as reversed and every `id()` is 0. A segment's direction then
   depends on its line's position in the list.
+- **Point tracing over pixel indices does not compile.** The overloads of
+  `tracePoints` in `edge/line_tracer.hpp` that take indices assign to `const`
+  points, and those that forward to them pass 0 for the image width.
 - **`LD_TRACER_DIRMAP` follows one edge polarity only** with the 8-direction
   tracer, the default of `LsdLd` and `LsdLdES`: a Hough line's normal points one
   way, so an edge of the opposite contrast is rejected. `LsdHough` uses the
@@ -48,22 +51,36 @@ come; each one would have caught a bug that was fixed by hand instead.
   the constructors that take options, and `imageData()` returns the maps of the
   line detector rather than the ones it traced.
 
+## Descriptors and matchers
+
+Each of these changes matches or descriptor values, so measure the matching
+before and after.
+
+- **Distance thresholds without effect.** The line and point matchers of
+  `libs/lfd` store `distTh` and `MotionLineFilter` stores `maxPixelDist`, but no
+  matching reads them. Use them, or drop the options.
+- **Angles around 0 degrees.** `MotionLineFilter::filter` compares two angles
+  without wrapping, so lines at 1 and 359 degrees are 358 degrees apart and never
+  match.
+- **`PairwiseLineMatcher` mixes its two images.** The length ratio of a left line
+  is computed with the length of the right line, and the side a right line lies
+  on with the direction of the left one.
+- **Samples just outside the image.** The interpolators cast a position to `int`,
+  which rounds toward 0, so a position between -1 and 0 is extrapolated from the
+  first two pixels instead of interpolated with the border.
+- **`FastMean` leaves the image.** `imgproc/mean.hpp` trims the line to the image
+  and then samples the untrimmed one, bounded along its main axis only, and
+  leaves the variance unset when nothing is sampled.
+- **`GchGradImgInterpolate` with one band.** On equal float values rounding can put
+  the variance just below 0, and its root is NaN. `GchImgInterpolate` and
+  `GchGradInterpolate` clamp it.
+
 ## Other
 
-- **Header warnings.** `.bazelrc` requests the `system_include_paths` feature,
-  so a target's `includes` reach its dependents as system paths and their
-  headers' warnings stay hidden. Without it, `-Werror` rejects
-  `libs/lfd/include/lfd/MotionLineFilter.hpp`, `MotionLineMatcher.hpp` and
-  `PairwiseLineMatcher.hpp` (sign comparisons, unused parameters and
-  variables) and the hidden `OptionManager::setOptionImpl` overloads. Fix the
-  headers, then drop the feature.
-- **`setOptionImpl(FT)` does not override for `float`.** `GlobalRotationFilter`,
-  `StereoLineMatcher` and the other `OptionManager` subclasses declare
-  `setOptionImpl(const std::string&, FT)`, while the base's virtual takes
-  `double`. For `FT = float` the subclass method is an overload, not an
-  override, so an option set through the base may never reach it. A
-  using-declaration keeps both visible; decide whether the subclasses should
-  take `double`.
+- **Header warnings no build shows.** `lfd/lineMatching.hpp`, `lfd/FeatureTools.hpp`,
+  `utility/camera_utilities.hpp`, `edge/segment_sampler.hpp` and `lsd/lsd_edta.hpp`
+  warn under the libraries' flags, but no target with those flags includes them.
+  Give each a test that does, and fix it.
 - **Virtual calls from constructors.** The quadrature and phase-congruency
   filters in `libs/imgproc` (`QuadratureS`, `QuadratureSF`, `QuadratureG2`,
   `QuadratureLGF`, `PCLgf`, `PCMatlab`, `PCLSq`) and the LBD, OpenCV LBD and
@@ -83,10 +100,9 @@ come; each one would have caught a bug that was fixed by hand instead.
   `docs/untracked/`); two call the bindings in ways they no longer support.
   Fix one, then remove its line.
 - **Headers that do not compile on their own.** `make doc-check-cpp` parses
-  every header alone, and eight fail: `edge/segment_sampler.hpp` (pointer and
-  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp`,
-  `lfd/MotionPointMatcher.hpp`, `lfd/PairwiseLineMatcher.hpp` and the
-  `lsd_edlz`, `lsd_edta`, `lsd_ep` and `lsd_fgioi` headers (missing includes
+  every header alone, and five fail: `edge/segment_sampler.hpp` (pointer and
+  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp` and the
+  `lsd_edlz`, `lsd_ep` and `lsd_fgioi` headers (missing includes
   or contrib dependencies). Each is in `tools/cpp/doc-comments-baseline.txt`
   as "clang could not parse this header"; make one self-contained, then
   remove its line.

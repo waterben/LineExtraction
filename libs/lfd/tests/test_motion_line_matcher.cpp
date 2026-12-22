@@ -94,14 +94,14 @@ TYPED_TEST(MotionLineMatcherTest, NoLinesNoMatches) {
 }
 
 TYPED_TEST(MotionLineMatcherTest, FilterLooksAcrossTheZeroAngle) {
-  typedef std::vector<LineSegment<TypeParam>> LineVector;
+  typedef typename TestFixture::LineVector Lines;
   typedef DescriptorMatch<TypeParam> Match;
   // about 1 and 359 degrees, in the first and in the last angular bin
-  const LineVector lines(1, LineSegment<TypeParam>(Vec2<TypeParam>(30, 50), Vec2<TypeParam>(80, 51)));
-  const LineVector previous(1, LineSegment<TypeParam>(Vec2<TypeParam>(30, 51), Vec2<TypeParam>(80, 50)));
-  MotionLineFilter<TypeParam, LineVector> filter(200, 360, TestFixture::kSize, TestFixture::kSize);
+  const Lines first(1, LineSegment<TypeParam>(Vec2<TypeParam>(30, 50), Vec2<TypeParam>(80, 51)));
+  const Lines second(1, LineSegment<TypeParam>(Vec2<TypeParam>(30, 51), Vec2<TypeParam>(80, 50)));
+  MotionLineFilter<TypeParam, Lines> filter(200, 360, TestFixture::kSize, TestFixture::kSize);
   std::vector<Match> matches;
   std::vector<size_t> line_matches, previous_matches;
-  filter.create(lines, previous, std::pair<TypeParam, TypeParam>(), matches, line_matches, previous_matches);
+  filter.create(first, second, std::pair<TypeParam, TypeParam>(), matches, line_matches, previous_matches);
   EXPECT_EQ(matches.size(), 1u);
 }

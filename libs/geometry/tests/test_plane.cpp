@@ -65,3 +65,18 @@ TEST(PlaneTest, OriginAndTranslate) {
   EXPECT_NEAR(p.dist2origin(), 7.f, 1e-6f);
   EXPECT_NEAR(p.origin().z(), 7.f, 1e-6f);
 }
+
+TEST(PlaneTest, RotateAroundOriginAndPivot) {
+  const float quarter = static_cast<float>(CV_PI / 2);
+  // Plane z = 2 turned about the x axis: z = 2 becomes y = -2.
+  Planef p(2.f, Vec3f(0, 0, 1));
+  p.rotate(Vec3f(quarter, 0, 0));
+  EXPECT_NEAR(p.normal().y(), -1.f, 1e-6f);
+  EXPECT_NEAR(p.distance(Vec3f(4, -2, 9)), 0.f, 1e-5f);
+
+  // About an axis through a point of the plane, which stays on it.
+  Planef q(2.f, Vec3f(0, 0, 1));
+  q.rotate(Vec3f(quarter, 0, 0), Vec3f(0, 5, 2));
+  EXPECT_NEAR(q.normal().y(), -1.f, 1e-6f);
+  EXPECT_NEAR(q.distance(Vec3f(4, 5, 9)), 0.f, 1e-5f);
+}

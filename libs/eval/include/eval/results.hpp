@@ -203,7 +203,7 @@ void saveFilterResults(const lsfm::FilterResults& results,
     }
 
     if (filter == "laplace") {
-      if (th_high) {
+      if (th_high != 0) {
         zc.process(tmpx, f->second.range.size() * th_low, f->second.range.size() * th_high);
         saveEdge(zc.hysteresis(), name + "_edge_laplace", border);
       }
@@ -219,7 +219,7 @@ void saveFilterResults(const lsfm::FilterResults& results,
       f = results.find("gy");
       if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
 
-      if (th_high) {
+      if (th_high != 0) {
         nms.process(tmpx, tmpy, tmp, low, high);
         saveEdge(nms.hysteresis(), name + "_edge_mag", border);
       }
@@ -236,7 +236,7 @@ void saveFilterResults(const lsfm::FilterResults& results,
       f = results.find("oddy");
       if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
 
-      if (th_high && !tmpx.empty() && !tmpy.empty()) {
+      if (th_high != 0 && !tmpx.empty() && !tmpy.empty()) {
         zc.process(tmpx, tmpy, tmp, low, high);
         saveEdge(zc.hysteresis(), name + "_edge_even", border);
       }
@@ -256,7 +256,7 @@ void saveFilterResults(const lsfm::FilterResults& results,
       f = results.find("oddy");
       if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
 
-      if (th_high && !tmpx.empty() && !tmpy.empty()) {
+      if (th_high != 0 && !tmpx.empty() && !tmpy.empty()) {
         nms.process(tmpx, tmpy, tmp, low, high);
         saveEdge(nms.hysteresis(), name + "_edge_odd", border);
       }
@@ -274,7 +274,7 @@ void saveFilterResults(const lsfm::FilterResults& results,
       f = results.find("oddy");
       if (f->second.data.type() != cv::DataType<FT>::type) tmpy = convertTo<FT>(f->second.data);
 
-      if (th_high && !tmpx.empty() && !tmpy.empty()) {
+      if (th_high != 0 && !tmpx.empty() && !tmpy.empty()) {
         nms.process(tmpx, tmpy, tmp, low, high);
         saveEdge(nms.hysteresis(), name + "_edge_" + filter, border);
       }
@@ -286,7 +286,7 @@ void saveFilterResults(const lsfm::FilterResults& results,
     else if (filter == "pclx" || filter == "pcly") {
       // std::cout << "pcl range upper: " << f->second.range.upper << std::endl;
 
-      if (th_high) {
+      if (th_high != 0) {
         zc.process(tmp, f->second.range.size() * th_low * th_low, f->second.range.size() * th_high * th_high);
         saveEdge(zc.hysteresis(), name + "_edge_" + filter, border);
       }

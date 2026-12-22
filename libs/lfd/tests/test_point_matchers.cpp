@@ -83,6 +83,19 @@ TYPED_TEST(PointMatcherTest, MotionMatcherAppliesOptions) {
   EXPECT_EQ(matcher.getMatcher().getOption("k").value, 3);
 }
 
+TEST(MotionPointFilterTest, RoundsTheMovedPointOnce) {
+  typedef std::vector<cv::KeyPoint> PointVector;
+  // the point lies on a bin's edge, where rounding the movement first puts it into the next bin
+  const PointVector points(1, cv::KeyPoint(66.6666641f, 50.0f, 1.0f));
+  const PointVector previous(1, cv::KeyPoint(31.5105019f, 50.0f, 1.0f));
+  MotionPointFilter<double, PointVector> filter(320, 320);
+  std::vector<DescriptorMatch<double>> matches;
+  std::vector<size_t> point_matches, previous_matches;
+  filter.create(points, previous, std::pair<double, double>(-2.4195928507798063, 0), matches, point_matches,
+                previous_matches);
+  EXPECT_EQ(matches.size(), 1u);
+}
+
 TYPED_TEST(PointMatcherTest, StereoMatchesShiftedPoints) {
   StereoPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher(120);
   typename TestFixture::MatchVector matches;

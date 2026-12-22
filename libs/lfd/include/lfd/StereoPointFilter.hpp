@@ -86,7 +86,7 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param lfIdx Left feature index
   /// @param rfIdx Right feature index
   /// @return True if the match should be rejected
-  virtual bool filter(int lfIdx, int rfIdx) const {
+  bool filter(int lfIdx, int rfIdx) const override {
     const PointData& ld = pdLeft_[static_cast<size_t>(lfIdx)];
     const PointData& rd = pdRight_[static_cast<size_t>(rfIdx)];
 

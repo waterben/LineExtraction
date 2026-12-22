@@ -61,9 +61,12 @@ class PairwiseLineMatcher {
     /// @param e End point of the line segment.
     LineData(FT a, const Vec2<FT>& s, const Vec2<FT>& e) : angle(a), start(s), end(e) {}
 
-    FT angle;        ///< Angle of the line segment.
-    Vec2<FT> start;  ///< Start point of the line segment.
-    Vec2<FT> end;    ///< End point of the line segment.
+    /// @brief Angle of the line segment.
+    FT angle;
+    /// @brief Start point of the line segment.
+    Vec2<FT> start;
+    /// @brief End point of the line segment.
+    Vec2<FT> end;
   };
 
   /// @brief Precomputed geometric data for left image lines.
@@ -72,9 +75,12 @@ class PairwiseLineMatcher {
   std::vector<LineData> lineDataRight_;
 
  public:
-  typedef FT float_type;                   ///< Floating-point type.
-  typedef DT descriptor_type;              ///< Descriptor type for line appearance.
-  typedef LineSegment<FT> geometric_type;  ///< Geometric primitive type (line segment).
+  /// @brief Floating-point type.
+  typedef FT float_type;
+  /// @brief Descriptor type for line appearance.
+  typedef DT descriptor_type;
+  /// @brief Geometric primitive type (line segment).
+  typedef LineSegment<FT> geometric_type;
 
 
   /// @brief Construct a PairwiseLineMatcher with default thresholds.
@@ -142,9 +148,12 @@ class PairwiseLineMatcher {
     match1D(left, right, qDsc, mDsc, mv, ret);
   }
 
-  static const FT TwoPI;  ///< Constant: 2 * pi.
-  static const FT PI;     ///< Constant: pi.
-  static const FT Inf;    ///< Constant: infinity (numeric max of FT).
+  /// @brief Constant: 2 * pi.
+  static constexpr FT TwoPI = static_cast<FT>(2 * CV_PI);
+  /// @brief Constant: pi.
+  static constexpr FT PI = static_cast<FT>(CV_PI);
+  /// @brief Constant: infinity (numeric max of FT).
+  static constexpr FT Inf = std::numeric_limits<FT>::max();
 
  private:
   /// @brief Build the symmetric non-negative adjacency matrix.
@@ -522,12 +531,18 @@ class PairwiseLineMatcher {
   }
 
  private:
-  FT relativeAngleDifferenceThreshold_;  ///< Max allowed relative angle difference between line pairs.
-  FT intersectionRationDifThreshold_;    ///< Max allowed intersection ratio difference.
-  FT projectionRationDifThreshold_;      ///< Max allowed projection ratio difference.
-  FT descriptorDifThreshold_;            ///< Max allowed descriptor distance for a valid match.
-  FT weightOfMeanEigenVec_;              ///< Weight factor applied to mean eigenvector for threshold.
-  FT minOfEigenVec_;                     ///< Minimum acceptable value in the principal eigenvector.
+  /// @brief Max allowed relative angle difference between line pairs.
+  FT relativeAngleDifferenceThreshold_;
+  /// @brief Max allowed intersection ratio difference.
+  FT intersectionRationDifThreshold_;
+  /// @brief Max allowed projection ratio difference.
+  FT projectionRationDifThreshold_;
+  /// @brief Max allowed descriptor distance for a valid match.
+  FT descriptorDifThreshold_;
+  /// @brief Weight factor applied to mean eigenvector for threshold.
+  FT weightOfMeanEigenVec_;
+  /// @brief Minimum acceptable value in the principal eigenvector.
+  FT minOfEigenVec_;
 
   /// @brief Map storing the principal eigenvector entries and their indices.
   ///
@@ -536,15 +551,5 @@ class PairwiseLineMatcher {
   /// greedy extraction of the best assignments.
   EigenMAP eigenMap_;
 };
-
-
-template <class FT, class DT>
-const FT PairwiseLineMatcher<FT, DT>::TwoPI = static_cast<FT>(2 * CV_PI);
-
-template <class FT, class DT>
-const FT PairwiseLineMatcher<FT, DT>::PI = static_cast<FT>(CV_PI);
-
-template <class FT, class DT>
-const FT PairwiseLineMatcher<FT, DT>::Inf = std::numeric_limits<FT>::max();
 
 }  // namespace lsfm

@@ -9,6 +9,7 @@
 
 #include <lfd/GenericDescriptor.hpp>
 #include <lfd/LRDescriptor.hpp>
+#include <lfd/MotionDescriptor.hpp>
 
 #include <gtest/gtest.h>
 
@@ -195,4 +196,11 @@ TEST(LRDescriptorTest, CreatorUsesItsDefaultHelper) {
   EXPECT_NEAR(dsc.at<float>(0, 1), 100, 1e-3);
   EXPECT_NEAR(dsc.at<float>(0, 4), 20, 1e-3);
   EXPECT_NEAR(dsc.at<float>(0, 5), 20, 1e-3);
+}
+
+TEST(MotionDescriptorTest, DistancesOfMidpoints) {
+  MotionDescritpor<double> lhs, rhs;
+  rhs.midPoint = Vec2<double>(3, 4);
+  EXPECT_DOUBLE_EQ(lhs.distance(rhs), 25);
+  EXPECT_DOUBLE_EQ(MotionDescritpor<double>::distance(lhs, rhs), 5);
 }

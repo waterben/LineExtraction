@@ -236,7 +236,7 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param nfIdx Index of the line in the new frame
   /// @param ofIdx Index of the line in the old frame
   /// @return True if the match should be rejected, false if accepted
-  virtual bool filter(int nfIdx, int ofIdx) const {
+  bool filter(int nfIdx, int ofIdx) const override {
     // both filters given by binning
     //            return false;
 
@@ -367,8 +367,9 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param angle Angle of the line in degrees, [0, 360]
   /// @return Index of the bin
   static int angleBin(FT angle) {
-    constexpr int count = static_cast<int>(angleBins);
-    return static_cast<int>(angle / static_cast<FT>(360 / count)) % count;
+    // unsigned, so that the index stays in range for any angle
+    const unsigned int bin = static_cast<unsigned int>(static_cast<int>(angle / static_cast<FT>(360 / angleBins)));
+    return static_cast<int>(bin % angleBins);
   }
 
   /// @brief Extract line data from a set of line segments.
