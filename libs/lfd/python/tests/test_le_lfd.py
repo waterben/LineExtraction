@@ -749,6 +749,40 @@ class TestLineGraphMatcher:
         )
         assert (np.linalg.norm(moved - 9, axis=1) < 3).mean() > 0.95
 
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_matches_prepared_views(self, suffix: str) -> None:
+        end_points = _random_end_points(40, 13)
+        rows = np.random.default_rng(14).normal(size=(40, 16))
+        rows /= np.linalg.norm(rows, axis=1, keepdims=True)
+        matcher = getattr(le_lfd, f"LineGraphMatcher{suffix}")()
+
+        first = _view(end_points, suffix)
+        prepared = matcher.prepare(*first, rows)
+        assert type(prepared).__name__ == f"LineGraphView{suffix}"
+        for seed in (15, 16):
+            order = np.random.default_rng(seed).permutation(len(end_points))
+            second = _view(end_points[order] + [seed, -3, seed, -3], suffix)
+            direct = matcher.match(*first, rows, *second, rows[order])
+            views = matcher.match_views(prepared, matcher.prepare(*second, rows[order]))
+            assert len(direct.lines) == 40
+            np.testing.assert_array_equal(views.lines, direct.lines)
+            np.testing.assert_array_equal(views.line_distances, direct.line_distances)
+            np.testing.assert_array_equal(views.nodes, direct.nodes)
+
+        # without appearance on both sides, and never on one side only
+        alone = matcher.prepare(*first, None)
+        assert len(matcher.match_views(alone, alone).lines) == 40
+        with pytest.raises(ValueError):
+            matcher.match_views(prepared, alone)
+        with pytest.raises(ValueError):
+            matcher.prepare(*first, rows[:4])
+        options = getattr(le_lfd, f"LineGraphMatcherOptions{suffix}")()
+        options.neighbors = 3
+        with pytest.raises(ValueError):
+            getattr(le_lfd, f"LineGraphMatcher{suffix}")(options).match_views(
+                prepared, prepared
+            )
+
     def test_directed_segments_follow_the_edges(self) -> None:
         det = le_lsd.LsdEL()
         det.detect(_painted_image(0))

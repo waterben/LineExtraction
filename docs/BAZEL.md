@@ -372,6 +372,7 @@ Performance benchmarks using Google Benchmark:
 |--------|------------|-------------|
 | `//libs/lsd:bench_lsd` | LsdCC, LsdCP, LsdEL, LsdEP, LsdBurns, LsdFBW, LsdFGioi, LsdEDLZ | All 8 LSD variants |
 | `//libs/edge:bench_edge` | Sobel, Scharr, NMS, EsdSimple, EsdDrawing, EsdLinking, EsdPattern | Gradient, NMS and ESD benchmarks |
+| `//libs/lfd:bench_line_graph` | LineGraphMatcher | Matching of two line graphs, with and without prepared views |
 
 ```bash
 # Run all LSD benchmarks

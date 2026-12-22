@@ -151,6 +151,11 @@ void bindMatcher(py::module_& m, const std::string& suffix) {
           "(M,) mean distance of the line matches two junctions share.");
 
   using Matcher = LineGraphMatcher<FT>;
+  using View = typename Matcher::View;
+  const py::class_<View> view(m, ("LineGraphView" + suffix).c_str(),
+                              "What a LineGraphMatcher needs to know of one image, as its prepare returns it.\n\n"
+                              "It holds copies only and can take part in any number of matches.");
+
   py::class_<Matcher>(m, ("LineGraphMatcher" + suffix).c_str(),
                       "Matches the segments of two line graphs by their appearance and their neighbors.")
       .def(py::init<const LineGraphMatcherOptions<FT>&>(), py::arg("options") = LineGraphMatcherOptions<FT>(),
@@ -170,7 +175,25 @@ void bindMatcher(py::module_& m, const std::string& suffix) {
           "appearance_b are 2-D float arrays with one row per segment, compared by\n"
           "their Euclidean distance, such as LBD descriptors of the segments that\n"
           "directed_segments returns. Pass None for both to compare the graph\n"
-          "descriptors only. Raises ValueError for inputs that do not fit.");
+          "descriptors only. Raises ValueError for inputs that do not fit.")
+      .def(
+          "prepare",
+          [](const Matcher& self, const typename Matcher::SegmentVector& segments, const LineGraph<FT>& graph,
+             const std::optional<py::array>& appearance) {
+            return self.prepare(segments, graph, appearanceRows(appearance, segments.size()));
+          },
+          py::arg("segments"), py::arg("graph"), py::arg("appearance").none(true),
+          "Do the part of the matching that concerns one image only.\n\n"
+          "Takes what match takes for one image. An image that is matched to several\n"
+          "others is prepared once and passed to match_views. Raises ValueError for\n"
+          "inputs that do not fit.")
+      .def(
+          "match_views", [](const Matcher& self, const View& a, const View& b) { return self.match(a, b); },
+          py::arg("a"), py::arg("b"),
+          "Match the segments and junctions of two prepared images.\n\n"
+          "The matches are those match returns for the images themselves. Raises\n"
+          "ValueError for a view that was prepared with other settings, and for two\n"
+          "views whose appearance arrays do not fit.");
 
   m.def(("directed_segments" + suffix).c_str(),
         [](const std::vector<LineSegment<FT>>& segments, const LineGraph<FT>& graph) {
