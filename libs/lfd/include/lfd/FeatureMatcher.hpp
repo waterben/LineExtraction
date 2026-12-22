@@ -126,15 +126,16 @@ class FmBruteForce : public OptionManager {
     auto diter = graph_.distances.begin();
     auto dbeg = diter;
     for (int i = 0; iter != end; ++i, ++iter) {
-      if (!qMask[i]) {
-        graph_.relations[i + 1] = graph_.relations[i];
+      const size_t query = static_cast<size_t>(i);
+      if (!qMask[query]) {
+        graph_.relations[query + 1] = graph_.relations[query];
         continue;
       }
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
       for (int j = 0; j != static_cast<int>(ms); ++j, ++miter)
-        if (mMask[j]) *(dend++) = match_type(i, j, iter->distance(*miter));
+        if (mMask[static_cast<size_t>(j)]) *(dend++) = match_type(i, j, iter->distance(*miter));
       // sort by distance
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
@@ -144,7 +145,7 @@ class FmBruteForce : public OptionManager {
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
       if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
-      graph_.relations[i + 1] = dend - dbeg;
+      graph_.relations[query + 1] = static_cast<size_t>(dend - dbeg);
       diter = dend;
     }
 
