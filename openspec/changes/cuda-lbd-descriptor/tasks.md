@@ -18,14 +18,16 @@ Depends: WP-001
 Covers: The GPU descriptors equal the CPU descriptors
 Touches: `libs/gpu/**`, `libs/lfd/**`, `docs/LICENSES.md`
 
-- [ ] 2.1 Give the band weights and the step from band sums to descriptor a class of their own
+- [x] 2.1 Give the band weights and the step from band sums to descriptor a class of their own
   - Test: `libs/lfd/tests/test_lbd_bands.cpp::LbdBands` -- fails today because `lfd/detail/lbd_bands.hpp` does not exist
   - Change: `libs/lfd/include/lfd/detail/lbd_bands.hpp`, `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp`, `libs/lfd/BUILD.bazel`, `libs/lfd/tests/test_lbd_bands.cpp`, `docs/LICENSES.md`
   - Validate: `bazel test //libs/lfd/... //libs/gpu:test_switched_lbd`
-- [ ] 2.2 Sum the bands on the device and return the CPU path's descriptors
+  - Outcome: 2026-12-22: red: `bazel test //libs/lfd:test_lbd_bands` failed to build, `lfd/detail/lbd_bands.hpp: No such file or directory`; green: `bazel test //libs/lfd/... //libs/gpu:test_switched_lbd` passes, 7 `LbdBands` cases. `FdcLBD` gives the same bytes before and after the move for 2000 random lines, some leaving the image, in `float` and `double` from `short` and floating-point gradients with 9x7, 5x3 and 1x4 bands, in fastbuild and with `-c opt` (one SHA-256 for all four files, no value of the first set not a number).
+- [x] 2.2 Sum the bands on the device and return the CPU path's descriptors
   - Test: `libs/gpu/tests/test_switched_lbd.cpp::DeviceMatchesCpu` -- fails today because there is no CUDA path; skips without a device
-  - Change: `libs/gpu/src/lbd_kernel.hpp`, `libs/gpu/src/lbd_kernel.cu`, `libs/gpu/src/device_block.cuh`, `libs/gpu/src/compaction_kernel.cu`, `libs/gpu/src/lbd.cpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/README.md`, `docs/LICENSES.md`
+  - Change: `libs/gpu/src/lbd_kernel.hpp`, `libs/gpu/src/lbd_kernel.cu`, `libs/gpu/src/device_block.cuh`, `libs/gpu/src/current_device.cuh`, `libs/gpu/src/compaction_kernel.cu`, `libs/gpu/src/lbd.cpp`, `libs/gpu/include/gpu/lbd.hpp`, `libs/gpu/tests/test_switched_lbd.cpp`, `libs/gpu/README.md`, `docs/LICENSES.md`
   - Validate: `bazel test //libs/gpu/...`, `bazel test --//tools/bazel/features:cuda=true --repo_env=CUDA_PATH=/usr/local/cuda-12.6 //libs/gpu:test_switched_lbd //libs/gpu:test_compaction`
+  - Outcome: 2026-12-22: red: with the CUDA flags a call on device 1000 gave the reason `this build has no CUDA LBD descriptor`, not a device failure; the four cases that need a device skip here. green: `bazel test //libs/gpu/...` passes, and so does the second command: 21 cases compile, 17 pass and the 4 device cases skip on this machine without a GPU.
 
 ## 3. WP-003 Calibration and benchmark
 

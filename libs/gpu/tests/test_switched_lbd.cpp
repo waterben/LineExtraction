@@ -3,6 +3,7 @@
 
 #include <geometry/line.hpp>
 #include <gpu/calibration.hpp>
+#include <gpu/environment.hpp>
 #include <gpu/lbd.hpp>
 #include <lfd/FeatureDescriptorLBD.hpp>
 
@@ -14,6 +15,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -363,5 +365,114 @@ TEST(CpuPath, ALineWhoseRegionReachesTooFarIsRefused) {
   SwitchedLbd lbd = cpu_lbd();
   expect_same(lbd.describe(dx, dx, far), reference<short>(dx, dx, far));
 }
+
+#if defined(LSFM_WITH_CUDA)
+
+/// @brief Whether a device test can run. Without a device it is skipped, or fails on a machine that must have one.
+bool have_device() {
+  if (lsfm::cuda_available(0)) return true;
+  if (!lsfm::process_environment()("LSFM_REQUIRE_CUDA_DEVICE").value_or("").empty()) {
+    ADD_FAILURE() << "no usable CUDA device, and LSFM_REQUIRE_CUDA_DEVICE is set";
+  } else {
+    [] { GTEST_SKIP() << "no CUDA device"; }();
+  }
+  return false;
+}
+
+/// @brief Random lines, their ends up to 60 pixels outside an image.
+Lines random_lines(int count, const cv::Size& size, std::uint64_t seed) {
+  cv::RNG rng(seed);
+  const auto x = [&] { return rng.uniform(-60.0F, static_cast<float>(size.width) + 60.0F); };
+  const auto y = [&] { return rng.uniform(-60.0F, static_cast<float>(size.height) + 60.0F); };
+  Lines lines;
+  for (int i = 0; i != count; ++i) {
+    const float x1 = x();
+    const float y1 = y();
+    // Every tenth line is around a pixel long, or shorter.
+    lines.push_back(i % 10 == 0 ? line(x1, y1, x1 + rng.uniform(-1.5F, 1.5F), y1) : line(x1, y1, x(), y()));
+  }
+  return lines;
+}
+
+SwitchedLbd cuda_lbd(const LbdSpec& spec = LbdSpec()) { return SwitchedLbd(spec, policy_of(BackendMode::kCuda)); }
+
+/// @brief Describe on the device and expect every value to be the CPU's.
+void expect_device_equals_cpu(SwitchedLbd& device, const cv::Mat& dx, const cv::Mat& dy, const Lines& lines) {
+  SwitchedLbd host = cpu_lbd(device.spec());
+  const cv::Mat& actual = device.describe(dx, dy, lines);
+  ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;
+  expect_same(actual, host.describe(dx, dy, lines));
+}
+
+TEST(DevicePath, DeviceMatchesCpu) {
+  if (!have_device()) return;
+  const cv::Size size(640, 480);
+  for (const int type : {CV_16SC1, CV_32FC1}) {
+    SCOPED_TRACE(type == CV_16SC1 ? "short" : "float");
+    const cv::Mat dx = gradient(type, 31, size.height, size.width);
+    const cv::Mat dy = gradient(type, 32, size.height, size.width);
+    for (const auto& [bands, width, count] :
+         std::vector<std::tuple<int, int, int>>{{9, 7, 2000}, {5, 3, 500}, {1, 1, 500}, {1, 100, 50}, {100, 1, 50}}) {
+      SCOPED_TRACE(std::to_string(bands) + "x" + std::to_string(width));
+      SwitchedLbd device = cuda_lbd(spec_of(bands, width));
+      expect_device_equals_cpu(device, dx, dy, random_lines(count, size, 33));
+      expect_device_equals_cpu(device, dx, dy, several_lines());
+    }
+  }
+}
+
+TEST(DevicePath, OneDescriptorFollowsChangingImagesAndLines) {
+  if (!have_device()) return;
+  SwitchedLbd device = cuda_lbd();
+  for (const auto& [rows, cols, count] :
+       std::vector<std::tuple<int, int, int>>{{100, 130, 40}, {50, 33, 1}, {1, 1, 20}, {200, 301, 90}}) {
+    SCOPED_TRACE(std::to_string(cols) + "x" + std::to_string(rows) + ", " + std::to_string(count) + " lines");
+    // The first line is long enough to be sampled.
+    Lines lines{line(1.0F, 1.0F, 30.0F, 12.0F)};
+    const Lines more = random_lines(count, cv::Size(cols, rows), 34);
+    lines.insert(lines.end(), more.begin(), more.end());
+    expect_device_equals_cpu(device, gradient(CV_16SC1, 35, rows, cols), gradient(CV_16SC1, 36, rows, cols), lines);
+    expect_device_equals_cpu(device, gradient(CV_32FC1, 37, rows, cols), gradient(CV_32FC1, 38, rows, cols), lines);
+  }
+}
+
+TEST(DevicePath, RegionsOfLargerImagesAreDescribed) {
+  if (!have_device()) return;
+  const cv::Rect region(11, 7, kWidth, kHeight);
+  const cv::Mat dx = gradient(CV_16SC1, 39, 100, 120)(region);
+  const cv::Mat dy = gradient(CV_16SC1, 40, 100, 120)(region);
+  SwitchedLbd device = cuda_lbd();
+  expect_device_equals_cpu(device, dx, dy, several_lines());
+}
+
+TEST(DevicePath, LinesBeyondOneLaunchAreDescribed) {
+  if (!have_device()) return;
+  // A launch takes 2^20 rows, which 105 lines of 100 bands of 100 rows exceed.
+  Lines lines;
+  for (int i = 0; i != 230; ++i) {
+    const float y = 5.0F + 0.3F * static_cast<float>(i);
+    lines.push_back(line(10.0F, y, 14.0F, y));
+  }
+  SwitchedLbd device = cuda_lbd(spec_of(100, 100));
+  expect_device_equals_cpu(device, gradient(CV_16SC1, 41), gradient(CV_16SC1, 42), lines);
+}
+
+TEST(DevicePath, ADeviceErrorRunsOnTheCpuAndSaysSo) {
+  const cv::Mat dx = gradient(CV_16SC1, 43);
+  const cv::Mat dy = gradient(CV_16SC1, 44);
+  BackendPolicy policy = policy_of(BackendMode::kCuda);
+  policy.device = 1000;  // No machine has this many devices, so using it fails.
+  SwitchedLbd lbd(LbdSpec(), policy, usable_device());
+  // Twice: the failure leaves no state behind that the next call would trip over.
+  for (int call = 0; call != 2; ++call) {
+    expect_same(lbd.describe(dx, dy, several_lines()), reference<short>(dx, dy, several_lines()));
+    EXPECT_EQ(lbd.backend(), Backend::kCpu);
+    const std::string& reason = lbd.choice().reason;
+    EXPECT_EQ(reason.rfind("the device failed (", 0), 0U) << reason;
+    EXPECT_NE(reason.find("); ran on the CPU"), std::string::npos) << reason;
+  }
+}
+
+#endif
 
 }  // namespace

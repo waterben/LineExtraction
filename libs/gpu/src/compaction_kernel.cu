@@ -6,6 +6,7 @@
 //*****************************************************************************************
 #include "compaction_kernel.hpp"
 #include "current_device.cuh"
+#include "device_block.cuh"
 #include <thrust/copy.h>
 #include <thrust/execution_policy.h>
 #include <thrust/iterator/counting_iterator.h>
@@ -21,35 +22,6 @@
 namespace lsfm {
 namespace detail {
 namespace {
-
-// What every request to the resource asks for: the alignment cudaMalloc gives, and more than any kernel here needs.
-constexpr std::size_t kAlignment = 256;
-
-// The rows of an uploaded mask start at multiples of this many bytes, so the kernel runs on a pitched mask here as it
-// does on a stage's own device image.
-constexpr std::size_t kRowAlignment = 64;
-
-/// @brief Device memory from a resource, given back on leaving.
-class DeviceBlock {
- public:
-  DeviceBlock(std::pmr::memory_resource& memory, std::size_t bytes)
-      : memory_(memory), bytes_(bytes), ptr_(memory.allocate(bytes, kAlignment)) {}
-
-  ~DeviceBlock() { memory_.deallocate(ptr_, bytes_, kAlignment); }
-
-  DeviceBlock(const DeviceBlock&) = delete;
-  DeviceBlock& operator=(const DeviceBlock&) = delete;
-
-  template <typename T>
-  [[nodiscard]] T* as() const noexcept {
-    return static_cast<T*>(ptr_);
-  }
-
- private:
-  std::pmr::memory_resource& memory_;
-  std::size_t bytes_;
-  void* ptr_;
-};
 
 /// @brief Hands Thrust its scratch memory from a resource.
 struct ScratchAllocator {
@@ -75,12 +47,7 @@ struct NonZero {
   }
 };
 
-/// @brief Throw what a failed CUDA call says, leaving no last error behind.
-void check(cudaError_t status, const char* action) {
-  if (status == cudaSuccess) return;
-  static_cast<void>(cudaGetLastError());
-  throw std::runtime_error(std::string("device_nonzero_indices: cannot ") + action + ": " + cudaGetErrorString(status));
-}
+constexpr const char* kStage = "device_nonzero_indices";
 
 }  // namespace
 
@@ -109,19 +76,20 @@ std::vector<std::size_t> nonzero_indices_on_device(
                             std::to_string(count));
   }
   const CurrentDevice current(device);
-  if (!current.ok()) check(cudaGetLastError(), "use the device");
+  if (!current.ok()) check(cudaGetLastError(), kStage, "use the device");
 
   const auto width = static_cast<std::size_t>(cols);
   const auto height = static_cast<std::size_t>(rows);
-  const std::size_t pitch = (width + kRowAlignment - 1) / kRowAlignment * kRowAlignment;
+  const std::size_t pitch = aligned_pitch(width);
   const DeviceBlock uploaded(memory, pitch * height);
   const DeviceBlock found(memory, width * height * sizeof(int));
-  check(cudaMemcpy2D(uploaded.as<void>(), pitch, mask, step, width, height, cudaMemcpyHostToDevice), "upload the mask");
+  check(cudaMemcpy2D(uploaded.as<void>(), pitch, mask, step, width, height, cudaMemcpyHostToDevice), kStage,
+        "upload the mask");
 
   const std::size_t marked = compact_nonzero(uploaded.as<unsigned char>(), pitch, rows, cols, memory, found.as<int>());
   std::vector<int> indices(marked);
   if (marked > 0) {
-    check(cudaMemcpy(indices.data(), found.as<void>(), marked * sizeof(int), cudaMemcpyDeviceToHost),
+    check(cudaMemcpy(indices.data(), found.as<void>(), marked * sizeof(int), cudaMemcpyDeviceToHost), kStage,
           "download the indices");
   }
   return {indices.begin(), indices.end()};

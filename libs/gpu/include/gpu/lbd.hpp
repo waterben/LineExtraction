@@ -37,6 +37,10 @@ struct LbdSpec {
 /// `SwitchedMatcher` takes. The policy is asked with the number of pixels the descriptors sample as its size: over
 /// the lines, the length in whole pixels times `bands` times `band_width`. A call that samples no pixel runs on the
 /// CPU in every mode, and so does every call of a build without CUDA.
+///
+/// A device sums the gradient over the bands and the host makes the descriptors from the sums. They equal the CPU's to
+/// the last bit where the CPU code fuses no multiplication and addition, as a build for baseline x86-64 does not. Where
+/// the device fails, the call runs on the CPU and the reason says so.
 class SwitchedLbd {
  public:
   /// @brief Create a descriptor that decides per call with the policy and this machine's context.

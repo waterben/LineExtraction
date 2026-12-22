@@ -5,10 +5,9 @@ of work, whether it runs on the CPU or on the GPU, from a policy a program or
 its environment sets and, where a calibration exists, from what was measured on
 the machine. The stages that have a CUDA path ask `choose_backend` which one to
 take: the gradient (`SwitchedGradient`), the frequency-domain operators
-(`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`) and the brute-force
-descriptor matcher (`SwitchedMatcher`). The LBD line descriptor (`SwitchedLbd`)
-asks it too and has no CUDA path yet. The command that measures the crossovers
-is in this package too.
+(`SwitchedQuadratureLgf`, `SwitchedPhaseCongruency`), the LBD line descriptor
+(`SwitchedLbd`) and the brute-force descriptor matcher (`SwitchedMatcher`). The
+command that measures their crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -26,7 +25,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedQuadratureLgf** | `gpu/frequency.hpp` | The Log-Gabor quadrature filter of an 8-bit image, on the CPU or on a CUDA device as the policy decides per image |
 | **SwitchedPhaseCongruency** | `gpu/frequency.hpp` | The phase congruency of `PCLgf` or `PCSqf`, switched the same way |
 | **SwitchedMatcher** | `gpu/matcher.hpp` | The nearest `float` descriptors by L2 distance, searched on the CPU or on a CUDA device as the policy decides per call |
-| **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, with the backend the policy chooses reported per call |
+| **SwitchedLbd** | `gpu/lbd.hpp` | The LBD descriptors of line segments from their gradient images, computed on the CPU or on a CUDA device as the policy decides per call |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
@@ -244,9 +243,22 @@ sample: over the lines, the length in whole pixels times `bands` times
 `LSFM_MIN_PIXELS` are read as a number of those: with the default, `auto` takes
 the GPU from 4 000 000 sampled pixels, such as 635 lines of 100 pixels.
 `backend()` and `choice()` say where the last call ran and why.
-There is no CUDA path yet: where the policy chooses CUDA, the CPU runs and the
-reason says so. A call whose lines are none or all shorter than a pixel runs on
-the CPU in every mode.
+A call whose lines are none or all shorter than a pixel runs on the CPU in every
+mode. Where the device fails, running out of its memory included, the call runs
+on the CPU and the reason starts with `the device failed`.
+
+On a device, one thread sums the gradient over each row of a line's region and
+one the rows of each band; the host downloads the band sums, 8 per band, and
+makes the descriptors from them with the code `FdcLBD` runs. The sums are the
+CPU's operation by operation, without a fused multiplication and addition, so
+the descriptors are equal to the last bit, given a CPU build that fuses none
+either: that is the default on x86-64, not one for a processor with FMA such as
+`-march=native`. That comparison is `DeviceMatchesCpu` in
+`tests/test_switched_lbd.cpp`, which skips without a device and fails instead
+where `LSFM_REQUIRE_CUDA_DEVICE=1` is set. The gradient images are uploaded with
+every call. The object keeps the device memory it used, so a loop over frames
+allocates only until its blocks have grown to the largest image and number of
+lines.
 
 The reference `describe` returns shows the last call's result; a `cv::Mat` copied
 from it keeps its own. A line shorter than a pixel, or one over a region without

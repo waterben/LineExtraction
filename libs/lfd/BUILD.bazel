@@ -23,7 +23,10 @@ project_cc_library(
     ],
 )
 
-_LBD_HDRS = ["include/lfd/FeatureDescriptorLBD.hpp"]
+_LBD_HDRS = [
+    "include/lfd/FeatureDescriptorLBD.hpp",
+    "include/lfd/detail/lbd_bands.hpp",
+]
 
 # The LBD descriptor alone, header only: a target that computes it links neither
 # the detectors nor ARPACK.

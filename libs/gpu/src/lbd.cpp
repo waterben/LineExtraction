@@ -4,6 +4,8 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
+#include "lbd_kernel.hpp"
+#include <gpu/device_memory_pool.hpp>
 #include <gpu/lbd.hpp>
 #include <lfd/FeatureDescriptorLBD.hpp>
 
@@ -11,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -22,9 +25,6 @@ namespace {
 /// @brief The largest distance from the origin a line's region may reach, in x and in y: 2^24, up to which a `float`
 /// holds every whole number.
 constexpr double kReachLimit = 16777216.0;
-
-/// @brief The number of values of one band in a descriptor.
-constexpr int kValuesPerBand = 8;
 
 /// @brief Refuse gradient images the descriptor cannot read.
 void check_images(const cv::Mat& dx, const cv::Mat& dy, bool has_lines) {
@@ -89,6 +89,37 @@ cv::Mat describe_on_cpu(const cv::Mat& dx,
   return descriptors;
 }
 
+#if defined(LSFM_WITH_CUDA)
+
+/// @brief Sum the bands on the device from gradient images of element type `MT` and make the descriptors on the host.
+template <class MT>
+cv::Mat describe_on_device(const cv::Mat& dx,
+                           const cv::Mat& dy,
+                           const std::vector<LineSegment2f>& lines,
+                           const LbdSpec& spec,
+                           DeviceMemoryPool& memory,
+                           int device) {
+  const detail::LbdBands<float> bands(spec.bands, spec.band_width);
+  std::vector<detail::LbdRegion> regions;
+  regions.reserve(lines.size());
+  for (const LineSegment2f& line : lines) {
+    const int length = static_cast<int>(line.length());
+    const Vec2f first = bands.first_sample(line, length);
+    regions.push_back({getX(first), getY(first), line.normalX(), line.normalY(), length});
+  }
+  const detail::HostGradient<MT> gradient{{dx.ptr<MT>(), dx.step[0]}, {dy.ptr<MT>(), dy.step[0]}, dx.rows, dx.cols};
+  const detail::LbdWeights weights{spec.bands, spec.band_width, bands.local_weights().data(),
+                                   bands.global_weights().data()};
+  cv::Mat sums(static_cast<int>(lines.size()), bands.size(), CV_32FC1);
+  detail::lbd_band_sums_on_device(gradient, regions, weights, memory, device, sums.ptr<float>());
+
+  cv::Mat descriptors(sums.size(), CV_32FC1);
+  for (int row = 0; row != sums.rows; ++row) bands.descriptor(sums.ptr<float>(row), descriptors.ptr<float>(row));
+  return descriptors;
+}
+
+#endif
+
 }  // namespace
 
 std::string lbd_operation(const LbdSpec& spec) {
@@ -99,6 +130,7 @@ struct SwitchedLbd::Impl {
   LbdSpec spec;
   BackendPolicy policy;
   BackendContext context;
+  std::unique_ptr<DeviceMemoryPool> memory{};
   BackendChoice choice{};
   cv::Mat descriptors{};
 
@@ -110,6 +142,21 @@ struct SwitchedLbd::Impl {
       throw std::invalid_argument("SwitchedLbd needs a band width of 1 to 100, got " + std::to_string(spec.band_width));
     }
     choice.reason = "nothing described yet";
+  }
+
+  /// @brief The descriptors from the policy's device, or nothing in a build without CUDA.
+  std::optional<cv::Mat> on_device([[maybe_unused]] const cv::Mat& dx,
+                                   [[maybe_unused]] const cv::Mat& dy,
+                                   [[maybe_unused]] const std::vector<LineSegment2f>& lines) {
+#if defined(LSFM_WITH_CUDA)
+    // The pool keeps the device memory between calls, so a loop over frames allocates only until its
+    // blocks have grown to the largest image and number of lines.
+    if (!memory) memory = std::make_unique<DeviceMemoryPool>(cuda_memory(policy.device));
+    if (dx.type() == CV_16SC1) return describe_on_device<short>(dx, dy, lines, spec, *memory, policy.device);
+    return describe_on_device<float>(dx, dy, lines, spec, *memory, policy.device);
+#else
+    return std::nullopt;
+#endif
   }
 };
 
@@ -138,12 +185,23 @@ const cv::Mat& SwitchedLbd::describe(const cv::Mat& dx, const cv::Mat& dy, const
   }
 
   if (choice.backend == Backend::kCuda) {
-    choice = BackendChoice{Backend::kCpu, "this build has no CUDA LBD descriptor"};
+    try {
+      if (std::optional<cv::Mat> descriptors = impl.on_device(dx, dy, lines)) {
+        impl.descriptors = std::move(*descriptors);
+        impl.choice = std::move(choice);
+        return impl.descriptors;
+      }
+      choice = BackendChoice{Backend::kCpu, "this build has no CUDA LBD descriptor"};
+    } catch (const std::exception& e) {
+      // A device error leaves no half-written result behind: the call runs on the CPU and says why.
+      impl.memory.reset();
+      choice = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
+    }
   }
 
   cv::Mat descriptors;
   if (lines.empty()) {
-    descriptors.create(0, impl.spec.bands * kValuesPerBand, CV_32FC1);
+    descriptors.create(0, impl.spec.bands * detail::LbdBands<float>::kValuesPerBand, CV_32FC1);
   } else if (dx.type() == CV_16SC1) {
     descriptors = describe_on_cpu<short>(dx, dy, lines, impl.spec);
   } else {

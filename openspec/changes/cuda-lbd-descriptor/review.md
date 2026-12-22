@@ -1,5 +1,20 @@
 # Review
 
+## 2026-12-22 -- fresh-context reviewer (task loop) -- ced9702.. -- WP-002 The GPU path
+
+The kernel repeats `FdcLBD<float>` operation by operation and `LbdBands` the code
+it replaced, by reading; no `decide`. Five findings, all `fix`, all fixed:
+
+- `test_lbd_bands.cpp`: no case held the place of the negative part across the
+  line or of its squares. The case now goes through all four pairs.
+- `gpu/lbd.hpp`: the class comment did not name the fallback of a failing device
+  nor the condition under which both backends are equal.
+- `libs/gpu/README.md`, `lbd.cpp`: device memory is allocated until the blocks
+  have grown to the largest image and number of lines, not in the first calls.
+- `lbd_kernel.cu`: the bound on a launch does not hold for a single line of
+  millions of pixels; the comment says so.
+- `lbd_kernel.cu`: `RowSums` got default member initializers.
+
 ## 2026-12-22 -- fresh-context reviewer (task loop) -- ccfbdba.. -- WP-001 The CPU path of the switched LBD descriptor
 
 Five findings, all `fix`, all fixed; no `decide`:
