@@ -219,6 +219,17 @@ TEST(LineGraphDescriptor, PutsNeighborsIntoRingsByDistance) {
   }
 }
 
+TEST(LineGraphDescriptor, DescribesChosenSegmentsByAllOthers) {
+  const Scene<double> scene = makeScene(randomSegments(20, 13));
+  const lsfm::LineGraphDescriptor<double> descriptor;
+  const cv::Mat all = descriptor.compute(scene.segments, scene.graph);
+  const cv::Mat some = descriptor.compute(scene.segments, scene.graph, {7, 2});
+  ASSERT_EQ(some.rows, 2);
+  EXPECT_EQ(cv::norm(some.row(0), all.row(7), cv::NORM_INF), 0);
+  EXPECT_EQ(cv::norm(some.row(1), all.row(2), cv::NORM_INF), 0);
+  EXPECT_THROW((void)descriptor.compute(scene.segments, scene.graph, {20}), std::out_of_range);
+}
+
 TEST(LineGraphDescriptor, ReturnsNoRowsForNoSegments) {
   const cv::Mat rows = describe(makeScene({}));
   EXPECT_EQ(rows.rows, 0);

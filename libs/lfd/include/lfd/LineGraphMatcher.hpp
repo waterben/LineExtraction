@@ -322,7 +322,7 @@ class LineGraphMatcher {
     }
     if (!rows.empty()) ret.appearance = pickRows(rows, ret.index);
     // All segments describe their surroundings, also those that are not matched.
-    if (options_.context_weight > 0) ret.context = pickRows(descriptor_.compute(segments, graph), ret.index);
+    if (options_.context_weight > 0) ret.context = descriptor_.compute(segments, graph, ret.index);
     return ret;
   }
 

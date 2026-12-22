@@ -14,8 +14,10 @@ from lsfm.synthetic.evaluation import (
     annotated_junctions,
     evaluate_detection,
     evaluate_junctions,
+    evaluate_ranked_matches,
     evaluate_reconstruction,
     evaluation_summary,
+    line_correspondences,
 )
 
 
@@ -169,6 +171,119 @@ class TestAnnotatedJunctions:
         for tolerance in (-1.0, float("nan")):
             with pytest.raises(ValueError, match="tolerance"):
                 annotated_junctions(np.zeros((1, 4)), tolerance=tolerance)
+
+
+class TestLineCorrespondences:
+    """Tests for the segments of two images that show the same line."""
+
+    REFERENCE = np.array([[0.0, 0.0, 40.0, 0.0]])
+
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [
+            ([0.0, 0.0, 40.0, 0.0], True),
+            ([5.0, 3.9, 35.0, 3.9], True),
+            ([5.0, 4.1, 35.0, 4.1], False),
+            # 7 and 9 degrees
+            ([0.0, 0.0, 29.78, 3.66], True),
+            ([0.0, 0.0, 19.75, 3.13], False),
+            # the other way round is another edge
+            ([40.0, 0.0, 0.0, 0.0], False),
+            # 8 and 4 of 20 px are shared
+            ([32.0, 0.0, 52.0, 0.0], True),
+            ([36.0, 0.0, 56.0, 0.0], False),
+            ([50.0, 0.0, 90.0, 0.0], False),
+            # a short piece
+            ([10.0, 1.0, 20.0, 1.0], True),
+            ([10.0, 0.0, 10.0, 0.0], False),
+            ([10.0, 0.0, np.nan, 0.0], False),
+        ],
+    )
+    def test_position_and_direction(self, target: list[float], expected: bool) -> None:
+        found = line_correspondences(self.REFERENCE, np.array([target]))
+        assert found.shape == (1, 1)
+        assert found[0, 0] == expected
+
+    def test_reference_is_mapped(self) -> None:
+        # twice as large, a quarter turn, then moved
+        homography = np.array([[0.0, -2.0, 100.0], [2.0, 0.0, 10.0], [0.0, 0.0, 1.0]])
+        reference = np.array([[0.0, 0.0, 40.0, 0.0], [0.0, 30.0, 40.0, 30.0]])
+        target = np.array([[40.0, 10.0, 40.0, 90.0], [100.0, 10.0, 100.0, 90.0]])
+        np.testing.assert_array_equal(
+            line_correspondences(reference, target, homography),
+            [[False, True], [True, False]],
+        )
+
+    def test_pieces_all_correspond(self) -> None:
+        target = np.array([[0.0, 0.0, 18.0, 0.0], [22.0, 0.0, 40.0, 0.0]])
+        assert line_correspondences(self.REFERENCE, target).all()
+
+    def test_beyond_the_horizon_is_nothing(self) -> None:
+        homography = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.05, 0.0, 1.0]])
+        target = np.array([[0.0, 0.0, 40.0, 0.0], [0.0, 0.0, -40.0, 0.0]])
+        assert not line_correspondences(self.REFERENCE, target, homography).any()
+
+    def test_empty_and_wrong_shapes(self) -> None:
+        none = np.empty((0, 4))
+        assert line_correspondences(none, self.REFERENCE).shape == (0, 1)
+        assert line_correspondences(self.REFERENCE, none).shape == (1, 0)
+        with pytest.raises(ValueError, match="reference"):
+            line_correspondences(np.zeros((2, 2)), none)
+        with pytest.raises(ValueError, match="target"):
+            line_correspondences(none, np.zeros(4))
+        with pytest.raises(ValueError, match="homography"):
+            line_correspondences(none, none, np.eye(2))
+
+
+class TestEvaluateRankedMatches:
+    """Tests for the score of a ranked list of matches."""
+
+    def test_wrong_match_lowers_the_later_ones(self) -> None:
+        # four segments have a counterpart, the fifth has none
+        correct = np.eye(5, dtype=bool)
+        correct[4, 4] = False
+        matches = np.array([[0, 0], [1, 2], [2, 2], [4, 4]])
+        metrics = evaluate_ranked_matches(matches, correct, top=2)
+        # correct at ranks 1 and 3, out of 4 possible
+        assert metrics.average_precision == pytest.approx((1 + 2 / 3) / 4)
+        # 2 correct among 3 matches and 4 possible
+        assert metrics.best_f1 == pytest.approx(2 * 2 / (3 + 4))
+        assert metrics.top_precision == pytest.approx(0.5)
+        assert (metrics.n_correct, metrics.n_matches, metrics.n_possible) == (2, 4, 4)
+
+    def test_order_matters(self) -> None:
+        correct = np.eye(3, dtype=bool)
+        good_first = evaluate_ranked_matches(np.array([[0, 0], [1, 2]]), correct)
+        bad_first = evaluate_ranked_matches(np.array([[1, 2], [0, 0]]), correct)
+        assert good_first.average_precision == pytest.approx(1 / 3)
+        assert bad_first.average_precision == pytest.approx(1 / 6)
+
+    def test_any_counterpart_counts_once(self) -> None:
+        correct = np.array([[True, True], [False, False]])
+        metrics = evaluate_ranked_matches(np.array([[0, 1]]), correct)
+        assert metrics.average_precision == 1
+        assert metrics.n_possible == 1
+
+    def test_nothing_matched_or_nothing_to_match(self) -> None:
+        none = np.empty((0, 2), dtype=int)
+        metrics = evaluate_ranked_matches(none, np.eye(2, dtype=bool))
+        assert (metrics.average_precision, metrics.best_f1) == (0, 0)
+        assert metrics.top_precision == 0
+        impossible = np.zeros((2, 2), dtype=bool)
+        metrics = evaluate_ranked_matches(np.array([[0, 0]]), impossible)
+        assert math.isnan(metrics.average_precision)
+        assert metrics.best_f1 == 0
+
+    def test_refuses_wrong_arguments(self) -> None:
+        correct = np.eye(2, dtype=bool)
+        with pytest.raises(ValueError, match="matches"):
+            evaluate_ranked_matches(np.array([0, 1]), correct)
+        with pytest.raises(ValueError, match="correct"):
+            evaluate_ranked_matches(np.array([[0, 1]]), correct[0])
+        with pytest.raises(ValueError, match="at most once"):
+            evaluate_ranked_matches(np.array([[0, 1], [0, 0]]), correct)
+        with pytest.raises(ValueError, match="top"):
+            evaluate_ranked_matches(np.array([[0, 1]]), correct, top=0)
 
 
 class TestEvaluateReconstruction:

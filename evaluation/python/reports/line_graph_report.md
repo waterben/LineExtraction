@@ -3,7 +3,9 @@
 **Date:** 2026-12-22
 
 How well does `LineGraph` (see [libs/lsd](../../../libs/lsd/README.md)) do on
-photos and on rendered scenes?
+photos and on rendered scenes? The first part scores its junctions, the second
+the matching of two graphs by `LineGraphMatcher` (see
+[libs/lfd](../../../libs/lfd/README.md)).
 
 ## Junctions
 
@@ -89,3 +91,96 @@ at least a given length:
   [libs/lsd](../../../libs/lsd/README.md#3-line-graph).
 - No published figure uses the same junctions, so these numbers are not
   compared with other methods.
+
+## Matching
+
+### What is compared
+
+Do segments match better together with the segments around them than by LBD
+alone? Four ways to match get the same segments and the same LBD descriptors:
+
+- **LBD:** pairs that are each other's nearest descriptor, ranked by the ratio
+  of the nearest to the second-nearest distance.
+- **LBD + surroundings:** the same, with the distance of `LineGraphDescriptor`
+  added to that of LBD.
+- **Graph matching, LBD only:** `LineGraphMatcher` without that descriptor.
+- **Graph matching:** `LineGraphMatcher` with its default settings.
+
+`LsdEL` detects the segments in both images, with the edge thresholds 0.05 and
+0.12 instead of the lower defaults 0.004 and 0.012. Only segments of at least 15 px take part. LBD
+has 9 bands of 7 px, and every segment runs in the direction of its contrast.
+
+| Set | Pairs | Which segments show the same line |
+|---|---|---|
+| HPatches | 50: ten sequences of buildings, images 2 to 6 against image 1 | Same direction within 8 degrees, ends within 4 px, 30 % overlap, after mapping by the known homography |
+| Rendered church | 102: views 10, 20 and 30 degrees apart, all around it | Both lie on the same 3D line of the scene |
+
+Photos are scaled down to 800 px on the longer side. On the rendered views, a
+match counts only if the segment of the first image lies on a listed 3D line.
+The others come from textures, and their true partner is not known. A listed
+line matched to a texture counts as wrong.
+
+- **AP** is the average precision: how high the right matches rank, counting
+  the segments that have a counterpart but no right match as 0.
+- **Best F1** is the best balance of precision and recall over all cuts of the
+  ranked list.
+- **Top 30** is the precision of the 30 best matches.
+
+All are means over the image pairs. The settings of the matcher were chosen on
+13 other HPatches sequences.
+
+### How to reproduce
+
+```bash
+./tools/scripts/setup_hpatches.sh
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
+```
+
+### Results
+
+HPatches, by target image (a higher number is a larger change of view):
+
+| Method | AP | best F1 | top 30 | AP 2 | AP 3 | AP 4 | AP 5 | AP 6 |
+|---|---|---|---|---|---|---|---|---|
+| LBD | 0.373 | 0.475 | 0.876 | 0.549 | 0.368 | 0.363 | 0.293 | 0.289 |
+| LBD + surroundings | 0.495 | 0.590 | 0.909 | 0.712 | 0.498 | 0.511 | 0.388 | 0.364 |
+| Graph matching, LBD only | 0.599 | 0.686 | 0.964 | 0.780 | 0.626 | 0.620 | 0.510 | 0.459 |
+| Graph matching | 0.632 | 0.703 | 0.951 | 0.811 | 0.656 | 0.679 | 0.541 | 0.470 |
+
+Rendered views, by the angle between them in degrees:
+
+| Method | AP | best F1 | AP 10 | AP 20 | AP 30 |
+|---|---|---|---|---|---|
+| LBD | 0.459 | 0.588 | 0.689 | 0.441 | 0.234 |
+| LBD + surroundings | 0.730 | 0.803 | 0.948 | 0.728 | 0.501 |
+| Graph matching, LBD only | 0.856 | 0.904 | 0.953 | 0.853 | 0.756 |
+| Graph matching | 0.841 | 0.880 | 0.951 | 0.857 | 0.707 |
+
+| Set | Segments of at least 15 px per image | With a counterpart |
+|---|---|---|
+| HPatches | 750 | 365 |
+| Rendered church | 13 | 8 |
+
+The rendered views have too few segments for a top 30. Matching two HPatches
+graphs took 0.4 s per pair, on four cores that ran four pairs at a time.
+
+Of 18.5 matched junctions per HPatches pair, 15.3 lie within 4 px of their true
+place.
+
+### Reading
+
+- **Graph matching beats LBD alone** on both sets and at every level: the
+  average precision rises from 0.37 to 0.63 on the photos and from 0.46 to 0.84
+  on the rendered views.
+- **The support of the neighbors is the larger part of the gain.** On the photos
+  it alone reaches 0.60, the descriptor alone 0.50. On the rendered views it is
+  0.86 and 0.73.
+- **Both together are not always better.** The descriptor helps on the photos
+  (0.60 to 0.63), but makes their 30 best matches slightly worse, and it costs a
+  little on the rendered views at 30 degrees.
+- **Depth does not break the method** at these angles, although it expects
+  neighbors to move alike. This rests on one scene with about 13 segments in a
+  view, though. HPatches scenes are flat, which favors the method.
+- **Matched junctions are few but mostly right** (83 %). They need two matched
+  segments that meet in both images.
+- Real photos of scenes with depth were not measured.

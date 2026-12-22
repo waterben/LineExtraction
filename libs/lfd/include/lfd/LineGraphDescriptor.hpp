@@ -17,8 +17,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -160,13 +162,34 @@ class LineGraphDescriptor {
   ///   when there are no segments.
   /// @throws std::invalid_argument When the graph does not have one edge per segment.
   cv::Mat compute(const SegmentVector& segments, const LineGraph<FT>& graph) const {
+    std::vector<std::size_t> all(segments.size());
+    std::iota(all.begin(), all.end(), std::size_t{0});
+    return compute(segments, graph, all);
+  }
+
+  /// @brief Describe some of the segments by all segments around them.
+  /// @param segments The segments.
+  /// @param graph The graph of these segments, edge `i` belonging to segment `i`.
+  /// @param index Indices of the segments to describe.
+  /// @return A CV_32F matrix with one row per entry of `index`, the same as in the matrix of all segments.
+  /// @throws std::invalid_argument When the graph does not have one edge per segment.
+  /// @throws std::out_of_range When an index names no segment.
+  cv::Mat compute(const SegmentVector& segments,
+                  const LineGraph<FT>& graph,
+                  const std::vector<std::size_t>& index) const {
     const std::vector<detail::OrientedSegment> oriented = detail::orientSegments(segments, graph);
-    cv::Mat ret(static_cast<int>(oriented.size()), static_cast<int>(size()), CV_32F, cv::Scalar(0));
+    // A detection can hold many more short segments than long ones.
+    std::vector<detail::OrientedSegment> neighbors;
+    std::copy_if(oriented.begin(), oriented.end(), std::back_inserter(neighbors), [this](const auto& segment) {
+      return segment.length > 0 && segment.length >= static_cast<double>(options_.min_length);
+    });
+    cv::Mat ret(static_cast<int>(index.size()), static_cast<int>(size()), CV_32F, cv::Scalar(0));
     std::vector<double> histogram(size());
-    for (std::size_t i = 0; i != oriented.size(); ++i) {
-      if (!(oriented[i].length > 0)) continue;
+    for (std::size_t i = 0; i != index.size(); ++i) {
+      const detail::OrientedSegment& center = oriented.at(index[i]);
+      if (!(center.length > 0)) continue;
       std::fill(histogram.begin(), histogram.end(), 0.0);
-      accumulate(oriented, i, histogram);
+      accumulate(center, neighbors, histogram);
       normalize(histogram, std::span<float>(ret.ptr<float>(static_cast<int>(i)), histogram.size()));
     }
     return ret;
@@ -199,18 +222,14 @@ class LineGraphDescriptor {
   }
 
   /// @brief Add all neighbors of one segment to its histogram.
-  /// @param segments All segments.
-  /// @param target Index of the segment to describe.
+  /// @param center The segment to describe.
+  /// @param neighbors All segments that count as neighbors. The segment itself may be among them, as it is too near.
   /// @param histogram Ring by ring, position bin by position bin, direction bin by direction bin.
-  void accumulate(const std::vector<detail::OrientedSegment>& segments,
-                  std::size_t target,
+  void accumulate(const detail::OrientedSegment& center,
+                  const std::vector<detail::OrientedSegment>& neighbors,
                   std::vector<double>& histogram) const {
-    const detail::OrientedSegment& center = segments[target];
     const double radius = static_cast<double>(options_.radius);
-    const double min_length = static_cast<double>(options_.min_length);
-    for (std::size_t i = 0; i != segments.size(); ++i) {
-      const detail::OrientedSegment& other = segments[i];
-      if (i == target || !(other.length > 0 && other.length >= min_length)) continue;
+    for (const detail::OrientedSegment& other : neighbors) {
       const double dx = other.x - center.x, dy = other.y - center.y;
       const double distance = std::hypot(dx, dy);
       if (!(distance > 1 && distance < radius)) continue;

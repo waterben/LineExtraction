@@ -96,6 +96,29 @@ py_binary(
     ],
 )
 
+# Line graph benchmark — graph matching against LBD alone on HPatches and
+# rendered views
+# Usage:
+#   bazel run -c opt //evaluation/python:line_graph_benchmark
+#   bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
+py_binary(
+    name = "line_graph_benchmark",
+    srcs = ["tools/line_graph_benchmark.py"],
+    data = [
+        "//resources/datasets:hpatches",
+    ],
+    main = "tools/line_graph_benchmark.py",
+    deps = [
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
 # Detector statistics — accuracy evaluation across datasets
 # Usage:
 #   bazel run //evaluation/python:detector_statistics -- \

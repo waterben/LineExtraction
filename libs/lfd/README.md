@@ -76,6 +76,8 @@ The `lfd` library provides a unified framework for:
 - Holds up where many segments look alike
 - Matches the junctions of the two graphs whose segments are matched
 - Needs a similar scale and a moderately different view in the two images
+- On photos of buildings the average precision rises from 0.37 with LBD alone to
+  0.63 ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
 
 **Line Matcher** (`lineMatching.hpp`):
 

@@ -53,11 +53,13 @@ Touches: `libs/lfd/include/lfd/LineGraphMatcher.hpp`, `libs/lfd/tests/`, `libs/l
 Depends: WP-001, WP-003
 Touches: `python/lsfm/synthetic/`, `evaluation/python/`, `docs/internal/backlog.md`
 
-- [ ] 4.1 Ranked matches are scored against the segments that show the same line
+- [x] 4.1 Ranked matches are scored against the segments that show the same line
   - Test: `python/lsfm/synthetic/tests/test_evaluation.py::TestEvaluateRankedMatches` -- fails today because no such metric exists
   - Change: `python/lsfm/synthetic/evaluation.py`, `python/lsfm/synthetic/__init__.py`, `python/lsfm/synthetic/tests/test_evaluation.py`
   - Validate: `bazel test //python/lsfm/synthetic:test_evaluation`
-- [ ] 4.2 One command compares LBD alone with graph matching on HPatches and rendered views, and the report answers the question
+  - Outcome: `bazel test //python/lsfm/synthetic:test_evaluation` passed (2026-12-22).
+- [x] 4.2 One command compares LBD alone with graph matching on HPatches and rendered views, and the report answers the question
   - Test: none -- a command over downloaded photos that never enter the repository; what it computes is tested by 4.1
   - Change: `evaluation/python/tools/line_graph_benchmark.py`, `evaluation/python/BUILD.bazel`, `evaluation/python/README.md`, `evaluation/python/reports/line_graph_report.md`, `docs/internal/backlog.md`
   - Validate: `bazel run //evaluation/python:line_graph_benchmark`
+  - Outcome: `bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4` (2026-12-22): on 50 HPatches pairs the average precision rises from 0.373 with LBD alone to 0.632 with graph matching, and at each of the five levels; on 102 rendered pairs from 0.459 to 0.841. The answer to the question is yes. An unoptimized run took more than 10 minutes, so the tool's usage names `-c opt`, and `LineGraphDescriptor.hpp` and `LineGraphMatcher.hpp` now describe only the segments that are matched, which cut one match of 7170 detected and 905 usable segments from 1.2 s to 0.4 s.
