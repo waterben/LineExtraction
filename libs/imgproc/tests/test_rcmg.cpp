@@ -43,3 +43,34 @@ TEST(RCMGTest, Smoke) {
   auto mr = rcmg.magnitudeRange();
   EXPECT_GT(mr.upper, 0);
 }
+
+// The second run writes into images of the size it already has. Without clearing them, the margin keeps what is there.
+template <class RCMG>
+static void expectMarginOfZeros(const cv::Mat& img, int mask) {
+  RCMG rcmg(mask);
+  rcmg.process(img);
+  rcmg.magnitude().setTo(77);
+  rcmg.gx().setTo(77);
+  rcmg.gy().setTo(77);
+  cv::Mat gx, gy, mag, dir;
+  rcmg.process(img, gx, gy, mag, dir);
+
+  const int half = (mask - 1) / 2;
+  const cv::Rect inside(half, half, img.cols - 2 * half, img.rows - 2 * half - 1);
+  EXPECT_GT(cv::countNonZero(mag(inside)), 0);
+  for (const cv::Mat& result : {gx, gy, mag, dir}) {
+    cv::Mat margin = result.clone();
+    margin(inside).setTo(0);
+    EXPECT_EQ(cv::countNonZero(margin), 0) << "mask " << mask;
+  }
+}
+
+TEST(RCMGTest, MarginIsZero) {
+  const cv::Mat color = makeColorStep(20, 24);
+  cv::Mat gray(20, 24, CV_8U, cv::Scalar(10));
+  gray.colRange(12, 24).setTo(200);
+  for (const int mask : {3, 5, 7}) {
+    expectMarginOfZeros<lsfm::RCMGradient<uchar, 3, short, int, float>>(color, mask);
+    expectMarginOfZeros<lsfm::RCMGradient<uchar, 1, short, int, float>>(gray, mask);
+  }
+}

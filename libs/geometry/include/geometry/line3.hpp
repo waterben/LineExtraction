@@ -361,7 +361,7 @@ class Line3 {
   template <typename T, typename MatrixType>
   static MatrixType pseudoInverse(const MatrixType& a, T epsilon = lsfm::LIMITS<FT>::tau()) {
     Eigen::JacobiSVD<MatrixType> svd(a, Eigen::ComputeThinU | Eigen::ComputeThinV);
-    T tolerance = epsilon * std::max(a.cols(), a.rows()) * svd.singularValues().array().abs()(0);
+    T tolerance = epsilon * static_cast<T>(std::max(a.cols(), a.rows())) * svd.singularValues().array().abs()(0);
     return svd.matrixV() *
            (svd.singularValues().array().abs() > tolerance)
                .select(svd.singularValues().array().inverse(), 0)
@@ -406,8 +406,6 @@ class Line3 {
       Q(0, 2) = e2[0];
       Q(1, 2) = e2[1];
       Q(2, 2) = e2[2];
-      std::cout << "shift and negate reached!" << std::endl;
-
     } else {
       Vec3<FT> lXm = l.cross(m);
       FT lXmNorm = detail::sqrt(lXm.dot(lXm));

@@ -1562,14 +1562,6 @@ libs/lfd/include/lfd/FeatureFilter.hpp: the comment on filterState does not open
 libs/lfd/include/lfd/FeatureFilter.hpp: the comment on matchIdx does not open with @brief
 libs/lfd/include/lfd/FeatureFilter.hpp: the comment on queryIdx does not open with @brief
 libs/lfd/include/lfd/GenericDescriptor.hpp: the comment on data does not open with @brief
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: float_type has no /// comment
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: geometric_type has no /// comment
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: geometric_vector has no /// comment
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on TwoPI does not open with @brief
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on angle does not open with @brief
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on ldLeft_ does not open with @brief
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on ldRight_ does not open with @brief
-libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on length does not open with @brief
 libs/lfd/include/lfd/LRDescriptor.hpp: LRDescritpor<FT, cn> has no /// comment
 libs/lfd/include/lfd/LRDescriptor.hpp: the comment on data does not open with @brief
 libs/lfd/include/lfd/MotionDescriptor.hpp: the comment on midPoint does not open with @brief

@@ -1,566 +1,334 @@
 //*****************************************************************************************
-/// \copyright (c) 2016-2026 Manuel Lange & Benjamin Wassermann
+/// \copyright (c) 2016-2026 Benjamin Wassermann
 // ---------------------------------------------------------------------------------------
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file PairwiseLineMatcher.hpp
-/// @brief Pairwise line matcher for stereo or temporal correspondence.
-/// Provides matching between pairs of line sets with optional filtering.
+/// @brief Line matching by the geometry of line pairs.
+/// Implements the graph matching described by L. Zhang and R. Koch, "An efficient and robust line
+/// segment matching approach based on LBD descriptor and pairwise geometric consistency", Journal
+/// of Visual Communication and Image Representation 24(7), 2013. The spectral technique it uses is
+/// from M. Leordeanu and M. Hebert, "A spectral technique for correspondence problems using
+/// pairwise constraints", ICCV 2005.
 
 #pragma once
 
-// clang-format off
-// OpenCV before ARPACK++, whose EMPTY macro breaks cv::FileNode
 #include <geometry/line.hpp>
-
-#include <arpack++/arlsmat.h>
-#include <arpack++/arlssym.h>
-// clang-format on
+#include <lfd/FeatureFilter.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <iostream>
+#include <cstddef>
 #include <limits>
-#include <map>
-#include <utility>
+#include <numbers>
+#include <numeric>
 #include <vector>
 
 namespace lsfm {
 
-/// @brief Pairwise line matcher using spectral techniques for stereo or temporal line correspondence.
+/// @brief Selects the matches whose lines are arranged alike in both images.
+/// Every candidate is a node of a graph. An edge connects two candidates if their two lines in the
+/// left image are arranged as their two lines in the right image, and its weight tells how well
+/// geometry and descriptors agree. The candidates of the largest consistent group have the largest
+/// entries in the principal eigenvector of the graph's adjacency matrix. They are taken in that
+/// order, each line at most once, and each match only if it lies on the same side of the matches
+/// taken before it in both images.
 ///
-/// Matches line segments between two images by building a symmetric adjacency matrix
-/// encoding pairwise geometric constraints and solving for its principal eigenvector.
-/// Based on the spectral technique by M. Leordeanu for correspondence problems using
-/// pairwise constraints.
-/// @tparam FT Floating-point type used for geometric computations.
-/// @tparam DT Descriptor type used for line appearance matching.
+/// Only lines of the same image are compared with each other, so the images may be shifted, turned
+/// and scaled against each other. A candidate needs others to agree with: a single one never
+/// becomes a match. Time and memory grow with the square of the number of candidates, so reduce them
+/// first, for example with a FeatureFilter or with the nearest neighbors of FmBruteForce.
+/// @tparam FT Float type for computations
+/// @tparam DT Descriptor type with a method `FT distance(const DT&) const`
 template <class FT, class DT>
 class PairwiseLineMatcher {
-  /// @brief Comparator for descending order in the eigen-value map.
-  struct CompareL {
-    /// @brief Compare two values in descending order.
-    /// @param lhs Left-hand side value.
-    /// @param rhs Right-hand side value.
-    /// @return True if lhs is greater than rhs.
-    bool operator()(const FT& lhs, const FT& rhs) const { return lhs > rhs; }
-  };
-
-  /// @brief Multimap storing eigenvalues (descending) mapped to their indices.
-  typedef std::multimap<FT, unsigned int, CompareL> EigenMAP;
-
-  /// @brief Precomputed geometric data for a single line segment.
-  struct LineData {
-    /// @brief Default constructor.
-    LineData() : angle(0), start(), end() {}
-
-    /// @brief Construct LineData from angle and endpoints.
-    /// @param a Angle of the line segment.
-    /// @param s Start point of the line segment.
-    /// @param e End point of the line segment.
-    LineData(FT a, const Vec2<FT>& s, const Vec2<FT>& e) : angle(a), start(s), end(e) {}
-
-    /// @brief Angle of the line segment.
-    FT angle;
-    /// @brief Start point of the line segment.
-    Vec2<FT> start;
-    /// @brief End point of the line segment.
-    Vec2<FT> end;
-  };
-
-  /// @brief Precomputed geometric data for left image lines.
-  std::vector<LineData> lineDataLeft_;
-  /// @brief Precomputed geometric data for right image lines.
-  std::vector<LineData> lineDataRight_;
-
  public:
-  /// @brief Floating-point type.
+  /// @brief Float type used.
   typedef FT float_type;
-  /// @brief Descriptor type for line appearance.
+  /// @brief Descriptor type.
   typedef DT descriptor_type;
-  /// @brief Geometric primitive type (line segment).
+  /// @brief Geometric element type.
   typedef LineSegment<FT> geometric_type;
 
-
-  /// @brief Construct a PairwiseLineMatcher with default thresholds.
-  PairwiseLineMatcher()
-      : lineDataLeft_(),
-        lineDataRight_(),
-        relativeAngleDifferenceThreshold_(static_cast<FT>(0.7854)),
-        intersectionRationDifThreshold_(1),
-        projectionRationDifThreshold_(1),
-        descriptorDifThreshold_(static_cast<FT>(0.35)),
-        weightOfMeanEigenVec_(static_cast<FT>(0.1)),
-        minOfEigenVec_(0),
-        eigenMap_() {}
-
-  /// @brief Match lines using a 1D candidate list.
-  ///
-  /// Builds the adjacency matrix from the candidate matches and extracts the
-  /// final correspondences from its principal eigenvector.
-  /// @tparam GV Container type for geometric line segments.
-  /// @tparam DV Container template for descriptors.
-  /// @tparam DVArgs Additional template arguments for the descriptor container.
-  /// @tparam MV Container type for match results.
-  /// @param left Line segments from the left (query) image.
-  /// @param right Line segments from the right (match) image.
-  /// @param qDsc Descriptors for the left (query) lines.
-  /// @param mDsc Descriptors for the right (match) lines.
-  /// @param cm Candidate matches (input); distances may be updated in place.
-  /// @param ret Output container for the final match results.
-  template <class GV, template <class, class...> class DV, class... DVArgs, class MV>
-  void match1D(
-      const GV& left, const GV& right, const DV<DT, DVArgs...>& qDsc, const DV<DT, DVArgs...>& mDsc, MV& cm, MV& ret) {
-    buildAdjacencyMatrix_(left, right, qDsc, mDsc, cm);
-    matchingResultFromPrincipalEigenvector_(cm, ret);
+  /// @brief Match lines by one list of candidates.
+  /// @tparam GV Vector type of the lines
+  /// @tparam DV Vector type of the descriptors
+  /// @param left Lines of the left image.
+  /// @param right Lines of the right image.
+  /// @param qDsc Descriptors of the left lines.
+  /// @param mDsc Descriptors of the right lines.
+  /// @param candidates Pairs to choose from. A distance that is still the largest value of FT is computed from the
+  /// descriptors and stored. Masked pairs are skipped.
+  /// @param result The matches, the most consistent one first.
+  /// @throws std::out_of_range if a candidate names a line or descriptor that does not exist.
+  template <class GV, class DV>
+  void match1D(const GV& left,
+               const GV& right,
+               const DV& qDsc,
+               const DV& mDsc,
+               std::vector<DescriptorMatch<FT>>& candidates,
+               std::vector<DescriptorMatch<FT>>& result) const {
+    std::vector<Node> nodes;
+    addNodes(left, right, qDsc, mDsc, candidates, nodes);
+    result = select(nodes);
   }
 
-  /// @brief Match lines using a 2D candidate matrix (multiple match lists).
-  ///
-  /// Flattens the 2D candidate structure into a single list and delegates
-  /// to match1D for adjacency matrix construction and eigenvector extraction.
-  /// @tparam GV Container type for geometric line segments.
-  /// @tparam DV Container template for descriptors.
-  /// @tparam DVArgs Additional template arguments for the descriptor container.
-  /// @tparam MVV Container-of-containers type for 2D candidate matches.
-  /// @tparam MV Container type for match results.
-  /// @param left Line segments from the left (query) image.
-  /// @param right Line segments from the right (match) image.
-  /// @param qDsc Descriptors for the left (query) lines.
-  /// @param mDsc Descriptors for the right (match) lines.
-  /// @param cm 2D candidate match structure to flatten and process.
-  /// @param ret Output container for the final match results.
-  template <class GV, template <class, class...> class DV, class... DVArgs, class MVV, class MV>
+  /// @brief Match lines by a list of candidates per left line.
+  /// @tparam GV Vector type of the lines
+  /// @tparam DV Vector type of the descriptors
+  /// @param left Lines of the left image.
+  /// @param right Lines of the right image.
+  /// @param qDsc Descriptors of the left lines.
+  /// @param mDsc Descriptors of the right lines.
+  /// @param candidates Lists of pairs to choose from. A distance that is still the largest value of FT is computed from
+  /// the descriptors and stored. Masked pairs are skipped.
+  /// @param result The matches, the most consistent one first.
+  /// @throws std::out_of_range if a candidate names a line or descriptor that does not exist.
+  template <class GV, class DV>
   void match2D(const GV& left,
                const GV& right,
-               const DV<DT, DVArgs...>& qDsc,
-               const DV<DT, DVArgs...>& mDsc,
-               const MVV& cm,
-               MV& ret) {
-    typename MVV::value_type mv;
-    decltype(mv.size()) sz = 0;
-    for_each(cm.begin(), cm.end(), [&sz](const typename MVV::value_type& v) { sz += v.size(); });
-    mv.reserve(sz);
-    for_each(cm.begin(), cm.end(),
-             [&mv](const typename MVV::value_type& v) { mv.insert(mv.end(), v.begin(), v.end()); });
-    std::cout << "candidates: " << mv.size() << std::endl;
-    match1D(left, right, qDsc, mDsc, mv, ret);
-  }
-
-  /// @brief Constant: 2 * pi.
-  static constexpr FT TwoPI = static_cast<FT>(2 * CV_PI);
-  /// @brief Constant: pi.
-  static constexpr FT PI = static_cast<FT>(CV_PI);
-  /// @brief Constant: infinity (numeric max of FT).
-  static constexpr FT Inf = std::numeric_limits<FT>::max();
-
- private:
-  /// @brief Build the symmetric non-negative adjacency matrix.
-  ///
-  /// Constructs matrix M whose nodes are potential assignments a = (i_l, j_r)
-  /// and whose edge weights measure pairwise agreement between assignments.
-  /// Applies geometric constraints (angle, intersection ratio, projection ratio)
-  /// and descriptor distance filtering.
-  /// @see "A spectral technique for correspondence problems using pairwise
-  ///       constraints" by M. Leordeanu.
-  /// @tparam GV Container type for geometric line segments.
-  /// @tparam DV Container template for descriptors.
-  /// @tparam DVArgs Additional template arguments for the descriptor container.
-  /// @tparam MV Container type for candidate matches.
-  /// @param left Line segments from the left (query) image.
-  /// @param right Line segments from the right (match) image.
-  /// @param qDsc Descriptors for the left (query) lines.
-  /// @param mDsc Descriptors for the right (match) lines.
-  /// @param cm Candidate matches; distances may be lazily computed and updated.
-  template <class GV, template <class, class...> class DV, class... DVArgs, class MV>
-  void buildAdjacencyMatrix_(
-      const GV& left, const GV& right, const DV<DT, DVArgs...>& qDsc, const DV<DT, DVArgs...>& mDsc, MV& cm) {
-    const size_t numLineLeft = left.size();
-    const size_t numLineRight = right.size();
-
-    // precompute often used data
-    lineDataLeft_.clear();
-    lineDataLeft_.reserve(numLineLeft);
-    lineDataRight_.clear();
-    lineDataRight_.reserve(numLineRight);
-
-    for_each(left.begin(), left.end(), [this](const geometric_type& l) {
-      this->lineDataLeft_.push_back(LineData(l.angle(), l.startPoint(), l.endPoint()));
-    });
-
-    for_each(right.begin(), right.end(), [this](const geometric_type& l) {
-      this->lineDataRight_.push_back(LineData(l.angle(), l.startPoint(), l.endPoint()));
-    });
-
-
-    // Build the adjacency matrix which reflect the geometric constraints between nodes.
-    // The matrix is stored in the Compressed Sparse Column(CSC) format.
-    const size_t dim = cm.size();  // Dimension of the problem.
-    int nnz = 0;                   // Number of nonzero elements in adjacenceMat.
-    // adjacenceVec only store the lower part of the adjacency matrix which is a symmetric matrix.
-    //                     | 0  1  0  2  0 |
-    //                     | 1  0  3  0  1 |
-    // eg:  adjMatrix =    | 0  3  0  2  0 |
-    //                     | 2  0  2  0  3 |
-    //                     | 0  1  0  3  0 |
-    //     adjacenceVec = [0,1,0,2,0,0,3,0,1,0,2,0,0,3,0]
-    //
-
-    std::vector<FT> adjacenceVec(dim * (dim + 1) / 2, FT(0));
-
-    // In order to save computational time, the following variables are used to store
-    // the pairwise geometric information which has been computed and will be reused many times
-    // later. The reduction of computational time is at the expenses of memory consumption.
-    struct Data {
-      Data() : bComputed(false), intersecRatio(Inf), projRatio(Inf) {}
-
-      bool bComputed;    // flags to show whether the ith pair of left / right image has already been computed.
-      FT intersecRatio;  // the ratios of intersection point and the line in the left / right pair
-      FT projRatio;      // the point to line distance divided by the projected length of line in the left / right pair.
-    };
-
-    std::vector<Data> vecDataLeft(numLineLeft * numLineLeft, Data());
-    std::vector<Data> vecDataRight(numLineRight * numLineRight, Data());
-    // cv::Mat_<FT> dis(numLineLeft, numLineRight, Inf);
-
-    size_t idLeft1, idLeft2;    // the id of lines in the left pair
-    size_t idRight1, idRight2;  // the id of lines in the right pair
-
-    FT relativeAngleLeft, relativeAngleRight;  // the relative angle of each line pair
-    FT relativeAngleDif, iRatioDif, pRatioDif;
-
-    Vec2<FT> interSectionPoint;
-    FT length1, length2, dis1, dis2;
-    Vec2<FT> sc, se;
-    FT similarity;
-
-    for (size_t j = 0; j != dim; ++j) {  // column
-      idLeft1 = static_cast<size_t>(cm[j].queryIdx);
-      idRight1 = static_cast<size_t>(cm[j].matchIdx);
-      for (size_t i = j + 1; i != dim; ++i) {  // row
-        idLeft2 = static_cast<size_t>(cm[i].queryIdx);
-        idRight2 = static_cast<size_t>(cm[i].matchIdx);
-
-        if ((idLeft1 == idLeft2) || (idRight1 == idRight2)) {
-          continue;  // not satisfy the one to one match condition
-        }
-
-        const LineData& lineDataLeft1 = lineDataLeft_[idLeft1];
-        const LineData& lineDataLeft2 = lineDataLeft_[idLeft2];
-        const LineData& lineDataRight1 = lineDataRight_[idRight1];
-        const LineData& lineDataRight2 = lineDataRight_[idRight2];
-
-        // first compute the relative angle between left pair and right pair.
-        relativeAngleLeft = lineDataLeft1.angle - lineDataLeft2.angle;
-        relativeAngleLeft = (relativeAngleLeft < PI) ? relativeAngleLeft : (relativeAngleLeft - TwoPI);
-        relativeAngleLeft = (relativeAngleLeft > (-PI)) ? relativeAngleLeft : (relativeAngleLeft + TwoPI);
-
-        relativeAngleRight = lineDataRight1.angle - lineDataRight2.angle;
-        relativeAngleRight = (relativeAngleRight < PI) ? relativeAngleRight : (relativeAngleRight - TwoPI);
-        relativeAngleRight = (relativeAngleRight > (-PI)) ? relativeAngleRight : (relativeAngleRight + TwoPI);
-
-        relativeAngleDif = std::abs(relativeAngleLeft - relativeAngleRight);
-        relativeAngleDif = (relativeAngleDif < PI) ? relativeAngleDif : (TwoPI - relativeAngleDif);
-
-        if (relativeAngleDif > relativeAngleDifferenceThreshold_) {
-          continue;  // the relative angle difference is too large;
-        }
-
-
-        const geometric_type& lineLeft1 = left[idLeft1];
-        const geometric_type& lineLeft2 = left[idLeft2];
-        const geometric_type& lineRight1 = right[idRight1];
-        const geometric_type& lineRight2 = right[idRight2];
-
-        Data& dataLeft1 = vecDataLeft[idLeft1 * numLineLeft + idLeft2];
-        Data& dataLeft2 = vecDataLeft[idLeft2 * numLineLeft + idLeft1];
-        Data& dataRight1 = vecDataRight[idRight1 * numLineRight + idRight2];
-        Data& dataRight2 = vecDataRight[idRight2 * numLineRight + idRight1];
-
-        dis1 = cm[j].distance;
-        if (dis1 == Inf) cm[j].distance = dis1 = qDsc[idLeft1].distance(mDsc[idRight1]);
-
-        dis2 = cm[i].distance;
-        if (dis2 == Inf) cm[i].distance = dis2 = qDsc[idLeft2].distance(mDsc[idRight2]);
-
-        if (dis1 > descriptorDifThreshold_ || dis2 > descriptorDifThreshold_) {
-          continue;  // descriptor distance is to large (better to filter by distance before!)
-        }
-
-        // at last, check the intersect point ratio and point to line distance ratio
-        // check whether the geometric information of pairs (idLeft1,idLeft2) and (idRight1,idRight2) have already been
-        // computed.
-        if (!dataLeft1.bComputed) {  // have not been computed yet
-          length1 = lineLeft1.length();
-          length2 = lineLeft2.length();
-
-          if (lineLeft1.intersection(lineLeft2, interSectionPoint)) {
-            sc = interSectionPoint - lineDataLeft1.start;
-            se = lineDataLeft1.end - lineDataLeft1.start;
-            dataLeft1.intersecRatio = (sc.x() * se.x() + sc.y() * se.y()) / (length1 * length1);
-
-            sc = interSectionPoint - lineDataLeft2.start;
-            se = lineDataLeft2.end - lineDataLeft2.start;
-            dataLeft2.intersecRatio = (sc.x() * se.x() + sc.y() * se.y()) / (length2 * length2);
-          }
-
-
-          // project the end points of line1 onto line2 and compute their distances to line2;
-          dataLeft1.projRatio =
-              (lineLeft2.distance(lineDataLeft1.start) + lineLeft2.distance(lineDataLeft1.end)) / length2;
-          dataLeft2.projRatio =
-              (lineLeft1.distance(lineDataLeft2.start) + lineLeft1.distance(lineDataLeft2.end)) / length1;
-
-          // mark them as computed
-          dataLeft1.bComputed = true;
-          dataLeft2.bComputed = true;
-        }
-
-
-        if (!dataRight1.bComputed) {  // have not been computed yet
-          length1 = lineRight1.length();
-          length2 = lineRight2.length();
-
-          if (lineRight1.intersection(lineRight2, interSectionPoint)) {
-            sc = interSectionPoint - lineDataRight1.start;
-            se = lineDataRight1.end - lineDataRight1.start;
-            dataRight1.intersecRatio = (sc.x() * se.x() + sc.y() * se.y()) / (length1 * length1);
-
-            sc = interSectionPoint - lineDataRight2.start;
-            se = lineDataRight2.end - lineDataRight2.start;
-            dataRight2.intersecRatio = (sc.x() * se.x() + sc.y() * se.y()) / (length2 * length2);
-          }
-
-
-          // project the end points of line1 onto line2 and compute their distances to line2;
-          dataRight1.projRatio =
-              (lineRight2.distance(lineDataRight1.start) + lineRight2.distance(lineDataRight1.end)) / length2;
-          dataRight2.projRatio =
-              (lineRight1.distance(lineDataRight2.start) + lineRight1.distance(lineDataRight2.end)) / length1;
-
-          // mark them as computed
-          dataRight1.bComputed = true;
-          dataRight2.bComputed = true;
-        }
-
-        pRatioDif = std::min(std::abs(dataLeft1.projRatio - dataRight1.projRatio),
-                             std::abs(dataLeft2.projRatio - dataRight2.projRatio));
-        if (pRatioDif > projectionRationDifThreshold_) {
-          continue;  // the projection length ratio difference is too large;
-        }
-
-        if ((dataLeft1.intersecRatio == Inf) || (dataLeft2.intersecRatio == Inf) || (dataRight1.intersecRatio == Inf) ||
-            (dataRight2.intersecRatio == Inf)) {
-          // don't consider the intersection length ratio
-          similarity = 4 - dis1 / descriptorDifThreshold_ - dis2 / descriptorDifThreshold_ -
-                       pRatioDif / projectionRationDifThreshold_ - relativeAngleDif / relativeAngleDifferenceThreshold_;
-          adjacenceVec[(2 * dim - j - 1) * j / 2 + i] = similarity;
-          nnz++;
-        } else {
-          iRatioDif = std::min(std::abs(dataLeft1.intersecRatio - dataRight1.intersecRatio),
-                               std::abs(dataLeft2.intersecRatio - dataRight2.intersecRatio));
-          if (iRatioDif > intersectionRationDifThreshold_) {
-            continue;  // the intersection length ratio difference is too large;
-          }
-          // now compute the similarity score between two line pairs.
-          similarity = 5 - dis1 / descriptorDifThreshold_ - dis2 / descriptorDifThreshold_ -
-                       iRatioDif / intersectionRationDifThreshold_ - pRatioDif / projectionRationDifThreshold_ -
-                       relativeAngleDif / relativeAngleDifferenceThreshold_;
-          adjacenceVec[(2 * dim - j - 1) * j / 2 + i] = similarity;
-          nnz++;
-        }
-      }
-    }
-
-    // The nonzero elements of the adjacency matrix, column by column.
-    std::vector<FT> adjacenceMat;
-    adjacenceMat.reserve(static_cast<size_t>(nnz));
-    // The row of each element.
-    std::vector<int> irow;
-    irow.reserve(static_cast<size_t>(nnz));
-    // The first element of each column.
-    std::vector<int> pcol(dim + 1, 0);
-    for (size_t j = 0; j < dim; j++) {    // column
-      for (size_t i = j; i < dim; i++) {  // row
-        const FT value = adjacenceVec[(2 * dim - j - 1) * j / 2 + i];
-        if (value != 0) {
-          adjacenceMat.push_back(value);
-          irow.push_back(static_cast<int>(i));
-        }
-      }
-      pcol[j + 1] = static_cast<int>(irow.size());
-    }
-
-    /* Second step, solve the principal eigenvector of the adjacency matrix using Arpack lib.
-     */
-    ARluSymMatrix<FT> arMatrix(static_cast<int>(dim), nnz, adjacenceMat.data(), irow.data(), pcol.data());
-    // ARPACK++'s constructor copies two members before it sets them, and copies them again once they are
-    // set. An optimized build inlines it here, where GCC reports the first copy.
-#if defined(__GNUC__) && !defined(__clang__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
-    ARluSymStdEig<FT> dprob(2, arMatrix,
-                            "LM");  // Defining what we need: the first eigenvector of arMatrix with largest magnitude.
-#if defined(__GNUC__) && !defined(__clang__)
-#  pragma GCC diagnostic pop
-#endif
-    // Finding eigenvalues and eigenvectors.
-    dprob.FindEigenvectors();
-    // cout << "Number of 'converged' eigenvalues  : " << dprob.ConvergedEigenvalues() << endl;
-    eigenMap_.clear();
-
-    FT meanEigenVec = 0;
-    if (dprob.EigenvectorsFound()) {
-      FT value;
-      for (unsigned int j = 0; j < dim; j++) {
-        value = std::abs(dprob.Eigenvector(1, static_cast<int>(j)));
-        meanEigenVec += value;
-        eigenMap_.insert(std::make_pair(value, j));
-      }
-    }
-    minOfEigenVec_ = weightOfMeanEigenVec_ * meanEigenVec / static_cast<FT>(dim);
-  }
-
-
-  /// @brief Extract final line matches from the principal eigenvector.
-  ///
-  /// Iteratively selects the highest-scoring assignment from the eigenvector map,
-  /// enforces one-to-one constraints and sidedness/angle consistency, and removes
-  /// conflicting candidates.
-  /// @tparam MV Container type for match results.
-  /// @param cm Candidate matches used to build the adjacency matrix.
-  /// @param matchResult Output container for the accepted match correspondences.
-  template <class MV>
-  void matchingResultFromPrincipalEigenvector_(const MV& cm, MV& matchResult) {
-    matchResult.clear();
-    matchResult.reserve(cm.size());
-
-    typename EigenMAP::iterator iter;
-    size_t id;
-    int idLeft2, idRight2;
-    FT relativeAngleLeft, relativeAngleRight;  // the relative angle of each line pair
-    FT relativeAngleDif;
-
-
-    // store eigenMap for debug
-    /*std::fstream resMap;
-    ostringstream fileNameMap;
-    fileNameMap << "eigenVec.txt";
-    resMap.open(fileNameMap.str().c_str(), std::ios::out);
-
-    Matrix<double> mat(linesInLeft.size(), linesInRight.size());
-    mat.SetZero();
-    for (iter = eigenMap_.begin(); iter != eigenMap_.end(); iter++){
-        id = iter->second;
-        resMap << cm[id].queryIdx << "    " << cm[id].matchIdx << "   " << iter->first << endl;
-        mat[cm[id].queryIdx][cm[id].matchIdx] = iter->first;
-    }
-    mat.Save("eigenMap.txt");
-    resMap.flush();
-    resMap.close();*/
-
-
-    /*first try, start from the top element in eigenmap */
-    while (1) {
-      iter = eigenMap_.begin();
-      // if the top element in the map has small value, then there is no need to continue find more matching line pairs;
-      if (iter == eigenMap_.end() || iter->first < minOfEigenVec_) {
-        break;
-      }
-      id = iter->second;
-      const auto& match = cm[id];
-      int idLeft1 = match.queryIdx;
-      int idRight1 = match.matchIdx;
-      matchResult.push_back(match);
-      eigenMap_.erase(iter++);
-
-      const LineData& lineDataLeft1 = lineDataLeft_[static_cast<size_t>(idLeft1)];
-      const LineData& lineDataRight1 = lineDataRight_[static_cast<size_t>(idRight1)];
-
-      // remove all potential assignments in conflict with top matched line pair
-      for (; iter != eigenMap_.end() && iter->first >= minOfEigenVec_;) {
-        id = iter->second;
-        idLeft2 = cm[id].queryIdx;
-        idRight2 = cm[id].matchIdx;
-
-        // check one to one match condition
-        if ((idLeft1 == idLeft2) || (idRight1 == idRight2)) {
-          eigenMap_.erase(iter++);
-          continue;  // not satisfy the one to one match condition
-        }
-
-        const LineData& lineDataLeft2 = lineDataLeft_[static_cast<size_t>(idLeft2)];
-        const LineData& lineDataRight2 = lineDataRight_[static_cast<size_t>(idRight2)];
-
-        // check sidedness constraint, the middle point of line2 should lie on the same side of line1.
-        if (sideOf(lineDataLeft1, lineDataLeft2) * sideOf(lineDataRight1, lineDataRight2) < 0) {
-          eigenMap_.erase(iter++);  // have the different sign, conflict happens.
-          continue;
-        }
-
-        // first compute the relative angle between left pair and right pair.
-        relativeAngleLeft = lineDataLeft1.angle - lineDataLeft2.angle;
-        relativeAngleLeft = (relativeAngleLeft < PI) ? relativeAngleLeft : (relativeAngleLeft - TwoPI);
-        relativeAngleLeft = (relativeAngleLeft > (-PI)) ? relativeAngleLeft : (relativeAngleLeft + TwoPI);
-
-        relativeAngleRight = lineDataRight1.angle - lineDataRight2.angle;
-        relativeAngleRight = (relativeAngleRight < PI) ? relativeAngleRight : (relativeAngleRight - TwoPI);
-        relativeAngleRight = (relativeAngleRight > (-PI)) ? relativeAngleRight : (relativeAngleRight + TwoPI);
-
-        relativeAngleDif = std::abs(relativeAngleLeft - relativeAngleRight);
-        relativeAngleDif = (relativeAngleDif < PI) ? relativeAngleDif : (TwoPI - relativeAngleDif);
-
-        if (relativeAngleDif > relativeAngleDifferenceThreshold_) {
-          eigenMap_.erase(iter++);
-          continue;  // the relative angle difference is too large;
-        }
-        iter++;
-      }
-    }  // end while(stillLoop)
+               const DV& qDsc,
+               const DV& mDsc,
+               std::vector<std::vector<DescriptorMatch<FT>>>& candidates,
+               std::vector<DescriptorMatch<FT>>& result) const {
+    std::vector<Node> nodes;
+    for (std::vector<DescriptorMatch<FT>>& list : candidates) addNodes(left, right, qDsc, mDsc, list, nodes);
+    result = select(nodes);
   }
 
  private:
-  /// @brief Side of a line on which another line of the same image lies.
-  ///
-  /// The direction of a short line is a few degrees off, so it does not tell the side of a point
-  /// that lies almost on the line, and the farther away the point is, the less it does.
-  /// @param line The line
-  /// @param other The other line, which stands for its middle point
-  /// @return 1 or -1 for the two sides, 0 if the point is too close to the line to tell or the line has
-  /// no direction
-  static int sideOf(const LineData& line, const LineData& other) {
-    const Vec2<FT> direction = line.end - line.start;
-    const Vec2<FT> offset = static_cast<FT>(0.5) * (other.start + other.end - line.start - line.end);
-    const FT length = direction.norm();
-    if (!(length > 0)) return 0;
-    const FT distance = (offset.y() * direction.x() - offset.x() * direction.y()) / length;
-    // at least 5 pixels, and about 3 degrees seen from the middle of the line
-    const FT margin = std::max(static_cast<FT>(5), static_cast<FT>(0.05) * offset.norm());
-    if (std::abs(distance) <= margin) return 0;
-    return distance > 0 ? 1 : -1;
+  static constexpr FT maxDescriptorDistance = static_cast<FT>(0.35);
+  static constexpr FT maxAngleDifference = std::numbers::pi_v<FT> / 4;
+  static constexpr FT maxIntersectionDifference = static_cast<FT>(1);  ///< @brief In lengths of the line.
+  static constexpr FT maxProjectionDifference = static_cast<FT>(1);    ///< @brief In lengths of the line.
+  static constexpr FT minScore = static_cast<FT>(0.1);                 ///< @brief Relative to the mean score.
+
+  /// @brief The sine of 5 degrees. The intersection of two lines closer to parallel moves far with every small error of
+  /// their directions.
+  static constexpr FT minSine = static_cast<FT>(0.0872);
+  /// @brief Lines closer than this many pixels to another one have no reliable side.
+  static constexpr FT sideTolerance = static_cast<FT>(2);
+
+  /// @brief A line as the rules need it.
+  struct Shape {
+    /// @brief Take the values of a line segment.
+    /// @param l The line segment.
+    explicit Shape(const geometric_type& l)
+        : start(l.startPoint()), end(l.endPoint()), direction(l.direction()), angle(l.angle()), length(l.length()) {}
+
+    /// @brief Check if the line can be compared with others.
+    /// @return True if it has a direction and a finite position.
+    bool valid() const {
+      return length > 0 && std::isfinite(length) && std::isfinite(angle) && std::isfinite(start.x()) &&
+             std::isfinite(start.y()) && std::isfinite(end.x()) && std::isfinite(end.y());
+    }
+
+    /// @brief Get the distance of a point to the infinite line.
+    /// @param p The point.
+    /// @return The distance in pixels, negative on one side of the line.
+    FT distance(const Vec2<FT>& p) const { return cross(direction, p - start); }
+
+    Vec2<FT> start;      ///< @brief Start point.
+    Vec2<FT> end;        ///< @brief End point.
+    Vec2<FT> direction;  ///< @brief Unit vector from start to end.
+    FT angle;            ///< @brief Direction in radians.
+    FT length;           ///< @brief Length in pixels.
+  };
+
+  /// @brief A candidate that may become a match.
+  struct Node {
+    DescriptorMatch<FT> match;  ///< @brief The candidate.
+    Shape left;                 ///< @brief Its line in the left image.
+    Shape right;                ///< @brief Its line in the right image.
+  };
+
+  /// @brief A consistent partner of a candidate.
+  struct Edge {
+    std::size_t node;  ///< @brief Index of the partner.
+    FT weight;         ///< @brief How well the two agree, from 0 to 5.
+  };
+
+  /// @brief The consistent pairs of candidates, each stored once, at the one with the smaller index.
+  typedef std::vector<std::vector<Edge>> Graph;
+
+  /// @brief Get the z component of the cross product.
+  /// @param a The first vector.
+  /// @param b The second vector.
+  /// @return For unit vectors the sine of the angle from a to b.
+  static FT cross(const Vec2<FT>& a, const Vec2<FT>& b) { return a.x() * b.y() - a.y() * b.x(); }
+
+  /// @brief Compute missing distances and collect the candidates that can be consistent with others.
+  /// @tparam GV Vector type of the lines
+  /// @tparam DV Vector type of the descriptors
+  /// @param left Lines of the left image.
+  /// @param right Lines of the right image.
+  /// @param qDsc Descriptors of the left lines.
+  /// @param mDsc Descriptors of the right lines.
+  /// @param candidates The candidates, which get their missing distances.
+  /// @param nodes The list to add the usable candidates to.
+  template <class GV, class DV>
+  static void addNodes(const GV& left,
+                       const GV& right,
+                       const DV& qDsc,
+                       const DV& mDsc,
+                       std::vector<DescriptorMatch<FT>>& candidates,
+                       std::vector<Node>& nodes) {
+    for (DescriptorMatch<FT>& c : candidates) {
+      if (c.filterState == FS_MASKED) continue;
+      const std::size_t q = static_cast<std::size_t>(c.queryIdx), m = static_cast<std::size_t>(c.matchIdx);
+      if (c.distance == std::numeric_limits<FT>::max()) c.distance = qDsc.at(q).distance(mDsc.at(m));
+      // written so that a distance that is not a number is refused as well
+      if (!(c.distance <= maxDescriptorDistance)) continue;
+      const Node node{c, Shape(left.at(q)), Shape(right.at(m))};
+      if (node.left.valid() && node.right.valid()) nodes.push_back(node);
+    }
   }
 
-  /// @brief Max allowed relative angle difference between line pairs.
-  FT relativeAngleDifferenceThreshold_;
-  /// @brief Max allowed intersection ratio difference.
-  FT intersectionRationDifThreshold_;
-  /// @brief Max allowed projection ratio difference.
-  FT projectionRationDifThreshold_;
-  /// @brief Max allowed descriptor distance for a valid match.
-  FT descriptorDifThreshold_;
-  /// @brief Weight factor applied to mean eigenvector for threshold.
-  FT weightOfMeanEigenVec_;
-  /// @brief Minimum acceptable value in the principal eigenvector.
-  FT minOfEigenVec_;
+  /// @brief Compare the arrangement of two candidates' lines in both images.
+  /// @param a The first candidate.
+  /// @param b The second candidate.
+  /// @return The weight of the edge between them, 0 if they contradict each other.
+  static FT consistency(const Node& a, const Node& b) {
+    if (a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx) return 0;
 
-  /// @brief Map storing the principal eigenvector entries and their indices.
-  ///
-  /// Each entry is (eigenvalue, index). The eigenvalue is used as the key so
-  /// that the map is sorted by eigenvalue in descending order, enabling
-  /// greedy extraction of the best assignments.
-  EigenMAP eigenMap_;
+    const FT turn = (b.left.angle - a.left.angle) - (b.right.angle - a.right.angle);
+    const FT angle = std::abs(std::remainder(turn, 2 * std::numbers::pi_v<FT>)) / maxAngleDifference;
+    if (angle > 1) return 0;
+
+    // Of the two lines, the one that fits better counts: the other one may be found only in part.
+    const FT projection = std::min(std::abs(projectionRatio(a.left, b.left) - projectionRatio(a.right, b.right)),
+                                   std::abs(projectionRatio(b.left, a.left) - projectionRatio(b.right, a.right))) /
+                          maxProjectionDifference;
+    if (projection > 1) return 0;
+
+    const FT intersection = intersectionDifference(a, b) / maxIntersectionDifference;
+    if (intersection > 1) return 0;
+
+    return 5 - angle - projection - intersection - (a.match.distance + b.match.distance) / maxDescriptorDistance;
+  }
+
+  /// @brief Get the distances of a line's ends to another line, relative to its length.
+  /// @param line The line with the ends.
+  /// @param other The other line.
+  /// @return The sum of both distances in lengths of the line.
+  static FT projectionRatio(const Shape& line, const Shape& other) {
+    return (std::abs(other.distance(line.start)) + std::abs(other.distance(line.end))) / line.length;
+  }
+
+  /// @brief Compare where the lines of two candidates cross each other.
+  /// @param a The first candidate.
+  /// @param b The second candidate.
+  /// @return The difference of the position on the line, relative to its length, for the line that fits better. The
+  /// largest allowed one if the lines are nearly parallel, since their crossing then says nothing.
+  static FT intersectionDifference(const Node& a, const Node& b) {
+    const FT sineLeft = cross(a.left.direction, b.left.direction);
+    const FT sineRight = cross(a.right.direction, b.right.direction);
+    if (std::abs(sineLeft) < minSine || std::abs(sineRight) < minSine) return maxIntersectionDifference;
+    const Vec2<FT> left = b.left.start - a.left.start, right = b.right.start - a.right.start;
+    const FT onA = cross(left, b.left.direction) / (sineLeft * a.left.length) -
+                   cross(right, b.right.direction) / (sineRight * a.right.length);
+    const FT onB = cross(left, a.left.direction) / (sineLeft * b.left.length) -
+                   cross(right, a.right.direction) / (sineRight * b.right.length);
+    return std::min(std::abs(onA), std::abs(onB));
+  }
+
+  /// @brief Build the graph of consistent candidates.
+  /// @param nodes The candidates.
+  /// @return The edges per candidate.
+  static Graph buildGraph(const std::vector<Node>& nodes) {
+    Graph graph(nodes.size());
+    for (std::size_t i = 0; i != nodes.size(); ++i) {
+      for (std::size_t j = i + 1; j != nodes.size(); ++j) {
+        const FT weight = consistency(nodes[i], nodes[j]);
+        if (weight > 0) graph[i].push_back(Edge{j, weight});
+      }
+    }
+    return graph;
+  }
+
+  /// @brief Get the principal eigenvector of the graph's adjacency matrix by power iteration.
+  /// @param graph The edges per candidate.
+  /// @return One score per candidate, all zero if no two candidates are consistent.
+  static std::vector<double> principalEigenvector(const Graph& graph) {
+    static constexpr int maxIterations = 100;
+    static constexpr double tolerance = 1e-6;
+    if (graph.empty()) return {};
+    // No weight is negative, so neither is an entry of the vector sought, and this start is never orthogonal to it.
+    std::vector<double> x(graph.size(), 1 / std::sqrt(static_cast<double>(graph.size())));
+    std::vector<double> y(graph.size());
+    for (int iteration = 0; iteration != maxIterations; ++iteration) {
+      std::fill(y.begin(), y.end(), 0.0);
+      for (std::size_t i = 0; i != graph.size(); ++i) {
+        double sum = 0;
+        for (const Edge& e : graph[i]) {
+          sum += static_cast<double>(e.weight) * x[e.node];
+          y[e.node] += static_cast<double>(e.weight) * x[i];
+        }
+        y[i] += sum;
+      }
+      const double value = std::sqrt(std::inner_product(y.begin(), y.end(), y.begin(), 0.0));
+      if (!(value > 0)) return y;
+      // A bipartite graph has the negative of its largest eigenvalue too, and x would alternate between two vectors.
+      // A part of the previous x, as from a matrix with a larger diagonal, prevents that.
+      for (std::size_t i = 0; i != y.size(); ++i) y[i] += value / 4 * x[i];
+      const double norm = std::sqrt(std::inner_product(y.begin(), y.end(), y.begin(), 0.0));
+      double change = 0;
+      for (std::size_t i = 0; i != y.size(); ++i) {
+        const double next = y[i] / norm;
+        change += (next - x[i]) * (next - x[i]);
+        x[i] = next;
+      }
+      if (change < tolerance * tolerance) break;
+    }
+    return x;
+  }
+
+  /// @brief Tell on which side of a line another one lies.
+  /// @param line The line with the sides.
+  /// @param other The line whose side is asked for.
+  /// @return 1 or -1, or 0 if it is close to the line or crosses it.
+  static int side(const Shape& line, const Shape& other) {
+    const FT s = line.distance(other.start), e = line.distance(other.end);
+    if (s > sideTolerance && e > sideTolerance) return 1;
+    if (s < -sideTolerance && e < -sideTolerance) return -1;
+    return 0;
+  }
+
+  /// @brief Check if two candidates cannot both be matches.
+  /// @param a The first candidate.
+  /// @param b The second candidate.
+  /// @return True if they share a line, or if one lies on another side of the other in the two images.
+  static bool conflict(const Node& a, const Node& b) {
+    return a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx ||
+           side(a.left, b.left) * side(a.right, b.right) < 0 || side(b.left, a.left) * side(b.right, a.right) < 0;
+  }
+
+  /// @brief Choose the matches among the candidates.
+  /// @param nodes The candidates.
+  /// @return The matches, the most consistent one first.
+  static std::vector<DescriptorMatch<FT>> select(const std::vector<Node>& nodes) {
+    std::vector<DescriptorMatch<FT>> matches;
+    if (nodes.empty()) return matches;
+    const std::vector<double> scores = principalEigenvector(buildGraph(nodes));
+    const double least = static_cast<double>(minScore) * std::accumulate(scores.begin(), scores.end(), 0.0) /
+                         static_cast<double>(scores.size());
+
+    std::vector<std::size_t> order(nodes.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(),
+                     [&scores](std::size_t a, std::size_t b) { return scores[a] > scores[b]; });
+
+    std::vector<std::size_t> taken;
+    for (const std::size_t i : order) {
+      if (!(scores[i] > 0) || scores[i] < least) break;
+      const Node& node = nodes[i];
+      if (std::any_of(taken.begin(), taken.end(), [&](std::size_t t) { return conflict(nodes[t], node); })) continue;
+      taken.push_back(i);
+      matches.push_back(node.match);
+    }
+    return matches;
+  }
 };
 
 }  // namespace lsfm

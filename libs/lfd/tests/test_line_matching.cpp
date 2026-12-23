@@ -13,9 +13,15 @@
 
 #include <gtest/gtest.h>
 
+// the headers above leave these names to the program
+typedef int FT;
+struct Mat {};
+struct KeyLine {};
+
 namespace {
 
 typedef lsfm::LineSegment<float> Segment;
+static_assert(sizeof(FT) == sizeof(int) && sizeof(Mat) == sizeof(KeyLine));
 
 struct Candidate {
   int queryIdx;
@@ -80,6 +86,37 @@ TEST(LineMatchingTest, MatchesAnImageWithItself) {
   ASSERT_FALSE(matches.empty());
   for (const cv::DMatch& m : matches) EXPECT_EQ(m.distance, 0);
   EXPECT_FALSE(lsfm::lineMatchingLsdAndCV(img, img, lines, lines).empty());
+}
+
+TEST(LineMatchingTest, MatchesOnlyThePairsOfTheMask) {
+  // descriptor i of the second set differs from descriptor j of the first one in 8 * |i - j| bits
+  cv::Mat first(3, 32, CV_8U, cv::Scalar(0));
+  first.row(1).colRange(0, 1).setTo(255);
+  first.row(2).colRange(0, 2).setTo(255);
+  const cv::Mat second = first.clone();
+  cv::Mat mask(3, 3, CV_8U, cv::Scalar(1));
+  mask.at<uchar>(0, 0) = 0;
+  mask.row(2).setTo(0);
+  const std::vector<cv::DMatch> matches = lsfm::lineMatchingLsdAndCV(first, second, mask);
+  ASSERT_EQ(matches.size(), 2U);
+  EXPECT_EQ(matches[0].queryIdx, 0);
+  EXPECT_EQ(matches[0].trainIdx, 1);
+  EXPECT_EQ(matches[0].distance, 8);
+  EXPECT_EQ(matches[1].queryIdx, 1);
+  EXPECT_EQ(matches[1].trainIdx, 1);
+  EXPECT_EQ(matches[1].distance, 0);
+  EXPECT_THROW(lsfm::lineMatchingLsdAndCV(first, second, mask.col(0)), cv::Exception);
+}
+
+TEST(LineMatchingTest, PassesTheMaskOfTheLinesOn) {
+  const cv::Mat img = squareImage();
+  const std::vector<Segment> lines = squareSides();
+  cv::Mat mask = cv::Mat::zeros(3, 3, CV_8U);
+  mask.at<uchar>(1, 1) = 1;
+  const std::vector<cv::DMatch> matches = lsfm::lineMatchingLsdAndCV(img, img, lines, lines, mask);
+  ASSERT_EQ(matches.size(), 1U);
+  EXPECT_EQ(matches[0].queryIdx, 1);
+  EXPECT_EQ(matches[0].trainIdx, 1);
 }
 
 TEST(LineMatchingTest, DrawsBothImagesSideBySide) {

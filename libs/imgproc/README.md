@@ -293,6 +293,9 @@ cv::Mat mag = rcmg.magnitude();
 cv::Mat dir = rcmg.direction();
 ```
 
+All results are 0 in a margin of half the mask size, one pixel more at the bottom,
+because the operator needs the whole mask inside the image.
+
 ### Image Pyramid
 
 Multi-scale image representation.

@@ -92,8 +92,8 @@ auto end    = seg.endPoint();
 auto center = seg.centerPoint();
 double len  = seg.length();
 
-// Clip to image bounds
-seg.trim2Box(width, height);
+// Clip to image bounds; false if no point of the segment is inside
+bool inside = seg.trim2Box(width, height);
 
 // Error measurement against ground truth
 lsfm::Vec4d err = seg.error(gt_segment);

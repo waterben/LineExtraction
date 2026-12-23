@@ -292,6 +292,12 @@ class TestLineSegment:
         assert sx >= -0.1
         assert ex <= 100.1
 
+    def test_trim_to_box_beside_the_segment_is_empty(self) -> None:
+        # The infinite line y = x crosses the box, the segment lies behind it.
+        seg = le_geometry.LineSegment.from_endpoints(110.0, 110.0, 150.0, 150.0)
+        assert seg.trim_to_box(100.0, 100.0).empty()
+        assert seg.length == pytest.approx(math.hypot(40.0, 40.0), abs=1e-3)
+
     def test_check_overlap(self) -> None:
         seg1 = le_geometry.LineSegment(0.0, 1.0, 50.0, 20.0, 60.0)
         seg2 = le_geometry.LineSegment(0.0, 1.0, 50.0, 40.0, 80.0)
@@ -718,6 +724,12 @@ class TestPlane:
         plane = le_geometry.Plane(0, 0, 0, 0, 0, 1)
         np_ = plane.nearest_point(3, 4, 5)
         assert np_ == pytest.approx((3.0, 4.0, 0.0))
+
+    def test_intersection_with_line_against_the_normal(self) -> None:
+        plane = le_geometry.Plane(0, 0, 5, 0, 0, 1)  # z = 5
+        line = le_geometry.Line3(1, 2, 9, 0, 0, -1)
+        assert plane.intersects_line(line)
+        assert plane.intersection_with_line(line) == pytest.approx((1.0, 2.0, 5.0))
 
     def test_intersection_with_line(self) -> None:
         plane = le_geometry.Plane(0, 0, 5, 0, 0, 1)  # z = 5

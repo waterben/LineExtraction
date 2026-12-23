@@ -384,7 +384,7 @@ The Line Analyzer application uses Qt5, which offers multiple licensing options:
 
 | Component | License | Commercial Use | Source Disclosure | Notes |
 |-----------|---------|----------------|-------------------|-------|
-| Core Libraries (`libs/`) | **MIT** | ✅ Yes | ❌ No | Main codebase |
+| Core Libraries (`libs/`) | **MIT** | ✅ Yes | ❌ No | The LBD descriptor and the binomial NFA are adapted from BSD-3-Clause and MIT code, see [LICENSES](docs/LICENSES.md) |
 | `contrib/matlab_coder` | Academic | ❌ No | - | MATLAB restrictions |
 | `contrib/lsd_external/lsd_fgioi` | **AGPL v3** | ⚠️ Complex | ✅ Yes | Strong copyleft |
 | `contrib/lsd_external/edlines` | BSD-style | ✅ Yes | ❌ No | Citation required |
