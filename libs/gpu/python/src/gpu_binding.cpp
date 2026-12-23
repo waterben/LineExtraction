@@ -652,14 +652,17 @@ void bind_gpu(py::module_& m) {
       "    'nms_th_low': Lower gradient threshold\n"
       "    'nms_th_high': Upper gradient threshold\n"
       "    'edge_min_pixels': Min supporting pixels\n"
+      "    'edge_max_gap': Max gap in pixels over which chains are joined, 0 for none\n"
       "    'split_error_distance': Max split error\n"
+      "    'line_flags': 0, or 2 (CC_CORNER_RULE) to cut chains at sharp corners\n"
       "    'grad_kernel_size': Taps of the Sobel kernel, 3 or 5")
-      .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, const BackendPolicy& policy) {
-             return std::make_unique<Chains>(th_low, th_high, min_pix, err_dist, policy);
+      .def(py::init([](float th_low, float th_high, int min_pix, int max_gap, float err_dist, int flags,
+                       const BackendPolicy& policy) {
+             return std::make_unique<Chains>(th_low, th_high, min_pix, max_gap, err_dist, flags, policy);
            }),
-           py::arg("th_low") = 0.004F, py::arg("th_high") = 0.012F, py::arg("min_pix") = 10, py::arg("err_dist") = 2.0F,
-           py::arg("policy") = BackendPolicy(),
-           "The arguments of le_lsd.LsdCC without its gap search and flags. Raises ValueError for one out of range.")
+           py::arg("th_low") = 0.004F, py::arg("th_high") = 0.012F, py::arg("min_pix") = 10, py::arg("max_gap") = 0,
+           py::arg("err_dist") = 2.0F, py::arg("flags") = 0, py::arg("policy") = BackendPolicy(),
+           "The arguments of le_lsd.LsdCC; flags is 0 or 2, the corner rule. Raises ValueError for one out of range.")
       .def(
           "detect",
           [](Chains& detector, const py::array& image) {
@@ -698,20 +701,24 @@ void bind_gpu(py::module_& m) {
       "Detects the line segments of one frame after the other in the background, as LsdChains does\n"
       "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
       "the results in the order of the frames.")
-      .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, int kernel_size, int depth,
-                       const BackendPolicy& policy) {
+      .def(py::init([](float th_low, float th_high, int min_pix, int max_gap, float err_dist, int flags,
+                       int kernel_size, int depth, const BackendPolicy& policy) {
              LineStreamSettings settings;
              settings.nms_th_low = th_low;
              settings.nms_th_high = th_high;
              settings.edge_min_pixels = min_pix;
+             settings.edge_max_gap = max_gap;
              settings.split_error_distance = err_dist;
+             settings.line_flags = flags;
              settings.grad_kernel_size = kernel_size;
              settings.depth = depth;
              return std::unique_ptr<Stream, DeleteWithoutLock>(std::make_unique<Stream>(settings, policy).release());
            }),
            py::arg("th_low") = LineStreamSettings().nms_th_low, py::arg("th_high") = LineStreamSettings().nms_th_high,
            py::arg("min_pix") = LineStreamSettings().edge_min_pixels,
+           py::arg("max_gap") = LineStreamSettings().edge_max_gap,
            py::arg("err_dist") = LineStreamSettings().split_error_distance,
+           py::arg("flags") = LineStreamSettings().line_flags,
            py::arg("kernel_size") = LineStreamSettings().grad_kernel_size,
            py::arg("depth") = LineStreamSettings().depth, py::arg("policy") = BackendPolicy(),
            "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5) and the most frames between push and\n"

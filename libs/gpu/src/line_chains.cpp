@@ -108,8 +108,30 @@ struct Links {
   }
 };
 
+/// Links the last pixel of a chain to the first one of another chain behind a gap.
+void link_over_gaps(
+    const EdgeView& view, const EdgeList& edges, const std::vector<unsigned char>& claimed, int max_gap, Links& links) {
+  const FirstOfChain is_first{edges.numbers.get(), claimed.data()};
+  std::vector<GapTarget> targets(edges.points.size());
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for (int edge = edges.row_begin[at(begin)]; edge < edges.row_begin[at(end)]; ++edge) {
+      if (links.successors[at(edge)] >= 0) continue;
+      const ChainPoint& point = edges.points[at(edge)];
+      targets[at(edge)] = gap_target(view, point.x, point.y, max_gap, is_first);
+    }
+  });
+  for (int edge = 0; edge < static_cast<int>(targets.size()); ++edge) {
+    const GapTarget& target = targets[at(edge)];
+    if (target.index < 0) continue;
+    const int successor = edges.numbers[at(target.index)];
+    links.successors[at(edge)] = successor;
+    int& kept = links.previous[at(successor)];
+    if (kept < 0 || gap_key(target, edge) > gap_key(targets[at(kept)], kept)) kept = edge;
+  }
+}
+
 /// Links the edge pixels: each claims its successor, and of its claimants each keeps the preferred one.
-Links link_edges(const EdgeView& view, const EdgeList& edges) {
+Links link_edges(const EdgeView& view, const EdgeList& edges, int max_gap) {
   const std::size_t count = edges.points.size();
   Links links{std::vector<int>(count, -1), std::vector<int>(count, -1)};
   for_each_stripe(view.rows, [&](int begin, int end) {
@@ -145,6 +167,7 @@ Links link_edges(const EdgeView& view, const EdgeList& edges) {
       if (kept < 0 || key(edge, successor) > key(kept, successor)) kept = edge;
     });
   });
+  if (max_gap > 0) link_over_gaps(view, edges, claimed, max_gap, links);
   return links;
 }
 
@@ -217,6 +240,8 @@ void check_split_settings(const ChainSettings& settings) {
   CV_Assert(settings.min_pixels > 1 && settings.error_distance > 0.F);
 }
 
+void check_max_gap(int max_gap) { CV_Assert(max_gap >= 0 && max_gap <= kLargestSide); }
+
 ChainEdges find_edges(const cv::Mat& image, const ChainSettings& settings) {
   check_chain_image(image);
   Edges source;
@@ -235,7 +260,8 @@ ChainEdges find_edges(const cv::Mat& image, const ChainSettings& settings) {
   return edges;
 }
 
-void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out) {
+void link_chains(const ChainEdges& edges, int min_pixels, int max_gap, LineChains& out) {
+  check_max_gap(max_gap);
   out.points.clear();
   out.chains.clear();
   out.segments.clear();
@@ -252,7 +278,7 @@ void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out) {
   view.rows = edges.direction_map.rows;
   view.cols = edges.direction_map.cols;
   const EdgeList list = list_edges(view);
-  const Links links = link_edges(view, list);
+  const Links links = link_edges(view, list, max_gap);
 
   std::vector<unsigned char> reached(list.points.size(), 0);
   // Appends the chain from a head up to its last pixel, or back to the head on a cycle.
@@ -290,6 +316,25 @@ void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out) {
   }
   // The order of the chains is that of their heads, whichever kind they are.
   if (!cycles.chains.empty()) out = merge(out, cycles);
+}
+
+std::vector<PointRange> cut_chains(const std::vector<ChainPoint>& points, const std::vector<PointRange>& chains) {
+  std::vector<int> marks(points.size(), kInside);
+  for (const PointRange& chain : chains) {
+    marks[at(chain.begin)] = kChainBegin;
+    for (int point = chain.begin; point < chain.end; ++point) {
+      const int cut = corner_cut(points.data(), chain.begin, chain.end, point);
+      if (cut >= 0) marks[at(cut)] = kCorner;
+    }
+  }
+  std::vector<PointRange> pieces;
+  for (const PointRange& chain : chains) {
+    for (int point = chain.begin; point < chain.end; ++point) {
+      if (begins_piece(marks.data(), point)) pieces.push_back(PointRange{point, point});
+      ++pieces.back().end;
+    }
+  }
+  return pieces;
 }
 
 std::vector<PointRange> split_chains(const std::vector<ChainPoint>& points,
@@ -339,8 +384,9 @@ std::vector<FittedRange> fit_ranges(const std::vector<ChainPoint>& points, const
 
 LineChains detect_line_chains(const cv::Mat& image, const ChainSettings& settings) {
   LineChains out;
-  link_chains(find_edges(image, settings), settings.min_pixels, out);
-  out.segments = fit_ranges(out.points, split_chains(out.points, out.chains, settings));
+  link_chains(find_edges(image, settings), settings.min_pixels, settings.max_gap, out);
+  const std::vector<PointRange> pieces = settings.corner_rule ? cut_chains(out.points, out.chains) : out.chains;
+  out.segments = fit_ranges(out.points, split_chains(out.points, pieces, settings));
   return out;
 }
 

@@ -77,6 +77,25 @@ struct ClaimSuccessor {
   }
 };
 
+/// @brief Claims the first pixel of a chain behind a gap for a pixel that found no successor.
+///
+/// No neighbor claims such a target, so its key is 0 before and the claims over gaps compete with each other only.
+struct ClaimOverGap {
+  EdgeView view;
+  PointOf point_of;
+  FirstOfChain is_first;
+  const int* successors;
+  int max_gap;
+  unsigned long long* keys;
+
+  __device__ void operator()(int edge) const {
+    if (successors[edge] >= 0) return;
+    const ChainPoint point = point_of(edge);
+    const GapTarget target = gap_target(view, point.x, point.y, max_gap, is_first);
+    if (target.index >= 0) atomicMax(&keys[is_first.numbers[target.index]], gap_key(target, edge));
+  }
+};
+
 /// @brief What an edge pixel knows about the pixels before it, in one word that is read and written atomically, so that
 /// a thread that reads it while another one writes it gets the old or the new state and never a mix of both.
 ///
@@ -355,6 +374,7 @@ void rank_edges(int edges, unsigned long long* keys, std::pmr::memory_resource& 
 
 ChainCounts link(const EdgeView& view,
                  int min_pixels,
+                 int max_gap,
                  int high,
                  std::pmr::memory_resource& memory,
                  ChainPoint* points,
@@ -381,6 +401,11 @@ ChainCounts link(const EdgeView& view,
                    "launch the kernel that finds successors");
     for_each_index(edges, ClaimSuccessor{view, point_of, successors.get(), claimed.get(), keys.get()},
                    "launch the kernel that claims successors");
+    if (max_gap > 0) {
+      const FirstOfChain is_first{numbers.get(), claimed.get()};
+      for_each_index(edges, ClaimOverGap{view, point_of, is_first, successors.get(), max_gap, keys.get()},
+                     "launch the kernel that searches gaps");
+    }
   }
   const DeviceArray<unsigned long long> looks(memory, edges);
   rank_edges(edges, keys.get(), memory, looks.get());
@@ -444,6 +469,7 @@ ChainCounts link_on_device(DeviceImage<const signed char> direction_map,
                            int rows,
                            int cols,
                            int min_pixels,
+                           int max_gap,
                            int high,
                            std::pmr::memory_resource& memory,
                            ChainPoint* points,
@@ -458,7 +484,7 @@ ChainCounts link_on_device(DeviceImage<const signed char> direction_map,
   view.rows = rows;
   view.cols = cols;
   try {
-    return link(view, min_pixels, high, memory, points, chains);
+    return link(view, min_pixels, max_gap, high, memory, points, chains);
   } catch (const thrust::system_error& error) {
     static_cast<void>(cudaGetLastError());
     throw std::runtime_error(std::string(kChainStage) + ": cannot link the edges: " + error.what());

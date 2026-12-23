@@ -85,7 +85,9 @@ Segments reference(const cv::Mat& image,
   detector.thresholdLow(settings.nms_th_low);
   detector.thresholdHigh(settings.nms_th_high);
   detector.minPixels(settings.edge_min_pixels);
+  detector.maxGap(settings.edge_max_gap);
   detector.distance(settings.split_error_distance);
+  detector.flags(settings.line_flags);
   detector.kernelSize(settings.grad_kernel_size);
   detector.detect(image);
   const auto& segments = detector.lineSegments();
@@ -367,7 +369,9 @@ TEST(Settings, AreThoseOfLsdChains) {
   EXPECT_EQ(defaults.nms_th_low, detector.thresholdLow());
   EXPECT_EQ(defaults.nms_th_high, detector.thresholdHigh());
   EXPECT_EQ(defaults.edge_min_pixels, detector.minPixels());
+  EXPECT_EQ(defaults.edge_max_gap, detector.maxGap());
   EXPECT_EQ(defaults.split_error_distance, detector.distance());
+  EXPECT_EQ(defaults.line_flags, detector.flags());
   EXPECT_EQ(defaults.grad_kernel_size, detector.kernelSize());
 
   LineStreamSettings settings;
@@ -381,6 +385,17 @@ TEST(Settings, AreThoseOfLsdChains) {
   const Segments expected = reference(frame_of(5), settings);
   EXPECT_NE(expected.size(), reference(frame_of(5)).size());
   expect_equal(next(stream).segments, expected);
+
+  // The gaps are too short to matter beside those settings.
+  LineStreamSettings joined;
+  joined.edge_max_gap = 4;
+  LineStreamSettings cut = joined;
+  cut.line_flags = lsfm::CC_CORNER_RULE;
+  EXPECT_NE(reference(frame_of(5), joined).size(), reference(frame_of(5)).size());
+  EXPECT_NE(reference(frame_of(5), cut).size(), reference(frame_of(5), joined).size());
+  LineStream<float> other(cut, kCpuPolicy, context_of(false));
+  ASSERT_TRUE(other.push(frame_of(5)));
+  expect_equal(next(other).segments, reference(frame_of(5), cut));
 }
 
 TEST(Settings, OutOfRangeAreRefused) {
@@ -395,6 +410,8 @@ TEST(Settings, OutOfRangeAreRefused) {
   refused([](LineStreamSettings& s) { s.edge_min_pixels = 1; });
   refused([](LineStreamSettings& s) { s.split_error_distance = -1.F; });
   refused([](LineStreamSettings& s) { s.grad_kernel_size = 7; });
+  refused([](LineStreamSettings& s) { s.edge_max_gap = -1; });
+  refused([](LineStreamSettings& s) { s.line_flags = lsfm::CC_FIND_NEAR_COMPLEX; });
   refused([](LineStreamSettings& s) { s.depth = 0; });
 }
 

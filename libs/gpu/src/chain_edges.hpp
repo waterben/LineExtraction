@@ -39,6 +39,11 @@ void check_chain_image(const cv::Mat& image);
 /// @throws cv::Exception When `min_pixels` is below 2 or `error_distance` is not above 0.
 void check_split_settings(const ChainSettings& settings);
 
+/// @brief Refuse a gap the linking does not take.
+/// @param max_gap The most missing pixels.
+/// @throws cv::Exception When it is negative or above 32767.
+void check_max_gap(int max_gap);
+
 /// @brief Whether an image is too small for the suppression, which reads the pixels around an edge.
 /// @param image The image.
 /// @return True for fewer than three rows or columns; such an image has no edge pixel.

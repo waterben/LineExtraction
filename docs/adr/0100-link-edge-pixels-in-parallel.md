@@ -54,18 +54,27 @@ because its segments are not theirs. It is no switched form of either: a class t
 picks its backend at run time has to give the same result on both, so its CPU path
 is the sequential form of the same rules, not `LsdCC`.
 
-What the detectors on the CPU have and the prototype does not is added as follows:
+Of what the detectors on the CPU have beside this, the detector has the gap search and
+the corner rule, as options with their names. Each was measured on the photos of York
+Urban first and kept because it gains accuracy there; what does not is left out:
 
 - **Gap search** (both detectors). A chain's last pixel that found no successor steps
   on in its direction for up to the allowed number of pixels and claims the head of
-  another chain by the same rules. The claims are settled by an atomic maximum at the
-  claimed pixel, since the claimants no longer lie in its neighborhood. The search
-  runs between linking and ranking, so the ranking sees joined chains.
+  another chain. The claims are settled by an atomic maximum at the claimed pixel,
+  since the claimants no longer lie in its neighborhood. The search runs between
+  linking and ranking, so the ranking sees joined chains. It raises the recall.
+- **Corner rule** (both detectors). A mark on the ordered chain, from the directions of
+  four steps around a point, that ends the chain there. It raises the F1.
 - **A second turn towards the last step** (both detectors). Where none of the three
   neighbors ahead can follow, the walk also tries the one two turns off the pixel's
-  direction, on the side of the step that led to the pixel. A pixel does not know
-  that step before the links exist, so this fits the pass of the gap search, over the
-  ends of chains.
+  direction, on the side of the step that led to the pixel. It would fit the pass of
+  the gap search, but it gained nothing, so it is left out.
+- **Complex search** (both detectors). It looks one pixel further ahead at a fork. It is a
+  local rule with a larger neighborhood, but it lowered the F1, so it is left out.
+- **Thick pixels** (both detectors). They are the corners the linking removes. Kept for the
+  split and the fit, they only make short diagonal chains long enough to stay, which
+  a smaller least length does too; kept for the fit alone, they change nothing. They
+  are left out.
 - **Patterns** (`LsdCP`). A pattern is a repetition of similar runs of equal steps,
   and `LsdCP` splits at the ends of patterns only. The split here considers every
   point, as `LsdCC`'s does, so it can also split inside a pattern, at the point that
@@ -74,10 +83,6 @@ What the detectors on the CPU have and the prototype does not is added as follow
   split (`CP_MERGE`); neither has a counterpart. A variant that splits at direction
   changes only marks them by comparing neighboring steps and compacts them by a prefix
   sum.
-- **Flags** (both detectors). The complex search looks one pixel further ahead and is a
-  local rule with a larger neighborhood. The corner rule becomes a mark on the
-  ordered chain that ends it. Thick pixels are the corners the prototype removes; the
-  `LsdCC` flag for them would keep them for the fit.
 - **False-alarm test.** Neither detector has one, and it is not part of this one. A
   later test would run per segment on the device, after the fit, with the tests
   `edge/nfa.hpp` has for the CPU as its reference.
@@ -89,7 +94,7 @@ of its own, as in `LsdCC`.
 ## Consequences
 
 - The segments are close to `LsdCC`'s in accuracy but not the same ones: on York
-  Urban the F1 is at most 0.005 and the recall at most 0.02 below. A program that
+  Urban the F1 is at most 0.007 and the recall at most 0.012 below with the same settings. A program that
   needs `LsdCC`'s segments keeps using it.
 - From image to segments, copies included, a GTX 1060 takes about a seventh of the time
   `LsdCC` takes on that machine's CPU at 1920x1080, and a thirteenth at 3840x2160. The

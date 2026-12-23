@@ -907,30 +907,59 @@ bazel run -c opt //evaluation/performance:compare_line_chains -- \
     --images $PWD/resources/datasets/YorkUrban/images
 ```
 
+The annotations of York Urban count pixels from 1, the detectors from 0. The numbers
+below are for end points that were moved by one pixel first: the first row of the file
+then begins with `P1020171.jpg,494.43,417.62`, not with `495.43,418.62`.
+
 A found segment matches a drawn one when their end points are at most 10 pixels
 apart on average, or 5 with `--radius 5`. Each segment matches at most once, the
 nearest pairs first. The counts of all images are pooled. "Adaptive" are the
-parameters of `DetectorProfile::from_image`, which on these images let `LsdCC`
-search gaps of 2 or 3 pixels; the chains have no such search, so `LsdCC` is listed
-without it too. On two images the profile asks for a Sobel kernel of 7 taps, which
-the chains do not take, so both detectors use 5 there. The last column is the share
-of `LsdCC`'s segments that a detector finds within 2 pixels.
+parameters of `DetectorProfile::from_image`, which on these images let both detectors
+search gaps of 2 or 3 pixels; the default parameters search none. The corner rule is
+the flag `CC_CORNER_RULE`. On two images the profile asks for a Sobel kernel of 7 taps,
+which the chains do not take, so both detectors use 5 there. The last column is the
+share of the segments of `LsdCC`, with its gap search and without the corner rule, that
+a detector finds within 2 pixels.
 
-| Parameters | Detector | Precision | Recall | F1 | F1 at 5 pixels | Segments per image | As `LsdCC` |
-|---|---|---|---|---|---|---|---|
-| default | `LsdCC` | 0.0456 | 0.6708 | 0.0854 | 0.0653 | 1748 | 1 |
-| default | line chains | 0.0470 | 0.6646 | 0.0879 | 0.0673 | 1679 | 0.707 |
-| adaptive | `LsdCC` | 0.1546 | 0.3744 | 0.2188 | 0.1721 | 288 | 1 |
-| adaptive | `LsdCC`, no gaps | 0.1570 | 0.3646 | 0.2195 | 0.1723 | 276 | 0.805 |
-| adaptive | line chains | 0.1538 | 0.3560 | 0.2148 | 0.1686 | 275 | 0.616 |
+| Parameters | Detector | Precision | Recall | F1 | Recall at 5 pixels | F1 at 5 pixels | Segments per image | As `LsdCC` |
+|---|---|---|---|---|---|---|---|---|
+| default | `LsdCC` | 0.0457 | 0.6726 | 0.0857 | 0.5228 | 0.0666 | 1748 | 1 |
+| default | line chains | 0.0473 | 0.6680 | 0.0883 | 0.5184 | 0.0685 | 1679 | 0.707 |
+| default | `LsdCC`, corner rule | 0.0500 | 0.6658 | 0.0930 | 0.5202 | 0.0727 | 1582 | 0.801 |
+| default | line chains, corner rule | 0.0498 | 0.6628 | 0.0926 | 0.5201 | 0.0726 | 1583 | 0.667 |
+| adaptive | `LsdCC`, no gaps | 0.1577 | 0.3662 | 0.2205 | 0.2911 | 0.1753 | 276 | 0.805 |
+| adaptive | line chains, no gaps | 0.1547 | 0.3580 | 0.2160 | 0.2841 | 0.1714 | 275 | 0.616 |
+| adaptive | `LsdCC` | 0.1553 | 0.3763 | 0.2199 | 0.2991 | 0.1748 | 288 | 1 |
+| adaptive | line chains | 0.1533 | 0.3656 | 0.2160 | 0.2905 | 0.1716 | 284 | 0.673 |
+| adaptive | `LsdCC`, corner rule | 0.1590 | 0.3776 | 0.2238 | 0.3033 | 0.1798 | 282 | 0.820 |
+| adaptive | line chains, corner rule | 0.1546 | 0.3658 | 0.2173 | 0.2968 | 0.1763 | 281 | 0.653 |
 
-With the default parameters the F1 of the chains is 0.0025 higher than `LsdCC`'s,
-from a higher precision with 4 percent fewer segments; their recall is 0.006 lower.
-With the adaptive ones their F1 is 0.004 lower and their recall 0.018, of which
-`LsdCC` loses 0.010 itself without the gap search. The two detectors do not find
-the same segments: 29 percent of `LsdCC`'s have no counterpart within 2 pixels with
-the default parameters, where only the linking differs. With the adaptive ones it
-is 38 percent, and `LsdCC` without its gap search already misses 20 percent.
+With the default parameters the F1 of the chains is 0.003 higher than `LsdCC`'s, from a
+higher precision with 4 percent fewer segments, and their recall is 0.005 lower. With
+the adaptive ones their F1 is 0.004 lower and their recall 0.011.
+
+The gap search raises the recall of the chains by 0.008 and leaves their F1 as it is;
+`LsdCC` gains 0.010 from its own, which can also go on in the middle of a chain. The
+corner rule raises the F1 of both detectors, with the default parameters by 0.004 for
+the chains, which lose 0.005 of recall at 10 pixels but none at 5. With the adaptive
+ones the chains gain 0.001 of F1 at 10 pixels and 0.005 at 5, where the recall
+rises by 0.006 too: the ends lie closer to the drawn ones.
+
+The 462 images of Wireframe, whose annotations have to be moved by half a pixel, played
+no part in the choice of these rules, and both help there as well. The gap search raises
+the recall with the adaptive parameters from 0.391 to 0.403 and the F1 from 0.2590 to
+0.2596; the corner rule raises that F1 to 0.2618, and the one with the default parameters
+from 0.0912 to 0.0959.
+
+`LsdCC`'s other two flags were tried with the chains and left out. Thick pixels raise the
+recall by keeping short diagonal chains, as a smaller least length does: with
+the default parameters they give 0.681 and an F1 of 0.0760, a least length of 9 pixels
+instead of 10 gives 0.682 and 0.0756. The complex search lowers the F1 from 0.0883 to
+0.0878 and from 0.2160 to 0.2156.
+
+The two detectors do not find the same segments: 29 percent of `LsdCC`'s have no
+counterpart within 2 pixels with the default parameters, where only the linking differs,
+and 33 percent with the adaptive ones.
 
 `--time` measures the time instead, from the image in host memory to the segments
 there, on the synthetic frames, and refuses to time a device whose points, chains or
