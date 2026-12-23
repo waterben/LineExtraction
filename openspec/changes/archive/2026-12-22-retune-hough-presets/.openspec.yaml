@@ -1,0 +1,5 @@
+schema: poc
+created: 2026-12-22
+skip_specs: true
+workflow: fast
+profile: balanced

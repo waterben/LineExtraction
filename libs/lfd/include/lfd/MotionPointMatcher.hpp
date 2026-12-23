@@ -16,6 +16,7 @@
 #include <lfd/MotionPointFilter.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <utility>
@@ -48,14 +49,14 @@ class MotionPointMatcher : public OptionManager {
   descriptor_vector dscRight_;                        ///< Previous frame descriptors
   std::vector<size_t> mLeft_;                         ///< New frame match counts
   std::vector<size_t> mRight_;                        ///< Previous frame match counts
-  FT distTh_;                                         ///< Distance threshold
+  FT distTh_;                                         ///< Largest distance in pixels
 
  public:
   /// @brief Construct a motion point matcher.
   /// @param width Image width
   /// @param height Image height
   /// @param angleTh Angle threshold in degrees
-  /// @param distTh Distance threshold (0 = auto)
+  /// @param distTh Largest distance in pixels of a point from its moved predecessor (0 = no limit)
   /// @param r Radius for radius matching
   /// @param kk Number of nearest neighbors
   MotionPointMatcher(int width = 0, int height = 0, FT angleTh = 5, FT distTh = 1000, FT r = 0, int kk = 0)
@@ -68,7 +69,8 @@ class MotionPointMatcher : public OptionManager {
     */
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
+    this->options_.push_back(
+        OptionManager::OptionEntry("distTh", distTh, type, "Largest distance in pixels (0 = no limit)."));
   }
 
   /*
@@ -81,6 +83,7 @@ class MotionPointMatcher : public OptionManager {
           }
           */
   /// @brief Match with pre-computed candidates and descriptors.
+  /// The candidates are used as given, distTh does not apply to them.
   /// @param newGeometry Current frame features
   /// @param previousGeometry Previous frame features
   /// @param candidates Pre-computed candidate matches
@@ -99,8 +102,8 @@ class MotionPointMatcher : public OptionManager {
   }
 
   /// @brief Match with automatic filtering using movement estimation.
-  /// Creates candidates via MotionPointFilter with average movement,
-  /// then performs descriptor matching.
+  /// Creates candidates via MotionPointFilter with average movement, drops the ones farther
+  /// than distTh from the moved point, then performs descriptor matching.
   /// @tparam MPF Motion point filter type
   /// @param newGeometry Current frame features
   /// @param previousGeometry Previous frame features
@@ -123,6 +126,16 @@ class MotionPointMatcher : public OptionManager {
     std::vector<size_t> countsNew, countsPrev;
     std::vector<DescriptorMatch<FT>> candidates;
     mpf.create(newGeometry, previousGeometry, avgMovement, candidates, countsNew, countsPrev);
+    if (distTh_ > 0) {
+      const auto too_far = [&](const match_type& m) {
+        const auto& now = newGeometry[static_cast<size_t>(m.queryIdx)].pt;
+        const auto& before = previousGeometry[static_cast<size_t>(m.matchIdx)].pt;
+        const FT dx = static_cast<FT>(now.x) - static_cast<FT>(before.x) - avgMovement.first;
+        const FT dy = static_cast<FT>(now.y) - static_cast<FT>(before.y) - avgMovement.second;
+        return std::hypot(dx, dy) > distTh_;
+      };
+      candidates.erase(std::remove_if(candidates.begin(), candidates.end(), too_far), candidates.end());
+    }
 
     match(newGeometry, previousGeometry, candidates, dscL, dscR, matches);
   }
@@ -140,7 +153,7 @@ class MotionPointMatcher : public OptionManager {
               final(newGeomerty, previousGeometry, dscLeft_, dscRight_, candidates, matches);
           }
   */
-  /// @brief Get the motion line filter.
+  /// @brief Get the motion line filter. Matching points does not use it: distTh limits their distance.
   /// @return Reference to the internal filter
   MotionLineFilter<FT, GV>& getFilter() { return mlf; }
 
@@ -255,7 +268,7 @@ class MotionPointMatcher : public OptionManager {
     });
   }
 
-  /// @brief Apply an option: distTh, the distance threshold, which the matching does not read yet.
+  /// @brief Apply an option: distTh, the largest distance in pixels.
   /// @param name Option name
   /// @param value New option value; one out of range is ignored
   void setOptionImpl(const std::string& name, double value) override {

@@ -186,6 +186,39 @@ TEST_F(InterpolateBorderTest, WholePositionsFollowTheBorderRule) {
   EXPECT_FLOAT_EQ(Cubic::get(image, 1.0f, 2.0f, cv::BORDER_CONSTANT, 7.0f), 21.0f);
 }
 
+TEST_F(InterpolateBorderTest, JustOutsideTheImage) {
+  typedef LinearInterpolator<float, float> Linear;
+  typedef CubicInterpolator<float, float> Cubic;
+  typedef NearestInterpolator<float, float> Nearest;
+  typedef FastRoundNearestInterpolator<float, float> FastRound;
+
+  // a replicated border is constant across the edge, so nothing is extrapolated
+  EXPECT_FLOAT_EQ(Linear::get(image, -0.25f, 2.0f), 20.0f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.0f, -0.25f), 1.0f);
+  EXPECT_FLOAT_EQ(Linear::get(image, -0.25f, -0.75f), 0.0f);
+
+  // a constant border is mixed with the first pixel by distance
+  EXPECT_FLOAT_EQ(Linear::get(image, -0.25f, 2.0f, cv::BORDER_CONSTANT, 100.0f), 40.0f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.0f, -0.25f, cv::BORDER_CONSTANT, 100.0f), 25.75f);
+  EXPECT_FLOAT_EQ(Linear::get(image, -0.25f, 2.0f, cv::BORDER_CONSTANT, cv::BORDER_REPLICATE, 100.0f, 0.0f), 40.0f);
+
+  const float values[] = {10, 20, 30, 40};
+  EXPECT_FLOAT_EQ(Linear::getX(values, 4, -0.25f), 10.0f);
+  EXPECT_FLOAT_EQ(Linear::getX(values, 4, -0.25f, cv::BORDER_CONSTANT, 50.0f), 20.0f);
+  // two columns, two rows
+  EXPECT_FLOAT_EQ(Linear::getY(values, 2, 2, -0.25f), 10.0f);
+  EXPECT_FLOAT_EQ(Linear::getY(values, 2, 2, -0.25f, cv::BORDER_CONSTANT, 50.0f), 20.0f);
+
+  // the cubic one meets the border's pixels at whole positions, from both sides
+  EXPECT_NEAR(Cubic::get(image, -0.999f, 2.0f, cv::BORDER_CONSTANT, 100.0f), 100.0f, 0.2f);
+  EXPECT_NEAR(Cubic::get(image, -0.001f, 2.0f, cv::BORDER_CONSTANT, 100.0f), 20.0f, 0.2f);
+
+  // the pixel before -0.25 and the one nearest to -0.75 is the border
+  EXPECT_FLOAT_EQ(Nearest::get(image, -0.25f, 2.0f, cv::BORDER_CONSTANT, 100.0f), 100.0f);
+  EXPECT_FLOAT_EQ(FastRound::get(image, -0.75f, 2.0f, cv::BORDER_CONSTANT, 100.0f), 100.0f);
+  EXPECT_FLOAT_EQ(FastRound::get(image, -0.25f, 2.0f, cv::BORDER_CONSTANT, 100.0f), 20.0f);
+}
+
 TEST_F(InterpolateBorderTest, FixedBordersReachTheInterpolator) {
   typedef LinearInterpolator<float, float> Linear;
   typedef CubicInterpolator<float, float> Cubic;

@@ -381,15 +381,6 @@ libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
 libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
 libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
 libs/edge/include/edge/line_tracer.hpp: traceDirmapTrimmed has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePointList has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
-libs/edge/include/edge/line_tracer.hpp: tracePoints has no /// comment
 libs/edge/include/edge/line_tracer.hpp: valueMaxGap has no /// comment
 libs/edge/include/edge/line_tracer.hpp: valueMinPix has no /// comment
 libs/edge/include/edge/line_tracer.hpp: valueSearchSteps has no /// comment

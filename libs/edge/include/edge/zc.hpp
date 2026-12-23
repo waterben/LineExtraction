@@ -13,6 +13,9 @@
 
 #include <edge/nms.hpp>
 
+#include <cstdint>
+#include <type_traits>
+
 namespace lsfm {
 
 // expected gradient direction are:
@@ -134,7 +137,7 @@ struct EZCMap8 {
       return;
     }
 
-    DT d = std::abs(static_cast<DT>(ys) / xs);
+    DT d = std::abs(static_cast<DT>(ys) / static_cast<DT>(xs));
 
     if (d < 0.414) {
       dmap = (xs > 0 ? 2 : 6);
@@ -187,14 +190,15 @@ struct EZCMap4 {
       return;
     }
 
-    DT d = std::abs(static_cast<DT>(ys) / xs);
+    DT d = std::abs(static_cast<DT>(ys) / static_cast<DT>(xs));
 
     if (d < 0.414) {
       dmap = 2;
     } else if (d > 2.414) {
       dmap = 0;
     } else {
-      dmap = (xs * ys > 0 ? 3 : 1);
+      // both are non-zero here, and their product may not fit their type
+      dmap = ((xs > 0) == (ys > 0) ? 3 : 1);
     }
   }
 
@@ -207,9 +211,31 @@ struct EZCMap4 {
 
 namespace detail {
 
+/// @brief Type that holds the step between two values of a Laplacian.
+///
+/// The type itself for a floating-point one, `int` for an integral one of up to 16 bits, and `std::int64_t` for a
+/// wider integral one.
+///
+/// @tparam LT Laplacian element type
+template <class LT>
+using zc_step_t =
+    std::conditional_t<std::is_floating_point_v<LT>, LT, std::conditional_t<sizeof(LT) <= 2, int, std::int64_t>>;
+
+/// @brief Size of the step between two values of a Laplacian.
+///
+/// @tparam LT Laplacian element type
+/// @param a First value
+/// @param b Second value
+/// @return The absolute difference of the values
+template <class LT>
+inline zc_step_t<LT> zc_abs_difference(LT a, LT b) {
+  return std::abs(static_cast<zc_step_t<LT>>(a) - static_cast<zc_step_t<LT>>(b));
+}
+
 /// @brief Step of a zero crossing between a pixel and its next neighbor in a row or a column.
 ///
-/// A zero of the pair counts only if the value beyond it is not zero as well: two zeros in a row are no crossing.
+/// The pixel and its neighbor differ in sign. Where one of them is zero, the values on both sides of that zero are not
+/// zero and differ in sign: a response that only touches zero is no crossing, and two zeros in a row are none.
 ///
 /// @tparam LT Laplacian element type
 /// @param before Value in front of the pixel
@@ -218,10 +244,13 @@ namespace detail {
 /// @param behind Value behind the neighbor
 /// @return The pixel's value less the neighbor's one, or 0 without a crossing
 template <class LT>
-inline LT zc_difference(LT before, LT here, LT next, LT behind) {
-  const bool crossing =
-      neg_sign(here, next) && (!eps_zero(here) || !eps_zero(before)) && (!eps_zero(next) || !eps_zero(behind));
-  return crossing ? static_cast<LT>(here - next) : LT{0};
+inline zc_step_t<LT> zc_difference(LT before, LT here, LT next, LT behind) {
+  // the values whose signs have to differ: the pair itself, or the two around its zero
+  const LT first = eps_zero(here) ? before : here;
+  const LT last = !eps_zero(here) && eps_zero(next) ? behind : next;
+  const bool crossing = neg_sign(here, next) && !eps_zero(first) && !eps_zero(last) && neg_sign(first, last);
+  using Step = zc_step_t<LT>;
+  return crossing ? static_cast<Step>(here) - static_cast<Step>(next) : Step{0};
 }
 
 /// @brief Index of the neighbor a normalized gradient points to.
@@ -274,7 +303,8 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
 
   size_t idx2, idxm;
   LT lp, lx, ly;
-  LT xdiff, ydiff, mdiff;
+  using Step = detail::zc_step_t<LT>;
+  Step xdiff, ydiff, mdiff;
 
   int last_row = l.rows - border_end, idx, r_end;
   for (int r = border_start; r != last_row; ++r) {
@@ -294,9 +324,9 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
       ydiff = detail::zc_difference<LT>(pl[idx - l.cols], lp, ly, pl[idx + 2 * l.cols]);
 
       idxm = static_cast<size_t>(idx) + 1;
-      mdiff = static_cast<LT>(std::abs(xdiff));
-      if (static_cast<LT>(std::abs(ydiff)) > mdiff) {
-        mdiff = static_cast<LT>(std::abs(ydiff));
+      mdiff = std::abs(xdiff);
+      if (std::abs(ydiff) > mdiff) {
+        mdiff = std::abs(ydiff);
         idxm = static_cast<size_t>(idx) + static_cast<size_t>(l.cols);
         lx = ly;
       }
@@ -304,7 +334,7 @@ void zc_base(const cv::Mat& l, LT low, LT high, IndexVector& seeds, cv::Mat& dma
       if (mdiff > low) {
         idx2 = static_cast<size_t>(idx);
         NCC<LT>::test(idx2, idxm, lp, lx);
-        EM<LT, FT>::mapDiff(pdmap[idx2], xdiff, ydiff);
+        EM<Step, FT>::mapDiff(pdmap[idx2], xdiff, ydiff);
         pdmap[idxm] = -2;
         if (mdiff > high) seeds.push_back(static_cast<IndexVector::value_type>(idx2));
       }
@@ -348,7 +378,8 @@ void zc_base(
 
   size_t idx2, idxm;
   LT lp, lx, ly;
-  LT xdiff, ydiff, mdiff;
+  using Step = detail::zc_step_t<LT>;
+  Step xdiff, ydiff, mdiff;
 
   int last_row = l.rows - border_end, idx, r_end;
   for (int r = border_start; r != last_row; ++r) {
@@ -368,9 +399,9 @@ void zc_base(
       ydiff = detail::zc_difference<LT>(pl[idx - l.cols], lp, ly, pl[idx + 2 * l.cols]);
 
       idxm = static_cast<size_t>(idx) + 1;
-      mdiff = static_cast<LT>(std::abs(xdiff));
-      if (static_cast<LT>(std::abs(ydiff)) > mdiff) {
-        mdiff = static_cast<LT>(std::abs(ydiff));
+      mdiff = std::abs(xdiff);
+      if (std::abs(ydiff) > mdiff) {
+        mdiff = std::abs(ydiff);
         idxm = static_cast<size_t>(idx) + static_cast<size_t>(l.cols);
         lx = ly;
       }
@@ -378,7 +409,7 @@ void zc_base(
       if (mdiff > plow[idx]) {
         idx2 = static_cast<size_t>(idx);
         NCC<LT>::test(idx2, idxm, lp, lx);
-        EM<LT, FT>::mapDiff(pdmap[idx2], xdiff, ydiff);
+        EM<Step, FT>::mapDiff(pdmap[idx2], xdiff, ydiff);
         pdmap[idxm] = -2;
         if (mdiff > phigh[idx]) seeds.push_back(static_cast<IndexVector::value_type>(idx2));
       }
@@ -732,7 +763,7 @@ struct FastZC {
         LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
-          LT diff = static_cast<LT>(std::abs(l1 - l2));
+          const auto diff = detail::zc_abs_difference(l1, l2);
           if (diff > low) {
             EM<LT, FT>::map(pdmap[idx], xs, ys);
             if (diff > high) seeds.push_back(static_cast<IndexVector::value_type>(idx));
@@ -784,7 +815,7 @@ struct FastZC {
         LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
-          LT diff = std::abs(l1 - l2);
+          const auto diff = detail::zc_abs_difference(l1, l2);
           if (diff > plow[idx]) {
             EM<LT, FT>::map(pdmap[idx], xs, ys);
             if (diff > phigh[idx]) seeds.push_back(static_cast<IndexVector::value_type>(idx));
@@ -832,7 +863,7 @@ struct FastZC {
         LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
-          LT diff = static_cast<LT>(std::abs(l1 - l2));
+          const auto diff = detail::zc_abs_difference(l1, l2);
           if (diff > low) {
             EM<LT, FT>::map(pdmap[idx], xs, ys);
             if (diff > high) seeds.push_back(static_cast<IndexVector::value_type>(idx));
@@ -880,7 +911,7 @@ struct FastZC {
         LT l2 = pl[detail::zc_neighbor_index(idx, xs, ys, l.cols)];
 
         if (neg_sign(l1, l2) && !eps_zero(l1) && !eps_zero(l2)) {
-          LT diff = std::abs(l1 - l2);
+          const auto diff = detail::zc_abs_difference(l1, l2);
           if (diff > plow[idx]) {
             EM<LT, FT>::map(pdmap[idx], xs, ys);
             if (diff > phigh[idx]) seeds.push_back(static_cast<IndexVector::value_type>(idx));

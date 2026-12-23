@@ -32,7 +32,10 @@ project_cc_library(
 project_cc_tests(
     srcs = glob(
         ["tests/**/test_*.cpp"],
-        exclude = ["tests/test_line_optimizer.cpp"],
+        exclude = [
+            "tests/test_line_optimizer.cpp",
+            "tests/test_lsd_presets.cpp",
+        ],
     ),
     deps = [
         ":lib_algorithm",
@@ -51,5 +54,15 @@ project_cc_tests(
         "@cppoptlib",
         "@opencv//:core",
         "@opencv//:imgproc",
+    ],
+)
+
+# Checks the presets the repository ships, not a store of its own.
+project_cc_tests(
+    srcs = ["tests/test_lsd_presets.cpp"],
+    data = ["//resources:presets"],
+    deps = [
+        ":lib_algorithm",
+        "//libs/eval:lib_eval",
     ],
 )

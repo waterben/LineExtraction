@@ -254,7 +254,8 @@ class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
       const std::array<std::vector<int>, bins>& qbins =
           this->bins_[static_cast<size_t>(static_cast<int>(ld.angle / 90) % 4)];
 
-      int start = static_cast<int>(ld.beg.y()) / bstep, end = static_cast<int>(ld.end.y()) / bstep;
+      int start = static_cast<int>(std::trunc(ld.beg.y()) / bstep),
+          end = static_cast<int>(std::trunc(ld.end.y()) / bstep);
 
       if (start > end) std::swap(start, end);
       ++end;

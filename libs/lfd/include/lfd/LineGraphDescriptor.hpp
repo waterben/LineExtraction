@@ -92,6 +92,11 @@ struct LineGraphDescriptorOptions {
   int direction_bins{8};
   /// @brief Shortest segment that counts as a neighbor, in pixels.
   FT min_length{8};
+
+  /// @brief Compare two settings.
+  /// @param other The settings to compare with.
+  /// @return True when every value is the same.
+  bool operator==(const LineGraphDescriptorOptions& other) const = default;
 };
 
 /// @brief Describes each segment of a line graph by the segments around it.
@@ -183,15 +188,21 @@ class LineGraphDescriptor {
     std::copy_if(oriented.begin(), oriented.end(), std::back_inserter(neighbors), [this](const auto& segment) {
       return segment.length > 0 && segment.length >= static_cast<double>(options_.min_length);
     });
+    // Checked here, as the loop below reads without checking.
+    for (const std::size_t i : index)
+      if (i >= oriented.size())
+        throw std::out_of_range("line graph descriptor: there is no segment " + std::to_string(i));
     cv::Mat ret(static_cast<int>(index.size()), static_cast<int>(size()), CV_32F, cv::Scalar(0));
-    std::vector<double> histogram(size());
-    for (std::size_t i = 0; i != index.size(); ++i) {
-      const detail::OrientedSegment& center = oriented.at(index[i]);
-      if (!(center.length > 0)) continue;
-      std::fill(histogram.begin(), histogram.end(), 0.0);
-      accumulate(center, neighbors, histogram);
-      normalize(histogram, std::span<float>(ret.ptr<float>(static_cast<int>(i)), histogram.size()));
-    }
+    cv::parallel_for_(cv::Range(0, ret.rows), [&](const cv::Range& range) {
+      std::vector<double> histogram(size());
+      for (int i = range.start; i != range.end; ++i) {
+        const detail::OrientedSegment& center = oriented[index[static_cast<std::size_t>(i)]];
+        if (!(center.length > 0)) continue;
+        std::fill(histogram.begin(), histogram.end(), 0.0);
+        accumulate(center, neighbors, histogram);
+        normalize(histogram, std::span<float>(ret.ptr<float>(i), histogram.size()));
+      }
+    });
     return ret;
   }
 
@@ -207,18 +218,20 @@ class LineGraphDescriptor {
   };
 
   /// @brief Share an angle between two bins of a full circle.
-  /// @param angle The angle in radians, of any size.
+  /// @param angle The angle in radians, less than two full turns in either direction.
   /// @param bins Number of bins.
   /// @return The two bins and the share of the upper one.
   static SoftBin softBin(double angle, int bins) {
     const double count = bins;
-    double value = std::fmod(angle / (2 * std::numbers::pi) * count, count);
+    double value = angle / (2 * std::numbers::pi) * count;
+    if (value >= count) value -= count;
+    if (value <= -count) value += count;
     // Adding the count to a tiny negative value can round to the count itself,
-    // which the modulo below maps to the first bin.
+    // which is the first bin again.
     if (value < 0) value += count;
-    const double base = std::floor(value);
-    const int lower = static_cast<int>(base) % bins;
-    return {lower, (lower + 1) % bins, value - base};
+    const int base = static_cast<int>(value);
+    const int lower = base == bins ? 0 : base;
+    return {lower, lower + 1 == bins ? 0 : lower + 1, value - base};
   }
 
   /// @brief Add all neighbors of one segment to its histogram.
@@ -229,12 +242,17 @@ class LineGraphDescriptor {
                   const std::vector<detail::OrientedSegment>& neighbors,
                   std::vector<double>& histogram) const {
     const double radius = static_cast<double>(options_.radius);
+    // Most segments are out of reach, which the square tells without a root. The margin leaves every case that
+    // rounding could decide to the exact test.
+    const double outside = radius * radius * (1 + 1e-9);
     for (const detail::OrientedSegment& other : neighbors) {
       const double dx = other.x - center.x, dy = other.y - center.y;
-      const double distance = std::hypot(dx, dy);
+      const double square = dx * dx + dy * dy;
+      if (square > outside) continue;
+      const double distance = std::sqrt(square);
       if (!(distance > 1 && distance < radius)) continue;
-      const double level = std::log2(distance / radius) + options_.rings;
-      const int ring = std::min(static_cast<int>(std::max(level, 0.0)), options_.rings - 1);
+      int ring = options_.rings - 1;
+      for (double inner = radius / 2; ring > 0 && distance < inner; inner /= 2) --ring;
       add(ring, softBin(std::atan2(dy, dx) - center.angle, options_.position_bins),
           softBin(other.angle - center.angle, options_.direction_bins), std::sqrt(other.length), histogram);
     }
