@@ -29,9 +29,9 @@ are summed over all images of a set.
   at most 2 px apart, or where an end point lies on another segment
   (`lsfm.synthetic.annotated_junctions`).
 - **Pixel positions:** the detector puts the center of the first pixel at 0.
-  The annotations are moved to that convention first, by half a pixel on
-  Wireframe and by one pixel on York Urban. The strongest gradients across the
-  annotated lines lie that far from them.
+  `tools/scripts/convert_ground_truth.py` moves the annotations to that
+  convention, by half a pixel on Wireframe and by one pixel on York Urban. The
+  strongest gradients across the annotated lines lie that far from them.
 - **The rendered scene** is `build_church_scene` of `lsfm.synthetic`, seen from
   24 points on a circle around it, 640 x 480 px, with textured faces and no
   ground. Its known corners are the corners of the 3D parts that nothing hides.

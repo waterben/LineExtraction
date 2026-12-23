@@ -144,12 +144,44 @@ if [[ "$CLEAN" == true ]]; then
     rm -f "${GT_DIR}/wireframe_gt.csv"
 fi
 
+# Convert annotations to CSV ground truth
+convert_annotations() {
+    log_step "Converting annotations to CSV ground truth..."
+
+    # Find Python3
+    PYTHON3=""
+    if [[ -x "${WORKSPACE_ROOT}/.venv/bin/python3" ]]; then
+        PYTHON3="${WORKSPACE_ROOT}/.venv/bin/python3"
+    elif command -v python3 &>/dev/null; then
+        PYTHON3="python3"
+    else
+        log_error "Python3 not found."
+        exit 1
+    fi
+
+    # Run the conversion script
+    "${PYTHON3}" "${CONVERTER}" \
+        --dataset wireframe \
+        --input-dir "${DATASET_DIR}/annotations" \
+        --image-dir "${DATASET_DIR}/images" \
+        --output "${GT_DIR}/wireframe_gt.csv" || {
+        log_warn "Automatic ground truth conversion failed."
+        log_warn "You can run the converter manually later:"
+        log_warn "  python3 ${CONVERTER} --dataset wireframe \\"
+        log_warn "    --input-dir ${DATASET_DIR}/annotations \\"
+        log_warn "    --image-dir ${DATASET_DIR}/images \\"
+        log_warn "    --output ${GT_DIR}/wireframe_gt.csv"
+    }
+}
+
 # Check if already set up
 if [[ -d "${DATASET_DIR}/images" ]] && [[ -f "${GT_DIR}/wireframe_gt.csv" ]]; then
     IMAGE_COUNT=$(find "${DATASET_DIR}/images" -name "*.jpg" -o -name "*.png" 2>/dev/null | wc -l)
     if [[ "$IMAGE_COUNT" -ge 100 ]]; then
         log_info "Wireframe dataset already set up (${IMAGE_COUNT} images found)"
         log_info "Use --clean to re-download"
+        # The converter may have changed since the CSV file was written.
+        convert_annotations
         exit 0
     fi
 fi
@@ -254,7 +286,7 @@ log_step "Extracting dataset..."
 EXTRACT_DIR="${TMP_DIR}/extracted"
 mkdir -p "${EXTRACT_DIR}"
 
-archive_type="$(file "${ARCHIVE_FILE}")"
+archive_type="$(file --brief "${ARCHIVE_FILE}")"
 if grep -qi 'xz' <<<"${archive_type}"; then
     tar -xJf "${ARCHIVE_FILE}" -C "${EXTRACT_DIR}" || {
         log_error "Failed to extract .tar.xz archive."
@@ -397,33 +429,7 @@ if [[ "$IMAGE_COUNT" -eq 0 ]]; then
     exit 1
 fi
 
-# Convert annotations to CSV ground truth
-log_step "Converting annotations to CSV ground truth..."
-
-# Find Python3
-PYTHON3=""
-if [[ -x "${WORKSPACE_ROOT}/.venv/bin/python3" ]]; then
-    PYTHON3="${WORKSPACE_ROOT}/.venv/bin/python3"
-elif command -v python3 &>/dev/null; then
-    PYTHON3="python3"
-else
-    log_error "Python3 not found."
-    exit 1
-fi
-
-# Run the conversion script
-"${PYTHON3}" "${CONVERTER}" \
-    --dataset wireframe \
-    --input-dir "${DATASET_DIR}/annotations" \
-    --image-dir "${DATASET_DIR}/images" \
-    --output "${GT_DIR}/wireframe_gt.csv" || {
-    log_warn "Automatic ground truth conversion failed."
-    log_warn "You can run the converter manually later:"
-    log_warn "  python3 ${CONVERTER} --dataset wireframe \\"
-    log_warn "    --input-dir ${DATASET_DIR}/annotations \\"
-    log_warn "    --image-dir ${DATASET_DIR}/images \\"
-    log_warn "    --output ${GT_DIR}/wireframe_gt.csv"
-}
+convert_annotations
 
 # Summary
 echo ""

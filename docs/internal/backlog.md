@@ -14,14 +14,16 @@ come; each one would have caught a bug that was fixed by hand instead.
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
 
-## Edge detection
+## Detectors
 
-- **The search for "fast" presets ignores how much it finds.**
-  `optimize_presets.py` takes the parameters with the highest precision, so among
-  many samples it picks a set that finds almost nothing: of 300 samples for
-  `LsdHoughP`, the winner finds 11 lines per York Urban image and 2 per Wireframe
-  image, so its "fast" preset was not replaced. Give this target a lowest recall
-  before the other detectors, tuned with 10 samples, are tuned with more.
+- **`DetectorProfile` is far from the tuned presets.** The "balanced" presets
+  reach an F1 of up to 0.22 on York Urban, the profile adapted to the image at
+  most 0.16, mainly because its edge thresholds are much lower and its least
+  edge lengths much shorter.
+- **The `LSD EL` presets do not suit its variants in the analyzer.** The phase
+  congruency, SUSAN, RMG and RCMG edge sources scale their magnitude otherwise,
+  so "fast" and "balanced" find only a few lines with them. Give them presets of
+  their own, or offer none.
 
 ## Descriptors and matchers
 
@@ -67,11 +69,6 @@ come; each one would have caught a bug that was fixed by hand instead.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
-- **Pixel positions of the photo annotations.** The detectors put the center of
-  the first pixel at 0, the ground truth files of Wireframe put it at 0.5 and
-  those of York Urban at 1. `junction_benchmark` corrects for it; the other
-  tools that compare detections with these files do not. Correct it once, in
-  `tools/scripts/convert_ground_truth.py`, and measure again.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the
