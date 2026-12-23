@@ -220,7 +220,7 @@ The application ships with optimized parameter presets for the core LSD detector
 | Preset | Optimization Target | Best For |
 |--------|-------------------|----------|
 | **Default** | Built-in detector defaults | Starting point, no optimization |
-| **Fast** | Precision (few false positives) | Speed-critical applications, clean results |
+| **Fast** | Precision (few false positives), with at least half the recall of Balanced | Clean results |
 | **Balanced** | F1 score (precision + recall) | General-purpose use, best overall quality |
 | **Accurate** | Recall (few missed lines) | Completeness, research evaluation |
 
@@ -230,21 +230,26 @@ Presets are available for the following 9 detectors:
 
 | Detector | Fast Score | Balanced Score | Accurate Score |
 |----------|-----------|----------------|----------------|
-| LSD CC | 0.094 | 0.140 | 0.491 |
-| LSD CP | 0.083 | 0.126 | 0.465 |
-| LSD Burns | 0.050 | 0.082 | 0.502 |
-| LSD FBW | 0.065 | 0.108 | 0.514 |
-| LSD FGioi | 0.095 | 0.145 | 0.461 |
-| LSD EDLZ | 0.115 | 0.138 | 0.381 |
-| LSD EL | 0.036 | 0.064 | 0.466 |
-| LSD EP | 0.037 | 0.065 | 0.464 |
-| LSD HoughP | 0.036 | 0.029 | 0.097 |
+| LSD CC | 0.229 | 0.190 | 0.507 |
+| LSD CP | 0.237 | 0.184 | 0.471 |
+| LSD Burns | 0.269 | 0.212 | 0.508 |
+| LSD FBW | 0.275 | 0.217 | 0.520 |
+| LSD FGioi | 0.284 | 0.217 | 0.496 |
+| LSD EDLZ | 0.223 | 0.180 | 0.412 |
+| LSD EL | 0.178 | 0.165 | 0.476 |
+| LSD EP | 0.162 | 0.157 | 0.473 |
+| LSD HoughP | 0.085 | 0.076 | 0.198 |
 
-The search tried 10 parameter sets per detector, and 300 for the Balanced and Accurate presets of LSD HoughP. The Fast preset of LSD HoughP is older than that search: the most precise of its 300 sets finds only 11 lines per image.
+The search tried 500 parameter sets per detector and 501 more near the best of
+them. The scores are the precision for Fast, the F1 for Balanced and the recall
+for Accurate, on York Urban at 5 px. `evaluation/python/results.md` also gives
+them on Wireframe, which the search did not see.
 
-Scores represent the optimization metric value (higher is better). "Accurate" consistently achieves the highest scores because recall is the dominant component.
-
-Variant detectors (e.g., LSD EL QFSt Odd, LSD EL SUSAN) share the base detector's preset since they differ only in the edge source, not in the line fitting parameters.
+Variant detectors (e.g., LSD EL QFSt Odd, LSD EL SUSAN) share the base detector's preset since they differ only in the edge source, not in the line fitting parameters. The
+thresholds of the LSD EL presets were tuned for its Sobel gradient, though. With
+the phase congruency (PC), SUSAN, RMG and RCMG variants, "Fast" and "Balanced"
+therefore find only a few lines per image; "Accurate" or the defaults suit them
+better.
 
 Detectors without preset support (LSD ED, LSD ES, LSD HOUGH) show a disabled Preset dropdown.
 

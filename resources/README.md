@@ -237,6 +237,11 @@ photo.jpg,299.47,20.23,209.71,160.07
 
 Multiple segments per image are represented as multiple rows with the same `image_name`.
 
+The center of the first pixel lies at (0, 0), as the detectors count. The York Urban
+annotations put it at (1, 1) and those of Wireframe at (0.5, 0.5), so
+`tools/scripts/convert_ground_truth.py` moves them. Run a setup script again to write
+its CSV file anew with the current converter; it does not download the images twice.
+
 The legacy `.txt` format uses the same columns without a header row and without the `image_name` column (one file per image).
 
 ### Using Ground Truth in C++
@@ -274,7 +279,7 @@ Presets are pre-computed optimal parameter configurations for all 9 LSD detector
 
 | Profile | Optimization Target | Description |
 |---------|---------------------|-------------|
-| **Fast** | Precision | Fewer but more accurate detections |
+| **Fast** | Precision | Fewer but more accurate detections, at least half of the lines "balanced" finds |
 | **Balanced** | F1 score | Best trade-off between precision and recall |
 | **Accurate** | Recall | Maximum detection coverage |
 
@@ -286,15 +291,16 @@ Presets are pre-computed optimal parameter configurations for all 9 LSD detector
     "ground_truth_files": ["resources/datasets/ground_truth/york_urban_gt.csv"],
     "num_images": 102,
     "num_gt_segments": 12122,
-    "num_samples": 10,
+    "num_samples": 500,
     "match_threshold": 5.0,
-    "seed": 42
+    "seed": 42,
+    "min_recall_share": 0.5
   },
   "detectors": {
     "LsdCC": {
-      "fast":     { "params": { ... }, "score": 0.094 },
-      "balanced": { "params": { ... }, "score": 0.140 },
-      "accurate": { "params": { ... }, "score": 0.491 }
+      "fast":     { "params": { ... }, "score": 0.229, ... },
+      "balanced": { "params": { ... }, "score": 0.190, ... },
+      "accurate": { "params": { ... }, "score": 0.507, ... }
     },
     ...
   }
@@ -306,20 +312,17 @@ Presets are pre-computed optimal parameter configurations for all 9 LSD detector
 Use the preset optimization tool to generate presets for your own datasets:
 
 ```bash
-# Activate Python environment
-source .venv/bin/activate
-
 # Generate presets using York Urban ground truth
-python evaluation/python/tools/optimize_presets.py \
-    --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \
-    --image-dir resources/datasets/YorkUrban/images \
-    --output resources/presets/lsd_presets.json \
-    --samples 300
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --output $PWD/resources/presets/lsd_presets.json \
+    --samples 300 --jobs 4
 
 # Optimize specific detectors only
-python evaluation/python/tools/optimize_presets.py \
-    --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \
-    --image-dir resources/datasets/YorkUrban/images \
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
     --detectors LsdCC LsdFGioi LsdEDLZ \
     --samples 100
 ```
@@ -338,12 +341,16 @@ To add a new image dataset for evaluation:
    img001.jpg,50.0,10.0,50.0,90.0
    ```
 
-3. **Convert existing annotations** (if available in other formats):
+   The center of the first pixel lies at 0, as the detectors count.
+
+3. **Convert existing annotations** (York Urban `.mat` or Wireframe `.pkl` and
+   `.json` files, whose coordinates the converter moves to that convention):
 
    ```bash
    python tools/scripts/convert_ground_truth.py \
-       --format <york_urban|wireframe> \
-       --input /path/to/annotations \
+       --dataset <york_urban|wireframe> \
+       --input-dir /path/to/annotations \
+       --image-dir /path/to/images \
        --output resources/datasets/ground_truth/my_dataset_gt.csv
    ```
 
@@ -360,9 +367,9 @@ To add a new image dataset for evaluation:
 5. **Run preset optimization** on the new dataset (optional):
 
    ```bash
-   python evaluation/python/tools/optimize_presets.py \
-       --ground-truth resources/datasets/ground_truth/my_dataset_gt.csv \
-       --image-dir resources/datasets/MyDataset/images
+   bazel run -c opt //evaluation/python:optimize_presets -- \
+       --ground-truth $PWD/resources/datasets/ground_truth/my_dataset_gt.csv \
+       --image-dir $PWD/resources/datasets/MyDataset/images
    ```
 
 ### Where to Get More Data

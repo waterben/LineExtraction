@@ -1,15 +1,15 @@
 """Python evaluation tools — preset optimization and ground truth conversion."""
 
-load("@rules_python//python:defs.bzl", "py_binary")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
 # Parameter preset optimization script
 # Usage:
-#   bazel run //evaluation/python:optimize_presets -- \
-#       --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \
-#       --image-dir resources/datasets/YorkUrban/images \
-#       --samples 300
+#   bazel run -c opt //evaluation/python:optimize_presets -- \
+#       --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+#       --image-dir $PWD/resources/datasets/YorkUrban/images \
+#       --samples 300 --jobs 4
 py_binary(
     name = "optimize_presets",
     srcs = ["tools/optimize_presets.py"],
@@ -26,6 +26,23 @@ py_binary(
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
+    ],
+)
+
+py_test(
+    name = "test_optimize_presets",
+    srcs = [
+        "tests/test_optimize_presets.py",
+        "tools/optimize_presets.py",
+    ],
+    main = "tests/test_optimize_presets.py",
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
     ],
 )
 

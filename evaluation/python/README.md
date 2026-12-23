@@ -27,9 +27,15 @@ All tools are in [tools/](tools/).
 The `optimize_presets.py` script runs parameter optimization for all 9 LSD detectors using
 ground truth line segment annotations. Three presets per detector are generated:
 
-- **Fast** — optimized for maximum Precision (fewer, confident lines)
-- **Balanced** — optimized for maximum F1 (harmonic mean of P and R)
-- **Accurate** — optimized for maximum Recall (find all lines)
+- **Balanced** — the best F1 (harmonic mean of P and R)
+- **Accurate** — the best Recall (find all lines)
+- **Fast** — the best Precision (fewer, confident lines) among the parameter sets
+  that find at least half of the lines "balanced" finds (`--min-recall-share`).
+  The most precise set of all often finds almost nothing.
+
+Every detector tries `--samples` random parameter sets of its whole search space,
+and then as many again near the best three. The presets are chosen among all of
+them. `--jobs` shares the images between processes without changing the result.
 
 ### Prerequisites
 
@@ -47,24 +53,24 @@ Download at least one dataset with ground truth annotations:
 
 ```bash
 # Quick test on one detector (50 random samples)
-bazel run //evaluation/python:optimize_presets -- \
-    --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \
-    --image-dir resources/datasets/YorkUrban/images \
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
     --detectors LsdFGioi --samples 50
 
-# Full optimization on all 9 detectors (300 samples each)
-bazel run //evaluation/python:optimize_presets -- \
-    --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \
-    --image-dir resources/datasets/YorkUrban/images \
-    --samples 300 --output lsd_presets.json
+# Full optimization on all 9 detectors (300 samples each) in 4 processes
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --samples 300 --jobs 4 --output $PWD/lsd_presets.json
 
 # Combined datasets
-bazel run //evaluation/python:optimize_presets -- \
-    --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \
-                   resources/datasets/ground_truth/wireframe_gt.csv \
-    --image-dir resources/datasets/YorkUrban/images \
-                resources/datasets/Wireframe/images \
-    --samples 300
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+                   $PWD/resources/datasets/ground_truth/wireframe_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+                $PWD/resources/datasets/Wireframe/images \
+    --samples 300 --jobs 4
 ```
 
 ### Output
@@ -76,14 +82,17 @@ JSON file with optimized parameters per detector and profile:
   "metadata": { "num_images": 102, "num_samples": 300, ... },
   "detectors": {
     "LsdCC": {
-      "fast":     { "params": { "nms_th_low": 0.008, ... }, "score": 0.85 },
-      "balanced": { "params": { "nms_th_low": 0.004, ... }, "score": 0.72 },
-      "accurate": { "params": { "nms_th_low": 0.002, ... }, "score": 0.90 }
+      "fast":     { "params": { "nms_th_low": 0.008, ... }, "score": 0.85, ... },
+      "balanced": { "params": { "nms_th_low": 0.004, ... }, "score": 0.72, ... },
+      "accurate": { "params": { "nms_th_low": 0.002, ... }, "score": 0.90, ... }
     },
     ...
   }
 }
 ```
+
+`score` is the one the preset is chosen by. `precision`, `recall` and `f1` stand
+beside it.
 
 ## LBD Descriptor Benchmark
 
