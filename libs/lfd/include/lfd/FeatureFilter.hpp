@@ -127,7 +127,7 @@ class FeatureFilter {
   template <class FMV>
   void create(size_t lSize, size_t rSize, FMV& matches) const {
     createDetail(lSize, rSize, matches,
-                 static_cast<typename std::iterator_traits<typename FMV::iterator>::iterator_category*>(0));
+                 static_cast<typename std::iterator_traits<typename FMV::iterator>::iterator_category*>(nullptr));
   }
 
   /// @brief Create match set with mask vectors.
@@ -143,7 +143,7 @@ class FeatureFilter {
   template <class FMV, class MV>
   void create(size_t lSize, size_t rSize, FMV& matches, MV& lm, MV& rm) const {
     createDetail(lSize, rSize, matches, lm, rm,
-                 static_cast<typename std::iterator_traits<typename FMV::iterator>::iterator_category*>(0));
+                 static_cast<typename std::iterator_traits<typename FMV::iterator>::iterator_category*>(nullptr));
   }
 
 
