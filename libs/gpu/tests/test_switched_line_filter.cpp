@@ -337,6 +337,18 @@ TEST(CpuPath, TheThresholdCountsThePairs) {
   EXPECT_FALSE(chose_cuda(motion.choice()));
 }
 
+TEST(CpuPath, FewLinesStayOnTheCpuWithoutACalibration) {
+  // 90000 and 40000 pairs: below the thresholds of 250000 and 62500, the first above the library's 76800.
+  const Lines lines = random_lines(300, 12, 0.0F);
+  const Lines fewer = random_lines(200, 12, 0.0F);
+  SwitchedStereoLineFilter stereo(stereo_spec(), policy_of(BackendMode::kAuto), context_with(true));
+  SwitchedMotionLineFilter motion(motion_spec(), policy_of(BackendMode::kAuto), context_with(true));
+  stereo.candidates(lines, lines);
+  motion.candidates(fewer, fewer, Vec2f(0.0F, 0.0F));
+  EXPECT_FALSE(chose_cuda(stereo.choice())) << stereo.choice().reason;
+  EXPECT_FALSE(chose_cuda(motion.choice())) << motion.choice().reason;
+}
+
 TEST(CpuPath, TheCalibrationOfTheOperationDecides) {
   EXPECT_EQ(lsfm::stereo_filter_operation(), "filter.stereo");
   EXPECT_EQ(lsfm::motion_filter_operation(), "filter.motion");
@@ -512,7 +524,7 @@ TEST(DevicePath, NoKeptPairGivesAnEmptyList) {
 
 TEST(DevicePath, PairsBeyondOneLaunchAreTested) {
   if (!have_device()) return;
-  // A launch tests 2^28 pairs, those of 13421 lines with 20000.
+  // A launch tests 2^25 pairs, those of 1664 lines with 20000.
   TwoViews views = two_views(10000, 9, 50.0F);
   const Lines more = random_lines(5000, 10, 50.0F);
   views.first.insert(views.first.end(), more.begin(), more.end());

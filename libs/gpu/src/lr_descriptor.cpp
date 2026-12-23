@@ -4,14 +4,11 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
-#include "line_reach.hpp"
+#include "lr_inputs.hpp"
 #include "lr_kernel.hpp"
 #include <gpu/device_memory_pool.hpp>
 #include <gpu/lr_descriptor.hpp>
-#include <lfd/LRDescriptor.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -23,63 +20,7 @@ namespace lsfm {
 
 namespace {
 
-// The rows of one side of a line and their distance: the defaults of GchGradImgInterpolate's `size` and `step`.
-constexpr unsigned int kSideWidth = 3;
-constexpr unsigned int kRowDistance = 2;
-constexpr int kSideRows = 2;
-
-/// @brief The most positions of a row: one after the other they stay whole numbers of a `float`, and a row's count an
-/// `int`.
-constexpr double kMaxSteps = 16777216.0;  // 2^24
-
-/// @brief The helper of `lib_lfd` for gradients of element type `G` and an image of element type `I`.
-template <class G, class I>
-using Helper = GchGradImgInterpolate<float,
-                                     kSideWidth,
-                                     kRowDistance,
-                                     RotationAlign<float>,
-                                     FastRoundNearestInterpolator<float, G>,
-                                     FastRoundNearestInterpolator<float, I>>;
-
-static_assert(Helper<short, uchar>::numBands == kSideRows);
-static_assert(2 * Helper<short, uchar>::dscSize == SwitchedLrDescriptor::kValues);
-
-/// @brief The rows of the left side of a line, or of its right side.
-detail::GradImgRows<float> rows_of(const LineSegment2f& line, const LrSpec& spec, bool left) {
-  return {line,      kSideRows, kRowDistance, left ? spec.pos : -spec.pos, left ? spec.step_dir : -spec.step_dir,
-          spec.lstep};
-}
-
-std::string size_text(const cv::Mat& m) { return std::to_string(m.cols) + "x" + std::to_string(m.rows); }
-
-/// @brief Refuse images the descriptor cannot read.
-void check_images(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& img, bool has_lines) {
-  if (!has_lines && gx.empty() && gy.empty() && img.empty()) return;
-  const bool integers = gx.type() == CV_16SC1 && gy.type() == CV_16SC1 && img.type() == CV_8UC1;
-  const bool floats = gx.type() == CV_32FC1 && gy.type() == CV_32FC1 && img.type() == CV_32FC1;
-  if (gx.dims != 2 || gy.dims != 2 || img.dims != 2 || (!integers && !floats)) {
-    throw std::invalid_argument(
-        "SwitchedLrDescriptor needs three 2-D images: two CV_16SC1 gradients and a CV_8UC1 image, or all CV_32FC1");
-  }
-  if (gx.size() != gy.size() || gx.size() != img.size()) {
-    throw std::invalid_argument("SwitchedLrDescriptor got gradients of " + size_text(gx) + " and " + size_text(gy) +
-                                " pixels and an image of " + size_text(img));
-  }
-  if (has_lines && gx.empty()) throw std::invalid_argument("SwitchedLrDescriptor got lines and empty images");
-}
-
-/// @brief Refuse a line whose sampled positions are not all defined.
-void check_line(const LineSegment2f& line, const LrSpec& spec, std::size_t index) {
-  // The farther row of a side, and the half pixel a line counts longer where it is shorter than one.
-  const double margin = std::abs(static_cast<double>(spec.pos)) +
-                        std::abs(static_cast<double>(spec.step_dir)) * kRowDistance * (kSideRows - 1) + 0.5;
-  detail::check_line_reach("SwitchedLrDescriptor", line, index, margin);
-  const double length = std::max(1.0, std::floor(static_cast<double>(line.length())));
-  if (!(length / static_cast<double>(spec.lstep) <= kMaxSteps)) {
-    throw std::invalid_argument("SwitchedLrDescriptor got line " + std::to_string(index) +
-                                " with more than 2^24 steps of " + std::to_string(spec.lstep) + " pixels");
-  }
-}
+constexpr const char* kWho = "SwitchedLrDescriptor";
 
 /// @brief Describe the lines with `FdcGenericLR` from gradients of element type `G` and an image of element type `I`.
 template <class G, class I>
@@ -88,8 +29,7 @@ cv::Mat describe_on_cpu(const cv::Mat& gx,
                         const cv::Mat& img,
                         const std::vector<LineSegment2f>& lines,
                         const LrSpec& spec) {
-  FdcGenericLR<float, LineSegment<float>, Helper<G, I>> creator({{"gx", gx}, {"gy", gy}, {"img", img}}, spec.pos,
-                                                                spec.step_dir, spec.lstep);
+  detail::LrCreator<G, I> creator({{"gx", gx}, {"gy", gy}, {"img", img}}, spec.pos, spec.step_dir, spec.lstep);
   // A matrix of its own each call: createMat writes into one of a fitting size, which a caller may still hold.
   cv::Mat descriptors;
   creator.createMat(lines, descriptors);
@@ -97,9 +37,6 @@ cv::Mat describe_on_cpu(const cv::Mat& gx,
 }
 
 #if defined(LSFM_WITH_CUDA)
-
-static_assert(detail::GradImgRows<float>::kValuesPerRow == detail::kLrSumsPerRow);
-static_assert(2 * kSideRows == detail::kLrRows);
 
 /// @brief Sum the rows on the device from gradients of element type `G` and an image of element type `I`, and make the
 /// descriptors on the host.
@@ -111,35 +48,13 @@ cv::Mat describe_on_device(const cv::Mat& gx,
                            const LrSpec& spec,
                            DeviceMemoryPool& memory,
                            int device) {
-  std::vector<detail::LrRegion> regions;
-  regions.reserve(lines.size());
-  for (const LineSegment2f& line : lines) {
-    detail::LrRegion region;
-    int row = 0;
-    for (const bool left : {true, false}) {
-      const detail::GradImgRows<float> rows = rows_of(line, spec, left);
-      Vec2f first = rows.first();
-      for (int i = 0; i != kSideRows; ++i, ++row) {
-        region.x[row] = getX(first);
-        region.y[row] = getY(first);
-        first += rows.across();
-      }
-      region.along_x = getX(rows.along());
-      region.along_y = getY(rows.along());
-      region.steps = rows.steps();
-    }
-    region.normal_x = line.normalX();
-    region.normal_y = line.normalY();
-    regions.push_back(region);
-  }
-  const detail::LrImages<G, I> images{
-      {gx.ptr<G>(), gx.step[0]}, {gy.ptr<G>(), gy.step[0]}, {img.ptr<I>(), img.step[0]}, gx.rows, gx.cols};
   cv::Mat sums(static_cast<int>(lines.size()), SwitchedLrDescriptor::kValues, CV_32FC1);
-  detail::lr_row_sums_on_device(images, regions, memory, device, sums.ptr<float>());
+  detail::lr_row_sums_on_device(detail::lr_images<G, I>(gx, gy, img), detail::lr_regions(lines, spec), memory, device,
+                                sums.ptr<float>());
 
   cv::Mat descriptors(sums.size(), CV_32FC1);
   for (int i = 0; i != sums.rows; ++i) {
-    const detail::GradImgRows<float> rows = rows_of(lines[static_cast<std::size_t>(i)], spec, true);
+    const detail::GradImgRows<float> rows = detail::lr_rows(lines[static_cast<std::size_t>(i)], spec, true);
     for (int value = 0; value != sums.cols; value += detail::kLrSumsPerRow) {
       rows.values(sums.ptr<float>(i) + value, descriptors.ptr<float>(i) + value);
     }
@@ -154,7 +69,7 @@ cv::Mat describe_on_device(const cv::Mat& gx,
 std::string lr_operation() { return "lr.grad_img"; }
 
 std::uint64_t lr_sampled_positions(const LineSegment2f& line, const LrSpec& spec) {
-  return static_cast<std::uint64_t>(rows_of(line, spec, true).steps()) * 2 * kSideRows;
+  return static_cast<std::uint64_t>(detail::lr_rows(line, spec, true).steps()) * detail::kLrRows;
 }
 
 struct SwitchedLrDescriptor::Impl {
@@ -166,13 +81,7 @@ struct SwitchedLrDescriptor::Impl {
   cv::Mat descriptors{};
 
   Impl(const LrSpec& s, const BackendPolicy& p, const BackendContext& c) : spec(s), policy(p), context(c) {
-    if (!std::isfinite(spec.pos) || !std::isfinite(spec.step_dir)) {
-      throw std::invalid_argument("SwitchedLrDescriptor needs a finite pos and step_dir");
-    }
-    if (!std::isfinite(spec.lstep) || spec.lstep <= 0) {
-      throw std::invalid_argument("SwitchedLrDescriptor needs a finite lstep above 0, got " +
-                                  std::to_string(spec.lstep));
-    }
+    detail::check_lr_spec(kWho, spec);
     choice.reason = "nothing described yet";
   }
 
@@ -210,8 +119,7 @@ const cv::Mat& SwitchedLrDescriptor::describe(const cv::Mat& gx,
                                               const cv::Mat& img,
                                               const std::vector<LineSegment2f>& lines) {
   Impl& impl = *impl_;
-  check_images(gx, gy, img, !lines.empty());
-  for (std::size_t i = 0; i != lines.size(); ++i) check_line(lines[i], impl.spec, i);
+  detail::check_lr_inputs(kWho, gx, gy, img, lines, impl.spec);
 
   std::uint64_t positions = 0;
   for (const LineSegment2f& line : lines) positions += lr_sampled_positions(line, impl.spec);

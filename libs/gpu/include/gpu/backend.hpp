@@ -54,11 +54,21 @@ enum class Backend {
 /// holds until a calibration replaces it, which a slower card needs.
 constexpr std::uint64_t kDefaultMinPixels = 76800;
 
+/// @brief The threshold of an operation in mode auto without a calibration and with `BackendPolicy::min_pixels` left at
+/// its default.
+///
+/// The CPU's line filters skip most pairs, so the GPU wins them only at sizes far above `kDefaultMinPixels`; they and
+/// the line matchers have thresholds of their own, measured on a GTX 1060.
+/// @param operation The operation's name, such as `filter.stereo`.
+/// @return Its threshold in the unit of its sizes, `kDefaultMinPixels` for an operation without one of its own.
+[[nodiscard]] std::uint64_t default_min_pixels(const std::string& operation);
+
 /// @brief The inputs of the decision between the CPU and CUDA that a program or its environment sets.
 ///
 /// `min_pixels` is compared with the size of the work, `Workload::pixels`, so for descriptor matching it counts
-/// descriptor pairs, for the line filters line pairs, for the LBD descriptor sampled pixels and for the left-right
-/// descriptor sampled positions, and one policy sets all these thresholds until a calibration replaces them.
+/// descriptor pairs, for the line filters and the line matchers line pairs, for the LBD descriptor sampled pixels and
+/// for the left-right descriptor sampled positions. One policy sets all these thresholds until a calibration replaces
+/// them; left at `kDefaultMinPixels`, it leaves each operation its `default_min_pixels`.
 struct BackendPolicy {
   BackendMode mode = BackendMode::kAuto;         ///< @brief What the caller asks for
   std::uint64_t min_pixels = kDefaultMinPixels;  ///< @brief Mode auto's threshold without a calibration
@@ -82,8 +92,9 @@ struct BackendPolicy {
 /// @brief One piece of work whose backend is to be chosen.
 struct Workload {
   std::string operation{};  ///< @brief The operation's name, such as `gradient.sobel.3`, the key of a calibration
-  /// @brief Its size: pixels of an image, descriptor pairs of a `match.*` operation, line pairs of a `filter.*` one,
-  /// sampled pixels of an `lbd.*` one, or sampled positions of an `lr.*` one
+  /// @brief Its size: pixels of an image, line pairs of a `filter.*` operation, of `match.stereo` and of
+  /// `match.motion`, descriptor pairs of any other `match.*` one, sampled pixels of an `lbd.*` one, or sampled
+  /// positions of an `lr.*` one
   std::uint64_t pixels = 0;
   bool on_device = false;  ///< @brief True when its input already lives on the GPU
 };
@@ -116,7 +127,9 @@ struct BackendChoice {
 ///
 /// Mode cpu is the CPU. Mode cuda is CUDA where the context has a usable device and the CPU
 /// otherwise, with a warning through the context's warner. Mode auto is the CPU without a usable device, CUDA for an
-/// input already on the GPU, and otherwise CUDA exactly when the size reaches `policy.min_pixels`.
+/// input already on the GPU, and otherwise CUDA exactly when the size reaches the operation's threshold: its crossover
+/// in the context's calibration, else `policy.min_pixels` where that is not `kDefaultMinPixels`, else
+/// `default_min_pixels`.
 /// @param policy What the caller asks for and the default threshold.
 /// @param work The piece of work.
 /// @param context What the machine and the build offer.

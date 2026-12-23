@@ -82,6 +82,8 @@ class StereoLineMatcher : public OptionManager {
         bfm(r, kk),
         creatorL(&cL),
         creatorR(&cR),
+        creatorLPtr(),
+        creatorRPtr(),
         dscLeft_(),
         dscRight_(),
         mLeft_(),

@@ -2,7 +2,7 @@
 
 Python bindings for the `libs/gpu` C++ library using
 [pybind11](https://pybind11.readthedocs.io/). The module imports `le_geometry`,
-whose line segments the line descriptors and the line filters take, `le_edge`, whose
+whose line segments the line descriptors, filters and matchers take, `le_edge`, whose
 `EdgeSourceI` the switched edge sources are, and `le_lsd`, whose detector interface the
 line detector has, and works in a build without CUDA,
 where `cuda_available()` is `False` and every choice is `'cpu'`.
@@ -56,10 +56,11 @@ calibration.save("image-calibration.json")
 
 `save` replaces the whole file, and a program reads one calibration file: the
 one `LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the
-file does not hold is decided by `min_pixels`. A calibration from
+file does not hold is decided by `min_pixels`, whose default stands for the
+operation's own default threshold. A calibration from
 `calibrate_gradient` alone holds no edge source and no frequency operator, and no
-function here times matching, the line descriptors, the line filters or the line
-detector, so a file saved from Python leaves them out. The `lsfm_gpu_calibrate` command
+function here times matching, the line descriptors, the line filters, the line
+matchers or the line detector, so a file saved from Python leaves them out. The `lsfm_gpu_calibrate` command
 measures all of them into one file.
 
 Find edges and trace them into segments:
@@ -151,6 +152,19 @@ motion = le_gpu.SwitchedMotionLineFilter(width=640, height=480, policy=policy)
 pairs = motion.candidates(lines, moved, movement=(6.0, 0.0))  # rows (new index, previous index)
 ```
 
+Match the lines of two images in one call, from the pairs to the check of both
+directions:
+
+```python
+stereo = le_gpu.SwitchedStereoLineMatcher(height=480, max_disparity=64.0, policy=policy)
+left_images = right_images = (gx, gy, image)     # int16, int16 and uint8, or all float32
+pairs, distances = stereo.match(left_images, lines, right_images, moved)
+
+motion = le_gpu.SwitchedMotionLineMatcher(width=640, height=480, policy=policy)
+previous = lr.describe(gx, gy, image, moved)     # descriptors can stand in for the images
+pairs, distances = motion.match_descriptors(descriptors, lines, previous, moved, movement=(6.0, 0.0))
+```
+
 Match descriptors, one per row, by L2 distance:
 
 ```python
@@ -184,6 +198,8 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `SwitchedLrDescriptor(pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | `describe(gx, gy, img, lines)` returns the left-right descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of 40 values per line, from `int16` gradients with a `uint8` image or from three `float32` arrays: what `le_lfd.FdcGenericLR` gives for the same arrays as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
 | `SwitchedStereoLineFilter(height, max_disparity=10000.0, angle_th=45.0, min_y_overlap=0.5, policy=BackendPolicy())` | `candidates(left, right)` returns the pairs of two lists of `le_geometry.LineSegment` that can show the same line, as an `int32` array of rows (left index, right index), sorted: the pairs of `StereoLineFilter::create` in `lib_lfd`. Then `backend`, `reason`, `operation`; each result is a copy; `ValueError` for input the filter refuses |
 | `SwitchedMotionLineFilter(width, height, angle_th=5.0, max_distance=200.0, policy=BackendPolicy())` | `candidates(current, previous, movement=(0.0, 0.0))` does the same for the lines of two frames, with the pairs of `MotionLineFilter::create`; `movement` is that of the image from the previous frame to the new one in pixels, and `max_distance` the largest distance after it, 0 for no limit |
+| `SwitchedStereoLineMatcher(height, max_disparity=10000.0, angle_th=5.0, min_y_overlap=0.5, max_distance=0.0, pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | `match(left_images, left, right_images, right)` returns the matches of two lists of `le_geometry.LineSegment` as an `int32` array of rows (left index, right index), sorted, and a `float32` array of their distances: those of `StereoLineMatcher` in `lib_lfd`. The images of a side are the tuple `(gx, gy, img)` `SwitchedLrDescriptor.describe` takes; `match_descriptors(left_descriptors, left, right_descriptors, right)` takes its results instead. `max_distance` is the largest distance of two descriptors, 0 for no limit. Then `backend`, `reason`, `operation`; `ValueError` for input the filter or the descriptor refuses |
+| `SwitchedMotionLineMatcher(width, height, angle_th=5.0, max_distance=1000.0, pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | The same for the lines of two frames, with the matches of `MotionLineMatcher`: `match(current_images, current, previous_images, previous, movement=(0.0, 0.0))` and `match_descriptors`. `max_distance` is that of `SwitchedMotionLineFilter`, in pixels |
 | `LineStream(th_low=0.004, th_high=0.012, min_pix=10, max_gap=0, err_dist=2.0, flags=0, kernel_size=3, depth=2, policy=BackendPolicy(), descriptors=None)` | `push(image)` copies a two-dimensional `uint8` array and returns, `False` when `depth` frames are pending; `pop()` waits for the oldest frame and gives a `StreamedLines` (`frame`, `segments`, `backend`, `reason`, `milliseconds`, `descriptors`, `descriptor_backend`), or `None` when none is pending; `ready()`, `pending`; `ValueError` for an argument out of range or another array |
 | `LsdChains(th_low=0.004, th_high=0.012, min_pix=10, max_gap=0, err_dist=2.0, flags=0, policy=BackendPolicy())` | A `le_lsd.LsdBase`: `detect(image)` in a two-dimensional `uint8` array, then `line_segments()`, `lines()`, `end_points()`, `backend`, `reason`, `operation`; `image_data()` is empty; `set_value` takes the arguments under the names of `le_lsd.LsdCC`, and `'grad_kernel_size'` (3 or 5); `flags` is 0 or `le_lsd.CC_CORNER_RULE`; each result is a copy that later images do not change; `ValueError` for a setting out of range or another array |
 | `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |
@@ -194,7 +210,7 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `cuda_device_count()`, `cuda_device(index)`, `cuda_available(device=0)` | The CUDA devices the process can use |
 | `Calibration`, `CalibrationSample`, `CudaDevice`, `find_crossover` | Timed runs per operation and the crossover found in them, with `save`, `load`, `to_json`, `from_json` |
 | `default_calibration_path()` | The file `LSFM_CALIBRATION` or the per-user place names |
-| `DEFAULT_MIN_PIXELS`, `NEVER_PIXELS` | The default threshold, and the crossover of an operation the GPU never wins |
+| `DEFAULT_MIN_PIXELS`, `NEVER_PIXELS` | The default threshold of an operation without one of its own, and the crossover of an operation the GPU never wins |
 
 Every array an operator returns is `float32` (the `gx` and `gy` of a gradient or an
 edge source are `int16`, its magnitude is `int32` and its maps `int8` or `uint8`) and

@@ -12,6 +12,7 @@
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
+#include <gpu/line_matcher.hpp>
 #include <gpu/line_stream.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/lsd_chains.hpp>
@@ -121,15 +122,30 @@ py::array_t<std::int32_t> pair_array(const LinePairs& pairs) {
   return array;
 }
 
-/// @brief What the two switched line filters say about their last call.
-/// @tparam Filter One of the two filters.
-/// @param cls The Python class of the filter.
-template <class Filter>
-void bind_filter_choice(py::class_<Filter>& cls) {
+/// @brief Matches as Python gets them: what `pair_array` gives, and the distance of each, copied.
+std::pair<py::array_t<std::int32_t>, py::array_t<float>> pairs_and_distances(const LineMatches& matches) {
+  py::array_t<float> distances(static_cast<py::ssize_t>(matches.size()));
+  auto values = distances.mutable_unchecked<1>();
+  for (py::ssize_t i = 0; i != values.shape(0); ++i) values(i) = matches[static_cast<std::size_t>(i)].distance;
+  return {pair_array(matches), std::move(distances)};
+}
+
+/// @brief The images of one side as Python passes them: the two gradients and the image.
+using ImageTuple = std::tuple<cv::Mat, cv::Mat, cv::Mat>;
+
+LineImages line_images(const ImageTuple& images) {
+  return {std::get<0>(images), std::get<1>(images), std::get<2>(images)};
+}
+
+/// @brief What a switched line filter or line matcher says about its last call.
+/// @tparam Switched The class.
+/// @param cls The Python class of it.
+template <class Switched>
+void bind_last_choice(py::class_<Switched>& cls) {
   cls.def_property_readonly(
-         "backend", [](const Filter& filter) { return backend_name(filter.backend()); },
+         "backend", [](const Switched& switched) { return backend_name(switched.backend()); },
          "'cpu' or 'cuda': where the last call ran.")
-      .def_property_readonly("reason", [](const Filter& filter) { return filter.choice().reason; });
+      .def_property_readonly("reason", [](const Switched& switched) { return switched.choice().reason; });
 }
 
 /// @brief Bind the line filters.
@@ -165,7 +181,7 @@ void bind_line_filters(py::module_& m) {
       .def_property_readonly(
           "operation", [](const SwitchedStereoLineFilter&) { return stereo_filter_operation(); },
           "The operation name of the policy and the calibration, 'filter.stereo'.");
-  bind_filter_choice(stereo);
+  bind_last_choice(stereo);
 
   py::class_<SwitchedMotionLineFilter> motion(
       m, "SwitchedMotionLineFilter",
@@ -200,7 +216,122 @@ void bind_line_filters(py::module_& m) {
       .def_property_readonly(
           "operation", [](const SwitchedMotionLineFilter&) { return motion_filter_operation(); },
           "The operation name of the policy and the calibration, 'filter.motion'.");
-  bind_filter_choice(motion);
+  bind_last_choice(motion);
+}
+
+LrSpec lr_spec(float pos, float step_dir, float lstep) {
+  LrSpec spec;
+  spec.pos = pos;
+  spec.step_dir = step_dir;
+  spec.lstep = lstep;
+  return spec;
+}
+
+/// @brief Bind the line matchers.
+/// @param m The module.
+void bind_line_matchers(py::module_& m) {
+  const StereoMatcherSpec stereo_defaults;
+  py::class_<SwitchedStereoLineMatcher> stereo(
+      m, "SwitchedStereoLineMatcher",
+      "The matches of the lines of a rectified stereo image pair, those of StereoLineMatcher of lib_lfd: pairs of\n"
+      "SwitchedStereoLineFilter whose lines are each other's nearest by their left-right descriptors, on the CPU or\n"
+      "on a CUDA device as the policy decides per call.");
+  stereo
+      .def(py::init([](int height, float max_disparity, float angle_th, float min_y_overlap, float max_distance,
+                       float pos, float step_dir, float lstep, const BackendPolicy& policy) {
+             StereoMatcherSpec spec;
+             spec.filter.height = height;
+             spec.filter.max_disparity = max_disparity;
+             spec.filter.angle_th = angle_th;
+             spec.filter.min_y_overlap = min_y_overlap;
+             spec.descriptor = lr_spec(pos, step_dir, lstep);
+             spec.max_distance = max_distance;
+             return std::make_unique<SwitchedStereoLineMatcher>(spec, policy);
+           }),
+           py::arg("height"), py::arg("max_disparity") = stereo_defaults.filter.max_disparity,
+           py::arg("angle_th") = stereo_defaults.filter.angle_th,
+           py::arg("min_y_overlap") = stereo_defaults.filter.min_y_overlap,
+           py::arg("max_distance") = stereo_defaults.max_distance, py::arg("pos") = LrSpec().pos,
+           py::arg("step_dir") = LrSpec().step_dir, py::arg("lstep") = LrSpec().lstep,
+           py::arg("policy") = BackendPolicy(),
+           "The arguments of SwitchedStereoLineFilter and SwitchedLrDescriptor, and max_distance, the largest\n"
+           "distance of two descriptors that match, 0 for no limit.")
+      .def(
+          "match",
+          [](SwitchedStereoLineMatcher& matcher, const ImageTuple& left_images, const std::vector<LineSegment2f>& left,
+             const ImageTuple& right_images, const std::vector<LineSegment2f>& right) {
+            return pairs_and_distances(matcher.match(line_images(left_images), left, line_images(right_images), right));
+          },
+          py::arg("left_images"), py::arg("left"), py::arg("right_images"), py::arg("right"),
+          "The matches of two lists of le_geometry.LineSegment: an int32 array of rows (left index, right index),\n"
+          "sorted, and a float32 array of the distances. The images of a side are (gx, gy, img) as\n"
+          "SwitchedLrDescriptor.describe takes them. Raises ValueError for images and lines it refuses.")
+      .def(
+          "match_descriptors",
+          [](SwitchedStereoLineMatcher& matcher, const cv::Mat& left_descriptors,
+             const std::vector<LineSegment2f>& left, const cv::Mat& right_descriptors,
+             const std::vector<LineSegment2f>& right) {
+            return pairs_and_distances(matcher.match_descriptors(left_descriptors, left, right_descriptors, right));
+          },
+          py::arg("left_descriptors"), py::arg("left"), py::arg("right_descriptors"), py::arg("right"),
+          "The same from descriptors SwitchedLrDescriptor.describe gave, a float32 array of one row per line.")
+      .def_property_readonly(
+          "operation", [](const SwitchedStereoLineMatcher&) { return stereo_matcher_operation(); },
+          "The operation name of the policy and the calibration, 'match.stereo'.");
+  bind_last_choice(stereo);
+
+  const MotionMatcherSpec motion_defaults;
+  py::class_<SwitchedMotionLineMatcher> motion(
+      m, "SwitchedMotionLineMatcher",
+      "The matches of the lines of two frames of a video, those of MotionLineMatcher of lib_lfd: pairs of\n"
+      "SwitchedMotionLineFilter whose lines are each other's nearest by their left-right descriptors, at no more than\n"
+      "the mean distance of the previous lines from their nearest, on the CPU or on a CUDA device as the policy\n"
+      "decides per call.");
+  motion
+      .def(py::init([](int width, int height, float angle_th, float max_distance, float pos, float step_dir,
+                       float lstep, const BackendPolicy& policy) {
+             MotionMatcherSpec spec;
+             spec.filter.width = width;
+             spec.filter.height = height;
+             spec.filter.angle_th = angle_th;
+             spec.filter.max_distance = max_distance;
+             spec.descriptor = lr_spec(pos, step_dir, lstep);
+             return std::make_unique<SwitchedMotionLineMatcher>(spec, policy);
+           }),
+           py::arg("width"), py::arg("height"), py::arg("angle_th") = motion_defaults.filter.angle_th,
+           py::arg("max_distance") = motion_defaults.filter.max_distance, py::arg("pos") = LrSpec().pos,
+           py::arg("step_dir") = LrSpec().step_dir, py::arg("lstep") = LrSpec().lstep,
+           py::arg("policy") = BackendPolicy(),
+           "The arguments of SwitchedMotionLineFilter, whose max_distance is in pixels, and SwitchedLrDescriptor.")
+      .def(
+          "match",
+          [](SwitchedMotionLineMatcher& matcher, const ImageTuple& current_images,
+             const std::vector<LineSegment2f>& current, const ImageTuple& previous_images,
+             const std::vector<LineSegment2f>& previous, const std::pair<float, float>& movement) {
+            return pairs_and_distances(matcher.match(line_images(current_images), current, line_images(previous_images),
+                                                     previous, Vec2f(movement.first, movement.second)));
+          },
+          py::arg("current_images"), py::arg("current"), py::arg("previous_images"), py::arg("previous"),
+          py::arg("movement") = std::make_pair(0.0F, 0.0F),
+          "The matches of two lists of le_geometry.LineSegment: an int32 array of rows (index in current, index in\n"
+          "previous), sorted, and a float32 array of the distances. The images of a frame are (gx, gy, img) as\n"
+          "SwitchedLrDescriptor.describe takes them, and movement is that of SwitchedMotionLineFilter.candidates.\n"
+          "Raises ValueError for input one of the two refuses.")
+      .def(
+          "match_descriptors",
+          [](SwitchedMotionLineMatcher& matcher, const cv::Mat& current_descriptors,
+             const std::vector<LineSegment2f>& current, const cv::Mat& previous_descriptors,
+             const std::vector<LineSegment2f>& previous, const std::pair<float, float>& movement) {
+            return pairs_and_distances(matcher.match_descriptors(current_descriptors, current, previous_descriptors,
+                                                                 previous, Vec2f(movement.first, movement.second)));
+          },
+          py::arg("current_descriptors"), py::arg("current"), py::arg("previous_descriptors"), py::arg("previous"),
+          py::arg("movement") = std::make_pair(0.0F, 0.0F),
+          "The same from descriptors SwitchedLrDescriptor.describe gave, a float32 array of one row per line.")
+      .def_property_readonly(
+          "operation", [](const SwitchedMotionLineMatcher&) { return motion_matcher_operation(); },
+          "The operation name of the policy and the calibration, 'match.motion'.");
+  bind_last_choice(motion);
 }
 
 /// @brief Deletes a stream with the interpreter lock released, since its thread first finishes the frame in work.
@@ -455,7 +586,8 @@ void bind_gpu(py::module_& m) {
 
   py::class_<BackendPolicy>(m, "BackendPolicy",
                             "What the caller asks for: mode ('auto', 'cpu' or 'cuda'), the threshold in pixels\n"
-                            "mode auto applies to an operation without a calibration, and the CUDA device.")
+                            "mode auto applies to an operation without a calibration, where the default stands\n"
+                            "for the threshold of the operation, and the CUDA device.")
       .def(py::init([](const std::string& mode, std::uint64_t min_pixels, int device) {
              BackendPolicy policy;
              policy.mode = parse_backend_mode(mode);
@@ -611,11 +743,7 @@ void bind_gpu(py::module_& m) {
       "The left-right gradient and image descriptors of line segments, those of\n"
       "le_lfd.FdcGenericLR, on the CPU or on a CUDA device as the policy decides per call.")
       .def(py::init([](float pos, float step_dir, float lstep, const BackendPolicy& policy) {
-             LrSpec spec;
-             spec.pos = pos;
-             spec.step_dir = step_dir;
-             spec.lstep = lstep;
-             return std::make_unique<SwitchedLrDescriptor>(spec, policy);
+             return std::make_unique<SwitchedLrDescriptor>(lr_spec(pos, step_dir, lstep), policy);
            }),
            py::arg("pos") = LrSpec().pos, py::arg("step_dir") = LrSpec().step_dir, py::arg("lstep") = LrSpec().lstep,
            py::arg("policy") = BackendPolicy(),
@@ -641,6 +769,7 @@ void bind_gpu(py::module_& m) {
           "The operation name of the policy and the calibration, 'lr.grad_img'.");
 
   bind_line_filters(m);
+  bind_line_matchers(m);
 
   using Chains = LsdChains<float>;
   py::class_<Chains, LsdBase<float>>(

@@ -7,81 +7,81 @@
   "format_version": 1,
   "operations": {
     "filter.motion": {
-      "min_pixels": 1000000,
+      "min_pixels": 62500,
       "samples": [
         {
-          "cpu_ms": 0.095385,
-          "gpu_ms": 0.251347,
+          "cpu_ms": 0.101482,
+          "gpu_ms": 0.191899,
           "pixels": 2500
         },
         {
-          "cpu_ms": 0.155813,
-          "gpu_ms": 0.284648,
+          "cpu_ms": 0.14889,
+          "gpu_ms": 0.171377,
           "pixels": 10000
         },
         {
-          "cpu_ms": 0.277419,
-          "gpu_ms": 0.455907,
+          "cpu_ms": 0.311219,
+          "gpu_ms": 0.200359,
           "pixels": 62500
         },
         {
-          "cpu_ms": 0.569109,
-          "gpu_ms": 0.678402,
+          "cpu_ms": 0.696703,
+          "gpu_ms": 0.446651,
           "pixels": 250000
         },
         {
-          "cpu_ms": 1.223627,
-          "gpu_ms": 1.129719,
+          "cpu_ms": 1.675194,
+          "gpu_ms": 0.629361,
           "pixels": 1000000
         },
         {
-          "cpu_ms": 2.893302,
-          "gpu_ms": 2.107673,
+          "cpu_ms": 4.758021,
+          "gpu_ms": 1.602555,
           "pixels": 4000000
         },
         {
-          "cpu_ms": 8.570548,
-          "gpu_ms": 4.214213,
+          "cpu_ms": 15.213336,
+          "gpu_ms": 5.738675,
           "pixels": 16000000
         }
       ]
     },
     "filter.stereo": {
-      "min_pixels": 16000000,
+      "min_pixels": 250000,
       "samples": [
         {
-          "cpu_ms": 0.005585,
-          "gpu_ms": 0.546318,
+          "cpu_ms": 0.005747,
+          "gpu_ms": 0.215773,
           "pixels": 2500
         },
         {
-          "cpu_ms": 0.011367,
-          "gpu_ms": 0.412253,
+          "cpu_ms": 0.011582,
+          "gpu_ms": 0.201577,
           "pixels": 10000
         },
         {
-          "cpu_ms": 0.054666,
-          "gpu_ms": 0.660427,
+          "cpu_ms": 0.078187,
+          "gpu_ms": 0.237003,
           "pixels": 62500
         },
         {
-          "cpu_ms": 0.260517,
-          "gpu_ms": 1.029232,
+          "cpu_ms": 0.308385,
+          "gpu_ms": 0.27649,
           "pixels": 250000
         },
         {
-          "cpu_ms": 0.880815,
-          "gpu_ms": 1.852248,
+          "cpu_ms": 1.035696,
+          "gpu_ms": 0.477917,
           "pixels": 1000000
         },
         {
-          "cpu_ms": 3.730264,
-          "gpu_ms": 3.687979,
+          "cpu_ms": 5.414219,
+          "gpu_ms": 0.997766,
           "pixels": 4000000
         },
         {
-          "cpu_ms": 15.027178,
-          "gpu_ms": 6.808572,
+          "cpu_ms": 13.785381,
+          "gpu_ms": 3.146737,
           "pixels": 16000000
         }
       ]

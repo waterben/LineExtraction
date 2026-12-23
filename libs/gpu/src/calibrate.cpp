@@ -9,6 +9,7 @@
 #include <gpu/edge_source.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
+#include <gpu/line_matcher.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
@@ -396,22 +397,22 @@ CalibrationSample time_lsd_chains(const cv::Size& size, int repetitions, int dev
   return sample;
 }
 
-/// @brief Time a switched line filter on two sets of random lines.
-/// @tparam Filter `SwitchedStereoLineFilter` or `SwitchedMotionLineFilter`.
-/// @tparam Pass A function that runs a filter on the two sets.
-template <class Filter, class Spec, class Pass>
-CalibrationSample time_filter(
+/// @brief Time a switched line filter or line matcher on two sets of random lines.
+/// @tparam Switched The class, such as `SwitchedStereoLineFilter`.
+/// @tparam Pass A function that runs it on the two sets.
+template <class Switched, class Spec, class Pass>
+CalibrationSample time_line_pairs(
     const Spec& spec, const std::string& operation, int count, int repetitions, int device, const Pass& pass) {
   cv::RNG rng(42);
   const std::vector<LineSegment2f> first = random_lines(count, rng);
   const std::vector<LineSegment2f> second = random_lines(count, rng);
 
   const TimerSetup setup = timer_setup(device);
-  Filter cpu(spec, setup.cpu, setup.usable);
-  Filter gpu(spec, setup.cuda, setup.usable);
+  Switched cpu(spec, setup.cpu, setup.usable);
+  Switched gpu(spec, setup.cuda, setup.usable);
   CalibrationSample sample;
   sample.pixels = static_cast<std::uint64_t>(count) * static_cast<std::uint64_t>(count);
-  // The pairs are on the host when `candidates` returns; few lines may give none.
+  // The pairs are on the host when a pass returns; few lines may give none.
   sample.cpu_ms = median_ms([&] { pass(cpu, first, second); }, repetitions);
   const auto device_pass = [&] {
     pass(gpu, first, second);
@@ -422,16 +423,48 @@ CalibrationSample time_filter(
 }
 
 CalibrationSample time_stereo_filter(const StereoFilterSpec& spec, int count, int repetitions, int device) {
-  return time_filter<SwitchedStereoLineFilter>(
+  return time_line_pairs<SwitchedStereoLineFilter>(
       spec, stereo_filter_operation(), count, repetitions, device,
       [](SwitchedStereoLineFilter& filter, const auto& left, const auto& right) { filter.candidates(left, right); });
 }
 
 CalibrationSample time_motion_filter(const MotionFilterSpec& spec, int count, int repetitions, int device) {
-  return time_filter<SwitchedMotionLineFilter>(
+  return time_line_pairs<SwitchedMotionLineFilter>(
       spec, motion_filter_operation(), count, repetitions, device,
       [](SwitchedMotionLineFilter& filter, const auto& current, const auto& previous) {
         filter.candidates(current, previous, Vec2f(0.0F, 0.0F));
+      });
+}
+
+/// @brief What the descriptors of the lines of an image read: random gradients and a random image.
+LineImages random_line_images(cv::RNG& rng) {
+  LineImages images;
+  images.gx = random_gradient(rng);
+  images.gy = random_gradient(rng);
+  images.img.create(images.gx.size(), CV_8UC1);
+  rng.fill(images.img, cv::RNG::UNIFORM, 0, 256);
+  return images;
+}
+
+CalibrationSample time_stereo_matcher(const StereoMatcherSpec& spec, int count, int repetitions, int device) {
+  cv::RNG rng(7);
+  const LineImages left_images = random_line_images(rng);
+  const LineImages right_images = random_line_images(rng);
+  return time_line_pairs<SwitchedStereoLineMatcher>(
+      spec, stereo_matcher_operation(), count, repetitions, device,
+      [&](SwitchedStereoLineMatcher& matcher, const auto& left, const auto& right) {
+        matcher.match(left_images, left, right_images, right);
+      });
+}
+
+CalibrationSample time_motion_matcher(const MotionMatcherSpec& spec, int count, int repetitions, int device) {
+  cv::RNG rng(7);
+  const LineImages current_images = random_line_images(rng);
+  const LineImages previous_images = random_line_images(rng);
+  return time_line_pairs<SwitchedMotionLineMatcher>(
+      spec, motion_matcher_operation(), count, repetitions, device,
+      [&](SwitchedMotionLineMatcher& matcher, const auto& current, const auto& previous) {
+        matcher.match(current_images, current, previous_images, previous, Vec2f(0.0F, 0.0F));
       });
 }
 
@@ -520,8 +553,11 @@ bool apply_option(const std::string& option,
 
 /// @brief What the sizes of an operation count.
 std::string size_unit(const std::string& operation) {
+  if (operation.rfind("filter.", 0) == 0 || operation == stereo_matcher_operation() ||
+      operation == motion_matcher_operation()) {
+    return "line pairs";
+  }
   if (operation.rfind("match.", 0) == 0) return "descriptor pairs";
-  if (operation.rfind("filter.", 0) == 0) return "line pairs";
   if (operation.rfind("lbd.", 0) == 0) return "sampled pixels";
   if (operation.rfind("lr.", 0) == 0) return "sampled positions";
   return "pixels";
@@ -606,6 +642,8 @@ CalibrationHost machine_calibration_host() {
   host.time_lr = time_lr;
   host.time_stereo_filter = time_stereo_filter;
   host.time_motion_filter = time_motion_filter;
+  host.time_stereo_matcher = time_stereo_matcher;
+  host.time_motion_matcher = time_motion_matcher;
   host.time_edges = [](EdgeCalibrationSpec spec, const cv::Size& size, int repetitions, int device) {
     return with_edge_source(spec, [&]<class Source>(std::type_identity<Source>) {
       return time_edge_source<Source>(size, repetitions, device);
@@ -734,6 +772,35 @@ void calibrate_motion_filter(Calibration& calibration, const CalibrationRequest&
   calibration.set_samples(motion_filter_operation(), std::move(samples));
 }
 
+void calibrate_stereo_matcher(Calibration& calibration,
+                              const CalibrationRequest& request,
+                              const CalibrationHost& host) {
+  require_timer(host.time_stereo_matcher, "stereo line matcher");
+  require_same_device(calibration, checked_device(request, host), request.device);
+  StereoMatcherSpec spec;
+  spec.filter.height = kCalibrationLineImageHeight;
+  std::vector<CalibrationSample> samples;
+  for (const int count : checked_counts(request)) {
+    samples.push_back(host.time_stereo_matcher(spec, count, request.repetitions, request.device));
+  }
+  calibration.set_samples(stereo_matcher_operation(), std::move(samples));
+}
+
+void calibrate_motion_matcher(Calibration& calibration,
+                              const CalibrationRequest& request,
+                              const CalibrationHost& host) {
+  require_timer(host.time_motion_matcher, "motion line matcher");
+  require_same_device(calibration, checked_device(request, host), request.device);
+  MotionMatcherSpec spec;
+  spec.filter.width = kCalibrationLineImageWidth;
+  spec.filter.height = kCalibrationLineImageHeight;
+  std::vector<CalibrationSample> samples;
+  for (const int count : checked_counts(request)) {
+    samples.push_back(host.time_motion_matcher(spec, count, request.repetitions, request.device));
+  }
+  calibration.set_samples(motion_matcher_operation(), std::move(samples));
+}
+
 int run_calibrate_command(const std::vector<std::string>& args,
                           std::ostream& out,
                           std::ostream& err,
@@ -806,6 +873,12 @@ int run_calibrate_command(const std::vector<std::string>& args,
     }
     if (host.time_motion_filter) {
       add(motion_filter_operation(), [&] { calibrate_motion_filter(calibration, request, host); });
+    }
+    if (host.time_stereo_matcher) {
+      add(stereo_matcher_operation(), [&] { calibrate_stereo_matcher(calibration, request, host); });
+    }
+    if (host.time_motion_matcher) {
+      add(motion_matcher_operation(), [&] { calibrate_motion_matcher(calibration, request, host); });
     }
     calibration.save(path);
     report(calibration, out);

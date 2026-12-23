@@ -30,8 +30,9 @@ constexpr double kGpuWinMargin = 0.95;
 
 /// @brief One timed run of an operation on both backends.
 struct CalibrationSample {
-  /// @brief The size: pixels of an image, descriptor pairs of a `match.*` operation, line pairs of a `filter.*` one,
-  /// sampled pixels of an `lbd.*` one, or sampled positions of an `lr.*` one
+  /// @brief The size: pixels of an image, line pairs of a `filter.*` operation, of `match.stereo` and of
+  /// `match.motion`, descriptor pairs of any other `match.*` one, sampled pixels of an `lbd.*` one, or sampled
+  /// positions of an `lr.*` one
   std::uint64_t pixels = 0;
   double cpu_ms = 0.0;  ///< @brief The CPU's time for one run, in milliseconds
   double gpu_ms = 0.0;  ///< @brief The GPU's time for one run, with the copies to and from it, in milliseconds

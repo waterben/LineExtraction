@@ -37,7 +37,22 @@ std::uint64_t parse_count(const std::string& name, const std::string& value, std
   return number;
 }
 
+// Line pairs from which the GPU wins on a GTX 1060, copies included.
+constexpr std::pair<const char*, std::uint64_t> kOwnMinPixels[] = {
+    {"filter.motion", 62500},
+    {"filter.stereo", 250000},
+    {"match.motion", 62500},
+    {"match.stereo", 62500},
+};
+
 }  // namespace
+
+std::uint64_t default_min_pixels(const std::string& operation) {
+  for (const auto& [name, threshold] : kOwnMinPixels) {
+    if (operation == name) return threshold;
+  }
+  return kDefaultMinPixels;
+}
 
 std::string to_string(BackendMode mode) {
   switch (mode) {
@@ -109,9 +124,16 @@ BackendChoice choose_backend(const BackendPolicy& policy, const Workload& work, 
   } else {
     const std::optional<std::uint64_t> calibrated =
         context.calibration != nullptr ? context.calibration->min_pixels(work.operation) : std::nullopt;
-    const std::uint64_t threshold = calibrated.value_or(policy.min_pixels);
-    const std::string source = calibrated.has_value() ? "calibrated crossover" : "min_pixels";
-    if (calibrated == kNeverPixels) {
+    std::uint64_t threshold = policy.min_pixels;
+    std::string source = "min_pixels";
+    if (calibrated.has_value()) {
+      threshold = *calibrated;
+      source = "calibrated crossover";
+    } else if (policy.min_pixels == kDefaultMinPixels && default_min_pixels(work.operation) != kDefaultMinPixels) {
+      threshold = default_min_pixels(work.operation);
+      source = "operation's default threshold";
+    }
+    if (calibrated.has_value() && threshold == kNeverPixels) {
       choice.reason = "mode auto, the calibration found no size where the GPU is faster";
     } else if (work.pixels >= threshold) {
       choice.backend = Backend::kCuda;
