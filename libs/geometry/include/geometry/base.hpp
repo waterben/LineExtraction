@@ -585,6 +585,7 @@ struct traits<lsfm::Matx<Scalar_, Rows_, Cols_> > {
   typedef Dense StorageKind;        ///< Dense storage.
   typedef DenseIndex StorageIndex;  ///< Index type.
   typedef MatrixXpr XprKind;        ///< Expression kind.
+  /// @brief The properties Eigen reads at compile time.
   enum {
     RowsAtCompileTime = Rows_,       ///< Compile-time rows.
     ColsAtCompileTime = Cols_,       ///< Compile-time columns.

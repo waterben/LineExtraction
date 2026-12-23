@@ -239,19 +239,9 @@ libs/edge/include/edge/nms.hpp: variable lsfm::FastNMS4::NUM_DIR
 libs/edge/include/edge/nms.hpp: variable lsfm::FastNMS8::NUM_DIR
 libs/edge/include/edge/nms.hpp: variable lsfm::NonMaximaSuppression::NUM_DIR
 libs/edge/include/edge/nms.hpp: variable lsfm::PreciseNMS::NUM_DIR
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::errorDistance
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::maxDistance
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::minPoints
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::valueErrorDistance
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::valueMaxDistance
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::AdaptiveSegmentSampler::valueMinPoints
 libs/edge/include/edge/segment_sampler.hpp: function lsfm::SegmentSampler::SegmentSampler
 libs/edge/include/edge/segment_sampler.hpp: function lsfm::SegmentSampler::processImpl
 libs/edge/include/edge/segment_sampler.hpp: function lsfm::SegmentSampler::processSingle
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::distance
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::minPoints
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::valueDistance
-libs/edge/include/edge/segment_sampler.hpp: function lsfm::UniformSegmentSampler::valueMinPoints
 libs/edge/include/edge/segment_sampler.hpp: variable lsfm::SegmentSampler::points_
 libs/edge/include/edge/segment_sampler.hpp: variable lsfm::SegmentSampler::segments_
 libs/edge/include/edge/spe.hpp: function lsfm::PixelEstimator::convert
@@ -453,7 +443,6 @@ libs/eval/include/eval/task.hpp: type alias lsfm::ITaskPtr
 libs/eval/include/eval/task.hpp: type alias lsfm::ITaskPtrList
 libs/eval/include/eval/task.hpp: type alias lsfm::Task::Ptr
 libs/eval/include/eval/task.hpp: type alias lsfm::Task::PtrList
-libs/geometry/include/geometry/base.hpp: enum Eigen::internal::traits< lsfm::Matx< _Scalar, _Rows, _Cols > >::
 libs/geometry/include/geometry/base.hpp: enum lsfm::Major::
 libs/geometry/include/geometry/base.hpp: function lsfm::Matx::operator[]
 libs/geometry/include/geometry/base.hpp: namespace Eigen::internal
@@ -549,7 +538,6 @@ libs/imgproc/include/imgproc/laplace.hpp: function lsfm::LaplaceI::LaplaceI
 libs/imgproc/include/imgproc/laplace.hpp: function lsfm::LaplaceI::~LaplaceI
 libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::AbsoluteMagnitude::AbsoluteMagnitude
 libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::Magnitude::Magnitude
-libs/imgproc/include/imgproc/magnitude.hpp: function lsfm::QuadraticMagnitude::QuadraticMagnitude
 libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyI::PhaseCongruencyI
 libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyI::~PhaseCongruencyI
 libs/imgproc/include/imgproc/phase_congruency.hpp: function lsfm::PhaseCongruencyLaplaceI::PhaseCongruencyLaplaceI

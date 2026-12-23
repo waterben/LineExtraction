@@ -34,7 +34,11 @@ namespace lsfm {
 template <class PT>
 class SegmentSampler : public ValueManager {
  public:
+  /// @brief Not copied: the functors of the options are bound to this object.
   SegmentSampler(const SegmentSampler&) = delete;
+
+  /// @brief Not assigned: the functors of the options are bound to this object.
+  /// @return Nothing, as the operator is deleted.
   SegmentSampler& operator=(const SegmentSampler&) = delete;
 
   /// @brief Sampled point type
@@ -230,7 +234,11 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
   std::vector<cv::Point> tmpPoints_;
 
  public:
+  /// @brief Not copied: the functors of the options are bound to this object.
   AdaptiveSegmentSampler(const AdaptiveSegmentSampler&) = delete;
+
+  /// @brief Not assigned: the functors of the options are bound to this object.
+  /// @return Nothing, as the operator is deleted.
   AdaptiveSegmentSampler& operator=(const AdaptiveSegmentSampler&) = delete;
 
   /// @brief Construct adaptive sampler with distance and error parameters.
