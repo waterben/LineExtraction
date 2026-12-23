@@ -39,4 +39,4 @@ Touches: `libs/gpu/**`, `evaluation/performance/**`
   - Test: none -- a benchmark row and a command that prints times have no assertion; running both on the CPU is their check
   - Change: `libs/gpu/benchmarks/bench_line_stream.cpp`, `evaluation/performance/tools/measure_line_stream.cpp`, `evaluation/performance/README.md`, `libs/gpu/README.md`
   - Validate: `bazel run -c opt //evaluation/performance:measure_line_stream`, `bazel run -c opt //libs/gpu:bench_line_stream`
-  - Outcome: both run on the CPU and on oxygen. The descriptors add about 2 ms per frame at 1920x1080 and 6 ms at 3840x2160, measured beside CI jobs; `bench_line_stream` was too disturbed there to record its rows
+  - Outcome: both run on the CPU and on oxygen. The descriptors add about 2 ms per frame at 1920x1080 and 6 to 7 ms at 3840x2160, on Linux and Windows beside CI jobs; `bench_line_stream` was too disturbed there to record its rows

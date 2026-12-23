@@ -677,15 +677,21 @@ and the one beside the least other CPU load counts:
 | Linux | 1920x1080 | yes | 10.4 - 11.3 | 18.2 - 18.3 | 19.8 - 23.6 | 21.5 - 32.1 |
 | Linux | 3840x2160 | no | 20.1 - 20.2 | 26.3 - 26.6 | 27.1 - 28.0 | 28.9 - 29.7 |
 | Linux | 3840x2160 | yes | 25.6 - 26.0 | 31.7 - 32.6 | 33.7 - 34.4 | 36.2 - 39.3 |
+| Windows | 1920x1080 | no | 9.75 - 9.98 | 11.3 - 12.0 | 13.0 - 21.6 | 21.7 - 25.3 |
+| Windows | 1920x1080 | yes | 9.93 - 11.1 | 11.1 - 12.9 | 12.4 - 14.0 | 13.7 - 15.7 |
+| Windows | 3840x2160 | no | 19.8 - 20.2 | 21.1 - 21.8 | 22.1 - 22.6 | 22.9 - 23.6 |
+| Windows | 3840x2160 | yes | 25.3 - 27.1 | 26.8 - 29.0 | 27.7 - 30.5 | 28.6 - 32.1 |
 
-- The descriptors add about 2 ms per frame at 1920x1080 and 6 ms at 3840x2160. Uploading
-  the gradient and the segments to describe them apart from the detection is not part of
-  that, since both are on the device.
+- The descriptors add about 2 ms per frame at 1920x1080 and 6 to 7 ms at 3840x2160.
+  Take the first from the Linux rows: on Windows the card happened to run at about
+  1000 MHz in the runs without descriptors and at 1569 MHz in those with them, which
+  hides most of the difference.
 - At 1920x1080 the segments and their descriptors together stay within the 20 ms of the
   line detection for 95 of 100 frames, so 13 ms are left for matching them.
-- At 3840x2160 with descriptors, more than 1 of 100 frames takes longer than the 33.3 ms
-  between two frames. A second frame in the stream absorbs that: none of these runs
-  dropped one. Beside a CI job on more than three cores, another run dropped 2 of 600.
+- At 3840x2160 with descriptors, more than 1 of 100 frames took longer than the 33.3 ms
+  between two frames on Linux, and none on Windows. A second frame in the stream absorbs
+  that: none of these runs dropped one. Beside a CI job on more than three cores,
+  another run on Linux dropped 2 of 600.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
