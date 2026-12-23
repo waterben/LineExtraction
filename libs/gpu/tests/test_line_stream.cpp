@@ -408,12 +408,15 @@ TEST(Settings, OutOfRangeAreRefused) {
 }
 
 /// @brief The descriptors of segments from the Sobel derivatives of their image, computed apart from the stream.
-cv::Mat reference_descriptors(const cv::Mat& image, const Segments& segments, const LineStreamSettings& settings) {
+cv::Mat reference_descriptors(const cv::Mat& image,
+                              const Segments& segments,
+                              const LbdSpec& spec = {},
+                              int taps = LineStreamSettings().grad_kernel_size) {
   cv::Mat dx;
   cv::Mat dy;
-  cv::Sobel(image, dx, CV_16S, 1, 0, settings.grad_kernel_size);
-  cv::Sobel(image, dy, CV_16S, 0, 1, settings.grad_kernel_size);
-  SwitchedLbd lbd(settings.descriptors.value(), kCpuPolicy, context_of(false));
+  cv::Sobel(image, dx, CV_16S, 1, 0, taps);
+  cv::Sobel(image, dy, CV_16S, 0, 1, taps);
+  SwitchedLbd lbd(spec, kCpuPolicy, context_of(false));
   return lbd.describe(dx, dy, segments);
 }
 
@@ -470,7 +473,7 @@ void expect_described(BackendMode mode, Backend backend) {
         expect_equal(lines.segments, reference(frames[i], settings, mode));
         EXPECT_EQ(lines.segments.empty(), i < 2);
         ASSERT_EQ(lines.descriptors.cols, 8 * spec.bands);
-        expect_equal_rows(lines.descriptors, reference_descriptors(frames[i], lines.segments, settings));
+        expect_equal_rows(lines.descriptors, reference_descriptors(frames[i], lines.segments, spec, taps));
       }
     }
   }
@@ -503,7 +506,7 @@ TEST(Descriptors, BelongToTheirFrameAndStayWithTheCaller) {
     SCOPED_TRACE(index);
     const Segments segments = reference(frame_of(index));
     expect_equal_rows(results[static_cast<std::size_t>(index)].descriptors,
-                      reference_descriptors(frame_of(index), segments, settings));
+                      reference_descriptors(frame_of(index), segments));
   }
 }
 
@@ -519,7 +522,7 @@ TEST(Descriptors, AreComputedWhereTheDeviceFails) {
   EXPECT_EQ(lines.descriptor_choice.backend, Backend::kCpu);
   EXPECT_EQ(lines.choice.reason.rfind("the device failed (", 0), 0U) << lines.choice.reason;
   expect_equal(lines.segments, reference(frame_of(1)));
-  expect_equal_rows(lines.descriptors, reference_descriptors(frame_of(1), lines.segments, settings));
+  expect_equal_rows(lines.descriptors, reference_descriptors(frame_of(1), lines.segments));
 }
 
 TEST(Descriptors, ASmallFrameAsksThePolicyForThemAlone) {
@@ -640,9 +643,8 @@ TEST(DevicePath, AFailureInTheWorkerCostsOnlyItsFrameTheDevice) {
     EXPECT_EQ(found.choice.reason.find("out of order") != std::string::npos, failed) << found.choice.reason;
     expect_equal(lsfm::detail::to_line_segments<float>(found.chains),
                  reference(frame_of(index), {}, failed ? BackendMode::kCpu : BackendMode::kCuda));
-    expect_equal_rows(
-        found.descriptors,
-        reference_descriptors(frame_of(index), lsfm::detail::to_line_segments<float>(found.chains), settings));
+    expect_equal_rows(found.descriptors,
+                      reference_descriptors(frame_of(index), lsfm::detail::to_line_segments<float>(found.chains)));
   }
 }
 
@@ -667,7 +669,7 @@ TEST(DevicePath, DescribesAFullStream) {
     const auto lines = next(stream);
     ASSERT_EQ(lines.descriptor_choice.backend, Backend::kCuda) << lines.choice.reason;
     EXPECT_FALSE(lines.segments.empty());
-    expect_equal_rows(lines.descriptors, reference_descriptors(frame_of(popped, size), lines.segments, settings));
+    expect_equal_rows(lines.descriptors, reference_descriptors(frame_of(popped, size), lines.segments));
   }
 }
 
