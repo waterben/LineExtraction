@@ -88,7 +88,7 @@ come after it.
 - The error of a refused image or value is `std::invalid_argument`, as in the
   other classes of `lib_gpu`, not `cv::Exception`, as in the detectors of
   `lib_lsd`.
-- The calibration times an image of random line strokes, not the noise of the
+- The calibration times an image of random line strokes under weak noise, not the noise of the
   gradient timers: on noise nearly every pixel is an edge and nearly every chain
   too short, which no camera image looks like.
 - The operation has one name for both kernel sizes, since the linking and the

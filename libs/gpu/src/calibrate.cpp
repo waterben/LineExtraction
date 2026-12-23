@@ -230,8 +230,9 @@ std::vector<LineSegment2f> random_lines(int count, cv::RNG& rng) {
 /// @brief The pixels of an image per line stroke drawn into it.
 constexpr int kPixelsPerStroke = 4000;
 
-/// @brief Strokes of random gray on gray ground, as many per pixel at every size, for a detector whose time depends on
-/// the edges: noise would give nearly every pixel an edge and hardly a line.
+/// @brief Strokes of random gray on gray ground under weak noise, as many per pixel at every size, for a detector whose
+/// time depends on the edges: strong noise would give nearly every pixel an edge and hardly a line, and without
+/// any, unlike in the image of a camera, the CPU path takes less than a third of the time.
 cv::Mat stroke_image(const cv::Size& size) {
   cv::Mat img(size, CV_8UC1, cv::Scalar(128));
   cv::RNG rng(42);
@@ -240,7 +241,9 @@ cv::Mat stroke_image(const cv::Size& size) {
     const cv::Point step(rng.uniform(-120, 121), rng.uniform(-120, 121));
     cv::line(img, start, start + step, cv::Scalar(rng.uniform(0, 256)), rng.uniform(1, 6), cv::LINE_8);
   }
-  return img;
+  cv::Mat noise(size, CV_8UC1);
+  rng.fill(noise, cv::RNG::UNIFORM, 0, 9);
+  return img + noise;
 }
 
 std::string size_text(const cv::Size& size) { return std::to_string(size.width) + "x" + std::to_string(size.height); }
