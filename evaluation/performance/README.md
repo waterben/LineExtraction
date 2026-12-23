@@ -25,7 +25,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |
 | [gpuFrequency.cpp](src/gpuFrequency.cpp) | GPU frequency-domain operators: the Log-Gabor quadrature filter and phase congruency (`PCLgf`, `PCSqf`) with their default parameters, CPU (one thread and all cores) and the switched operators of `lib_gpu` in mode cpu, cuda and auto |
-| [gpuLsd.cpp](src/gpuLsd.cpp) | GPU line detectors, end to end: `LsdEL`, `LsdEP`, `LsdHoughP` and `LsdHough` from the image to the line segments, on the CPU's edge source (one thread and all cores) and on the switched one of `lib_gpu` in mode cpu, cuda and auto |
+| [gpuLsd.cpp](src/gpuLsd.cpp) | GPU line detectors, end to end: `LsdEL`, `LsdEP`, `LsdHoughP` and `LsdHough` from the image to the line segments, on the CPU's edge source (one thread and all cores) and on the switched one of `lib_gpu` in mode cpu, cuda and auto; and `LsdChains`, which switches as a whole, beside `LsdCC` |
 | [support/device_task.hpp](support/device_task.hpp) | The task of the GPU tests that drops a time the CPU was measured for, tested by `test_device_task` |
 | [support/parallel_edges.hpp](support/parallel_edges.hpp) | The multi-threaded CPU baseline of the edge source, tested by `test_parallel_edges` |
 | [support/parallel_frequency.hpp](support/parallel_frequency.hpp) | The multi-threaded CPU baseline of the frequency-domain operators, tested by `test_parallel_frequency` |
@@ -171,6 +171,12 @@ thread, each a CPU source of its own, whose results `test_parallel_edges` holds 
 those of the CPU source, equal in every pixel and seed. Its linking stays on one
 thread. `LsdHough` is `LsdLd` over `LdHough`, so the rows cover that class too. A row
 that fell back to the CPU stays empty here as well.
+
+`GPU Lsd Chains` times `LsdChains` the same way, which runs whole on the CPU or on the
+card, beside `LsdCC` on one thread, both with the parameters of the test `LSD`;
+`LsdCC` also searches gaps of up to 3 pixels, which the chains do not. The `CPU MT` row
+is mode cpu, which uses all cores. The filter `GPU Lsd` runs both tests,
+`GPU Lsd Chains` only this one.
 
 ```bash
 bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -r 10 -f "GPU Lsd"
