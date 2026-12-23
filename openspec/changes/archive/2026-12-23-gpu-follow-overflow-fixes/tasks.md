@@ -13,7 +13,7 @@ Covers: What the device cannot do as the CPU does stays there; What the device c
   - Test: `libs/gpu/tests/test_switched_edge_source.cpp::FindsZeroCrossingsNextToZeros`, `FindsTheZeroCrossingsOfTheCpuSource` with borders of -1 to 3, `ABorderThatLeavesNoPixelRunsOnTheCpu` and `ABorderBelowOneIsNoReasonForTheCpu` -- fails today because the kernel drops a crossing that ends in a zero and small borders stay on the CPU
   - Change: `libs/gpu/src/crossing_kernel.cu`, `libs/gpu/src/crossing_kernel.hpp`, `libs/gpu/src/edge_stage.cpp`, `libs/gpu/include/gpu/detail/edge_stage.hpp`, `libs/gpu/tests/test_switched_edge_source.cpp`, `libs/gpu/README.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_switched_edge_source`
-- [ ] 1.3 Run the device cases on a GTX 1060, on Linux and on Windows
+- [x] 1.3 Run the device cases on a GTX 1060, on Linux and on Windows
   - Test: none -- records the run of the cases 1.1 and 1.2 name on a device, which no CI job of this branch has
   - Change: `openspec/changes/gpu-follow-overflow-fixes/tasks.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 //libs/gpu:test_switched_edge_source`
