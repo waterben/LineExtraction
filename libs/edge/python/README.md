@@ -113,10 +113,15 @@ points   = esd.points()    # list[int]
 
 | Class | Strategy | Key Parameters | Presets |
 |-------|----------|---------------|---------|
-| `EsdDrawing` | Greedy edge drawing | `min_pixels`, `mag_mul`, `mag_th` | `_f64` |
-| `EsdSimple` | Simple linking | `min_pixels` | `_f64` |
-| `EsdLinking` | Continuity-optimized linking | `min_pixels`, `max_gap`, `mag_mul`, `mag_th` | `_f64` |
-| `EsdPattern` | Pattern-based linking | `min_pixels`, `max_gap`, `mag_mul`, `mag_th`, `pat_tol` | `_f64` |
+| `EsdDrawing` | Greedy edge drawing | `min_pixels`, `mag_mul`, `mag_th` | `_i32`, `_f64` |
+| `EsdSimple` | Simple linking | `min_pixels` | `_i32`, `_f64` |
+| `EsdLinking` | Continuity-optimized linking | `min_pixels`, `max_gap`, `mag_mul`, `mag_th` | `_i32`, `_f64` |
+| `EsdPattern` | Pattern-based linking | `min_pixels`, `max_gap`, `mag_mul`, `mag_th`, `pat_tol` | `_i32`, `_f64` |
+
+A detector reads the magnitude in one type: `float32` without a suffix, `int32`
+with `_i32` and `float64` with `_f64`. Another type raises `ValueError`. The `_i32`
+detectors are for the squared magnitudes of the switched edge sources of
+[le_gpu](../../gpu/python/README.md).
 
 ### EdgeSegment
 

@@ -35,15 +35,6 @@ Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
   the crossover stays far above `kDefaultMinPixels`, let an operation bring a default
   threshold of its own.
 
-## GPU edge source
-
-`SwitchedEdgeSource` in `libs/gpu` finds and links the edges of a gradient or a
-Laplacian on the device. What is left is its measurement:
-
-- **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
-  rows and the `le_gpu` binding, for the measurement on the machines with a
-  GPU.
-
 ## GPU line detector
 
 The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from the
@@ -59,7 +50,9 @@ is one change, in this order.
    derivatives, from 9 on they can round them differently. `DetectorProfile` picks 7
    taps on two images of York Urban.
 4. **Segments that stay on the device** for the LBD descriptor, so that only the
-   descriptors are downloaded.
+   descriptors are downloaded. `DeviceLineChains::Impl` holds them already: `points` as
+   `ChainPoint` and `segments` as `FittedRange`, whose `nx` is not a number where a
+   range has no line. `LineStream` is the place that would run both stages per frame.
 
 ## Edge detection
 
@@ -91,6 +84,11 @@ is one change, in this order.
 
 ## Other
 
+- **`LsdLd` computes results that nobody asked for.** Its `detect` calls
+  `imageData("canny_map")` of `LdHough`, which fills every image of the detector: the
+  derivatives, the direction and the magnitude beside the binary edge map. `LsdHough`
+  pays for them on every image, and with a `SwitchedEdgeSource` they are downloaded
+  from the GPU. Read the binary map alone.
 - **Clang-tidy skips the libraries' headers.** `tools/cpp/clang_tidy.py` builds
   its database with the `system_include_paths` feature, so clang-tidy stays
   silent about a header another target includes. Without it, 48 headers have

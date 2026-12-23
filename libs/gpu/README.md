@@ -10,8 +10,8 @@ take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedLbd`, `SwitchedLrDescriptor`), the brute-force descriptor matcher
 (`SwitchedMatcher`), the stereo and motion line filters
 (`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`), and a whole line detector
-(`LsdChains`). The command that measures the crossovers is in this package too; it
-does not time the edge source yet.
+(`LsdChains`), which `LineStream` runs in the background for the frames of a video. The
+command that measures the crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -35,7 +35,9 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedStereoLineFilter** | `gpu/line_filter.hpp` | The candidate pairs of the lines of a rectified stereo image pair, chosen on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedMotionLineFilter** | `gpu/line_filter.hpp` | The same for the lines of two frames of a video |
 | **LsdChains** | `gpu/lsd_chains.hpp` | A line segment detector that links edge pixels by local rules, from the image to the segments on the CPU or on a CUDA device as the policy decides per image |
+| **LineStream** | `gpu/line_stream.hpp` | Detects the segments of `LsdChains` frame after frame in the background, for a camera or a video |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
+| **calibrate_edges** | `gpu/calibrate.hpp` | Times the edge sources of the Sobel, Scharr and Laplace kind the same way and adds them to the device's `Calibration` |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
 | **calibrate_lbd** | `gpu/calibrate.hpp` | Times the CPU and the GPU LBD descriptor over the same counts and adds it to the device's `Calibration` |
@@ -190,9 +192,10 @@ magnitude: where it was not read before and cannot be downloaded either, they th
 `cv::Exception`. A histogram of more than 4096 bins is counted on the
 CPU.
 
-The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`.
-Nothing measures that operation yet, so `auto` uses `min_pixels`. In every mode
-the CPU runs:
+The policy is asked about `edges.<derivative>.<taps>`, such as `edges.sobel.3`, which
+`operation()` gives. `lsfm_gpu_calibrate` times that one, `edges.scharr.3` and
+`edges.sobel.3.laplace.3`; for another filter `auto` uses `min_pixels`. In every
+mode the CPU runs:
 
 - an image that is not `CV_8UC1`, is a region of a larger one or is not larger
   than the kernel's reach;
@@ -320,6 +323,53 @@ CUDA behaves as a machine without a device: `DeviceLineChains` throws
 `//evaluation/performance:compare_line_chains` measures what the difference in
 the linking does to the segments
 ([results](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)).
+
+## Line segments of a video
+
+`LineStream<FT>` detects the segments `LsdChains` finds, frame after frame, on a
+thread of its own:
+
+```cpp
+#include <gpu/line_stream.hpp>
+
+lsfm::LineStreamSettings settings;  // the named values and defaults of LsdChains, and depth = 2
+lsfm::LineStream<float> stream(settings, lsfm::BackendPolicy::from_environment());
+while (camera.read(frame)) {
+  if (!stream.push(frame)) ++dropped;             // copies the frame and returns
+  while (stream.ready()) use(*stream.pop());      // the results that are done, in the order of the frames
+}
+while (const auto lines = stream.pop()) use(*lines);  // waits for the rest
+```
+
+A result has the segments, the number of the frame, the backend that ran with the
+reason, and the milliseconds from the call of `push` to the segments. The backend is
+chosen per frame as `LsdChains` does, under the same operation `lsd.chains`; without
+a device the frames are detected on the CPU, in the background too.
+
+The stream holds at most `depth` frames from `push` to `pop`. When it is full,
+`push` returns false and takes nothing: whoever follows a camera drops the frame, and
+whoever reads a file pops first. A second frame keeps the thread busy; more of them
+only wait longer. Any thread may push or pop.
+
+On a device, `push` copies the frame into page-locked memory and starts its upload on
+a device stream that does not wait for the kernels of the frame in work. The
+detection itself stays on the thread, which has to wait for the device some twenty
+times per frame, because the kernels' passes end when a counter read back says so.
+All buffers are kept while the frame size stays the same. A device that fails costs
+nothing but time: the frame is detected on the CPU, from its copy in host memory. An
+error of the CPU path is thrown by the `pop` of its frame. A region of a larger image
+is copied and then detected as an image of its own, unlike in `LsdChains`.
+
+The first frame on a device can take seconds: a build without code for the card's own
+architecture leaves it to the driver to compile the kernels. Push one frame of the
+camera's size and `pop` it before the camera starts, which also allocates the
+detector's buffers.
+
+`//evaluation/performance:measure_line_stream` plays frames at a camera's rate and
+prints how long they took
+([results](../../evaluation/performance/README.md#oxygen-line-segments-at-a-cameras-rate)).
+The requirements are in
+[the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
 
 ## The switched frequency operators
 
@@ -598,6 +648,11 @@ three modes on 1000, 4000 and 10000 lines per side, drawn the same way;
 images of 640x480, 1920x1080 and 3840x2160 pixels; `segments` counts the segments
 found. `LsdCC` runs on one thread, the CPU form of `LsdChains` on all of OpenCV's.
 
+`bench_line_stream` times `LineStream` beside `LsdChains` in mode `cpu` and `cuda` on
+moving frames of 1920x1080 and 3840x2160 pixels: `BM_OneByOne` is the time from a
+frame to its segments, `BM_Full` the time between two results while a second frame
+is always in the stream.
+
 ## Measuring the crossover
 
 ```bash
@@ -609,7 +664,8 @@ Measure with `-c opt`, as the programs that use the file are built: without it
 the CPU paths are far slower and the crossover comes out too low.
 
 At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
-7, Scharr and Gaussian 7, and of the quadrature filter, `pc_lgf` and `pc_sqf`
+7, Scharr and Gaussian 7, of the edge sources (`edges.sobel.3`, `edges.scharr.3`,
+`edges.sobel.3.laplace.3`), and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
 `frequency.pc_lgf.4`, `frequency.pc_sqf.4`), and of the line chain detector
 (`lsd.chains`). It times the matcher and the line descriptors at each number of
@@ -623,8 +679,11 @@ A timed pass is what a caller with a host image pays: the upload, the computatio
 and the download of every result. For a gradient these are `gx`, `gy`, the
 magnitude and the direction; for a frequency operator the even response, both odd
 components and their magnitude, the direction, the energy, the phase and, for
-phase congruency, the phase congruency itself. The CPU pass computes the same
-results. The time is the median of the repetitions after two warm-up passes,
+phase congruency, the phase congruency itself. For an edge source they are what a
+line detector needs: the direction map, the seeds and the squared magnitude; its
+derivatives stay on the device. Not timed is what `LsdHoughP` and `LsdHough` do on
+top: both link the edges on the device, and `LsdHough` also reads the derivatives and
+the direction, through `LsdLd`. The CPU pass computes the same results. The time is the median of the repetitions after two warm-up passes,
 which also build a frequency operator's filter bank and transform plans, so a
 program pays for those once per image size on top. The first use of the GPU in a
 process may also wait for the driver to compile the kernels, which a build for the
@@ -633,14 +692,23 @@ results downloads less, and its own crossover may differ.
 
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside
-the sweep. When the GPU path cannot run a frequency operator, the matcher, a line
-descriptor, a line filter or the line chain detector at one size, for example
-because the device runs out of memory
-for a filter bank at 3840x2160, the command reports the reason, writes the other
-operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
+the sweep. When the GPU path cannot run an edge source, a frequency operator, the
+matcher, a line descriptor, a line filter or the line chain detector at one size, for
+example because the device runs out of memory for a filter bank at 3840x2160, the
+command reports the reason, writes the other operations, and exits with 1; `--sizes`
+and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
 too large for the card is tried on the GPU, runs out of memory and is then
 computed on the CPU, every time. Use mode `cpu` for such images.
+
+Every image operation runs on noise. For an edge source the content matters, since the
+CPU takes longer to suppress a pixel on an edge than on a flat area. With the default
+thresholds the Sobel source finds edge pixels on about 37 % of the noise and on 31 to
+36 % of the first five test photos of BSDS500, on which the CPU needs 70 to 95 % of the
+time per pixel. For the Laplace source these are 47 %, 20 to 37 %, and 79 to 100 %. On an
+image with large flat areas the GPU gains less than the calibration says. The
+operation's name says neither the thresholds nor whether the
+suppression knows 4 or 8 directions, and both are timed with the defaults.
 
 For matching it times `SwitchedMatcher` with `k` = 2 on random descriptors of
 unit length with 72 values, the size of an LBD descriptor, as many queries as
@@ -721,9 +789,9 @@ CUDA headers.
 
 ## Python
 
-`le_gpu` exposes the same switch, the gradient, the frequency operators, the line
-descriptors, the line filters, the matcher, the line chain detector and the
-calibration ([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
+`le_gpu` exposes the same switch, the gradient, the edge sources, the frequency
+operators, the line descriptors, the line filters, the matcher, the line chain detector
+and the calibration ([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
 available only in [the CUDA wheel](../../docs/BAZEL.md#the-cuda-wheel).
 
 The specification is

@@ -10,6 +10,7 @@
 #  include "chain_edges.hpp"
 #  include "chain_kernel.hpp"
 #  include "device_derivatives.hpp"
+#  include "device_frame_buffers.hpp"
 #  include "magnitude_kernel.hpp"
 #  include "nms_kernel.hpp"
 #  include "segment_kernel.hpp"
@@ -120,6 +121,23 @@ DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(de
 LineChains DeviceLineChains::detect(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times) {
   check_chain_image(image);
   CV_Assert(!image.isSubmatrix());
+  return find(image, settings, times, [&](DeviceDerivatives& derivatives) { derivatives.process(image); });
+}
+
+LineChains DeviceLineChains::detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times) {
+  CV_Assert(frame.impl_->device == impl_->device);
+  check_chain_image(frame.host());
+  return find(frame.host(), settings, times, [&](DeviceDerivatives& derivatives) {
+    frame.wait();
+    derivatives.process(frame.impl_->image);
+  });
+}
+
+template <class Derive>
+LineChains DeviceLineChains::find(const cv::Mat& image,
+                                  const ChainSettings& settings,
+                                  ChainTimes* times,
+                                  Derive derive) {
   check_split_settings(settings);
   const ChainEdgeSetup setup = chain_edge_setup(settings);
   ChainTimes measured;
@@ -134,7 +152,7 @@ LineChains DeviceLineChains::detect(const cv::Mat& image, const ChainSettings& s
   }
 
   StageClock clock(times != nullptr);
-  device.derivatives->process(image);
+  derive(*device.derivatives);
   device.magnitude.create(image.size(), CV_32SC1);
   device.direction_map.create(image.size(), CV_8SC1);
   device.seeds.create(image.size(), CV_8UC1);
@@ -199,6 +217,8 @@ DeviceLineChains::DeviceLineChains(int device) : impl_() {
 }
 
 LineChains DeviceLineChains::detect(const cv::Mat&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
+
+LineChains DeviceLineChains::detect(DeviceFrame&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
 
 #endif
 

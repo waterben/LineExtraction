@@ -446,6 +446,29 @@ class TestMultiPreset:
         esd = cls()
         assert esd is not None
 
+    @pytest.mark.parametrize(
+        "base", ["EsdDrawing", "EsdSimple", "EsdLinking", "EsdPattern"]
+    )
+    def test_squared_int_magnitudes_have_detectors(
+        self, base: str, square_image_u8: np.ndarray
+    ) -> None:
+        es = le_edge.EdgeSourceSobel()
+        es.process(square_image_u8)
+        gx, gy = es.gx().astype(np.int32), es.gy().astype(np.int32)
+        squared = gx**2 + gy**2
+
+        esd = getattr(le_edge, base + "_i32")()
+        esd.detect(es.direction_map(), squared, es.seeds())
+        assert len(esd.segments()) > 0
+        # EsdDrawing goes on through pixels the suppression dropped
+        assert (squared.ravel()[esd.points()] > 0).all()
+
+        # A detector never reads a magnitude of another type
+        with pytest.raises(ValueError, match="CV_32SC1, not CV_32FC1"):
+            esd.detect(es)
+        with pytest.raises(ValueError, match="CV_32FC1, not CV_32SC1"):
+            getattr(le_edge, base)().detect(es.direction_map(), squared, es.seeds())
+
     def test_nms_presets(self) -> None:
         for cls_name in [
             "NonMaximaSuppression",

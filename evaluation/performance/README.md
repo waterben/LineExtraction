@@ -25,12 +25,19 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |
 | [gpuFrequency.cpp](src/gpuFrequency.cpp) | GPU frequency-domain operators: the Log-Gabor quadrature filter and phase congruency (`PCLgf`, `PCSqf`) with their default parameters, CPU (one thread and all cores) and the switched operators of `lib_gpu` in mode cpu, cuda and auto |
+| [gpuLsd.cpp](src/gpuLsd.cpp) | GPU line detectors, end to end: `LsdEL`, `LsdEP`, `LsdHoughP` and `LsdHough` from the image to the line segments, on the CPU's edge source (one thread and all cores) and on the switched one of `lib_gpu` in mode cpu, cuda and auto |
+| [support/device_task.hpp](support/device_task.hpp) | The task of the GPU tests that drops a time the CPU was measured for, tested by `test_device_task` |
+| [support/parallel_edges.hpp](support/parallel_edges.hpp) | The multi-threaded CPU baseline of the edge source, tested by `test_parallel_edges` |
 | [support/parallel_frequency.hpp](support/parallel_frequency.hpp) | The multi-threaded CPU baseline of the frequency-domain operators, tested by `test_parallel_frequency` |
 | [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
 A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
 compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
+[measure_line_stream](tools/measure_line_stream.cpp) plays frames into the
+`LineStream` of `lib_gpu` at a camera's rate and prints how long each took to its
+segments ([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises
+is in [the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
 
 ## Building & Running
 
@@ -82,7 +89,7 @@ provider to being empty without a download and to naming each image by its scene
 The required behavior of these benchmarks is specified in
 [the evaluation-gpu-benchmark spec](../../openspec/specs/evaluation-gpu-benchmark/spec.md).
 
-The GPU benchmarks (gpuConv, gpuFFT, gpuGradient, gpuFrequency) run in a build with CUDA, which needs a
+The GPU benchmarks (gpuConv, gpuFFT, gpuGradient, gpuFrequency, gpuLsd) run in a build with CUDA, which needs a
 CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 
 ```bash
@@ -149,6 +156,26 @@ holds the failed attempt and the CPU run, which is what a caller pays.
 bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -r 10 -f "GPU Frequency"
 ```
 
+Each row of `GPU Lsd` is timed from the image in host memory to the line segments,
+with the parameters the test `LSD` uses for the detector; `LsdHough` keeps its
+default of 150 votes. The detectors differ in their edge source only. In a
+`Switched Cuda` row the card computes the derivatives, the magnitude, the
+suppression and the seeds, and for `LsdHoughP` and `LsdHough` links the edges.
+`LsdHough` also downloads the derivatives and computes the direction on the CPU,
+because `LsdLd`, which it uses, fills results that nobody reads. What
+follows (tracing, splitting and fitting, or OpenCV's Hough transform) runs on one
+CPU thread in every row, so its share bounds the gain. `CPU MT` spreads the same
+edge source over all cores with
+[support/parallel_edges.hpp](support/parallel_edges.hpp): one band of rows per
+thread, each a CPU source of its own, whose results `test_parallel_edges` holds to
+those of the CPU source, equal in every pixel and seed. Its linking stays on one
+thread. `LsdHough` is `LsdLd` over `LdHough`, so the rows cover that class too. A row
+that fell back to the CPU stays empty here as well.
+
+```bash
+bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -r 10 -f "GPU Lsd"
+```
+
 Every task runs on every image of every data set present, which takes hours with
 the 500 images of BSDS500. The console table of `-co` shows only the first
 images; the CSV file the command writes holds them all.
@@ -160,6 +187,10 @@ run only where OpenCV has an OpenCL device; the OpenCV this repository builds
 has OpenCL off.
 
 ## Measured results
+
+The tables of calibration runs over image sizes repeat samples of the files in
+[calibration/](calibration/); `tools/quality/tests/test_calibration_tables.py` fails when
+a cell is no recorded sample.
 
 ### oxygen: GTX 1060, CUDA 12.6
 
@@ -439,6 +470,91 @@ so the filters gain less than the descriptors do. The default `min_pixels` of 76
 is far too low for them: without a calibration, `auto` takes the GPU from 278 lines
 per side, up to a millisecond slower than the CPU.
 
+### oxygen: the edge sources and the line detectors
+
+The switched edge source on the GTX 1060 above (driver 561.17, CUDA 12.6.85, `sm_61`,
+`-c opt`, WSL container, Ryzen 5 3600 with 12 threads), measured on 2026-12-23 with no
+other work on the machine. `test_switched_edge_source`, which holds the GPU's edges to
+the CPU's, passes there and natively on Windows.
+
+`lsfm_gpu_calibrate`, medians of 9 repetitions, CPU / GPU in ms, the CPU on one thread
+([oxygen-gtx1060-edges.json](calibration/oxygen-gtx1060-edges.json), the edge sources of
+the run):
+
+| Pixels | edges.sobel.3 | edges.scharr.3 | edges.sobel.3.laplace.3 |
+|---|---|---|---|
+| 19200 | 0.29 / 0.64 | 0.29 / 0.49 | 0.28 / 1.47 |
+| 76800 | 1.12 / 0.77 | 1.16 / 0.66 | 1.05 / 1.75 |
+| 153600 | 2.20 / 0.86 | 2.29 / 0.79 | 2.20 / 2.09 |
+| 307200 | 4.38 / 1.15 | 4.53 / 0.97 | 4.38 / 2.67 |
+| 786432 | 11.17 / 1.99 | 11.53 / 2.27 | 10.66 / 4.33 |
+| 921600 | 12.97 / 2.82 | 13.41 / 1.96 | 13.50 / 4.60 |
+| 2073600 | 33.73 / 3.91 | 30.97 / 3.87 | 28.29 / 8.82 |
+| 3686400 | 52.57 / 7.10 | 54.75 / 6.46 | 50.43 / 14.59 |
+| 8294400 | 118.62 / 14.26 | 123.05 / 14.24 | 113.21 / 31.23 |
+
+The GPU wins from 76,800 pixels with a Sobel or a Scharr gradient and from 307,200 with
+the Laplacian, whose lead at 153,600 is below the 5 % a crossover needs, and takes an eighth of the time of one CPU thread at 3840x2160, or a
+quarter with the Laplacian. In two more runs a single slow GPU sample moved the
+crossover of the Sobel source to 153,600; the others stayed. The default `min_pixels`
+of 76,800 therefore fits the gradients, and is too low for the Laplacian, where it costs
+up to 0.7 ms per image.
+
+`GPU Lsd`, 10 runs per image, mean and standard deviation per image in ms, over all runs
+of a column's images: 100007, 100039, 100099, 10081 and 101027 of BSDS500 (0.15 MP) and
+the two synthetic frames. Each cell holds two runs of the benchmark, the second with the
+calibration above. Both choose the GPU for every image in mode `auto`, so the two differ
+only by chance.
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Lsd EL CPU ST | 3.72 ± 0.20 / 3.74 ± 0.39 | 58.48 ± 0.33 / 57.95 ± 0.33 | 235.8 ± 2.5 / 239.9 ± 4.7 |
+| Lsd EL CPU MT | 2.43 ± 0.18 / 2.34 ± 0.19 | 34.56 ± 1.16 / 32.78 ± 2.16 | 141.1 ± 1.6 / 139.5 ± 2.9 |
+| Lsd EL Switched CPU | 3.64 ± 0.26 / 3.63 ± 0.28 | 58.82 ± 1.42 / 58.09 ± 1.39 | 240.8 ± 1.2 / 238.0 ± 4.8 |
+| Lsd EL Switched Cuda | 3.28 ± 1.02 / 4.32 ± 0.69 | 32.95 ± 0.21 / 31.48 ± 0.04 | 185.3 ± 6.8 / 130.4 ± 0.3 |
+| Lsd EL Switched Auto | 3.32 ± 0.94 / 4.30 ± 0.71 | 32.45 ± 0.34 / 32.89 ± 1.35 | 182.9 ± 0.8 / 141.5 ± 12.0 |
+| Lsd EP CPU ST | 4.46 ± 0.53 / 4.37 ± 0.52 | 71.02 ± 0.76 / 69.63 ± 0.41 | 286.4 ± 1.6 / 289.4 ± 4.9 |
+| Lsd EP CPU MT | 3.16 ± 0.41 / 3.02 ± 0.37 | 48.19 ± 1.30 / 44.30 ± 0.30 | 189.5 ± 5.8 / 187.0 ± 1.9 |
+| Lsd EP Switched CPU | 4.29 ± 0.54 / 4.23 ± 0.37 | 70.96 ± 0.78 / 71.19 ± 3.01 | 285.9 ± 2.9 / 287.5 ± 8.2 |
+| Lsd EP Switched Cuda | 4.08 ± 0.89 / 4.89 ± 0.90 | 45.47 ± 0.13 / 45.27 ± 1.65 | 182.4 ± 0.7 / 237.2 ± 8.8 |
+| Lsd EP Switched Auto | 3.90 ± 0.94 / 4.94 ± 0.68 | 45.63 ± 0.46 / 45.43 ± 0.12 | 180.4 ± 4.5 / 232.9 ± 1.7 |
+| Lsd HoughP CPU ST | 28.41 ± 3.41 / 28.81 ± 3.75 | 394.4 ± 8.0 / 379.6 ± 8.0 | 1769 ± 24 / 1750 ± 24 |
+| Lsd HoughP CPU MT | 27.18 ± 3.28 / 27.47 ± 3.48 | 380.2 ± 8.9 / 357.5 ± 8.1 | 1656 ± 18 / 1652 ± 29 |
+| Lsd HoughP Switched CPU | 29.18 ± 4.38 / 28.39 ± 3.53 | 423.8 ± 20.9 / 380.8 ± 6.8 | 1762 ± 19 / 1752 ± 16 |
+| Lsd HoughP Switched Cuda | 28.64 ± 4.12 / 30.43 ± 4.16 | 417.0 ± 14.3 / 388.0 ± 8.9 | 1626 ± 21 / 1651 ± 33 |
+| Lsd HoughP Switched Auto | 28.75 ± 4.08 / 30.67 ± 4.82 | 422.5 ± 19.8 / 381.2 ± 6.4 | 1675 ± 28 / 1681 ± 25 |
+| Lsd Hough CPU ST | 58.76 ± 6.03 / 59.44 ± 8.36 | 905.8 ± 28.3 / 922.8 ± 12.5 | 4121 ± 374 / 3900 ± 386 |
+| Lsd Hough CPU MT | 55.08 ± 6.63 / 56.97 ± 7.64 | 813.1 ± 7.6 / 848.9 ± 11.2 | 4210 ± 59 / 3882 ± 45 |
+| Lsd Hough Switched CPU | 58.95 ± 6.00 / 60.66 ± 10.15 | 888.8 ± 17.5 / 877.4 ± 9.8 | 4327 ± 263 / 4065 ± 132 |
+| Lsd Hough Switched Cuda | 59.61 ± 8.35 / 61.49 ± 8.05 | 893.2 ± 24.0 / 882.0 ± 32.5 | 3837 ± 304 / 4084 ± 213 |
+| Lsd Hough Switched Auto | 59.31 ± 7.99 / 61.80 ± 7.06 | 893.7 ± 29.6 / 888.1 ± 26.4 | 4040 ± 111 / 4153 ± 170 |
+
+- **`LsdEL` and `LsdEP`** take 1.5 to 1.8 times as long on one CPU thread as with the
+  GPU's edges at 1080p, and 1.2 to 1.8 times at 4K. Against the edge source on all cores
+  the GPU wins nothing reliably: they are on a par at 1080p, and at 4K one of the two runs
+  is faster and the other slower.
+- **`LsdHoughP` and `LsdHough`** gain at most 8 % of one thread's time: nearly all of it
+  goes into OpenCV's Hough transform and the tracing, which stay on the CPU. Against the
+  edge source on all cores the GPU wins at no size reliably.
+- **At 0.15 MP** the GPU's edges save nothing reliably: all four detectors are faster
+  with the edge source on all cores, and `LsdEL` and `LsdEP` were slower than on one
+  thread in the second run.
+- **The GPU rows of `LsdEL` and `LsdEP` do not repeat** at 0.15 MP and at 4K, where two
+  runs differ by up to 42 %, though each `Cuda` row at 4K has a small spread of its own.
+  The card's clock is the likely cause, though no measurement ties it to a row: during the calibration the card
+  was in its fast state P2 for 81 to 86 % of the samples, at about 1940 MHz, and during
+  these runs for 25 to 33 %, at no more than 1569 MHz, since it idles while the CPU
+  traces and fits. Whatever the cause, the calibration, whose passes follow one another,
+  promises more at small sizes than a detector gets.
+
+Tracing and fitting stay on one CPU thread and take about 25 ms of `LsdEL` at 1080p, its
+58 ms less the 34 ms of the CPU's edge source, which bounds what a faster edge source can
+save. The [line chains](#the-line-chains-beside-lsdcc) move those steps to the device too.
+
+The times are those of commit 8722658. After it, the linking of the CPU and of the GPU
+began to follow edge pixels of direction 0, and the tracing of a Hough line to search
+across the line, so all rows of `LsdHoughP` and `LsdHough` may differ today.
+
 ### oxygen: the line chain detector
 
 `LsdChains` with its default settings on the same card and build, measured on
@@ -469,6 +585,52 @@ jump there too, for a reason that is not known: at 1920x1080 this run gives 15.0
 the second one 8.3. The default `min_pixels` of 76800 is too low for the detector:
 without a calibration, `auto` takes the GPU from 320x240 on, where it was 2 ms slower
 than the CPU, and in the second run 9 ms.
+
+### oxygen: line segments at a camera's rate
+
+`measure_line_stream` on the same card and build, measured on 2026-12-23: a
+`LineStream` with its default settings gets a frame every 33.3 ms, 600 times, and the
+time runs from the call of `push` to the segments. The frames show a moving scene of
+random strokes under weak noise, with 2571 segments at 1920x1080 and 10260 at
+3840x2160. Milliseconds, the lowest and the highest value of three runs:
+
+| System | Image | Median | 95th percentile | 99th percentile | Largest | Median of `push` |
+|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | 7.87 - 15.4 | 15.0 - 16.6 | 15.4 - 20.1 | 16.1 - 28.6 | 0.27 - 0.29 |
+| Linux | 3840x2160 | 19.2 - 19.4 | 20.0 - 25.4 | 25.0 - 25.5 | 25.3 - 26.6 | 1.01 - 1.04 |
+| Windows | 1920x1080 | 6.99 - 8.93 | 7.85 - 10.4 | 8.36 - 19.5 | 8.69 - 23.3 | 0.16 |
+| Windows | 3840x2160 | 18.2 - 18.7 | 18.9 - 19.3 | 19.3 - 19.7 | 19.8 - 20.8 | 0.53 |
+
+- The GPU keeps up with 30 frames per second at both sizes: no frame was dropped once
+  the kernels were compiled. The CPU does not at 1920x1080: with a median of 63.5 ms on
+  Linux and 59.6 ms on Windows it dropped 53 and 43 of 300 frames.
+- The budget for line detection is 20 ms from a frame to its segments, for 95 of 100
+  frames of 1920x1080 at 30 per second. It leaves 13 ms of the frame's 33 for what reads
+  the segments. The slowest run above takes 16.6 ms.
+- At 1920x1080 the times follow the card's clock. The card is busy for about 15 percent
+  of the time, and the driver sometimes lowers its clock from 1569 MHz to between 911
+  and 1063 within a run. The Linux run with the median of 7.87 ms stayed at 1569 MHz,
+  the one with 15.4 ms ran mostly at 974. At 3840x2160 the clock stayed near 1950 MHz.
+- The first run of the build on Linux dropped 187 of its 600 frames, and the first run
+  at 3840x2160 dropped 66, while the driver compiled the kernels. The command now detects
+  one frame before the camera starts, and a program should do the same.
+- With `--depth 1` no frame was dropped at 1920x1080 either: at this rate the card is
+  done before the next frame comes.
+
+`bench_line_stream` feeds the stream without a pause. Medians of 5 repetitions on the
+GPU, in milliseconds per frame:
+
+| System | Image | `LsdChains` | Stream, one frame at a time | Stream, the next frame always waiting |
+|---|---|---|---|---|
+| Linux | 1920x1080 | 7.30 | 7.67 | 7.18 |
+| Linux | 3840x2160 | 18.4 | 19.1 | 17.9 |
+| Windows | 1920x1080 | 7.29 | 6.46 | 6.16 |
+| Windows | 3840x2160 | 18.1 | 19.6 | 17.3 |
+
+The upload beside the detection saves 0.3 to 0.5 ms per frame at 1920x1080 and 1.2 to
+2.3 ms at 3840x2160, against one frame at a time. The 1920x1080 rows vary by up to 22
+percent between repetitions, so their order means little. What a program gains above
+all is its own thread: `push` returns after 0.2 to 1 ms.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 

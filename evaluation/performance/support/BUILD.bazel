@@ -11,6 +11,30 @@ cc_library(
     deps = ["@opencv"],
 )
 
+# The task of the GPU tests that drops a time the CPU was measured for.
+cc_library(
+    name = "device_task",
+    hdrs = ["device_task.hpp"],
+    visibility = ["//evaluation/performance:__pkg__"],
+    deps = [
+        "//libs/eval:lib_eval",
+        "//libs/gpu:lib_gpu",
+        "@opencv",
+    ],
+)
+
+# The multi-threaded edge source of the line detectors.
+cc_library(
+    name = "edges",
+    hdrs = ["parallel_edges.hpp"],
+    visibility = ["//evaluation/performance:__pkg__"],
+    deps = [
+        ":support",
+        "//libs/edge:lib_edge",
+        "@opencv",
+    ],
+)
+
 # The multi-threaded frequency-domain operators, which take their filters from lib_gpu.
 cc_library(
     name = "frequency",

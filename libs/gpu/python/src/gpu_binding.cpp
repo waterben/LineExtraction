@@ -7,16 +7,19 @@
 #include <gpu/backend.hpp>
 #include <gpu/calibrate.hpp>
 #include <gpu/calibration.hpp>
+#include <gpu/edge_source.hpp>
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
+#include <gpu/line_stream.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -200,6 +203,16 @@ void bind_line_filters(py::module_& m) {
   bind_filter_choice(motion);
 }
 
+/// @brief Deletes a stream with the interpreter lock released, since its thread first finishes the frame in work.
+/// A destructor calls this, so it does not use `py::gil_scoped_release`, whose constructor can throw.
+struct DeleteWithoutLock {
+  void operator()(LineStream<float>* stream) const noexcept {
+    PyThreadState* const state = PyEval_SaveThread();
+    std::default_delete<LineStream<float>>()(stream);
+    PyEval_RestoreThread(state);
+  }
+};
+
 /// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
 /// CPU operators reuse their buffers.
 /// @tparam Filter One of the two switched frequency operators.
@@ -209,7 +222,7 @@ void bind_frequency_results(py::class_<Filter>& cls) {
   cls.def(
          "process",
          [](Filter& filter, const py::array& image) {
-           with_image(image, [&](const cv::Mat& mat) { filter.process(mat); });
+           with_image(image, [&filter](const cv::Mat& img) { filter.process(img); });
          },
          py::arg("image"), "Filter a two-dimensional uint8 array; raises ValueError for any other array.")
       .def_property_readonly("even", [](const Filter& f) { return f.even().clone(); })
@@ -241,6 +254,118 @@ void bind_frequency_results(py::class_<Filter>& cls) {
       .def_property_readonly("reason", [](const Filter& f) { return f.choice().reason; })
       .def_property_readonly("operation", &Filter::operation,
                              "The operation name of the policy and the calibration, frequency.<kind>.<scales>.");
+}
+
+/// @brief Bind a switched edge source as an `EdgeSourceI` of le_edge, whose methods it has.
+///
+/// The getters are bound again to return copies, as every array of this module is one; the interface's return views
+/// that the next image overwrites.
+template <class Source>
+void bind_edge_source(py::module_& m, const char* name, const std::string& doc) {
+  py::class_<Source, EdgeSourceI>(
+      m, name,
+      (doc +
+       "\non the CPU or on a CUDA device as the policy decides per image. The magnitude is the squared one, int32, so\n"
+       "the edge segment detectors of le_edge that take the source are those with the suffix _i32. low and high are "
+       "the\n"
+       "thresholds nms_th_low and nms_th_high; values() lists every option.")
+          .c_str())
+      .def(py::init([](double low, double high, const BackendPolicy& policy) {
+             auto source = std::make_unique<Source>();
+             source->policy(policy);
+             source->value("nms_th_low", low);
+             source->value("nms_th_high", high);
+             return source;
+           }),
+           py::arg("low") = 0.004, py::arg("high") = 0.012, py::arg("policy") = BackendPolicy())
+      .def(
+          "process",
+          [](Source& source, const py::array& image) {
+            with_image(image, [&source](const cv::Mat& img) {
+              // The source itself finds no edge in such an image; a caller here learns why.
+              const int border = source.pixelExtractor().border();
+              if (std::min(img.rows, img.cols) <= 2 * static_cast<std::int64_t>(border)) {
+                throw py::value_error("nms_border is " + std::to_string(border) +
+                                      ", which leaves no pixel of the image");
+              }
+              source.process(img);
+            });
+          },
+          py::arg("img"),
+          "Find the edges of a two-dimensional uint8 array; raises ValueError for any other array, and for one without "
+          "a\n"
+          "pixel inside nms_border.")
+      .def(
+          "results",
+          [](const Source& source) {
+            FilterResults results = source.results();
+            for (auto& [key, result] : results) result.data = result.data.clone();
+            return results;
+          },
+          "All results of the filters, each with its value range.")
+      .def("gx", [](const Source& source) { return source.gx().clone(); })
+      .def("gy", [](const Source& source) { return source.gy().clone(); })
+      .def(
+          "magnitude", [](const Source& source) { return source.magnitude().clone(); }, "The squared magnitude, int32.")
+      .def("direction", [](const Source& source) { return source.direction().clone(); })
+      .def(
+          "direction_map", [](const Source& source) { return source.directionMap().clone(); },
+          "The direction of each edge pixel, int8, negative where there is none.")
+      .def_property(
+          "policy", [](const Source& source) { return source.policy(); },
+          [](Source& source, const BackendPolicy& policy) { source.policy(policy); },
+          "The policy the next image is decided with; a copy, so assign a changed one.")
+      .def_property_readonly(
+          "backend", [](const Source& source) { return backend_name(source.backend()); },
+          "'cpu' or 'cuda': where the last image ran.")
+      .def_property_readonly("choice", [](const Source& source) { return source.choice(); })
+      .def_property_readonly("reason", [](const Source& source) { return source.choice().reason; })
+      .def_property_readonly(
+          "operation", [](const Source& source) { return source.operation(); },
+          "The operation name of the policy and the calibration, such as 'edges.sobel.3'.");
+}
+
+void bind_edges(py::module_& m) {
+  using Scharr = SwitchedEdgeSource<
+      EdgeSourceGRAD<DerivativeGradient<uchar, short, int, float, ScharrDerivative, QuadraticMagnitude>,
+                     NonMaximaSuppression<short, int, float, FastNMS8<short, int, float>>>>;
+  bind_edge_source<SwitchedSobelEdgeSource<float>>(
+      m, "SwitchedEdgeSourceSobel",
+      "The edges of an 8-bit image by non-maximum suppression of its Sobel gradient, found and linked");
+  bind_edge_source<Scharr>(
+      m, "SwitchedEdgeSourceScharr",
+      "The edges of an 8-bit image by non-maximum suppression of its Scharr gradient, found and linked");
+  bind_edge_source<SwitchedLaplaceEdgeSource<float>>(m, "SwitchedEdgeSourceLaplace",
+                                                     "The edges of an 8-bit image at the zero crossings of its "
+                                                     "Laplacian, beside its Sobel gradient, found and linked");
+}
+
+/// @brief What a sweep over image sizes measures.
+CalibrationRequest size_request(const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
+  CalibrationRequest request;
+  for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
+  request.repetitions = repetitions;
+  request.device = device;
+  return request;
+}
+
+/// @brief Add operations to a calibration a Python program holds.
+///
+/// The sweep takes long, so other Python threads run meanwhile and may read or change the calibration: it times into a
+/// copy, and the new operations are added once the interpreter lock is held again.
+/// @param calibration The calibration to add to.
+/// @param calibrate Times the operations into the calibration it gets.
+/// @param operations The names of the operations it adds.
+template <class Calibrate>
+void add_operations(Calibration& calibration, const Calibrate& calibrate, const std::vector<std::string>& operations) {
+  Calibration timed = calibration;
+  {
+    const py::gil_scoped_release release;
+    calibrate(timed);
+  }
+  for (const std::string& operation : operations) {
+    calibration.set_samples(operation, timed.entries().at(operation).samples);
+  }
 }
 
 /// @brief Register the quadrature filter and the phase congruency operators of the frequency domain.
@@ -556,6 +681,56 @@ void bind_gpu(py::module_& m) {
           "operation", [](const Chains&) { return lsd_chains_operation(); },
           "The operation name of the policy and the calibration, 'lsd.chains'.");
 
+  using Lines = StreamedLines<float>;
+  py::class_<Lines>(m, "StreamedLines", "The line segments of one frame of a LineStream.")
+      .def_readonly("frame", &Lines::frame, "The number of the frame, from 0 on, as push took them.")
+      .def_readonly("segments", &Lines::segments, py::return_value_policy::copy,
+                    "The segments, a list of le_geometry.LineSegment.")
+      .def_readonly("milliseconds", &Lines::milliseconds, "The time from the call of push to the segments.")
+      .def_property_readonly(
+          "backend", [](const Lines& lines) { return backend_name(lines.choice.backend); },
+          "'cpu' or 'cuda': where the frame was detected.")
+      .def_property_readonly("reason", [](const Lines& lines) { return lines.choice.reason; });
+
+  using Stream = LineStream<float>;
+  py::class_<Stream, std::unique_ptr<Stream, DeleteWithoutLock>>(
+      m, "LineStream",
+      "Detects the line segments of one frame after the other in the background, as LsdChains does\n"
+      "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
+      "the results in the order of the frames.")
+      .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, int kernel_size, int depth,
+                       const BackendPolicy& policy) {
+             LineStreamSettings settings;
+             settings.nms_th_low = th_low;
+             settings.nms_th_high = th_high;
+             settings.edge_min_pixels = min_pix;
+             settings.split_error_distance = err_dist;
+             settings.grad_kernel_size = kernel_size;
+             settings.depth = depth;
+             return std::unique_ptr<Stream, DeleteWithoutLock>(std::make_unique<Stream>(settings, policy).release());
+           }),
+           py::arg("th_low") = LineStreamSettings().nms_th_low, py::arg("th_high") = LineStreamSettings().nms_th_high,
+           py::arg("min_pix") = LineStreamSettings().edge_min_pixels,
+           py::arg("err_dist") = LineStreamSettings().split_error_distance,
+           py::arg("kernel_size") = LineStreamSettings().grad_kernel_size,
+           py::arg("depth") = LineStreamSettings().depth, py::arg("policy") = BackendPolicy(),
+           "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5) and the most frames between push and\n"
+           "pop. Raises ValueError for one out of range.")
+      .def(
+          "push",
+          [](Stream& stream, const py::array& image) {
+            bool taken = false;
+            with_image(image, [&](const cv::Mat& mat) { taken = stream.push(mat); });
+            return taken;
+          },
+          py::arg("image"),
+          "Copy a two-dimensional uint8 array and have it detected. Returns False when the stream is full; the frame\n"
+          "was not taken then. Raises ValueError for any other array.")
+      .def("pop", &Stream::pop, py::call_guard<py::gil_scoped_release>(),
+           "Wait for the oldest frame and return its StreamedLines, or None at once when no frame is pending.")
+      .def("ready", &Stream::ready, "Whether pop would return a frame without waiting.")
+      .def_property_readonly("pending", &Stream::pending, "How many frames were taken and not popped.");
+
   py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
                               "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"
                               "or on a CUDA device as the policy decides per call.")
@@ -591,36 +766,47 @@ void bind_gpu(py::module_& m) {
   m.def(
       "calibrate_gradient",
       [](const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
-        CalibrationRequest request;
-        for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
-        request.repetitions = repetitions;
-        request.device = device;
-        return calibrate_gradient(request, machine_calibration_host());
+        return calibrate_gradient(size_request(sizes, repetitions, device), machine_calibration_host());
       },
       py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9, py::arg("device") = 0,
       py::call_guard<py::gil_scoped_release>(),
       "Time the CPU and the GPU gradient (Sobel 3 and 7, Scharr, Gaussian 7) at (width, height) sizes, 0.02 MP to 4K\n"
       "by default, and return the Calibration of the device. Raises RuntimeError without a usable CUDA device.");
 
+  bind_edges(m);
+  m.def(
+      "calibrate_edges",
+      [](Calibration& calibration, const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
+        const CalibrationRequest request = size_request(sizes, repetitions, device);
+        std::vector<std::string> operations;
+        for (const EdgeCalibrationSpec spec : default_edge_calibration_specs()) {
+          operations.push_back(edge_operation(spec));
+        }
+        add_operations(
+            calibration,
+            [&request](Calibration& timed) { calibrate_edges(timed, request, machine_calibration_host()); },
+            operations);
+      },
+      py::arg("calibration"), py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9,
+      py::arg("device") = 0,
+      "Time the CPU and the GPU edge sources, Sobel, Scharr and Laplace, with their default options, and add them to "
+      "a\n"
+      "Calibration of the same device. Raises RuntimeError without a usable CUDA device and ValueError for a\n"
+      "calibration of another device.");
+
   bind_frequency(m);
   m.def(
       "calibrate_frequency",
       [](Calibration& calibration, const std::vector<std::pair<int, int>>& sizes, int repetitions, int device) {
-        CalibrationRequest request;
-        for (const auto& [width, height] : sizes) request.sizes.emplace_back(width, height);
-        request.repetitions = repetitions;
-        request.device = device;
-        // The sweep takes long, so other Python threads run meanwhile and may read or change the calibration: time into
-        // a copy, and add the new operations once the interpreter lock is held again.
-        Calibration timed = calibration;
-        {
-          const py::gil_scoped_release release;
-          calibrate_frequency(timed, request, machine_calibration_host());
-        }
+        const CalibrationRequest request = size_request(sizes, repetitions, device);
+        std::vector<std::string> operations;
         for (const FrequencyCalibrationSpec& spec : default_frequency_calibration_specs()) {
-          const std::string operation = frequency_operation(spec);
-          calibration.set_samples(operation, timed.entries().at(operation).samples);
+          operations.push_back(frequency_operation(spec));
         }
+        add_operations(
+            calibration,
+            [&request](Calibration& timed) { calibrate_frequency(timed, request, machine_calibration_host()); },
+            operations);
       },
       py::arg("calibration"), py::arg("sizes") = std::vector<std::pair<int, int>>{}, py::arg("repetitions") = 9,
       py::arg("device") = 0,
