@@ -9,8 +9,9 @@ take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 `SwitchedPhaseCongruency`), the LBD and the left-right line descriptor
 (`SwitchedLbd`, `SwitchedLrDescriptor`), the brute-force descriptor matcher
 (`SwitchedMatcher`), the stereo and motion line filters
-(`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`), and a whole line detector
-(`LsdChains`), which `LineStream` runs in the background for the frames of a video. The
+(`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`), the whole stereo and motion
+line matchers (`SwitchedStereoLineMatcher`, `SwitchedMotionLineMatcher`), and a whole
+line detector (`LsdChains`), which `LineStream` runs in the background for the frames of a video. The
 command that measures the crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
@@ -34,6 +35,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedLrDescriptor** | `gpu/lr_descriptor.hpp` | The left-right descriptors of line segments from their gradient images and the image, computed on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedStereoLineFilter** | `gpu/line_filter.hpp` | The candidate pairs of the lines of a rectified stereo image pair, chosen on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedMotionLineFilter** | `gpu/line_filter.hpp` | The same for the lines of two frames of a video |
+| **SwitchedStereoLineMatcher** | `gpu/line_matcher.hpp` | The matches of the lines of a rectified stereo image pair, from the candidate pairs to the check of both directions on the CPU or on a CUDA device as the policy decides per call |
+| **SwitchedMotionLineMatcher** | `gpu/line_matcher.hpp` | The same for the lines of two frames of a video |
 | **LsdChains** | `gpu/lsd_chains.hpp` | A line segment detector that links edge pixels by local rules, from the image to the segments on the CPU or on a CUDA device as the policy decides per image |
 | **LineStream** | `gpu/line_stream.hpp` | Detects the segments of `LsdChains` frame after frame in the background, for a camera or a video |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
@@ -44,6 +47,8 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **calibrate_lr** | `gpu/calibrate.hpp` | The same for the left-right descriptor |
 | **calibrate_stereo_filter** | `gpu/calibrate.hpp` | The same for the stereo line filter |
 | **calibrate_motion_filter** | `gpu/calibrate.hpp` | The same for the motion line filter |
+| **calibrate_stereo_matcher** | `gpu/calibrate.hpp` | The same for the stereo line matcher |
+| **calibrate_motion_matcher** | `gpu/calibrate.hpp` | The same for the motion line matcher |
 | **calibrate_lsd_chains** | `gpu/calibrate.hpp` | The same for `LsdChains`, over image sizes |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
@@ -63,7 +68,7 @@ and what the machine offers:
 |---|---|
 | `cpu` | Always the CPU |
 | `cuda` | CUDA when a device is usable, else the CPU |
-| `auto` | The CPU without a usable device; CUDA for an input already on the GPU; otherwise CUDA exactly when the size reaches `min_pixels` |
+| `auto` | The CPU without a usable device; CUDA for an input already on the GPU; otherwise CUDA exactly when the size reaches [the threshold](#the-threshold-of-auto) |
 
 `kDefaultMinPixels` is 76 800 pixels, a 320x240 image: the smallest measured size
 at which the calibration found every image operation it times faster on the GPU,
@@ -72,12 +77,19 @@ copies counted, on both measured cards, a GTX 1060 and an RTX A3000 Laptop
 side of that comparison is the library's own single-threaded code. A slower card
 may win only at larger sizes, or never: run `lsfm_gpu_calibrate` there.
 
+An operation whose size counts something else can have a default threshold of its
+own, which `default_min_pixels(operation)` gives: the line filters and the line
+matchers have one, in pairs of lines, measured on the GTX 1060. For every other
+operation it gives `kDefaultMinPixels`.
+
 ### The threshold of auto
 
 For an input on the CPU, `auto` takes the threshold of the operation from the
-calibration when it has one, and `min_pixels` otherwise. A calibration holds,
-per operation name such as `gradient.sobel.3`, timed samples (the size in
-pixels, in descriptor pairs for matching, in line pairs for the line filters, in
+calibration when it has one, and `min_pixels` otherwise. A `min_pixels` left at
+`kDefaultMinPixels` stands for the operation's default threshold. A calibration
+holds, per operation name such as `gradient.sobel.3`, timed samples (the size in
+pixels, in descriptor pairs for matching, in line pairs for the line filters and
+the line matchers, in
 sampled pixels for the LBD descriptor or in sampled positions for the left-right
 descriptor, CPU milliseconds, GPU milliseconds with the copies) and the crossover in them: the
 smallest sampled size from which the GPU needs at most 95 % of the CPU time at
@@ -558,7 +570,8 @@ descriptor. That comparison is `DeviceMatchesCpu` in
 
 `FdcGenericLR`'s distance of two descriptors is the product of the distances of
 their halves. `SwitchedMatcher` compares whole rows, so its matches of these
-descriptors are not those of `FmBruteForce` with that distance.
+descriptors are not those of `FmBruteForce` with that distance. The
+[switched line matchers](#the-switched-line-matchers) compute that distance.
 
 ## The switched line filters
 
@@ -593,13 +606,12 @@ of `SwitchedLbd` above.
 The CPU filter skips most pairs by its bins, so the GPU wins later than elsewhere:
 on a GTX 1060 from about 1000 lines per side for the motion and from 4000 for the
 stereo filter ([results](../../evaluation/performance/README.md#oxygen-the-line-filters)).
-The default `min_pixels` of 76800 pairs, 278 lines per side, is too low for them.
-Calibrate the machine, or give the filters a policy of their own with a larger
-`min_pixels`.
+Without a calibration and with the default `min_pixels`, `auto` uses these
+thresholds of the filters' own.
 
-On a device one thread per first line tests that line with every second one, once
-to count the pairs it keeps and once to write them. The test compares and
-subtracts what the host took from the lines, and rounds a distance as the CPU
+On a device one thread tests a first line with 64 second ones and writes a bit for
+each, so a few lines already give the card thousands of threads. The host reads the
+pairs from the bits. The test compares and subtracts what the host took from the lines, and rounds a distance as the CPU
 does, so its list is the CPU's, pair for
 pair, under the condition stated for the LBD descriptor: a CPU build that fuses no
 multiplication and addition. `tests/test_line_pairs.cpp` compares the test on the
@@ -618,6 +630,64 @@ which names the line; remove it before the call:
   `MotionLineFilter` can round the last cell of a line out of the grid when the
   line's right end lies in the top row, on the edge of a column, a multiple of
   1/11 of the width.
+
+## The switched line matchers
+
+`SwitchedStereoLineMatcher` and `SwitchedMotionLineMatcher` do all that
+`StereoLineMatcher` and `MotionLineMatcher` of [`lib_lfd`](../lfd/README.md) do for
+the lines of two images: choose the candidate pairs, describe their lines, compare
+the descriptors, and keep a pair whose lines are each other's nearest:
+
+```cpp
+lsfm::StereoMatcherSpec spec;
+spec.filter.height = left_img.rows;
+lsfm::SwitchedStereoLineMatcher matcher(spec);
+const lsfm::LineMatches& matches =
+    matcher.match({left_gx, left_gy, left_img}, left_lines, {right_gx, right_gy, right_img}, right_lines);
+```
+
+A spec holds that of the filter, with the matcher's defaults (a largest difference of
+the directions of 5 degrees for both, a largest distance of 1000 pixels for motion),
+and the `LrSpec` of the descriptors. The stereo spec's `max_distance` is the largest
+distance of two descriptors that match, 0 for no limit. The motion matcher takes the
+mean distance of the previous lines from their nearest candidates as that limit, and
+`match` also takes the movement. `match_descriptors` takes the descriptors of
+`SwitchedLrDescriptor` in place of the images, for example those of the previous
+frame.
+
+The matches are sorted by the first line, and `distance` is that of the descriptors:
+the product of the distances of their halves. Of candidates at the same distance the
+one with the smallest index is the nearest, and a pair whose distance is not a number
+is left out; `StereoLineMatcher` and `MotionLineMatcher` leave both open. They also
+take their distances from OpenCV, which adds up the squares in an order that depends
+on the processor, so the last bits of a distance can differ from theirs. The options
+`k` and radius of their brute-force matcher are not part of the spec.
+
+Per call they ask `choose_backend` for the operation `match.stereo` or `match.motion`,
+with the number of line pairs as the size of the work, as the filters do, whether the
+descriptors are given or not. The upload
+of the images is most of the GPU's time for a few lines, and the policy does not see
+their size. A call without a pair runs on the CPU in every mode. The fallback of a
+failing device, the kept device memory and the result's reference are those of
+`SwitchedLbd` above, and the refused lines and images those of the filter and of the
+descriptor.
+
+On a device the four stages leave everything there but the result:
+
+1. The filter's test appends the kept pairs to a list. The list has room for one pair
+   in 16, at most 8 million, and is written again where there are more.
+2. The descriptors are made from the images, or uploaded where they are given.
+   Without a kept pair this stage is left out.
+3. One thread per kept pair computes the distance and offers the pair to both of its
+   lines as an atomic minimum of the distance's bits, followed by the index of the
+   other line. A pair's place in the list therefore does not matter.
+4. The host downloads the nearest candidate of each line and keeps the pairs that name
+   each other, with the code the CPU path uses.
+
+The matches and their distances equal the CPU path's to the last bit, under the
+condition stated for the LBD descriptor. The `DevicePath` cases of
+`tests/test_switched_line_matcher.cpp` hold the device to the CPU, and its `CpuPath`
+cases the CPU to `StereoLineMatcher` and `MotionLineMatcher`.
 
 ## Benchmark
 
@@ -641,8 +711,12 @@ lines of 20 to 180 pixels in `short` gradient images of 1920x1080 pixels;
 for `SwitchedLrDescriptor`, with a `uchar` image of that size.
 
 `bench_line_filter` times both line filters with their default settings in the
-three modes on 1000, 4000 and 10000 lines per side, drawn the same way;
+three modes on 300 to 10000 lines per side, drawn the same way;
 `pairs_per_second` counts the pairs tested and `kept` those in the result.
+`bench_line_matcher` times both line matchers from the images in the three modes, and
+`StereoLineMatcher` and `MotionLineMatcher` beside them, on 100 to 10000 lines per
+side whose second set is the first one moved by 8 pixels; `matches` counts the result.
+`BM_StereoGiven` gets the descriptors instead of the images.
 
 `bench_lsd_chains` times `LsdChains` in the same three modes and `LsdCC` on drawn
 images of 640x480, 1920x1080 and 3840x2160 pixels; `segments` counts the segments
@@ -669,7 +743,7 @@ At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 with their default parameters (`frequency.quadrature_lgf.1`,
 `frequency.pc_lgf.4`, `frequency.pc_sqf.4`), and of the line chain detector
 (`lsd.chains`). It times the matcher and the line descriptors at each number of
-descriptors, and the line filters at as many lines per side. It prints the
+descriptors, and the line filters and the line matchers at as many lines per side. It prints the
 crossover it finds for
 each and writes one `Calibration` that holds them all to `--out`, by default the
 file the policy reads. Every run measures everything and replaces the file, so a
@@ -693,7 +767,7 @@ results downloads less, and its own crossover may differ.
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside
 the sweep. When the GPU path cannot run an edge source, a frequency operator, the
-matcher, a line descriptor, a line filter or the line chain detector at one size, for
+matcher, a line descriptor, a line filter, a line matcher or the line chain detector at one size, for
 example because the device runs out of memory for a filter bank at 3840x2160, the
 command reports the reason, writes the other operations, and exits with 1; `--sizes`
 and `--counts` limit the sweep. A
@@ -744,6 +818,14 @@ is a size of 1 000 000. The device tests every pair, and the CPU only those that
 share a bin, so the crossover moves with how the lines lie: lines spread over
 fewer bins cost the CPU more.
 
+For the line matchers it times `SwitchedStereoLineMatcher` and
+`SwitchedMotionLineMatcher` with their default settings on the same sets of lines,
+from two pairs of `short` gradients and a `uchar` image each, and writes the operations
+`match.stereo` and `match.motion`, whose sizes are line pairs as well. As for the
+descriptors, a crossover measured at 1920x1080 is too high for smaller images. It is
+too low for `match_descriptors`: given descriptors save the CPU most of its time and
+the GPU less. Give a matcher that is used this way a larger `min_pixels`.
+
 For the line chain detector it times `LsdChains` with its default settings on an
 image of random strokes, one per 4000 pixels, under noise of up to 8 gray levels.
 Its time depends on the content: on noise alone it would find far more edges than in
@@ -790,8 +872,8 @@ CUDA headers.
 ## Python
 
 `le_gpu` exposes the same switch, the gradient, the edge sources, the frequency
-operators, the line descriptors, the line filters, the matcher, the line chain detector
-and the calibration ([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
+operators, the line descriptors, the line filters, the line matchers, the matcher, the
+line chain detector and the calibration ([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
 available only in [the CUDA wheel](../../docs/BAZEL.md#the-cuda-wheel).
 
 The specification is

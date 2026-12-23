@@ -39,14 +39,22 @@ project_cc_library(
 
 project_cc_tests(
     local_defines = if_cuda_enabled(["LSFM_WITH_CUDA"]),
-    deps = [":lib_gpu"],
+    deps = [
+        ":lib_gpu",
+        "//libs/lfd:lib_lfd_matchers",
+        "@opencv//:imgproc",
+    ],
 )
 
 # 10 000 descriptors against 10 000 take 1.6 GB on the CPU and seconds per row.
-project_cc_benchmarks(deps = [":lib_gpu"])
+project_cc_benchmarks(deps = [
+    ":lib_gpu",
+    "//libs/lfd:lib_lfd_matchers",
+    "@opencv//:imgproc",
+])
 
-# The command that times the gradients, the frequency operators, the line descriptors, the line filters, the matcher and
-# the line chain detector on the CPU and the GPU and writes the calibration the policy reads.
+# The command that times the gradients, the frequency operators, the line descriptors, the line filters, the line
+# matchers, the matcher and the line chain detector on the CPU and the GPU and writes the calibration the policy reads.
 project_cc_binary(
     name = "lsfm_gpu_calibrate",
     srcs = ["apps/gpu_calibrate.cpp"],

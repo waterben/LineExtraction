@@ -69,6 +69,10 @@ class GradImgRows {
   /// @return The number, 0 where the step is longer than the line's length in whole pixels
   [[nodiscard]] int steps() const { return steps_; }
 
+  /// @brief The factor from a sum of `values` to its mean.
+  /// @return One over the positions of all rows
+  [[nodiscard]] FT norm() const { return norm_; }
+
   /// @brief Make a row's values from its sums.
   ///
   /// The values are the means of the five quantities over all rows' positions, then their deviations; those of the

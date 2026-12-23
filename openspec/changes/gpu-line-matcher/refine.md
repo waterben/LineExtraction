@@ -9,8 +9,7 @@ host; `choose_backend` knows one threshold per policy.
 
 - The matchers need the same choice and fallback, so `FilterState` moves to a header both
   use. No boundary moves and no dependency is added.
-- Compatibility: `Workload` gains a last member with a default, so an initialization by
-  position keeps its meaning. Mode `auto` moves small calls of the filters to the CPU,
+- Compatibility: no type changes. Mode `auto` moves small calls of the filters to the CPU,
   which the proposal states.
 
 ## 2026-12-23 -- readiness

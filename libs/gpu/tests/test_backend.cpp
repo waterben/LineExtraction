@@ -118,6 +118,32 @@ TEST(ChooseBackend, CalibrationOverridesMinPixels) {
   EXPECT_EQ(lsfm::choose_backend(auto_policy, other, context).backend, Backend::kCuda);
 }
 
+TEST(ChooseBackend, AnOperationsOwnThreshold) {
+  EXPECT_EQ(lsfm::default_min_pixels("gradient.sobel.3"), lsfm::kDefaultMinPixels);
+  for (const char* const operation : {"filter.stereo", "filter.motion", "match.stereo", "match.motion"}) {
+    SCOPED_TRACE(operation);
+    const std::uint64_t own = lsfm::default_min_pixels(operation);
+    ASSERT_NE(own, lsfm::kDefaultMinPixels);
+    Workload pairs = work(own - 1);
+    pairs.operation = operation;
+    EXPECT_EQ(lsfm::choose_backend(policy(BackendMode::kAuto), pairs, device()).backend, Backend::kCpu);
+    pairs.pixels = own;
+    const auto at = lsfm::choose_backend(policy(BackendMode::kAuto), pairs, device());
+    EXPECT_EQ(at.backend, Backend::kCuda);
+    EXPECT_NE(at.reason.find("the operation's default threshold " + std::to_string(own)), std::string::npos)
+        << at.reason;
+
+    // A calibration and a changed min_pixels both go first.
+    lsfm::Calibration calibration;
+    calibration.set_samples(operation, {{2 * own, 2.0, 1.0}});
+    BackendContext calibrated = device();
+    calibrated.calibration = &calibration;
+    EXPECT_EQ(lsfm::choose_backend(policy(BackendMode::kAuto), pairs, calibrated).backend, Backend::kCpu);
+    pairs.pixels = 500;
+    EXPECT_EQ(lsfm::choose_backend(policy(BackendMode::kAuto, 500), pairs, device()).backend, Backend::kCuda);
+  }
+}
+
 TEST(ChooseBackend, ANeverCalibrationKeepsAnInputOnTheCpuButNotOneOnTheGpu) {
   lsfm::Calibration calibration;
   calibration.set_samples("gradient.sobel.3", {{500000, 1.0, 2.0}, {8000000, 5.0, 6.0}});

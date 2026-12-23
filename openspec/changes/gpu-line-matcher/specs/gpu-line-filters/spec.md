@@ -6,8 +6,7 @@
 
 `SwitchedStereoLineFilter::candidates` and `SwitchedMotionLineFilter::candidates`
 SHALL ask `choose_backend` with the operation name `filter.stereo` or
-`filter.motion`, the number of pairs (the product of the two line counts), a default
-threshold of the filter's own and an input that is not on the GPU, and SHALL compute on
+`filter.motion`, the number of pairs (the product of the two line counts) and an input that is not on the GPU, and SHALL compute on
 the backend it returns. They
 MUST report the backend they ran last and the reason of the choice. They SHALL
 run on the CPU in every mode where there is no pair and where the device fails.

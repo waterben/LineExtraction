@@ -26,6 +26,7 @@ namespace detail {
 namespace {
 
 constexpr const char* kStage = "left-right descriptor";
+constexpr std::size_t kSumsPerRegion = static_cast<std::size_t>(kLrRows) * kLrSumsPerRow;
 
 /// @brief An image on the device.
 template <class T>
@@ -92,18 +93,32 @@ __global__ void sum_rows(DeviceImages<G, I> images, const LrRegion* regions, std
   for (int k = 0; k < kLrSumsPerRow; ++k) sums[index * kLrSumsPerRow + k] = sum[k];
 }
 
-}  // namespace
+/// @brief One thread per row of a region makes the row's values from its sums, as `GradImgRows::values` does.
+__global__ void write_values(const LrRegion* regions, const float* sums, std::size_t count, float* descriptors) {
+  const std::size_t index = thread_index();
+  if (index >= count * kLrRows) return;
+  const float norm = regions[index / kLrRows].norm;
+  const float* const row = sums + index * kLrSumsPerRow;
+  float* const values = descriptors + index * kLrSumsPerRow;
+  for (int k = 0; k < 5; ++k) {
+    const float mean = __fmul_rn(row[k], norm);
+    const float variance = __fsub_rn(__fmul_rn(row[k + 5], norm), __fmul_rn(mean, mean));
+    // Not fmaxf, which drops a variance that is not a number.
+    const float deviation = __fsqrt_rn(variance < 0.0F ? 0.0F : variance);
+    values[k] = k == 4 ? mean * 2.0F : mean;
+    values[k + 5] = k == 4 ? deviation * 2.0F : deviation;
+  }
+}
 
-template <class G, class I>
-void lr_row_sums_on_device(const LrImages<G, I>& images,
-                           const std::vector<LrRegion>& regions,
-                           std::pmr::memory_resource& memory,
-                           int device,
-                           float* sums) {
-  require_device(device, kStage);
-  const CurrentDevice current(device);
-  start_on(current, kStage);
-
+/// @brief Upload the images to the current device, sum them along the rows of the regions launch by launch, and hand
+/// the sums of each launch on.
+/// @tparam Use A function that takes the first region of a launch, their number, and their regions and sums in device
+/// memory, which are given back when it returns.
+template <class G, class I, class Use>
+void sum_regions(const LrImages<G, I>& images,
+                 const std::vector<LrRegion>& regions,
+                 std::pmr::memory_resource& memory,
+                 const Use& use) {
   const auto rows = static_cast<std::size_t>(images.rows);
   const std::size_t gradient_pitch = aligned_pitch(static_cast<std::size_t>(images.cols) * sizeof(G));
   const std::size_t image_pitch = aligned_pitch(static_cast<std::size_t>(images.cols) * sizeof(I));
@@ -119,7 +134,6 @@ void lr_row_sums_on_device(const LrImages<G, I>& images,
                                      images.rows,
                                      images.cols};
 
-  constexpr std::size_t kSumsPerRegion = static_cast<std::size_t>(kLrRows) * kLrSumsPerRow;
   for (std::size_t first = 0; first != regions.size();) {
     const std::size_t end =
         launch_end(first, regions.size(), kLrRows, [&](std::size_t region) { return regions[region].steps; });
@@ -131,17 +145,55 @@ void lr_row_sums_on_device(const LrImages<G, I>& images,
     sum_rows<G, I><<<blocks_for(count * kLrRows), kThreadsPerBlock>>>(on_device, batch.as<LrRegion>(), count,
                                                                       row_sums.as<float>());
     check(cudaGetLastError(), kStage, "launch the row kernel");
-    check(cudaMemcpy(sums + first * kSumsPerRegion, row_sums.as<void>(), count * kSumsPerRegion * sizeof(float),
-                     cudaMemcpyDeviceToHost),
-          kStage, "download the row sums");
+    use(first, count, batch.as<LrRegion>(), row_sums.as<float>());
     first = end;
   }
+}
+
+}  // namespace
+
+template <class G, class I>
+void lr_row_sums_on_device(const LrImages<G, I>& images,
+                           const std::vector<LrRegion>& regions,
+                           std::pmr::memory_resource& memory,
+                           int device,
+                           float* sums) {
+  require_device(device, kStage);
+  const CurrentDevice current(device);
+  start_on(current, kStage);
+  sum_regions(images, regions, memory,
+              [&](std::size_t first, std::size_t count, const LrRegion*, const float* row_sums) {
+                check(cudaMemcpy(sums + first * kSumsPerRegion, row_sums, count * kSumsPerRegion * sizeof(float),
+                                 cudaMemcpyDeviceToHost),
+                      kStage, "download the row sums");
+              });
+}
+
+template <class G, class I>
+void lr_descriptors_to_device(const LrImages<G, I>& images,
+                              const std::vector<LrRegion>& regions,
+                              std::pmr::memory_resource& memory,
+                              float* descriptors) {
+  sum_regions(images, regions, memory,
+              [&](std::size_t first, std::size_t count, const LrRegion* batch, const float* row_sums) {
+                write_values<<<blocks_for(count * kLrRows), kThreadsPerBlock>>>(batch, row_sums, count,
+                                                                                descriptors + first * kSumsPerRegion);
+                check(cudaGetLastError(), kStage, "launch the kernel of the values");
+              });
 }
 
 template void lr_row_sums_on_device<short, unsigned char>(
     const LrImages<short, unsigned char>&, const std::vector<LrRegion>&, std::pmr::memory_resource&, int, float*);
 template void lr_row_sums_on_device<float, float>(
     const LrImages<float, float>&, const std::vector<LrRegion>&, std::pmr::memory_resource&, int, float*);
+template void lr_descriptors_to_device<short, unsigned char>(const LrImages<short, unsigned char>&,
+                                                             const std::vector<LrRegion>&,
+                                                             std::pmr::memory_resource&,
+                                                             float*);
+template void lr_descriptors_to_device<float, float>(const LrImages<float, float>&,
+                                                     const std::vector<LrRegion>&,
+                                                     std::pmr::memory_resource&,
+                                                     float*);
 
 }  // namespace detail
 }  // namespace lsfm

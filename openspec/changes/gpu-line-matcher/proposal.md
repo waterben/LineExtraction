@@ -22,9 +22,9 @@ leave most of the card idle.
   partner of each line of both sides is downloaded, and the host joins the two lists.
 - The device tests of the line filters are split among threads over both sets and run
   once instead of twice.
-- An operation can bring a default threshold of its own, `Workload::default_min_pixels`,
+- An operation can have a default threshold of its own, `default_min_pixels(operation)`,
   which holds until a calibration or a changed `min_pixels` replaces it. The line filters
-  and the matchers use it.
+  and the matchers have one.
 - `lsfm_gpu_calibrate`, a Google Benchmark target and `le_gpu` cover the two matchers.
 
 Non-goals:
@@ -50,8 +50,10 @@ Non-goals:
 ## Impact
 
 - Code: `libs/gpu` (a header, sources, two kernels, tests, a benchmark, the calibration),
-  `libs/gpu/python`, an accessor in `libs/lfd/include/lfd/detail/grad_img_rows.hpp`.
-- API: two classes and `Workload::default_min_pixels` are new. Mode `auto` keeps small
+  `libs/gpu/python`, an accessor in `libs/lfd/include/lfd/detail/grad_img_rows.hpp`, and
+  the target `//libs/lfd:lib_lfd_matchers` of the two CPU matchers alone, which the tests
+  and the benchmark compare with.
+- API: two classes and the function `default_min_pixels` are new. Mode `auto` keeps small
   calls of the line filters on the CPU.
 - Dependencies: none.
 - Documents made stale: `libs/gpu/README.md`, `libs/gpu/python/README.md`,
@@ -82,6 +84,8 @@ Non-goals:
   the bits. This needs one pass, no count and no order to restore.
 - The mean distance the motion matcher uses as its limit is a `float` sum in the order of
   the lines, so the host computes it.
+- The default thresholds are a table of operation names beside `choose_backend`, so C++,
+  Python and a calibration ask by the same name and no caller has to pass a number.
 - `min_pixels` counts as changed when it is not `kDefaultMinPixels`. A caller who wants
   exactly 76800 for the line filters has to calibrate; making the field optional would
   change the type that Python and the environment set.

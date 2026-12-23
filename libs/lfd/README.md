@@ -187,6 +187,11 @@ class StereoLineMatcher {
 };
 ```
 
+Both line matchers are in the target `//libs/lfd:lib_lfd_matchers` too, header only,
+for programs that need no detector. `SwitchedStereoLineMatcher` and
+`SwitchedMotionLineMatcher` of [`lib_gpu`](../gpu/README.md#the-switched-line-matchers)
+give their matches on the CPU or on a CUDA device.
+
 `distTh` is the largest descriptor distance of a match. With 0, the default, the
 line matcher sets no limit and the point matcher takes twice the mean distance of
 the best matches. The scale of the distances depends on the descriptor.
