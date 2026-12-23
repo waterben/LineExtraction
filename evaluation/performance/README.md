@@ -435,6 +435,28 @@ so the filters gain less than the descriptors do. The default `min_pixels` of 76
 is far too low for them: without a calibration, `auto` takes the GPU from 278 lines
 per side, up to a millisecond slower than the CPU.
 
+### oxygen: the line chain detector
+
+`LsdChains` with its default settings on the same card and build, measured on
+2026-12-23, from the image in host memory to the segments there, on images of random
+strokes, one per 4000 pixels. The CPU form runs on OpenCV's 12 threads, `LsdCC` on
+one. The GPU's segments equal the CPU's on Linux and natively on Windows (the
+`DeviceMatchesCpu` case of `test_lsd_chains`).
+
+`bench_lsd_chains`, medians of 5 repetitions:
+
+| System | Image | Segments, `LsdChains` / `LsdCC` | `LsdCC` | `LsdChains`, CPU | `LsdChains`, GPU | `LsdCC` time / GPU time | CPU time / GPU time |
+|---|---|---|---|---|---|---|---|
+| Linux | 640x480 | 359 / 407 | 7.98 ms | 6.58 ms | 5.46 ms | 1.5 | 1.2 |
+| Linux | 1920x1080 | 2478 / 2923 | 58.0 ms | 39.9 ms | 7.75 ms | 7.5 | 5.1 |
+| Linux | 3840x2160 | 10207 / 11689 | 248 ms | 189 ms | 18.8 ms | 13.2 | 10.1 |
+| Windows | 640x480 | 359 / 407 | 7.41 ms | 6.67 ms | 3.42 ms | 2.2 | 2.0 |
+| Windows | 1920x1080 | 2478 / 2923 | 52.5 ms | 38.4 ms | 6.35 ms | 8.3 | 6.0 |
+| Windows | 3840x2160 | 10207 / 11689 | 216 ms | 153 ms | 18.0 ms | 12.0 | 8.5 |
+
+On Linux the GPU's times vary between repetitions: their coefficient of variation is
+32 percent at 640x480, 10 at 1920x1080 and 15 at 3840x2160.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
