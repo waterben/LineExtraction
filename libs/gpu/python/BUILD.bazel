@@ -23,8 +23,8 @@ project_pybind_library(
 project_pybind_module(
     name = "le_gpu",
     srcs = ["src/module_le_gpu.cpp"],
-    # le_geometry registers the line segments the line descriptors take, le_edge the interface of the edge sources, and
-    # le_imgproc, which le_edge imports, the base of that.
+    # le_geometry registers the line segments the line descriptors and filters take, le_edge the interface of the edge
+    # sources, and le_imgproc, which le_edge imports, the base of that.
     py_deps = [
         "//libs/edge/python:le_edge_py",
         "//libs/geometry/python:le_geometry_py",

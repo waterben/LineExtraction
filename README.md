@@ -172,7 +172,7 @@ The [`evaluation/`](evaluation/README.md) directory contains performance benchma
 
 - **[Performance Benchmarks](evaluation/performance/README.md)**: Computational efficiency of all core algorithms (gradient, NMS, LSD, GPU convolution/FFT). Uses a task registry with auto-discovery.
 - **[Thesis Evaluations](evaluation/thesis/README.md)**: Precision and accuracy evaluations for gradient orientation, noise robustness, sub-pixel estimation, and color processing.
-- **[Python Tools](evaluation/python/README.md)**: LBD descriptor benchmark & parameter sweep, 3D reconstruction benchmark, chart plotting, CSV tables, and LaTeX utilities.
+- **[Python Tools](evaluation/python/README.md)**: LBD descriptor benchmark & parameter sweep, line graph junction and matching benchmarks, 3D reconstruction benchmark, chart plotting, CSV tables, and LaTeX utilities.
 
 ```bash
 # Run all performance benchmarks
@@ -197,7 +197,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
-| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, filters, line descriptors and matcher that switch between CPU and GPU |
+| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, filters, line descriptors, line filters and matcher that switch between CPU and GPU |
 
 ```python
 import numpy as np
@@ -264,12 +264,12 @@ le_imgproc       le_geometry       le_eval
 ```
 
 `le_gpu` stands beside this graph: it needs only `le_geometry`, for the lines its
-line descriptors take.
+line descriptors and line filters take.
 
 ### Pip Package (Wheel)
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
-containing all 8 native modules with no external C++ dependencies:
+containing all 8 native modules:
 
 ```bash
 # Build the wheel
@@ -287,8 +287,11 @@ from lsfm import le_edge, le_geometry
 from lsfm.data import TestImages
 ```
 
-The wheel is self-contained (OpenCV, Eigen etc. statically linked) and can be distributed
-to any Linux x86_64 machine with Python 3.12 — no compiler or system libraries needed.
+OpenCV, Eigen etc. are statically linked, so the wheel runs without a compiler on any
+Linux x86_64 machine with Python 3.12, glibc 2.38 (Ubuntu 24.04) and the system's ARPACK
+(`libarpack2t64`), which `le_lfd` needs.
+A build with CUDA gives [a wheel of its own](docs/BAZEL.md#the-cuda-wheel), which takes
+NVIDIA's libraries from PyPI.
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies

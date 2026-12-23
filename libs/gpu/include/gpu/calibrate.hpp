@@ -5,8 +5,8 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file calibrate.hpp
-/// @brief Measure where the GPU gradient, frequency operators, line descriptors and matcher beat the CPU on this
-/// machine and write the file the policy reads.
+/// @brief Measure where the GPU gradient, frequency operators, line descriptors, line filters and matcher beat the
+/// CPU on this machine and write the file the policy reads.
 
 #pragma once
 
@@ -15,6 +15,7 @@
 #include <gpu/frequency.hpp>
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
+#include <gpu/line_filter.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <opencv2/core.hpp>
 
@@ -34,10 +35,11 @@ constexpr int kCalibrationDescriptorSize = 72;
 /// @brief The nearest candidates per query matching is timed with, `MatcherSpec::k`.
 constexpr int kCalibrationNeighbors = 2;
 
-/// @brief The width of the images the line descriptors are timed with; the policy does not see their upload.
+/// @brief The width of the images the line descriptors and the line filters are timed for; a descriptor also uploads
+/// images of it, which the policy does not see.
 constexpr int kCalibrationLineImageWidth = 1920;
 
-/// @brief The height of the images the line descriptors are timed with.
+/// @brief The height of those images.
 constexpr int kCalibrationLineImageHeight = 1080;
 
 /// @brief One frequency-domain operator to time: the quadrature filter or a phase congruency operator.
@@ -68,8 +70,8 @@ struct CalibrationRequest {
   int device = 0;                     ///< @brief The CUDA device to measure
   /// @brief The frequency operators to time; empty means `default_frequency_calibration_specs()`
   std::vector<FrequencyCalibrationSpec> frequency_specs{};
-  /// @brief The descriptor counts to time matching at, each as many queries as candidates, and the line descriptors,
-  /// each as many lines; empty means `default_matching_counts()`
+  /// @brief The descriptor counts to time matching at, each as many queries as candidates, the line descriptors, each
+  /// as many lines, and the line filters, each as many lines per side; empty means `default_matching_counts()`
   std::vector<int> counts{};
   /// @brief The edge sources to time; empty means `default_edge_calibration_specs()`
   std::vector<EdgeCalibrationSpec> edge_specs{};
@@ -93,8 +95,8 @@ struct CalibrationRequest {
 /// @return Nine sizes in ascending order of pixels.
 [[nodiscard]] std::vector<cv::Size> default_calibration_sizes();
 
-/// @brief The descriptor counts the command times matching and the line descriptors at by default, from 50 (2500 pairs)
-/// to 4000, which is 16 million pairs and 256 MB in the CPU matcher.
+/// @brief The descriptor counts the command times matching, the line descriptors and the line filters at by default,
+/// from 50 (2500 pairs) to 4000, which is 16 million pairs and 256 MB in the CPU matcher.
 /// @return Seven counts in ascending order.
 [[nodiscard]] std::vector<int> default_matching_counts();
 
@@ -116,21 +118,28 @@ struct CalibrationHost {
   /// @brief Times the left-right descriptors of `count` lines, as `time_lbd` does the LBD ones; the sample's `pixels`
   /// is the number of positions the descriptors sample.
   std::function<CalibrationSample(const LrSpec&, int count, int repetitions, int device)> time_lr{};
+  /// @brief Times the stereo filter of `count` left and as many right lines, as `time_lbd` does the LBD descriptors;
+  /// the sample's `pixels` is the number of pairs, `count` times `count`.
+  std::function<CalibrationSample(const StereoFilterSpec&, int count, int repetitions, int device)>
+      time_stereo_filter{};
+  /// @brief Times the motion filter of the lines of two frames in the same way.
+  std::function<CalibrationSample(const MotionFilterSpec&, int count, int repetitions, int device)>
+      time_motion_filter{};
   /// @brief Times one edge source on one image size, as `time` does a gradient.
   std::function<CalibrationSample(EdgeCalibrationSpec, const cv::Size&, int repetitions, int device)> time_edges{};
 };
 
 /// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient`, `SwitchedQuadratureLgf`,
-/// `SwitchedPhaseCongruency`, `SwitchedEdgeSource`, `SwitchedLbd`, `SwitchedLrDescriptor` and `SwitchedMatcher` in mode
-/// cpu and mode cuda.
+/// `SwitchedPhaseCongruency`, `SwitchedEdgeSource`, `SwitchedLbd`, `SwitchedLrDescriptor`, `SwitchedStereoLineFilter`,
+/// `SwitchedMotionLineFilter` and `SwitchedMatcher` in mode cpu and mode cuda.
 /// @return The host. Its timers run two warm-up passes before the timed ones, and time each pass from the upload
 /// to the last download of every result, so it is what a caller with a host image or host descriptors pays. The
 /// matching timer draws random descriptors of unit length from a fixed seed and asks for `kCalibrationNeighbors`
 /// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLineImageWidth` by
 /// `kCalibrationLineImageHeight` pixels and lines of 20 to 180 pixels in them from a fixed seed; the left-right timer
-/// draws the same and a `uchar` image. The timer of the edge sources reads what a line detector needs: the direction
-/// map, the seeds and the squared magnitude. The timers throw `std::runtime_error` when a pass of the GPU path did not
-/// run on the device.
+/// draws the same and a `uchar` image, and the timers of the line filters two sets of such lines. The timer of the edge
+/// sources reads what a line detector needs: the direction map, the seeds and the squared magnitude. The timers throw
+/// `std::runtime_error` when a pass of the GPU path did not run on the device.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 
 /// @brief Time each gradient at each size and build the calibration of the device.
@@ -205,14 +214,43 @@ void calibrate_lbd(Calibration& calibration, const CalibrationRequest& request, 
 /// exception of the host's timer is passed on.
 void calibrate_lr(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
 
+/// @brief Time the stereo line filter at each count and add it to the calibration of the device.
+///
+/// The filter is that of the default `StereoFilterSpec` for images of `kCalibrationLineImageHeight` rows. The sizes of
+/// the samples are numbers of line pairs, so the crossover is one too.
+/// @param calibration A calibration of the device at `request.device`; it gains the operation
+/// `stereo_filter_operation()`, and is left unchanged when the function throws.
+/// @param request What to measure: its counts, repetitions and device.
+/// @param host The device and the timer of the stereo filter.
+/// @throws std::runtime_error When the host has no usable device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` or a count is below 1, two counts are the same, the host
+/// has no timer for the stereo filter, or the calibration is of another device; nothing is timed then. An exception of
+/// the host's timer is passed on.
+void calibrate_stereo_filter(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
+
+/// @brief Time the motion line filter at each count and add it to the calibration of the device.
+///
+/// The filter is that of the default `MotionFilterSpec` for images of `kCalibrationLineImageWidth` by
+/// `kCalibrationLineImageHeight` pixels. The sizes of the samples are numbers of line pairs, so the crossover is one
+/// too.
+/// @param calibration A calibration of the device at `request.device`; it gains the operation
+/// `motion_filter_operation()`, and is left unchanged when the function throws.
+/// @param request What to measure: its counts, repetitions and device.
+/// @param host The device and the timer of the motion filter.
+/// @throws std::runtime_error When the host has no usable device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` or a count is below 1, two counts are the same, the host
+/// has no timer for the motion filter, or the calibration is of another device; nothing is timed then. An exception of
+/// the host's timer is passed on.
+void calibrate_motion_filter(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
+
 /// @brief Run the `lsfm_gpu_calibrate` command.
 ///
 /// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, `--sizes WxH,WxH,...`
 /// for the gradients, the edge sources and the frequency operators, and `--counts N,N,...` (1 to 20000 each) for
-/// matching and the line descriptors. It prints the crossover of each operation and writes them all to one file, which
-/// it replaces. When an edge source, a frequency operator, matching or a line descriptor cannot be timed, it reports
-/// that on `err`, still writes the operations it could time, and returns 1. When a gradient cannot be timed, it writes
-/// no file.
+/// matching, the line descriptors and the line filters. It prints the crossover of each operation and writes them all
+/// to one file, which it replaces. When an edge source, a frequency operator, matching, a line descriptor or a line
+/// filter cannot be timed, it reports that on `err`, still writes the operations it could time, and returns 1. When a
+/// gradient cannot be timed, it writes no file.
 /// @param args The arguments after the program name.
 /// @param out Where the report goes.
 /// @param err Where the errors go.

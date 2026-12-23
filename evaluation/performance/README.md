@@ -424,6 +424,40 @@ repetitions from 50 to 4000 lines, is in
 samples 4 rows where the LBD descriptor samples 63, so the upload of the images
 decides: the CPU is faster up to 100 lines, the GPU from 250.
 
+### oxygen: the line filters
+
+`SwitchedStereoLineFilter` and `SwitchedMotionLineFilter` with their default
+settings on the same card and build, measured on 2026-12-22 on Linux: as many lines
+of 20 to 180 pixels on both sides, drawn at random in 1920x1080 pixels, copies
+included. The CPU path is `create` of `StereoLineFilter` and of `MotionLineFilter`
+on one thread. The GPU's lists equal the CPU's, on Linux and natively on Windows
+(the `DeviceMatchesCpu` cases of `test_switched_line_filter`).
+
+`bench_line_filter`, means of 3 repetitions; the motion rows are those of a second
+run, since one repetition of the first, at 4000 lines, took about twice as long as
+the others:
+
+| Filter | Lines per side | Pairs kept | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|---|---|
+| Stereo | 1000 | 8983 | 0.91 ms | 1.79 ms | 0.5 |
+| Stereo | 4000 | 142469 | 14.1 ms | 6.69 ms | 2.1 |
+| Stereo | 10000 | 892645 | 101 ms | 18.1 ms | 5.6 |
+| Motion | 1000 | 2632 | 1.23 ms | 1.09 ms | 1.1 |
+| Motion | 4000 | 42888 | 7.92 ms | 3.92 ms | 2.0 |
+| Motion | 10000 | 268091 | 38.2 ms | 10.2 ms | 3.7 |
+
+In the first run the GPU took 2.17 ms for the motion filter at 1000 lines, so
+there neither side wins reliably.
+
+The two operations of an `lsfm_gpu_calibrate` run, medians of 9 repetitions from 50
+to 4000 lines per side, are in
+[oxygen-gtx1060-filters.json](calibration/oxygen-gtx1060-filters.json). The GPU
+wins `filter.motion` from 1000 lines per side and `filter.stereo` from 4000; at
+2000 the stereo filter takes 3.7 ms on both. The CPU skips most pairs by its bins,
+so the filters gain less than the descriptors do. The default `min_pixels` of 76800
+is far too low for them: without a calibration, `auto` takes the GPU from 278 lines
+per side, up to a millisecond slower than the CPU.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,

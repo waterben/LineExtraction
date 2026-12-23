@@ -57,13 +57,12 @@ __global__ void start_labels(DeviceImage<const signed char> direction_map,
                              DeviceImage<const unsigned char> seeds,
                              int rows,
                              int cols,
-                             int smallest_direction,
                              int* labels) {
   const int col = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int row = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
   if (row >= rows || col >= cols) return;
   const int pixel = row * cols + col;
-  const bool edge = at(direction_map, row, col) >= smallest_direction || at(seeds, row, col) != 0;
+  const bool edge = at(direction_map, row, col) >= 0 || at(seeds, row, col) != 0;
   labels[pixel] = edge ? pixel : kNoEdge;
 }
 
@@ -129,7 +128,7 @@ void link_edges(DeviceImage<const signed char> direction_map,
   static_cast<void>(cudaGetLastError());
   const dim3 tile(kTileCols, kTileRows);
   const dim3 grid = grid_over(rows, cols, kTileRows, kTileCols);
-  start_labels<<<grid, tile>>>(direction_map, seeds, rows, cols, map == LinkedMap::kBinary ? 1 : 0, labels);
+  start_labels<<<grid, tile>>>(direction_map, seeds, rows, cols, labels);
   check(cudaGetLastError(), kStage, "launch the first linking kernel");
   join_neighbors<<<grid, tile>>>(rows, cols, labels);
   check(cudaGetLastError(), kStage, "launch the joining kernel");
