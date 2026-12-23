@@ -48,11 +48,6 @@ come; each one would have caught a bug that was fixed by hand instead.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
-- **Rotation filter used the wrong way round.** `reconstruct_lines_stereo` in
-  `python/lsfm/reconstruction.py` and `evaluation/python/tools/diag_stereo.py`
-  keep the pairs for which `GlobalRotationFilter.filter` returns true, but true
-  means reject: on the synthetic church they keep the 73 of 130 pairs that do not
-  fit. Skip the pair when the filter returns true, and add a test.
 - **`FeatureFilter::filterList` with an output list swaps the indices.** It calls
   `filter(matchIdx, queryIdx)`, so it tests another pair than the one it copies.
   Nothing calls it yet.

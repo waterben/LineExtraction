@@ -78,7 +78,7 @@ def main() -> None:
     for i, m in enumerate(best_sf):
         if np.isnan(m.distance):
             continue
-        if not rf.filter(i, m.match_idx):
+        if rf.filter(i, m.match_idx):
             continue
         pairs.append((i, m.match_idx))
     print(f"After rotation filter: {len(pairs)} pairs")
