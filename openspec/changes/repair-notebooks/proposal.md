@@ -60,6 +60,10 @@ median depth agrees with the scene's to 10 %.
   scene unit, written as 100 world units: the demo's thresholds expect a scene some
   thousand units away. With a shorter baseline or a smaller image, the SIFT check of
   the camera pose found too few points to recover the direction of the shift.
+- The scene's depth in the question above is the distance from the camera to the center
+  of the church, 1200 world units. The rebuilt lines have a median of 1150, 4 % off.
+  Against the median of all rendered pixels, or the true depth at the same lines, it
+  is 11 %, because the painted patterns lie at a wrong depth (D-001).
 - Noise is added in the notebook with a fixed level but no fixed seed, because the
   operator takes none; the text makes no claim that depends on one draw.
 - Profile balanced: the tier's own; the changes are simple calls, but the stereo demo
