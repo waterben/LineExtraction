@@ -351,6 +351,25 @@ thresholds of `LineGraphMatcherOptions` fit appearance rows of unit length, as
 LBD's are. With an empty matrix for both images, the matcher compares the
 graph descriptors only.
 
+An image that is matched to several others is prepared once. The matches are the
+same, and the work that concerns one image only is not repeated:
+
+```cpp
+const auto view_a = matcher.prepare(a.segments, a.graph, a.lbd);
+const auto view_b = matcher.prepare(b.segments, b.graph, b.lbd);
+const lsfm::LineGraphMatches<float> same = matcher.match(view_a, view_b);
+```
+
+A view holds copies, so it does not need what it was made from. It belongs to the
+settings of its matcher; a matcher with others rejects it.
+
+The matcher shares its work between the threads of `cv::parallel_for_`, whose
+number does not change the matches. `bench_line_graph` measures it:
+
+```bash
+bazel run -c opt //libs/lfd:bench_line_graph
+```
+
 ### Stereo Line Matching
 
 For **rectified** stereo pairs: `StereoLineFilter` proposes candidates on
@@ -444,7 +463,7 @@ descriptors = creator.create_list(segs)
 
 ```bash
 bazel build //libs/lfd/python:le_lfd
-bazel test  //libs/lfd/python:test_le_lfd   # 63 tests
+bazel test  //libs/lfd/python:test_le_lfd   # 65 tests
 ```
 
 ## See Also
