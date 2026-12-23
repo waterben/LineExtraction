@@ -13,8 +13,10 @@
 #include <geometry/line.hpp>
 #include <gpu/backend.hpp>
 #include <gpu/detail/chain_stream.hpp>
+#include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <gpu/lbd.hpp>
+#include <lsd/lsd_cc.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
@@ -24,12 +26,15 @@
 
 namespace lsfm {
 
-/// @brief The settings of a `LineStream`. The first five are the named values of `LsdChains`, with its defaults.
+/// @brief The settings of a `LineStream`. All but `depth` and `descriptors` are the named values of `LsdChains`,
+/// with its defaults.
 struct LineStreamSettings {
   float nms_th_low = 0.004F;         ///< @brief The lower threshold of the gradient magnitude, above 0 and at most 1
   float nms_th_high = 0.012F;        ///< @brief The upper threshold, in the same range and not below the lower one
   int edge_min_pixels = 10;          ///< @brief The fewest pixels of a segment, at least 2
+  int edge_max_gap = 0;              ///< @brief The most missing pixels over which chains are joined, 0 to 32767
   float split_error_distance = 2.F;  ///< @brief The distance in pixels above which a chain is split, above 0
+  int line_flags = 0;                ///< @brief `CC_CORNER_RULE` or 0, see `LsdChains::flags`
   int grad_kernel_size = 3;          ///< @brief The taps of the Sobel kernel, 3 or 5
   int depth = 2;                     ///< @brief The most frames between `push` and `pop`, at least 1
   std::optional<LbdSpec> descriptors{};  ///< @brief The LBD descriptor of every segment, or nothing to compute none
@@ -130,12 +135,15 @@ class LineStream {
 
  private:
   static detail::ChainSettings chain_settings(const LineStreamSettings& settings) {
+    detail::check_chain_flags(settings.line_flags);
     detail::ChainSettings chains;
     chains.low = settings.nms_th_low;
     chains.high = settings.nms_th_high;
     chains.min_pixels = settings.edge_min_pixels;
     chains.error_distance = settings.split_error_distance;
     chains.kernel_size = settings.grad_kernel_size;
+    chains.max_gap = settings.edge_max_gap;
+    chains.corner_rule = (settings.line_flags & CC_CORNER_RULE) != 0;
     return chains;
   }
 

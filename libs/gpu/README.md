@@ -242,7 +242,7 @@ segments. Its settings have the names and the defaults of `LsdCC`'s:
 ```cpp
 #include <gpu/lsd_chains.hpp>
 
-lsfm::LsdChains<float> detector(0.004F, 0.012F, 10, 2.F, lsfm::BackendPolicy::from_environment());
+lsfm::LsdChains<float> detector(0.004F, 0.012F, 10, 0, 2.F, 0, lsfm::BackendPolicy::from_environment());
 detector.detect(image);
 const auto& segments = detector.lineSegments();
 detector.backend();        // where this image ran
@@ -254,8 +254,19 @@ detector.choice().reason;  // and why
 | `thresholdLow` | `nms_th_low` | 0.004 | above 0, at most 1 |
 | `thresholdHigh` | `nms_th_high` | 0.012 | the same, and not below `nms_th_low` |
 | `minPixels` | `edge_min_pixels` | 10 | from 2 |
+| `maxGap` | `edge_max_gap` | 0 | 0 to 32767 |
 | `distance` | `split_error_distance` | 2 | above 0 |
+| `flags` | `line_flags` | 0 | 0 or `CC_CORNER_RULE` |
 | `kernelSize` | `grad_kernel_size` | 3 | 3 or 5 |
+
+With `maxGap`, a chain whose last pixel has no neighbor to go on with looks up to so
+many pixels further on for the start of another chain, and both become one. That
+finds more of the long lines: on photos a gap of 2 or 3 pixels raises the recall by
+about 0.01 at the same F1. `CC_CORNER_RULE`, the flag of `LsdCC`, cuts a chain where it
+turns sharply, so that no segment runs around a corner. It raises the F1 and places
+the ends better; with the default thresholds it costs a little recall
+([measurements](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)).
+`LsdCC`'s other two flags are refused: neither gained accuracy here.
 
 Per image it asks `choose_backend` for the operation `lsd.chains` and the number of
 pixels. Both backends find the same segments in the same order. A region of a
@@ -269,8 +280,7 @@ segment; `LsdCC` gives one that is not a number.
 Only the segments come back from the device. `imageData()` is empty, and a
 descriptor that needs the gradient takes it from a `SwitchedGradient`. It is no
 switched `LsdCC`: its segments are close to that detector's and not the same ones
-([comparison](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)),
-and it has neither its gap search nor its flags.
+([comparison](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)).
 
 ### How the chains are linked
 
@@ -280,8 +290,8 @@ exactly its result; `DeviceLineChains` in `gpu/detail/device_line_chains.hpp` ru
 the kernels. Both are private to this package and promise no interface.
 
 It takes the edges of an 8-bit image as `LsdCC` does, links them into chains,
-and splits and fits the chains as `LsdCC` does with no flags and no gap search:
-on the same chains both give the same ranges. Only the linking differs.
+and splits and fits the chains as `LsdCC` does: on the same chains both give the
+same ranges. Only the linking differs, and with it the gap search and the corner rule.
 `LsdCC` walks from one seed after another and takes a pixel out of play once a
 chain has it, so what a chain finds depends on the chains before it. Here every
 edge pixel claims at most one successor and keeps at most one of the pixels
@@ -294,6 +304,20 @@ and then lose every second one of a run, which leaves one side of the edge. A
 chain is kept when enough points stay and one of its pixels, a removed corner
 included, exceeds the upper threshold.
 
+The gap search comes after the links between neighbors. A pixel that found no
+successor steps on in its direction. After each step it looks at the pixel ahead and
+at those one turn to either side, and claims the first one that has its own direction
+and that no neighbor claims. An edge pixel in its way ends the search. Of several
+claims on one pixel the shortest gap wins, then the straight one, then the first
+claimant. `LsdCC` can also go on in the middle of a chain; here a chain is joined at
+its first pixel only, since every pixel keeps one predecessor.
+
+The corner rule reads the ordered chains, before the split. It compares the step
+before the last one to a point with the step to the point and the two after it, and
+cuts where these turn by more than 45 degrees, as `LsdCC` does. Around one corner
+several points in a row can meet the rule, and only the first one cuts. The points
+and chains of the result stay as they are; only the segments change.
+
 The CPU form numbers the edge pixels and links them in stripes of rows on
 OpenCV's threads. A pixel's links are written by the stripe that holds the pixel, a
 chain by the stripe that holds its head, so the result does not depend on the
@@ -301,13 +325,15 @@ number of threads.
 
 On a device, the edge pixels are numbered in row-major order. Each claims its
 successor by an atomic maximum over a key of 64 bits that holds what decides
-between two claimants. Then every pixel looks for the head of its chain and counts
+between two claimants, and the claims over gaps go into the same keys, at pixels no
+neighbor claims. Then every pixel looks for the head of its chain and counts
 the steps to it: in each pass it adds the look of the pixel it looks at, which at
 least doubles the steps, and a list takes only the pixels without a head on to the
 next pass. That takes about log2 of the longest chain's pixels in passes. When a
 pass finishes no pixel, the rest lies on cycles, which are cut and ranked by
 themselves. Chains that are too short or too weak are dropped, prefix sums place
-the others in chain order, and the surplus corners go. The split goes level by
+the others in chain order, and the surplus corners go. The corner rule marks the
+points it cuts before, and a compaction lists the pieces. The split goes level by
 level: each point offers its distance to its range, which keeps the greatest by an
 atomic maximum over the distance and the index. The fit reads the sums of a range
 from integer prefix sums. The image goes up once, and the points, chains and

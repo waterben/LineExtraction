@@ -20,6 +20,84 @@ namespace lsfm {
 namespace detail {
 namespace {
 
+struct MarkChain {
+  const PointRange* chains;
+  int* chain_of;
+
+  __device__ void operator()(int chain) const { chain_of[chains[chain].begin] = chain; }
+};
+
+/// @brief Find the chain of every point.
+/// @param chains The chains: by ascending begin, together covering every point once.
+/// @param chain_count Their number.
+/// @param point_count The number of points.
+/// @param scratch Device memory for the scan.
+/// @param chain_of Receives the number of the chain of every point.
+void find_chains(const PointRange* chains, int chain_count, int point_count, ScratchAllocator& scratch, int* chain_of) {
+  fill_bytes(chain_of, 0, point_count);
+  for_each_index(chain_count, MarkChain{chains, chain_of}, "launch the kernel that marks the chains");
+  thrust::inclusive_scan(thrust::cuda::par(scratch), chain_of, chain_of + point_count, chain_of,
+                         thrust::maximum<int>());
+}
+
+// ----- Cutting at corners ------------------------------------------------------------------------------------------
+
+/// @brief Marks the first point of every chain and the points the corner rule cuts before.
+struct MarkPieces {
+  const ChainPoint* points;
+  const PointRange* chains;
+  const int* chain_of;
+  int* marks;
+
+  __device__ void operator()(int point) const {
+    const PointRange chain = chains[chain_of[point]];
+    if (point == chain.begin) marks[point] = kChainBegin;
+    // Two points may mark the same one, which is no first one of a chain; both write the same value.
+    const int cut = corner_cut(points, chain.begin, chain.end, point);
+    if (cut >= 0) marks[cut] = kCorner;
+  }
+};
+
+struct BeginsPiece {
+  const int* marks;
+
+  __host__ __device__ bool operator()(int point) const { return begins_piece(marks, point); }
+};
+
+/// @brief Ends every piece where the next one begins.
+struct EndPiece {
+  const int* begins;  // the first point of every piece
+  int count;
+  int point_count;
+  PointRange* pieces;
+
+  __device__ void operator()(int piece) const {
+    pieces[piece] = PointRange{begins[piece], piece + 1 < count ? begins[piece + 1] : point_count};
+  }
+};
+
+int cut(const ChainPoint* points,
+        int point_count,
+        const PointRange* chains,
+        int chain_count,
+        std::pmr::memory_resource& memory,
+        PointRange* pieces) {
+  ScratchAllocator scratch{&memory};
+  const DeviceArray<int> chain_of(memory, point_count);
+  const DeviceArray<int> marks(memory, point_count);
+  const DeviceArray<int> begins(memory, point_count);
+  find_chains(chains, chain_count, point_count, scratch, chain_of.get());
+  fill_bytes(marks.get(), 0, point_count);
+  for_each_index(point_count, MarkPieces{points, chains, chain_of.get(), marks.get()},
+                 "launch the kernel that finds sharp corners");
+  const auto first = thrust::make_counting_iterator(0);
+  const int* const last =
+      thrust::copy_if(thrust::cuda::par(scratch), first, first + point_count, begins.get(), BeginsPiece{marks.get()});
+  const int count = static_cast<int>(last - begins.get());
+  for_each_index(count, EndPiece{begins.get(), count, point_count, pieces}, "launch the kernel that ends pieces");
+  return count;
+}
+
 // ----- Splitting -----------------------------------------------------------------------------------------------------
 
 /// @brief Takes the ranges a level makes: one that is final is noted, one to examine becomes the next level's.
@@ -56,13 +134,6 @@ struct TakeChain {
   int* places;
 
   __device__ void operator()(int chain) const { places[chain] = next.take(chains[chain]); }
-};
-
-struct MarkChain {
-  const PointRange* chains;
-  int* chain_of;
-
-  __device__ void operator()(int chain) const { chain_of[chains[chain].begin] = chain; }
 };
 
 /// @brief Gives every point the range of the first level whose inner point it is.
@@ -164,12 +235,9 @@ int split(const ChainPoint* points,
 
   fill_bytes(ends.get(), 0, point_count);
   fill_bytes(open_count.get(), 0, 1);
-  fill_bytes(owners.get(), 0, point_count);
   const NextLevel first{min_pixels, error_distance, open, open_count.get(), ends.get()};
   for_each_index(chain_count, TakeChain{first, chains, places.get()}, "launch the kernel that takes the chains");
-  for_each_index(chain_count, MarkChain{chains, owners.get()}, "launch the kernel that marks the chains");
-  thrust::inclusive_scan(thrust::cuda::par(scratch), owners.get(), owners.get() + point_count, owners.get(),
-                         thrust::maximum<int>());
+  find_chains(chains, chain_count, point_count, scratch, owners.get());
   for_each_index(point_count, FirstOwner{places.get(), open, owners.get()}, "launch the first kernel of the split");
 
   for (int count = read_value(open_count.get()); count > 0; count = read_value(open_count.get())) {
@@ -222,6 +290,23 @@ struct FitRange {
 };
 
 }  // namespace
+
+int cut_on_device(const ChainPoint* points,
+                  int point_count,
+                  const PointRange* chains,
+                  int chain_count,
+                  std::pmr::memory_resource& memory,
+                  PointRange* pieces) {
+  if (point_count == 0 || chain_count == 0) return 0;
+  // An error an earlier, unrelated call left behind is not this one's.
+  static_cast<void>(cudaGetLastError());
+  try {
+    return cut(points, point_count, chains, chain_count, memory, pieces);
+  } catch (const thrust::system_error& error) {
+    static_cast<void>(cudaGetLastError());
+    throw std::runtime_error(std::string(kChainStage) + ": cannot cut the chains: " + error.what());
+  }
+}
 
 int split_on_device(const ChainPoint* points,
                     int point_count,

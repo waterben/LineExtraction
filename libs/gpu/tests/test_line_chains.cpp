@@ -106,9 +106,9 @@ ChainEdges edges_of(const std::vector<Pixel>& pixels) {
   return edges;
 }
 
-std::vector<ChainPoint> linked_points(const std::vector<Pixel>& pixels, int min_pixels = 2) {
+std::vector<ChainPoint> linked_points(const std::vector<Pixel>& pixels, int min_pixels = 2, int max_gap = 0) {
   LineChains out;
-  lsfm::detail::link_chains(edges_of(pixels), min_pixels, out);
+  lsfm::detail::link_chains(edges_of(pixels), min_pixels, max_gap, out);
   return out.points;
 }
 
@@ -218,6 +218,139 @@ TEST(LineChains, ACycleIsCutBeforeItsFirstPixel) {
   EXPECT_EQ(linked_points(diamond), (Points{{4, 2}, {5, 2}, {6, 3}, {7, 4}, {6, 5}, {5, 4}, {4, 3}}));
 }
 
+TEST(LineChains, AChainGoesOnBehindAGap) {
+  const std::vector<Pixel> row{{1, 5, 4}, {2, 5, 4}, {5, 5, 4}, {6, 5, 4}};
+  const Points joined{{1, 5}, {2, 5}, {5, 5}, {6, 5}};
+  EXPECT_TRUE(linked_points(row, 3, 0).empty());
+  EXPECT_TRUE(linked_points(row, 3, 1).empty());
+  EXPECT_EQ(linked_points(row, 3, 2), joined);
+  EXPECT_EQ(linked_points(row, 3, 32767), joined);
+  // The step out of the gap may turn to either side.
+  EXPECT_EQ(linked_points({{1, 5, 4}, {2, 5, 4}, {4, 6, 4}, {5, 6, 4}}, 3, 1),
+            (Points{{1, 5}, {2, 5}, {4, 6}, {5, 6}}));
+  EXPECT_EQ(linked_points({{1, 5, 4}, {2, 5, 4}, {4, 4, 4}, {5, 4, 4}}, 3, 1),
+            (Points{{1, 5}, {2, 5}, {4, 4}, {5, 4}}));
+  // On a diagonal the search goes along the diagonal.
+  EXPECT_EQ(linked_points({{1, 1, 5}, {2, 2, 5}, {4, 4, 5}, {5, 5, 5}}, 3, 1),
+            (Points{{1, 1}, {2, 2}, {4, 4}, {5, 5}}));
+  // The search ends at the border of the map.
+  EXPECT_EQ(linked_points({{9, 5, 4}, {10, 5, 4}}, 2, 5), (Points{{9, 5}, {10, 5}}));
+}
+
+TEST(LineChains, WhatEndsAGapSearch) {
+  // A chain of another direction, although it could follow without a gap.
+  EXPECT_TRUE(linked_points({{1, 5, 4}, {2, 5, 4}, {4, 5, 5}, {5, 6, 5}}, 3, 1).empty());
+  // An edge pixel in the way.
+  EXPECT_TRUE(linked_points({{1, 5, 4}, {2, 5, 4}, {4, 5, 0}, {6, 5, 4}, {7, 5, 4}}, 3, 4).empty());
+  // A pixel that is not the first of its chain: (5, 5) belongs to (4, 6).
+  const std::vector<Pixel> passing{{1, 5, 4}, {2, 5, 4}, {4, 6, 3}, {5, 5, 4}, {6, 5, 4}};
+  EXPECT_EQ(linked_points(passing, 3, 4), (Points{{4, 6}, {5, 5}, {6, 5}}));
+}
+
+TEST(LineChains, OfTwoClaimsOverAGapTheRulesNameOneIsKept) {
+  const Pixel first{8, 5, 4};
+  const Pixel second{9, 5, 4};
+  // The shorter gap, although the longer one is straight and comes first.
+  EXPECT_EQ(linked_points({{3, 5, 4}, {4, 5, 4}, {5, 7, 4}, {6, 6, 4}, first, second}, 4, 3),
+            (Points{{5, 7}, {6, 6}, {8, 5}, {9, 5}}));
+  // Then the straight one, although the other one comes first.
+  EXPECT_EQ(linked_points({{5, 4, 4}, {6, 4, 4}, {5, 5, 4}, {6, 5, 4}, first, second}, 4, 1),
+            (Points{{5, 5}, {6, 5}, {8, 5}, {9, 5}}));
+  // Then the first one.
+  EXPECT_EQ(linked_points({{5, 4, 4}, {6, 4, 4}, {5, 6, 4}, {6, 6, 4}, first, second}, 4, 1),
+            (Points{{5, 4}, {6, 4}, {8, 5}, {9, 5}}));
+}
+
+TEST(LineChains, AContourClosedOverAGapIsCutBeforeItsFirstPixel) {
+  const std::vector<Pixel> ring{{6, 2, 4}, {7, 2, 5}, {8, 3, 6}, {8, 4, 7}, {7, 5, 0}, {6, 5, 0},
+                                {5, 5, 0}, {4, 5, 1}, {3, 4, 2}, {3, 3, 3}, {4, 2, 4}};
+  Points open;
+  for (const Pixel& p : ring) open.push_back({static_cast<short>(p.x), static_cast<short>(p.y)});
+  EXPECT_EQ(linked_points(ring), open);
+  Points closed = open;
+  std::rotate(closed.begin(), closed.end() - 1, closed.end());
+  EXPECT_EQ(linked_points(ring, 2, 1), closed);
+}
+
+/// The points of a chain that starts in the middle of the map and goes one step after the other, each a direction as
+/// LsdCC numbers it. -1 is a step of two pixels to the right, over a gap.
+Points walk(const std::vector<int>& steps) {
+  const std::vector<cv::Point> offsets{{-1, 0}, {-1, -1}, {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}};
+  Points points{{50, 50}};
+  for (const int step : steps) {
+    const cv::Point offset = step < 0 ? cv::Point(2, 0) : offsets[static_cast<std::size_t>(step)];
+    points.push_back({static_cast<short>(points.back().x + offset.x), static_cast<short>(points.back().y + offset.y)});
+  }
+  return points;
+}
+
+/// The first point of every piece but the first of a chain.
+std::vector<int> cuts_of(const std::vector<int>& steps) {
+  const Points points = walk(steps);
+  const int size = static_cast<int>(points.size());
+  const std::vector<PointRange> pieces = lsfm::detail::cut_chains(points, {PointRange{0, size}});
+  std::vector<int> cuts;
+  for (std::size_t i = 1; i < pieces.size(); ++i) {
+    EXPECT_EQ(pieces[i].begin, pieces[i - 1].end);
+    cuts.push_back(pieces[i].begin);
+  }
+  EXPECT_EQ(pieces.front().begin, 0);
+  EXPECT_EQ(pieces.back().end, size);
+  return cuts;
+}
+
+TEST(LineChains, AChainIsCutAtASharpCorner) {
+  using Cuts = std::vector<int>;
+  // Point 4 is the corner, reached by the fourth step.
+  EXPECT_EQ(cuts_of({4, 4, 4, 4, 6, 6, 6, 6}), Cuts{4});
+  // A turn of more than a right angle leaves the corner to the piece before it.
+  EXPECT_EQ(cuts_of({4, 4, 4, 4, 7, 7, 7, 7}), Cuts{5});
+  // A right angle with a bevel of one step.
+  EXPECT_EQ(cuts_of({4, 4, 4, 4, 5, 6, 6, 6}), Cuts{5});
+  // A corner whose second step goes on as its first one.
+  EXPECT_EQ(cuts_of({4, 4, 4, 4, 6, 5, 6, 5, 5}), Cuts{5});
+  // At the end of a chain, where only one step follows.
+  EXPECT_EQ(cuts_of({4, 4, 4, 4, 6, 6}), Cuts{4});
+  // No corner: a straight chain, a staircase, a bend of half a right angle and an arc.
+  EXPECT_EQ(cuts_of({4, 4, 4, 4, 4, 4}), Cuts{});
+  EXPECT_EQ(cuts_of({4, 5, 4, 5, 4, 5}), Cuts{});
+  EXPECT_EQ(cuts_of({4, 4, 4, 5, 5, 5}), Cuts{});
+  EXPECT_EQ(cuts_of({4, 4, 5, 5, 6, 6, 7, 7, 0, 0}), Cuts{});
+  // Too short for a step before the last one.
+  EXPECT_EQ(cuts_of({4, 6}), Cuts{});
+  // A step over a gap is compared with none.
+  EXPECT_EQ(cuts_of({4, 4, -1, 4, 4}), Cuts{});
+  EXPECT_EQ(cuts_of({4, 4, 4, -1, 6, 6, 6}), Cuts{4});
+}
+
+TEST(LineChains, ThePiecesOfEveryChainStayInItsRange) {
+  Points points = walk({4, 4, 4, 4, 6, 6, 6, 6});
+  const Points other = walk({6, 6, 6, 6});
+  points.insert(points.end(), other.begin(), other.end());
+  const std::vector<PointRange> expected{{0, 4}, {4, 9}, {9, 14}};
+  EXPECT_EQ(lsfm::detail::cut_chains(points, {PointRange{0, 9}, PointRange{9, 14}}), expected);
+  EXPECT_TRUE(lsfm::detail::cut_chains({}, {}).empty());
+}
+
+TEST(LineChains, TheCornerRuleKeepsASegmentFromRunningAroundACorner) {
+  // Two sides that meet at a corner; the split alone may leave a pixel or two of one side to the other.
+  const cv::Mat img = shapes_image();
+  ChainSettings settings;
+  const LineChains plain = lsfm::detail::detect_line_chains(img, settings);
+  settings.corner_rule = true;
+  const LineChains cut = lsfm::detail::detect_line_chains(img, settings);
+  EXPECT_TRUE(cut.points == plain.points);
+  EXPECT_TRUE(cut.chains == plain.chains);
+  const std::vector<PointRange> pieces = lsfm::detail::cut_chains(cut.points, cut.chains);
+  ASSERT_GT(pieces.size(), cut.chains.size());
+  // No segment reaches over the border of two pieces.
+  std::size_t piece = 0;
+  for (const FittedRange& segment : cut.segments) {
+    while (pieces[piece].end <= segment.range.begin) ++piece;
+    EXPECT_LE(segment.range.end, pieces[piece].end);
+  }
+}
+
 TEST(LineChains, ADiagonalTwoPixelsWideKeepsOneSide) {
   // The two sides of a 45 degree edge, all of direction 5.
   std::vector<Pixel> edge;
@@ -281,13 +414,16 @@ TEST(LineChains, AClosedContourIsOneChain) {
   }
 }
 
-TEST(LineChains, TheChainsOfAnImageAreConsistent) {
+/// Checks the chains of the test images.
+/// @return The number of chains and the number of gaps in them.
+std::pair<std::size_t, std::size_t> check_chains(int max_gap) {
   const ChainSettings settings;
   std::size_t chains = 0;
-  for (const cv::Mat& img : images()) {
+  std::size_t gaps = 0;
+  const auto check = [&](const cv::Mat& img) {
     const ChainEdges edges = lsfm::detail::find_edges(img, settings);
     LineChains out;
-    lsfm::detail::link_chains(edges, settings.min_pixels, out);
+    lsfm::detail::link_chains(edges, settings.min_pixels, max_gap, out);
     cv::Mat used = cv::Mat::zeros(img.size(), CV_8UC1);
     int end = 0;
     int head = -1;
@@ -306,7 +442,14 @@ TEST(LineChains, TheChainsOfAnImageAreConsistent) {
         used.at<uchar>(p.y, p.x) = 1;
         if (i == chain.begin) continue;
         const ChainPoint& before = out.points[static_cast<std::size_t>(i - 1)];
-        ASSERT_TRUE(neighbors(before, p));
+        const int step = std::max(std::abs(p.x - before.x), std::abs(p.y - before.y));
+        ASSERT_GE(step, 1);
+        ASSERT_LE(step, max_gap + 1);
+        if (step > 1) {
+          ++gaps;
+          ASSERT_EQ(direction, edges.direction_map.at<signed char>(before.y, before.x));
+          continue;
+        }
         const int turn = (direction - edges.direction_map.at<signed char>(before.y, before.x)) & 7;
         // One turn per link, and a corner that went may lie between the two.
         ASSERT_TRUE(turn <= 2 || turn >= 6) << turn;
@@ -314,8 +457,19 @@ TEST(LineChains, TheChainsOfAnImageAreConsistent) {
     }
     ASSERT_EQ(static_cast<std::size_t>(end), out.points.size());
     chains += out.chains.size();
-  }
+  };
+  for (const cv::Mat& img : images()) check(img);
+  return {chains, gaps};
+}
+
+TEST(LineChains, TheChainsOfAnImageAreConsistent) {
+  const auto [chains, gaps] = check_chains(0);
   EXPECT_GT(chains, 500U);
+  EXPECT_EQ(gaps, 0U);
+  for (const int max_gap : {1, 3, 20}) {
+    SCOPED_TRACE(max_gap);
+    EXPECT_GT(check_chains(max_gap).second, 20U);
+  }
 }
 
 TEST(LineChains, TheNumberOfThreadsDoesNotChangeTheResult) {
@@ -327,15 +481,18 @@ TEST(LineChains, TheNumberOfThreadsDoesNotChangeTheResult) {
   frames.push_back(tall);
   for (const cv::Mat& image : frames) {
     const ChainEdges edges = lsfm::detail::find_edges(image, ChainSettings{});
-    LineChains one;
-    cv::setNumThreads(1);
-    lsfm::detail::link_chains(edges, 2, one);
-    cv::setNumThreads(threads);
-    LineChains several;
-    lsfm::detail::link_chains(edges, 2, several);
-    ASSERT_FALSE(one.chains.empty());
-    EXPECT_TRUE(one.points == several.points);
-    EXPECT_TRUE(one.chains == several.chains);
+    // The longer gaps reach over more than one stripe of rows.
+    for (const int max_gap : {0, 3, 80}) {
+      LineChains one;
+      cv::setNumThreads(1);
+      lsfm::detail::link_chains(edges, 2, max_gap, one);
+      cv::setNumThreads(threads);
+      LineChains several;
+      lsfm::detail::link_chains(edges, 2, max_gap, several);
+      ASSERT_FALSE(one.chains.empty());
+      EXPECT_TRUE(one.points == several.points);
+      EXPECT_TRUE(one.chains == several.chains);
+    }
   }
 }
 
@@ -377,6 +534,11 @@ TEST(LineChains, SettingsOutOfRangeThrow) {
   settings = ChainSettings{};
   settings.error_distance = 0.F;
   EXPECT_THROW(detect(settings), cv::Exception);
+  for (const int max_gap : {-1, 32768}) {
+    settings = ChainSettings{};
+    settings.max_gap = max_gap;
+    EXPECT_THROW(detect(settings), cv::Exception);
+  }
 }
 
 TEST(LineChains, SplitAndFitEqualLsdCc) {
@@ -525,7 +687,7 @@ TEST(LineChainsOnDevice, DeviceMatchesReference) {
     inputs.push_back(noise_image(6, 1.0)(cv::Rect(cv::Point(0, 0), size)).clone());
   }
 
-  std::vector<ChainSettings> settings(5);
+  std::vector<ChainSettings> settings(8);
   settings[1].kernel_size = 5;
   settings[2].min_pixels = 2;
   settings[2].error_distance = 0.5F;
@@ -535,6 +697,11 @@ TEST(LineChainsOnDevice, DeviceMatchesReference) {
   settings[3].error_distance = 1.F;
   settings[4].low = 0.02F;
   settings[4].high = 0.2F;
+  settings[5].max_gap = 3;
+  settings[6].corner_rule = true;
+  settings[7].min_pixels = 2;
+  settings[7].max_gap = 40;
+  settings[7].corner_rule = true;
 
   Deviation deviation;
   std::size_t segments = 0;
@@ -649,6 +816,9 @@ TEST(LineChainsOnDevice, WhatTheReferenceRefusesThrows) {
   EXPECT_THROW(detect(img, settings), cv::Exception);
   settings = ChainSettings{};
   settings.error_distance = 0.F;
+  EXPECT_THROW(detect(img, settings), cv::Exception);
+  settings = ChainSettings{};
+  settings.max_gap = -1;
   EXPECT_THROW(detect(img, settings), cv::Exception);
 }
 

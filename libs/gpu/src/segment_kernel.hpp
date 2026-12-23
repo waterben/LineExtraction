@@ -16,10 +16,27 @@
 namespace lsfm {
 namespace detail {
 
-/// @brief Split chains into straight ranges as `split_chains` does, on the current device and its default stream.
+/// @brief Cut chains where they turn sharply as `cut_chains` does, on the current device and its default stream.
 /// @param points The points of all chains, in device memory.
 /// @param point_count Their number.
 /// @param chains The chains, in device memory: by ascending begin, together covering every point once.
+/// @param chain_count Their number.
+/// @param memory Device memory for scratch.
+/// @param pieces Receives the pieces, in the order and with the cover of the chains; room for `point_count`.
+/// @return The number of pieces.
+/// @throws std::runtime_error When a CUDA call fails.
+/// @throws std::bad_alloc When `memory` cannot serve a request.
+[[nodiscard]] int cut_on_device(const ChainPoint* points,
+                                int point_count,
+                                const PointRange* chains,
+                                int chain_count,
+                                std::pmr::memory_resource& memory,
+                                PointRange* pieces);
+
+/// @brief Split chains into straight ranges as `split_chains` does, on the current device and its default stream.
+/// @param points The points of all chains, in device memory.
+/// @param point_count Their number.
+/// @param chains The chains or their pieces, in device memory: by ascending begin, together covering every point once.
 /// @param chain_count Their number.
 /// @param min_pixels The fewest pixels of a range, above 1.
 /// @param error_distance The distance above which a range is split, above 0.

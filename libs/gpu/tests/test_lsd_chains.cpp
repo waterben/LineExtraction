@@ -215,7 +215,7 @@ TEST(Detector, HasTheDefaultsOfLsdCC) {
   const LsdChains<float> detector(policy_of(BackendMode::kCpu), context_of(false));
   const LsdCC<float> other;
   const auto values = detector.values();
-  ASSERT_EQ(values.size(), 5U);
+  ASSERT_EQ(values.size(), 7U);
   for (const auto& value : values) {
     SCOPED_TRACE(value.name);
     ASSERT_FALSE(other.valuePair(value.name).name.empty());
@@ -237,6 +237,10 @@ TEST(Detector, ASettingChangesTheResult) {
     EXPECT_FALSE(same_ends(expected, before));
     before = expected;
   };
+  settings.max_gap = 4;
+  expect_change("edge_max_gap", 4);
+  settings.corner_rule = true;
+  expect_change("line_flags", lsfm::CC_CORNER_RULE);
   settings.high = 0.05F;
   expect_change("nms_th_high", 0.05F);
   settings.low = 0.03F;
@@ -248,7 +252,7 @@ TEST(Detector, ASettingChangesTheResult) {
   settings.kernel_size = 5;
   expect_change("grad_kernel_size", 5);
 
-  LsdChains<float> constructed(0.03F, 0.05F, 20, 1.F, policy_of(BackendMode::kCpu));
+  LsdChains<float> constructed(0.03F, 0.05F, 20, 4, 1.F, lsfm::CC_CORNER_RULE, policy_of(BackendMode::kCpu));
   constructed.kernelSize(5);
   constructed.detect(image);
   expect_segments(constructed.lineSegments(), reference(image, settings));
@@ -268,11 +272,15 @@ TEST(Detector, SettingsOutOfRangeAreRefusedAndChangeNothing) {
   EXPECT_THROW(detector.minPixels(1), std::invalid_argument);
   for (const int taps : {1, 4, 7})
     EXPECT_THROW(detector.value("grad_kernel_size", taps), std::invalid_argument) << taps;
+  for (const int gap : {-1, 32768}) EXPECT_THROW(detector.maxGap(gap), std::invalid_argument) << gap;
+  for (const int flags : {-1, 1, 4, 3, 8}) EXPECT_THROW(detector.flags(flags), std::invalid_argument) << flags;
   EXPECT_FLOAT_EQ(detector.thresholdLow(), 0.004F);
   EXPECT_FLOAT_EQ(detector.thresholdHigh(), 0.012F);
   EXPECT_FLOAT_EQ(detector.distance(), 2.F);
   EXPECT_EQ(detector.minPixels(), 10);
   EXPECT_EQ(detector.kernelSize(), 3);
+  EXPECT_EQ(detector.maxGap(), 0);
+  EXPECT_EQ(detector.flags(), 0);
 }
 
 TEST(Detector, ARefusedImageLeavesNoLines) {
@@ -331,6 +339,7 @@ TEST(DevicePath, DeviceMatchesCpu) {
   LsdChains<float> device(policy_of(BackendMode::kCuda), context_of(true));
   LsdChains<float> cpu(policy_of(BackendMode::kCpu), context_of(false));
   std::size_t segments = 0;
+  // With 4 pixels, the chains are also joined over gaps and cut at corners.
   for (const int taps : {3, 5}) {
     for (const int min_pixels : {10, 4}) {
       for (const cv::Size size : {cv::Size(320, 240), cv::Size(1920, 1080), cv::Size(33, 65), cv::Size(640, 480)}) {
@@ -339,6 +348,8 @@ TEST(DevicePath, DeviceMatchesCpu) {
         for (LsdChains<float>* detector : {&device, &cpu}) {
           detector->kernelSize(taps);
           detector->minPixels(min_pixels);
+          detector->maxGap(min_pixels == 4 ? 3 : 0);
+          detector->flags(min_pixels == 4 ? lsfm::CC_CORNER_RULE : 0);
           detector->detect(noisy_shapes(size));
         }
         ASSERT_EQ(device.backend(), Backend::kCuda) << device.choice().reason;

@@ -41,15 +41,11 @@ The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from th
 image to the segments on the device. It is `LsdChains` in `libs/gpu`; each item
 is one change, in this order.
 
-1. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
-   Compare with `compare_line_chains`.
-2. **Flags.** The complex search, the corner rule and thick pixels, each only if it
-   gains accuracy on York Urban.
-3. **Sobel kernels of 7 taps and more.** `LsdChains` refuses them, since the device
+1. **Sobel kernels of 7 taps and more.** `LsdChains` refuses them, since the device
    was compared with the CPU up to 5 taps only. With 7 taps both give the same
    derivatives, from 9 on they can round them differently. `DetectorProfile` picks 7
    taps on two images of York Urban.
-4. **Descriptors that stay on the device** for `SwitchedMatcher`. `LineStream` computes
+2. **Descriptors that stay on the device** for `SwitchedMatcher`. `LineStream` computes
    them there and downloads them, and the matcher uploads them again. Measure first what
    the two copies take of a frame.
 

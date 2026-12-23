@@ -44,6 +44,10 @@ void check_chain_settings(const ChainSettings& settings) {
     throw std::invalid_argument("LsdChains needs edge_min_pixels of at least 2, got " +
                                 std::to_string(settings.min_pixels));
   }
+  if (settings.max_gap < 0 || settings.max_gap > kLargestSide) {
+    throw std::invalid_argument("LsdChains needs edge_max_gap from 0 to " + std::to_string(kLargestSide) + ", got " +
+                                std::to_string(settings.max_gap));
+  }
   if (!std::isfinite(settings.error_distance) || settings.error_distance <= 0.F) {
     throw std::invalid_argument("LsdChains needs a finite split_error_distance above 0, got " +
                                 std::to_string(settings.error_distance));
@@ -51,6 +55,13 @@ void check_chain_settings(const ChainSettings& settings) {
   if (settings.kernel_size != 3 && settings.kernel_size != 5) {
     throw std::invalid_argument("LsdChains needs a grad_kernel_size of 3 or 5, got " +
                                 std::to_string(settings.kernel_size));
+  }
+}
+
+void check_chain_flags(int flags) {
+  if ((flags & ~CC_CORNER_RULE) != 0) {
+    throw std::invalid_argument("LsdChains knows no line_flags but 0 and " + std::to_string(CC_CORNER_RULE) +
+                                ", the corner rule, got " + std::to_string(flags));
   }
 }
 

@@ -1015,6 +1015,45 @@ def test_lsd_chains_settings() -> None:
         detector.set_value("grad_kernel_size", le_imgproc.Value(7))
     with pytest.raises(ValueError, match="nms_th_low"):
         le_gpu.LsdChains(th_low=0.0, policy=policy)
+    with pytest.raises(ValueError, match="edge_max_gap"):
+        le_gpu.LsdChains(max_gap=-1, policy=policy)
+    with pytest.raises(ValueError, match="line_flags"):
+        le_gpu.LsdChains(flags=1, policy=policy)
+
+
+def dotted_edge_image() -> np.ndarray:
+    """An edge along row 40, bright below, that a flat patch hides for a few pixels."""
+    image = np.full((80, 160), 20, np.uint8)
+    image[40:] = 200
+    image[36:44, 78:81] = 110
+    return image
+
+
+def longest(segments: list[le_geometry.LineSegment]) -> float:
+    return max(float(segment.length) for segment in segments)
+
+
+def test_lsd_chains_gap_search_and_corner_rule() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    image = dotted_edge_image()
+    detector = le_gpu.LsdChains(policy=policy)
+    detector.detect(image)
+    assert longest(detector.line_segments()) < 90
+    detector.set_value("edge_max_gap", le_imgproc.Value(8))
+    detector.detect(image)
+    assert longest(detector.line_segments()) > 150
+
+    # The corner rule is LsdCC's flag of the same value.
+    cornered = le_gpu.LsdChains(max_gap=8, flags=2, policy=policy)
+    assert cornered.get_value("line_flags").get_int() == 2
+    stream = le_gpu.LineStream(max_gap=8, flags=2, policy=policy)
+    cornered.detect(image)
+    assert stream.push(image)
+    lines = stream.pop()
+    assert lines is not None
+    assert [s.end_points() for s in lines.segments] == [
+        s.end_points() for s in cornered.line_segments()
+    ]
 
 
 def test_lsd_chains_results_outlive_the_next_image() -> None:
@@ -1234,7 +1273,7 @@ def test_line_stream_descriptors() -> None:
     assert empty.descriptors is not None
     assert empty.descriptors.shape == (0, 72)
 
-    plain = le_gpu.LineStream(0.004, 0.012, 10, 2.0, 3, 2, policy)
+    plain = le_gpu.LineStream(0.004, 0.012, 10, 0, 2.0, 0, 3, 2, policy)
     assert plain.push(image)
     without = plain.pop()
     assert without is not None

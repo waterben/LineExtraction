@@ -205,7 +205,7 @@ CVPerformanceTestPtr createGpuLsdPerformanceTest(const DataProviderList& provide
 }
 
 /// @brief Create the performance test of `LsdChains`, which runs whole on the CPU or on the card: on one thread and in
-/// mode cpu, cuda and auto, after `LsdCC`, whose rules it follows but for the linking and the gap search
+/// mode cpu, cuda and auto, after `LsdCC`, whose rules it follows but for the linking and without its gap search
 ///
 /// Mode cpu uses all cores, so it is the CPU MT row. The parameters are those of the test `LSD`.
 CVPerformanceTestPtr createGpuLsdChainsPerformanceTest(const DataProviderList& provider) {
@@ -214,7 +214,7 @@ CVPerformanceTestPtr createGpuLsdChainsPerformanceTest(const DataProviderList& p
     return [mode] {
       BackendPolicy policy;
       policy.mode = mode;
-      return std::make_unique<Chains>(0.004F, 0.012F, 15, 2.0F, policy);
+      return std::make_unique<Chains>(0.004F, 0.012F, 15, 0, 2.0F, 0, policy);
     };
   };
   const auto cc = [] { return std::make_unique<LsdCC<float>>(0.004F, 0.012F, 15, 3, 2.0F, 0); };

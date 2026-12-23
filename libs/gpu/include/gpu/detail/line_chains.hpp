@@ -26,6 +26,8 @@ struct ChainSettings {
   int min_pixels = 10;         ///< @brief The fewest pixels of a chain and of a segment, above 1
   float error_distance = 2.F;  ///< @brief The distance in pixels above which a range is split, above 0
   int kernel_size = 3;         ///< @brief The taps of the Sobel kernel, 3 or 5
+  int max_gap = 0;             ///< @brief The most missing pixels over which two chains are joined, 0 to 32767
+  bool corner_rule = false;    ///< @brief Whether chains are cut where they turn sharply, as with `CC_CORNER_RULE`
 };
 
 /// @brief What the detector finds in an image.
@@ -61,19 +63,29 @@ struct ChainEdges {
 /// @brief Link edge pixels into ordered chains, each link by a rule that reads a fixed neighborhood.
 ///
 /// Every edge pixel picks at most one successor and keeps at most one predecessor, so the links form paths and
-/// cycles. A cycle is cut before its first pixel in row-major order. Where a chain turns at right angles from pixel to
-/// pixel, as along a diagonal edge two pixels wide, every second of those corners is then removed. A chain is dropped
-/// when fewer than `min_pixels` pixels stay, or when none of its pixels, removed ones included, exceeds `high`.
-/// The work is spread over OpenCV's threads (`cv::setNumThreads`); the result does not depend on their number.
+/// cycles. With a gap search, the last pixel of a chain that found no successor then looks for the first pixel of
+/// another chain up to `max_gap` pixels further on in its direction, so that both become one chain. A cycle is cut
+/// before its first pixel in row-major order. Where a chain turns at right angles from pixel to pixel, as along a
+/// diagonal edge two pixels wide, every second of those corners is then removed. A chain is dropped when fewer than
+/// `min_pixels` pixels stay, or when none of its pixels, removed ones included, exceeds `high`. The work is spread over
+/// OpenCV's threads (`cv::setNumThreads`); the result does not depend on their number.
 /// @param edges The edges, with a direction map and a magnitude of the same size.
 /// @param min_pixels The fewest pixels of a kept chain.
+/// @param max_gap The most missing pixels over which two chains are joined; 0 for no gap search.
 /// @param out Receives the points and the chains; its segments are cleared.
-/// @throws cv::Exception For maps of other types or sizes.
-void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out);
+/// @throws cv::Exception For maps of other types or sizes, and for a gap outside 0 to 32767.
+void link_chains(const ChainEdges& edges, int min_pixels, int max_gap, LineChains& out);
+
+/// @brief Cut chains where they turn sharply, by the corner rule of `LsdCC`.
+/// @param points The points of all chains.
+/// @param chains The range of every chain.
+/// @return The pieces, in chain order and then by ascending begin; together they cover every point of a chain once.
+[[nodiscard]] std::vector<PointRange> cut_chains(const std::vector<ChainPoint>& points,
+                                                 const std::vector<PointRange>& chains);
 
 /// @brief Split chains into straight ranges as `LsdCC` does.
 /// @param points The points of all chains.
-/// @param chains The range of every chain.
+/// @param chains The range of every chain, or of every piece `cut_chains` makes of them.
 /// @param settings The fewest pixels of a range and the error distance.
 /// @return The ranges, in chain order and then by ascending begin; neighbors may share a point.
 /// @throws cv::Exception When `min_pixels` is below 2 or `error_distance` is not above 0.
@@ -93,7 +105,8 @@ void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out);
 /// @param settings The settings.
 /// @param[out] gradient Receives the gradient the edges were found in, unless it is null.
 /// @return The points, the chains and the segments.
-/// @throws cv::Exception For another image, a kernel size other than 3 and 5, or settings `split_chains` refuses.
+/// @throws cv::Exception For another image, a kernel size other than 3 and 5, or settings `split_chains` or
+/// `link_chains` refuses.
 [[nodiscard]] LineChains detect_line_chains(const cv::Mat& image,
                                             const ChainSettings& settings,
                                             ChainGradient* gradient = nullptr);

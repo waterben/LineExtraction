@@ -14,6 +14,7 @@
 #include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <lsd/lsd_base.hpp>
+#include <lsd/lsd_cc.hpp>
 #include <opencv2/core.hpp>
 #include <utility/value.hpp>
 
@@ -29,8 +30,9 @@ namespace lsfm {
 /// from the image to the segments.
 ///
 /// It takes the edges of an image as `LsdCC` does, links them into chains, and splits and fits the chains as `LsdCC`
-/// does with no flags and no gap search. The linking is its own, so its segments are close to `LsdCC`'s and not the
-/// same ones. The settings have the names, the meaning and the defaults of `LsdCC`'s.
+/// does. The linking is its own, with a gap search and a corner rule of its own, so its segments are close to `LsdCC`'s
+/// and not the same ones. The settings have the names, the meaning and the defaults of `LsdCC`'s. Of the flags it knows
+/// `CC_CORNER_RULE`.
 ///
 /// Per image it asks the policy with the operation `lsd.chains` and the number of pixels. Both backends find the same
 /// segments in the same order; the lines differ by the rounding of the fit, where the CPU code fuses no multiplication
@@ -67,20 +69,30 @@ class LsdChains : public LsdBase<FT> {
   /// @param context What the machine offers; its warner and calibration must outlive the detector.
   LsdChains(const BackendPolicy& policy, const BackendContext& context) : switch_(policy, context) { init(); }
 
-  /// @brief Create a detector with settings; without a gap search there is no `max_gap` between them, as `LsdCC` has.
+  /// @brief Create a detector with settings, in the order of `LsdCC`'s.
   /// @param th_low The lower threshold, see `thresholdLow`.
   /// @param th_high The upper threshold, see `thresholdHigh`.
   /// @param min_pix The fewest pixels, see `minPixels`.
+  /// @param max_gap The largest gap, see `maxGap`.
   /// @param err_dist The error distance, see `distance`.
+  /// @param line_flags The flags, see `flags`.
   /// @param policy What the caller asks for.
   /// @throws std::invalid_argument When a setting is out of its range.
   /// @throws std::runtime_error When `BackendContext::detect` does, for a calibration file that cannot be read.
-  LsdChains(FT th_low, FT th_high, int min_pix = 10, FT err_dist = 2, const BackendPolicy& policy = BackendPolicy())
+  LsdChains(FT th_low,
+            FT th_high,
+            int min_pix = 10,
+            int max_gap = 0,
+            FT err_dist = 2,
+            int line_flags = 0,
+            const BackendPolicy& policy = BackendPolicy())
       : LsdChains(policy) {
     thresholdLow(th_low);
     thresholdHigh(th_high);
     minPixels(min_pix);
+    maxGap(max_gap);
     distance(err_dist);
+    flags(line_flags);
   }
 
   /// @brief The lower threshold.
@@ -110,6 +122,18 @@ class LsdChains : public LsdBase<FT> {
   /// @throws std::invalid_argument When it is below 2.
   void minPixels(int pixels) { set(&detail::ChainSettings::min_pixels, pixels); }
 
+  /// @brief The largest gap.
+  /// @return The most missing pixels over which two chains are joined; 0 for no gap search.
+  [[nodiscard]] int maxGap() const { return settings_.max_gap; }
+
+  /// @brief Set the largest gap, the named value `edge_max_gap`.
+  ///
+  /// The last pixel of a chain looks this far on in its direction for the first pixel of another chain that has the
+  /// same direction, and both become one chain.
+  /// @param pixels 0 to 32767.
+  /// @throws std::invalid_argument When it is out of range.
+  void maxGap(int pixels) { set(&detail::ChainSettings::max_gap, pixels); }
+
   /// @brief The error distance.
   /// @return The distance in pixels between an edge pixel and the chord above which a chain is split.
   [[nodiscard]] FT distance() const { return static_cast<FT>(settings_.error_distance); }
@@ -118,6 +142,19 @@ class LsdChains : public LsdBase<FT> {
   /// @param pixels A finite distance above 0.
   /// @throws std::invalid_argument When it is not.
   void distance(FT pixels) { set(&detail::ChainSettings::error_distance, static_cast<float>(pixels)); }
+
+  /// @brief The flags.
+  /// @return `CC_CORNER_RULE` or 0.
+  [[nodiscard]] int flags() const { return settings_.corner_rule ? CC_CORNER_RULE : 0; }
+
+  /// @brief Set the flags, the named value `line_flags`.
+  /// @param line_flags `CC_CORNER_RULE`, which cuts a chain where it turns sharply, or 0. The other flags of `LsdCC`
+  /// change how it walks along an edge; here they gained no accuracy and do not exist.
+  /// @throws std::invalid_argument For any other flag.
+  void flags(int line_flags) {
+    detail::check_chain_flags(line_flags);
+    set(&detail::ChainSettings::corner_rule, (line_flags & CC_CORNER_RULE) != 0);
+  }
 
   /// @brief The size of the Sobel kernel.
   /// @return The number of taps.
@@ -181,12 +218,26 @@ class LsdChains : public LsdBase<FT> {
         },
         "Minimal number of support pixels for line segment.");
     this->add(
+        "edge_max_gap",
+        [this](const Value& v) {
+          if (v.type()) maxGap(v.getInt());
+          return Value(maxGap());
+        },
+        "Maximum pixel number of gaps.");
+    this->add(
         "split_error_distance",
         [this](const Value& v) {
           if (v.type()) distance(v.get<FT>());
           return Value(distance());
         },
         "Maximum error distance before line segment is split.");
+    this->add(
+        "line_flags",
+        [this](const Value& v) {
+          if (v.type()) flags(v.getInt());
+          return Value(flags());
+        },
+        "Flags for line detector: 0 - none, 2 - corner rule.");
     this->add(
         "grad_kernel_size",
         [this](const Value& v) {
