@@ -190,8 +190,8 @@ TEST_F(LSDTest, SmallImage) {
 
 TEST_F(LSDTest, StrongDiagonalEdgeWithLargeKernel) {
   const int size = 100;
-  // A 7-tap Sobel gives responses beyond 27145 for each of these steps. Those of the first still fit into short, the
-  // others saturate, from 100 on over several pixels across the edge.
+  // A 7-tap Sobel is scaled to responses of up to 128 per gray value, so the last step reaches 32640, close to the end
+  // of short, where the square of a diagonal gradient nearly fills an int.
   for (const int step : {50, 64, 100, 255}) {
     for (const int degrees : {30, 45, 60, 135, 210, 225, 240, 315}) {
       SCOPED_TRACE("step " + std::to_string(step) + ", " + std::to_string(degrees) + " degrees");
@@ -222,4 +222,25 @@ TEST_F(LSDTest, StrongDiagonalEdgeWithLargeKernel) {
       expect_one_long_segment("LsdBurns", burns);
     }
   }
+}
+
+TEST_F(LSDTest, ColorGradientFindsLinesWithoutGrayContrast) {
+  // A square whose color has the gray value of its surroundings
+  Mat color(100, 100, CV_8UC3, Scalar(100, 100, 100));
+  rectangle(color, Point(20, 30), Point(79, 69), Scalar(100, 60, 178), FILLED);
+  Mat gray;
+  cvtColor(color, gray, COLOR_BGR2GRAY);
+
+  LsdCC<float> on_gray;
+  on_gray.detect(gray);
+  EXPECT_TRUE(on_gray.lineSegments().empty());
+
+  using ColorGradient = DerivativeGradient<uchar, short, int, float, ColorSobelDerivative, QuadraticMagnitude>;
+  LsdCC<float, Vec2, Vec2<int>, ColorGradient> on_color;
+  on_color.detect(color);
+  EXPECT_EQ(on_color.lineSegments().size(), size_t{4});
+
+  LsdEL<float, Vec2, Vec2<int>, EdgeSourceGRAD<ColorGradient, NonMaximaSuppression<short, int, float>>> linked;
+  linked.detect(color);
+  EXPECT_EQ(linked.lineSegments().size(), size_t{4});
 }

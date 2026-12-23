@@ -151,18 +151,23 @@ TEST(GenericDescriptorTest, CreatorsUseTheirDefaultHelpers) {
 TEST(GenericDescriptorTest, OneBandOfEqualValuesHasNoDeviation) {
   typedef GchImgInterpolate<float, 1, 2, FastRoundNearestInterpolator<float, float>> ImageHelper;
   typedef GchGradInterpolate<float, 1, 2, NoAlign<float>, FastRoundNearestInterpolator<float, float>> GradientHelper;
+  typedef FastRoundNearestInterpolator<float, float> Nearest;
+  typedef GchGradImgInterpolate<float, 1, 2, NoAlign<float>, Nearest, Nearest> CombinedHelper;
   ASSERT_EQ(ImageHelper::numBands, 1);
 
   for (float value : {0.1f, 0.7f, 33.3f, 254.9f}) {
     const cv::Mat img(8, 128, CV_32F, cv::Scalar(value));
-    const cv::Mat gradient[] = {img, img};
+    const cv::Mat gradient[] = {img, img, img};
     for (int length = 1; length != 100; ++length) {
       const LineSegment<float> line(Vec2<float>(4, 4), Vec2<float>(4 + static_cast<float>(length), 4));
-      float dsc[8];
+      float dsc[10];
       ImageHelper::create(&img, line, dsc);
       EXPECT_NEAR(dsc[1], 0, value * 1e-2f) << value << " " << length;
       GradientHelper::create(gradient, line, dsc);
       EXPECT_NEAR(dsc[4], 0, value * 1e-2f) << value << " " << length;
+      CombinedHelper::create(gradient, line, dsc);
+      for (int i = 5; i != 9; ++i) EXPECT_NEAR(dsc[i], 0, value * 1e-2f) << value << " " << length;
+      EXPECT_NEAR(dsc[9], 0, value * 2e-2f) << value << " " << length;
     }
   }
 }

@@ -443,6 +443,7 @@ Performance benchmarks using Google Benchmark:
 | `//libs/gpu:bench_lr_descriptor` | SwitchedLrDescriptor in mode cpu, cuda and auto | Left-right descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_line_filter` | SwitchedStereoLineFilter and SwitchedMotionLineFilter in mode cpu, cuda and auto | Candidate pairs of lines ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_lsd_chains` | LsdChains in mode cpu, cuda and auto, and LsdCC | Line segment detection from the image to the segments ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/lfd:bench_line_graph` | LineGraphMatcher | Matching of two line graphs, with and without prepared views |
 
 ```bash
 # Run all LSD benchmarks

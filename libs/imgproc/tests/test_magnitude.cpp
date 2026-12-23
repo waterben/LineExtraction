@@ -117,8 +117,55 @@ TEST(MagnitudeTest, L1Mat) {
   cv::Mat gy = (cv::Mat_<short>(1, 3) << 4, -5, 2);
   cv::Mat a;
   AbsoluteMagnitude<short, int>::process(gx, gy, a);
-  ASSERT_EQ(a.type(), CV_16S) << "cv::add(cv::abs(), cv::abs()) keeps input depth";
-  EXPECT_EQ(a.at<short>(0, 0), 7);
-  EXPECT_EQ(a.at<short>(0, 1), 6);
-  EXPECT_EQ(a.at<short>(0, 2), 4);
+  ASSERT_EQ(a.type(), CV_32S);
+  EXPECT_EQ(a.at<int>(0, 0), 7);
+  EXPECT_EQ(a.at<int>(0, 1), 6);
+  EXPECT_EQ(a.at<int>(0, 2), 4);
+}
+
+TEST(MagnitudeTest, L1MatHoldsTheLargestSum) {
+  constexpr short kLow = std::numeric_limits<short>::lowest();
+  constexpr short kHigh = std::numeric_limits<short>::max();
+  // parts of larger images, whose rows do not follow one another
+  cv::Mat gx(5, 24, CV_16S, cv::Scalar(1));
+  cv::Mat gy(5, 24, CV_16S, cv::Scalar(1));
+  const cv::Rect part(3, 1, 19, 3);
+  gx(part).setTo(kLow);
+  gy(part).setTo(kLow);
+  gx(part).row(1).setTo(kHigh);
+  gy(part).row(2).setTo(-5);
+
+  cv::Mat wide, real, narrow;
+  AbsoluteMagnitude<short, int>::process(gx(part), gy(part), wide);
+  AbsoluteMagnitude<short, float>::process(gx(part), gy(part), real);
+  AbsoluteMagnitude<short, short>::process(gx(part), gy(part), narrow);
+  ASSERT_EQ(wide.type(), CV_32S);
+  ASSERT_EQ(real.type(), CV_32F);
+  ASSERT_EQ(narrow.type(), CV_16S);
+  ASSERT_EQ(wide.size(), part.size());
+  const int expected[] = {65536, 65535, 32773};
+  for (int y = 0; y < part.height; ++y) {
+    for (int x = 0; x < part.width; ++x) {
+      SCOPED_TRACE(cv::Point(x, y));
+      EXPECT_EQ(wide.at<int>(y, x), expected[y]);
+      EXPECT_EQ(real.at<float>(y, x), static_cast<float>(expected[y]));
+      EXPECT_EQ(narrow.at<short>(y, x), kHigh);
+    }
+  }
+
+  // the output may be one of the inputs
+  cv::Mat first = gx(part).clone();
+  cv::Mat second = gy(part).clone();
+  AbsoluteMagnitude<short, int>::process(first, second, first);
+  EXPECT_EQ(cv::norm(first, wide, cv::NORM_INF), 0);
+  first = gx(part).clone();
+  AbsoluteMagnitude<short, int>::process(first, second, second);
+  EXPECT_EQ(cv::norm(second, wide, cv::NORM_INF), 0);
+}
+
+TEST(MagnitudeTest, L1MaxScalesWithTheIntensity) {
+  // the largest sum of a kernel whose response is stronger along an axis, and of one that is stronger on a diagonal
+  EXPECT_EQ((AbsoluteMagnitude<short, int>::max({10, 2, 4}, 100)), 1400);
+  EXPECT_EQ((AbsoluteMagnitude<short, int>::max({10, 9, 4}, 100)), 1800);
+  EXPECT_EQ((AbsoluteMagnitude<float, float>::max({10, 2, 4}, 100)), 1400.F);
 }

@@ -238,7 +238,9 @@ Presets are available for the following 9 detectors:
 | LSD EDLZ | 0.115 | 0.138 | 0.381 |
 | LSD EL | 0.036 | 0.064 | 0.466 |
 | LSD EP | 0.037 | 0.065 | 0.464 |
-| LSD HoughP | 0.034 | 0.024 | 0.039 |
+| LSD HoughP | 0.036 | 0.029 | 0.097 |
+
+The search tried 10 parameter sets per detector, and 300 for the Balanced and Accurate presets of LSD HoughP. The Fast preset of LSD HoughP is older than that search: the most precise of its 300 sets finds only 11 lines per image.
 
 Scores represent the optimization metric value (higher is better). "Accurate" consistently achieves the highest scores because recall is the dominant component.
 

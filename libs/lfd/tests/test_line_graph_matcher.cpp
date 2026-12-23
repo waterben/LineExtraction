@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <numeric>
@@ -617,6 +618,225 @@ TEST(LineGraphMatcher, MatchesJunctionsOfMatchedSegments) {
   std::set<int> found;
   for (const auto& m : loose.nodes) found.insert(m.queryIdx);
   EXPECT_EQ(found, (std::set<int>{0, 1, 5, 6, 8}));
+}
+
+/// Midpoint and direction of a directed segment.
+struct Pose {
+  double x{0};
+  double y{0};
+  double angle{0};
+};
+
+std::vector<Pose> poses(const std::vector<Directed>& segments) {
+  std::vector<Pose> ret;
+  ret.reserve(segments.size());
+  for (const Directed& d : segments)
+    ret.push_back({(d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2, std::atan2(d.y2 - d.y1, d.x2 - d.x1)});
+  return ret;
+}
+
+/// How well neighbor k of segment i fits segment l beside segment j, with the default settings.
+double compatibility(const Pose& i, const Pose& k, const Pose& j, const Pose& l) {
+  const double turn = j.angle - i.angle;
+  const double dx = k.x - i.x, dy = k.y - i.y;
+  const double x = std::cos(turn) * dx - std::sin(turn) * dy, y = std::sin(turn) * dx + std::cos(turn) * dy;
+  const double rx = l.x - j.x, ry = l.y - j.y;
+  const double angle = std::remainder(k.angle + turn - l.angle, 2 * std::numbers::pi) / (std::numbers::pi / 12);
+  const double offset = std::hypot(x - rx, y - ry) / ((std::hypot(dx, dy) + std::hypot(rx, ry)) / 2 + 5) / 0.35;
+  const double value = std::exp(-(angle * angle + offset * offset) / 2);
+  return value < 1e-3 ? 0 : value;
+}
+
+/// The score of every pair of segments as the matcher's description states it, calculated without any shortcut. All
+/// segments of the second image are candidates, and all others of the first are neighbors.
+cv::Mat directScores(const std::vector<Pose>& a, const std::vector<Pose>& b, const cv::Mat& distance, int iterations) {
+  const int rows = distance.rows, cols = distance.cols;
+  cv::Mat row_min, column_min;
+  cv::reduce(distance, row_min, 1, cv::REDUCE_MIN);
+  cv::reduce(distance, column_min, 0, cv::REDUCE_MIN);
+  cv::Mat base(rows, cols, CV_64F);
+  for (int i = 0; i != rows; ++i)
+    for (int j = 0; j != cols; ++j) {
+      const double d = distance.at<double>(i, j);
+      const double excess = 2 * d - row_min.at<double>(i) - column_min.at<double>(j);
+      base.at<double>(i, j) = std::exp(-excess / 0.2 - d / 0.5);
+    }
+
+  cv::Mat scores = base.clone();
+  for (int round = 0; round != iterations; ++round) {
+    cv::Mat row_sum, column_sum, belief(rows, cols, CV_64F);
+    cv::reduce(scores, row_sum, 1, cv::REDUCE_SUM);
+    cv::reduce(scores, column_sum, 0, cv::REDUCE_SUM);
+    for (int i = 0; i != rows; ++i)
+      for (int j = 0; j != cols; ++j)
+        belief.at<double>(i, j) =
+            scores.at<double>(i, j) / (std::max(row_sum.at<double>(i), column_sum.at<double>(j)) + 1e-3);
+    for (int i = 0; i != rows; ++i)
+      for (int j = 0; j != cols; ++j) {
+        double support = 0.05;
+        for (int k = 0; k != rows; ++k) {
+          double best = 0;
+          for (int l = 0; l != cols; ++l)
+            if (k != i && l != j)
+              best = std::max(best, compatibility(a[static_cast<std::size_t>(i)], a[static_cast<std::size_t>(k)],
+                                                  b[static_cast<std::size_t>(j)], b[static_cast<std::size_t>(l)]) *
+                                        belief.at<double>(k, l));
+          support += best;
+        }
+        scores.at<double>(i, j) = base.at<double>(i, j) * support;
+      }
+  }
+  return scores;
+}
+
+/// Runs a function with a number of OpenCV threads, and puts the old number back. A run that fixes the number, as the
+/// one under ThreadSanitizer does because of a race in OpenCV's own pool, keeps it.
+template <class Function>
+auto withThreads(int threads, Function function) {
+  const int before = cv::getNumThreads();
+  if (std::getenv("OPENCV_FOR_THREADS_NUM") == nullptr) cv::setNumThreads(threads);
+  auto ret = function();
+  cv::setNumThreads(before);
+  return ret;
+}
+
+TEST(LineGraphMatcher, AgreesWithADirectCalculation) {
+  // More segments than one block of rows holds, all long enough to be matched in both views, and appearance rows that
+  // leave several candidates open.
+  const std::vector<Directed> first = randomSegments(45, 91, 30);
+  const SecondView view = secondView(first, turned(130, 35, -12), 4);
+  const std::size_t count = first.size();
+  const cv::Mat rows_a = randomRows(count, 92) * 0.2;
+  const cv::Mat rows_b = reordered(rows_a, view.to) + randomRows(count, 93) * 0.2;
+  cv::Mat distance(rows_a.rows, rows_b.rows, CV_64F);
+  for (int i = 0; i != distance.rows; ++i)
+    for (int j = 0; j != distance.cols; ++j)
+      distance.at<double>(i, j) = cv::norm(rows_a.row(i), rows_b.row(j), cv::NORM_L2);
+
+  const Scene<double> a = makeScene(first), b = makeScene(view.segments);
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.context_weight = 0;
+  options.candidates = 45;
+  options.neighbors = 44;
+  for (const int iterations : {1, 5}) {
+    options.iterations = iterations;
+    const cv::Mat scores = directScores(poses(first), poses(view.segments), distance, iterations);
+    const auto matches = withThreads(1, [&] { return match(a, rows_a, b, rows_b, options); });
+    EXPECT_GE(matches.lines.size(), 30U);
+    for (const auto& m : matches.lines) {
+      // A match is the best pair of its row and of its column.
+      double row_max = 0, column_max = 0;
+      cv::minMaxLoc(scores.row(m.queryIdx), nullptr, &row_max);
+      cv::minMaxLoc(scores.col(m.matchIdx), nullptr, &column_max);
+      const double score = scores.at<double>(m.queryIdx, m.matchIdx);
+      EXPECT_EQ(score, row_max) << "segment " << m.queryIdx;
+      EXPECT_EQ(score, column_max) << "segment " << m.queryIdx;
+      EXPECT_NEAR(m.distance, -std::log(score / 44.05), 1e-5) << "segment " << m.queryIdx;
+    }
+    for (const int threads : {2, 4})
+      expectSameMatches(withThreads(threads, [&] { return match(a, rows_a, b, rows_b, options); }).lines,
+                        matches.lines);
+  }
+}
+
+TEST(LineGraphMatcher, GivesTheSameMatchesOnAnyNumberOfThreads) {
+  // More segments than there are neighbors and candidates, so that both are chosen.
+  const std::vector<Directed> first = randomSegments(90, 101, 10);
+  const SecondView view = secondView(first, turned(20, 3, 8), 1);
+  const Scene<double> a = makeScene(first), b = makeScene(view.segments);
+  const cv::Mat rows_a = randomRows(first.size(), 102);
+  const cv::Mat rows_b = reordered(rows_a, view.to) + randomRows(first.size(), 103);
+  const cv::Mat context = withThreads(1, [&] { return describe(a); });
+  const auto matches = withThreads(1, [&] { return match(a, rows_a, b, rows_b); });
+  EXPECT_GE(matches.lines.size(), 40U);
+  for (const int threads : {2, 4}) {
+    EXPECT_EQ(cv::norm(withThreads(threads, [&] { return describe(a); }), context, cv::NORM_INF), 0);
+    expectSameMatches(withThreads(threads, [&] { return match(a, rows_a, b, rows_b); }).lines, matches.lines);
+  }
+}
+
+TEST(LineGraphMatcher, TakesTheNearestNeighbors) {
+  // Beside the pair itself, every segment has one neighbor that fits. With one neighbor asked for, it counts only
+  // where it is the nearest one.
+  const cv::Mat rows = cv::Mat::eye(3, 3, CV_32F);
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.context_weight = 0;
+  options.iterations = 1;
+  options.neighbors = 1;
+  const std::vector<Directed> first = {around(0, 0, 20, 30), around(40, 0, 70, 30), around(0, -41, 0, 30)};
+  // The third segment is somewhere else, so it supports nothing.
+  const std::vector<Directed> second = {first[0], first[1], around(900, 900, 0, 30)};
+  const auto matches = match(makeScene(first), rows, makeScene(second), rows, options);
+  ASSERT_EQ(matches.lines.size(), 3U);
+  for (const auto& m : matches.lines) {
+    // The first two are each other's nearest, the third's nearest is the first, which does not fit.
+    const double support = m.queryIdx == 2 ? 0 : 1 / 1.001;
+    EXPECT_NEAR(m.distance, -std::log((0.05 + support) / 1.05), 1e-5) << "segment " << m.queryIdx;
+  }
+}
+
+TEST(LineGraphMatcher, MatchesPreparedViews) {
+  const std::vector<Directed> segments = randomSegments(60, 95, 10);
+  const SecondView moved_view = secondView(segments, turned(15, 3, 4), 0.5);
+  const SecondView turned_view = secondView(segments, turned(-70, 90, 14), 0.5, 18);
+  Scene<double> a = makeScene(segments), b = makeScene(moved_view.segments), c = makeScene(turned_view.segments);
+  std::vector<Junction> of_a, of_b;
+  for (std::size_t i = 0; i + 1 < segments.size(); i += 2) {
+    of_a.push_back({lsfm::LineNodeType::L, true, {i, i + 1}});
+    of_b.push_back({lsfm::LineNodeType::L, true, {moved_view.to[i], moved_view.to[i + 1]}});
+  }
+  a.graph = withNodes(a.graph, of_a);
+  b.graph = withNodes(b.graph, of_b);
+  const cv::Mat rows_a = randomRows(segments.size(), 96);
+  const cv::Mat rows_b = reordered(rows_a, moved_view.to), rows_c = reordered(rows_a, turned_view.to);
+
+  const lsfm::LineGraphMatcher<double> matcher;
+  const auto view_b = matcher.prepare(b.segments, b.graph, rows_b);
+  const auto view_c = matcher.prepare(c.segments, c.graph, rows_c);
+  // A view does not need what it was made from.
+  const auto view_a = [&] {
+    Scene<double> copy = a;
+    cv::Mat rows = rows_a.clone();
+    auto view = matcher.prepare(copy.segments, copy.graph, rows);
+    copy = Scene<double>();
+    rows.setTo(0);
+    return view;
+  }();
+
+  const auto expectSame = [](const auto& prepared, const auto& direct) {
+    EXPECT_FALSE(direct.lines.empty());
+    expectSameMatches(prepared.lines, direct.lines);
+    expectSameMatches(prepared.nodes, direct.nodes);
+  };
+  const auto direct = match(a, rows_a, b, rows_b);
+  EXPECT_FALSE(direct.nodes.empty());
+  expectSame(matcher.match(view_a, view_b), direct);
+  expectSame(matcher.match(view_a, view_c), match(a, rows_a, c, rows_c));
+  // Either way round, and again.
+  expectSame(matcher.match(view_b, view_a), match(b, rows_b, a, rows_a));
+  expectSame(matcher.match(view_a, view_b), direct);
+}
+
+TEST(LineGraphMatcher, RejectsViewsThatDoNotFit) {
+  const Scene<double> scene = makeScene(randomSegments(4, 97, 16));
+  using Matcher = lsfm::LineGraphMatcher<double>;
+  const Matcher matcher;
+  const Matcher::View view = matcher.prepare(scene.segments, scene.graph, equalRows(4));
+  EXPECT_THROW((void)matcher.prepare(scene.segments, scene.graph, equalRows(3)), std::invalid_argument);
+  EXPECT_THROW((void)matcher.prepare({}, scene.graph, cv::Mat()), std::invalid_argument);
+  EXPECT_THROW((void)matcher.match(view, matcher.prepare(scene.segments, scene.graph, cv::Mat())),
+               std::invalid_argument);
+  EXPECT_THROW(
+      (void)matcher.match(view, matcher.prepare(scene.segments, scene.graph, cv::Mat(4, 9, CV_32F, cv::Scalar(0)))),
+      std::invalid_argument);
+
+  lsfm::LineGraphMatcherOptions<double> options;
+  options.context.radius = 50;
+  const Matcher other(options);
+  EXPECT_THROW((void)other.match(view, view), std::invalid_argument);
+  // An image without segments has no settings to disagree with.
+  EXPECT_TRUE(matcher.match(view, Matcher::View()).lines.empty());
+  EXPECT_TRUE(other.match(Matcher::View(), Matcher::View()).lines.empty());
 }
 
 TEST(LineGraphMatcher, ReturnsNothingForEmptyViews) {

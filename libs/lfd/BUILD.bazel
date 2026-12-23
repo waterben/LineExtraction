@@ -1,6 +1,6 @@
 """lib_lfd - Line Feature Detector library"""
 
-load("//tools/bazel:cc.bzl", "project_cc_library", "project_cc_tests")
+load("//tools/bazel:cc.bzl", "project_cc_benchmarks", "project_cc_library", "project_cc_tests")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -113,6 +113,10 @@ project_cc_tests(
     deps = [
         ":lib_lfd",
     ],
+)
+
+project_cc_benchmarks(
+    deps = [":lib_lfd"],
 )
 
 # PairwiseLineMatcher.hpp calls the system's ARPACK and BLAS, which Windows

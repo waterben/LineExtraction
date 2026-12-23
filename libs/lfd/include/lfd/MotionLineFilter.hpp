@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <assert.h>
+#include <cmath>
 #include <limits>
 
 namespace lsfm {
@@ -202,7 +203,8 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
           };
   */
   /// @brief Construct a MotionLineFilter with given constraints.
-  /// @param maxPixDist Maximum pixel distance for line correspondence
+  /// @param maxPixDist Maximum pixel distance for line correspondence, 0 = no limit; a pair is
+  /// rejected when both its start points and its end points are farther apart
   /// @param angleTh Angle threshold in degrees for filtering
   /// @param width Image width in pixels
   /// @param height Image height in pixels
@@ -217,8 +219,8 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
     CV_Assert(height_ >= 0 && width_ >= 0);
 
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("maxPixelDist", maxPixDist, type,
-                                                        "Maximal distance between two corresponding lines."));
+    this->options_.push_back(OptionManager::OptionEntry(
+        "maxPixelDist", maxPixDist, type, "Maximal distance between two corresponding lines (0 = no limit)."));
     // this->options_.push_back(OptionManager::OptionEntry("minOverlap", minOverlap, type, "Minimal Y overlap between
     // two corresponding lines."));
   }
@@ -232,39 +234,24 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
     // motionEstimate_ = motionEstimate;
   }
 
-  /// @brief Filter a candidate match based on angle similarity.
+  /// @brief Filter a candidate match based on distance and angle similarity.
+  ///
+  /// The distance is measured from the lines given to train(), or in create() from the previous
+  /// lines after the expected movement.
   /// @param nfIdx Index of the line in the new frame
   /// @param ofIdx Index of the line in the old frame
   /// @return True if the match should be rejected, false if accepted
   bool filter(int nfIdx, int ofIdx) const override {
-    // both filters given by binning
-    //            return false;
-
-
     const LineData& nd = newLines_[static_cast<size_t>(nfIdx)];
     const LineData& od = oldLines_[static_cast<size_t>(ofIdx)];
-    /*
-                FT maxPixelDistSQ = maxPixelDist_ * maxPixelDist_;
 
-                FT xDist = nd.beg.x() - (od.beg.x() );
-                xDist = xDist * xDist;
-                FT yDist = nd.beg.y() - (od.beg.y() );
-                yDist = yDist * yDist;
-                if(maxPixelDistSQ < (xDist + yDist)){
-                    xDist = nd.end.x() - (od.end.x() );
-                    xDist = xDist * xDist;
-                    yDist = nd.end.y() - (od.end.y() );
-                    yDist = yDist * yDist;
-                    if(maxPixelDistSQ < (xDist + yDist)){
-                        return true;
-                    }
-                }
-    */
-    // skip lines with unsimilar orientations
-    FT adiff = abs(nd.angle - od.angle);
-    if (adiff > angleTh_) return true;
+    // one near end is enough, because a detector often finds only a part of the same line
+    if (maxPixelDist_ > 0 && tooFar(nd.beg, od.beg) && tooFar(nd.end, od.end)) return true;
 
-    return false;
+    // skip lines with unsimilar orientations; angles meet at 0 and 360 degrees
+    FT adiff = std::abs(nd.angle - od.angle);
+    if (adiff > 180) adiff = 360 - adiff;
+    return adiff > angleTh_;
   }
 
 
@@ -351,8 +338,7 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
  protected:
-  /// @brief Apply an option: maxPixelDist, the largest distance of two corresponding lines, which
-  /// the filter does not test yet.
+  /// @brief Apply an option: maxPixelDist, the largest distance of two corresponding lines.
   /// @param name Option name
   /// @param value New option value; one out of range is ignored
   void setOptionImpl(const std::string& name, double value) override {
@@ -363,6 +349,14 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
  private:
+  /// @brief Test two end points against the largest distance.
+  /// @param a End point of a line
+  /// @param b The same end of the other line
+  /// @return True if they are farther apart than maxPixelDist
+  bool tooFar(const lsfm::Vec2<FT>& a, const lsfm::Vec2<FT>& b) const {
+    return std::hypot(a.x() - b.x(), a.y() - b.y()) > maxPixelDist_;
+  }
+
   /// @brief Angular bin of a line.
   /// @param angle Angle of the line in degrees, [0, 360]
   /// @return Index of the bin
