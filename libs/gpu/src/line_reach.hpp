@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file line_reach.hpp
-/// @brief The check of the lines a switched line descriptor takes.
+/// @brief The check of the lines a switched line descriptor or line filter takes.
 
 #pragma once
 
@@ -19,7 +19,7 @@ namespace detail {
 
 /// @brief Refuse a line whose sampled positions are not all defined: one that is not finite, or whose region reaches
 /// beyond 2^24 pixels from the origin in x or in y. Up to there a `float` holds every whole number.
-/// @param descriptor The class that got the line, which starts the message.
+/// @param descriptor The class that got the line, and which of its lists, which starts the message.
 /// @param line The line.
 /// @param index Its place among the lines, which the message names.
 /// @param margin How far the region reaches beyond half the line's length, in any direction, in pixels.

@@ -2,8 +2,9 @@
 
 Python bindings for the `libs/gpu` C++ library using
 [pybind11](https://pybind11.readthedocs.io/). The module imports `le_geometry`,
-whose line segments the line descriptors take, and `le_lsd`, whose detector
-interface the line detector has, and works in a build without CUDA, where `cuda_available()` is `False` and every choice is `'cpu'`.
+whose line segments the line descriptors and the line filters take, and `le_lsd`,
+whose detector interface the line detector has, and works in a build without CUDA,
+where `cuda_available()` is `False` and every choice is `'cpu'`.
 
 ## Quick Start
 
@@ -55,8 +56,8 @@ calibration.save("image-calibration.json")
 one `LSFM_CALIBRATION` names, or `default_calibration_path()`. An operation the
 file does not hold is decided by `min_pixels`. A calibration from
 `calibrate_gradient` alone holds no frequency operator, and no function here
-times matching, the line descriptors or the line detector, so a file saved from
-Python leaves them out. The `lsfm_gpu_calibrate` command measures all of them into one file.
+times matching, the line descriptors, the line filters or the line detector, so a
+file saved from Python leaves them out. The `lsfm_gpu_calibrate` command measures all of them into one file.
 
 Detect line segments:
 
@@ -102,6 +103,18 @@ lr = le_gpu.SwitchedLrDescriptor(policy=policy)
 descriptors = lr.describe(gx, gy, image, lines)  # float32, 40 values per line
 ```
 
+Choose the pairs of lines worth comparing, in stereo images or between two frames:
+
+```python
+moved = [le_geometry.LineSegment.from_endpoints(4.0, 20.0, 84.0, 35.0)]
+
+stereo = le_gpu.SwitchedStereoLineFilter(height=480, max_disparity=64.0, policy=policy)
+pairs = stereo.candidates(lines, moved)  # int32 rows (left index, right index): [[0, 0]]
+
+motion = le_gpu.SwitchedMotionLineFilter(width=640, height=480, policy=policy)
+pairs = motion.candidates(lines, moved, movement=(6.0, 0.0))  # rows (new index, previous index)
+```
+
 Match descriptors, one per row, by L2 distance:
 
 ```python
@@ -132,6 +145,8 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `SwitchedPhaseCongruency(kind="pc_lgf", scales=4, policy=BackendPolicy(), ...)` | Phase congruency with the bank of `PCLgf` (`'pc_lgf'`) or `PCSqf` (`'pc_sqf'`): what the quadrature filter reads back, and `phase_congruency`. Keyword only: `min_wavelength`, `wavelength_factor`, `sigma_on_f` (`pc_lgf`), `scale`, `scale_factor`, `kernel_spacing` (`pc_sqf`), `k`, `cut_off`, `gain`, `deviation_gain`, `noise_method` (-1, the median, -2, the Rayleigh mode, or a fixed threshold); `ValueError` for a value out of range |
 | `SwitchedLbd(bands=9, band_width=7, policy=BackendPolicy())` | `describe(dx, dy, lines)` returns the LBD descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of `8 * bands` values per line, from two gradient arrays, both `int16` or both `float32`: what `le_lfd.FdcLBD` gives for the same gradients as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
 | `SwitchedLrDescriptor(pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | `describe(gx, gy, img, lines)` returns the left-right descriptors of a list of `le_geometry.LineSegment` as a `float32` array with one row of 40 values per line, from `int16` gradients with a `uint8` image or from three `float32` arrays: what `le_lfd.FdcGenericLR` gives for the same arrays as `float32`, the only type it reads. Then `backend`, `reason`, `operation`; each result is an array of its own; `ValueError` for input the descriptor refuses |
+| `SwitchedStereoLineFilter(height, max_disparity=10000.0, angle_th=45.0, min_y_overlap=0.5, policy=BackendPolicy())` | `candidates(left, right)` returns the pairs of two lists of `le_geometry.LineSegment` that can show the same line, as an `int32` array of rows (left index, right index), sorted: the pairs of `StereoLineFilter::create` in `lib_lfd`. Then `backend`, `reason`, `operation`; each result is a copy; `ValueError` for input the filter refuses |
+| `SwitchedMotionLineFilter(width, height, angle_th=5.0, policy=BackendPolicy())` | `candidates(current, previous, movement=(0.0, 0.0))` does the same for the lines of two frames, with the pairs of `MotionLineFilter::create`; `movement` is that of the image from the previous frame to the new one in pixels |
 | `LineStream(th_low=0.004, th_high=0.012, min_pix=10, err_dist=2.0, kernel_size=3, depth=2, policy=BackendPolicy())` | `push(image)` copies a two-dimensional `uint8` array and returns, `False` when `depth` frames are pending; `pop()` waits for the oldest frame and gives a `StreamedLines` (`frame`, `segments`, `backend`, `reason`, `milliseconds`), or `None` when none is pending; `ready()`, `pending`; `ValueError` for an argument out of range or another array |
 | `LsdChains(th_low=0.004, th_high=0.012, min_pix=10, err_dist=2.0, policy=BackendPolicy())` | A `le_lsd.LsdBase`: `detect(image)` in a two-dimensional `uint8` array, then `line_segments()`, `lines()`, `end_points()`, `backend`, `reason`, `operation`; `image_data()` is empty; `set_value` takes the arguments under the names of `le_lsd.LsdCC`, and `'grad_kernel_size'` (3 or 5); each result is a copy that later images do not change; `ValueError` for a setting out of range or another array |
 | `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |

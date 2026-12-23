@@ -5,7 +5,7 @@
 #include <pybind11/pybind11.h>
 
 PYBIND11_MODULE(le_gpu, m) {
-  // Registers LineSegment, which the line descriptors take.
+  // Registers LineSegment, which the line descriptors and the line filters take.
   pybind11::module_::import("le_geometry");
   // Registers LsdBase, the base of the line chain detector.
   pybind11::module_::import("le_lsd");
@@ -18,9 +18,11 @@ PYBIND11_MODULE(le_gpu, m) {
       "SwitchedGradient, SwitchedQuadratureLgf and SwitchedPhaseCongruency are\n"
       "operators that follow that choice for each image; SwitchedLbd,\n"
       "SwitchedLrDescriptor and SwitchedMatcher compute and match line\n"
-      "descriptors per call. LsdChains is a line detector, a le_lsd.LsdBase,\n"
-      "that runs where the policy says from the image to the segments, and\n"
-      "LineStream detects the same lines frame after frame in the background.\n"
+      "descriptors per call, and SwitchedStereoLineFilter and\n"
+      "SwitchedMotionLineFilter choose the pairs of lines to match.\n"
+      "LsdChains is a line detector, a le_lsd.LsdBase, that runs where the\n"
+      "policy says from the image to the segments, and LineStream detects the\n"
+      "same lines frame after frame in the background.\n"
       "In a build without CUDA the GPU is never available.";
   lsfm::python::bind_gpu(m);
 }
