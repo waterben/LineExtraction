@@ -149,29 +149,69 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
   mutable bool even_done_;    ///< Flag: even computed.
   mutable bool oddxy_done_;   ///< Flag: odd X/Y computed.
 
-  /// @brief Compute maximum filter response ranges.
-  void max_response() {
-    cv::Mat_<IT> tmp(128, 128);
-    tmp.setTo(this->intRange_.lower);
-    tmp.colRange(0, 64).setTo(this->intRange_.upper);
-    // force update
-    updateFilter(tmp);
-    process(tmp);
+  /// @brief Create the step edge whose responses give the ranges.
+  /// @return Image with the full intensity range, 128x128.
+  cv::Mat_<IT> response_step() const {
+    cv::Mat_<IT> step(128, 128);
+    step.setTo(this->intRange_.lower);
+    step.colRange(0, 64).setTo(this->intRange_.upper);
+    return step;
+  }
+
+  /// @brief Set the ranges from the responses to the step edge.
+  void store_response() {
     double vmin, vmax;
-    cv::minMaxIdx(energy(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureSF::energy(), &vmin, &vmax);
     energyRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(odd(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureSF::odd(), &vmin, &vmax);
     oddRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(cv::abs(even()), &vmin, &vmax);
+    cv::minMaxIdx(cv::abs(QuadratureSF::even()), &vmin, &vmax);
     evenRange_.upper = static_cast<FT>(vmax);
     evenRange_.lower = -evenRange_.upper;
+  }
+
+  /// @brief Update the filter and compute its maximum response ranges, after an option changed.
+  ///
+  /// Goes through updateFilter() and process(), so a derived class renews its own filter too.
+  void max_response() {
+    const cv::Mat_<IT> step = response_step();
+    // force update
+    updateFilter(step);
+    process(step);
+    store_response();
+  }
+
+  /// @brief Transform an image for the lazy responses; the filter has its size already.
+  /// @param img Input image.
+  void transform(const cv::Mat& img) {
+    oddxy_done_ = false;
+    odd_done_ = false;
+    dir_done_ = false;
+    even_done_ = false;
+    phase_done_ = false;
+    energy_done_ = false;
+
+    cv::Mat_<FT> src;
+    if (img.type() != cv::DataType<FT>::type)
+      img.convertTo(src, cv::DataType<FT>::type);
+    else
+      src = img;
+
+    if (cols_ < cols_ext_ || rows_ < rows_ext_)
+      cv::copyMakeBorder(src, src, 0, rows_ext_ - rows_, 0, cols_ext_ - cols_, cv::BORDER_REPLICATE);
+
+#ifdef USE_PERIODIC_FFT  // slower, but removes artifacts
+    imgf_ = perfft2(src);
+#else
+    imgf_ = fft2(src);
+#endif
   }
 
   /// @brief Update filter kernels for new image size.
   /// @param img Image to match filter size to.
   /// @param force If true, always regenerate. If false, only if size changed.
   /// @return True if filter was updated, false otherwise.
-  virtual bool updateFilter(const cv::Mat img, bool force = true) {
+  virtual bool updateFilter(const cv::Mat& img, bool force = true) {
     // if force is of, only renew if image size has changed
     if (!force && img.rows == rows_ && img.cols == cols_) return false;
 
@@ -196,7 +236,11 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
     this->add("grad_muls", std::bind(&QuadratureSF<IT, FT, P>::valueMuls, this, std::placeholders::_1),
               "Multiply for coarsed scale.");
 
-    max_response();
+    // only the filter of this class: a derived class is not constructed yet
+    const cv::Mat_<IT> step = response_step();
+    QuadratureSF::updateFilter(step);
+    transform(step);
+    store_response();
   }
 
 
@@ -454,32 +498,9 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
   /// responses are computed lazily when accessed.
   /// @param[in] img Input image.
   virtual void process(const cv::Mat& img) {
-    cv::Mat_<std::complex<FT>> tmpc;
-
-    oddxy_done_ = false;
-    odd_done_ = false;
-    dir_done_ = false;
-    even_done_ = false;
-    phase_done_ = false;
-    energy_done_ = false;
-
     // update filter, but only if image size has changed
     updateFilter(img, false);
-
-    cv::Mat_<FT> src;
-    if (img.type() != cv::DataType<FT>::type)
-      img.convertTo(src, cv::DataType<FT>::type);
-    else
-      src = img;
-
-    if (cols_ < cols_ext_ || rows_ < rows_ext_)
-      cv::copyMakeBorder(src, src, 0, rows_ext_ - rows_, 0, cols_ext_ - cols_, cv::BORDER_REPLICATE);
-
-#ifdef USE_PERIODIC_FFT  // slower, but removes artifacts
-    imgf_ = perfft2(src);
-#else
-    imgf_ = fft2(src);
-#endif
+    transform(img);
   }
 
   /// @brief Check if odd X/Y components have been computed.
@@ -537,7 +558,7 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
   inline cv::Mat odd() const {
     if (!odd_done_) {
       cv::Mat ox, oy;
-      odd(ox, oy);
+      QuadratureSF::odd(ox, oy);
       P<FT, FT>::magnitude(ox, oy, o_);
       odd_done_ = true;
     }
@@ -558,7 +579,7 @@ class QuadratureSF : public Quadrature<IT, FT, FT, FT, FT> {
   /// @return Local energy image.
   inline cv::Mat energy() const {
     if (!energy_done_) {
-      P<FT, FT>::magnitude(odd(), even(), energy_);
+      P<FT, FT>::magnitude(QuadratureSF::odd(), QuadratureSF::even(), energy_);
       energy_done_ = true;
     }
 

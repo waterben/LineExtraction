@@ -54,13 +54,16 @@ namespace lsfm {
 /// @endcode
 template <class FT, template <class> class LPT = Vec2>
 class LsdEDLZ : public LsdBase<FT, LPT> {
-  EDLineDetector* edl{nullptr};                       ///< Internal EDLineDetector instance
-  typename LsdBase<FT, LPT>::ImageData imageData_{};  ///< Auxiliary image data (gradients, edges)
+  /// @brief Internal EDLineDetector instance
+  EDLineDetector* edl{nullptr};
+  /// @brief Auxiliary image data (gradients, edges)
+  typename LsdBase<FT, LPT>::ImageData imageData_{};
 
   /// @brief Deleted copy constructor (non-copyable due to pointer member).
   LsdEDLZ(const LsdEDLZ&) = delete;
 
   /// @brief Deleted assignment operator (non-copyable due to pointer member).
+  /// @return Nothing, as it cannot be called
   LsdEDLZ& operator=(const LsdEDLZ&) = delete;
 
   /// @brief Initialize the detector and register all parameters.
@@ -85,13 +88,20 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::lineSegments_;
 
  public:
-  typedef FT float_type;                                                   ///< Floating-point type
-  typedef LPT<FT> line_point;                                              ///< Line point type
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
 
   /// @brief Create an EDLines line detector with specified parameters.
   /// @param gradientThreshold Threshold for gradient magnitude (typically 5-20). Lower values detect weaker edges.

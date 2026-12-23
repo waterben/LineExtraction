@@ -222,15 +222,14 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
     cv::Mat_<IT> tmp(2 * ksize_, 2 * ksize_);
     tmp.setTo(this->intRange_.lower);
     tmp.colRange(0, ksize_).setTo(this->intRange_.upper);
-    process(tmp);
+    QuadratureG2::process(tmp);
     double vmin, vmax;
-    cv::minMaxIdx(energy(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureG2::energy(), &vmin, &vmax);
     energyRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(odd(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureG2::odd(), &vmin, &vmax);
     oddRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(cv::abs(even()), &vmin, &vmax);
+    cv::minMaxIdx(cv::abs(QuadratureG2::even()), &vmin, &vmax);
     evenRange_.upper = static_cast<FT>(vmax);
-    ;
     evenRange_.lower = -evenRange_.upper;
   }
 
@@ -646,7 +645,7 @@ class QuadratureG2 : public Quadrature<IT, FT, FT, FT, FT> {
   /// @return Energy image.
   cv::Mat energy() const {
     if (!energy_done_) {
-      P<FT, FT>::magnitude(odd(), e_, energy_);
+      P<FT, FT>::magnitude(QuadratureG2::odd(), e_, energy_);
       energy_done_ = true;
     }
     return energy_;

@@ -730,7 +730,7 @@ cv::Mat drawMatches(const cv::Mat& img1,
                     const cv::Mat& img2,
                     const GV& l2,
                     const std::vector<DM>& matches,
-                    const std::vector<int> lineNumber = std::vector<int>(),
+                    const std::vector<int>& lineNumber = std::vector<int>(),
                     bool connect = false) {
   cv::Size size(img1.cols + img2.cols, MAX(img1.rows, img2.rows));
   cv::Mat outImg, outImgL, outImgR;

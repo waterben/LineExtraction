@@ -179,12 +179,12 @@ class EsdDrawing : public EsdBase<MT, index_type> {
   /// @param dir Current direction (updated to reflect chosen neighbor)
   /// @return Index of the best adjacent pixel, or 0 if none is valid
   inline index_type checkAdjacent(index_type idx, char& dir) {
-    char dirn = dir - 1;
-    char dirp = dir + 1;
+    char dirn = static_cast<char>(dir - 1);
+    char dirp = static_cast<char>(dir + 1);
 
-    const int dirIndex = static_cast<int>(dir);
-    const int dirnIndex = static_cast<int>(dirn);
-    const int dirpIndex = static_cast<int>(dirp);
+    const int dirIndex = directionIndex(dir);
+    const int dirnIndex = directionIndex(dirn);
+    const int dirpIndex = directionIndex(dirp);
     const ptrdiff_t offset = pdmap[dirIndex];
     const ptrdiff_t offsetN = pdmap[dirnIndex];
     const ptrdiff_t offsetP = pdmap[dirpIndex];
@@ -233,7 +233,7 @@ class EsdDrawing : public EsdBase<MT, index_type> {
   /// @param idx Current pixel index
   /// @param dir Direction to check for thickness
   inline void checkThick(index_type idx, char dir) {
-    const int dirIndex = static_cast<int>(dir);
+    const int dirIndex = directionIndex(dir);
     const ptrdiff_t offset = pdmap[dirIndex];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < -1) return;

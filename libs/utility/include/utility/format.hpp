@@ -104,22 +104,7 @@ inline void format_impl(
       }
       // Apply formatting based on spec
       std::ostringstream oss;
-      switch (spec) {
-        case 'd':
-        case 'i':
-        case 'u':
-        case 'f':
-        case 'g':
-        case 'e':
-        case 'E':
-        case 's':
-          stream_value(oss, spec, width, zero_pad, precision, value);
-          break;
-        default:
-          // Unrecognized specifier: output value using stream
-          stream_value(oss, spec, width, zero_pad, precision, value);
-          break;
-      }
+      stream_value(oss, spec, width, zero_pad, precision, value);
       out += oss.str();
       format_impl(out, fmt, next, rest...);
       return;

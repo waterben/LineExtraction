@@ -205,7 +205,7 @@ class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param l Left line segment
   /// @param r Right line segment
   /// @return True if the match should be rejected
-  virtual bool filter(geometric_type l, geometric_type r) const {
+  virtual bool filter(const geometric_type& l, const geometric_type& r) const {
     FT lnx = l.normalX();
     FT rnx = r.normalX();
     FT lscale = (std::abs(lnx) > static_cast<FT>(1e-6)) ? std::abs(FT(1) / lnx) : std::numeric_limits<FT>::max();

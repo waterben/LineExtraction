@@ -389,7 +389,7 @@ class FdcGeneric : public Fdc<FT, GT, GenericDescritpor<FT, Helper::dscSize>> {
   FdcGeneric(const MatMap& data, FT pos = -1, FT stepDir = 1, FT lstep = 1)
       : data_(), pos_(pos), stepDir_(stepDir), lstep_(lstep) {
     data_.resize(Helper::inputData().size());
-    this->setData(data);
+    FdcGeneric::setData(data);
   }
 
   /// @brief Factory method to create a shared pointer to a generic descriptor creator.

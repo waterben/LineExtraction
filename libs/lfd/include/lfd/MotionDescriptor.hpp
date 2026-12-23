@@ -58,7 +58,7 @@ class FdcMotion : public FdcObj<FT, GT, MotionDescritpor<FT>> {
 
   /// @brief Construct a motion descriptor creator.
   /// @param data Optional input data map (unused for motion descriptors)
-  FdcMotion(const MatMap& data = MatMap()) { this->setData(data); }
+  FdcMotion(const MatMap& data = MatMap()) { FdcMotion::setData(data); }
 
   /// @brief Factory method to create a shared pointer instance.
   /// @return Shared pointer to a new FdcMotion

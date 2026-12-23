@@ -354,13 +354,13 @@ class Line3 {
 
   /// @brief Compute pseudo-inverse of a matrix using SVD.
   /// @tparam T Scalar type.
-  /// @tparam _Matrix_Type_ Eigen matrix type.
+  /// @tparam MatrixType Eigen matrix type.
   /// @param a Matrix to invert.
   /// @param epsilon Tolerance for singular values.
   /// @return Pseudo-inverse of the matrix.
-  template <typename T, typename _Matrix_Type_>
-  static _Matrix_Type_ pseudoInverse(const _Matrix_Type_& a, T epsilon = lsfm::LIMITS<FT>::tau()) {
-    Eigen::JacobiSVD<_Matrix_Type_> svd(a, Eigen::ComputeThinU | Eigen::ComputeThinV);
+  template <typename T, typename MatrixType>
+  static MatrixType pseudoInverse(const MatrixType& a, T epsilon = lsfm::LIMITS<FT>::tau()) {
+    Eigen::JacobiSVD<MatrixType> svd(a, Eigen::ComputeThinU | Eigen::ComputeThinV);
     T tolerance = epsilon * std::max(a.cols(), a.rows()) * svd.singularValues().array().abs()(0);
     return svd.matrixV() *
            (svd.singularValues().array().abs() > tolerance)

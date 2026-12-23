@@ -181,7 +181,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -190,7 +190,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -199,7 +199,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
@@ -209,7 +209,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -217,7 +217,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -225,7 +225,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
@@ -234,7 +234,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -245,7 +245,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -256,7 +256,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
@@ -268,7 +268,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -277,7 +277,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -286,7 +286,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,

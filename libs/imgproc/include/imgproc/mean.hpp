@@ -58,6 +58,7 @@ struct Mean {
     PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
     FT ret = 0;
     int n = 0;
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
     for (; offset <= length; offset += dist) {
       ret += IP::getNB(mag, tl.lineDist(offset, start));
       ++n;
@@ -95,6 +96,7 @@ struct Mean {
     FT ret = 0, ret2 = 0, val;
     variance = 0;
     int n = 0;
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
     for (; offset <= length; offset += dist) {
       val = IP::getNB(mag, tl.lineDist(offset, start));
       ret += val;
@@ -134,6 +136,7 @@ struct Mean {
     ret.reserve(static_cast<size_t>(length));
     FT offset = fmod(length, dist) / 2;
     PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
     for (; offset <= length; offset += dist) {
       ret.push_back(IP::get(mag, tl.lineDist(offset, start)));
     }

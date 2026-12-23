@@ -14,6 +14,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 
 #include <cmath>
+#include <cstddef>
 
 namespace lsfm {
 
@@ -26,6 +27,19 @@ namespace lsfm {
 /// @{
 
 // helpers to read data from ptr or mat
+
+/// @brief Round to the nearest integer by adding a half and cutting off the rest.
+///
+/// This is the fast rounding of the interpolators. It is right for coordinates inside an image; below -0.5 it cuts
+/// off towards zero, where std::lround() goes to the nearest integer.
+///
+/// @tparam FT Floating point type
+/// @param v Value to round
+/// @return Rounded value
+template <class FT>
+constexpr int fastRound(FT v) noexcept {
+  return static_cast<int>(v + 0.5);  // NOLINT(bugprone-incorrect-roundings): the documented rounding.
+}
 
 namespace detail {
 
@@ -77,8 +91,10 @@ inline MT readValX(const MT* src, int cols, int x) {
 /// @return Value at y with boundary handling
 template <class MT>
 inline MT readValY(const MT* src, int rows, int cols, int y, int border_type, MT border_val = 0) {
-  if (y >= 0 && y < rows) return src[y * cols];
-  return border_type == cv::BORDER_CONSTANT ? border_val : src[cv::borderInterpolate(y, rows, border_type) * cols];
+  if (y >= 0 && y < rows) return src[static_cast<std::ptrdiff_t>(y) * cols];
+  return border_type == cv::BORDER_CONSTANT
+             ? border_val
+             : src[static_cast<std::ptrdiff_t>(cv::borderInterpolate(y, rows, border_type)) * cols];
 }
 
 /// @brief Read value at position y from column with replicate border.
@@ -90,7 +106,7 @@ inline MT readValY(const MT* src, int rows, int cols, int y, int border_type, MT
 /// @return Value at clamped position
 template <class MT>
 inline MT readValY(const MT* src, int rows, int cols, int y) {
-  return src[y < 0 ? 0 : y >= rows ? (rows - 1) * cols : y * cols];
+  return src[static_cast<std::ptrdiff_t>(y < 0 ? 0 : y >= rows ? rows - 1 : y) * cols];
 }
 
 /// @brief Read value at position (x, y) from matrix with boundary handling.
@@ -168,7 +184,7 @@ struct NearestInterpolator {
   /// @param cols Row stride
   /// @param fy Floating point y coordinate
   /// @return Value at floor(fy)
-  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<int>(fy) * cols]; }
+  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<std::ptrdiff_t>(fy) * cols]; }
 
   /// @brief Get 1D interpolation at position fx with boundary handling.
   /// @param src Source row pointer
@@ -379,7 +395,7 @@ struct RoundNearestInterpolator {
   /// @param cols Number of columns (row stride).
   /// @param fy Floating-point Y coordinate.
   /// @return Value at rounded nearest position.
-  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<int>(round(fy)) * cols]; }
+  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<std::ptrdiff_t>(round(fy)) * cols]; }
 
   /// @brief 1D interpolation along X with reflect border.
   /// @param src Pointer to row data.
@@ -586,14 +602,16 @@ struct FastRoundNearestInterpolator {
   /// @param src Pointer to row data.
   /// @param fx Floating-point X coordinate.
   /// @return Value at fast-rounded nearest position.
-  static inline RT getXNB(const MT* src, FT fx) { return src[static_cast<int>(fx + 0.5)]; }
+  static inline RT getXNB(const MT* src, FT fx) { return src[fastRound(fx)]; }
 
   /// @brief 1D interpolation along Y without bounds checking.
   /// @param src Pointer to data.
   /// @param cols Number of columns (row stride).
   /// @param fy Floating-point Y coordinate.
   /// @return Value at fast-rounded nearest position.
-  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<int>(fy + 0.5) * cols]; }
+  static inline RT getYNB(const MT* src, int cols, FT fy) {
+    return src[static_cast<std::ptrdiff_t>(fastRound(fy)) * cols];
+  }
 
   /// @brief 1D interpolation along X with reflect border.
   /// @param src Pointer to row data.
@@ -669,9 +687,7 @@ struct FastRoundNearestInterpolator {
   /// @param fx Floating-point X coordinate.
   /// @param fy Floating-point Y coordinate.
   /// @return Value at fast-rounded nearest position.
-  static inline RT getNB(const cv::Mat& src, FT fx, FT fy) {
-    return src.at<MT>(static_cast<int>(fy + 0.5), static_cast<int>(fx + 0.5));
-  }
+  static inline RT getNB(const cv::Mat& src, FT fx, FT fy) { return src.at<MT>(fastRound(fy), fastRound(fx)); }
 
   /// @brief 2D interpolation at point without bounds checking.
   /// @param src Source matrix.
@@ -1242,8 +1258,9 @@ struct CubicInterpolator {
   /// @return Cubic interpolated value
   static inline FT getYNB(const MT* src, int cols, FT fy) {
     int yi = static_cast<int>(fy);
-    src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy - static_cast<FT>(yi));
+    const std::ptrdiff_t step = cols;
+    src += yi * step;
+    return interpolate_cubic<FT, MT>(src[-step], src[0], src[step], src[2 * step], fy - static_cast<FT>(yi));
   }
 
   /// @brief Cubic interpolate along x with reflect border handling.
@@ -1278,8 +1295,9 @@ struct CubicInterpolator {
       return interpolate_cubic<FT, MT>(readValY<MT>(src, rows, cols, yi - 1), readValY<MT>(src, rows, cols, yi),
                                        readValY<MT>(src, rows, cols, yi + 1), readValY<MT>(src, rows, cols, yi + 2),
                                        fy);
-    src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy);
+    const std::ptrdiff_t step = cols;
+    src += yi * step;
+    return interpolate_cubic<FT, MT>(src[-step], src[0], src[step], src[2 * step], fy);
   }
 
 
@@ -1329,8 +1347,9 @@ struct CubicInterpolator {
                                        readValY<MT>(src, rows, cols, yi + 1, border_type, border_val),
                                        readValY<MT>(src, rows, cols, yi + 2, border_type, border_val), fy);
 
-    src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy);
+    const std::ptrdiff_t step = cols;
+    src += yi * step;
+    return interpolate_cubic<FT, MT>(src[-step], src[0], src[step], src[2 * step], fy);
   }
 
   /// @brief Bicubic interpolate a 2D value with reflect border handling.

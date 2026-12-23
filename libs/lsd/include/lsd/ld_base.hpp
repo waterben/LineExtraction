@@ -25,7 +25,7 @@ struct DataDescriptorEntry {
   /// @brief Create a descriptor entry.
   /// @param n Name of the data layer (e.g., "gradient_magnitude")
   /// @param d Human-readable description of the data layer
-  DataDescriptorEntry(const std::string& n = std::string(), const std::string d = std::string())
+  DataDescriptorEntry(const std::string& n = std::string(), const std::string& d = std::string())
       : name(n), description(d) {}
 
   std::string name{};         ///< Name of the data layer

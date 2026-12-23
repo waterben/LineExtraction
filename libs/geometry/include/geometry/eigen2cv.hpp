@@ -541,7 +541,7 @@ inline void toHomogeneous(const std::vector<Vec3<FT>>& in, std::vector<Vec4<FT>>
 /// @param data Input data matrix (row vectors).
 /// @param[out] out Output matrix (transformed row vectors).
 template <class FT>
-inline void matxMul(cv::Mat mtx, cv::Mat data, cv::Mat& out) {
+inline void matxMul(const cv::Mat& mtx, cv::Mat data, cv::Mat& out) {
   if (data.channels() > 1) data = data.reshape(1);
   out = data * mtx.t();
 }
@@ -552,7 +552,7 @@ inline void matxMul(cv::Mat mtx, cv::Mat data, cv::Mat& out) {
 /// @param data Input Vec4 vector.
 /// @param[out] out Output Vec4 vector.
 template <class FT>
-inline void matxMul(cv::Mat mtx, const std::vector<Vec4<FT>>& data, std::vector<Vec4<FT>>& out) {
+inline void matxMul(const cv::Mat& mtx, const std::vector<Vec4<FT>>& data, std::vector<Vec4<FT>>& out) {
   CV_Assert(mtx.cols == 4 && mtx.rows == 4);
   cv::Mat matData = cv::Mat(data);
   matData.reshape(1);
@@ -566,7 +566,7 @@ inline void matxMul(cv::Mat mtx, const std::vector<Vec4<FT>>& data, std::vector<
 /// @param data Input Vec3 vector.
 /// @param[out] out Output Vec3 vector.
 template <class FT>
-inline void matxMul(cv::Mat mtx, const std::vector<Vec3<FT>>& data, std::vector<Vec3<FT>>& out) {
+inline void matxMul(const cv::Mat& mtx, const std::vector<Vec3<FT>>& data, std::vector<Vec3<FT>>& out) {
   CV_Assert(mtx.cols == 3 && mtx.rows == 3);
   cv::Mat matData = cv::Mat(data);
   matData.reshape(1);
@@ -580,7 +580,7 @@ inline void matxMul(cv::Mat mtx, const std::vector<Vec3<FT>>& data, std::vector<
 /// @param data Input Vec2 vector.
 /// @param[out] out Output Vec2 vector.
 template <class FT>
-inline void matxMul(cv::Mat mtx, const std::vector<Vec2<FT>>& data, std::vector<Vec2<FT>>& out) {
+inline void matxMul(const cv::Mat& mtx, const std::vector<Vec2<FT>>& data, std::vector<Vec2<FT>>& out) {
   CV_Assert(mtx.cols == 2 && mtx.rows == 2);
   cv::Mat matData = cv::Mat(data);
   matData.reshape(1);
@@ -594,7 +594,7 @@ inline void matxMul(cv::Mat mtx, const std::vector<Vec2<FT>>& data, std::vector<
 /// @param data Input Point3 vector.
 /// @param[out] out Output Point3 vector.
 template <class FT>
-inline void matxMul(cv::Mat mtx, const std::vector<Point3<FT>>& data, std::vector<Point3<FT>>& out) {
+inline void matxMul(const cv::Mat& mtx, const std::vector<Point3<FT>>& data, std::vector<Point3<FT>>& out) {
   CV_Assert(mtx.cols == 3 && mtx.rows == 3);
   cv::Mat matData = cv::Mat(data);
   matData.reshape(1);
@@ -608,7 +608,7 @@ inline void matxMul(cv::Mat mtx, const std::vector<Point3<FT>>& data, std::vecto
 /// @param data Input Point2 vector.
 /// @param[out] out Output Point2 vector.
 template <class FT>
-inline void matxMul(cv::Mat mtx, const std::vector<Point2<FT>>& data, std::vector<Point2<FT>>& out) {
+inline void matxMul(const cv::Mat& mtx, const std::vector<Point2<FT>>& data, std::vector<Point2<FT>>& out) {
   CV_Assert(mtx.cols == 2 && mtx.rows == 2);
   cv::Mat matData = cv::Mat(data);
   matData.reshape(1);
