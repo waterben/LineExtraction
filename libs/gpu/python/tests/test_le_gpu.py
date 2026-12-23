@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import le_geometry
@@ -1013,6 +1014,30 @@ def test_line_stream_cpu_mode() -> None:
             (s.start_point(), s.end_point()) for s in detector.line_segments()
         ]
     assert stream.pop() is None
+
+
+def test_line_stream_lets_other_threads_run_while_it_waits() -> None:
+    stream = le_gpu.LineStream(policy=le_gpu.BackendPolicy(mode="cpu"))
+    image = np.random.default_rng(1).integers(0, 256, (3000, 3000), dtype=np.uint8)
+    ended = threading.Event()
+    ticks = 0
+
+    def tick() -> None:
+        nonlocal ticks
+        while not ended.wait(0.001):
+            ticks += 1
+
+    other = threading.Thread(target=tick)
+    other.start()
+    try:
+        assert stream.push(image)
+        before = ticks
+        assert stream.pop() is not None
+        # A pop that kept the interpreter lock would leave time for one or two.
+        assert ticks - before >= 10
+    finally:
+        ended.set()
+        other.join()
 
 
 def test_line_stream_settings_and_refused_arrays() -> None:

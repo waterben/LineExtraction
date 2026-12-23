@@ -39,9 +39,9 @@ void print_usage(std::ostream& out) {
          "                           [IMAGE...]\n"
          "\n"
          "Plays frames into a LineStream at a camera's rate and prints the time from a frame to its segments: the\n"
-         "median, the 95th and 99th percentile and the maximum, the same for the call that hands a frame over, and "
-         "how\n"
-         "many frames found the stream full and were dropped. 30 more frames before the measured ones warm it up.\n"
+         "median, the 95th and 99th percentile and the maximum, the same for the call that hands a frame over,\n"
+         "and how many frames found the stream full and were dropped. Before the measured frames one is detected\n"
+         "alone, however long it takes, and 30 more run at the rate.\n"
          "\n"
          "  --fps     the frames per second, 30 by default\n"
          "  --frames  how many frames are measured, 600 by default\n"
@@ -164,6 +164,10 @@ Measured play(const Arguments& arguments, const std::vector<cv::Mat>& frames) {
     measured.on_device += lines->choice.backend == lsfm::Backend::kCuda ? 1 : 0;
     measured.reason = lines->choice.reason;
   };
+
+  // The first frame waits for the driver to compile the kernels, seconds where the build has no code for the card.
+  if (stream.push(frames.front())) is_measured.push_back(false);
+  take();
 
   const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1 / arguments.fps));
   Clock::time_point due = Clock::now();

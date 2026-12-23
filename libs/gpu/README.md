@@ -351,9 +351,14 @@ nothing but time: the frame is detected on the CPU, from its copy in host memory
 error of the CPU path is thrown by the `pop` of its frame. A region of a larger image
 is copied and then detected as an image of its own, unlike in `LsdChains`.
 
+The first frame on a device can take seconds: a build without code for the card's own
+architecture leaves it to the driver to compile the kernels. Push one frame of the
+camera's size and `pop` it before the camera starts, which also allocates the
+detector's buffers.
+
 `//evaluation/performance:measure_line_stream` plays frames at a camera's rate and
 prints how long they took
-([results](../../evaluation/performance/README.md#line-segments-at-a-cameras-rate)).
+([results](../../evaluation/performance/README.md#oxygen-line-segments-at-a-cameras-rate)).
 The requirements are in
 [the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
 
