@@ -1,11 +1,13 @@
 /// @file gpuLsd.cpp
 /// @brief GPU performance tests of the line detectors, end to end: from the image to the line segments, with the
-/// edges found by the CPU's edge source or by the switched one of lib_gpu
+/// edges found by the CPU's edge source or by the switched one of lib_gpu, and `LsdChains`, which switches as a whole
 
 #include "evaluation/performance/support/device_task.hpp"
 #include "evaluation/performance/support/parallel_edges.hpp"
 #include "performance_test.hpp"
 #include <gpu/edge_source.hpp>
+#include <gpu/lsd_chains.hpp>
+#include <lsd/lsd_cc.hpp>
 #include <lsd/lsd_el.hpp>
 #include <lsd/lsd_ep.hpp>
 #include <lsd/lsd_hcv.hpp>
@@ -64,7 +66,7 @@ class WatchedEdgeSource : public SwitchedEdgeSource<CPU> {
 // =============================================================================
 
 /// @brief One line detector, timed from the image to its line segments
-/// @tparam Detector The detector with one of the edge sources
+/// @tparam Detector A detector with one of the edge sources, or one that switches as a whole
 template <class Detector>
 class EntryLsd : public perf::DeviceTask<Detector> {
  public:
@@ -77,6 +79,8 @@ class EntryLsd : public perf::DeviceTask<Detector> {
   BackendChoice choice([[maybe_unused]] const Detector& detector) const override {
     if constexpr (requires { detector.edgeSource().watchedChoice(); }) {
       return detector.edgeSource().watchedChoice();
+    } else if constexpr (requires { detector.choice(); }) {
+      return detector.choice();
     } else {
       return {};
     }
@@ -200,9 +204,36 @@ CVPerformanceTestPtr createGpuLsdPerformanceTest(const DataProviderList& provide
   return test;
 }
 
+/// @brief Create the performance test of `LsdChains`, which runs whole on the CPU or on the card: on one thread and in
+/// mode cpu, cuda and auto, after `LsdCC`, whose rules it follows but for the linking and the gap search
+///
+/// Mode cpu uses all cores, so it is the CPU MT row. The parameters are those of the test `LSD`.
+CVPerformanceTestPtr createGpuLsdChainsPerformanceTest(const DataProviderList& provider) {
+  using Chains = LsdChains<float>;
+  const auto chains = [](BackendMode mode) {
+    return [mode] {
+      BackendPolicy policy;
+      policy.mode = mode;
+      return std::make_unique<Chains>(0.004F, 0.012F, 15, 2.0F, policy);
+    };
+  };
+  const auto cc = [] { return std::make_unique<LsdCC<float>>(0.004F, 0.012F, 15, 3, 2.0F, 0); };
+
+  auto test = std::make_shared<CVPerformanceTest>(provider, "GPU Lsd Chains");
+  auto& tasks = test->input_tasks;
+  tasks.push_back(std::make_shared<SingleThreadedTask<EntryLsd<LsdCC<float>>>>("Lsd CC CPU ST", cc));
+  tasks.push_back(
+      std::make_shared<SingleThreadedTask<EntryLsd<Chains>>>("Lsd Chains CPU ST", chains(BackendMode::kCpu)));
+  tasks.push_back(std::make_shared<EntryLsd<Chains>>("Lsd Chains CPU MT", chains(BackendMode::kCpu)));
+  tasks.push_back(std::make_shared<EntryLsd<Chains>>("Lsd Chains Cuda", chains(BackendMode::kCuda), true));
+  tasks.push_back(std::make_shared<EntryLsd<Chains>>("Lsd Chains Auto", chains(BackendMode::kAuto)));
+  return test;
+}
+
 bool addGpuLsd() {
   addPerformanceTestCreator(createGpuLsdPerformanceTest);
-  std::cout << "Added GPU line detector performance test" << std::endl;
+  addPerformanceTestCreator(createGpuLsdChainsPerformanceTest);
+  std::cout << "Added GPU line detector performance tests" << std::endl;
   return true;
 }
 
