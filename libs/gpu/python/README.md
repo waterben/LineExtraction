@@ -86,7 +86,8 @@ while (lines := stream.pop()) is not None:  # None once no frame is pending
 
 Each result also has the `frame` number, the `backend`, the `reason` and the
 `milliseconds` from the call of `push` to the segments
-([more](../README.md#line-segments-of-a-video)).
+([more](../README.md#line-segments-of-a-video), and
+[the gpu-line-stream spec](../../../openspec/specs/gpu-line-stream/spec.md)).
 
 Describe line segments from their gradient, one row per line:
 
