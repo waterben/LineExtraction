@@ -16,63 +16,27 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Edge detection
 
-- **A response that only touches zero counts as a crossing.** In `zc_base`
-  (`edge/zc.hpp`), minus, zero, minus still counts as a crossing along rows and
-  along columns, although the sign does not change (observed on a test image).
-  Decide whether it should.
-- **The step of a crossing wraps in a `short` Laplacian.** `edge/zc.hpp` stores
-  the difference of two responses in the Laplacian's type, so a step beyond 32767
-  wraps and the crossing can be lost (found by reading the code). No code in the
-  repository uses a Laplacian that strong.
-- **Hough results to measure again.** The binary edge map now follows every edge
-  the direction map holds, so the Hough detectors get more edge pixels. The
-  `LsdHoughP` scores in `evaluation/python/results.md`, its presets in
-  `resources/presets/lsd_presets.json` and their copy in
-  `apps/line_analyzer/README.md` were measured before that. Run the evaluation
-  again and tune the presets anew.
-- **`LineTracer::tracePoints` with indexes does not build.** The overloads of
-  `tracePoints` (`edge/line_tracer.hpp`) that take indexes compile in no
-  program: they assign to `const` points, and the forwarding overloads pass
-  their arguments in the wrong order. No overload of `tracePoints` hands the `id`
-  it takes to its segments. No code calls the ones with indexes; fix or remove
-  them.
-- **A 7-tap Sobel and larger saturate `short` on an 8-bit image**, and
-  `SobelDerivative::max()` times the intensity wraps around, so
-  `gradientRange()`, `magnitudeRange()` and every threshold derived from them
-  are arbitrary: on `short` and `int`, `gradientRange().upper` is 12240 for 5
-  taps and 32128 for 7 taps, where the real maximum is 163200. The suppression from
-  a direction map (`es_use_dir`) also drops a saturated diagonal edge, whose
-  pixels tie: unlike the one from the gradient, it does not see the saturation. A
-  wider gradient type, a scaled kernel or a saturated range would do.
-- **`AbsoluteMagnitude` ignores its magnitude type for an image.** With `short`
-  gradients and an `int` magnitude it returns a `CV_16S` image, which saturates
-  at 32767, where its scalar form gives 65534. A `DerivativeGradient` on it hands
-  that image to `FastNMS8` as `int`, which reads past its end. The test
-  `MagnitudeTest.L1Mat` holds the wrong type and has to change with a fix.
+- **The search for "fast" presets ignores how much it finds.**
+  `optimize_presets.py` takes the parameters with the highest precision, so among
+  many samples it picks a set that finds almost nothing: of 300 samples for
+  `LsdHoughP`, the winner finds 11 lines per York Urban image and 2 per Wireframe
+  image, so its "fast" preset was not replaced. Give this target a lowest recall
+  before the other detectors, tuned with 10 samples, are tuned with more.
 
 ## Descriptors and matchers
 
-Each of these changes matches or descriptor values, so measure the matching
-before and after.
-
-- **Distance thresholds without effect.** The line and point matchers of
-  `libs/lfd` store `distTh` and `MotionLineFilter` stores `maxPixelDist`, but no
-  matching reads them. Use them, or drop the options.
-- **Angles around 0 degrees.** `MotionLineFilter::filter` compares two angles
-  without wrapping, so lines at 1 and 359 degrees are 358 degrees apart and never
-  match.
-- **`PairwiseLineMatcher` mixes its two images.** The length ratio of a left line
-  is computed with the length of the right line, and the side a right line lies
-  on with the direction of the left one.
-- **Samples just outside the image.** The interpolators cast a position to `int`,
-  which rounds toward 0, so a position between -1 and 0 is extrapolated from the
-  first two pixels instead of interpolated with the border.
-- **`FastMean` leaves the image.** `imgproc/mean.hpp` trims the line to the image
-  and then samples the untrimmed one, bounded along its main axis only, and
-  leaves the variance unset when nothing is sampled.
-- **`GchGradImgInterpolate` with one band.** On equal float values rounding can put
-  the variance just below 0, and its root is NaN. `GchImgInterpolate` and
-  `GchGradInterpolate` clamp it.
+- **`Mean` reads outside the image.** `imgproc/mean.hpp` trims the line to a box
+  that ends one pixel too late, and samples a line that lies outside the image
+  untrimmed. `FastMean` in the same file shows a way to stay inside.
+- **`MeanSampled` and `FastMeanSampled` take the wrong distance.** They subtract
+  1 from the length divided by the number of samples, so a line with fewer
+  pixels than samples gets a distance of 0 or below. `Mean` then never ends or
+  returns 0.
+- **`MotionLineFilter` and lines outside the image.** A previous line that the
+  expected movement carries out of the image stops the program with an assertion
+  or an exception, because its cells do not exist. The cells of the new lines
+  also use another scale than the ones of the previous lines (12 against 11
+  cells per image side), so the search is lopsided toward the right and bottom.
 
 ## Other
 
@@ -134,10 +98,6 @@ before and after.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
-- **`LsdEP` runs its segments both ways.** The segments and support points of
-  `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
-  that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
-  Make it run all of them the same way and add it to that test.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the
