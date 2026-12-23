@@ -17,7 +17,7 @@ Covers: The device results equal the CPU results; Zero crossings of a Laplacian 
   - Test: `libs/gpu/tests/test_switched_edge_source.cpp::FindsZeroCrossingsNextToZeros`, `SettlesZeroCrossingsThatDependOnEachOther`, `libs/gpu/tests/test_switched_lr_descriptor.cpp` -- the first two fail today on a device because a response that touches zero counts as a crossing and a large step wraps
   - Change: `libs/gpu/src/crossing_kernel.cu`, `libs/gpu/src/lr_kernel.cu`, `libs/gpu/tests/test_switched_edge_source.cpp`
   - Validate: `bazel test --//tools/bazel/features:cuda=true //libs/gpu:test_switched_edge_source //libs/gpu:test_switched_lr_descriptor`
-- [ ] 1.4 Run the device cases on a GTX 1060, on Linux and on Windows
+- [x] 1.4 Run the device cases on a GTX 1060, on Linux and on Windows
   - Test: none -- records the run of the device cases 1.1 to 1.3 name, which no CI job of this branch has
   - Change: `openspec/changes/gpu-follow-descriptor-and-sobel-fixes/tasks.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 //libs/gpu:all`
