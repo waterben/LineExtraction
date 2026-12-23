@@ -9,8 +9,10 @@ default thresholds changed. The documents the change affects describe the new be
 The full gate is left to CI.
 
 - WARNING `libs/gpu/src/pair_kernel.cu`: at 10000 lines per side the line filters took longer
-  than an earlier run of the previous kernel, under other clocks and rules. Not compared side
-  by side yet; `docs/internal/backlog.md` records it.
+  than an earlier run of the previous kernel. Compared side by side since, at a09767c: the new
+  kernel is slower only for the stereo filter at 10000 lines, by about 12 % at the same GPU
+  clock, and faster in every other row. The time is the host reading the bits;
+  `docs/internal/backlog.md` records it.
 - WARNING `evaluation/performance/calibration/oxygen-gtx1060-filters.json`: measured again for
   the new kernel, though no task's `Change:` line names it.
 - SUGGESTION D-001, D-002, D-003 (`defaulted`): see `decisions.md`; `openspec-walkthrough`

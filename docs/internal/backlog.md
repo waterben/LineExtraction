@@ -31,12 +31,14 @@ Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
   replaces the default threshold with the higher one. Draw the second set as the
   first moved by a few pixels, and measure again.
 
-- **The line filters may be slower than before at 10000 lines per side.** On a
-  GTX 1060 the pair kernel of 64 pairs per thread takes 24.5 ms for the stereo
-  filter there, where the kernel with one thread per first line took 18.1 ms in an
-  earlier run. The card's clock differed between the runs, so build both and time
-  them side by side. If it holds, the threads of a warp each read other second
-  lines; let them test the same ones.
+- **Reading the kept pairs is most of a large line filter call.** At 10000 lines
+  per side the host of the GTX 1060 machine takes 12.9 of the 21 ms of the stereo
+  filter to read the pairs from the bits, and 3 to 5 of them count the bits to
+  reserve the list: `line_filter.cpp` is built without the processor's popcount
+  instruction. Count on the device, or do without the count, and time it again.
+  The kernel with one thread per first line, which wrote a list on the device, was
+  about 12 % faster for this one case at the same GPU clock, and slower in every
+  other one.
 
 ## GPU line detector
 
