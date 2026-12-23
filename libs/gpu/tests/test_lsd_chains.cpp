@@ -23,6 +23,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -159,10 +160,15 @@ TEST(CpuPath, ARegionOfALargerImageRunsOnTheCpu) {
 
 TEST(CpuPath, AnImageAsSmallAsTheKernelRunsOnTheCpu) {
   LsdChains<float> detector(policy_of(BackendMode::kCuda), context_of(true));
-  detector.detect(cv::Mat::zeros(1, 50, CV_8UC1));
-  EXPECT_EQ(detector.backend(), Backend::kCpu);
-  EXPECT_NE(detector.choice().reason.find("the kernel's reach"), std::string::npos) << detector.choice().reason;
-  EXPECT_TRUE(detector.lineSegments().empty());
+  for (const auto& [taps, size] :
+       {std::pair(3, cv::Size(50, 1)), std::pair(5, cv::Size(50, 2)), std::pair(5, cv::Size(1, 50))}) {
+    SCOPED_TRACE(std::to_string(taps) + " taps, " + std::to_string(size.width) + "x" + std::to_string(size.height));
+    detector.kernelSize(taps);
+    detector.detect(cv::Mat::zeros(size, CV_8UC1));
+    EXPECT_EQ(detector.backend(), Backend::kCpu);
+    EXPECT_NE(detector.choice().reason.find("the kernel's reach"), std::string::npos) << detector.choice().reason;
+    EXPECT_TRUE(detector.lineSegments().empty());
+  }
 }
 
 TEST(CpuPath, ADeviceErrorRunsOnTheCpuAndSaysSo) {

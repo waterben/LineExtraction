@@ -5,12 +5,12 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
+#include <gpu/detail/stroke_image.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
-#include <opencv2/imgproc.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -227,25 +227,6 @@ std::vector<LineSegment2f> random_lines(int count, cv::RNG& rng) {
   return lines;
 }
 
-/// @brief The pixels of an image per line stroke drawn into it.
-constexpr int kPixelsPerStroke = 4000;
-
-/// @brief Strokes of random gray on gray ground under weak noise, as many per pixel at every size, for a detector whose
-/// time depends on the edges: strong noise would give nearly every pixel an edge and hardly a line, and without
-/// any, unlike in the image of a camera, the CPU path takes less than a third of the time.
-cv::Mat stroke_image(const cv::Size& size) {
-  cv::Mat img(size, CV_8UC1, cv::Scalar(128));
-  cv::RNG rng(42);
-  for (int i = 0; i != size.area() / kPixelsPerStroke + 1; ++i) {
-    const cv::Point start(rng.uniform(0, size.width), rng.uniform(0, size.height));
-    const cv::Point step(rng.uniform(-120, 121), rng.uniform(-120, 121));
-    cv::line(img, start, start + step, cv::Scalar(rng.uniform(0, 256)), rng.uniform(1, 6), cv::LINE_8);
-  }
-  cv::Mat noise(size, CV_8UC1);
-  rng.fill(noise, cv::RNG::UNIFORM, 0, 9);
-  return img + noise;
-}
-
 std::string size_text(const cv::Size& size) { return std::to_string(size.width) + "x" + std::to_string(size.height); }
 
 /// @brief Refuse a pass that ran on the CPU as a time of the GPU path. Called in every pass: after a device error the
@@ -350,7 +331,7 @@ CalibrationSample time_lr(const LrSpec& spec, int count, int repetitions, int de
 }
 
 CalibrationSample time_lsd_chains(const cv::Size& size, int repetitions, int device) {
-  const cv::Mat img = stroke_image(size);
+  const cv::Mat img = detail::stroke_image(size);
   const TimerSetup setup = timer_setup(device);
   LsdChains<float> cpu(setup.cpu, setup.usable);
   LsdChains<float> gpu(setup.cuda, setup.usable);

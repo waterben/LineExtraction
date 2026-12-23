@@ -20,7 +20,7 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
 
 - [x] 2.1 Time the detector and write its crossover with `lsfm_gpu_calibrate`
   - Test: `libs/gpu/tests/test_calibrate.cpp::CalibrateLsdChains` -- fails today because the calibration has no such operation
-  - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
+  - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/include/gpu/detail/stroke_image.hpp`, `libs/gpu/src/stroke_image.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
   - Outcome: `CalibrateLsdChains` failed before, since the operation did not exist; it passes now, and the command builds
 - [x] 2.2 Add the benchmark rows and the times on the GTX 1060

@@ -3,6 +3,8 @@
 /// the command that runs it
 
 #include <gpu/calibrate.hpp>
+#include <gpu/detail/stroke_image.hpp>
+#include <gpu/lsd_chains.hpp>
 
 #include <gtest/gtest.h>
 
@@ -904,6 +906,28 @@ TEST_F(CalibrateLsdChains, TheTimingsAreAddedToTheCalibrationInPixels) {
   request.sizes.clear();
   lsfm::calibrate_lsd_chains(calibration, request, lsd_chains_host(&calls));
   EXPECT_EQ(calls.size(), lsfm::default_calibration_sizes().size());
+}
+
+TEST_F(CalibrateLsdChains, TheImageHasLinesUnderWeakNoise) {
+  const cv::Mat image = lsfm::detail::stroke_image(cv::Size(640, 480));
+  ASSERT_EQ(image.type(), CV_8UC1);
+  EXPECT_EQ(cv::norm(image, lsfm::detail::stroke_image(cv::Size(640, 480)), cv::NORM_INF), 0.0);
+
+  // The ground is 128 and the noise adds up to 8. Without it the CPU path is much faster and the crossover too high.
+  cv::Mat ground;
+  cv::inRange(image, cv::Scalar(128), cv::Scalar(136), ground);
+  EXPECT_GT(cv::countNonZero(ground), static_cast<int>(image.total() / 2));
+  cv::Scalar mean;
+  cv::Scalar deviation;
+  cv::meanStdDev(image, mean, deviation, ground);
+  EXPECT_GT(deviation[0], 2.0);
+  EXPECT_LT(deviation[0], 3.0);
+
+  lsfm::BackendPolicy policy;
+  policy.mode = lsfm::BackendMode::kCpu;
+  lsfm::LsdChains<float> detector(policy);
+  detector.detect(image);
+  EXPECT_GT(detector.lineSegments().size(), 100U);
 }
 
 TEST_F(CalibrateLsdChains, BadRequestsAreRefusedBeforeAnythingIsTimed) {
