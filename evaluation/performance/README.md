@@ -719,9 +719,8 @@ nearest pairs first. The counts of all images are pooled. "Adaptive" are the
 parameters of `DetectorProfile::from_image`, which on these images let `LsdCC`
 search gaps of 2 or 3 pixels; the chains have no such search, so `LsdCC` is listed
 without it too. On two images the profile asks for a Sobel kernel of 7 taps, which
-overflows the integers of the non-maximum suppression, so both detectors use 5
-there. The last column is the share of `LsdCC`'s segments that a detector finds
-within 2 pixels.
+the chains do not take, so both detectors use 5 there. The last column is the share
+of `LsdCC`'s segments that a detector finds within 2 pixels.
 
 | Parameters | Detector | Precision | Recall | F1 | F1 at 5 pixels | Segments per image | As `LsdCC` |
 |---|---|---|---|---|---|---|---|

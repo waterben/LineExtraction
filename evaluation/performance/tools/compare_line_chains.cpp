@@ -145,7 +145,7 @@ int compare(const Arguments& arguments) {
 
       LsdCC<double> detector;
       if (adaptive) lsfm::DetectorProfile::from_image(image).apply(detector, lsfm::DetectorId::LSD_CC);
-      // A Sobel kernel of 7 taps overflows the integers of the non-maximum suppression, for either detector.
+      // The chains take no Sobel kernel of 7 taps, so both detectors use the largest one they share.
       const int kernel_size = std::min(detector.value("grad_kernel_size").getInt(), kLargestKernel);
       detector.value("grad_kernel_size", kernel_size);
       detector.detect(image);

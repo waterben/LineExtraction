@@ -180,7 +180,7 @@ LineChains merge(const LineChains& a, const LineChains& b) {
 
 /// Hands the settings to an edge source.
 void configure(Edges& source, const ChainSettings& settings) {
-  // A larger Sobel kernel overflows the products of the suppression.
+  // The device form has been compared with this one up to 5 taps only.
   CV_Assert(settings.kernel_size == 3 || settings.kernel_size == 5);
   source.pixelExtractor().threshold(static_cast<double>(settings.low), static_cast<double>(settings.high));
   source.pixelExtractor().border(1);
