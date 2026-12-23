@@ -93,17 +93,27 @@ class LsdEP : public LsdExt<FT, LPT, PT> {
   }
 
  public:
-  typedef FT float_type;                                                                 ///< Floating-point type
-  typedef LPT<FT> line_point;                                                            ///< Line point type
-  typedef PT point_type;                                                                 ///< Support point type
-  typedef EsdPattern<typename ESOURCE::EdgeResponseFilter::mag_type, CORNER_RULE> Edge;  ///< Edge pattern type
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Support point type
+  typedef PT point_type;
+  /// @brief Edge pattern type
+  typedef EsdPattern<typename ESOURCE::EdgeResponseFilter::mag_type, CORNER_RULE> Edge;
 
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
-  typedef typename LsdExt<FT, LPT, PT>::PointVector PointVector;           ///< Vector of points
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
+  /// @brief Vector of points
+  typedef typename LsdExt<FT, LPT, PT>::PointVector PointVector;
 
   /// @brief Create an edge pattern line segment detector.
   /// @param th_low Lower gradient threshold (normalized, 0-1)

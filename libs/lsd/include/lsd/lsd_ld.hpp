@@ -355,7 +355,7 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
 
   /// @brief Create detector from a vector of parameter name/value pairs.
   /// @param options Vector with parameter name/value pairs
-  LsdLdES(ValueManager::NameValueVector options) {
+  LsdLdES(const ValueManager::NameValueVector& options) {
     init();
     this->value(options);
   }

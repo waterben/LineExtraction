@@ -37,11 +37,9 @@ class SegmentSampler : public ValueManager {
   SegmentSampler(const SegmentSampler&) = delete;
   SegmentSampler& operator=(const SegmentSampler&) = delete;
 
-  /// @typedef point_type
   /// @brief Sampled point type
   typedef PT point_type;
 
-  /// @typedef PointVector
   /// @brief Vector of sampled points
   typedef std::vector<PT> PointVector;
 
@@ -147,7 +145,7 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
   /// @brief Construct uniform sampler with spacing and minimum point count.
   /// @param dist Sampling distance (pixels between samples)
   /// @param mp Minimum number of points for a valid segment
-  UniformSegmentSampler(int dist = 10, int mp = 15) : dist_(dist), min_points_(mp) {
+  UniformSegmentSampler(int dist = 10, int mp = 15) : dist_(std::max(dist, 1)), min_points_(mp) {
     this->add("distance", std::bind(&UniformSegmentSampler<PT>::valueDistance, this, std::placeholders::_1),
               "Sampling distance.");
     this->add("min_points", std::bind(&UniformSegmentSampler<PT>::valueMinPoints, this, std::placeholders::_1),
@@ -167,8 +165,8 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
   int distance() const { return dist_; }
 
   /// @brief Set the sampling distance.
-  /// @param d Points between two samples, at least 1
-  void distance(int d) { dist_ = d; }
+  /// @param d Points between two samples; a value below 1 sets 1
+  void distance(int d) { dist_ = std::max(d, 1); }
 
   /// @brief Get or set the minimum number of points through the ValueManager interface.
   /// @param mp New minimum, or NAV to only read it
@@ -201,11 +199,14 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
     const float dsize = static_cast<float>(size) / static_cast<float>(steps);
 
     // walk through segment accessing every 'dsize' point
-    for (int i = 0; i < steps; ++i)
-      points_.push_back(IndexConvert<PT>::toPoint(beg[static_cast<size_t>(static_cast<float>(i) * dsize)], cols));
+    int pos = 0;
+    for (int i = 0; i < steps; ++i) {
+      pos = static_cast<int>(static_cast<float>(i) * dsize);
+      points_.push_back(IndexConvert<PT>::toPoint(beg[pos], cols));
+    }
 
-    // add last point in segment only if not closed
-    if (!(flags & ES_CLOSED)) points_.push_back(IndexConvert<PT>::toPoint(*(end - 1), cols));
+    // add last point in segment only if not closed, and not sampled yet
+    if (!(flags & ES_CLOSED) && pos != size - 1) points_.push_back(IndexConvert<PT>::toPoint(*(end - 1), cols));
 
     segments_.push_back(EdgeSegment(start, points_.size(), flags));
   }
@@ -214,12 +215,13 @@ class UniformSegmentSampler : public SegmentSampler<PT> {
 /// @brief Adaptive segment sampler using recursive splitting.
 /// Recursively splits segments at points of maximum deviation from
 /// the line between endpoints, similar to Douglas-Peucker simplification.
+/// A part that ends on the point it starts from has no such line and counts as straight.
 /// @tparam PT Point type for sampled output
 template <class PT>
 class AdaptiveSegmentSampler : public SegmentSampler<PT> {
   const index_type* data_;
 
-  int max_dist_, min_points_, flags_, size_, cols_;
+  int max_dist_, min_points_, flags_, size_, cols_, last_;
   float err_dist_;
 
   using SegmentSampler<PT>::points_;
@@ -242,7 +244,8 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
         flags_(ES_NONE),
         size_(0),
         cols_(0),
-        err_dist_(err),
+        last_(-1),
+        err_dist_(std::max(err, 0.0F)),
         tmpPoints_() {
     this->add("max_dist", std::bind(&AdaptiveSegmentSampler<PT>::valueMaxDistance, this, std::placeholders::_1),
               "Maximal sampling distance.");
@@ -297,8 +300,8 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
   float errorDistance() const { return err_dist_; }
 
   /// @brief Set the error distance.
-  /// @param d Distance from the line between its ends at which a part is split
-  void errorDistance(float d) { err_dist_ = d; }
+  /// @param d Distance from the line between its ends at which a part is split; a negative one sets 0
+  void errorDistance(float d) { err_dist_ = std::max(d, 0.0F); }
 
   /// @brief Get the name of this sampler.
   /// @return "adaptive"
@@ -313,6 +316,7 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
     size_ = size;
     data_ = beg;
     cols_ = cols;
+    last_ = -1;
     const size_t start = points_.size();
     tmpPoints_.resize(static_cast<size_t>(size));
     IndexConvert<cv::Point>::toPoint(beg, end, tmpPoints_.data(), cols);
@@ -321,11 +325,15 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
     segments_.push_back(EdgeSegment(start, points_.size(), flags));
   }
 
-  // sample the point at a position in the segment
-  void append(int pos) { points_.push_back(IndexConvert<PT>::toPoint(data_[pos], cols_)); }
+  // sample the point at a position in the segment, unless it was sampled just before
+  void append(int pos) {
+    if (pos == last_) return;
+    last_ = pos;
+    points_.push_back(IndexConvert<PT>::toPoint(data_[pos], cols_));
+  }
 
   // sample the last point of a part, unless it closes the segment
-  void appendEnd(int send) {
+  void appendLast(int send) {
     if (!(send == size_ && (flags_ & ES_CLOSED))) append(send - 1);
   }
 
@@ -334,7 +342,7 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
     const int s = send - sbeg;
 
     if (static_cast<float>(s) < 2 * err_dist_) {
-      appendEnd(send);
+      appendLast(send);
       return;
     }
 
@@ -398,7 +406,7 @@ class AdaptiveSegmentSampler : public SegmentSampler<PT> {
         // walk through segment accessing every 'dsize' point
         for (int i = 1; i < steps; ++i) append(sbeg + static_cast<int>(static_cast<float>(i) * dsize));
       }
-      appendEnd(send);
+      appendLast(send);
     }
   }
 

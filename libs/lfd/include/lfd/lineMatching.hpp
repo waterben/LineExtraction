@@ -44,7 +44,9 @@ namespace lsfm {
 /// @param octave Octave level for the KeyLine (default: 0)
 /// @return Vector of KeyLine objects corresponding to the input line segments
 template <class FT>
-std::vector<KeyLine> lineSegment2KeyLine(const std::vector<LineSegment<FT>>& lines0, cv::Mat cam0gray, int octave = 0) {
+std::vector<KeyLine> lineSegment2KeyLine(const std::vector<LineSegment<FT>>& lines0,
+                                         const cv::Mat& cam0gray,
+                                         int octave = 0) {
   std::vector<KeyLine> klV0;
   klV0.reserve(lines0.size());
   for (size_t i = 0; i < lines0.size(); ++i) {
@@ -410,8 +412,11 @@ inline std::vector<DMatch> lineMatchingLsdAndCV(const cv::Mat& lsd_descr0,
 /// @param mask Optional mask restricting which descriptor pairs to compare
 /// @return Vector of good DMatch objects passing the distance threshold
 template <class LSV>
-inline std::vector<DMatch> lineMatchingLsdAndCV(
-    cv::Mat cam0gray, cv::Mat cam1gray, LSV lines0, LSV lines1, cv::Mat mask = cv::Mat::ones(0, 0, CV_8UC1)) {
+inline std::vector<DMatch> lineMatchingLsdAndCV(const cv::Mat& cam0gray,
+                                                const cv::Mat& cam1gray,
+                                                const LSV& lines0,
+                                                const LSV& lines1,
+                                                cv::Mat mask = cv::Mat::ones(0, 0, CV_8UC1)) {
   if (mask.rows == 0 && mask.cols == 0)
     mask = cv::Mat::ones(static_cast<int>(lines0.size()), static_cast<int>(lines1.size()), CV_8UC1);
 
@@ -471,7 +476,7 @@ inline cv::Mat createLBD(const cv::Mat& cam0gray,
 /// @return Descriptor matrix where each row is the LBD descriptor for the corresponding line segment
 template <class FT>
 inline cv::Mat createLBD(const cv::Mat& cam0gray,
-                         std::vector<LineSegment<FT>> lineVec,
+                         const std::vector<LineSegment<FT>>& lineVec,
                          const Ptr<BinaryDescriptor>& bd = BinaryDescriptor::createBinaryDescriptor()) {
   std::vector<KeyLine> klV = lineSegment2KeyLine(lineVec, cam0gray);
   return createLBD(cam0gray, klV, bd);
@@ -497,7 +502,10 @@ inline std::vector<DMatch> matchingLRcheck(const cv::Mat& l_descr0, const cv::Ma
 /// @param lines1 Line segments detected in the second image
 /// @return Vector of DMatch objects that pass both matching and left-right consistency
 template <class LSV>
-inline std::vector<DMatch> matchingLRcheck(cv::Mat cam0gray, cv::Mat cam1gray, LSV lines0, LSV lines1) {
+inline std::vector<DMatch> matchingLRcheck(const cv::Mat& cam0gray,
+                                           const cv::Mat& cam1gray,
+                                           const LSV& lines0,
+                                           const LSV& lines1) {
   cv::Mat l_descr0, l_descr1;
 
   /* create a pointer to a BinaryDescriptor object with default parameters */

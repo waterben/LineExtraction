@@ -422,7 +422,7 @@ inline Vec3<FT> rodrigues(const Matx33<FT>& r) {
 /// @param[out] axis Normalized rotation axis (unit vector).
 /// @return Rotation angle in radians.
 template <class FT>
-inline FT rodrigues(const Vec3<FT> r, Vec3<FT>& axis) {
+inline FT rodrigues(const Vec3<FT>& r, Vec3<FT>& axis) {
   FT n = r.norm();
   if (n < LIMITS<FT>::tau()) {
     axis = Vec3<FT>(FT(1), FT(0), FT(0));

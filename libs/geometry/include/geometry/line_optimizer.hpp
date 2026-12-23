@@ -459,7 +459,7 @@ struct LineOptimizer {
                                 const LineOptimizerOptions& opts = LineOptimizerOptions()) {
     CV_Assert(cv::DataType<mat_type>::type == mag.type());
 
-    const LineSegment<double, LPT> base = l;
+    const LineSegment<double, LPT>& base = l;
     auto eval = [&mag, &base, mean_op, mean_param](double shift, double rot) -> double {
       LineSegment<double, LPT> tmp = base;
       tmp.translateOrtho(shift);

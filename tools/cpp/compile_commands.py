@@ -41,7 +41,8 @@ _OUTPUT_TREE = re.compile(r"^bazel-out/[^/]+/bin/")
 
 
 def _vendored(directory: str, roots: Sequence[str]) -> bool:
-    """Whether an include directory is in this repository, but under no root."""
+    """Whether a relative include directory is under no root, as is a vendored
+    library's or a fetched dependency's."""
     inside = posixpath.normpath(_OUTPUT_TREE.sub("", directory))
     if posixpath.isabs(inside) or inside == ".":
         return False

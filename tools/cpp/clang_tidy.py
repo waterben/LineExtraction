@@ -318,9 +318,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     headers = roots.header_filter(under)
     with tempfile.TemporaryDirectory() as scratch:
         database = Path(scratch)
-        entries = compile_commands.generate(
-            database / "compile_commands.json", flags
-        )
+        entries = compile_commands.generate(database / "compile_commands.json", flags)
         everything = [str(entry["file"]) for entry in entries]
         narrowed = (
             None

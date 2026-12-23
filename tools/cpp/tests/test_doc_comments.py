@@ -269,7 +269,8 @@ def test_a_wrapper_finds_the_library_header_of_its_own_name(tmp_path: Path) -> N
         "inline const int result = libraryCall();\n}\n"
     )
     for option in ("-I", "-isystem"):
-        doc_comments.dump(CLANG, wrapper, [], [f"{option}{library}"])
+        text = doc_comments.dump(CLANG, wrapper, [], [f"{option}{library}"])
+        assert "libraryCall" in text
 
 
 def test_a_finding_key_drops_its_line_and_column() -> None:

@@ -417,7 +417,7 @@ class Line {
   /// @param normalLength Length of normal indicator (0 to disable).
   /// @param tipLength Length of arrow tip (0 to disable).
   inline void draw(cv::Mat& img,
-                   cv::Scalar color,
+                   const cv::Scalar& color,
                    int thickness = 1,
                    int lineType = 8,
                    double normalLength = 0,
@@ -838,7 +838,7 @@ class LineSegment : public Line<FT, PT> {
   /// @param line Other segment.
   /// @return True if projections overlap.
   /// @note Due to projection, overlap may not be symmetric.
-  inline bool checkOverlap(LineSegment<FT, PT> line) {
+  inline bool checkOverlap(const LineSegment<FT, PT>& line) {
     // Check if lines overlap
     FT sP = this->start();
     FT eP = this->end();

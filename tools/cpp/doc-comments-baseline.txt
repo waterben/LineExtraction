@@ -469,7 +469,6 @@ libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
 libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
 libs/edge/include/edge/nms.hpp: NUM_DIR has no /// comment
 libs/edge/include/edge/nms.hpp: setBorder has no /// comment
-libs/edge/include/edge/segment_sampler.hpp: clang could not parse this header
 libs/edge/include/edge/spe.hpp: convert has no /// comment
 libs/edge/include/edge/spe.hpp: convert has no /// comment
 libs/edge/include/edge/spe.hpp: convert has no /// comment
@@ -1252,7 +1251,6 @@ libs/imgproc/include/imgproc/laplace.hpp: the comment on ksize_ does not open wi
 libs/imgproc/include/imgproc/laplace.hpp: the comment on laplaceRange_ does not open with @brief
 libs/imgproc/include/imgproc/laplace.hpp: the comment on laplace_ does not open with @brief
 libs/imgproc/include/imgproc/laplace.hpp: the comment on laplace_ does not open with @brief
-libs/imgproc/include/imgproc/magnitude.hpp: clang could not parse this header
 libs/imgproc/include/imgproc/pc_lgf.hpp: DirectionRange has no /// comment
 libs/imgproc/include/imgproc/pc_lgf.hpp: EnergyRange has no /// comment
 libs/imgproc/include/imgproc/pc_lgf.hpp: GradientRange has no /// comment
@@ -1629,9 +1627,6 @@ libs/lsd/include/lsd/lsd_base.hpp: line_point_template has no /// comment
 libs/lsd/include/lsd/lsd_base.hpp: point_type has no /// comment
 libs/lsd/include/lsd/lsd_base.hpp: the comment on endPoints_ does not open with @brief
 libs/lsd/include/lsd/lsd_base.hpp: the comment on lineSegments_ does not open with @brief
-libs/lsd/include/lsd/lsd_edlz.hpp: clang could not parse this header
-libs/lsd/include/lsd/lsd_ep.hpp: clang could not parse this header
-libs/lsd/include/lsd/lsd_fgioi.hpp: clang could not parse this header
 libs/utility/include/utility/console_app.hpp: the comment on help_ does not open with @brief
 libs/utility/include/utility/console_app.hpp: the comment on opts_ does not open with @brief
 libs/utility/include/utility/console_app.hpp: the comment on verbose_ does not open with @brief

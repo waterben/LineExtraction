@@ -4,7 +4,7 @@
 
 Four backlog items describe defects in the libraries' headers that no check
 reports. Clang-tidy searches a header of another package as a system header, so
-it hides about 170 findings. Five headers have compiler warnings that no build
+it hides about 160 findings. Five headers have compiler warnings that no build
 shows, because no target with the libraries' flags includes them. Ten classes
 call their own virtual members from a constructor, which is why a clang-analyzer
 check is off. Five headers do not compile on their own.
@@ -15,10 +15,11 @@ check is off. Five headers do not compile on their own.
   source that includes them. A library vendored into the repository is a system
   one in the compile database, as a fetched dependency already is.
 - The findings are fixed in the headers. `performance-enum-size` is switched off
-  with its reason, and `clang-analyzer-optin.cplusplus.VirtualCall` is on.
+  with its reason, and `clang-analyzer-optin.cplusplus.VirtualCall` is on, but for
+  the tests of `libs/lfd`: ARPACK++ has such a call in its own header.
 - The quadrature and phase-congruency filters and the four descriptor creators
-  name the class whose member a constructor runs. A setter still reaches the
-  member of a derived class.
+  name the class whose member a constructor runs. Where a class of the repository
+  overrides such a member, a setter still reaches it.
 - `lineMatching.hpp`, `FeatureTools.hpp`, `camera_utilities.hpp`,
   `segment_sampler.hpp` and `lsd_edta.hpp` have a test that compiles them with
   the libraries' flags, and no warnings.

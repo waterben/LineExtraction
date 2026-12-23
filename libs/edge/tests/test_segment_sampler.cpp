@@ -99,3 +99,33 @@ TEST(AdaptiveSegmentSamplerTest, SamplesALongStraightPart) {
   sampler.process(horizontal(60), COLS);
   EXPECT_EQ(sampler.points(), (std::vector<cv::Point>{{0, 5}, {20, 5}, {40, 5}, {59, 5}}));
 }
+
+TEST(SegmentSamplerTest, SamplesEveryPointOnce) {
+  std::vector<cv::Point> expected;
+  for (int i = 0; i != 15; ++i) expected.emplace_back(i, 5);
+  UniformSegmentSampler<cv::Point> uniform(1, 1);
+  uniform.process(horizontal(15), COLS);
+  EXPECT_EQ(uniform.points(), expected);
+  uniform.process(horizontal(1), COLS);
+  EXPECT_EQ(uniform.points(), (std::vector<cv::Point>{{0, 5}}));
+
+  AdaptiveSegmentSampler<cv::Point> adaptive(1, 1);
+  adaptive.process(horizontal(15), COLS);
+  EXPECT_EQ(adaptive.points(), expected);
+  adaptive.process(horizontal(1), COLS);
+  EXPECT_EQ(adaptive.points(), (std::vector<cv::Point>{{0, 5}}));
+}
+
+TEST(SegmentSamplerTest, OptionsOutOfRangeAreRaisedToTheSmallestValue) {
+  UniformSegmentSampler<cv::Point> uniform(0, 15);
+  EXPECT_EQ(uniform.distance(), 1);
+  uniform.value("distance", -3);
+  EXPECT_EQ(uniform.distance(), 1);
+
+  AdaptiveSegmentSampler<cv::Point> adaptive(100, 15, -1);
+  EXPECT_EQ(adaptive.errorDistance(), 0);
+  adaptive.value("err_dist", -1.0);
+  EXPECT_EQ(adaptive.errorDistance(), 0);
+  adaptive.process(horizontal(40), COLS);
+  EXPECT_EQ(adaptive.points(), (std::vector<cv::Point>{{0, 5}, {39, 5}}));
+}
