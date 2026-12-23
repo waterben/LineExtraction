@@ -93,7 +93,7 @@ an addition.
 
 `lsfm_gpu_calibrate` SHALL time the detector with its default settings on the CPU
 and the GPU, copies included, at its image sizes on an image of random line
-strokes and write the operation `lsd.chains`, whose sizes are numbers of pixels,
+strokes under weak noise and write the operation `lsd.chains`, whose sizes are numbers of pixels,
 into the calibration file it writes.
 
 #### Scenario: The file holds the detector's crossover

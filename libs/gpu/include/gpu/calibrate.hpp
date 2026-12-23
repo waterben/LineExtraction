@@ -119,9 +119,9 @@ struct CalibrationHost {
 /// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLineImageWidth` by
 /// `kCalibrationLineImageHeight` pixels and lines of 20 to 180 pixels in them from a fixed seed; the left-right timer
 /// draws the same and a `uchar` image, and the timers of the line filters two sets of such lines. The timer of the line
-/// chain detector draws strokes of random gray, one per 4000 pixels, from a fixed seed, and takes the detector's
-/// default settings; both paths then find lines, as in the image of a camera. The timers throw `std::runtime_error`
-/// when a pass of the GPU path did not run on the device.
+/// chain detector draws strokes of random gray, one per 4000 pixels, under weak noise from a fixed seed, and takes the
+/// detector's default settings; both paths then find lines, as in the image of a camera. The timers throw
+/// `std::runtime_error` when a pass of the GPU path did not run on the device.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 
 /// @brief Time each gradient at each size and build the calibration of the device.

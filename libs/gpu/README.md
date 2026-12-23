@@ -666,9 +666,11 @@ share a bin, so the crossover moves with how the lines lie: lines spread over
 fewer bins cost the CPU more.
 
 For the line chain detector it times `LsdChains` with its default settings on an
-image of random strokes, one per 4000 pixels, because its time depends on the
-number of edges and noise has far more of them than any camera image. The CPU
-form runs on all of OpenCV's threads, so the crossover depends on their number.
+image of random strokes, one per 4000 pixels, under noise of up to 8 gray levels.
+Its time depends on the content: on noise alone it would find far more edges than in
+any camera image, and without noise the CPU form takes less than a third of the time
+at 1920x1080. The CPU form runs on all of OpenCV's threads, so the crossover depends
+on their number.
 
 On a machine without a usable CUDA device it prints so and writes nothing.
 
