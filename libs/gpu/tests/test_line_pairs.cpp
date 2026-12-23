@@ -124,6 +124,16 @@ TEST(LinePairs, TheStereoTestKeepsThePairsOfStereoLineFilter) {
   }
 }
 
+TEST(LinePairs, TheMotionTestComparesDirectionsAcrossZeroDegrees) {
+  // Directions of 1 and 359 degrees, 2 apart, in the last and the first bin.
+  const lsfm::MotionFilterSpec spec{kWidth, kHeight, 3.0F, 0.0F};
+  const auto current = lsfm::detail::current_motion_lines({line(100.0F, 100.0F, 200.0F, 101.75F)}, spec);
+  const auto previous =
+      lsfm::detail::previous_motion_lines({line(100.0F, 101.75F, 200.0F, 100.0F)}, Vec2f(0.0F, 0.0F), spec);
+  EXPECT_TRUE(lsfm::detail::is_pair(current[0], previous[0], lsfm::detail::MotionLimits{3.0F, 0.0F}));
+  EXPECT_FALSE(lsfm::detail::is_pair(current[0], previous[0], lsfm::detail::MotionLimits{1.0F, 0.0F}));
+}
+
 TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
   const Lines current = raster_lines(500, 3);
   Lines all_previous = raster_lines(500, 4);

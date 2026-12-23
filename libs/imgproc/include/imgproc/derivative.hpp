@@ -269,11 +269,11 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   /// `gx` is `cv::sepFilter2D` with this kernel along the rows and
   /// smoothingKernel() along the columns; `gy` swaps them. Another backend
   /// that applies these two kernels gets the same derivative.
-  /// @return The 1-D derivative kernel, in the gradient type.
+  /// @return The 1-D derivative kernel, in the gradient type, or in `float` if it is scaled.
   cv::Mat derivativeKernel() const { return kx; }
 
   /// @brief Get the smoothing kernel of the separable filter.
-  /// @return The 1-D smoothing kernel, in the gradient type.
+  /// @return The 1-D smoothing kernel, in the gradient type, or in `float` if it is scaled.
   cv::Mat smoothingKernel() const { return ky; }
 
   /// @brief Get maximum derivative values.

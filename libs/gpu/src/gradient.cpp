@@ -107,7 +107,7 @@ struct SwitchedGradient::Impl {
   BackendContext context;
   std::string operation;
   GradientKernels kernels;
-  std::optional<std::string> reason_to_round;
+  std::optional<std::string> reason_for_kernels;
   CpuGradient cpu;
   std::unique_ptr<detail::DeviceGradient> device{};
   BackendChoice choice{};
@@ -126,7 +126,7 @@ struct SwitchedGradient::Impl {
         context(c),
         operation(gradient_operation(s)),
         kernels(gradient_kernels(s)),
-        reason_to_round(detail::reason_to_round_on_cpu(kernels.derivative, kernels.smoothing)),
+        reason_for_kernels(detail::reason_to_derive_on_cpu(kernels.derivative, kernels.smoothing)),
         cpu(make_cpu_gradient(s)) {
     choice.reason = "no image processed yet";
   }
@@ -161,7 +161,7 @@ void SwitchedGradient::process(const cv::Mat& img) {
 
   BackendChoice choice;
   std::optional<std::string> reason = detail::reason_to_filter_on_cpu(img, impl.kernels.derivative.total());
-  if (!reason) reason = impl.reason_to_round;
+  if (!reason) reason = impl.reason_for_kernels;
   if (reason) {
     choice = BackendChoice{Backend::kCpu, *std::move(reason)};
   } else {

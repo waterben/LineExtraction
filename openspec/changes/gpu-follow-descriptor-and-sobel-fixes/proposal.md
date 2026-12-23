@@ -18,6 +18,8 @@ results.
 - A Sobel of 7 taps runs on the device with its scaled weights. One of 9 taps or more runs
   on the CPU in every mode, for `SwitchedEdgeSource` and `SwitchedGradient`: its responses
   can lie halfway between two whole numbers.
+- `SwitchedGradient` leaves a derivative whose response can exceed 2^24 to the CPU, as
+  `SwitchedEdgeSource` does: the device's `float` sums are not exact there.
 - The left-right descriptor's shared code holds a variance at 0 or above, and the kernel
   finds a pixel by rounding down as the interpolators do.
 
@@ -49,7 +51,8 @@ None.
   `edge_source.hpp`, `libs/gpu/python/src/gpu_binding.cpp` and the tests of these.
 - API: `MotionFilterSpec::max_distance` and the Python argument `max_distance` are new.
 - Dependencies: none.
-- Documents: `libs/gpu/README.md` and `libs/gpu/python/README.md` are updated.
+- Documents: `libs/gpu/README.md` and `libs/gpu/python/README.md` are updated, and
+  `evaluation/performance/README.md` where its measurements predate the change.
   Lister terms: `--path libs/gpu/src/crossing_kernel.cu --path libs/gpu/src/line_pairs.cpp
   --path libs/gpu/src/device_support.cpp --term SwitchedMotionLineFilter --term
   MotionFilterSpec`.

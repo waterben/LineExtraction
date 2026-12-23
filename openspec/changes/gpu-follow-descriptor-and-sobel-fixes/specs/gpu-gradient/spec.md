@@ -31,6 +31,12 @@ the reason of the choice.
   and the mode is `cuda`
 - **THEN** the gradient runs on the CPU and the reason names the rounding
 
+#### Scenario: A response that is not exact in float stays on the CPU
+
+- **WHEN** the gradient is a Gaussian derivative whose response to an 8-bit image can
+  exceed 2^24 and the mode is `cuda`
+- **THEN** the gradient runs on the CPU and the reason names the response
+
 #### Scenario: An image the kernel reaches across stays on the CPU
 
 - **WHEN** an image side is no larger than half the kernel's taps and the mode is

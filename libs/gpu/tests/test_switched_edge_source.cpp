@@ -436,6 +436,9 @@ TEST(SwitchedEdgeSource, TakesFractionsThatNoResponseBringsNearTheMiddle) {
   EXPECT_FALSE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 1.F / 3, 2.F / 3, 1.F / 3)));
   EXPECT_TRUE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 0.5F, 1.F, 0.5F)));
   EXPECT_TRUE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 0.25F, 0.4F, 0.25F)));
+  // Whole weights in `float` are exact, and a smoothing a little off a fifth is not on the grid.
+  EXPECT_FALSE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 2.F, 4.F, 2.F)));
+  EXPECT_TRUE(rounds_on_cpu(sobel7.derivativeKernel(), cv::Mat(sobel7.smoothingKernel() * (0.20003 / 0.2))));
   // Steps of 1/9999 come too close to the middle for the error of the sums.
   EXPECT_TRUE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 1.F / 9999, 1.F, 1.F / 9999)));
 }

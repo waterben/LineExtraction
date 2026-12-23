@@ -170,6 +170,24 @@ TEST(SwitchedGradient, ASobelTheBackendsCouldRoundDifferentlyStaysOnTheCpu) {
   }
 }
 
+TEST(SwitchedGradient, AResponseThatIsNotExactInFloatStaysOnTheCpu) {
+  GradientSpec spec = spec_of(GradientKind::kGaussian, 31);
+  spec.scale = 3000.0;
+  SwitchedGradient switched(spec, policy_of(BackendMode::kCuda), usable_device());
+  switched.process(test_image());
+  EXPECT_EQ(switched.backend(), Backend::kCpu);
+  EXPECT_NE(switched.choice().reason.find("the derivative's response"), std::string::npos) << switched.choice().reason;
+}
+
+TEST(SwitchedGradient, TheKernelsOfTheCalibrationAreNoReasonForTheCpu) {
+  for (const GradientSpec& spec : {spec_of(GradientKind::kSobel, 5), spec_of(GradientKind::kSobel, 7),
+                                   spec_of(GradientKind::kScharr), spec_of(GradientKind::kGaussian, 31)}) {
+    SwitchedGradient switched(spec, policy_of(BackendMode::kCuda), usable_device());
+    switched.process(test_image());
+    EXPECT_EQ(switched.choice().reason.find("the derivative's"), std::string::npos) << switched.choice().reason;
+  }
+}
+
 TEST(SwitchedGradient, AnImageNotLargerThanTheKernelReachStaysOnTheCpu) {
   // The GPU filters reflect a border once and the CPU's periodically, so a narrow image would differ.
   SwitchedGradient switched(spec_of(GradientKind::kGaussian, 15), policy_of(BackendMode::kCuda), usable_device());

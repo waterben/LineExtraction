@@ -121,8 +121,11 @@ A kernel of more than 31 taps runs on the CPU in every mode, because OpenCV's
 CUDA separable filters stop at 32. So does a Sobel kernel of 9 taps or more: it is
 scaled to fit `short`, its weights have fractions, and a response can lie halfway
 between two whole numbers, where the two backends could round differently. With 7
-taps every response is a multiple of 1/5 and none comes close to the middle. An image
-no larger than the kernel's reach (half its taps) on a side also runs on the CPU: the GPU filters reflect a border once, the CPU's periodically.
+taps every response is a multiple of 1/5 and none comes close to the middle. A
+kernel whose response can exceed 2^24, up to which the device's `float` sums are
+exact, stays on the CPU as well: a Gaussian with a large `scale`. An image no larger
+than the kernel's reach (half its taps) on a side also runs on the CPU: the GPU
+filters reflect a border once, the CPU's periodically.
 An image that is a region of a larger one runs on the CPU too, which reads the
 pixels around the region from its parent. The device saturates the derivatives to
 `short` before the magnitude and the direction, as the CPU does. The input is a host image, so no header names
