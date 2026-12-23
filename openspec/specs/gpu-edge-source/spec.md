@@ -53,13 +53,21 @@ magnitude stops at `INT_MAX`, and an `nms_border` below 1, which acts as 1.
 #### Scenario: Every result matches the CPU source
 
 - **WHEN** a device is usable, the mode is `cuda` and test images are processed
-  with Sobel kernels of 3 to 9 taps, Scharr, both suppressions, borders of -1, 0, 1 and
+  with Sobel kernels of 3 to 7 taps, Scharr, both suppressions, borders of -1, 0, 1 and
   3 and several thresholds
 - **THEN** every result is equal to the CPU source's
 
 #### Scenario: A diagonal edge whose derivatives saturate
 
-- **WHEN** a white square on its corner on black is processed with a Sobel of 7 taps
+- **WHEN** a white square on its corner on black is processed with a Gaussian
+  derivative whose response to a full step exceeds the range of `short`
+- **THEN** every result is equal to the CPU source's, and each of the four edges has
+  edge pixels
+
+#### Scenario: A diagonal edge of a scaled Sobel
+
+- **WHEN** the same square is processed with a Sobel of 7 taps, whose scaled weights
+  have fractions
 - **THEN** every result is equal to the CPU source's, and each of the four edges has
   edge pixels
 
@@ -139,7 +147,9 @@ with its -1 and -2, the seeds with their order and repetitions, and the results
 of the gradient, the linking, `threshold` and `magnitudeMax` SHALL equal those of
 the CPU source with the same options, with `es_dir_ops` 0 and 1. An `nms_border`
 below 1 acts as 1, and with `es_dir_ops` 0 at least 2 pixels below and to the right
-are not searched, as on the CPU.
+are not searched, as on the CPU. A response that only touches zero between two values
+of the same sign is no crossing, and the step of a crossing is taken in full where it
+is larger than a `short` holds.
 
 #### Scenario: Every result matches the CPU source
 
@@ -162,8 +172,13 @@ are not searched, as on the CPU.
 
 #### Scenario: Zeros in the Laplacian
 
-- **WHEN** an image has a Laplacian with single zeros and pairs of zeros between
-  values of opposite signs
+- **WHEN** an image has a Laplacian with single zeros and pairs of zeros, between
+  values of opposite signs and of the same sign
+- **THEN** the direction map and the seeds equal the CPU source's
+
+#### Scenario: A step beyond the range of the response
+
+- **WHEN** two neighbors have saturated responses of opposite signs
 - **THEN** the direction map and the seeds equal the CPU source's
 
 ### Requirement: The Laplace edge source gives access to its filter
@@ -226,17 +241,25 @@ detector given a source whose magnitude has another type MUST raise `ValueError`
 
 ### Requirement: What the device cannot do as the CPU does stays there
 
-In every mode a switched gradient source SHALL run on the CPU, with a reason that names the
-cause, when the derivative kernel has more taps than the GPU filters support,
-when its largest response to an 8-bit image exceeds 2^24, up to which the filters'
-`float` sums are exact, when the image is a region of a larger one or not larger
-than the kernel's reach, when it is not `CV_8UC1`, when `es_use_dir` is set, and
-when `nms_border` leaves no pixel to suppress.
+In every mode a switched gradient source SHALL run on the CPU, with a reason that names
+the cause, when the derivative kernel has more taps than the GPU filters support, when
+its largest response to an 8-bit image exceeds 2^24, up to which the filters' `float`
+sums are exact, when its weights have fractions and a response can come so close to the
+middle of two whole numbers that the two backends could round it differently, when the
+image is a region of a larger one or not larger than the kernel's reach, when it is not
+`CV_8UC1`, when `es_use_dir` is set, and when `nms_border` leaves no pixel to suppress.
 
 #### Scenario: A response that is not exact in float stays on the CPU
 
-- **WHEN** the derivative is a Sobel of 11 taps and the mode is `cuda`
+- **WHEN** the derivative is a Gaussian whose scale lets its response exceed 2^24 and
+  the mode is `cuda`
 - **THEN** the source runs on the CPU and the reason names the response
+
+#### Scenario: A response the backends could round differently stays on the CPU
+
+- **WHEN** the derivative is a Sobel of 9 taps or more, scaled to fit `short`, and the
+  mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the rounding
 
 #### Scenario: Suppression from the direction image stays on the CPU
 
@@ -264,8 +287,8 @@ is 2, and when `nms_border` leaves no pixel to search.
 
 #### Scenario: A derivative that is not exact in float stays on the CPU
 
-- **WHEN** the gradient is a Sobel of 11 taps and the mode is `cuda`
-- **THEN** the source runs on the CPU and the reason names the response
+- **WHEN** the gradient is a Sobel of 9 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the rounding
 
 #### Scenario: A large Laplacian stays on the CPU
 

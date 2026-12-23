@@ -32,6 +32,18 @@ the reason of the choice.
   taps and the mode is `cuda`
 - **THEN** the gradient runs on the CPU and the reason names the kernel size
 
+#### Scenario: A Sobel the backends could round differently stays on the CPU
+
+- **WHEN** the gradient is a Sobel of 9 taps or more, whose scaled weights have fractions,
+  and the mode is `cuda`
+- **THEN** the gradient runs on the CPU and the reason names the rounding
+
+#### Scenario: A response that is not exact in float stays on the CPU
+
+- **WHEN** the gradient is a Gaussian derivative whose response to an 8-bit image can
+  exceed 2^24 and the mode is `cuda`
+- **THEN** the gradient runs on the CPU and the reason names the response
+
 #### Scenario: An image the kernel reaches across stays on the CPU
 
 - **WHEN** an image side is no larger than half the kernel's taps and the mode is
