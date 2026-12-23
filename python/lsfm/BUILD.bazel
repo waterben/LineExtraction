@@ -54,3 +54,14 @@ py_test(
         "@pip//pytest",
     ],
 )
+
+py_test(
+    name = "test_reconstruction",
+    srcs = ["tests/test_reconstruction.py"],
+    main = "tests/test_reconstruction.py",
+    deps = [
+        ":lsfm",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
