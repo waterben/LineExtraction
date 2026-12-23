@@ -105,3 +105,67 @@ TYPED_TEST(MotionLineMatcherTest, FilterLooksAcrossTheZeroAngle) {
   filter.create(first, second, std::pair<TypeParam, TypeParam>(), matches, line_matches, previous_matches);
   EXPECT_EQ(matches.size(), 1u);
 }
+
+TYPED_TEST(MotionLineMatcherTest, FilterComparesAnglesAroundTheCircle) {
+  typedef typename TestFixture::LineVector Lines;
+  const auto line = [](TypeParam x1, TypeParam y1, TypeParam x2, TypeParam y2) {
+    return LineSegment<TypeParam>(Vec2<TypeParam>(x1, y1), Vec2<TypeParam>(x2, y2));
+  };
+  // about 1, 359 and 351 degrees
+  const Lines segments{line(30, 50, 80, 51), line(30, 51, 80, 50), line(30, 54, 80, 46)};
+  MotionLineFilter<TypeParam, Lines> filter(200, 5, TestFixture::kSize, TestFixture::kSize);
+  filter.train(segments, segments);
+  EXPECT_FALSE(filter.filter(0, 1));
+  EXPECT_FALSE(filter.filter(1, 0));
+  EXPECT_TRUE(filter.filter(0, 2));
+  EXPECT_TRUE(filter.filter(1, 2));
+
+  std::vector<DescriptorMatch<TypeParam>> matches;
+  std::vector<size_t> line_matches, previous_matches;
+  filter.create(Lines(1, segments[0]), Lines(1, segments[1]), std::pair<TypeParam, TypeParam>(), matches, line_matches,
+                previous_matches);
+  EXPECT_EQ(matches.size(), 1u);
+}
+
+TYPED_TEST(MotionLineMatcherTest, FilterLimitsTheDistance) {
+  typedef typename TestFixture::LineVector Lines;
+  const auto line = [](TypeParam from, TypeParam to, TypeParam y) {
+    return LineSegment<TypeParam>(Vec2<TypeParam>(from, y), Vec2<TypeParam>(to, y));
+  };
+  // the second line lies 6 pixels below the first one, the third one is a part of the first one
+  const Lines segments{line(20, 90, 50), line(20, 90, 56), line(20, 40, 50)};
+  MotionLineFilter<TypeParam, Lines> filter(5, 5, TestFixture::kSize, TestFixture::kSize);
+  filter.train(segments, segments);
+  EXPECT_TRUE(filter.filter(0, 1));
+  EXPECT_FALSE(filter.filter(0, 2));
+  filter.setOption("maxPixelDist", 6);
+  EXPECT_FALSE(filter.filter(0, 1));
+
+  // measured after the expected movement
+  filter.setOption("maxPixelDist", 1);
+  std::vector<DescriptorMatch<TypeParam>> matches;
+  std::vector<size_t> line_matches, previous_matches;
+  const Lines now(1, segments[1]), before(1, segments[0]);
+  filter.create(now, before, std::pair<TypeParam, TypeParam>(), matches, line_matches, previous_matches);
+  EXPECT_TRUE(matches.empty());
+  const std::pair<TypeParam, TypeParam> movement(static_cast<TypeParam>(0), static_cast<TypeParam>(6));
+  filter.create(now, before, movement, matches, line_matches, previous_matches);
+  EXPECT_EQ(matches.size(), 1u);
+
+  // no limit
+  filter.setOption("maxPixelDist", 0);
+  filter.create(now, before, std::pair<TypeParam, TypeParam>(), matches, line_matches, previous_matches);
+  EXPECT_EQ(matches.size(), 1u);
+}
+
+TYPED_TEST(MotionLineMatcherTest, MatcherLimitsTheDistance) {
+  typename TestFixture::Creator creator(this->images(TestFixture::kShift)), previous_creator(this->images(0));
+  typename TestFixture::Matcher matcher(creator, previous_creator, TestFixture::kSize, TestFixture::kSize);
+  typename TestFixture::Matcher::match_vector matches;
+  matcher.setOption("distTh", TestFixture::kShift - 1);
+  matcher.match(this->lines, this->previous, std::pair<TypeParam, TypeParam>(), matches);
+  EXPECT_TRUE(matches.empty());
+  matcher.setOption("distTh", TestFixture::kShift + 1);
+  matcher.match(this->lines, this->previous, std::pair<TypeParam, TypeParam>(), matches);
+  this->expectReversed(matches);
+}

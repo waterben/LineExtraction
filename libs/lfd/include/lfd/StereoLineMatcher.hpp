@@ -54,7 +54,7 @@ class StereoLineMatcher : public OptionManager {
   std::vector<size_t> mLeft_;   ///< Left match counts
   std::vector<size_t> mRight_;  ///< Right match counts
 
-  FT distTh_;  ///< Distance threshold (0 = auto)
+  FT distTh_;  ///< Largest descriptor distance of a match (0 = no limit)
 
  public:
   typedef typename descriptor_creator::FdcPtr FdcPtr;  ///< Descriptor creator pointer type
@@ -66,7 +66,7 @@ class StereoLineMatcher : public OptionManager {
   /// @param maxDist Maximum line distance in pixels
   /// @param angleTh Maximum angle difference between matching lines
   /// @param minYOverlap Minimum Y overlap ratio (0-1)
-  /// @param distTh Descriptor distance threshold (0 = auto)
+  /// @param distTh Largest descriptor distance of a match (0 = no limit)
   /// @param r Radius for radius matching
   /// @param kk Number of nearest neighbors
   StereoLineMatcher(descriptor_creator& cL,
@@ -89,7 +89,8 @@ class StereoLineMatcher : public OptionManager {
         distTh_(distTh) {
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
+    this->options_.push_back(
+        OptionManager::OptionEntry("distTh", distTh, type, "Largest descriptor distance (0 = no limit)."));
   }
 
   /// @brief Construct with shared pointer descriptor creators.
@@ -99,7 +100,7 @@ class StereoLineMatcher : public OptionManager {
   /// @param maxDist Maximum line distance in pixels (default: 10000)
   /// @param angleTh Maximum angle difference (default: 5)
   /// @param minYOverlap Minimum Y overlap ratio (default: 0.5)
-  /// @param distTh Descriptor distance threshold (default: 0)
+  /// @param distTh Largest descriptor distance of a match, 0 = no limit (default: 0)
   /// @param r Radius for radius matching (default: 0)
   /// @param kk Number of nearest neighbors (default: 0)
   StereoLineMatcher(const FdcPtr& cL = FdcPtr(),
@@ -127,7 +128,8 @@ class StereoLineMatcher : public OptionManager {
 
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
+    this->options_.push_back(
+        OptionManager::OptionEntry("distTh", distTh, type, "Largest descriptor distance (0 = no limit)."));
   }
 
   /// @brief Match with pre-computed descriptors.
@@ -192,6 +194,8 @@ class StereoLineMatcher : public OptionManager {
              const descriptor_vector& dscR,
              const match_vector& candidates,
              match_vector& matches) {
+    static_cast<void>(left);
+    static_cast<void>(right);
     bfm.trainMatches(dscL, dscR, candidates);
 
     const match_vector& candidatesL = bfm.graph().distances;
@@ -199,17 +203,6 @@ class StereoLineMatcher : public OptionManager {
 
     match_vector candidatesR = candidatesL;
     std::vector<size_t> relationsR;
-
-    size_t count = 0;
-    size_t startL = 0;
-    FT mean = 0;
-    for_each(relationsL.begin() + 1, relationsL.end(), [&](size_t endL) {
-      if (endL == startL) return;
-
-      ++count;
-      mean += candidatesL[startL].distance;
-      startL = endL;
-    });
 
     std::sort(candidatesR.begin(), candidatesR.end(),
               [](const match_type& fml, const match_type& fmr) { return fml.matchIdx < fmr.matchIdx; });
@@ -228,10 +221,8 @@ class StereoLineMatcher : public OptionManager {
           // sort by distance
           std::sort(diter, dend);
           relationsR[idx + 1] = static_cast<size_t>(dend - dbeg);
-          mean += diter->distance;
           diter = dend;
           ++idx;
-          ++count;
         }
         for (; idx < match_idx; ++idx) relationsR[idx + 1] = relationsR[idx];
       }
@@ -243,18 +234,13 @@ class StereoLineMatcher : public OptionManager {
         // sort by distance
         std::sort(diter, dend);
         relationsR[idx + 1] = static_cast<size_t>(dend - dbeg);
-        mean += diter->distance;
         ++idx;
-        ++count;
       }
       for (; idx < dscR.size(); ++idx) relationsR[idx + 1] = relationsR[idx];
     }
 
-    mean /= static_cast<FT>(count);
-    mean *= 2;
-
     matches.reserve(candidatesL.size() / 10);
-    startL = 0;
+    size_t startL = 0;
     for_each(relationsL.begin() + 1, relationsL.end(), [&](size_t endL) {
       size_t sizeL = endL - startL;
       if (sizeL == 0) return;
@@ -267,12 +253,8 @@ class StereoLineMatcher : public OptionManager {
 
       const match_type& fmR = candidatesR[startR];
 
-      FT llow = left[static_cast<size_t>(fmL.queryIdx)].length(),
-         lhigh = right[static_cast<size_t>(fmL.matchIdx)].length();
-      if (llow > lhigh) std::swap(llow, lhigh);
-
       // L-R-Check
-      if (fmR.queryIdx == fmL.queryIdx) {
+      if (fmR.queryIdx == fmL.queryIdx && (distTh_ == 0 || fmL.distance <= distTh_)) {
         /*
         if (lsim > 0.05) {
             if (sizeR == 1 && sizeL == 1)
@@ -287,7 +269,7 @@ class StereoLineMatcher : public OptionManager {
     });
   }
 
-  /// @brief Apply an option: distTh, the distance threshold, which the matching does not read yet.
+  /// @brief Apply an option: distTh, the largest descriptor distance of a match.
   /// @param name Option name
   /// @param value New option value; one out of range is ignored
   void setOptionImpl(const std::string& name, double value) override {

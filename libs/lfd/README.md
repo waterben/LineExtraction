@@ -97,7 +97,9 @@ class LineMatching;
 **Pairwise Line Matcher** (`PairwiseLineMatcher.hpp`):
 
 - Matches between two images
-- Geometric constraint support
+- Geometric constraint support: angles, crossing points, distances and sides of
+  two lines of one image are compared with the ones of their matches in the
+  other image, so the images may be rotated against each other
 - Distance ratio testing
 - Cross-checking
 - Needs ARPACK, BLAS and SuperLU, so a target using it links `@superlu` and does
@@ -129,9 +131,14 @@ class LineMatching;
 
 **Motion Line Filter** (`MotionLineFilter.hpp`):
 
-- Optical flow constraints
-- Motion consistency validation
-- Temporal tracking support
+- Moves the lines of the previous frame by the expected movement and pairs them
+  with the new lines nearby: the image is divided into 12 by 12 cells, and a
+  pair needs lines in the same or in neighboring cells
+- Rejects a pair whose angles differ by more than `angleTh` degrees, measured
+  around the circle
+- Rejects a pair whose start points and end points are both more than
+  `maxPixelDist` pixels apart; one near end is enough, because a detector often
+  finds only a part of a line. 0 sets no limit beyond the cells
 
 **Global Rotation Filter** (`GlobalRotationFilter.hpp`):
 
@@ -176,6 +183,10 @@ class StereoLineMatcher {
 };
 ```
 
+`distTh` is the largest descriptor distance of a match. With 0, the default, the
+line matcher sets no limit and the point matcher takes twice the mean distance of
+the best matches. The scale of the distances depends on the descriptor.
+
 **Motion Matchers** (`MotionLineMatcher.hpp`, `MotionPointMatcher.hpp`):
 
 ```cpp
@@ -185,6 +196,11 @@ class MotionLineMatcher {
   // Supports optical flow constraints
 };
 ```
+
+`distTh` is the largest distance in pixels between a line or point and its
+predecessor after the expected movement, 1000 by default, 0 for no limit. The
+line matcher hands it to its filter as `maxPixelDist`. A value near the error of
+the expected movement drops many wrong matches.
 
 **Motion Descriptors** (`MotionDescriptor.hpp`):
 

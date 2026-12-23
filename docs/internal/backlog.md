@@ -25,27 +25,18 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Descriptors and matchers
 
-Each of these changes matches or descriptor values, so measure the matching
-before and after.
-
-- **Distance thresholds without effect.** The line and point matchers of
-  `libs/lfd` store `distTh` and `MotionLineFilter` stores `maxPixelDist`, but no
-  matching reads them. Use them, or drop the options.
-- **Angles around 0 degrees.** `MotionLineFilter::filter` compares two angles
-  without wrapping, so lines at 1 and 359 degrees are 358 degrees apart and never
-  match.
-- **`PairwiseLineMatcher` mixes its two images.** The length ratio of a left line
-  is computed with the length of the right line, and the side a right line lies
-  on with the direction of the left one.
-- **Samples just outside the image.** The interpolators cast a position to `int`,
-  which rounds toward 0, so a position between -1 and 0 is extrapolated from the
-  first two pixels instead of interpolated with the border.
-- **`FastMean` leaves the image.** `imgproc/mean.hpp` trims the line to the image
-  and then samples the untrimmed one, bounded along its main axis only, and
-  leaves the variance unset when nothing is sampled.
-- **`GchGradImgInterpolate` with one band.** On equal float values rounding can put
-  the variance just below 0, and its root is NaN. `GchImgInterpolate` and
-  `GchGradInterpolate` clamp it.
+- **`Mean` reads outside the image.** `imgproc/mean.hpp` trims the line to a box
+  that ends one pixel too late, and samples a line that lies outside the image
+  untrimmed. `FastMean` in the same file shows a way to stay inside.
+- **`MeanSampled` and `FastMeanSampled` take the wrong distance.** They subtract
+  1 from the length divided by the number of samples, so a line with fewer
+  pixels than samples gets a distance of 0 or below. `Mean` then never ends or
+  returns 0.
+- **`MotionLineFilter` and lines outside the image.** A previous line that the
+  expected movement carries out of the image stops the program with an assertion
+  or an exception, because its cells do not exist. The cells of the new lines
+  also use another scale than the ones of the previous lines (12 against 11
+  cells per image side), so the search is lopsided toward the right and bottom.
 
 ## Other
 
