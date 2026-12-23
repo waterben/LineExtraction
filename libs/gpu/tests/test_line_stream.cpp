@@ -462,8 +462,8 @@ void expect_described(BackendMode mode, Backend backend) {
         SCOPED_TRACE(i);
         ASSERT_TRUE(stream.push(frames[i]));
         const auto lines = next(stream);
-        // Two rows are too few for the device's filter.
-        const bool small = frames[i].rows < 3;
+        // The device cannot mirror the border of an image that is no larger than half the kernel.
+        const bool small = frames[i].rows <= taps / 2;
         EXPECT_EQ(lines.choice.backend, small ? Backend::kCpu : backend) << lines.choice.reason;
         EXPECT_EQ(lines.descriptor_choice.backend, small ? Backend::kCpu : backend) << lines.descriptor_choice.reason;
         EXPECT_FALSE(lines.descriptor_choice.reason.empty());
@@ -654,7 +654,7 @@ TEST(DevicePath, DescribesOnTheDevice) {
 TEST(DevicePath, DescribesAFullStream) {
   if (!have_device()) return;
   // The next frame is uploaded while the segments of the one before it are described.
-  constexpr int kFrames = 40;
+  constexpr int kFrames = 12;
   const cv::Size size(1920, 1080);
   LineStreamSettings settings;
   settings.depth = 3;

@@ -15,7 +15,7 @@
 namespace lsfm {
 namespace detail {
 
-/// @brief Make the descriptors of lines from the sums of their bands.
+/// @brief Make the descriptors of lines from the sums of their bands, on OpenCV's threads.
 /// @param bands The bands of the regions.
 /// @param sums `CV_32FC1` with one row of `bands.size()` sums per line.
 /// @return A matrix of its own, with one descriptor per row of `sums`.
