@@ -163,6 +163,9 @@ expand_template(
         "#cmakedefine HAVE_CLAMDBLAS\n": "/* #undef HAVE_CLAMDBLAS */\n",
         "#cmakedefine HAVE_CLAMDFFT\n": "/* #undef HAVE_CLAMDFFT */\n",
         "#cmakedefine HAVE_CLP\n": "/* #undef HAVE_CLP */\n",
+        # Off with CUDA too: only cv::cuda::gemm() calls cuBLAS, whose library is
+        # larger than the other ones together. Without it that function throws.
+        "#cmakedefine HAVE_CUBLAS\n": "/* #undef HAVE_CUBLAS */\n",
         "#cmakedefine HAVE_CUDNN\n": "/* #undef HAVE_CUDNN */\n",
         "#cmakedefine HAVE_DIRECTX\n": "/* #undef HAVE_DIRECTX */\n",
         "#cmakedefine HAVE_DIRECTX_NV12\n": "/* #undef HAVE_DIRECTX_NV12 */\n",
@@ -227,12 +230,10 @@ expand_template(
     }) | select({
         ":have_cuda": {
             "#cmakedefine HAVE_CUDA\n": "#define HAVE_CUDA\n",
-            "#cmakedefine HAVE_CUBLAS\n": "#define HAVE_CUBLAS\n",
             "#cmakedefine HAVE_CUFFT\n": "#define HAVE_CUFFT\n",
         },
         "//conditions:default": {
             "#cmakedefine HAVE_CUDA\n": "/* #undef HAVE_CUDA */\n",
-            "#cmakedefine HAVE_CUBLAS\n": "/* #undef HAVE_CUBLAS */\n",
             "#cmakedefine HAVE_CUFFT\n": "/* #undef HAVE_CUFFT */\n",
         },
     }) | select(

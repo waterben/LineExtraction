@@ -487,6 +487,9 @@ random strokes under weak noise, with 2571 segments at 1920x1080 and 10260 at
 - The GPU keeps up with 30 frames per second at both sizes: no frame was dropped once
   the kernels were compiled. The CPU does not at 1920x1080: with a median of 63.5 ms on
   Linux and 59.6 ms on Windows it dropped 53 and 43 of 300 frames.
+- The budget for line detection is 20 ms from a frame to its segments, for 95 of 100
+  frames of 1920x1080 at 30 per second. It leaves 13 ms of the frame's 33 for what reads
+  the segments. The slowest run above takes 16.6 ms.
 - At 1920x1080 the times follow the card's clock. The card is busy for about 15 percent
   of the time, and the driver sometimes lowers its clock from 1569 MHz to between 911
   and 1063 within a run. The Linux run with the median of 7.87 ms stayed at 1569 MHz,
