@@ -1273,7 +1273,7 @@ def test_line_stream_descriptors() -> None:
     assert empty.descriptors is not None
     assert empty.descriptors.shape == (0, 72)
 
-    plain = le_gpu.LineStream(0.004, 0.012, 10, 2.0, 3, 2, policy)
+    plain = le_gpu.LineStream(0.004, 0.012, 10, 0, 2.0, 0, 3, 2, policy)
     assert plain.push(image)
     without = plain.pop()
     assert without is not None
