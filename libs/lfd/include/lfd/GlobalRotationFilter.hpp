@@ -1,226 +1,191 @@
 //*****************************************************************************************
-/// \copyright (c) 2016-2026 Manuel Lange & Benjamin Wassermann
+/// \copyright (c) 2016-2026 Benjamin Wassermann
 // ---------------------------------------------------------------------------------------
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file GlobalRotationFilter.hpp
-/// @brief Global rotation-based feature filtering.
-/// Provides filtering based on global rotation constraints between feature sets.
+/// @brief Filter of line pairs by the rotation between two images.
+/// The rotation is estimated from the directions and lengths of all lines, as described by
+/// L. Zhang and R. Koch, "An efficient and robust line segment matching approach based on LBD
+/// descriptor and pairwise geometric consistency", Journal of Visual Communication and Image
+/// Representation 24(7), 2013.
 
 #pragma once
 
 #include <geometry/line.hpp>
-#include <lfd/FeatureMatcher.hpp>
-#include <opencv2/imgproc/imgproc.hpp>
+#include <lfd/FeatureFilter.hpp>
 #include <utility/option_manager.hpp>
 
 #include <algorithm>
-#include <valarray>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <numbers>
+#include <vector>
 
 namespace lsfm {
 
-/// @brief Global rotation-based feature filter.
-/// Computes an approximate global rotation angle between two image feature sets
-/// using angle and length histograms, then filters matches based on rotation
-/// and length consistency.
+/// @brief Rejects line pairs that do not fit the rotation between the images.
+/// Two histograms over the line directions are built per image, one of the number of lines and
+/// one of their accumulated length. The rotation is the shift that brings both kinds of histograms
+/// closest together. It is trusted only if they are similar after that shift, and if no clearly
+/// different rotation fits nearly as well, as it happens with the right angles of buildings. A pair
+/// is rejected if the angle between its lines is far from a trusted
+/// rotation, or if one of its lines is much longer than the other. Without a trusted rotation
+/// only the lengths count.
 /// @tparam FT Float type for computations
-/// @tparam GV Geometric vector type containing line segments
+/// @tparam GV Geometric vector type (e.g., std::vector<LineSegment<FT>>)
 template <class FT, class GV>
 class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
-  /// @brief Pre-computed line data for filtering.
-  struct LineData {
-    /// @brief Construct line data.
-    /// @param a Line angle in radians
-    /// @param l Line length
-    LineData(FT a = 0, FT l = 0) : angle(a), length(l) {}
-
-    FT angle;   ///< Line angle in radians
-    FT length;  ///< Line length in pixels
-  };
-
-  std::vector<LineData> ldLeft_;   ///< Pre-computed data for left image lines
-  std::vector<LineData> ldRight_;  ///< Pre-computed data for right image lines
-
  public:
-  typedef FT float_type;                   ///< Float type used
-  typedef GV geometric_vector;             ///< Geometric vector type
-  typedef LineSegment<FT> geometric_type;  ///< Geometric element type
+  typedef FT float_type;                   ///< @brief Float type used.
+  typedef GV geometric_vector;             ///< @brief Geometric vector type.
+  typedef LineSegment<FT> geometric_type;  ///< @brief Geometric element type.
 
-  static const FT TwoPI;  ///< Constant for 2 * PI
+  using FeatureFilter<FT>::filter;
 
-  /// @brief Construct a global rotation filter with default parameters.
-  GlobalRotationFilter()
-      : ldLeft_(),
-        ldRight_(),
-        rot_(0),
-        rotUsable_(false),
-        resScale_(10),
-        histDiff_(static_cast<FT>(0.49)),
-        lengthDiff_(static_cast<FT>(0.5)),
-        lengthTh_(4),
-        angleTh_(static_cast<FT>(CV_PI / 8)) {
-    // std::string type = (sizeof(float_type) > 4 ? "FT" : "float");
-    // this->options_.push_back(OptionManager::OptionEntry("k", k, "int", "Number of nearest neighbors."));
-    // this->options_.push_back(OptionManager::OptionEntry("radius", radius, type, "Max distance between
-    // descriptors."));
-  }
+  /// @brief Construct a filter without lines.
+  GlobalRotationFilter() : left_(), right_() {}
 
-  /// @brief Train the filter by computing the global rotation between two sets.
-  /// Builds angle and length histograms to estimate the approximate global
-  /// rotation angle and determines whether the rotation estimate is reliable.
-  /// @param left Left image line segments
-  /// @param right Right image line segments
+  /// @brief Estimate the rotation between two images and keep the lines for filtering.
+  /// @param left Lines of the left image.
+  /// @param right Lines of the right image.
   void train(const GV& left, const GV& right) {
-    ldLeft_.resize(left.size());
-    ldRight_.resize(right.size());
-
-    FT rotationAngle = TwoPI;
-
-    // step 1: compute the angle histogram of lines in the left and right images
-    unsigned int dim = static_cast<unsigned int>(360 / resScale_);  // number of the bins of histogram
-    unsigned int index;                                             // index in the histogram
-
-    FT direction;
-    FT scalar = 180 / static_cast<FT>(resScale_ * CV_PI);      // used when compute the index
-    FT angleShift = static_cast<FT>(resScale_ * CV_PI) / 360;  // make sure zero is the middle of the interval
-
-    std::valarray<FT> angleHistLeft(static_cast<FT>(0), dim);
-    std::valarray<FT> angleHistRight(static_cast<FT>(0), dim);
-    std::valarray<FT> lengthLeft(
-        static_cast<FT>(0), dim);  // lengthLeft[i] store the total line length of all the lines in the ith angle bin.
-    std::valarray<FT> lengthRight(static_cast<FT>(0), dim);
-
-
-    for (unsigned int i = 0; i < left.size(); ++i) {
-      direction = (ldLeft_[i].angle = left[i].angle()) + static_cast<FT>(CV_PI) + angleShift;
-      direction = direction < TwoPI ? direction : (direction - TwoPI);
-      index = static_cast<unsigned int>(direction * scalar);
-      ++angleHistLeft[index];
-      lengthLeft[index] += (ldLeft_[i].length = left[i].length());
-    }
-
-    for (unsigned int i = 0; i < right.size(); ++i) {
-      direction = (ldRight_[i].angle = right[i].angle()) + static_cast<FT>(CV_PI) + angleShift;
-      direction = direction < TwoPI ? direction : (direction - TwoPI);
-      index = static_cast<unsigned int>(direction * scalar);
-      ++angleHistRight[index];
-      lengthRight[index] += (ldRight_[i].length = right[i].length());
-    }
-
-    FT tmp =
-        static_cast<FT>((1 / cv::norm(cv::_InputArray(&angleHistLeft[0], static_cast<int>(angleHistLeft.size())))));
-    angleHistLeft *= tmp;
-    tmp = static_cast<FT>((1 / cv::norm(cv::_InputArray(&angleHistRight[0], static_cast<int>(angleHistRight.size())))));
-    angleHistRight *= tmp;
-    tmp = static_cast<FT>((1 / cv::norm(cv::_InputArray(&lengthLeft[0], static_cast<int>(lengthLeft.size())))));
-    lengthLeft *= tmp;
-    tmp = static_cast<FT>((1 / cv::norm(cv::_InputArray(&lengthRight[0], static_cast<int>(lengthRight.size())))));
-    lengthRight *= tmp;
-
-
-    // step 2: find shift to decide the approximate global rotation
-    std::vector<FT> difVec(dim);  // the difference vector between left histogram and shifted right histogram
-    FT minDif = 10;               // the minimal angle histogram difference
-    FT secondMinDif = 10;         // the second minimal histogram difference
-    unsigned int minShift = std::numeric_limits<unsigned int>::max();  // the shift of right angle histogram when
-                                                                       // minimal difference achieved
-    [[maybe_unused]] unsigned int
-        secondMinShift;  // the shift of right angle histogram when second minimal difference achieved
-
-    std::vector<FT> lengthDifVec(dim);  // the length difference vector between left and right
-    FT minLenDif = 10;                  // the minimal length difference
-    FT secondMinLenDif = 10;            // the second minimal length difference
-    unsigned int minLenShift = std::numeric_limits<unsigned int>::max();  // the shift of right length vector when
-                                                                          // minimal length difference achieved
-    [[maybe_unused]] unsigned int
-        secondMinLenShift;  // the shift of right length vector when the second minimal length difference achieved
-
-    FT normOfVec;
-    for (unsigned int shift = 0; shift < dim; ++shift) {
-      for (unsigned int j = 0; j < dim; ++j) {
-        index = j + shift;
-        index = index < dim ? index : (index - dim);
-        difVec[j] = angleHistLeft[j] - angleHistRight[index];
-        lengthDifVec[j] = lengthLeft[j] - lengthRight[index];
-      }
-
-      // find the minShift and secondMinShift for angle histogram
-      normOfVec = static_cast<FT>(cv::norm(difVec));
-      if (normOfVec < secondMinDif) {
-        if (normOfVec < minDif) {
-          secondMinDif = minDif;
-          secondMinShift = minShift;
-          minDif = normOfVec;
-          minShift = shift;
-        } else {
-          secondMinDif = normOfVec;
-          secondMinShift = shift;
-        }
-      }
-
-      // find the minLenShift and secondMinLenShift of length vector
-      normOfVec = static_cast<FT>(cv::norm(lengthDifVec));
-      if (normOfVec < secondMinLenDif) {
-        if (normOfVec < minLenDif) {
-          secondMinLenDif = minLenDif;
-          secondMinLenShift = minLenShift;
-          minLenDif = normOfVec;
-          minLenShift = shift;
-        } else {
-          secondMinLenDif = normOfVec;
-          secondMinLenShift = shift;
-        }
-      }
-    }
-
-
-    rotationAngle = minShift * resScale_;
-    if (rotationAngle > 90 && 360 - rotationAngle > 90) {
-      // In most case we believe the rotation angle between two image pairs should belong to [-Pi/2, Pi/2]
-      rotationAngle = rotationAngle - 180;
-    }
-    rotationAngle = static_cast<FT>(rotationAngle * CV_PI) / 180;
-
-    // check whether there exist an approximate global rotation angle between image pair
-    rotUsable_ = (minDif < histDiff_ && minLenDif < lengthDiff_);
-
-    // std::cout << "minimal histgram distance = " << minDif << ", Approximate global rotation angle = " <<
-    // rotationAngle << endl;
-    rot_ = rotationAngle;
+    left_ = measure(left);
+    right_ = measure(right);
+    trusted_ = estimateRotation(Histograms(left_), Histograms(right_));
   }
 
-  /// @brief Filter a match candidate by index.
-  /// Checks angle consistency (accounting for global rotation) and length ratio.
-  /// If no reliable rotation was found, only length is checked.
-  /// @param lfIdx Left feature index
-  /// @param rfIdx Right feature index
-  /// @return True if the match should be rejected
+  /// @brief Check if a pair should be rejected.
+  /// @param lfIdx Index of the left line.
+  /// @param rfIdx Index of the right line.
+  /// @return True if the pair does not fit, or if one of its lines has no length.
+  /// @throws std::out_of_range if the filter was not trained with a line of that index.
   bool filter(int lfIdx, int rfIdx) const override {
-    const LineData& left = ldLeft_[static_cast<size_t>(lfIdx)];
-    const LineData& right = ldRight_[static_cast<size_t>(rfIdx)];
-
-    // only length check
-    if (!rotUsable_) return (std::abs(left.length - right.length) / std::min(left.length, right.length)) > lengthTh_;
-
-    FT adiff = std::abs(left.angle + rot_ - right.angle);
-    return (std::abs(TwoPI - adiff) > angleTh_ && adiff > angleTh_) ||
-           ((std::abs(left.length - right.length) / std::min(left.length, right.length)) > lengthTh_);
+    const Direction& l = left_.at(static_cast<std::size_t>(lfIdx));
+    const Direction& r = right_.at(static_cast<std::size_t>(rfIdx));
+    const FT shorter = std::min(l.length, r.length);
+    if (!(shorter > 0) || std::abs(l.length - r.length) > maxLengthDifference * shorter) return true;
+    return trusted_ && std::abs(wrap(r.angle - l.angle - rotation_)) > maxAngleDifference;
   }
 
  private:
-  FT rot_;          ///< Estimated global rotation angle in radians
-  bool rotUsable_;  ///< Whether the rotation estimate is reliable
+  static constexpr std::size_t binCount = 36;  ///< Bins of 10 degrees.
+  static constexpr FT fullTurn = 2 * std::numbers::pi_v<FT>;
+  static constexpr FT binSize = fullTurn / static_cast<FT>(binCount);
+  static constexpr FT maxAngleDifference = fullTurn / 16;        ///< 22.5 degrees.
+  static constexpr FT maxLengthDifference = static_cast<FT>(4);  ///< Relative to the shorter line.
+  static constexpr FT maxCountDistance = static_cast<FT>(0.49);  ///< For a trusted rotation.
+  static constexpr FT maxLengthDistance = static_cast<FT>(0.5);  ///< For a trusted rotation.
+  static constexpr FT maxAmbiguity = static_cast<FT>(0.9);       ///< Relative to the distance of another rotation.
+  static constexpr FT roundingError = static_cast<FT>(0.001);    ///< Distances closer than this are equal.
+  static constexpr std::size_t minBinsApart = 5;                 ///< From here on a rotation is another one.
 
-  FT resScale_;    ///< Histogram bin resolution in degrees
-  FT histDiff_;    ///< Max angle histogram difference for usable rotation
-  FT lengthDiff_;  ///< Max length histogram difference for usable rotation
+  /// @brief What the filter needs of a line.
+  struct Direction {
+    FT angle{0};   ///< Direction in radians.
+    FT length{0};  ///< Length in pixels.
+  };
 
-  FT lengthTh_;  ///< Length ratio threshold for filtering
-  FT angleTh_;   ///< Angle threshold in radians for filtering
+  typedef std::array<FT, binCount> Histogram;
+
+  /// @brief The two direction histograms of an image, each with the sum 1.
+  struct Histograms {
+    /// @brief Collect the histograms.
+    /// @param lines The lines of the image. The ones without a length have no direction and are left out.
+    explicit Histograms(const std::vector<Direction>& lines) {
+      FT number = 0, sum = 0;
+      for (const Direction& l : lines) {
+        if (!(l.length > 0)) continue;
+        const std::size_t bin = binOf(l.angle);
+        count[bin] += 1;
+        length[bin] += l.length;
+        number += 1;
+        sum += l.length;
+      }
+      if (!(number > 0)) return;
+      empty = false;
+      count = smooth(count, number);
+      length = smooth(length, sum);
+    }
+
+    /// @brief Normalize a histogram and spread each bin over its neighbors, so that a small change of a direction near
+    /// a bin's border changes little.
+    static Histogram smooth(const Histogram& h, FT sum) {
+      Histogram ret{};
+      for (std::size_t i = 0; i != binCount; ++i)
+        ret[i] = (h[(i + binCount - 1) % binCount] + 2 * h[i] + h[(i + 1) % binCount]) / (4 * sum);
+      return ret;
+    }
+
+    Histogram count{};   ///< Share of the lines per direction.
+    Histogram length{};  ///< Share of the accumulated length per direction.
+    bool empty{true};    ///< No line has a direction.
+  };
+
+  std::vector<Direction> left_;   ///< Lines of the left image.
+  std::vector<Direction> right_;  ///< Lines of the right image.
+  FT rotation_{0};                ///< Estimated rotation from left to right in radians.
+  bool trusted_{false};           ///< Whether the estimated rotation is used.
+
+  /// @brief Bring an angle into the range from -pi to pi.
+  static FT wrap(FT angle) { return std::remainder(angle, fullTurn); }
+
+  /// @brief Get the bin of a direction. The bins are centered on the multiples of their size, so
+  /// that horizontal and vertical lines, the most frequent ones, lie far from the bins' borders.
+  static std::size_t binOf(FT angle) {
+    const int bin = static_cast<int>(std::lround(wrap(angle) / binSize));
+    return static_cast<std::size_t>(bin + static_cast<int>(binCount)) % binCount;
+  }
+
+  /// @brief Get direction and length of each line.
+  static std::vector<Direction> measure(const GV& lines) {
+    std::vector<Direction> ret;
+    ret.reserve(lines.size());
+    for (const auto& l : lines) {
+      Direction d;
+      if (!l.empty() && std::isfinite(l.length()) && std::isfinite(l.angle())) {
+        d.angle = l.angle();
+        d.length = l.length();
+      }
+      ret.push_back(d);
+    }
+    return ret;
+  }
+
+  /// @brief Get the Euclidean distance of a histogram to another one that is turned back by some bins.
+  static FT distance(const Histogram& left, const Histogram& right, std::size_t shift) {
+    FT sum = 0;
+    for (std::size_t i = 0; i != binCount; ++i) {
+      const FT d = left[i] - right[(i + shift) % binCount];
+      sum += d * d;
+    }
+    return std::sqrt(sum);
+  }
+
+  /// @brief Find the rotation with the most similar histograms.
+  /// @return True if the histograms are similar enough to trust the rotation.
+  bool estimateRotation(const Histograms& left, const Histograms& right) {
+    rotation_ = 0;
+    if (left.empty || right.empty) return false;
+
+    std::array<FT, binCount> distances{};
+    for (std::size_t shift = 0; shift != binCount; ++shift)
+      distances[shift] = distance(left.count, right.count, shift) + distance(left.length, right.length, shift);
+    const std::size_t best =
+        static_cast<std::size_t>(std::min_element(distances.begin(), distances.end()) - distances.begin());
+    rotation_ = wrap(static_cast<FT>(best) * binSize);
+
+    // the bins from minBinsApart above the best one to minBinsApart below it, around the circle
+    FT other = std::numeric_limits<FT>::max();
+    for (std::size_t i = minBinsApart; i <= binCount - minBinsApart; ++i)
+      other = std::min(other, distances[(best + i) % binCount]);
+    return distances[best] + roundingError < maxAmbiguity * other &&
+           distance(left.count, right.count, best) < maxCountDistance &&
+           distance(left.length, right.length, best) < maxLengthDistance;
+  }
 };
-
-template <class FT, class GV>
-const FT GlobalRotationFilter<FT, GV>::TwoPI = static_cast<FT>(2 * CV_PI);
 
 }  // namespace lsfm

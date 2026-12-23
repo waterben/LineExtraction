@@ -49,7 +49,7 @@ whether they are reimplementations or adaptations of someone else's source.
 |------|--------------|--------|
 | `libs/imgproc/include/imgproc/pc_lgf.hpp`, `pc_sqf.hpp`, `quadratureLGF.hpp` | Kovesi's phase congruency method | Reimplementation of the published method in C++; no copied code found. Kovesi's MATLAB code is under an MIT-style license, so even an adaptation would be compatible. |
 | `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` | Lilian Zhang's LBD ("adapted from Lilian Zhang's work") | **Open.** The license of Zhang's original LineMatchingLib was not found. OpenCV contrib's `line_descriptor` ships a Zhang-derived LBD under Apache-2.0. The authors of this file should confirm whether it was rewritten or copied. |
-| `libs/lfd/include/lfd/PairwiseLineMatcher.hpp` | Spectral matching (Leordeanu & Hebert), as used in Zhang's LineMatchingLib | **Open**, same question as the LBD descriptor. Uses arpack++ (BSD-3-Clause). |
+| `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `GlobalRotationFilter.hpp` | Line matching method of Zhang and Koch (JVCIR 2013), with the spectral matching of Leordeanu and Hebert (ICCV 2005) | Implementation of the published method, written from the publications. |
 
 ## Bazel dependencies
 
