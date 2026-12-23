@@ -28,6 +28,8 @@ constexpr unsigned int kLrRowDistance = 2;  ///< @brief The distance of the two 
 constexpr int kLrSideRows = 2;              ///< @brief The rows of a side
 
 /// @brief The helper of `lib_lfd` for gradients of element type `G` and an image of element type `I`.
+/// @tparam G Element type of the two gradients.
+/// @tparam I Element type of the image.
 template <class G, class I>
 using LrHelper = GchGradImgInterpolate<float,
                                        kLrSideWidth,
@@ -37,6 +39,8 @@ using LrHelper = GchGradImgInterpolate<float,
                                        FastRoundNearestInterpolator<float, I>>;
 
 /// @brief The creator of the descriptors on the CPU, for the element types of `LrHelper`.
+/// @tparam G Element type of the two gradients.
+/// @tparam I Element type of the image.
 template <class G, class I>
 using LrCreator = FdcGenericLR<float, LineSegment<float>, LrHelper<G, I>>;
 
