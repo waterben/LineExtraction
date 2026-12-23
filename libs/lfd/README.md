@@ -134,6 +134,9 @@ class LineMatching;
 - Moves the lines of the previous frame by the expected movement and pairs them
   with the new lines nearby: the image is divided into 12 by 12 cells, and a
   pair needs lines in the same or in neighboring cells
+- Takes lines that leave the image, before or after the movement: up to one cell
+  outside, a line counts in the cells at the border; farther outside it has no
+  pairs
 - Rejects a pair whose angles differ by more than `angleTh` degrees, measured
   around the circle
 - Rejects a pair whose start points and end points are both more than
@@ -155,8 +158,9 @@ class LineMatching;
 
 **Motion Point Filter** (`MotionPointFilter.hpp`):
 
-- Optical flow consistency
-- Motion validation
+- Moves the points of the previous frame by the expected movement and pairs them
+  with the new points in the same or in neighboring cells, by the same 12 by 12
+  cells and the same rule for the border as the motion line filter
 
 ### Feature Tools
 

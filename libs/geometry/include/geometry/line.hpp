@@ -1102,6 +1102,33 @@ typedef LineSegment2Vector<float> LineSegment2Vectorf;
 /// @brief Vector of double-precision 2D line segments.
 typedef LineSegment2Vector<double> LineSegment2Vectord;
 
+namespace detail {
+
+/// @brief Limit a range of positions along a line to a slab across one axis.
+///
+/// The points of the line are `p + t * d` on this axis. Called once for each axis, it leaves the range of t inside a
+/// box.
+/// @tparam FT Floating-point type.
+/// @param p Coordinate of the point at t = 0.
+/// @param d Change of the coordinate for each step of t.
+/// @param low Smallest coordinate inside.
+/// @param high Largest coordinate inside.
+/// @param[in,out] from Start of the range.
+/// @param[in,out] to End of the range.
+/// @return False if no point of the range is inside, or a coordinate is not a number; the range is then not usable.
+template <class FT>
+inline bool clipRange(FT p, FT d, FT low, FT high, FT& from, FT& to) {
+  if (d == 0) return p >= low && p <= high && from <= to;
+  const FT a = (low - p) / d, b = (high - p) / d;
+  const FT enter = d > 0 ? a : b, leave = d > 0 ? b : a;
+  if (!(enter <= to && leave >= from)) return false;
+  if (enter > from) from = enter;
+  if (leave < to) to = leave;
+  return from <= to;
+}
+
+}  // namespace detail
+
 /// @brief Trim an infinite line to a bounding box.
 ///
 /// Creates a line segment by trimming the infinite line to fit within

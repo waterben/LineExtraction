@@ -121,7 +121,8 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
   /// @brief Construct the base CC detector with NMS thresholds.
   /// @param th_low Lower gradient threshold (normalized, range 0-1, e.g., 0.004 ~ 1/255)
   /// @param th_high Upper gradient threshold (normalized, range 0-1, e.g., 0.012 ~ 3/255)
-  LsdCCBase(FT th_low = 0.004, FT th_high = 0.012) : th_low_(th_low), th_high_(th_high) {
+  LsdCCBase(FT th_low = static_cast<FT>(0.004), FT th_high = static_cast<FT>(0.012))
+      : th_low_(th_low), th_high_(th_high) {
     this->addManager(grad_);
     this->addManager(fit_);
 

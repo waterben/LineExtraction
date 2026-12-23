@@ -25,18 +25,6 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Descriptors and matchers
 
-- **`Mean` reads outside the image.** `imgproc/mean.hpp` trims the line to a box
-  that ends one pixel too late, and samples a line that lies outside the image
-  untrimmed. `FastMean` in the same file shows a way to stay inside.
-- **`MeanSampled` and `FastMeanSampled` take the wrong distance.** They subtract
-  1 from the length divided by the number of samples, so a line with fewer
-  pixels than samples gets a distance of 0 or below. `Mean` then never ends or
-  returns 0.
-- **`MotionLineFilter` and lines outside the image.** A previous line that the
-  expected movement carries out of the image stops the program with an assertion
-  or an exception, because its cells do not exist. The cells of the new lines
-  also use another scale than the ones of the previous lines (12 against 11
-  cells per image side), so the search is lopsided toward the right and bottom.
 - **`lineMatching.hpp` ignores a mask.** `lineMatchingLsdAndCV(cam0, cam1, lines0,
   lines1, mask)` never passes its mask on. The header also puts `using namespace cv`
   and a `typedef double FT` into every file that includes it.
@@ -49,6 +37,14 @@ come; each one would have caught a bug that was fixed by hand instead.
   for a line that meets the plane from the front. Tutorial 7 uses an upward
   line for that reason. The check for two parallel planes assigns a cross
   product to a scalar and would not compile if it were used.
+- **`LineSegment::trim2Box` keeps segments beside the box.** For a segment that
+  lies outside the box, but whose infinite line meets it (`geometry/line.hpp`),
+  it returns true and moves both ends to the point where that line enters the
+  box, instead of returning false. `LineTracer` works around it, `Mean` no longer
+  uses it. `detail::clipRange` in the same file gives the right answer.
+- **`LsdEP::edge()` does not compile when it is used.** The type `Edge` in
+  `lsd/lsd_ep.hpp` leaves out the number of directions, so it names another class
+  than the member the function returns.
 - **RCMG leaves a margin of its result unset.** `rcmg_core.hpp` creates the
   magnitude and derivative images without clearing them and then skips
   `(mask - 1) / 2` pixels at each side, one more at the bottom. What was in
@@ -76,10 +72,6 @@ come; each one would have caught a bug that was fixed by hand instead.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
-- **`LsdCP` swaps its two thresholds.** Its constructor passes `th_high` and
-  `th_low` to `LsdCCBase` in the wrong order (found by reading the code), so the
-  defaults keep only pixels above the upper threshold. Values set by name are not
-  affected. Swap them back, then measure the detector again.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

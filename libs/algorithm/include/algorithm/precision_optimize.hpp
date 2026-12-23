@@ -146,8 +146,8 @@ class PrecisionOptimize : public ValueManager {
   double stop_delta_;                        ///< Stop criterion threshold.
   int max_iterations_;                       ///< Max iterations (0 = solver default).
   double derivative_precision_;              ///< Numerical derivative delta.
-  double mean_param_;                        ///< Mean calculation parameter.
-  bool use_sampled_;                         ///< Use sampled mean (vs. continuous).
+  double mean_param_;                        ///< Distance of the samples in pixels, or their number.
+  bool use_sampled_;                         ///< Take mean_param_ samples along each line.
   bool use_fast_;                            ///< Use fast interpolation.
 
   /// @brief Register parameters with ValueManager.
@@ -216,14 +216,14 @@ class PrecisionOptimize : public ValueManager {
           if (v.type() != Value::NOT_A_VALUE) mean_param_ = static_cast<double>(v);
           return Value(mean_param_);
         },
-        "Mean calculation parameter");
+        "Pixels between two samples, or their number with use_sampled");
     this->add(
         "use_sampled",
         [this](const Value& v) -> Value {
           if (v.type() != Value::NOT_A_VALUE) use_sampled_ = v.getBool();
           return Value(use_sampled_);
         },
-        "Use sampled mean calculation");
+        "Take mean_param samples along each line");
     this->add(
         "use_fast",
         [this](const Value& v) -> Value {

@@ -429,8 +429,8 @@ mean gradient response along the segment.
 | `stop_delta` | 1e-7 | Stop criterion threshold |
 | `max_iterations` | 0 | Maximum iterations (0 = unlimited) |
 | `derivative_precision` | 1e-7 | Numerical derivative delta |
-| `mean_param` | 1.0 | Mean calculation parameter |
-| `use_sampled` | false | Use sampled mean calculation |
+| `mean_param` | 1.0 | Distance between two samples in pixels, or with `use_sampled` the number of samples along the line |
+| `use_sampled` | false | Take a fixed number of samples; set `mean_param` to it, 20 for example |
 | `use_fast` | false | Use fast interpolation |
 
 ```cpp
