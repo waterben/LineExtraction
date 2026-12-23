@@ -1210,7 +1210,7 @@ def test_line_stream_lets_other_threads_run_while_it_waits() -> None:
 def test_line_stream_descriptors() -> None:
     policy = le_gpu.BackendPolicy(mode="cpu")
     image = rectangle_image()
-    stream = le_gpu.LineStream(descriptors=(9, 7), policy=policy)
+    stream = le_gpu.LineStream(policy=policy, descriptors=(9, 7))
     assert stream.push(image)
     assert stream.push(np.zeros_like(image))
     lines = stream.pop()
@@ -1234,14 +1234,14 @@ def test_line_stream_descriptors() -> None:
     assert empty.descriptors is not None
     assert empty.descriptors.shape == (0, 72)
 
-    plain = le_gpu.LineStream(policy=policy)
+    plain = le_gpu.LineStream(0.004, 0.012, 10, 2.0, 3, 2, policy)
     assert plain.push(image)
     without = plain.pop()
     assert without is not None
     assert without.descriptors is None
     assert without.descriptor_backend is None
     with pytest.raises(ValueError, match="bands"):
-        le_gpu.LineStream(descriptors=(0, 7), policy=policy)
+        le_gpu.LineStream(policy=policy, descriptors=(0, 7))
 
 
 def test_line_stream_settings_and_refused_arrays() -> None:

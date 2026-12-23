@@ -715,6 +715,14 @@ TEST(LineChainsOnDevice, DescribesTheSegmentsOfTheLastImage) {
   EXPECT_GT(rows, 10000U);
   EXPECT_GT(without_a_line, 0U);
 
+  // The one segment of this image is a contour that has no line.
+  cv::Mat dot(40, 40, CV_8UC1, cv::Scalar(20));
+  cv::circle(dot, cv::Point(20, 20), 3, cv::Scalar(220), cv::FILLED);
+  ChainSettings unsplit;
+  unsplit.error_distance = 20.F;
+  EXPECT_EQ(device->detect(dot, unsplit).segments.size(), 1U);
+  EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));
+
   // What an image without a segment, or one that is refused, leaves behind has no descriptor.
   static_cast<void>(device->detect(cv::Mat(50, 40, CV_8UC1, cv::Scalar(90)), ChainSettings{}));
   EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));

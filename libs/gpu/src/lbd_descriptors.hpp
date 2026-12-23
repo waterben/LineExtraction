@@ -17,8 +17,8 @@ namespace detail {
 
 /// @brief Make the descriptors of lines from the sums of their bands, on OpenCV's threads.
 /// @param bands The bands of the regions.
-/// @param sums `CV_32FC1` with one row of `bands.size()` sums per line.
-/// @return A matrix of its own, with one descriptor per row of `sums`.
+/// @param sums `CV_32FC1` with one row of `bands.size()` sums per line, or any matrix without a row.
+/// @return A matrix of its own, with one descriptor of `bands.size()` values per row of `sums`.
 [[nodiscard]] cv::Mat lbd_descriptors(const LbdBands<float>& bands, const cv::Mat& sums);
 
 }  // namespace detail

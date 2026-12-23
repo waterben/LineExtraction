@@ -10,7 +10,8 @@ namespace lsfm {
 namespace detail {
 
 cv::Mat lbd_descriptors(const LbdBands<float>& bands, const cv::Mat& sums) {
-  cv::Mat descriptors(sums.size(), CV_32FC1);
+  // `sums` has no columns either where it is a range of no rows.
+  cv::Mat descriptors(sums.rows, bands.size(), CV_32FC1);
   // A descriptor takes about 2 microseconds, so those of a frame would take milliseconds one after the other.
   cv::parallel_for_(cv::Range(0, sums.rows), [&](const cv::Range& rows) {
     for (int row = rows.start; row != rows.end; ++row) {

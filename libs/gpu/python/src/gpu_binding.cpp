@@ -716,7 +716,7 @@ void bind_gpu(py::module_& m) {
       "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
       "the results in the order of the frames.")
       .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, int kernel_size, int depth,
-                       const std::optional<std::pair<int, int>>& descriptors, const BackendPolicy& policy) {
+                       const BackendPolicy& policy, const std::optional<std::pair<int, int>>& descriptors) {
              LineStreamSettings settings;
              settings.nms_th_low = th_low;
              settings.nms_th_high = th_high;
@@ -731,11 +731,11 @@ void bind_gpu(py::module_& m) {
            py::arg("min_pix") = LineStreamSettings().edge_min_pixels,
            py::arg("err_dist") = LineStreamSettings().split_error_distance,
            py::arg("kernel_size") = LineStreamSettings().grad_kernel_size,
-           py::arg("depth") = LineStreamSettings().depth, py::arg("descriptors") = py::none(),
-           py::arg("policy") = BackendPolicy(),
+           py::arg("depth") = LineStreamSettings().depth, py::arg("policy") = BackendPolicy(),
+           py::arg("descriptors") = py::none(),
            "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5), the most frames between push and pop,\n"
-           "and the number of bands and the band width of the LBD descriptors to compute, such as (9, 7), or None for\n"
-           "none. Raises ValueError for one out of range.")
+           "the policy, and the number of bands and the band width of the LBD descriptors to compute, such as (9, 7),\n"
+           "or None for none. Raises ValueError for one out of range.")
       .def(
           "push",
           [](Stream& stream, const py::array& image) {
