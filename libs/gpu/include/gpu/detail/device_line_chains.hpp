@@ -72,7 +72,7 @@ class DeviceLineChains {
   [[nodiscard]] LineChains detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times = nullptr);
 
  private:
-  /// @brief Find the chains of an image that was checked, whose derivatives `derive` computes.
+  // Find the chains of an image that was checked, whose derivatives `derive` computes.
   template <class Derive>
   LineChains find(const cv::Mat& image, const ChainSettings& settings, ChainTimes* times, Derive derive);
 

@@ -106,6 +106,7 @@ void run_stream(benchmark::State& state, lsfm::BackendMode mode, int pending) {
       return;
     }
     const auto lines = stream.pop();
+    if (!lines) break;  // one was pushed just now
     benchmark::DoNotOptimize(lines->segments.data());
     if (!ran_on(state, mode, lines->choice)) break;
   }

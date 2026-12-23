@@ -102,6 +102,14 @@ void expect_equal(const Segments& actual, const Segments& expected) {
   }
 }
 
+/// @brief The oldest pending frame of a stream, which has to have one.
+template <class Stream>
+auto next(Stream& stream) {
+  auto found = stream.pop();
+  if (!found) throw std::logic_error("no frame is pending");
+  return std::move(*found);
+}
+
 LineStream<float> cpu_stream(int depth = 2) {
   LineStreamSettings settings;
   settings.depth = depth;
@@ -114,15 +122,14 @@ TEST(Stream, FramesComeBackInOrder) {
   EXPECT_FALSE(stream.ready());
   int popped = 0;
   const auto pop = [&] {
-    const auto lines = stream.pop();
-    ASSERT_TRUE(lines.has_value());
-    EXPECT_EQ(lines->frame, static_cast<std::uint64_t>(popped));
-    EXPECT_EQ(lines->choice.backend, Backend::kCpu);
-    EXPECT_FALSE(lines->choice.reason.empty());
-    EXPECT_GT(lines->milliseconds, 0.0);
+    const auto lines = next(stream);
+    EXPECT_EQ(lines.frame, static_cast<std::uint64_t>(popped));
+    EXPECT_EQ(lines.choice.backend, Backend::kCpu);
+    EXPECT_FALSE(lines.choice.reason.empty());
+    EXPECT_GT(lines.milliseconds, 0.0);
     const Segments expected = reference(frame_of(popped));
     EXPECT_GT(expected.size(), 3U);
-    expect_equal(lines->segments, expected);
+    expect_equal(lines.segments, expected);
     ++popped;
   };
   for (int index = 0; index != 10; ++index) {
@@ -160,7 +167,7 @@ TEST(Stream, TheCallerMayReuseItsImage) {
   cv::Mat image = frame_of(4);
   ASSERT_TRUE(stream.push(image));
   image.setTo(0);
-  expect_equal(stream.pop()->segments, reference(frame_of(4)));
+  expect_equal(next(stream).segments, reference(frame_of(4)));
 }
 
 TEST(Stream, OneThreadPushesAndAnotherPops) {
@@ -248,7 +255,7 @@ TEST(Stream, PushDoesNotWaitForTheDetection) {
   EXPECT_FALSE(stream.ready());
   EXPECT_EQ(stream.pending(), 3);
   gate.open();
-  for (std::uint64_t number = 0; number != 3; ++number) EXPECT_EQ(stream.pop()->number, number);
+  for (std::uint64_t number = 0; number != 3; ++number) EXPECT_EQ(next(stream).number, number);
 }
 
 TEST(Stream, EndsAfterTheFrameInWorkAndDropsTheOthers) {
@@ -283,9 +290,9 @@ TEST(Stream, AnErrorBelongsToItsFrame) {
       EXPECT_EQ(stream.pending(), 0);
       continue;
     }
-    const auto found = stream.pop();
-    EXPECT_EQ(found->number, number);
-    expect_equal(lsfm::detail::to_line_segments<float>(found->chains), reference(frame_of(static_cast<int>(number))));
+    const auto found = next(stream);
+    EXPECT_EQ(found.number, number);
+    expect_equal(lsfm::detail::to_line_segments<float>(found.chains), reference(frame_of(static_cast<int>(number))));
   }
 }
 
@@ -319,9 +326,9 @@ TEST(Stream, TheFrameSizeMayChange) {
   LineStream<float> stream = cpu_stream();
   const std::vector<cv::Size> sizes{{320, 240}, {200, 300}, {64, 64}, {640, 480}, {320, 240}};
   const auto pop = [&] {
-    const auto lines = stream.pop();
-    const auto i = static_cast<std::size_t>(lines->frame);
-    expect_equal(lines->segments, reference(frame_of(static_cast<int>(i), sizes[i])));
+    const auto lines = next(stream);
+    const auto i = static_cast<std::size_t>(lines.frame);
+    expect_equal(lines.segments, reference(frame_of(static_cast<int>(i), sizes[i])));
   };
   for (std::size_t i = 0; i != sizes.size(); ++i) {
     ASSERT_TRUE(stream.push(frame_of(static_cast<int>(i), sizes[i])));
@@ -334,24 +341,24 @@ TEST(Stream, ARegionIsAnImageOfItsOwn) {
   LineStream<float> stream = cpu_stream();
   const cv::Mat region = frame_of(2)(cv::Rect(40, 30, 200, 160));
   ASSERT_TRUE(stream.push(region));
-  expect_equal(stream.pop()->segments, reference(region.clone()));
+  expect_equal(next(stream).segments, reference(region.clone()));
 
   // It may go to the device, which fails here, while `LsdChains` keeps a region on the CPU.
   BackendPolicy policy = policy_of(BackendMode::kCuda);
   policy.device = 1000;
   LineStream<float> other(LineStreamSettings{}, policy, context_of(true));
   ASSERT_TRUE(other.push(region));
-  const std::string reason = other.pop()->choice.reason;
+  const std::string reason = next(other).choice.reason;
   EXPECT_EQ(reason.rfind("the device failed (", 0), 0U) << reason;
 }
 
 TEST(Stream, GivesDoubleSegmentsToo) {
   LineStream<double> stream(LineStreamSettings{}, kCpuPolicy, context_of(false));
   ASSERT_TRUE(stream.push(frame_of(3)));
-  const auto lines = stream.pop();
+  const auto lines = next(stream);
   const Segments expected = reference(frame_of(3));
-  ASSERT_EQ(lines->segments.size(), expected.size());
-  EXPECT_NEAR(lines->segments[0].normalX(), static_cast<double>(expected[0].normalX()), 1e-6);
+  ASSERT_EQ(lines.segments.size(), expected.size());
+  EXPECT_NEAR(lines.segments[0].normalX(), static_cast<double>(expected[0].normalX()), 1e-6);
 }
 
 TEST(Settings, AreThoseOfLsdChains) {
@@ -373,7 +380,7 @@ TEST(Settings, AreThoseOfLsdChains) {
   ASSERT_TRUE(stream.push(frame_of(5)));
   const Segments expected = reference(frame_of(5), settings);
   EXPECT_NE(expected.size(), reference(frame_of(5)).size());
-  expect_equal(stream.pop()->segments, expected);
+  expect_equal(next(stream).segments, expected);
 }
 
 TEST(Settings, OutOfRangeAreRefused) {
@@ -401,10 +408,10 @@ TEST(Stream, ARefusedImageIsNotTaken) {
   EXPECT_THROW(static_cast<void>(stream.push(cv::Mat::zeros(1, 32768, CV_8UC1))), std::invalid_argument);
   EXPECT_EQ(stream.pending(), 1);
   ASSERT_TRUE(stream.push(frame_of(1)));
-  EXPECT_EQ(stream.pop()->frame, 0U);
-  const auto second = stream.pop();
-  EXPECT_EQ(second->frame, 1U);
-  expect_equal(second->segments, reference(frame_of(1)));
+  EXPECT_EQ(next(stream).frame, 0U);
+  const auto second = next(stream);
+  EXPECT_EQ(second.frame, 1U);
+  expect_equal(second.segments, reference(frame_of(1)));
 }
 
 TEST(Backends, ADeviceErrorRunsOnTheCpuAndSaysSo) {
@@ -413,21 +420,21 @@ TEST(Backends, ADeviceErrorRunsOnTheCpuAndSaysSo) {
   LineStream<float> stream(LineStreamSettings{}, policy, context_of(true));
   for (int index = 0; index != 5; ++index) {
     ASSERT_TRUE(stream.push(frame_of(index)));
-    const auto lines = stream.pop();
-    EXPECT_EQ(lines->choice.backend, Backend::kCpu);
-    EXPECT_EQ(lines->choice.reason.rfind("the device failed (", 0), 0U) << lines->choice.reason;
-    expect_equal(lines->segments, reference(frame_of(index)));
+    const auto lines = next(stream);
+    EXPECT_EQ(lines.choice.backend, Backend::kCpu);
+    EXPECT_EQ(lines.choice.reason.rfind("the device failed (", 0), 0U) << lines.choice.reason;
+    expect_equal(lines.segments, reference(frame_of(index)));
   }
 }
 
 TEST(Backends, TheThresholdCountsThePixelsOfEachFrame) {
   BackendPolicy policy;
   policy.device = 1000;  // Where the policy chooses CUDA, the device is tried and fails.
-  policy.min_pixels = 320 * 240;
+  policy.min_pixels = std::uint64_t{320} * 240;
   LineStream<float> stream(LineStreamSettings{}, policy, context_of(true));
   for (const bool enough : {true, false}) {
     ASSERT_TRUE(stream.push(frame_of(0, enough ? cv::Size(320, 240) : cv::Size(319, 240))));
-    const std::string reason = stream.pop()->choice.reason;
+    const std::string reason = next(stream).choice.reason;
     EXPECT_EQ(reason.rfind("the device failed (", 0) == 0, enough) << reason;
   }
 }
@@ -458,13 +465,12 @@ TEST(DevicePath, AFullStreamGivesWhatTheDetectorGives) {
     for (int popped = 0; popped != kFrames; ++popped) {
       SCOPED_TRACE(popped);
       while (pushed != kFrames && stream.push(frame_of(pushed, size_of(pushed)))) ++pushed;
-      const auto lines = stream.pop();
-      ASSERT_TRUE(lines.has_value());
-      ASSERT_EQ(lines->choice.backend, Backend::kCuda) << lines->choice.reason;
-      EXPECT_EQ(lines->frame, static_cast<std::uint64_t>(popped));
+      const auto lines = next(stream);
+      ASSERT_EQ(lines.choice.backend, Backend::kCuda) << lines.choice.reason;
+      EXPECT_EQ(lines.frame, static_cast<std::uint64_t>(popped));
       const Segments expected = reference(frame_of(popped, size_of(popped)), settings, BackendMode::kCuda);
       EXPECT_FALSE(expected.empty());
-      expect_equal(lines->segments, expected);
+      expect_equal(lines.segments, expected);
     }
   }
 }
@@ -481,11 +487,11 @@ TEST(DevicePath, AFailureInTheWorkerCostsOnlyItsFrameTheDevice) {
   ChainStream stream(ChainSettings{}, 2, policy_of(BackendMode::kCuda), context_of(true), finders);
   for (int index = 0; index != 6; ++index) {
     ASSERT_TRUE(stream.push(frame_of(index)));
-    const auto found = stream.pop();
+    const auto found = next(stream);
     const bool failed = index % 2 == 1;
-    EXPECT_EQ(found->choice.backend, failed ? Backend::kCpu : Backend::kCuda);
-    EXPECT_EQ(found->choice.reason.find("out of order") != std::string::npos, failed) << found->choice.reason;
-    expect_equal(lsfm::detail::to_line_segments<float>(found->chains),
+    EXPECT_EQ(found.choice.backend, failed ? Backend::kCpu : Backend::kCuda);
+    EXPECT_EQ(found.choice.reason.find("out of order") != std::string::npos, failed) << found.choice.reason;
+    expect_equal(lsfm::detail::to_line_segments<float>(found.chains),
                  reference(frame_of(index), {}, failed ? BackendMode::kCpu : BackendMode::kCuda));
   }
 }
