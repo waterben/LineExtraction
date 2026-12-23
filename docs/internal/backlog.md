@@ -58,15 +58,31 @@ come; each one would have caught a bug that was fixed by hand instead.
   explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
   `.clang-tidy`'s exclusions.
 
-- **Notebooks that no longer run.** `make test-notebooks` runs each notebook
-  under `examples/notebooks/` in a fresh kernel. Nine predate that check and
-  fail, so `tools/notebooks/not-run.txt` leaves them out, each with its
-  reason: four use `LsdFGioi` or `SusanGradient`, which moved to the
-  `le_lsd_contrib` and `le_imgproc_contrib` modules; three need the MDB or
-  BSDS500 images, which a fresh checkout does not have (a notebook in the
-  gate needs no download, so these either ship a small sample or move to
-  `docs/untracked/`); two call the bindings in ways they no longer support.
-  Fix one, then remove its line.
+- **`Plane` calls a line parallel when it runs against the normal.**
+  `Plane::intersection` for a line (`geometry/plane.hpp`, both overloads)
+  tests `nu <= tau` without the absolute value, so it finds no intersection
+  for a line that meets the plane from the front. Tutorial 7 uses an upward
+  line for that reason. The check for two parallel planes assigns a cross
+  product to a scalar and would not compile if it were used.
+- **RCMG leaves a margin of its result unset.** `rcmg_core.hpp` creates the
+  magnitude and derivative images without clearing them and then skips
+  `(mask - 1) / 2` pixels at each side, one more at the bottom. What was in
+  memory stays there, NaN included. The notebooks crop the margin.
+- **`PrecisionOptimize` ignores parameter names it does not know.** A
+  misspelled name in the dictionary raises no error, so the default stays in
+  force unnoticed.
+- **The `optimize_line` doc strings give the wrong sign.** They say it returns
+  the negative of the mean gradient it maximized; it returns the positive value
+  (`libs/algorithm/python/src/algorithm_binding.cpp`).
+- **A debug print in `Line3`.** `geometry/line3.hpp` writes "shift and negate
+  reached!" to the standard output.
+- **Painted patterns do not lie on the surfaces.** `render_textured`
+  (`python/lsfm/synthetic/renderer.py`) paints the brick, shingle and grass
+  patterns in image space, starting at the bounding box of each face. In a
+  stereo pair their lines get the depth of the box's corner, not of the
+  surface: 18 of the 47 lines `demo_stereo_reconstruction` keeps are off by
+  10 % or more, with a reprojection error near zero. Map the pattern onto the
+  face instead.
 - **Headers that do not compile on their own.** `make doc-check-cpp` parses
   every header alone, and five fail: `edge/segment_sampler.hpp` (pointer and
   reference mix-ups in code no target compiles), `imgproc/magnitude.hpp` and the
