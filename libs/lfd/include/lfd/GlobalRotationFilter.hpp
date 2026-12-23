@@ -40,9 +40,12 @@ namespace lsfm {
 template <class FT, class GV>
 class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
  public:
-  typedef FT float_type;                   ///< @brief Float type used.
-  typedef GV geometric_vector;             ///< @brief Geometric vector type.
-  typedef LineSegment<FT> geometric_type;  ///< @brief Geometric element type.
+  /// @brief Float type used.
+  typedef FT float_type;
+  /// @brief Geometric vector type.
+  typedef GV geometric_vector;
+  /// @brief Geometric element type.
+  typedef LineSegment<FT> geometric_type;
 
   using FeatureFilter<FT>::filter;
 
@@ -72,21 +75,21 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
  private:
-  static constexpr std::size_t binCount = 36;  ///< Bins of 10 degrees.
+  static constexpr std::size_t binCount = 36;  ///< @brief Bins of 10 degrees.
   static constexpr FT fullTurn = 2 * std::numbers::pi_v<FT>;
   static constexpr FT binSize = fullTurn / static_cast<FT>(binCount);
-  static constexpr FT maxAngleDifference = fullTurn / 16;        ///< 22.5 degrees.
-  static constexpr FT maxLengthDifference = static_cast<FT>(4);  ///< Relative to the shorter line.
-  static constexpr FT maxCountDistance = static_cast<FT>(0.49);  ///< For a trusted rotation.
-  static constexpr FT maxLengthDistance = static_cast<FT>(0.5);  ///< For a trusted rotation.
-  static constexpr FT maxAmbiguity = static_cast<FT>(0.9);       ///< Relative to the distance of another rotation.
-  static constexpr FT roundingError = static_cast<FT>(0.001);    ///< Distances closer than this are equal.
-  static constexpr std::size_t minBinsApart = 5;                 ///< From here on a rotation is another one.
+  static constexpr FT maxAngleDifference = fullTurn / 16;        ///< @brief 22.5 degrees.
+  static constexpr FT maxLengthDifference = static_cast<FT>(4);  ///< @brief Relative to the shorter line.
+  static constexpr FT maxCountDistance = static_cast<FT>(0.49);  ///< @brief For a trusted rotation.
+  static constexpr FT maxLengthDistance = static_cast<FT>(0.5);  ///< @brief For a trusted rotation.
+  static constexpr FT maxAmbiguity = static_cast<FT>(0.9);     ///< @brief Relative to the distance of another rotation.
+  static constexpr FT roundingError = static_cast<FT>(0.001);  ///< @brief Distances closer than this are equal.
+  static constexpr std::size_t minBinsApart = 5;               ///< @brief From here on a rotation is another one.
 
   /// @brief What the filter needs of a line.
   struct Direction {
-    FT angle{0};   ///< Direction in radians.
-    FT length{0};  ///< Length in pixels.
+    FT angle{0};   ///< @brief Direction in radians.
+    FT length{0};  ///< @brief Length in pixels.
   };
 
   typedef std::array<FT, binCount> Histogram;
@@ -113,6 +116,9 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
 
     /// @brief Normalize a histogram and spread each bin over its neighbors, so that a small change of a direction near
     /// a bin's border changes little.
+    /// @param h The histogram.
+    /// @param sum The sum of its bins.
+    /// @return The smoothed histogram with the sum 1.
     static Histogram smooth(const Histogram& h, FT sum) {
       Histogram ret{};
       for (std::size_t i = 0; i != binCount; ++i)
@@ -120,27 +126,33 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
       return ret;
     }
 
-    Histogram count{};   ///< Share of the lines per direction.
-    Histogram length{};  ///< Share of the accumulated length per direction.
-    bool empty{true};    ///< No line has a direction.
+    Histogram count{};   ///< @brief Share of the lines per direction.
+    Histogram length{};  ///< @brief Share of the accumulated length per direction.
+    bool empty{true};    ///< @brief No line has a direction.
   };
 
-  std::vector<Direction> left_;   ///< Lines of the left image.
-  std::vector<Direction> right_;  ///< Lines of the right image.
-  FT rotation_{0};                ///< Estimated rotation from left to right in radians.
-  bool trusted_{false};           ///< Whether the estimated rotation is used.
+  std::vector<Direction> left_;   ///< @brief Lines of the left image.
+  std::vector<Direction> right_;  ///< @brief Lines of the right image.
+  FT rotation_{0};                ///< @brief Estimated rotation from left to right in radians.
+  bool trusted_{false};           ///< @brief Whether the estimated rotation is used.
 
   /// @brief Bring an angle into the range from -pi to pi.
+  /// @param angle Angle in radians.
+  /// @return The same direction within the range.
   static FT wrap(FT angle) { return std::remainder(angle, fullTurn); }
 
   /// @brief Get the bin of a direction. The bins are centered on the multiples of their size, so
   /// that horizontal and vertical lines, the most frequent ones, lie far from the bins' borders.
+  /// @param angle Direction in radians.
+  /// @return Index of the bin.
   static std::size_t binOf(FT angle) {
     const int bin = static_cast<int>(std::lround(wrap(angle) / binSize));
     return static_cast<std::size_t>(bin + static_cast<int>(binCount)) % binCount;
   }
 
   /// @brief Get direction and length of each line.
+  /// @param lines The lines of an image.
+  /// @return One entry per line, with the length 0 if the line has no direction.
   static std::vector<Direction> measure(const GV& lines) {
     std::vector<Direction> ret;
     ret.reserve(lines.size());
@@ -156,6 +168,10 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
   /// @brief Get the Euclidean distance of a histogram to another one that is turned back by some bins.
+  /// @param left The histogram of the left image.
+  /// @param right The histogram of the right image.
+  /// @param shift Number of bins to turn the right histogram back by.
+  /// @return The distance, 0 for equal histograms.
   static FT distance(const Histogram& left, const Histogram& right, std::size_t shift) {
     FT sum = 0;
     for (std::size_t i = 0; i != binCount; ++i) {
@@ -166,6 +182,8 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
   /// @brief Find the rotation with the most similar histograms.
+  /// @param left Histograms of the left image.
+  /// @param right Histograms of the right image.
   /// @return True if the histograms are similar enough to trust the rotation.
   bool estimateRotation(const Histograms& left, const Histograms& right) {
     rotation_ = 0;

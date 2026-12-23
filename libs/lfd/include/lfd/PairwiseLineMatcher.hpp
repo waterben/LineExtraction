@@ -44,9 +44,12 @@ namespace lsfm {
 template <class FT, class DT>
 class PairwiseLineMatcher {
  public:
-  typedef FT float_type;                   ///< @brief Float type used.
-  typedef DT descriptor_type;              ///< @brief Descriptor type.
-  typedef LineSegment<FT> geometric_type;  ///< @brief Geometric element type.
+  /// @brief Float type used.
+  typedef FT float_type;
+  /// @brief Descriptor type.
+  typedef DT descriptor_type;
+  /// @brief Geometric element type.
+  typedef LineSegment<FT> geometric_type;
 
   /// @brief Match lines by one list of candidates.
   /// @tparam GV Vector type of the lines
@@ -97,58 +100,73 @@ class PairwiseLineMatcher {
  private:
   static constexpr FT maxDescriptorDistance = static_cast<FT>(0.35);
   static constexpr FT maxAngleDifference = std::numbers::pi_v<FT> / 4;
-  static constexpr FT maxIntersectionDifference = static_cast<FT>(1);  ///< In lengths of the line.
-  static constexpr FT maxProjectionDifference = static_cast<FT>(1);    ///< In lengths of the line.
-  static constexpr FT minScore = static_cast<FT>(0.1);                 ///< Relative to the mean score.
+  static constexpr FT maxIntersectionDifference = static_cast<FT>(1);  ///< @brief In lengths of the line.
+  static constexpr FT maxProjectionDifference = static_cast<FT>(1);    ///< @brief In lengths of the line.
+  static constexpr FT minScore = static_cast<FT>(0.1);                 ///< @brief Relative to the mean score.
 
-  /// The sine of 5 degrees. The intersection of two lines closer to parallel moves far with every small error of
+  /// @brief The sine of 5 degrees. The intersection of two lines closer to parallel moves far with every small error of
   /// their directions.
   static constexpr FT minSine = static_cast<FT>(0.0872);
-  /// Lines closer than this many pixels to another one have no reliable side.
+  /// @brief Lines closer than this many pixels to another one have no reliable side.
   static constexpr FT sideTolerance = static_cast<FT>(2);
 
   /// @brief A line as the rules need it.
   struct Shape {
     /// @brief Take the values of a line segment.
+    /// @param l The line segment.
     explicit Shape(const geometric_type& l)
         : start(l.startPoint()), end(l.endPoint()), direction(l.direction()), angle(l.angle()), length(l.length()) {}
 
-    /// @brief Whether the line has a direction and a finite position.
+    /// @brief Check if the line can be compared with others.
+    /// @return True if it has a direction and a finite position.
     bool valid() const {
       return length > 0 && std::isfinite(length) && std::isfinite(angle) && std::isfinite(start.x()) &&
              std::isfinite(start.y()) && std::isfinite(end.x()) && std::isfinite(end.y());
     }
 
-    /// @brief Get the signed distance of a point to the infinite line.
+    /// @brief Get the distance of a point to the infinite line.
+    /// @param p The point.
+    /// @return The distance in pixels, negative on one side of the line.
     FT distance(const Vec2<FT>& p) const { return cross(direction, p - start); }
 
-    Vec2<FT> start;      ///< Start point.
-    Vec2<FT> end;        ///< End point.
-    Vec2<FT> direction;  ///< Unit vector from start to end.
-    FT angle;            ///< Direction in radians.
-    FT length;           ///< Length in pixels.
+    Vec2<FT> start;      ///< @brief Start point.
+    Vec2<FT> end;        ///< @brief End point.
+    Vec2<FT> direction;  ///< @brief Unit vector from start to end.
+    FT angle;            ///< @brief Direction in radians.
+    FT length;           ///< @brief Length in pixels.
   };
 
   /// @brief A candidate that may become a match.
   struct Node {
-    DescriptorMatch<FT> match;  ///< The candidate.
-    Shape left;                 ///< Its line in the left image.
-    Shape right;                ///< Its line in the right image.
+    DescriptorMatch<FT> match;  ///< @brief The candidate.
+    Shape left;                 ///< @brief Its line in the left image.
+    Shape right;                ///< @brief Its line in the right image.
   };
 
   /// @brief A consistent partner of a candidate.
   struct Edge {
-    std::size_t node;  ///< Index of the partner.
-    FT weight;         ///< How well the two agree, from 0 to 5.
+    std::size_t node;  ///< @brief Index of the partner.
+    FT weight;         ///< @brief How well the two agree, from 0 to 5.
   };
 
   /// @brief The consistent pairs of candidates, each stored once, at the one with the smaller index.
   typedef std::vector<std::vector<Edge>> Graph;
 
   /// @brief Get the z component of the cross product.
+  /// @param a The first vector.
+  /// @param b The second vector.
+  /// @return For unit vectors the sine of the angle from a to b.
   static FT cross(const Vec2<FT>& a, const Vec2<FT>& b) { return a.x() * b.y() - a.y() * b.x(); }
 
   /// @brief Compute missing distances and collect the candidates that can be consistent with others.
+  /// @tparam GV Vector type of the lines
+  /// @tparam DV Vector type of the descriptors
+  /// @param left Lines of the left image.
+  /// @param right Lines of the right image.
+  /// @param qDsc Descriptors of the left lines.
+  /// @param mDsc Descriptors of the right lines.
+  /// @param candidates The candidates, which get their missing distances.
+  /// @param nodes The list to add the usable candidates to.
   template <class GV, class DV>
   static void addNodes(const GV& left,
                        const GV& right,
@@ -168,6 +186,8 @@ class PairwiseLineMatcher {
   }
 
   /// @brief Compare the arrangement of two candidates' lines in both images.
+  /// @param a The first candidate.
+  /// @param b The second candidate.
   /// @return The weight of the edge between them, 0 if they contradict each other.
   static FT consistency(const Node& a, const Node& b) {
     if (a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx) return 0;
@@ -189,11 +209,16 @@ class PairwiseLineMatcher {
   }
 
   /// @brief Get the distances of a line's ends to another line, relative to its length.
+  /// @param line The line with the ends.
+  /// @param other The other line.
+  /// @return The sum of both distances in lengths of the line.
   static FT projectionRatio(const Shape& line, const Shape& other) {
     return (std::abs(other.distance(line.start)) + std::abs(other.distance(line.end))) / line.length;
   }
 
   /// @brief Compare where the lines of two candidates cross each other.
+  /// @param a The first candidate.
+  /// @param b The second candidate.
   /// @return The difference of the position on the line, relative to its length, for the line that fits better. The
   /// largest allowed one if the lines are nearly parallel, since their crossing then says nothing.
   static FT intersectionDifference(const Node& a, const Node& b) {
@@ -209,6 +234,8 @@ class PairwiseLineMatcher {
   }
 
   /// @brief Build the graph of consistent candidates.
+  /// @param nodes The candidates.
+  /// @return The edges per candidate.
   static Graph buildGraph(const std::vector<Node>& nodes) {
     Graph graph(nodes.size());
     for (std::size_t i = 0; i != nodes.size(); ++i) {
@@ -221,6 +248,7 @@ class PairwiseLineMatcher {
   }
 
   /// @brief Get the principal eigenvector of the graph's adjacency matrix by power iteration.
+  /// @param graph The edges per candidate.
   /// @return One score per candidate, all zero if no two candidates are consistent.
   static std::vector<double> principalEigenvector(const Graph& graph) {
     static constexpr int maxIterations = 100;
@@ -257,6 +285,8 @@ class PairwiseLineMatcher {
   }
 
   /// @brief Tell on which side of a line another one lies.
+  /// @param line The line with the sides.
+  /// @param other The line whose side is asked for.
   /// @return 1 or -1, or 0 if it is close to the line or crosses it.
   static int side(const Shape& line, const Shape& other) {
     const FT s = line.distance(other.start), e = line.distance(other.end);
@@ -266,12 +296,17 @@ class PairwiseLineMatcher {
   }
 
   /// @brief Check if two candidates cannot both be matches.
+  /// @param a The first candidate.
+  /// @param b The second candidate.
+  /// @return True if they share a line, or if one lies on another side of the other in the two images.
   static bool conflict(const Node& a, const Node& b) {
     return a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx ||
            side(a.left, b.left) * side(a.right, b.right) < 0 || side(b.left, a.left) * side(b.right, a.right) < 0;
   }
 
   /// @brief Choose the matches among the candidates.
+  /// @param nodes The candidates.
+  /// @return The matches, the most consistent one first.
   static std::vector<DescriptorMatch<FT>> select(const std::vector<Node>& nodes) {
     std::vector<DescriptorMatch<FT>> matches;
     if (nodes.empty()) return matches;
