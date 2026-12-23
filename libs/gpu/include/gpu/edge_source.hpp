@@ -193,9 +193,11 @@ struct EdgeSourceTraits<EdgeSourceLAPLACE<LAPLACE, GRAD, ZeroCrossing<short, sho
     request.use_direction = options == ESDO_DIR;
     set_thresholds(request, laplace.laplaceThreshold(crossings.thresholdLow()),
                    laplace.laplaceThreshold(crossings.thresholdHigh()));
-    request.crossing->along_gradient = options == ESDO_GXGY;
-    request.crossing->nearest = HasDeviceCrossing<ZC>::kNearest;
-    request.crossing->single_precision = HasDeviceCrossing<ZC>::kSinglePrecision;
+    CrossingRequest crossing = request.crossing.value_or(CrossingRequest{});
+    crossing.along_gradient = options == ESDO_GXGY;
+    crossing.nearest = HasDeviceCrossing<ZC>::kNearest;
+    crossing.single_precision = HasDeviceCrossing<ZC>::kSinglePrecision;
+    request.crossing = crossing;
     return request;
   }
 
