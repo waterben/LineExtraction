@@ -1207,6 +1207,43 @@ def test_line_stream_lets_other_threads_run_while_it_waits() -> None:
         other.join()
 
 
+def test_line_stream_descriptors() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    image = rectangle_image()
+    stream = le_gpu.LineStream(descriptors=(9, 7), policy=policy)
+    assert stream.push(image)
+    assert stream.push(np.zeros_like(image))
+    lines = stream.pop()
+    assert lines is not None
+    assert lines.descriptor_backend == "cpu"
+    assert lines.descriptors is not None
+    assert lines.descriptors.shape == (4, 72)
+
+    # The Sobel derivatives: the difference of the neighbors, smoothed across it.
+    padded = np.pad(image.astype(np.int16), 1, mode="reflect")
+    smooth_y = padded[:-2] + 2 * padded[1:-1] + padded[2:]
+    smooth_x = padded[:, :-2] + 2 * padded[:, 1:-1] + padded[:, 2:]
+    dx = np.ascontiguousarray(smooth_y[:, 2:] - smooth_y[:, :-2])
+    dy = np.ascontiguousarray(smooth_x[2:] - smooth_x[:-2])
+    expected = le_gpu.SwitchedLbd(policy=policy).describe(dx, dy, lines.segments)
+    np.testing.assert_array_equal(lines.descriptors, expected)
+
+    empty = stream.pop()
+    assert empty is not None
+    assert empty.segments == []
+    assert empty.descriptors is not None
+    assert empty.descriptors.shape == (0, 72)
+
+    plain = le_gpu.LineStream(policy=policy)
+    assert plain.push(image)
+    without = plain.pop()
+    assert without is not None
+    assert without.descriptors is None
+    assert without.descriptor_backend is None
+    with pytest.raises(ValueError, match="bands"):
+        le_gpu.LineStream(descriptors=(0, 7), policy=policy)
+
+
 def test_line_stream_settings_and_refused_arrays() -> None:
     policy = le_gpu.BackendPolicy(mode="cpu")
     stream = le_gpu.LineStream(min_pix=80, kernel_size=5, depth=1, policy=policy)

@@ -49,10 +49,9 @@ is one change, in this order.
    was compared with the CPU up to 5 taps only. With 7 taps both give the same
    derivatives, from 9 on they can round them differently. `DetectorProfile` picks 7
    taps on two images of York Urban.
-4. **Segments that stay on the device** for the LBD descriptor, so that only the
-   descriptors are downloaded. `DeviceLineChains::Impl` holds them already: `points` as
-   `ChainPoint` and `segments` as `FittedRange`, whose `nx` is not a number where a
-   range has no line. `LineStream` is the place that would run both stages per frame.
+4. **Descriptors that stay on the device** for `SwitchedMatcher`. `LineStream` computes
+   them there and downloads them, and the matcher uploads them again. Measure first what
+   the two copies take of a frame.
 
 ## Edge detection
 

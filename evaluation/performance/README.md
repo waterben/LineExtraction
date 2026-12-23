@@ -36,8 +36,9 @@ compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
 [measure_line_stream](tools/measure_line_stream.cpp) plays frames into the
 `LineStream` of `lib_gpu` at a camera's rate and prints how long each took to its
-segments ([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises
-is in [the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
+segments, or with `--descriptors 9x7` to their LBD descriptors
+([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises is in
+[the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
 
 ## Building & Running
 

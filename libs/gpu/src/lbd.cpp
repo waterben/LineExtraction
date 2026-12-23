@@ -4,6 +4,7 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
+#include "lbd_descriptors.hpp"
 #include "lbd_kernel.hpp"
 #include "line_reach.hpp"
 #include <gpu/device_memory_pool.hpp>
@@ -74,10 +75,7 @@ cv::Mat describe_on_device(const cv::Mat& dx,
                                    bands.global_weights().data()};
   cv::Mat sums(static_cast<int>(lines.size()), bands.size(), CV_32FC1);
   detail::lbd_band_sums_on_device(gradient, regions, weights, memory, device, sums.ptr<float>());
-
-  cv::Mat descriptors(sums.size(), CV_32FC1);
-  for (int row = 0; row != sums.rows; ++row) bands.descriptor(sums.ptr<float>(row), descriptors.ptr<float>(row));
-  return descriptors;
+  return detail::lbd_descriptors(bands, sums);
 }
 
 #endif

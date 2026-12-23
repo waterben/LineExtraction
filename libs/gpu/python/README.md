@@ -107,9 +107,20 @@ while (lines := stream.pop()) is not None:  # None once no frame is pending
 ```
 
 Each result also has the `frame` number, the `backend`, the `reason` and the
-`milliseconds` from the call of `push` to the segments
+`milliseconds` from the call of `push` to the result
 ([more](../README.md#line-segments-of-a-video), and
 [the gpu-line-stream spec](../../../openspec/specs/gpu-line-stream/spec.md)).
+
+With `descriptors=(9, 7)` a result also has the LBD descriptors of its segments, 9 bands
+of 7 rows, as `SwitchedLbd` below gives them for the Sobel derivatives of the frame:
+
+```python
+stream = le_gpu.LineStream(descriptors=(9, 7), policy=policy)
+stream.push(frame)
+lines = stream.pop()
+lines.descriptors         # float32, one row of 72 values per segment; None without the argument
+lines.descriptor_backend  # 'cpu' or 'cuda': where they were computed
+```
 
 Describe line segments from their gradient, one row per line:
 

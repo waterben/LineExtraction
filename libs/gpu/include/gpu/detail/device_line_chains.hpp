@@ -11,6 +11,7 @@
 
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <lfd/detail/lbd_bands.hpp>
 #include <opencv2/core.hpp>
 
 #include <memory>
@@ -70,6 +71,16 @@ class DeviceLineChains {
   /// @throws std::runtime_error When a CUDA call of the kernels fails.
   /// @throws std::bad_alloc When the device memory does not suffice for the kernels.
   [[nodiscard]] LineChains detect(DeviceFrame& frame, const ChainSettings& settings, ChainTimes* times = nullptr);
+
+  /// @brief Compute the LBD descriptors of the segments the last `detect` found, from the segments and the gradient it
+  /// left in device memory.
+  /// @param bands The bands of the regions.
+  /// @return `CV_32FC1` with one row per segment, a segment without a line left out, as `remove_undirected` removes
+  /// it. A row equals what `FdcLBD` gives for the segment's `LineSegment<float>` and the gradient, where the host's
+  /// code fuses no multiplication and addition. Without a segment, and before the first `detect`, it has no row.
+  /// @throws std::runtime_error When a CUDA call fails.
+  /// @throws std::bad_alloc When the device memory does not suffice.
+  [[nodiscard]] cv::Mat describe(const LbdBands<float>& bands);
 
  private:
   // Find the chains of an image that was checked, whose derivatives `derive` computes.

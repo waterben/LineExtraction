@@ -9,7 +9,9 @@
 
 #pragma once
 
+#include "device_image.hpp"
 #include "host_image.hpp"
+#include <gpu/detail/chain_types.hpp>
 
 #include <memory_resource>
 #include <vector>
@@ -64,6 +66,35 @@ void lbd_band_sums_on_device(const HostGradient<T>& gradient,
                              const LbdWeights& weights,
                              std::pmr::memory_resource& memory,
                              int device,
+                             float* sums);
+
+/// @brief The segments of the line chains of an image and its gradient, all in device memory.
+struct ChainRegions {
+  DeviceImage<const short> dx{};          ///< @brief The gradient's component in x
+  DeviceImage<const short> dy{};          ///< @brief The gradient's component in y
+  int rows = 0;                           ///< @brief The rows of both
+  int cols = 0;                           ///< @brief The columns of both
+  const ChainPoint* points = nullptr;     ///< @brief The points the segments index
+  const FittedRange* segments = nullptr;  ///< @brief The segments
+};
+
+/// @brief Sum a gradient over the bands of each segment of the line chains and download the sums, on the current device
+/// and its default stream.
+///
+/// The region of a segment is that of the `LineSegment<float>` that `to_line_segments` makes of it, operation by
+/// operation, and the sums are those of `lbd_band_sums_on_device`. A segment without a line has sums of 0.
+///
+/// @param chains The segments and the gradient.
+/// @param pixels The number of points of each segment, which bounds how much one launch samples.
+/// @param weights The weights.
+/// @param memory Device memory for scratch.
+/// @param[out] sums Room for `8 * bands` values per segment.
+/// @throws std::runtime_error When a CUDA call fails.
+/// @throws std::bad_alloc When `memory` cannot serve a request.
+void lbd_band_sums_of_chains(const ChainRegions& chains,
+                             const std::vector<int>& pixels,
+                             const LbdWeights& weights,
+                             std::pmr::memory_resource& memory,
                              float* sums);
 
 }  // namespace detail
