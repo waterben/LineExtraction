@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <vector>
 
 using namespace lsfm;
 using namespace cv;
@@ -312,4 +313,39 @@ TEST_F(LSDEdgeCasesTest, GrayscaleVsBinary) {
   // Both should detect lines, though count may differ
   EXPECT_GT(binary_count, size_t{0});
   EXPECT_GT(grayscale_count, size_t{0});
+}
+
+/**
+ * @brief One edge with many lines
+ */
+TEST_F(LSDEdgeCasesTest, EdlzFindsManyLinesOnOneEdge) {
+  // the outline of a regular polygon is a single edge with a line for each side
+  constexpr int sides = 16;
+  Mat polygon(600, 600, CV_8UC1, Scalar(0));
+  std::vector<Point> corners;
+  for (int i = 0; i < sides; ++i) {
+    const double angle = 2 * CV_PI * (i + 0.5) / sides;
+    corners.emplace_back(cvRound(300 + 280 * std::cos(angle)), cvRound(300 + 280 * std::sin(angle)));
+  }
+  fillConvexPoly(polygon, corners, Scalar(255), LINE_AA);
+  GaussianBlur(polygon, polygon, Size(5, 5), 1.0);
+
+  LsdEDLZ<float> lsd(10, 2, 2, 15, 2, false);
+  lsd.detect(polygon);
+  EXPECT_EQ(lsd.lineSegments().size(), static_cast<size_t>(sides));
+}
+
+/**
+ * @brief Short edges all over the image
+ */
+TEST_F(LSDEdgeCasesTest, EdlzHoldsEveryEdgeOfNoise) {
+  RNG rng(3);
+  for (const int size : {5, 12, 60, 200}) {
+    Mat noise(size, size, CV_8UC1);
+    rng.fill(noise, RNG::UNIFORM, 0, 256);
+    for (const int min_len : {1, 3, 8, 15}) {
+      LsdEDLZ<float> lsd(0, 0, 1, min_len, 2, false);
+      EXPECT_NO_THROW(lsd.detect(noise)) << size << ", " << min_len;
+    }
+  }
 }
