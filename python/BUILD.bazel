@@ -43,14 +43,12 @@ filegroup(
 
 # A build with CUDA links NVIDIA's libraries, which the wheel requires from PyPI
 # instead of carrying them. The bounds are what the toolkit release itself
-# ships; a later library of the same major version runs the same code. No code
-# here calls cuBLAS: OpenCV's cudaarithm does, in the file that has its FFT.
+# ships; a later library of the same major version runs the same code.
 cuda_wheel_runtime(
     name = "_wheel_runtime",
     cuda = if_cuda_enabled(True, False),
     nvidia_requires = {
         "12.6": [
-            "nvidia-cublas-cu12>=12.6.4.1",
             "nvidia-cuda-runtime-cu12>=12.6.77",
             "nvidia-cufft-cu12>=11.3.0.4",
             "nvidia-npp-cu12>=12.3.1.54",

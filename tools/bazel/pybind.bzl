@@ -44,7 +44,7 @@ TESTS = ["tests/**/test_*.py"]
 # system's paths, so an installed wheel needs no toolkit on the machine.
 CUDA_RPATHS = [
     "-Wl,-rpath,$$ORIGIN/nvidia/%s/lib" % package
-    for package in ["cuda_runtime", "cublas", "cufft", "npp"]
+    for package in ["cuda_runtime", "cufft", "npp"]
 ]
 
 # pybind11 macros generate code that trips these.

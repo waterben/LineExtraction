@@ -384,7 +384,7 @@ The following opencv_contrib modules are available for use:
 | xfeatures2d | `@opencv_contrib//:xfeatures2d` | Extra 2D features (SIFT, SURF, DAISY) |
 | line_descriptor | `@opencv_contrib//:line_descriptor` | Line segment detection and description |
 | ximgproc | `@opencv_contrib//:ximgproc` | Extended image processing |
-| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU (CUDA builds only) |
+| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU, without `gemm`, which needs cuBLAS (CUDA builds only) |
 | cudafilters | `@opencv_contrib//:cudafilters` | Image filters on the GPU (CUDA builds only) |
 | cudawarping | `@opencv_contrib//:cudawarping` | Resize, remap, warp and pyramids on the GPU (CUDA builds only) |
 | cudafeatures2d | `@opencv_contrib//:cudafeatures2d` | Descriptor matchers, FAST and ORB on the GPU (CUDA builds only) |
@@ -746,9 +746,9 @@ pip install bazel-bin/python/lsfm-0.0.0+cu126-*.whl
   file you want: where pip chooses from a directory with both, it takes the CUDA one,
   whose version sorts higher.
 - It holds no NVIDIA library. It requires NVIDIA's `nvidia-cuda-runtime-cu12`,
-  `nvidia-cublas-cu12`, `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about
-  1.2 GB, under [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load
-  the libraries from there.
+  `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about 540 MB, under
+  [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load the
+  libraries from there.
   The machine needs an NVIDIA driver to use the GPU and no CUDA toolkit; without a
   driver or a device the same wheel runs on the CPU.
 - The requirements are for the toolkit `containers/packages/toolchain.env` pins
