@@ -184,6 +184,10 @@ has OpenCL off.
 
 ## Measured results
 
+The tables of calibration runs over image sizes repeat samples of the files in
+[calibration/](calibration/); `tools/quality/tests/test_calibration_tables.py` fails when
+a cell is no recorded sample.
+
 ### oxygen: GTX 1060, CUDA 12.6
 
 GeForce GTX 1060 6 GB (Pascal, compute capability 6.1), driver 560.94, CUDA
