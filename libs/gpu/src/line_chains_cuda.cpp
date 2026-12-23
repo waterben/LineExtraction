@@ -118,6 +118,7 @@ struct DeviceLineChains::Impl {
   cv::cuda::GpuMat seeds{};
   IntArray<ChainPoint> points{};
   IntArray<PointRange> chains{};
+  IntArray<PointRange> pieces{};
   IntArray<PointRange> ranges{};
   IntArray<FittedRange> segments{};
   cv::cuda::GpuMat packed{};
@@ -147,6 +148,7 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
                                   ChainTimes* times,
                                   Derive derive) {
   check_split_settings(settings);
+  check_max_gap(settings.max_gap);
   const ChainEdgeSetup setup = chain_edge_setup(settings);
   ChainTimes measured;
   if (times != nullptr) *times = measured;
@@ -178,15 +180,22 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
   const int size = image.rows * image.cols;
   ChainPoint* const points = device.points.reserve(size);
   PointRange* const chains = device.chains.reserve(size / 2);
-  const ChainCounts counts = link_on_device(as_device_image<const signed char>(device.direction_map),
-                                            as_device_image<const int>(device.magnitude), image.rows, image.cols,
-                                            settings.min_pixels, setup.high, device.scratch, points, chains);
+  const ChainCounts counts = link_on_device(
+      as_device_image<const signed char>(device.direction_map), as_device_image<const int>(device.magnitude),
+      image.rows, image.cols, settings.min_pixels, settings.max_gap, setup.high, device.scratch, points, chains);
   clock.stop(measured.link);
 
   LineChains out;
   if (counts.points > 0) {
+    const PointRange* pieces = chains;
+    int piece_count = counts.chains;
+    if (settings.corner_rule) {
+      PointRange* const cut = device.pieces.reserve(counts.points);
+      piece_count = cut_on_device(points, counts.points, chains, counts.chains, device.scratch, cut);
+      pieces = cut;
+    }
     PointRange* const ranges = device.ranges.reserve(counts.points);
-    const int range_count = split_on_device(points, counts.points, chains, counts.chains, settings.min_pixels,
+    const int range_count = split_on_device(points, counts.points, pieces, piece_count, settings.min_pixels,
                                             settings.error_distance, device.scratch, ranges);
     clock.stop(measured.split);
 

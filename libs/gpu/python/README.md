@@ -85,12 +85,14 @@ detector takes the switched one as a type
 Detect line segments:
 
 ```python
-detector = le_gpu.LsdChains(th_low=0.004, th_high=0.012, policy=policy)
+detector = le_gpu.LsdChains(max_gap=3, flags=le_lsd.CC_CORNER_RULE, policy=policy)
 detector.detect(image)                  # a uint8 array
 segments = detector.line_segments()     # a list of le_geometry.LineSegment
 detector.backend, detector.reason       # 'cpu' or 'cuda' for this image, and why
 ```
 
+`max_gap` joins chains over so many missing pixels, and the corner rule cuts them where
+they turn sharply; both are off by default.
 It takes the place of any other `le_lsd.LsdBase`. Its segments are close to those
 of `le_lsd.LsdCC` with the same arguments, not the same ones
 ([why](../README.md#the-line-chain-detector)).
@@ -198,8 +200,8 @@ slice such as `descriptors[:, :36]` with `np.ascontiguousarray()`.
 | `SwitchedMotionLineFilter(width, height, angle_th=5.0, max_distance=200.0, policy=BackendPolicy())` | `candidates(current, previous, movement=(0.0, 0.0))` does the same for the lines of two frames, with the pairs of `MotionLineFilter::create`; `movement` is that of the image from the previous frame to the new one in pixels, and `max_distance` the largest distance after it, 0 for no limit |
 | `SwitchedStereoLineMatcher(height, max_disparity=10000.0, angle_th=5.0, min_y_overlap=0.5, max_distance=0.0, pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | `match(left_images, left, right_images, right)` returns the matches of two lists of `le_geometry.LineSegment` as an `int32` array of rows (left index, right index), sorted, and a `float32` array of their distances: those of `StereoLineMatcher` in `lib_lfd`. The images of a side are the tuple `(gx, gy, img)` `SwitchedLrDescriptor.describe` takes; `match_descriptors(left_descriptors, left, right_descriptors, right)` takes its results instead. `max_distance` is the largest distance of two descriptors, 0 for no limit. Then `backend`, `reason`, `operation`; `ValueError` for input the filter or the descriptor refuses |
 | `SwitchedMotionLineMatcher(width, height, angle_th=5.0, max_distance=1000.0, pos=-1.0, step_dir=1.0, lstep=1.0, policy=BackendPolicy())` | The same for the lines of two frames, with the matches of `MotionLineMatcher`: `match(current_images, current, previous_images, previous, movement=(0.0, 0.0))` and `match_descriptors`. `max_distance` is that of `SwitchedMotionLineFilter`, in pixels |
-| `LineStream(th_low=0.004, th_high=0.012, min_pix=10, err_dist=2.0, kernel_size=3, depth=2, policy=BackendPolicy(), descriptors=None)` | `push(image)` copies a two-dimensional `uint8` array and returns, `False` when `depth` frames are pending; `pop()` waits for the oldest frame and gives a `StreamedLines` (`frame`, `segments`, `backend`, `reason`, `milliseconds`, `descriptors`, `descriptor_backend`), or `None` when none is pending; `ready()`, `pending`; `ValueError` for an argument out of range or another array |
-| `LsdChains(th_low=0.004, th_high=0.012, min_pix=10, err_dist=2.0, policy=BackendPolicy())` | A `le_lsd.LsdBase`: `detect(image)` in a two-dimensional `uint8` array, then `line_segments()`, `lines()`, `end_points()`, `backend`, `reason`, `operation`; `image_data()` is empty; `set_value` takes the arguments under the names of `le_lsd.LsdCC`, and `'grad_kernel_size'` (3 or 5); each result is a copy that later images do not change; `ValueError` for a setting out of range or another array |
+| `LineStream(th_low=0.004, th_high=0.012, min_pix=10, max_gap=0, err_dist=2.0, flags=0, kernel_size=3, depth=2, policy=BackendPolicy(), descriptors=None)` | `push(image)` copies a two-dimensional `uint8` array and returns, `False` when `depth` frames are pending; `pop()` waits for the oldest frame and gives a `StreamedLines` (`frame`, `segments`, `backend`, `reason`, `milliseconds`, `descriptors`, `descriptor_backend`), or `None` when none is pending; `ready()`, `pending`; `ValueError` for an argument out of range or another array |
+| `LsdChains(th_low=0.004, th_high=0.012, min_pix=10, max_gap=0, err_dist=2.0, flags=0, policy=BackendPolicy())` | A `le_lsd.LsdBase`: `detect(image)` in a two-dimensional `uint8` array, then `line_segments()`, `lines()`, `end_points()`, `backend`, `reason`, `operation`; `image_data()` is empty; `set_value` takes the arguments under the names of `le_lsd.LsdCC`, and `'grad_kernel_size'` (3 or 5); `flags` is 0 or `le_lsd.CC_CORNER_RULE`; each result is a copy that later images do not change; `ValueError` for a setting out of range or another array |
 | `SwitchedMatcher(k=1, radius=0.0, policy=BackendPolicy())` | `match(queries, candidates, query_mask=None, candidate_mask=None)` returns query indices (`int32`), candidate indices (`int32`) and distances (`float32`), by query and then by distance; a query has up to `k` matches (0: every candidate, on the CPU) no farther than `radius` (0: no limit). Then `backend`, `reason`; each result is a copy that later matches do not change; `ValueError` for input the matcher refuses |
 | `matcher_operation(descriptor_size)` | The operation name of the policy and the calibration, such as `'match.l2.72'` |
 | `calibrate_gradient(sizes=[], repetitions=9, device=0)` | A `Calibration` of the device from timed CPU and GPU runs of the gradients; `RuntimeError` without a usable CUDA device |

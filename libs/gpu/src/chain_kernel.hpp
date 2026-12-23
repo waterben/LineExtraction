@@ -29,6 +29,7 @@ struct ChainCounts {
 /// @param rows The rows of both images.
 /// @param cols The columns of both images; at most 32767, like the rows.
 /// @param min_pixels The fewest pixels of a kept chain, above 1.
+/// @param max_gap The most missing pixels over which two chains are joined, 0 to 32767.
 /// @param high A kept chain has a pixel above this.
 /// @param memory Device memory for scratch.
 /// @param points Receives the points; room for `rows * cols`.
@@ -41,6 +42,7 @@ struct ChainCounts {
                                          int rows,
                                          int cols,
                                          int min_pixels,
+                                         int max_gap,
                                          int high,
                                          std::pmr::memory_resource& memory,
                                          ChainPoint* points,

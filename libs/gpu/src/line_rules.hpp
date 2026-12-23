@@ -237,6 +237,69 @@ LSFM_HOST_DEVICE inline unsigned long long key_of_claim(
   return claim_key(claimed, turn, view.magnitude(from.x, from.y), number);
 }
 
+/// @brief Whether an edge pixel is the first one of its chain while only neighbors are linked: no pixel claims it.
+///
+/// The CPU and the device fill both arrays alike, so the gap search asks both the same way.
+struct FirstOfChain {
+  const int* numbers = nullptr;            ///< @brief The number of every edge pixel, at its row-major index
+  const unsigned char* claimed = nullptr;  ///< @brief Whether some pixel claims an edge pixel, at its number
+
+  /// @brief Ask for an edge pixel.
+  /// @param index Its row-major index.
+  /// @return True when no pixel claims it.
+  LSFM_HOST_DEVICE bool operator()(int index) const { return claimed[numbers[index]] == 0; }
+};
+
+/// @brief The pixel behind a gap that the last pixel of a chain claims.
+struct GapTarget {
+  int index = -1;       ///< @brief Its row-major index, or -1 for none
+  int steps = 0;        ///< @brief The missing pixels between the two
+  bool turned = false;  ///< @brief Whether the step out of the gap turns
+};
+
+/// @brief Look for the chain that goes on behind a gap, for an edge pixel that no neighbor can follow.
+///
+/// The search steps on in the pixel's direction. After each step it looks at the pixel straight ahead, then at the one
+/// a turn towards the next higher direction and at the one a turn towards the next lower one. The first of them that
+/// has the pixel's very direction and begins a chain is the target. The search ends without one where a step leads
+/// outside the maps or onto an edge pixel, since what lies there is no gap, or after the allowed number of steps.
+/// @param view The edges.
+/// @param x The column of the edge pixel.
+/// @param y The row of the edge pixel.
+/// @param max_gap The most missing pixels.
+/// @param is_first Which edge pixels begin a chain.
+/// @return The target.
+LSFM_HOST_DEVICE inline GapTarget gap_target(
+    const EdgeView& view, int x, int y, int max_gap, const FirstOfChain& is_first) {
+  const int direction = view.direction(x, y);
+  for (int steps = 1; steps <= max_gap; ++steps) {
+    x += step_x(direction);
+    y += step_y(direction);
+    if (!view.inside(x, y) || view.direction(x, y) >= 0) break;
+    const int turns[3] = {0, 1, 7};
+    for (const int turn : turns) {
+      const int ahead_x = x + step_x(direction + turn);
+      const int ahead_y = y + step_y(direction + turn);
+      if (!view.inside(ahead_x, ahead_y) || view.direction(ahead_x, ahead_y) != direction) continue;
+      const int index = ahead_y * view.cols + ahead_x;
+      if (is_first(index)) return GapTarget{index, steps, turn != 0};
+    }
+  }
+  return GapTarget{};
+}
+
+/// @brief What decides which of the pixels that claim the same pixel over a gap is kept as the one before it.
+///
+/// The claimant with the greatest key is kept: the one with the shortest gap, then one that goes straight on, then the
+/// first one.
+/// @param target What `gap_target` gives for the claimant, not none; its gap is below 2^15 pixels.
+/// @param number The number of the claimant among the edge pixels in row-major order, below 2^30.
+/// @return The key, never 0 and different for every claimant; `claimant_of` gives the number back.
+LSFM_HOST_DEVICE inline unsigned long long gap_key(const GapTarget& target, int number) {
+  return static_cast<unsigned long long>((1 << 15) - target.steps) << 31 | (target.turned ? 0ULL : 1ULL) << 30 |
+         static_cast<unsigned long long>((1 << 30) - 1 - number);
+}
+
 /// @brief Whether an inner point of a linked chain is a corner whose two neighbors in the chain touch each other.
 /// @tparam Point A type with members `x` and `y`.
 /// @param before The point before it.
@@ -268,6 +331,71 @@ LSFM_HOST_DEVICE inline bool keeps_corner(int corner, int last_other) { return (
 /// @return True for a kept chain.
 LSFM_HOST_DEVICE inline bool is_kept_chain(int pixels, int max_magnitude, int min_pixels, int high) {
   return pixels >= min_pixels && max_magnitude > high;
+}
+
+// ----- Cutting at corners, as LsdCC::computeSeg does it with CC_CORNER_RULE -------------------------------
+
+/// @brief The turns between the first of some steps of a chain and a later one.
+/// @tparam Point A type with members `x` and `y`.
+/// @param points The first of the points of the steps.
+/// @param step The number of the later step, from 1 on; step 0 leads from the first point to the second.
+/// @return 0 to 4, or -1 when one of the two steps leads over a gap.
+template <class Point>
+LSFM_HOST_DEVICE inline int turn_to_step(const Point* points, int step) {
+  const int ax = points[1].x - points[0].x;
+  const int ay = points[1].y - points[0].y;
+  const int bx = points[step + 1].x - points[step].x;
+  const int by = points[step + 1].y - points[step].y;
+  const bool neighbors = ax >= -1 && ax <= 1 && ay >= -1 && ay <= 1 && bx >= -1 && bx <= 1 && by >= -1 && by <= 1;
+  return neighbors ? cyclic_difference(direction_of_step(ax, ay), direction_of_step(bx, by)) : -1;
+}
+
+/// @brief Where a chain is cut because it turns sharply at one of its points.
+///
+/// The rule compares the step before the last one to the point with the step to the point and with the one or two steps
+/// after it. The chain is cut before the point when the first of these steps and the next one both differ from it by
+/// more than one turn; when the next one and the one after it do; and when the step to the point differs by two turns
+/// and the second step after it goes the same way. Where the two steps after the point both differ by more than two
+/// turns, the point still belongs to the chain before the corner, and the cut is behind it. A step over a gap takes
+/// part in no comparison.
+/// @tparam Point A type with members `x` and `y`.
+/// @param points The points the chain indexes, their surplus corners removed.
+/// @param begin The first point of the chain.
+/// @param end The index behind the last point of the chain.
+/// @param point The point.
+/// @return The point before which the chain is cut, `point` or the one after it, or -1 for no cut.
+template <class Point>
+LSFM_HOST_DEVICE inline int corner_cut(const Point* points, int begin, int end, int point) {
+  if (point < begin + 2 || point + 1 >= end) return -1;
+  const Point* const steps = points + point - 2;
+  const int here = turn_to_step(steps, 1);
+  const int next = turn_to_step(steps, 2);
+  if (here > 1 && next > 1) return point;
+  if (point + 2 >= end) return -1;
+  const int after = turn_to_step(steps, 3);
+  if (next > 1 && after > 1) return next > 2 && after > 2 ? point + 1 : point;
+  const bool same_way =
+      steps[2].x - steps[1].x == steps[4].x - steps[3].x && steps[2].y - steps[1].y == steps[4].y - steps[3].y;
+  return here == 2 && same_way ? point : -1;
+}
+
+/// @brief What `corner_cut` and the chains say about a point.
+enum PieceMark : int {
+  kInside = 0,      ///< @brief Neither of the two
+  kCorner = 1,      ///< @brief `corner_cut` cuts the chain before the point
+  kChainBegin = 2,  ///< @brief The point is the first one of a chain
+};
+
+/// @brief Whether a piece begins at a point.
+///
+/// Around one corner the rule can cut before several points in a row. Only the first of these cuts counts, so that no
+/// piece of a single point is left between them.
+/// @param marks The mark of every point.
+/// @param point The point.
+/// @return True for the first point of a chain and for the first one of a run of corner marks.
+LSFM_HOST_DEVICE inline bool begins_piece(const int* marks, int point) {
+  // The first point of a chain is no corner, so the point before a corner is one of the same chain.
+  return marks[point] == kChainBegin || (marks[point] == kCorner && marks[point - 1] != kCorner);
 }
 
 // ----- Splitting, as LsdCC::splitSeg does it -------------------------------------------------------------------------

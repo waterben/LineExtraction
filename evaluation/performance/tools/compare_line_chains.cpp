@@ -44,6 +44,13 @@ struct Arguments {
   int time_runs = 0;           ///< @brief How often every detector is timed; 0 compares segments instead
 };
 
+/// @brief The line chains with one choice of what `LsdCC` has too.
+struct Variant {
+  const char* name;
+  bool gaps;         ///< @brief Whether they search gaps as wide as `LsdCC`'s, else none
+  bool corner_rule;  ///< @brief Whether both detectors use the corner rule
+};
+
 /// @brief The matches of one detector over all images, pooled.
 struct Pooled {
   int hits = 0;           ///< @brief Annotated segments that were found
@@ -74,7 +81,9 @@ void print_usage(std::ostream& out) {
          "       compare_line_chains --time RUNS\n"
          "\n"
          "Compares the segments of the line chains with those of LsdCC, both with LsdCC's default parameters and with\n"
-         "the ones DetectorProfile adapts to each image, on the images a ground truth file annotates.\n"
+         "the ones DetectorProfile adapts to each image, on the images a ground truth file annotates; then without the "
+         "gap\n"
+         "search the adapted parameters ask for, and with the corner rule.\n"
          "\n"
          "  --ground-truth  the CSV file, such as resources/datasets/ground_truth/york_urban_gt.csv, which\n"
          "                  tools/scripts/setup_york_urban.sh writes\n"
@@ -119,7 +128,7 @@ Segments as_double(const std::vector<lsfm::LineSegment<FT>>& segments) {
 
 void print_row(const std::string& name, const Pooled& pooled, const Pooled& agreement, std::size_t images) {
   const auto n = static_cast<double>(images);
-  std::cout << std::left << std::setw(24) << name << std::right << std::fixed << std::setprecision(4) << std::setw(9)
+  std::cout << std::left << std::setw(32) << name << std::right << std::fixed << std::setprecision(4) << std::setw(9)
             << pooled.precision() << std::setw(9) << pooled.recall() << std::setw(9) << pooled.f1()
             << std::setprecision(1) << std::setw(10) << static_cast<double>(pooled.count) / n << std::setw(10)
             << pooled.length / n << std::setprecision(3) << std::setw(9) << agreement.recall() << "\n";
@@ -130,14 +139,12 @@ int compare(const Arguments& arguments) {
   // Segments of the two detectors match at a tighter distance than those a person drew.
   constexpr double kSameSegment = 2;
   constexpr int kLargestKernel = 5;
-  std::cout << "parameters and detector  precision   recall       F1  segments   length  as LsdCC\n";
+  std::cout << "parameters and detector          precision   recall       F1  segments   length  as LsdCC\n";
+  const std::vector<Variant> variants{{"", true, false}, {", no gaps", false, false}, {", corner rule", true, true}};
   for (const bool adaptive : {false, true}) {
-    Pooled cc;
-    Pooled no_gaps;
-    Pooled chains;
-    Pooled no_gaps_agreement;
-    Pooled chains_agreement;
-    Pooled self;
+    // For each variant what LsdCC finds, then what the chains find.
+    std::vector<Pooled> matches(2 * variants.size());
+    std::vector<Pooled> agreement(2 * variants.size());
     for (const auto& entry : entries) {
       const std::string path = arguments.images + "/" + entry.image_name;
       const cv::Mat image = cv::imread(path, cv::IMREAD_GRAYSCALE);
@@ -148,6 +155,7 @@ int compare(const Arguments& arguments) {
       // The chains take no Sobel kernel of 7 taps, so both detectors use the largest one they share.
       const int kernel_size = std::min(detector.value("grad_kernel_size").getInt(), kLargestKernel);
       detector.value("grad_kernel_size", kernel_size);
+      const int max_gap = detector.maxGap();
       detector.detect(image);
       const Segments expected = as_double(detector.lineSegments());
 
@@ -157,25 +165,26 @@ int compare(const Arguments& arguments) {
       settings.kernel_size = kernel_size;
       settings.min_pixels = detector.minPixels();
       settings.error_distance = static_cast<float>(detector.distance());
-      const Segments found =
-          as_double(lsfm::detail::to_line_segments<double>(lsfm::detail::detect_line_chains(image, settings)));
-
-      // What LsdCC gives without the gap search, which the chains do not have.
-      detector.maxGap(0);
-      detector.detect(image);
-      const Segments without = as_double(detector.lineSegments());
-
-      cc.add(expected, entry.segments, arguments.radius);
-      no_gaps.add(without, entry.segments, arguments.radius);
-      chains.add(found, entry.segments, arguments.radius);
-      self.add(expected, expected, kSameSegment);
-      no_gaps_agreement.add(without, expected, kSameSegment);
-      chains_agreement.add(found, expected, kSameSegment);
+      for (std::size_t v = 0; v < variants.size(); ++v) {
+        settings.max_gap = variants[v].gaps ? max_gap : 0;
+        settings.corner_rule = variants[v].corner_rule;
+        detector.maxGap(settings.max_gap);
+        detector.flags(settings.corner_rule ? lsfm::CC_CORNER_RULE : 0);
+        detector.detect(image);
+        const Segments walked = as_double(detector.lineSegments());
+        const Segments linked =
+            as_double(lsfm::detail::to_line_segments<double>(lsfm::detail::detect_line_chains(image, settings)));
+        matches[2 * v].add(walked, entry.segments, arguments.radius);
+        matches[2 * v + 1].add(linked, entry.segments, arguments.radius);
+        agreement[2 * v].add(walked, expected, kSameSegment);
+        agreement[2 * v + 1].add(linked, expected, kSameSegment);
+      }
     }
     const std::string strategy = adaptive ? "adaptive  " : "default   ";
-    print_row(strategy + "LsdCC", cc, self, entries.size());
-    print_row(strategy + "LsdCC, no gaps", no_gaps, no_gaps_agreement, entries.size());
-    print_row(strategy + "line chains", chains, chains_agreement, entries.size());
+    for (std::size_t v = 0; v < variants.size(); ++v) {
+      print_row(strategy + "LsdCC" + variants[v].name, matches[2 * v], agreement[2 * v], entries.size());
+      print_row(strategy + "chains" + variants[v].name, matches[2 * v + 1], agreement[2 * v + 1], entries.size());
+    }
   }
   return EXIT_SUCCESS;
 }
@@ -219,11 +228,24 @@ void check_same(const LineChains& device, const LineChains& reference) {
   if (!same) throw std::runtime_error("the device does not find the segments of the CPU");
 }
 
+/// @brief The default settings with a gap search and the corner rule.
+ChainSettings joined_and_cut() {
+  ChainSettings settings;
+  settings.max_gap = 3;
+  settings.corner_rule = true;
+  return settings;
+}
+
 void time_device(DeviceLineChains& device, const cv::Mat& frame, const LineChains& reference, int runs) {
   const ChainSettings settings;
   check_same(device.detect(frame, settings), reference);
   std::cout << "  line chains, device        "
             << time_call(runs, [&] { static_cast<void>(device.detect(frame, settings)); }) << "\n";
+
+  const ChainSettings more = joined_and_cut();
+  check_same(device.detect(frame, more), lsfm::detail::detect_line_chains(frame, more));
+  std::cout << "    gaps of 3, corner rule   "
+            << time_call(runs, [&] { static_cast<void>(device.detect(frame, more)); }) << "\n";
 
   std::vector<ChainTimes> stages(static_cast<std::size_t>(runs));
   for (ChainTimes& times : stages) static_cast<void>(device.detect(frame, settings, &times));
@@ -253,6 +275,9 @@ int time_detectors(int runs) {
     std::cout << "  LsdCC                      " << time_call(runs, [&] { detector.detect(frame); }) << "\n";
     std::cout << "  line chains, all threads   "
               << time_call(runs, [&] { static_cast<void>(lsfm::detail::detect_line_chains(frame, settings)); }) << "\n";
+    std::cout << "    gaps of 3, corner rule   "
+              << time_call(runs, [&] { static_cast<void>(lsfm::detail::detect_line_chains(frame, joined_and_cut())); })
+              << "\n";
     std::cout << "    edges                    "
               << time_call(runs, [&] { static_cast<void>(lsfm::detail::find_edges(frame, settings)); }) << "\n";
     {

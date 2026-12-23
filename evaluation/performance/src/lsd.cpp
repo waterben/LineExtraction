@@ -102,7 +102,7 @@ CVPerformanceTestPtr createLSDPerformanceTest(const DataProviderList& provider) 
   BackendPolicy cpu_policy;
   cpu_policy.mode = BackendMode::kCpu;
   test->input_tasks.push_back(std::make_shared<Entry<float>>(
-      std::make_shared<LsdChains<float>>(0.004F, 0.012F, 15, 2.F, cpu_policy), "Lsd Chains CPU MT"));
+      std::make_shared<LsdChains<float>>(0.004F, 0.012F, 15, 0, 2.F, 0, cpu_policy), "Lsd Chains CPU MT"));
 
   test->input_tasks.push_back(
       std::make_shared<Entry<float>>(std::make_shared<LsdCP<float>>(0.004, 0.012, 15, 0, 2, 2), "Lsd CP"));

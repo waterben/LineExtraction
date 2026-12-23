@@ -22,9 +22,14 @@ namespace detail {
 
 /// @brief Refuse settings the line chains cannot be found with.
 /// @param settings The settings; that the upper threshold is not below the lower one is not checked.
-/// @throws std::invalid_argument When a threshold is outside (0, 1], `min_pixels` is below 2, `error_distance` is not
-/// a positive finite number, or `kernel_size` is neither 3 nor 5.
+/// @throws std::invalid_argument When a threshold is outside (0, 1], `min_pixels` is below 2, `max_gap` is
+/// outside 0 to 32767, `error_distance` is not a positive finite number, or `kernel_size` is neither 3 nor 5.
 void check_chain_settings(const ChainSettings& settings);
+
+/// @brief Refuse flags of `LsdCC` the line chains do not know.
+/// @param flags The flags.
+/// @throws std::invalid_argument For any flag but `CC_CORNER_RULE`.
+void check_chain_flags(int flags);
 
 /// @brief Refuse settings whose thresholds are in the wrong order.
 /// @param settings The settings.
