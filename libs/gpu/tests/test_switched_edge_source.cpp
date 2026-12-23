@@ -51,6 +51,7 @@ using Sobel8 = CpuEdges<lsfm::SobelDerivative, FastNMS8<short, int, float>>;
 using Sobel4 = CpuEdges<lsfm::SobelDerivative, FastNMS4<short, int, float>>;
 using Scharr8 = CpuEdges<lsfm::ScharrDerivative, FastNMS8<short, int, float>>;
 using Gauss8 = CpuEdges<lsfm::GaussianDerivative, FastNMS8<short, int, float>>;
+using Gauss4 = CpuEdges<lsfm::GaussianDerivative, FastNMS4<short, int, float>>;
 template <class LAPLACE, class ZC, class FT = float>
 using LaplaceEdges =
     lsfm::EdgeSourceLAPLACE<LAPLACE,
@@ -221,9 +222,13 @@ void expect_stays_on_cpu(SwitchedEdgeSource<CPU>& edges, const cv::Mat& img, con
 
 TEST(SwitchedEdgeSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   const cv::Mat img = test_image();
+  for (const int kernel_size : {9, 11, 31}) {
+    SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", kernel_size), NV("nms_border", 1)});
+    expect_stays_on_cpu(edges, img, "halfway between two whole numbers");
+  }
   {
-    SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 11), NV("nms_border", 1)});
-    expect_stays_on_cpu(edges, img, "response");
+    SwitchedEdgeSource<Gauss8> edges({NV("grad_kernel_size", 15), NV("grad_scale", 20000), NV("nms_border", 1)});
+    expect_stays_on_cpu(edges, img, "the derivative's response");
   }
   {
     SwitchedEdgeSource<Sobel8> edges(true);
@@ -352,8 +357,8 @@ TEST(SwitchedLaplaceSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   const cv::Mat img = test_image();
   {
     SwitchedEdgeSource<Simple8> edges;
-    edges.responseFilter().value("grad_kernel_size", 11);
-    expect_stays_on_cpu(edges, img, "the derivative's response");
+    edges.responseFilter().value("grad_kernel_size", 9);
+    expect_stays_on_cpu(edges, img, "halfway between two whole numbers");
   }
   {
     SwitchedEdgeSource<Simple8> edges(lsfm::ESDO_DIR);
@@ -408,6 +413,31 @@ TEST(SwitchedEdgeSource, TakesDerivativesWhoseSumsAreExact) {
     EXPECT_FALSE(stage.process(test_image(), request));
     EXPECT_NE(stage.choice().reason.find("derivative's response"), std::string::npos) << stage.choice().reason;
   }
+}
+
+TEST(SwitchedEdgeSource, TakesFractionsThatNoResponseBringsNearTheMiddle) {
+  lsfm::detail::EdgeStage stage;
+  stage.policy(policy_of(BackendMode::kCuda), context_of(true));
+  lsfm::detail::EdgeRequest request;
+  request.derivative = "test";
+  const auto rounds_on_cpu = [&](const cv::Mat& derivative, const cv::Mat& smoothing) {
+    request.derivative_kernel = derivative;
+    request.smoothing_kernel = smoothing;
+    static_cast<void>(stage.process(test_image(), request));
+    return stage.choice().reason.find("halfway between two whole numbers") != std::string::npos;
+  };
+  const lsfm::SobelDerivative<uchar, short> sobel7(7);
+  EXPECT_FALSE(rounds_on_cpu(sobel7.derivativeKernel(), sobel7.smoothingKernel()));
+  const lsfm::SobelDerivative<uchar, short> sobel5(5);
+  EXPECT_FALSE(rounds_on_cpu(sobel5.derivativeKernel(), sobel5.smoothingKernel()));
+
+  const cv::Mat derivative = (cv::Mat_<float>(1, 3) << -1.F, 0.F, 1.F);
+  // Thirds stay a sixth away from the middle; halves lie on it, and 0.4 is no whole multiple of 0.25.
+  EXPECT_FALSE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 1.F / 3, 2.F / 3, 1.F / 3)));
+  EXPECT_TRUE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 0.5F, 1.F, 0.5F)));
+  EXPECT_TRUE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 0.25F, 0.4F, 0.25F)));
+  // Steps of 1/9999 come too close to the middle for the error of the sums.
+  EXPECT_TRUE(rounds_on_cpu(derivative, (cv::Mat_<float>(1, 3) << 1.F / 9999, 1.F, 1.F / 9999)));
 }
 
 TEST(SwitchedLaplaceSource, ABorderThatLeavesNoPixelRunsOnTheCpu) {
@@ -719,7 +749,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, SettlesZeroCrossingsThatDependOnEachOther) {
     SwitchedEdgeSource<Simple8> simple({NV("nms_th_low", 0.0), NV("nms_th_high", 0.0)});
     simple.policy(policy_of(BackendMode::kCuda), context());
     expect_device_equals_cpu(simple, img);
-    // Responses that saturate, whose differences wrap in `short`.
+    // Responses that saturate, so a crossing's step is larger than a `short` holds.
     SwitchedEdgeSource<OpenCv8> large({NV("grad_kernel_size", 9), NV("nms_th_low", 0.0), NV("nms_th_high", 0.0)});
     large.policy(policy_of(BackendMode::kCuda), context());
     expect_device_equals_cpu(large, img);
@@ -755,7 +785,6 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForEveryKernelAndSuppressio
   expect_device_equals_cpu_for_all_options<Sobel8>(3);
   expect_device_equals_cpu_for_all_options<Sobel8>(5);
   expect_device_equals_cpu_for_all_options<Sobel8>(7);
-  expect_device_equals_cpu_for_all_options<Sobel8>(9);
   expect_device_equals_cpu_for_all_options<Sobel4>(3);
   expect_device_equals_cpu_for_all_options<Sobel4>(5);
   expect_device_equals_cpu_for_all_options<Sobel4>(7);
@@ -798,8 +827,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForAGaussian) {
   }
 }
 
-/// A square on its corner, white on black: edges of full contrast on every diagonal, whose responses to a large Sobel
-/// kernel saturate over several pixels.
+/// A square on its corner, white on black: edges of full contrast on every diagonal.
 cv::Mat diamond_image() {
   cv::Mat img(90, 100, CV_8UC1, cv::Scalar(0));
   for (int row = 0; row < img.rows; ++row) {
@@ -814,10 +842,9 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnSaturatedDiagonals) {
   const cv::Mat diamond = diamond_image();
   for (const int kernel_size : {7, 9}) {
     SCOPED_TRACE(kernel_size);
-    SwitchedEdgeSource<Sobel8> eight;
-    SwitchedEdgeSource<Sobel4> four;
-    eight.value("grad_kernel_size", kernel_size);
-    four.value("grad_kernel_size", kernel_size);
+    // At this scale the response to a full step is several times what a `short` holds.
+    SwitchedEdgeSource<Gauss8> eight({NV("grad_kernel_size", kernel_size), NV("grad_scale", 500)});
+    SwitchedEdgeSource<Gauss4> four({NV("grad_kernel_size", kernel_size), NV("grad_scale", 500)});
     eight.policy(policy_of(BackendMode::kCuda), context());
     four.policy(policy_of(BackendMode::kCuda), context());
     for (const cv::Mat& img : {diamond, cv::Mat(255 - diamond)}) {
@@ -828,6 +855,18 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnSaturatedDiagonals) {
       for (const int direction : {1, 3, 5, 7}) {
         EXPECT_GT(cv::countNonZero(eight.directionMap() == direction), 0) << direction;
       }
+    }
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnTheDiagonalsOfAScaledSobel) {
+  const cv::Mat diamond = diamond_image();
+  SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 7)});
+  edges.policy(policy_of(BackendMode::kCuda), context());
+  for (const cv::Mat& img : {diamond, cv::Mat(255 - diamond)}) {
+    expect_device_equals_cpu(edges, img);
+    for (const int direction : {1, 3, 5, 7}) {
+      EXPECT_GT(cv::countNonZero(edges.directionMap() == direction), 0) << direction;
     }
   }
 }

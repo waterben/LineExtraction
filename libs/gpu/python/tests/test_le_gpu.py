@@ -953,6 +953,17 @@ def test_switched_motion_line_filter_takes_the_movement() -> None:
     assert motion.reason == "mode cpu"
 
 
+def test_switched_motion_line_filter_takes_a_largest_distance() -> None:
+    previous = [le_geometry.LineSegment.from_endpoints(100.0, 100.0, 160.0, 130.0)]
+    current = _shifted(previous, 3.0, 4.0)
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    for max_distance, count in ((6.0, 1), (4.0, 0), (0.0, 1)):
+        motion = le_gpu.SwitchedMotionLineFilter(
+            640, 480, max_distance=max_distance, policy=policy
+        )
+        assert len(motion.candidates(current, previous)) == count, max_distance
+
+
 def test_switched_line_filter_operations_and_empty_lists() -> None:
     stereo = le_gpu.SwitchedStereoLineFilter(480)
     motion = le_gpu.SwitchedMotionLineFilter(640, 480)
