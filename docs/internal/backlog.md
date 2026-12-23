@@ -71,7 +71,9 @@ is one change, in this order.
 2. **Flags.** The complex search, the corner rule and thick pixels, each only if it
    gains accuracy on York Urban.
 3. **Segments that stay on the device** for the LBD descriptor, so that only the
-   descriptors are downloaded.
+   descriptors are downloaded. `DeviceLineChains::Impl` holds them already: `points` as
+   `ChainPoint` and `segments` as `FittedRange`, whose `nx` is not a number where a
+   range has no line. `LineStream` is the place that would run both stages per frame.
 
 ## Edge detection
 

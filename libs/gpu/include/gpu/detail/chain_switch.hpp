@@ -14,6 +14,7 @@
 #include <gpu/detail/line_chains.hpp>
 #include <opencv2/core.hpp>
 
+#include <exception>
 #include <memory>
 
 namespace lsfm {
@@ -24,6 +25,36 @@ namespace detail {
 /// @throws std::invalid_argument When a threshold is outside (0, 1], `min_pixels` is below 2, `error_distance` is not
 /// a positive finite number, or `kernel_size` is neither 3 nor 5.
 void check_chain_settings(const ChainSettings& settings);
+
+/// @brief Refuse settings whose thresholds are in the wrong order.
+/// @param settings The settings.
+/// @throws std::invalid_argument When the upper threshold is below the lower one.
+void check_threshold_order(const ChainSettings& settings);
+
+/// @brief Refuse an image the line chains cannot be found in.
+/// @param image The image.
+/// @throws std::invalid_argument When it is empty, not `CV_8UC1`, not 2-D or longer than 32767 pixels on a side.
+void check_detector_image(const cv::Mat& image);
+
+/// @brief Choose the backend of an image, before the device is tried.
+/// @param image The image.
+/// @param settings The settings.
+/// @param policy What the caller asks for.
+/// @param context What the machine offers.
+/// @return The backend and the reason for it.
+[[nodiscard]] BackendChoice choose_chain_backend(const cv::Mat& image,
+                                                 const ChainSettings& settings,
+                                                 const BackendPolicy& policy,
+                                                 const BackendContext& context);
+
+/// @brief The choice to report for an image whose device run failed.
+/// @param error What the device path threw.
+/// @return The CPU, with the error in the reason.
+[[nodiscard]] BackendChoice device_failed(const std::exception& error);
+
+/// @brief Remove the segments without a line, whose points spread equally in every direction.
+/// @param chains What the detector found.
+void remove_undirected(LineChains& chains);
 
 /// @brief Finds line chains where the backend policy says.
 class ChainSwitch {

@@ -8,6 +8,7 @@
 /// @brief Tests of the line detector that links edge pixels by local rules: each rule on hand-built edges, the chains
 /// on drawn images, the split and the fit against LsdCC, and the CUDA kernels against the CPU form
 
+#include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/device_line_chains.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <gpu/environment.hpp>
@@ -32,6 +33,7 @@ using lsfm::detail::ChainEdges;
 using lsfm::detail::ChainPoint;
 using lsfm::detail::ChainSettings;
 using lsfm::detail::ChainTimes;
+using lsfm::detail::DeviceFrame;
 using lsfm::detail::DeviceLineChains;
 using lsfm::detail::FittedRange;
 using lsfm::detail::LineChains;
@@ -538,6 +540,53 @@ TEST(LineChainsOnDevice, DeviceMatchesReference) {
   std::cout << segments << " segments; largest deviation " << deviation.angle << " rad, " << deviation.offset
             << " px\n";
   EXPECT_GT(segments, 10000U);
+}
+
+TEST(LineChainsOnDevice, AFrameUploadedBesideAnotherDetectionGivesTheSame) {
+  const auto device = make_device();
+  if (!device) return;
+  std::vector<cv::Mat> inputs = images();
+  cv::Mat large;
+  cv::resize(noise_image(4, 1.5), large, cv::Size(1920, 1080));
+  inputs.push_back(large);
+  inputs.push_back(inputs.front());
+  std::vector<std::unique_ptr<DeviceFrame>> frames;
+  frames.push_back(std::make_unique<DeviceFrame>(0));
+  frames.push_back(std::make_unique<DeviceFrame>(0));
+  const auto frame_of = [&](std::size_t i) -> DeviceFrame& { return *frames[i % 2]; };
+  frame_of(0).start_upload(inputs[0]);
+  Deviation deviation;
+  for (std::size_t i = 0; i != inputs.size(); ++i) {
+    SCOPED_TRACE(i);
+    if (i + 1 != inputs.size()) frame_of(i + 1).start_upload(inputs[i + 1]);
+    const LineChains found = device->detect(frame_of(i), ChainSettings{});
+    expect_reference(found, lsfm::detail::detect_line_chains(inputs[i], ChainSettings{}), deviation);
+    EXPECT_EQ(cv::norm(frame_of(i).host(), inputs[i], cv::NORM_INF), 0.0);
+  }
+
+  // Two large images in turn, each read right after its own upload was started, in buffers that stay.
+  const cv::Mat other = 255 - large;
+  frame_of(0).start_upload(large);
+  const void* const buffer = frame_of(0).host().data;
+  const std::vector<LineChains> expected{lsfm::detail::detect_line_chains(large, ChainSettings{}),
+                                         lsfm::detail::detect_line_chains(other, ChainSettings{})};
+  for (int i = 0; i != 20; ++i) {
+    SCOPED_TRACE(i);
+    frame_of(0).start_upload(i % 2 == 0 ? large : other);
+    EXPECT_EQ(frame_of(0).host().data, buffer);
+    expect_reference(device->detect(frame_of(0), ChainSettings{}), expected[i % 2 == 0 ? 0 : 1], deviation);
+  }
+}
+
+TEST(LineChainsOnDevice, AFrameWithoutAnImageThrows) {
+  EXPECT_THROW(DeviceFrame(-1), std::out_of_range);
+  EXPECT_THROW(DeviceFrame(1000), std::out_of_range);
+  const auto device = make_device();
+  if (!device) return;
+  DeviceFrame frame(0);
+  EXPECT_THROW(static_cast<void>(device->detect(frame, ChainSettings{})), cv::Exception);
+  EXPECT_THROW(frame.start_upload(cv::Mat()), cv::Exception);
+  EXPECT_THROW(frame.start_upload(cv::Mat(8, 8, CV_16SC1, cv::Scalar(0))), cv::Exception);
 }
 
 TEST(LineChainsOnDevice, AClosedContourIsCutAtTheSamePixel) {

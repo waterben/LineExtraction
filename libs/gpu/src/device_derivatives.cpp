@@ -25,6 +25,7 @@ cv::Mat as_float_row(const cv::Mat& kernel) {
 DeviceDerivatives::DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& smoothing, int device)
     : device_(device) {
   cv::cuda::setDevice(device_);
+  stream_ = cv::cuda::Stream();  // belongs to the device that is current now
   const cv::Mat d = as_float_row(derivative);
   const cv::Mat s = as_float_row(smoothing);
   // gx: derivative along the rows, smoothing along the columns, as `cv::sepFilter2D(img, gx, ..., kx, ky)` does.
@@ -37,10 +38,19 @@ DeviceDerivatives::DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& s
 void DeviceDerivatives::process(const cv::Mat& img) {
   cv::cuda::setDevice(device_);
   src_.upload(img);
-  filter_x_->apply(src_, gx32_);
-  filter_y_->apply(src_, gy32_);
-  gx32_.convertTo(gx16_, CV_16S);
-  gy32_.convertTo(gy16_, CV_16S);
+  filter(src_);
+}
+
+void DeviceDerivatives::process(const cv::cuda::GpuMat& img) {
+  cv::cuda::setDevice(device_);
+  filter(img);
+}
+
+void DeviceDerivatives::filter(const cv::cuda::GpuMat& img) {
+  filter_x_->apply(img, gx32_, stream_);
+  filter_y_->apply(img, gy32_, stream_);
+  gx32_.convertTo(gx16_, CV_16S, stream_);
+  gy32_.convertTo(gy16_, CV_16S, stream_);
 }
 
 }  // namespace detail

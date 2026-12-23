@@ -10,8 +10,9 @@ take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedLbd`, `SwitchedLrDescriptor`), the brute-force descriptor matcher
 (`SwitchedMatcher`), the stereo and motion line filters
 (`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`), and a whole line detector
-(`LsdChains`). The command that measures the crossovers is in this package too; it
-does not time the edge source yet.
+(`LsdChains`), which `LineStream` runs in the background for the frames of a video. The
+command that measures the crossovers is in this package too; it does not time the edge
+source yet.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -35,6 +36,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedStereoLineFilter** | `gpu/line_filter.hpp` | The candidate pairs of the lines of a rectified stereo image pair, chosen on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedMotionLineFilter** | `gpu/line_filter.hpp` | The same for the lines of two frames of a video |
 | **LsdChains** | `gpu/lsd_chains.hpp` | A line segment detector that links edge pixels by local rules, from the image to the segments on the CPU or on a CUDA device as the policy decides per image |
+| **LineStream** | `gpu/line_stream.hpp` | Detects the segments of `LsdChains` frame after frame in the background, for a camera or a video |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
 | **calibrate_matching** | `gpu/calibrate.hpp` | Times the CPU and the GPU matcher over descriptor counts and returns the `Calibration` of the device |
@@ -313,6 +315,53 @@ CUDA behaves as a machine without a device: `DeviceLineChains` throws
 the linking does to the segments
 ([results](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)).
 
+## Line segments of a video
+
+`LineStream<FT>` detects the segments `LsdChains` finds, frame after frame, on a
+thread of its own:
+
+```cpp
+#include <gpu/line_stream.hpp>
+
+lsfm::LineStreamSettings settings;  // the named values and defaults of LsdChains, and depth = 2
+lsfm::LineStream<float> stream(settings, lsfm::BackendPolicy::from_environment());
+while (camera.read(frame)) {
+  if (!stream.push(frame)) ++dropped;             // copies the frame and returns
+  while (stream.ready()) use(*stream.pop());      // the results that are done, in the order of the frames
+}
+while (const auto lines = stream.pop()) use(*lines);  // waits for the rest
+```
+
+A result has the segments, the number of the frame, the backend that ran with the
+reason, and the milliseconds from the call of `push` to the segments. The backend is
+chosen per frame as `LsdChains` does, under the same operation `lsd.chains`; without
+a device the frames are detected on the CPU, in the background too.
+
+The stream holds at most `depth` frames from `push` to `pop`. When it is full,
+`push` returns false and takes nothing: whoever follows a camera drops the frame, and
+whoever reads a file pops first. A second frame keeps the thread busy; more of them
+only wait longer. Any thread may push or pop.
+
+On a device, `push` copies the frame into page-locked memory and starts its upload on
+a device stream that does not wait for the kernels of the frame in work. The
+detection itself stays on the thread, which has to wait for the device some twenty
+times per frame, because the kernels' passes end when a counter read back says so.
+All buffers are kept while the frame size stays the same. A device that fails costs
+nothing but time: the frame is detected on the CPU, from its copy in host memory. An
+error of the CPU path is thrown by the `pop` of its frame. A region of a larger image
+is copied and then detected as an image of its own, unlike in `LsdChains`.
+
+The first frame on a device can take seconds: a build without code for the card's own
+architecture leaves it to the driver to compile the kernels. Push one frame of the
+camera's size and `pop` it before the camera starts, which also allocates the
+detector's buffers.
+
+`//evaluation/performance:measure_line_stream` plays frames at a camera's rate and
+prints how long they took
+([results](../../evaluation/performance/README.md#oxygen-line-segments-at-a-cameras-rate)).
+The requirements are in
+[the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
+
 ## The switched frequency operators
 
 `SwitchedQuadratureLgf` is a `Quadrature<uchar, float, float, float, float>` that
@@ -586,6 +635,11 @@ three modes on 1000, 4000 and 10000 lines per side, drawn the same way;
 `bench_lsd_chains` times `LsdChains` in the same three modes and `LsdCC` on drawn
 images of 640x480, 1920x1080 and 3840x2160 pixels; `segments` counts the segments
 found. `LsdCC` runs on one thread, the CPU form of `LsdChains` on all of OpenCV's.
+
+`bench_line_stream` times `LineStream` beside `LsdChains` in mode `cpu` and `cuda` on
+moving frames of 1920x1080 and 3840x2160 pixels: `BM_OneByOne` is the time from a
+frame to its segments, `BM_Full` the time between two results while a second frame
+is always in the stream.
 
 ## Measuring the crossover
 
