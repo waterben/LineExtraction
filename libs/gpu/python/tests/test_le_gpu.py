@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import json
 import le_edge
 import le_geometry
 import le_gpu
@@ -622,14 +623,15 @@ def test_calibrate_edges_adds_its_timings_on_a_device() -> None:
     if not le_gpu.cuda_available():
         pytest.skip("no CUDA device")
     calibration = le_gpu.calibrate_gradient([(64, 64)], repetitions=1)
-    before = set(calibration.entries())
+    before = set(calibration.operations)
     le_gpu.calibrate_edges(calibration, [(64, 64), (128, 64)], repetitions=1)
     added = {operation for _, operation in _EDGE_SOURCES}
-    assert set(calibration.entries()) == before | added
+    assert set(calibration.operations) == before | added
+    operations = json.loads(calibration.to_json())["operations"]
     for operation in added:
-        samples = calibration.entries()[operation].samples
-        assert [sample.pixels for sample in samples] == [64 * 64, 128 * 64]
-        assert all(sample.cpu_ms > 0 and sample.gpu_ms > 0 for sample in samples)
+        samples = operations[operation]["samples"]
+        assert [sample["pixels"] for sample in samples] == [64 * 64, 128 * 64]
+        assert all(sample["cpu_ms"] > 0 and sample["gpu_ms"] > 0 for sample in samples)
 
 
 def _descriptors(rows: int, seed: int, cols: int = 72) -> "np.ndarray":

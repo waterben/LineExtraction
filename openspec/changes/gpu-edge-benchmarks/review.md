@@ -1,5 +1,49 @@
 # Review
 
+## 2026-12-23 -- openspec-verify -- de59a8e -- 0 CRITICAL, 1 WARNING, 9 SUGGESTION
+
+Mode `delta`: what changed since 9f975cc. Base: `origin/cuda` at c12d5fd, as the calling
+session fetched it; the branch is not behind it. Recommended for verify: opus
+(claude-opus-5-5, effort medium); this turn runs claude-opus-5-6. No Bazel command ran
+in this pass.
+
+The CRITICAL is settled: `README.md` names `le_edge` and the edge sources, and the Impact
+list names `README.md`. Five of the six WARNINGs are settled: the list in `docs/BAZEL.md`,
+the measured commit, the spread and its cause, the comparison of `LsdHoughP` and `LsdHough`
+with all cores, and the outcome of task 2.1, which says that no test covers the rows.
+The four SUGGESTIONs that asked for an edit are settled too.
+
+- WARNING, `libs/gpu/python/tests/test_le_gpu.py:621`: the new device case of
+  `calibrate_edges` has no recorded pass on a device. The outcome of task 3.1
+  (`tasks.md:37`) cites the run at 9f975cc, which is older than the case; without a device
+  it is skipped. The calling session is running it on the GTX 1060. Record the result there.
+- SUGGESTION, `libs/gpu/python/tests/test_le_gpu.py:466`: `calibrate_frequency` is still
+  tested only where it raises. The new case covers the shared `add_operations`, but not
+  the operation names `calibrate_frequency` passes to it.
+- SUGGESTION, `evaluation/performance/README.md:531`: that the runs of one image are close
+  together cannot be read from the table at 0.15 MP, whose deviation is over five images,
+  and at 4K `LsdEL` in mode `auto` has 141.5 ± 12.0 ms. Limit it to the `Cuda` rows at 4K.
+- SUGGESTION, `tasks.md:25`: it names the two runs as evidence for how a failed linking
+  drops a row. Neither run had one: without a device nothing links on the GPU, and on the
+  GTX 1060 no row was left out. Say that this path was checked by reading only.
+- SUGGESTION, `proposal.md:41`: the `Code:` list leaves out `apps/gpu_calibrate.cpp`, which
+  task 1.1 now names.
+- SUGGESTION, D-001 to D-005, five entries, are `defaulted`, as the pass below lists them;
+  the log has not changed. Open to review with `openspec-walkthrough`.
+
+Checked without a finding: all four tasks are ticked and none has a `Deferred:` line; the
+new texts against the table, the calibration file and the code; the documents the lister
+gives, with the proposal's terms. The merge also changed `lsd_ld.hpp`, but only `LsdLdES`,
+which no row uses.
+
+Run here: `openspec validate --strict`, `task-format-check`, `lint-spell`,
+`proposals-check`, `agents-check` and ruff on the changed test pass; `decisions open` lists
+nothing. Taken from the calling session: at 9f975cc the 20 GPU targets on a GTX 1060, on
+Windows and Linux, and the two Python targets on Linux; at de59a8e, without a device,
+`test_le_gpu`, `test_parallel_edges`, and the lint, format, docs, types and license
+checks. Left to CI: clang-tidy and AddressSanitizer on the changed test, and `make check`.
+Next: record the device case, then `openspec-archive`.
+
 ## 2026-12-23 -- openspec-verify -- 9f975cc -- 1 CRITICAL, 6 WARNING, 9 SUGGESTION
 
 Mode `first`: no earlier pass. Base: `origin/cuda` at c12d5fd, as the calling session

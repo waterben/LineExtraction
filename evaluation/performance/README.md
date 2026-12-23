@@ -528,7 +528,7 @@ only by chance.
   with the edge source on all cores, and `LsdEL` and `LsdEP` were slower than on one
   thread in the second run.
 - **The GPU rows of `LsdEL` and `LsdEP` do not repeat** at 0.15 MP and at 4K, where two
-  runs differ by up to 42 %, though the runs of one image within each are close together.
+  runs differ by up to 42 %, though each `Cuda` row at 4K has a small spread of its own.
   The card's clock is the likely cause, though no measurement ties it to a row: during the calibration the card
   was in its fast state P2 for 81 to 86 % of the samples, at about 1940 MHz, and during
   these runs for 25 to 33 %, at no more than 1569 MHz, since it idles while the CPU

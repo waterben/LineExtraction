@@ -39,7 +39,7 @@ Non-goals:
 ## Impact
 
 - Code: `libs/gpu` (`include/gpu/edge_source.hpp`, `include/gpu/detail/edge_stage.hpp`,
-  `src/edge_stage.cpp`, `include/gpu/calibrate.hpp`, `src/calibrate.cpp`, `python/`,
+  `src/edge_stage.cpp`, `include/gpu/calibrate.hpp`, `src/calibrate.cpp`, `apps/gpu_calibrate.cpp`, `python/`,
   tests), `libs/edge/python`, `evaluation/performance` (`src/gpuLsd.cpp`,
   `src/gpuFrequency.cpp`, `support/device_task.hpp`, `support/parallel_edges.hpp`, two
   tests, a calibration file).
