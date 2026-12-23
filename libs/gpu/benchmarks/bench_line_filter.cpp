@@ -100,7 +100,7 @@ void BM_Motion(benchmark::State& state, lsfm::BackendMode mode) {
 
 /// @brief The sizes and the unit of every mode: wall time, since a device does its work outside this thread.
 void filter_arguments(benchmark::internal::Benchmark* bench) {
-  bench->Arg(1000)->Arg(4000)->Arg(10000)->Unit(benchmark::kMillisecond)->UseRealTime();
+  bench->Arg(300)->Arg(1000)->Arg(2000)->Arg(4000)->Arg(10000)->Unit(benchmark::kMillisecond)->UseRealTime();
 }
 
 BENCHMARK_CAPTURE(BM_Stereo, cpu, lsfm::BackendMode::kCpu)->Apply(filter_arguments);

@@ -5,7 +5,7 @@
 #include <pybind11/pybind11.h>
 
 PYBIND11_MODULE(le_gpu, m) {
-  // Registers LineSegment, which the line descriptors and the line filters take.
+  // Registers LineSegment, which the line descriptors, filters and matchers take.
   pybind11::module_::import("le_geometry");
   // Registers EdgeSourceI, the base of the switched edge sources.
   pybind11::module_::import("le_edge");
@@ -24,6 +24,8 @@ PYBIND11_MODULE(le_gpu, m) {
       "SwitchedLrDescriptor and SwitchedMatcher compute and match line\n"
       "descriptors per call, and SwitchedStereoLineFilter and\n"
       "SwitchedMotionLineFilter choose the pairs of lines to match.\n"
+      "SwitchedStereoLineMatcher and SwitchedMotionLineMatcher do all of it for\n"
+      "the lines of two images.\n"
       "LsdChains is a line detector, a le_lsd.LsdBase, that runs where the\n"
       "policy says from the image to the segments, and LineStream detects the\n"
       "same lines frame after frame in the background.\n"

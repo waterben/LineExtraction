@@ -5,8 +5,8 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file calibrate.hpp
-/// @brief Measure where the GPU gradient, frequency operators, line descriptors, line filters, matcher and
-/// line chain detector beat the CPU on this machine and write the file the policy reads.
+/// @brief Measure where the GPU gradient, frequency operators, line descriptors, line filters, line matchers,
+/// matcher and line chain detector beat the CPU on this machine and write the file the policy reads.
 
 #pragma once
 
@@ -16,6 +16,7 @@
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
+#include <gpu/line_matcher.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <opencv2/core.hpp>
 
@@ -35,8 +36,8 @@ constexpr int kCalibrationDescriptorSize = 72;
 /// @brief The nearest candidates per query matching is timed with, `MatcherSpec::k`.
 constexpr int kCalibrationNeighbors = 2;
 
-/// @brief The width of the images the line descriptors and the line filters are timed for; a descriptor also uploads
-/// images of it, which the policy does not see.
+/// @brief The width of the images the line descriptors, filters and matchers are timed for; a descriptor also
+/// uploads images of it, which the policy does not see.
 constexpr int kCalibrationLineImageWidth = 1920;
 
 /// @brief The height of those images.
@@ -71,7 +72,8 @@ struct CalibrationRequest {
   /// @brief The frequency operators to time; empty means `default_frequency_calibration_specs()`
   std::vector<FrequencyCalibrationSpec> frequency_specs{};
   /// @brief The descriptor counts to time matching at, each as many queries as candidates, the line descriptors, each
-  /// as many lines, and the line filters, each as many lines per side; empty means `default_matching_counts()`
+  /// as many lines, and the line filters and matchers, each as many lines per side; empty means
+  /// `default_matching_counts()`
   std::vector<int> counts{};
   /// @brief The edge sources to time; empty means `default_edge_calibration_specs()`
   std::vector<EdgeCalibrationSpec> edge_specs{};
@@ -95,8 +97,8 @@ struct CalibrationRequest {
 /// @return Nine sizes in ascending order of pixels.
 [[nodiscard]] std::vector<cv::Size> default_calibration_sizes();
 
-/// @brief The descriptor counts the command times matching, the line descriptors and the line filters at by default,
-/// from 50 (2500 pairs) to 4000, which is 16 million pairs and 256 MB in the CPU matcher.
+/// @brief The descriptor counts the command times matching, the line descriptors, filters and matchers at by
+/// default, from 50 (2500 pairs) to 4000, which is 16 million pairs and 256 MB in the CPU matcher.
 /// @return Seven counts in ascending order.
 [[nodiscard]] std::vector<int> default_matching_counts();
 
@@ -125,6 +127,13 @@ struct CalibrationHost {
   /// @brief Times the motion filter of the lines of two frames in the same way.
   std::function<CalibrationSample(const MotionFilterSpec&, int count, int repetitions, int device)>
       time_motion_filter{};
+  /// @brief Times the stereo matcher of `count` left and as many right lines from their images, with the sample's
+  /// `pixels` as the filters have it.
+  std::function<CalibrationSample(const StereoMatcherSpec&, int count, int repetitions, int device)>
+      time_stereo_matcher{};
+  /// @brief Times the motion matcher of the lines of two frames in the same way.
+  std::function<CalibrationSample(const MotionMatcherSpec&, int count, int repetitions, int device)>
+      time_motion_matcher{};
   /// @brief Times one edge source on one image size, as `time` does a gradient.
   std::function<CalibrationSample(EdgeCalibrationSpec, const cv::Size&, int repetitions, int device)> time_edges{};
   /// @brief Times the line chain detector on one image size, as `time` does a gradient.
@@ -133,17 +142,19 @@ struct CalibrationHost {
 
 /// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient`, `SwitchedQuadratureLgf`,
 /// `SwitchedPhaseCongruency`, `SwitchedEdgeSource`, `SwitchedLbd`, `SwitchedLrDescriptor`, `SwitchedStereoLineFilter`,
-/// `SwitchedMotionLineFilter`, `SwitchedMatcher` and `LsdChains` in mode cpu and mode cuda.
+/// `SwitchedMotionLineFilter`, `SwitchedStereoLineMatcher`, `SwitchedMotionLineMatcher`, `SwitchedMatcher` and
+/// `LsdChains` in mode cpu and mode cuda.
 /// @return The host. Its timers run two warm-up passes before the timed ones, and time each pass from the upload
 /// to the last download of every result, so it is what a caller with a host image or host descriptors pays. The
 /// matching timer draws random descriptors of unit length from a fixed seed and asks for `kCalibrationNeighbors`
 /// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLineImageWidth` by
 /// `kCalibrationLineImageHeight` pixels and lines of 20 to 180 pixels in them from a fixed seed; the left-right timer
-/// draws the same and a `uchar` image, and the timers of the line filters two sets of such lines. The timer of the edge
-/// sources reads what a line detector needs: the direction map, the seeds and the squared magnitude. The timer of the
-/// line chain detector draws strokes of random gray, one per 4000 pixels, under weak noise from a fixed seed, and takes
-/// the detector's default settings; both paths then find lines, as in the image of a camera. The timers throw
-/// `std::runtime_error` when a pass of the GPU path did not run on the device.
+/// draws the same and a `uchar` image, and the timers of the line filters two sets of such lines, and those of the line
+/// matchers both, images for each set. The timer of the edge sources reads what a line detector needs: the direction
+/// map, the seeds and the squared magnitude. The timer of the line chain detector draws strokes of random gray, one per
+/// 4000 pixels, under weak noise from a fixed seed, and takes the detector's default settings; both paths then find
+/// lines, as in the image of a camera. The timers throw `std::runtime_error` when a pass of the GPU path did not run on
+/// the device.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 
 /// @brief Time each gradient at each size and build the calibration of the device.
@@ -247,6 +258,35 @@ void calibrate_stereo_filter(Calibration& calibration, const CalibrationRequest&
 /// the host's timer is passed on.
 void calibrate_motion_filter(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
 
+/// @brief Time the stereo line matcher at each count and add it to the calibration of the device.
+///
+/// The matcher is that of the default `StereoMatcherSpec` for images of `kCalibrationLineImageHeight` rows. The sizes
+/// of the samples are numbers of line pairs, so the crossover is one too.
+/// @param calibration A calibration of the device at `request.device`; it gains the operation
+/// `stereo_matcher_operation()`, and is left unchanged when the function throws.
+/// @param request What to measure: its counts, repetitions and device.
+/// @param host The device and the timer of the stereo matcher.
+/// @throws std::runtime_error When the host has no usable device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` or a count is below 1, two counts are the same, the host
+/// has no timer for the stereo matcher, or the calibration is of another device; nothing is timed then. An exception of
+/// the host's timer is passed on.
+void calibrate_stereo_matcher(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
+
+/// @brief Time the motion line matcher at each count and add it to the calibration of the device.
+///
+/// The matcher is that of the default `MotionMatcherSpec` for images of `kCalibrationLineImageWidth` by
+/// `kCalibrationLineImageHeight` pixels. The sizes of the samples are numbers of line pairs, so the crossover is one
+/// too.
+/// @param calibration A calibration of the device at `request.device`; it gains the operation
+/// `motion_matcher_operation()`, and is left unchanged when the function throws.
+/// @param request What to measure: its counts, repetitions and device.
+/// @param host The device and the timer of the motion matcher.
+/// @throws std::runtime_error When the host has no usable device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` or a count is below 1, two counts are the same, the host
+/// has no timer for the motion matcher, or the calibration is of another device; nothing is timed then. An exception of
+/// the host's timer is passed on.
+void calibrate_motion_matcher(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
+
 /// @brief Time the line chain detector at each size and add it to the calibration of the device.
 /// @param calibration A calibration of the device at `request.device`; it gains the operation `lsd_chains_operation()`,
 /// and is left unchanged when the function throws.
@@ -262,10 +302,10 @@ void calibrate_lsd_chains(Calibration& calibration, const CalibrationRequest& re
 ///
 /// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, `--sizes WxH,WxH,...`
 /// for the gradients, the edge sources, the frequency operators and the line chain detector, and `--counts N,N,...` (1
-/// to 20000 each) for matching, the line descriptors and the line filters. It prints the crossover of each operation
+/// to 20000 each) for matching, the line descriptors, filters and matchers. It prints the crossover of each operation
 /// and writes them all to one file, which it replaces. When an edge source, a frequency operator, matching, a line
-/// descriptor, a line filter or the line chain detector cannot be timed, it reports that on `err`, still writes the
-/// operations it could time, and returns 1. When a gradient cannot be timed, it writes no file.
+/// descriptor, a line filter, a line matcher or the line chain detector cannot be timed, it reports that on `err`,
+/// still writes the operations it could time, and returns 1. When a gradient cannot be timed, it writes no file.
 /// @param args The arguments after the program name.
 /// @param out Where the report goes.
 /// @param err Where the errors go.

@@ -1,6 +1,6 @@
 /// @file test_calibrate.cpp
 /// @brief Tests of the calibration of the gradients, the edge sources, the frequency operators, matching, the line
-/// descriptors, the line filters and the line chain detector, and of the command that runs it
+/// descriptors, the line filters, the line matchers and the line chain detector, and of the command that runs it
 
 #include <gpu/calibrate.hpp>
 #include <gpu/detail/stroke_image.hpp>
@@ -1004,9 +1004,9 @@ struct LsdChainsCall {
   int device = -1;
 };
 
-/// @brief One call of the timer of a line filter.
+/// @brief One call of the timer of a line filter or a line matcher.
 template <class Spec>
-struct FilterCall {
+struct LinePairCall {
   Spec spec{};
   int count = 0;
   int repetitions = 0;
@@ -1112,12 +1112,12 @@ TEST_F(CalibrateLsdChains, TheMachineTimerTimesBothPathsOrSaysThatTheGpuDidNotRu
   }
 }
 
-using StereoCalls = std::vector<FilterCall<lsfm::StereoFilterSpec>>;
-using MotionCalls = std::vector<FilterCall<lsfm::MotionFilterSpec>>;
+using StereoCalls = std::vector<LinePairCall<lsfm::StereoFilterSpec>>;
+using MotionCalls = std::vector<LinePairCall<lsfm::MotionFilterSpec>>;
 
-/// @brief A timer of a line filter whose GPU wins from `wins_from` lines per side on.
+/// @brief A timer of a line filter or a line matcher whose GPU wins from `wins_from` lines per side on.
 template <class Spec>
-auto filter_timer(std::vector<FilterCall<Spec>>* calls, int wins_from) {
+auto line_pair_timer(std::vector<LinePairCall<Spec>>* calls, int wins_from) {
   return [calls, wins_from](const Spec& spec, int count, int repetitions, int device) {
     if (calls != nullptr) calls->push_back({spec, count, repetitions, device});
     CalibrationSample sample;
@@ -1132,8 +1132,8 @@ auto filter_timer(std::vector<FilterCall<Spec>>* calls, int wins_from) {
 /// and the motion one from 1000 on.
 CalibrationHost filter_host(StereoCalls* stereo = nullptr, MotionCalls* motion = nullptr) {
   CalibrationHost host = matching_host();
-  host.time_stereo_filter = filter_timer(stereo, 500);
-  host.time_motion_filter = filter_timer(motion, 1000);
+  host.time_stereo_filter = line_pair_timer(stereo, 500);
+  host.time_motion_filter = line_pair_timer(motion, 1000);
   return host;
 }
 
@@ -1285,6 +1285,128 @@ TEST_F(CalibrateLineFilters, AFilterTheDeviceCannotRunLeavesTheOthersInTheFile) 
   const lsfm::Calibration loaded = lsfm::Calibration::load(path());
   EXPECT_EQ(loaded.min_pixels("filter.stereo"), std::nullopt);
   EXPECT_EQ(loaded.min_pixels("filter.motion"), std::optional<std::uint64_t>(400000000));
+}
+
+using StereoMatcherCalls = std::vector<LinePairCall<lsfm::StereoMatcherSpec>>;
+using MotionMatcherCalls = std::vector<LinePairCall<lsfm::MotionMatcherSpec>>;
+
+/// @brief `matching_host` with a timer for each line matcher: the GPU wins the stereo one from 250 lines per side on
+/// and the motion one from 500 on.
+CalibrationHost matcher_host(StereoMatcherCalls* stereo = nullptr, MotionMatcherCalls* motion = nullptr) {
+  CalibrationHost host = matching_host();
+  host.time_stereo_matcher = line_pair_timer(stereo, 250);
+  host.time_motion_matcher = line_pair_timer(motion, 500);
+  return host;
+}
+
+using CalibrateLineMatchers = CalibrateMatching;
+
+TEST_F(CalibrateLineMatchers, TheTimersGetTheDefaultSpecsTheCountsAndTheRequest) {
+  StereoMatcherCalls stereo;
+  MotionMatcherCalls motion;
+  lsfm::Calibration calibration(stub_device());
+  calibration.set_samples("filter.stereo", {{1000, 1.0, 2.0}});
+  CalibrationRequest request;
+  request.repetitions = 3;
+  lsfm::calibrate_stereo_matcher(calibration, request, matcher_host(&stereo, &motion));
+  lsfm::calibrate_motion_matcher(calibration, request, matcher_host(&stereo, &motion));
+
+  EXPECT_EQ(calibration.entries().size(), 3U);
+  EXPECT_EQ(calibration.min_pixels("match.stereo"), std::optional<std::uint64_t>(62500));
+  EXPECT_EQ(calibration.min_pixels("match.motion"), std::optional<std::uint64_t>(250000));
+  const std::vector<int> counts = lsfm::default_matching_counts();
+  ASSERT_EQ(stereo.size(), counts.size());
+  ASSERT_EQ(motion.size(), counts.size());
+  for (std::size_t i = 0; i < counts.size(); ++i) {
+    EXPECT_EQ(stereo[i].spec.filter.height, 1080);
+    EXPECT_EQ(stereo[i].spec.filter.angle_th, 5.0F);
+    EXPECT_EQ(motion[i].spec.filter.width, 1920);
+    EXPECT_EQ(motion[i].spec.filter.height, 1080);
+    EXPECT_EQ(motion[i].spec.filter.max_distance, 1000.0F);
+    for (const auto& [count, repetitions, device] :
+         {std::make_tuple(stereo[i].count, stereo[i].repetitions, stereo[i].device),
+          std::make_tuple(motion[i].count, motion[i].repetitions, motion[i].device)}) {
+      EXPECT_EQ(count, counts[i]);
+      EXPECT_EQ(repetitions, 3);
+      EXPECT_EQ(device, 0);
+    }
+  }
+}
+
+TEST_F(CalibrateLineMatchers, BadRequestsAreRefusedBeforeAnythingIsTimed) {
+  StereoMatcherCalls stereo;
+  MotionMatcherCalls motion;
+  for (const auto& calibrate : {lsfm::calibrate_stereo_matcher, lsfm::calibrate_motion_matcher}) {
+    lsfm::Calibration calibration(stub_device());
+    CalibrationRequest request;
+    request.repetitions = 0;
+    EXPECT_THROW(calibrate(calibration, request, matcher_host(&stereo, &motion)), std::invalid_argument);
+    request.repetitions = 3;
+    request.counts = {100, 0};
+    EXPECT_THROW(calibrate(calibration, request, matcher_host(&stereo, &motion)), std::invalid_argument);
+    request.counts = {100};
+    EXPECT_THROW(calibrate(calibration, request, matching_host()), std::invalid_argument);
+    request.device = 3;
+    EXPECT_THROW(calibrate(calibration, request, matcher_host(&stereo, &motion)), std::runtime_error);
+    EXPECT_TRUE(calibration.entries().empty());
+  }
+  EXPECT_TRUE(stereo.empty());
+  EXPECT_TRUE(motion.empty());
+}
+
+TEST_F(CalibrateLineMatchers, TheMachineTimersTimeBothPathsOrSayThatTheGpuDidNotRun) {
+  const CalibrationHost host = lsfm::machine_calibration_host();
+  ASSERT_TRUE(host.time_stereo_matcher);
+  ASSERT_TRUE(host.time_motion_matcher);
+  lsfm::StereoMatcherSpec stereo;
+  stereo.filter.height = lsfm::kCalibrationLineImageHeight;
+  lsfm::MotionMatcherSpec motion;
+  motion.filter.width = lsfm::kCalibrationLineImageWidth;
+  motion.filter.height = lsfm::kCalibrationLineImageHeight;
+  const std::vector<std::pair<std::string, std::function<CalibrationSample()>>> timers{
+      {"match.stereo", [&] { return host.time_stereo_matcher(stereo, 20, 1, 0); }},
+      {"match.motion", [&] { return host.time_motion_matcher(motion, 20, 1, 0); }}};
+  for (const auto& [operation, time] : timers) {
+    if (lsfm::cuda_available(0)) {
+      const CalibrationSample sample = time();
+      EXPECT_EQ(sample.pixels, 400U);
+      EXPECT_GT(sample.cpu_ms, 0.0);
+      EXPECT_GT(sample.gpu_ms, 0.0);
+      continue;
+    }
+    try {
+      static_cast<void>(time());
+      FAIL() << "a GPU time was reported on a machine without a device";
+    } catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("the GPU path did not run for " + operation + " at 20 lines per side"),
+                std::string::npos)
+          << error.what();
+    }
+  }
+}
+
+TEST_F(CalibrateLineMatchers, TheCommandWritesThemNextToTheOthersAndReportsLinePairs) {
+  EXPECT_EQ(run({"--sizes", "500x500,2000x1000"}, matcher_host()), 0) << err_.str();
+  EXPECT_NE(out_.str().find("match.stereo: the GPU wins from 62500 line pairs\n"), std::string::npos) << out_.str();
+  EXPECT_NE(out_.str().find("match.motion: the GPU wins from 250000 line pairs\n"), std::string::npos) << out_.str();
+  EXPECT_NE(out_.str().find("match.l2.72: the GPU wins from 250000 descriptor pairs\n"), std::string::npos)
+      << out_.str();
+
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.min_pixels("match.stereo"), std::optional<std::uint64_t>(62500));
+  EXPECT_EQ(loaded.min_pixels("match.motion"), std::optional<std::uint64_t>(250000));
+}
+
+TEST_F(CalibrateLineMatchers, AMatcherTheDeviceCannotRunLeavesTheOthersInTheFile) {
+  CalibrationHost host = matcher_host();
+  host.time_motion_matcher = [](const lsfm::MotionMatcherSpec&, int, int, int) -> CalibrationSample {
+    throw std::runtime_error("out of memory");
+  };
+  EXPECT_EQ(run({"--counts", "100,1000"}, host), 1);
+  EXPECT_NE(err_.str().find("match.motion is not in the calibration: out of memory"), std::string::npos) << err_.str();
+  const lsfm::Calibration loaded = lsfm::Calibration::load(path());
+  EXPECT_EQ(loaded.min_pixels("match.motion"), std::nullopt);
+  EXPECT_EQ(loaded.min_pixels("match.stereo"), std::optional<std::uint64_t>(1000000));
 }
 
 }  // namespace

@@ -13,6 +13,7 @@ import le_imgproc
 import le_lfd
 import le_lsd
 import numpy as np
+import numpy.typing as npt
 import pytest
 
 PIXELS_1080P = 1920 * 1080
@@ -1144,6 +1145,99 @@ def test_switched_line_filters_reject_bad_input() -> None:
     motion = le_gpu.SwitchedMotionLineFilter(640, 480)
     with pytest.raises(ValueError, match="line 0 of the previous frame"):
         motion.candidates(_lines(), _lines(), movement=(700.0, 0.0))
+
+
+Images = tuple[npt.NDArray[np.int16], npt.NDArray[np.int16], npt.NDArray[np.uint8]]
+
+
+def _two_images(disparity: int) -> tuple[Images, Images]:
+    """The gradients and the image of two views, the second moved to the left."""
+    rng = np.random.default_rng(3)
+    gx = rng.integers(-1020, 1021, (480, 640 + disparity), dtype=np.int16)
+    gy = rng.integers(-1020, 1021, gx.shape, dtype=np.int16)
+    img = rng.integers(0, 256, gx.shape, dtype=np.uint8)
+    first = (gx[:, :640].copy(), gy[:, :640].copy(), img[:, :640].copy())
+    second = (
+        gx[:, disparity:].copy(),
+        gy[:, disparity:].copy(),
+        img[:, disparity:].copy(),
+    )
+    return first, second
+
+
+def test_switched_stereo_line_matcher_cpu_mode() -> None:
+    left_images, right_images = _two_images(8)
+    left = _random_lines(60, 1)
+    right = _shifted(left, -8.0, 0.0)[::-1] + _random_lines(60, 2)
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    stereo = le_gpu.SwitchedStereoLineMatcher(480, policy=policy)
+    pairs, distances = stereo.match(left_images, left, right_images, right)
+    assert stereo.backend == "cpu"
+    assert stereo.reason == "mode cpu"
+    assert stereo.operation == "match.stereo"
+    assert pairs.dtype == np.int32
+    assert distances.dtype == np.float32
+    assert distances.shape == (len(pairs),)
+    moved = [(i, j) for i, j in pairs.tolist() if i + j == 59]
+    assert len(moved) >= 50
+
+    lr = le_gpu.SwitchedLrDescriptor(policy=policy)
+    again, same = stereo.match_descriptors(
+        lr.describe(*left_images, left), left, lr.describe(*right_images, right), right
+    )
+    np.testing.assert_array_equal(again, pairs)
+    np.testing.assert_array_equal(same, distances)
+
+    limit = float(np.median(distances)) + 1.0
+    limited = le_gpu.SwitchedStereoLineMatcher(480, max_distance=limit, policy=policy)
+    near, _ = limited.match(left_images, left, right_images, right)
+    np.testing.assert_array_equal(near, pairs[distances <= limit])
+
+
+def test_switched_motion_line_matcher_takes_the_movement() -> None:
+    current_images, previous_images = _two_images(8)
+    current = _random_lines(60, 1)
+    previous = _shifted(current, -8.0, 0.0)[::-1]
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    motion = le_gpu.SwitchedMotionLineMatcher(640, 480, max_distance=5.0, policy=policy)
+    pairs, distances = motion.match(
+        current_images, current, previous_images, previous, movement=(8.0, 0.0)
+    )
+    assert motion.backend == "cpu"
+    assert motion.operation == "match.motion"
+    assert distances.dtype == np.float32
+    assert len([i for i, j in pairs.tolist() if i + j == 59]) >= 50
+
+    # Without the movement every pair is 8 pixels apart.
+    assert motion.match(current_images, current, previous_images, previous)[
+        0
+    ].shape == (0, 2)
+    lr = le_gpu.SwitchedLrDescriptor(policy=policy)
+    again, same = motion.match_descriptors(
+        lr.describe(*current_images, current),
+        current,
+        lr.describe(*previous_images, previous),
+        previous,
+        movement=(8.0, 0.0),
+    )
+    np.testing.assert_array_equal(again, pairs)
+    np.testing.assert_array_equal(same, distances)
+
+
+def test_switched_line_matchers_reject_bad_input() -> None:
+    with pytest.raises(ValueError, match="height"):
+        le_gpu.SwitchedStereoLineMatcher(0)
+    with pytest.raises(ValueError, match="lstep above 0"):
+        le_gpu.SwitchedMotionLineMatcher(640, 480, lstep=0.0)
+    images, _ = _two_images(8)
+    gx, gy, img = images
+    stereo = le_gpu.SwitchedStereoLineMatcher(480)
+    with pytest.raises(ValueError, match="right side got gradients of"):
+        stereo.match(images, _lines(), (gx, gy, img[:100].copy()), _lines())
+    full = np.zeros((len(_lines()), 40), np.float32)
+    for wrong in (full[:1], full.astype(np.float64)):
+        with pytest.raises(ValueError, match="right side needs a CV_32FC1 row of 40"):
+            stereo.match_descriptors(full, _lines(), wrong, _lines())
 
 
 def end_points(lines: le_gpu.StreamedLines) -> list[object]:
