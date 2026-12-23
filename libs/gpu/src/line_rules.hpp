@@ -198,65 +198,43 @@ LSFM_HOST_DEVICE inline int successor_of(const EdgeView& view, int x, int y) {
   return take_a ? ay * view.cols + ax : by * view.cols + bx;
 }
 
-/// @brief Whether any pixel claims a pixel as its successor.
-/// @param view The edges.
-/// @param successors The successor of every pixel, row by row without gaps.
-/// @param x The column.
-/// @param y The row.
-/// @return True when at least one of the eight neighbors does.
-LSFM_HOST_DEVICE inline bool is_claimed(const EdgeView& view, const int* successors, int x, int y) {
-  const int index = y * view.cols + x;
-  for (int direction = 0; direction < 8; ++direction) {
-    const int nx = x + step_x(direction);
-    const int ny = y + step_y(direction);
-    if (view.inside(nx, ny) && successors[ny * view.cols + nx] == index) return true;
-  }
-  return false;
+/// @brief What decides which of the pixels that claim the same successor is kept as the one before it.
+///
+/// The claimant with the greatest key is kept: one that some pixel claims itself, which on a staircase is the pixel
+/// that continues the chain and not the corner pixel beside it; then the one with the smaller turn between its step and
+/// the successor's direction; then the one with the greater magnitude; then the first one.
+/// @param claimed Whether some pixel claims the claimant itself.
+/// @param turn The turns between the claimant's step and the successor's direction, 0 to 2; more cannot occur, since
+/// both are within one turn of the claimant's direction.
+/// @param magnitude The claimant's squared magnitude.
+/// @param number The number of the claimant among the edge pixels in row-major order, below 2^30.
+/// @return The key, never 0 and different for every claimant; `claimant_of` gives the number back.
+LSFM_HOST_DEVICE inline unsigned long long claim_key(bool claimed, int turn, int magnitude, int number) {
+  return (claimed ? 1ULL : 0ULL) << 63 | static_cast<unsigned long long>(2 - turn) << 61 |
+         static_cast<unsigned long long>(magnitude) << 30 | static_cast<unsigned long long>((1 << 30) - 1 - number);
 }
 
-/// @brief One of the pixels that claim the same successor, with what decides between them.
-struct Claim {
-  int index = -1;        ///< @brief The row-major index of the claimant, -1 for none
-  bool claimed = false;  ///< @brief Whether some pixel claims the claimant itself
-  int turn = 0;          ///< @brief The turns between the claimant's step and the successor's direction
-  int magnitude = 0;     ///< @brief The claimant's squared magnitude
-};
-
-/// @brief Whether a successor keeps one claimant over another.
-/// @param a The first claimant.
-/// @param b The second claimant, or none.
-/// @return True when `a` is kept.
-LSFM_HOST_DEVICE inline bool is_preferred(const Claim& a, const Claim& b) {
-  if (b.index < 0) return true;
-  // On a staircase this keeps the pixel that continues the chain, not the corner pixel beside it.
-  if (a.claimed != b.claimed) return a.claimed;
-  if (a.turn != b.turn) return a.turn < b.turn;
-  if (a.magnitude != b.magnitude) return a.magnitude > b.magnitude;
-  return a.index < b.index;
+/// @brief The claimant a key belongs to.
+/// @param key What `claim_key` gave.
+/// @return The number of the claimant.
+LSFM_HOST_DEVICE inline int claimant_of(unsigned long long key) {
+  constexpr int kLargest = (1 << 30) - 1;
+  return kLargest - static_cast<int>(key & kLargest);
 }
 
-/// @brief The claimant a pixel keeps as the one before it in its chain.
+/// @brief The key of an edge pixel's claim on its successor.
+/// @tparam Point A type with members `x` and `y`.
 /// @param view The edges.
-/// @param successors The successor of every pixel, as `successor_of` gives it, row by row without gaps.
-/// @param x The column.
-/// @param y The row.
-/// @return The row-major index of the predecessor, or -1 when no pixel claims this one.
-LSFM_HOST_DEVICE inline int predecessor_of(const EdgeView& view, const int* successors, int x, int y) {
-  const int index = y * view.cols + x;
-  Claim best;
-  for (int direction = 0; direction < 8; ++direction) {
-    const int nx = x + step_x(direction);
-    const int ny = y + step_y(direction);
-    if (!view.inside(nx, ny) || successors[ny * view.cols + nx] != index) continue;
-    Claim claim;
-    claim.index = ny * view.cols + nx;
-    claim.claimed = is_claimed(view, successors, nx, ny);
-    // The claimant's step here is the opposite of the direction it was found in.
-    claim.turn = cyclic_difference(direction + 4, view.direction(x, y));
-    claim.magnitude = view.magnitude(nx, ny);
-    if (is_preferred(claim, best)) best = claim;
-  }
-  return best.index;
+/// @param from The claimant.
+/// @param to Its successor.
+/// @param claimed Whether some pixel claims the claimant itself.
+/// @param number The number of the claimant.
+/// @return The key.
+template <class Point>
+LSFM_HOST_DEVICE inline unsigned long long key_of_claim(
+    const EdgeView& view, const Point& from, const Point& to, bool claimed, int number) {
+  const int turn = cyclic_difference(direction_of_step(to.x - from.x, to.y - from.y), view.direction(to.x, to.y));
+  return claim_key(claimed, turn, view.magnitude(from.x, from.y), number);
 }
 
 /// @brief Whether an inner point of a linked chain is a corner whose two neighbors in the chain touch each other.

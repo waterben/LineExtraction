@@ -719,25 +719,25 @@ bazel run -c opt --//tools/bazel/features:cuda=true \
 
 On oxygen (GTX 1060, CUDA 12.6; a Ryzen 5 3600 with 12 logical processors; Linux is in
 WSL), with the default parameters, in ms. Each value is the median of 50 calls, on
-Linux the middle one of three such runs, on Windows of the least disturbed of four:
-another job started during each of them. The other three took 41 to 42 ms for the CPU
-form at 1920x1080, and up to 273 ms at 3840x2160 where the other job ran beside it.
-`LsdCC` runs on one thread. The stages are those of the device, measured in calls of
-their own that wait for it after each stage.
+Linux the middle one of three such runs, on Windows of a single run, whose last
+seconds shared the machine with another job. `LsdCC` runs on one thread. The stages
+are those of the device, measured in calls of their own that wait for it after each
+stage.
 
 | System | Frame | Segments | `LsdCC` | chains, CPU, all threads | chains, CPU, one thread | chains, GPU | edges | link | split | fit | download |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Linux | 1920x1080 | 1678 | 54.9 | 49.3 | 87.9 | 14.0 | 1.6 | 10.2 | 1.5 | 0.2 | 0.2 |
-| Linux | 3840x2160 | 5367 | 228.0 | 206.1 | 368.6 | 49.5 | 5.7 | 39.8 | 1.7 | 0.3 | 0.4 |
-| Windows | 1920x1080 | 1678 | 52.5 | 39.7 | 81.0 | 13.3 | 1.5 | 10.3 | 1.4 | 0.1 | 0.1 |
-| Windows | 3840x2160 | 5367 | 217.4 | 152.5 | 335.5 | 49.5 | 5.8 | 41.8 | 1.9 | 0.3 | 0.5 |
+| Linux | 1920x1080 | 1678 | 55.5 | 50.1 | 86.1 | 8.5 | 1.8 | 4.7 | 1.8 | 0.2 | 0.2 |
+| Linux | 3840x2160 | 5367 | 221.9 | 192.0 | 348.1 | 17.4 | 5.7 | 9.1 | 1.6 | 0.3 | 0.4 |
+| Windows | 1920x1080 | 1678 | 52.8 | 39.9 | 80.4 | 7.3 | 1.5 | 3.8 | 1.5 | 0.1 | 0.1 |
+| Windows | 3840x2160 | 5367 | 216.1 | 151.0 | 325.0 | 16.4 | 5.5 | 8.6 | 1.6 | 0.3 | 0.4 |
 
-The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
-About three quarters of it or more go into the linking, which grows with the pixels of
-the image; the split and the fit hardly matter. On the CPU the chains take 10 percent
+From a 1920x1080 frame the device finds the segments in a seventh of `LsdCC`'s time,
+from a 3840x2160 one in a thirteenth, copies included. About half of it goes into the
+linking. At each size one of the three runs on Linux was slower on the device, 16.3 and
+26.1 ms, for a reason that is not known. On the CPU the chains take 10 to 14 percent
 less time than `LsdCC` on Linux and 24 to 30 percent less on Windows, with all
 threads; on one thread they take 1.5 to 1.6 times as long. On Windows, 27.2 of the
-39.7 ms are the edge stage, which runs on one thread as in `LsdCC`.
+39.9 ms are the edge stage, which runs on one thread as in `LsdCC`.
 
 ## Related
 
