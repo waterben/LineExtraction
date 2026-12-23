@@ -682,15 +682,32 @@ void bind_gpu(py::module_& m) {
           "The operation name of the policy and the calibration, 'lsd.chains'.");
 
   using Lines = StreamedLines<float>;
-  py::class_<Lines>(m, "StreamedLines", "The line segments of one frame of a LineStream.")
+  py::class_<Lines>(m, "StreamedLines",
+                    "The line segments of one frame of a LineStream, and their descriptors where asked for.")
       .def_readonly("frame", &Lines::frame, "The number of the frame, from 0 on, as push took them.")
       .def_readonly("segments", &Lines::segments, py::return_value_policy::copy,
                     "The segments, a list of le_geometry.LineSegment.")
-      .def_readonly("milliseconds", &Lines::milliseconds, "The time from the call of push to the segments.")
+      .def_readonly("milliseconds", &Lines::milliseconds, "The time from the call of push to the result.")
       .def_property_readonly(
           "backend", [](const Lines& lines) { return backend_name(lines.choice.backend); },
           "'cpu' or 'cuda': where the frame was detected.")
-      .def_property_readonly("reason", [](const Lines& lines) { return lines.choice.reason; });
+      .def_property_readonly("reason", [](const Lines& lines) { return lines.choice.reason; })
+      // The matrix is the frame's own, and no later frame writes to it.
+      .def_property_readonly(
+          "descriptors",
+          [](const Lines& lines) {
+            return lines.descriptors.cols == 0 ? std::nullopt : std::optional<cv::Mat>(lines.descriptors);
+          },
+          "The LBD descriptors, a float32 array of one row of 8 * bands values per segment, or None where the\n"
+          "stream computes none.")
+      .def_property_readonly(
+          "descriptor_backend",
+          [](const Lines& lines) {
+            return lines.descriptors.cols == 0
+                       ? std::nullopt
+                       : std::optional<std::string>(backend_name(lines.descriptor_choice.backend));
+          },
+          "'cpu' or 'cuda': where the descriptors were computed, or None.");
 
   using Stream = LineStream<float>;
   py::class_<Stream, std::unique_ptr<Stream, DeleteWithoutLock>>(
@@ -699,7 +716,7 @@ void bind_gpu(py::module_& m) {
       "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
       "the results in the order of the frames.")
       .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, int kernel_size, int depth,
-                       const BackendPolicy& policy) {
+                       const BackendPolicy& policy, const std::optional<std::pair<int, int>>& descriptors) {
              LineStreamSettings settings;
              settings.nms_th_low = th_low;
              settings.nms_th_high = th_high;
@@ -707,6 +724,7 @@ void bind_gpu(py::module_& m) {
              settings.split_error_distance = err_dist;
              settings.grad_kernel_size = kernel_size;
              settings.depth = depth;
+             if (descriptors) settings.descriptors = LbdSpec{descriptors->first, descriptors->second};
              return std::unique_ptr<Stream, DeleteWithoutLock>(std::make_unique<Stream>(settings, policy).release());
            }),
            py::arg("th_low") = LineStreamSettings().nms_th_low, py::arg("th_high") = LineStreamSettings().nms_th_high,
@@ -714,8 +732,10 @@ void bind_gpu(py::module_& m) {
            py::arg("err_dist") = LineStreamSettings().split_error_distance,
            py::arg("kernel_size") = LineStreamSettings().grad_kernel_size,
            py::arg("depth") = LineStreamSettings().depth, py::arg("policy") = BackendPolicy(),
-           "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5) and the most frames between push and\n"
-           "pop. Raises ValueError for one out of range.")
+           py::arg("descriptors") = py::none(),
+           "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5), the most frames between push and pop,\n"
+           "the policy, and the number of bands and the band width of the LBD descriptors to compute, such as (9, 7),\n"
+           "or None for none. Raises ValueError for one out of range.")
       .def(
           "push",
           [](Stream& stream, const py::array& image) {

@@ -6,7 +6,7 @@
 //*****************************************************************************************
 /// @file line_stream.hpp
 /// @brief Line segment detection for a camera: frames go in, a thread detects them with `LsdChains`' algorithm on the
-/// CPU or on a CUDA device, and the segments come out in the same order.
+/// CPU or on a CUDA device, and the segments come out in the same order, with their LBD descriptors where asked for.
 
 #pragma once
 
@@ -14,6 +14,7 @@
 #include <gpu/backend.hpp>
 #include <gpu/detail/chain_stream.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/lbd.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
@@ -31,6 +32,7 @@ struct LineStreamSettings {
   float split_error_distance = 2.F;  ///< @brief The distance in pixels above which a chain is split, above 0
   int grad_kernel_size = 3;          ///< @brief The taps of the Sobel kernel, 3 or 5
   int depth = 2;                     ///< @brief The most frames between `push` and `pop`, at least 1
+  std::optional<LbdSpec> descriptors{};  ///< @brief The LBD descriptor of every segment, or nothing to compute none
 };
 
 /// @brief The line segments of one frame of a `LineStream`.
@@ -40,7 +42,11 @@ struct StreamedLines {
   std::uint64_t frame = 0;                  ///< @brief The number of the frame, from 0 on, as `push` took them
   std::vector<LineSegment<FT>> segments{};  ///< @brief What `LsdChains` finds in the frame
   BackendChoice choice{};                   ///< @brief Where the frame was detected and why
-  double milliseconds = 0;                  ///< @brief The time from the call of `push` to the segments
+  /// @brief One descriptor per segment as a row of `CV_32FC1`, where the settings ask for them; else empty with no
+  /// columns
+  cv::Mat descriptors{};
+  BackendChoice descriptor_choice{};  ///< @brief Where the descriptors were computed and why; no reason without them
+  double milliseconds = 0;            ///< @brief The time from the call of `push` to the segments and the descriptors
 };
 
 /// @brief Detects the line segments of one frame after the other in the background.
@@ -49,6 +55,11 @@ struct StreamedLines {
 /// segments. They are those of `LsdChains` with the same settings, and each frame's backend is chosen as that detector
 /// does, with the operation `lsd.chains`. On a CUDA device the upload of a frame runs beside the detection of the one
 /// before it. The buffers are kept from frame to frame of one size.
+///
+/// With `descriptors` in the settings a result also has the LBD descriptor of each segment, the one `SwitchedLbd` gives
+/// for it and the Sobel derivatives of the frame. A frame detected on a device is described there, from the segments
+/// and the derivatives that are in its memory already; one detected on the CPU is described where the policy sends the
+/// operation of `SwitchedLbd`.
 ///
 /// The stream holds `depth` frames from `push` to `pop`. When it is full, `push` takes nothing and returns false: a
 /// caller that follows a camera drops the frame, one that reads a file pops first. Depth 2 keeps the thread busy; more
@@ -85,7 +96,7 @@ class LineStream {
   /// @param context What the machine offers; its warner and calibration must outlive the stream.
   /// @throws std::invalid_argument When a setting is out of its range.
   LineStream(const LineStreamSettings& settings, const BackendPolicy& policy, const BackendContext& context)
-      : stream_(chain_settings(settings), settings.depth, policy, context) {}
+      : stream_(chain_settings(settings), settings.depth, settings.descriptors, policy, context) {}
 
   /// @brief Copy a frame and have it detected, unless the stream is full.
   /// @param frame The frame, `CV_8UC1` with 1 to 32767 rows and columns. It may change once the call returns. A region
@@ -101,7 +112,11 @@ class LineStream {
   [[nodiscard]] std::optional<StreamedLines<FT>> pop() {
     std::optional<detail::StreamedChains> found = stream_.pop();
     if (!found) return std::nullopt;
-    return StreamedLines<FT>{found->number, detail::to_line_segments<FT>(found->chains), std::move(found->choice),
+    return StreamedLines<FT>{found->number,
+                             detail::to_line_segments<FT>(found->chains),
+                             std::move(found->choice),
+                             std::move(found->descriptors),
+                             std::move(found->descriptor_choice),
                              found->milliseconds};
   }
 

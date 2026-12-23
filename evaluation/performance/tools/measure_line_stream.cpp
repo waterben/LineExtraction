@@ -1,5 +1,6 @@
 /// @file measure_line_stream.cpp
-/// @brief Plays frames into a `LineStream` at a camera's rate and prints how long each took to its segments
+/// @brief Plays frames into a `LineStream` at a camera's rate and prints how long each took to its segments, and
+/// to their descriptors where asked for
 
 #include <gpu/line_stream.hpp>
 #include <opencv2/core.hpp>
@@ -14,6 +15,7 @@
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -26,17 +28,18 @@ using Clock = std::chrono::steady_clock;
 
 /// @brief What the command line asks for.
 struct Arguments {
-  double fps = 30;                    ///< @brief The rate of the frames
-  int frames = 600;                   ///< @brief How many are measured
-  cv::Size size{1920, 1080};          ///< @brief The size of the synthetic frames
-  std::string mode = "auto";          ///< @brief The mode of the backend policy
-  int depth = 2;                      ///< @brief The depth of the stream
-  std::vector<std::string> images{};  ///< @brief Image files to play instead of synthetic frames
+  double fps = 30;                             ///< @brief The rate of the frames
+  int frames = 600;                            ///< @brief How many are measured
+  cv::Size size{1920, 1080};                   ///< @brief The size of the synthetic frames
+  std::string mode = "auto";                   ///< @brief The mode of the backend policy
+  int depth = 2;                               ///< @brief The depth of the stream
+  std::optional<lsfm::LbdSpec> descriptors{};  ///< @brief The descriptors to compute
+  std::vector<std::string> images{};           ///< @brief Image files to play instead of synthetic frames
 };
 
 void print_usage(std::ostream& out) {
   out << "Usage: measure_line_stream [--fps RATE] [--frames N] [--size WxH] [--mode auto|cpu|cuda] [--depth N]\n"
-         "                           [IMAGE...]\n"
+         "                           [--descriptors BxW] [IMAGE...]\n"
          "\n"
          "Plays frames into a LineStream at a camera's rate and prints the time from a frame to its segments: the\n"
          "median, the 95th and 99th percentile and the maximum, the same for the call that hands a frame over,\n"
@@ -48,6 +51,8 @@ void print_usage(std::ostream& out) {
          "  --size    the size of the synthetic frames, 1920x1080 by default\n"
          "  --mode    where the frames are detected, auto by default\n"
          "  --depth   the most frames in the stream, 2 by default\n"
+         "  --descriptors  also compute the LBD descriptor of every segment, with B bands of W rows, such as 9x7;\n"
+         "            a time then runs to the descriptors\n"
          "  IMAGE     image files to play in turn instead of the synthetic frames\n";
 }
 
@@ -57,6 +62,12 @@ cv::Size parse_size(const std::string& text) {
   const cv::Size size(std::stoi(text.substr(0, cross)), std::stoi(text.substr(cross + 1)));
   if (size.width < 1 || size.height < 1) throw std::invalid_argument("--size needs a positive size, got " + text);
   return size;
+}
+
+lsfm::LbdSpec parse_descriptors(const std::string& text) {
+  const std::size_t cross = text.find('x');
+  if (cross == std::string::npos) throw std::invalid_argument("--descriptors needs BxW, got " + text);
+  return lsfm::LbdSpec{std::stoi(text.substr(0, cross)), std::stoi(text.substr(cross + 1))};
 }
 
 Arguments parse(int argc, char** argv) {
@@ -81,6 +92,8 @@ Arguments parse(int argc, char** argv) {
       arguments.mode = value;
     } else if (name == "--depth") {
       arguments.depth = std::stoi(value);
+    } else if (name == "--descriptors") {
+      arguments.descriptors = parse_descriptors(value);
     } else {
       throw std::invalid_argument("unknown option " + name);
     }
@@ -126,7 +139,7 @@ double percentile(const std::vector<double>& sorted, double share) {
 }
 
 void print_times(const std::string& name, std::vector<double> times) {
-  std::cout << std::left << std::setw(20) << name << std::right;
+  std::cout << std::left << std::setw(21) << name << std::right;
   if (times.empty()) {
     std::cout << "  no frame\n";
     return;
@@ -142,6 +155,7 @@ struct Measured {
   std::vector<double> push{};     ///< @brief The milliseconds of the call of `push`, per frame taken
   int dropped = 0;                ///< @brief The frames that found the stream full
   int on_device = 0;              ///< @brief The frames detected on the device
+  int described_on_device = 0;    ///< @brief The frames whose descriptors were computed on the device
   std::size_t segments = 0;       ///< @brief The segments of all frames
   std::string reason{};           ///< @brief Why the last frame ran where it did
 };
@@ -152,6 +166,7 @@ Measured play(const Arguments& arguments, const std::vector<cv::Mat>& frames) {
   policy.mode = lsfm::parse_backend_mode(arguments.mode);
   lsfm::LineStreamSettings settings;
   settings.depth = arguments.depth;
+  settings.descriptors = arguments.descriptors;
   lsfm::LineStream<float> stream(settings, policy);
 
   Measured measured;
@@ -162,6 +177,9 @@ Measured play(const Arguments& arguments, const std::vector<cv::Mat>& frames) {
     measured.latency.push_back(lines->milliseconds);
     measured.segments += lines->segments.size();
     measured.on_device += lines->choice.backend == lsfm::Backend::kCuda ? 1 : 0;
+    if (arguments.descriptors) {
+      measured.described_on_device += lines->descriptor_choice.backend == lsfm::Backend::kCuda ? 1 : 0;
+    }
     measured.reason = lines->choice.reason;
   };
 
@@ -202,8 +220,11 @@ int run(const Arguments& arguments) {
     std::cout << measured.segments / measured.latency.size() << " segments per frame; last frame: " << measured.reason
               << "\n";
   }
-  std::cout << "\nmilliseconds           median      p95      p99      max\n";
-  print_times("frame to segments", measured.latency);
+  if (arguments.descriptors) {
+    std::cout << "descriptors of " << measured.described_on_device << " frames computed on the device\n";
+  }
+  std::cout << "\nmilliseconds            median      p95      p99      max\n";
+  print_times(arguments.descriptors ? "frame to descriptors" : "frame to segments", measured.latency);
   print_times("call of push", measured.push);
   return EXIT_SUCCESS;
 }

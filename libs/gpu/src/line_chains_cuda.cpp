@@ -11,6 +11,8 @@
 #  include "chain_kernel.hpp"
 #  include "device_derivatives.hpp"
 #  include "device_frame_buffers.hpp"
+#  include "lbd_descriptors.hpp"
+#  include "lbd_kernel.hpp"
 #  include "magnitude_kernel.hpp"
 #  include "nms_kernel.hpp"
 #  include "segment_kernel.hpp"
@@ -18,6 +20,7 @@
 #  include <opencv2/core/cuda.hpp>
 
 #  include <chrono>
+#  include <cmath>
 #  include <cstddef>
 #  include <cstdint>
 #  include <cstring>
@@ -52,6 +55,10 @@ class IntArray {
     cv::cuda::ensureSizeIsEnough(1, count * kInts, CV_32SC1, data_);
     return reinterpret_cast<T*>(data_.data);
   }
+
+  /// @brief The elements, in device memory.
+  /// @return The first one, or null before the first `reserve`.
+  [[nodiscard]] const T* data() const { return reinterpret_cast<const T*>(data_.data); }
 
   /// @brief Append the first elements to a buffer.
   /// @return The first `int` behind them.
@@ -114,6 +121,7 @@ struct DeviceLineChains::Impl {
   IntArray<PointRange> ranges{};
   IntArray<FittedRange> segments{};
   cv::cuda::GpuMat packed{};
+  std::vector<int> pixels{};  // of each of the last image's segments, 0 for one without a line
 };
 
 DeviceLineChains::DeviceLineChains(int device) : impl_(std::make_unique<Impl>(device)) {}
@@ -142,9 +150,10 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
   const ChainEdgeSetup setup = chain_edge_setup(settings);
   ChainTimes measured;
   if (times != nullptr) *times = measured;
+  Impl& device = *impl_;
+  device.pixels.clear();
   if (is_all_frame(image)) return LineChains{};
 
-  Impl& device = *impl_;
   cv::cuda::setDevice(device.device);
   if (device.kernel_size != settings.kernel_size) {
     device.derivatives = std::make_unique<DeviceDerivatives>(setup.derivative, setup.smoothing, device.device);
@@ -203,9 +212,41 @@ LineChains DeviceLineChains::find(const cv::Mat& image,
     offset = IntArray<PointRange>::read(host, offset, out.chains);
     IntArray<FittedRange>::read(host, offset, out.segments);
     clock.stop(measured.download);
+
+    device.pixels.reserve(out.segments.size());
+    for (const FittedRange& segment : out.segments) {
+      device.pixels.push_back(std::isfinite(segment.nx) ? segment.range.end - segment.range.begin : 0);
+    }
   }
   if (times != nullptr) *times = measured;
   return out;
+}
+
+cv::Mat DeviceLineChains::describe(const LbdBands<float>& bands) {
+  Impl& device = *impl_;
+  if (device.pixels.empty()) return cv::Mat(0, bands.size(), CV_32FC1);
+  cv::cuda::setDevice(device.device);
+
+  const cv::cuda::GpuMat& dx = device.derivatives->gx();
+  const auto count = static_cast<int>(device.pixels.size());
+  const ChainRegions chains{as_device_image<const short>(dx),
+                            as_device_image<const short>(device.derivatives->gy()),
+                            dx.rows,
+                            dx.cols,
+                            device.points.data(),
+                            device.segments.data()};
+  const LbdWeights weights{bands.bands(), bands.band_width(), bands.local_weights().data(),
+                           bands.global_weights().data()};
+  cv::Mat sums(count, bands.size(), CV_32FC1);
+  lbd_band_sums_of_chains(chains, device.pixels, weights, device.scratch, sums.ptr<float>());
+
+  int kept = 0;
+  for (int segment = 0; segment != count; ++segment) {
+    if (device.pixels[static_cast<std::size_t>(segment)] == 0) continue;
+    if (kept != segment) sums.row(segment).copyTo(sums.row(kept));
+    ++kept;
+  }
+  return lbd_descriptors(bands, sums.rowRange(0, kept));
 }
 
 #else
@@ -219,6 +260,8 @@ DeviceLineChains::DeviceLineChains(int device) : impl_() {
 LineChains DeviceLineChains::detect(const cv::Mat&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
 
 LineChains DeviceLineChains::detect(DeviceFrame&, const ChainSettings&, ChainTimes*) { return LineChains{}; }
+
+cv::Mat DeviceLineChains::describe(const LbdBands<float>&) { return cv::Mat(); }
 
 #endif
 

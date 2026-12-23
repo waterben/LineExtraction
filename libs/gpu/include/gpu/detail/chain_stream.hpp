@@ -13,6 +13,8 @@
 #include <gpu/backend.hpp>
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/line_chains.hpp>
+#include <gpu/lbd.hpp>
+#include <lfd/detail/lbd_bands.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
@@ -25,33 +27,45 @@ namespace detail {
 
 /// @brief What the stream found in one frame.
 struct StreamedChains {
-  std::uint64_t number = 0;  ///< @brief The frame's number, from 0 on
-  LineChains chains{};       ///< @brief The points, the chains and the segments
-  BackendChoice choice{};    ///< @brief Where the frame was detected and why
-  double milliseconds = 0;   ///< @brief The time from the call of `push` to the segments
+  std::uint64_t number = 0;           ///< @brief The frame's number, from 0 on
+  LineChains chains{};                ///< @brief The points, the chains and the segments
+  BackendChoice choice{};             ///< @brief Where the frame was detected and why
+  cv::Mat descriptors{};              ///< @brief One LBD descriptor per segment, where the stream computes them
+  BackendChoice descriptor_choice{};  ///< @brief Where they were computed and why
+  double milliseconds = 0;            ///< @brief The time from the call of `push` to the result
+};
+
+/// @brief What a device found in one frame.
+struct DescribedChains {
+  LineChains chains{};    ///< @brief The points, the chains and the segments, those without a line included
+  cv::Mat descriptors{};  ///< @brief One descriptor per segment with a line, where bands were given
 };
 
 /// @brief What the thread runs on a frame, so that a test can hold it up or let it fail.
 struct ChainFinders {
-  /// @brief The CPU form
-  std::function<LineChains(const cv::Mat&, const ChainSettings&)> on_cpu = detect_line_chains;
-  /// @brief The device form; none is a `DeviceLineChains` of the stream
-  std::function<LineChains(DeviceFrame&, const ChainSettings&)> on_device{};
+  /// @brief The CPU form; the gradient is asked for where descriptors are computed, and null elsewhere
+  std::function<LineChains(const cv::Mat&, const ChainSettings&, ChainGradient*)> on_cpu = detect_line_chains;
+  /// @brief The device form, whose bands are null where no descriptors are computed; none is a `DeviceLineChains` of
+  /// the stream
+  std::function<DescribedChains(DeviceFrame&, const ChainSettings&, const LbdBands<float>*)> on_device{};
 };
 
-/// @brief Finds the line chains of frames on a thread of its own. Any thread may push or pop.
+/// @brief Finds the line chains of frames, and where asked their descriptors, on a thread of its own. Any thread may
+/// push or pop.
 class ChainStream {
  public:
   /// @brief Start the thread.
   /// @param settings The settings of every frame.
   /// @param depth The most frames between `push` and `pop`.
+  /// @param descriptors The LBD descriptor of the segments, or nothing to compute none.
   /// @param policy What the caller asks for.
   /// @param context What the machine offers; its warner and calibration must outlive the object.
   /// @param finders What finds the chains of a frame.
-  /// @throws std::invalid_argument For what `check_chain_settings` and `check_threshold_order` refuse and for a depth
-  /// below 1.
+  /// @throws std::invalid_argument For what `check_chain_settings`, `check_threshold_order` and `SwitchedLbd` refuse
+  /// and for a depth below 1.
   ChainStream(const ChainSettings& settings,
               int depth,
+              const std::optional<LbdSpec>& descriptors,
               const BackendPolicy& policy,
               const BackendContext& context,
               ChainFinders finders = {});
