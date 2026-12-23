@@ -27,7 +27,7 @@ namespace detail {
 namespace {
 
 // One of the two backends sums the products of a filter in `float`: the device for a derivative, OpenCV for a
-// Laplacian. With integral weights that is exact up to this response.
+// Laplacian. With integral weights that is exact up to this response; `reason_to_round_on_cpu` looks at the others.
 constexpr int kLargestExactResponse = 1 << 24;
 
 // The most rows of a Laplacian OpenCV still correlates without a DFT, which rounds: below 130 weights with SSE3 and
@@ -89,6 +89,7 @@ std::optional<std::string> reason_for_cpu(const cv::Mat& img, const EdgeRequest&
   if (auto reason = reason_to_filter_on_cpu(img, request.derivative_kernel.total())) return reason;
   const double response = largest_response(request.derivative_kernel) * cv::norm(request.smoothing_kernel, cv::NORM_L1);
   if (auto reason = reason_for_response("derivative", response)) return reason;
+  if (auto reason = reason_to_round_on_cpu(request.derivative_kernel, request.smoothing_kernel)) return reason;
   return request.crossing ? reason_for_cpu(img, *request.crossing) : std::nullopt;
 }
 

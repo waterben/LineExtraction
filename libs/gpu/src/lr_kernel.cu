@@ -48,10 +48,10 @@ struct DeviceImages {
   int cols = 0;
 };
 
-/// @brief The pixel nearest to a coordinate as `FastRoundNearestInterpolator` finds it, which adds in `double` and cuts
-/// towards zero; the image's border is repeated outside it.
+/// @brief The pixel nearest to a coordinate as `FastRoundNearestInterpolator` finds it, which adds in `double` and
+/// rounds down; the image's border is repeated outside it.
 __device__ int nearest(float coordinate, int size) {
-  return min(max(static_cast<int>(static_cast<double>(coordinate) + 0.5), 0), size - 1);
+  return min(max(static_cast<int>(floor(static_cast<double>(coordinate) + 0.5)), 0), size - 1);
 }
 
 /// @brief Add a value to the sum of its sign and its square to that sum's squares, five places further.

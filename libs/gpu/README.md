@@ -118,8 +118,11 @@ of the CPU derivative class (`derivativeKernel()`, `smoothingKernel()`), so both
 backends apply the same ones, and each result is downloaded when it is first read.
 
 A kernel of more than 31 taps runs on the CPU in every mode, because OpenCV's
-CUDA separable filters stop at 32. An image no larger than the kernel's reach (half its taps) on a side also
-runs on the CPU: the GPU filters reflect a border once, the CPU's periodically.
+CUDA separable filters stop at 32. So does a Sobel kernel of 9 taps or more: it is
+scaled to fit `short`, its weights have fractions, and a response can lie halfway
+between two whole numbers, where the two backends could round differently. With 7
+taps every response is a multiple of 1/5 and none comes close to the middle. An image
+no larger than the kernel's reach (half its taps) on a side also runs on the CPU: the GPU filters reflect a border once, the CPU's periodically.
 An image that is a region of a larger one runs on the CPU too, which reads the
 pixels around the region from its parent. The device saturates the derivatives to
 `short` before the magnitude and the direction, as the CPU does. The input is a host image, so no header names
@@ -190,9 +193,11 @@ the CPU runs:
 
 - an image that is not `CV_8UC1`, is a region of a larger one or is not larger
   than the kernel's reach;
-- a kernel of more than 31 taps, or whose response to an 8-bit image can exceed
-  2^24, up to which the filters' `float` sums are exact: Sobel from 11 taps on, and
-  a Gaussian whose `grad_scale` is too large for its size;
+- a kernel of more than 31 taps, and a Sobel of 9 taps or more, for the rounding
+  described [above](#the-switched-gradient);
+- a kernel whose response to an 8-bit image can exceed 2^24, up to which the
+  filters' `float` sums are exact, as that of a Gaussian whose `grad_scale` is too
+  large for its size;
 - `es_use_dir`, and an `nms_border` that leaves no pixel.
 
 ### Zero crossings
@@ -520,9 +525,11 @@ matcher.trainMatches(left_descriptors, right_descriptors, pairs);
 
 A `StereoFilterSpec` holds the arguments of `StereoLineFilter`: the image height,
 the largest disparity (10000), the largest difference of the directions (45
-degrees) and the overlap in y (0.5). A `MotionFilterSpec` holds the image size and
-the largest difference of the directions (5 degrees); its `candidates` also takes
-the movement of the image from the previous frame to the new one.
+degrees) and the overlap in y (0.5). A `MotionFilterSpec` holds the image size,
+the largest difference of the directions (5 degrees) and the largest distance (200
+pixels, 0 for no limit): a pair is left out when its start points and its end points
+are both farther apart. `candidates` also takes the movement of the image from the
+previous frame to the new one, and the distance is measured after it.
 
 Per call they ask `choose_backend` for the operation `filter.stereo` or
 `filter.motion`. The size of the work is the number of pairs, the product of the
@@ -538,8 +545,9 @@ Calibrate the machine, or give the filters a policy of their own with a larger
 `min_pixels`.
 
 On a device one thread per first line tests that line with every second one, once
-to count the pairs it keeps and once to write them. The test only compares and
-subtracts what the host took from the lines, so its list is the CPU's, pair for
+to count the pairs it keeps and once to write them. The test compares and
+subtracts what the host took from the lines, and rounds a distance as the CPU
+does, so its list is the CPU's, pair for
 pair, under the condition stated for the LBD descriptor: a CPU build that fuses no
 multiplication and addition. `tests/test_line_pairs.cpp` compares the test on the
 host, and the `DeviceMatchesCpu` cases of `tests/test_switched_line_filter.cpp` do

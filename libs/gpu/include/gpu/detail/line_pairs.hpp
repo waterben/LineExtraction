@@ -79,18 +79,36 @@ struct MotionLine {
   std::uint64_t cells[kMotionCellWords] = {};
   /// @brief The bins of the direction, a bit for each: one for a line of the previous frame, three for one of the new
   std::uint32_t angle_bins = 0;
-  float angle = 0;  ///< @brief The direction in degrees
+  float angle = 0;    ///< @brief The direction in degrees
+  float begin_x = 0;  ///< @brief The x of the start point
+  float begin_y = 0;  ///< @brief The y of the start point
+  float end_x = 0;    ///< @brief The x of the end point
+  float end_y = 0;    ///< @brief The y of the end point
 };
 
-/// @brief The limit of a motion pair.
+/// @brief The limits of a motion pair.
 struct MotionLimits {
-  float angle = 0;  ///< @brief The largest difference of the directions in degrees
+  float angle = 0;     ///< @brief The largest difference of the directions in degrees
+  float distance = 0;  ///< @brief The largest distance of the start or of the end points in pixels, 0 for no limit
 };
+
+/// @brief Whether two points are farther apart than a distance, as `std::hypot` in `float` tells it.
+///
+/// The squares are exact in `double`, so it does not matter whether a compiler fuses their sum.
+/// @param dx The difference of the points in x
+/// @param dy The difference of the points in y
+/// @param distance The distance
+/// @return True when they are farther apart
+LSFM_LINE_PAIRS_FUNCTION bool is_farther(float dx, float dy, float distance) {
+  const double x = dx;
+  const double y = dy;
+  return static_cast<float>(sqrt(x * x + y * y)) > distance;
+}
 
 /// @brief Whether `MotionLineFilter::create` keeps a pair: the lines share a bin and `filter` accepts them.
 /// @param current The line of the new frame
 /// @param previous The moved line of the previous frame
-/// @param limits The limit
+/// @param limits The limits
 /// @return True when the pair is kept
 LSFM_LINE_PAIRS_FUNCTION bool is_pair(const MotionLine& current,
                                       const MotionLine& previous,
@@ -98,8 +116,18 @@ LSFM_LINE_PAIRS_FUNCTION bool is_pair(const MotionLine& current,
   if ((current.angle_bins & previous.angle_bins) == 0) return false;
   std::uint64_t shared = 0;
   for (int word = 0; word < kMotionCellWords; ++word) shared |= current.cells[word] & previous.cells[word];
-  // The difference does not step from 360 to 0 degrees, as that of MotionLineFilter does not.
-  return shared != 0 && !(fabsf(current.angle - previous.angle) > limits.angle);
+  if (shared == 0) return false;
+
+  // One near end is enough.
+  if (limits.distance > 0 &&
+      is_farther(current.begin_x - previous.begin_x, current.begin_y - previous.begin_y, limits.distance) &&
+      is_farther(current.end_x - previous.end_x, current.end_y - previous.end_y, limits.distance)) {
+    return false;
+  }
+
+  float turn = fabsf(current.angle - previous.angle);
+  if (turn > 180.0F) turn = 360.0F - turn;
+  return !(turn > limits.angle);
 }
 
 }  // namespace detail

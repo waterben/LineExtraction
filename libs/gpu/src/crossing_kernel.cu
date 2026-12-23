@@ -44,6 +44,21 @@ constexpr int kLooks = 32;
 
 __device__ bool opposite_signs(int a, int b) { return (a ^ b) < 0; }
 
+/// @brief The step of a crossing between a pixel and the next one of its row or column, as `zc_difference`.
+///
+/// Where one of the two is zero, the values on both sides of that zero have to differ in sign.
+/// @param before The response in front of the pixel.
+/// @param here The pixel's response.
+/// @param next The next pixel's response.
+/// @param behind The response behind the next pixel.
+/// @return The pixel's response less the next one's, or 0 without a crossing.
+__device__ int step_of_crossing(int before, int here, int next, int behind) {
+  const int first = here == 0 ? before : here;
+  const int last = here != 0 && next == 0 ? behind : next;
+  const bool crossing = opposite_signs(here, next) && first != 0 && last != 0 && opposite_signs(first, last);
+  return crossing ? here - next : 0;
+}
+
 /// @brief The direction of a crossing from the change of the response, as `EZCMap8::mapDiff` and `EZCMap4::mapDiff`.
 template <class FT>
 __device__ int direction_of_change(int xs, int ys, bool eight_directions) {
@@ -90,19 +105,10 @@ __global__ void find_candidates(DeviceImage<const short> response,
     const int here = at(response, row, col);
     const int right = at(response, row, col + 1);
     const int lower = at(response, row + 1, col);
-    // Two zeros in a row are no crossing. The differences wrap to `short` as those of zc_base do.
-    short change_x = 0;
-    if (opposite_signs(here, right) && (here != 0 || at(response, row, col - 1) != 0) &&
-        (right != 0 || at(response, row, col + 2) != 0)) {
-      change_x = static_cast<short>(here - right);
-    }
-    short change_y = 0;
-    if (opposite_signs(here, lower) && (here != 0 || at(response, row - 1, col) != 0) &&
-        (lower != 0 || at(response, row + 2, col) != 0)) {
-      change_y = static_cast<short>(here - lower);
-    }
-    const short size_x = static_cast<short>(abs(static_cast<int>(change_x)));
-    const short size_y = static_cast<short>(abs(static_cast<int>(change_y)));
+    const int change_x = step_of_crossing(at(response, row, col - 1), here, right, at(response, row, col + 2));
+    const int change_y = step_of_crossing(at(response, row - 1, col), here, lower, at(response, row + 2, col));
+    const int size_x = abs(change_x);
+    const int size_y = abs(change_y);
     const bool with_lower = size_y > size_x;
     const int size = with_lower ? size_y : size_x;
     if (size > search.low) {
@@ -230,8 +236,7 @@ __global__ void find_along_gradient(DeviceImage<const short> gx,
       const int here = at(response, row, col);
       const int there = at(response, row + static_cast<int>(round(ys)), col + static_cast<int>(round(xs)));
       if (opposite_signs(here, there) && here != 0 && there != 0) {
-        // The difference wraps to `short` as in FastZC.
-        const short size = static_cast<short>(abs(here - there));
+        const int size = abs(here - there);
         if (size > search.low) {
           direction = direction_of_gradient<FT>(xs, ys, search.directions == 8);
           seed = size > search.high;

@@ -36,11 +36,14 @@ struct StereoFilterSpec {
 
 /// @brief The settings of a motion line filter, as `MotionLineFilter` of `lib_lfd` takes them.
 ///
-/// `MotionLineFilter` also takes a largest distance and does not use it; its grid of bins limits the distance.
+/// Its grid of bins limits the distance of two lines as well.
 struct MotionFilterSpec {
   int width = 0;          ///< @brief The width of the images in pixels, at least 1
   int height = 0;         ///< @brief The height of the images in pixels, at least 1
   float angle_th = 5.0F;  ///< @brief The largest difference of the directions in degrees
+  /// @brief The largest distance in pixels, 0 for no limit: a pair whose start points and whose end points are both
+  /// farther apart after the movement is not kept
+  float max_distance = 200.0F;
 };
 
 /// @brief The operation name a switched stereo line filter asks the policy about.
@@ -56,7 +59,7 @@ struct MotionFilterSpec {
 /// The pairs are those `StereoLineFilter<float>::create`, called with match counts, gives, sorted by the left and then
 /// by the right line. The policy is asked with the number of pairs, the product of the two line counts, as its size. A
 /// call without a pair runs on the CPU in every mode, and so does every call of a build without CUDA. A device tests
-/// every pair with comparisons and subtractions alone, so its list is the CPU's, given a CPU build that fuses no
+/// every pair with operations that round as the CPU's do, so its list is the CPU's, given a CPU build that fuses no
 /// multiplication and addition, which is the default on x86-64. Where the device fails, the call runs on the CPU and
 /// the reason says so.
 class SwitchedStereoLineFilter {
