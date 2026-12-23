@@ -49,13 +49,13 @@ class LsdEDTA : public LsdBase<FT, LPT> {
 
   /// @brief Create an ED detector from initializer list.
   /// Prefer LsdEDLZ (EDLines).
-  /// @param options Initializer list with parameter name/value pairs
-  LsdEDTA(ValueManager::InitializerList options) {}
+  /// @param options Initializer list with parameter name/value pairs, ignored: the algorithm has none
+  LsdEDTA([[maybe_unused]] ValueManager::InitializerList options) {}
 
   /// @brief Create an ED detector from parameter vector.
   /// Prefer LsdEDLZ (EDLines).
-  /// @param options Vector with parameter name/value pairs
-  LsdEDTA(const ValueManager::NameValueVector& options) {}
+  /// @param options Vector with parameter name/value pairs, ignored: the algorithm has none
+  LsdEDTA([[maybe_unused]] const ValueManager::NameValueVector& options) {}
 
   using LsdBase<FT, LPT>::detect;
   using LsdBase<FT, LPT>::lines;
@@ -77,10 +77,10 @@ class LsdEDTA : public LsdBase<FT, LPT> {
 
     this->clearData();
 
-    int lnum;
+    int lnum = 0;
     LS* line = DetectLinesByED(img.ptr<uchar>(), img.cols, img.rows, &lnum);
 
-    this->lineSegments_.reserve(lnum);
+    this->lineSegments_.reserve(static_cast<size_t>(lnum));
     for (int i = 0; i != lnum; ++i) {
       this->lineSegments_.push_back(LineSegment(LPT<FT>(static_cast<FT>(line[i].sx), static_cast<FT>(line[i].sy)),
                                                 LPT<FT>(static_cast<FT>(line[i].ex), static_cast<FT>(line[i].ey))));

@@ -155,6 +155,39 @@ TEST(SwitchedGradient, LargeKernelStaysOnCpu) {
   EXPECT_NE(switched.choice().reason.find("33 taps"), std::string::npos) << switched.choice().reason;
 }
 
+TEST(SwitchedGradient, ASobelTheBackendsCouldRoundDifferentlyStaysOnTheCpu) {
+  for (const int kernel_size : {9, 31}) {
+    SwitchedGradient switched(spec_of(GradientKind::kSobel, kernel_size), policy_of(BackendMode::kCuda),
+                              usable_device());
+    const cv::Mat img = test_image();
+    switched.process(img);
+    EXPECT_EQ(switched.backend(), Backend::kCpu);
+    EXPECT_NE(switched.choice().reason.find("halfway between two whole numbers"), std::string::npos)
+        << switched.choice().reason;
+    lsfm::DerivativeGradient<uchar, short, float, float, lsfm::SobelDerivative> cpu(
+        {{"grad_kernel_size", kernel_size}});
+    expect_equals_cpu(switched, cpu, img);
+  }
+}
+
+TEST(SwitchedGradient, AResponseThatIsNotExactInFloatStaysOnTheCpu) {
+  GradientSpec spec = spec_of(GradientKind::kGaussian, 31);
+  spec.scale = 3000.0;
+  SwitchedGradient switched(spec, policy_of(BackendMode::kCuda), usable_device());
+  switched.process(test_image());
+  EXPECT_EQ(switched.backend(), Backend::kCpu);
+  EXPECT_NE(switched.choice().reason.find("the derivative's response"), std::string::npos) << switched.choice().reason;
+}
+
+TEST(SwitchedGradient, TheKernelsOfTheCalibrationAreNoReasonForTheCpu) {
+  for (const GradientSpec& spec : {spec_of(GradientKind::kSobel, 5), spec_of(GradientKind::kSobel, 7),
+                                   spec_of(GradientKind::kScharr), spec_of(GradientKind::kGaussian, 31)}) {
+    SwitchedGradient switched(spec, policy_of(BackendMode::kCuda), usable_device());
+    switched.process(test_image());
+    EXPECT_EQ(switched.choice().reason.find("the derivative's"), std::string::npos) << switched.choice().reason;
+  }
+}
+
 TEST(SwitchedGradient, AnImageNotLargerThanTheKernelReachStaysOnTheCpu) {
   // The GPU filters reflect a border once and the CPU's periodically, so a narrow image would differ.
   SwitchedGradient switched(spec_of(GradientKind::kGaussian, 15), policy_of(BackendMode::kCuda), usable_device());
@@ -210,7 +243,7 @@ TEST(SwitchedGradient, DeviceMatchesCpu) {
     GTEST_SKIP() << "no CUDA device";
   }
   cv::Mat img = test_image(200, 311);
-  // A vertical 0 to 255 step: the Sobel 7 derivative leaves the `short` range, which the CPU saturates.
+  // A vertical step of 0 to 255 gives the largest derivative; that of the Gaussian leaves the range of `short`.
   img.colRange(0, 100).setTo(0);
   img.colRange(100, 200).setTo(255);
   for (const GradientSpec& spec :

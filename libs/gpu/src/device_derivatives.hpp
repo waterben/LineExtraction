@@ -24,8 +24,8 @@ namespace detail {
 class DeviceDerivatives {
  public:
   /// @brief Create the filters on a device.
-  /// @param derivative The derivative kernel, 1-D, integral values.
-  /// @param smoothing The smoothing kernel, 1-D, integral values.
+  /// @param derivative The derivative kernel, 1-D.
+  /// @param smoothing The smoothing kernel, 1-D; `reason_to_derive_on_cpu` accepts the two.
   /// @param device The CUDA device index.
   DeviceDerivatives(const cv::Mat& derivative, const cv::Mat& smoothing, int device);
 

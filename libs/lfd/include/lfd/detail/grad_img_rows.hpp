@@ -11,6 +11,7 @@
 
 #include <geometry/line.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace lsfm {
@@ -77,7 +78,8 @@ class GradImgRows {
   void values(const FT* sums, FT* dst) const {
     for (int k = 0; k < 5; ++k) {
       const FT mean = sums[k] * norm_;
-      const FT deviation = std::sqrt(sums[k + 5] * norm_ - mean * mean);
+      // Rounding can put a variance just below 0; one that is not a number stays so.
+      const FT deviation = std::sqrt(std::max(sums[k + 5] * norm_ - mean * mean, FT(0)));
       dst[k] = k == 4 ? mean * 2 : mean;
       dst[k + 5] = k == 4 ? deviation * 2 : deviation;
     }

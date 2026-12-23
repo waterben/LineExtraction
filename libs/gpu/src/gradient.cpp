@@ -106,7 +106,8 @@ struct SwitchedGradient::Impl {
   BackendPolicy policy;
   BackendContext context;
   std::string operation;
-  std::size_t taps;
+  GradientKernels kernels;
+  std::optional<std::string> reason_for_kernels;
   CpuGradient cpu;
   std::unique_ptr<detail::DeviceGradient> device{};
   BackendChoice choice{};
@@ -124,7 +125,8 @@ struct SwitchedGradient::Impl {
         policy(p),
         context(c),
         operation(gradient_operation(s)),
-        taps(gradient_kernels(s).derivative.total()),
+        kernels(gradient_kernels(s)),
+        reason_for_kernels(detail::reason_to_derive_on_cpu(kernels.derivative, kernels.smoothing)),
         cpu(make_cpu_gradient(s)) {
     choice.reason = "no image processed yet";
   }
@@ -158,7 +160,9 @@ void SwitchedGradient::process(const cv::Mat& img) {
   impl.have_gx = impl.have_gy = impl.have_mag = impl.have_dir = false;
 
   BackendChoice choice;
-  if (std::optional<std::string> reason = detail::reason_to_filter_on_cpu(img, impl.taps)) {
+  std::optional<std::string> reason = detail::reason_to_filter_on_cpu(img, impl.kernels.derivative.total());
+  if (!reason) reason = impl.reason_for_kernels;
+  if (reason) {
     choice = BackendChoice{Backend::kCpu, *std::move(reason)};
   } else {
     Workload work;
@@ -170,8 +174,7 @@ void SwitchedGradient::process(const cv::Mat& img) {
   if (choice.backend == Backend::kCuda) {
     try {
       if (!impl.device) {
-        const GradientKernels kernels = gradient_kernels(impl.spec);
-        impl.device = detail::make_device_gradient(kernels.derivative, kernels.smoothing, impl.policy.device);
+        impl.device = detail::make_device_gradient(impl.kernels.derivative, impl.kernels.smoothing, impl.policy.device);
       }
       if (impl.device) {
         impl.device->process(img);

@@ -294,7 +294,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
   /// @param dir Desired movement direction
   /// @return Adjacent pixel index if valid, 0 otherwise
   inline index_type checkAdjacent(index_type idx, char dir) {
-    const int dirIndex = static_cast<int>(dir);
+    const int dirIndex = directionIndex(dir);
     const ptrdiff_t offset = pdmap[dirIndex];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     char ndir = pdir_[nidx];
@@ -313,12 +313,12 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
   // check for valid adjacent pixel by magnitude and given direction and return new index
   inline index_type checkAdjacentMag(index_type idx, char& dir) {
-    char dirn = dir - 1;
-    char dirp = dir + 1;
+    char dirn = static_cast<char>(dir - 1);
+    char dirp = static_cast<char>(dir + 1);
 
-    const int dirIndex = static_cast<int>(dir);
-    const int dirnIndex = static_cast<int>(dirn);
-    const int dirpIndex = static_cast<int>(dirp);
+    const int dirIndex = directionIndex(dir);
+    const int dirnIndex = directionIndex(dirn);
+    const int dirpIndex = directionIndex(dirp);
     const ptrdiff_t offset = pdmap[dirIndex];
     const ptrdiff_t offsetN = pdmap[dirnIndex];
     const ptrdiff_t offsetP = pdmap[dirpIndex];
@@ -367,7 +367,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
   // check for thick lines and remove pixels
   inline void checkThick(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < 0) return;
     pdir_[nidx] = -4;
@@ -375,7 +375,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
   // check for thick lines and remove pixels
   inline void checkThickMag(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < -1) return;
     pdir_[nidx] = -4;
@@ -468,8 +468,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
 #  ifndef NO_GRADIENT_MAX_CHECK
   inline index_type findNear(index_type idx, char& dir) {
-    char dirp = dir + 1;
-    char dirn = dir - 1;
+    char dirp = static_cast<char>(dir + 1);
+    char dirn = static_cast<char>(dir - 1);
     index_type nidxp = checkAdjacent(idx, dirp);
     index_type nidxn = checkAdjacent(idx, dirn);
     if (nidxp == 0 && nidxn == 0) {
@@ -735,7 +735,12 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
       patternSegments_.push_back(EdgeSegment(pat_seg_beg, patterns_.size()));
   }
 
+  /// @brief Adds the patterns of an edge as one segment, or as several where its direction turns by more than a step.
+  /// @param pat_seg_beg First pattern of the edge.
+  /// @param point_seg_beg First point of the edge.
+  /// @param flags Flags of the whole edge. A part keeps the order of its points, but is not closed.
   inline void addPatternSegments(size_t pat_seg_beg, size_t point_seg_beg, int flags = 0) {
+    const int part_flags = flags & ES_REVERSE;
     if (patterns_.size() > pat_seg_beg &&
         points_.size() - point_seg_beg > static_cast<size_t>(std::max(minPixels_, 0))) {
       if (patterns_.size() - pat_seg_beg == 1)
@@ -743,8 +748,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
       else if (patterns_.size() - pat_seg_beg == 2) {
         if (absDiff<NUM_DIR>(primitives_[pat_seg_beg].dir - primitives_[pat_seg_beg + 1].dir) > 1 &&
             patterns_[pat_seg_beg].size() > 3 && patterns_[pat_seg_beg + 1].size() > 3) {
-          patternSegments_.push_back(EdgeSegment(pat_seg_beg, pat_seg_beg + 1, flags));
-          patternSegments_.push_back(EdgeSegment(pat_seg_beg + 1, pat_seg_beg + 2, flags));
+          patternSegments_.push_back(EdgeSegment(pat_seg_beg, pat_seg_beg + 1, part_flags));
+          patternSegments_.push_back(EdgeSegment(pat_seg_beg + 1, pat_seg_beg + 2, part_flags));
         } else
           patternSegments_.push_back(EdgeSegment(pat_seg_beg, patterns_.size(), flags));
       } else {
@@ -752,19 +757,19 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
         for (size_t i = pat_seg_beg + 1; i < patterns_.size() - 1; ++i) {
           if (absDiff<NUM_DIR>(primitives_[i - 1].dir - primitives_[i].dir) > 1 && patterns_[i - 1].size() > 3 &&
               patterns_[i].size() > 3) {
-            patternSegments_.push_back(EdgeSegment(pat_seg_beg, i, flags & ES_CLOSED));
+            patternSegments_.push_back(EdgeSegment(pat_seg_beg, i, part_flags));
             pat_seg_beg = i;
             continue;
           }
           if (patterns_[i].size() < 3 && absDiff<NUM_DIR>(primitives_[i - 1].dir - primitives_[i + 1].dir) > 1 &&
               patterns_[i - 1].size() > 3 && patterns_[i + 1].size() > 3) {
-            patternSegments_.push_back(EdgeSegment(pat_seg_beg, i, flags & ES_CLOSED));
+            patternSegments_.push_back(EdgeSegment(pat_seg_beg, i, part_flags));
             pat_seg_beg = i + 1;
           }
         }
         if (pat_seg_beg < patterns_.size())
           patternSegments_.push_back(
-              EdgeSegment(pat_seg_beg, patterns_.size(), pat_seg_beg == tmp ? flags : flags & ES_CLOSED));
+              EdgeSegment(pat_seg_beg, patterns_.size(), pat_seg_beg == tmp ? flags : part_flags));
       }
     }
   }

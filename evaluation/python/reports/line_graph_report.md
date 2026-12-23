@@ -212,8 +212,21 @@ Rendered views, by the angle between them in degrees:
 | ETH3D | 479 | 176 |
 | Rendered church | 13 | 8 |
 
-The rendered views have too few segments for a top 30. Matching two HPatches
-graphs took 0.3 s per pair, on four cores that ran four pairs at a time.
+The rendered views have too few segments for a top 30.
+
+Time to match two HPatches graphs, mean over the 50 pairs, on a virtual machine with
+four cores of an Intel Xeon at 2.1 GHz that runs nothing else:
+
+| Threads | Per pair | Per pair, images prepared before |
+|---|---|---|
+| 1 | 137 ms | 113 ms |
+| 4 | 42 ms | 32 ms |
+
+An earlier version of the matcher took 272 and 255 ms. It gave the same 20,244
+matches with the same distances. The tables here were made with that version
+and with the detection of that time; later corrections elsewhere in the library
+move the scores a little, on HPatches from 0.632 to 0.627 for graph matching and
+from 0.373 to 0.368 for LBD alone.
 
 Adding the graph descriptor to graph matching changes the average precision like
 this:

@@ -182,7 +182,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
       //{g_dO |g_dO>0 }, {g_dO |g_dO<0 } of each band in the line support region
       // first, current row belong to current band;
       bandID = hID / widthBand;
-      coefInGaussion = coefLocal[static_cast<size_t>(hID % widthBand + widthBand)];
+      coefInGaussion = coefLocal[static_cast<size_t>(hID % widthBand) + static_cast<size_t>(widthBand)];
       pgdLBandSum[bandID] += coefInGaussion * pgdLRowSum;
       ngdLBandSum[bandID] += coefInGaussion * ngdLRowSum;
       pgdL2BandSum[bandID] += coefInGaussion * coefInGaussion * pgdL2RowSum;
@@ -198,7 +198,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
       bandID--;
       // the band above the current band
       if (bandID >= 0) {
-        coefInGaussion = coefLocal[static_cast<size_t>(hID % widthBand + 2 * widthBand)];
+        coefInGaussion = coefLocal[static_cast<size_t>(hID % widthBand) + 2 * static_cast<size_t>(widthBand)];
         pgdLBandSum[bandID] += coefInGaussion * pgdLRowSum;
         ngdLBandSum[bandID] += coefInGaussion * ngdLRowSum;
         pgdL2BandSum[bandID] += coefInGaussion * coefInGaussion * pgdL2RowSum;
@@ -288,7 +288,7 @@ class FdcLBD : public Fdc<FT, GT, FdLBD<FT>> {
     this->options_.push_back(OptionManager::OptionEntry("num_band", nBand, "ushort", "Number of bands."));
     this->options_.push_back(OptionManager::OptionEntry("width_band", wBand, "ushort", "Width of band."));
 
-    setData(data);
+    FdcLBD::setData(data);
   }
 
   /// @brief Factory method to create a shared FdcLBD from gradient images.

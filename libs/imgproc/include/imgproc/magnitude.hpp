@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <imgproc/derivative.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/option_manager.hpp>
 
@@ -22,10 +23,14 @@ namespace lsfm {
 ///
 /// Indicates how magnitude was computed from gradient components.
 enum NormType {
-  NONE = 0,   ///< Norm doesn't correspond to gx, gy
-  NORM_L1,    ///< L1 norm: |gx| + |gy|
-  NORM_L2,    ///< L2 norm: sqrt(gx² + gy²)
-  NORM_L2SQR  ///< Squared L2 norm: gx² + gy²
+  /// @brief Norm doesn't correspond to gx, gy
+  NONE = 0,
+  /// @brief L1 norm: |gx| + |gy|
+  NORM_L1,
+  /// @brief L2 norm: sqrt(gx² + gy²)
+  NORM_L2,
+  /// @brief Squared L2 norm: gx² + gy²
+  NORM_L2SQR
 };
 
 /// @brief Quadratic (squared L2) magnitude computation.
@@ -36,10 +41,13 @@ enum NormType {
 /// @tparam MT Magnitude output type (int, float, or double)
 template <class GT = short, class MT = int>
 struct QuadraticMagnitude {
+  /// @brief Create the operation, which has no state.
   QuadraticMagnitude() {}
 
-  typedef GT grad_type;  ///< Gradient input type
-  typedef MT mag_type;   ///< Magnitude output type
+  /// @brief Gradient input type
+  typedef GT grad_type;
+  /// @brief Magnitude output type
+  typedef MT mag_type;
 
   /// @brief Compute squared magnitude of single value.
   /// @param val Input gradient value
@@ -93,9 +101,10 @@ struct QuadraticMagnitude {
   /// @brief Compute maximum magnitude from derivative max values.
   /// @param dm DerivativeMax containing maximum gradient values
   /// @param intensity Input intensity change (default: 1)
-  /// @return Maximum possible magnitude
+  /// @return Maximum possible magnitude of gradients that end at the limits of their type
   inline static MT max(const DerivativeMax<GT>& dm, GT intensity = 1) {
-    return QuadraticMagnitude<GT, MT>::process(dm.max_1st * intensity, dm.max_3rd * intensity);
+    return QuadraticMagnitude<GT, MT>::process(cv::saturate_cast<GT>(dm.max_1st * intensity),
+                                               cv::saturate_cast<GT>(dm.max_3rd * intensity));
   }
 
   /// @brief Get magnitude operator name.
@@ -182,9 +191,10 @@ struct Magnitude {
   /// @brief Compute maximum magnitude from derivative max values.
   /// @param dm DerivativeMax containing maximum gradient values
   /// @param intensity Input intensity change (default: 1)
-  /// @return Maximum possible magnitude
+  /// @return Maximum possible magnitude of gradients that end at the limits of their type
   inline static MT max(const DerivativeMax<GT>& dm, GT intensity = 1) {
-    return Magnitude<GT, MT>::process(dm.max_1st * intensity, dm.max_3rd * intensity);
+    return Magnitude<GT, MT>::process(cv::saturate_cast<GT>(dm.max_1st * intensity),
+                                      cv::saturate_cast<GT>(dm.max_3rd * intensity));
   }
 
   /// @brief Get magnitude operator name.
@@ -224,8 +234,10 @@ struct AbsoluteMagnitude {
   /// @brief Compute absolute magnitude from gradient components.
   /// @param gx X-direction gradient
   /// @param gy Y-direction gradient
-  /// @return |gx| + |gy|
-  inline static MT process(GT gx, GT gy) { return std::abs(static_cast<MT>(gx)) + std::abs(static_cast<MT>(gy)); }
+  /// @return |gx| + |gy|, at most the largest value of the magnitude type
+  inline static MT process(GT gx, GT gy) {
+    return cv::saturate_cast<MT>(std::abs(static_cast<MT>(gx)) + std::abs(static_cast<MT>(gy)));
+  }
 
   /// @brief Compute absolute magnitude for arrays.
   /// @param gx Pointer to X-gradient array
@@ -239,22 +251,32 @@ struct AbsoluteMagnitude {
   /// @brief Compute absolute magnitude from cv::Mat gradient images.
   /// @param gx X-direction gradient matrix
   /// @param gy Y-direction gradient matrix
-  /// @param[out] amag Output magnitude matrix
+  /// @param[out] amag Output magnitude matrix of the magnitude type
   inline static void process(const cv::Mat& gx, const cv::Mat& gy, cv::Mat& amag) {
     CV_Assert(gx.type() == gy.type() && (gx.type() & CV_MAT_DEPTH_MASK) == cv::DataType<GT>::type &&
               gx.rows == gy.rows && gx.cols == gy.cols);
-    // amag.create(gx.size(), CV_MAKETYPE(cv::DataType<MT>::type, gx.channels()));
-    // AbsoluteMagnitude<GT, MT>::process(gx.ptr<GT>(), gy.ptr<GT>(), amag.ptr<MT>(), gx.rows*gx.cols*gx.channels());
-    cv::add(cv::abs(gx), cv::abs(gy), amag);
+    // headers of their own keep the inputs alive if the output is one of them
+    // NOLINTBEGIN(performance-unnecessary-copy-initialization): amag.create() may release what a reference reads.
+    const cv::Mat x = gx;
+    const cv::Mat y = gy;
+    // NOLINTEND(performance-unnecessary-copy-initialization)
+    amag.create(x.size(), CV_MAKETYPE(cv::DataType<MT>::type, x.channels()));
+    const size_t width = static_cast<size_t>(x.cols) * static_cast<size_t>(x.channels());
+    // by row, since the images may be parts of larger ones
+    for (int row = 0; row < x.rows; ++row)
+      AbsoluteMagnitude<GT, MT>::process(x.ptr<GT>(row), y.ptr<GT>(row), amag.ptr<MT>(row), width);
   }
 
   /// @brief Compute maximum magnitude from derivative max values.
   /// @param dm DerivativeMax containing maximum gradient values
   /// @param intensity Input intensity change (default: 1)
-  /// @return Maximum possible magnitude
+  /// @return Maximum possible magnitude of gradients that end at the limits of their type
   inline static MT max(const DerivativeMax<GT>& dm, GT intensity = 1) {
-    return std::max(AbsoluteMagnitude<GT, MT>::process(dm.max_1st, dm.max_3rd),
-                    AbsoluteMagnitude<GT, MT>::process(dm.max_2nd * intensity, dm.max_2nd * intensity));
+    const GT first = cv::saturate_cast<GT>(dm.max_1st * intensity);
+    const GT second = cv::saturate_cast<GT>(dm.max_2nd * intensity);
+    const GT third = cv::saturate_cast<GT>(dm.max_3rd * intensity);
+    return std::max(AbsoluteMagnitude<GT, MT>::process(first, third),
+                    AbsoluteMagnitude<GT, MT>::process(second, second));
   }
 
   /// @brief Get magnitude operator name.

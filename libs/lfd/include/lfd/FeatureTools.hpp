@@ -12,9 +12,9 @@
 
 #include <opencv2/core/core.hpp>
 
-#include <map>
-#include <sstream>
-#include <string>
+#include <algorithm>
+#include <cstddef>
+#include <vector>
 
 namespace lsfm {
 
@@ -42,9 +42,9 @@ void getBestKeypointsInBins(std::vector<std::vector<GT>>& kpBins,
                             const bool sorted = true) {
   if (!sorted) std::sort(keypoints.begin(), keypoints.end(), [](GT a, GT b) { return b.response < a.response; });
 
-  kpBins.assign(wBins * hBins, std::vector<GT>());
+  kpBins.assign(static_cast<size_t>(wBins) * static_cast<size_t>(hBins), std::vector<GT>());
 
-  for_each(keypoints.begin(), keypoints.end(), [&](GT& kp) {
+  std::for_each(keypoints.begin(), keypoints.end(), [&](GT& kp) {
     int wB, hB;
     wB = static_cast<int>(static_cast<FT>(kp.pt.x) / (static_cast<FT>(width) / static_cast<FT>(wBins)));
     wB = (wB >= wBins ? wBins - 1 : wB);
@@ -53,11 +53,13 @@ void getBestKeypointsInBins(std::vector<std::vector<GT>>& kpBins,
     hB = (hB >= hBins ? hBins - 1 : hB);
     hB = (hB < 0 ? 0 : hB);
 
-    kpBins[(wB + (hB * wBins))].push_back(kp);
+    const int bin = wB + hB * wBins;
+    kpBins[static_cast<size_t>(bin)].push_back(kp);
   });
 
-  for_each(kpBins.begin(), kpBins.end(), [&ptsPerBin](std::vector<GT>& bin) {
-    if (bin.size() > ptsPerBin) bin.resize(ptsPerBin);
+  const size_t maxPts = static_cast<size_t>(ptsPerBin);
+  std::for_each(kpBins.begin(), kpBins.end(), [maxPts](std::vector<GT>& bin) {
+    if (bin.size() > maxPts) bin.resize(maxPts);
   });
 }
 
@@ -86,8 +88,8 @@ void getBestKeypointsInBins(std::vector<GT>& kps,
   std::vector<std::vector<GT>> kpBins;
   getBestKeypointsInBins<FT>(kpBins, keypoints, width, height, wBins, hBins, ptsPerBin, sorted);
   kps.clear();
-  for_each(kpBins.begin(), kpBins.end(),
-           [&kps](std::vector<GT>& bin) { kps.insert(kps.end(), bin.begin(), bin.end()); });
+  std::for_each(kpBins.begin(), kpBins.end(),
+                [&kps](std::vector<GT>& bin) { kps.insert(kps.end(), bin.begin(), bin.end()); });
 }
 
 
@@ -110,7 +112,7 @@ void filterCandidateKeypoints(GV& keypoints0, GV& keypoints1, FMV& candidates, c
 
   GV kn0new, kn1new;
   int kpNr = 0;
-  for (int i = 0; i < mLeft_.size(); ++i) {
+  for (size_t i = 0; i < mLeft_.size(); ++i) {
     if (mLeft_[i]) {
       map1[i] = kpNr;
       ++kpNr;
@@ -118,16 +120,16 @@ void filterCandidateKeypoints(GV& keypoints0, GV& keypoints1, FMV& candidates, c
     }
   }
   kpNr = 0;
-  for (int i = 0; i < mRight_.size(); ++i) {
+  for (size_t i = 0; i < mRight_.size(); ++i) {
     if (mRight_[i]) {
       map2[i] = kpNr;
       ++kpNr;
       kn1new.push_back(keypoints1[i]);
     }
   }
-  for (int i = 0; i < candidates.size(); ++i) {
-    candidates[i].queryIdx = map1[candidates[i].queryIdx];
-    candidates[i].matchIdx = map2[candidates[i].matchIdx];
+  for (size_t i = 0; i < candidates.size(); ++i) {
+    candidates[i].queryIdx = map1[static_cast<size_t>(candidates[i].queryIdx)];
+    candidates[i].matchIdx = map2[static_cast<size_t>(candidates[i].matchIdx)];
   }
   keypoints0 = kn0new;
   keypoints1 = kn1new;

@@ -175,9 +175,11 @@ class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
   cv::Mat gy() const { return gy_; }
 
   /// @brief Get gradient value range.
+  ///
+  /// It ends at the largest value of the gradient type, where a larger response is cut off.
   /// @return Range of possible gradient component values.
   GradientRange gradientRange() const {
-    GT val = this->intRange_.upper * derivative_.max().max_1st;
+    const GT val = cv::saturate_cast<GT>(this->intRange_.upper * derivative_.max().max_1st);
     return GradientRange(-val, val);
   }
 

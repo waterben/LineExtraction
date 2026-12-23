@@ -88,6 +88,7 @@ bazel test --config=tsan //libs/...  # Data races
 # Run benchmarks
 bazel run //libs/lsd:bench_lsd     # LSD algorithm benchmarks
 bazel run //libs/edge:bench_edge   # Edge detection benchmarks
+bazel run -c opt //libs/lfd:bench_line_graph  # Line graph matching benchmarks
 ```
 
 **Why Bazel?**

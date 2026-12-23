@@ -75,3 +75,46 @@ TEST(PCLSqfTest, TakesAFirstImageOf128x128) {
   EXPECT_EQ(cv::norm(fresh.pclMag(), used.pclMag(), cv::NORM_INF), 0.0);
   EXPECT_GT(cv::norm(fresh.pclMag(), cv::NORM_INF), 0.0);
 }
+
+namespace {
+
+cv::Mat stepImage() {
+  cv::Mat img(128, 128, CV_8U, cv::Scalar(20));
+  img.colRange(64, 128).setTo(200);
+  return img;
+}
+
+}  // namespace
+
+// A setter measures the response of the new filter, which also rebuilds the filters that only the derived class has.
+// The image has the size of that measurement, so the next process() rebuilds nothing.
+TEST(PCLSqfTest, SetterRebuildsTheScaleDerivatives) {
+  using PCL = lsfm::PCLSqf<uchar, float>;
+  const cv::Mat img = stepImage();
+  PCL fresh(2.0f, 3.0f);
+  fresh.process(img);
+
+  PCL changed(1.0f, 3.0f);
+  changed.process(img);
+  changed.value("grad_scale", 2.0f);
+  changed.process(img);
+  EXPECT_EQ(cv::norm(fresh.pclMag(), changed.pclMag(), cv::NORM_INF), 0.0);
+  EXPECT_GT(cv::norm(fresh.pclMag(), cv::NORM_INF), 0.0);
+}
+
+TEST(PCLSqTest, SetterRebuildsTheScaleDerivativesAndDropsTheResult) {
+  using PCL = lsfm::PCLSq<uchar, float, float>;
+  const cv::Mat img = stepImage();
+  PCL fresh(2.0f, 3.0f);
+  fresh.process(img);
+
+  PCL changed(1.0f, 3.0f);
+  changed.process(img);
+  const cv::Mat before = changed.pclMag().clone();
+  changed.value("grad_scale", 2.0f);
+  // the measurement of the setter took the place of the image, so the result of the image is gone
+  EXPECT_NE(changed.pclMag().size(), before.size());
+  changed.process(img);
+  EXPECT_EQ(cv::norm(fresh.pclMag(), changed.pclMag(), cv::NORM_INF), 0.0);
+  EXPECT_GT(cv::norm(fresh.pclMag(), before, cv::NORM_INF), 0.0);
+}

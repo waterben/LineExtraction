@@ -48,8 +48,10 @@ namespace lsfm {
 /// @endcode
 template <class FT, template <class> class LPT = Vec2>
 class LsdFGioi : public LsdBase<FT, LPT> {
-  FT quant_{}, angle_th_{}, log_eps_{}, density_th_{};  ///< Detection parameters
-  int num_bins_{};                                      ///< Number of gradient magnitude bins
+  /// @brief Detection parameters
+  FT quant_{}, angle_th_{}, log_eps_{}, density_th_{};
+  /// @brief Number of gradient magnitude bins
+  int num_bins_{};
 
   /// @brief Initialize the detector and register all parameters.
   void init() {
@@ -69,13 +71,20 @@ class LsdFGioi : public LsdBase<FT, LPT> {
   using LsdBase<FT, LPT>::lineSegments_;
 
  public:
-  typedef FT float_type;                                                   ///< Floating-point type
-  typedef LPT<FT> line_point;                                              ///< Line point type
-  typedef typename LsdBase<FT, LPT>::Line Line;                            ///< Line type
-  typedef typename LsdBase<FT, LPT>::LineVector LineVector;                ///< Vector of lines
-  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;              ///< Line segment type
-  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;  ///< Vector of segments
-  typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
+  /// @brief Floating-point type
+  typedef FT float_type;
+  /// @brief Line point type
+  typedef LPT<FT> line_point;
+  /// @brief Line type
+  typedef typename LsdBase<FT, LPT>::Line Line;
+  /// @brief Vector of lines
+  typedef typename LsdBase<FT, LPT>::LineVector LineVector;
+  /// @brief Line segment type
+  typedef typename LsdBase<FT, LPT>::LineSegment LineSegment;
+  /// @brief Vector of segments
+  typedef typename LsdBase<FT, LPT>::LineSegmentVector LineSegmentVector;
+  /// @brief Image data type
+  typedef typename LsdBase<FT, LPT>::ImageData ImageData;
 
   /// @brief Additional data associated with each detected line.
   /// Includes geometric and statistical information.
@@ -86,15 +95,20 @@ class LsdFGioi : public LsdBase<FT, LPT> {
     /// @param n Number of False Alarms (NFA) value
     LineData(double w = 0, double p = 0, double n = 0) : width(w), prec(p), nfa(n) {}
 
-    double width{};  ///< Width of line support region
-    double prec{};   ///< Precision/confidence value
-    double nfa{};    ///< Number of False Alarms (statistical measure)
+    /// @brief Width of line support region
+    double width{};
+    /// @brief Precision/confidence value
+    double prec{};
+    /// @brief Number of False Alarms (statistical measure)
+    double nfa{};
   };
 
-  typedef std::vector<LineData> LineDataVector;  ///< Vector of line data structures
+  /// @brief Vector of line data structures
+  typedef std::vector<LineData> LineDataVector;
 
  private:
-  LineDataVector lineData_{};  ///< Storage for line-associated data
+  /// @brief Storage for line-associated data
+  LineDataVector lineData_{};
 
  public:
   /// @brief Create a FGioi line detector with specified parameters.

@@ -29,7 +29,7 @@ class Pyramid {
   /// @brief Create pyramid levels from base image.
   /// @param data Base image (level 0)
   /// @param scale_num Number of scales (0=auto, >0=exact count, <0=min width)
-  void create(const cv::Mat data, int scale_num) {
+  void create(const cv::Mat& data, int scale_num) {
     scales_.push_back(data);
     cv::Mat sc = data, level;
     bool convert = false;

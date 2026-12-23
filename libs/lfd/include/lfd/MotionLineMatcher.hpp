@@ -53,7 +53,7 @@ class MotionLineMatcher : public OptionManager {
   descriptor_vector dscRight_;                                   ///< Previous frame descriptors
   std::vector<size_t> mLeft_;                                    ///< New frame match counts
   std::vector<size_t> mRight_;                                   ///< Previous frame match counts
-  FT distTh_;                                                    ///< Distance threshold
+  FT distTh_;                                                    ///< Largest distance in pixels, applied by the filter
 
  public:
   typedef typename descriptor_creator::FdcPtr FdcPtr;  ///< Descriptor creator pointer type
@@ -64,7 +64,7 @@ class MotionLineMatcher : public OptionManager {
   /// @param width Image width
   /// @param height Image height
   /// @param angleTh Angle threshold in degrees
-  /// @param distTh Distance threshold (0 = auto)
+  /// @param distTh Largest distance in pixels of a line from its moved predecessor (0 = no limit)
   /// @param r Radius for radius matching
   /// @param kk Number of nearest neighbors
   MotionLineMatcher(descriptor_creator& cL,
@@ -88,7 +88,8 @@ class MotionLineMatcher : public OptionManager {
         distTh_(distTh) {
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
+    this->options_.push_back(
+        OptionManager::OptionEntry("distTh", distTh, type, "Largest distance in pixels (0 = no limit)."));
   }
 
   /// @brief Construct with shared pointer descriptor creators.
@@ -97,7 +98,7 @@ class MotionLineMatcher : public OptionManager {
   /// @param width Image width
   /// @param height Image height
   /// @param angleTh Angle threshold in degrees
-  /// @param distTh Distance threshold (0 = auto)
+  /// @param distTh Largest distance in pixels of a line from its moved predecessor (0 = no limit)
   /// @param r Radius for radius matching
   /// @param kk Number of nearest neighbors
   MotionLineMatcher(const FdcPtr& cL = FdcPtr(),
@@ -125,7 +126,8 @@ class MotionLineMatcher : public OptionManager {
 
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
-    this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
+    this->options_.push_back(
+        OptionManager::OptionEntry("distTh", distTh, type, "Largest distance in pixels (0 = no limit)."));
   }
 
   /// @brief Copy constructor; the copy uses the same descriptor creators.
@@ -287,7 +289,7 @@ class MotionLineMatcher : public OptionManager {
     });
   }
 
-  /// @brief Apply an option: distTh, the distance threshold, which the matching does not read yet.
+  /// @brief Apply an option: distTh, the largest distance in pixels, which the filter applies.
   /// @param name Option name
   /// @param value New option value; one out of range is ignored
   void setOptionImpl(const std::string& name, double value) override {

@@ -15,6 +15,8 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
+#include <cmath>
+
 namespace lsfm {
 
 /// @brief Flag to enable Non-Maxima Suppression in Burns detector.
@@ -284,7 +286,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
     // reserve for the point vectors
     seeds_.resize(static_cast<size_t>(part_num_));
     seeds_shifted_.resize(static_cast<size_t>(part_num_));
-    int size = static_cast<int>(pixel_count_ / part_num_ / 100 * (1.0 - sqrt(th_high_))) + 100;
+    const int share = pixel_count_ / part_num_ / 100;
+    int size = static_cast<int>(share * (1.0 - sqrt(th_high_))) + 100;
     // cap capacy to 10000, even for large images
     if (size > 10000) size = 10000;
     for (int seg = 0; seg < part_num_; ++seg) {
@@ -389,7 +392,7 @@ class LsdBurns : public LsdBase<FT, LPT> {
 
           // get partition number and shifted partition number
           int part_num = static_cast<int>(part);
-          int part_num_shift = static_cast<int>(round(part));
+          int part_num_shift = static_cast<int>(std::round(part));
           if (part_num_shift >= part_num_) part_num_shift = 0;
 
 
@@ -442,7 +445,7 @@ class LsdBurns : public LsdBase<FT, LPT> {
 
           // get partition number and shifted partition number
           int part_num = static_cast<int>(part);
-          int part_num_shift = static_cast<int>(round(part));
+          int part_num_shift = static_cast<int>(std::round(part));
           if (part_num_shift >= part_num_) part_num_shift = 0;
 
           // set pixel in the segment map and shifted segment map

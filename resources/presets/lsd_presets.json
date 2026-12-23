@@ -313,36 +313,40 @@
     "LsdHoughP": {
       "fast": {
         "params": {
+          "nms_th_low": 0.004,
+          "nms_th_high": 0.012,
           "hough_rho": 1.334272,
           "hough_vote_th": 200,
           "edge_min_len": 22.701814,
           "edge_max_gap": 1.18526
         },
-        "score": 0.034028,
+        "score": 0.035666,
         "configs_evaluated": 10,
         "duration_seconds": 178.7
       },
       "balanced": {
         "params": {
-          "hough_rho": 1.334272,
-          "hough_vote_th": 200,
-          "edge_min_len": 22.701814,
-          "edge_max_gap": 1.18526
+          "nms_th_low": 0.017162,
+          "nms_th_high": 0.007324,
+          "hough_rho": 0.545606,
+          "hough_vote_th": 129,
+          "edge_min_len": 29.559465,
+          "edge_max_gap": 2.00835
         },
-        "score": 0.023848,
-        "configs_evaluated": 10,
-        "duration_seconds": 180.3
+        "score": 0.02938,
+        "configs_evaluated": 300
       },
       "accurate": {
         "params": {
-          "hough_rho": 0.662629,
-          "hough_vote_th": 53,
-          "edge_min_len": 28.555044,
-          "edge_max_gap": 6.069594
+          "nms_th_low": 0.014996,
+          "nms_th_high": 0.047235,
+          "hough_rho": 0.501947,
+          "hough_vote_th": 62,
+          "edge_min_len": 9.585113,
+          "edge_max_gap": 3.73818
         },
-        "score": 0.039488,
-        "configs_evaluated": 10,
-        "duration_seconds": 180.1
+        "score": 0.097285,
+        "configs_evaluated": 300
       }
     }
   }

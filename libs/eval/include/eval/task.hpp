@@ -92,12 +92,8 @@ struct Task : public ITask {
 
   /// @brief Prepare task with type-erased input (for Python)
   void prepareAny(const std::any& data) override {
-    try {
-      const auto& input = std::any_cast<const GenericInputData&>(data);
-      prepare(input);
-    } catch (const std::bad_any_cast&) {
-      // Subclasses may override to handle their specific types
-    }
+    // Input of another type is left alone; subclasses may override to handle their specific types.
+    if (const auto* input = std::any_cast<GenericInputData>(&data)) prepare(*input);
   }
 
   /// @brief Prepare task with generic input data

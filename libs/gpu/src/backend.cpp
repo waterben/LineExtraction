@@ -154,8 +154,9 @@ BackendContext BackendContext::detect(const BackendPolicy& policy) {
     }
     found = detected.emplace(key, std::move(fresh)).first;
   }
-  context.cuda_usable = found->second.usable;
-  if (found->second.calibration) context.calibration = &*found->second.calibration;
+  const Detected& known = found->second;
+  context.cuda_usable = known.usable;
+  if (known.calibration) context.calibration = &*known.calibration;
   return context;
 }
 

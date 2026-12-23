@@ -1,0 +1,8 @@
+---
+# The root .clang-tidy's checks, less one: the eigenvalue solver that
+# PairwiseLineMatcher.hpp takes from ARPACK++ calls a virtual member in its
+# constructor, and clang-tidy reports that in the dependency's header, where
+# no NOLINT can be written.
+InheritParentConfig: true
+Checks: -clang-analyzer-optin.cplusplus.VirtualCall
+...

@@ -50,8 +50,8 @@ struct GradientSpec {
 
 /// @brief The two separable kernels of a derivative, as its CPU class holds them.
 struct GradientKernels {
-  cv::Mat derivative{};  ///< @brief The derivative kernel, in the gradient type (`short`)
-  cv::Mat smoothing{};   ///< @brief The smoothing kernel, in the gradient type (`short`)
+  cv::Mat derivative{};  ///< @brief The derivative kernel, in the gradient type (`short`) or in `float` if scaled
+  cv::Mat smoothing{};   ///< @brief The smoothing kernel, in the type of the derivative kernel
 };
 
 /// @brief Build the kernels of a derivative with the CPU classes of `lib_imgproc`.
@@ -71,8 +71,10 @@ struct GradientKernels {
 /// `gx` and `gy` are `short`, the magnitude is the `float` L2 norm and the direction is `atan2` in radians, as
 /// `DerivativeGradient<uchar, short, float, float>` gives them. On the device the image is uploaded, the filters,
 /// the magnitude and the direction run there, and each result is downloaded when it is first read. A Gaussian
-/// kernel of more than `kMaxGpuKernelTaps` taps, or an image no larger than the kernel's reach on a side, runs on the
-/// CPU in every mode. A build without CUDA runs on the CPU in every mode.
+/// kernel of more than `kMaxGpuKernelTaps` taps, a Sobel kernel of 9 taps or more, whose responses the two backends
+/// could round differently, a Gaussian kernel whose response to an 8-bit image can exceed 2^24, or an image no larger
+/// than the kernel's reach on a side, runs on the CPU in every mode. A build without CUDA runs on the CPU in every
+/// mode.
 class SwitchedGradient : public Gradient<uchar, short, float, float> {
  public:
   /// @brief Create a gradient that decides per image with the policy and this machine's context.

@@ -124,23 +124,41 @@ TEST(LinePairs, TheStereoTestKeepsThePairsOfStereoLineFilter) {
   }
 }
 
+TEST(LinePairs, TheMotionTestComparesDirectionsAcrossZeroDegrees) {
+  // Directions of 1 and 359 degrees, 2 apart, in the last and the first bin.
+  const lsfm::MotionFilterSpec spec{kWidth, kHeight, 3.0F, 0.0F};
+  const auto current = lsfm::detail::current_motion_lines({line(100.0F, 100.0F, 200.0F, 101.75F)}, spec);
+  const auto previous =
+      lsfm::detail::previous_motion_lines({line(100.0F, 101.75F, 200.0F, 100.0F)}, Vec2f(0.0F, 0.0F), spec);
+  EXPECT_TRUE(lsfm::detail::is_pair(current[0], previous[0], lsfm::detail::MotionLimits{3.0F, 0.0F}));
+  EXPECT_FALSE(lsfm::detail::is_pair(current[0], previous[0], lsfm::detail::MotionLimits{1.0F, 0.0F}));
+}
+
 TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
   const Lines current = raster_lines(500, 3);
   Lines all_previous = raster_lines(500, 4);
   const Lines moved = shifted(current, -7.0F, -11.0F);
   all_previous.insert(all_previous.end(), moved.begin(), moved.end());
-  // At 360 degrees the pairs of the first and the last bin of the direction count too, which are neighbors.
-  for (const float angle : {0.0F, 5.0F, 15.0F, 30.0F, 100.0F, 360.0F}) {
+  // At 0 degrees a direction of 360 equals one of 0. The distances are those of whole steps of the raster.
+  for (const auto& [angle, distance] : std::vector<std::pair<float, float>>{{0.0F, 200.0F},
+                                                                            {5.0F, 0.0F},
+                                                                            {15.0F, 20.0F},
+                                                                            {30.0F, 60.0F},
+                                                                            {100.0F, 100.0F},
+                                                                            {360.0F, 1.0F},
+                                                                            {360.0F, 0.0F}}) {
     for (const Vec2f& movement : {Vec2f(0.0F, 0.0F), Vec2f(7.0F, 3.0F), Vec2f(-300.0F, -40.0F)}) {
-      SCOPED_TRACE("angle " + std::to_string(angle) + ", movement in x " + std::to_string(movement.x()));
-      const lsfm::MotionFilterSpec spec{kWidth, kHeight, angle};
+      SCOPED_TRACE("angle " + std::to_string(angle) + ", distance " + std::to_string(distance) + ", movement in x " +
+                   std::to_string(movement.x()));
+      const lsfm::MotionFilterSpec spec{kWidth, kHeight, angle, distance};
       const Lines previous = accepted(all_previous, movement, spec);
       EXPECT_GT(previous.size(), 800U);
       lsfm::SwitchedMotionLineFilter filter(spec, cpu_policy(), lsfm::BackendContext());
       const Pairs expected = indices(filter.candidates(current, previous, movement));
       EXPECT_FALSE(expected.empty());
       EXPECT_EQ(kept(lsfm::detail::current_motion_lines(current, spec),
-                     lsfm::detail::previous_motion_lines(previous, movement, spec), lsfm::detail::MotionLimits{angle}),
+                     lsfm::detail::previous_motion_lines(previous, movement, spec),
+                     lsfm::detail::MotionLimits{angle, distance}),
                 expected);
     }
   }

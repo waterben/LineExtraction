@@ -116,13 +116,13 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
     tmp.colRange(0, 64).setTo(this->intRange_.upper);
     // force update
     updateFilter(tmp);
-    process(tmp);
+    QuadratureLGF::process(tmp);
     double vmin, vmax;
-    cv::minMaxIdx(energy(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureLGF::energy(), &vmin, &vmax);
     energyRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(odd(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureLGF::odd(), &vmin, &vmax);
     oddRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(cv::abs(even()), &vmin, &vmax);
+    cv::minMaxIdx(cv::abs(QuadratureLGF::even()), &vmin, &vmax);
     evenRange_.upper = static_cast<FT>(vmax);
     evenRange_.lower = -evenRange_.upper;
   }
@@ -130,7 +130,7 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
   /// @brief Update filter kernels for new image size.
   /// @param img Image to match filter size to.
   /// @param force If true, always regenerate. If false, only if size changed.
-  void updateFilter(const cv::Mat img, bool force = true) {
+  void updateFilter(const cv::Mat& img, bool force = true) {
     // if force is of, only renew if image size has changed
     if (!force && img.rows == rows_ && img.cols == cols_) return;
 
@@ -427,7 +427,7 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
   /// @return Energy image.
   inline cv::Mat energy() const {
     if (!energy_done_) {
-      P<FT, FT>::magnitude(odd(), e_, energy_);
+      P<FT, FT>::magnitude(QuadratureLGF::odd(), e_, energy_);
       energy_done_ = true;
     }
     return energy_;

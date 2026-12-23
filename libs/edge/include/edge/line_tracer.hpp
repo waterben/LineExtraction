@@ -181,7 +181,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -190,7 +190,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -199,7 +199,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
@@ -209,7 +209,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -217,7 +217,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -225,7 +225,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const Line<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
@@ -234,7 +234,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -245,7 +245,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
                           EdgeSegmentVector& outSegments,
@@ -256,7 +256,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           IndexVector& outSupportIndexes,
@@ -268,7 +268,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceBinary(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -277,7 +277,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
@@ -286,7 +286,7 @@ class LineTracer : public ValueManager {
   }
 
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
-                          cv::Mat edgeMap,
+                          const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
                           PointVector& outSupportPoints,
                           EdgeSegmentVector& outSegments,
@@ -365,130 +365,51 @@ class LineTracer : public ValueManager {
     });
   }
 
-  inline void tracePoints(const index_type* beg,
-                          const index_type* end,
-                          EdgeSegmentVector& outSegments,
-                          size_t cols,
-                          size_t offset = 0,
-                          int id = 0) {
-    static_cast<void>(id);
-    const index_type* last = beg;
-    const PT lastPoint, currentPoint;
-    index2Point(*beg, lastPoint, cols);
-    ptrdiff_t dist = 0;
-    ++beg;
-    for (; beg < end; ++beg) {
-      index2Point(*beg, currentPoint, cols);
-      if (std::abs(getX(lastPoint) - getX(currentPoint)) > maxGap_ ||
-          std::abs(getY(lastPoint) - getY(currentPoint)) > maxGap_) {
-        dist = beg - last;
-        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
-        offset += static_cast<size_t>(dist);
-        last = beg;
-        lastPoint = currentPoint;
-      }
-    }
-    dist = beg - last;
-    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
-  }
-
-  inline void tracePoints(const EdgeSegment& seg,
-                          const IndexVector& supportPoints,
-                          EdgeSegmentVector& outSegments,
-                          size_t cols,
-                          int id = 0) {
-    static_cast<void>(cols);
-    if (supportPoints.empty() || supportPoints.size() < seg.end()) return;
-    tracePoints(supportPoints.data() + seg.begin(), supportPoints.data() + seg.end(), outSegments, 0, id);
-  }
-
-  inline void tracePoints(const IndexVector& supportPoints, EdgeSegmentVector& outSegments, size_t cols, int id = 0) {
-    if (supportPoints.empty()) return;
-
-    tracePoints(supportPoints.data(), supportPoints.data() + supportPoints.size(), outSegments, 0, cols, id);
-  }
-
-  inline void tracePoints(const index_type* beg,
-                          const index_type* end,
-                          EdgeSegmentVector& outSegments,
-                          PointVector& outPoints,
-                          size_t cols,
-                          size_t offset = 0,
-                          int id = 0) {
-    static_cast<void>(id);
-    const index_type* last = beg;
-    const PT lastPoint, currentPoint;
-    index2Point(*beg, lastPoint, cols);
-    outPoints.clear();
-    outPoints.reserve(static_cast<size_t>(end - beg));
-    outPoints.push_back(lastPoint);
-    ptrdiff_t dist = 0;
-    ++beg;
-    for (; beg < end; ++beg) {
-      index2Point(*beg, currentPoint, cols);
-      outPoints.push_back(currentPoint);
-      if (std::abs(getX(lastPoint) - getX(currentPoint)) > maxGap_ ||
-          std::abs(getY(lastPoint) - getY(currentPoint)) > maxGap_) {
-        dist = beg - last;
-        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
-        offset += static_cast<size_t>(dist);
-        last = beg;
-        lastPoint = currentPoint;
-      }
-    }
-    dist = beg - last;
-    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
-  }
-
-  inline void tracePoints(const EdgeSegment& seg,
-                          const IndexVector& supportPoints,
-                          EdgeSegmentVector& outSegments,
-                          PointVector& outPoints,
-                          size_t cols,
-                          int id = 0) {
-    if (supportPoints.empty() || supportPoints.size() < seg.end()) return;
-    tracePoints(supportPoints.data() + seg.begin(), supportPoints.data() + seg.end(), outSegments, outPoints, 0, cols,
-                id);
-  }
-
-  inline void tracePoints(const IndexVector& supportPoints,
-                          EdgeSegmentVector& outSegments,
-                          PointVector& outPoints,
-                          size_t cols,
-                          int id = 0) {
-    if (supportPoints.empty()) return;
-
-    tracePoints(supportPoints.data(), supportPoints.data() + supportPoints.size(), outSegments, outPoints, 0, cols, id);
-  }
-
+  /// @brief Splits a row of points into edge segments where the points are apart.
+  ///
+  /// Points more than edge_max_gap apart in x or y do not belong together, and a segment of fewer than edge_min_pix
+  /// points is left out.
+  /// @param beg First point.
+  /// @param end End of the points.
+  /// @param[out] outSegments The segments are added to it.
+  /// @param offset Position of the first point in the vector the segments refer to.
+  /// @param id Number given to the segments.
   inline void tracePoints(const PT* beg, const PT* end, EdgeSegmentVector& outSegments, size_t offset = 0, int id = 0) {
-    static_cast<void>(id);
-    const PT* last = beg;
-    ptrdiff_t dist = 0;
-    ++beg;
-    for (; beg < end; ++beg) {
-      if (std::abs(getX(*last) - getX(*beg)) > maxGap_ || std::abs(getY(*last) - getY(*beg)) > maxGap_) {
-        dist = beg - last;
-        if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
-        offset += static_cast<size_t>(dist);
-        last = beg;
-      }
+    if (beg >= end) return;
+    const PT* first = beg;
+    const auto close = [&](const PT* last) {
+      const auto count = static_cast<size_t>(last - first);
+      if (count >= static_cast<size_t>(std::max(minPix_, 0)))
+        outSegments.push_back(EdgeSegment(offset, offset + count, ES_NONE, id));
+      offset += count;
+      first = last;
+    };
+    for (const PT* current = beg + 1; current != end; ++current) {
+      const PT& previous = *(current - 1);
+      if (std::abs(getX(previous) - getX(*current)) > maxGap_ || std::abs(getY(previous) - getY(*current)) > maxGap_)
+        close(current);
     }
-    dist = beg - last;
-    if (dist > minPix_) outSegments.push_back(EdgeSegment(offset, offset + static_cast<size_t>(dist)));
+    close(end);
   }
 
+  /// @brief Splits a part of the points into edge segments where the points are apart.
+  /// @param seg The part. Nothing is added if it reaches beyond the points.
+  /// @param supportPoints The points, which the segments refer to.
+  /// @param[out] outSegments The segments are added to it.
+  /// @param id Number given to the segments.
   inline void tracePoints(const EdgeSegment& seg,
                           const std::vector<PT>& supportPoints,
                           EdgeSegmentVector& outSegments,
                           int id = 0) {
-    if (supportPoints.empty() || supportPoints.size() < seg.end()) return;
-
-    tracePoints(supportPoints.data() + seg.begin(), supportPoints.data() + seg.end(), outSegments, 0, id);
+    if (supportPoints.size() < seg.end()) return;
+    tracePoints(supportPoints.data() + seg.begin(), supportPoints.data() + seg.end(), outSegments, seg.begin(), id);
   }
 
+  /// @brief Splits points into edge segments where they are apart.
+  /// @param supportPoints The points, which the segments refer to.
+  /// @param[out] outSegments The segments are added to it.
+  /// @param id Number given to the segments.
   inline void tracePointList(const std::vector<PT>& supportPoints, EdgeSegmentVector& outSegments, int id = 0) {
-    if (supportPoints.empty()) return;
     tracePoints(supportPoints.data(), supportPoints.data() + supportPoints.size(), outSegments, 0, id);
   }
 

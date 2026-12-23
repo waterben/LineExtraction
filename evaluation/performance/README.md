@@ -259,6 +259,8 @@ from the GPU counted. The files are in
 [calibration/](calibration/): `oxygen-gtx1060-0.15-8MP.json` is the default
 sweep, `oxygen-gtx1060-small.json` a run with `--sizes 64x64,...,512x384`.
 `DeviceMatchesCpu` and all other tests of `//libs/gpu` pass on both systems.
+The CPU's Sobel of 7 taps summed whole numbers then; its weights are scaled now
+and have fractions, so its time can differ.
 
 | Pixels | sobel.3 | scharr.3 | sobel.7 | gaussian.7 |
 |---|---|---|---|---|
@@ -439,7 +441,9 @@ settings on the same card and build, measured on 2026-12-22 on Linux: as many li
 of 20 to 180 pixels on both sides, drawn at random in 1920x1080 pixels, copies
 included. The CPU path is `create` of `StereoLineFilter` and of `MotionLineFilter`
 on one thread. The GPU's lists equal the CPU's, on Linux and natively on Windows
-(the `DeviceMatchesCpu` cases of `test_switched_line_filter`).
+(the `DeviceMatchesCpu` cases of `test_switched_line_filter`). The motion filter
+had no largest distance then; its default of 200 pixels now drops about 4 in 10 of
+the pairs kept below.
 
 `bench_line_filter`, means of 3 repetitions; the motion rows are those of a second
 run, since one repetition of the first, at 4000 lines, took about twice as long as
@@ -881,9 +885,8 @@ nearest pairs first. The counts of all images are pooled. "Adaptive" are the
 parameters of `DetectorProfile::from_image`, which on these images let `LsdCC`
 search gaps of 2 or 3 pixels; the chains have no such search, so `LsdCC` is listed
 without it too. On two images the profile asks for a Sobel kernel of 7 taps, which
-overflows the integers of the non-maximum suppression, so both detectors use 5
-there. The last column is the share of `LsdCC`'s segments that a detector finds
-within 2 pixels.
+the chains do not take, so both detectors use 5 there. The last column is the share
+of `LsdCC`'s segments that a detector finds within 2 pixels.
 
 | Parameters | Detector | Precision | Recall | F1 | F1 at 5 pixels | Segments per image | As `LsdCC` |
 |---|---|---|---|---|---|---|---|

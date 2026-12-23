@@ -74,6 +74,47 @@ TYPED_TEST(PointMatcherTest, MotionMatchesShiftedPoints) {
   this->expectReversed(matches);
 }
 
+TYPED_TEST(PointMatcherTest, MotionMatcherLimitsTheDistance) {
+  MotionPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher(120, 120);
+  typename TestFixture::MatchVector matches;
+  const auto match = [&](TypeParam movement) {
+    matches.clear();
+    matcher.match(this->points, this->moved, this->tags, this->moved_tags,
+                  std::pair<TypeParam, TypeParam>(movement, static_cast<TypeParam>(0)), 120, 120, matches);
+  };
+  // the points have moved by 6 pixels
+  matcher.setOption("distTh", 1);
+  match(6);
+  this->expectReversed(matches);
+  match(4);
+  EXPECT_TRUE(matches.empty());
+  matcher.setOption("distTh", 0);
+  match(4);
+  const size_t unlimited = matches.size();
+  EXPECT_GT(unlimited, 0u);
+  matcher.setOption("distTh", 3);
+  match(4);
+  EXPECT_EQ(matches.size(), unlimited);
+}
+
+TYPED_TEST(PointMatcherTest, StereoMatcherLimitsTheDescriptorDistance) {
+  StereoPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher(120);
+  typename TestFixture::MatchVector matches;
+  // one pair differs far more than the others
+  this->moved_tags.front().value += 40;
+  this->moved_tags.back().value += static_cast<TypeParam>(0.25);
+  matcher.match(this->points, this->moved, this->tags, this->moved_tags, 120, matches);
+  EXPECT_EQ(matches.size(), 4u);
+  matches.clear();
+  matcher.setOption("distTh", 50);
+  matcher.match(this->points, this->moved, this->tags, this->moved_tags, 120, matches);
+  this->expectReversed(matches);
+  matches.clear();
+  matcher.setOption("distTh", 0.125);
+  matcher.match(this->points, this->moved, this->tags, this->moved_tags, 120, matches);
+  EXPECT_EQ(matches.size(), 3u);
+}
+
 TYPED_TEST(PointMatcherTest, MotionMatcherAppliesOptions) {
   MotionPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher;
   matcher.setOption("distTh", 12);

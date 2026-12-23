@@ -88,6 +88,10 @@ gauss.process(image, gx, gy);
 auto dm = sobel.max();  // DerivativeMax{max_1st, max_2nd, max_3rd}
 ```
 
+A Sobel kernel of 7 taps or more from an 8-bit image to `short` is scaled, because its
+largest response does not fit: a step of one gray value gives 128, one of 255 gives
+32640. With 3 and 5 taps a step of one gray value gives 4 and 48.
+
 ### Gradient Interface
 
 Unified interface for gradient computation with magnitude and direction.
@@ -244,6 +248,29 @@ lsfm::LaplaceGaussian<uchar, float> log(5, 3.0);
 log.process(image);
 ```
 
+### Color Gradient
+
+Two colors of the same brightness share an edge that the gray image does not
+show. `ColorSobelDerivative` takes the Sobel gradients of all channels and
+combines them into one: the direction in which the color changes most, and the
+root mean square of the channels' changes along it. On an image with equal
+channels, or with one, it returns the Sobel derivative, so thresholds keep
+their meaning.
+
+```cpp
+#include <imgproc/derivative_gradient.hpp>
+
+using ColorGradient = lsfm::DerivativeGradient<uchar, short, int, float,
+                                               lsfm::ColorSobelDerivative,
+                                               lsfm::QuadraticMagnitude>;
+ColorGradient gradient;
+gradient.process(cv::imread("image.png"));
+
+// The same gradient in a line segment detector (needs lsd/lsd_cc.hpp)
+lsfm::LsdCC<float, lsfm::Vec2, lsfm::Vec2i, ColorGradient> lsd;
+lsd.detect(cv::imread("image.png"));
+```
+
 ### RCMG Color Gradient
 
 Robust Color Morphological Gradient for multi-channel images. Needs
@@ -310,7 +337,7 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 |--------|-------------|
 | `filter.hpp` | Base filter interface (`FilterI`, `FilterData`) |
 | `gradient.hpp` | Gradient interface (`GradientI`) |
-| `derivative.hpp` | Derivative operators (Sobel, Scharr, Prewitt, Gaussian) |
+| `derivative.hpp` | Derivative operators (Sobel, color Sobel, Scharr, Prewitt, Gaussian) |
 | `derivative_gradient.hpp` | Derivative-based gradient implementation |
 | `magnitude.hpp` | Magnitude operators (L1, L2, L2²) |
 | `direction.hpp` | Direction computation (precise, fast) |

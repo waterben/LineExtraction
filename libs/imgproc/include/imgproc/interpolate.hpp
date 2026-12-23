@@ -13,6 +13,9 @@
 #include <opencv2/core/core.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
+#include <cmath>
+#include <cstddef>
+
 namespace lsfm {
 
 /// @defgroup interpolation Interpolation Functions and Classes
@@ -24,6 +27,32 @@ namespace lsfm {
 /// @{
 
 // helpers to read data from ptr or mat
+
+/// @brief Round to the nearest integer by adding a half and cutting off the rest.
+///
+/// This is the fast rounding of the interpolators. It is right for coordinates inside an image; below -0.5 it cuts
+/// off towards zero, where std::lround() goes to the nearest integer.
+///
+/// @tparam FT Floating point type
+/// @param v Value to round
+/// @return Rounded value
+template <class FT>
+constexpr int fastRound(FT v) noexcept {
+  return static_cast<int>(v + 0.5);  // NOLINT(bugprone-incorrect-roundings): the documented rounding.
+}
+
+namespace detail {
+
+/// @brief Index of the last pixel at or before a position.
+/// @tparam FT Floating point type of the position
+/// @param v Position, may be negative
+/// @return floor(v), where a cast would round a negative position toward 0
+template <class FT>
+inline int pixelBefore(FT v) {
+  return static_cast<int>(std::floor(v));
+}
+
+}  // namespace detail
 
 /// @brief Read value at position x from source with boundary handling.
 /// @tparam MT Matrix element type
@@ -62,8 +91,10 @@ inline MT readValX(const MT* src, int cols, int x) {
 /// @return Value at y with boundary handling
 template <class MT>
 inline MT readValY(const MT* src, int rows, int cols, int y, int border_type, MT border_val = 0) {
-  if (y >= 0 && y < rows) return src[y * cols];
-  return border_type == cv::BORDER_CONSTANT ? border_val : src[cv::borderInterpolate(y, rows, border_type) * cols];
+  if (y >= 0 && y < rows) return src[static_cast<std::ptrdiff_t>(y) * cols];
+  return border_type == cv::BORDER_CONSTANT
+             ? border_val
+             : src[static_cast<std::ptrdiff_t>(cv::borderInterpolate(y, rows, border_type)) * cols];
 }
 
 /// @brief Read value at position y from column with replicate border.
@@ -75,7 +106,7 @@ inline MT readValY(const MT* src, int rows, int cols, int y, int border_type, MT
 /// @return Value at clamped position
 template <class MT>
 inline MT readValY(const MT* src, int rows, int cols, int y) {
-  return src[y < 0 ? 0 : y >= rows ? (rows - 1) * cols : y * cols];
+  return src[static_cast<std::ptrdiff_t>(y < 0 ? 0 : y >= rows ? rows - 1 : y) * cols];
 }
 
 /// @brief Read value at position (x, y) from matrix with boundary handling.
@@ -153,14 +184,14 @@ struct NearestInterpolator {
   /// @param cols Row stride
   /// @param fy Floating point y coordinate
   /// @return Value at floor(fy)
-  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<int>(fy) * cols]; }
+  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<std::ptrdiff_t>(fy) * cols]; }
 
   /// @brief Get 1D interpolation at position fx with boundary handling.
   /// @param src Source row pointer
   /// @param cols Number of columns
   /// @param fx Floating point x coordinate
   /// @return Value at floor(fx) with replicate border
-  static inline RT getX(const MT* src, int cols, FT fx) { return readValX<MT>(src, cols, static_cast<int>(fx)); }
+  static inline RT getX(const MT* src, int cols, FT fx) { return readValX<MT>(src, cols, detail::pixelBefore(fx)); }
 
   /// @brief Get 1D interpolation at position fy with boundary handling.
   /// @param src Source column pointer
@@ -169,7 +200,7 @@ struct NearestInterpolator {
   /// @param fy Floating point y coordinate
   /// @return Value at floor(fy) with replicate border
   static inline RT getY(const MT* src, int cols, int rows, FT fy) {
-    return readValY<MT>(src, rows, cols, static_cast<int>(fy));
+    return readValY<MT>(src, rows, cols, detail::pixelBefore(fy));
   }
 
   /// @brief Get 1D interpolation at fx with custom boundary handling.
@@ -180,7 +211,7 @@ struct NearestInterpolator {
   /// @param border_val Value for BORDER_CONSTANT
   /// @return Value at floor(fx) with specified boundary handling
   static inline RT getX(const MT* src, int cols, FT fx, int border_type, MT border_val = 0) {
-    return readValX<MT>(src, cols, static_cast<int>(fx), border_type, border_val);
+    return readValX<MT>(src, cols, detail::pixelBefore(fx), border_type, border_val);
   }
 
   /// @brief Get 1D interpolation at fy with custom boundary handling.
@@ -192,7 +223,7 @@ struct NearestInterpolator {
   /// @param border_val Value for BORDER_CONSTANT
   /// @return Value at floor(fy) with specified boundary handling
   static inline RT getY(const MT* src, int cols, int rows, FT fy, int border_type, MT border_val = 0) {
-    return readValY<MT>(src, rows, cols, static_cast<int>(fy), border_type, border_val);
+    return readValY<MT>(src, rows, cols, detail::pixelBefore(fy), border_type, border_val);
   }
 
   /// @brief Get 2D interpolation at (fx, fy) without boundary check.
@@ -228,7 +259,7 @@ struct NearestInterpolator {
   /// @param fy Floating point y coordinate
   /// @return Value at floor coordinates with boundary handling
   static inline RT get(const cv::Mat& src, FT fx, FT fy) {
-    return readVal<MT>(src, static_cast<int>(fy), static_cast<int>(fx));
+    return readVal<MT>(src, detail::pixelBefore(fy), detail::pixelBefore(fx));
   }
 
   /// @brief Get 2D interpolation at point p with replicate boundary.
@@ -255,7 +286,7 @@ struct NearestInterpolator {
   /// @param border_val Value for BORDER_CONSTANT
   /// @return Value with specified boundary handling
   static inline RT get(const cv::Mat& src, FT fx, FT fy, int border_type, MT border_val = 0) {
-    return static_cast<FT>(readVal<MT>(src, static_cast<int>(fy), static_cast<int>(fx), border_type, border_val));
+    return static_cast<FT>(readVal<MT>(src, detail::pixelBefore(fy), detail::pixelBefore(fx), border_type, border_val));
   }
 
   /// @brief Get 2D interpolation at point with custom boundary handling.
@@ -296,8 +327,8 @@ struct NearestInterpolator {
                        int border_type_y,
                        MT border_val_x = 0,
                        MT border_val_y = 0) {
-    return static_cast<FT>(readVal<MT>(src, static_cast<int>(fy), static_cast<int>(fx), border_type_x, border_type_y,
-                                       border_val_x, border_val_y));
+    return static_cast<FT>(readVal<MT>(src, detail::pixelBefore(fy), detail::pixelBefore(fx), border_type_x,
+                                       border_type_y, border_val_x, border_val_y));
   }
 
   /// @brief Get 2D interpolation at point with separate x/y boundary handling.
@@ -364,7 +395,7 @@ struct RoundNearestInterpolator {
   /// @param cols Number of columns (row stride).
   /// @param fy Floating-point Y coordinate.
   /// @return Value at rounded nearest position.
-  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<int>(round(fy)) * cols]; }
+  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<std::ptrdiff_t>(round(fy)) * cols]; }
 
   /// @brief 1D interpolation along X with reflect border.
   /// @param src Pointer to row data.
@@ -571,21 +602,25 @@ struct FastRoundNearestInterpolator {
   /// @param src Pointer to row data.
   /// @param fx Floating-point X coordinate.
   /// @return Value at fast-rounded nearest position.
-  static inline RT getXNB(const MT* src, FT fx) { return src[static_cast<int>(fx + 0.5)]; }
+  static inline RT getXNB(const MT* src, FT fx) { return src[fastRound(fx)]; }
 
   /// @brief 1D interpolation along Y without bounds checking.
   /// @param src Pointer to data.
   /// @param cols Number of columns (row stride).
   /// @param fy Floating-point Y coordinate.
   /// @return Value at fast-rounded nearest position.
-  static inline RT getYNB(const MT* src, int cols, FT fy) { return src[static_cast<int>(fy + 0.5) * cols]; }
+  static inline RT getYNB(const MT* src, int cols, FT fy) {
+    return src[static_cast<std::ptrdiff_t>(fastRound(fy)) * cols];
+  }
 
   /// @brief 1D interpolation along X with reflect border.
   /// @param src Pointer to row data.
   /// @param cols Number of columns.
   /// @param fx Floating-point X coordinate.
   /// @return Value at fast-rounded nearest position with border handling.
-  static inline RT getX(const MT* src, int cols, FT fx) { return readValX<MT>(src, cols, static_cast<int>(fx + 0.5)); }
+  static inline RT getX(const MT* src, int cols, FT fx) {
+    return readValX<MT>(src, cols, detail::pixelBefore(fx + 0.5));
+  }
 
   /// @brief 1D interpolation along Y with reflect border.
   /// @param src Pointer to data.
@@ -594,7 +629,7 @@ struct FastRoundNearestInterpolator {
   /// @param fy Floating-point Y coordinate.
   /// @return Value at fast-rounded nearest position with border handling.
   static inline RT getY(const MT* src, int cols, int rows, FT fy) {
-    return readValY<MT>(src, rows, cols, static_cast<int>(fy + 0.5));
+    return readValY<MT>(src, rows, cols, detail::pixelBefore(fy + 0.5));
   }
 
   /// @brief 1D interpolation along X with custom border handling.
@@ -605,7 +640,7 @@ struct FastRoundNearestInterpolator {
   /// @param border_val Value for BORDER_CONSTANT.
   /// @return Value at fast-rounded nearest position.
   static inline RT getX(const MT* src, int cols, FT fx, int border_type, MT border_val = 0) {
-    return readValX<MT>(src, cols, static_cast<int>(fx + 0.5), border_type, border_val);
+    return readValX<MT>(src, cols, detail::pixelBefore(fx + 0.5), border_type, border_val);
   }
 
   /// @brief 1D interpolation along Y with custom border handling.
@@ -617,7 +652,7 @@ struct FastRoundNearestInterpolator {
   /// @param border_val Value for BORDER_CONSTANT.
   /// @return Value at fast-rounded nearest position.
   static inline RT getY(const MT* src, int cols, int rows, FT fy, int border_type, MT border_val = 0) {
-    return readValY<MT>(src, rows, cols, static_cast<int>(fy + 0.5), border_type, border_val);
+    return readValY<MT>(src, rows, cols, detail::pixelBefore(fy + 0.5), border_type, border_val);
   }
 
   /// @brief 2D interpolation with reflect border.
@@ -626,7 +661,7 @@ struct FastRoundNearestInterpolator {
   /// @param fy Floating-point Y coordinate.
   /// @return Value at fast-rounded nearest position.
   static inline RT get(const cv::Mat& src, FT fx, FT fy) {
-    return readVal<MT>(src, static_cast<int>(fy + 0.5), static_cast<int>(fx + 0.5));
+    return readVal<MT>(src, detail::pixelBefore(fy + 0.5), detail::pixelBefore(fx + 0.5));
   }
 
   /// @brief 2D interpolation at point with reflect border.
@@ -652,9 +687,7 @@ struct FastRoundNearestInterpolator {
   /// @param fx Floating-point X coordinate.
   /// @param fy Floating-point Y coordinate.
   /// @return Value at fast-rounded nearest position.
-  static inline RT getNB(const cv::Mat& src, FT fx, FT fy) {
-    return src.at<MT>(static_cast<int>(fy + 0.5), static_cast<int>(fx + 0.5));
-  }
+  static inline RT getNB(const cv::Mat& src, FT fx, FT fy) { return src.at<MT>(fastRound(fy), fastRound(fx)); }
 
   /// @brief 2D interpolation at point without bounds checking.
   /// @param src Source matrix.
@@ -682,7 +715,7 @@ struct FastRoundNearestInterpolator {
   /// @param border_val Value for BORDER_CONSTANT.
   /// @return Value at fast-rounded nearest position.
   static inline RT get(const cv::Mat& src, FT fx, FT fy, int border_type, MT border_val = 0) {
-    return readVal<MT>(src, static_cast<int>(fy + 0.5), static_cast<int>(fx + 0.5), border_type, border_val);
+    return readVal<MT>(src, detail::pixelBefore(fy + 0.5), detail::pixelBefore(fx + 0.5), border_type, border_val);
   }
 
   /// @brief 2D interpolation at point with custom boundary handling.
@@ -723,7 +756,7 @@ struct FastRoundNearestInterpolator {
                        int border_type_y,
                        MT border_val_x = 0,
                        MT border_val_y = 0) {
-    return readVal<MT>(src, static_cast<int>(fy + 0.5), static_cast<int>(fx + 0.5), border_type_x, border_type_y,
+    return readVal<MT>(src, detail::pixelBefore(fy + 0.5), detail::pixelBefore(fx + 0.5), border_type_x, border_type_y,
                        border_val_x, border_val_y);
   }
 
@@ -830,8 +863,8 @@ struct LinearInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Linearly interpolated value
   static inline FT getYNB(const MT* src, int cols, FT fy) {
-    int yi = static_cast<int>(fy) * cols;
-    return interpolate_linear<FT, MT>(src[yi], src[yi + cols], fy - static_cast<int>(fy));
+    const int y = static_cast<int>(fy), yi = y * cols;
+    return interpolate_linear<FT, MT>(src[yi], src[yi + cols], fy - static_cast<FT>(y));
   }
 
   /// @brief Linearly interpolate along x with reflect border handling.
@@ -840,7 +873,7 @@ struct LinearInterpolator {
   /// @param fx Sub-pixel x coordinate
   /// @return Linearly interpolated value
   static inline FT getX(const MT* src, int cols, FT fx) {
-    int xi = static_cast<int>(fx);
+    int xi = detail::pixelBefore(fx);
     return interpolate_linear<FT, MT>(readValX(src, cols, xi), readValX(src, cols, xi + 1), fx - static_cast<FT>(xi));
   }
 
@@ -851,7 +884,7 @@ struct LinearInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Linearly interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy) {
-    int yi = static_cast<int>(fy);
+    int yi = detail::pixelBefore(fy);
     return interpolate_linear<FT, MT>(readValY(src, rows, cols, yi), readValY(src, rows, cols, yi + 1),
                                       fy - static_cast<FT>(yi));
   }
@@ -864,7 +897,7 @@ struct LinearInterpolator {
   /// @param border_val Value used for constant border padding
   /// @return Linearly interpolated value
   static inline FT getX(const MT* src, int cols, FT fx, int border_type, MT border_val = 0) {
-    int xi = static_cast<int>(fx);
+    int xi = detail::pixelBefore(fx);
     return interpolate_linear<FT, MT>(readValX(src, cols, xi, border_type, border_val),
                                       readValX(src, cols, xi + 1, border_type, border_val), fx - static_cast<FT>(xi));
   }
@@ -878,7 +911,7 @@ struct LinearInterpolator {
   /// @param border_val Value used for constant border padding
   /// @return Linearly interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy, int border_type, MT border_val = 0) {
-    int yi = static_cast<int>(fy);
+    int yi = detail::pixelBefore(fy);
     return interpolate_linear<FT, MT>(readValY(src, rows, cols, yi, border_type, border_val),
                                       readValY(src, rows, cols, yi + 1, border_type, border_val),
                                       fy - static_cast<FT>(yi));
@@ -890,8 +923,8 @@ struct LinearInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Bilinearly interpolated value
   static inline FT get(const cv::Mat& src, FT fx, FT fy) {
-    int xi = static_cast<int>(fx);
-    int yi = static_cast<int>(fy);
+    int xi = detail::pixelBefore(fx);
+    int yi = detail::pixelBefore(fy);
 
     fx -= static_cast<FT>(xi);
     fy -= static_cast<FT>(yi);
@@ -989,8 +1022,8 @@ struct LinearInterpolator {
   /// @param border_val Value used for constant border padding
   /// @return Bilinearly interpolated value
   static inline FT get(const cv::Mat& src, FT fx, FT fy, int border_type, MT border_val = 0) {
-    int xi = static_cast<int>(fx);
-    int yi = static_cast<int>(fy);
+    int xi = detail::pixelBefore(fx);
+    int yi = detail::pixelBefore(fy);
 
     fx -= static_cast<FT>(xi);
     fy -= static_cast<FT>(yi);
@@ -1069,8 +1102,8 @@ struct LinearInterpolator {
                        int border_type_y,
                        MT border_val_x = 0,
                        MT border_val_y = 0) {
-    int xi = static_cast<int>(fx);
-    int yi = static_cast<int>(fy);
+    int xi = detail::pixelBefore(fx);
+    int yi = detail::pixelBefore(fy);
 
     fx -= static_cast<FT>(xi);
     fy -= static_cast<FT>(yi);
@@ -1225,8 +1258,9 @@ struct CubicInterpolator {
   /// @return Cubic interpolated value
   static inline FT getYNB(const MT* src, int cols, FT fy) {
     int yi = static_cast<int>(fy);
-    src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy - static_cast<FT>(yi));
+    const std::ptrdiff_t step = cols;
+    src += yi * step;
+    return interpolate_cubic<FT, MT>(src[-step], src[0], src[step], src[2 * step], fy - static_cast<FT>(yi));
   }
 
   /// @brief Cubic interpolate along x with reflect border handling.
@@ -1235,7 +1269,7 @@ struct CubicInterpolator {
   /// @param fx Sub-pixel x coordinate
   /// @return Cubic interpolated value
   static inline FT getX(const MT* src, int cols, FT fx) {
-    int xi = static_cast<int>(fx);
+    int xi = detail::pixelBefore(fx);
 
     // border case
     if (xi < 1 || xi > cols - 3)
@@ -1253,7 +1287,7 @@ struct CubicInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Cubic interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy) {
-    int yi = static_cast<int>(fy);
+    int yi = detail::pixelBefore(fy);
     fy -= static_cast<FT>(yi);
 
     // border case
@@ -1261,8 +1295,9 @@ struct CubicInterpolator {
       return interpolate_cubic<FT, MT>(readValY<MT>(src, rows, cols, yi - 1), readValY<MT>(src, rows, cols, yi),
                                        readValY<MT>(src, rows, cols, yi + 1), readValY<MT>(src, rows, cols, yi + 2),
                                        fy);
-    src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy);
+    const std::ptrdiff_t step = cols;
+    src += yi * step;
+    return interpolate_cubic<FT, MT>(src[-step], src[0], src[step], src[2 * step], fy);
   }
 
 
@@ -1274,7 +1309,7 @@ struct CubicInterpolator {
   /// @param border_val Value used for constant border padding
   /// @return Cubic interpolated value
   static inline FT getX(const MT* src, int cols, FT fx, int border_type, MT border_val = 0) {
-    int xi = static_cast<int>(fx);
+    int xi = detail::pixelBefore(fx);
     fx -= static_cast<FT>(xi);
 
     // if (fx == 0)
@@ -1299,7 +1334,7 @@ struct CubicInterpolator {
   /// @param border_val Value used for constant border padding
   /// @return Cubic interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy, int border_type, MT border_val = 0) {
-    int yi = static_cast<int>(fy);
+    int yi = detail::pixelBefore(fy);
     fy -= static_cast<FT>(yi);
 
     // if (fy == 0)
@@ -1312,8 +1347,9 @@ struct CubicInterpolator {
                                        readValY<MT>(src, rows, cols, yi + 1, border_type, border_val),
                                        readValY<MT>(src, rows, cols, yi + 2, border_type, border_val), fy);
 
-    src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy);
+    const std::ptrdiff_t step = cols;
+    src += yi * step;
+    return interpolate_cubic<FT, MT>(src[-step], src[0], src[step], src[2 * step], fy);
   }
 
   /// @brief Bicubic interpolate a 2D value with reflect border handling.
@@ -1322,8 +1358,8 @@ struct CubicInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Bicubic interpolated value
   static inline FT get(const cv::Mat& src, FT fx, FT fy) {
-    int xi = static_cast<int>(fx);
-    int yi = static_cast<int>(fy);
+    int xi = detail::pixelBefore(fx);
+    int yi = detail::pixelBefore(fy);
 
     fx -= static_cast<FT>(xi);
     fy -= static_cast<FT>(yi);
@@ -1438,8 +1474,8 @@ struct CubicInterpolator {
   /// @param border_val Value used for constant border padding
   /// @return Bicubic interpolated value
   static inline FT get(const cv::Mat& src, FT fx, FT fy, int border_type, MT border_val = 0) {
-    int xi = static_cast<int>(fx);
-    int yi = static_cast<int>(fy);
+    int xi = detail::pixelBefore(fx);
+    int yi = detail::pixelBefore(fy);
 
     fx -= static_cast<FT>(xi);
     fy -= static_cast<FT>(yi);
@@ -1535,8 +1571,8 @@ struct CubicInterpolator {
                        int border_type_y,
                        MT border_val_x = 0,
                        MT border_val_y = 0) {
-    int xi = static_cast<int>(fx);
-    int yi = static_cast<int>(fy);
+    int xi = detail::pixelBefore(fx);
+    int yi = detail::pixelBefore(fy);
 
     fx -= static_cast<FT>(xi);
     fy -= static_cast<FT>(yi);

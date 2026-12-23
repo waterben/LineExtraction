@@ -196,6 +196,9 @@ struct SwitchedMotionLineFilter::Impl : FilterState {
     if (!std::isfinite(spec.angle_th) || spec.angle_th < 0) {
       throw std::invalid_argument("SwitchedMotionLineFilter needs a finite angle_th of at least 0");
     }
+    if (!std::isfinite(spec.max_distance) || spec.max_distance < 0) {
+      throw std::invalid_argument("SwitchedMotionLineFilter needs a finite max_distance of at least 0");
+    }
   }
 };
 
@@ -218,8 +221,8 @@ const LinePairs& SwitchedMotionLineFilter::candidates(const std::vector<LineSegm
   [[maybe_unused]] const std::vector<detail::MotionLine> moved =
       detail::previous_motion_lines(previous, movement, impl.spec);
   const auto on_cpu = [&] {
-    // The first value is a distance MotionLineFilter does not use; this is its default.
-    MotionLineFilter<float, Lines> filter(200.0F, impl.spec.angle_th, impl.spec.width, impl.spec.height);
+    MotionLineFilter<float, Lines> filter(impl.spec.max_distance, impl.spec.angle_th, impl.spec.width,
+                                          impl.spec.height);
     LinePairs pairs;
     std::vector<int> current_counts;
     std::vector<int> previous_counts;
@@ -229,8 +232,9 @@ const LinePairs& SwitchedMotionLineFilter::candidates(const std::vector<LineSegm
   };
   const auto on_device = [&]() -> std::optional<LinePairs> {
 #if defined(LSFM_WITH_CUDA)
-    return pairs_from_device(detail::current_motion_lines(current, impl.spec), moved,
-                             detail::MotionLimits{impl.spec.angle_th}, impl.device_memory(), impl.policy.device);
+    const detail::MotionLimits limits{impl.spec.angle_th, impl.spec.max_distance};
+    return pairs_from_device(detail::current_motion_lines(current, impl.spec), moved, limits, impl.device_memory(),
+                             impl.policy.device);
 #else
     return std::nullopt;
 #endif

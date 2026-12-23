@@ -172,17 +172,19 @@ void bind_line_filters(py::module_& m) {
       "The candidate pairs of the lines of two frames of a video, those MotionLineFilter::create of lib_lfd\n"
       "gives, on the CPU or on a CUDA device as the policy decides per call.");
   motion
-      .def(py::init([](int width, int height, float angle_th, const BackendPolicy& policy) {
+      .def(py::init([](int width, int height, float angle_th, float max_distance, const BackendPolicy& policy) {
              MotionFilterSpec spec;
              spec.width = width;
              spec.height = height;
              spec.angle_th = angle_th;
+             spec.max_distance = max_distance;
              return std::make_unique<SwitchedMotionLineFilter>(spec, policy);
            }),
            py::arg("width"), py::arg("height"), py::arg("angle_th") = MotionFilterSpec().angle_th,
-           py::arg("policy") = BackendPolicy(),
+           py::arg("max_distance") = MotionFilterSpec().max_distance, py::arg("policy") = BackendPolicy(),
            "width and height are those of the images in pixels, angle_th the largest difference of the directions in\n"
-           "degrees, which does not step from 360 to 0.")
+           "degrees and max_distance the largest distance in pixels, 0 for no limit: a pair is left out when its\n"
+           "start points and its end points are both farther apart after the movement.")
       .def(
           "candidates",
           [](SwitchedMotionLineFilter& filter, const std::vector<LineSegment2f>& current,

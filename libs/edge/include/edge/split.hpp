@@ -15,6 +15,8 @@
 #include <edge/edge_source.hpp>
 #include <edge/fit.hpp>
 
+#include <cstddef>
+
 namespace lsfm {
 /// @brief Ramer-Douglas-Peucker line segment splitter.
 /// Recursively splits edge segments at points of maximum deviation from
@@ -153,7 +155,8 @@ class RamerSplit : public ValueManager {
 
     for (; beg != end; ++beg) {
       a = points[beg] - first;
-      if ((h = static_cast<FT>(std::abs(getX(n) * getX(a) + getY(n) * getY(a)))) > max_h) {
+      h = static_cast<FT>(std::abs(getX(n) * getX(a) + getY(n) * getY(a)));
+      if (h > max_h) {
         max_h = h;
         max_point = static_cast<size_t>(beg);
         max_count = 0;
@@ -254,7 +257,8 @@ class RamerSplit : public ValueManager {
     ++beg;
 
     for (; beg != end; ++beg) {
-      if ((h = static_cast<FT>(std::abs(getX(n) * getX(a) + getY(n) * getY(a)))) > max_h) {
+      h = static_cast<FT>(std::abs(getX(n) * getX(a) + getY(n) * getY(a)));
+      if (h > max_h) {
         max_h = h;
         max_pos = beg;
         a = points[units[beg].end() - 1] - first;
@@ -262,7 +266,8 @@ class RamerSplit : public ValueManager {
       }
       a = points[units[beg].end() - 1] - first;
       b = points[units[beg].begin()] - first;
-      if ((h = static_cast<FT>(std::abs(getX(n) * getX(b) + getY(n) * getY(b)))) > max_h) {
+      h = static_cast<FT>(std::abs(getX(n) * getX(b) + getY(n) * getY(b)));
+      if (h > max_h) {
         max_h = h;
         max_pos = beg;
       }
@@ -383,8 +388,9 @@ struct ExtSplitCheck {
 
     // get mean magnitude of area
     const MT* pmag = &data.at<MT>(getY(max_point) - 1, getX(max_point) - 1);
-    FT f1 = static_cast<FT>(pmag[0] + pmag[1] + pmag[2] + pmag[data.cols] + pmag[data.cols + 1] + pmag[data.cols + 2] +
-                            pmag[2 * data.cols] + pmag[2 * data.cols + 1] + pmag[2 * data.cols + 2]) /
+    const std::ptrdiff_t row = data.cols;
+    FT f1 = static_cast<FT>(pmag[0] + pmag[1] + pmag[2] + pmag[row] + pmag[row + 1] + pmag[row + 2] + pmag[2 * row] +
+                            pmag[2 * row + 1] + pmag[2 * row + 2]) /
             static_cast<FT>(mag_max);
     // if signal is strong, split
     if (f1 >= 1) return true;
@@ -647,7 +653,8 @@ class ExtRamerSplit : public ValueManager {
 
     for (; beg != end; ++beg) {
       a = points[beg] - first;
-      if ((h = static_cast<float_type>(std::abs(getX(n) * getX(a) + getY(n) * getY(a)))) > max_h) {
+      h = static_cast<float_type>(std::abs(getX(n) * getX(a) + getY(n) * getY(a)));
+      if (h > max_h) {
         max_h = h;
         max_point = static_cast<size_t>(beg);
         max_count = 0;
@@ -755,7 +762,8 @@ class ExtRamerSplit : public ValueManager {
 
     for (; beg != end; ++beg) {
       tmp = a - first;
-      if ((h = static_cast<float_type>(std::abs(getX(n) * getX(tmp) + getY(n) * getY(tmp)))) > max_h) {
+      h = static_cast<float_type>(std::abs(getX(n) * getX(tmp) + getY(n) * getY(tmp)));
+      if (h > max_h) {
         max_h = h;
         max_pos = static_cast<size_t>(beg);
         max_point = a;
@@ -765,7 +773,8 @@ class ExtRamerSplit : public ValueManager {
       a = points[units[beg].end() - 1];
       b = points[units[beg].begin()];
       tmp = b - first;
-      if ((h = static_cast<float_type>(std::abs(getX(n) * getX(tmp) + getY(n) * getY(tmp)))) > max_h) {
+      h = static_cast<float_type>(std::abs(getX(n) * getX(tmp) + getY(n) * getY(tmp)));
+      if (h > max_h) {
         max_h = h;
         max_pos = static_cast<size_t>(beg);
         max_point = b;

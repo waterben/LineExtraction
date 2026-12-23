@@ -728,7 +728,7 @@ void bind_lfd_stereo_matcher(py::module_& m, const std::string& suffix) {
                              "    max_dist: Max disparity in pixels (default 10000)\n"
                              "    angle_th: Max angle difference in degrees (default 5)\n"
                              "    min_y_overlap: Min Y overlap ratio 0-1 (default 0.5)\n"
-                             "    dist_th: Descriptor distance threshold, 0 = auto (default 0)\n"
+                             "    dist_th: Largest descriptor distance of a match, 0 = no limit (default 0)\n"
                              "    radius: Radius for radius matching (default 0)\n"
                              "    k: Number of nearest neighbors (default 0)")
                                 .c_str())

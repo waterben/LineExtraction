@@ -23,7 +23,6 @@
 #include <limits>
 #include <map>
 #include <numbers>
-#include <numeric>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -68,6 +67,11 @@ struct LineGraphMatcherOptions {
   int min_common{2};
   /// @brief Settings of the graph descriptor.
   LineGraphDescriptorOptions<FT> context{};
+
+  /// @brief Compare two settings.
+  /// @param other The settings to compare with.
+  /// @return True when every value is the same.
+  bool operator==(const LineGraphMatcherOptions& other) const = default;
 };
 
 /// @brief The segments and junctions two images have in common.
@@ -128,7 +132,10 @@ std::vector<LineSegment<FT, LPT>> directedSegments(const std::vector<LineSegment
 ///
 /// For `n` segments per image, the cost grows with `n * n` for the distances
 /// and the neighbors, and with `n * neighbors * candidates * candidates` for
-/// the support.
+/// the support. The work is shared between the threads of cv::parallel_for_,
+/// whose number does not change the result. An image that is matched to several
+/// others is prepared once with prepare(), which saves the part of the work
+/// that concerns one image only.
 /// @tparam FT Floating-point type.
 /// @tparam LPT Point template of the segments.
 template <class FT, template <class> class LPT = Vec2>
@@ -138,6 +145,42 @@ class LineGraphMatcher {
   typedef LineSegment<FT, LPT> Segment;
   /// @brief Vector of segments.
   typedef std::vector<Segment> SegmentVector;
+
+  /// @brief What the matcher needs to know of one image, as prepare() returns it.
+  ///
+  /// It holds copies only, so the segments, the graph and the appearance matrix
+  /// need not outlive it. It can take part in several matches at the same time.
+  class View {
+   public:
+    /// @brief Create the view of an image without segments.
+    View() = default;
+
+   private:
+    friend class LineGraphMatcher;
+
+    /// @brief The settings the view was prepared with.
+    LineGraphMatcherOptions<FT> options{};
+    /// @brief Number of segments of the image, usable or not.
+    std::size_t segments{0};
+    /// @brief Number of columns of the image's appearance matrix, 0 without one.
+    int columns{0};
+    /// @brief Index of each usable segment in the image's segments.
+    std::vector<std::size_t> index{};
+    /// @brief Directed geometry of each usable segment.
+    std::vector<detail::OrientedSegment> frames{};
+    /// @brief CV_32F appearance row of each usable segment; empty without appearance.
+    cv::Mat appearance{};
+    /// @brief CV_32F graph descriptor of each usable segment; empty when it has no weight.
+    cv::Mat context{};
+    /// @brief Number of neighbors of each usable segment.
+    std::size_t neighbor_count{0};
+    /// @brief The nearest usable segments of each usable segment, `neighbor_count` for each.
+    std::vector<std::size_t> neighbors{};
+    /// @brief The junctions that can be matched, as node indices.
+    std::vector<std::size_t> junctions{};
+    /// @brief The segments of each junction, each once, as indices into the image's segments.
+    std::vector<std::vector<std::size_t>> junction_lines{};
+  };
 
   /// @brief Create a matcher.
   /// @param options The settings.
@@ -165,6 +208,34 @@ class LineGraphMatcher {
   /// @brief Get the settings.
   /// @return The settings.
   const LineGraphMatcherOptions<FT>& options() const { return options_; }
+
+  /// @brief Do the part of the matching that concerns one image only.
+  ///
+  /// Matching prepared views gives the same matches as matching the images
+  /// themselves, and is faster for an image that is matched more than once.
+  /// @param segments Segments of the image.
+  /// @param graph Graph of these segments, edge `i` belonging to segment `i`.
+  /// @param appearance One row per segment, or empty, as match() takes it.
+  /// @return The view, for a matcher with the same settings.
+  /// @throws std::invalid_argument When the graph does not belong to the segments, or the appearance matrix does not
+  ///   have one row per segment or has several channels.
+  View prepare(const SegmentVector& segments, const LineGraph<FT>& graph, const cv::Mat& appearance) const {
+    View ret = view(segments, graph, appearance);
+    findNeighbors(ret);
+    return ret;
+  }
+
+  /// @brief Match the segments and junctions of two prepared images.
+  /// @param a The first image.
+  /// @param b The second image.
+  /// @return The matches, as the other overload returns them.
+  /// @throws std::invalid_argument When a view with segments was prepared with other settings, the two appearance
+  ///   matrices had different numbers of columns, or only one image with segments had a matrix.
+  LineGraphMatches<FT> match(const View& a, const View& b) const {
+    if ((a.segments != 0 && a.options != options_) || (b.segments != 0 && b.options != options_))
+      throw std::invalid_argument("line graph matcher: a view was prepared with other settings");
+    return matchViews(a, b);
+  }
 
   /// @brief Match the segments and junctions of two images.
   ///
@@ -195,23 +266,10 @@ class LineGraphMatcher {
                              const SegmentVector& segments_b,
                              const LineGraph<FT>& graph_b,
                              const cv::Mat& appearance_b) const {
-    checkAppearance(appearance_a, segments_a.size());
-    checkAppearance(appearance_b, segments_b.size());
-    if (!appearance_a.empty() && !appearance_b.empty() && appearance_a.cols != appearance_b.cols)
-      throw std::invalid_argument("line graph matcher: the appearance matrices have " +
-                                  std::to_string(appearance_a.cols) + " and " + std::to_string(appearance_b.cols) +
-                                  " columns");
-    if (appearance_a.empty() != appearance_b.empty() && !segments_a.empty() && !segments_b.empty())
-      throw std::invalid_argument("line graph matcher: only one image has an appearance matrix");
-
-    const View a = view(segments_a, graph_a, appearance_a);
-    const View b = view(segments_b, graph_b, appearance_b);
-    LineGraphMatches<FT> ret;
-    if (a.index.empty() || b.index.empty()) return ret;
-    const Candidates candidates = select(distances(a, b));
-    ret.lines = mutualBest(relax(candidates, link(a, b, candidates)), candidates, a, b);
-    ret.nodes = matchNodes(graph_a, graph_b, ret.lines);
-    return ret;
+    View a = view(segments_a, graph_a, appearance_a);
+    // Only the neighbors in the first image are asked for.
+    findNeighbors(a);
+    return matchViews(a, view(segments_b, graph_b, appearance_b));
   }
 
  private:
@@ -221,18 +279,8 @@ class LineGraphMatcher {
   static constexpr double kNormFloor = 1e-3;
   /// @brief No slot or node.
   static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
-
-  /// @brief The segments of one image that can be matched.
-  struct View {
-    /// @brief Index of each usable segment in the image's segments.
-    std::vector<std::size_t> index{};
-    /// @brief Directed geometry of each usable segment.
-    std::vector<detail::OrientedSegment> frames{};
-    /// @brief CV_32F appearance row of each usable segment; empty without appearance.
-    cv::Mat appearance{};
-    /// @brief CV_32F graph descriptor of each usable segment; empty when it has no weight.
-    cv::Mat context{};
-  };
+  /// @brief Number of segments of the first image whose links are kept together.
+  static constexpr std::size_t kBlockRows = 8;
 
   /// @brief The candidates of all usable segments of the first image, `per_row` slots for each.
   struct Candidates {
@@ -256,7 +304,7 @@ class LineGraphMatcher {
     float compatibility{0};
   };
 
-  /// @brief The links of all slots, grouped by slot and then by neighbor.
+  /// @brief The links of some successive slots, grouped by slot and then by neighbor.
   struct Links {
     /// @brief All links.
     std::vector<Link> links{};
@@ -266,10 +314,56 @@ class LineGraphMatcher {
     std::vector<std::size_t> slot_end{};
   };
 
+  /// @brief How a segment of the first image turns into its candidate.
+  struct Turn {
+    /// @brief The angle in radians.
+    double angle{0};
+    /// @brief Its cosine.
+    double cosine{1};
+    /// @brief Its sine.
+    double sine{0};
+  };
+
+  /// @brief How far a neighbor's candidate may be off, in the units of the inner loop.
+  struct Tolerance {
+    /// @brief Tolerated difference of two turns, in radians.
+    double angle_std{0};
+    /// @brief Tolerated difference of an offset, as a fraction of its length.
+    double offset_std{0};
+    /// @brief Added to the length of an offset, in pixels.
+    double slack{0};
+    /// @brief Largest squared deviation kept, in standard deviations.
+    double limit{0};
+    /// @brief Least distance from half a turn of the difference of two directions that are close enough.
+    double closeness{0};
+  };
+
+  /// @brief Where a neighbor of a segment of the first image lies, and its candidates.
+  struct Neighbor {
+    /// @brief Column of its midpoint relative to that of the segment.
+    double dx{0};
+    /// @brief Row of its midpoint relative to that of the segment.
+    double dy{0};
+    /// @brief Distance of the two midpoints.
+    double reach{0};
+    /// @brief Direction of the neighbor in radians.
+    double angle{0};
+    /// @brief Its first slot.
+    std::size_t slot{0};
+  };
+
+  /// @brief A candidate of a neighbor with its misfit.
+  struct Misfit {
+    /// @brief Slot of the candidate.
+    std::size_t slot{0};
+    /// @brief Squared deviation from the predicted place and direction, in standard deviations.
+    double error{0};
+  };
+
   /// @brief The best junction of the other image found for a junction.
   struct Partner {
-    /// @brief Node of the other graph, kNone when there is none.
-    std::size_t node{kNone};
+    /// @brief Place among the junctions of the other image, kNone when there is none.
+    std::size_t junction{kNone};
     /// @brief Number of matched segments the two junctions share.
     int common{0};
     /// @brief Mean distance of these line matches.
@@ -299,12 +393,32 @@ class LineGraphMatcher {
     return ret;
   }
 
-  /// @brief Collect what is known of the segments of one image that can be matched.
+  /// @brief Match two views.
+  /// @param a The first image, with its neighbors.
+  /// @param b The second image; its neighbors are not asked for.
+  /// @return The matches.
+  LineGraphMatches<FT> matchViews(const View& a, const View& b) const {
+    if (a.columns != 0 && b.columns != 0 && a.columns != b.columns)
+      throw std::invalid_argument("line graph matcher: the appearance matrices have " + std::to_string(a.columns) +
+                                  " and " + std::to_string(b.columns) + " columns");
+    if ((a.columns == 0) != (b.columns == 0) && a.segments != 0 && b.segments != 0)
+      throw std::invalid_argument("line graph matcher: only one image has an appearance matrix");
+
+    LineGraphMatches<FT> ret;
+    if (a.index.empty() || b.index.empty()) return ret;
+    const Candidates candidates = select(distances(a, b));
+    ret.lines = mutualBest(relax(candidates, link(a, b, candidates)), candidates, a, b);
+    ret.nodes = matchNodes(a, b, ret.lines);
+    return ret;
+  }
+
+  /// @brief Collect what is known of the segments of one image that can be matched, but not their neighbors.
   /// @param segments The segments.
   /// @param graph Their graph.
   /// @param appearance Their appearance rows, or empty.
   /// @return The usable segments.
   View view(const SegmentVector& segments, const LineGraph<FT>& graph, const cv::Mat& appearance) const {
+    checkAppearance(appearance, segments.size());
     const std::vector<detail::OrientedSegment> oriented = detail::orientSegments(segments, graph);
     for (const LineIncidence<FT>& incidence : graph.incidences())
       if (incidence.line >= segments.size())
@@ -313,6 +427,14 @@ class LineGraphMatcher {
     if (!appearance.empty()) appearance.convertTo(rows, CV_32F);
 
     View ret;
+    ret.options = options_;
+    ret.segments = segments.size();
+    ret.columns = appearance.empty() ? 0 : appearance.cols;
+    for (std::size_t node = 0; node != graph.nodes().size(); ++node) {
+      if (!isJunction(graph.nodes()[node])) continue;
+      ret.junctions.push_back(node);
+      ret.junction_lines.push_back(segmentsOf(graph, node));
+    }
     const double min_length = static_cast<double>(options_.min_length);
     for (std::size_t i = 0; i != oriented.size(); ++i) {
       if (!(oriented[i].length > 0 && oriented[i].length >= min_length)) continue;
@@ -357,120 +479,221 @@ class LineGraphMatcher {
     ret.rows = static_cast<std::size_t>(distance.rows);
     ret.cols = static_cast<std::size_t>(distance.cols);
     ret.per_row = std::min(ret.cols, static_cast<std::size_t>(options_.candidates));
-    ret.column.reserve(ret.rows * ret.per_row);
-    ret.base.reserve(ret.rows * ret.per_row);
+    ret.column.resize(ret.rows * ret.per_row);
+    ret.base.resize(ret.rows * ret.per_row);
 
     cv::Mat column_min;
     cv::reduce(distance, column_min, 0, cv::REDUCE_MIN);
     const double temperature = static_cast<double>(options_.temperature);
     const double scale = static_cast<double>(options_.distance_scale);
-    std::vector<std::size_t> order(ret.cols);
-    for (std::size_t i = 0; i != ret.rows; ++i) {
-      const std::span<const float> row(distance.ptr<float>(static_cast<int>(i)), ret.cols);
-      std::iota(order.begin(), order.end(), std::size_t{0});
-      std::partial_sort(
-          order.begin(), order.begin() + static_cast<std::ptrdiff_t>(ret.per_row), order.end(),
-          [&row](std::size_t l, std::size_t r) { return row[l] < row[r] || (row[l] == row[r] && l < r); });
-      const double row_min = row[order.front()];
-      for (std::size_t c = 0; c != ret.per_row; ++c) {
-        const std::size_t j = order[c];
-        const double value = row[j];
-        const double excess = (value - row_min) + (value - column_min.at<float>(static_cast<int>(j)));
-        ret.column.push_back(j);
-        // Rows with huge values can have an infinite distance.
-        ret.base.push_back(std::isfinite(value) ? std::exp(-excess / temperature - value / scale) : 0.0);
+    cv::parallel_for_(cv::Range(0, distance.rows), [&](const cv::Range& range) {
+      // Sorting the distances themselves is faster than sorting indices to them.
+      std::vector<std::pair<float, std::size_t>> order(ret.cols);
+      for (int i = range.start; i != range.end; ++i) {
+        const std::span<const float> row(distance.ptr<float>(i), ret.cols);
+        for (std::size_t j = 0; j != ret.cols; ++j) order[j] = {row[j], j};
+        std::partial_sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(ret.per_row), order.end(),
+                          [](const auto& l, const auto& r) {
+                            return l.first < r.first || (l.first == r.first && l.second < r.second);
+                          });
+        const double row_min = order.front().first;
+        for (std::size_t c = 0; c != ret.per_row; ++c) {
+          const std::size_t j = order[c].second, slot = static_cast<std::size_t>(i) * ret.per_row + c;
+          const double value = order[c].first;
+          const double excess = (value - row_min) + (value - column_min.at<float>(static_cast<int>(j)));
+          ret.column[slot] = j;
+          // Rows with huge values can have an infinite distance.
+          ret.base[slot] = std::isfinite(value) ? std::exp(-excess / temperature - value / scale) : 0.0;
+        }
       }
-    }
+    });
     return ret;
   }
 
-  /// @brief Find the segments nearest to one segment of the same image.
-  /// @param frames All usable segments of the image.
-  /// @param target Index of the segment.
-  /// @return Up to `neighbors` other segments by the distance of their midpoints, ties by the lower index.
-  std::vector<std::size_t> nearest(const std::vector<detail::OrientedSegment>& frames, std::size_t target) const {
-    std::vector<std::pair<double, std::size_t>> others;
-    others.reserve(frames.size());
-    for (std::size_t i = 0; i != frames.size(); ++i)
-      if (i != target)
-        others.emplace_back(std::hypot(frames[i].x - frames[target].x, frames[i].y - frames[target].y), i);
-    const std::size_t count = std::min(others.size(), static_cast<std::size_t>(options_.neighbors));
-    std::partial_sort(others.begin(), others.begin() + static_cast<std::ptrdiff_t>(count), others.end());
-    std::vector<std::size_t> ret(count);
-    for (std::size_t i = 0; i != count; ++i) ret[i] = others[i].second;
-    return ret;
+  /// @brief Find the segments nearest to each usable segment of an image.
+  /// @param image The image. Every segment gets up to `neighbors` others by the distance of their midpoints, ties by
+  ///   the lower index.
+  void findNeighbors(View& image) const {
+    const std::vector<detail::OrientedSegment>& frames = image.frames;
+    if (frames.empty()) return;
+    const std::size_t count = std::min(frames.size() - 1, static_cast<std::size_t>(options_.neighbors));
+    image.neighbor_count = count;
+    image.neighbors.resize(frames.size() * count);
+    if (count == 0) return;
+    cv::parallel_for_(cv::Range(0, static_cast<int>(frames.size())), [&](const cv::Range& range) {
+      std::vector<double> squares(frames.size()), sorted;
+      std::vector<std::pair<double, std::size_t>> near;
+      for (std::size_t i = static_cast<std::size_t>(range.start); i != static_cast<std::size_t>(range.end); ++i) {
+        for (std::size_t k = 0; k != frames.size(); ++k) {
+          const double dx = frames[k].x - frames[i].x, dy = frames[k].y - frames[i].y;
+          squares[k] = dx * dx + dy * dy;
+        }
+        // The segment itself is among the nearest, at distance 0.
+        sorted = squares;
+        const auto last = sorted.begin() + static_cast<std::ptrdiff_t>(count);
+        std::nth_element(sorted.begin(), last, sorted.end());
+        // std::hypot orders the few that are left. The margin keeps all that rounding could bring among the nearest.
+        const double most = *last * (1 + 1e-9);
+        near.clear();
+        for (std::size_t k = 0; k != frames.size(); ++k)
+          if (k != i && !(squares[k] > most))
+            near.emplace_back(std::hypot(frames[k].x - frames[i].x, frames[k].y - frames[i].y), k);
+        const auto end = near.begin() + static_cast<std::ptrdiff_t>(count);
+        std::partial_sort(near.begin(), end, near.end());
+        std::transform(near.begin(), end, image.neighbors.begin() + static_cast<std::ptrdiff_t>(i * count),
+                       [](const auto& entry) { return entry.second; });
+      }
+    });
   }
 
   /// @brief Find for every candidate the neighbors' candidates that fit it.
   /// @param a The first image.
   /// @param b The second image.
   /// @param candidates The candidates.
-  /// @return The links of all slots.
-  Links link(const View& a, const View& b, const Candidates& candidates) const {
-    Links ret;
-    ret.slot_end.reserve(candidates.column.size());
-    for (std::size_t i = 0; i != candidates.rows; ++i) {
-      const std::vector<std::size_t> neighbors = nearest(a.frames, i);
-      for (std::size_t slot = i * candidates.per_row; slot != (i + 1) * candidates.per_row; ++slot) {
-        for (const std::size_t k : neighbors) {
-          const std::size_t before = ret.links.size();
-          appendLinks(a.frames[i], a.frames[k], b, candidates, candidates.column[slot], k, ret.links);
-          if (ret.links.size() != before) ret.group_end.push_back(ret.links.size());
+  /// @return The links of all slots, in blocks of `kBlockRows` segments of the first image.
+  std::vector<Links> link(const View& a, const View& b, const Candidates& candidates) const {
+    std::vector<double> angles(candidates.column.size());
+    std::transform(candidates.column.begin(), candidates.column.end(), angles.begin(),
+                   [&b](std::size_t column) { return b.frames[column].angle; });
+    const Tolerance allowed = tolerance();
+    std::vector<Links> ret((candidates.rows + kBlockRows - 1) / kBlockRows);
+    cv::parallel_for_(cv::Range(0, static_cast<int>(ret.size())), [&](const cv::Range& range) {
+      std::vector<Neighbor> neighbors(a.neighbor_count);
+      std::vector<Misfit> fitting(candidates.per_row);
+      for (std::size_t block = static_cast<std::size_t>(range.start); block != static_cast<std::size_t>(range.end);
+           ++block) {
+        const std::size_t end = std::min(candidates.rows, (block + 1) * kBlockRows);
+        for (std::size_t i = block * kBlockRows; i != end; ++i) {
+          for (std::size_t k = 0; k != neighbors.size(); ++k)
+            neighbors[k] = neighborOf(a, i, a.neighbors[i * neighbors.size() + k], candidates.per_row);
+          for (std::size_t slot = i * candidates.per_row; slot != (i + 1) * candidates.per_row; ++slot)
+            linkSlot(a.frames[i], candidates.column[slot], neighbors, b, candidates, angles, allowed, fitting,
+                     ret[block]);
         }
-        ret.slot_end.push_back(ret.group_end.size());
       }
-    }
+    });
     return ret;
   }
 
-  /// @brief Append the candidates of one neighbor that fit one candidate of a segment.
-  ///
-  /// If segment `p` of the first image is segment `j` of the second, the turn
-  /// between them moves the neighbor `n` to a predicted place and direction.
-  /// @param p The segment of the first image.
-  /// @param n Its neighbor.
-  /// @param b The second image.
-  /// @param candidates The candidates.
-  /// @param j The candidate of `p`.
-  /// @param k Index of `n` in the first image.
-  /// @param links Where to append.
-  void appendLinks(const detail::OrientedSegment& p,
-                   const detail::OrientedSegment& n,
-                   const View& b,
-                   const Candidates& candidates,
-                   std::size_t j,
-                   std::size_t k,
-                   std::vector<Link>& links) const {
-    const detail::OrientedSegment& q = b.frames[j];
-    const double turn = q.angle - p.angle;
-    const double cosine = std::cos(turn), sine = std::sin(turn);
-    const double dx = n.x - p.x, dy = n.y - p.y;
-    const double offset_x = cosine * dx - sine * dy, offset_y = sine * dx + cosine * dy;
-    const double reach = std::hypot(dx, dy);
-    const double direction = n.angle + turn;
-
+  /// @brief Convert the settings for the inner loop.
+  /// @return The tolerances.
+  Tolerance tolerance() const {
     const double angle_std = static_cast<double>(options_.angle_std) * std::numbers::pi / 180;
-    const double offset_std = static_cast<double>(options_.offset_std);
-    const double slack = static_cast<double>(options_.offset_slack);
     // exp(-limit / 2) is the smallest compatibility kept.
     const double limit = -2 * std::log(kMinCompatibility);
-    for (std::size_t slot = k * candidates.per_row; slot != (k + 1) * candidates.per_row; ++slot) {
-      const std::size_t l = candidates.column[slot];
-      if (l == j) continue;
+    // Two directions, both within half a turn of 0, are close when they differ by nearly nothing or by nearly a full
+    // turn. The margin leaves every case that rounding could decide to the exact test.
+    return {angle_std, static_cast<double>(options_.offset_std), static_cast<double>(options_.offset_slack), limit,
+            std::numbers::pi - std::sqrt(limit) * angle_std - 1e-9};
+  }
+
+  /// @brief Describe a neighbor as seen from a segment.
+  /// @param a The first image.
+  /// @param i The segment.
+  /// @param k Its neighbor.
+  /// @param per_row Number of candidates of each segment.
+  /// @return Where the neighbor lies, and its first slot.
+  static Neighbor neighborOf(const View& a, std::size_t i, std::size_t k, std::size_t per_row) {
+    const detail::OrientedSegment &p = a.frames[i], &n = a.frames[k];
+    const double dx = n.x - p.x, dy = n.y - p.y;
+    return {dx, dy, std::hypot(dx, dy), n.angle, k * per_row};
+  }
+
+  /// @brief Append the links of one slot.
+  ///
+  /// If segment `p` of the first image is segment `j` of the second, the turn
+  /// between them moves each neighbor to a predicted place and direction. The
+  /// neighbor's candidates near them are linked.
+  /// @param p The segment of the first image.
+  /// @param j The candidate of `p`.
+  /// @param neighbors The neighbors of `p`.
+  /// @param b The second image.
+  /// @param candidates The candidates.
+  /// @param angles Direction of the candidate of each slot.
+  /// @param tolerance How far a candidate may be off.
+  /// @param fitting Space for the candidates of one neighbor.
+  /// @param links Where to append.
+  static void linkSlot(const detail::OrientedSegment& p,
+                       std::size_t j,
+                       const std::vector<Neighbor>& neighbors,
+                       const View& b,
+                       const Candidates& candidates,
+                       const std::vector<double>& angles,
+                       const Tolerance& tolerance,
+                       std::vector<Misfit>& fitting,
+                       Links& links) {
+    const double angle = b.frames[j].angle - p.angle;
+    const Turn turn{angle, std::cos(angle), std::sin(angle)};
+    for (const Neighbor& neighbor : neighbors) {
+      const std::size_t count = findFitting(turn, neighbor, b, j, candidates, angles, tolerance, fitting);
+      if (count == 0) continue;
+      for (std::size_t c = 0; c != count; ++c)
+        links.links.push_back(
+            {static_cast<std::uint32_t>(fitting[c].slot), static_cast<float>(std::exp(-fitting[c].error / 2))});
+      links.group_end.push_back(links.links.size());
+    }
+    links.slot_end.push_back(links.group_end.size());
+  }
+
+  /// @brief Find the candidates of one neighbor that fit one candidate of a segment.
+  ///
+  /// This is the innermost part of the matching. Which candidates fit is as
+  /// good as random, so they are written always and counted only when they fit,
+  /// which costs less than a mispredicted branch.
+  /// @param turn How the segment turns into its candidate.
+  /// @param neighbor The neighbor.
+  /// @param b The second image.
+  /// @param j The candidate of the segment.
+  /// @param candidates The candidates.
+  /// @param angles Direction of the candidate of each slot.
+  /// @param tolerance How far a candidate may be off.
+  /// @param fitting Where to write them, with room for all candidates of a segment.
+  /// @return The number of candidates that fit.
+  static std::size_t findFitting(const Turn& turn,
+                                 const Neighbor& neighbor,
+                                 const View& b,
+                                 std::size_t j,
+                                 const Candidates& candidates,
+                                 const std::vector<double>& angles,
+                                 const Tolerance& tolerance,
+                                 std::vector<Misfit>& fitting) {
+    const double direction = neighbor.angle + turn.angle;
+    const double wrapped = wrapAngle(direction);
+    std::size_t close = 0;
+    for (std::size_t slot = neighbor.slot; slot != neighbor.slot + candidates.per_row; ++slot) {
+      fitting[close].slot = slot;
+      close += static_cast<std::size_t>(std::abs(std::abs(wrapped - angles[slot]) - std::numbers::pi) >=
+                                        tolerance.closeness);
+    }
+
+    const detail::OrientedSegment& q = b.frames[j];
+    const double offset_x = turn.cosine * neighbor.dx - turn.sine * neighbor.dy;
+    const double offset_y = turn.sine * neighbor.dx + turn.cosine * neighbor.dy;
+    std::size_t count = 0;
+    for (std::size_t c = 0; c != close; ++c) {
+      const std::size_t slot = fitting[c].slot, l = candidates.column[slot];
       const detail::OrientedSegment& r = b.frames[l];
-      double angle = direction - r.angle;
-      angle -= 2 * std::numbers::pi * std::nearbyint(angle / (2 * std::numbers::pi));
-      angle /= angle_std;
-      if (angle * angle > limit) continue;
+      const double angle = wrapAngle(direction - r.angle) / tolerance.angle_std;
       const double rx = r.x - q.x, ry = r.y - q.y;
       // std::hypot guards against overflow, which pixel offsets cannot reach, and is several times slower.
       const double off_x = offset_x - rx, off_y = offset_y - ry;
       const double offset = std::sqrt(off_x * off_x + off_y * off_y) /
-                            (0.5 * (reach + std::sqrt(rx * rx + ry * ry)) + slack) / offset_std;
+                            (0.5 * (neighbor.reach + std::sqrt(rx * rx + ry * ry)) + tolerance.slack) /
+                            tolerance.offset_std;
       const double error = angle * angle + offset * offset;
-      if (error > limit) continue;
-      links.push_back({static_cast<std::uint32_t>(slot), static_cast<float>(std::exp(-error / 2))});
+      fitting[count] = {slot, error};
+      count += static_cast<std::size_t>(l != j && error <= tolerance.limit);
     }
+    return count;
+  }
+
+  /// @brief Bring an angle to half a turn around 0.
+  /// @param angle The angle in radians, a sum of a few directions.
+  /// @return The same direction, from -pi to pi but for rounding.
+  static double wrapAngle(double angle) {
+    // Rounds as std::nearbyint does, but inline. Halves go either way, which gives -pi or pi.
+    const double turns = angle * (0.5 * std::numbers::inv_pi);
+    return angle - 2 * std::numbers::pi * static_cast<int>(turns + std::copysign(0.5, turns));
   }
 
   /// @brief Scale the scores so that the candidates of each segment, of either image, compete.
@@ -491,25 +714,32 @@ class LineGraphMatcher {
 
   /// @brief Score the candidates by the support of their neighbors.
   /// @param candidates The candidates.
-  /// @param links Their links.
+  /// @param blocks Their links.
   /// @return The score of each slot after the last round.
-  std::vector<double> relax(const Candidates& candidates, const Links& links) const {
+  std::vector<double> relax(const Candidates& candidates, const std::vector<Links>& blocks) const {
     const double isolated = static_cast<double>(options_.isolated_support);
     std::vector<double> scores = candidates.base;
     std::vector<double> belief = normalized(candidates, scores);
     for (int round = 0; round != options_.iterations; ++round) {
-      std::size_t group = 0, i = 0;
-      for (std::size_t slot = 0; slot != scores.size(); ++slot) {
-        double support = 0;
-        // Each neighbor counts once, with its best fitting candidate.
-        for (; group != links.slot_end[slot]; ++group) {
-          double best = 0;
-          for (; i != links.group_end[group]; ++i)
-            best = std::max(best, static_cast<double>(links.links[i].compatibility) * belief[links.links[i].slot]);
-          support += best;
+      cv::parallel_for_(cv::Range(0, static_cast<int>(blocks.size())), [&](const cv::Range& range) {
+        for (std::size_t block = static_cast<std::size_t>(range.start); block != static_cast<std::size_t>(range.end);
+             ++block) {
+          const Links& links = blocks[block];
+          const std::size_t first = block * kBlockRows * candidates.per_row;
+          std::size_t group = 0, i = 0;
+          for (std::size_t s = 0; s != links.slot_end.size(); ++s) {
+            double support = 0;
+            // Each neighbor counts once, with its best fitting candidate.
+            for (; group != links.slot_end[s]; ++group) {
+              double best = 0;
+              for (; i != links.group_end[group]; ++i)
+                best = std::max(best, static_cast<double>(links.links[i].compatibility) * belief[links.links[i].slot]);
+              support += best;
+            }
+            scores[first + s] = candidates.base[first + s] * (isolated + support);
+          }
         }
-        scores[slot] = candidates.base[slot] * (isolated + support);
-      }
+      });
       belief = normalized(candidates, scores);
     }
     return scores;
@@ -572,35 +802,33 @@ class LineGraphMatcher {
   /// @brief Whether one partner of a junction is better than another.
   /// @param candidate The partner to judge.
   /// @param current The best partner so far.
-  /// @return True for more common segments, then a smaller distance, then a lower node index.
+  /// @return True for more common segments, then a smaller distance, then the lower place.
   static bool improves(const Partner& candidate, const Partner& current) {
-    if (current.node == kNone || candidate.common != current.common) return candidate.common > current.common;
+    if (current.junction == kNone || candidate.common != current.common) return candidate.common > current.common;
     if (candidate.distance != current.distance) return candidate.distance < current.distance;
-    return candidate.node < current.node;
+    return candidate.junction < current.junction;
   }
 
   /// @brief Match the junctions whose segments are matched.
-  /// @param a Graph of the first image.
-  /// @param b Graph of the second image.
+  /// @param a The first image.
+  /// @param b The second image.
   /// @param lines The line matches.
   /// @return The pairs of junctions that are each other's best, by ascending distance.
-  std::vector<DescriptorMatch<FT>> matchNodes(const LineGraph<FT>& a,
-                                              const LineGraph<FT>& b,
+  std::vector<DescriptorMatch<FT>> matchNodes(const View& a,
+                                              const View& b,
                                               const std::vector<DescriptorMatch<FT>>& lines) const {
-    std::vector<const DescriptorMatch<FT>*> match_of(a.edges().size(), nullptr);
+    std::vector<const DescriptorMatch<FT>*> match_of(a.segments, nullptr);
     for (const DescriptorMatch<FT>& line : lines) match_of[static_cast<std::size_t>(line.queryIdx)] = &line;
-    std::vector<std::vector<std::size_t>> junctions_of(b.edges().size());
-    for (std::size_t node = 0; node != b.nodes().size(); ++node) {
-      if (!isJunction(b.nodes()[node])) continue;
-      for (const std::size_t line : segmentsOf(b, node)) junctions_of[line].push_back(node);
-    }
+    // Junctions are counted by their place among those of their image, which ascends with the node index.
+    std::vector<std::vector<std::size_t>> junctions_of(b.segments);
+    for (std::size_t place = 0; place != b.junctions.size(); ++place)
+      for (const std::size_t line : b.junction_lines[place]) junctions_of[line].push_back(place);
 
-    std::vector<Partner> of_a(a.nodes().size()), of_b(b.nodes().size());
-    for (std::size_t node = 0; node != a.nodes().size(); ++node) {
-      if (!isJunction(a.nodes()[node])) continue;
-      // Number of common segments and sum of their distances, per node of b.
+    std::vector<Partner> of_a(a.junctions.size()), of_b(b.junctions.size());
+    for (std::size_t place = 0; place != a.junctions.size(); ++place) {
+      // Number of common segments and sum of their distances, per junction of b.
       std::map<std::size_t, std::pair<int, double>> shared;
-      for (const std::size_t line : segmentsOf(a, node)) {
+      for (const std::size_t line : a.junction_lines[place]) {
         const DescriptorMatch<FT>* match = match_of[line];
         if (match == nullptr) continue;
         for (const std::size_t other : junctions_of[static_cast<std::size_t>(match->matchIdx)]) {
@@ -613,16 +841,17 @@ class LineGraphMatcher {
         const auto [common, sum] = value;
         if (common < options_.min_common) continue;
         const double mean = sum / common;
-        if (improves({other, common, mean}, of_a[node])) of_a[node] = {other, common, mean};
-        if (improves({node, common, mean}, of_b[other])) of_b[other] = {node, common, mean};
+        if (improves({other, common, mean}, of_a[place])) of_a[place] = {other, common, mean};
+        if (improves({place, common, mean}, of_b[other])) of_b[other] = {place, common, mean};
       }
     }
 
     std::vector<DescriptorMatch<FT>> ret;
-    for (std::size_t node = 0; node != of_a.size(); ++node) {
-      const Partner& partner = of_a[node];
-      if (partner.node == kNone || of_b[partner.node].node != node) continue;
-      ret.emplace_back(static_cast<int>(node), static_cast<int>(partner.node), static_cast<FT>(partner.distance));
+    for (std::size_t place = 0; place != of_a.size(); ++place) {
+      const Partner& partner = of_a[place];
+      if (partner.junction == kNone || of_b[partner.junction].junction != place) continue;
+      ret.emplace_back(static_cast<int>(a.junctions[place]), static_cast<int>(b.junctions[partner.junction]),
+                       static_cast<FT>(partner.distance));
     }
     std::stable_sort(ret.begin(), ret.end());
     return ret;

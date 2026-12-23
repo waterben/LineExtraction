@@ -143,8 +143,10 @@ int EDLineDetector::EdgeDrawing(cv::Mat& image, EdgeChains& edgeChains) {
   imageHeight = static_cast<unsigned int>(image.rows);
   unsigned int pixelNum = imageWidth * imageHeight;
 
-  unsigned int edgePixelArraySize = pixelNum / 2;
-  unsigned int maxNumOfEdge = edgePixelArraySize / 5;
+  // Every pixel is an anchor at most once and belongs to at most one first and one second part of an edge. An edge
+  // may be a single pixel, and the arrays with the starts of the edges hold the end of the last one too.
+  unsigned int edgePixelArraySize = pixelNum;
+  unsigned int maxNumOfEdge = pixelNum + 1;
   const unsigned int minLineLenUnsigned = static_cast<unsigned int>(minLineLen_);
   // compute dx, dy images
   if (gImg_.cols != static_cast<int>(imageWidth) || gImg_.rows != static_cast<int>(imageHeight)) {
@@ -778,7 +780,8 @@ int EDLineDetector::EDline(cv::Mat& image, LineChains& lines) {
   unsigned int linePixelID = edges.sId[edges.numOfEdges];
   lines.xCors.resize(linePixelID);
   lines.yCors.resize(linePixelID);
-  lines.sId.resize(5 * edges.numOfEdges);
+  // every line takes at least minLineLen_ pixels of its edge, and the end of the last line follows them all
+  lines.sId.resize(linePixelID / static_cast<unsigned int>(minLineLen_) + 1);
   unsigned int* pEdgeXCors = edges.xCors.data();
   unsigned int* pEdgeYCors = edges.yCors.data();
   unsigned int* pEdgeSID = edges.sId.data();

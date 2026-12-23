@@ -26,10 +26,6 @@ namespace detail {
 
 namespace {
 
-// One of the two backends sums the products of a filter in `float`: the device for a derivative, OpenCV for a
-// Laplacian. With integral weights that is exact up to this response.
-constexpr int kLargestExactResponse = 1 << 24;
-
 // The most rows of a Laplacian OpenCV still correlates without a DFT, which rounds: below 130 weights with SSE3 and
 // below 50 otherwise.
 int largest_laplace_size() { return cv::checkHardwareSupport(CV_CPU_SSE3) ? kMaxLaplaceSize : 7; }
@@ -41,13 +37,6 @@ double largest_response(const cv::Mat& kernel) {
   const double positive = cv::sum(cv::max(k, 0.0))[0];
   const double negative = -cv::sum(cv::min(k, 0.0))[0];
   return std::numeric_limits<uchar>::max() * std::max(positive, negative);
-}
-
-/// @brief Why a filter's response is too large for the device to give the CPU's result.
-std::optional<std::string> reason_for_response(const char* filter, double response) {
-  if (response <= kLargestExactResponse) return std::nullopt;
-  return std::string("the ") + filter + "'s response can reach " + std::to_string(static_cast<std::int64_t>(response)) +
-         ", more than the " + std::to_string(kLargestExactResponse) + " the edges are exact for";
 }
 
 bool same_kernel(const cv::Mat& a, const cv::Mat& b) {
@@ -87,8 +76,7 @@ std::optional<std::string> reason_for_cpu(const cv::Mat& img, const EdgeRequest&
   }
   if (!leaves_a_pixel(img, request)) return "nms_border leaves no pixel of the image";
   if (auto reason = reason_to_filter_on_cpu(img, request.derivative_kernel.total())) return reason;
-  const double response = largest_response(request.derivative_kernel) * cv::norm(request.smoothing_kernel, cv::NORM_L1);
-  if (auto reason = reason_for_response("derivative", response)) return reason;
+  if (auto reason = reason_to_derive_on_cpu(request.derivative_kernel, request.smoothing_kernel)) return reason;
   return request.crossing ? reason_for_cpu(img, *request.crossing) : std::nullopt;
 }
 

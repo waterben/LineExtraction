@@ -175,7 +175,7 @@ class EsdSimple : public EsdBase<MT, index_type> {
   /// @param dir Desired movement direction (0-7 for 8-connected or 0-3 for 4-connected)
   /// @return Adjacent pixel index if valid, 0 otherwise
   inline index_type checkAdjacent(index_type idx, char dir) {
-    const int dirIndex = static_cast<int>(dir);
+    const int dirIndex = directionIndex(dir);
     const ptrdiff_t offset = pdmap[dirIndex];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     char ndir = pdir_[nidx];
@@ -192,7 +192,7 @@ class EsdSimple : public EsdBase<MT, index_type> {
   /// @param idx Current pixel index
   /// @param dir Direction offset to check perpendicular pixels
   inline void checkThick(index_type idx, char dir) {
-    const int dirIndex = static_cast<int>(dir);
+    const int dirIndex = directionIndex(dir);
     const ptrdiff_t offset = pdmap[dirIndex];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < 0) return;

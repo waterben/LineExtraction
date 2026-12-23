@@ -54,6 +54,19 @@ struct Ends {
   [[nodiscard]] float largest() const { return std::max({x1, y1, x2, y2}); }
 };
 
+/// @brief The values of a line of either frame but for its bins.
+MotionLine motion_line(const LineSegment2f& line) {
+  const Vec2f begin = line.startPoint();
+  const Vec2f end = line.endPoint();
+  MotionLine data;
+  data.angle = line.anglef();
+  data.begin_x = getX(begin);
+  data.begin_y = getY(begin);
+  data.end_x = getX(end);
+  data.end_y = getY(end);
+  return data;
+}
+
 void add_cell(int x, int y, MotionLine& line) {
   const int cell = x * kMotionBins + y;
   line.cells[cell / kWordBits] |= std::uint64_t{1} << (cell % kWordBits);
@@ -102,8 +115,7 @@ std::vector<MotionLine> current_motion_lines(const std::vector<LineSegment2f>& c
   result.reserve(current.size());
   Cells crossed;
   for (const LineSegment2f& line : current) {
-    MotionLine data;
-    data.angle = line.anglef();
+    MotionLine data = motion_line(line);
     for (int step = -1; step <= 1; ++step) {
       // The neighbor before bin 0 is the last one.
       data.angle_bins |= 1U << (static_cast<unsigned int>(angle_bin(data.angle) + kMotionBins + step) % kAngleBins);
@@ -144,8 +156,7 @@ std::vector<MotionLine> previous_motion_lines(const std::vector<LineSegment2f>& 
       throw std::invalid_argument("SwitchedMotionLineFilter got line " + std::to_string(i) +
                                   " of the previous frame that leaves the grid of bins after the movement");
     };
-    MotionLine data;
-    data.angle = moved[i].anglef();
+    MotionLine data = motion_line(moved[i]);
     data.angle_bins = 1U << static_cast<unsigned int>(angle_bin(data.angle));
     const Ends ends(moved[i], spec, kMotionBins - 1);
     if (ends.largest() >= static_cast<float>(kMotionBins)) refuse();

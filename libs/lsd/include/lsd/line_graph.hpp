@@ -855,6 +855,7 @@ class LineGraphBuilder {
       const Ray& ray = rays[i];
       if (!ray.usable()) continue;
       double sum = 0, count = 0;
+      // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
       for (double s = ray.begin; s <= ray.end; s += 1) {
         const Point p = ray.at(s);
         const int x = cvRound(p.x), y = cvRound(p.y);

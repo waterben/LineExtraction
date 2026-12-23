@@ -115,7 +115,8 @@ TYPED_TEST(LsdLineData, AgreesWithTheSupport) {
 
 template <class DETECTOR>
 class LsdDirection : public LsdSupport<DETECTOR> {};
-using DirectedDetectors = testing::Types<lsfm::LsdCC<double>, lsfm::LsdCP<double>, MergingLsdCP, lsfm::LsdEL<double>>;
+using DirectedDetectors =
+    testing::Types<lsfm::LsdCC<double>, lsfm::LsdCP<double>, MergingLsdCP, lsfm::LsdEL<double>, lsfm::LsdEP<double>>;
 TYPED_TEST_SUITE(LsdDirection, DirectedDetectors);
 
 TYPED_TEST(LsdDirection, RunsWithTheBrightSideOnTheLeft) {

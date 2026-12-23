@@ -13,6 +13,10 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/value_manager.hpp>
 
+#include <cmath>
+#include <limits>
+#include <string>
+#include <type_traits>
 
 namespace lsfm {
 
@@ -172,6 +176,9 @@ class PrewittDerivative : public Derivative<IT, GT> {
 /// Uses separable Gaussian-weighted kernels for noise-robust gradient estimation.
 /// The most commonly used derivative operator with good balance of accuracy and
 /// noise reduction. Supports kernel sizes from 3 to 31.
+///
+/// From 8-bit images to a short gradient, the largest response of a kernel of 7 taps or more does not fit. Such a
+/// kernel is scaled so that a step of one gray value gives 128 and one of 255 gives 32640, rounded to whole numbers.
 /// @tparam IT Input image pixel type (default: uchar)
 /// @tparam GT Gradient output type (default: short)
 template <class IT = uchar, class GT = short>
@@ -180,6 +187,17 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   DerivativeMax<GT> gm;
   cv::Point anchor;
   int ksize_;
+
+  /// @brief Factor that keeps the responses to an 8-bit image inside a short gradient.
+  /// @param response Response of the unscaled kernel to a step of one gray value
+  /// @return The factor, 1 if the responses fit or for other types
+  static double responseScale(double response) {
+    if constexpr (std::is_same_v<IT, uchar> && std::is_same_v<GT, short>) {
+      constexpr int kLargest = std::numeric_limits<GT>::max() / std::numeric_limits<IT>::max();
+      if (response > kLargest) return kLargest / response;
+    }
+    return 1;
+  }
 
  public:
   typedef IT img_type;   ///< Input image pixel type
@@ -210,29 +228,29 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   ///
   /// Larger kernels provide more noise reduction but less localization.
   /// @param ks New kernel size (3-31, odd values only, even values rounded up)
-  /// @note Large kernels require larger GT type (float or double)
+  /// @note Large kernels require a floating-point GT, except from 8-bit images to short, where they are scaled
   void kernelSize(int ks) {
     if (ksize_ == ks) return;
     if (ks < 3) ks = 3;
     if (ks % 2 == 0) ++ks;
     if (ks > 31) ks = 31;
 
-    cv::getDerivKernels(kx, ky, 1, 0, ks, false, std::max<int>(CV_32F, cv::DataType<GT>::type));
-    kx.convertTo(kx, cv::DataType<GT>::type);
-    ky.convertTo(ky, cv::DataType<GT>::type);
-    GT s = static_cast<GT>(sum(ky)[0]);
-    GT c = ky.at<GT>(ks / 2);
-    gm.max_1st = gm.max_2nd = gm.max_3rd = 0;
-    for (int i = ks / 2 + 1; i != ks; ++i) {
-      GT v = kx.at<GT>(i);
-      gm.max_1st += static_cast<typename DerivativeMax<GT>::grad_type>(s * v);
-      gm.max_3rd += static_cast<typename DerivativeMax<GT>::grad_type>(c * v);
-    }
-    for (int i = 0; i != ks / 2; ++i) {
-      GT sc = static_cast<GT>(std::abs(kx.at<GT>(i)));
-      for (int j = i; j < ks - i - 1; ++j)
-        gm.max_2nd += static_cast<typename DerivativeMax<GT>::grad_type>(ky.at<GT>(j) * sc);
-    }
+    cv::getDerivKernels(kx, ky, 1, 0, ks, false, CV_64F);
+    const int middle = ks / 2;
+    const double steepness = cv::sum(kx.rowRange(middle + 1, ks))[0];
+    const double scale = responseScale(cv::sum(ky)[0] * steepness);
+    ky *= scale;
+
+    double diagonal = 0;
+    for (int i = 0; i != middle; ++i) diagonal -= kx.at<double>(i) * cv::sum(ky.rowRange(i, ks - i - 1))[0];
+    gm.max_1st = cv::saturate_cast<GT>(cv::sum(ky)[0] * steepness);
+    gm.max_2nd = cv::saturate_cast<GT>(diagonal);
+    gm.max_3rd = cv::saturate_cast<GT>(ky.at<double>(middle) * steepness);
+
+    // a scaled kernel has fractions, which cv::sepFilter2D rounds once, in its result
+    const int depth = scale < 1 ? CV_32F : static_cast<int>(cv::DataType<GT>::type);
+    kx.convertTo(kx, depth);
+    ky.convertTo(ky, depth);
     ksize_ = ks;
   }
 
@@ -251,11 +269,11 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   /// `gx` is `cv::sepFilter2D` with this kernel along the rows and
   /// smoothingKernel() along the columns; `gy` swaps them. Another backend
   /// that applies these two kernels gets the same derivative.
-  /// @return The 1-D derivative kernel, in the gradient type.
+  /// @return The 1-D derivative kernel, in the gradient type, or in `float` if it is scaled.
   cv::Mat derivativeKernel() const { return kx; }
 
   /// @brief Get the smoothing kernel of the separable filter.
-  /// @return The 1-D smoothing kernel, in the gradient type.
+  /// @return The 1-D smoothing kernel, in the gradient type, or in `float` if it is scaled.
   cv::Mat smoothingKernel() const { return ky; }
 
   /// @brief Get maximum derivative values.
@@ -265,6 +283,89 @@ class SobelDerivative : public Derivative<IT, GT>, public ValueManager {
   /// @brief Get operator name.
   /// @return "sobel"
   std::string name() const { return "sobel"; }
+};
+
+/// @brief Sobel derivative of a color image, over all channels at once.
+///
+/// An edge between two colors of the same brightness has no gradient in the
+/// gray image. This operator sums the outer products of the channels' Sobel
+/// gradients (S. Di Zenzo, "A note on the gradient of a multi-image", 1986) and
+/// returns the direction in which the color changes most, with the root mean
+/// square of the channels' changes along it as the length. The channel with the
+/// strongest gradient gives the sign, so where two channels change by about the
+/// same amount in opposite directions, noise may turn it.
+///
+/// Where all channels are equal, the result is the Sobel derivative of one of
+/// them, and it never exceeds the range of the Sobel operator, so max() and the
+/// thresholds derived from it apply unchanged. An image with one channel gives
+/// the Sobel derivative.
+/// @tparam IT Input image pixel type of one channel (default: uchar)
+/// @tparam GT Gradient output type (default: short)
+template <class IT = uchar, class GT = short>
+class ColorSobelDerivative : public SobelDerivative<IT, GT> {
+  /// @brief Combine the gradients of one pixel's channels.
+  /// @param dx X-derivative of each channel
+  /// @param dy Y-derivative of each channel
+  /// @param channels Number of channels
+  /// @return The combined gradient
+  static cv::Point_<GT> combine(const GT* dx, const GT* dy, int channels) {
+    double xx = 0, xy = 0, yy = 0, strongest = 0;
+    cv::Point2d sign;
+    for (int k = 0; k != channels; ++k) {
+      const double x = dx[k], y = dy[k];
+      xx += x * x;
+      xy += x * y;
+      yy += y * y;
+      if (x * x + y * y > strongest) {
+        strongest = x * x + y * y;
+        sign = {x, y};
+      }
+    }
+    if (strongest == 0) return {};
+    // The eigenvector of [xx xy; xy yy] with the larger eigenvalue, in the
+    // longer of its two forms. Both vanish where the channels change equally
+    // along every direction: the strongest channel's is as good as any there.
+    const double value = (xx + yy + std::hypot(xx - yy, 2 * xy)) / 2;
+    cv::Point2d along = xx >= yy ? cv::Point2d(value - yy, xy) : cv::Point2d(xy, value - xx);
+    if (along.x == 0 && along.y == 0) along = sign;
+    const double length = std::sqrt(value / channels) / std::hypot(along.x, along.y);
+    along *= along.dot(sign) < 0 ? -length : length;
+    return {cv::saturate_cast<GT>(along.x), cv::saturate_cast<GT>(along.y)};
+  }
+
+ public:
+  using SobelDerivative<IT, GT>::SobelDerivative;
+
+  /// @brief Compute the derivatives of all channels combined.
+  /// @param img Input image with any number of channels
+  /// @param[out] gx Output X-direction derivative, one channel
+  /// @param[out] gy Output Y-direction derivative, one channel
+  void process(const cv::Mat& img, cv::Mat& gx, cv::Mat& gy) const {
+    if (img.channels() == 1) {
+      SobelDerivative<IT, GT>::process(img, gx, gy);
+      return;
+    }
+    cv::Mat dx, dy;
+    SobelDerivative<IT, GT>::process(img, dx, dy);
+    const int channels = img.channels();
+    gx.create(img.size(), cv::DataType<GT>::type);
+    gy.create(img.size(), cv::DataType<GT>::type);
+    for (int row = 0; row != img.rows; ++row) {
+      const GT* px = dx.ptr<GT>(row);
+      const GT* py = dy.ptr<GT>(row);
+      GT* ox = gx.ptr<GT>(row);
+      GT* oy = gy.ptr<GT>(row);
+      for (int col = 0; col != img.cols; ++col, px += channels, py += channels) {
+        const cv::Point_<GT> g = combine(px, py, channels);
+        ox[col] = g.x;
+        oy[col] = g.y;
+      }
+    }
+  }
+
+  /// @brief Get operator name.
+  /// @return "color_sobel"
+  std::string name() const { return "color_sobel"; }
 };
 
 /// @brief Scharr derivative operator.

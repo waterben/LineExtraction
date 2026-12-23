@@ -111,11 +111,12 @@ StereoFilterSpec stereo_spec(float max_disparity = 10000.0F, float angle_th = 45
   return spec;
 }
 
-MotionFilterSpec motion_spec(float angle_th = 5.0F) {
+MotionFilterSpec motion_spec(float angle_th = 5.0F, float max_distance = 200.0F) {
   MotionFilterSpec spec;
   spec.width = kWidth;
   spec.height = kHeight;
   spec.angle_th = angle_th;
+  spec.max_distance = max_distance;
   return spec;
 }
 
@@ -123,12 +124,18 @@ MotionFilterSpec motion_spec(float angle_th = 5.0F) {
 const std::vector<StereoFilterSpec> kStereoSpecs{stereo_spec(), stereo_spec(40.0F, 5.0F), stereo_spec(0.0F),
                                                  stereo_spec(200.0F, 360.0F, 0.01F), stereo_spec(200.0F, 20.0F, 1.0F)};
 
-const std::vector<MotionFilterSpec> kMotionSpecs{motion_spec(), motion_spec(0.0F), motion_spec(5.5F),
-                                                 motion_spec(29.0F), motion_spec(400.0F)};
+/// @brief The defaults, narrow and wide angles, and small distances and none.
+const std::vector<MotionFilterSpec> kMotionSpecs{
+    motion_spec(),      motion_spec(0.0F),         motion_spec(5.5F, 25.0F), motion_spec(29.0F, 0.0F),
+    motion_spec(29.0F), motion_spec(29.0F, 50.0F), motion_spec(400.0F),      motion_spec(400.0F, 0.0F)};
 
 std::string text(const StereoFilterSpec& spec) {
   return "disparity " + std::to_string(spec.max_disparity) + ", angle " + std::to_string(spec.angle_th) + ", overlap " +
          std::to_string(spec.min_y_overlap);
+}
+
+std::string text(const MotionFilterSpec& spec) {
+  return "angle " + std::to_string(spec.angle_th) + ", distance " + std::to_string(spec.max_distance);
 }
 
 BackendPolicy policy_of(BackendMode mode) {
@@ -178,7 +185,7 @@ Pairs motion_reference(const Lines& current,
                        const Lines& previous,
                        const Vec2f& movement,
                        const MotionFilterSpec& spec) {
-  lsfm::MotionLineFilter<float, Lines> filter(200.0F, spec.angle_th, spec.width, spec.height);
+  lsfm::MotionLineFilter<float, Lines> filter(spec.max_distance, spec.angle_th, spec.width, spec.height);
   LinePairs pairs;
   std::vector<int> current_counts;
   std::vector<int> previous_counts;
@@ -216,7 +223,7 @@ TEST(CpuPath, MotionPairsAreThoseOfMotionLineFilter) {
   const TwoViews views = two_views(400, 2, 20.0F);
   const Vec2f movement(12.5F, 3.25F);
   for (const MotionFilterSpec& spec : kMotionSpecs) {
-    SCOPED_TRACE("angle " + std::to_string(spec.angle_th));
+    SCOPED_TRACE(text(spec));
     SwitchedMotionLineFilter filter = cpu_motion(spec);
     const Pairs expected = motion_reference(views.first, views.second, movement, spec);
     EXPECT_EQ(indices(filter.candidates(views.first, views.second, movement)), expected);
@@ -233,6 +240,26 @@ TEST(CpuPath, TheMovementIsTakenIntoAccount) {
   SwitchedMotionLineFilter filter = cpu_motion();
   EXPECT_TRUE(filter.candidates(current, previous, Vec2f(0.0F, 0.0F)).empty());
   EXPECT_EQ(indices(filter.candidates(current, previous, Vec2f(300.0F, 200.0F))), (Pairs{{0, 0}}));
+}
+
+TEST(CpuPath, AMotionPairIsKeptAcrossZeroDegrees) {
+  // Directions of 1 and 359 degrees, 2 apart.
+  const Lines current{line(100.0F, 100.0F, 200.0F, 101.75F)};
+  const Lines previous{line(100.0F, 101.75F, 200.0F, 100.0F)};
+  EXPECT_EQ(indices(cpu_motion(motion_spec(3.0F)).candidates(current, previous, Vec2f(0.0F, 0.0F))), (Pairs{{0, 0}}));
+  EXPECT_TRUE(cpu_motion(motion_spec(1.0F)).candidates(current, previous, Vec2f(0.0F, 0.0F)).empty());
+}
+
+TEST(CpuPath, AMotionPairNeedsOneNearEnd) {
+  const Vec2f movement(30.0F, 40.0F);
+  const Lines previous{line(100.0F, 100.0F, 200.0F, 100.0F)};
+  // Exactly 5 pixels from the moved line at both ends, and less at one end of a longer line.
+  const Lines current{line(133.0F, 144.0F, 233.0F, 144.0F), line(130.0F, 141.0F, 300.0F, 141.0F)};
+  EXPECT_EQ(indices(cpu_motion(motion_spec(5.0F, 5.0F)).candidates(current, previous, movement)),
+            (Pairs{{0, 0}, {1, 0}}));
+  EXPECT_EQ(indices(cpu_motion(motion_spec(5.0F, 4.5F)).candidates(current, previous, movement)), (Pairs{{1, 0}}));
+  EXPECT_TRUE(cpu_motion(motion_spec(5.0F, 0.5F)).candidates(current, previous, movement).empty());
+  EXPECT_EQ(cpu_motion(motion_spec(5.0F, 0.0F)).candidates(current, previous, movement).size(), 2U);
 }
 
 TEST(CpuPath, ThePairsFeedTheBruteForceMatcher) {
@@ -261,8 +288,9 @@ TEST(CpuPath, SpecAndStateBeforeTheFirstCall) {
   EXPECT_TRUE(stereo.pairs().empty());
   EXPECT_EQ(stereo.backend(), Backend::kCpu);
   EXPECT_EQ(stereo.choice().reason, "nothing filtered yet");
-  const SwitchedMotionLineFilter motion = cpu_motion(motion_spec(3.0F));
+  const SwitchedMotionLineFilter motion = cpu_motion(motion_spec(3.0F, 7.0F));
   EXPECT_EQ(motion.spec().angle_th, 3.0F);
+  EXPECT_EQ(motion.spec().max_distance, 7.0F);
   EXPECT_TRUE(motion.pairs().empty());
   EXPECT_EQ(motion.backend(), Backend::kCpu);
   EXPECT_EQ(motion.choice().reason, "nothing filtered yet");
@@ -368,7 +396,10 @@ TEST(CpuPath, BadSpecIsRefused) {
        std::vector<std::pair<MotionFilterSpec, std::string>>{{no_width, "image size"},
                                                              {negative_height, "image size"},
                                                              {motion_spec(-1.0F), "angle_th"},
-                                                             {motion_spec(kNaN), "angle_th"}}) {
+                                                             {motion_spec(kNaN), "angle_th"},
+                                                             {motion_spec(1.0F, -1.0F), "max_distance"},
+                                                             {motion_spec(1.0F, kInfinity), "max_distance"},
+                                                             {motion_spec(1.0F, kNaN), "max_distance"}}) {
     expect_refused([&s = spec] { cpu_motion(s); }, part);
   }
 }
@@ -463,7 +494,7 @@ TEST(DevicePath, StereoDeviceMatchesCpu) {
 TEST(DevicePath, MotionDeviceMatchesCpu) {
   if (!have_device()) return;
   for (const MotionFilterSpec& spec : kMotionSpecs) {
-    SCOPED_TRACE("angle " + std::to_string(spec.angle_th));
+    SCOPED_TRACE(text(spec));
     SwitchedMotionLineFilter device(spec, policy_of(BackendMode::kCuda));
     for (const int count : {2000, 1, 65, 300}) {
       expect_device_equals_cpu(device, two_views(count, 8, 20.0F), Vec2f(12.5F, 3.25F));

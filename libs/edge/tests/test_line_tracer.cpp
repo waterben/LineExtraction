@@ -536,3 +536,51 @@ TEST(LineTracerTest, FollowsBothContrasts) {
   expectStop<4>(Kind::kEdgeAndDirmap, kNoEdge);
   expectStop<8>(Kind::kEdgeAndDirmap, kNoEdge);
 }
+
+TEST(LineTracerTest, SplitsPointsAtGaps) {
+  // a row of 20 points, one of 10 after a gap of the allowed size, one of 9 and one of 10 after gaps of one more
+  std::vector<Vec2i> points;
+  const auto add = [&](int x, int y, int count) {
+    for (int i = 0; i != count; ++i) points.emplace_back(x + i, y);
+  };
+  add(0, 0, 20);
+  add(19 + kMaxGap, 0, 10);
+  add(28 + 2 * kMaxGap + 1, 0, 9);
+  add(28 + 2 * kMaxGap + 9, kMaxGap + 1, 10);
+
+  LineTracer<float, Vec2, Vec2i> tracer(kMinPix, kMaxGap, kSteps);
+  constexpr int kId = 7;
+  const auto expect_segments = [&](const EdgeSegmentVector& segments,
+                                   const std::vector<std::pair<std::size_t, std::size_t>>& expected) {
+    ASSERT_EQ(segments.size(), expected.size());
+    for (std::size_t i = 0; i != expected.size(); ++i) {
+      SCOPED_TRACE(i);
+      EXPECT_EQ(segments[i].begin(), expected[i].first);
+      EXPECT_EQ(segments[i].end(), expected[i].second);
+      EXPECT_EQ(segments[i].id(), kId);
+      EXPECT_EQ(segments[i].flags(), ES_NONE);
+    }
+  };
+
+  EdgeSegmentVector segments;
+  tracer.tracePointList(points, segments, kId);
+  expect_segments(segments, {{0, 30}, {39, 49}});
+
+  // the segments of a part refer to all points
+  segments.clear();
+  tracer.tracePoints(EdgeSegment(5, 45), points, segments, kId);
+  expect_segments(segments, {{5, 30}});
+  tracer.tracePoints(EdgeSegment(39, 49), points, segments, kId);
+  expect_segments(segments, {{5, 30}, {39, 49}});
+
+  segments.clear();
+  tracer.tracePoints(points.data() + 39, points.data() + 49, segments, 100, kId);
+  expect_segments(segments, {{100, 110}});
+
+  // nothing without points, and nothing for a part that reaches beyond them
+  segments.clear();
+  tracer.tracePointList({}, segments, kId);
+  tracer.tracePoints(EdgeSegment(0, 0), {}, segments, kId);
+  tracer.tracePoints(EdgeSegment(0, 50), points, segments, kId);
+  EXPECT_TRUE(segments.empty());
+}

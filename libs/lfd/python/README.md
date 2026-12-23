@@ -295,10 +295,21 @@ Euclidean distance. The default distance thresholds fit rows of unit length, as
 LBD's are. With `None` for both images, only the graph descriptors are compared.
 Inputs that do not fit raise `ValueError`.
 
+To match one image to several others, prepare each image once. The matches are the
+same, and the work that concerns one image only is not repeated:
+
+```python
+views = [matcher.prepare(*describe(img)) for img in images]
+matches = matcher.match_views(views[0], views[1])
+```
+
+A view belongs to the settings it was prepared with; a matcher with others raises
+`ValueError`.
+
 `LineGraphDescriptor().compute(segments, graph)` returns the graph descriptor
 alone as a `(N, size())` float32 array. `LineGraphDescriptorOptions` sets its
 radius, rings and bins, and `LineGraphMatcherOptions.context` holds those the
-matcher uses. All classes and `directed_segments` have an `_f64` variant.
+matcher uses. All classes, `LineGraphView` among them, and `directed_segments` have an `_f64` variant.
 
 ## Constants
 
@@ -374,7 +385,7 @@ matcher.train(desc_q, desc_t)
 # Build the module
 bazel build //libs/lfd/python:le_lfd
 
-# Run tests (63 integration tests)
+# Run tests (65 integration tests)
 bazel test //libs/lfd/python:test_le_lfd
 
 # Run all LFD library tests (C++ and Python)
@@ -391,7 +402,7 @@ python/
 │   ├── line_graph_matcher_binding.hpp/.cpp  # Line graph descriptor and matcher
 │   └── module_le_lfd.cpp      # PYBIND11_MODULE entry
 ├── tests/
-│   └── test_le_lfd.py         # 63 Python integration tests
+│   └── test_le_lfd.py         # 65 Python integration tests
 ├── BUILD.bazel
 └── README.md
 ```

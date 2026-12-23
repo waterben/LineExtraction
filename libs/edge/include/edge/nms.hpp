@@ -191,7 +191,7 @@ enum class GradientSector {
 template <class MT>
 inline GradientSector gradient_sector(MT xs, MT ys) {
   using Wide = std::conditional_t<std::is_integral_v<MT>, std::int64_t, MT>;
-  constexpr int kTg22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
+  constexpr int kTg22 = 13573;  // 0.41421356 * 2^15, rounded
 
   const Wide axs = std::abs(static_cast<Wide>(xs));
   const Wide ays = std::abs(static_cast<Wide>(ys)) * 32768;
@@ -1074,7 +1074,7 @@ struct FastNMS4 {
             int s = neg_sign(xs, ys) ? -1 : 1;
             if (detail::is_diagonal_maximum(m, pmag[idx - mag.cols - s], pmag[idx + mag.cols + s], pgx[idx],
                                             pgy[idx])) {
-              pdmap[idx] = (s > 0 ? 3 : 1);
+              pdmap[idx] = static_cast<char>(s > 0 ? 3 : 1);
               if (m > high) addSeed(seeds, idx);
             }
           }
@@ -1141,7 +1141,7 @@ struct FastNMS4 {
             int s = neg_sign(xs, ys) ? -1 : 1;
             if (detail::is_diagonal_maximum(m, pmag[idx - mag.cols - s], pmag[idx + mag.cols + s], pgx[idx],
                                             pgy[idx])) {
-              pdmap[idx] = (s > 0 ? 3 : 1);
+              pdmap[idx] = static_cast<char>(s > 0 ? 3 : 1);
               if (m > high_val) addSeed(seeds, idx);
             }
           }
@@ -1235,12 +1235,7 @@ struct FastNMS4 {
           if (d > r2) d = d - r_size;
           DT ad = std::abs(d);
 
-          if (ad < border1) {
-            if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
-              pdmap[idx] = 2;
-              if (m > high) addSeed(seeds, idx);
-            }
-          } else if (ad >= border4) {
+          if (ad < border1 || ad >= border4) {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
               if (m > high) addSeed(seeds, idx);
@@ -1301,12 +1296,7 @@ struct FastNMS4 {
           if (d > r2) d = d - r_size;
           DT ad = std::abs(d);
 
-          if (ad < border1) {
-            if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
-              pdmap[idx] = 2;
-              if (m > high_val) addSeed(seeds, idx);
-            }
-          } else if (ad >= border4) {
+          if (ad < border1 || ad >= border4) {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
               if (m > high_val) addSeed(seeds, idx);
@@ -1356,12 +1346,7 @@ struct FastNMS4 {
           DT d = pdir[idx];
           DT ad = std::abs(d);
 
-          if (ad < border1) {
-            if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
-              pdmap[idx] = 2;
-              if (m > high) addSeed(seeds, idx);
-            }
-          } else if (ad >= border4) {
+          if (ad < border1 || ad >= border4) {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
               if (m > high) addSeed(seeds, idx);
@@ -1420,12 +1405,7 @@ struct FastNMS4 {
           DT d = pdir[idx];
           DT ad = std::abs(d);
 
-          if (ad < border1) {
-            if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
-              pdmap[idx] = 2;
-              if (m > high_val) addSeed(seeds, idx);
-            }
-          } else if (ad >= border4) {
+          if (ad < border1 || ad >= border4) {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) {
               pdmap[idx] = 2;
               if (m > high_val) addSeed(seeds, idx);
