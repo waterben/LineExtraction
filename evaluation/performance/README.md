@@ -458,6 +458,89 @@ so the filters gain less than the descriptors do. The default `min_pixels` of 76
 is far too low for them: without a calibration, `auto` takes the GPU from 278 lines
 per side, up to a millisecond slower than the CPU.
 
+### oxygen: the edge sources and the line detectors
+
+The switched edge source on the GTX 1060 above (driver 561.17, CUDA 12.6.85, `sm_61`,
+`-c opt`, WSL container, Ryzen 5 3600 with 12 threads), measured on 2026-12-23 with no
+other work on the machine. `test_switched_edge_source`, which holds the GPU's edges to
+the CPU's, passes there and natively on Windows.
+
+`lsfm_gpu_calibrate`, medians of 9 repetitions, CPU / GPU in ms, the CPU on one thread
+([oxygen-gtx1060-edges.json](calibration/oxygen-gtx1060-edges.json), the edge sources of
+the run):
+
+| Pixels | edges.sobel.3 | edges.scharr.3 | edges.sobel.3.laplace.3 |
+|---|---|---|---|
+| 19200 | 0.29 / 0.64 | 0.29 / 0.49 | 0.28 / 1.47 |
+| 76800 | 1.12 / 0.77 | 1.16 / 0.66 | 1.05 / 1.75 |
+| 153600 | 2.20 / 0.86 | 2.29 / 0.79 | 2.20 / 2.09 |
+| 307200 | 4.38 / 1.15 | 4.53 / 0.97 | 4.38 / 2.67 |
+| 786432 | 11.17 / 1.99 | 11.53 / 2.27 | 10.66 / 4.33 |
+| 921600 | 12.97 / 2.82 | 13.41 / 1.96 | 13.50 / 4.60 |
+| 2073600 | 33.73 / 3.91 | 30.97 / 3.87 | 28.29 / 8.82 |
+| 3686400 | 52.57 / 7.10 | 54.75 / 6.46 | 50.43 / 14.59 |
+| 8294400 | 118.62 / 14.26 | 123.05 / 14.24 | 113.21 / 31.23 |
+
+The GPU wins from 76,800 pixels with a Sobel or a Scharr gradient and from 307,200 with
+the Laplacian, and takes an eighth of the time of one CPU thread at 3840x2160, or a
+quarter with the Laplacian. In two more runs a single slow GPU sample moved the
+crossover of the Sobel source to 153,600; the others stayed. The default `min_pixels`
+of 76,800 therefore fits the gradients, and is too low for the Laplacian, where it costs
+up to 0.7 ms per image.
+
+`GPU Lsd`, 10 runs per image, mean and standard deviation per image in ms, over all runs
+of a column's images: 100007, 100039, 100099, 10081 and 101027 of BSDS500 (0.15 MP) and
+the two synthetic frames. Each cell holds two runs of the benchmark, the second with the
+calibration above. Both choose the GPU for every image in mode `auto`, so the two differ
+only by chance.
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Lsd EL CPU ST | 3.72 ± 0.20 / 3.74 ± 0.39 | 58.48 ± 0.33 / 57.95 ± 0.33 | 235.8 ± 2.5 / 239.9 ± 4.7 |
+| Lsd EL CPU MT | 2.43 ± 0.18 / 2.34 ± 0.19 | 34.56 ± 1.16 / 32.78 ± 2.16 | 141.1 ± 1.6 / 139.5 ± 2.9 |
+| Lsd EL Switched CPU | 3.64 ± 0.26 / 3.63 ± 0.28 | 58.82 ± 1.42 / 58.09 ± 1.39 | 240.8 ± 1.2 / 238.0 ± 4.8 |
+| Lsd EL Switched Cuda | 3.28 ± 1.02 / 4.32 ± 0.69 | 32.95 ± 0.21 / 31.48 ± 0.04 | 185.3 ± 6.8 / 130.4 ± 0.3 |
+| Lsd EL Switched Auto | 3.32 ± 0.94 / 4.30 ± 0.71 | 32.45 ± 0.34 / 32.89 ± 1.35 | 182.9 ± 0.8 / 141.5 ± 12.0 |
+| Lsd EP CPU ST | 4.46 ± 0.53 / 4.37 ± 0.52 | 71.02 ± 0.76 / 69.63 ± 0.41 | 286.4 ± 1.6 / 289.4 ± 4.9 |
+| Lsd EP CPU MT | 3.16 ± 0.41 / 3.02 ± 0.37 | 48.19 ± 1.30 / 44.30 ± 0.30 | 189.5 ± 5.8 / 187.0 ± 1.9 |
+| Lsd EP Switched CPU | 4.29 ± 0.54 / 4.23 ± 0.37 | 70.96 ± 0.78 / 71.19 ± 3.01 | 285.9 ± 2.9 / 287.5 ± 8.2 |
+| Lsd EP Switched Cuda | 4.08 ± 0.89 / 4.89 ± 0.90 | 45.47 ± 0.13 / 45.27 ± 1.65 | 182.4 ± 0.7 / 237.2 ± 8.8 |
+| Lsd EP Switched Auto | 3.90 ± 0.94 / 4.94 ± 0.68 | 45.63 ± 0.46 / 45.43 ± 0.12 | 180.4 ± 4.5 / 232.9 ± 1.7 |
+| Lsd HoughP CPU ST | 28.41 ± 3.41 / 28.81 ± 3.75 | 394.4 ± 8.0 / 379.6 ± 8.0 | 1769 ± 24 / 1750 ± 24 |
+| Lsd HoughP CPU MT | 27.18 ± 3.28 / 27.47 ± 3.48 | 380.2 ± 8.9 / 357.5 ± 8.1 | 1656 ± 18 / 1652 ± 29 |
+| Lsd HoughP Switched CPU | 29.18 ± 4.38 / 28.39 ± 3.53 | 423.8 ± 20.9 / 380.8 ± 6.8 | 1762 ± 19 / 1752 ± 16 |
+| Lsd HoughP Switched Cuda | 28.64 ± 4.12 / 30.43 ± 4.16 | 417.0 ± 14.3 / 388.0 ± 8.9 | 1626 ± 21 / 1651 ± 33 |
+| Lsd HoughP Switched Auto | 28.75 ± 4.08 / 30.67 ± 4.82 | 422.5 ± 19.8 / 381.2 ± 6.4 | 1675 ± 28 / 1681 ± 25 |
+| Lsd Hough CPU ST | 58.76 ± 6.03 / 59.44 ± 8.36 | 905.8 ± 28.3 / 922.8 ± 12.5 | 4121 ± 374 / 3900 ± 386 |
+| Lsd Hough CPU MT | 55.08 ± 6.63 / 56.97 ± 7.64 | 813.1 ± 7.6 / 848.9 ± 11.2 | 4210 ± 59 / 3882 ± 45 |
+| Lsd Hough Switched CPU | 58.95 ± 6.00 / 60.66 ± 10.15 | 888.8 ± 17.5 / 877.4 ± 9.8 | 4327 ± 263 / 4065 ± 132 |
+| Lsd Hough Switched Cuda | 59.61 ± 8.35 / 61.49 ± 8.05 | 893.2 ± 24.0 / 882.0 ± 32.5 | 3837 ± 304 / 4084 ± 213 |
+| Lsd Hough Switched Auto | 59.31 ± 7.99 / 61.80 ± 7.06 | 893.7 ± 29.6 / 888.1 ± 26.4 | 4040 ± 111 / 4153 ± 170 |
+
+- **`LsdEL` and `LsdEP`** take 1.5 to 1.8 times as long on one CPU thread as with the
+  GPU's edges at 1080p, and 1.2 to 1.8 times at 4K. Against the edge source on all cores
+  the GPU wins nothing reliably: they are on a par at 1080p, and at 4K one of the two runs
+  is faster and the other slower.
+- **`LsdHoughP` and `LsdHough`** gain at most 8 % of one thread's time: nearly all of it
+  goes into OpenCV's Hough transform and the tracing, which stay on the CPU.
+- **At 0.15 MP** the GPU's edges save nothing reliably: all four detectors are faster
+  with the edge source on all cores, and `LsdEL` and `LsdEP` were slower than on one
+  thread in the second run.
+- **The GPU rows of `LsdEL` and `LsdEP` do not repeat** at 0.15 MP and at 4K, where two
+  runs differ by up to 42 % with a small spread inside each. The card's clock is the
+  likely cause, though no measurement ties it to a row: during the calibration the card
+  was in its fast state P2 for 81 to 86 % of the samples, at about 1940 MHz, and during
+  these runs for 25 to 33 %, at no more than 1569 MHz, since it idles while the CPU
+  traces and fits. The crossovers of the calibration, whose passes follow one another,
+  are therefore too optimistic for a detector.
+
+Tracing and fitting stay on one CPU thread and take about 25 ms of `LsdEL` at 1080p, its
+58 ms less the 34 ms of the CPU's edge source, which bounds what a faster edge source can
+save. The [line chains](#the-line-chains-beside-lsdcc) move those steps to the device too.
+
+The times were taken before the GPU's linking followed edge pixels of direction 0, which
+concerns `LsdHoughP` and `LsdHough` only.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
