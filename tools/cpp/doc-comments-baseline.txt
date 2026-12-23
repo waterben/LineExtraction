@@ -351,7 +351,6 @@ libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// c
 libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
 libs/edge/include/edge/line_tracer.hpp: LineTracer<FT, LPT, PT, DM> has no /// comment
 libs/edge/include/edge/line_tracer.hpp: edgeMap has no /// comment
-libs/edge/include/edge/line_tracer.hpp: idxSelector_ has no /// comment
 libs/edge/include/edge/line_tracer.hpp: indexes has no /// comment
 libs/edge/include/edge/line_tracer.hpp: points has no /// comment
 libs/edge/include/edge/line_tracer.hpp: segments has no /// comment
@@ -599,7 +598,6 @@ libs/edge/include/edge/zc.hpp: test: no @param for l1
 libs/edge/include/edge/zc.hpp: test: no @param for l2
 libs/edge/include/edge/zc.hpp: type has no /// comment
 libs/edge/include/edge/zc.hpp: type has no /// comment
-libs/edge/include/edge/zc.hpp: zc_base has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: CVDataProvider has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: name has no /// comment
 libs/eval/include/eval/cv_data_provider.hpp: src has no /// comment
@@ -1585,10 +1583,7 @@ libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on ldRight_ does not 
 libs/lfd/include/lfd/GlobalRotationFilter.hpp: the comment on length does not open with @brief
 libs/lfd/include/lfd/LRDescriptor.hpp: LRDescritpor<FT, cn> has no /// comment
 libs/lfd/include/lfd/LRDescriptor.hpp: the comment on data does not open with @brief
-libs/lfd/include/lfd/MotionDescriptor.hpp: MotionDescritpor<FT> has no /// comment
 libs/lfd/include/lfd/MotionDescriptor.hpp: the comment on midPoint does not open with @brief
-libs/lfd/include/lfd/MotionPointMatcher.hpp: clang could not parse this header
-libs/lfd/include/lfd/PairwiseLineMatcher.hpp: clang could not parse this header
 libs/lfd/include/lfd/StereoLineFilter.hpp: float_type has no /// comment
 libs/lfd/include/lfd/StereoLineFilter.hpp: geometric_type has no /// comment
 libs/lfd/include/lfd/StereoLineFilter.hpp: geometric_vector has no /// comment

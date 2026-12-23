@@ -14,6 +14,8 @@
 #include <lfd/LRDescriptor.hpp>
 #include <lfd/StereoPointFilter.hpp>
 
+#include <limits>
+
 namespace lsfm {
 
 
@@ -55,15 +57,12 @@ class StereoPointMatcher : public OptionManager {
   /// @param kk Number of nearest neighbors (default: 0)
   StereoPointMatcher(
       int height = 1, FT maxDist = 10000, FT angleTh = 5, FT minYOverlap = 0.5, FT distTh = 0, FT r = 0, int kk = 0)
-  //           : slf(height, maxDist, angleTh, minYOverlap), bfm(r,kk), creatorL(0), creatorR(0), creatorLPtr(cL),
-  //           creatorRPtr(cR), distTh_(distTh)
-  {
-    /*
-    if (!creatorLPtr.empty())
-        creatorL = dynamic_cast<descriptor_creator*>(creatorLPtr.operator->());
-    if (!creatorRPtr.empty())
-        creatorR = dynamic_cast<descriptor_creator*>(creatorRPtr.operator->());
-*/
+      : bfm(r, kk), dscLeft_(), dscRight_(), mLeft_(), mRight_(), distTh_(distTh) {
+    // kept for callers that pass them: the candidates come from the caller, so nothing here filters by them
+    static_cast<void>(height);
+    static_cast<void>(maxDist);
+    static_cast<void>(angleTh);
+    static_cast<void>(minYOverlap);
     CV_Assert(distTh_ >= 0);
     std::string type = (sizeof(float_type) > 4 ? "double" : "float");
     this->options_.push_back(OptionManager::OptionEntry("distTh", distTh, type, "Distance threshold (0 = auto)."));
@@ -78,7 +77,7 @@ class StereoPointMatcher : public OptionManager {
   /// @param matches Output verified matches
   void match(const geometric_vector& left,
              const geometric_vector& right,
-             const match_vector candidates,
+             const match_vector& candidates,
              const descriptor_vector& dscL,
              const descriptor_vector& dscR,
              match_vector& matches) {
@@ -104,9 +103,9 @@ class StereoPointMatcher : public OptionManager {
              const int height,
              match_vector& matches) {
     SPF spf(height, height);
-    std::vector<size_t> mLeft_, mRight_;
+    std::vector<size_t> countsL, countsR;
     std::vector<DescriptorMatch<FT>> candidates;
-    spf.create(newGeometry, previousGeometry, candidates, mLeft_, mRight_);
+    spf.create(newGeometry, previousGeometry, candidates, countsL, countsR);
 
     match(newGeometry, previousGeometry, candidates, dscL, dscR, matches);
   }
@@ -131,7 +130,7 @@ class StereoPointMatcher : public OptionManager {
 
   /// @brief Get the brute force matcher.
   /// @return Reference to the internal brute force matcher
-  FmBruteForce<FT, descriptor_type, std::vector<match_vector>>& getMatcher() { return bfm; }
+  FmBruteForce<FT, descriptor_type, match_type>& getMatcher() { return bfm; }
 
   /// @brief Get left descriptors.
   /// @return Copy of the left descriptor vector
@@ -157,6 +156,8 @@ class StereoPointMatcher : public OptionManager {
              const descriptor_vector& dscR,
              const match_vector& candidates,
              match_vector& matches) {
+    static_cast<void>(left);
+    static_cast<void>(right);
     bfm.trainMatches(dscL, dscR, candidates);
 
     const match_vector& candidatesL = bfm.graph().distances;
@@ -184,20 +185,21 @@ class StereoPointMatcher : public OptionManager {
     auto diter = candidatesR.begin();
     auto dend = diter;
     auto dbeg = diter;
-    int idx = 0;
+    size_t idx = 0;
 
     for_each(candidatesR.begin(), candidatesR.end(), [&](const match_type& fm) {
-      if (idx != fm.matchIdx) {
+      const size_t matchIdx = static_cast<size_t>(fm.matchIdx);
+      if (idx != matchIdx) {
         if (diter != dend) {
           // sort by distance
           std::sort(diter, dend);
-          relationsR[idx + 1] = dend - dbeg;
+          relationsR[idx + 1] = static_cast<size_t>(dend - dbeg);
           mean += diter->distance;
           diter = dend;
           ++idx;
           ++count;
         }
-        for (; idx < fm.matchIdx; ++idx) relationsR[idx + 1] = relationsR[idx];
+        for (; idx < matchIdx; ++idx) relationsR[idx + 1] = relationsR[idx];
       }
       ++dend;
     });
@@ -206,7 +208,7 @@ class StereoPointMatcher : public OptionManager {
       if (diter != dend) {
         // sort by distance
         std::sort(diter, dend);
-        relationsR[idx + 1] = dend - dbeg;
+        relationsR[idx + 1] = static_cast<size_t>(dend - dbeg);
         mean += diter->distance;
         ++idx;
         ++count;
@@ -214,7 +216,7 @@ class StereoPointMatcher : public OptionManager {
       for (; idx < dscR.size(); ++idx) relationsR[idx + 1] = relationsR[idx];
     }
 
-    mean /= count;
+    mean /= static_cast<FT>(count);
     mean *= 2;
 
     matches.reserve(candidatesL.size() / 10);
@@ -225,54 +227,26 @@ class StereoPointMatcher : public OptionManager {
 
       const match_type& fmL = candidatesL[startL];
 
-      size_t startR = relationsR[fmL.matchIdx];
-      size_t sizeR = relationsR[fmL.matchIdx + 1] - startR;
+      // a candidate of the left side is one of the right side too, so its block is never empty
+      const match_type& fmR = candidatesR[relationsR[static_cast<size_t>(fmL.matchIdx)]];
 
-      // if (sizeR == 0)
-      //     return;
-
-      const match_type& fmR = candidatesR[startR];
-
-      /*                FT llow = left[fmL.queryIdx].length(), lhigh = right[fmL.matchIdx].length();
-                      if (llow > lhigh)
-                          std::swap(llow, lhigh);
-                      FT lsim = llow / lhigh;
-      */
       // L-R-Check
       if (fmR.queryIdx == fmL.queryIdx && fmR.distance <= mean) {
-        /*
-        if (lsim > 0.05) {
-            if (sizeR == 1 && sizeL == 1)
-                matches.push_back(fmL);
-            else if ((candidatesR[startR+1].distance / fmR.distance) > 2 && (candidatesL[startL+1].distance /
-        fmL.distance) > 2) matches.push_back(fmL);
-        }
-        */
         matches.push_back(fmL);
       }
       startL = endL;
     });
   }
 
-  /// @brief Handle option value changes.
+  /// @brief Apply an option: distTh, the distance threshold, which the matching does not read yet.
   /// @param name Option name
-  /// @param value New option value
-  void setOptionImpl(const std::string& name, FT value) {
-    /*if (name == "k") {
-        if (value >= 0 && value <= std::numeric_limits<int>::max()) {
-            k_ = static_cast<int>(value);
-            this->options_[0].value = k_;
-        }
+  /// @param value New option value; one out of range is ignored
+  void setOptionImpl(const std::string& name, double value) override {
+    if (name == "distTh" && value >= 0 && value <= std::numeric_limits<FT>::max()) {
+      distTh_ = static_cast<FT>(value);
+      this->options_[0].value = distTh_;
     }
-    else if (name == "radius") {
-        if (value >= 0 && value <= std::numeric_limits<float_type>::max()) {
-            radius_ = static_cast<float_type>(value);
-            this->options_[1].value = radius_;
-        }
-    }*/
   }
-
- private:
 };
 
 }  // namespace lsfm

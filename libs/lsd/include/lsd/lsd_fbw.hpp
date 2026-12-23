@@ -11,6 +11,7 @@
 
 #include <edge/fit.hpp>
 #include <edge/index.hpp>
+#include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
@@ -303,8 +304,6 @@ class LsdFBW : public LsdBase<FT, LPT> {
       min_pix_ = static_cast<int>(
           -(5 * (log10(static_cast<FT>(cols_)) + log10(static_cast<FT>(rows_))) / 2 + log10(static_cast<FT>(11))) /
           log10(nang_));  // minimal number of points in region that can give a meaningful even
-    else
-      min_pix_ = min_pix_;
 
     // the algorithm
     preprocess();
@@ -372,8 +371,6 @@ class LsdFBW : public LsdBase<FT, LPT> {
 
   // Compute threshold filtered magnitude and direction + seeds, using NMS
   void seedsNMS() {
-    const int TG22 = static_cast<int>(0.4142135623730950488016887242097 * (1 << 15) + 0.5);
-
     const mag_type* pmag = grad_.magnitude().template ptr<mag_type>();
     FT* pth_dir = th_dir_.ptr<FT>();
 
@@ -397,24 +394,18 @@ class LsdFBW : public LsdBase<FT, LPT> {
           // do NMS
           mag_type xs = pgx[idx];
           mag_type ys = pgy[idx];
-          mag_type x = std::abs(xs);
-          mag_type y = std::abs(ys) * 32768;
+          const detail::GradientSector sector = detail::gradient_sector(xs, ys);
 
-          int tg22x = x * TG22;
-
-          if (y < tg22x) {
+          if (sector == detail::GradientSector::kHorizontal) {
             if (m > pmag[idx - 1] && m >= pmag[idx + 1]) goto maxima;
+          } else if (sector == detail::GradientSector::kVertical) {
+            if (m > pmag[idx - static_cast<size_t>(cols_)] && m >= pmag[idx + static_cast<size_t>(cols_)]) goto maxima;
           } else {
-            mag_type tg67x = tg22x + x * 65536;
-            if (y > tg67x) {
-              if (m > pmag[idx - static_cast<size_t>(cols_)] && m >= pmag[idx + static_cast<size_t>(cols_)])
-                goto maxima;
-            } else {
-              int s = neg_sign(xs, ys) ? -1 : 1;
-              if (m > pmag[idx - static_cast<size_t>(cols_) - static_cast<size_t>(s)] &&
-                  m > pmag[idx + static_cast<size_t>(cols_) + static_cast<size_t>(s)])
-                goto maxima;
-            }
+            int s = neg_sign(xs, ys) ? -1 : 1;
+            if (detail::is_diagonal_maximum(m, pmag[idx - static_cast<size_t>(cols_) - static_cast<size_t>(s)],
+                                            pmag[idx + static_cast<size_t>(cols_) + static_cast<size_t>(s)], pgx[idx],
+                                            pgy[idx]))
+              goto maxima;
           }
           continue;
           // only get here if we have a maxima, else continue will jump to next iteration

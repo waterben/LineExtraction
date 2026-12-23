@@ -83,15 +83,17 @@ __global__ void find_candidates(DeviceImage<const short> response,
   at(states, row, col) = kWaiting;
 
   int candidate = 0;
-  const int border = search.border;
-  if (row >= border && row < rows - border && col >= border && col < cols - border) {
+  const int start = search.border;
+  // The search looks at the pixel after next.
+  const int end = max(search.border, 2);
+  if (row >= start && row < rows - end && col >= start && col < cols - end) {
     const int here = at(response, row, col);
     const int right = at(response, row, col + 1);
     const int lower = at(response, row + 1, col);
-    // A step over a zero is no crossing of its own. zc_base looks behind the lower neighbor for that, but not behind
-    // the right one. The differences wrap to `short` as its do.
+    // Two zeros in a row are no crossing. The differences wrap to `short` as those of zc_base do.
     short change_x = 0;
-    if (opposite_signs(here, right) && (here != 0 || at(response, row, col - 1) != 0) && right != 0) {
+    if (opposite_signs(here, right) && (here != 0 || at(response, row, col - 1) != 0) &&
+        (right != 0 || at(response, row, col + 2) != 0)) {
       change_x = static_cast<short>(here - right);
     }
     short change_y = 0;

@@ -148,3 +148,71 @@ TEST_F(InterpolateTest, BorderHandling) {
   EXPECT_NO_THROW(result = FixedBorder::get(gradient, 0.5f, 0.5f));
   EXPECT_GT(result, 0.0f);
 }
+
+// An image of one value inside a larger one of another, so that a read outside it shows.
+class InterpolateBorderTest : public ::testing::Test {
+ protected:
+  InterpolateBorderTest() : outer(Mat(8, 8, CV_32F, Scalar(1000))), image(outer(Rect(2, 2, 4, 4))) {
+    for (int y = 0; y < image.rows; ++y) {
+      for (int x = 0; x < image.cols; ++x) image.at<float>(y, x) = static_cast<float>(y * 10 + x);
+    }
+  }
+
+  Mat outer, image;
+};
+
+TEST_F(InterpolateBorderTest, LinearReadsBorderRows) {
+  typedef LinearInterpolator<float, float> Linear;
+
+  // the row is a whole number, the column is not
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, -1.0f), 1.5f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, 4.0f), 31.5f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, 3.0f), 31.5f);
+
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, -1.0f, cv::BORDER_REPLICATE), 1.5f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, 4.0f, cv::BORDER_CONSTANT, 7.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, -1.0f, cv::BORDER_REPLICATE, cv::BORDER_CONSTANT, 5.0f, 7.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.5f, 4.0f, cv::BORDER_CONSTANT, cv::BORDER_REPLICATE, 5.0f, 7.0f), 31.5f);
+}
+
+TEST_F(InterpolateBorderTest, WholePositionsFollowTheBorderRule) {
+  typedef LinearInterpolator<float, float> Linear;
+  typedef CubicInterpolator<float, float> Cubic;
+
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.0f, 4.0f, cv::BORDER_CONSTANT, 7.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Linear::get(image, 1.0f, 4.0f, cv::BORDER_REPLICATE, cv::BORDER_CONSTANT, 5.0f, 7.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Cubic::get(image, 1.0f, 4.0f, cv::BORDER_CONSTANT, 7.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Cubic::get(image, 1.0f, 4.0f, cv::BORDER_REPLICATE, cv::BORDER_CONSTANT, 5.0f, 7.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Cubic::get(image, 1.0f, 2.0f, cv::BORDER_CONSTANT, 7.0f), 21.0f);
+}
+
+TEST_F(InterpolateBorderTest, FixedBordersReachTheInterpolator) {
+  typedef LinearInterpolator<float, float> Linear;
+  typedef CubicInterpolator<float, float> Cubic;
+  typedef FixedBorderInterpolator<Cubic, cv::BORDER_REPLICATE> Replicate;
+  typedef FixedBorderInterpolator<Linear, cv::BORDER_CONSTANT, 7> Constant;
+  typedef Fixed2BorderInterpolator<Linear, cv::BORDER_REPLICATE, cv::BORDER_CONSTANT, 5, 7> Separate;
+
+  EXPECT_FLOAT_EQ(Replicate::get(image, 1.0f, -1.0f), 1.0f);
+  EXPECT_FLOAT_EQ(Constant::get(image, 1.5f, 4.0f), 7.0f);
+  EXPECT_FLOAT_EQ(Constant::get(image, Vec2<float>(1.5f, 4.0f)), 7.0f);
+  EXPECT_FLOAT_EQ(Separate::get(image, 4.0f, 1.0f), 13.0f);
+  EXPECT_FLOAT_EQ(Separate::get(image, Vec2<float>(1.0f, 4.0f)), 7.0f);
+
+  // two columns, two rows
+  const float values[] = {10, 20, 30, 40};
+  EXPECT_FLOAT_EQ(Constant::getY(values, 2, 2, 1.5f), 18.5f);
+  EXPECT_FLOAT_EQ(Separate::getY(values, 2, 2, 1.5f), 18.5f);
+  EXPECT_FLOAT_EQ(Separate::getX(values, 4, 3.5f), 40.0f);
+}
+
+TEST(InterpolateRowTest, LinearFollowsTheBorderRule) {
+  typedef LinearInterpolator<float, float> Linear;
+  const float values[] = {10, 20, 30, 40};
+
+  EXPECT_FLOAT_EQ(Linear::getX(values, 4, 1.5f, cv::BORDER_CONSTANT, 0), 25.0f);
+  EXPECT_FLOAT_EQ(Linear::getX(values, 4, 3.5f, cv::BORDER_CONSTANT, 0), 20.0f);
+  // two columns, two rows
+  EXPECT_FLOAT_EQ(Linear::getY(values, 2, 2, 0.5f, cv::BORDER_CONSTANT, 0), 20.0f);
+  EXPECT_FLOAT_EQ(Linear::getY(values, 2, 2, 1.5f, cv::BORDER_CONSTANT, 0), 15.0f);
+}

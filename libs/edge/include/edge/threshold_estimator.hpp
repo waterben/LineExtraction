@@ -101,7 +101,7 @@ class ThresholdOtsu {
     for (i = 0; i < size.height; ++i) {
       const IT* src = mag.ptr<IT>(i);
       for (j = 0; j < size.width; ++j) {
-        idx = static_cast<size_t>(src[j] * scale_);
+        idx = static_cast<size_t>(static_cast<FT>(src[j]) * scale_);
         if (idx < N) h[idx]++;
       }
     }

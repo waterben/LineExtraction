@@ -38,7 +38,7 @@ struct EdgeRequest {
   bool use_direction = false;   ///< @brief True when the source looks for edges with the direction image
   int low = 0;                  ///< @brief The lower threshold of the squared magnitude or of the crossing
   int high = 0;                 ///< @brief The upper threshold of the same
-  int border = 1;               ///< @brief The width of the frame without edges
+  int border = 1;               ///< @brief The width of the frame without edges; below 1 it acts as 1
   int directions = 8;           ///< @brief The directions of the direction map, 8 or 4
   std::optional<CrossingRequest> crossing{};  ///< @brief Set for zero crossings instead of a suppression
 };

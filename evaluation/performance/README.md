@@ -544,8 +544,8 @@ Tracing and fitting stay on one CPU thread and take about 25 ms of `LsdEL` at 10
 save. The [line chains](#the-line-chains-beside-lsdcc) move those steps to the device too.
 
 The times are those of commit 8722658. After it, the linking of the CPU and of the GPU
-began to follow edge pixels of direction 0, which changes the edge map `LsdHoughP` and
-`LsdHough` read, so all of their rows may differ a little today.
+began to follow edge pixels of direction 0, and the tracing of a Hough line to search
+across the line, so all rows of `LsdHoughP` and `LsdHough` may differ today.
 
 ### oxygen: the line chain detector
 

@@ -27,12 +27,12 @@ struct Suppression {
 ///
 /// The result is that of `FastNMS8<short, int, FT>` and `FastNMS4<short, int, FT>` on the squared magnitude. All
 /// images have the same size, larger than twice the border.
-/// @param gx The x derivative; no absolute value above 27145, where the CPU's products overflow.
-/// @param gy The y derivative, with the same limit.
+/// @param gx The x derivative.
+/// @param gy The y derivative.
 /// @param rows The rows of every image.
 /// @param cols The columns of every image.
 /// @param suppression The thresholds, the border and the directions.
-/// @param magnitude The squared magnitude of the two.
+/// @param magnitude The squared magnitude of the two, at most `INT_MAX`.
 /// @param direction_map Receives the direction of a kept pixel and -1 elsewhere.
 /// @param seeds Receives 255 for a seed and 0 elsewhere.
 /// @throws std::runtime_error When a CUDA call fails.

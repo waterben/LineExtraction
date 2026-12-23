@@ -269,7 +269,7 @@ void bind_edge_source(py::module_& m, const char* name, const std::string& doc) 
           "process",
           [](Source& source, const py::array& image) {
             with_image(image, [&source](const cv::Mat& img) {
-              // The CPU's search for zero crossings does not end on an image its border covers.
+              // The source itself finds no edge in such an image; a caller here learns why.
               const int border = source.pixelExtractor().border();
               if (std::min(img.rows, img.cols) <= 2 * static_cast<std::int64_t>(border)) {
                 throw py::value_error("nms_border is " + std::to_string(border) +

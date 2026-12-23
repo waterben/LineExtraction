@@ -11,6 +11,7 @@
 /// addressing a historical infinite-loop / crash bug.
 
 #include <edge/edge_linking.hpp>
+#include <edge/edge_pattern.hpp>
 #include <opencv2/core.hpp>
 
 #include <gtest/gtest.h>
@@ -237,6 +238,57 @@ TEST_P(EsdLinkingCornerGapTest, TerminatesWithGap2) {
 }
 
 INSTANTIATE_TEST_SUITE_P(CornerGapSizes, EsdLinkingCornerGapTest, ::testing::Values(0, 1, 2, 3, 5));
+
+// ===========================================================================
+// Gaps are crossed straight ahead
+// ===========================================================================
+
+/// @brief Fixture parameterized on the edge direction, 0 (right) to 7 (up and right), clockwise in the image.
+class EsdLinkingDirectionTest : public ::testing::TestWithParam<int> {};
+
+/// @brief Trace an edge with a gap whose pixels all have the same magnitude, and expect a straight chain.
+///
+/// Neither neighbor of the pixel straight ahead is stronger, so the trace has to keep its direction over the whole
+/// gap to reach the edge's second half.
+/// @tparam Detector EsdLinking or EsdPattern
+/// @param direction Edge direction, 0 to 7
+template <class Detector>
+static void expect_straight_over_flat_gap(int direction) {
+  constexpr int kSize = 60;
+  constexpr int kHalf = 10;
+  constexpr int kGap = 4;
+  constexpr int kDx[] = {1, 1, 0, -1, -1, -1, 0, 1};
+  constexpr int kDy[] = {0, 1, 1, 1, 0, -1, -1, -1};
+  const int step = kDy[direction] * kSize + kDx[direction];
+  const int start = (kSize / 2) * kSize + kSize / 2;
+
+  cv::Mat dir(kSize, kSize, CV_8SC1, cv::Scalar(-1));
+  const cv::Mat mag(kSize, kSize, CV_32SC1, cv::Scalar(100));
+  for (int i = 0; i < 2 * kHalf + kGap; ++i) {
+    if (i < kHalf || i >= kHalf + kGap) dir.ptr<char>()[start + i * step] = static_cast<char>(direction);
+  }
+
+  Detector link(5, kGap);
+  link.detect(dir, mag, {static_cast<index_type>(start)});
+
+  ASSERT_EQ(link.segments().size(), 1u);
+  ASSERT_GE(link.points().size(), static_cast<size_t>(2 * kHalf + kGap));
+  for (int i = 0; i < 2 * kHalf + kGap; ++i) {
+    EXPECT_EQ(link.points()[static_cast<size_t>(i)], static_cast<index_type>(start + i * step)) << "pixel " << i;
+  }
+}
+
+/// @brief EsdLinking keeps its direction over a flat gap.
+TEST_P(EsdLinkingDirectionTest, LinkingCrossesFlatGapStraight) {
+  expect_straight_over_flat_gap<EsdLinking<int>>(GetParam());
+}
+
+/// @brief EsdPattern keeps its direction over a flat gap.
+TEST_P(EsdLinkingDirectionTest, PatternCrossesFlatGapStraight) {
+  expect_straight_over_flat_gap<EsdPattern<int>>(GetParam());
+}
+
+INSTANTIATE_TEST_SUITE_P(Directions, EsdLinkingDirectionTest, ::testing::Range(0, 8));
 
 // ===========================================================================
 // Empty seeds – must not crash

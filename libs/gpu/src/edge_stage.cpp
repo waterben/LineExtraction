@@ -26,16 +26,8 @@ namespace detail {
 
 namespace {
 
-// tan(22.5 degrees) in 15-bit fixed point, and one more turn of 2^16: the largest factor lib_edge's non-maximum
-// suppression multiplies a derivative with. Its products are `int`, so they are defined up to this response only.
-constexpr int kLargestFactor = 13573 + 65536;
-constexpr int kLargestSuppressedResponse = std::numeric_limits<int>::max() / kLargestFactor;
-
-// Without a suppression, a derivative has to fit `short`: two saturated ones of -32768 overflow the `int` of their
-// squared magnitude.
-constexpr int kLargestSquaredResponse = std::numeric_limits<short>::max();
-
-// OpenCV sums the products of a Laplacian in `float`, which is exact up to this response of integral weights.
+// One of the two backends sums the products of a filter in `float`: the device for a derivative, OpenCV for a
+// Laplacian. With integral weights that is exact up to this response.
 constexpr int kLargestExactResponse = 1 << 24;
 
 // The most rows of a Laplacian OpenCV still correlates without a DFT, which rounds: below 130 weights with SSE3 and
@@ -52,10 +44,10 @@ double largest_response(const cv::Mat& kernel) {
 }
 
 /// @brief Why a filter's response is too large for the device to give the CPU's result.
-std::optional<std::string> reason_for_response(const char* filter, double response, int largest) {
-  if (response <= largest) return std::nullopt;
+std::optional<std::string> reason_for_response(const char* filter, double response) {
+  if (response <= kLargestExactResponse) return std::nullopt;
   return std::string("the ") + filter + "'s response can reach " + std::to_string(static_cast<std::int64_t>(response)) +
-         ", more than the " + std::to_string(largest) + " the edges are exact for";
+         ", more than the " + std::to_string(kLargestExactResponse) + " the edges are exact for";
 }
 
 bool same_kernel(const cv::Mat& a, const cv::Mat& b) {
@@ -71,7 +63,19 @@ std::optional<std::string> reason_for_cpu(const cv::Mat& img, const CrossingRequ
            " weights, and the GPU takes a square of up to " + std::to_string(largest) + "x" + std::to_string(largest);
   }
   if (auto reason = reason_to_filter_on_cpu(img, static_cast<std::size_t>(size))) return reason;
-  return reason_for_response("Laplacian", largest_response(crossing.kernel), kLargestExactResponse);
+  return reason_for_response("Laplacian", largest_response(crossing.kernel));
+}
+
+/// @brief The border lib_edge gives a request: one below 1 acts as 1.
+int border_of(const EdgeRequest& request) { return std::max(request.border, 1); }
+
+/// @brief True if the borders leave a pixel of the image.
+bool leaves_a_pixel(const cv::Mat& img, const EdgeRequest& request) {
+  const std::int64_t start = border_of(request);
+  // Without the gradient, a crossing is checked against the pixel after next.
+  const std::int64_t end =
+      request.crossing && !request.crossing->along_gradient ? std::max<std::int64_t>(start, 2) : start;
+  return std::min(img.rows, img.cols) > start + end;
 }
 
 /// @brief Why an image has to run on the CPU, whatever the policy says.
@@ -81,21 +85,10 @@ std::optional<std::string> reason_for_cpu(const cv::Mat& img, const EdgeRequest&
     return request.crossing ? "es_dir_ops is 2, and the GPU searches with the derivatives only"
                             : "es_use_dir is set, and the GPU suppresses with the derivatives only";
   }
-  // Without the gradient, a crossing is checked against the pixel after next.
-  const int smallest_border = request.crossing && !request.crossing->along_gradient ? 2 : 1;
-  if (request.border < smallest_border) {
-    return "nms_border is " + std::to_string(request.border) + ", and the GPU needs at least " +
-           std::to_string(smallest_border);
-  }
-  if (std::min(img.rows, img.cols) <= 2 * static_cast<std::int64_t>(request.border)) {
-    return "nms_border leaves no pixel of the image";
-  }
+  if (!leaves_a_pixel(img, request)) return "nms_border leaves no pixel of the image";
   if (auto reason = reason_to_filter_on_cpu(img, request.derivative_kernel.total())) return reason;
   const double response = largest_response(request.derivative_kernel) * cv::norm(request.smoothing_kernel, cv::NORM_L1);
-  if (auto reason = reason_for_response("derivative", response,
-                                        request.crossing ? kLargestSquaredResponse : kLargestSuppressedResponse)) {
-    return reason;
-  }
+  if (auto reason = reason_for_response("derivative", response)) return reason;
   return request.crossing ? reason_for_cpu(img, *request.crossing) : std::nullopt;
 }
 
@@ -168,20 +161,20 @@ struct EdgeStage::Impl {
       derivative_kernel = request.derivative_kernel.clone();
       smoothing_kernel = request.smoothing_kernel.clone();
     }
+    const int frame = border_of(request);
     if (request.crossing) {
       const CrossingSearch search{request.low,
                                   request.high,
-                                  request.border,
+                                  frame,
                                   request.directions,
                                   request.crossing->nearest,
                                   request.crossing->single_precision};
       device->process_crossings(img, weights_of(request.crossing->kernel), search, request.crossing->along_gradient,
                                 direction_map, seeds);
     } else {
-      device->process(img, Suppression{request.low, request.high, request.border, request.directions}, direction_map,
-                      seeds);
+      device->process(img, Suppression{request.low, request.high, frame, request.directions}, direction_map, seeds);
     }
-    border = request.crossing ? 0 : request.border;
+    border = request.crossing ? 0 : frame;
     has_laplace = request.crossing.has_value();
     return true;
   }

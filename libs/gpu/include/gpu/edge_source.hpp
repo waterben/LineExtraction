@@ -230,12 +230,10 @@ struct EdgeSourceTraits<EdgeSourceLAPLACE<LAPLACE, GRAD, ZeroCrossing<short, sho
 /// crossings adds its Laplacian, as in `edges.sobel.3.laplace.3`.
 ///
 /// In every mode the CPU runs an image that is not `CV_8UC1`, is a region of a larger one or is not larger than the
-/// kernel's reach; a derivative of more than `kMaxGpuKernelTaps` taps; `es_use_dir`, or `es_dir_ops` 2; and an
-/// `nms_border` that leaves no pixel or is below 1, or below 2 for zero crossings with `es_dir_ops` 0. It also runs a
-/// suppression of derivatives whose response to an 8-bit image can exceed 27145, as a Sobel of 7 taps does; and zero
-/// crossings of a Laplacian of more than 11x11 weights, or 7x7 on a CPU without SSE3, or whose response can exceed
-/// 2^24, or beside derivatives whose response can exceed 32767.
-/// `choice` names the cause.
+/// kernel's reach; a derivative of more than `kMaxGpuKernelTaps` taps; `es_use_dir`, or `es_dir_ops` 2; an
+/// `nms_border` that leaves no pixel; a derivative or a Laplacian whose response to an 8-bit image can exceed 2^24, as
+/// that of a Sobel of 11 taps does; and a Laplacian of more than 11x11 weights, or 7x7 on a CPU without SSE3. `choice`
+/// names the cause.
 ///
 /// @note Read the results through this class. After an image on the device, `responseFilter()`, `laplaceFilter()` and
 /// `pixelExtractor()` hold the current options but not the image's results.
