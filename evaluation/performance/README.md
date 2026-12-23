@@ -440,8 +440,9 @@ per side, up to a millisecond slower than the CPU.
 `LsdChains` with its default settings on the same card and build, measured on
 2026-12-23, from the image in host memory to the segments there, on images of random
 strokes under weak noise, one stroke per 4000 pixels. The CPU form runs on OpenCV's
-12 threads, `LsdCC` on one. The GPU's segments equal the CPU's on Linux and natively
-on Windows (the `DeviceMatchesCpu` case of `test_lsd_chains`).
+12 threads, `LsdCC` on one. The GPU finds the CPU's segments, up to the rounding of
+the fit, on Linux and natively on Windows (the `DeviceMatchesCpu` case of
+`test_lsd_chains`).
 
 `bench_lsd_chains`, medians of 5 repetitions:
 

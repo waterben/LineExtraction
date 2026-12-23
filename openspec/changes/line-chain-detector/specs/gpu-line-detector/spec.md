@@ -93,13 +93,19 @@ an addition.
 
 `lsfm_gpu_calibrate` SHALL time the detector with its default settings on the CPU
 and the GPU, copies included, at its image sizes on an image of random line
-strokes under weak noise and write the operation `lsd.chains`, whose sizes are numbers of pixels,
-into the calibration file it writes.
+strokes under weak noise and write the operation `lsd.chains`, whose sizes are
+numbers of pixels, into the calibration file it writes.
 
 #### Scenario: The file holds the detector's crossover
 
 - **WHEN** the command runs on a usable device
 - **THEN** the written calibration holds `lsd.chains` next to the other operations
+
+#### Scenario: The detector is timed on lines under weak noise
+
+- **WHEN** the image of the timing is drawn
+- **THEN** its ground carries noise of up to 8 gray levels, and the detector finds
+  line segments in it
 
 ### Requirement: The line chain detector is available from Python
 
