@@ -1,5 +1,21 @@
 # Review
 
+## 2026-12-23 -- openspec-verify -- b364342 -- no CRITICAL, 2 WARNING, 3 SUGGESTION
+
+Mode: `first`. All tasks are ticked, the change validates strictly, no decision is open, and
+no `Deferred:` check is left. `bazel test //libs/gpu/...` passes at this commit without a
+device; the device cases passed on a GTX 1060 on Linux and Windows at 10cd872, before the
+default thresholds changed. The documents the change affects describe the new behavior.
+The full gate is left to CI.
+
+- WARNING `libs/gpu/src/pair_kernel.cu`: at 10000 lines per side the line filters took longer
+  than an earlier run of the previous kernel, under other clocks and rules. Not compared side
+  by side yet; `docs/internal/backlog.md` records it.
+- WARNING `evaluation/performance/calibration/oxygen-gtx1060-filters.json`: measured again for
+  the new kernel, though no task's `Change:` line names it.
+- SUGGESTION D-001, D-002, D-003 (`defaulted`): see `decisions.md`; `openspec-walkthrough`
+  reviews them.
+
 ## 2026-12-23 -- fresh-context reviewer -- ca8471e.. -- WP-001, WP-002 and WP-003
 
 Read only, against the staged diff; the device path was checked by reading. No `decide`,
