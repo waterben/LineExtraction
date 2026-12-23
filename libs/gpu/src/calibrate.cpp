@@ -5,9 +5,11 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
+#include <gpu/detail/stroke_image.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
 #include <gpu/lr_descriptor.hpp>
+#include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
 
 #include <algorithm>
@@ -165,6 +167,9 @@ void run_pass(SwitchedLrDescriptor& lr,
   }
 }
 
+/// @brief The same for the line chain detector, whose lines are on the host when `detect` returns.
+void run_pass(LsdChains<float>& detector, const cv::Mat& img) { detector.detect(img); }
+
 /// @brief The same for a frequency operator, which has more results.
 template <class Operator>
 void run_frequency_pass(Operator& op, const cv::Mat& img) {
@@ -320,6 +325,22 @@ CalibrationSample time_lr(const LrSpec& spec, int count, int repetitions, int de
   const auto device_pass = [&] {
     run_pass(gpu, gx, gy, img, lines);
     require_device_pass(gpu, operation, std::to_string(count) + " lines");
+  };
+  sample.gpu_ms = median_ms(device_pass, repetitions);
+  return sample;
+}
+
+CalibrationSample time_lsd_chains(const cv::Size& size, int repetitions, int device) {
+  const cv::Mat img = detail::stroke_image(size);
+  const TimerSetup setup = timer_setup(device);
+  LsdChains<float> cpu(setup.cpu, setup.usable);
+  LsdChains<float> gpu(setup.cuda, setup.usable);
+  CalibrationSample sample;
+  sample.pixels = static_cast<std::uint64_t>(size.area());
+  sample.cpu_ms = median_ms([&] { run_pass(cpu, img); }, repetitions);
+  const auto device_pass = [&] {
+    run_pass(gpu, img);
+    require_device_pass(gpu, lsd_chains_operation(), size_text(size));
   };
   sample.gpu_ms = median_ms(device_pass, repetitions);
   return sample;
@@ -523,6 +544,7 @@ CalibrationHost machine_calibration_host() {
   host.time_lr = time_lr;
   host.time_stereo_filter = time_stereo_filter;
   host.time_motion_filter = time_motion_filter;
+  host.time_lsd_chains = time_lsd_chains;
   return host;
 }
 
@@ -591,6 +613,16 @@ void calibrate_lr(Calibration& calibration, const CalibrationRequest& request, c
     samples.push_back(host.time_lr(spec, count, request.repetitions, request.device));
   }
   calibration.set_samples(lr_operation(), std::move(samples));
+}
+
+void calibrate_lsd_chains(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
+  require_timer(host.time_lsd_chains, "line chain detector");
+  const CheckedRequest checked = check_request(request, host);
+  require_same_device(calibration, checked.device, request.device);
+  const auto time = [&](const cv::Size& size) {
+    return host.time_lsd_chains(size, request.repetitions, request.device);
+  };
+  calibration.set_samples(lsd_chains_operation(), time_sizes(checked.sizes, time));
 }
 
 void calibrate_stereo_filter(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host) {
@@ -675,6 +707,9 @@ int run_calibrate_command(const std::vector<std::string>& args,
     }
     if (host.time_lr) {
       add(lr_operation(), [&] { calibrate_lr(calibration, request, host); });
+    }
+    if (host.time_lsd_chains) {
+      add(lsd_chains_operation(), [&] { calibrate_lsd_chains(calibration, request, host); });
     }
     if (host.time_stereo_filter) {
       add(stereo_filter_operation(), [&] { calibrate_stereo_filter(calibration, request, host); });

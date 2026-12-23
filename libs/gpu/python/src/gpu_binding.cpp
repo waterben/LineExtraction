@@ -12,6 +12,7 @@
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
 #include <gpu/lr_descriptor.hpp>
+#include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
@@ -88,6 +89,21 @@ std::tuple<py::array_t<std::int32_t>, py::array_t<std::int32_t>, py::array_t<flo
     distance(i) = match.distance;
   }
   return {std::move(queries), std::move(candidates), std::move(distances)};
+}
+
+/// @brief Call a function with an image a caller passes as an array.
+/// @throws pybind11::value_error When it is not a two-dimensional uint8 array.
+template <class Function>
+void with_image(const py::array& image, const Function& function) {
+  // The conversion to cv::Mat would take an array of rows x columns x 1 for an image of rows x columns.
+  if (image.ndim() != 2 || !py::isinstance<py::array_t<std::uint8_t>>(image)) {
+    throw py::value_error("the image must be a two-dimensional uint8 array");
+  }
+  // cvnp converts only arrays that are contiguous and writeable, so a slice, a transpose or a read-only array is
+  // copied first.
+  const bool plain = (image.flags() & py::array::c_style) != 0 && image.writeable();
+  const py::object converted = plain ? py::object(image) : image.attr("copy")();
+  function(converted.cast<cv::Mat>());
 }
 
 /// @brief Candidate pairs as an array of one row per pair: the index in the first and in the second list, copied.
@@ -191,15 +207,7 @@ void bind_frequency_results(py::class_<Filter>& cls) {
   cls.def(
          "process",
          [](Filter& filter, const py::array& image) {
-           // The conversion to cv::Mat would take an array of rows x columns x 1 for an image of rows x columns.
-           if (image.ndim() != 2 || !py::isinstance<py::array_t<std::uint8_t>>(image)) {
-             throw py::value_error("the image must be a two-dimensional uint8 array");
-           }
-           // cvnp converts only arrays that are contiguous and writeable, so a slice, a transpose or a read-only array
-           // is copied first.
-           const bool plain = (image.flags() & py::array::c_style) != 0 && image.writeable();
-           const py::object converted = plain ? py::object(image) : image.attr("copy")();
-           filter.process(converted.cast<cv::Mat>());
+           with_image(image, [&](const cv::Mat& mat) { filter.process(mat); });
          },
          py::arg("image"), "Filter a two-dimensional uint8 array; raises ValueError for any other array.")
       .def_property_readonly("even", [](const Filter& f) { return f.even().clone(); })
@@ -506,6 +514,45 @@ void bind_gpu(py::module_& m) {
           "The operation name of the policy and the calibration, 'lr.grad_img'.");
 
   bind_line_filters(m);
+
+  using Chains = LsdChains<float>;
+  py::class_<Chains, LsdBase<float>>(
+      m, "LsdChains",
+      "A line segment detector that links edge pixels by local rules, on the CPU or on a\n"
+      "CUDA device as the policy decides per image. It is a le_lsd.LsdBase without\n"
+      "auxiliary image data.\n\n"
+      "Parameters (via set_value), with the meaning they have for le_lsd.LsdCC:\n"
+      "    'nms_th_low': Lower gradient threshold\n"
+      "    'nms_th_high': Upper gradient threshold\n"
+      "    'edge_min_pixels': Min supporting pixels\n"
+      "    'split_error_distance': Max split error\n"
+      "    'grad_kernel_size': Taps of the Sobel kernel, 3 or 5")
+      .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, const BackendPolicy& policy) {
+             return std::make_unique<Chains>(th_low, th_high, min_pix, err_dist, policy);
+           }),
+           py::arg("th_low") = 0.004F, py::arg("th_high") = 0.012F, py::arg("min_pix") = 10, py::arg("err_dist") = 2.0F,
+           py::arg("policy") = BackendPolicy(),
+           "The arguments of le_lsd.LsdCC without its gap search and flags. Raises ValueError for one out of range.")
+      .def(
+          "detect",
+          [](Chains& detector, const py::array& image) {
+            detector.clearData();  // so that an array refused here leaves no lines of an earlier image either
+            with_image(image, [&](const cv::Mat& mat) { detector.detect(mat); });
+          },
+          py::arg("image"),
+          "Detect line segments in a two-dimensional uint8 array; raises ValueError for any other array.")
+      // Copies: the next image replaces the detector's own lines, which a list of an earlier one must not refer to.
+      .def("line_segments", &Chains::lineSegments, py::return_value_policy::copy,
+           "The segments of the last image, a list of le_geometry.LineSegment.")
+      .def("lines", &Chains::lines, py::return_value_policy::copy,
+           "The lines of the last image, a list of le_geometry.Line.")
+      .def_property_readonly(
+          "backend", [](const Chains& detector) { return backend_name(detector.backend()); },
+          "'cpu' or 'cuda': where the last image ran.")
+      .def_property_readonly("reason", [](const Chains& detector) { return detector.choice().reason; })
+      .def_property_readonly(
+          "operation", [](const Chains&) { return lsd_chains_operation(); },
+          "The operation name of the policy and the calibration, 'lsd.chains'.");
 
   py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
                               "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"

@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file chain_types.hpp
-/// @brief What the prototype line detector's chains are made of, without OpenCV so that kernels can read it.
+/// @brief What the line chains are made of, without OpenCV so that kernels can read it.
 
 #pragma once
 

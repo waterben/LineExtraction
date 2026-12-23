@@ -76,18 +76,14 @@ Laplacian on the device. What is left is its measurement:
 ## GPU line detector
 
 The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from the
-image to the segments on the device. A private prototype is in `libs/gpu`; each item
+image to the segments on the device. It is `LsdChains` in `libs/gpu`; each item
 is one change, in this order.
 
-1. **The detector as a class.** A detector on `LsdBase` with a name of its own, that
-   picks its backend by the policy of `libs/gpu`, with a calibration row, the
-   `le_gpu` binding and rows in the `lsd_*` benchmarks. It keeps the settings of the
-   prototype and refuses what the device cannot do, or does it on the CPU.
-2. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
+1. **Gap search.** `LsdCC` loses a recall of 0.010 on York Urban without its own.
    Compare with `compare_line_chains`.
-3. **Flags.** The complex search, the corner rule and thick pixels, each only if it
+2. **Flags.** The complex search, the corner rule and thick pixels, each only if it
    gains accuracy on York Urban.
-4. **Segments that stay on the device** for the LBD descriptor, so that only the
+3. **Segments that stay on the device** for the LBD descriptor, so that only the
    descriptors are downloaded.
 
 ## Edge detection

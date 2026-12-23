@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file device_line_chains.hpp
-/// @brief The prototype line detector of `line_chains.hpp` as kernels on a CUDA device.
+/// @brief The line chains of `line_chains.hpp`, found by kernels on a CUDA device.
 
 #pragma once
 

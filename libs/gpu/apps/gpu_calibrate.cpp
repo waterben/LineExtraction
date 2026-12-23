@@ -6,7 +6,7 @@
 //*****************************************************************************************
 /// @file gpu_calibrate.cpp
 /// @brief The `lsfm_gpu_calibrate` command: time the gradients, the frequency operators, the line descriptors,
-/// the line filters and matching on the CPU and the GPU and write the calibration.
+/// the line filters, matching and the line chain detector on the CPU and the GPU and write the calibration.
 
 #include <gpu/calibrate.hpp>
 #include <gpu/environment.hpp>

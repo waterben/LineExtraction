@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file line_chains.hpp
-/// @brief A prototype line detector that links edge pixels by local rules, on the CPU.
+/// @brief The line chains of `LsdChains`: edge pixels linked by local rules, split and fitted, on the CPU.
 
 #pragma once
 
