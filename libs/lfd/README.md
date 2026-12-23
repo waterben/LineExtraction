@@ -94,14 +94,19 @@ std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, line
 
 **Pairwise Line Matcher** (`PairwiseLineMatcher.hpp`):
 
-- Matches between two images
-- Geometric constraint support: angles, crossing points, distances and sides of
-  two lines of one image are compared with the ones of their matches in the
-  other image, so the images may be rotated against each other
-- Distance ratio testing
-- Cross-checking
-- Needs ARPACK, BLAS and SuperLU, so a target using it links `@superlu` and does
-  not build on Windows
+- Implements the graph matching of L. Zhang and R. Koch, "An efficient and robust
+  line segment matching approach based on LBD descriptor and pairwise geometric
+  consistency", JVCIR 24(7), 2013, with the spectral technique of M. Leordeanu
+  and M. Hebert, ICCV 2005
+- Takes a list of candidate pairs and returns the largest group of them that is
+  consistent, each line at most once
+- Compares the angle, the crossing point and the distances of two lines of one
+  image with the ones of their matches in the other image, so the images may be
+  shifted, turned and scaled against each other. A match must also lie on the same
+  side of the others in both images
+- Drops candidates with a descriptor distance above 0.35
+- Needs at least two candidates that agree; time and memory grow with the square
+  of the number of candidates, so filter them first
 
 **Feature Matcher** (`FeatureMatcher.hpp`):
 
@@ -143,9 +148,14 @@ std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, line
 
 **Global Rotation Filter** (`GlobalRotationFilter.hpp`):
 
-- Global rotation estimation
-- Outlier rejection
-- Consistency checking
+- Estimates the rotation between two images from the directions and lengths of
+  all lines, by the direction histograms of the same paper, with bins of 10
+  degrees
+- Rejects a pair whose angle is more than 22.5 degrees off that rotation, if the
+  histograms of both images are similar after it and no clearly different rotation
+  fits nearly as well
+- Rejects a pair whose lines differ in length by more than 4 times the shorter
+  one, and every line without a length
 
 #### Point Filtering
 

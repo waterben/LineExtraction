@@ -50,7 +50,7 @@ whether they are reimplementations or adaptations of someone else's source.
 | `libs/imgproc/include/imgproc/pc_lgf.hpp`, `pc_sqf.hpp`, `quadratureLGF.hpp` | Kovesi's phase congruency method | Reimplementation of the published method in C++; no copied code found. Kovesi's MATLAB code is under an MIT-style license, so even an adaptation would be compatible. |
 | `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` | Lilian Zhang's `LineDescriptor.cpp` | Adaptation, **BSD-3-Clause**; the notice is in the file. The license is the one in the OpenCV port by M. Tamburrano and S. Fabri, which names Zhang as copyright holder. Zhang's own release came without a license text. |
 | `libs/edge/include/edge/nfa.hpp` | R. Grompone von Gioi's binomial NFA | Four functions of `NfaBinom` are adaptations, **MIT**; the notice is in the file. The same functions are part of the AGPL-3.0 LSD code, and their author released them separately as `binomial_nfa` under MIT. |
-| `libs/lfd/include/lfd/PairwiseLineMatcher.hpp` | Spectral matching (Leordeanu & Hebert), as used in Zhang's LineMatchingLib | **Open**, same question as the LBD descriptor. Uses arpack++ (BSD-3-Clause). |
+| `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `GlobalRotationFilter.hpp` | Line matching method of Zhang and Koch (JVCIR 2013), with the spectral matching of Leordeanu and Hebert (ICCV 2005) | Implementation of the published method, written from the publications. |
 
 ## Bazel dependencies
 
