@@ -634,6 +634,28 @@ The upload beside the detection saves 0.3 to 0.5 ms per frame at 1920x1080 and 1
 percent between repetitions, so their order means little. What a program gains above
 all is its own thread: `push` returns after 0.2 to 1 ms.
 
+`GPU Lsd Chains`, on 2026-12-23 on Linux with the images, the 10 runs per image and the
+statistics of the table of `GPU Lsd` above; ms, two runs of the benchmark per cell. CI
+jobs of another project ran on the machine, during part of the first run and all of the
+second:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Lsd CC CPU ST | 4.03 ± 0.60 / 4.16 ± 0.40 | 65.22 ± 0.33 / 65.62 ± 0.89 | 279.4 ± 18.9 / 266.4 ± 8.3 |
+| Lsd Chains CPU ST | 4.90 ± 0.84 / 4.78 ± 0.32 | 78.12 ± 0.75 / 91.51 ± 10.61 | 367.1 ± 7.5 / 350.7 ± 19.5 |
+| Lsd Chains CPU MT | 3.57 ± 0.76 / 3.54 ± 0.33 | 40.54 ± 1.74 / 42.14 ± 2.68 | 196.7 ± 6.5 / 202.9 ± 24.0 |
+| Lsd Chains Cuda | 8.21 ± 3.67 / 6.35 ± 3.36 | 7.74 ± 0.14 / 16.75 ± 0.76 | 16.6 ± 0.2 / 23.8 ± 2.2 |
+| Lsd Chains Auto | 7.37 ± 3.78 / 7.11 ± 3.65 | 14.45 ± 3.25 / 12.22 ± 4.18 | 19.7 ± 3.7 / 18.3 ± 0.7 |
+
+- **At 1080p and 4K** the GPU is ahead of every CPU row, in these runs and in two more
+  beside a CI job, where it took 8.0 and 8.3 ms at 1080p and 16.7 and 19.2 at 4K.
+- **At 0.15 MP** the CPU on all cores has the lower mean in all four runs, as the
+  calibration says. Mode `auto` takes the GPU there without a calibration.
+- **The GPU's time jumps** by 7 to 9 ms, mostly for all 10 runs of an image: one of
+  BSDS500 takes about 4 ms or 11 to 14. In two of the four runs the card's clock stayed
+  at 1974 MHz in every sample and the jumps came all the same, so the clock is not their
+  cause here. The cause is not known.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
