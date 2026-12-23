@@ -35,7 +35,8 @@ Depends: WP-001
 Covers: Chains are joined over gaps; The corner rule cuts chains where they turn sharply
 Touches: `evaluation/performance/**`
 
-- [ ] 3.1 Compare both detectors without gaps and with the corner rule, and record the accuracy and the times
+- [x] 3.1 Compare both detectors without gaps and with the corner rule, and record the accuracy and the times
   - Test: none -- a command that prints a table has no assertion; running it on the photos is its check
   - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/README.md`, `evaluation/performance/src/lsd.cpp`, `evaluation/performance/src/gpuLsd.cpp`
   - Validate: `bazel build -c opt //evaluation/performance:compare_line_chains`
+  - Outcome: the command builds, and its tables are in `evaluation/performance/README.md`. On oxygen (GTX 1060) `//libs/gpu:all` and `test_cuda` pass at 0ee895c on Linux and Windows, 386 cases, 1 skipped for want of a machine without a device, and `--time 50` found the segments of the CPU on the device in every run

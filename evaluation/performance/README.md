@@ -1025,6 +1025,23 @@ less time than `LsdCC` on Linux and 24 to 30 percent less on Windows, with all
 threads; on one thread they take 1.5 to 1.6 times as long. On Windows, 27.2 of the
 39.9 ms are the edge stage, which runs on one thread as in `LsdCC`.
 
+A later run on the same machine times the chains with a gap search of 3 pixels and the
+corner rule beside the default parameters, both in one run. `LsdCC` took longer in it
+than in the table above, so compare the columns of this table with each other only.
+Linux is again the middle one of three runs of 50 calls, Windows a single one, in ms:
+
+| System | Frame | CPU, all threads | CPU, gaps and corners | GPU | GPU, gaps and corners |
+|---|---|---|---|---|---|
+| Linux | 1920x1080 | 56.7 | 71.5 | 9.4 | 9.9 |
+| Linux | 3840x2160 | 231.0 | 282.2 | 18.3 | 19.7 |
+| Windows | 1920x1080 | 40.1 | 50.8 | 7.4 | 8.1 |
+| Windows | 3840x2160 | 162.7 | 202.0 | 17.6 | 18.9 |
+
+The two settings cost about a quarter more on the CPU and 0.5 to 1.4 ms on the GPU,
+whose single runs on Linux spread much wider than that, up to 25.6 ms at 3840x2160.
+Together they also give more segments, 1845 instead of 1678 at 1920x1080. The device found the
+segments of the CPU in every run.
+
 ## Related
 
 - [libs/eval](../../libs/eval/) — Evaluation framework, `CVPerformanceTaskBase`
