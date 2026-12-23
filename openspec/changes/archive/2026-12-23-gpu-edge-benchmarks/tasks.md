@@ -34,7 +34,7 @@ Touches: `libs/gpu/python/**`, `libs/edge/python/**`, `docs/BAZEL.md`, `README.m
   - Test: `libs/gpu/python/tests/test_le_gpu.py`, `libs/edge/python/tests/test_le_edge.py` -- fail today because the names do not exist
   - Change: `libs/gpu/python/src/gpu_binding.cpp`, `libs/gpu/python/src/module_le_gpu.cpp`, `libs/gpu/python/BUILD.bazel`, `libs/gpu/python/README.md`, `docs/BAZEL.md`, `README.md`, `libs/gpu/python/tests/test_le_gpu.py`, `libs/edge/python/src/edge_binding.cpp`, `libs/edge/python/src/module_le_edge.cpp`, `libs/edge/python/README.md`, `libs/edge/python/tests/test_le_edge.py`
   - Validate: `bazel test //libs/gpu/python/... //libs/edge/python/...`, `python3 -m tools.ci.targets run typecheck-py lint-py`
-  - Outcome: test-after (D-005); `test_le_gpu` and `test_le_edge` pass here and, with a device, on Linux on the GTX 1060 at 9f975cc. The Bazel Python modules do not build on Windows, in `cuda` neither. `typecheck-py lint-py`: exit 0.
+  - Outcome: test-after (D-005); `test_le_gpu` and `test_le_edge` pass here and, with a device, on Linux on the GTX 1060 at 9f975cc. The device case of `calibrate_edges`, added after it, passes there at 90037e1 (`test_le_gpu`: 99 passed, 3 skipped that need a machine without a device). The Bazel Python modules do not build on Windows, in `cuda` neither. `typecheck-py lint-py`: exit 0.
 
 ## 4. WP-004 The measurement
 

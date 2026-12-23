@@ -44,6 +44,10 @@ Windows and Linux, and the two Python targets on Linux; at de59a8e, without a de
 checks. Left to CI: clang-tidy and AddressSanitizer on the changed test, and `make check`.
 Next: record the device case, then `openspec-archive`.
 
+Settled after this pass: the device case ran on the GTX 1060, failed because the case
+itself read the calibration by a C++ name, and passes at 90037e1; task 3.1 records it. The
+README, `tasks.md:25` and `proposal.md:41` are corrected.
+
 ## 2026-12-23 -- openspec-verify -- 9f975cc -- 1 CRITICAL, 6 WARNING, 9 SUGGESTION
 
 Mode `first`: no earlier pass. Base: `origin/cuda` at c12d5fd, as the calling session
