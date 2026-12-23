@@ -81,17 +81,15 @@ The `lfd` library provides a unified framework for:
 - On photos the average precision rises from 0.37 with LBD alone to 0.63 for flat
   scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
 
-**Line Matcher** (`lineMatching.hpp`):
+**Line Matching** (`lineMatching.hpp`), free functions around OpenCV's binary LBD descriptor:
 
 ```cpp
-// Basic line-to-line matching
-class LineMatching;
+// The best match of each line, if its distance is small enough. The mask is optional: a row for each line of
+// the first image, a column for each line of the second one, and 0 excludes the pair.
+std::vector<cv::DMatch> matches = lsfm::lineMatchingLsdAndCV(img0, img1, lines0, lines1, mask);
 
-// Features:
-// - Descriptor distance-based matching
-// - Bidirectional verification
-// - Confidence scoring
-// - Multiple match strategies
+// Only the matches that both directions agree on
+std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, lines1);
 ```
 
 **Pairwise Line Matcher** (`PairwiseLineMatcher.hpp`):

@@ -364,6 +364,13 @@ class TestPrecisionOptimize:
         assert params["search_range_d"] == pytest.approx(3.5)
         assert params["max_iterations"] == 100
 
+    def test_unknown_param_raises(self) -> None:
+        with pytest.raises(ValueError, match="search_rnage_d"):
+            le_algorithm.PrecisionOptimize({"search_rnage_d": 2.0})
+        opt = le_algorithm.PrecisionOptimize()
+        with pytest.raises(ValueError, match="max_iter"):
+            opt.set_params({"max_iter": 100})
+
     def test_param_descriptions(self) -> None:
         opt = le_algorithm.PrecisionOptimize()
         descs = opt.param_descriptions()
@@ -377,8 +384,9 @@ class TestPrecisionOptimize:
         line = _make_segment(10, 51, 90, 51)  # 1 pixel off
 
         opt = le_algorithm.PrecisionOptimize()
-        error, refined = opt.optimize_line(mag, line)
-        assert isinstance(error, float)
+        mean_magnitude, refined = opt.optimize_line(mag, line)
+        assert isinstance(mean_magnitude, float)
+        assert mean_magnitude > 200.0  # the band's 255, not its negative
         assert isinstance(refined, le_geometry.LineSegment_f64)
 
     def test_optimize_all(self) -> None:
@@ -390,17 +398,17 @@ class TestPrecisionOptimize:
         ]
 
         opt = le_algorithm.PrecisionOptimize()
-        errors, refined = opt.optimize_all(mag, lines)
-        assert len(errors) == 2
+        mean_magnitudes, refined = opt.optimize_all(mag, lines)
+        assert len(mean_magnitudes) == 2
         assert len(refined) == 2
-        assert all(isinstance(e, float) for e in errors)
+        assert all(isinstance(m, float) for m in mean_magnitudes)
         assert all(isinstance(s, le_geometry.LineSegment_f64) for s in refined)
 
     def test_optimize_empty(self) -> None:
         mag = np.zeros((50, 50), dtype=np.float32)
         opt = le_algorithm.PrecisionOptimize()
-        errors, refined = opt.optimize_all(mag, [])
-        assert len(errors) == 0
+        mean_magnitudes, refined = opt.optimize_all(mag, [])
+        assert len(mean_magnitudes) == 0
         assert len(refined) == 0
 
     def test_enums(self) -> None:
