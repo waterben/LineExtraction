@@ -30,13 +30,13 @@ non-permissive target.
 | Path | Upstream | License | Evidence | May be used by |
 |------|----------|---------|----------|----------------|
 | `third-party/contrib/lsd_external/` `lsd_fgioi*` | LSD, Grompone von Gioi et al. | **AGPL-3.0** | File headers | `lib_lsd_contrib` only |
-| `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | Component README | `lib_lsd_contrib` only |
+| `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | File headers. The code is Lilian Zhang's implementation as ported by M. Tamburrano and S. Fabri; its NFA functions are R. Grompone von Gioi's, who also released them under MIT (`binomial_nfa`) | `lib_lsd_contrib` only |
 | `third-party/contrib/imgproc_external/rcmg_core.hpp` | RCMG, A. N. Evans | **All rights reserved** | File header | `lib_imgproc_contrib` only |
 | `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only** | File header | `lib_imgproc_contrib` only |
 | `third-party/contrib/matlab_coder/` | MATLAB Coder output of P. Kovesi's phase congruency | Academic (MATLAB Coder) | Component README | `lib_imgproc_contrib` only |
 | `third-party/qplot/` | QCustomPlot, E. Eichhammer | **GPL-3.0** | Component README | `apps/line_analyzer` only |
-| `third-party/qplot3d/` `qwt3d_*` | QwtPlot3D, M. Bieber | zlib | Upstream project and distribution packages (files carry no header) | `apps/line_analyzer` only |
-| `third-party/qplot3d/` `gl2ps.*` | GL2PS, C. Geuzaine | LGPL-2.0+ or GL2PS License | File header | `apps/line_analyzer` only |
+| `third-party/qplot3d/` `qwt3d_*` | QwtPlot3D 0.2.7, M. Bieber, altered | zlib | `COPYING` of that release (files carry no header) | `apps/line_analyzer` only |
+| `third-party/qplot3d/` `gl2ps.*` | GL2PS, C. Geuzaine | LGPL-2.0+ or GL2PS License | File header, `COPYING.LGPL`, `COPYING.GL2PS` | `apps/line_analyzer` only |
 
 The Kernel-based Hough Transform (KHT, GPL-3.0) was removed: nothing used it.
 
@@ -48,7 +48,8 @@ whether they are reimplementations or adaptations of someone else's source.
 | File | Derived from | Status |
 |------|--------------|--------|
 | `libs/imgproc/include/imgproc/pc_lgf.hpp`, `pc_sqf.hpp`, `quadratureLGF.hpp` | Kovesi's phase congruency method | Reimplementation of the published method in C++; no copied code found. Kovesi's MATLAB code is under an MIT-style license, so even an adaptation would be compatible. |
-| `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` | Lilian Zhang's LBD ("adapted from Lilian Zhang's work") | **Open.** The license of Zhang's original LineMatchingLib was not found. OpenCV contrib's `line_descriptor` ships a Zhang-derived LBD under Apache-2.0. The authors of this file should confirm whether it was rewritten or copied. |
+| `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` | Lilian Zhang's `LineDescriptor.cpp` | Adaptation, **BSD-3-Clause**; the notice is in the file. The license is the one in the OpenCV port by M. Tamburrano and S. Fabri, which names Zhang as copyright holder. Zhang's own release came without a license text. |
+| `libs/edge/include/edge/nfa.hpp` | R. Grompone von Gioi's binomial NFA | Four functions of `NfaBinom` are adaptations, **MIT**; the notice is in the file. The same functions are part of the AGPL-3.0 LSD code, and their author released them separately as `binomial_nfa` under MIT. |
 | `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `GlobalRotationFilter.hpp` | Line matching method of Zhang and Koch (JVCIR 2013), with the spectral matching of Leordeanu and Hebert (ICCV 2005) | Implementation of the published method, written from the publications. |
 
 ## Bazel dependencies

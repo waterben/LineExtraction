@@ -20,6 +20,7 @@
 #include <utility/value_manager.hpp>
 
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -54,7 +55,8 @@ enum class InterpolationMode : int {
 ///
 /// Wraps the LineOptimizer from libs/geometry/ with a clean interface
 /// that encapsulates the strategy selection boilerplate. All parameters
-/// are accessible via ValueManager for programmatic configuration.
+/// are accessible via ValueManager for programmatic configuration. Setting a
+/// name that is not a parameter throws std::invalid_argument.
 ///
 /// @code{cpp}
 /// PrecisionOptimize optimizer;
@@ -88,10 +90,12 @@ class PrecisionOptimize : public ValueManager {
 
   /// @brief Construct from initializer list.
   /// @param il Initializer list of named parameters.
+  /// @throws std::invalid_argument If a name is not a parameter.
   explicit PrecisionOptimize(InitializerList il) : PrecisionOptimize() { value(il); }
 
   /// @brief Construct from named value vector.
   /// @param nv Named value vector.
+  /// @throws std::invalid_argument If a name is not a parameter.
   explicit PrecisionOptimize(const NameValueVector& nv) : PrecisionOptimize() { value(nv); }
 
   virtual ~PrecisionOptimize() = default;
@@ -116,25 +120,35 @@ class PrecisionOptimize : public ValueManager {
   /// @brief Optimize all line segments in a vector.
   /// @param magnitude Gradient magnitude image.
   /// @param lines Line segments to optimize (modified in place).
-  /// @return Vector of optimization error values.
+  /// @return Maximized mean magnitude along each optimized line segment.
   std::vector<double> optimize_all(const cv::Mat& magnitude, LineSegmentVector& lines) const {
-    std::vector<double> errors(lines.size());
+    std::vector<double> means(lines.size());
     for (std::size_t i = 0; i < lines.size(); ++i) {
-      errors[i] = optimize_line(magnitude, lines[i]);
+      means[i] = optimize_line(magnitude, lines[i]);
     }
-    return errors;
+    return means;
   }
 
   /// @brief Optimize line segments to new output vector.
   /// @param magnitude Gradient magnitude image.
   /// @param input Input line segments (unchanged).
   /// @param output Output optimized line segments.
-  /// @return Vector of optimization error values.
+  /// @return Maximized mean magnitude along each optimized line segment.
   std::vector<double> optimize_copy(const cv::Mat& magnitude,
                                     const LineSegmentVector& input,
                                     LineSegmentVector& output) const {
     output = input;
     return optimize_all(magnitude, output);
+  }
+
+ protected:
+  /// @brief Reports a value set for a name that is not a parameter.
+  /// @param name The name.
+  /// @throws std::invalid_argument Always; the message lists the parameters.
+  void unknownName(const std::string& name) override {
+    std::string known;
+    for (const auto& entry : values_) known += (known.empty() ? "" : ", ") + entry.first;
+    throw std::invalid_argument("PrecisionOptimize has no parameter '" + name + "', only " + known);
   }
 
  private:

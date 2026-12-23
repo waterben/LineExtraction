@@ -443,13 +443,8 @@ class LineTracer : public ValueManager {
   /// @return False if nothing of the segment is left.
   bool trimSegment(LineSegment<FT, LPT>& line, const cv::Mat& map) const {
     const FT margin = searchReach();
-    const FT low = std::min(line.start(), line.end()) - kEndTolerance;
-    const FT high = std::max(line.start(), line.end()) + kEndTolerance;
-    if (!line.trim2Box(static_cast<FT>(map.cols - 1) + margin, static_cast<FT>(map.rows - 1) + margin, -margin,
-                       -margin))
-      return false;
-    // trim2Box moves a segment outside the box to the point where its infinite line enters the box
-    return std::max(line.start(), line.end()) >= low && std::min(line.start(), line.end()) <= high;
+    return line.trim2Box(static_cast<FT>(map.cols - 1) + margin, static_cast<FT>(map.rows - 1) + margin, -margin,
+                         -margin);
   }
 
   /// @brief Finds the positions a segment passes, one for each pixel along its main axis, both ends included.

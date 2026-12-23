@@ -1,0 +1,3 @@
+"""The repository root: files that other packages ship."""
+
+exports_files(["LICENSE"])

@@ -315,11 +315,10 @@ void bind_line_segment(py::module_& m, const std::string& suffix) {
           "trim_to_box",
           [](const LST& ls, FT max_x, FT max_y, FT min_x, FT min_y) {
             LST copy(ls);
-            copy.trim2Box(max_x, max_y, min_x, min_y);
-            return copy;
+            return copy.trim2Box(max_x, max_y, min_x, min_y) ? copy : LST();
           },
           py::arg("max_x"), py::arg("max_y"), py::arg("min_x") = FT(0), py::arg("min_y") = FT(0),
-          "Return segment trimmed to bounding box.")
+          "Return segment trimmed to bounding box, empty if no point of it is inside.")
       .def(
           "check_overlap", [](LST& ls, const LST& other) { return ls.checkOverlap(other); }, py::arg("other"),
           "Check if this segment overlaps with another.")
@@ -584,7 +583,8 @@ void bind_line_optimizer(py::module_& m, const std::string& suffix) {
         "Optimize line segment vs gradient magnitude.\n\n"
         "Finds optimal orthogonal translation (d) and rotation (r) that\n"
         "maximize gradient magnitude response along the segment.\n"
-        "Returns (error, d, r). The segment is NOT modified.");
+        "Returns (mean_magnitude, d, r), where mean_magnitude is the maximized mean\n"
+        "gradient magnitude along the segment. The segment is NOT modified.");
 
   m.def(("optimize_line_segment_inplace" + suffix).c_str(),
         [](const cv::Mat& mag, LST& seg, double d_lower, double d_upper, double r_lower, double r_upper,
@@ -602,7 +602,7 @@ void bind_line_optimizer(py::module_& m, const std::string& suffix) {
         py::arg("derivative_prec") = 1e-7,
         "Optimize line segment in-place vs gradient magnitude.\n\n"
         "Modifies the segment by applying the optimal translation and rotation.\n"
-        "Returns the optimization error.");
+        "Returns the maximized mean gradient magnitude along the segment.");
 
   m.def(("optimize_line_segments" + suffix).c_str(),
         [](const cv::Mat& mag, const LSVec& segments, double d_lower, double d_upper, double r_lower, double r_upper,
@@ -623,7 +623,8 @@ void bind_line_optimizer(py::module_& m, const std::string& suffix) {
         py::arg("r_lower") = -CV_PI / 180, py::arg("r_upper") = CV_PI / 180, py::arg("mean_param") = 1.0,
         py::arg("derivative_prec") = 1e-7,
         "Optimize a batch of line segments vs gradient magnitude.\n\n"
-        "Returns (optimized_segments, errors). Input is not modified.");
+        "Returns (optimized_segments, mean_magnitudes), with the maximized mean gradient\n"
+        "magnitude along each segment. Input is not modified.");
 }
 
 // ============================================================================

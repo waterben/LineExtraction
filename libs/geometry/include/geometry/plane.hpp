@@ -155,17 +155,14 @@ class Plane {
   /// @brief Check if line intersects plane.
   /// @param l Line to test.
   /// @return True if line is not parallel to plane.
-  inline bool intersection(const Line3<FT>& l) const {
-    FT nu = n_.dot(l.direction());
-    return nu > LIMITS<FT>::tau();
-  }
+  inline bool intersection(const Line3<FT>& l) const { return detail::abs(n_.dot(l.direction())) > LIMITS<FT>::tau(); }
 
   /// @brief Check if two planes intersect.
   /// @param p Other plane.
   /// @return True if planes are not parallel.
   inline bool intersection(const Plane<FT>& p) const {
     // plane1: n1x = d1, plane2: n2x = d2 -> line direction u = n1xn2
-    FT u = n_.cross(p.n_);
+    const Vec3<FT> u = n_.cross(p.n_);
     return u.dot(u) > LIMITS<FT>::tau();
   }
 
@@ -176,7 +173,7 @@ class Plane {
   inline bool intersection(const Line3<FT>& l, Vec3<FT>& intp) const {
     // plane: nx = d, line: p + tu -> np+tnu = d -> t = (d-np/nu)
     FT nu = n_.dot(l.direction());
-    if (nu <= LIMITS<FT>::tau()) return false;
+    if (detail::abs(nu) <= LIMITS<FT>::tau()) return false;
     FT t = (d_ - n_.dot(l.origin())) / nu;
     intp = l.distanceOrigin(t);
     return true;

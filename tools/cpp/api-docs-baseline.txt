@@ -562,8 +562,6 @@ libs/lfd/include/lfd/LRDescriptor.hpp: function lsfm::LRDescritpor::LRDescritpor
 libs/lfd/include/lfd/MotionLineFilter.hpp: variable lsfm::MotionLineFilter::LineData::angle
 libs/lfd/include/lfd/MotionLineFilter.hpp: variable lsfm::MotionLineFilter::LineData::beg
 libs/lfd/include/lfd/lineMatching.hpp: macro MATCHES_DIST_THRESHOLD_LM
-libs/lfd/include/lfd/lineMatching.hpp: namespace cv::line_descriptor
-libs/lfd/include/lfd/lineMatching.hpp: type alias FT
 libs/lsd/include/lsd/lsd_base.hpp: function lsfm::LsdExt::LsdExt
 libs/lsd/include/lsd/lsd_cp.hpp: function lsfm::LsdCP::SearchState::SearchState
 libs/lsd/include/lsd/lsd_cp.hpp: function lsfm::LsdCP::SegmentState::SegmentState

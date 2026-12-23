@@ -636,15 +636,16 @@ opt = alg.PrecisionOptimize({
 
 ```python
 # Optimize single segment
-error, optimized = opt.optimize_line(magnitude, segment)
+# mean_magnitude: the maximized mean gradient magnitude along it, higher is better
+mean_magnitude, optimized = opt.optimize_line(magnitude, segment)
 
 # Optimize batch
-errors, optimized_list = opt.optimize_all(magnitude, segments)
+mean_magnitudes, optimized_list = opt.optimize_all(magnitude, segments)
 
 # Parameter inspection
 params = opt.get_params()         # dict of current values
 descs = opt.param_descriptions()  # dict of descriptions
-opt.set_params({"search_range_d": 3.0})
+opt.set_params({"search_range_d": 3.0})  # ValueError for an unknown name
 ```
 
 ### Related Enums

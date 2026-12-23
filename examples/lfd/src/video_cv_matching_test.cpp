@@ -322,8 +322,8 @@ int main(int argc, char** argv) {
        lsd1.lineSegments(), im_grayRight, lsd2.lineSegments(), bfmatches2));
     */
 
-    imshow("Detected matches, cv3 lbd matching",
-           drawKeyLineMatches<FT, DescriptorMatch<FT>>(im_grayLeft, keylines1, im_grayRight, keylines2, lbdMatches));
+    imshow("Detected matches, cv3 lbd matching", drawKeyLineMatches<double, DescriptorMatch<double>>(
+                                                     im_grayLeft, keylines1, im_grayRight, keylines2, lbdMatches));
 
 
     // Tracking ---------------------------------------------------------

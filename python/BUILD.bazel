@@ -40,6 +40,11 @@ py_wheel(
     abi = PYTHON_TAG,
     author = "Benjamin Wassermann",
     distribution = "lsfm",
+    # The licenses of the code in the wheel, which binary copies have to carry.
+    extra_distinfo_files = {
+        "//:LICENSE": "LICENSE",
+        "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
+    },
     homepage = "https://github.com/waterben/LineExtraction",
     license = "MIT",
     platform = select({

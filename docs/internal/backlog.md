@@ -23,40 +23,16 @@ come; each one would have caught a bug that was fixed by hand instead.
   image, so its "fast" preset was not replaced. Give this target a lowest recall
   before the other detectors, tuned with 10 samples, are tuned with more.
 
-## Descriptors and matchers
-
-- **`lineMatching.hpp` ignores a mask.** `lineMatchingLsdAndCV(cam0, cam1, lines0,
-  lines1, mask)` never passes its mask on. The header also puts `using namespace cv`
-  and a `typedef double FT` into every file that includes it.
-
 ## Other
 
-- **`Plane` calls a line parallel when it runs against the normal.**
-  `Plane::intersection` for a line (`geometry/plane.hpp`, both overloads)
-  tests `nu <= tau` without the absolute value, so it finds no intersection
-  for a line that meets the plane from the front. Tutorial 7 uses an upward
-  line for that reason. The check for two parallel planes assigns a cross
-  product to a scalar and would not compile if it were used.
-- **`LineSegment::trim2Box` keeps segments beside the box.** For a segment that
-  lies outside the box, but whose infinite line meets it (`geometry/line.hpp`),
-  it returns true and moves both ends to the point where that line enters the
-  box, instead of returning false. `LineTracer` works around it, `Mean` no longer
-  uses it. `detail::clipRange` in the same file gives the right answer.
-- **`LsdEP::edge()` does not compile when it is used.** The type `Edge` in
-  `lsd/lsd_ep.hpp` leaves out the number of directions, so it names another class
-  than the member the function returns.
-- **RCMG leaves a margin of its result unset.** `rcmg_core.hpp` creates the
-  magnitude and derivative images without clearing them and then skips
-  `(mask - 1) / 2` pixels at each side, one more at the bottom. What was in
-  memory stays there, NaN included. The notebooks crop the margin.
-- **`PrecisionOptimize` ignores parameter names it does not know.** A
-  misspelled name in the dictionary raises no error, so the default stays in
-  force unnoticed.
-- **The `optimize_line` doc strings give the wrong sign.** They say it returns
-  the negative of the mean gradient it maximized; it returns the positive value
-  (`libs/algorithm/python/src/algorithm_binding.cpp`).
-- **A debug print in `Line3`.** `geometry/line3.hpp` writes "shift and negate
-  reached!" to the standard output.
+- **The Cayley form of a line through the origin points elsewhere.** For a
+  line without momentum, `Line3::cayleyRepresentationFromPluecker`
+  (`geometry/line3.hpp`) builds a matrix from two helper vectors that it does
+  not normalize, so it is no rotation: the direction (0.6, 0.8, 0) comes back
+  as (0.55, 0.83, 0.12). Only a line along an axis survives. For (1, 1, -1)
+  the first helper vector is zero.
+- **`Plane::angle` for a line does not compile when it is used.** It reads
+  `line.n_`, which `Line3` does not have (`geometry/plane.hpp`).
 - **Painted patterns do not lie on the surfaces.** `render_textured`
   (`python/lsfm/synthetic/renderer.py`) paints the brick, shingle and grass
   patterns in image space, starting at the bounding box of each face. In a
@@ -84,8 +60,10 @@ come; each one would have caught a bug that was fixed by hand instead.
   `@superlu`. Remove the two modules from `MODULE.bazel` and the
   local registry, their system packages from `containers/packages/ubuntu-cpp.txt`
   and `ARPACKPP_COPTS` from `tools/bazel/copts.bzl`.
-- **qplot3d origin.** Compare `third-party/qplot3d/` with upstream QwtPlot3D
-  0.2.x to confirm the version and where the Qt5 changes came from.
+- **Notices of the wheel's dependencies.** The wheel carries the licenses of
+  LineExtraction and of the code adapted in `libs/`, but not those of the
+  libraries linked into its modules, such as OpenCV, Eigen and pybind11. Add
+  them to `python/THIRD_PARTY_NOTICES.txt`.
 - **Optional contrib wheel.** `le_lsd_contrib` and `le_imgproc_contrib` are not
   in the MIT wheel. If Python users outside Bazel need them, add a separate
   wheel with AGPL-3.0 metadata rather than adding them to `lsfm`.

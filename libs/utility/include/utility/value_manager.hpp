@@ -93,6 +93,10 @@ class ValueManager {
     if (tmp) addManager(*tmp);
   }
 
+  /// @brief Called when a value is set for a name that is not registered.
+  ///
+  /// Does nothing, so such a name is ignored. A class that wants to report it overrides this function.
+  virtual void unknownName(const std::string& /*name*/) {}
 
  public:
   virtual ~ValueManager() = default;
@@ -163,11 +167,16 @@ class ValueManager {
   }
 
   /// @brief Set parameter value by name.
+  ///
+  /// A name that is not registered is ignored, unless the class reports it.
   /// @param name Parameter name.
   /// @param value New value to set.
   inline void value(const std::string& name, const Value& value) {
     ValueMap::iterator f = values_.find(name);
-    if (f != values_.end()) f->second.func(value);
+    if (f != values_.end())
+      f->second.func(value);
+    else
+      unknownName(name);
   }
 
   /// @brief Set parameter value by index.
