@@ -134,9 +134,15 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
   ///
   /// Computes gradient magnitude and components using the morphological
   /// gradient algorithm. Results can be retrieved using magnitude(), gx(), gy().
+  /// They are 0 in the margin where the window would leave the image: (mask - 1) / 2
+  /// pixels at each side, one more at the bottom.
   /// @param img Input multi-channel image.
   void process(const cv::Mat& img) {
     dir_done_ = false;
+    // the core writes into these images, but not into their margin
+    mag_ = cv::Mat_<MT>::zeros(img.size());
+    gx_ = cv::Mat_<GT>::zeros(img.size());
+    gy_ = cv::Mat_<GT>::zeros(img.size());
     core_.compute(img, mag_, gx_, gy_, mask_, s_, norm_);
   }
 
@@ -329,9 +335,16 @@ class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
 
 
   /// @brief Process an image to compute RCMG edge gradients.
+  ///
+  /// The results are 0 in the margin where the window would leave the image:
+  /// (mask - 1) / 2 pixels at each side, one more at the bottom.
   /// @param img Input single-channel image.
   void process(const cv::Mat& img) {
     dir_done_ = false;
+    // the core writes into these images, but not into their margin
+    mag_ = cv::Mat_<MT>::zeros(img.size());
+    gx_ = cv::Mat_<GT>::zeros(img.size());
+    gy_ = cv::Mat_<GT>::zeros(img.size());
     core_.compute(img, mag_, gx_, gy_, mask_, s_, norm_);
   }
 

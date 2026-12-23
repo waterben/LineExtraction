@@ -433,6 +433,8 @@ mean gradient response along the segment.
 | `use_sampled` | false | Take a fixed number of samples; set `mean_param` to it, 20 for example |
 | `use_fast` | false | Use fast interpolation |
 
+Setting a name that is not in this table throws `std::invalid_argument`.
+
 ```cpp
 #include <algorithm/precision_optimize.hpp>
 
@@ -441,11 +443,11 @@ optimizer.value("search_strategy", 0);  // BFGS (cppoptlib build)
 optimizer.value("interpolation", 2);    // bilinear
 
 // Optimize in place
-auto errors = optimizer.optimize_all(gradient_magnitude, segments);
+auto mean_magnitudes = optimizer.optimize_all(gradient_magnitude, segments);
 
 // Or produce a refined copy
 std::vector<lsfm::LineSegment<double>> refined;
-auto errors = optimizer.optimize_copy(gradient_magnitude, segments, refined);
+auto mean_magnitudes = optimizer.optimize_copy(gradient_magnitude, segments, refined);
 ```
 
 ### ImageAnalyzer

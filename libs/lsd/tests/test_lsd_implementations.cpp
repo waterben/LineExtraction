@@ -256,3 +256,14 @@ TEST_F(LSDTest, ColorGradientFindsLinesWithoutGrayContrast) {
   linked.detect(color);
   EXPECT_EQ(linked.lineSegments().size(), size_t{4});
 }
+
+TEST_F(LSDTest, LsdEP_GivesAccessToItsEdgeDetector) {
+  LsdEP<float> lsd_ep(0.004f, 0.012f, 17);
+  LsdEP<float>::Edge& edge = lsd_ep.edge();
+  EXPECT_EQ(edge.value("edge_min_pixels").getInt(), 17);
+
+  lsd_ep.detect(test_img);
+  const LsdEP<float>& detector = lsd_ep;
+  EXPECT_EQ(&detector.edge(), &edge);
+  EXPECT_EQ(edge.segments().size(), lsd_ep.segments().size());
+}

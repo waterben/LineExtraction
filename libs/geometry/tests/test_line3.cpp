@@ -76,3 +76,16 @@ TEST(Line3Test, RotateDirectionRodriguesKeepsOrigin) {
   EXPECT_NEAR(l.direction().x(), 0.f, 1e-5f);
   EXPECT_NEAR(l.direction().y(), 1.f, 1e-5f);
 }
+
+TEST(Line3Test, CayleyOfALineThroughTheOriginPrintsNothing) {
+  const Line3f l(Vec3f(0, 0, 0), Vec3f(0, 1, 0));
+  testing::internal::CaptureStdout();
+  const lsfm::Vec4<float> c = l.cayley();
+  EXPECT_EQ(testing::internal::GetCapturedStdout(), "");
+
+  const Line3f back = Line3f::lineFromCayley(c);
+  EXPECT_NEAR(back.direction().x(), 0.f, 1e-5f);
+  EXPECT_NEAR(back.direction().y(), 1.f, 1e-5f);
+  EXPECT_NEAR(back.direction().z(), 0.f, 1e-5f);
+  EXPECT_NEAR(back.distance(Vec3f(0, 0, 0)), 0.f, 1e-5f);
+}

@@ -102,6 +102,36 @@ TEST(LineSegmentTest, InRangeAndTrim) {
   EXPECT_NEAR(ep[1], 2.f, 1e-6f);
 }
 
+TEST(LineSegmentTest, TrimRejectsASegmentBesideTheBox) {
+  // the infinite line y = x crosses the box, the segment ends before it or starts behind it
+  for (const auto& ends : {lsfm::Vec4<float>(-4, -4, -1, -1), lsfm::Vec4<float>(-1, -1, -4, -4),
+                           lsfm::Vec4<float>(6, 6, 9, 9), lsfm::Vec4<float>(9, 9, 6, 6)}) {
+    SegF s(ends);
+    EXPECT_FALSE(s.trim2Box(5.f, 5.f)) << ends;
+    EXPECT_NEAR((s.endPoints() - ends).norm(), 0, 1e-5) << "changed " << ends;
+  }
+  // the infinite line passes the box
+  EXPECT_FALSE(SegF(lsfm::Vec4<float>(4, -4, 14, 6)).trim2Box(5.f, 5.f));
+}
+
+TEST(LineSegmentTest, TrimKeepsThePartInTheBox) {
+  // both ends outside, in both directions and with swapped ends
+  for (const bool swapped : {false, true}) {
+    SegF s(lsfm::Vec4<float>(-4, -3, 8, 9));  // y = x + 1
+    if (swapped) s.endPointSwap();
+    ASSERT_TRUE(s.trim2Box(5.f, 5.f));
+    const lsfm::Vec4<float> expected = swapped ? lsfm::Vec4<float>(4, 5, 0, 1) : lsfm::Vec4<float>(0, 1, 4, 5);
+    EXPECT_NEAR((s.endPoints() - expected).norm(), 0, 1e-5) << s.endPoints();
+  }
+  // one end inside, which stays where it is, in a box away from the origin
+  SegF s(lsfm::Vec4<float>(12, 14, 20, 10));
+  const float start = s.start();
+  ASSERT_TRUE(s.trim2Box(16.f, 15.f, 10.f, 11.f));
+  EXPECT_EQ(s.start(), start);
+  EXPECT_NEAR(s.endPoint()[0], 16.f, 1e-5f);
+  EXPECT_NEAR(s.endPoint()[1], 12.f, 1e-5f);
+}
+
 TEST(LineSegmentTest, ClipRangeKeepsThePartInside) {
   double from = 0, to = 10;
   // x = 2 + t / 2 is inside [3, 5] for t from 2 to 6, x = 7 - t / 2 for t from 4 to 8
