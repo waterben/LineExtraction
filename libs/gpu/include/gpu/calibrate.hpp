@@ -19,6 +19,7 @@
 #include <gpu/lr_descriptor.hpp>
 #include <opencv2/core.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <iosfwd>
 #include <optional>
@@ -49,6 +50,18 @@ using FrequencyCalibrationSpec = std::variant<QuadratureLgfSpec, PhaseCongruency
 /// @return The name `frequency_operation` gives for the spec it holds.
 [[nodiscard]] std::string frequency_operation(const FrequencyCalibrationSpec& spec);
 
+/// @brief One switched edge source to time, with its default options.
+enum class EdgeCalibrationSpec : std::uint8_t {
+  kSobel,   ///< @brief `SwitchedSobelEdgeSource<float>`, the source the line detectors use by default
+  kScharr,  ///< @brief The same with a Scharr derivative
+  kLaplace  ///< @brief `SwitchedLaplaceEdgeSource<float>`, the zero crossings of `LaplaceSimple` beside a 3x3 Sobel
+};
+
+/// @brief The operation name of the policy and of the calibration for an edge source.
+/// @param spec The edge source.
+/// @return What `operation` of the source gives, such as `edges.sobel.3`.
+[[nodiscard]] std::string edge_operation(EdgeCalibrationSpec spec);
+
 /// @brief What to measure and how often.
 struct CalibrationRequest {
   std::vector<GradientSpec> specs{};  ///< @brief The gradients to time; empty means `default_calibration_specs()`
@@ -60,6 +73,8 @@ struct CalibrationRequest {
   /// @brief The descriptor counts to time matching at, each as many queries as candidates, the line descriptors, each
   /// as many lines, and the line filters, each as many lines per side; empty means `default_matching_counts()`
   std::vector<int> counts{};
+  /// @brief The edge sources to time; empty means `default_edge_calibration_specs()`
+  std::vector<EdgeCalibrationSpec> edge_specs{};
 };
 
 /// @brief The gradients the command times by default: Sobel 3 and 7, Scharr, and Gaussian 7.
@@ -70,6 +85,10 @@ struct CalibrationRequest {
 /// with its default parameters.
 /// @return The specs.
 [[nodiscard]] std::vector<FrequencyCalibrationSpec> default_frequency_calibration_specs();
+
+/// @brief The edge sources the command times by default: Sobel, Scharr and Laplace.
+/// @return The specs.
+[[nodiscard]] std::vector<EdgeCalibrationSpec> default_edge_calibration_specs();
 
 /// @brief The image sizes the command times by default, from 160x120 (0.02 MP) to 4K, so a GPU that wins from a few
 /// tens of thousands of pixels has its crossover inside the sweep.
@@ -106,21 +125,24 @@ struct CalibrationHost {
   /// @brief Times the motion filter of the lines of two frames in the same way.
   std::function<CalibrationSample(const MotionFilterSpec&, int count, int repetitions, int device)>
       time_motion_filter{};
+  /// @brief Times one edge source on one image size, as `time` does a gradient.
+  std::function<CalibrationSample(EdgeCalibrationSpec, const cv::Size&, int repetitions, int device)> time_edges{};
   /// @brief Times the line chain detector on one image size, as `time` does a gradient.
   std::function<CalibrationSample(const cv::Size&, int repetitions, int device)> time_lsd_chains{};
 };
 
 /// @brief The host of this machine: its CUDA devices, and timings of `SwitchedGradient`, `SwitchedQuadratureLgf`,
-/// `SwitchedPhaseCongruency`, `SwitchedLbd`, `SwitchedLrDescriptor`, `SwitchedStereoLineFilter`,
+/// `SwitchedPhaseCongruency`, `SwitchedEdgeSource`, `SwitchedLbd`, `SwitchedLrDescriptor`, `SwitchedStereoLineFilter`,
 /// `SwitchedMotionLineFilter`, `SwitchedMatcher` and `LsdChains` in mode cpu and mode cuda.
 /// @return The host. Its timers run two warm-up passes before the timed ones, and time each pass from the upload
 /// to the last download of every result, so it is what a caller with a host image or host descriptors pays. The
 /// matching timer draws random descriptors of unit length from a fixed seed and asks for `kCalibrationNeighbors`
 /// neighbors. The LBD timer draws `short` gradient images of `kCalibrationLineImageWidth` by
 /// `kCalibrationLineImageHeight` pixels and lines of 20 to 180 pixels in them from a fixed seed; the left-right timer
-/// draws the same and a `uchar` image, and the timers of the line filters two sets of such lines. The timer of the line
-/// chain detector draws strokes of random gray, one per 4000 pixels, under weak noise from a fixed seed, and takes the
-/// detector's default settings; both paths then find lines, as in the image of a camera. The timers throw
+/// draws the same and a `uchar` image, and the timers of the line filters two sets of such lines. The timer of the edge
+/// sources reads what a line detector needs: the direction map, the seeds and the squared magnitude. The timer of the
+/// line chain detector draws strokes of random gray, one per 4000 pixels, under weak noise from a fixed seed, and takes
+/// the detector's default settings; both paths then find lines, as in the image of a camera. The timers throw
 /// `std::runtime_error` when a pass of the GPU path did not run on the device.
 [[nodiscard]] CalibrationHost machine_calibration_host();
 
@@ -144,6 +166,17 @@ struct CalibrationHost {
 /// number of pixels, the host has no timer for frequency operators, or the calibration is of another device; nothing is
 /// timed then. An exception of the host's timer is passed on.
 void calibrate_frequency(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
+
+/// @brief Time each edge source at each size and add them to the calibration of the device.
+/// @param calibration A calibration of the device at `request.device`; it gains one operation per edge source, named as
+/// `edge_operation` names it, and is left unchanged when the function throws.
+/// @param request What to measure: its edge sources, sizes, repetitions and device.
+/// @param host The device and the timer.
+/// @throws std::runtime_error When the host has no device at `request.device`; nothing is timed then.
+/// @throws std::invalid_argument When `request.repetitions` is below 1, a size has no pixels, two sizes have the same
+/// number of pixels, the host has no timer for edge sources, or the calibration is of another device; nothing is timed
+/// then. An exception of the host's timer is passed on.
+void calibrate_edges(Calibration& calibration, const CalibrationRequest& request, const CalibrationHost& host);
 
 /// @brief Time matching at each descriptor count and build the calibration of the device.
 ///
@@ -228,11 +261,11 @@ void calibrate_lsd_chains(Calibration& calibration, const CalibrationRequest& re
 /// @brief Run the `lsfm_gpu_calibrate` command.
 ///
 /// Options: `--device N`, `--out PATH` (default: the path the policy reads), `--repetitions N`, `--sizes WxH,WxH,...`
-/// for the gradients, the frequency operators and the line chain detector, and `--counts N,N,...` (1 to 20000 each) for
-/// matching, the line descriptors and the line filters. It prints the crossover of each operation and writes them all
-/// to one file, which it replaces. When a frequency operator, matching, a line descriptor, a line filter or the line
-/// chain detector cannot be timed, it reports that on `err`, still writes the operations it could time, and returns 1.
-/// When a gradient cannot be timed, it writes no file.
+/// for the gradients, the edge sources, the frequency operators and the line chain detector, and `--counts N,N,...` (1
+/// to 20000 each) for matching, the line descriptors and the line filters. It prints the crossover of each operation
+/// and writes them all to one file, which it replaces. When an edge source, a frequency operator, matching, a line
+/// descriptor, a line filter or the line chain detector cannot be timed, it reports that on `err`, still writes the
+/// operations it could time, and returns 1. When a gradient cannot be timed, it writes no file.
 /// @param args The arguments after the program name.
 /// @param out Where the report goes.
 /// @param err Where the errors go.

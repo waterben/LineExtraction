@@ -7,6 +7,8 @@
 PYBIND11_MODULE(le_gpu, m) {
   // Registers LineSegment, which the line descriptors and the line filters take.
   pybind11::module_::import("le_geometry");
+  // Registers EdgeSourceI, the base of the switched edge sources.
+  pybind11::module_::import("le_edge");
   // Registers LsdBase, the base of the line chain detector.
   pybind11::module_::import("le_lsd");
 
@@ -16,7 +18,9 @@ PYBIND11_MODULE(le_gpu, m) {
       "choose_backend decide where one piece of work runs; a Calibration\n"
       "replaces the default threshold with a crossover measured on the device.\n"
       "SwitchedGradient, SwitchedQuadratureLgf and SwitchedPhaseCongruency are\n"
-      "operators that follow that choice for each image; SwitchedLbd,\n"
+      "operators that follow that choice for each image, and\n"
+      "SwitchedEdgeSourceSobel, SwitchedEdgeSourceScharr and\n"
+      "SwitchedEdgeSourceLaplace edge sources of le_edge that do; SwitchedLbd,\n"
       "SwitchedLrDescriptor and SwitchedMatcher compute and match line\n"
       "descriptors per call, and SwitchedStereoLineFilter and\n"
       "SwitchedMotionLineFilter choose the pairs of lines to match.\n"

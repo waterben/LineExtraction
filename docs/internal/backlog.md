@@ -51,15 +51,6 @@ Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
   about 400 times the image size never end the loop. After a repair,
   `SwitchedMotionLineFilter` need not refuse these lines.
 
-## GPU edge source
-
-`SwitchedEdgeSource` in `libs/gpu` finds and links the edges of a gradient or a
-Laplacian on the device. What is left is its measurement:
-
-- **Edge source benchmarks.** Calibration rows, end-to-end `lsd_*` benchmark
-  rows and the `le_gpu` binding, for the measurement on the machines with a
-  GPU.
-
 ## GPU line detector
 
 The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from the
@@ -141,6 +132,11 @@ before and after.
   pooled F1 of `LsdCC`, 0.065 and 0.171, comes out at 5 pixels in
   `compare_line_chains`; at 10 it is 0.085 and 0.219. Find out which one the script
   used and correct the document.
+- **`LsdLd` computes results that nobody asked for.** Its `detect` calls
+  `imageData("canny_map")` of `LdHough`, which fills every image of the detector: the
+  derivatives, the direction and the magnitude beside the binary edge map. `LsdHough`
+  pays for them on every image, and with a `SwitchedEdgeSource` they are downloaded
+  from the GPU. Read the binary map alone.
 - **Clang-tidy skips the libraries' headers.** `tools/cpp/clang_tidy.py` builds
   its database with the `system_include_paths` feature, so clang-tidy stays
   silent about a header another target includes. Without it, 48 headers have

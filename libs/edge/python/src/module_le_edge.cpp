@@ -39,7 +39,8 @@ PYBIND11_MODULE(le_edge, m) {
       "  - Default (uint8):  EdgeSourceSobel, EsdDrawing, ...\n"
       "  - 16-bit unsigned:  EdgeSourceSobel_16u, EsdDrawing_16u, ...\n"
       "  - 32-bit float:     EdgeSourceSobel_f32, EsdDrawing_f32, ...\n"
-      "  - 64-bit double:    EdgeSourceSobel_f64, EsdDrawing_f64, ...\n\n"
+      "  - 64-bit double:    EdgeSourceSobel_f64, EsdDrawing_f64, ...\n"
+      "  - 32-bit integer:   EsdDrawing_i32, ... for squared magnitudes\n\n"
       "Core types:\n"
       "    EdgeSegment           - Edge segment referencing point indices\n"
       "    ES_NONE, ES_REVERSE, ES_CLOSED  - Segment flags\n"
@@ -87,12 +88,19 @@ PYBIND11_MODULE(le_edge, m) {
 
   // ---- ESD types: one registration per unique MT ----
   // MT=float  -> default (also covers _16u and _f32)
+  // MT=int    -> _i32, for the squared magnitudes of the line detectors' edge sources, which le_gpu binds
   // MT=double -> _f64
   lsfm::python::bind_esd_base<float>(m, "");
   lsfm::python::bind_esd_drawing<float>(m, "");
   lsfm::python::bind_esd_simple<float>(m, "");
   lsfm::python::bind_esd_linking<float>(m, "");
   lsfm::python::bind_esd_pattern<float>(m, "");
+
+  lsfm::python::bind_esd_base<int>(m, "_i32");
+  lsfm::python::bind_esd_drawing<int>(m, "_i32");
+  lsfm::python::bind_esd_simple<int>(m, "_i32");
+  lsfm::python::bind_esd_linking<int>(m, "_i32");
+  lsfm::python::bind_esd_pattern<int>(m, "_i32");
 
   lsfm::python::bind_esd_base<double>(m, "_f64");
   lsfm::python::bind_esd_drawing<double>(m, "_f64");

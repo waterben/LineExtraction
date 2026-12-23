@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
 
+import le_edge
 import le_geometry
 import le_gpu
 import le_imgproc
@@ -478,6 +480,160 @@ def test_calibrate_gradient_needs_a_device() -> None:
         pytest.skip("this machine has a CUDA device; calibrating would time it")
     with pytest.raises(RuntimeError):
         le_gpu.calibrate_gradient([(64, 64)], repetitions=1)
+
+
+_EDGE_SOURCES = (
+    (le_gpu.SwitchedEdgeSourceSobel, "edges.sobel.3"),
+    (le_gpu.SwitchedEdgeSourceScharr, "edges.scharr.3"),
+    (le_gpu.SwitchedEdgeSourceLaplace, "edges.sobel.3.laplace.3"),
+)
+
+
+def _square_image() -> "np.ndarray":
+    img = np.full((80, 96), 30, dtype=np.uint8)
+    img[20:60, 24:72] = 210
+    return img
+
+
+@pytest.mark.parametrize(("cls", "operation"), _EDGE_SOURCES)
+def test_switched_edge_source_cpu_mode(cls: type, operation: str) -> None:
+    img = _square_image()
+    source = cls(policy=_cpu())
+    assert isinstance(source, le_edge.EdgeSourceI)
+    assert source.operation == operation
+    source.process(img)
+    assert source.backend == source.choice.backend == "cpu"
+    assert source.reason == source.choice.reason != ""
+
+    gx, gy = source.gx(), source.gy()
+    assert gx.dtype == gy.dtype == np.int16
+    if operation != "edges.scharr.3":
+        np.testing.assert_array_equal(gx, _sobel3_gx(img))
+    magnitude = source.magnitude()
+    assert magnitude.dtype == np.int32
+    np.testing.assert_array_equal(
+        magnitude, gx.astype(np.int32) ** 2 + gy.astype(np.int32) ** 2
+    )
+    direction_map = source.direction_map()
+    assert direction_map.dtype == np.int8 and direction_map.shape == img.shape
+    seeds = np.asarray(source.seeds())
+    assert len(seeds) > 100
+    assert (direction_map.ravel()[seeds] >= 0).all()
+    # Every edge pixel lies at the outline of the square
+    rows, cols = np.nonzero(direction_map >= 0)
+    near_row = np.minimum(np.abs(rows - 19.5), np.abs(rows - 59.5)) < 2
+    near_col = np.minimum(np.abs(cols - 23.5), np.abs(cols - 71.5)) < 2
+    assert (near_row | near_col).all()
+    assert set(source.results()) >= {"gx", "gy", "mag", "dir"}
+
+
+@pytest.mark.parametrize(
+    "detector",
+    [
+        le_edge.EsdDrawing_i32,
+        le_edge.EsdSimple_i32,
+        le_edge.EsdLinking_i32,
+        le_edge.EsdPattern_i32,
+    ],
+)
+def test_switched_edge_source_feeds_a_segment_detector(detector: type) -> None:
+    source = le_gpu.SwitchedEdgeSourceSobel(policy=_cpu())
+    source.process(_square_image())
+    esd = detector()
+    esd.detect(source)
+    points = esd.points()
+    assert len(esd.segments()) > 0
+    # EsdDrawing goes on through pixels the suppression dropped
+    assert (source.magnitude().ravel()[points] > 0).all()
+    if detector is not le_edge.EsdDrawing_i32:
+        assert (source.direction_map().ravel()[points] >= 0).all()
+
+
+def test_a_detector_of_float_magnitudes_refuses_a_switched_edge_source() -> None:
+    source = le_gpu.SwitchedEdgeSourceSobel(policy=_cpu())
+    source.process(_square_image())
+    with pytest.raises(ValueError, match="CV_32SC1"):
+        le_edge.EsdLinking().detect(source)
+
+
+def test_switched_edge_source_takes_thresholds_options_and_a_policy() -> None:
+    img = _image()
+    every = le_gpu.SwitchedEdgeSourceSobel(low=0.0, high=0.0, policy=_cpu())
+    strong = le_gpu.SwitchedEdgeSourceSobel(low=0.2, high=0.4, policy=_cpu())
+    every.process(img)
+    strong.process(img)
+    assert len(every.seeds()) > len(strong.seeds()) > 0
+    assert (every.direction_map() >= 0).sum() > (strong.direction_map() >= 0).sum()
+
+    every.set_int("grad_kernel_size", 5)
+    assert every.operation == "edges.sobel.5"
+    assert every.policy.mode == "cpu"
+    every.policy = le_gpu.BackendPolicy(mode="auto", min_pixels=123)
+    assert (every.policy.mode, every.policy.min_pixels) == ("auto", 123)
+
+
+def test_switched_edge_source_results_survive_the_next_image() -> None:
+    source = le_gpu.SwitchedEdgeSourceLaplace(policy=_cpu())
+    source.process(_square_image())
+    names = ("gx", "gy", "magnitude", "direction", "direction_map", "hysteresis")
+    kept = {name: getattr(source, name)() for name in names}
+    kept.update({key: value.data for key, value in source.results().items()})
+    assert "laplace" in kept
+    saved = {name: array.copy() for name, array in kept.items()}
+    source.process(_image(80, 96))
+    for name, array in kept.items():
+        np.testing.assert_array_equal(array, saved[name], err_msg=name)
+
+
+def test_switched_edge_source_takes_any_array_layout() -> None:
+    img = _image(60, 90)
+    source = le_gpu.SwitchedEdgeSourceSobel(policy=_cpu())
+    source.process(img[::2, ::3].copy())
+    expected = source.magnitude()
+    source.process(img[::2, ::3])
+    np.testing.assert_array_equal(source.magnitude(), expected)
+    for bad in (img.astype(np.float32), img[..., None], img[0]):
+        with pytest.raises(ValueError, match="two-dimensional uint8"):
+            source.process(bad)
+
+
+@pytest.mark.parametrize(
+    "cls", [le_gpu.SwitchedEdgeSourceSobel, le_gpu.SwitchedEdgeSourceLaplace]
+)
+def test_switched_edge_source_refuses_an_image_its_border_covers(cls: type) -> None:
+    source = cls(policy=_cpu())
+    source.set_int("nms_border", 3)
+    for bad in (_image(6, 90), _image(90, 5), np.zeros((0, 0), np.uint8)):
+        with pytest.raises(ValueError, match="nms_border is 3"):
+            source.process(bad)
+    source.process(_image(7, 90))
+    assert source.direction_map().shape == (7, 90)
+
+
+def test_calibrate_edges_needs_a_device() -> None:
+    calibration = make_calibration()
+    if le_gpu.cuda_available():
+        with pytest.raises(ValueError, match="Test GPU"):
+            le_gpu.calibrate_edges(calibration, [(64, 64)], repetitions=1)
+    else:
+        with pytest.raises(RuntimeError):
+            le_gpu.calibrate_edges(calibration, [(64, 64)], repetitions=1)
+    assert calibration == make_calibration()
+
+
+def test_calibrate_edges_adds_its_timings_on_a_device() -> None:
+    if not le_gpu.cuda_available():
+        pytest.skip("no CUDA device")
+    calibration = le_gpu.calibrate_gradient([(64, 64)], repetitions=1)
+    before = set(calibration.operations)
+    le_gpu.calibrate_edges(calibration, [(64, 64), (128, 64)], repetitions=1)
+    added = {operation for _, operation in _EDGE_SOURCES}
+    assert set(calibration.operations) == before | added
+    operations = json.loads(calibration.to_json())["operations"]
+    for operation in added:
+        samples = operations[operation]["samples"]
+        assert [sample["pixels"] for sample in samples] == [64 * 64, 128 * 64]
+        assert all(sample["cpu_ms"] > 0 and sample["gpu_ms"] > 0 for sample in samples)
 
 
 def _descriptors(rows: int, seed: int, cols: int = 72) -> "np.ndarray":

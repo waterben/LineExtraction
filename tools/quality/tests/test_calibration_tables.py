@@ -1,0 +1,75 @@
+"""The calibration tables of the benchmark README state what the recorded files hold."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import NamedTuple
+
+BENCHMARKS = Path(__file__).resolve().parents[3] / "evaluation" / "performance"
+# A table leaves out the kind of an operation where its section names it.
+KINDS = ("", "gradient.", "frequency.")
+
+
+class Cell(NamedTuple):
+    """One "CPU / GPU" cell of a table whose first column is the number of pixels."""
+
+    machine: str
+    operation: str
+    pixels: int
+    times: tuple[float, float]
+
+
+def cells(readme: str) -> Iterator[Cell]:
+    """Yield the cells of every calibration table over image sizes."""
+    machine, operations = "", list[str]()
+    for line in readme.splitlines():
+        if heading := re.match(r"### (\w+):", line):
+            machine = heading[1].lower()
+        row = [cell.strip() for cell in line.strip("|").split("|")]
+        if not line.startswith("|"):
+            operations = []
+        elif row[0] == "Pixels":
+            operations = row[1:]
+        elif operations and row[0].isdigit():
+            for operation, cell in zip(operations, row[1:], strict=True):
+                cpu, gpu = cell.split(" / ")
+                yield Cell(machine, operation, int(row[0]), (float(cpu), float(gpu)))
+
+
+def recorded(machine: str) -> dict[tuple[str, int], list[tuple[float, float]]]:
+    """Return the CPU and GPU times of a machine's files by operation and pixels."""
+    times: dict[tuple[str, int], list[tuple[float, float]]] = {}
+    for path in sorted((BENCHMARKS / "calibration").glob(f"{machine}-*.json")):
+        for operation, entry in json.loads(path.read_text())["operations"].items():
+            for sample in entry["samples"]:
+                times.setdefault((operation, sample["pixels"]), []).append(
+                    (sample["cpu_ms"], sample["gpu_ms"])
+                )
+    return times
+
+
+def test_every_calibration_cell_is_a_recorded_sample() -> None:
+    table = list(cells((BENCHMARKS / "README.md").read_text(encoding="utf-8")))
+    files = {machine: recorded(machine) for machine in {cell.machine for cell in table}}
+    assert {"edges.sobel.3", "sobel.3", "pc_lgf.4"} <= {
+        cell.operation for cell in table
+    }
+
+    def is_recorded(cell: Cell) -> bool:
+        samples = [
+            sample
+            for kind in KINDS
+            for sample in files[cell.machine].get(
+                (kind + cell.operation, cell.pixels), []
+            )
+        ]
+        # The tables round to two digits.
+        return any(
+            all(abs(a - b) < 0.00501 for a, b in zip(sample, cell.times, strict=True))
+            for sample in samples
+        )
+
+    assert [cell for cell in table if not is_recorded(cell)] == []

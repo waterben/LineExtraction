@@ -99,17 +99,17 @@ LaplaceWeights weights_of(const cv::Mat& kernel) {
   return weights;
 }
 
-std::string operation_name(const EdgeRequest& request) {
+}  // namespace
+
+std::string edge_operation(const EdgeRequest& request) {
   std::string name = "edges." + request.derivative + "." + std::to_string(request.derivative_kernel.total());
   if (request.crossing) name += "." + request.crossing->laplace + "." + std::to_string(request.crossing->kernel.rows);
   return name;
 }
 
-}  // namespace
-
 struct EdgeStage::Impl {
   BackendPolicy policy{};
-  BackendContext context = BackendContext::detect(BackendPolicy());
+  std::optional<BackendContext> context{};  // detected with the first image where the caller gave none
   BackendChoice choice{Backend::kCpu, "no image processed yet"};
 
   std::unique_ptr<DeviceEdges> device{};
@@ -143,9 +143,9 @@ struct EdgeStage::Impl {
       ask(*device);
       return true;
     } catch (const std::exception& e) {
-      if (context.warner != nullptr) {
-        context.warner->warn("edges-device-failed",
-                             std::string("the device could not ") + what + " (" + e.what() + "); the CPU does it");
+      if (context && context->warner != nullptr) {
+        context->warner->warn("edges-device-failed",
+                              std::string("the device could not ") + what + " (" + e.what() + "); the CPU does it");
       }
       return false;
     }
@@ -211,9 +211,10 @@ bool EdgeStage::process(const cv::Mat& img, const EdgeRequest& request) {
     choice = BackendChoice{Backend::kCpu, *std::move(reason)};
   } else {
     Workload work;
-    work.operation = operation_name(request);
+    work.operation = edge_operation(request);
     work.pixels = static_cast<std::uint64_t>(img.total());
-    choice = choose_backend(impl.policy, work, impl.context);
+    if (!impl.context) impl.context = BackendContext::detect(impl.policy);
+    choice = choose_backend(impl.policy, work, *impl.context);
   }
 
   if (choice.backend == Backend::kCuda) {

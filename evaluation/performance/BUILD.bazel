@@ -27,6 +27,8 @@ cc_binary(
     local_defines = if_cuda_enabled(["ENABLE_CUDA"]),
     deps = [
         "//evaluation/performance/support",
+        "//evaluation/performance/support:device_task",
+        "//evaluation/performance/support:edges",
         "//evaluation/performance/support:frequency",
         "//evaluation/performance/support:providers",
         "//libs/edge:lib_edge",
@@ -114,6 +116,38 @@ cc_test(
         "//evaluation/performance/support:frequency",
         "//libs/gpu:lib_gpu",
         "//libs/imgproc:lib_imgproc",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The task of the GPU tests, with an operator that needs no GPU.
+cc_test(
+    name = "test_device_task",
+    size = "small",
+    srcs = ["tests/test_device_task.cpp"],
+    deps = [
+        "//evaluation/performance/support:device_task",
+        "//libs/eval:lib_eval",
+        "//libs/gpu:lib_gpu",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@opencv",
+    ],
+)
+
+# The multi-threaded edge source, held to the CPU's.
+cc_test(
+    name = "test_parallel_edges",
+    size = "small",
+    srcs = ["tests/test_parallel_edges.cpp"],
+    deps = [
+        "//evaluation/performance/support:edges",
+        "//evaluation/performance/support:providers",
+        "//libs/edge:lib_edge",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/lsd:lib_lsd",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "@opencv",
