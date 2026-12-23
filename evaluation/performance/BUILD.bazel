@@ -50,6 +50,7 @@ cc_binary(
     name = "compare_line_chains",
     srcs = ["tools/compare_line_chains.cpp"],
     deps = [
+        "//evaluation/performance/support",
         "//evaluation/performance/support:providers",
         "//libs/algorithm:lib_algorithm",
         "//libs/gpu:lib_gpu",

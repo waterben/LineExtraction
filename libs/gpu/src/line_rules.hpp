@@ -94,6 +94,15 @@ LSFM_HOST_DEVICE inline int step_y(int direction) {
   return steps[direction & 7];
 }
 
+/// @brief The direction of a step.
+/// @param dx The column offset, -1 to 1.
+/// @param dy The row offset, -1 to 1, not 0 together with `dx`.
+/// @return 0 to 7, the direction whose `step_x` and `step_y` these are.
+LSFM_HOST_DEVICE inline int direction_of_step(int dx, int dy) {
+  const int directions[9] = {1, 2, 3, 0, 0, 4, 7, 6, 5};
+  return directions[(dy + 1) * 3 + dx + 1];
+}
+
 /// @brief The number of 45 degree turns between two directions.
 /// @param a The first direction.
 /// @param b The second direction.

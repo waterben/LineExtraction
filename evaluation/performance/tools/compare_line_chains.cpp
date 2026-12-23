@@ -2,6 +2,7 @@
 /// @brief Compares the line chains of lib_gpu, a prototype, with LsdCC: their segments on the annotated images of a
 /// dataset, or their times on synthetic frames, on a CUDA device too where there is one
 
+#include "evaluation/performance/support/parallel_bands.hpp"
 #include "evaluation/performance/support/providers.hpp"
 #include <algorithm/accuracy_measure.hpp>
 #include <algorithm/detector_profile.hpp>
@@ -250,10 +251,16 @@ int time_detectors(int runs) {
               << reference.chains.size() << " chains and " << reference.segments.size() << " segments, median of "
               << runs << " runs in ms\n";
     std::cout << "  LsdCC                      " << time_call(runs, [&] { detector.detect(frame); }) << "\n";
-    std::cout << "  line chains, CPU           "
+    std::cout << "  line chains, all threads   "
               << time_call(runs, [&] { static_cast<void>(lsfm::detail::detect_line_chains(frame, settings)); }) << "\n";
     std::cout << "    edges                    "
               << time_call(runs, [&] { static_cast<void>(lsfm::detail::find_edges(frame, settings)); }) << "\n";
+    {
+      const lsfm::perf::SingleThreadScope one_thread;
+      std::cout << "  line chains, one thread    "
+                << time_call(runs, [&] { static_cast<void>(lsfm::detail::detect_line_chains(frame, settings)); })
+                << "\n";
+    }
     if (device) time_device(*device, frame, reference, runs);
   }
   return EXIT_SUCCESS;
