@@ -36,8 +36,9 @@ compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
 [measure_line_stream](tools/measure_line_stream.cpp) plays frames into the
 `LineStream` of `lib_gpu` at a camera's rate and prints how long each took to its
-segments ([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises
-is in [the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
+segments, or with `--descriptors 9x7` to their LBD descriptors
+([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises is in
+[the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
 
 ## Building & Running
 
@@ -659,6 +660,38 @@ second:
   BSDS500 takes about 4 ms or 11 to 14. In two of the four runs the card's clock stayed
   at 1974 MHz in every sample and the jumps came all the same, so the clock is not their
   cause here. The cause is not known.
+
+### oxygen: the descriptors of a camera's line segments
+
+The runs of `measure_line_stream` above again, with and without `--descriptors 9x7` in
+turn, on the same card and build, measured on 2026-12-23. The time runs from the call of
+`push` to the segments or, with descriptors, to the LBD descriptor of each of the 2571
+segments at 1920x1080 or 10260 at 3840x2160. CI jobs ran on the machine's CPU all the
+time, so compare the rows with one another and not with the table above. Milliseconds,
+the lowest and the highest value of three runs; on Linux each run was made four times
+and the one beside the least other CPU load counts:
+
+| System | Image | Descriptors | Median | 95th percentile | 99th percentile | Largest |
+|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | no | 8.21 - 9.91 | 9.29 - 17.8 | 15.3 - 21.2 | 16.1 - 29.4 |
+| Linux | 1920x1080 | yes | 10.4 - 11.3 | 18.2 - 18.3 | 19.8 - 23.6 | 21.5 - 32.1 |
+| Linux | 3840x2160 | no | 20.1 - 20.2 | 26.3 - 26.6 | 27.1 - 28.0 | 28.9 - 29.7 |
+| Linux | 3840x2160 | yes | 25.6 - 26.0 | 31.7 - 32.6 | 33.7 - 34.4 | 36.2 - 39.3 |
+| Windows | 1920x1080 | no | 9.75 - 9.98 | 11.3 - 12.0 | 13.0 - 21.6 | 21.7 - 25.3 |
+| Windows | 1920x1080 | yes | 9.93 - 11.1 | 11.1 - 12.9 | 12.4 - 14.0 | 13.7 - 15.7 |
+| Windows | 3840x2160 | no | 19.8 - 20.2 | 21.1 - 21.8 | 22.1 - 22.6 | 22.9 - 23.6 |
+| Windows | 3840x2160 | yes | 25.3 - 27.1 | 26.8 - 29.0 | 27.7 - 30.5 | 28.6 - 32.1 |
+
+- The descriptors add about 2 ms per frame at 1920x1080 and 6 to 7 ms at 3840x2160.
+  Take the first from the Linux rows: on Windows the card happened to run at about
+  1000 MHz in the runs without descriptors and at 1569 MHz in those with them, which
+  hides most of the difference.
+- At 1920x1080 the segments and their descriptors together stay within the 20 ms of the
+  line detection for 95 of 100 frames, so 13 ms are left for matching them.
+- At 3840x2160 with descriptors, more than 1 of 100 frames took longer than the 33.3 ms
+  between two frames on Linux, and none on Windows. A second frame in the stream absorbs
+  that: none of these runs dropped one. Beside a CI job on more than three cores,
+  another run on Linux dropped 2 of 600.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 

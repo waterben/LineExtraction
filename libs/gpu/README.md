@@ -35,7 +35,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedStereoLineFilter** | `gpu/line_filter.hpp` | The candidate pairs of the lines of a rectified stereo image pair, chosen on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedMotionLineFilter** | `gpu/line_filter.hpp` | The same for the lines of two frames of a video |
 | **LsdChains** | `gpu/lsd_chains.hpp` | A line segment detector that links edge pixels by local rules, from the image to the segments on the CPU or on a CUDA device as the policy decides per image |
-| **LineStream** | `gpu/line_stream.hpp` | Detects the segments of `LsdChains` frame after frame in the background, for a camera or a video |
+| **LineStream** | `gpu/line_stream.hpp` | Detects the segments of `LsdChains` frame after frame in the background, for a camera or a video, with their LBD descriptors where asked for |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_edges** | `gpu/calibrate.hpp` | Times the edge sources of the Sobel, Scharr and Laplace kind the same way and adds them to the device's `Calibration` |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
@@ -386,6 +386,28 @@ nothing but time: the frame is detected on the CPU, from its copy in host memory
 error of the CPU path is thrown by the `pop` of its frame. A region of a larger image
 is copied and then detected as an image of its own, unlike in `LsdChains`.
 
+With `descriptors` in the settings, a result also has the LBD descriptor of every
+segment, one row of `CV_32FC1` per segment, which `SwitchedMatcher` takes:
+
+```cpp
+settings.descriptors = lsfm::LbdSpec{};      // 9 bands of 7 rows, 72 values per segment
+...
+const auto lines = stream.pop();
+use(lines->segments, lines->descriptors);    // row i describes segment i
+```
+
+They are what `SwitchedLbd` gives for the segments and the Sobel derivatives of the
+frame, with as many taps as the detection uses. A frame detected on a device is
+described there: the kernels read the derivatives, the points and the fitted segments
+the detection left in device memory, so no image and no line is uploaded for them, and
+only the band sums come back. The line of a segment is computed on the device with the
+operations `LineSegment<float>` uses, none of them fused, so the descriptors equal the
+CPU's to the last bit in a build whose CPU code fuses none either. A frame detected on
+the CPU is described by a `SwitchedLbd` with the stream's policy, since the descriptors
+of a small frame can be faster on the device although its detection is not.
+`descriptor_choice` says where they were computed. A device that fails in either stage
+has the frame detected on the CPU.
+
 The first frame on a device can take seconds: a build without code for the card's own
 architecture leaves it to the driver to compile the kernels. Push one frame of the
 camera's size and `pop` it before the camera starts, which also allocates the
@@ -677,7 +699,7 @@ found. `LsdCC` runs on one thread, the CPU form of `LsdChains` on all of OpenCV'
 `bench_line_stream` times `LineStream` beside `LsdChains` in mode `cpu` and `cuda` on
 moving frames of 1920x1080 and 3840x2160 pixels: `BM_OneByOne` is the time from a
 frame to its segments, `BM_Full` the time between two results while a second frame
-is always in the stream.
+is always in the stream. `BM_Described` is `BM_OneByOne` with the LBD descriptors.
 
 ## Measuring the crossover
 

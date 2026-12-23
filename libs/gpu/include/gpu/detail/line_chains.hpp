@@ -37,11 +37,18 @@ struct LineChains {
   std::vector<FittedRange> segments{};  ///< @brief The segments, in chain order and then by ascending begin
 };
 
+/// @brief The gradient a detection computed for its image.
+struct ChainGradient {
+  cv::Mat dx{};  ///< @brief `CV_16S`, the Sobel derivative in x; empty for an image of fewer than three rows or columns
+  cv::Mat dy{};  ///< @brief `CV_16S`, the Sobel derivative in y, with the size of `dx`
+};
+
 /// @brief The edges of an image, as the linking reads them.
 struct ChainEdges {
-  cv::Mat direction_map{};  ///< @brief `CV_8S`, the direction of an edge pixel as `FastNMS8` numbers it, else -1
-  cv::Mat magnitude{};      ///< @brief `CV_32S`, the squared gradient magnitude
-  int high = 0;             ///< @brief A chain needs a pixel whose magnitude is above this
+  cv::Mat direction_map{};   ///< @brief `CV_8S`, the direction of an edge pixel as `FastNMS8` numbers it, else -1
+  cv::Mat magnitude{};       ///< @brief `CV_32S`, the squared gradient magnitude
+  int high = 0;              ///< @brief A chain needs a pixel whose magnitude is above this
+  ChainGradient gradient{};  ///< @brief The gradient they were found in
 };
 
 /// @brief Find the edge pixels of an image with the Sobel gradient and the suppression `LsdCC` uses, on the CPU.
@@ -96,10 +103,13 @@ void link_chains(const ChainEdges& edges, int min_pixels, int max_gap, LineChain
 /// @brief Find the edges of an image, link them, split the chains and fit the segments.
 /// @param image A non-empty `CV_8UC1` image with at most 32767 rows and columns.
 /// @param settings The settings.
+/// @param[out] gradient Receives the gradient the edges were found in, unless it is null.
 /// @return The points, the chains and the segments.
 /// @throws cv::Exception For another image, a kernel size other than 3 and 5, or settings `split_chains` or
 /// `link_chains` refuses.
-[[nodiscard]] LineChains detect_line_chains(const cv::Mat& image, const ChainSettings& settings);
+[[nodiscard]] LineChains detect_line_chains(const cv::Mat& image,
+                                            const ChainSettings& settings,
+                                            ChainGradient* gradient = nullptr);
 
 /// @brief The segments as the line segments the detectors of `lib_lsd` give.
 /// @tparam FT The floating-point type of the line segments.

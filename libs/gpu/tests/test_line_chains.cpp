@@ -8,11 +8,14 @@
 /// @brief Tests of the line detector that links edge pixels by local rules: each rule on hand-built edges, the chains
 /// on drawn images, the split and the fit against LsdCC, and the CUDA kernels against the CPU form
 
+#include <gpu/detail/chain_switch.hpp>
 #include <gpu/detail/device_frame.hpp>
 #include <gpu/detail/device_line_chains.hpp>
 #include <gpu/detail/line_chains.hpp>
 #include <gpu/environment.hpp>
+#include <gpu/lbd.hpp>
 #include <lsd/lsd_cc.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include <gtest/gtest.h>
 
@@ -29,6 +32,11 @@
 
 namespace {
 
+using lsfm::BackendContext;
+using lsfm::BackendMode;
+using lsfm::BackendPolicy;
+using lsfm::LbdSpec;
+using lsfm::SwitchedLbd;
 using lsfm::detail::ChainEdges;
 using lsfm::detail::ChainPoint;
 using lsfm::detail::ChainSettings;
@@ -36,6 +44,7 @@ using lsfm::detail::ChainTimes;
 using lsfm::detail::DeviceFrame;
 using lsfm::detail::DeviceLineChains;
 using lsfm::detail::FittedRange;
+using lsfm::detail::LbdBands;
 using lsfm::detail::LineChains;
 using lsfm::detail::PointRange;
 
@@ -811,6 +820,82 @@ TEST(LineChainsOnDevice, WhatTheReferenceRefusesThrows) {
   settings = ChainSettings{};
   settings.max_gap = -1;
   EXPECT_THROW(detect(img, settings), cv::Exception);
+}
+
+/// @brief The descriptors `SwitchedLbd` gives on the CPU for the segments that have a line.
+cv::Mat described_on_cpu(const cv::Mat& image, LineChains chains, const LbdSpec& spec, int taps) {
+  lsfm::detail::remove_undirected(chains);
+  cv::Mat dx;
+  cv::Mat dy;
+  cv::Sobel(image, dx, CV_16S, 1, 0, taps);
+  cv::Sobel(image, dy, CV_16S, 0, 1, taps);
+  BackendPolicy policy;
+  policy.mode = BackendMode::kCpu;
+  SwitchedLbd lbd(spec, policy, BackendContext());
+  return lbd.describe(dx, dy, lsfm::detail::to_line_segments<float>(chains));
+}
+
+/// @brief The number of values that differ; two that are not a number do not.
+int different_values(const cv::Mat& a, const cv::Mat& b) {
+  int different = 0;
+  for (int row = 0; row != a.rows; ++row) {
+    for (int col = 0; col != a.cols; ++col) {
+      const float x = a.at<float>(row, col);
+      const float y = b.at<float>(row, col);
+      if (!(x == y || (std::isnan(x) && std::isnan(y)))) ++different;
+    }
+  }
+  return different;
+}
+
+TEST(LineChainsOnDevice, DescribesTheSegmentsOfTheLastImage) {
+  const auto device = make_device();
+  if (!device) return;
+  const LbdBands<float> bands(9, 7);
+  EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));
+
+  std::vector<cv::Mat> inputs = images();
+  // Closed contours of a few pixels, some of which spread equally in every direction and have no line.
+  cv::Mat dots(300, 300, CV_8UC1, cv::Scalar(20));
+  for (int i = 0; i != 36; ++i) {
+    cv::circle(dots, cv::Point(25 + i % 6 * 50, 25 + i / 6 * 50), i % 4, cv::Scalar(220), cv::FILLED);
+  }
+  inputs.push_back(dots);
+  std::size_t rows = 0;
+  std::size_t without_a_line = 0;
+  for (std::size_t i = 0; i != inputs.size(); ++i) {
+    for (const int taps : {3, 5}) {
+      SCOPED_TRACE(std::to_string(i) + " with " + std::to_string(taps) + " taps");
+      ChainSettings settings;
+      settings.kernel_size = taps;
+      settings.min_pixels = 2;
+      const LineChains found = device->detect(inputs[i], settings);
+      for (const LbdSpec& spec : {LbdSpec{9, 7}, LbdSpec{2, 5}}) {
+        const cv::Mat expected = described_on_cpu(inputs[i], found, spec, taps);
+        const cv::Mat descriptors = device->describe(LbdBands<float>(spec.bands, spec.band_width));
+        ASSERT_EQ(descriptors.type(), CV_32FC1);
+        ASSERT_EQ(descriptors.size(), expected.size());
+        EXPECT_EQ(different_values(descriptors, expected), 0);
+        rows += static_cast<std::size_t>(expected.rows);
+        without_a_line += found.segments.size() - static_cast<std::size_t>(expected.rows);
+      }
+    }
+  }
+  std::cout << rows << " descriptors, " << without_a_line << " segments without a line\n";
+  EXPECT_GT(rows, 10000U);
+  EXPECT_GT(without_a_line, 0U);
+
+  // The one segment of this image is a contour that has no line.
+  cv::Mat dot(40, 40, CV_8UC1, cv::Scalar(20));
+  cv::circle(dot, cv::Point(20, 20), 3, cv::Scalar(220), cv::FILLED);
+  ChainSettings unsplit;
+  unsplit.error_distance = 20.F;
+  EXPECT_EQ(device->detect(dot, unsplit).segments.size(), 1U);
+  EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));
+
+  // What an image without a segment, or one that is refused, leaves behind has no descriptor.
+  static_cast<void>(device->detect(cv::Mat(50, 40, CV_8UC1, cv::Scalar(90)), ChainSettings{}));
+  EXPECT_EQ(device->describe(bands).size(), cv::Size(72, 0));
 }
 
 TEST(LineChainsOnDevice, TheTimesAreMeasuredOnRequest) {
