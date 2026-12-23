@@ -604,7 +604,7 @@ of a failing device, the kept device memory and the result's reference are those
 of `SwitchedLbd` above.
 
 The CPU filter skips most pairs by its bins, so the GPU wins later than elsewhere:
-on a GTX 1060 from about 1000 lines per side for the motion and from 4000 for the
+on a GTX 1060 from about 250 lines per side for the motion and from 500 for the
 stereo filter ([results](../../evaluation/performance/README.md#oxygen-the-line-filters)).
 Without a calibration and with the default `min_pixels`, `auto` uses these
 thresholds of the filters' own.

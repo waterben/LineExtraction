@@ -338,11 +338,13 @@ TEST(CpuPath, TheThresholdCountsThePairs) {
 }
 
 TEST(CpuPath, FewLinesStayOnTheCpuWithoutACalibration) {
+  // 90000 and 40000 pairs: below the thresholds of 250000 and 62500, the first above the library's 76800.
   const Lines lines = random_lines(300, 12, 0.0F);
+  const Lines fewer = random_lines(200, 12, 0.0F);
   SwitchedStereoLineFilter stereo(stereo_spec(), policy_of(BackendMode::kAuto), context_with(true));
   SwitchedMotionLineFilter motion(motion_spec(), policy_of(BackendMode::kAuto), context_with(true));
   stereo.candidates(lines, lines);
-  motion.candidates(lines, lines, Vec2f(0.0F, 0.0F));
+  motion.candidates(fewer, fewer, Vec2f(0.0F, 0.0F));
   EXPECT_FALSE(chose_cuda(stereo.choice())) << stereo.choice().reason;
   EXPECT_FALSE(chose_cuda(motion.choice())) << motion.choice().reason;
 }

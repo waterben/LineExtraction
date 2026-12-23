@@ -64,7 +64,8 @@ Covers: An operation can have a default threshold of its own
   - Change: `openspec/changes/gpu-line-matcher/tasks.md`
   - Validate: `bazel test --//tools/bazel/features:cuda=true --test_env=LSFM_REQUIRE_CUDA_DEVICE=1 //evaluation/performance:test_cuda //libs/gpu:all`
   - Outcome: at 10cd872 on a GTX 1060 with CUDA 12.6, 21 of 21 targets pass on Linux and on Windows (405 cases pass; the one skipped is for a machine without a device). Every device case of the matchers and filters ran
-- [ ] 5.2 Set the default thresholds from the times on the GTX 1060 and record them
+- [x] 5.2 Set the default thresholds from the times on the GTX 1060 and record them
   - Test: none -- the thresholds are measured values; the cases of 1.1 hold with any of them
   - Change: `libs/gpu/src/backend.cpp`, `evaluation/performance/README.md`, `evaluation/performance/calibration/oxygen-gtx1060-matchers.json`, `libs/gpu/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/gpu:test_backend //libs/gpu:test_switched_line_filter`
+  - Outcome: line pairs from which `auto` takes the GPU: `filter.stereo` 250000, `filter.motion`, `match.stereo` and `match.motion` 62500. The filters' calibration file is measured again, since the pair kernel changed

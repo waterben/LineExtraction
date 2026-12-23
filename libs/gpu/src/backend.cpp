@@ -39,10 +39,10 @@ std::uint64_t parse_count(const std::string& name, const std::string& value, std
 
 // Line pairs from which the GPU wins on a GTX 1060, copies included.
 constexpr std::pair<const char*, std::uint64_t> kOwnMinPixels[] = {
-    {"filter.motion", 1000000},
-    {"filter.stereo", 1000000},
-    {"match.motion", 100000},
-    {"match.stereo", 100000},
+    {"filter.motion", 62500},
+    {"filter.stereo", 250000},
+    {"match.motion", 62500},
+    {"match.stereo", 62500},
 };
 
 }  // namespace

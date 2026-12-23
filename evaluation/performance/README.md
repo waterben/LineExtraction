@@ -443,38 +443,74 @@ decides: the CPU is faster up to 100 lines, the GPU from 250.
 ### oxygen: the line filters
 
 `SwitchedStereoLineFilter` and `SwitchedMotionLineFilter` with their default
-settings on the same card and build, measured on 2026-12-22 on Linux: as many lines
-of 20 to 180 pixels on both sides, drawn at random in 1920x1080 pixels, copies
-included. The CPU path is `create` of `StereoLineFilter` and of `MotionLineFilter`
-on one thread. The GPU's lists equal the CPU's, on Linux and natively on Windows
-(the `DeviceMatchesCpu` cases of `test_switched_line_filter`). The motion filter
-had no largest distance then; its default of 200 pixels now drops about 4 in 10 of
-the pairs kept below.
+settings on the same card and build, measured on 2026-12-23: as many lines of 20 to
+180 pixels on both sides, drawn at random in 1920x1080 pixels, copies included. The
+CPU path is `create` of `StereoLineFilter` and of `MotionLineFilter` on one thread.
+The GPU's lists equal the CPU's, on Linux and natively on Windows (the
+`DeviceMatchesCpu` cases of `test_switched_line_filter`).
 
-`bench_line_filter`, means of 3 repetitions; the motion rows are those of a second
-run, since one repetition of the first, at 4000 lines, took about twice as long as
-the others:
+`bench_line_filter`, medians of 5 repetitions on Linux and of 3 on Windows:
 
-| Filter | Lines per side | Pairs kept | CPU | GPU | CPU time / GPU time |
-|---|---|---|---|---|---|
-| Stereo | 1000 | 8983 | 0.91 ms | 1.79 ms | 0.5 |
-| Stereo | 4000 | 142469 | 14.1 ms | 6.69 ms | 2.1 |
-| Stereo | 10000 | 892645 | 101 ms | 18.1 ms | 5.6 |
-| Motion | 1000 | 2632 | 1.23 ms | 1.09 ms | 1.1 |
-| Motion | 4000 | 42888 | 7.92 ms | 3.92 ms | 2.0 |
-| Motion | 10000 | 268091 | 38.2 ms | 10.2 ms | 3.7 |
+| Filter | Lines per side | Pairs kept | CPU, Linux | GPU, Linux | CPU, Windows | GPU, Windows |
+|---|---|---|---|---|---|---|
+| Stereo | 300 | 836 | 0.088 ms | 0.23 ms | 0.11 ms | 0.20 ms |
+| Stereo | 1000 | 8983 | 1.03 ms | 0.49 ms | 1.09 ms | 0.37 ms |
+| Stereo | 4000 | 142469 | 15.2 ms | 3.83 ms | 15.3 ms | 4.06 ms |
+| Stereo | 10000 | 892645 | 101 ms | 24.5 ms | 96.1 ms | 25.5 ms |
+| Motion | 300 | 121 | 0.39 ms | 0.28 ms | 0.71 ms | 0.37 ms |
+| Motion | 1000 | 1433 | 1.88 ms | 0.77 ms | 2.70 ms | 0.77 ms |
+| Motion | 4000 | 23274 | 14.3 ms | 4.59 ms | 19.0 ms | 4.64 ms |
+| Motion | 10000 | 147205 | 78.7 ms | 24.9 ms | 94.9 ms | 24.2 ms |
 
-In the first run the GPU took 2.17 ms for the motion filter at 1000 lines, so
-there neither side wins reliably.
+The card's clock moved between 0.94 and 1.97 GHz during the runs, and CI jobs
+loaded some cores, during the Linux filter run most. Read the rows of a few hundred
+lines with that in mind.
 
-The two operations of an `lsfm_gpu_calibrate` run, medians of 9 repetitions from 50
-to 4000 lines per side, are in
-[oxygen-gtx1060-filters.json](calibration/oxygen-gtx1060-filters.json). The GPU
-wins `filter.motion` from 1000 lines per side and `filter.stereo` from 4000; at
-2000 the stereo filter takes 3.7 ms on both. The CPU skips most pairs by its bins,
-so the filters gain less than the descriptors do. The default `min_pixels` of 76800
-is far too low for them: without a calibration, `auto` takes the GPU from 278 lines
-per side, up to a millisecond slower than the CPU.
+The two operations of an `lsfm_gpu_calibrate` run on Linux, medians of 9
+repetitions from 50 to 4000 lines per side, are in
+[oxygen-gtx1060-filters.json](calibration/oxygen-gtx1060-filters.json). Two runs on
+Linux and one on Windows put the crossover of `filter.stereo` at 250000 to 1000000
+line pairs, and that of `filter.motion` at 2500 to 62500: the two sides are close
+around it. The default thresholds are 250000 pairs (500 lines per side) for
+`filter.stereo` and 62500 (250 lines) for `filter.motion`.
+
+### oxygen: the line matchers
+
+`SwitchedStereoLineMatcher` and `SwitchedMotionLineMatcher` with their default
+settings, measured on 2026-12-23 on the same card and build: `bench_line_matcher`
+matches lines of 20 to 180 pixels in a 1920x1080 image of noise with the same lines
+moved by 8 pixels, so that every line has a partner. A time is that of one call,
+from the gradients and lines on the host to the matches on the host. `StereoLineMatcher`
+and `MotionLineMatcher` of `lib_lfd` run on one thread, as does the CPU path of the
+switched classes, which takes about as long; the CPU columns below are the latter.
+Matches are equal on both backends
+(the `DeviceMatchesCpu` cases of `test_switched_line_matcher`).
+
+Medians of 5 repetitions on Linux and of 3 on Windows:
+
+| Matcher | Lines | Matches | CPU, Linux | GPU, Linux | CPU, Windows | GPU, Windows |
+|---|---|---|---|---|---|---|
+| Stereo | 100 | 100 | 1.58 ms | 4.63 ms | 1.74 ms | 2.86 ms |
+| Stereo | 300 | 300 | 7.15 ms | 4.45 ms | 6.38 ms | 3.20 ms |
+| Stereo | 1000 | 995 | 22.6 ms | 5.15 ms | 21.3 ms | 3.43 ms |
+| Stereo | 4000 | 3961 | 103 ms | 7.73 ms | 93.1 ms | 6.47 ms |
+| Stereo | 10000 | 9886 | 264 ms | 15.1 ms | 269 ms | 13.9 ms |
+| Motion | 100 | 91 | 1.73 ms | 4.23 ms | 2.10 ms | 3.05 ms |
+| Motion | 300 | 281 | 6.73 ms | 4.05 ms | 7.19 ms | 3.16 ms |
+| Motion | 1000 | 958 | 23.0 ms | 4.51 ms | 22.8 ms | 3.77 ms |
+| Motion | 4000 | 3856 | 87.0 ms | 9.03 ms | 95.7 ms | 8.68 ms |
+| Motion | 10000 | 9645 | 269 ms | 21.7 ms | 272 ms | 22.6 ms |
+
+With descriptors the caller already has (`match_descriptors`, stereo), the two
+backends take the same time at 1000 lines (CPU 0.78 ms, GPU 0.74 ms on Linux), and
+the GPU is 11 times as fast at 10000 (64.2 ms against 5.6 ms).
+
+The calibration of the two operations is in
+[oxygen-gtx1060-matchers.json](calibration/oxygen-gtx1060-matchers.json). Its two
+sets of lines are drawn apart from each other, the CPU path describes only lines
+with a candidate, and its crossover therefore comes out at 250000 line pairs, above
+what lines with partners show. The default threshold of `match.stereo` and
+`match.motion` is 62500 pairs (250 lines per side), after the table above.
 
 ### oxygen: the edge sources and the line detectors
 

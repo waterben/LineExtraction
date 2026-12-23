@@ -18,22 +18,25 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
 (`SwitchedLbd`), the left-right descriptor of the stereo and motion matchers
-(`SwitchedLrDescriptor`) and their line filters (`SwitchedStereoLineFilter`,
-`SwitchedMotionLineFilter`) are done.
+(`SwitchedLrDescriptor`), their line filters (`SwitchedStereoLineFilter`,
+`SwitchedMotionLineFilter`) and both matchers from end to end
+(`SwitchedStereoLineMatcher`, `SwitchedMotionLineMatcher`) are done.
 
-- **Stereo and motion matching from end to end on the GPU.** `StereoLineMatcher`
-  and `MotionLineMatcher` compute descriptors, filter, compare and check left
-  against right. The first two stages have a GPU path. The distance of two
-  left-right descriptors is the product of their halves' distances, which
-  `SwitchedMatcher` does not compute, and it needs to run on the filter's pairs
-  alone. Build a switched matcher of all four stages and time it against the CPU's.
+- **The calibration times the line matchers on lines without partners.**
+  `lsfm_gpu_calibrate` draws the two sets of lines apart from each other. The CPU
+  path describes only lines with a candidate, so at few lines it does less work
+  than on two views of a scene, and the crossover of `match.stereo` and
+  `match.motion` comes out near 250000 line pairs. `bench_line_matcher`, whose
+  lines have partners, puts it between 10000 and 90000. A file of a calibration
+  replaces the default threshold with the higher one. Draw the second set as the
+  first moved by a few pixels, and measure again.
 
-- **The line filters start late on the GPU.** Without a calibration `auto` sends them
-  to the GPU from 278 lines per side, but a GTX 1060 wins from about 1000 (motion)
-  and 4000 (stereo). One thread tests a first line against every second one, so few lines leave
-  most of the card idle: split the second lines among threads and measure again. If
-  the crossover stays far above `kDefaultMinPixels`, let an operation bring a default
-  threshold of its own.
+- **The line filters may be slower than before at 10000 lines per side.** On a
+  GTX 1060 the pair kernel of 64 pairs per thread takes 24.5 ms for the stereo
+  filter there, where the kernel with one thread per first line took 18.1 ms in an
+  earlier run. The card's clock differed between the runs, so build both and time
+  them side by side. If it holds, the threads of a warp each read other second
+  lines; let them test the same ones.
 
 ## GPU line detector
 
