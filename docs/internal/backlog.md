@@ -16,39 +16,12 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Edge detection
 
-- **A response that only touches zero counts as a crossing.** In `zc_base`
-  (`edge/zc.hpp`), minus, zero, minus still counts as a crossing along rows and
-  along columns, although the sign does not change (observed on a test image).
-  Decide whether it should.
-- **The step of a crossing wraps in a `short` Laplacian.** `edge/zc.hpp` stores
-  the difference of two responses in the Laplacian's type, so a step beyond 32767
-  wraps and the crossing can be lost (found by reading the code). No code in the
-  repository uses a Laplacian that strong.
 - **The search for "fast" presets ignores how much it finds.**
   `optimize_presets.py` takes the parameters with the highest precision, so among
   many samples it picks a set that finds almost nothing: of 300 samples for
   `LsdHoughP`, the winner finds 11 lines per York Urban image and 2 per Wireframe
   image, so its "fast" preset was not replaced. Give this target a lowest recall
   before the other detectors, tuned with 10 samples, are tuned with more.
-- **`LineTracer::tracePoints` with indexes does not build.** The overloads of
-  `tracePoints` (`edge/line_tracer.hpp`) that take indexes compile in no
-  program: they assign to `const` points, and the forwarding overloads pass
-  their arguments in the wrong order. No overload of `tracePoints` hands the `id`
-  it takes to its segments. No code calls the ones with indexes; fix or remove
-  them.
-- **A 7-tap Sobel and larger saturate `short` on an 8-bit image**, and
-  `SobelDerivative::max()` times the intensity wraps around, so
-  `gradientRange()`, `magnitudeRange()` and every threshold derived from them
-  are arbitrary: on `short` and `int`, `gradientRange().upper` is 12240 for 5
-  taps and 32128 for 7 taps, where the real maximum is 163200. The suppression from
-  a direction map (`es_use_dir`) also drops a saturated diagonal edge, whose
-  pixels tie: unlike the one from the gradient, it does not see the saturation. A
-  wider gradient type, a scaled kernel or a saturated range would do.
-- **`AbsoluteMagnitude` ignores its magnitude type for an image.** With `short`
-  gradients and an `int` magnitude it returns a `CV_16S` image, which saturates
-  at 32767, where its scalar form gives 65534. A `DerivativeGradient` on it hands
-  that image to `FastNMS8` as `int`, which reads past its end. The test
-  `MagnitudeTest.L1Mat` holds the wrong type and has to change with a fix.
 
 ## Descriptors and matchers
 
@@ -118,10 +91,6 @@ before and after.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
-- **`LsdEP` runs its segments both ways.** The segments and support points of
-  `LsdCC`, `LsdCP` and `LsdEL` always run with the bright side on the left. Of the 20
-  that `LsdEP` finds in the image of `test_lsd_support`, 4 have it on the right.
-  Make it run all of them the same way and add it to that test.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

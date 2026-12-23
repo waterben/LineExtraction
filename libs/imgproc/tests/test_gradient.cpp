@@ -12,6 +12,8 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
+#include <string>
 
 // A float magnitude (MT) keeps the fraction that an integer one cuts off
 using Grad = lsfm::DerivativeGradient<uchar, short, float, float>;
@@ -70,4 +72,63 @@ TEST(GradientTest, DefaultMagnitudeIsTheIntegerNorm) {
     }
   }
   EXPECT_GT(truncated, 0) << "no pixel tells truncation from rounding";
+}
+
+namespace {
+
+/// A derivative whose response to a full step exceeds short: 51000 across an edge and 25500 along it.
+template <class IT, class GT>
+struct WideDerivative : lsfm::ValueManager {
+  void process(const cv::Mat& img, cv::Mat& gx, cv::Mat& gy) const {
+    cv::Sobel(img, gx, cv::DataType<GT>::type, 1, 0, 3, 50);
+    cv::Sobel(img, gy, cv::DataType<GT>::type, 0, 1, 3, 50);
+  }
+  lsfm::DerivativeMax<GT> max() const { return {200, 150, 100}; }
+  std::string name() const { return "wide"; }
+};
+
+/// The largest value of a full step across the columns.
+template <class GRAD>
+double largest_gx(GRAD& grad) {
+  cv::Mat step(70, 80, CV_8U, cv::Scalar(0));
+  step.colRange(40, step.cols).setTo(255);
+  grad.process(step);
+  double largest = 0;
+  cv::minMaxLoc(grad.gx(), nullptr, &largest);
+  return largest;
+}
+
+}  // namespace
+
+TEST(GradientTest, RangesDoNotWrap) {
+  constexpr int kLimit = std::numeric_limits<short>::max();
+  {
+    lsfm::DerivativeGradient<uchar, short, int, float, WideDerivative, lsfm::QuadraticMagnitude> grad;
+    EXPECT_EQ(grad.gradientRange().upper, kLimit);
+    EXPECT_EQ(grad.gradientRange().lower, -kLimit);
+    EXPECT_EQ(grad.magnitudeRange().upper, kLimit * kLimit + 25500 * 25500);
+    EXPECT_EQ(largest_gx(grad), kLimit);
+  }
+  {
+    const lsfm::DerivativeGradient<uchar, short, float, float, WideDerivative, lsfm::Magnitude> grad;
+    EXPECT_FLOAT_EQ(grad.magnitudeRange().upper, std::sqrt(static_cast<float>(kLimit * kLimit + 25500 * 25500)));
+  }
+  {
+    // a diagonal edge, with 38250 cut off in both directions
+    const lsfm::DerivativeGradient<uchar, short, int, float, WideDerivative, lsfm::AbsoluteMagnitude> grad;
+    EXPECT_EQ(grad.magnitudeRange().upper, 2 * kLimit);
+  }
+}
+
+TEST(GradientTest, SobelRangeIsTheLargestResponse) {
+  lsfm::DerivativeGradient<uchar, short, int, float, lsfm::SobelDerivative, lsfm::QuadraticMagnitude> grad;
+  for (int taps = 3; taps <= 31; taps += 2) {
+    SCOPED_TRACE(taps);
+    grad.value("grad_kernel_size", taps);
+    const int upper = grad.gradientRange().upper;
+    EXPECT_EQ(upper, taps == 3 ? 1020 : (taps == 5 ? 12240 : 32640));
+    EXPECT_EQ(largest_gx(grad), upper);
+    const int along = 255 * grad.derivativeMax().max_3rd;
+    EXPECT_EQ(grad.magnitudeRange().upper, upper * upper + along * along);
+  }
 }

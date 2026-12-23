@@ -88,6 +88,10 @@ gauss.process(image, gx, gy);
 auto dm = sobel.max();  // DerivativeMax{max_1st, max_2nd, max_3rd}
 ```
 
+A Sobel kernel of 7 taps or more from an 8-bit image to `short` is scaled, because its
+largest response does not fit: a step of one gray value gives 128, one of 255 gives
+32640. With 3 and 5 taps a step of one gray value gives 4 and 48.
+
 ### Gradient Interface
 
 Unified interface for gradient computation with magnitude and direction.
