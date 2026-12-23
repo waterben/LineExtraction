@@ -15,6 +15,7 @@ project_pybind_library(
         "//libs/geometry:lib_geometry",
         "//libs/gpu:lib_gpu",
         "//libs/imgproc:lib_imgproc",
+        "//libs/lsd:lib_lsd",
         "@cvnp",
     ],
 )
@@ -24,15 +25,17 @@ project_pybind_module(
     name = "le_gpu",
     srcs = ["src/module_le_gpu.cpp"],
     # le_geometry registers the line segments the line descriptors and filters take, le_edge the interface of the edge
-    # sources, and le_imgproc, which le_edge imports, the base of that.
+    # sources, le_lsd the base of the line detector, and le_imgproc what both of them import.
     py_deps = [
         "//libs/edge/python:le_edge_py",
         "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
     ],
     stub_deps = [
         "//libs/edge/python:le_edge.so",
         "//libs/geometry/python:le_geometry.so",
         "//libs/imgproc/python:le_imgproc.so",
+        "//libs/lsd/python:le_lsd.so",
     ],
     deps = [":gpu_python_pybind"],
 )
@@ -46,6 +49,7 @@ project_pybind_tests(
         "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
         "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

@@ -20,7 +20,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [split.cpp](src/split.cpp) | Edge segment splitting and refinement |
 | [spe.cpp](src/spe.cpp) | Sub-pixel edge localization: linear, quadratic, Gaussian interpolation |
 | [line_fit.cpp](src/line_fit.cpp) | Line fitting on edge segments |
-| [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, CP, EL, EP, Burns, FGIOI) |
+| [lsd.cpp](src/lsd.cpp) | Line Segment Detection variants (CC, chains, CP, EL, EP, Burns, FGIOI), each on one thread except `Lsd Chains CPU MT`, `LsdChains` on all cores |
 | [gpuConv.cpp](src/gpuConv.cpp) | GPU convolution: CPU (one thread and all cores) vs OpenCL vs CUDA |
 | [gpuFFT.cpp](src/gpuFFT.cpp) | GPU FFT: CPU (one thread and all cores) vs OpenCL vs CUDA with memory transfer analysis |
 | [gpuGradient.cpp](src/gpuGradient.cpp) | GPU gradient: Sobel x and y derivatives, CPU (one thread and all cores) vs CUDA with and without transfers, and the switched gradient of `lib_gpu` (with magnitude and direction) in mode cpu, cuda and auto |
@@ -32,7 +32,7 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 | [support/parallel_bands.hpp](support/parallel_bands.hpp) | The multi-threaded CPU baselines (banded filters, a parallel FFT) and the scope that pins OpenCV to one thread, tested by `test_parallel_bands` |
 
 A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
-compares the line chains of `lib_gpu`, a prototype, with `LsdCC` on annotated
+compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
 
 ## Building & Running
@@ -547,6 +547,37 @@ The times are those of commit 8722658. After it, the linking of the CPU and of t
 began to follow edge pixels of direction 0, which changes the edge map `LsdHoughP` and
 `LsdHough` read, so all of their rows may differ a little today.
 
+### oxygen: the line chain detector
+
+`LsdChains` with its default settings on the same card and build, measured on
+2026-12-23, from the image in host memory to the segments there, on images of random
+strokes under weak noise, one stroke per 4000 pixels. The CPU form runs on OpenCV's
+12 threads, `LsdCC` on one. The GPU finds the CPU's segments, up to the rounding of
+the fit, on Linux and natively on Windows (the `DeviceMatchesCpu` case of
+`test_lsd_chains`).
+
+`bench_lsd_chains`, medians of 5 repetitions:
+
+| System | Image | Segments, `LsdChains` / `LsdCC` | `LsdCC` | `LsdChains`, CPU | `LsdChains`, GPU | `LsdCC` time / GPU time | CPU time / GPU time |
+|---|---|---|---|---|---|---|---|
+| Linux | 640x480 | 359 / 407 | 7.98 ms | 6.58 ms | 5.46 ms | 1.5 | 1.2 |
+| Linux | 1920x1080 | 2478 / 2923 | 58.0 ms | 39.9 ms | 7.75 ms | 7.5 | 5.1 |
+| Linux | 3840x2160 | 10207 / 11689 | 248 ms | 189 ms | 18.8 ms | 13.2 | 10.1 |
+| Windows | 640x480 | 359 / 407 | 7.41 ms | 6.67 ms | 3.42 ms | 2.2 | 2.0 |
+| Windows | 1920x1080 | 2478 / 2923 | 52.5 ms | 38.4 ms | 6.35 ms | 8.3 | 6.0 |
+| Windows | 3840x2160 | 10207 / 11689 | 216 ms | 153 ms | 18.0 ms | 12.0 | 8.5 |
+
+On Linux the GPU's times vary between repetitions: their coefficient of variation is
+32 percent at 640x480, 10 at 1920x1080 and 15 at 3840x2160.
+
+The operation of an `lsfm_gpu_calibrate` run on Linux, medians of 9 repetitions, is in
+[oxygen-gtx1060-lsd-chains.json](calibration/oxygen-gtx1060-lsd-chains.json). The GPU
+wins from 307200 pixels (640x480), and so it did in a second run. Single GPU samples
+jump there too, for a reason that is not known: at 1920x1080 this run gives 15.0 ms and
+the second one 8.3. The default `min_pixels` of 76800 is too low for the detector:
+without a calibration, `auto` takes the GPU from 320x240 on, where it was 2 ms slower
+than the CPU, and in the second run 9 ms.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
@@ -782,7 +813,7 @@ both GPUs at every size, with the transfer.
 
 ### The line chains beside LsdCC
 
-The line chains of [`lib_gpu`](../../libs/gpu/README.md#the-line-chains-a-prototype)
+The line chains of [`lib_gpu`](../../libs/gpu/README.md#the-line-chain-detector)
 split and fit as `LsdCC` does but link the edge pixels by local rules, which a GPU
 can apply to all pixels at once. `compare_line_chains` measures what that does to
 the segments, on the 102 images of York Urban with 12 122 segments drawn by hand:
@@ -829,21 +860,27 @@ bazel run -c opt --//tools/bazel/features:cuda=true \
     //evaluation/performance:compare_line_chains -- --time 50
 ```
 
-On oxygen (GTX 1060, CUDA 12.6; Linux is in WSL), with the default parameters, in ms;
-each value is the median of 50 calls, and of three such runs the middle one. The
-stages are measured in calls of their own that wait for the device after each stage.
+On oxygen (GTX 1060, CUDA 12.6; a Ryzen 5 3600 with 12 logical processors; Linux is in
+WSL), with the default parameters, in ms. Each value is the median of 50 calls, on
+Linux the middle one of three such runs, on Windows of a single run, whose last
+seconds shared the machine with another job. `LsdCC` runs on one thread. The stages
+are those of the device, measured in calls of their own that wait for it after each
+stage.
 
-| System | Frame | Segments | `LsdCC` | line chains, CPU | line chains, GPU | edges | link | split | fit | download |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Linux | 1920x1080 | 1678 | 56.6 | 141.9 | 13.8 | 1.7 | 10.4 | 1.5 | 0.2 | 0.2 |
-| Linux | 3840x2160 | 5367 | 229.0 | 578.0 | 50.0 | 5.9 | 41.4 | 1.9 | 0.4 | 0.4 |
-| Windows | 1920x1080 | 1678 | 52.8 | 134.4 | 14.1 | 1.5 | 10.4 | 1.8 | 0.1 | 0.2 |
-| Windows | 3840x2160 | 5367 | 215.9 | 542.8 | 49.9 | 5.5 | 41.2 | 1.9 | 0.3 | 0.4 |
+| System | Frame | Segments | `LsdCC` | chains, CPU, all threads | chains, CPU, one thread | chains, GPU | edges | link | split | fit | download |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | 1678 | 55.5 | 50.1 | 86.1 | 8.5 | 1.8 | 4.7 | 1.8 | 0.2 | 0.2 |
+| Linux | 3840x2160 | 5367 | 221.9 | 192.0 | 348.1 | 17.4 | 5.7 | 9.1 | 1.6 | 0.3 | 0.4 |
+| Windows | 1920x1080 | 1678 | 52.8 | 39.9 | 80.4 | 7.3 | 1.5 | 3.8 | 1.5 | 0.1 | 0.1 |
+| Windows | 3840x2160 | 5367 | 216.1 | 151.0 | 325.0 | 16.4 | 5.5 | 8.6 | 1.6 | 0.3 | 0.4 |
 
-The device takes about a quarter of `LsdCC`'s time at both sizes, copies included.
-Three quarters of it and more go into the linking, which grows with the pixels of
-the image; the split and the fit hardly matter. Both CPU detectors run on one
-thread. The sequential form of the chains takes 2.5 times as long as `LsdCC`.
+From a 1920x1080 frame the device finds the segments in a seventh of `LsdCC`'s time,
+from a 3840x2160 one in a thirteenth, copies included. About half of it goes into the
+linking. At each size one of the three runs on Linux was slower on the device, 16.3 and
+26.1 ms, for a reason that is not known. On the CPU the chains take 10 to 14 percent
+less time than `LsdCC` on Linux and 24 to 30 percent less on Windows, with all
+threads; on one thread they take 1.5 to 1.6 times as long. On Windows, 27.2 of the
+39.9 ms are the edge stage, which runs on one thread as in `LsdCC`.
 
 ## Related
 

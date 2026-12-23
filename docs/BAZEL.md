@@ -105,7 +105,7 @@ in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
 `APPDATA`), which applies only on the device it was measured on. The rules are
 in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
 `bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradients,
-the edge sources, the frequency-domain operators, the line descriptors, the line filters and the descriptor matcher on the machine's CPU and GPU and writes that file; its
+the edge sources, the frequency-domain operators, the line descriptors, the line filters, the descriptor matcher and the line chain detector on the machine's CPU and GPU and writes that file; its
 `--sizes` and `--counts` options limit the sweep ([the command](../libs/gpu/README.md#measuring-the-crossover)).
 
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
@@ -384,7 +384,7 @@ The following opencv_contrib modules are available for use:
 | xfeatures2d | `@opencv_contrib//:xfeatures2d` | Extra 2D features (SIFT, SURF, DAISY) |
 | line_descriptor | `@opencv_contrib//:line_descriptor` | Line segment detection and description |
 | ximgproc | `@opencv_contrib//:ximgproc` | Extended image processing |
-| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU (CUDA builds only) |
+| cudaarithm | `@opencv_contrib//:cudaarithm` | Matrix arithmetic and FFT on the GPU, without `gemm`, which needs cuBLAS (CUDA builds only) |
 | cudafilters | `@opencv_contrib//:cudafilters` | Image filters on the GPU (CUDA builds only) |
 | cudawarping | `@opencv_contrib//:cudawarping` | Resize, remap, warp and pyramids on the GPU (CUDA builds only) |
 | cudafeatures2d | `@opencv_contrib//:cudafeatures2d` | Descriptor matchers, FAST and ORB on the GPU (CUDA builds only) |
@@ -442,6 +442,7 @@ Performance benchmarks using Google Benchmark:
 | `//libs/gpu:bench_lbd` | SwitchedLbd in mode cpu, cuda and auto | LBD descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_lr_descriptor` | SwitchedLrDescriptor in mode cpu, cuda and auto | Left-right descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_line_filter` | SwitchedStereoLineFilter and SwitchedMotionLineFilter in mode cpu, cuda and auto | Candidate pairs of lines ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_lsd_chains` | LsdChains in mode cpu, cuda and auto, and LsdCC | Line segment detection from the image to the segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 
 ```bash
 # Run all LSD benchmarks
@@ -667,7 +668,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 | `le_imgproc.so` + `.pyi` | Image processing module |
 | `le_edge.so` + `.pyi` | Edge detection module |
 | `le_geometry.so` + `.pyi` | Geometry primitives module |
-| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient, edge sources, frequency operators, line descriptors, line filters and matcher, and calibration module |
+| `le_gpu.so` + `.pyi` | CPU/CUDA backend policy, switched gradient, edge sources, frequency operators, line descriptors, line filters, matcher and line detector, and calibration module |
 | `le_eval.so` + `.pyi` | Evaluation framework module |
 | `le_lsd.so` + `.pyi` | Line segment detection module |
 | `le_lfd.so` + `.pyi` | Line feature descriptor / matcher module |
@@ -746,9 +747,9 @@ pip install bazel-bin/python/lsfm-0.0.0+cu126-*.whl
   file you want: where pip chooses from a directory with both, it takes the CUDA one,
   whose version sorts higher.
 - It holds no NVIDIA library. It requires NVIDIA's `nvidia-cuda-runtime-cu12`,
-  `nvidia-cublas-cu12`, `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about
-  1.2 GB, under [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load
-  the libraries from there.
+  `nvidia-cufft-cu12` and `nvidia-npp-cu12` from PyPI, about 540 MB, under
+  [NVIDIA's license](LICENSES.md#the-cuda-wheel), and its modules load the
+  libraries from there.
   The machine needs an NVIDIA driver to use the GPU and no CUDA toolkit; without a
   driver or a device the same wheel runs on the CPU.
 - The requirements are for the toolkit `containers/packages/toolchain.env` pins

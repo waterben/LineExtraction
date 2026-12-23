@@ -6,7 +6,7 @@
 //*****************************************************************************************
 /// @file test_line_chains.cpp
 /// @brief Tests of the line detector that links edge pixels by local rules: each rule on hand-built edges, the chains
-/// on drawn images, the split and the fit against LsdCC, and the CUDA kernels against the sequential reference
+/// on drawn images, the split and the fit against LsdCC, and the CUDA kernels against the CPU form
 
 #include <gpu/detail/device_line_chains.hpp>
 #include <gpu/detail/line_chains.hpp>
@@ -305,6 +305,27 @@ TEST(LineChains, TheChainsOfAnImageAreConsistent) {
     chains += out.chains.size();
   }
   EXPECT_GT(chains, 500U);
+}
+
+TEST(LineChains, TheNumberOfThreadsDoesNotChangeTheResult) {
+  const int threads = cv::getNumThreads();
+  std::vector<cv::Mat> frames = images();
+  // Contours that cross many rows, and chains whose heads lie far apart from each other.
+  cv::Mat tall(2000, 300, CV_8UC1, cv::Scalar(20));
+  cv::ellipse(tall, cv::Point(150, 1000), cv::Size(120, 950), 3, 0, 360, cv::Scalar(200), 9);
+  frames.push_back(tall);
+  for (const cv::Mat& image : frames) {
+    const ChainEdges edges = lsfm::detail::find_edges(image, ChainSettings{});
+    LineChains one;
+    cv::setNumThreads(1);
+    lsfm::detail::link_chains(edges, 2, one);
+    cv::setNumThreads(threads);
+    LineChains several;
+    lsfm::detail::link_chains(edges, 2, several);
+    ASSERT_FALSE(one.chains.empty());
+    EXPECT_TRUE(one.points == several.points);
+    EXPECT_TRUE(one.chains == several.chains);
+  }
 }
 
 TEST(LineChains, AnImageWithoutEdgesGivesNothing) {

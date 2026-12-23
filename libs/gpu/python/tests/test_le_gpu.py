@@ -10,6 +10,7 @@ import le_geometry
 import le_gpu
 import le_imgproc
 import le_lfd
+import le_lsd
 import numpy as np
 import pytest
 
@@ -967,6 +968,84 @@ def test_switched_lr_descriptor_rejects_bad_input() -> None:
         le_gpu.SwitchedLrDescriptor(lstep=0.0)
     with pytest.raises(ValueError, match="finite pos"):
         le_gpu.SwitchedLrDescriptor(pos=float("nan"))
+
+
+def rectangle_image() -> np.ndarray:
+    """Return a bright rectangle, 100 by 60 pixels, on dark ground."""
+    image = np.full((120, 160), 20, np.uint8)
+    image[30:90, 30:130] = 200
+    return image
+
+
+def test_lsd_chains_cpu_mode() -> None:
+    detector = le_gpu.LsdChains(policy=le_gpu.BackendPolicy(mode="cpu"))
+    assert isinstance(detector, le_lsd.LsdBase)
+    detector.detect(rectangle_image())
+    assert detector.backend == "cpu"
+    assert detector.reason
+    assert detector.operation == "lsd.chains"
+    assert len(detector.lines()) == len(detector.line_segments()) == 4
+    assert detector.image_data() == []
+
+    # One segment along each side, whichever way it runs, up to the corners.
+    sides = {"left": 0, "right": 0, "top": 0, "bottom": 0}
+    for x1, y1, x2, y2 in detector.end_points():
+        if abs(x1 - x2) < 1:
+            sides["left" if x1 < 80 else "right"] += 1
+            assert abs(y1 - y2) > 50
+        else:
+            assert abs(y1 - y2) < 1
+            sides["top" if y1 < 60 else "bottom"] += 1
+            assert abs(x1 - x2) > 90
+    assert set(sides.values()) == {1}
+
+
+def test_lsd_chains_settings() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    detector = le_gpu.LsdChains(
+        th_low=0.01, th_high=0.02, min_pix=80, err_dist=1.5, policy=policy
+    )
+    detector.detect(rectangle_image())
+    assert len(detector.line_segments()) == 2  # the short sides have 60 pixels
+    detector.set_value("edge_min_pixels", le_imgproc.Value(10))
+    detector.detect(rectangle_image())
+    assert len(detector.line_segments()) == 4
+    with pytest.raises(ValueError, match="grad_kernel_size"):
+        detector.set_value("grad_kernel_size", le_imgproc.Value(7))
+    with pytest.raises(ValueError, match="nms_th_low"):
+        le_gpu.LsdChains(th_low=0.0, policy=policy)
+
+
+def test_lsd_chains_results_outlive_the_next_image() -> None:
+    detector = le_gpu.LsdChains(policy=le_gpu.BackendPolicy(mode="cpu"))
+    detector.detect(rectangle_image())
+    segments = detector.line_segments()
+    before = [(s.start_point(), s.end_point()) for s in segments]
+    detector.detect(np.zeros((50, 50), np.uint8))
+    assert detector.line_segments() == []
+    assert [(s.start_point(), s.end_point()) for s in segments] == before
+
+
+def test_lsd_chains_takes_any_layout_and_refuses_other_arrays() -> None:
+    detector = le_gpu.LsdChains(policy=le_gpu.BackendPolicy(mode="cpu"))
+    image = rectangle_image()
+    detector.detect(image)
+    expected = detector.end_points()
+    padded = np.zeros((130, 170), np.uint8)
+    padded[5:125, 5:165] = image
+    read_only = image.copy()
+    read_only.flags.writeable = False
+    for same in (padded[5:125, 5:165], read_only, np.asfortranarray(image)):
+        detector.detect(same)
+        assert detector.end_points() == expected
+    for other in (image.astype(np.float32), np.dstack([image] * 3), image[:, :, None]):
+        detector.detect(image)
+        assert detector.line_segments()
+        with pytest.raises(ValueError, match="two-dimensional uint8"):
+            detector.detect(other)
+        assert detector.line_segments() == []
+    with pytest.raises(ValueError, match="not empty"):
+        detector.detect(np.zeros((0, 0), np.uint8))
 
 
 def _random_lines(count: int, seed: int) -> "list[le_geometry.LineSegment]":

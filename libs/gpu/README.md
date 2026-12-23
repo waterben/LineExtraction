@@ -8,9 +8,9 @@ take: the gradient (`SwitchedGradient`), the edge source of the line detectors
 (`SwitchedEdgeSource`), the frequency-domain operators (`SwitchedQuadratureLgf`,
 `SwitchedPhaseCongruency`), the LBD and the left-right line descriptor
 (`SwitchedLbd`, `SwitchedLrDescriptor`), the brute-force descriptor matcher
-(`SwitchedMatcher`) and the stereo and motion line filters
-(`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`). The command that
-measures the crossovers is in this package too.
+(`SwitchedMatcher`), the stereo and motion line filters
+(`SwitchedStereoLineFilter`, `SwitchedMotionLineFilter`), and a whole line detector
+(`LsdChains`). The command that measures the crossovers is in this package too.
 
 Its public headers name no CUDA type, and it builds and runs without CUDA, where
 the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
@@ -33,6 +33,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **SwitchedLrDescriptor** | `gpu/lr_descriptor.hpp` | The left-right descriptors of line segments from their gradient images and the image, computed on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedStereoLineFilter** | `gpu/line_filter.hpp` | The candidate pairs of the lines of a rectified stereo image pair, chosen on the CPU or on a CUDA device as the policy decides per call |
 | **SwitchedMotionLineFilter** | `gpu/line_filter.hpp` | The same for the lines of two frames of a video |
+| **LsdChains** | `gpu/lsd_chains.hpp` | A line segment detector that links edge pixels by local rules, from the image to the segments on the CPU or on a CUDA device as the policy decides per image |
 | **calibrate_gradient** | `gpu/calibrate.hpp` | Times the CPU and the GPU gradient over image sizes and returns the `Calibration` of the device |
 | **calibrate_edges** | `gpu/calibrate.hpp` | Times the edge sources of the Sobel, Scharr and Laplace kind the same way and adds them to the device's `Calibration` |
 | **calibrate_frequency** | `gpu/calibrate.hpp` | Times the frequency operators the same way and adds them to the device's `Calibration` |
@@ -41,6 +42,7 @@ the GPU is never available and every choice is the CPU. CUDA is a Bazel feature
 | **calibrate_lr** | `gpu/calibrate.hpp` | The same for the left-right descriptor |
 | **calibrate_stereo_filter** | `gpu/calibrate.hpp` | The same for the stereo line filter |
 | **calibrate_motion_filter** | `gpu/calibrate.hpp` | The same for the motion line filter |
+| **calibrate_lsd_chains** | `gpu/calibrate.hpp` | The same for `LsdChains`, over image sizes |
 | **lsfm_gpu_calibrate** | `apps/gpu_calibrate.cpp` | The command that runs them all and writes the file the policy reads |
 | **OnceWarner** | `gpu/once_warner.hpp` | Prints each warning once, so a loop over frames reports a fallback once |
 | **DeviceMemoryPool** | `gpu/device_memory_pool.hpp` | A `std::pmr::memory_resource` that reuses the freed blocks of another one |
@@ -221,13 +223,51 @@ path, because the rounding of OpenCV's `float` sums depends on the CPU.
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).
 
-## The line chains, a prototype
+## The line chain detector
 
-`gpu/detail/line_chains.hpp` is a line segment detector whose every rule reads a
+`LsdChains<FT>` is an `LsdBase<FT>`, a line segment detector like those of
+[`lib_lsd`](../lsd/README.md), that runs on a CUDA device from the image to the
+segments. Its settings have the names and the defaults of `LsdCC`'s:
+
+```cpp
+#include <gpu/lsd_chains.hpp>
+
+lsfm::LsdChains<float> detector(0.004F, 0.012F, 10, 2.F, lsfm::BackendPolicy::from_environment());
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+detector.backend();        // where this image ran
+detector.choice().reason;  // and why
+```
+
+| Setting | Named value | Default | Range |
+|---|---|---|---|
+| `thresholdLow` | `nms_th_low` | 0.004 | above 0, at most 1 |
+| `thresholdHigh` | `nms_th_high` | 0.012 | the same, and not below `nms_th_low` |
+| `minPixels` | `edge_min_pixels` | 10 | from 2 |
+| `distance` | `split_error_distance` | 2 | above 0 |
+| `kernelSize` | `grad_kernel_size` | 3 | 3 or 5 |
+
+Per image it asks `choose_backend` for the operation `lsd.chains` and the number of
+pixels. Both backends find the same segments in the same order. A region of a
+larger image runs on the CPU, which reads the pixels around it, and so does an
+image no larger than the kernel's reach and one whose device run fails. A value
+out of range, a color or a `float` image and one of more than 32767 rows or columns
+are refused with `std::invalid_argument`. A range of pixels that spread equally in
+every direction, such as the contour of a small disc, has no line and gives no
+segment; `LsdCC` gives one that is not a number.
+
+Only the segments come back from the device. `imageData()` is empty, and a
+descriptor that needs the gradient takes it from a `SwitchedGradient`. It is no
+switched `LsdCC`: its segments are close to that detector's and not the same ones
+([comparison](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)),
+and it has neither its gap search nor its flags.
+
+### How the chains are linked
+
+`gpu/detail/line_chains.hpp` holds the CPU form, whose every rule reads a
 fixed neighborhood or one range of points, so that device kernels can give
-exactly the result of its sequential form. It is private to this package and
-promises no interface. `detect_line_chains` is the sequential form, on the CPU;
-`DeviceLineChains` in `gpu/detail/device_line_chains.hpp` runs the kernels.
+exactly its result; `DeviceLineChains` in `gpu/detail/device_line_chains.hpp` runs
+the kernels. Both are private to this package and promise no interface.
 
 It takes the edges of an 8-bit image as `LsdCC` does, links them into chains,
 and splits and fits the chains as `LsdCC` does with no flags and no gap search:
@@ -244,21 +284,30 @@ and then lose every second one of a run, which leaves one side of the edge. A
 chain is kept when enough points stay and one of its pixels, a removed corner
 included, exceeds the upper threshold.
 
-On a device, the edge pixels are numbered in row-major order and find the head
-of their chain and their rank in it by looking back twice as far in every pass:
-log2(n) passes for n edge pixels in the image, and as many again where a cycle
-was cut. Prefix sums place them in chain
-order and drop the surplus corners. The split goes level by level: each point
-offers its distance to its range, which keeps the greatest by an atomic maximum
-over the distance and the index. The fit reads the sums of a range from integer
-prefix sums. The image goes up once, and the points, chains and segments come
-back in one copy; besides, the host reads one counter per level and a few more.
-`LineChainsOnDevice` in `tests/test_line_chains.cpp` holds the points, the chains
-and the ranges to those of the sequential form exactly and the lines to 1e-4 rad
-and 1e-3 pixels, and skips without a device, or fails where
-`LSFM_REQUIRE_CUDA_DEVICE=1` is set. A region of a larger image is refused, and
-so is a Sobel kernel of more than 5 taps, on the CPU too. A build without CUDA
-behaves as a machine without a device: `DeviceLineChains` throws
+The CPU form numbers the edge pixels and links them in stripes of rows on
+OpenCV's threads. A pixel's links are written by the stripe that holds the pixel, a
+chain by the stripe that holds its head, so the result does not depend on the
+number of threads.
+
+On a device, the edge pixels are numbered in row-major order. Each claims its
+successor by an atomic maximum over a key of 64 bits that holds what decides
+between two claimants. Then every pixel looks for the head of its chain and counts
+the steps to it: in each pass it adds the look of the pixel it looks at, which at
+least doubles the steps, and a list takes only the pixels without a head on to the
+next pass. That takes about log2 of the longest chain's pixels in passes. When a
+pass finishes no pixel, the rest lies on cycles, which are cut and ranked by
+themselves. Chains that are too short or too weak are dropped, prefix sums place
+the others in chain order, and the surplus corners go. The split goes level by
+level: each point offers its distance to its range, which keeps the greatest by an
+atomic maximum over the distance and the index. The fit reads the sums of a range
+from integer prefix sums. The image goes up once, and the points, chains and
+segments come back in one copy; besides, the host reads one counter per pass and
+per level, and a few more. `LineChainsOnDevice` in `tests/test_line_chains.cpp`
+holds the points, the chains and the ranges to those of the CPU form exactly and
+the lines to 1e-4 rad and 1e-3 pixels, and skips without a device, or fails where
+`LSFM_REQUIRE_CUDA_DEVICE=1` is set. `DeviceLineChains` refuses a region of a
+larger image, and both forms a Sobel kernel of more than 5 taps. A build without
+CUDA behaves as a machine without a device: `DeviceLineChains` throws
 `std::out_of_range`.
 
 `//evaluation/performance:compare_line_chains` measures what the difference in
@@ -535,6 +584,10 @@ for `SwitchedLrDescriptor`, with a `uchar` image of that size.
 three modes on 1000, 4000 and 10000 lines per side, drawn the same way;
 `pairs_per_second` counts the pairs tested and `kept` those in the result.
 
+`bench_lsd_chains` times `LsdChains` in the same three modes and `LsdCC` on drawn
+images of 640x480, 1920x1080 and 3840x2160 pixels; `segments` counts the segments
+found. `LsdCC` runs on one thread, the CPU form of `LsdChains` on all of OpenCV's.
+
 ## Measuring the crossover
 
 ```bash
@@ -549,9 +602,10 @@ At each size it times the CPU path and the GPU path of the gradients Sobel 3 and
 7, Scharr and Gaussian 7, of the edge sources (`edges.sobel.3`, `edges.scharr.3`,
 `edges.sobel.3.laplace.3`), and of the quadrature filter, `pc_lgf` and `pc_sqf`
 with their default parameters (`frequency.quadrature_lgf.1`,
-`frequency.pc_lgf.4`, `frequency.pc_sqf.4`). It times the matcher and the line
-descriptors at each number of descriptors, and the line filters at as many lines
-per side. It prints the crossover it finds for
+`frequency.pc_lgf.4`, `frequency.pc_sqf.4`), and of the line chain detector
+(`lsd.chains`). It times the matcher and the line descriptors at each number of
+descriptors, and the line filters at as many lines per side. It prints the
+crossover it finds for
 each and writes one `Calibration` that holds them all to `--out`, by default the
 file the policy reads. Every run measures everything and replaces the file, so a
 sweep of one's own needs both `--sizes` and `--counts`.
@@ -574,9 +628,10 @@ results downloads less, and its own crossover may differ.
 Without `--sizes` it times nine sizes from 160x120 (0.02 MP) to 3840x2160, so a
 card that wins from a few tens of thousands of pixels has its crossover inside
 the sweep. When the GPU path cannot run an edge source, a frequency operator, the
-matcher, a line descriptor or a line filter at one size, for example because the device
-runs out of memory for a filter bank at 3840x2160, the command reports the reason, writes
-the other operations, and exits with 1; `--sizes` and `--counts` limit the sweep. A
+matcher, a line descriptor, a line filter or the line chain detector at one size, for
+example because the device runs out of memory for a filter bank at 3840x2160, the
+command reports the reason, writes the other operations, and exits with 1; `--sizes`
+and `--counts` limit the sweep. A
 crossover also applies above the largest size measured: in mode `auto` an image
 too large for the card is tried on the GPU, runs out of memory and is then
 computed on the CPU, every time. Use mode `cpu` for such images.
@@ -624,6 +679,13 @@ is a size of 1 000 000. The device tests every pair, and the CPU only those that
 share a bin, so the crossover moves with how the lines lie: lines spread over
 fewer bins cost the CPU more.
 
+For the line chain detector it times `LsdChains` with its default settings on an
+image of random strokes, one per 4000 pixels, under noise of up to 8 gray levels.
+Its time depends on the content: on noise alone it would find far more edges than in
+any camera image, and without noise the CPU form takes less than a third of the time
+at 1920x1080. The CPU form runs on all of OpenCV's threads, so the crossover depends
+on their number.
+
 On a machine without a usable CUDA device it prints so and writes nothing.
 
 ## Device memory
@@ -663,8 +725,8 @@ CUDA headers.
 ## Python
 
 `le_gpu` exposes the same switch, the gradient, the edge sources, the frequency
-operators, the line descriptors, the line filters, the matcher and the calibration
-([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
+operators, the line descriptors, the line filters, the matcher, the line chain detector
+and the calibration ([bindings](python/README.md)), and is part of the `lsfm` wheel, where the GPU is
 available only in [the CUDA wheel](../../docs/BAZEL.md#the-cuda-wheel).
 
 The specification is

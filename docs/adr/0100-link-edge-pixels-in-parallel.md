@@ -29,8 +29,8 @@ Options:
   form simple paths and cycles, and they do not depend on the order in which the
   pixels are visited.
 
-The prototype in `libs/gpu` ([its description](../../libs/gpu/README.md#the-line-chains-a-prototype))
-tried the last one, once as sequential code and once as kernels, and
+The prototype in `libs/gpu` ([its description](../../libs/gpu/README.md#the-line-chain-detector))
+tried the last one, once as code for the CPU and once as kernels, and
 [its measurements](../../evaluation/performance/README.md#the-line-chains-beside-lsdcc)
 compare it with `LsdCC`.
 
@@ -91,18 +91,18 @@ of its own, as in `LsdCC`.
 - The segments are close to `LsdCC`'s in accuracy but not the same ones: on York
   Urban the F1 is at most 0.005 and the recall at most 0.02 below. A program that
   needs `LsdCC`'s segments keeps using it.
-- From image to segments, copies included, the prototype on a GTX 1060 takes about a
-  quarter of the time `LsdCC` takes on that machine's CPU, at 1920x1080 and at
-  3840x2160. Three quarters of it or more go into the linking, so that is where more speed
-  has to come from.
+- From image to segments, copies included, a GTX 1060 takes about a seventh of the time
+  `LsdCC` takes on that machine's CPU at 1920x1080, and a thirteenth at 3840x2160. The
+  linking is half of it, once it visits the edge pixels only and drops each pixel from
+  the pointer jumping as soon as it has found its head.
 - The result does not depend on the number of threads or on timing, so tests compare
   points, chains and ranges of the device with the CPU's exactly, and only the lines
   within a small tolerance.
 - A rule that needs the state of an earlier chain cannot be added. Each new rule has
   to be local or work on ordered chains.
-- The sequential form is slower than `LsdCC`, because it visits all pixels several
-  times. Before it serves as the CPU path of a class, it has to visit edge pixels
-  only.
+- The CPU form needs several threads to be as fast as `LsdCC`, which uses one. The
+  rules let stripes of the image link independently; a walk like `LsdCC`'s cannot be
+  divided that way.
 - The arithmetic of the split and the fit has to round the same on both sides, so
   both avoid fused operations. A CPU build with `-march=native` may fuse them.
 - A Sobel kernel of more than 5 taps is refused, because the suppression on the CPU

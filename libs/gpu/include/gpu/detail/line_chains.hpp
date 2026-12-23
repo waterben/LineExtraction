@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file line_chains.hpp
-/// @brief A prototype line detector that links edge pixels by local rules, as a sequential reference on the CPU.
+/// @brief The line chains of `LsdChains`: edge pixels linked by local rules, split and fitted, on the CPU.
 
 #pragma once
 
@@ -57,6 +57,7 @@ struct ChainEdges {
 /// cycles. A cycle is cut before its first pixel in row-major order. Where a chain turns at right angles from pixel to
 /// pixel, as along a diagonal edge two pixels wide, every second of those corners is then removed. A chain is dropped
 /// when fewer than `min_pixels` pixels stay, or when none of its pixels, removed ones included, exceeds `high`.
+/// The work is spread over OpenCV's threads (`cv::setNumThreads`); the result does not depend on their number.
 /// @param edges The edges, with a direction map and a magnitude of the same size.
 /// @param min_pixels The fewest pixels of a kept chain.
 /// @param out Receives the points and the chains; its segments are cleared.

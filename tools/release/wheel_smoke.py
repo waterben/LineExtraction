@@ -48,12 +48,19 @@ def main() -> None:
             )
             filters[mode].process(image)
         device_backends = [on_device.backend, filters["cuda"].backend]
-        even = filters["cpu"].even
+        # One limit for every response, from the size of the even one's values.
+        limit = 1e-3 * np.abs(filters["cpu"].even).max()
         matches = bool(
             np.array_equal(on_device.gx, cpu.gx)
             and np.array_equal(on_device.gy, cpu.gy)
-            and np.allclose(
-                filters["cuda"].even, even, rtol=0, atol=1e-3 * np.abs(even).max()
+            and all(
+                np.allclose(
+                    getattr(filters["cuda"], response),
+                    getattr(filters["cpu"], response),
+                    rtol=0,
+                    atol=limit,
+                )
+                for response in ("even", "odd_x", "odd_y")
             )
         )
 

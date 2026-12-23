@@ -13,7 +13,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <memory>
+#include <numeric>
 #include <utility>
+#include <vector>
 
 namespace lsfm {
 namespace detail {
@@ -44,6 +47,135 @@ void remove_corners(std::vector<ChainPoint>& points, std::size_t begin) {
     points[kept++] = point;
   }
   points.resize(kept);
+}
+
+/// Runs a body for stripes of rows, on the threads OpenCV has. The body gets the first row and the one behind the last.
+template <class Body>
+void for_each_stripe(int rows, const Body& body) {
+  constexpr int kRows = 32;
+  cv::parallel_for_(cv::Range(0, (rows + kRows - 1) / kRows), [&](const cv::Range& stripes) {
+    for (int stripe = stripes.start; stripe < stripes.end; ++stripe) {
+      body(stripe * kRows, std::min((stripe + 1) * kRows, rows));
+    }
+  });
+}
+
+/// The edge pixels in row-major order. The rest of the linking names one by its number in this list.
+struct EdgeList {
+  std::vector<ChainPoint> points{};
+  std::vector<int> row_begin{};      // the number of the first edge pixel of each row, and of all behind the last row
+  std::unique_ptr<int[]> numbers{};  // the number at every edge pixel's row-major index; unset for other pixels
+};
+
+EdgeList list_edges(const EdgeView& view) {
+  EdgeList edges;
+  edges.row_begin.assign(at(view.rows) + 1, 0);
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for (int y = begin; y < end; ++y) {
+      const signed char* const row = view.direction_map + y * view.direction_step;
+      edges.row_begin[at(y) + 1] =
+          static_cast<int>(std::count_if(row, row + view.cols, [](signed char direction) { return direction >= 0; }));
+    }
+  });
+  std::partial_sum(edges.row_begin.begin(), edges.row_begin.end(), edges.row_begin.begin());
+
+  edges.points.resize(at(edges.row_begin.back()));
+  edges.numbers = std::make_unique_for_overwrite<int[]>(at(view.rows) * at(view.cols));
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for (int y = begin; y < end; ++y) {
+      const signed char* const row = view.direction_map + y * view.direction_step;
+      int* const numbers = edges.numbers.get() + at(y) * at(view.cols);
+      int number = edges.row_begin[at(y)];
+      for (int x = 0; x < view.cols; ++x) {
+        if (row[x] < 0) continue;
+        numbers[x] = number;
+        edges.points[at(number++)] = ChainPoint{static_cast<short>(x), static_cast<short>(y)};
+      }
+    }
+  });
+  return edges;
+}
+
+/// The links of the edge pixels, by number; -1 stands for none.
+struct Links {
+  std::vector<int> successors{};
+  std::vector<int> previous{};
+
+  /// The pixel behind one in its chain: the successor, if that keeps the pixel.
+  [[nodiscard]] int next(int edge) const {
+    const int successor = successors[at(edge)];
+    return successor >= 0 && previous[at(successor)] == edge ? successor : -1;
+  }
+};
+
+/// Links the edge pixels: each claims its successor, and of its claimants each keeps the preferred one.
+Links link_edges(const EdgeView& view, const EdgeList& edges) {
+  const std::size_t count = edges.points.size();
+  Links links{std::vector<int>(count, -1), std::vector<int>(count, -1)};
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for (int edge = edges.row_begin[at(begin)]; edge < edges.row_begin[at(end)]; ++edge) {
+      const ChainPoint& point = edges.points[at(edge)];
+      const int successor = successor_of(view, point.x, point.y);
+      if (successor >= 0) links.successors[at(edge)] = edges.numbers[at(successor)];
+    }
+  });
+
+  // A stripe takes the claims on its own pixels, some of which come from the row before or behind it, so no two
+  // stripes write to the same pixel.
+  const auto for_each_claim = [&](int begin, int end, const auto& take) {
+    const int first = edges.row_begin[at(begin)];
+    const int last = edges.row_begin[at(end)];
+    const int claimants_end = edges.row_begin[at(std::min(end + 1, view.rows))];
+    for (int edge = edges.row_begin[at(std::max(begin - 1, 0))]; edge < claimants_end; ++edge) {
+      const int successor = links.successors[at(edge)];
+      if (successor >= first && successor < last) take(edge, successor);
+    }
+  };
+  std::vector<unsigned char> claimed(count, 0);
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for_each_claim(begin, end, [&](int, int successor) { claimed[at(successor)] = 1; });
+  });
+
+  const auto key = [&](int edge, int successor) {
+    return key_of_claim(view, edges.points[at(edge)], edges.points[at(successor)], claimed[at(edge)] != 0, edge);
+  };
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for_each_claim(begin, end, [&](int edge, int successor) {
+      int& kept = links.previous[at(successor)];
+      if (kept < 0 || key(edge, successor) > key(kept, successor)) kept = edge;
+    });
+  });
+  return links;
+}
+
+/// Appends chains and their points to others.
+void append(const LineChains& from, std::size_t first_chain, std::size_t last_chain, LineChains& to) {
+  if (first_chain == last_chain) return;
+  const int begin = from.chains[first_chain].begin;
+  const int shift = static_cast<int>(to.points.size()) - begin;
+  to.points.insert(to.points.end(), from.points.begin() + begin, from.points.begin() + from.chains[last_chain - 1].end);
+  for (std::size_t chain = first_chain; chain < last_chain; ++chain) {
+    to.chains.push_back(PointRange{from.chains[chain].begin + shift, from.chains[chain].end + shift});
+  }
+}
+
+/// Puts two lists of chains, each by ascending head, into one.
+LineChains merge(const LineChains& a, const LineChains& b) {
+  const auto head_of = [](const LineChains& chains, std::size_t chain) {
+    const ChainPoint& head = chains.points[at(chains.chains[chain].begin)];
+    return std::pair(head.y, head.x);
+  };
+  LineChains merged;
+  std::size_t from_a = 0;
+  for (std::size_t from_b = 0; from_b < b.chains.size(); ++from_b) {
+    std::size_t end = from_a;
+    while (end < a.chains.size() && head_of(a, end) < head_of(b, from_b)) ++end;
+    append(a, from_a, end, merged);
+    append(b, from_b, from_b + 1, merged);
+    from_a = end;
+  }
+  append(a, from_a, a.chains.size(), merged);
+  return merged;
 }
 
 /// Hands the settings to an edge source.
@@ -119,58 +251,45 @@ void link_chains(const ChainEdges& edges, int min_pixels, LineChains& out) {
   view.magnitude_step = static_cast<long long>(edges.magnitude.step1());
   view.rows = edges.direction_map.rows;
   view.cols = edges.direction_map.cols;
-  const int size = view.rows * view.cols;
+  const EdgeList list = list_edges(view);
+  const Links links = link_edges(view, list);
 
-  std::vector<int> successors(at(size), -1);
-  for (int y = 0; y < view.rows; ++y) {
-    for (int x = 0; x < view.cols; ++x) successors[at(y * view.cols + x)] = successor_of(view, x, y);
-  }
-
-  // The links that both ends keep.
-  std::vector<int> previous(at(size), -1);
-  std::vector<int> next(at(size), -1);
-  for (int y = 0; y < view.rows; ++y) {
-    for (int x = 0; x < view.cols; ++x) {
-      const int index = y * view.cols + x;
-      const int kept = predecessor_of(view, successors.data(), x, y);
-      previous[at(index)] = kept;
-      if (kept >= 0) next[at(kept)] = index;
-    }
-  }
-
-  // What no walk from a head reaches lies on a cycle, which is cut before the first of its pixels in this order.
-  std::vector<bool> reached(at(size), false);
-  const auto reach = [&](int head) {
-    for (int i = head; i >= 0; i = next[at(i)]) reached[at(i)] = true;
-  };
-  for (int index = 0; index < size; ++index) {
-    if (previous[at(index)] < 0) reach(index);
-  }
-  for (int index = 0; index < size; ++index) {
-    if (reached[at(index)]) continue;
-    next[at(previous[at(index)])] = -1;
-    previous[at(index)] = -1;
-    reach(index);
-  }
-
-  for (int head = 0; head < size; ++head) {
-    if (previous[at(head)] >= 0 || view.direction(head % view.cols, head / view.cols) < 0) continue;
-    const int begin = static_cast<int>(out.points.size());
+  std::vector<unsigned char> reached(list.points.size(), 0);
+  // Appends the chain from a head up to its last pixel, or back to the head on a cycle.
+  const auto follow = [&](int head, LineChains& chains) {
+    const int begin = static_cast<int>(chains.points.size());
     int max_magnitude = 0;
-    for (int i = head; i >= 0; i = next[at(i)]) {
-      const int x = i % view.cols;
-      const int y = i / view.cols;
-      max_magnitude = std::max(max_magnitude, view.magnitude(x, y));
-      out.points.push_back(ChainPoint{static_cast<short>(x), static_cast<short>(y)});
+    for (int edge = head; edge >= 0 && reached[at(edge)] == 0; edge = links.next(edge)) {
+      reached[at(edge)] = 1;
+      const ChainPoint& point = list.points[at(edge)];
+      max_magnitude = std::max(max_magnitude, view.magnitude(point.x, point.y));
+      chains.points.push_back(point);
     }
-    remove_corners(out.points, at(begin));
-    const int end = static_cast<int>(out.points.size());
+    remove_corners(chains.points, at(begin));
+    const int end = static_cast<int>(chains.points.size());
     if (is_kept_chain(end - begin, max_magnitude, min_pixels, edges.high)) {
-      out.chains.push_back(PointRange{begin, end});
+      chains.chains.push_back(PointRange{begin, end});
     } else {
-      out.points.resize(at(begin));
+      chains.points.resize(at(begin));
     }
+  };
+
+  // No two chains share a pixel, so the stripes follow the chains whose heads they hold independently.
+  std::vector<LineChains> found(at(view.rows));
+  for_each_stripe(view.rows, [&](int begin, int end) {
+    for (int edge = list.row_begin[at(begin)]; edge < list.row_begin[at(end)]; ++edge) {
+      if (links.previous[at(edge)] < 0) follow(edge, found[at(begin)]);
+    }
+  });
+  for (const LineChains& chains : found) append(chains, 0, chains.chains.size(), out);
+
+  // What no head reaches lies on a cycle, which is cut before the first of its pixels.
+  LineChains cycles;
+  for (int edge = 0; edge < static_cast<int>(list.points.size()); ++edge) {
+    if (reached[at(edge)] == 0) follow(edge, cycles);
   }
+  // The order of the chains is that of their heads, whichever kind they are.
+  if (!cycles.chains.empty()) out = merge(out, cycles);
 }
 
 std::vector<PointRange> split_chains(const std::vector<ChainPoint>& points,

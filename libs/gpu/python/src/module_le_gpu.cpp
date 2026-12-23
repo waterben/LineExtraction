@@ -9,6 +9,8 @@ PYBIND11_MODULE(le_gpu, m) {
   pybind11::module_::import("le_geometry");
   // Registers EdgeSourceI, the base of the switched edge sources.
   pybind11::module_::import("le_edge");
+  // Registers LsdBase, the base of the line chain detector.
+  pybind11::module_::import("le_lsd");
 
   m.doc() =
       "LineExtraction runtime switch between the CPU and CUDA.\n\n"
@@ -22,6 +24,8 @@ PYBIND11_MODULE(le_gpu, m) {
       "SwitchedLrDescriptor and SwitchedMatcher compute and match line\n"
       "descriptors per call, and SwitchedStereoLineFilter and\n"
       "SwitchedMotionLineFilter choose the pairs of lines to match.\n"
+      "LsdChains is a line detector, a le_lsd.LsdBase, that runs where the\n"
+      "policy says from the image to the segments.\n"
       "In a build without CUDA the GPU is never available.";
   lsfm::python::bind_gpu(m);
 }
