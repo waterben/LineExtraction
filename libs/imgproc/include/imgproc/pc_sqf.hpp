@@ -93,7 +93,7 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
   /// @param img Input image (for size).
   /// @param force If true, always rebuild; if false, only if size changed.
   /// @return True if filters were updated, false otherwise.
-  bool updateFilter(const cv::Mat img, bool force = true) {
+  bool updateFilter(const cv::Mat& img, bool force = true) {
     // if force is of, only renew if image size has changed. The base constructor sets a size too, but builds only the
     // base's filters: until this class has its own, the size says nothing.
     if (!force && !fe_.empty() && img.rows == rows_ && img.cols == cols_) return false;
@@ -571,7 +571,7 @@ class PCLSqf : public PhaseCongruencyLaplaceI<FT>, public QuadratureSF<IT, FT, P
   /// @param img Input image (for size).
   /// @param force If true, always rebuild; if false, only if size changed.
   /// @return True if filters were updated, false otherwise.
-  virtual bool updateFilter(const cv::Mat img, bool force = true) {
+  virtual bool updateFilter(const cv::Mat& img, bool force = true) {
     // if force is of, only renew if image size has changed. The base constructor sets a size too, but builds only the
     // base's filters: until this class has its own, the size says nothing.
     if (!force && !dfe_.empty() && img.rows == rows_ && img.cols == cols_) return false;
@@ -878,6 +878,7 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
 
   /// @brief Create convolution kernels including scale derivatives.
   virtual void create_kernels() {
+    plaplace_done_ = false;
     QuadratureS<IT, GT, FT, P>::create_kernels();
     koxds_ = createFilter(ksize_, kspacing_, scale_, muls_, docpds) * kscale_;
     keds_ = createFilter(ksize_, kspacing_, scale_, muls_, dopds) * kscale_;
@@ -936,7 +937,7 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
         eds_(),
         lx_(),
         ly_() {
-    create_kernels();
+    PCLSq::create_kernels();
   }
 
   /// @brief Construct with scale-space parameters.
@@ -966,7 +967,7 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
         eds_(),
         lx_(),
         ly_() {
-    create_kernels();
+    PCLSq::create_kernels();
   }
 
   /// @brief Construct from name-value parameter list.
@@ -986,7 +987,7 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
         eds_(),
         lx_(),
         ly_() {
-    create_kernels();
+    PCLSq::create_kernels();
   }
 
   /// @brief Construct from initializer list of parameters.
@@ -1006,7 +1007,7 @@ class PCLSq : public PhaseCongruencyLaplaceI<FT>, public QuadratureS<IT, GT, FT,
         eds_(),
         lx_(),
         ly_() {
-    create_kernels();
+    PCLSq::create_kernels();
   }
 
   /// @brief Process an image.

@@ -436,7 +436,9 @@ def dependency_flags(database: Iterable[Mapping[str, Any]]) -> list[str]:
 def _command(
     compiler: str, header: Path, includes: Sequence[str], extra: Sequence[str] = ()
 ) -> list[str]:
-    flags = [f"-I{d}" for d in includes] + [f"-I{header.parent}", *extra]
+    # The header's own directory comes last: a wrapper and the library header it
+    # wraps can share a name, and `#include <name>` means the library's.
+    flags = [f"-I{d}" for d in includes] + [*extra, "-idirafter", str(header.parent)]
     if header.suffix == ".h":
         # A C header is read as C, where every declaration is its own.
         return [compiler, "-x", "c", "-std=c17", *flags, "-fsyntax-only"]

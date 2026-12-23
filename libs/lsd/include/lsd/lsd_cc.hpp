@@ -431,7 +431,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
     // find next pixel by given direction
     auto find_pixel = [&](State& fs, char edir, char ndir) {
-      const int dirIndex = static_cast<int>(ndir);
+      const int dirIndex = directionIndex(ndir);
       int idx2 = fs.idx + pdmap[dirIndex][0];
       char edir2 = pemap[idx2];
       // pixel is already used
@@ -445,7 +445,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
     // check for thick lines and add pixels
     auto check_dir_add = [&](const State& ls, char ndir) -> void {
-      const int dirIndex = static_cast<int>(ndir);
+      const int dirIndex = directionIndex(ndir);
       int idx2 = ls.idx + pdmap[dirIndex][0];
       if (pemap[idx2] < 0 || plsmap[idx2]) return;
       plsmap[idx2] = seg.id;
@@ -454,7 +454,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
     // check for thick lines and remove pixels
     auto check_dir_remove = [&](const State& ls, char ndir) -> void {
-      int idx2 = ls.idx + pdmap[static_cast<int>(ndir)][0];
+      int idx2 = ls.idx + pdmap[directionIndex(ndir)][0];
       if (pemap[idx2] < 0 || plsmap[idx2]) return;
       plsmap[idx2] = -2;
     };
@@ -538,7 +538,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     // auto find_gap = [&](State &fs, char edir) {
     auto find_gap = [&](State& fs, char edir) -> bool {
       auto add_gap_pixel = [&](char ndir) {
-        const int dirIndex = static_cast<int>(ndir);
+        const int dirIndex = directionIndex(ndir);
         int idx2 = fs.idx + pdmap[dirIndex][0];
         char edir2 = pemap[idx2];
         // pixel is already used
@@ -551,7 +551,7 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       };
 
       for (int i = 0; i != max_gap_; ++i) {
-        const int dirIndex = static_cast<int>(edir);
+        const int dirIndex = directionIndex(edir);
         fs.idx += pdmap[dirIndex][0];
         fs.x += pdmap[dirIndex][1];
         fs.y += pdmap[dirIndex][2];
@@ -633,8 +633,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
       // find next pixels
       while (find_next(fs = search_state)) {
-        int diff_s = abs_diffmap[static_cast<int>(ls_dir - search_state.dir)];
-        int diff_fs = abs_diffmap[static_cast<int>(ls_dir - fs.dir)];
+        int diff_s = directionIndex(abs_diffmap[static_cast<int>(ls_dir - search_state.dir)]);
+        int diff_fs = directionIndex(abs_diffmap[static_cast<int>(ls_dir - fs.dir)]);
         //                         |
         // check for hard corner  _|
         if (diff_s > 1 && diff_fs > 1) return;
@@ -642,8 +642,9 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         //                           |        |
         //                           |       /
         // check for hard corners  _/   or _|
-        if (find_next(fs2 = fs)) {
-          int diff_fs2 = abs_diffmap[static_cast<int>(ls_dir - fs2.dir)];
+        fs2 = fs;
+        if (find_next(fs2)) {
+          int diff_fs2 = directionIndex(abs_diffmap[static_cast<int>(ls_dir - fs2.dir)]);
 
           if (diff_fs > 1 && diff_fs2 > 1) {
             //      \     _
@@ -717,7 +718,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           }
 
           // check for rv points
-          if (!find_next_no_check(ps = ls)) {
+          ps = ls;
+          if (!find_next_no_check(ps)) {
             initial_state = ls;
             // if no rv points found, jump to normal fw search
             goto fw;
@@ -811,7 +813,8 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
       for (; beg != end; ++beg) {
         a = *beg - first;
-        if ((h = std::abs(getX(n) * getX(a) + getY(n) * getY(a))) > max_h) {
+        h = std::abs(getX(n) * getX(a) + getY(n) * getY(a));
+        if (h > max_h) {
           max_h = h;
           max_point = static_cast<size_t>(beg - lpbeg);
           max_count = 0;

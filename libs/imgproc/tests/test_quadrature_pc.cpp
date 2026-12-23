@@ -130,6 +130,23 @@ TEST(PhaseCongruencyTest, PCSqfTakesAFirstImageOf128x128) {
   EXPECT_GT(cv::norm(fresh.phaseCongruency(), cv::NORM_INF), 0.0);
 }
 
+// A setter measures the response of the new filter, which also rebuilds the filter bank of the derived class. The image
+// has the size of that measurement, so the next process() rebuilds nothing.
+TEST(PhaseCongruencyTest, PCSqfSettersRebuildTheFilterBank) {
+  using PC = lsfm::PCSqf<uchar, float>;
+  const cv::Mat img = makeStep(128, 128);
+  PC fresh(2.0f, 3.0f, 1.0f, 2);
+  fresh.process(img);
+
+  PC changed(1.0f, 3.0f, 1.0f, 4);
+  changed.process(img);
+  changed.value("grad_scale", 2.0f);
+  changed.value("grad_numScales", 2);
+  changed.process(img);
+  EXPECT_EQ(cv::norm(fresh.phaseCongruency(), changed.phaseCongruency(), cv::NORM_INF), 0.0);
+  EXPECT_GT(cv::norm(fresh.phaseCongruency(), cv::NORM_INF), 0.0);
+}
+
 // With both sides of the DFT odd, one filter sample is at frequency zero, where the odd filter has no direction.
 TEST(PhaseCongruencyTest, OddDftSidesGiveFiniteResults) {
   const cv::Mat img = makeStep(45, 75);

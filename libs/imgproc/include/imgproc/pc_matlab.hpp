@@ -70,13 +70,13 @@ class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, pub
     cv::Mat_<IT> tmp(128, 128);
     tmp.setTo(this->intRange_.lower);
     tmp.colRange(0, 64).setTo(this->intRange_.upper);
-    process(tmp);
+    PCMatlab::process(tmp);
     double vmin, vmax;
-    cv::minMaxIdx(energy(), &vmin, &vmax);
+    cv::minMaxIdx(PCMatlab::energy(), &vmin, &vmax);
     energyRange_.upper = vmax;
-    cv::minMaxIdx(odd(), &vmin, &vmax);
+    cv::minMaxIdx(PCMatlab::odd(), &vmin, &vmax);
     oddRange_.upper = vmax;
-    cv::minMaxIdx(cv::abs(even()), &vmin, &vmax);
+    cv::minMaxIdx(cv::abs(PCMatlab::even()), &vmin, &vmax);
     evenRange_.upper = vmax;
     evenRange_.lower = -evenRange_.upper;
   }

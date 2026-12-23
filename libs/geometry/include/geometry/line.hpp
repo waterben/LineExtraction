@@ -417,7 +417,7 @@ class Line {
   /// @param normalLength Length of normal indicator (0 to disable).
   /// @param tipLength Length of arrow tip (0 to disable).
   inline void draw(cv::Mat& img,
-                   cv::Scalar color,
+                   const cv::Scalar& color,
                    int thickness = 1,
                    int lineType = 8,
                    double normalLength = 0,
@@ -473,7 +473,7 @@ class Line {
 
   /// @brief Implementation of draw method.
   virtual void drawImpl(
-      cv::Mat& img, cv::Scalar color, int thickness, int lineType, double normalLength, double tipLength) const;
+      cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const;
 
  public:
   /// @brief Virtual destructor for proper inheritance.
@@ -838,7 +838,7 @@ class LineSegment : public Line<FT, PT> {
   /// @param line Other segment.
   /// @return True if projections overlap.
   /// @note Due to projection, overlap may not be symmetric.
-  inline bool checkOverlap(LineSegment<FT, PT> line) {
+  inline bool checkOverlap(const LineSegment<FT, PT>& line) {
     // Check if lines overlap
     FT sP = this->start();
     FT eP = this->end();
@@ -1015,7 +1015,7 @@ class LineSegment : public Line<FT, PT> {
 
   /// @brief Implementation of draw method.
   virtual void drawImpl(
-      cv::Mat& img, cv::Scalar color, int thickness, int lineType, double normalLength, double tipLength) const {
+      cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const {
     if (this->empty()) return;
 
     point_type pt1 = this->startPoint(), pt2 = this->endPoint();
@@ -1139,7 +1139,7 @@ inline LineSegment<FT, LPT> trim2Box(const Line<FT, LPT>& l, FT max_x, FT max_y,
 /// @param tipLength Arrow tip length for normal visualization.
 template <class FT, template <class> class LPT>
 void Line<FT, LPT>::drawImpl(
-    cv::Mat& img, cv::Scalar color, int thickness, int lineType, double normalLength, double tipLength) const {
+    cv::Mat& img, const cv::Scalar& color, int thickness, int lineType, double normalLength, double tipLength) const {
   trim2Box<FT, LPT>(*this, FT(img.cols), FT(img.rows)).draw(img, color, thickness, lineType, normalLength, tipLength);
 }
 

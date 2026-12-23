@@ -156,13 +156,13 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
     tmp.colRange(0, 64).setTo(this->intRange_.upper);
     // force update
     rows_ = 0;
-    process(tmp);
+    PCLgf::process(tmp);
     double vmin, vmax;
-    cv::minMaxIdx(energy(), &vmin, &vmax);
+    cv::minMaxIdx(PCLgf::energy(), &vmin, &vmax);
     energyRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(odd(), &vmin, &vmax);
+    cv::minMaxIdx(PCLgf::odd(), &vmin, &vmax);
     oddRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(cv::abs(even()), &vmin, &vmax);
+    cv::minMaxIdx(cv::abs(PCLgf::even()), &vmin, &vmax);
     evenRange_.upper = static_cast<FT>(vmax);
     evenRange_.lower = -evenRange_.upper;
   }

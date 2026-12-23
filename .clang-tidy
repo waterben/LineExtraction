@@ -15,12 +15,9 @@
 #   it catches.
 # - performance-avoid-endl: the console tools and the tests' progress output
 #   flush on purpose, so a line shows when the output is piped.
-# - clang-analyzer-optin.cplusplus.VirtualCall: the phase-congruency and
-#   quadrature filters and three line descriptors call their own class's
-#   process(), odd(), even() or setData() from a constructor. Dispatch
-#   there is static, so each call runs the constructing class's own
-#   version; making that explicit is a change to the library of its own,
-#   listed in docs/internal/backlog.md.
+# - performance-enum-size: a fixed one-byte type makes a plain enumeration
+#   print as a character, and the options and flags declared here are single
+#   members, never stored in bulk.
 # - portability-avoid-pragma-once: every header here uses `#pragma once`,
 #   which every supported compiler understands.
 # - portability-template-virtual-member-function: the library's class
@@ -38,8 +35,8 @@ Checks: >-
   performance-*,
   portability-*,
   -bugprone-easily-swappable-parameters,
-  -clang-analyzer-optin.cplusplus.VirtualCall,
   -performance-avoid-endl,
+  -performance-enum-size,
   -portability-avoid-pragma-once,
   -portability-template-virtual-member-function
 WarningsAsErrors: '*'

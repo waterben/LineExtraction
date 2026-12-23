@@ -294,7 +294,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
   /// @param dir Desired movement direction
   /// @return Adjacent pixel index if valid, 0 otherwise
   inline index_type checkAdjacent(index_type idx, char dir) {
-    const int dirIndex = static_cast<int>(dir);
+    const int dirIndex = directionIndex(dir);
     const ptrdiff_t offset = pdmap[dirIndex];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     char ndir = pdir_[nidx];
@@ -313,12 +313,12 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
   // check for valid adjacent pixel by magnitude and given direction and return new index
   inline index_type checkAdjacentMag(index_type idx, char& dir) {
-    char dirn = dir - 1;
-    char dirp = dir + 1;
+    char dirn = static_cast<char>(dir - 1);
+    char dirp = static_cast<char>(dir + 1);
 
-    const int dirIndex = static_cast<int>(dir);
-    const int dirnIndex = static_cast<int>(dirn);
-    const int dirpIndex = static_cast<int>(dirp);
+    const int dirIndex = directionIndex(dir);
+    const int dirnIndex = directionIndex(dirn);
+    const int dirpIndex = directionIndex(dirp);
     const ptrdiff_t offset = pdmap[dirIndex];
     const ptrdiff_t offsetN = pdmap[dirnIndex];
     const ptrdiff_t offsetP = pdmap[dirpIndex];
@@ -367,7 +367,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
   // check for thick lines and remove pixels
   inline void checkThick(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < 0) return;
     pdir_[nidx] = -4;
@@ -375,7 +375,7 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
   // check for thick lines and remove pixels
   inline void checkThickMag(index_type idx, char dir) {
-    const ptrdiff_t offset = pdmap[static_cast<int>(dir)];
+    const ptrdiff_t offset = pdmap[directionIndex(dir)];
     index_type nidx = static_cast<index_type>(static_cast<ptrdiff_t>(idx) + offset);
     if (pdir_[nidx] < -1) return;
     pdir_[nidx] = -4;
@@ -468,8 +468,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
 
 #  ifndef NO_GRADIENT_MAX_CHECK
   inline index_type findNear(index_type idx, char& dir) {
-    char dirp = dir + 1;
-    char dirn = dir - 1;
+    char dirp = static_cast<char>(dir + 1);
+    char dirn = static_cast<char>(dir - 1);
     index_type nidxp = checkAdjacent(idx, dirp);
     index_type nidxn = checkAdjacent(idx, dirn);
     if (nidxp == 0 && nidxn == 0) {

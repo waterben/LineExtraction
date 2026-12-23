@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <imgproc/derivative.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/option_manager.hpp>
 
@@ -22,10 +23,14 @@ namespace lsfm {
 ///
 /// Indicates how magnitude was computed from gradient components.
 enum NormType {
-  NONE = 0,   ///< Norm doesn't correspond to gx, gy
-  NORM_L1,    ///< L1 norm: |gx| + |gy|
-  NORM_L2,    ///< L2 norm: sqrt(gx² + gy²)
-  NORM_L2SQR  ///< Squared L2 norm: gx² + gy²
+  /// @brief Norm doesn't correspond to gx, gy
+  NONE = 0,
+  /// @brief L1 norm: |gx| + |gy|
+  NORM_L1,
+  /// @brief L2 norm: sqrt(gx² + gy²)
+  NORM_L2,
+  /// @brief Squared L2 norm: gx² + gy²
+  NORM_L2SQR
 };
 
 /// @brief Quadratic (squared L2) magnitude computation.
@@ -36,10 +41,13 @@ enum NormType {
 /// @tparam MT Magnitude output type (int, float, or double)
 template <class GT = short, class MT = int>
 struct QuadraticMagnitude {
+  /// @brief Create the operation, which has no state.
   QuadraticMagnitude() {}
 
-  typedef GT grad_type;  ///< Gradient input type
-  typedef MT mag_type;   ///< Magnitude output type
+  /// @brief Gradient input type
+  typedef GT grad_type;
+  /// @brief Magnitude output type
+  typedef MT mag_type;
 
   /// @brief Compute squared magnitude of single value.
   /// @param val Input gradient value
@@ -248,8 +256,10 @@ struct AbsoluteMagnitude {
     CV_Assert(gx.type() == gy.type() && (gx.type() & CV_MAT_DEPTH_MASK) == cv::DataType<GT>::type &&
               gx.rows == gy.rows && gx.cols == gy.cols);
     // headers of their own keep the inputs alive if the output is one of them
+    // NOLINTBEGIN(performance-unnecessary-copy-initialization): amag.create() may release what a reference reads.
     const cv::Mat x = gx;
     const cv::Mat y = gy;
+    // NOLINTEND(performance-unnecessary-copy-initialization)
     amag.create(x.size(), CV_MAKETYPE(cv::DataType<MT>::type, x.channels()));
     const size_t width = static_cast<size_t>(x.cols) * static_cast<size_t>(x.channels());
     // by row, since the images may be parts of larger ones

@@ -434,6 +434,7 @@ inline Vec2<T>& toVec2(Vec2<T>& v) {
 
 template <class T>
 inline const Vec2<T>& toVec2(const Vec2<T>& v) {
+  // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter): a point that already has the type is passed on.
   return v;
 }
 

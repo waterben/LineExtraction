@@ -37,26 +37,11 @@ come; each one would have caught a bug that was fixed by hand instead.
   or an exception, because its cells do not exist. The cells of the new lines
   also use another scale than the ones of the previous lines (12 against 11
   cells per image side), so the search is lopsided toward the right and bottom.
+- **`lineMatching.hpp` ignores a mask.** `lineMatchingLsdAndCV(cam0, cam1, lines0,
+  lines1, mask)` never passes its mask on. The header also puts `using namespace cv`
+  and a `typedef double FT` into every file that includes it.
 
 ## Other
-
-- **Clang-tidy skips the libraries' headers.** `tools/cpp/clang_tidy.py` builds
-  its database with the `system_include_paths` feature, so clang-tidy stays
-  silent about a header another target includes. Without it, 48 headers have
-  about 170 findings, `signed char` conversions and parameters passed by value
-  the most common. Fix them, then drop the feature there.
-- **Header warnings no build shows.** `lfd/lineMatching.hpp`, `lfd/FeatureTools.hpp`,
-  `utility/camera_utilities.hpp`, `edge/segment_sampler.hpp` and `lsd/lsd_edta.hpp`
-  warn under the libraries' flags, but no target with those flags includes them.
-  Give each a test that does, and fix it.
-- **Virtual calls from constructors.** The quadrature and phase-congruency
-  filters in `libs/imgproc` (`QuadratureS`, `QuadratureSF`, `QuadratureG2`,
-  `QuadratureLGF`, `PCLgf`, `PCMatlab`, `PCLSq`) and the LBD, OpenCV LBD and
-  generic LR descriptor creators in `libs/lfd` call their own virtual
-  `process()`, `odd()`, `even()`, `create_kernels()` or `setData()` from a
-  constructor. Qualify those calls with the class name (same behavior, made
-  explicit), then drop `clang-analyzer-optin.cplusplus.VirtualCall` from
-  `.clang-tidy`'s exclusions.
 
 - **`Plane` calls a line parallel when it runs against the normal.**
   `Plane::intersection` for a line (`geometry/plane.hpp`, both overloads)
@@ -83,13 +68,6 @@ come; each one would have caught a bug that was fixed by hand instead.
   surface: 18 of the 47 lines `demo_stereo_reconstruction` keeps are off by
   10 % or more, with a reprojection error near zero. Map the pattern onto the
   face instead.
-- **Headers that do not compile on their own.** `make doc-check-cpp` parses
-  every header alone, and five fail: `edge/segment_sampler.hpp` (pointer and
-  reference mix-ups in code no target compiles), `imgproc/magnitude.hpp` and the
-  `lsd_edlz`, `lsd_ep` and `lsd_fgioi` headers (missing includes
-  or contrib dependencies). Each is in `tools/cpp/doc-comments-baseline.txt`
-  as "clang could not parse this header"; make one self-contained, then
-  remove its line.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
@@ -98,6 +76,10 @@ come; each one would have caught a bug that was fixed by hand instead.
   those of York Urban at 1. `junction_benchmark` corrects for it; the other
   tools that compare detections with these files do not. Correct it once, in
   `tools/scripts/convert_ground_truth.py`, and measure again.
+- **`LsdCP` swaps its two thresholds.** Its constructor passes `th_high` and
+  `th_low` to `LsdCCBase` in the wrong order (found by reading the code), so the
+  defaults keep only pixels above the upper threshold. Values set by name are not
+  affected. Swap them back, then measure the detector again.
 - **LBD and pairwise matcher provenance.** Confirm whether
   `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` and `PairwiseLineMatcher.hpp`
   were rewritten or copied from Lilian Zhang's LineMatchingLib, and record the

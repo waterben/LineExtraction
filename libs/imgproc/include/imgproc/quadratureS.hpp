@@ -118,16 +118,19 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
   mutable bool even_done_;    ///< Flag: even computed.
 
   /// @brief Compute maximum filter response ranges.
+  ///
+  /// The constructor calls it, so it measures the filter of this class, never one of a derived class. A step edge takes
+  /// the place of the processed image.
   void max_response() {
     cv::Mat_<IT> tmp(2 * ksize_, 2 * ksize_);
     tmp.setTo(this->intRange_.lower);
     tmp.colRange(0, ksize_).setTo(this->intRange_.upper);
-    process(tmp);
+    QuadratureS::process(tmp);
     energyRange_.lower = 0;
     double vmin, vmax;
-    cv::minMaxIdx(odd(), &vmin, &vmax);
+    cv::minMaxIdx(QuadratureS::odd(), &vmin, &vmax);
     energyRange_.upper = static_cast<FT>(vmax);
-    cv::minMaxIdx(cv::abs(even()), &vmin, &vmax);
+    cv::minMaxIdx(cv::abs(QuadratureS::even()), &vmin, &vmax);
     evenRange_.upper = static_cast<GT>(vmax);
     evenRange_.lower = -evenRange_.upper;
   }
@@ -135,7 +138,8 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
   /// @brief Create all filter kernels.
   ///
   /// Creates the odd X, odd Y, and even kernels using the configured
-  /// scale and spacing parameters.
+  /// scale and spacing parameters. It replaces the processed image, so an
+  /// override drops what it computed from that image.
   virtual void create_kernels() {
     kox_ = createFilter(ksize_, kspacing_, scale_, muls_, docp) * kscale_;
     ke_ = createFilter(ksize_, kspacing_, scale_, muls_, dop) * kscale_;
@@ -179,7 +183,7 @@ class QuadratureS : public Quadrature<IT, GT, FT, FT, FT> {
     this->add("grad_muls", std::bind(&QuadratureS<IT, GT, FT, P>::valueMuls, this, std::placeholders::_1),
               "Multiply for coarsed scale.");
 
-    this->create_kernels();
+    QuadratureS::create_kernels();
   }
 
  public:
