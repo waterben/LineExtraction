@@ -661,6 +661,32 @@ second:
   at 1974 MHz in every sample and the jumps came all the same, so the clock is not their
   cause here. The cause is not known.
 
+### oxygen: the descriptors of a camera's line segments
+
+The runs of `measure_line_stream` above again, with and without `--descriptors 9x7` in
+turn, on the same card and build, measured on 2026-12-23. The time runs from the call of
+`push` to the segments or, with descriptors, to the LBD descriptor of each of the 2571
+segments at 1920x1080 or 10260 at 3840x2160. CI jobs ran on the machine's CPU all the
+time, so compare the rows with one another and not with the table above. Milliseconds,
+the lowest and the highest value of three runs; on Linux each run was made four times
+and the one beside the least other CPU load counts:
+
+| System | Image | Descriptors | Median | 95th percentile | 99th percentile | Largest |
+|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | no | 8.21 - 9.91 | 9.29 - 17.8 | 15.3 - 21.2 | 16.1 - 29.4 |
+| Linux | 1920x1080 | yes | 10.4 - 11.3 | 18.2 - 18.3 | 19.8 - 23.6 | 21.5 - 32.1 |
+| Linux | 3840x2160 | no | 20.1 - 20.2 | 26.3 - 26.6 | 27.1 - 28.0 | 28.9 - 29.7 |
+| Linux | 3840x2160 | yes | 25.6 - 26.0 | 31.7 - 32.6 | 33.7 - 34.4 | 36.2 - 39.3 |
+
+- The descriptors add about 2 ms per frame at 1920x1080 and 6 ms at 3840x2160. Uploading
+  the gradient and the segments to describe them apart from the detection is not part of
+  that, since both are on the device.
+- At 1920x1080 the segments and their descriptors together stay within the 20 ms of the
+  line detection for 95 of 100 frames, so 13 ms are left for matching them.
+- At 3840x2160 with descriptors, more than 1 of 100 frames takes longer than the 33.3 ms
+  between two frames. A second frame in the stream absorbs that: none of these runs
+  dropped one. Beside a CI job on more than three cores, another run dropped 2 of 600.
+
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 
 RTX A3000 Laptop 6 GB (Ampere, compute capability 8.6), driver 580.196.07,
