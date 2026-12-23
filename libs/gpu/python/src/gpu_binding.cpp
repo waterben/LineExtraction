@@ -200,10 +200,12 @@ void bind_line_filters(py::module_& m) {
 }
 
 /// @brief Deletes a stream with the interpreter lock released, since its thread first finishes the frame in work.
+/// A destructor calls this, so it does not use `py::gil_scoped_release`, whose constructor can throw.
 struct DeleteWithoutLock {
-  void operator()(LineStream<float>* stream) const {
-    const py::gil_scoped_release release;
+  void operator()(LineStream<float>* stream) const noexcept {
+    PyThreadState* const state = PyEval_SaveThread();
     std::default_delete<LineStream<float>>()(stream);
+    PyEval_RestoreThread(state);
   }
 };
 
