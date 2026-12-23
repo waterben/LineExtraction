@@ -95,7 +95,8 @@ GPU time is at most 95 % of the CPU time at that count and at every larger
 sampled count, and `never` when that does not hold at the largest count. In
 mode `auto`, the threshold of an operation MUST be the crossover of a loaded
 calibration for the current device when it has one for that operation, and
-`min_pixels` otherwise.
+otherwise `min_pixels`, or the operation's own default threshold where
+`min_pixels` is the library's default.
 
 #### Scenario: The crossover is the start of the last GPU win
 
@@ -162,3 +163,28 @@ variable.
 - **WHEN** `LSFM_MIN_PIXELS` is `-3` and Python calls
   `BackendPolicy.from_environment()`
 - **THEN** a `ValueError` naming `LSFM_MIN_PIXELS` is raised
+
+### Requirement: An operation can have a default threshold of its own
+
+`default_min_pixels` SHALL give the default threshold of an operation by its name: a
+measured value for the line filters and the line matchers, and the library's default of
+76 800 for every other. In mode `auto` that value MUST be the threshold where no calibration holds the operation and the
+policy's `min_pixels` is that library default. A calibration and a changed
+`min_pixels` MUST both take precedence over it.
+
+#### Scenario: The operation's default holds without other settings
+
+- **WHEN** the mode is `auto`, a device is usable, no calibration is loaded and
+  `min_pixels` is unchanged
+- **THEN** `filter.stereo` with one pair fewer than its default threshold chooses the CPU,
+  and with as many pairs as that CUDA
+
+#### Scenario: A changed min_pixels replaces it
+
+- **WHEN** the same work is asked for with `min_pixels` 500
+- **THEN** 500 pairs choose CUDA
+
+#### Scenario: A calibration replaces it
+
+- **WHEN** a calibration gives the operation a crossover of twice its default threshold
+- **THEN** as many pairs as the default threshold choose the CPU

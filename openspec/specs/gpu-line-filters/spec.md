@@ -12,8 +12,8 @@ and their Python binding.
 
 `SwitchedStereoLineFilter::candidates` and `SwitchedMotionLineFilter::candidates`
 SHALL ask `choose_backend` with the operation name `filter.stereo` or
-`filter.motion`, the number of pairs (the product of the two line counts) and an
-input that is not on the GPU, and SHALL compute on the backend it returns. They
+`filter.motion`, the number of pairs (the product of the two line counts) and an input that is not on the GPU, and SHALL compute on
+the backend it returns. They
 MUST report the backend they ran last and the reason of the choice. They SHALL
 run on the CPU in every mode where there is no pair and where the device fails.
 
@@ -30,8 +30,14 @@ run on the CPU in every mode where there is no pair and where the device fails.
 #### Scenario: The pairs reach the threshold
 
 - **WHEN** the mode is `auto`, a device is usable, no calibration holds the
-  operation and the number of pairs reaches `min_pixels`
+  operation and the number of pairs reaches a `min_pixels` the caller set
 - **THEN** the policy chooses CUDA, and one line fewer chooses the CPU
+
+#### Scenario: Few lines stay on the CPU without a calibration
+
+- **WHEN** the mode is `auto`, a device is usable, no calibration holds the operation,
+  `min_pixels` is the default and there are 300 lines per side
+- **THEN** the policy chooses the CPU
 
 #### Scenario: There is no pair
 

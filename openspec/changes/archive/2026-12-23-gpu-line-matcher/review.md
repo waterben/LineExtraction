@@ -1,5 +1,17 @@
 # Review
 
+## 2026-12-23 -- openspec-verify -- bfaad06 -- no CRITICAL, 2 WARNING, 3 SUGGESTION
+
+Mode: `delta` against b364342. Since then `cuda` was merged in (the descriptors of
+`LineStream`, and the gap search and corner rule of `LsdChains`), with one conflict in
+`libs/gpu/python/README.md`, two `@tparam` comments were added, and the side-by-side timing of
+the pair kernels was recorded. No spec this change modifies changed on `cuda`. All tasks are
+ticked, the change validates strictly and no decision is open. `bazel test //libs/gpu/...`
+passes at this commit without a device; the gate passed at 289affa, before the last merge.
+
+The findings of the earlier section stand: the two WARNINGs, the first as updated there, and
+D-001, D-002 and D-003 (`defaulted`) as SUGGESTIONs.
+
 ## 2026-12-23 -- openspec-verify -- b364342 -- no CRITICAL, 2 WARNING, 3 SUGGESTION
 
 Mode: `first`. All tasks are ticked, the change validates strictly, no decision is open, and
