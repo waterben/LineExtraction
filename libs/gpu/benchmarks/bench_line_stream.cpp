@@ -8,9 +8,9 @@
 /// @brief Google Benchmark of `LineStream` beside `LsdChains`, in mode cpu and cuda.
 ///
 /// `OneByOne` waits for each frame before it pushes the next one, so a row is the time from a frame to its segments;
-/// `Full` keeps two frames in the stream, so a row is the time between two results. `LsdChains` detects the same frames
-/// without a stream. The label names the backend that ran.
-/// Run with: bazel run -c opt //libs/gpu:bench_line_stream
+/// `Full` keeps two frames in the stream, so a row is the time between two results. `Described` is `OneByOne` with the
+/// LBD descriptors of the segments, 9 bands of 7 rows. `LsdChains` detects the same frames without a stream. The label
+/// names the backend that ran. Run with: bazel run -c opt //libs/gpu:bench_line_stream
 
 #include <benchmark/benchmark.h>
 #include <gpu/line_stream.hpp>
@@ -19,6 +19,7 @@
 #include <opencv2/imgproc.hpp>
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -91,11 +92,15 @@ void BM_LsdChains(benchmark::State& state, lsfm::BackendMode mode) {
   state.SetLabel(lsfm::to_string(mode));
 }
 
-void run_stream(benchmark::State& state, lsfm::BackendMode mode, int pending) {
+void run_stream(benchmark::State& state,
+                lsfm::BackendMode mode,
+                int pending,
+                const std::optional<lsfm::LbdSpec>& descriptors = std::nullopt) {
   lsfm::BackendPolicy policy;
   if (!set_mode(state, mode, policy)) return;
   Camera camera(state);
   lsfm::LineStreamSettings settings;
+  settings.descriptors = descriptors;
   lsfm::LineStream<float> stream(settings, policy);
   for (int i = 0; i != settings.depth; ++i) benchmark::DoNotOptimize(stream.push(camera.next()));
   while (stream.pending() > pending) benchmark::DoNotOptimize(stream.pop());
@@ -109,6 +114,7 @@ void run_stream(benchmark::State& state, lsfm::BackendMode mode, int pending) {
     if (!lines) break;  // one was pushed just now
     benchmark::DoNotOptimize(lines->segments.data());
     if (!ran_on(state, mode, lines->choice)) break;
+    if (descriptors && !ran_on(state, mode, lines->descriptor_choice)) break;
   }
   state.SetLabel(lsfm::to_string(mode));
 }
@@ -116,6 +122,8 @@ void run_stream(benchmark::State& state, lsfm::BackendMode mode, int pending) {
 void BM_OneByOne(benchmark::State& state, lsfm::BackendMode mode) { run_stream(state, mode, 0); }
 
 void BM_Full(benchmark::State& state, lsfm::BackendMode mode) { run_stream(state, mode, 1); }
+
+void BM_Described(benchmark::State& state, lsfm::BackendMode mode) { run_stream(state, mode, 0, lsfm::LbdSpec{}); }
 
 /// @brief The sizes and the unit of every row: wall time, since the work is done outside this thread.
 void frame_arguments(benchmark::internal::Benchmark* bench) {
@@ -125,8 +133,10 @@ void frame_arguments(benchmark::internal::Benchmark* bench) {
 BENCHMARK_CAPTURE(BM_LsdChains, cpu, lsfm::BackendMode::kCpu)->Apply(frame_arguments);
 BENCHMARK_CAPTURE(BM_OneByOne, cpu, lsfm::BackendMode::kCpu)->Apply(frame_arguments);
 BENCHMARK_CAPTURE(BM_Full, cpu, lsfm::BackendMode::kCpu)->Apply(frame_arguments);
+BENCHMARK_CAPTURE(BM_Described, cpu, lsfm::BackendMode::kCpu)->Apply(frame_arguments);
 BENCHMARK_CAPTURE(BM_LsdChains, cuda, lsfm::BackendMode::kCuda)->Apply(frame_arguments);
 BENCHMARK_CAPTURE(BM_OneByOne, cuda, lsfm::BackendMode::kCuda)->Apply(frame_arguments);
 BENCHMARK_CAPTURE(BM_Full, cuda, lsfm::BackendMode::kCuda)->Apply(frame_arguments);
+BENCHMARK_CAPTURE(BM_Described, cuda, lsfm::BackendMode::kCuda)->Apply(frame_arguments);
 
 }  // namespace

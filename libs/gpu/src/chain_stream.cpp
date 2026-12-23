@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <exception>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <stop_token>
 #include <string>
@@ -47,6 +48,15 @@ struct Slot {
   std::exception_ptr error{};
 };
 
+/// @brief What computes the descriptors of a frame's segments.
+struct Describer {
+  Describer(const LbdSpec& spec, const BackendPolicy& policy, const BackendContext& context)
+      : from_host(spec, policy, context), bands(spec.bands, spec.band_width) {}
+
+  SwitchedLbd from_host;  // for a frame that was detected on the CPU; the first member, since it checks the spec
+  LbdBands<float> bands;  // for one that was detected on the device
+};
+
 }  // namespace
 
 /// The frames are numbered as they are taken, and frame n lives in buffer n modulo the depth. The three counters say
@@ -54,12 +64,18 @@ struct Slot {
 /// the others the thread that pushes. So `mutex` guards the counters alone, and no buffer is used under it. Of several
 /// threads that push, or pop, one does so at a time.
 struct ChainStream::Impl {
-  Impl(const ChainSettings& chain_settings, int depth, const BackendPolicy& p, const BackendContext& c, ChainFinders f)
+  Impl(const ChainSettings& chain_settings,
+       int depth,
+       const std::optional<LbdSpec>& descriptors,
+       const BackendPolicy& p,
+       const BackendContext& c,
+       ChainFinders f)
       : settings(chain_settings),
         policy(p),
         context(c),
         finders(std::move(f)),
         slots(checked_depth(chain_settings, depth)),
+        describer(descriptors ? std::make_unique<Describer>(*descriptors, p, c) : nullptr),
         worker([this](const std::stop_token& stop) { work(stop); }) {}
 
   [[nodiscard]] Slot& slot_of(std::uint64_t frame) { return slots[static_cast<std::size_t>(frame % slots.size())]; }
@@ -84,26 +100,39 @@ struct ChainStream::Impl {
     slot.found.choice = std::move(choice);
   }
 
-  LineChains detect_on_device(DeviceFrame& frame) {
-    if (finders.on_device) return finders.on_device(frame, settings);
+  DescribedChains detect_on_device(DeviceFrame& frame) {
+    const LbdBands<float>* const bands = describer ? &describer->bands : nullptr;
+    if (finders.on_device) return finders.on_device(frame, settings, bands);
     if (!detector) detector = std::make_unique<DeviceLineChains>(policy.device);
-    return detector->detect(frame, settings);
+    DescribedChains found{detector->detect(frame, settings), cv::Mat()};
+    if (bands != nullptr) found.descriptors = detector->describe(*bands);
+    return found;
   }
 
-  /// @brief Find the chains of a frame that was filled in.
+  /// @brief Find the chains of a frame that was filled in, and describe its segments where that was asked for.
   void detect(Slot& slot) {
     StreamedChains& found = slot.found;
     if (found.choice.backend == Backend::kCuda) {
       try {
-        found.chains = detect_on_device(*slot.device);
+        DescribedChains described = detect_on_device(*slot.device);
+        found.chains = std::move(described.chains);
+        found.descriptors = std::move(described.descriptors);
+        remove_undirected(found.chains);
+        if (describer) found.descriptor_choice = {Backend::kCuda, "the segments and the gradient are on the device"};
+        return;
       } catch (const std::exception& e) {
         // The device state may hold less than its bookkeeping says, so the next frame starts with a new one.
         detector.reset();
         found.choice = device_failed(e);
       }
     }
-    if (found.choice.backend == Backend::kCpu) found.chains = finders.on_cpu(slot.image, settings);
+    ChainGradient gradient;
+    found.chains = finders.on_cpu(slot.image, settings, describer ? &gradient : nullptr);
     remove_undirected(found.chains);
+    if (!describer) return;
+    SwitchedLbd& lbd = describer->from_host;
+    found.descriptors = lbd.describe(gradient.dx, gradient.dy, to_line_segments<float>(found.chains));
+    found.descriptor_choice = lbd.choice();
   }
 
   void work(const std::stop_token& stop) {
@@ -131,6 +160,7 @@ struct ChainStream::Impl {
   ChainFinders finders;
   std::vector<Slot> slots;
   std::unique_ptr<DeviceLineChains> detector{};  // the worker's
+  std::unique_ptr<Describer> describer;          // the worker's; none where no descriptors were asked for
 
   std::mutex pushing{};  // held for a whole call, and taken before `mutex`
   std::mutex popping{};
@@ -146,10 +176,11 @@ struct ChainStream::Impl {
 
 ChainStream::ChainStream(const ChainSettings& settings,
                          int depth,
+                         const std::optional<LbdSpec>& descriptors,
                          const BackendPolicy& policy,
                          const BackendContext& context,
                          ChainFinders finders)
-    : impl_(std::make_unique<Impl>(settings, depth, policy, context, std::move(finders))) {}
+    : impl_(std::make_unique<Impl>(settings, depth, descriptors, policy, context, std::move(finders))) {}
 
 ChainStream::~ChainStream() = default;
 

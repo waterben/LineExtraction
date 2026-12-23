@@ -232,6 +232,7 @@ ChainEdges find_edges(const cv::Mat& image, const ChainSettings& settings) {
   source.process(image);
   edges.direction_map = source.directionMap();
   edges.magnitude = source.magnitude();
+  edges.gradient = ChainGradient{source.gx(), source.gy()};
   return edges;
 }
 
@@ -337,9 +338,11 @@ std::vector<FittedRange> fit_ranges(const std::vector<ChainPoint>& points, const
   return fitted;
 }
 
-LineChains detect_line_chains(const cv::Mat& image, const ChainSettings& settings) {
+LineChains detect_line_chains(const cv::Mat& image, const ChainSettings& settings, ChainGradient* gradient) {
   LineChains out;
-  link_chains(find_edges(image, settings), settings.min_pixels, out);
+  const ChainEdges edges = find_edges(image, settings);
+  link_chains(edges, settings.min_pixels, out);
+  if (gradient != nullptr) *gradient = edges.gradient;
   out.segments = fit_ranges(out.points, split_chains(out.points, out.chains, settings));
   return out;
 }
