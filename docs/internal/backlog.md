@@ -54,7 +54,11 @@ is one change, in this order.
    Compare with `compare_line_chains`.
 2. **Flags.** The complex search, the corner rule and thick pixels, each only if it
    gains accuracy on York Urban.
-3. **Segments that stay on the device** for the LBD descriptor, so that only the
+3. **Sobel kernels of 7 taps and more.** `LsdChains` refuses them, since the device
+   was compared with the CPU up to 5 taps only. It needs a kernel whose response to an
+   8-bit image does not saturate `short`. `DetectorProfile` picks 7 taps on two images
+   of York Urban.
+4. **Segments that stay on the device** for the LBD descriptor, so that only the
    descriptors are downloaded.
 
 ## Edge detection

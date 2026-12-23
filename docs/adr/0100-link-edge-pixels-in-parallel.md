@@ -105,5 +105,5 @@ of its own, as in `LsdCC`.
   divided that way.
 - The arithmetic of the split and the fit has to round the same on both sides, so
   both avoid fused operations. A CPU build with `-march=native` may fuse them.
-- A Sobel kernel of more than 5 taps is refused, because the suppression on the CPU
-  overflows with it.
+- A Sobel kernel of more than 5 taps is refused, because the device has been
+  compared with the CPU up to 5 taps only.
