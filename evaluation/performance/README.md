@@ -482,7 +482,7 @@ the run):
 | 8294400 | 118.62 / 14.26 | 123.05 / 14.24 | 113.21 / 31.23 |
 
 The GPU wins from 76,800 pixels with a Sobel or a Scharr gradient and from 307,200 with
-the Laplacian, and takes an eighth of the time of one CPU thread at 3840x2160, or a
+the Laplacian, whose lead at 153,600 is below the 5 % a crossover needs, and takes an eighth of the time of one CPU thread at 3840x2160, or a
 quarter with the Laplacian. In two more runs a single slow GPU sample moved the
 crossover of the Sobel source to 153,600; the others stayed. The default `min_pixels`
 of 76,800 therefore fits the gradients, and is too low for the Laplacian, where it costs
@@ -522,24 +522,26 @@ only by chance.
   the GPU wins nothing reliably: they are on a par at 1080p, and at 4K one of the two runs
   is faster and the other slower.
 - **`LsdHoughP` and `LsdHough`** gain at most 8 % of one thread's time: nearly all of it
-  goes into OpenCV's Hough transform and the tracing, which stay on the CPU.
+  goes into OpenCV's Hough transform and the tracing, which stay on the CPU. Against the
+  edge source on all cores the GPU wins at no size reliably.
 - **At 0.15 MP** the GPU's edges save nothing reliably: all four detectors are faster
   with the edge source on all cores, and `LsdEL` and `LsdEP` were slower than on one
   thread in the second run.
 - **The GPU rows of `LsdEL` and `LsdEP` do not repeat** at 0.15 MP and at 4K, where two
-  runs differ by up to 42 % with a small spread inside each. The card's clock is the
-  likely cause, though no measurement ties it to a row: during the calibration the card
+  runs differ by up to 42 %, though the runs of one image within each are close together.
+  The card's clock is the likely cause, though no measurement ties it to a row: during the calibration the card
   was in its fast state P2 for 81 to 86 % of the samples, at about 1940 MHz, and during
   these runs for 25 to 33 %, at no more than 1569 MHz, since it idles while the CPU
-  traces and fits. The crossovers of the calibration, whose passes follow one another,
-  are therefore too optimistic for a detector.
+  traces and fits. Whatever the cause, the calibration, whose passes follow one another,
+  promises more at small sizes than a detector gets.
 
 Tracing and fitting stay on one CPU thread and take about 25 ms of `LsdEL` at 1080p, its
 58 ms less the 34 ms of the CPU's edge source, which bounds what a faster edge source can
 save. The [line chains](#the-line-chains-beside-lsdcc) move those steps to the device too.
 
-The times were taken before the GPU's linking followed edge pixels of direction 0, which
-concerns `LsdHoughP` and `LsdHough` only.
+The times are those of commit 8722658. After it, the linking of the CPU and of the GPU
+began to follow edge pixels of direction 0, which changes the edge map `LsdHoughP` and
+`LsdHough` read, so all of their rows may differ a little today.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 

@@ -44,7 +44,7 @@ Non-goals:
   `src/gpuFrequency.cpp`, `support/device_task.hpp`, `support/parallel_edges.hpp`, two
   tests, a calibration file).
 - Dependencies: none.
-- Documents made stale: `libs/gpu/README.md`, `libs/gpu/python/README.md`,
+- Documents made stale: `README.md`, `libs/gpu/README.md`, `libs/gpu/python/README.md`,
   `libs/edge/python/README.md`, `evaluation/performance/README.md`,
   `docs/BAZEL.md` (what `le_gpu` holds), `docs/internal/backlog.md` (the item this
   executes).

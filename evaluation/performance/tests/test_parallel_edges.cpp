@@ -6,6 +6,7 @@
 #include <edge/edge_source.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_el.hpp>
+#include <lsd/lsd_hcv.hpp>
 #include <opencv2/core.hpp>
 
 #include <gtest/gtest.h>
@@ -86,11 +87,11 @@ TEST(ParallelEdges, OptionsReachEveryBand) {
   EXPECT_GT(cpu.seeds().size(), 0U);
 }
 
-TEST(ParallelEdges, ADetectorFindsTheSameSegments) {
+/// @brief Hold the segments of a detector on the multi-threaded source to those of the same detector on the CPU's.
+template <class OnCpu, class OnParallel>
+void expectSameSegments(OnCpu& cpu, OnParallel& parallel) {
   const Threads threads(4);
   const cv::Mat img = lsfm::perf::syntheticFrame(cv::Size(640, 480));
-  lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, Edges8> cpu;
-  lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, lsfm::perf::ParallelEdgeSource<Edges8>> parallel;
   cpu.detect(img);
   parallel.detect(img);
   ASSERT_GT(cpu.lineSegments().size(), 10U);
@@ -99,6 +100,18 @@ TEST(ParallelEdges, ADetectorFindsTheSameSegments) {
     EXPECT_EQ(parallel.lineSegments()[i].startPoint(), cpu.lineSegments()[i].startPoint()) << i;
     EXPECT_EQ(parallel.lineSegments()[i].endPoint(), cpu.lineSegments()[i].endPoint()) << i;
   }
+}
+
+TEST(ParallelEdges, ADetectorOfTheDirectionMapFindsTheSameSegments) {
+  lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, Edges8> cpu;
+  lsfm::LsdEL<float, lsfm::Vec2, lsfm::Vec2i, lsfm::perf::ParallelEdgeSource<Edges8>> parallel;
+  expectSameSegments(cpu, parallel);
+}
+
+TEST(ParallelEdges, ADetectorOfTheLinkedMapFindsTheSameSegments) {
+  lsfm::LsdHoughP<float, lsfm::Vec2, Edges8> cpu;
+  lsfm::LsdHoughP<float, lsfm::Vec2, lsfm::perf::ParallelEdgeSource<Edges8>> parallel;
+  expectSameSegments(cpu, parallel);
 }
 
 }  // namespace

@@ -105,7 +105,7 @@ in Python), and `LSFM_CALIBRATION` names the file of measured crossovers
 `APPDATA`), which applies only on the device it was measured on. The rules are
 in [the backend policy spec](../openspec/specs/gpu-backend-policy/spec.md).
 `bazel run -c opt --//tools/bazel/features:cuda=true //libs/gpu:lsfm_gpu_calibrate` times the gradients,
-the frequency-domain operators, the line descriptors, the line filters and the descriptor matcher on the machine's CPU and GPU and writes that file; its
+the edge sources, the frequency-domain operators, the line descriptors, the line filters and the descriptor matcher on the machine's CPU and GPU and writes that file; its
 `--sizes` and `--counts` options limit the sweep ([the command](../libs/gpu/README.md#measuring-the-crossover)).
 
 On Windows the CUDA build needs two settings, both in `.bazelrc`:
