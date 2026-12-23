@@ -94,8 +94,8 @@ of its own, as in `LsdCC`.
 ## Consequences
 
 - The segments are close to `LsdCC`'s in accuracy but not the same ones: on York
-  Urban the F1 is at most 0.007 and the recall at most 0.012 below with the same settings. A program that
-  needs `LsdCC`'s segments keeps using it.
+  Urban the F1 is at most 0.007 and the recall at most 0.012 below with the same
+  settings. A program that needs `LsdCC`'s segments keeps using it.
 - From image to segments, copies included, a GTX 1060 takes about a seventh of the time
   `LsdCC` takes on that machine's CPU at 1920x1080, and a thirteenth at 3840x2160. The
   linking is half of it, once it visits the edge pixels only and drops each pixel from

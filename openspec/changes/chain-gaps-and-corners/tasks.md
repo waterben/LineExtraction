@@ -34,5 +34,5 @@ Touches: `evaluation/performance/**`
 
 - [ ] 3.1 Compare both detectors without gaps and with the corner rule, and record the accuracy and the times
   - Test: none -- a command that prints a table has no assertion; running it on the photos is its check
-  - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/README.md`
+  - Change: `evaluation/performance/tools/compare_line_chains.cpp`, `evaluation/performance/README.md`, `evaluation/performance/src/lsd.cpp`, `evaluation/performance/src/gpuLsd.cpp`
   - Validate: `bazel build -c opt //evaluation/performance:compare_line_chains`
