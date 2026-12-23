@@ -439,7 +439,7 @@ per side, up to a millisecond slower than the CPU.
 
 `LsdChains` with its default settings on the same card and build, measured on
 2026-12-23, from the image in host memory to the segments there, on images of random
-strokes, one per 4000 pixels. The CPU form runs on OpenCV's 12 threads, `LsdCC` on
+strokes under weak noise, one stroke per 4000 pixels. The CPU form runs on OpenCV's 12 threads, `LsdCC` on
 one. The GPU's segments equal the CPU's on Linux and natively on Windows (the
 `DeviceMatchesCpu` case of `test_lsd_chains`).
 
@@ -456,6 +456,14 @@ one. The GPU's segments equal the CPU's on Linux and natively on Windows (the
 
 On Linux the GPU's times vary between repetitions: their coefficient of variation is
 32 percent at 640x480, 10 at 1920x1080 and 15 at 3840x2160.
+
+The operation of an `lsfm_gpu_calibrate` run on Linux, medians of 9 repetitions, is in
+[oxygen-gtx1060-lsd-chains.json](calibration/oxygen-gtx1060-lsd-chains.json). The GPU
+wins from 307200 pixels (640x480), and so it did in a second run. Single GPU samples
+jump there too, for a reason that is not known: at 1920x1080 this run gives 15.0 ms and
+the second one 8.3. The default `min_pixels` of 76800 is too low for the detector:
+without a calibration, `auto` takes the GPU from 320x240 on, where it was 2 ms slower
+than the CPU, and in the second run 9 ms.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 

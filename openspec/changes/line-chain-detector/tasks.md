@@ -23,10 +23,11 @@ Touches: `libs/gpu/**`, `docs/BAZEL.md`, `evaluation/performance/**`
   - Change: `libs/gpu/include/gpu/calibrate.hpp`, `libs/gpu/src/calibrate.cpp`, `libs/gpu/apps/gpu_calibrate.cpp`, `libs/gpu/BUILD.bazel`, `libs/gpu/tests/test_calibrate.cpp`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel test //libs/gpu:test_calibrate`, `bazel build //libs/gpu:lsfm_gpu_calibrate`
   - Outcome: `CalibrateLsdChains` failed before, since the operation did not exist; it passes now, and the command builds
-- [ ] 2.2 Add the benchmark rows and the times on the GTX 1060
+- [x] 2.2 Add the benchmark rows and the times on the GTX 1060
   - Test: none -- a benchmark row has no assertion; building and listing it is its check
   - Change: `libs/gpu/BUILD.bazel`, `libs/gpu/benchmarks/bench_lsd_chains.cpp`, `evaluation/performance/src/lsd.cpp`, `evaluation/performance/README.md`, `evaluation/performance/calibration/oxygen-gtx1060-lsd-chains.json`, `libs/gpu/README.md`, `docs/BAZEL.md`
   - Validate: `bazel build //libs/gpu/... //evaluation/performance:eval_performance`
+  - Outcome: the command passed. On oxygen (GTX 1060) the GPU takes 7.75 ms at 1920x1080 on Linux and 6.35 on Windows, `LsdCC` 58.0 and 52.5. A first calibration put the crossover at 1920x1080 because its image had no noise and the CPU form took less than a third of the time; with the benchmark's noise two runs put it at 640x480. The device cases of 1.1 and 2.1 and the Python tests of 3.1 pass there at 947c88b: 330 C++ cases on Linux and on Windows, 88 Python cases on Linux
 
 ## 3. WP-003 Python
 
