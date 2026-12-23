@@ -442,6 +442,7 @@ Performance benchmarks using Google Benchmark:
 | `//libs/gpu:bench_lbd` | SwitchedLbd in mode cpu, cuda and auto | LBD descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_lr_descriptor` | SwitchedLrDescriptor in mode cpu, cuda and auto | Left-right descriptors of line segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_line_filter` | SwitchedStereoLineFilter and SwitchedMotionLineFilter in mode cpu, cuda and auto | Candidate pairs of lines ([benchmark](../libs/gpu/README.md#benchmark)) |
+| `//libs/gpu:bench_line_stream` | LineStream and LsdChains in mode cpu and cuda | Line segment detection of moving frames, one by one and with a second frame always waiting ([benchmark](../libs/gpu/README.md#benchmark)) |
 | `//libs/gpu:bench_lsd_chains` | LsdChains in mode cpu, cuda and auto, and LsdCC | Line segment detection from the image to the segments ([benchmark](../libs/gpu/README.md#benchmark)) |
 
 ```bash

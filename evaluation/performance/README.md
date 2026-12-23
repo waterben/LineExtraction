@@ -34,6 +34,10 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 A program of its own, [compare_line_chains](tools/compare_line_chains.cpp),
 compares the line chains of `lib_gpu` (`LsdChains`) with `LsdCC` on annotated
 images and times both ([results](#the-line-chains-beside-lsdcc)).
+[measure_line_stream](tools/measure_line_stream.cpp) plays frames into the
+`LineStream` of `lib_gpu` at a camera's rate and prints how long each took to its
+segments ([results](#oxygen-line-segments-at-a-cameras-rate)). What the stream promises
+is in [the gpu-line-stream spec](../../openspec/specs/gpu-line-stream/spec.md).
 
 ## Building & Running
 
@@ -577,6 +581,52 @@ jump there too, for a reason that is not known: at 1920x1080 this run gives 15.0
 the second one 8.3. The default `min_pixels` of 76800 is too low for the detector:
 without a calibration, `auto` takes the GPU from 320x240 on, where it was 2 ms slower
 than the CPU, and in the second run 9 ms.
+
+### oxygen: line segments at a camera's rate
+
+`measure_line_stream` on the same card and build, measured on 2026-12-23: a
+`LineStream` with its default settings gets a frame every 33.3 ms, 600 times, and the
+time runs from the call of `push` to the segments. The frames show a moving scene of
+random strokes under weak noise, with 2571 segments at 1920x1080 and 10260 at
+3840x2160. Milliseconds, the lowest and the highest value of three runs:
+
+| System | Image | Median | 95th percentile | 99th percentile | Largest | Median of `push` |
+|---|---|---|---|---|---|---|
+| Linux | 1920x1080 | 7.87 - 15.4 | 15.0 - 16.6 | 15.4 - 20.1 | 16.1 - 28.6 | 0.27 - 0.29 |
+| Linux | 3840x2160 | 19.2 - 19.4 | 20.0 - 25.4 | 25.0 - 25.5 | 25.3 - 26.6 | 1.01 - 1.04 |
+| Windows | 1920x1080 | 6.99 - 8.93 | 7.85 - 10.4 | 8.36 - 19.5 | 8.69 - 23.3 | 0.16 |
+| Windows | 3840x2160 | 18.2 - 18.7 | 18.9 - 19.3 | 19.3 - 19.7 | 19.8 - 20.8 | 0.53 |
+
+- The GPU keeps up with 30 frames per second at both sizes: no frame was dropped once
+  the kernels were compiled. The CPU does not at 1920x1080: with a median of 63.5 ms on
+  Linux and 59.6 ms on Windows it dropped 53 and 43 of 300 frames.
+- The budget for line detection is 20 ms from a frame to its segments, for 95 of 100
+  frames of 1920x1080 at 30 per second. It leaves 13 ms of the frame's 33 for what reads
+  the segments. The slowest run above takes 16.6 ms.
+- At 1920x1080 the times follow the card's clock. The card is busy for about 15 percent
+  of the time, and the driver sometimes lowers its clock from 1569 MHz to between 911
+  and 1063 within a run. The Linux run with the median of 7.87 ms stayed at 1569 MHz,
+  the one with 15.4 ms ran mostly at 974. At 3840x2160 the clock stayed near 1950 MHz.
+- The first run of the build on Linux dropped 187 of its 600 frames, and the first run
+  at 3840x2160 dropped 66, while the driver compiled the kernels. The command now detects
+  one frame before the camera starts, and a program should do the same.
+- With `--depth 1` no frame was dropped at 1920x1080 either: at this rate the card is
+  done before the next frame comes.
+
+`bench_line_stream` feeds the stream without a pause. Medians of 5 repetitions on the
+GPU, in milliseconds per frame:
+
+| System | Image | `LsdChains` | Stream, one frame at a time | Stream, the next frame always waiting |
+|---|---|---|---|---|
+| Linux | 1920x1080 | 7.30 | 7.67 | 7.18 |
+| Linux | 3840x2160 | 18.4 | 19.1 | 17.9 |
+| Windows | 1920x1080 | 7.29 | 6.46 | 6.16 |
+| Windows | 3840x2160 | 18.1 | 19.6 | 17.3 |
+
+The upload beside the detection saves 0.3 to 0.5 ms per frame at 1920x1080 and 1.2 to
+2.3 ms at 3840x2160, against one frame at a time. The 1920x1080 rows vary by up to 22
+percent between repetitions, so their order means little. What a program gains above
+all is its own thread: `push` returns after 0.2 to 1 ms.
 
 ### ZBook: RTX A3000 Laptop, CUDA 12.9
 

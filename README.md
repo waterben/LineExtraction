@@ -197,7 +197,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
-| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, edge sources, filters, line descriptors, line filters, matcher and line detector that switch between CPU and GPU |
+| `le_gpu` | `libs/gpu` | [README](libs/gpu/python/README.md) | Gradient, edge sources, filters, line descriptors, line filters, matcher and line detector that switch between CPU and GPU, and line detection of a video in the background |
 
 ```python
 import numpy as np

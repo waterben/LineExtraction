@@ -12,6 +12,7 @@
 #include <gpu/gradient.hpp>
 #include <gpu/lbd.hpp>
 #include <gpu/line_filter.hpp>
+#include <gpu/line_stream.hpp>
 #include <gpu/lr_descriptor.hpp>
 #include <gpu/lsd_chains.hpp>
 #include <gpu/matcher.hpp>
@@ -199,6 +200,16 @@ void bind_line_filters(py::module_& m) {
           "The operation name of the policy and the calibration, 'filter.motion'.");
   bind_filter_choice(motion);
 }
+
+/// @brief Deletes a stream with the interpreter lock released, since its thread first finishes the frame in work.
+/// A destructor calls this, so it does not use `py::gil_scoped_release`, whose constructor can throw.
+struct DeleteWithoutLock {
+  void operator()(LineStream<float>* stream) const noexcept {
+    PyThreadState* const state = PyEval_SaveThread();
+    std::default_delete<LineStream<float>>()(stream);
+    PyEval_RestoreThread(state);
+  }
+};
 
 /// @brief What SwitchedQuadratureLgf and SwitchedPhaseCongruency read back alike. Every result is a clone, because the
 /// CPU operators reuse their buffers.
@@ -667,6 +678,56 @@ void bind_gpu(py::module_& m) {
       .def_property_readonly(
           "operation", [](const Chains&) { return lsd_chains_operation(); },
           "The operation name of the policy and the calibration, 'lsd.chains'.");
+
+  using Lines = StreamedLines<float>;
+  py::class_<Lines>(m, "StreamedLines", "The line segments of one frame of a LineStream.")
+      .def_readonly("frame", &Lines::frame, "The number of the frame, from 0 on, as push took them.")
+      .def_readonly("segments", &Lines::segments, py::return_value_policy::copy,
+                    "The segments, a list of le_geometry.LineSegment.")
+      .def_readonly("milliseconds", &Lines::milliseconds, "The time from the call of push to the segments.")
+      .def_property_readonly(
+          "backend", [](const Lines& lines) { return backend_name(lines.choice.backend); },
+          "'cpu' or 'cuda': where the frame was detected.")
+      .def_property_readonly("reason", [](const Lines& lines) { return lines.choice.reason; });
+
+  using Stream = LineStream<float>;
+  py::class_<Stream, std::unique_ptr<Stream, DeleteWithoutLock>>(
+      m, "LineStream",
+      "Detects the line segments of one frame after the other in the background, as LsdChains does\n"
+      "with the same arguments. push copies a frame and returns, a thread detects it, and pop gives\n"
+      "the results in the order of the frames.")
+      .def(py::init([](float th_low, float th_high, int min_pix, float err_dist, int kernel_size, int depth,
+                       const BackendPolicy& policy) {
+             LineStreamSettings settings;
+             settings.nms_th_low = th_low;
+             settings.nms_th_high = th_high;
+             settings.edge_min_pixels = min_pix;
+             settings.split_error_distance = err_dist;
+             settings.grad_kernel_size = kernel_size;
+             settings.depth = depth;
+             return std::unique_ptr<Stream, DeleteWithoutLock>(std::make_unique<Stream>(settings, policy).release());
+           }),
+           py::arg("th_low") = LineStreamSettings().nms_th_low, py::arg("th_high") = LineStreamSettings().nms_th_high,
+           py::arg("min_pix") = LineStreamSettings().edge_min_pixels,
+           py::arg("err_dist") = LineStreamSettings().split_error_distance,
+           py::arg("kernel_size") = LineStreamSettings().grad_kernel_size,
+           py::arg("depth") = LineStreamSettings().depth, py::arg("policy") = BackendPolicy(),
+           "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5) and the most frames between push and\n"
+           "pop. Raises ValueError for one out of range.")
+      .def(
+          "push",
+          [](Stream& stream, const py::array& image) {
+            bool taken = false;
+            with_image(image, [&](const cv::Mat& mat) { taken = stream.push(mat); });
+            return taken;
+          },
+          py::arg("image"),
+          "Copy a two-dimensional uint8 array and have it detected. Returns False when the stream is full; the frame\n"
+          "was not taken then. Raises ValueError for any other array.")
+      .def("pop", &Stream::pop, py::call_guard<py::gil_scoped_release>(),
+           "Wait for the oldest frame and return its StreamedLines, or None at once when no frame is pending.")
+      .def("ready", &Stream::ready, "Whether pop would return a frame without waiting.")
+      .def_property_readonly("pending", &Stream::pending, "How many frames were taken and not popped.");
 
   py::class_<SwitchedMatcher>(m, "SwitchedMatcher",
                               "A brute-force matcher of float32 descriptors, one per row, by L2 distance, on the CPU\n"

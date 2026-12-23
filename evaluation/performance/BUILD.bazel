@@ -61,6 +61,17 @@ cc_binary(
     ],
 )
 
+# The time from a frame to its line segments at a camera's rate, with the LineStream of lib_gpu.
+cc_binary(
+    name = "measure_line_stream",
+    srcs = ["tools/measure_line_stream.cpp"],
+    deps = [
+        "//libs/gpu:lib_gpu",
+        "@opencv//:imgcodecs",
+        "@opencv//:imgproc",
+    ],
+)
+
 # The CUDA calls the GPU benchmarks time, held to their CPU counterparts. Only a
 # CUDA build has it, and it skips itself on a machine without a CUDA device,
 # unless LSFM_REQUIRE_CUDA_DEVICE is set, which makes it fail there.

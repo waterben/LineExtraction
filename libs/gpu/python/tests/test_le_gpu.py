@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import le_edge
@@ -1132,6 +1133,84 @@ def test_switched_line_filters_reject_bad_input() -> None:
     motion = le_gpu.SwitchedMotionLineFilter(640, 480)
     with pytest.raises(ValueError, match="line 0 of the previous frame"):
         motion.candidates(_lines(), _lines(), movement=(700.0, 0.0))
+
+
+def end_points(lines: le_gpu.StreamedLines) -> list[object]:
+    return [(s.start_point(), s.end_point()) for s in lines.segments]
+
+
+def test_line_stream_cpu_mode() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    detector = le_gpu.LsdChains(policy=policy)
+    stream = le_gpu.LineStream(policy=policy)
+    assert stream.pop() is None
+    assert not stream.ready()
+
+    # Two frames, whose array the caller reuses at once.
+    first = rectangle_image()
+    second = np.roll(first, 9, axis=1)
+    frame = first.copy()
+    assert stream.push(frame)
+    frame[:] = second
+    assert stream.push(frame)
+    frame[:] = 0
+    assert not stream.push(frame)  # the default depth is 2
+    assert stream.pending == 2
+
+    for number, image in enumerate((first, second)):
+        lines = stream.pop()
+        assert lines is not None
+        assert lines.frame == number
+        assert lines.backend == "cpu"
+        assert lines.reason
+        assert lines.milliseconds > 0
+        detector.detect(image)
+        assert len(lines.segments) == 4
+        assert end_points(lines) == [
+            (s.start_point(), s.end_point()) for s in detector.line_segments()
+        ]
+    assert stream.pop() is None
+
+
+def test_line_stream_lets_other_threads_run_while_it_waits() -> None:
+    stream = le_gpu.LineStream(policy=le_gpu.BackendPolicy(mode="cpu"))
+    image = np.random.default_rng(1).integers(0, 256, (3000, 3000), dtype=np.uint8)
+    ended = threading.Event()
+    ticks = 0
+
+    def tick() -> None:
+        nonlocal ticks
+        while not ended.wait(0.001):
+            ticks += 1
+
+    other = threading.Thread(target=tick)
+    other.start()
+    try:
+        assert stream.push(image)
+        before = ticks
+        assert stream.pop() is not None
+        # A pop that kept the interpreter lock would leave time for one or two.
+        assert ticks - before >= 10
+    finally:
+        ended.set()
+        other.join()
+
+
+def test_line_stream_settings_and_refused_arrays() -> None:
+    policy = le_gpu.BackendPolicy(mode="cpu")
+    stream = le_gpu.LineStream(min_pix=80, kernel_size=5, depth=1, policy=policy)
+    assert stream.push(rectangle_image())
+    assert not stream.push(rectangle_image())
+    lines = stream.pop()
+    assert lines is not None
+    assert len(lines.segments) == 2  # the short sides have 60 pixels
+    with pytest.raises(ValueError, match="two-dimensional uint8"):
+        stream.push(rectangle_image().astype(np.float32))
+    assert stream.pending == 0
+    with pytest.raises(ValueError, match="depth"):
+        le_gpu.LineStream(depth=0, policy=policy)
+    with pytest.raises(ValueError, match="nms_th_high"):
+        le_gpu.LineStream(th_low=0.5, policy=policy)
 
 
 if __name__ == "__main__":

@@ -31,16 +31,6 @@ void check_threshold(const std::string& name, float value) {
   throw std::invalid_argument("LsdChains needs " + name + " above 0 and at most 1, got " + std::to_string(value));
 }
 
-void check_image(const cv::Mat& image) {
-  if (image.empty() || image.dims != 2 || image.type() != CV_8UC1) {
-    throw std::invalid_argument("LsdChains needs a 2-D CV_8UC1 image that is not empty");
-  }
-  if (image.rows > kLargestSide || image.cols > kLargestSide) {
-    throw std::invalid_argument("LsdChains takes at most " + std::to_string(kLargestSide) + " rows and columns, got " +
-                                std::to_string(image.cols) + "x" + std::to_string(image.rows));
-  }
-}
-
 }  // namespace
 
 std::string lsd_chains_operation() { return "lsd.chains"; }
@@ -64,6 +54,48 @@ void check_chain_settings(const ChainSettings& settings) {
   }
 }
 
+void check_threshold_order(const ChainSettings& settings) {
+  if (settings.high < settings.low) {
+    throw std::invalid_argument("LsdChains got nms_th_high " + std::to_string(settings.high) + " below nms_th_low " +
+                                std::to_string(settings.low));
+  }
+}
+
+void check_detector_image(const cv::Mat& image) {
+  if (image.empty() || image.dims != 2 || image.type() != CV_8UC1) {
+    throw std::invalid_argument("LsdChains needs a 2-D CV_8UC1 image that is not empty");
+  }
+  if (image.rows > kLargestSide || image.cols > kLargestSide) {
+    throw std::invalid_argument("LsdChains takes at most " + std::to_string(kLargestSide) + " rows and columns, got " +
+                                std::to_string(image.cols) + "x" + std::to_string(image.rows));
+  }
+}
+
+BackendChoice choose_chain_backend(const cv::Mat& image,
+                                   const ChainSettings& settings,
+                                   const BackendPolicy& policy,
+                                   const BackendContext& context) {
+  Workload work;
+  work.operation = lsd_chains_operation();
+  work.pixels = static_cast<std::uint64_t>(image.total());
+  BackendChoice chosen = choose_backend(policy, work, context);
+  if (chosen.backend == Backend::kCuda) {
+    const auto taps = static_cast<std::size_t>(settings.kernel_size);
+    if (std::optional<std::string> reason = reason_to_filter_on_cpu(image, taps)) {
+      return BackendChoice{Backend::kCpu, std::move(*reason)};
+    }
+  }
+  return chosen;
+}
+
+BackendChoice device_failed(const std::exception& error) {
+  return BackendChoice{Backend::kCpu, std::string("the device failed (") + error.what() + "); ran on the CPU"};
+}
+
+void remove_undirected(LineChains& chains) {
+  std::erase_if(chains.segments, [](const FittedRange& segment) { return !std::isfinite(segment.nx); });
+}
+
 struct ChainSwitch::Impl {
   BackendPolicy policy;
   BackendContext context;
@@ -73,21 +105,6 @@ struct ChainSwitch::Impl {
   Impl(const BackendPolicy& p, const BackendContext& c) : policy(p), context(c) {
     choice.reason = "nothing detected yet";
   }
-
-  /// @brief The backend of an image, before the device is tried.
-  [[nodiscard]] BackendChoice choose(const cv::Mat& image, const ChainSettings& settings) const {
-    Workload work;
-    work.operation = lsd_chains_operation();
-    work.pixels = static_cast<std::uint64_t>(image.total());
-    BackendChoice chosen = choose_backend(policy, work, context);
-    if (chosen.backend == Backend::kCuda) {
-      const auto taps = static_cast<std::size_t>(settings.kernel_size);
-      if (std::optional<std::string> reason = reason_to_filter_on_cpu(image, taps)) {
-        return BackendChoice{Backend::kCpu, std::move(*reason)};
-      }
-    }
-    return chosen;
-  }
 };
 
 ChainSwitch::ChainSwitch(const BackendPolicy& policy, const BackendContext& context)
@@ -96,15 +113,12 @@ ChainSwitch::ChainSwitch(const BackendPolicy& policy, const BackendContext& cont
 ChainSwitch::~ChainSwitch() = default;
 
 LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settings) {
-  check_image(image);
+  check_detector_image(image);
   check_chain_settings(settings);
-  if (settings.high < settings.low) {
-    throw std::invalid_argument("LsdChains got nms_th_high " + std::to_string(settings.high) + " below nms_th_low " +
-                                std::to_string(settings.low));
-  }
+  check_threshold_order(settings);
 
   Impl& impl = *impl_;
-  BackendChoice choice = impl.choose(image, settings);
+  BackendChoice choice = choose_chain_backend(image, settings, impl.policy, impl.context);
   LineChains found;
   if (choice.backend == Backend::kCuda) {
     try {
@@ -113,12 +127,12 @@ LineChains ChainSwitch::detect(const cv::Mat& image, const ChainSettings& settin
     } catch (const std::exception& e) {
       // The device state may hold less than its bookkeeping says, so the next image starts with a new one.
       impl.device.reset();
-      choice = BackendChoice{Backend::kCpu, std::string("the device failed (") + e.what() + "); ran on the CPU"};
+      choice = device_failed(e);
     }
   }
   if (choice.backend == Backend::kCpu) found = detect_line_chains(image, settings);
 
-  std::erase_if(found.segments, [](const FittedRange& segment) { return !std::isfinite(segment.nx); });
+  remove_undirected(found);
   impl.choice = std::move(choice);
   return found;
 }
