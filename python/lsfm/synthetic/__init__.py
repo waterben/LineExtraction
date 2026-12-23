@@ -18,6 +18,7 @@ Usage::
         evaluate_detection, evaluate_junctions, evaluate_matching,
         evaluate_ranked_matches, evaluate_reconstruction,
         line_correspondences,
+        DepthView, transfer_segments,
     )
 """
 
@@ -28,6 +29,11 @@ from lsfm.synthetic.conversions import (
     build_line_segments_3d,
     segments3d_to_array,
     segments_to_array,
+)
+from lsfm.synthetic.depth_transfer import (
+    DepthView,
+    TransferredSegments,
+    transfer_segments,
 )
 from lsfm.synthetic.evaluation import (
     DetectionMetrics,
@@ -107,4 +113,8 @@ __all__ = [
     "evaluate_reconstruction",
     "evaluation_summary",
     "line_correspondences",
+    # Depth
+    "DepthView",
+    "TransferredSegments",
+    "transfer_segments",
 ]

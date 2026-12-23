@@ -172,8 +172,10 @@ What reads the edges next stays on the device too:
   finds the maximum there. Neither downloads the magnitude:
 
 ```cpp
+// One more than the maximum, so that it has a bin. A magnitude that saturates stops at INT_MAX.
 const int max = static_cast<int>(source.magnitudeMax());
-const int otsu = source.threshold(lsfm::ThresholdOtsu<int>(max + 1));  // so that the maximum has a bin
+const int range = max < std::numeric_limits<int>::max() ? max + 1 : max;
+const int otsu = source.threshold(lsfm::ThresholdOtsu<int>(range));
 ```
 
 If the device fails in one of these four, the CPU computes the result and the
@@ -189,10 +191,9 @@ the CPU runs:
 - an image that is not `CV_8UC1`, is a region of a larger one or is not larger
   than the kernel's reach;
 - a kernel of more than 31 taps, or whose response to an 8-bit image can exceed
-  27 145, where the suppression's `int` products overflow: Sobel from 7 taps on,
-  and a Gaussian whose `grad_scale` is too large for its size (at 7 taps, 49 still
-  runs on the device and 100 does not);
-- `es_use_dir`, and an `nms_border` below 1 or that leaves no pixel.
+  2^24, up to which the filters' `float` sums are exact: Sobel from 11 taps on, and
+  a Gaussian whose `grad_scale` is too large for its size;
+- `es_use_dir`, and an `nms_border` that leaves no pixel.
 
 ### Zero crossings
 
@@ -212,12 +213,11 @@ right and lower neighbor, and with 1 along the gradient. The policy is asked abo
 both filters, as in `edges.sobel.3.laplace.3` or `edges.sobel.3.LoG.5`.
 
 What holds for the gradient source holds here, but for these points. The CPU also
-runs `es_dir_ops` 2; an `nms_border` below 2 where `es_dir_ops` is 0; and a
-Laplacian of more than 11x11 weights (7x7 on a CPU without SSE3, where OpenCV
-turns to a DFT earlier), or whose response can exceed 2^24. The largest response
-of the derivative is 32 767 rather than 27 145. `magnitudeMax()` is the maximum of
-the whole image, as the CPU source gives it. A `float` Laplacian has no device
-path, because the rounding of OpenCV's `float` sums depends on the CPU.
+runs `es_dir_ops` 2, and a Laplacian of more than 11x11 weights (7x7 on a CPU
+without SSE3, where OpenCV turns to a DFT earlier) or whose response can exceed
+2^24. `magnitudeMax()` is the maximum of the whole image, as the CPU source gives
+it. A `float` Laplacian has no device path, because the rounding of OpenCV's
+`float` sums depends on the CPU.
 
 The requirements are in
 [the gpu-edge-source spec](../../openspec/specs/gpu-edge-source/spec.md).

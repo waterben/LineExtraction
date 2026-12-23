@@ -343,8 +343,8 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
   using EdgeSourceT<GRAD, ZC>::epe_;
   using EdgeSourceZC<GRAD, ZC>::magMax_;
 
-  LAPLACE laplace_;
-  mutable FilterResults fresults_;
+  LAPLACE laplace_{};
+  mutable FilterResults fresults_{};
   ESDirectionOptions dirOps_;
 
  public:

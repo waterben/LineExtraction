@@ -75,12 +75,10 @@ universe="$(python3 -m tools.cpp.roots --universe) + //python/..."
 query="$(bazel query "kind(\"^py_wheel rule\$\", $universe)")"
 mapfile -t wheels < <(printf '%s\n' "$query" | sed '/^$/d')
 if [[ ${#wheels[@]} -gt 0 ]]; then
-  # The CUDA flag either way: a .bazelrc.user on a machine with a toolkit
-  # turns it on, and the CPU wheel would then be a second CUDA one.
-  flags=("--define=PROJECT_VERSION=${wheel_version}" "--//tools/bazel/features:cuda=$cuda")
-  if "$cuda"; then
-    flags+=(--config=release)
-  fi
+  # Bazel's default compiles without optimization, which makes the detectors
+  # several times slower. The CUDA flag either way: a .bazelrc.user on a machine
+  # with a toolkit turns it on, and the CPU wheel would then be a second CUDA one.
+  flags=(--config=release "--define=PROJECT_VERSION=${wheel_version}" "--//tools/bazel/features:cuda=$cuda")
   bazel build "${flags[@]}" "${wheels[@]}"
   execroot="$(bazel info "${flags[@]}" execution_root)"
   bazel cquery "${flags[@]}" --output=files "${wheels[@]}" 2>/dev/null \

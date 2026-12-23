@@ -105,8 +105,8 @@ std::vector<MotionLine> current_motion_lines(const std::vector<LineSegment2f>& c
     MotionLine data;
     data.angle = line.anglef();
     for (int step = -1; step <= 1; ++step) {
-      // MotionLineFilter computes the bin before bin 0 without a sign, which gives 3 and not 11.
-      data.angle_bins |= 1U << (static_cast<unsigned int>(angle_bin(data.angle) + step) % kAngleBins);
+      // The neighbor before bin 0 is the last one.
+      data.angle_bins |= 1U << (static_cast<unsigned int>(angle_bin(data.angle) + kMotionBins + step) % kAngleBins);
     }
     const Ends ends(line, spec, kMotionBins);
     crossed.clear();

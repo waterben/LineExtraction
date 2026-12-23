@@ -84,11 +84,11 @@ class GradImgRows {
   }
 
  private:
-  Vec2<FT> first_;   ///< @brief First position of the first row
-  Vec2<FT> along_;   ///< @brief From a position to the next one of its row
-  Vec2<FT> across_;  ///< @brief From a row to the next
-  int steps_ = 0;    ///< @brief Positions of a row
-  FT norm_ = 0;      ///< @brief One over the positions of all rows
+  Vec2<FT> first_{};   ///< @brief First position of the first row
+  Vec2<FT> along_;     ///< @brief From a position to the next one of its row
+  Vec2<FT> across_{};  ///< @brief From a row to the next
+  int steps_ = 0;      ///< @brief Positions of a row
+  FT norm_ = 0;        ///< @brief One over the positions of all rows
 };
 
 }  // namespace detail

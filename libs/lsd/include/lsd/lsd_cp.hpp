@@ -81,6 +81,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::lsmap_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::seeds_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::points_;
+  using LsdCCBase<FT, LPT, PT, GRAD, FIT>::supports_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::emap_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::th_low_;
   using LsdCCBase<FT, LPT, PT, GRAD, FIT>::th_high_;
@@ -519,31 +520,21 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     return ret;
   }
 
-  //! @brief Get the line data segments detected in the image.
-  //! @return Constant reference to vector of LineData structures for detected line segments.
+  //! @brief Get the line data of the detected line segments.
+  //! @return Constant reference to vector of LineData structures, one per line segment.
   const LineDataVector& lineDataSegments() const { return lineData_; }
 
-  //! @brief Get edge segments that support each detected line segment.
-  //! @return Vector of EdgeSegment structures representing the supporting edge segments for line data.
-  EdgeSegmentVector lineSupportSegments() const {
-    EdgeSegmentVector ret;
-    ret.resize(lineData_.size());
-    for (size_t i = 0; i != lineData_.size(); ++i)
-      ret[i] = EdgeSegment(lineData_[i].begpos(), lineData_[i].endpos(), lineData_[i].reverse ? ES_REVERSE : ES_NONE,
-                           lineData_[i].id);
-    return ret;
-  }
-
-  //! @brief Get edge segments for all detected line data.
-  //! @return Vector of EdgeSegment structures representing all line data as edge segments.
+  //! @brief Get the connected edge segments the line segments were made from.
+  //! @return Vector of EdgeSegment structures, ranges of points().
   EdgeSegmentVector segments() const {
     EdgeSegmentVector ret;
     if (patterns_.empty()) return ret;
-    ret.resize(patterns_.size() / 3);
+    ret.reserve(patterns_.size() / 3);
     size_t start = patterns_.begin()->begpos();
     for_each(patterns_.begin(), patterns_.end(), [&](const Pattern& p) {
       if (p.terminate()) {
-        ret.push_back(EdgeSegment(start, p.endpos(), p.reverse() ? ES_REVERSE : 0));
+        // against the pattern: computeLines() starts a line segment at the last of its ordered points
+        ret.push_back(EdgeSegment(start, p.endpos(), p.reverse() ? ES_NONE : ES_REVERSE));
         start = p.endpos();
       }
     });
@@ -1434,9 +1425,11 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         }
         search(fbeg, max_end);
         search(max_end, end);
-      } else
-        lineData_.push_back(LineData(static_cast<size_t>(fbeg - pbeg), static_cast<unsigned int>(beg - fbeg) + 1,
-                                     &this->points_, &this->patterns_));
+      } else {
+        const LineData ldata(static_cast<size_t>(fbeg - pbeg), static_cast<unsigned int>(beg - fbeg) + 1,
+                             &this->points_, &this->patterns_);
+        if (ldata.size() >= static_cast<size_t>(min_pix_)) lineData_.push_back(ldata);
+      }
     };
 
     PatternIter idx = patterns_.begin(), start = idx, end = patterns_.end();
@@ -1453,7 +1446,6 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     typedef typename PointVector::const_iterator const_iter;
 
     for_each(lineData_.begin(), lineData_.end(), [&](LineData& ldata) {
-      if (ldata.size() < static_cast<size_t>(min_pix_)) return;
       const_iter beg = ldata.begin(), end = ldata.end();
 
       const PT& first = ldata.reverse() ? *beg : *(end - 1);
@@ -1469,6 +1461,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           l.normalFlip();*/
 
       lineSegments_.push_back(LineSegment(l, first, last));
+      supports_.push_back(EdgeSegment(ldata.begpos(), ldata.endpos(), ldata.reverse() ? ES_NONE : ES_REVERSE));
     });
   }
 };

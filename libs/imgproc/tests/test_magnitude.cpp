@@ -12,6 +12,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 using lsfm::AbsoluteMagnitude;
 using lsfm::Magnitude;
 using lsfm::QuadraticMagnitude;
@@ -47,6 +49,61 @@ TEST(MagnitudeTest, L2Mat) {
   ASSERT_EQ(m.type(), CV_32F);
   EXPECT_NEAR((m.at<float>(0, 0)), 5.0f, 1e-6f);
   EXPECT_NEAR((m.at<float>(0, 1)), 5.0f, 1e-6f);
+}
+
+TEST(MagnitudeTest, L2MatInteger) {
+  // an odd number of elements in a non-square image; 1.4 and 3.6 are cut to 1 and 3
+  const cv::Mat gx = (cv::Mat_<short>(3, 5) << 3, -6, 5, 0, 1,  //
+                      2, 8, -12, 0, -3,                         //
+                      100, 1000, -32768, 32767, 7);
+  const cv::Mat gy = (cv::Mat_<short>(3, 5) << 4, 8, -12, 0, 1,  //
+                      3, -15, 5, -9, -4,                         //
+                      100, 1000, -32768, 32767, -24);
+  const cv::Mat expected = (cv::Mat_<int>(3, 5) << 5, 10, 13, 0, 1,  //
+                            3, 17, 13, 9, 5,                         //
+                            141, 1414, 46340, 46339, 25);
+
+  cv::Mat m;
+  Magnitude<short, int>::process(gx, gy, m);
+
+  ASSERT_EQ(m.type(), CV_32S);
+  ASSERT_EQ(m.size(), gx.size());
+  for (int y = 0; y < m.rows; ++y) {
+    for (int x = 0; x < m.cols; ++x) {
+      SCOPED_TRACE(cv::Point(x, y));
+      EXPECT_EQ(m.at<int>(y, x), expected.at<int>(y, x));
+      EXPECT_EQ((Magnitude<short, int>::process(gx.at<short>(y, x), gy.at<short>(y, x))), expected.at<int>(y, x));
+    }
+  }
+}
+
+TEST(MagnitudeTest, QuadraticSaturates) {
+  using QMag = QuadraticMagnitude<short, int>;
+  constexpr short kLow = std::numeric_limits<short>::lowest();
+  constexpr short kHigh = std::numeric_limits<short>::max();
+  constexpr int kMax = std::numeric_limits<int>::max();
+
+  EXPECT_EQ(QMag::process(kLow, kLow), kMax);
+  EXPECT_EQ(QMag::process(kLow, kHigh), 2147418113);
+  EXPECT_EQ(QMag::process(kHigh, kHigh), 2147352578);
+
+  // longer than a vector register, so that the vectorized and the remaining elements both saturate
+  cv::Mat gx(3, 7, CV_16S, cv::Scalar(kLow));
+  cv::Mat gy(3, 7, CV_16S, cv::Scalar(kLow));
+  gy.row(1).setTo(kHigh);
+  gx.row(2).setTo(kHigh);
+  gy.row(2).setTo(kHigh);
+
+  cv::Mat q;
+  QMag::process(gx, gy, q);
+
+  ASSERT_EQ(q.type(), CV_32S);
+  for (int x = 0; x < q.cols; ++x) {
+    SCOPED_TRACE(x);
+    EXPECT_EQ(q.at<int>(0, x), kMax);
+    EXPECT_EQ(q.at<int>(1, x), 2147418113);
+    EXPECT_EQ(q.at<int>(2, x), 2147352578);
+  }
 }
 
 TEST(MagnitudeTest, L1Scalar) {

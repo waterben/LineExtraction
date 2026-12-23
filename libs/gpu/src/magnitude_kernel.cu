@@ -29,7 +29,9 @@ __global__ void square(
   if (row >= rows || col >= cols) return;
   const int xs = at(gx, row, col);
   const int ys = at(gy, row, col);
-  at(mag, row, col) = xs * xs + ys * ys;
+  // Two derivatives of -32768 give 2^31, the only sum beyond `int`; QuadraticMagnitude takes one off it.
+  const unsigned sum = static_cast<unsigned>(xs * xs) + static_cast<unsigned>(ys * ys);
+  at(mag, row, col) = static_cast<int>(sum - (sum >> 31U));
 }
 
 /// @brief The counts of one block; their number is set by the launch.

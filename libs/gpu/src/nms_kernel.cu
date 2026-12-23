@@ -20,9 +20,12 @@ constexpr int kTileRows = 8;
 
 // The factors of lib_edge's FastNMS8 and FastNMS4: tan(22.5 degrees) in 15-bit fixed point, and the 2 that makes it
 // tan(67.5 degrees).
-constexpr int kOne = 1 << 15;
-constexpr int kTan22 = 13573;
-constexpr int kTwo = 1 << 16;
+constexpr unsigned kOne = 1U << 15U;
+constexpr unsigned kTan22 = 13573U;
+constexpr unsigned kTwo = 1U << 16U;
+
+/// @brief Whether the derivatives filter cut a component off at a limit of `short`.
+__device__ bool is_saturated(int xs, int ys) { return xs == 32767 || xs == -32768 || ys == 32767 || ys == -32768; }
 
 /// @brief The direction of a pixel that is a maximum across its edge, else -1.
 /// @param m The pixel's magnitude.
@@ -30,9 +33,10 @@ constexpr int kTwo = 1 << 16;
 /// @param ys Its y derivative.
 __device__ signed char direction_of_maximum(
     const DeviceImage<const int>& mag, int row, int col, int m, int xs, int ys, bool eight_directions) {
-  const int axs = abs(xs);
-  const int ays = abs(ys) * kOne;
-  const int tan22 = axs * kTan22;
+  // A derivative of -32768 takes tan(67.5 degrees) beyond `int`, but not beyond 32 bits.
+  const unsigned axs = static_cast<unsigned>(abs(xs));
+  const unsigned ays = static_cast<unsigned>(abs(ys)) * kOne;
+  const unsigned tan22 = axs * kTan22;
   if (ays < tan22) {
     if (m <= at(mag, row, col - 1) || m < at(mag, row, col + 1)) return -1;
     return eight_directions && xs < 0 ? 6 : 2;
@@ -42,7 +46,10 @@ __device__ signed char direction_of_maximum(
     return eight_directions && ys >= 0 ? 4 : 0;
   }
   const int s = (xs ^ ys) < 0 ? -1 : 1;
-  if (m <= at(mag, row - 1, col - s) || m <= at(mag, row + 1, col + s)) return -1;
+  const int behind = at(mag, row + 1, col + s);
+  if (m <= at(mag, row - 1, col - s) || m < behind) return -1;
+  // Of saturated pixels in a row, which share the largest magnitude, the first counts.
+  if (m == behind && !is_saturated(xs, ys)) return -1;
   if (s > 0) return eight_directions && xs < 0 ? 7 : 3;
   return eight_directions && xs < 0 ? 5 : 1;
 }

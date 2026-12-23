@@ -349,6 +349,10 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
       v = vp;
       nidx = nidxp;
       dirn = dirp;
+    } else {
+      // The pixel straight ahead is kept, and with it the direction. Turning here would turn once more at every
+      // pixel of a gap, away from the edge.
+      dirn = dir;
     }
 
     // is pixel already used or border or no magnitude

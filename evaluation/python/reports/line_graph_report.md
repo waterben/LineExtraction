@@ -113,9 +113,30 @@ has 9 bands of 7 px, and every segment runs in the direction of its contrast.
 | Set | Pairs | Which segments show the same line |
 |---|---|---|
 | HPatches | 50: ten sequences of buildings, images 2 to 6 against image 1 | Same direction within 8 degrees, ends within 4 px, 30 % overlap, after mapping by the known homography |
+| ETH3D | 118 of eight scenes with depth: up to five per scene for each of 0 to 10, 10 to 20 and 20 to 30 degrees between the views | As on HPatches, after mapping by the measured depth and the known poses |
 | Rendered church | 102: views 10, 20 and 30 degrees apart, all around it | Both lie on the same 3D line of the scene |
 
-Photos are scaled down to 800 px on the longer side. The rendered views have 800
+Photos are scaled down to 800 px on the longer side.
+
+**ETH3D** ([Schöps et al., CVPR 2017](https://www.eth3d.net/)) has photos of
+buildings, rooms and outdoor places, with poses and the depth from a laser
+scanner. The scenes are the training scenes that show buildings, rooms or
+machines: courtyard, delivery area, electro, facade, kicker, office, pipes and
+terrace. The angle of a pair is the median angle between the rays of both views to
+the points they share. A pair qualifies when at least a fifth of the points of
+one view are seen by the other too, and the pairs are spread evenly over all that
+qualify. Scenes, pairs and settings were fixed before the first result.
+
+`lsfm.synthetic.transfer_segments` maps a segment: it takes points along it into
+space, sees them from the other camera, and keeps the pieces that nothing hides
+there. A point on an edge gets the depth of the nearer side. Where neither side
+has a depth, as inside large panes and in the sky, the segment is left out of the
+score. Where only one side has one, that depth is used. It is right for a roof
+against the sky, and wrong for a shiny thing the scanner missed in front of a
+wall. Thin things such as cloth or cables can get the depth of what is behind
+them. Some right matches therefore count as wrong, for all four methods alike.
+
+The rendered views have 800
 x 600 px and show textured faces and the ground, without drawn edges. On them, a
 match counts only if the segment of the first image lies on a listed 3D line.
 The others come from textures, and their true partner is not known. A listed
@@ -128,14 +149,24 @@ line matched to a texture counts as wrong.
 - **Top 30** is the precision of the 30 best matches.
 
 All are means over the image pairs. The settings of the matcher were chosen on
-13 other HPatches sequences.
+13 other HPatches sequences, and nothing was changed for ETH3D.
+
+Two rules were set for ETH3D before the first result. Graph matching is better
+than LBD alone if the mean average precision rises by at least 0.15 and no level
+of angle loses. The graph descriptor helps the matcher if it raises the mean
+average precision and does so in most scenes.
 
 ### How to reproduce
 
 ```bash
 ./tools/scripts/setup_hpatches.sh
+./tools/scripts/setup_eth3d.sh --depth \
+  --scenes courtyard,delivery_area,electro,facade,kicker,office,pipes,terrace
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
 ```
+
+ETH3D is licensed under CC BY-NC-SA 4.0, for non-commercial use only. Neither its
+data nor files converted from it are in this repository.
 
 ### Results
 
@@ -147,6 +178,24 @@ HPatches, by target image (a higher number is a larger change of view):
 | LBD + surroundings | 0.495 | 0.590 | 0.909 | 0.712 | 0.498 | 0.511 | 0.388 | 0.364 |
 | Graph matching, LBD only | 0.599 | 0.686 | 0.964 | 0.780 | 0.626 | 0.620 | 0.510 | 0.459 |
 | Graph matching | 0.632 | 0.703 | 0.951 | 0.811 | 0.656 | 0.679 | 0.541 | 0.470 |
+
+ETH3D, by the largest angle between the views in degrees:
+
+| Method | AP | best F1 | top 30 | AP 10 | AP 20 | AP 30 |
+|---|---|---|---|---|---|---|
+| LBD | 0.251 | 0.370 | 0.605 | 0.375 | 0.204 | 0.172 |
+| LBD + surroundings | 0.350 | 0.471 | 0.694 | 0.507 | 0.307 | 0.230 |
+| Graph matching, LBD only | 0.478 | 0.585 | 0.760 | 0.646 | 0.441 | 0.339 |
+| Graph matching | 0.483 | 0.588 | 0.758 | 0.644 | 0.454 | 0.344 |
+
+ETH3D, average precision by scene:
+
+| Method | courtyard | delivery area | electro | facade | kicker | office | pipes | terrace |
+|---|---|---|---|---|---|---|---|---|
+| LBD | 0.182 | 0.369 | 0.188 | 0.219 | 0.282 | 0.295 | 0.266 | 0.205 |
+| LBD + surroundings | 0.288 | 0.448 | 0.278 | 0.308 | 0.397 | 0.389 | 0.379 | 0.305 |
+| Graph matching, LBD only | 0.408 | 0.634 | 0.361 | 0.393 | 0.543 | 0.625 | 0.501 | 0.340 |
+| Graph matching | 0.397 | 0.600 | 0.358 | 0.427 | 0.552 | 0.604 | 0.529 | 0.381 |
 
 Rendered views, by the angle between them in degrees:
 
@@ -160,28 +209,48 @@ Rendered views, by the angle between them in degrees:
 | Set | Segments of at least 15 px per image | With a counterpart |
 |---|---|---|
 | HPatches | 750 | 365 |
+| ETH3D | 479 | 176 |
 | Rendered church | 13 | 8 |
 
 The rendered views have too few segments for a top 30. Matching two HPatches
-graphs took 0.4 s per pair, on four cores that ran four pairs at a time.
+graphs took 0.3 s per pair, on four cores that ran four pairs at a time.
+
+Adding the graph descriptor to graph matching changes the average precision like
+this:
+
+| Set | Mean change | Pairs it raises |
+|---|---|---|
+| HPatches | +0.033 | 41 of 50 |
+| ETH3D | +0.005 | 67 of 118 |
+| Rendered church | -0.015 | 22 of 102 |
 
 Of 18.5 matched junctions per HPatches pair, 15.3 lie within 4 px of their true
 place.
 
 ### Reading
 
-- **Graph matching beats LBD alone** on both sets and at every level: the
-  average precision rises from 0.37 to 0.63 on the photos and from 0.46 to 0.84
-  on the rendered views.
-- **The support of the neighbors is the larger part of the gain.** On the photos
-  it alone reaches 0.60, the descriptor alone 0.50. On the rendered views it is
-  0.86 and 0.73.
-- **Both together are not always better.** The descriptor helps on the photos
-  (0.60 to 0.63), but makes their 30 best matches slightly worse, and it costs a
-  little on the rendered views at 30 degrees.
-- **Depth does not break the method** at these angles, although it expects
-  neighbors to move alike. This rests on one scene with about 13 segments in a
-  view, though. HPatches scenes are flat, which favors the method.
+- **Graph matching beats LBD alone** on all three sets, at every level and in
+  every ETH3D scene. The average precision rises from 0.37 to 0.63 on HPatches,
+  from 0.25 to 0.48 on ETH3D and from 0.46 to 0.84 on the rendered views.
+- **Depth does not break the method,** although it expects neighbors to move
+  alike. On photos of scenes with depth it gains 0.23, more than the 0.15 asked for
+  and nearly as much as on the flat ones (0.26).
+- **Large angles stay hard.** Between 20 and 30 degrees, graph matching reaches 0.34
+  on ETH3D, twice the 0.17 of LBD.
+- **A reconstruction has to check matches with the poses.** Over all angles, a
+  quarter of the 30 best matches per ETH3D pair count as wrong, some of them only
+  because of errors in the depth.
+- **The support of the neighbors is the larger part of the gain.** Without the
+  descriptor it reaches 0.60 on HPatches, 0.48 on ETH3D and 0.86 on the rendered
+  views; the descriptor without it 0.50, 0.35 and 0.73.
+- **On top of that support, the graph descriptor hardly matters for scenes with
+  depth.** It adds 0.03 on flat photos. On ETH3D it adds 0.005 and raises four
+  scenes of eight, so by the rule above it does not help. This is close: with
+  segments also left out where only one side has a depth, it adds 0.009 and raises
+  six scenes, while the gain of graph matching over LBD stays at 0.24. On the
+  rendered views it costs a little.
+- **The descriptor stays on by default,** since it does not lower the average
+  precision on photos. It does make the 30 best matches on HPatches slightly worse
+  (0.964 to 0.951). `context_weight = 0` turns it off.
 - **Matched junctions are few but mostly right** (83 %). They need two matched
   segments that meet in both images.
-- Real photos of scenes with depth were not measured.

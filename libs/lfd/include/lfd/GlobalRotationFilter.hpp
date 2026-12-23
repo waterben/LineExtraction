@@ -51,7 +51,9 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
 
   /// @brief Construct a global rotation filter with default parameters.
   GlobalRotationFilter()
-      : rot_(0),
+      : ldLeft_(),
+        ldRight_(),
+        rot_(0),
         rotUsable_(false),
         resScale_(10),
         histDiff_(static_cast<FT>(0.49)),
@@ -70,9 +72,6 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param left Left image line segments
   /// @param right Right image line segments
   void train(const GV& left, const GV& right) {
-    l = &left;
-    r = &right;
-
     ldLeft_.resize(left.size());
     ldRight_.resize(right.size());
 
@@ -197,9 +196,9 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param lfIdx Left feature index
   /// @param rfIdx Right feature index
   /// @return True if the match should be rejected
-  virtual bool filter(int lfIdx, int rfIdx) const {
-    const LineData& left = ldLeft_[lfIdx];
-    const LineData& right = ldRight_[rfIdx];
+  bool filter(int lfIdx, int rfIdx) const override {
+    const LineData& left = ldLeft_[static_cast<size_t>(lfIdx)];
+    const LineData& right = ldRight_[static_cast<size_t>(rfIdx)];
 
     // only length check
     if (!rotUsable_) return (std::abs(left.length - right.length) / std::min(left.length, right.length)) > lengthTh_;
@@ -207,26 +206,6 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
     FT adiff = std::abs(left.angle + rot_ - right.angle);
     return (std::abs(TwoPI - adiff) > angleTh_ && adiff > angleTh_) ||
            ((std::abs(left.length - right.length) / std::min(left.length, right.length)) > lengthTh_);
-  }
-  using OptionManager::setOptionImpl;
-
- protected:
-  /// @brief Handle option value changes.
-  /// @param name Option name
-  /// @param value New option value
-  void setOptionImpl(const std::string& name, FT value) {
-    /*if (name == "k") {
-        if (value >= 0 && value <= std::numeric_limits<int>::max()) {
-            k_ = static_cast<int>(value);
-            this->options_[0].value = k_;
-        }
-    }
-    else if (name == "radius") {
-        if (value >= 0 && value <= std::numeric_limits<float_type>::max()) {
-            radius_ = static_cast<float_type>(value);
-            this->options_[1].value = radius_;
-        }
-    }*/
   }
 
  private:
@@ -239,8 +218,6 @@ class GlobalRotationFilter : public FeatureFilter<FT>, public OptionManager {
 
   FT lengthTh_;  ///< Length ratio threshold for filtering
   FT angleTh_;   ///< Angle threshold in radians for filtering
-
-  const GV *l, *r;  ///< Pointers to the training geometry sets
 };
 
 template <class FT, class GV>

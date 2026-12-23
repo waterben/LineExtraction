@@ -1,0 +1,126 @@
+//*****************************************************************************************
+/// \copyright (c) 2016-2026 Benjamin Wassermann
+// ---------------------------------------------------------------------------------------
+// This file is part of LineExtraction and is licensed under the MIT License.
+// See the LICENSE file at the project root for more information.
+//*****************************************************************************************
+/// @file test_point_matchers.cpp
+/// @brief Unit tests for the motion and stereo point matchers.
+
+// first, so that this file compiles only if the header does on its own
+#include <lfd/MotionPointMatcher.hpp>
+#include <lfd/StereoPointMatcher.hpp>
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using namespace lsfm;
+
+namespace {
+
+/// @brief A descriptor of one number.
+template <class FT>
+struct Tag {
+  explicit Tag(FT v = 0) : value(v) {}
+
+  FT value;
+
+  FT distance(const Tag& rhs) const { return std::abs(value - rhs.value); }
+};
+
+}  // namespace
+
+template <class FT>
+class PointMatcherTest : public ::testing::Test {
+ protected:
+  typedef std::vector<cv::KeyPoint> PointVector;
+  typedef std::vector<Tag<FT>> TagVector;
+  typedef std::vector<DescriptorMatch<FT>> MatchVector;
+
+  PointMatcherTest() : points(), moved(), tags(), moved_tags() {
+    // the second set holds the same points, moved and in reverse order
+    for (int i = 0; i != 5; ++i) {
+      points.emplace_back(60.0f + 5.0f * static_cast<float>(i), 20.0f + 20.0f * static_cast<float>(i), 1.0f);
+      tags.emplace_back(static_cast<FT>(i));
+    }
+    for (int i = 4; i != -1; --i) {
+      cv::KeyPoint p = points[static_cast<size_t>(i)];
+      p.pt.x -= 6;
+      moved.push_back(p);
+      moved_tags.push_back(tags[static_cast<size_t>(i)]);
+    }
+  }
+
+  void expectReversed(const MatchVector& matches) const {
+    ASSERT_EQ(matches.size(), points.size());
+    for (const auto& m : matches) EXPECT_EQ(m.matchIdx, 4 - m.queryIdx);
+  }
+
+  PointVector points, moved;
+  TagVector tags, moved_tags;
+};
+
+typedef ::testing::Types<float, double> FloatTypes;
+TYPED_TEST_SUITE(PointMatcherTest, FloatTypes);
+
+TYPED_TEST(PointMatcherTest, MotionMatchesShiftedPoints) {
+  MotionPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher(120, 120);
+  typename TestFixture::MatchVector matches;
+  const std::pair<TypeParam, TypeParam> movement(static_cast<TypeParam>(6), static_cast<TypeParam>(0));
+  matcher.match(this->points, this->moved, this->tags, this->moved_tags, movement, 120, 120, matches);
+  this->expectReversed(matches);
+}
+
+TYPED_TEST(PointMatcherTest, MotionMatcherAppliesOptions) {
+  MotionPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher;
+  matcher.setOption("distTh", 12);
+  EXPECT_EQ(matcher.getOption("distTh").value, 12);
+  EXPECT_EQ(matcher.getFilter().getOption("maxPixelDist").value, 12);
+  matcher.getMatcher().setOption("k", 3);
+  EXPECT_EQ(matcher.getMatcher().getOption("k").value, 3);
+}
+
+TEST(MotionPointFilterTest, RoundsTheMovedPointOnce) {
+  typedef std::vector<cv::KeyPoint> PointVector;
+  // the point lies on a bin's edge, where rounding the movement first puts it into the next bin
+  const PointVector points(1, cv::KeyPoint(66.6666641f, 50.0f, 1.0f));
+  const PointVector previous(1, cv::KeyPoint(31.5105019f, 50.0f, 1.0f));
+  MotionPointFilter<double, PointVector> filter(320, 320);
+  std::vector<DescriptorMatch<double>> matches;
+  std::vector<size_t> point_matches, previous_matches;
+  filter.create(points, previous, std::pair<double, double>(-2.4195928507798063, 0), matches, point_matches,
+                previous_matches);
+  EXPECT_EQ(matches.size(), 1u);
+}
+
+TYPED_TEST(PointMatcherTest, StereoMatchesShiftedPoints) {
+  StereoPointMatcher<TypeParam, typename TestFixture::PointVector, Tag<TypeParam>> matcher(120);
+  typename TestFixture::MatchVector matches;
+  matcher.match(this->points, this->moved, this->tags, this->moved_tags, 120, matches);
+  this->expectReversed(matches);
+}
+
+TYPED_TEST(PointMatcherTest, StereoFilterFollowsANewHeight) {
+  typedef typename TestFixture::PointVector Points;
+  typename TestFixture::MatchVector expected, matches;
+  std::vector<size_t> left, right;
+  StereoPointFilter<TypeParam, Points> built(120);
+  built.create(this->points, this->moved, expected, left, right);
+
+  // the first height allows fewer bins than the last one
+  StereoPointFilter<TypeParam, Points> changed(2);
+  changed.setOption("height", 120);
+  left.clear();
+  right.clear();
+  changed.create(this->points, this->moved, matches, left, right);
+
+  EXPECT_LT(expected.size(), this->points.size() * this->moved.size());
+  ASSERT_EQ(matches.size(), expected.size());
+  for (size_t i = 0; i != matches.size(); ++i) {
+    EXPECT_EQ(matches[i].queryIdx, expected[i].queryIdx);
+    EXPECT_EQ(matches[i].matchIdx, expected[i].matchIdx);
+  }
+}
