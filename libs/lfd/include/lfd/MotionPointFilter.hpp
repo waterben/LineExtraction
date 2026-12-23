@@ -133,7 +133,8 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
 
   /// @brief Create match candidates using average movement estimation.
   /// Shifts previous points by estimated movement, bins them spatially,
-  /// and generates candidates from neighboring bins.
+  /// and generates candidates from neighboring bins. A point may leave the
+  /// image; one more than one bin outside has no candidates.
   /// @tparam FMV Feature match vector type
   /// @tparam MV Match count vector type
   /// @param newPoints Current frame points
@@ -149,6 +150,8 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
               FMV& matches,
               MV& nm,
               MV& pm) {
+    // the cells need the size of the image
+    CV_Assert(width_ > 0 && height_ > 0);
     matches.clear();
     matches.reserve(newPoints.size() * previousPoints.size() / 10);
 
@@ -198,9 +201,7 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
       //                pixelOfLine((ld.beg.x() / width_ ) * static_cast<FT>(bins), (ld.beg.y() / height_ ) *
       //                static_cast<FT>(bins), (ld.end.x() / width_ ) * static_cast<FT>(bins), (ld.end.y() / height_ ) *
       //                static_cast<FT>(bins), pixel);
-      pixel.push_back(
-          std::pair<int, int>(static_cast<int>((pd.position.x() / static_cast<FT>(width_)) * static_cast<FT>(bins)),
-                              static_cast<int>((pd.position.y() / static_cast<FT>(height_)) * static_cast<FT>(bins))));
+      cellsOfLine<static_cast<int>(bins)>(pd.position, pd.position, width_, height_, pixel);
       int searchRange = 1;
       getNeighbouringBins<static_cast<int>(bins)>(pixel, pixelNeighbors, searchRange);
 
@@ -262,9 +263,10 @@ class MotionPointFilter : public FeatureFilter<FT>, public OptionManager {
 
       // std::array<std::array<std::vector<int>,bins>,bins>& qbins = this->bins_;
 
-      const int binX = static_cast<int>(point.pt.x / static_cast<float>(width_) * static_cast<float>(bins - 1));
-      const int binY = static_cast<int>(point.pt.y / static_cast<float>(height_) * static_cast<float>(bins - 1));
-      this->bins_.at(static_cast<size_t>(binX)).at(static_cast<size_t>(binY)).push_back(idx);
+      std::vector<std::pair<int, int>> cells;
+      cellsOfLine<static_cast<int>(bins)>(pd.position, pd.position, width_, height_, cells);
+      for (const auto& c : cells)
+        this->bins_.at(static_cast<size_t>(c.first)).at(static_cast<size_t>(c.second)).push_back(idx);
 
       /*
                       std::vector<std::pair<int, int>> pixel;

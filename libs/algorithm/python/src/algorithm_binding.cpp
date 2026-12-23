@@ -574,8 +574,8 @@ void bind_precision_optimize(py::module_& m) {
                                 "    stop_delta: Stop criterion threshold (default: 1e-7).\n"
                                 "    max_iterations: Maximum iterations, 0=the solver default of 200 (default: 0).\n"
                                 "    derivative_precision: Numerical derivative delta (default: 1e-7).\n"
-                                "    mean_param: Mean calculation parameter (default: 1.0).\n"
-                                "    use_sampled: Use sampled mean calculation (default: false).\n"
+                                "    mean_param: Sample distance in pixels, or number if use_sampled (default: 1.0).\n"
+                                "    use_sampled: Take mean_param samples per line (default: false).\n"
                                 "    use_fast: Use fast interpolation (default: false).")
       .def(py::init<>(), "Construct with default parameters.")
       .def(py::init([](const py::dict& params) {

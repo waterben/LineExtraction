@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 namespace {
 constexpr float kPi = 3.14159265358979323846f;
 }
@@ -99,6 +100,30 @@ TEST(LineSegmentTest, InRangeAndTrim) {
   EXPECT_NEAR(sp[1], 2.f, 1e-6f);
   EXPECT_NEAR(ep[0], 5.f, 1e-6f);
   EXPECT_NEAR(ep[1], 2.f, 1e-6f);
+}
+
+TEST(LineSegmentTest, ClipRangeKeepsThePartInside) {
+  double from = 0, to = 10;
+  // x = 2 + t / 2 is inside [3, 5] for t from 2 to 6, x = 7 - t / 2 for t from 4 to 8
+  ASSERT_TRUE(lsfm::detail::clipRange(2.0, 0.5, 3.0, 5.0, from, to));
+  EXPECT_DOUBLE_EQ(from, 2);
+  EXPECT_DOUBLE_EQ(to, 6);
+  from = 0;
+  to = 10;
+  ASSERT_TRUE(lsfm::detail::clipRange(7.0, -0.5, 3.0, 5.0, from, to));
+  EXPECT_DOUBLE_EQ(from, 4);
+  EXPECT_DOUBLE_EQ(to, 8);
+
+  // the range ends before the box, although the line itself enters it
+  from = 0;
+  to = 1;
+  EXPECT_FALSE(lsfm::detail::clipRange(2.0, 0.5, 3.0, 5.0, from, to));
+  // on the border of the box and beside it, along the other axis
+  EXPECT_TRUE(lsfm::detail::clipRange(3.0, 0.0, 3.0, 5.0, from, to));
+  EXPECT_FALSE(lsfm::detail::clipRange(2.9, 0.0, 3.0, 5.0, from, to));
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(lsfm::detail::clipRange(nan, 0.0, 3.0, 5.0, from, to));
+  EXPECT_FALSE(lsfm::detail::clipRange(nan, 0.5, 3.0, 5.0, from, to));
 }
 
 TEST(LineSegmentTest, OverlapCheck) {
