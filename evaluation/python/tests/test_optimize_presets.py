@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+
+from PIL import Image
 
 from evaluation.python.tools import optimize_presets as op
 
@@ -73,21 +76,28 @@ def test_merged_scores_are_means_over_all_images() -> None:
     ]
 
 
-def test_jobs_share_the_samples_of_a_seed(tmp_path: Path) -> None:
-    """Two groups of images score the same samples as one group of both."""
+def rectangles(folder: Path) -> tuple[list[tuple[str, np.ndarray]], Path]:
+    """Write two photos of a rectangle and their ground truth."""
     images = []
     rows = ["image_name,x1,y1,x2,y2"]
     for number, right in enumerate((60, 90)):
         image = np.full((100, 120), 40, np.uint8)
         image[30:70, 30:right] = 200
         images.append((f"{number}.png", image))
+        Image.fromarray(image).save(folder / f"{number}.png")
         ends = [(30, 30), (right, 30), (right, 70), (30, 70)]
         rows += [
             f"{number}.png,{x1 - 0.5},{y1 - 0.5},{x2 - 0.5},{y2 - 0.5}"
             for (x1, y1), (x2, y2) in zip(ends, ends[1:] + ends[:1])
         ]
-    csv_path = tmp_path / "gt.csv"
+    csv_path = folder / "gt.csv"
     csv_path.write_text("\n".join(rows) + "\n")
+    return images, csv_path
+
+
+def test_jobs_share_the_samples_of_a_seed(tmp_path: Path) -> None:
+    """Two groups of images score the same samples as one group of both."""
+    images, csv_path = rectangles(tmp_path)
     detector = next(d for d in op.DETECTOR_DEFS if d.name == "LsdEL")
 
     def score(group: list[tuple[str, np.ndarray]]) -> tuple[int, list[op.Sample]]:
@@ -98,6 +108,27 @@ def test_jobs_share_the_samples_of_a_seed(tmp_path: Path) -> None:
     assert len(whole) == 5
     assert max(s.recall for s in whole) > 0.5
     assert op.merge_scores([score(images[:1]), score(images[1:])]) == whole
+
+
+def test_jobs_share_the_samples_of_any_seed(tmp_path: Path) -> None:
+    """With the seed 0, the processes still draw the same samples."""
+    _, csv_path = rectangles(tmp_path)
+    args = argparse.Namespace(
+        ground_truth=[str(csv_path)],
+        image_dir=[str(tmp_path)],
+        detectors=["LsdEL"],
+        samples=6,
+        jobs=2,
+        seed=0,
+        max_images=0,
+        match_threshold=5.0,
+        min_recall_share=0.5,
+        refine=False,
+    )
+    results = op.run_optimization(args)
+    assert results["metadata"]["seed"] > 0
+    # 6 samples, then 2 near each of the 3 presets
+    assert results["detectors"]["LsdEL"]["fast"]["configs_evaluated"] == 12
 
 
 if __name__ == "__main__":

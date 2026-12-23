@@ -47,6 +47,7 @@ import argparse
 import json
 import logging
 import multiprocessing
+import secrets
 import sys
 import time
 from dataclasses import dataclass, field, replace
@@ -722,6 +723,10 @@ def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
     """
     _import_modules()
 
+    # The search takes 0 as "any seed" and would draw one in every process, but
+    # all processes must score the same samples.
+    args.seed = args.seed or secrets.randbelow(2**31 - 1) + 1
+
     # Load ground truth
     gt_paths = [Path(p) for p in args.ground_truth]
     ground_truth = load_ground_truth(gt_paths)
@@ -895,7 +900,7 @@ def main() -> None:
         "--seed",
         type=int,
         default=42,
-        help="Random seed for reproducibility (default: 42)",
+        help="Random seed for reproducibility, 0 for any (default: 42)",
     )
     parser.add_argument(
         "--min-recall-share",
