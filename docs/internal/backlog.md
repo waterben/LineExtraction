@@ -16,15 +16,40 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## GPU descriptors and matching
 
-The rest of the work on line descriptors on the GPU, in order; each is one
-change. Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD
-descriptor (`SwitchedLbd`) and the left-right descriptor of the stereo and
-motion matchers (`SwitchedLrDescriptor`) are done.
+Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
+(`SwitchedLbd`), the left-right descriptor of the stereo and motion matchers
+(`SwitchedLrDescriptor`) and their line filters (`SwitchedStereoLineFilter`,
+`SwitchedMotionLineFilter`) are done.
 
-- **Per-pair filters on the GPU.** The stereo and motion line filters that test
-  one pair at a time, as a mask for the GPU matcher. The left-right descriptor's
-  distance is the product of its halves' distances, which the GPU matcher does
-  not compute; the matchers that use it need it too.
+- **Stereo and motion matching from end to end on the GPU.** `StereoLineMatcher`
+  and `MotionLineMatcher` compute descriptors, filter, compare and check left
+  against right. The first two stages have a GPU path. The distance of two
+  left-right descriptors is the product of their halves' distances, which
+  `SwitchedMatcher` does not compute, and it needs to run on the filter's pairs
+  alone. Build a switched matcher of all four stages and time it against the CPU's.
+
+- **The line filters start late on the GPU.** Without a calibration `auto` sends them
+  to the GPU from 278 lines per side, but a GTX 1060 wins from about 1000 (motion)
+  and 4000 (stereo). One thread tests a first line against every second one, so few lines leave
+  most of the card idle: split the second lines among threads and measure again. If
+  the crossover stays far above `kDefaultMinPixels`, let an operation bring a default
+  threshold of its own.
+
+## Motion line filter
+
+- **Nearly horizontal lines lose their partners.** `MotionLineFilter` compares the
+  directions 359 and 1 degree as 358 degrees apart, and looks beside its first bin
+  of directions in bin 3 instead of bin 11. A repair changes the pairs, and has to
+  change `libs/gpu` with it: `is_pair` in `gpu/detail/line_pairs.hpp` and
+  `current_motion_lines` in `src/line_pairs.cpp`.
+- **A line inside the image can stop the program.** `pixelOfLine` can end one cell
+  above the grid for a line whose right end lies in the top row on the edge of a
+  column, a multiple of 1/11 of the width, and `MotionLineFilter::create` then
+  fails an assertion or throws. Of random lines whose ends lie on a raster of 20
+  pixels in 1920x1080, about 1 in 3000 did. The same happens for a line that the
+  movement takes beyond 12/11 of the image, and some lines of the new frame beyond
+  about 400 times the image size never end the loop. After a repair,
+  `SwitchedMotionLineFilter` need not refuse these lines.
 
 ## Generic descriptor helpers
 

@@ -65,13 +65,34 @@ project_cc_library(
     ],
 )
 
+_FILTER_HDRS = [
+    "include/lfd/MotionLineFilter.hpp",
+    "include/lfd/StereoLineFilter.hpp",
+]
+
+# The stereo and the motion line filter alone, header only: a target that
+# filters pairs of lines links neither the detectors nor ARPACK.
+project_cc_library(
+    name = "lib_lfd_filters",
+    srcs = [],
+    hdrs = _FILTER_HDRS,
+    deps = [
+        ":lib_lfd_matching",
+        "//libs/geometry:lib_geometry",
+        "//libs/utility:lib_utility",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
 project_cc_library(
     name = "lib_lfd",
     hdrs = glob(
         ["include/**/*.hpp"],
-        exclude = _MATCHING_HDRS + _LBD_HDRS + _LR_HDRS,
+        exclude = _MATCHING_HDRS + _LBD_HDRS + _LR_HDRS + _FILTER_HDRS,
     ),
     deps = [
+        ":lib_lfd_filters",
         ":lib_lfd_lbd",
         ":lib_lfd_lr",
         ":lib_lfd_matching",
