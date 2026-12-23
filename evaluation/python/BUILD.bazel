@@ -96,8 +96,8 @@ py_binary(
     ],
 )
 
-# Line graph benchmark — graph matching against LBD alone on HPatches and
-# rendered views
+# Line graph benchmark — graph matching against LBD alone on HPatches, ETH3D
+# and rendered views
 # Usage:
 #   bazel run -c opt //evaluation/python:line_graph_benchmark
 #   bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
@@ -105,6 +105,7 @@ py_binary(
     name = "line_graph_benchmark",
     srcs = ["tools/line_graph_benchmark.py"],
     data = [
+        "//resources/datasets:eth3d",
         "//resources/datasets:hpatches",
     ],
     main = "tools/line_graph_benchmark.py",

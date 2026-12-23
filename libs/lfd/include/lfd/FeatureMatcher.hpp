@@ -15,6 +15,7 @@
 #include <utility/option_manager.hpp>
 
 #include <algorithm>
+#include <limits>
 
 namespace lsfm {
 
@@ -125,25 +126,26 @@ class FmBruteForce : public OptionManager {
     auto diter = graph_.distances.begin();
     auto dbeg = diter;
     for (int i = 0; iter != end; ++i, ++iter) {
-      if (!qMask[i]) {
-        graph_.relations[i + 1] = graph_.relations[i];
+      const size_t query = static_cast<size_t>(i);
+      if (!qMask[query]) {
+        graph_.relations[query + 1] = graph_.relations[query];
         continue;
       }
       // loop match descriptors
       auto miter = mDsc.begin();
       auto dend = diter;
       for (int j = 0; j != static_cast<int>(ms); ++j, ++miter)
-        if (mMask[j]) *(dend++) = match_type(i, j, iter->distance(*miter));
+        if (mMask[static_cast<size_t>(j)]) *(dend++) = match_type(i, j, iter->distance(*miter));
       // sort by distance
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
-      if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
+      if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + k_;
       // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
       // get max distance in this set
       if (dend != diter) mdist = std::max(mdist, (dend - 1)->distance);
-      graph_.relations[i + 1] = dend - dbeg;
+      graph_.relations[query + 1] = static_cast<size_t>(dend - dbeg);
       diter = dend;
     }
 
@@ -184,7 +186,7 @@ class FmBruteForce : public OptionManager {
       // sort by distance
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
-      if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
+      if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + k_;
       // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
@@ -244,7 +246,7 @@ class FmBruteForce : public OptionManager {
       // sort by distance
       std::sort(diter, dend);
       // check if we have set k nearest neighbors, if so, resize to k
-      if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
+      if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + k_;
       // check if we have set a search radius, if so, sort out distances > radius
       if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
         dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
@@ -307,7 +309,7 @@ class FmBruteForce : public OptionManager {
           // sort by distance
           std::sort(diter, dend);
           // check if we have set k nearest neighbors, if so, resize to k
-          if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
+          if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + k_;
           // check if we have set a search radius, if so, sort out distances > radius
           if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
             dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
@@ -330,7 +332,7 @@ class FmBruteForce : public OptionManager {
         // sort by distance
         std::sort(diter, dend);
         // check if we have set k nearest neighbors, if so, resize to k
-        if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + (static_cast<size_t>(k_));
+        if (k_ > 0 && k_ < static_cast<int>(dend - diter)) dend = diter + k_;
         // check if we have set a search radius, if so, sort out distances > radius
         if (radius_ > 0 && dend != diter && (dend - 1)->distance > radius_)
           dend = std::upper_bound(diter, dend, match_type(0, 0, radius_));
@@ -647,7 +649,7 @@ class FmBruteForce : public OptionManager {
   /// @brief Apply an option value by name.
   /// @param name Option name ("k" or "radius").
   /// @param value New value for the option.
-  void setOptionImpl(const std::string& name, double value) {
+  void setOptionImpl(const std::string& name, double value) override {
     if (name == "k") {
       if (value >= 0 && value <= std::numeric_limits<int>::max()) {
         k_ = static_cast<int>(value);

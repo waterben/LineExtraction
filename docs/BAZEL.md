@@ -653,8 +653,11 @@ The wheel contains all 8 native extension modules with statically linked C++ dep
 ### Build the Wheel
 
 ```bash
-bazel build //python:lsfm_wheel
+bazel build --config=release //python:lsfm_wheel
 ```
+
+Without `--config=release` Bazel compiles without optimization, and the detectors
+run several times slower. A release passes it.
 
 The output file is at:
 

@@ -18,6 +18,9 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
+#include <cstddef>
+#include <string>
+
 namespace lsfm {
 
 /// @brief No flags set for Ld-based detection.
@@ -233,6 +236,11 @@ class LsdLd : public LsdExt<typename LD::float_type, LPT, PT> {
 /// Like LsdLd, but uses its own edge source (ESOURCE) for gradient computation
 /// rather than relying on the line detector's built-in edge source.
 ///
+/// The line detector keeps its edge source, so there are two. Setting a value
+/// that both know by name, or through a constructor that takes options, writes
+/// both; reading it returns the value of the traced one. lineDetector() and
+/// edgeSource() reach one of them alone.
+///
 /// @tparam LD Underlying line detector type (must provide lines() and detect())
 /// @tparam LPT Line point template (default Vec2)
 /// @tparam PT Point type for pixel coordinates (default Vec2i)
@@ -286,6 +294,26 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
     this->add("line_flags",
               std::bind(&LsdLdES<LD, LPT, PT, TRACER, SPE, FIT, ESOURCE>::valueFlags, this, std::placeholders::_1),
               "Flags for line detector: 0 - none, 1 - use tracer with dirmap, 2 - use precise sub pixel estimation.");
+
+    shareValues();
+  }
+
+  /// @brief Makes a value that the line detector and the edge source both know write both of them.
+  void shareValues() {
+    for (const ValueManager::NameValuePair& shared : esource_.values()) {
+      if (lineDetector_.valuePair(shared.name).name.empty()) continue;
+      const std::string name = shared.name;
+      this->add(
+          name,
+          [this, name](const Value& v) {
+            if (v.type()) {
+              lineDetector_.value(name, v);
+              esource_.value(name, v);
+            }
+            return esource_.value(name);
+          },
+          shared.description);
+    }
   }
 
   mutable typename MyLsdBase::ImageData imageData_{};  ///< Cached auxiliary image data
@@ -399,8 +427,8 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
   }
 
   /// @brief Get descriptor information for auxiliary image data.
-  /// Merges descriptors from the line detector with gradient data from the
-  /// edge source, adding any missing layers.
+  /// The layers of the line detector, followed by the gradient and edge maps
+  /// of the edge source that it does not name.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
     static DataDescriptor dsc;
@@ -433,32 +461,30 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
   }
 
   /// @brief Get auxiliary image data computed during detection.
-  /// Combines image data from the line detector with gradient layers from
-  /// the edge source, adding any missing layers.
+  /// The layers of imageDataDescriptor(), in its order. The gradient,
+  /// direction and edge maps are those of the edge source, which was traced;
+  /// every other layer is the line detector's.
   /// @return Vector of image data layers
   virtual const ImageData& imageData() const final {
     if (imageData_.empty()) {
-      imageData_ = lineDetector_.imageData();
-
-      DataDescriptor dsc = lineDetector_.imageDataDescriptor();
-      typename DataDescriptor::const_iterator f =
-          find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "gx"); });
-      if (f == dsc.end()) imageData_.push_back(esource_.gx());
-
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "gy"); });
-      if (f == dsc.end()) imageData_.push_back(esource_.gy());
-
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "dir"); });
-      if (f == dsc.end()) imageData_.push_back(esource_.direction());
-
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "mag"); });
-      if (f == dsc.end()) imageData_.push_back(esource_.magnitude());
-
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "edge_map"); });
-      if (f == dsc.end()) imageData_.push_back(esource_.directionMap());
-
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "canny_map"); });
-      if (f == dsc.end()) imageData_.push_back(binaryEdgeMap_);
+      const DataDescriptor& dsc = imageDataDescriptor();
+      for (std::size_t i = 0; i != dsc.size(); ++i) {
+        const std::string& name = dsc[i].name;
+        if (name == "gx")
+          imageData_.push_back(esource_.gx());
+        else if (name == "gy")
+          imageData_.push_back(esource_.gy());
+        else if (name == "dir")
+          imageData_.push_back(esource_.direction());
+        else if (name == "mag")
+          imageData_.push_back(esource_.magnitude());
+        else if (name == "edge_map")
+          imageData_.push_back(esource_.directionMap());
+        else if (name == "canny_map")
+          imageData_.push_back(binaryEdgeMap_);
+        else
+          imageData_.push_back(lineDetector_.imageData()[i]);
+      }
     }
     return imageData_;
   }

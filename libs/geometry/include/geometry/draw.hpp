@@ -1013,11 +1013,11 @@ cv::Mat quiverDir(const cv::Mat& image,
   cv::Mat canvas = image.clone();
   if (image.channels() == 1) cv::cvtColor(image, canvas, cv::COLOR_GRAY2BGR);
 
-  cv::resize(canvas, canvas, cv::Size(canvas.cols * scale, canvas.rows * scale));
+  cv::resize(canvas, canvas, cv::Size(static_cast<int>(canvas.cols * scale), static_cast<int>(canvas.rows * scale)));
 
   for (int y = 0; y < orientation.rows; y += yTic) {
     for (int x = 0; x < orientation.cols; x += xTic) {
-      cv::Point_<float> p(x, y);
+      cv::Point_<float> p(static_cast<float>(x), static_cast<float>(y));
 
       if (mag.at<MT>(y, x) > tol) {
         DT dir = orientation.at<DT>(y, x) / r.size() * 2 * CV_PI;

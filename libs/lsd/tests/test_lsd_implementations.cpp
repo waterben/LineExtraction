@@ -19,6 +19,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <string>
+
 using namespace lsfm;
 using namespace cv;
 
@@ -182,4 +186,40 @@ TEST_F(LSDTest, SmallImage) {
   const auto& segments = lsd.lineSegments();
   // Should handle small images without crashing
   EXPECT_GE(segments.size(), size_t{0});
+}
+
+TEST_F(LSDTest, StrongDiagonalEdgeWithLargeKernel) {
+  const int size = 100;
+  // A 7-tap Sobel gives responses beyond 27145 for each of these steps. Those of the first still fit into short, the
+  // others saturate, from 100 on over several pixels across the edge.
+  for (const int step : {50, 64, 100, 255}) {
+    for (const int degrees : {30, 45, 60, 135, 210, 225, 240, 315}) {
+      SCOPED_TRACE("step " + std::to_string(step) + ", " + std::to_string(degrees) + " degrees");
+      const double angle = degrees * CV_PI / 180;
+      const double nx = std::cos(angle);
+      const double ny = std::sin(angle);
+      Mat img(size, size, CV_8U);
+      for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+          const double side = ((x - (size - 1) / 2.0) * nx) + ((y - (size - 1) / 2.0) * ny);
+          img.at<uchar>(y, x) = saturate_cast<uchar>(side > 0 ? step : 0);
+        }
+      }
+      const double edge_length = size / std::max(std::abs(nx), std::abs(ny));
+
+      const auto expect_one_long_segment = [&](const std::string& name, auto& lsd) {
+        lsd.value("grad_kernel_size", 7);
+        lsd.detect(img);
+        double longest = 0;
+        for (const auto& seg : lsd.lineSegments()) longest = std::max(longest, static_cast<double>(seg.length()));
+        EXPECT_GT(longest, 0.9 * edge_length) << name;
+      };
+      LsdCC<float> cc;
+      LsdFBW<float> fbw(0.004F, 0.012F, 0, 22.5F, FBW_NMS);
+      LsdBurns<float> burns(0.004F, 0.012F, 5, 12, BURNS_NMS);
+      expect_one_long_segment("LsdCC", cc);
+      expect_one_long_segment("LsdFBW", fbw);
+      expect_one_long_segment("LsdBurns", burns);
+    }
+  }
 }

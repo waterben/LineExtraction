@@ -821,7 +821,7 @@ struct LinearInterpolator {
   /// @return Linearly interpolated value
   static inline FT getXNB(const MT* src, FT fx) {
     int xi = static_cast<int>(fx);
-    return interpolate_linear<FT, MT>(src + xi, fx - xi);
+    return interpolate_linear<FT, MT>(src + xi, fx - static_cast<FT>(xi));
   }
 
   /// @brief Linearly interpolate along y without bounds checking.
@@ -841,7 +841,7 @@ struct LinearInterpolator {
   /// @return Linearly interpolated value
   static inline FT getX(const MT* src, int cols, FT fx) {
     int xi = static_cast<int>(fx);
-    return interpolate_linear<FT, MT>(readValX(src, cols, xi), readValX(src, cols, xi + 1), fx - xi);
+    return interpolate_linear<FT, MT>(readValX(src, cols, xi), readValX(src, cols, xi + 1), fx - static_cast<FT>(xi));
   }
 
   /// @brief Linearly interpolate along y with reflect border handling.
@@ -852,7 +852,8 @@ struct LinearInterpolator {
   /// @return Linearly interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy) {
     int yi = static_cast<int>(fy);
-    return interpolate_linear<FT, MT>(readValY(src, rows, cols, yi), readValY(src, rows, cols, yi + 1), fy - yi);
+    return interpolate_linear<FT, MT>(readValY(src, rows, cols, yi), readValY(src, rows, cols, yi + 1),
+                                      fy - static_cast<FT>(yi));
   }
 
   /// @brief Linearly interpolate along x with configurable border handling.
@@ -865,7 +866,7 @@ struct LinearInterpolator {
   static inline FT getX(const MT* src, int cols, FT fx, int border_type, MT border_val = 0) {
     int xi = static_cast<int>(fx);
     return interpolate_linear<FT, MT>(readValX(src, cols, xi, border_type, border_val),
-                                      readVal(src, cols, xi + 1, border_type, border_val), fx - xi);
+                                      readValX(src, cols, xi + 1, border_type, border_val), fx - static_cast<FT>(xi));
   }
 
   /// @brief Linearly interpolate along y with configurable border handling.
@@ -879,7 +880,8 @@ struct LinearInterpolator {
   static inline FT getY(const MT* src, int cols, int rows, FT fy, int border_type, MT border_val = 0) {
     int yi = static_cast<int>(fy);
     return interpolate_linear<FT, MT>(readValY(src, rows, cols, yi, border_type, border_val),
-                                      readVal(src, rows, cols, yi + 1, border_type, border_val), fy - yi);
+                                      readValY(src, rows, cols, yi + 1, border_type, border_val),
+                                      fy - static_cast<FT>(yi));
   }
 
   /// @brief Bilinearly interpolate a 2D value with reflect border handling.
@@ -900,7 +902,8 @@ struct LinearInterpolator {
 
       // interpolate with 2 pixels along x
       if (fx != 0) {
-        if (xi >= 0 && xi < src.cols - 1) return interpolate_linear<FT, MT>(&src.at<MT>(yi, xi), fx);
+        if (xi >= 0 && xi < src.cols - 1 && yi >= 0 && yi < src.rows)
+          return interpolate_linear<FT, MT>(&src.at<MT>(yi, xi), fx);
         return interpolate_linear<FT, MT>({readVal<MT>(src, yi, xi), readVal<MT>(src, yi, xi + 1)}, fx);
       }
 
@@ -1002,13 +1005,14 @@ struct LinearInterpolator {
 
       // interpolate with 2 pixels along x
       if (fx != 0) {
-        if (xi >= 0 && xi < src.cols - 1) return interpolate_linear<FT, MT>(&src.at<MT>(yi, xi), fx);
+        if (xi >= 0 && xi < src.cols - 1 && yi >= 0 && yi < src.rows)
+          return interpolate_linear<FT, MT>(&src.at<MT>(yi, xi), fx);
         return interpolate_linear<FT, MT>(
             {readVal<MT>(src, yi, xi, border_type, border_val), readVal<MT>(src, yi, xi + 1, border_type, border_val)},
             fx);
       }
 
-      static_cast<FT>(readVal<MT>(src, yi, xi));
+      return static_cast<FT>(readVal<MT>(src, yi, xi, border_type, border_val));
     }
 
 
@@ -1082,14 +1086,15 @@ struct LinearInterpolator {
 
       // interpolate with 2 pixels along x
       if (fx != 0) {
-        if (xi >= 0 && xi < src.cols - 1) return interpolate_linear<FT, MT>(&src.at<MT>(yi, xi), fx);
+        if (xi >= 0 && xi < src.cols - 1 && yi >= 0 && yi < src.rows)
+          return interpolate_linear<FT, MT>(&src.at<MT>(yi, xi), fx);
         return interpolate_linear<FT, MT>(
             {readVal<MT>(src, yi, xi, border_type_x, border_type_y, border_val_x, border_val_y),
              readVal<MT>(src, yi, xi + 1, border_type_x, border_type_y, border_val_x, border_val_y)},
             fx);
       }
 
-      static_cast<FT>(readVal<MT>(src, yi, xi));
+      return static_cast<FT>(readVal<MT>(src, yi, xi, border_type_x, border_type_y, border_val_x, border_val_y));
     }
 
     // interpolate with 4 pixels
@@ -1210,7 +1215,7 @@ struct CubicInterpolator {
   /// @return Cubic interpolated value
   static inline FT getXNB(const MT* src, FT fx) {
     int xi = static_cast<int>(fx);
-    return interpolate_cubic<FT, MT>(src + xi - 1, fx - xi);
+    return interpolate_cubic<FT, MT>(src + xi - 1, fx - static_cast<FT>(xi));
   }
 
   /// @brief Cubic interpolate along y without bounds checking.
@@ -1221,7 +1226,7 @@ struct CubicInterpolator {
   static inline FT getYNB(const MT* src, int cols, FT fy) {
     int yi = static_cast<int>(fy);
     src += yi * cols;
-    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy - yi);
+    return interpolate_cubic<FT, MT>(src[-cols], src[0], src[cols], src[2 * cols], fy - static_cast<FT>(yi));
   }
 
   /// @brief Cubic interpolate along x with reflect border handling.
@@ -1235,9 +1240,10 @@ struct CubicInterpolator {
     // border case
     if (xi < 1 || xi > cols - 3)
       return interpolate_cubic<FT, MT>(readValX<MT>(src, cols, xi - 1), readValX<MT>(src, cols, xi),
-                                       readValX<MT>(src, cols, xi + 1), readValX<MT>(src, cols, xi + 2), fx - xi);
+                                       readValX<MT>(src, cols, xi + 1), readValX<MT>(src, cols, xi + 2),
+                                       fx - static_cast<FT>(xi));
 
-    return interpolate_cubic<FT, MT>(src + xi - 1, fx - xi);
+    return interpolate_cubic<FT, MT>(src + xi - 1, fx - static_cast<FT>(xi));
   }
 
   /// @brief Cubic interpolate along y with reflect border handling.
@@ -1248,7 +1254,7 @@ struct CubicInterpolator {
   /// @return Cubic interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy) {
     int yi = static_cast<int>(fy);
-    fy -= yi;
+    fy -= static_cast<FT>(yi);
 
     // border case
     if (yi < 1 || yi > rows - 3)
@@ -1294,7 +1300,7 @@ struct CubicInterpolator {
   /// @return Cubic interpolated value
   static inline FT getY(const MT* src, int cols, int rows, FT fy, int border_type, MT border_val = 0) {
     int yi = static_cast<int>(fy);
-    fy -= yi;
+    fy -= static_cast<FT>(yi);
 
     // if (fy == 0)
     //     static_cast<FT>(readValY(src, rows, cols, yi), border_type, border_val);
@@ -1435,8 +1441,8 @@ struct CubicInterpolator {
     int xi = static_cast<int>(fx);
     int yi = static_cast<int>(fy);
 
-    fx -= xi;
-    fy -= yi;
+    fx -= static_cast<FT>(xi);
+    fy -= static_cast<FT>(yi);
 
     // no interpolation required, get entry from src
     if (fx == 0 || fy == 0) {
@@ -1460,7 +1466,7 @@ struct CubicInterpolator {
         return interpolate_cubic<FT, MT>(src.ptr<MT>(yi) + xi - 1, fx);
       }
 
-      return static_cast<FT>(readVal<MT>(src, yi, xi));
+      return static_cast<FT>(readVal<MT>(src, yi, xi, border_type, border_val));
     }
 
     // border case
@@ -1532,8 +1538,8 @@ struct CubicInterpolator {
     int xi = static_cast<int>(fx);
     int yi = static_cast<int>(fy);
 
-    fx -= xi;
-    fy -= yi;
+    fx -= static_cast<FT>(xi);
+    fy -= static_cast<FT>(yi);
 
     // no interpolation required, get entry from src
     if (fx == 0 || fy == 0) {
@@ -1556,7 +1562,7 @@ struct CubicInterpolator {
         return interpolate_cubic<FT, MT>(src.ptr<MT>(yi) + xi - 1, fx);
       }
 
-      return static_cast<FT>(readVal<MT>(src, yi, xi));
+      return static_cast<FT>(readVal<MT>(src, yi, xi, border_type_x, border_type_y, border_val_x, border_val_y));
     }
 
 
@@ -1649,16 +1655,17 @@ struct FixedBorderInterpolator {
   /// @param fx Sub-pixel x coordinate
   /// @return Interpolated value
   static inline float_type getX(const mat_type* src, int cols, float_type fx) {
-    return Interpolator::getX(src, cols, fx, BorderType, BorderValue);
+    return Interpolator::getX(src, cols, fx, BorderType, static_cast<mat_type>(BorderValue));
   }
 
   /// @brief Interpolate along y with fixed border handling.
   /// @param src Pointer to image data
+  /// @param cols Row stride
   /// @param rows Number of rows
   /// @param fy Sub-pixel y coordinate
   /// @return Interpolated value
-  static inline float_type getY(const mat_type* src, int rows, float_type fy) {
-    return Interpolator::getY(src, rows, fy, BorderType, BorderValue);
+  static inline float_type getY(const mat_type* src, int cols, int rows, float_type fy) {
+    return Interpolator::getY(src, cols, rows, fy, BorderType, static_cast<mat_type>(BorderValue));
   }
 
   /// @brief Interpolate a 2D value with fixed border handling.
@@ -1667,25 +1674,23 @@ struct FixedBorderInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Interpolated value
   static inline float_type get(const cv::Mat& src, float_type fx, float_type fy) {
-    return Interpolator::get(src, fx, fy, BorderType, BorderValue);
+    return Interpolator::get(src, fx, fy, BorderType, static_cast<mat_type>(BorderValue));
   }
 
   /// @brief Interpolate a 2D value from a coordinate array with fixed border.
   /// @param src Source image
   /// @param p Pointer to coordinate array [x, y]
   /// @return Interpolated value
-  static inline float_type get(const cv::Mat& src, const float_type* p) {
-    return Interpolator::get(src, p, BorderType, BorderValue);
-  }
+  static inline float_type get(const cv::Mat& src, const float_type* p) { return get(src, p[0], p[1]); }
 
   /// @brief Interpolate a 2D value from a point type with fixed border.
-  /// @tparam PT Point template with accessible x/y components
+  /// @tparam PT Point type with x, y accessors
   /// @param src Source image
   /// @param p Point with sub-pixel coordinates
   /// @return Interpolated value
-  template <template <class> class PT>
-  static inline float_type get(const cv::Mat& src, const PT<float_type>& p) {
-    return Interpolator::get(src, p, BorderType, BorderValue);
+  template <class PT>
+  static inline float_type get(const cv::Mat& src, const PT& p) {
+    return get(src, lsfm::getX(p), lsfm::getY(p));
   }
 };
 
@@ -1713,16 +1718,17 @@ struct Fixed2BorderInterpolator {
   /// @param fx Sub-pixel x coordinate
   /// @return Interpolated value
   static inline float_type getX(const mat_type* src, int cols, float_type fx) {
-    return Interpolator::getX(src, cols, fx, BorderTypeX, BorderValueX);
+    return Interpolator::getX(src, cols, fx, BorderTypeX, static_cast<mat_type>(BorderValueX));
   }
 
-  /// @brief Interpolate along y with fixed x-axis border handling.
+  /// @brief Interpolate along y with fixed y-axis border handling.
   /// @param src Pointer to image data
+  /// @param cols Row stride
   /// @param rows Number of rows
   /// @param fy Sub-pixel y coordinate
   /// @return Interpolated value
-  static inline float_type getY(const mat_type* src, int rows, float_type fy) {
-    return Interpolator::getY(src, rows, fy, BorderTypeX, BorderValueX);
+  static inline float_type getY(const mat_type* src, int cols, int rows, float_type fy) {
+    return Interpolator::getY(src, cols, rows, fy, BorderTypeY, static_cast<mat_type>(BorderValueY));
   }
 
   /// @brief Interpolate a 2D value with separate fixed x/y border handling.
@@ -1731,25 +1737,24 @@ struct Fixed2BorderInterpolator {
   /// @param fy Sub-pixel y coordinate
   /// @return Interpolated value
   static inline float_type get(const cv::Mat& src, float_type fx, float_type fy) {
-    return Interpolator::get(src, fx, fy, BorderTypeX, BorderTypeY, BorderValueX, BorderValueY);
+    return Interpolator::get(src, fx, fy, BorderTypeX, BorderTypeY, static_cast<mat_type>(BorderValueX),
+                             static_cast<mat_type>(BorderValueY));
   }
 
   /// @brief Interpolate a 2D value from a coordinate array with fixed x/y border.
   /// @param src Source image
   /// @param p Pointer to coordinate array [x, y]
   /// @return Interpolated value
-  static inline float_type get(const cv::Mat& src, const float_type* p) {
-    return Interpolator::get(src, p, BorderTypeX, BorderTypeY, BorderValueX, BorderValueY);
-  }
+  static inline float_type get(const cv::Mat& src, const float_type* p) { return get(src, p[0], p[1]); }
 
   /// @brief Interpolate a 2D value from a point type with fixed x/y border.
-  /// @tparam PT Point template with accessible x/y components
+  /// @tparam PT Point type with x, y accessors
   /// @param src Source image
   /// @param p Point with sub-pixel coordinates
   /// @return Interpolated value
-  template <template <class> class PT>
-  static inline float_type get(const cv::Mat& src, const PT<float_type>& p) {
-    return Interpolator::get(src, p, BorderTypeX, BorderTypeY, BorderValueX, BorderValueY);
+  template <class PT>
+  static inline float_type get(const cv::Mat& src, const PT& p) {
+    return get(src, lsfm::getX(p), lsfm::getY(p));
   }
 };
 

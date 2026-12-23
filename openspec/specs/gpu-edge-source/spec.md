@@ -42,44 +42,26 @@ settable after construction, since a detector constructs its edge source.
   with a Sobel of 3 taps and `LaplaceSimple` processes an image in mode `auto`
 - **THEN** the choice follows that row
 
-### Requirement: What the device cannot do equally stays on the CPU
-
-In every mode a switched gradient source SHALL run on the CPU, with a reason that names the
-cause, when the derivative kernel has more taps than the GPU filters support,
-when its largest response to an 8-bit image exceeds 27 145, when the image is a
-region of a larger one or not larger than the kernel's reach, when it is not
-`CV_8UC1`, when `es_use_dir` is set, and when `nms_border` is below 1 or leaves
-no pixel to suppress.
-
-#### Scenario: A response the NMS would overflow on stays on the CPU
-
-- **WHEN** the derivative is a Sobel of 7 taps and the mode is `cuda`
-- **THEN** the source runs on the CPU and the reason names the response
-
-#### Scenario: Suppression from the direction image stays on the CPU
-
-- **WHEN** `es_use_dir` is set and the mode is `cuda`
-- **THEN** the source runs on the CPU and the reason names the option
-
-#### Scenario: Options changed between two images apply to the next one
-
-- **WHEN** the thresholds or the kernel size are changed through the options after
-  an image was processed
-- **THEN** the next image is processed with the new values
-
 ### Requirement: The device results equal the CPU results
 
 On the device, `gx`, `gy`, the magnitude, the direction, the direction map, the
 seeds with their order, and the maximum magnitude SHALL equal those of the CPU
 edge source with the same options, for the 8-direction and the 4-direction
-suppression.
+suppression. That includes derivatives that saturate at a limit of `short`, whose
+magnitude stops at `INT_MAX`, and an `nms_border` below 1, which acts as 1.
 
 #### Scenario: Every result matches the CPU source
 
 - **WHEN** a device is usable, the mode is `cuda` and test images are processed
-  with Sobel kernels of 3 and 5 taps, Scharr, both suppressions, borders of 1 and
+  with Sobel kernels of 3 to 9 taps, Scharr, both suppressions, borders of -1, 0, 1 and
   3 and several thresholds
 - **THEN** every result is equal to the CPU source's
+
+#### Scenario: A diagonal edge whose derivatives saturate
+
+- **WHEN** a white square on its corner on black is processed with a Sobel of 7 taps
+- **THEN** every result is equal to the CPU source's, and each of the four edges has
+  edge pixels
 
 ### Requirement: The line detectors run on the switched edge source unchanged
 
@@ -155,12 +137,14 @@ failure once.
 with `FastZC` for 8 or 4 directions. On the device the Laplacian, the direction map
 with its -1 and -2, the seeds with their order and repetitions, and the results
 of the gradient, the linking, `threshold` and `magnitudeMax` SHALL equal those of
-the CPU source with the same options, with `es_dir_ops` 0 and 1.
+the CPU source with the same options, with `es_dir_ops` 0 and 1. An `nms_border`
+below 1 acts as 1, and with `es_dir_ops` 0 at least 2 pixels below and to the right
+are not searched, as on the CPU.
 
 #### Scenario: Every result matches the CPU source
 
 - **WHEN** a device is usable, the mode is `cuda` and test images are processed with
-  each Laplacian, both numbers of directions, `es_dir_ops` 0 and 1, borders of 2 and
+  each Laplacian, both numbers of directions, `es_dir_ops` 0 and 1, borders of -1 to
   3 and several thresholds
 - **THEN** every result is equal to the CPU source's
 
@@ -176,29 +160,11 @@ the CPU source with the same options, with `es_dir_ops` 0 and 1.
   and once with the switched one
 - **THEN** both find the same, nonzero number of segments with equal end points
 
-### Requirement: What the device cannot do equally for a Laplacian stays on the CPU
+#### Scenario: Zeros in the Laplacian
 
-In every mode a switched Laplace source SHALL run on the CPU, with a reason that
-names the cause, for the images and gradient kernels the gradient source leaves to
-the CPU, except that a derivative's response may reach 32 767; and
-when the Laplacian's kernel is larger than 11x11, or 7x7 on a CPU without SSE3, reaches
-beyond the image or can give a response above 2^24, when `es_dir_ops` is 2, when `nms_border` leaves no
-pixel, and when it is below 2 with `es_dir_ops` 0 or below 1 with `es_dir_ops` 1.
-
-#### Scenario: A zero crossing along the direction image stays on the CPU
-
-- **WHEN** `es_dir_ops` is 2 and the mode is `cuda`
-- **THEN** the source runs on the CPU and the reason names the option
-
-#### Scenario: A derivative whose squared magnitude can overflow stays on the CPU
-
-- **WHEN** the gradient is a Sobel of 7 taps and the mode is `cuda`
-- **THEN** the source runs on the CPU and the reason names the response
-
-#### Scenario: A large Laplacian stays on the CPU
-
-- **WHEN** the Laplacian is a `LoG` of 13 taps and the mode is `cuda`
-- **THEN** the source runs on the CPU and the reason names the size
+- **WHEN** an image has a Laplacian with single zeros and pairs of zeros between
+  values of opposite signs
+- **THEN** the direction map and the seeds equal the CPU source's
 
 ### Requirement: The Laplace edge source gives access to its filter
 
@@ -215,3 +181,51 @@ constructor SHALL register `es_dir_ops` and the filter's options. `LaplaceSimple
 
 - **WHEN** an image is correlated with the kernel of a `LaplaceCV` of 1 to 9 taps
 - **THEN** the result equals the filter's
+
+### Requirement: What the device cannot do as the CPU does stays there
+
+In every mode a switched gradient source SHALL run on the CPU, with a reason that names the
+cause, when the derivative kernel has more taps than the GPU filters support,
+when its largest response to an 8-bit image exceeds 2^24, up to which the filters'
+`float` sums are exact, when the image is a region of a larger one or not larger
+than the kernel's reach, when it is not `CV_8UC1`, when `es_use_dir` is set, and
+when `nms_border` leaves no pixel to suppress.
+
+#### Scenario: A response that is not exact in float stays on the CPU
+
+- **WHEN** the derivative is a Sobel of 11 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the response
+
+#### Scenario: Suppression from the direction image stays on the CPU
+
+- **WHEN** `es_use_dir` is set and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the option
+
+#### Scenario: Options changed between two images apply to the next one
+
+- **WHEN** the thresholds or the kernel size are changed through the options after
+  an image was processed
+- **THEN** the next image is processed with the new values
+
+### Requirement: What the device cannot do as the CPU does for a Laplacian stays there
+
+In every mode a switched Laplace source SHALL run on the CPU, with a reason that
+names the cause, for the images and gradient kernels the gradient source leaves to
+the CPU, when the Laplacian's kernel is larger than 11x11, or 7x7 on a CPU without
+SSE3, reaches beyond the image or can give a response above 2^24, when `es_dir_ops`
+is 2, and when `nms_border` leaves no pixel to search.
+
+#### Scenario: A zero crossing along the direction image stays on the CPU
+
+- **WHEN** `es_dir_ops` is 2 and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the option
+
+#### Scenario: A derivative that is not exact in float stays on the CPU
+
+- **WHEN** the gradient is a Sobel of 11 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the response
+
+#### Scenario: A large Laplacian stays on the CPU
+
+- **WHEN** the Laplacian is a `LoG` of 13 taps and the mode is `cuda`
+- **THEN** the source runs on the CPU and the reason names the size

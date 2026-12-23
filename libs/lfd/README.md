@@ -53,11 +53,12 @@ The `lfd` library provides a unified framework for:
 
 **Generic Descriptors** (`GenericDescriptor.hpp`):
 
-- Flexible descriptor framework
-- Custom feature extraction
-- Multiple distance metrics
-- Type-agnostic design
-- Of its helpers only `GchGradImgInterpolate` and `GchImgMean` compile with the library's line type today
+- `FdcGeneric` samples bands along a segment and stores, per band, the sum of
+  what a helper reads and the root of its variance, both scaled by the number of
+  samples in all bands together: with one band the mean and the deviation
+- `GchImgInterpolate` reads the image, `GchGradInterpolate` its gradient split
+  by sign and turned to the segment, `GchGradImgInterpolate` both
+- The helper's interpolator decides how a position between pixels is read
 - With the LR descriptor it is the target `//libs/lfd:lib_lfd_lr`, which links no detector and no ARPACK
 
 #### Point Feature Descriptors
@@ -79,8 +80,8 @@ The `lfd` library provides a unified framework for:
 - Holds up where many segments look alike
 - Matches the junctions of the two graphs whose segments are matched
 - Needs a similar scale and a moderately different view in the two images
-- On photos of buildings the average precision rises from 0.37 with LBD alone to
-  0.63 ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
+- On photos the average precision rises from 0.37 with LBD alone to 0.63 for flat
+  scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
 
 **Line Matcher** (`lineMatching.hpp`):
 
@@ -101,6 +102,8 @@ class LineMatching;
 - Geometric constraint support
 - Distance ratio testing
 - Cross-checking
+- Needs ARPACK, BLAS and SuperLU, so a target using it links `@superlu` and does
+  not build on Windows
 
 **Feature Matcher** (`FeatureMatcher.hpp`):
 

@@ -22,6 +22,7 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -131,11 +132,12 @@ void expect_equals_cpu(const SwitchedEdgeSource<CPU>& switched, const cv::Mat& i
   // Over the image's own range, as a caller estimates a threshold; over one that leaves pixels out; and with more
   // bins than the device takes.
   const int max = static_cast<int>(cpu.magnitudeMax());
-  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, float>(max + 1));
+  const int range = max < std::numeric_limits<int>::max() ? max + 1 : max;
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, float>(range));
   expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 512, float>(max / 3 + 1));
-  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, double>(max + 1));
-  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 4096, float>(max + 1));
-  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 8192, float>(max + 1));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 256, double>(range));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 4096, float>(range));
+  expect_equal_threshold(switched, cpu, ThresholdOtsu<int, 8192, float>(range));
 
   const lsfm::FilterResults results = switched.results();
   const lsfm::FilterResults expected = cpu.results();
@@ -219,11 +221,9 @@ void expect_stays_on_cpu(SwitchedEdgeSource<CPU>& edges, const cv::Mat& img, con
 
 TEST(SwitchedEdgeSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   const cv::Mat img = test_image();
-  // So dark that the CPU suppression's products stay defined for a Sobel of 7 taps, which is what it runs below.
-  const cv::Mat dark = img / 16;
   {
-    SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 7), NV("nms_border", 1)});
-    expect_stays_on_cpu(edges, dark, "response");
+    SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 11), NV("nms_border", 1)});
+    expect_stays_on_cpu(edges, img, "response");
   }
   {
     SwitchedEdgeSource<Sobel8> edges(true);
@@ -235,7 +235,7 @@ TEST(SwitchedEdgeSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   }
   {
     SwitchedEdgeSource<Sobel8> edges({NV("grad_kernel_size", 7), NV("nms_border", 1)});
-    expect_stays_on_cpu(edges, dark.colRange(60, 63).clone(), "reach of 3");
+    expect_stays_on_cpu(edges, img.colRange(60, 63).clone(), "reach of 3");
   }
   {
     SwitchedEdgeSource<Gauss8> edges({NV("grad_kernel_size", 33), NV("nms_border", 1)});
@@ -246,16 +246,13 @@ TEST(SwitchedEdgeSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   }
 }
 
-TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseIsNamed) {
+TEST(SwitchedEdgeSource, AnImageTheDeviceCannotUseIsNamed) {
   lsfm::detail::EdgeStage stage;
   stage.policy(policy_of(BackendMode::kCuda), context_of(true));
   lsfm::detail::EdgeRequest request;
   request.derivative = "sobel";
   request.derivative_kernel = lsfm::SobelDerivative<uchar, short>(3).derivativeKernel();
   request.smoothing_kernel = lsfm::SobelDerivative<uchar, short>(3).smoothingKernel();
-  request.border = 0;
-  EXPECT_FALSE(stage.process(test_image(), request));
-  EXPECT_NE(stage.choice().reason.find("nms_border is 0"), std::string::npos) << stage.choice().reason;
   request.border = 10;
   EXPECT_FALSE(stage.process(test_image(20, 60), request));
   EXPECT_NE(stage.choice().reason.find("no pixel"), std::string::npos) << stage.choice().reason;
@@ -266,18 +263,33 @@ TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseIsNamed) {
   EXPECT_NE(stage.choice().reason.find("non-empty"), std::string::npos) << stage.choice().reason;
 }
 
-TEST(SwitchedEdgeSource, ABorderTheDeviceCannotUseRunsOnTheCpu) {
+TEST(SwitchedEdgeSource, ABorderThatLeavesNoPixelRunsOnTheCpu) {
   const cv::Mat img = test_image();
-  // Below the smallest border, the smallest that leaves no pixel, and one that reaches beyond the image.
-  for (const int border : {-1, 0, (img.rows + 1) / 2, 1000}) {
+  // The smallest border that leaves no pixel, and one that reaches beyond the image.
+  for (const int border : {(img.rows + 1) / 2, 1000}) {
+    SCOPED_TRACE(border);
+    SwitchedEdgeSource<Sobel8> edges({NV("nms_border", border)});
+    expect_stays_on_cpu(edges, img, "nms_border leaves no pixel");
+    EXPECT_TRUE(edges.seeds().empty());
+  }
+}
+
+TEST(SwitchedEdgeSource, ABorderBelowOneIsNoReasonForTheCpu) {
+  const cv::Mat img = test_image();
+  for (const int border : {-1, 0}) {
     SCOPED_TRACE(border);
     SwitchedEdgeSource<Sobel8> edges({NV("nms_border", border)});
     edges.policy(policy_of(BackendMode::kCuda), context_of(true));
     edges.process(img);
-    EXPECT_EQ(edges.backend(), Backend::kCpu);
-    EXPECT_NE(edges.choice().reason.find("nms_border"), std::string::npos) << edges.choice().reason;
-    EXPECT_EQ(edges.seeds().empty(), border > 0);
+    EXPECT_EQ(edges.choice().reason.find("nms_border"), std::string::npos) << edges.choice().reason;
     expect_equals_cpu(edges, img);
+    for (const int direction_options : {0, 1}) {
+      SwitchedEdgeSource<Simple8> crossings({NV("nms_border", border), NV("es_dir_ops", direction_options)});
+      crossings.policy(policy_of(BackendMode::kCuda), context_of(true));
+      crossings.process(img);
+      EXPECT_EQ(crossings.choice().reason.find("nms_border"), std::string::npos) << crossings.choice().reason;
+      expect_equals_cpu(crossings, img);
+    }
   }
 }
 
@@ -339,10 +351,9 @@ TEST(SwitchedLaplaceSource, AutoFollowsTheCalibrationOfItsOperation) {
 TEST(SwitchedLaplaceSource, WhatTheDeviceCannotDoEquallyStaysOnTheCpu) {
   const cv::Mat img = test_image();
   {
-    // So dark that the squared magnitude of a Sobel of 7 taps fits `int`, on the CPU as well.
     SwitchedEdgeSource<Simple8> edges;
-    edges.responseFilter().value("grad_kernel_size", 7);
-    expect_stays_on_cpu(edges, img / 16, "the derivative's response");
+    edges.responseFilter().value("grad_kernel_size", 11);
+    expect_stays_on_cpu(edges, img, "the derivative's response");
   }
   {
     SwitchedEdgeSource<Simple8> edges(lsfm::ESDO_DIR);
@@ -376,41 +387,39 @@ TEST(SwitchedLaplaceSource, FollowsTheSizeFromWhichOpenCvRounds) {
   cv::setUseOptimized(optimized);
 }
 
-TEST(SwitchedLaplaceSource, TakesDerivativesTheSuppressionCannot) {
+TEST(SwitchedEdgeSource, TakesDerivativesWhoseSumsAreExact) {
   lsfm::detail::EdgeStage stage;
   stage.policy(policy_of(BackendMode::kCuda), context_of(true));
   lsfm::detail::EdgeRequest request;
   request.derivative = "test";
   request.derivative_kernel = (cv::Mat_<short>(1, 3) << -1, 0, 1);
-  request.smoothing_kernel = (cv::Mat_<short>(1, 3) << 59, 0, 59);  // a response of up to 30090
-  request.border = 2;
-  EXPECT_FALSE(stage.process(test_image(), request));
-  EXPECT_NE(stage.choice().reason.find("response"), std::string::npos) << stage.choice().reason;
-  request.crossing.emplace();
-  request.crossing->laplace = "laplace";
-  request.crossing->kernel = Laplace3().kernel();
-  static_cast<void>(stage.process(test_image(), request));
-  EXPECT_EQ(stage.choice().reason.find("response"), std::string::npos) << stage.choice().reason;
+  for (const bool crossing : {false, true}) {
+    SCOPED_TRACE(crossing);
+    if (crossing) {
+      request.crossing.emplace();
+      request.crossing->laplace = "laplace";
+      request.crossing->kernel = Laplace3().kernel();
+    }
+    // Responses of up to 2^24 - 1 and of 255 more.
+    request.smoothing_kernel = (cv::Mat_<short>(1, 3) << 32767, 259, 32767);
+    static_cast<void>(stage.process(test_image(), request));
+    EXPECT_EQ(stage.choice().reason.find("response"), std::string::npos) << stage.choice().reason;
+    request.smoothing_kernel = (cv::Mat_<short>(1, 3) << 32767, 260, 32767);
+    EXPECT_FALSE(stage.process(test_image(), request));
+    EXPECT_NE(stage.choice().reason.find("derivative's response"), std::string::npos) << stage.choice().reason;
+  }
 }
 
-TEST(SwitchedLaplaceSource, ABorderTheDeviceCannotUseIsNamed) {
-  // Asked for the reason only, since the CPU source reads outside the image for such borders.
-  lsfm::detail::EdgeStage stage;
-  stage.policy(policy_of(BackendMode::kCuda), context_of(true));
-  lsfm::detail::EdgeRequest request;
-  request.derivative = "sobel";
-  request.derivative_kernel = lsfm::SobelDerivative<uchar, short>(3).derivativeKernel();
-  request.smoothing_kernel = lsfm::SobelDerivative<uchar, short>(3).smoothingKernel();
-  request.crossing.emplace();
-  request.crossing->laplace = "laplace";
-  request.crossing->kernel = Laplace3().kernel();
-  request.border = 1;
-  EXPECT_FALSE(stage.process(test_image(), request));
-  EXPECT_NE(stage.choice().reason.find("at least 2"), std::string::npos) << stage.choice().reason;
-  request.crossing->along_gradient = true;
-  request.border = 0;
-  EXPECT_FALSE(stage.process(test_image(), request));
-  EXPECT_NE(stage.choice().reason.find("at least 1"), std::string::npos) << stage.choice().reason;
+TEST(SwitchedLaplaceSource, ABorderThatLeavesNoPixelRunsOnTheCpu) {
+  const cv::Mat img = test_image();
+  // Between neighbors the search leaves 2 pixels below and to the right, whatever the border.
+  for (const auto& [border, direction_options, side] :
+       std::vector<std::tuple<int, int, int>>{{1, 0, 3}, {1, 1, 2}, {2, 0, 4}, {1000, 0, 97}, {1000, 1, 97}}) {
+    SCOPED_TRACE(std::to_string(border) + " es_dir_ops " + std::to_string(direction_options));
+    SwitchedEdgeSource<Simple8> edges({NV("nms_border", border), NV("es_dir_ops", direction_options)});
+    expect_stays_on_cpu(edges, img(cv::Rect(20, 0, side, side)).clone(), "nms_border leaves no pixel");
+    EXPECT_TRUE(edges.seeds().empty());
+  }
 }
 
 TEST(SwitchedLaplaceSource, ADeviceThatFailsFallsBackToTheCpu) {
@@ -630,8 +639,8 @@ class SwitchedEdgeSourceOnDevice : public ::testing::Test {
     edges.policy(policy_of(BackendMode::kCuda), context());
     if (kernel_size > 0) edges.value("grad_kernel_size", kernel_size);
     for (const auto& [low, high] : std::vector<std::pair<double, double>>{
-             {0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}, {1.5, 1.5}}) {
-      for (const int border : {1, 3}) {
+             {0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}, {1.2, 1.2}}) {
+      for (const int border : {-1, 0, 1, 3}) {
         SCOPED_TRACE(edges.name() + " " + std::to_string(kernel_size) + " " + std::to_string(low) + " " +
                      std::to_string(high) + " border " + std::to_string(border));
         edges.value({NV("nms_th_low", low), NV("nms_th_high", high), NV("nms_border", border)});
@@ -648,10 +657,8 @@ class SwitchedEdgeSourceOnDevice : public ::testing::Test {
     edges.value(filter);
     for (const auto& [low, high] :
          std::vector<std::pair<double, double>>{{0.004, 0.012}, {0.0, 0.0}, {0.05, 0.05}, {0.1, 0.02}, {0.3, 0.9}}) {
-      for (const int border : {1, 2, 3}) {
+      for (const int border : {-1, 0, 1, 2, 3}) {
         for (const int direction_options : {0, 1}) {
-          // Between neighbors the search needs a border of 2.
-          if (border == 1 && direction_options == 0) continue;
           SCOPED_TRACE(edges.name() + " " + std::to_string(low) + " " + std::to_string(high) + " border " +
                        std::to_string(border) + " es_dir_ops " + std::to_string(direction_options));
           edges.value({NV("nms_th_low", low), NV("nms_th_high", high), NV("nms_border", border),
@@ -722,7 +729,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, SettlesZeroCrossingsThatDependOnEachOther) {
 TEST_F(SwitchedEdgeSourceOnDevice, FindsZeroCrossingsAlongAWiderGradient) {
   SwitchedEdgeSource<Simple8> edges(lsfm::ESDO_GXGY);
   edges.policy(policy_of(BackendMode::kCuda), context());
-  for (const int kernel_size : {5, 3}) {
+  for (const int kernel_size : {5, 7, 3}) {
     SCOPED_TRACE(kernel_size);
     edges.responseFilter().value("grad_kernel_size", kernel_size);
     expect_device_equals_cpu(edges, test_image());
@@ -747,8 +754,11 @@ TEST_F(SwitchedEdgeSourceOnDevice, ALaplaceDetectorFindsTheSameSegments) {
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForEveryKernelAndSuppression) {
   expect_device_equals_cpu_for_all_options<Sobel8>(3);
   expect_device_equals_cpu_for_all_options<Sobel8>(5);
+  expect_device_equals_cpu_for_all_options<Sobel8>(7);
+  expect_device_equals_cpu_for_all_options<Sobel8>(9);
   expect_device_equals_cpu_for_all_options<Sobel4>(3);
   expect_device_equals_cpu_for_all_options<Sobel4>(5);
+  expect_device_equals_cpu_for_all_options<Sobel4>(7);
   expect_device_equals_cpu_for_all_options<Scharr8>(0);
   expect_device_equals_cpu_for_all_options<SobelDouble>(3);
 }
@@ -778,11 +788,63 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceWhileTheKernelChanges) {
 }
 
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceForAGaussian) {
-  // The CPU class's default scale of 1 rounds this kernel to nearly nothing; at 100 its response can exceed 27145.
-  SwitchedEdgeSource<Gauss8> edges({NV("grad_kernel_size", 7), NV("grad_scale", 49)});
-  edges.policy(policy_of(BackendMode::kCuda), context());
-  expect_device_equals_cpu(edges, test_image());
-  EXPECT_FALSE(edges.seeds().empty());
+  // The CPU class's default scale of 1 rounds this kernel to nearly nothing; at 100 its response can exceed `short`.
+  for (const int scale : {49, 100}) {
+    SCOPED_TRACE(scale);
+    SwitchedEdgeSource<Gauss8> edges({NV("grad_kernel_size", 7), NV("grad_scale", scale)});
+    edges.policy(policy_of(BackendMode::kCuda), context());
+    expect_device_equals_cpu(edges, test_image());
+    EXPECT_FALSE(edges.seeds().empty());
+  }
+}
+
+/// A square on its corner, white on black: edges of full contrast on every diagonal, whose responses to a large Sobel
+/// kernel saturate over several pixels.
+cv::Mat diamond_image() {
+  cv::Mat img(90, 100, CV_8UC1, cv::Scalar(0));
+  for (int row = 0; row < img.rows; ++row) {
+    for (int col = 0; col < img.cols; ++col) {
+      if (std::abs(row - 45) + std::abs(col - 50) < 30) img.at<uchar>(row, col) = 255;
+    }
+  }
+  return img;
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnSaturatedDiagonals) {
+  const cv::Mat diamond = diamond_image();
+  for (const int kernel_size : {7, 9}) {
+    SCOPED_TRACE(kernel_size);
+    SwitchedEdgeSource<Sobel8> eight;
+    SwitchedEdgeSource<Sobel4> four;
+    eight.value("grad_kernel_size", kernel_size);
+    four.value("grad_kernel_size", kernel_size);
+    eight.policy(policy_of(BackendMode::kCuda), context());
+    four.policy(policy_of(BackendMode::kCuda), context());
+    for (const cv::Mat& img : {diamond, cv::Mat(255 - diamond)}) {
+      expect_device_equals_cpu(eight, img);
+      expect_device_equals_cpu(four, img);
+      // Both derivatives are -32768 somewhere, and every diagonal has edge pixels.
+      EXPECT_EQ(eight.magnitudeMax(), std::numeric_limits<int>::max());
+      for (const int direction : {1, 3, 5, 7}) {
+        EXPECT_GT(cv::countNonZero(eight.directionMap() == direction), 0) << direction;
+      }
+    }
+  }
+}
+
+TEST_F(SwitchedEdgeSourceOnDevice, FindsZeroCrossingsNextToZeros) {
+  // Pixels of three gray values close to each other give a Laplacian with many zeros, one or two in a row.
+  cv::Mat img(120, 160, CV_8UC1);
+  cv::RNG rng(11);
+  rng.fill(img, cv::RNG::UNIFORM, 100, 103);
+  for (const int direction_options : {0, 1}) {
+    SCOPED_TRACE(direction_options);
+    SwitchedEdgeSource<Simple8> edges;
+    edges.value({NV("nms_th_low", 0.0), NV("nms_th_high", 0.001), NV("es_dir_ops", direction_options)});
+    edges.policy(policy_of(BackendMode::kCuda), context());
+    expect_device_equals_cpu(edges, img);
+    EXPECT_FALSE(edges.seeds().empty());
+  }
 }
 
 TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnEqualNeighborsAndExtremes) {
@@ -797,7 +859,7 @@ TEST_F(SwitchedEdgeSourceOnDevice, EqualsTheCpuSourceOnEqualNeighborsAndExtremes
     }
   }
   const cv::Mat flat(64, 80, CV_8UC1, cv::Scalar(77));
-  for (const int kernel_size : {3, 5}) {
+  for (const int kernel_size : {3, 5, 7}) {
     SwitchedEdgeSource<Sobel8> eight;
     SwitchedEdgeSource<Sobel4> four;
     eight.value("grad_kernel_size", kernel_size);

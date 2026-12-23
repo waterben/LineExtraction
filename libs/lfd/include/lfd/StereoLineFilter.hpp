@@ -195,7 +195,7 @@ class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param lfIdx Left feature index
   /// @param rfIdx Right feature index
   /// @return True if the match should be rejected
-  virtual bool filter(int lfIdx, int rfIdx) const {
+  bool filter(int lfIdx, int rfIdx) const override {
     const LineData& ld = ldLeft_[static_cast<size_t>(lfIdx)];
     const LineData& rd = ldRight_[static_cast<size_t>(rfIdx)];
     return filter(ld, rd);
@@ -337,6 +337,34 @@ class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
                      ++ridxList[static_cast<size_t>(ridx)];
                    }
                  });
+      }
+    }
+  }
+
+ protected:
+  /// @brief Apply an option: height, maxDisPx, angleTh or minYOverlap.
+  /// @param name Option name
+  /// @param value New option value; one out of range is ignored
+  void setOptionImpl(const std::string& name, double value) override {
+    if (name == "height") {
+      if (value >= 0 && value <= std::numeric_limits<int>::max()) {
+        height_ = static_cast<int>(value);
+        this->options_[0].value = height_;
+      }
+    } else if (name == "maxDisPx") {
+      if (value >= 0 && value <= std::numeric_limits<FT>::max()) {
+        maxDisPx_ = static_cast<FT>(value);
+        this->options_[1].value = maxDisPx_;
+      }
+    } else if (name == "angleTh") {
+      if (value > 0 && value <= std::numeric_limits<FT>::max()) {
+        angleTh_ = static_cast<FT>(value);
+        this->options_[2].value = angleTh_;
+      }
+    } else if (name == "minYOverlap") {
+      if (value > 0 && value <= 1) {
+        minYOverlap_ = static_cast<FT>(value);
+        this->options_[3].value = minYOverlap_;
       }
     }
   }

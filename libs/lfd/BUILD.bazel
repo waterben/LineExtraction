@@ -106,7 +106,25 @@ project_cc_library(
 )
 
 project_cc_tests(
+    srcs = glob(
+        ["tests/**/test_*.cpp"],
+        exclude = ["tests/test_pairwise_line_matcher.cpp"],
+    ),
     deps = [
         ":lib_lfd",
+    ],
+)
+
+# PairwiseLineMatcher.hpp calls the system's ARPACK and BLAS, which Windows
+# does not have, and the sparse solver SuperLU, both through ARPACK++.
+project_cc_tests(
+    srcs = ["tests/test_pairwise_line_matcher.cpp"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":lib_lfd",
+        "@superlu",
     ],
 )

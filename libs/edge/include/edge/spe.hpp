@@ -297,8 +297,6 @@ struct SubPixelEstimator {
   /// @param mag Magnitude map
   /// @param res Output sub-pixel refined point
   static inline void estimate(const Pointi& p, FT dir, const cv::Mat& mag, Pointf& res) {
-    int w = mag.cols;
-
     Pointf pf(getX(p), getY(p)), dirf(std::cos(dir), std::sin(dir));
 
     res = pf + dirf * estimate(get<MT>(mag, p), interpolator_type::getNB(mag, pf - dirf),
@@ -312,8 +310,6 @@ struct SubPixelEstimator {
   /// @param mag Magnitude map
   /// @param res Output sub-pixel refined point
   static inline void estimate(const Pointf& p, FT dir, const cv::Mat& mag, Pointf& res) {
-    int w = mag.cols;
-
     Pointf dirf(std::cos(dir), std::sin(dir));
 
     res = p + dirf * estimate(interpolator_type::getNB(mag, p), interpolator_type::getNB(mag, p - dirf),

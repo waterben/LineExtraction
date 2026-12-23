@@ -19,7 +19,8 @@ namespace lsfm {
 /// @tparam FT Float type
 template <class FT>
 struct MotionDescritpor {
-  MotionDescritpor() {}
+  /// @brief Construct a descriptor with its midpoint at the origin.
+  MotionDescritpor() : midPoint(Vec2<FT>::Zero()) {}
 
   lsfm::Vec2<FT> midPoint;  ///< Feature midpoint position
 
@@ -33,12 +34,12 @@ struct MotionDescritpor {
   /// @param rhs Second descriptor
   /// @return Euclidean distance between midpoints
   static inline FT distance(const MotionDescritpor<FT>& lhs, const MotionDescritpor<FT>& rhs) {
-    return cv::norm(lhs.midPoint - rhs.midPoint);
+    return (lhs.midPoint - rhs.midPoint).norm();
   }
 
   /// @brief Get descriptor size in bytes.
   /// @return Size of cv::Point2D
-  static inline int size() { return sizeof(cv::Point_<FT>); }
+  static inline int size() { return static_cast<int>(sizeof(cv::Point_<FT>)); }
 
   /// @brief Get descriptor type name.
   /// @return String "Motion"
@@ -77,6 +78,6 @@ class FdcMotion : public FdcObj<FT, GT, MotionDescritpor<FT>> {
 
   /// @brief Set internal processing data.
   /// @param data Input data map (unused for motion descriptors)
-  virtual void setData(const MatMap& data) {}
+  virtual void setData(const MatMap& data) { static_cast<void>(data); }
 };
 }  // namespace lsfm

@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
@@ -141,6 +142,66 @@ void expect_covering_borders_find_nothing() {
 using Fast8 = FastNMS8<float, float, float>;
 using Fast4 = FastNMS4<float, float, float>;
 using Precise = PreciseNMS<float, float, false, float>;
+
+/// @brief Gradients with the larger component at the edge of the old 32 bit comparison and at the ends of
+/// short, every 15 degrees.
+std::vector<Point_<short>> strong_gradients() {
+  std::vector<Point_<short>> gradients;
+  for (const double size : {27145.0, 27146.0, 30000.0, 32767.0, 32768.0}) {
+    for (int degrees = 0; degrees < 360; degrees += 15) {
+      const double angle = degrees * CV_PI / 180;
+      const double scale = size / std::max(std::abs(std::cos(angle)), std::abs(std::sin(angle)));
+      // 32768 becomes 32767, -32768 stays
+      gradients.emplace_back(saturate_cast<short>(std::round(scale * std::cos(angle))),
+                             saturate_cast<short>(std::round(scale * std::sin(angle))));
+    }
+  }
+  return gradients;
+}
+
+/// @brief Directions two process calls report for one ridge pixel with the given gradient.
+///
+/// The pixel is the only one of the image with a magnitude, so it survives whichever neighbors its direction
+/// picks.
+///
+/// @return Direction with scalar thresholds and with threshold maps.
+template <class Nms, class MT>
+std::pair<int, int> ridge_directions(const Point_<short>& gradient) {
+  const Mat gx(3, 3, CV_16S, Scalar(gradient.x));
+  const Mat gy(3, 3, CV_16S, Scalar(gradient.y));
+  Mat mag = Mat::zeros(3, 3, DataType<MT>::type);
+  mag.at<MT>(1, 1) = 10;
+  const Mat low_map(mag.size(), mag.type(), Scalar(1));
+  const Mat high_map(mag.size(), mag.type(), Scalar(2));
+
+  IndexVector seeds;
+  Mat dmap;
+  const auto direction = [&dmap]() {
+    Mat wide;
+    dmap.convertTo(wide, CV_32S);
+    return wide.at<int>(1, 1);
+  };
+  Nms::process(gx, gy, mag, MT{1}, MT{2}, seeds, dmap, 1);
+  EXPECT_EQ(seeds, IndexVector{4});
+  const int scalar = direction();
+
+  Nms::process(gx, gy, mag, low_map, high_map, seeds, dmap, 1);
+  EXPECT_EQ(seeds, IndexVector{4});
+  return {scalar, direction()};
+}
+
+/// @brief Compare the directions of an int magnitude with those of a double one, which cannot overflow.
+template <class IntNms, class DoubleNms>
+void expect_strong_responses_keep_their_direction() {
+  for (const Point_<short>& gradient : strong_gradients()) {
+    SCOPED_TRACE(gradient);
+    const std::pair<int, int> expected = ridge_directions<DoubleNms, double>(gradient);
+    const std::pair<int, int> actual = ridge_directions<IntNms, int>(gradient);
+    EXPECT_NE(expected.first, -1);
+    EXPECT_EQ(actual.first, expected.first) << "scalar thresholds";
+    EXPECT_EQ(actual.second, expected.second) << "threshold maps";
+  }
+}
 
 }  // namespace
 
@@ -327,4 +388,42 @@ TEST_F(NMSTest, BorderCoveringTheImageFindsNothing) {
     SCOPED_TRACE("PreciseNMS");
     expect_covering_borders_find_nothing<Precise>();
   }
+}
+
+TEST_F(NMSTest, StrongResponsesKeepTheirDirection) {
+  {
+    SCOPED_TRACE("FastNMS8");
+    expect_strong_responses_keep_their_direction<FastNMS8<short, int, float>, FastNMS8<short, double, double>>();
+  }
+  {
+    SCOPED_TRACE("FastNMS4");
+    expect_strong_responses_keep_their_direction<FastNMS4<short, int, float>, FastNMS4<short, double, double>>();
+  }
+}
+
+TEST_F(NMSTest, SaturatedDiagonalPlateauHasOneEdge) {
+  // A plateau three pixels wide across a diagonal, as responses cut off at the limits of short give it.
+  const auto edges_of = [](short response, auto suppression) {
+    const int size = 9;
+    Mat gx = Mat::zeros(size, size, CV_16S);
+    Mat mag = Mat::zeros(size, size, CV_32S);
+    for (const int offset : {0, 1, 2}) {
+      const int i = 3 + offset;
+      gx.at<short>(i, i) = response;
+      mag.at<int>(i, i) = 1000;
+    }
+    IndexVector seeds;
+    Mat dmap;
+    decltype(suppression)::process(gx, gx, mag, 10, 20, seeds, dmap);
+    EXPECT_EQ(countNonZero(dmap >= 0), static_cast<int>(seeds.size()));
+    return seeds;
+  };
+  const IndexVector first{3 * 9 + 3};
+  for (const short limit : {std::numeric_limits<short>::max(), std::numeric_limits<short>::min()}) {
+    EXPECT_EQ(edges_of(limit, FastNMS8<short, int, float>()), first);
+    EXPECT_EQ(edges_of(limit, FastNMS4<short, int, float>()), first);
+  }
+  // without saturation a tie on a diagonal is no maximum
+  EXPECT_TRUE(edges_of(32766, FastNMS8<short, int, float>()).empty());
+  EXPECT_TRUE(edges_of(32766, FastNMS4<short, int, float>()).empty());
 }

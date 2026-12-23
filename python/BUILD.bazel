@@ -1,7 +1,7 @@
 """Python wheel packaging for the lsfm (LineExtraction) project.
 
 Build the wheel:
-    bazel build //python:lsfm_wheel
+    bazel build --config=release //python:lsfm_wheel
 
 The resulting .whl file is at:
     bazel-bin/python/lsfm-<version>-<tags>.whl

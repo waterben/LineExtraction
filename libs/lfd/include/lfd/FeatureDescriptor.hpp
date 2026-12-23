@@ -300,7 +300,7 @@ struct FdMat {
   /// @param d The descriptor matrix
   FdMat(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data;  ///< Descriptor data
+  cv::Mat data{};  ///< Descriptor data
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor
@@ -320,9 +320,9 @@ struct FdMat {
   template <template <class, class...> class DV, class... DVargs>
   static void create(const cv::Mat& sd, DV<FdMat<FT>, DVargs...>& d) {
     d.clear();
-    d.resize(sd.rows);
+    d.resize(static_cast<size_t>(sd.rows));
     for (int i = 0; i != sd.rows; ++i) {
-      d[i].data = sd.row(i);
+      d[static_cast<size_t>(i)].data = sd.row(i);
     }
   }
 };

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 namespace lsfm {
 
@@ -49,7 +50,8 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
 
   std::vector<PointData> pdLeft_;   ///< Pre-computed data for left points
   std::vector<PointData> pdRight_;  ///< Pre-computed data for right points
-  int bins;                         ///< Number of vertical bins
+  int maxBins_;                     ///< Number of vertical bins asked for
+  int bins;                         ///< Number of vertical bins, at most one per row
 
   /// @brief Spatial bins for efficient candidate lookup.
   /// Indexed by vertical bin, each containing point indices.
@@ -64,13 +66,10 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
   /// @brief Construct a stereo point filter.
   /// @param height Image height (must be > 0)
   /// @param binNum Number of vertical bins for spatial partitioning
-  StereoPointFilter(int height = 1, int binNum = 12) : height_(height), bins(binNum) {
+  StereoPointFilter(int height = 1, int binNum = 12)
+      : height_(height), pdLeft_(), pdRight_(), maxBins_(binNum), bins(0), bins_() {
     CV_Assert(height > 0);
-    if (bins > height_) bins = height_;
-
-    bins_.assign(bins, std::vector<int>());
-
-    std::string type = (sizeof(float_type) > 4 ? "double" : "float");
+    resizeBins();
     this->options_.push_back(OptionManager::OptionEntry("height", height, "int", "Image height."));
   }
 
@@ -87,9 +86,9 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
   /// @param lfIdx Left feature index
   /// @param rfIdx Right feature index
   /// @return True if the match should be rejected
-  virtual bool filter(int lfIdx, int rfIdx) const {
-    const PointData& ld = pdLeft_[lfIdx];
-    const PointData& rd = pdRight_[rfIdx];
+  bool filter(int lfIdx, int rfIdx) const override {
+    const PointData& ld = pdLeft_[static_cast<size_t>(lfIdx)];
+    const PointData& rd = pdRight_[static_cast<size_t>(rfIdx)];
 
     // x of endpoints in left image have to be >= x on the right
     if (ld.position.x() < rd.position.x()) return true;
@@ -188,22 +187,24 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
 
     int size = static_cast<int>(pdLeft_.size());
     for (int lidx = 0; lidx != size; ++lidx) {
-      const PointData pd = pdLeft_[lidx];
+      const PointData pd = pdLeft_[static_cast<size_t>(lidx)];
       ridxList.assign(lsize, 0);
 
       const std::vector<std::vector<int>>& qbins = this->bins_;
 
-      int yBin = (pd.position.y() / static_cast<FT>(height_)) * static_cast<FT>(bins);
+      int yBin = static_cast<int>((pd.position.y() / static_cast<FT>(height_)) * static_cast<FT>(bins));
       yBin = std::min(std::max(0, yBin), bins);
       int start = std::max(0, yBin - searchHeightBins), end = std::min(yBin + searchHeightBins, bins);
 
       for (; start < end; ++start) {
-        for_each(qbins[start].begin(), qbins[start].end(), [&, this](int ridx) {
-          if (!ridxList[ridx] && !this->filter(lidx, ridx)) {
+        const std::vector<int>& bin = qbins[static_cast<size_t>(start)];
+        for_each(bin.begin(), bin.end(), [&, this](int ridx) {
+          char& used = ridxList[static_cast<size_t>(ridx)];
+          if (!used && !this->filter(lidx, ridx)) {
             matches.push_back(typename FMV::value_type(lidx, ridx));
-            ++lm[lidx];
-            ++rm[ridx];
-            ++ridxList[ridx];
+            ++lm[static_cast<size_t>(lidx)];
+            ++rm[static_cast<size_t>(ridx)];
+            used = 1;
           }
         });
       }
@@ -211,25 +212,24 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
   }
 
  protected:
-  /// @brief Handle option value changes.
+  /// @brief Apply an option: height, the image height.
   /// @param name Option name
-  /// @param value New option value
-  void setOptionImpl(const std::string& name, FT value) {
-    /*if (name == "k") {
-        if (value >= 0 && value <= std::numeric_limits<int>::max()) {
-            k_ = static_cast<int>(value);
-            this->options_[0].value = k_;
-        }
+  /// @param value New option value; one out of range is ignored
+  void setOptionImpl(const std::string& name, double value) override {
+    if (name == "height" && value >= 1 && value <= std::numeric_limits<int>::max()) {
+      height_ = static_cast<int>(value);
+      this->options_[0].value = height_;
+      resizeBins();
     }
-    else if (name == "radius") {
-        if (value >= 0 && value <= std::numeric_limits<float_type>::max()) {
-            radius_ = static_cast<float_type>(value);
-            this->options_[1].value = radius_;
-        }
-    }*/
   }
 
  private:
+  /// @brief Give the image height as many bins as were asked for, but no more than it has rows.
+  void resizeBins() {
+    bins = std::min(maxBins_, height_);
+    bins_.assign(static_cast<size_t>(bins), std::vector<int>());
+  }
+
   /// @brief Pre-compute point data for one side.
   /// @param points Input points
   /// @param data Output pre-computed point data
@@ -254,13 +254,13 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
 
     int size = static_cast<int>(points.size());
     for (int idx = 0; idx != size; ++idx) {
-      const geometric_type& point = points[idx];
+      const geometric_type& point = points[static_cast<size_t>(idx)];
       PointData pd(point.pt);
       data.push_back(pd);
 
 
-      int binY = point.pt.y / height_ * (bins);
-      this->bins_.at(binY).push_back(idx);
+      const int binY = static_cast<int>(point.pt.y / static_cast<float>(height_) * static_cast<float>(bins));
+      this->bins_.at(static_cast<size_t>(binY)).push_back(idx);
 
       /*
       std::array<std::vector<int>,bins>& qbins = this->bins_[static_cast<int>(pd.angle / 90) % 4];

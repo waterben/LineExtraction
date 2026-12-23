@@ -129,7 +129,7 @@ TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
   Lines all_previous = raster_lines(500, 4);
   const Lines moved = shifted(current, -7.0F, -11.0F);
   all_previous.insert(all_previous.end(), moved.begin(), moved.end());
-  // Above 60 degrees the wrong neighbor of the first bin of the direction adds pairs.
+  // At 360 degrees the pairs of the first and the last bin of the direction count too, which are neighbors.
   for (const float angle : {0.0F, 5.0F, 15.0F, 30.0F, 100.0F, 360.0F}) {
     for (const Vec2f& movement : {Vec2f(0.0F, 0.0F), Vec2f(7.0F, 3.0F), Vec2f(-300.0F, -40.0F)}) {
       SCOPED_TRACE("angle " + std::to_string(angle) + ", movement in x " + std::to_string(movement.x()));
