@@ -17,9 +17,12 @@
 #include <geometry/line.hpp>
 #include <lfd/FeatureFilter.hpp>
 
+#include <Eigen/Core>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <numeric>
@@ -112,6 +115,13 @@ class PairwiseLineMatcher {
   /// @brief Growth of that tolerance beyond the ends of a line, per length of the line: a small error of its direction
   /// moves the extended line further the longer it is extended.
   static constexpr FT sideToleranceGrowth = static_cast<FT>(0.5);
+  /// @brief Number of candidates compared at once.
+  static constexpr int blockSize = 16;
+
+  /// @brief One value for each candidate of a block. Eigen computes with it in SIMD code at every optimization level.
+  typedef Eigen::Array<FT, blockSize, 1> Block;
+  /// @brief One value for each candidate.
+  typedef Eigen::Array<FT, Eigen::Dynamic, 1> Column;
 
   /// @brief A line as the rules need it.
   struct Shape {
@@ -148,12 +158,101 @@ class PairwiseLineMatcher {
 
   /// @brief A consistent partner of a candidate.
   struct Edge {
-    std::size_t node;  ///< @brief Index of the partner.
-    FT weight;         ///< @brief How well the two agree, from 0 to 5.
+    std::uint32_t node;  ///< @brief Index of the partner.
+    FT weight;           ///< @brief How well the two agree, from 0 to 5.
   };
 
   /// @brief The consistent pairs of candidates, each stored once, at the one with the smaller index.
-  typedef std::vector<std::vector<Edge>> Graph;
+  struct Graph {
+    std::vector<std::size_t> first{0};  ///< @brief Index of each candidate's first edge, and the number of edges.
+    std::vector<Edge> edges{};          ///< @brief The edges of all candidates, one candidate after the other.
+  };
+
+  /// @brief The candidates' lines in one image, one list per value.
+  struct ShapeColumns {
+    /// @brief Create the lists.
+    /// @param size Number of lines.
+    explicit ShapeColumns(Eigen::Index size)
+        : startX(size), startY(size), endX(size), endY(size), directionX(size), directionY(size), inverseLength(size) {}
+
+    /// @brief Store a line.
+    /// @param i Index of the line.
+    /// @param s The line.
+    void set(Eigen::Index i, const Shape& s) {
+      startX[i] = s.start.x();
+      startY[i] = s.start.y();
+      endX[i] = s.end.x();
+      endY[i] = s.end.y();
+      directionX[i] = s.direction.x();
+      directionY[i] = s.direction.y();
+      inverseLength[i] = 1 / s.length;
+    }
+
+    Column startX;         ///< @brief Start points.
+    Column startY;         ///< @brief Start points.
+    Column endX;           ///< @brief End points.
+    Column endY;           ///< @brief End points.
+    Column directionX;     ///< @brief Unit vectors from start to end.
+    Column directionY;     ///< @brief Unit vectors from start to end.
+    Column inverseLength;  ///< @brief One divided by the length.
+  };
+
+  /// @brief The candidates, one list per value, so that several can be compared at once.
+  struct Columns {
+    /// @brief Rearrange the candidates.
+    /// @param nodes The candidates, at least one. The lists are filled up to full blocks with copies of the last one.
+    explicit Columns(const std::vector<Node>& nodes)
+        : Columns(nodes, (static_cast<Eigen::Index>(nodes.size()) + blockSize - 1) / blockSize * blockSize) {}
+
+    Column turn;         ///< @brief Angle of the left line minus angle of the right line, from -pi to pi.
+    Column distance;     ///< @brief Descriptor distance relative to the largest allowed one.
+    ShapeColumns left;   ///< @brief The lines in the left image.
+    ShapeColumns right;  ///< @brief The lines in the right image.
+
+   private:
+    Columns(const std::vector<Node>& nodes, Eigen::Index size) : turn(size), distance(size), left(size), right(size) {
+      for (Eigen::Index i = 0; i != size; ++i) {
+        const Node& n = nodes[std::min(static_cast<std::size_t>(i), nodes.size() - 1)];
+        turn[i] = std::remainder(n.left.angle - n.right.angle, 2 * std::numbers::pi_v<FT>);
+        distance[i] = n.match.distance / maxDescriptorDistance;
+        left.set(i, n.left);
+        right.set(i, n.right);
+      }
+    }
+  };
+
+  /// @brief How a line and a block of lines of the same image lie to each other.
+  struct Arrangement {
+    /// @brief Compare a line with a block of lines.
+    /// @param s The lines of the image.
+    /// @param a Index of the line.
+    /// @param from Index of the first line of the block.
+    Arrangement(const ShapeColumns& s, Eigen::Index a, Eigen::Index from)
+        : projectionA(), projectionB(), crossingA(), crossingB(), sine() {
+      const auto block = [from](const Column& c) { return c.template segment<blockSize>(from); };
+      const FT directionX = s.directionX[a], directionY = s.directionY[a];
+      const Block x = block(s.startX) - s.startX[a], y = block(s.startY) - s.startY[a];
+      const Block startToB = x * block(s.directionY) - y * block(s.directionX);
+      const Block endToB =
+          (block(s.startX) - s.endX[a]) * block(s.directionY) - (block(s.startY) - s.endY[a]) * block(s.directionX);
+      const Block startToA = directionX * y - directionY * x;
+      const Block endToA = directionX * (block(s.endY) - s.startY[a]) - directionY * (block(s.endX) - s.startX[a]);
+      const Block signedSine = directionX * block(s.directionY) - directionY * block(s.directionX);
+      sine = signedSine.abs();
+      // one divided by the sine, but finite for parallel lines, whose result is not used
+      const Block inverseSine = signedSine / signedSine.square().max(minSine * minSine);
+      projectionA = (startToB.abs() + endToB.abs()) * s.inverseLength[a];
+      projectionB = (startToA.abs() + endToA.abs()) * block(s.inverseLength);
+      crossingA = startToB * inverseSine * s.inverseLength[a];
+      crossingB = -startToA * inverseSine * block(s.inverseLength);
+    }
+
+    Block projectionA;  ///< @brief Sum of the distances of the line's ends to the other one, in lengths of the line.
+    Block projectionB;  ///< @brief The same for the ends of the block's lines.
+    Block crossingA;    ///< @brief Position of the crossing point on the line, in lengths of the line.
+    Block crossingB;    ///< @brief The same on the block's lines.
+    Block sine;         ///< @brief Sine of the angle between the lines, without the sign.
+  };
 
   /// @brief Get the z component of the cross product.
   /// @param a The first vector.
@@ -188,64 +287,60 @@ class PairwiseLineMatcher {
     }
   }
 
-  /// @brief Compare the arrangement of two candidates' lines in both images.
-  /// @param a The first candidate.
-  /// @param b The second candidate.
-  /// @return The weight of the edge between them, 0 if they contradict each other.
-  static FT consistency(const Node& a, const Node& b) {
-    if (a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx) return 0;
+  /// @brief Compare the arrangement of a candidate's lines and those of a block of candidates in both images.
+  /// @param c The candidates.
+  /// @param a Index of the candidate.
+  /// @param from Index of the first candidate of the block.
+  /// @param worst The largest of the differences, each relative to the largest allowed one. Candidates with more than 1
+  /// contradict each other.
+  /// @return How well the candidates agree, from 0 to 5, for the ones that do not contradict each other.
+  static Block consistency(const Columns& c, Eigen::Index a, Eigen::Index from, Block& worst) {
+    const Arrangement left(c.left, a, from), right(c.right, a, from);
 
-    const FT turn = (b.left.angle - a.left.angle) - (b.right.angle - a.right.angle);
-    const FT angle = std::abs(std::remainder(turn, 2 * std::numbers::pi_v<FT>)) / maxAngleDifference;
-    if (angle > 1) return 0;
+    // both turns lie between -pi and pi, so the way around the other side of the circle is the only other one
+    const Block turn = (c.turn.template segment<blockSize>(from) - c.turn[a]).abs();
+    const Block angle = turn.min(2 * std::numbers::pi_v<FT> - turn).abs() / maxAngleDifference;
 
     // Of the two lines, the one that fits better counts: the other one may be found only in part.
-    const FT projection = std::min(std::abs(projectionRatio(a.left, b.left) - projectionRatio(a.right, b.right)),
-                                   std::abs(projectionRatio(b.left, a.left) - projectionRatio(b.right, a.right))) /
-                          maxProjectionDifference;
-    if (projection > 1) return 0;
+    const Block projection =
+        (left.projectionA - right.projectionA).abs().min((left.projectionB - right.projectionB).abs()) /
+        maxProjectionDifference;
+    const Block crossing = (left.crossingA - right.crossingA).abs().min((left.crossingB - right.crossingB).abs()) /
+                           maxIntersectionDifference;
+    // The crossing of nearly parallel lines says nothing, so it counts as the largest allowed difference: parallel is 1
+    // for them and 0 for all others. Eigen has no SIMD code for a selection by a condition.
+    const Block parallel =
+        ((minSine - left.sine.min(right.sine)) / std::numeric_limits<FT>::min()).max(FT(0)).min(FT(1));
+    const Block intersection = crossing * (1 - parallel) + parallel;
 
-    const FT intersection = intersectionDifference(a, b) / maxIntersectionDifference;
-    if (intersection > 1) return 0;
-
-    return 5 - angle - projection - intersection - (a.match.distance + b.match.distance) / maxDescriptorDistance;
-  }
-
-  /// @brief Get the distances of a line's ends to another line, relative to its length.
-  /// @param line The line with the ends.
-  /// @param other The other line.
-  /// @return The sum of both distances in lengths of the line.
-  static FT projectionRatio(const Shape& line, const Shape& other) {
-    return (std::abs(other.distance(line.start)) + std::abs(other.distance(line.end))) / line.length;
-  }
-
-  /// @brief Compare where the lines of two candidates cross each other.
-  /// @param a The first candidate.
-  /// @param b The second candidate.
-  /// @return The difference of the position on the line, relative to its length, for the line that fits better. The
-  /// largest allowed one if the lines are nearly parallel, since their crossing then says nothing.
-  static FT intersectionDifference(const Node& a, const Node& b) {
-    const FT sineLeft = cross(a.left.direction, b.left.direction);
-    const FT sineRight = cross(a.right.direction, b.right.direction);
-    if (std::abs(sineLeft) < minSine || std::abs(sineRight) < minSine) return maxIntersectionDifference;
-    const Vec2<FT> left = b.left.start - a.left.start, right = b.right.start - a.right.start;
-    const FT onA = cross(left, b.left.direction) / (sineLeft * a.left.length) -
-                   cross(right, b.right.direction) / (sineRight * a.right.length);
-    const FT onB = cross(left, a.left.direction) / (sineLeft * b.left.length) -
-                   cross(right, a.right.direction) / (sineRight * b.right.length);
-    return std::min(std::abs(onA), std::abs(onB));
+    worst = angle.max(projection).max(intersection);
+    return 5 - angle - projection - intersection - c.distance[a] - c.distance.template segment<blockSize>(from);
   }
 
   /// @brief Build the graph of consistent candidates.
   /// @param nodes The candidates.
   /// @return The edges per candidate.
   static Graph buildGraph(const std::vector<Node>& nodes) {
-    Graph graph(nodes.size());
-    for (std::size_t i = 0; i != nodes.size(); ++i) {
-      for (std::size_t j = i + 1; j != nodes.size(); ++j) {
-        const FT weight = consistency(nodes[i], nodes[j]);
-        if (weight > 0) graph[i].push_back(Edge{j, weight});
+    Graph graph;
+    graph.first.reserve(nodes.size() + 1);
+    if (nodes.empty()) return graph;
+    const Columns columns(nodes);
+    const Eigen::Index size = static_cast<Eigen::Index>(nodes.size());
+    for (Eigen::Index i = 0; i != size; ++i) {
+      const DescriptorMatch<FT>& a = nodes[static_cast<std::size_t>(i)].match;
+      for (Eigen::Index from = (i + 1) / blockSize * blockSize; from < size; from += blockSize) {
+        Block worst;
+        const Block weights = consistency(columns, i, from, worst);
+        if (!(worst.minCoeff() <= 1)) continue;
+        const Eigen::Index end = std::min<Eigen::Index>(from + blockSize, size);
+        for (Eigen::Index j = std::max(from, i + 1); j < end; ++j) {
+          if (!(worst[j - from] <= 1) || !(weights[j - from] > 0)) continue;
+          const DescriptorMatch<FT>& b = nodes[static_cast<std::size_t>(j)].match;
+          if (a.queryIdx == b.queryIdx || a.matchIdx == b.matchIdx) continue;
+          graph.edges.push_back(Edge{static_cast<std::uint32_t>(j), weights[j - from]});
+        }
       }
+      graph.first.push_back(graph.edges.size());
     }
     return graph;
   }
@@ -256,17 +351,20 @@ class PairwiseLineMatcher {
   static std::vector<double> principalEigenvector(const Graph& graph) {
     static constexpr int maxIterations = 100;
     static constexpr double tolerance = 1e-6;
-    if (graph.empty()) return {};
+    const std::size_t size = graph.first.size() - 1;
+    if (size == 0) return {};
     // No weight is negative, so neither is an entry of the vector sought, and this start is never orthogonal to it.
-    std::vector<double> x(graph.size(), 1 / std::sqrt(static_cast<double>(graph.size())));
-    std::vector<double> y(graph.size());
+    std::vector<double> x(size, 1 / std::sqrt(static_cast<double>(size)));
+    std::vector<double> y(size);
     for (int iteration = 0; iteration != maxIterations; ++iteration) {
       std::fill(y.begin(), y.end(), 0.0);
-      for (std::size_t i = 0; i != graph.size(); ++i) {
+      for (std::size_t i = 0; i != size; ++i) {
+        const double own = x[i];
         double sum = 0;
-        for (const Edge& e : graph[i]) {
+        for (std::size_t k = graph.first[i]; k != graph.first[i + 1]; ++k) {
+          const Edge& e = graph.edges[k];
           sum += static_cast<double>(e.weight) * x[e.node];
-          y[e.node] += static_cast<double>(e.weight) * x[i];
+          y[e.node] += static_cast<double>(e.weight) * own;
         }
         y[i] += sum;
       }
