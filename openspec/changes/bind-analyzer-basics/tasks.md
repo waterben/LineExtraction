@@ -43,7 +43,7 @@ Touches: `libs/imgproc/python/`, `libs/lsd/python/README.md`, `libs/lsd/python/s
 ## 3. WP-003 Hand over lines and maps as arrays
 
 Depends: WP-001, WP-002
-Touches: `libs/edge/`, `libs/lsd/python/`
+Touches: `libs/edge/`, `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/python/`
 
 - [ ] 3.1 All lines of a detection arrive as one array
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestArrays::test_line_segments_array_matches_segments` -- fails today because no such method exists
@@ -55,6 +55,14 @@ Touches: `libs/edge/`, `libs/lsd/python/`
   - Validate: `bazel test //libs/edge:test_segment_map`
 - [ ] 3.3 The edge linking and pattern detectors return their maps
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestArrays::test_segment_and_pattern_maps` -- fails today because the detectors have no such methods
+  - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
+  - Validate: `bazel test //libs/lsd/python:all`
+- [ ] 3.4 Asking for one layer computes only that layer
+  - Test: `libs/lsd/tests/test_lsd_implementations.cpp::LSDTest.NamedLayerLeavesDirectionUncomputed` -- fails today because `imageData(name)` builds every layer; it also compares each layer read by name with the one in the list
+  - Change: `libs/lsd/include/lsd/ld_base.hpp`, `libs/lsd/include/lsd/lsd_el.hpp`, `libs/lsd/include/lsd/lsd_ep.hpp`, `libs/lsd/include/lsd/lsd_hcv.hpp`, `libs/lsd/tests/test_lsd_implementations.cpp`
+  - Validate: `bazel test //libs/lsd/...`
+- [ ] 3.5 Another Python thread keeps running while a layer is computed
+  - Test: `libs/lsd/python/tests/test_le_lsd.py::TestThreads::test_layer_lets_other_threads_run` -- fails today because `image_data_by_name` keeps the global lock
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
 

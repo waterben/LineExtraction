@@ -3,17 +3,23 @@
 ## Why
 
 A web version of the Line Analyzer, usable in Jupyter and inside other tools,
-runs its line detection through the Python bindings. A prototype showed what
-they lack for its first version, which detects lines, tunes parameters and
-inspects the result:
+runs its line detection through the Python bindings. It has to be as fast as
+the Qt application or faster. Both run the same detector code, so what counts is
+the conversion around it. A prototype on optimized bindings showed what they
+lack for its first version, which detects lines, tunes parameters and inspects
+the result. The times are for `LsdEL_f64` on a 2.2 MP image with 40,509 lines,
+which it detects in about 45 ms:
 
-- `detect` keeps Python's global lock. A 2 MP detection stopped every other
-  Python thread for 447 ms, its whole duration, so a server cannot answer
-  anyone meanwhile.
+- `detect` keeps Python's global lock. It stops every other Python thread for
+  its whole duration, so a server cannot answer anyone meanwhile.
 - A parameter value does not tell its type, and its description is lost, so a
   parameter form cannot be built from `values()`.
-- Lines arrive one Python object at a time. For 44,000 lines, copying them into
-  an array took about 200 ms on top of 434 ms of detection.
+- Lines arrive one Python object at a time. Copying them into an array takes
+  54 ms, longer than the detection. Filled in C++, the array takes 0.5 ms or
+  less.
+- Reading any image layer of `LsdEL`, `LsdEP` or `LsdHoughP` for the first time
+  computes the gradient direction, whether it is asked for or not. That adds
+  about 40 ms to showing the magnitude, and it holds the lock.
 - `LsdEL` and `LsdEP` offer no map of their edge segments, and the mean along a
   line, which the profile plot shows, has no binding.
 
@@ -28,6 +34,9 @@ inspects the result:
   parameter name to description.
 - `le_lsd`: `line_segments_array()` on every detector returns an `(n, 6)` array
   with `x1, y1, x2, y2, normal_x, normal_y` per line.
+- `lsd/*.hpp`: `imageData(name)` computes only the layer it is asked for.
+  `image_data_by_name` in `le_lsd` uses it, and releases the global lock while a
+  layer is computed.
 - `edge/segment_map.hpp`: a function that labels each pixel with the index of
   its edge segment. `LsdEL` and `LsdEP` offer it as `segment_map()`, and
   `LsdEP` and `LsdCP` offer `pattern_map()`.
@@ -50,8 +59,9 @@ The answer counts as yes when
 - two threads, each with its own detector, find the same lines as one thread
   does, and ThreadSanitizer reports nothing;
 - for the same detection, `line_segments_array()` equals the values read from
-  `line_segments()` one by one, and is at least ten times faster at 40,000
-  lines;
+  `line_segments()` one by one, and takes less than a tenth of the detection's
+  time at 40,000 lines;
+- reading the magnitude after a detection leaves the direction uncomputed;
 - `line_profile` gives the known mean and deviation of a synthetic image.
 
 ## Impact
@@ -86,6 +96,13 @@ The answer counts as yes when
   lock back before Python code runs.
 - `line_segments_array()` carries the normal, because it cannot be derived from
   the endpoints: a line may run against its normal's usual side.
+- `imageData(name)` becomes virtual, and the detectors that compute a layer late
+  answer it themselves. `imageData()` still returns every layer, in the same
+  order.
+- A layer stays a view of the detector's memory. Copying 8.6 MB takes 1.4 ms,
+  and the caller knows whether the next `detect` may come first.
+- No helper scales a layer to 8 bit for display. NumPy does it in 4 ms at
+  2.2 MP.
 - `segment_map()` is a method and not another `image_data` layer. The list of
   layers and its order stay as they are for existing callers.
 - Pixels outside every segment are -1 in both maps, as in the Qt application.
