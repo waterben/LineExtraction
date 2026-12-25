@@ -5,11 +5,10 @@ load("//tools/bazel:cc.bzl", "HDRS", "project_cc_library", "project_cc_tests")
 package(default_visibility = ["//visibility:public"])
 
 # Headers that wrap code under third-party/contrib (non-MIT licenses):
-# RCMG (Evans, all rights reserved), SUSAN (Crown Copyright, research only)
-# and the MATLAB Coder phase congruency (academic license).
+# SUSAN (Crown Copyright, research only) and the MATLAB Coder phase congruency
+# (academic license).
 _CONTRIB_HDRS = [
     "include/imgproc/pc_matlab.hpp",
-    "include/imgproc/rcmg.hpp",
     "include/imgproc/susan.hpp",
 ]
 
@@ -17,7 +16,6 @@ _CONTRIB_HDRS = [
 _CONTRIB_TESTS = [
     "tests/test_pc_variants.cpp",
     "tests/test_phase_cong.cpp",
-    "tests/test_rcmg.cpp",
     "tests/test_susan.cpp",
 ]
 
@@ -36,8 +34,8 @@ project_cc_library(
     ],
 )
 
-# SUSAN alone, for the lsfm-contrib wheel, which must not reach RCMG or the
-# MATLAB Coder output.
+# SUSAN alone, for the lsfm-contrib wheel, which must not reach the MATLAB
+# Coder output.
 project_cc_library(
     name = "lib_imgproc_susan",
     srcs = [],
@@ -53,10 +51,7 @@ project_cc_library(
 project_cc_library(
     name = "lib_imgproc_contrib",
     srcs = [],
-    hdrs = [
-        "include/imgproc/pc_matlab.hpp",
-        "include/imgproc/rcmg.hpp",
-    ],
+    hdrs = ["include/imgproc/pc_matlab.hpp"],
     tags = ["contrib"],
     deps = [
         ":lib_imgproc",

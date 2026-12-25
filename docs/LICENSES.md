@@ -17,11 +17,11 @@ added or removed.
   around it are separate targets tagged `contrib`:
   `//libs/lsd:lib_lsd_contrib`, `//libs/imgproc:lib_imgproc_contrib`,
   `//libs/imgproc:lib_imgproc_susan`, `//libs/lsd/python:le_lsd_contrib`,
-  `//libs/imgproc/python:le_imgproc_contrib`, `//libs/imgproc/python:le_rcmg_contrib`.
+  `//libs/imgproc/python:le_imgproc_contrib`.
 - The `lsfm-contrib` wheel holds the contrib modules whose terms allow passing them
   on: LSD, EDLines and SUSAN. Each module keeps its own license, and
-  `python/CONTRIB_NOTICES.txt` in the wheel states them. RCMG and the MATLAB Coder
-  output are in no wheel.
+  `python/CONTRIB_NOTICES.txt` in the wheel states them. The MATLAB Coder
+  output is in no wheel.
 - The `lsfm` wheel carries the notices of the code it contains: every library
   linked into its modules is listed with its license in
   `python/THIRD_PARTY_NOTICES.txt`.
@@ -32,7 +32,7 @@ added or removed.
 transitive dependencies of every target under `//libs/...` that is not tagged
 `contrib`, plus `//python:lsfm_wheel`, and fails if any of them is a
 non-permissive target. It also fails if `//python:lsfm_contrib_wheel` reaches
-RCMG, the MATLAB Coder output or the GUI components.
+the MATLAB Coder output or the GUI components.
 
 ## Vendored code
 
@@ -40,7 +40,6 @@ RCMG, the MATLAB Coder output or the GUI components.
 |------|----------|---------|----------|----------------|
 | `third-party/contrib/lsd_external/` `lsd_fgioi*` | LSD, Grompone von Gioi et al. | **AGPL-3.0** | File headers | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
 | `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | File headers. The code is Lilian Zhang's implementation as ported by M. Tamburrano and S. Fabri; its NFA functions are R. Grompone von Gioi's, who also released them under MIT (`binomial_nfa`) | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
-| `third-party/contrib/imgproc_external/rcmg_core.hpp` | RCMG, A. N. Evans | **All rights reserved** | File header | `lib_imgproc_contrib` only, in no wheel |
 | `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only, must not be sold** | File header; it may be passed on with the header intact | `lib_imgproc_susan`, `lib_imgproc_contrib` and the `lsfm-contrib` wheel |
 | `third-party/contrib/matlab_coder/` | MATLAB Coder output of P. Kovesi's phase congruency | Academic (MATLAB Coder) | Component README | `lib_imgproc_contrib` only |
 | `third-party/qplot/` | QCustomPlot, E. Eichhammer | **GPL-3.0** | Component README | `apps/line_analyzer` only |
@@ -59,6 +58,7 @@ whether they are reimplementations or adaptations of someone else's source.
 | `libs/imgproc/include/imgproc/pc_lgf.hpp`, `pc_sqf.hpp`, `quadratureLGF.hpp` | Kovesi's phase congruency method | Reimplementation of the published method in C++; no copied code found. Kovesi's MATLAB code is under an MIT-style license, so even an adaptation would be compatible. |
 | `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp` | Lilian Zhang's `LineDescriptor.cpp` | Adaptation, **BSD-3-Clause**; the notice is in the file. The license is the one in the OpenCV port by M. Tamburrano and S. Fabri, which names Zhang as copyright holder. Zhang's own release came without a license text. |
 | `libs/edge/include/edge/nfa.hpp` | R. Grompone von Gioi's binomial NFA | Four functions of `NfaBinom` are adaptations, **MIT**; the notice is in the file. The same functions are part of the AGPL-3.0 LSD code, and their author released them separately as `binomial_nfa` under MIT. |
+| `libs/imgproc/include/imgproc/morphological_gradient.hpp` | Robust color morphological gradient of Evans and Liu (IEEE TIP 2006) | Implementation of the published method, written from the publication. |
 | `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `GlobalRotationFilter.hpp` | Line matching method of Zhang and Koch (JVCIR 2013), with the spectral matching of Leordeanu and Hebert (ICCV 2005) | Implementation of the published method, written from the publications. |
 
 ## Bazel dependencies

@@ -19,7 +19,6 @@ cc_binary(
     deps = [
         "//libs/edge:lib_edge",
         "//libs/imgproc:lib_imgproc",
-        "//libs/imgproc:lib_imgproc_contrib",
         "@opencv",
     ],
 )

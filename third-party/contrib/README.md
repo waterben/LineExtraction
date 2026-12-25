@@ -49,10 +49,9 @@ Core algorithm implementations extracted from research papers:
 
 | Implementation | Authors | License | Notes |
 |----------------|---------|---------|-------|
-| **RCMG** | Adrian N. Evans (U. Bath) | All rights reserved | No open-source license |
 | **SUSAN** | Stephen Smith (FMRIB) | Crown Copyright | Research only, must not be sold |
 
-**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`RCMGradient`, `SusanGradient`) and the Python modules `le_rcmg_contrib` and `le_imgproc_contrib`
+**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`SusanGradient`) and the Python module `le_imgproc_contrib`
 
 [📄 Full Documentation](imgproc_external/README.md)
 
@@ -75,11 +74,10 @@ tools (`apps/line_analyzer`), evaluation, examples and tests depend on those:
 | Wrapper target | Headers | Links |
 |----------------|---------|-------|
 | `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`) | `lsd/lsd_fgioi.hpp`, `lsd/lsd_edlz.hpp` | `lsd_external` |
-| `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`) | `imgproc/rcmg.hpp`, `imgproc/susan.hpp`, `imgproc/pc_matlab.hpp` | `imgproc_external`, `matlab_coder` |
+| `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`) | `imgproc/susan.hpp`, `imgproc/pc_matlab.hpp` | `imgproc_external`, `matlab_coder` |
 | `//libs/lsd/python:le_lsd_contrib` | Python `LsdFGioi`, `LsdEDLZ` | `lib_lsd_contrib` |
 | `//libs/imgproc:lib_imgproc_susan` | `imgproc/susan.hpp` | `imgproc_external:susan` |
 | `//libs/imgproc/python:le_imgproc_contrib` | Python `SusanGradient` | `lib_imgproc_susan` |
-| `//libs/imgproc/python:le_rcmg_contrib` | Python `RCMGradient*` | `lib_imgproc_contrib` |
 
 `//python:lsfm_contrib_wheel` packages `le_lsd_contrib` and `le_imgproc_contrib`.
 
@@ -169,11 +167,7 @@ target_link_libraries(my_target
    - Typically require citation in publications
    - May restrict commercial use without permission
 
-4. **RCMG** (`imgproc_external/`):
-   - "All rights reserved" — no open-source license granted
-   - Contact Adrian N. Evans (University of Bath) for licensing
-
-5. **SUSAN** (`imgproc_external/`):
+4. **SUSAN** (`imgproc_external/`):
    - Crown Copyright — research purposes only, must not be sold
    - UK Patent 2272285 (lapsed, but copyright remains)
    - Contact FMRIB Centre / Stephen Smith for commercial use

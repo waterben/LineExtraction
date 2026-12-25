@@ -1,8 +1,5 @@
 /// @file rcmg_binding.hpp
 /// @brief pybind11 binding declarations for RCMGradient.
-///
-/// It wraps non-MIT code under third-party/contrib/imgproc_external and is
-/// registered by the le_rcmg_contrib module only.
 
 #pragma once
 

@@ -15,6 +15,7 @@
 ///   | _f64   | double | double | double| double| double | SobelGradient_f64()     |
 
 #include "filter_binding.hpp"
+#include "rcmg_binding.hpp"
 #include <opencv2/core.hpp>
 #include <pybind11/pybind11.h>
 
@@ -24,9 +25,9 @@ PYBIND11_MODULE(le_imgproc, m) {
   m.doc() =
       "LineExtraction image processing module.\n\n"
       "Provides Python bindings for image filter interfaces and concrete\n"
-      "implementations including gradient (Sobel, Scharr, Prewitt) and\n"
-      "Laplacian filters. SusanGradient and the RCMGradient classes wrap\n"
-      "third-party code and are in le_imgproc_contrib.\n\n"
+      "implementations including gradient (Sobel, Scharr, Prewitt, RCMG) and\n"
+      "Laplacian filters. SusanGradient wraps third-party code and is in\n"
+      "le_imgproc_contrib.\n\n"
       "Multiple pixel type presets are available:\n\n"
       "  - Default (uint8):  SobelGradient, ScharrGradient, ...\n"
       "  - 16-bit unsigned:  SobelGradient_16u, ScharrGradient_16u, ...\n"
@@ -78,4 +79,10 @@ PYBIND11_MODULE(le_imgproc, m) {
   lsfm::python::bind_laplace_preset<double, double>(m, "_f64");
   lsfm::python::bind_geometric_operators<double>(m, "_f64");
   lsfm::python::bind_quadrature_preset<double, double>(m, "_f64");
+
+  // Robust color morphological gradient, after the presets that register its base classes.
+  lsfm::python::bind_rcmg_gradient_color(m);
+  lsfm::python::bind_rcmg_gradient_gray<uchar, short, int, float>(m, "");
+  lsfm::python::bind_rcmg_gradient_gray<float, float, float, float>(m, "_f32");
+  lsfm::python::bind_rcmg_gradient_gray<double, double, double, double>(m, "_f64");
 }

@@ -4,16 +4,6 @@ This directory contains core algorithm implementations extracted from research p
 
 ## Contents
 
-### `rcmg_core.hpp` — Robust Colour Morphological Gradient
-
-| Field | Value |
-|---|---|
-| **Author** | Adrian N. Evans, University of Bath |
-| **Copyright** | © 2005-2007 Adrian N. Evans. All rights reserved. |
-| **License** | No open-source license granted |
-| **Reference** | A.N. Evans and X.U. Liu, "A Morphological Gradient Approach to Color Edge Detection", IEEE Trans. Image Processing, 15(6), pp. 1454-1463, 2006 |
-| **Modifications** | Ported from C to C++17 templates, OpenCV integration, extracted as standalone core (Benjamin Wassermann, 2016-2026) |
-
 ### `susan_core.hpp` — SUSAN Edge Detector
 
 | Field | Value |
@@ -29,14 +19,12 @@ This directory contains core algorithm implementations extracted from research p
 
 ⚠️ **This code is NOT freely usable for commercial purposes:**
 
-- **RCMG:** "All rights reserved" — no redistribution or commercial license granted. Contact Adrian N. Evans, University of Bath for licensing.
 - **SUSAN:** Crown Copyright, issued for research purposes only. Must not be sold. The UK patent has lapsed, but copyright restrictions remain.
 
 ## Integration
 
 These headers are used by `libs/imgproc` through thin wrapper classes:
 
-- `imgproc/rcmg.hpp` → `RCMGradient` wraps `rcmg_impl::RCMGCore`
 - `imgproc/susan.hpp` → `SusanGradient` wraps `susan_impl::SusanCore`
 
 The wrapper classes (MIT-licensed) provide the `Gradient<>` interface, option management, and lazy direction computation. The core algorithm logic remains under its original copyright.

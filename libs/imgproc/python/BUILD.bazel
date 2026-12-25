@@ -13,9 +13,11 @@ project_pybind_library(
         "src/image_operator_binding.cpp",
         "src/laplace_binding.cpp",
         "src/quadrature_binding.cpp",
+        "src/rcmg_binding.cpp",
     ],
     hdrs = [
         "src/filter_binding.hpp",
+        "src/rcmg_binding.hpp",
     ],
     includes = ["src"],
     deps = [
@@ -50,7 +52,10 @@ cc_test(
 
 # Python integration test
 project_pybind_tests(
-    srcs = ["tests/test_le_imgproc.py"],
+    srcs = [
+        "tests/test_le_imgproc.py",
+        "tests/test_rcmg.py",
+    ],
     deps = [
         ":le_imgproc_py",
         "@pip//numpy",
@@ -59,11 +64,9 @@ project_pybind_tests(
 )
 
 # =============================================================================
-# Gradient operators that wrap non-MIT third-party code, kept out of le_imgproc
-# and the MIT wheel; see third-party/contrib/imgproc_external/README.md.
-# le_imgproc_contrib holds SUSAN and is in the lsfm-contrib wheel.
-# le_rcmg_contrib holds RCMG, which grants no license to distribute it, and is in
-# no wheel.
+# le_imgproc_contrib: gradient operators that wrap non-MIT third-party code
+# (SUSAN). Kept out of le_imgproc and the MIT wheel, and part of the lsfm-contrib
+# wheel; see third-party/contrib/imgproc_external/README.md.
 # =============================================================================
 
 project_pybind_library(
@@ -80,20 +83,6 @@ project_pybind_library(
     ],
 )
 
-project_pybind_library(
-    name = "rcmg_python_pybind",
-    srcs = ["src/rcmg_binding.cpp"],
-    hdrs = ["src/rcmg_binding.hpp"],
-    includes = ["src"],
-    tags = ["contrib"],
-    deps = [
-        ":imgproc_python_pybind",
-        "//libs/imgproc:lib_imgproc",
-        "//libs/imgproc:lib_imgproc_contrib",
-        "@cvnp",
-    ],
-)
-
 project_pybind_module(
     name = "le_imgproc_contrib",
     srcs = ["src/module_le_imgproc_contrib.cpp"],
@@ -103,25 +92,12 @@ project_pybind_module(
     deps = [":susan_python_pybind"],
 )
 
-project_pybind_module(
-    name = "le_rcmg_contrib",
-    srcs = ["src/module_le_rcmg_contrib.cpp"],
-    py_deps = [":le_imgproc_py"],
-    stub_deps = [":le_imgproc.so"],
-    tags = ["contrib"],
-    deps = [":rcmg_python_pybind"],
-)
-
 project_pybind_tests(
-    srcs = [
-        "tests/test_le_imgproc_contrib.py",
-        "tests/test_le_rcmg_contrib.py",
-    ],
+    srcs = ["tests/test_le_imgproc_contrib.py"],
     tags = ["contrib"],
     deps = [
         ":le_imgproc_contrib_py",
         ":le_imgproc_py",
-        ":le_rcmg_contrib_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

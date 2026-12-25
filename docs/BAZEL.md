@@ -680,8 +680,6 @@ pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_contrib-*.whl
 Check each license before you use a module; the wheel carries their texts. `LsdFGioi` and
 `LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`. The
 wheel requires the `lsfm` wheel of the same version, whose base classes it uses.
-`RCMGradient`, in `le_rcmg_contrib`, is in no wheel, because its author grants no license to
-distribute it. It can be used from a Bazel build.
 
 ### Platform and Python Version
 
