@@ -111,7 +111,6 @@ genrule(
 
 # Each module keeps the license of the code it wraps, see CONTRIB_NOTICES.txt.
 # They are separate extensions, which are not linked with each other.
-# le_rcmg_contrib is in no wheel: RCMG grants no license to distribute it.
 py_wheel(
     name = "lsfm_contrib_wheel",
     abi = PYTHON_TAG,

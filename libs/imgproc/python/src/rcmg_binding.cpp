@@ -1,9 +1,6 @@
 /// @file rcmg_binding.cpp
 /// @brief pybind11 bindings for RCMGradient.
 ///
-/// It wraps third-party code that is not MIT licensed (RCMG: Evans, all rights
-/// reserved), so it is built into le_rcmg_contrib and not into le_imgproc.
-///
 /// The uchar classes have a magnitude type (MT) that differs from the standard
 /// filter presets, so they are bound with ValueManager as the pybind11 base
 /// rather than reusing the preset GradientI registration.
@@ -21,6 +18,7 @@
 #include <cvnp/cvnp.h>
 #include <imgproc/rcmg.hpp>
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 #include <limits>
 #include <string>

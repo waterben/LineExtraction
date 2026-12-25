@@ -79,7 +79,6 @@ known-first-party = [
     "le_geometry",
     "le_imgproc",
     "le_imgproc_contrib",
-    "le_rcmg_contrib",
     "le_lfd",
     "le_lsd",
     "le_lsd_contrib",

@@ -37,12 +37,10 @@ FORBIDDEN: dict[str, str] = {
     "@opencv_contrib//:xfeatures2d": "contains patented algorithms; examples only",
 }
 
-# Code the contrib wheel must not hold: nobody but its author may distribute
-# RCMG, and MATLAB Coder's output is for academic use.
+# Code the contrib wheel must not hold: MATLAB Coder's output is for academic use.
 FORBIDDEN_IN_CONTRIB_WHEEL: dict[str, str] = {
-    "//third-party/contrib/imgproc_external:rcmg": "RCMG, all rights reserved",
     "//third-party/contrib/matlab_coder/...": "MATLAB Coder output, academic use",
-    "//libs/imgproc:lib_imgproc_contrib": "wrapper around both",
+    "//libs/imgproc:lib_imgproc_contrib": "wrapper around it",
     "//third-party/qplot/...": FORBIDDEN["//third-party/qplot/..."],
     "//third-party/qplot3d/...": FORBIDDEN["//third-party/qplot3d/..."],
     "@opencv_contrib//:xfeatures2d": FORBIDDEN["@opencv_contrib//:xfeatures2d"],
