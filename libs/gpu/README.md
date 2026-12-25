@@ -269,7 +269,7 @@ detector.choice().reason;  // and why
 | `maxGap` | `edge_max_gap` | 0 | 0 to 32767 |
 | `distance` | `split_error_distance` | 2 | above 0 |
 | `flags` | `line_flags` | 0 | 0 or `CC_CORNER_RULE` |
-| `kernelSize` | `grad_kernel_size` | 3 | 3 or 5 |
+| `kernelSize` | `grad_kernel_size` | 3 | 3, 5 or 7 |
 
 With `maxGap`, a chain whose last pixel has no neighbor to go on with looks up to so
 many pixels further on for the start of another chain, and both become one. That
@@ -354,7 +354,7 @@ per level, and a few more. `LineChainsOnDevice` in `tests/test_line_chains.cpp`
 holds the points, the chains and the ranges to those of the CPU form exactly and
 the lines to 1e-4 rad and 1e-3 pixels, and skips without a device, or fails where
 `LSFM_REQUIRE_CUDA_DEVICE=1` is set. `DeviceLineChains` refuses a region of a
-larger image, and both forms a Sobel kernel of more than 5 taps. A build without
+larger image, and both forms a Sobel kernel of more than 7 taps. A build without
 CUDA behaves as a machine without a device: `DeviceLineChains` throws
 `std::out_of_range`.
 
@@ -659,7 +659,8 @@ thresholds of the filters' own.
 
 On a device one thread tests a first line with 64 second ones and writes a bit for
 each, so a few lines already give the card thousands of threads. The host reads the
-pairs from the bits. The test compares and subtracts what the host took from the lines, and rounds a distance as the CPU
+pairs from the bits, on the threads OpenCV has, and writes them over those of the call
+before, so the object keeps the memory of its largest result. The test compares and subtracts what the host took from the lines, and rounds a distance as the CPU
 does, so its list is the CPU's, pair for
 pair, under the condition stated for the LBD descriptor: a CPU build that fuses no
 multiplication and addition. `tests/test_line_pairs.cpp` compares the test on the
@@ -860,9 +861,11 @@ share a bin, so the crossover moves with how the lines lie: lines spread over
 fewer bins cost the CPU more.
 
 For the line matchers it times `SwitchedStereoLineMatcher` and
-`SwitchedMotionLineMatcher` with their default settings on the same sets of lines,
-from two pairs of `short` gradients and a `uchar` image each, and writes the operations
-`match.stereo` and `match.motion`, whose sizes are line pairs as well. As for the
+`SwitchedMotionLineMatcher` with their default settings on as many such lines and the
+same ones moved by 8 pixels, so that every line has a partner, from two `short`
+gradients and a `uchar` image per side, and writes the operations `match.stereo` and
+`match.motion`, whose sizes are line pairs as well. The CPU path describes only lines
+with a candidate, so views with few lines in common cost it less. As for the
 descriptors, a crossover measured at 1920x1080 is too high for smaller images. It is
 too low for `match_descriptors`: given descriptors save the CPU most of its time and
 the GPU less. Give a matcher that is used this way a larger `min_pixels`.
