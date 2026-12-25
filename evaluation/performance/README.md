@@ -467,12 +467,28 @@ The card's clock moved between 0.94 and 1.97 GHz during the runs, and CI jobs
 loaded some cores, during the Linux filter run most. Read the rows of a few hundred
 lines with that in mind.
 
+Since then the host reads the kept pairs from the device's bits on several threads,
+here 12. The GPU path on Linux before and after that change, measured on 2026-12-25,
+medians of 5 repetitions:
+
+| Filter | Lines per side | One thread | Several threads |
+|---|---|---|---|
+| Stereo | 1000 | 0.41 ms | 0.35 ms |
+| Stereo | 4000 | 3.08 ms | 1.91 ms |
+| Stereo | 10000 | 20.4 ms | 9.54 ms |
+| Motion | 1000 | 0.67 ms | 0.66 ms |
+| Motion | 4000 | 4.45 ms | 4.11 ms |
+| Motion | 10000 | 23.0 ms | 21.3 ms |
+
+The motion filter keeps far fewer pairs, so there is less to read. Its difference may
+also come from the card's clock, which was 7 % higher in the later run.
+
 The two operations of an `lsfm_gpu_calibrate` run on Linux, medians of 9
 repetitions from 50 to 4000 lines per side, are in
 [oxygen-gtx1060-filters.json](calibration/oxygen-gtx1060-filters.json). Two runs on
 Linux and one on Windows put the crossover of `filter.stereo` at 250000 to 1000000
 line pairs, and that of `filter.motion` at 2500 to 62500: the two sides are close
-around it. The default thresholds are 250000 pairs (500 lines per side) for
+around it. Two runs on 2026-12-25 put both at 250000. The default thresholds are 250000 pairs (500 lines per side) for
 `filter.stereo` and 62500 (250 lines) for `filter.motion`.
 
 ### oxygen: the line matchers
@@ -507,11 +523,10 @@ backends take the same time at 1000 lines (CPU 0.78 ms, GPU 0.74 ms on Linux), a
 the GPU is 11 times as fast at 10000 (64.2 ms against 5.6 ms).
 
 The calibration of the two operations is in
-[oxygen-gtx1060-matchers.json](calibration/oxygen-gtx1060-matchers.json). Its two
-sets of lines are drawn apart from each other, the CPU path describes only lines
-with a candidate, and its crossover therefore comes out at 250000 line pairs, above
-what lines with partners show. The default threshold of `match.stereo` and
-`match.motion` is 62500 pairs (250 lines per side), after the table above.
+[oxygen-gtx1060-matchers.json](calibration/oxygen-gtx1060-matchers.json), measured on
+2026-12-25 with lines that all have partners, as in the benchmark. Two runs put the
+crossover of both at 62500 line pairs (250 lines per side), which is also the default
+threshold of `match.stereo` and `match.motion`.
 
 ### oxygen: the edge sources and the line detectors
 
