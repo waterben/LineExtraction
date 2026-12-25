@@ -14,7 +14,7 @@ Examples demonstrating line segment matching and feature descriptors for stereo 
 | `test_lfd_generic` | [generic_test.cpp](src/generic_test.cpp) | Generic descriptor and matcher interfaces for flexible matching |
 | `test_lfd_stereo_match` | [stereo_match_test.cpp](src/stereo_match_test.cpp) | Stereo line matching with epipolar constraint filtering (StereoLineFilter) |
 
-### Pairwise & Advanced Matching *(requires SuperLU)*
+### Pairwise & Advanced Matching
 
 | Bazel Target | Source | Description |
 |---|---|---|
@@ -23,7 +23,7 @@ Examples demonstrating line segment matching and feature descriptors for stereo 
 | `test_lfd_motion_match` | [motion_match_test.cpp](src/motion_match_test.cpp) | Motion-based line matching between consecutive video frames |
 | `test_lfd_video_match` | [video_match_test.cpp](src/video_match_test.cpp) | Stereo video: rectification, stereo and motion line matching (no triangulation) |
 
-### OpenCV Integration *(requires SuperLU + opencv_contrib line_descriptor)*
+### OpenCV Integration *(requires opencv_contrib line_descriptor)*
 
 | Bazel Target | Source | Description |
 |---|---|---|

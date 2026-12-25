@@ -18,27 +18,35 @@ added or removed.
   `third-party/contrib/` or `third-party/qplot/`, and the `libs/` wrappers
   around it are separate targets tagged `contrib`:
   `//libs/lsd:lib_lsd_contrib`, `//libs/imgproc:lib_imgproc_contrib`,
-  `//libs/lsd/python:le_lsd_contrib`, `//libs/imgproc/python:le_imgproc_contrib`.
+  `//libs/imgproc:lib_imgproc_susan`, `//libs/lsd/python:le_lsd_contrib`,
+  `//libs/imgproc/python:le_imgproc_contrib`.
+- The `lsfm-contrib` wheel holds the contrib modules whose terms allow passing them
+  on: LSD, EDLines and SUSAN. Each module keeps its own license, and
+  `python/CONTRIB_NOTICES.txt` in the wheel states them. The MATLAB Coder
+  output is in no wheel.
+- The `lsfm` wheel carries the notices of the code it contains: every library
+  linked into its modules is listed with its license in
+  `python/THIRD_PARTY_NOTICES.txt`.
 - Datasets and model weights are downloaded by scripts, never committed, and
   each script states the data's terms.
 
 `tools/license_check.py` checks the first rule: it asks Bazel for the
 transitive dependencies of every target under `//libs/...` that is not tagged
 `contrib`, plus `//python:lsfm_wheel`, and fails if any of them is a
-non-permissive target.
+non-permissive target. It also fails if `//python:lsfm_contrib_wheel` reaches
+the MATLAB Coder output or the GUI components.
 
 ## Vendored code
 
 | Path | Upstream | License | Evidence | May be used by |
 |------|----------|---------|----------|----------------|
-| `third-party/contrib/lsd_external/` `lsd_fgioi*` | LSD, Grompone von Gioi et al. | **AGPL-3.0** | File headers | `lib_lsd_contrib` only |
-| `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | Component README | `lib_lsd_contrib` only |
-| `third-party/contrib/imgproc_external/rcmg_core.hpp` | RCMG, A. N. Evans | **All rights reserved** | File header | `lib_imgproc_contrib` only |
-| `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only** | File header | `lib_imgproc_contrib` only |
+| `third-party/contrib/lsd_external/` `lsd_fgioi*` | LSD, Grompone von Gioi et al. | **AGPL-3.0** | File headers | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
+| `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | File headers. The code is Lilian Zhang's implementation as ported by M. Tamburrano and S. Fabri; its NFA functions are R. Grompone von Gioi's, who also released them under MIT (`binomial_nfa`) | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
+| `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only, must not be sold** | File header; it may be passed on with the header intact | `lib_imgproc_susan`, `lib_imgproc_contrib` and the `lsfm-contrib` wheel |
 | `third-party/contrib/matlab_coder/` | MATLAB Coder output of P. Kovesi's phase congruency | Academic (MATLAB Coder) | Component README | `lib_imgproc_contrib` only |
 | `third-party/qplot/` | QCustomPlot, E. Eichhammer | **GPL-3.0** | Component README | `apps/line_analyzer` only |
-| `third-party/qplot3d/` `qwt3d_*` | QwtPlot3D, M. Bieber | zlib | Upstream project and distribution packages (files carry no header) | `apps/line_analyzer` only |
-| `third-party/qplot3d/` `gl2ps.*` | GL2PS, C. Geuzaine | LGPL-2.0+ or GL2PS License | File header | `apps/line_analyzer` only |
+| `third-party/qplot3d/` `qwt3d_*` | QwtPlot3D 0.2.7, M. Bieber, altered | zlib | `COPYING` of that release (files carry no header) | `apps/line_analyzer` only |
+| `third-party/qplot3d/` `gl2ps.*` | GL2PS, C. Geuzaine | LGPL-2.0+ or GL2PS License | File header, `COPYING.LGPL`, `COPYING.GL2PS` | `apps/line_analyzer` only |
 
 The Kernel-based Hough Transform (KHT, GPL-3.0) was removed: nothing used it.
 
@@ -50,8 +58,10 @@ whether they are reimplementations or adaptations of someone else's source.
 | File | Derived from | Status |
 |------|--------------|--------|
 | `libs/imgproc/include/imgproc/pc_lgf.hpp`, `pc_sqf.hpp`, `quadratureLGF.hpp` | Kovesi's phase congruency method | Reimplementation of the published method in C++; no copied code found. Kovesi's MATLAB code is under an MIT-style license, so even an adaptation would be compatible. |
-| `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp`, `libs/lfd/include/lfd/detail/lbd_bands.hpp`, `libs/gpu/src/lbd_kernel.cu` | Lilian Zhang's LBD ("adapted from Lilian Zhang's work") | **Open.** The license of Zhang's original LineMatchingLib was not found. OpenCV contrib's `line_descriptor` ships a Zhang-derived LBD under Apache-2.0. The authors of the first file should confirm whether it was rewritten or copied; the other two carry its algorithm over, so the answer covers them. |
-| `libs/lfd/include/lfd/PairwiseLineMatcher.hpp` | Spectral matching (Leordeanu & Hebert), as used in Zhang's LineMatchingLib | **Open**, same question as the LBD descriptor. Uses arpack++ (BSD-3-Clause). |
+| `libs/lfd/include/lfd/FeatureDescriptorLBD.hpp`, `libs/lfd/include/lfd/detail/lbd_bands.hpp`, `libs/gpu/src/lbd_kernel.cu` | Lilian Zhang's `LineDescriptor.cpp` | Adaptation, **BSD-3-Clause**; the notice is in each file. The license is the one in the OpenCV port by M. Tamburrano and S. Fabri, which names Zhang as copyright holder. Zhang's own release came without a license text. |
+| `libs/edge/include/edge/nfa.hpp` | R. Grompone von Gioi's binomial NFA | Four functions of `NfaBinom` are adaptations, **MIT**; the notice is in the file. The same functions are part of the AGPL-3.0 LSD code, and their author released them separately as `binomial_nfa` under MIT. |
+| `libs/imgproc/include/imgproc/morphological_gradient.hpp` | Robust color morphological gradient of Evans and Liu (IEEE TIP 2006) | Implementation of the published method, written from the publication. |
+| `libs/lfd/include/lfd/PairwiseLineMatcher.hpp`, `GlobalRotationFilter.hpp` | Line matching method of Zhang and Koch (JVCIR 2013), with the spectral matching of Leordeanu and Hebert (ICCV 2005) | Implementation of the published method, written from the publications. |
 
 ## Bazel dependencies
 
@@ -60,12 +70,14 @@ whether they are reimplementations or adaptations of someone else's source.
 | opencv | 4.12.0 | Apache-2.0 | |
 | opencv_contrib | 4.12.0 | Apache-2.0 | Built without `OPENCV_ENABLE_NONFREE`, so the patented SURF is not compiled |
 | libjpeg_turbo | (BCR) | IJG / BSD-3-Clause / zlib | Through OpenCV |
+| libpng | (BCR) | libpng-2.0 | Through OpenCV |
+| zlib | (BCR) | Zlib | Through OpenCV |
 | lbfgspp (LBFGS++) | 0.4.0 | MIT | Header-only, pinned by commit; built against the eigen module below |
 | cppoptlib (CppNumericalSolvers) | 2.0.0 | MIT | Header-only; only with `--//tools/bazel/features:cppoptlib=true` and in the line optimizer's test |
 | arpackpp | 2.4.0 | BSD-3-Clause | Links system ARPACK, LAPACK, BLAS (BSD-3-Clause) |
 | superlu | 7.0.1 | BSD-3-Clause | |
 | eigen | 3.4.0 | MPL-2.0 | Used unmodified, header-only |
-| pybind11 / pybind11_bazel | 2.13.6 | BSD-3-Clause | |
+| pybind11 / pybind11_bazel | 3.0.1 | BSD-3-Clause | |
 | cvnp | 1.0.0 | MIT | |
 | nlohmann_json | 3.12.0 | MIT | |
 | googletest | (BCR) | BSD-3-Clause | Tests only |
@@ -102,7 +114,7 @@ The uv environment (`pyproject.toml`, `uv.lock`) is a development environment,
 not a dependency of the wheel. `ultralytics` (**AGPL-3.0**) and
 `segment-anything` (Apache-2.0) are in the optional `segmentation` extra, used
 only by `examples/notebooks/demo_pytorch_esd.ipynb`. The wheel itself requires
-only `numpy` (BSD-3-Clause).
+only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU).
 
 ## Datasets
 

@@ -1182,8 +1182,15 @@ def test_switched_line_filters_reject_bad_input() -> None:
     with pytest.raises(ValueError, match="right image.* got line 1"):
         stereo.candidates(_lines(), [_lines()[0], far])
     motion = le_gpu.SwitchedMotionLineFilter(640, 480)
-    with pytest.raises(ValueError, match="line 0 of the previous frame"):
-        motion.candidates(_lines(), _lines(), movement=(700.0, 0.0))
+    with pytest.raises(ValueError, match="previous frame, moved.* got line 0"):
+        motion.candidates(_lines(), _lines(), movement=(3.0e7, 0.0))
+
+
+def test_switched_motion_line_filter_takes_lines_the_movement_puts_outside() -> None:
+    motion = le_gpu.SwitchedMotionLineFilter(640, 480)
+    assert len(motion.candidates(_lines(), _lines(), movement=(0.0, 0.0))) > 0
+    outside = motion.candidates(_lines(), _lines(), movement=(2000.0, 0.0))
+    assert outside.shape == (0, 2)
 
 
 Images = tuple[npt.NDArray[np.int16], npt.NDArray[np.int16], npt.NDArray[np.uint8]]

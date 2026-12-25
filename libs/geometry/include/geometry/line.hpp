@@ -495,6 +495,33 @@ typedef Line2Vector<float> Line2Vectorf;   ///< Vector of float lines.
 typedef Line2Vector<double> Line2Vectord;  ///< Vector of double lines.
 /// @}
 
+namespace detail {
+
+/// @brief Limit a range of positions along a line to a slab across one axis.
+///
+/// The points of the line are `p + t * d` on this axis. Called once for each axis, it leaves the range of t inside a
+/// box.
+/// @tparam FT Floating-point type.
+/// @param p Coordinate of the point at t = 0.
+/// @param d Change of the coordinate for each step of t.
+/// @param low Smallest coordinate inside.
+/// @param high Largest coordinate inside.
+/// @param[in,out] from Start of the range.
+/// @param[in,out] to End of the range.
+/// @return False if no point of the range is inside, or a coordinate is not a number; the range is then not usable.
+template <class FT>
+inline bool clipRange(FT p, FT d, FT low, FT high, FT& from, FT& to) {
+  if (d == 0) return p >= low && p <= high && from <= to;
+  const FT a = (low - p) / d, b = (high - p) / d;
+  const FT enter = d > 0 ? a : b, leave = d > 0 ? b : a;
+  if (!(enter <= to && leave >= from)) return false;
+  if (enter > from) from = enter;
+  if (leave < to) to = leave;
+  return from <= to;
+}
+
+}  // namespace detail
+
 /// @brief 2D line segment with finite extent.
 ///
 /// Extends Line with start/end distances along the line direction,
@@ -701,7 +728,7 @@ class LineSegment : public Line<FT, PT> {
   /// @param max_y Maximum y (box height).
   /// @param min_x Minimum x (default 0).
   /// @param min_y Minimum y (default 0).
-  /// @return True if segment overlaps box, false if entirely outside.
+  /// @return False if no point of the segment is inside the box; the segment then stays as it is.
   inline bool trim2Box(FT max_x, FT max_y, FT min_x = FT(0), FT min_y = FT(0)) {
     // Use tolerance-based comparison for nearly horizontal/vertical lines
     const FT tol = LIMITS<FT>::eps() * FT(100);
@@ -754,83 +781,15 @@ class LineSegment : public Line<FT, PT> {
       return true;
     }
 
-    // get endpoints
-    point_type pb;
-    point_type pe;
-    this->endPoints(pb, pe);
-
-    // compute intersections with box lines
-    point_type ihl;
-    point_type ihu;
-    point_type ivl;
-    point_type ivr;
-
-    auto zeroPoint = [](point_type& p) {
-      setX(p, FT(0));
-      setY(p, FT(0));
-    };
-
-    // Initialize intersection points to zero (not the endpoints!)
-    zeroPoint(ihl);
-    zeroPoint(ihu);
-    zeroPoint(ivl);
-    zeroPoint(ivr);
-
-    // lower horizontal line
-    this->intersection(Line<FT, PT>(FT(0), FT(1), min_y), ihl);
-
-    // upper horizontal line
-    this->intersection(Line<FT, PT>(FT(0), FT(1), max_y), ihu);
-
-    // left vertical line
-    this->intersection(Line<FT, PT>(FT(1), FT(0), min_x), ivl);
-
-    // right vertical line
-    this->intersection(Line<FT, PT>(FT(1), FT(0), max_x), ivr);
-
-    auto trim = [&ihl, &ihu, &ivl, &ivr](point_type& p) -> bool {
-      bool ret = false;
-      if (getX(p) < getX(ivl)) {
-        p = ivl;
-        ret = true;
-      }
-
-      else if (getX(p) > getX(ivr)) {
-        p = ivr;
-        ret = true;
-      }
-
-      if (getY(p) < getY(ihl)) {
-        p = ihl;
-        ret = true;
-      }
-
-      else if (getY(p) > getY(ihu)) {
-        p = ihu;
-        ret = true;
-      }
-
-      return ret;
-    };
-
-    // trim line endpoints
-    bool tb = trim(pb);
-    bool te = trim(pe);
-
-    // check if line segment is outside
-    /*if ((getX(pb) < getX(ivl) && getX(pe) < getX(ivl)) || (getX(pb) > getX(ivr) && getX(pe) > getX(ivr)) ||
-        (getY(pb) < getY(ihl) && getY(pe) < getY(ihl)) || (getY(pb) > getY(ihu) && getY(pe) > getY(ihu)))
-        return false;*/
-
-    // if both points are outside, they will collapse to the same point outside
-    // non collapsed points are inside
-    if (pb == pe && (getX(pb) < getX(ivl) || getX(pb) > getX(ivr) || getY(pb) < getY(ihl) || getY(pb) > getY(ihu)))
+    // keep the part whose points are inside along both axes; the ends may be swapped
+    FT from = std::min(this->beg_, this->end_), to = std::max(this->beg_, this->end_);
+    if (!detail::clipRange(this->originX(), this->ny_, min_x, max_x, from, to) ||
+        !detail::clipRange(this->originY(), -this->nx_, min_y, max_y, from, to))
       return false;
 
-    // store projection if required
-    if (tb) this->beg_ = this->project(pb);
-    if (te) this->end_ = this->project(pe);
-
+    if (this->beg_ > this->end_) std::swap(from, to);
+    this->beg_ = from;
+    this->end_ = to;
     return true;
   }
 

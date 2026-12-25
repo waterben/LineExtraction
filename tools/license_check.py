@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Check that no core target depends on non-permissive third-party code.
+"""Check that no core target and no wheel holds code its license forbids.
 
 Core targets are every target under ``//libs/...`` that is not tagged
 ``contrib``, plus the ``//python:lsfm_wheel`` wheel. The check asks Bazel
 (``cquery``, for the host platform) for their transitive dependencies and
 fails if any of them is one of the non-permissive targets listed in
-``FORBIDDEN``. A query error fails the check too. See docs/LICENSES.md for the
-rule and the ledger behind the list.
+``FORBIDDEN``. The ``//python:lsfm_contrib_wheel`` wheel may hold contrib code whose
+terms allow passing it on, and nothing listed in
+``FORBIDDEN_IN_CONTRIB_WHEEL``. A query error fails the check too. See
+docs/LICENSES.md for the rules and the ledger behind the lists.
 
 Usage (from the workspace root)::
 
     python3 tools/license_check.py            # uses `bazel` from PATH
     python3 tools/license_check.py --bazel bazelisk
 
-Exit status is 0 when the core is clean, 1 when a forbidden dependency is
+Exit status is 0 when core and wheels are clean, 1 when a forbidden dependency is
 found and 2 when the Bazel query itself fails.
 """
 
@@ -28,10 +30,20 @@ import sys
 FORBIDDEN: dict[str, str] = {
     "//third-party/contrib/...": "AGPL / all-rights-reserved / research-only / academic code",
     "//libs/lsd:lib_lsd_contrib": "wrapper around third-party/contrib/lsd_external",
+    "//libs/imgproc:lib_imgproc_susan": "wrapper around SUSAN",
     "//libs/imgproc:lib_imgproc_contrib": "wrapper around third-party/contrib",
     "//third-party/qplot/...": "QCustomPlot, GPL-3.0",
     "//third-party/qplot3d/...": "QwtPlot3D with GL2PS (LGPL option); GUI only",
     "@opencv_contrib//:xfeatures2d": "contains patented algorithms; examples only",
+}
+
+# Code the contrib wheel must not hold: MATLAB Coder's output is for academic use.
+FORBIDDEN_IN_CONTRIB_WHEEL: dict[str, str] = {
+    "//third-party/contrib/matlab_coder/...": "MATLAB Coder output, academic use",
+    "//libs/imgproc:lib_imgproc_contrib": "wrapper around it",
+    "//third-party/qplot/...": FORBIDDEN["//third-party/qplot/..."],
+    "//third-party/qplot3d/...": FORBIDDEN["//third-party/qplot3d/..."],
+    "@opencv_contrib//:xfeatures2d": FORBIDDEN["@opencv_contrib//:xfeatures2d"],
 }
 
 # pybind_extension also creates an alias and a copy_file target (the .pyd copy
@@ -45,15 +57,29 @@ CORE = (
     " + //python:lsfm_wheel"
 )
 
+# What each check covers: its name, the targets it starts from and what they
+# must not reach.
+CHECKS: tuple[tuple[str, str, dict[str, str]], ...] = (
+    ("core targets", CORE, FORBIDDEN),
+    (
+        "the contrib wheel",
+        "//python:lsfm_contrib_wheel",
+        FORBIDDEN_IN_CONTRIB_WHEEL,
+    ),
+)
 
-def build_query() -> str:
-    """Return the Bazel query that lists forbidden dependencies of the core.
 
+def build_query(targets: str, forbidden: dict[str, str]) -> str:
+    """Return the Bazel query that lists forbidden dependencies of targets.
+
+    :param targets: Query expression of the targets to check.
+    :type targets: str
+    :param forbidden: The patterns they must not reach, with the reasons.
+    :type forbidden: dict[str, str]
     :return: The query expression.
     :rtype: str
     """
-    forbidden = " + ".join(FORBIDDEN)
-    return f"deps({CORE}) intersect ({forbidden})"
+    return f"deps({targets}) intersect ({' + '.join(forbidden)})"
 
 
 def run_query(bazel: str, query: str) -> list[str]:
@@ -88,18 +114,20 @@ def run_query(bazel: str, query: str) -> list[str]:
     return sorted(labels)
 
 
-def explain(bazel: str, label: str) -> str:
-    """Return one dependency path from the core to ``label``.
+def explain(bazel: str, targets: str, label: str) -> str:
+    """Return one dependency path from the checked targets to ``label``.
 
     :param bazel: Bazel executable.
     :type bazel: str
+    :param targets: Query expression of the checked targets.
+    :type targets: str
     :param label: The forbidden label that was reached.
     :type label: str
     :return: The path, one label per line, or an empty string.
     :rtype: str
     """
     result = subprocess.run(
-        [bazel, "cquery", "--output=label", f"somepath({CORE}, {label})"],
+        [bazel, "cquery", "--output=label", f"somepath({targets}, {label})"],
         check=False,
         capture_output=True,
         text=True,
@@ -109,8 +137,49 @@ def explain(bazel: str, label: str) -> str:
     )
 
 
+def check(bazel: str, name: str, targets: str, forbidden: dict[str, str]) -> int:
+    """Run one check and print its result.
+
+    :param bazel: Bazel executable.
+    :type bazel: str
+    :param name: What is checked, for the messages.
+    :type name: str
+    :param targets: Query expression of the targets to check.
+    :type targets: str
+    :param forbidden: The patterns they must not reach, with the reasons.
+    :type forbidden: dict[str, str]
+    :return: 0 when clean, 1 on a forbidden dependency, 2 when a query fails.
+    :rtype: int
+    """
+    try:
+        hits = run_query(bazel, build_query(targets, forbidden))
+    except subprocess.CalledProcessError:
+        print("license check: bazel query failed", file=sys.stderr)
+        return 2
+
+    if not hits:
+        print(f"license check: no forbidden code in {name}")
+        return 0
+
+    print(f"license check: forbidden code in {name}:")
+    for label in hits:
+        reason = next(
+            (
+                why
+                for pat, why in forbidden.items()
+                if label.startswith(pat.rstrip(".").rstrip("/"))
+            ),
+            "",
+        )
+        print(f"  {label}  ({reason})")
+        path = explain(bazel, targets, label)
+        if path:
+            print("    path: " + " -> ".join(path.splitlines()))
+    return 1
+
+
 def main() -> int:
-    """Run the check.
+    """Run every check.
 
     :return: Process exit status.
     :rtype: int
@@ -119,31 +188,7 @@ def main() -> int:
     parser.add_argument("--bazel", default="bazel", help="Bazel executable")
     args = parser.parse_args()
 
-    try:
-        hits = run_query(args.bazel, build_query())
-    except subprocess.CalledProcessError:
-        print("license check: bazel query failed", file=sys.stderr)
-        return 2
-
-    if not hits:
-        print("license check: core targets reach no non-permissive code")
-        return 0
-
-    print("license check: core targets depend on non-permissive code:")
-    for label in hits:
-        reason = next(
-            (
-                why
-                for pat, why in FORBIDDEN.items()
-                if label.startswith(pat.rstrip(".").rstrip("/"))
-            ),
-            "",
-        )
-        print(f"  {label}  ({reason})")
-        path = explain(args.bazel, label)
-        if path:
-            print("    path: " + " -> ".join(path.splitlines()))
-    return 1
+    return max(check(args.bazel, *entry) for entry in CHECKS)
 
 
 if __name__ == "__main__":

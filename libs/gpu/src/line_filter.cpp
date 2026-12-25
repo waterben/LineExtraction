@@ -144,17 +144,15 @@ const LinePairs& SwitchedMotionLineFilter::candidates(const std::vector<LineSegm
                                                       const std::vector<LineSegment2f>& previous,
                                                       const Vec2f& movement) {
   Impl& impl = *impl_;
-  detail::check_current_lines(current, impl.spec);
-  // Refuses the moved lines MotionLineFilter stops at, so the CPU path needs the call as well.
-  [[maybe_unused]] const std::vector<detail::MotionLine> moved =
-      detail::previous_motion_lines(previous, movement, impl.spec);
+  detail::check_motion_lines(current, previous, movement);
   const auto on_cpu = [&] {
     return sorted_rows(detail::motion_pairs_on_cpu(current, previous, movement, impl.spec).pairs);
   };
   const auto on_device = [&]() -> std::optional<LinePairs> {
 #if defined(LSFM_WITH_CUDA)
     const detail::MotionLimits limits{impl.spec.angle_th, impl.spec.max_distance};
-    return pairs_from_device(detail::current_motion_lines(current, impl.spec), moved, limits, impl.device_memory(),
+    return pairs_from_device(detail::current_motion_lines(current, impl.spec),
+                             detail::previous_motion_lines(previous, movement, impl.spec), limits, impl.device_memory(),
                              impl.policy.device);
 #else
     return std::nullopt;

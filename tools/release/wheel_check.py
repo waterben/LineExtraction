@@ -38,10 +38,9 @@ _NVIDIA_LIBRARY = re.compile(
     r"|nvjitlink|nvjpeg|nvrtc|nvvm)[^/]*\.so",
     re.IGNORECASE,
 )
-# What the modules may need from the machine itself: the C and C++ runtimes, and
-# ARPACK with its LAPACK and BLAS, which docs/BAZEL.md tells a user to install.
+# What the modules may need from the machine itself: the C and C++ runtimes.
 _SYSTEM_LIBRARY = re.compile(
-    r"^(ld-linux-.*|lib(c|m|mvec|dl|rt|pthread|stdc\+\+|gcc_s|arpack|lapack|blas))\.so"
+    r"^(ld-linux-.*|lib(c|m|mvec|dl|rt|pthread|stdc\+\+|gcc_s))\.so"
 )
 _NVIDIA_PACKAGES = (
     "nvidia-cuda-runtime",

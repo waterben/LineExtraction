@@ -620,20 +620,16 @@ class TestLaplaceCV:
 
 
 # ============================================================================
-# Extra gradients (Susan, RCMG) wrap third-party code and are bound in
-# le_imgproc_contrib; see test_le_imgproc_contrib.py.
+# SusanGradient wraps third-party code and is bound in le_imgproc_contrib;
+# see test_le_imgproc_contrib.py.
 # ============================================================================
 
 
 class TestContribGradientsNotInCore:
-    """SUSAN and RCMG must not be registered by the MIT module."""
+    """SUSAN must not be registered by the MIT module."""
 
-    @pytest.mark.parametrize(
-        "cls_name",
-        ["SusanGradient", "RCMGradientColor", "RCMGradient", "RCMGradient_f32"],
-    )
-    def test_absent(self, cls_name: str) -> None:
-        assert not hasattr(le_imgproc, cls_name)
+    def test_susan_absent(self) -> None:
+        assert not hasattr(le_imgproc, "SusanGradient")
 
 
 # ============================================================================

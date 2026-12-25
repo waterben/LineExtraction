@@ -247,10 +247,7 @@ struct SwitchedMotionLineMatcher::Impl : detail::SwitchedCall {
   const LineMatches& match(const View& current, const View& previous, const Vec2f& movement) {
     check_view(std::string(kMotion) + "'s new frame", current, spec.descriptor);
     check_view(std::string(kMotion) + "'s previous frame", previous, spec.descriptor);
-    detail::check_current_lines(current.lines, spec.filter);
-    // Refuses the moved lines MotionLineFilter stops at, so the CPU path needs the call as well.
-    [[maybe_unused]] const std::vector<detail::MotionLine> moved =
-        detail::previous_motion_lines(previous.lines, movement, spec.filter);
+    detail::check_motion_lines(current.lines, previous.lines, movement);
     const auto on_cpu = [&] {
       const detail::CpuPairs kept = detail::motion_pairs_on_cpu(current.lines, previous.lines, movement, spec.filter);
       return join(nearest_on_cpu(kept, current, previous, spec.descriptor));
@@ -258,8 +255,9 @@ struct SwitchedMotionLineMatcher::Impl : detail::SwitchedCall {
     const auto on_device = [&]() -> std::optional<LineMatches> {
 #if defined(LSFM_WITH_CUDA)
       const detail::MotionLimits limits{spec.filter.angle_th, spec.filter.max_distance};
-      return join(detail::nearest_on_device(detail::current_motion_lines(current.lines, spec.filter), moved, limits,
-                                            descriptor_writer(current, spec.descriptor),
+      return join(detail::nearest_on_device(detail::current_motion_lines(current.lines, spec.filter),
+                                            detail::previous_motion_lines(previous.lines, movement, spec.filter),
+                                            limits, descriptor_writer(current, spec.descriptor),
                                             descriptor_writer(previous, spec.descriptor), device_memory(),
                                             policy.device));
 #else

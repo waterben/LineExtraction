@@ -172,11 +172,11 @@ int main(int argc, char** argv) {
  */
 
   cv::Mat lImage = srcL.clone();
-  lImage = lsfm::drawLines<FT>(srcL, leftLines);  //, visibleLineModel3dIDs, cv::Scalar(0, 0, 255), 2);
+  lImage = lsfm::drawLines<double>(srcL, leftLines);  //, visibleLineModel3dIDs, cv::Scalar(0, 0, 255), 2);
   cv::imshow("camLeft", lImage);
 
   cv::Mat rImage = srcR.clone();
-  rImage = lsfm::drawLines<FT>(srcR, rightLines);  //, visibleLineModel3dIDs, cv::Scalar(0, 0, 255), 2);
+  rImage = lsfm::drawLines<double>(srcR, rightLines);  //, visibleLineModel3dIDs, cv::Scalar(0, 0, 255), 2);
   cv::imshow("camRight", rImage);
   /*
       imshow("Detected matches, cv3 lbd matching", drawKeyLineMatches<MyFloat,DescriptorMatch<MyFloat>>(srcL, octave0_1,

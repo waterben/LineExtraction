@@ -27,7 +27,7 @@ ADDITIONAL LICENSE INFORMATION
 This project includes third-party code and dependencies under different licenses.
 Please refer to README.md for complete license information including:
 
-- OpenCV (BSD 3-Clause License)
+- OpenCV (Apache License 2.0)
 - Third-party algorithm implementations
 - GUI components and other dependencies
 

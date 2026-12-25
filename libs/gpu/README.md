@@ -666,18 +666,11 @@ multiplication and addition. `tests/test_line_pairs.cpp` compares the test on th
 host, and the `DeviceMatchesCpu` cases of `tests/test_switched_line_filter.cpp` do
 on a device.
 
-Lines the CPU filters have no result for are refused with `std::invalid_argument`,
-which names the line; remove it before the call:
-
-- a line that is not finite, or that reaches beyond 2^24 pixels from the origin;
-- in the motion filter, a line of the new frame that reaches beyond 4096 bins,
-  341 times the image size;
-- in the motion filter, a line of the previous frame that leaves the grid of bins
-  after the movement. The grid ends at 12/11 of the width and of the height, and
-  coordinates below 0 count as 0. This includes a few lines inside the image:
-  `MotionLineFilter` can round the last cell of a line out of the grid when the
-  line's right end lies in the top row, on the edge of a column, a multiple of
-  1/11 of the width.
+A line that is not finite, or that reaches beyond 2^24 pixels from the origin, is
+refused with `std::invalid_argument`, which names the line; remove it before the call.
+In the motion filter this holds for a line of the previous frame after the movement as
+well. A line may leave the image: as in `MotionLineFilter`, one that lies more than a
+cell of the grid, 1/12 of the image size, outside it has no pair.
 
 ## The switched line matchers
 

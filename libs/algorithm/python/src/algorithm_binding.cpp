@@ -574,8 +574,8 @@ void bind_precision_optimize(py::module_& m) {
                                 "    stop_delta: Stop criterion threshold (default: 1e-7).\n"
                                 "    max_iterations: Maximum iterations, 0=the solver default of 200 (default: 0).\n"
                                 "    derivative_precision: Numerical derivative delta (default: 1e-7).\n"
-                                "    mean_param: Mean calculation parameter (default: 1.0).\n"
-                                "    use_sampled: Use sampled mean calculation (default: false).\n"
+                                "    mean_param: Sample distance in pixels, or number if use_sampled (default: 1.0).\n"
+                                "    use_sampled: Take mean_param samples per line (default: false).\n"
                                 "    use_fast: Use fast interpolation (default: false).")
       .def(py::init<>(), "Construct with default parameters.")
       .def(py::init([](const py::dict& params) {
@@ -596,7 +596,9 @@ void bind_precision_optimize(py::module_& m) {
            py::arg("params"),
            "Construct from a dict of parameter names to values.\n\n"
            "Args:\n"
-           "    params: Dict mapping parameter names to values.")
+           "    params: Dict mapping parameter names to values.\n\n"
+           "Raises:\n"
+           "    ValueError: If a name is not a parameter.")
       // Parameter access
       .def(
           "get_params",
@@ -641,7 +643,9 @@ void bind_precision_optimize(py::module_& m) {
           py::arg("params"),
           "Set parameters from a dict.\n\n"
           "Args:\n"
-          "    params: Dict mapping parameter names to values.")
+          "    params: Dict mapping parameter names to values.\n\n"
+          "Raises:\n"
+          "    ValueError: If a name is not a parameter. The names before it are set.")
       .def(
           "param_descriptions",
           [](const PrecisionOptimize& self) {
@@ -659,8 +663,8 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_line",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LST& line) {
             LST copy = line;
-            double error = self.optimize_line(magnitude, copy);
-            return py::make_tuple(error, copy);
+            const double mean = self.optimize_line(magnitude, copy);
+            return py::make_tuple(mean, copy);
           },
           py::arg("magnitude"), py::arg("line"),
           "Optimize a single line segment (double precision).\n\n"
@@ -669,15 +673,15 @@ void bind_precision_optimize(py::module_& m) {
           "    magnitude: Gradient magnitude image (float32 or int).\n"
           "    line: LineSegment_f64 to optimize.\n\n"
           "Returns:\n"
-          "    Tuple of (error, optimized_line) where error is the negative\n"
-          "    of the maximized mean gradient response.")
+          "    Tuple of (mean_magnitude, optimized_line) where mean_magnitude is the\n"
+          "    maximized mean gradient magnitude along the line; higher is better.")
       // Optimization methods — float precision (converts internally)
       .def(
           "optimize_line",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LineSegment<float, Vec2>& line) {
             LST dbl_line(line);
-            double error = self.optimize_line(magnitude, dbl_line);
-            return py::make_tuple(error, LineSegment<float, Vec2>(dbl_line));
+            const double mean = self.optimize_line(magnitude, dbl_line);
+            return py::make_tuple(mean, LineSegment<float, Vec2>(dbl_line));
           },
           py::arg("magnitude"), py::arg("line"),
           "Optimize a single line segment (float precision).\n\n"
@@ -687,15 +691,15 @@ void bind_precision_optimize(py::module_& m) {
           "    magnitude: Gradient magnitude image (float32 or int).\n"
           "    line: LineSegment to optimize.\n\n"
           "Returns:\n"
-          "    Tuple of (error, optimized_line) where error is the negative\n"
-          "    of the maximized mean gradient response.")
+          "    Tuple of (mean_magnitude, optimized_line) where mean_magnitude is the\n"
+          "    maximized mean gradient magnitude along the line; higher is better.")
       // optimize_all — double precision
       .def(
           "optimize_all",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const std::vector<LST>& lines) {
             std::vector<LST> output;
-            auto errors = self.optimize_copy(magnitude, lines, output);
-            return py::make_tuple(errors, output);
+            auto means = self.optimize_copy(magnitude, lines, output);
+            return py::make_tuple(means, output);
           },
           py::arg("magnitude"), py::arg("lines"),
           "Optimize all line segments (double precision).\n\n"
@@ -703,8 +707,8 @@ void bind_precision_optimize(py::module_& m) {
           "    magnitude: Gradient magnitude image (float32 or int).\n"
           "    lines: List of LineSegment_f64 to optimize.\n\n"
           "Returns:\n"
-          "    Tuple of (errors, optimized_lines) where errors is a list of\n"
-          "    error values and optimized_lines is the refined segments.")
+          "    Tuple of (mean_magnitudes, optimized_lines) where mean_magnitudes has\n"
+          "    the maximized mean gradient magnitude along each line; higher is better.")
       // optimize_all — float precision (converts internally)
       .def(
           "optimize_all",
@@ -716,13 +720,13 @@ void bind_precision_optimize(py::module_& m) {
               dbl_lines.emplace_back(seg);
             }
             std::vector<LST> output;
-            auto errors = self.optimize_copy(magnitude, dbl_lines, output);
+            auto means = self.optimize_copy(magnitude, dbl_lines, output);
             std::vector<LineSegment<float, Vec2>> result;
             result.reserve(output.size());
             for (const auto& seg : output) {
               result.emplace_back(seg);
             }
-            return py::make_tuple(errors, result);
+            return py::make_tuple(means, result);
           },
           py::arg("magnitude"), py::arg("lines"),
           "Optimize all line segments (float precision).\n\n"
@@ -732,8 +736,8 @@ void bind_precision_optimize(py::module_& m) {
           "    magnitude: Gradient magnitude image (float32 or int).\n"
           "    lines: List of LineSegment to optimize.\n\n"
           "Returns:\n"
-          "    Tuple of (errors, optimized_lines) where errors is a list of\n"
-          "    error values and optimized_lines is the refined segments.")
+          "    Tuple of (mean_magnitudes, optimized_lines) where mean_magnitudes has\n"
+          "    the maximized mean gradient magnitude along each line; higher is better.")
       .def("__repr__", [](const PrecisionOptimize&) { return "<PrecisionOptimize>"; });
 }
 

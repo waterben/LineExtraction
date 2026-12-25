@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <array>
-#include <assert.h>
 #include <cmath>
 #include <limits>
 
@@ -153,6 +152,43 @@ void getNeighbouringBins(const std::vector<std::pair<int, int>>& pixel,
   });
 }
 
+/// @brief Get the cells of an image that a line touches.
+///
+/// The image is divided into nrBins by nrBins cells. The part of a line up to one cell outside the image counts in the
+/// nearest cells at the border, because a line there is a neighbor of the lines in them. A line that lies farther
+/// outside, or an end of which is not a finite number, has no cells. A point is a line with two equal ends.
+/// @tparam nrBins Number of cells along each side of the image
+/// @tparam FT Float type
+/// @param beg One end of the line in pixels
+/// @param end The other end
+/// @param width Width of the image in pixels, above 0
+/// @param height Height of the image in pixels, above 0
+/// @param cells Output vector of (x, y) cells, which are appended; all lie in [0, nrBins - 1]
+template <int nrBins, class FT>
+void cellsOfLine(const lsfm::Vec2<FT>& beg,
+                 const lsfm::Vec2<FT>& end,
+                 int width,
+                 int height,
+                 std::vector<std::pair<int, int>>& cells) {
+  // in units of cells, with one cell around the image, so that the image starts at 1
+  const FT bins = static_cast<FT>(nrBins), limit = static_cast<FT>(nrBins + 2);
+  const FT x1 = beg.x() / static_cast<FT>(width) * bins + 1, y1 = beg.y() / static_cast<FT>(height) * bins + 1;
+  const FT x2 = end.x() / static_cast<FT>(width) * bins + 1, y2 = end.y() / static_cast<FT>(height) * bins + 1;
+  if (!std::isfinite(x1) || !std::isfinite(y1) || !std::isfinite(x2) || !std::isfinite(y2)) return;
+
+  const FT dx = x2 - x1, dy = y2 - y1;
+  FT from = 0, to = 1;
+  if (!detail::clipRange(x1, dx, FT(0), limit, from, to) || !detail::clipRange(y1, dy, FT(0), limit, from, to)) return;
+
+  const size_t first = cells.size();
+  pixelOfLine(from > 0 ? x1 + from * dx : x1, from > 0 ? y1 + from * dy : y1, to < 1 ? x1 + to * dx : x2,
+              to < 1 ? y1 + to * dy : y2, cells);
+  std::for_each(cells.begin() + static_cast<std::ptrdiff_t>(first), cells.end(), [](std::pair<int, int>& c) {
+    c.first = std::min(std::max(c.first - 1, 0), nrBins - 1);
+    c.second = std::min(std::max(c.second - 1, 0), nrBins - 1);
+  });
+}
+
 
 /// @brief Motion-based line filter using spatial binning and angle constraints.
 /// Uses binning and x-axis sorting with constraints to filter out bad line
@@ -256,6 +292,9 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
 
 
   /// @brief Track lines using average 2D image movement estimation.
+  ///
+  /// A pair needs lines in the same or in neighboring cells of the image, see cellsOfLine(). A line may leave the
+  /// image, before and after the expected movement; one that lies more than one cell outside has no pairs.
   /// @tparam FMV Feature match vector type
   /// @tparam MV Match count vector type
   /// @param newLines Current frame line segments
@@ -267,6 +306,8 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
   template <class FMV, class MV>
   void create(
       const GV& newLines, const GV& previousLines, const std::pair<FT, FT>& avgMovement, FMV& matches, MV& nm, MV& pm) {
+    // the cells need the size of the image
+    CV_Assert(width_ > 0 && height_ > 0);
     matches.clear();
     matches.reserve(newLines.size() * previousLines.size() / 10);
 
@@ -308,9 +349,7 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
       pIdxList.assign(pSize, 0);
 
       std::vector<std::pair<int, int>> pixel, pixelNeighbors;
-      const FT width = static_cast<FT>(width_), height = static_cast<FT>(height_), scale = static_cast<FT>(bins);
-      pixelOfLine((ld.beg.x() / width) * scale, (ld.beg.y() / height) * scale, (ld.end.x() / width) * scale,
-                  (ld.end.y() / height) * scale, pixel);
+      cellsOfLine<static_cast<int>(bins)>(ld.beg, ld.end, width_, height_, pixel);
       int searchRange = 1;
       getNeighbouringBins<static_cast<int>(bins)>(pixel, pixelNeighbors, searchRange);
 
@@ -406,29 +445,10 @@ class MotionLineFilter : public FeatureFilter<FT>, public OptionManager {
 
       std::vector<std::pair<int, int>> pixel;
 
-      // This happens when lines reach over borders - for example projected lines
-      /*                if((ld.beg.x() / width_ ) * (bins-1) >= 12){
-                          std::cout << "1should not happen" << std::endl;
-                      }
-                      if((ld.beg.y() / height_ ) * (bins-1) >= 12){
-                          std::cout << "2should not happen" << std::endl;
-                      }
-                      if((ld.end.x() / width_ ) * (bins-1) >= 12){
-                          std::cout << "3should not happen" << std::endl;
-                      }
-                      if((ld.end.y() / height_ ) * (bins-1) >= 12){
-                          std::cout << "4should not happen" << std::endl;
-                      }
-      */
       // just getting the bins, not the neighbors, neighbors are calculated in the calling function for the other set
-      const FT width = static_cast<FT>(width_), height = static_cast<FT>(height_), scale = static_cast<FT>(bins - 1);
-      pixelOfLine((ld.beg.x() / width) * scale, (ld.beg.y() / height) * scale, (ld.end.x() / width) * scale,
-                  (ld.end.y() / height) * scale, pixel);
+      cellsOfLine<static_cast<int>(bins)>(ld.beg, ld.end, width_, height_, pixel);
 
       for_each(pixel.begin(), pixel.end(), [&qbins, &idx](std::pair<int, int>& p) {
-        // these checks ensure that the array size is not exceeded, alternatively cut the line?
-        // if(p.first >= 0 && p.first < bins && p.second >= 0 && p.second < bins)
-        assert(p.first >= 0 && p.first < static_cast<int>(bins) && p.second >= 0 && p.second < static_cast<int>(bins));
         qbins.at(static_cast<size_t>(p.first)).at(static_cast<size_t>(p.second)).push_back(idx);
       });
 

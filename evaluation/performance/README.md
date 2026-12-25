@@ -976,9 +976,9 @@ bazel run -c opt //evaluation/performance:compare_line_chains -- \
     --images $PWD/resources/datasets/YorkUrban/images
 ```
 
-The annotations of York Urban count pixels from 1, the detectors from 0. The numbers
-below are for end points that were moved by one pixel first: the first row of the file
-then begins with `P1020171.jpg,494.43,417.62`, not with `495.43,418.62`.
+The annotations of York Urban count pixels from 1, the detectors from 0. The script
+moves the end points by one pixel for that: the first row of the file begins with
+`P1020171.jpg,494.43,417.62`.
 
 A found segment matches a drawn one when their end points are at most 10 pixels
 apart on average, or 5 with `--radius 5`. Each segment matches at most once, the

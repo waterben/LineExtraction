@@ -1,0 +1,70 @@
+"""Tests for the stereo reconstruction pipeline."""
+
+from __future__ import annotations
+
+import sys
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+import le_geometry
+from lsfm.reconstruction import StereoConfig, reconstruct_lines_stereo
+
+WIDTH, HEIGHT, DISPARITY = 640, 480, 20
+
+
+def _image(shift: int) -> NDArray[np.uint8]:
+    """Draw parallelograms of different shapes, moved to the left by ``shift`` pixels."""
+    img = np.full((HEIGHT, WIDTH), 30, dtype=np.uint8)
+    y, x = np.mgrid[0:HEIGHT, 0:WIDTH]
+    x = x + shift
+    for left, top, width, height, slant, gray in (
+        (60, 50, 120, 90, 0.25, 220),
+        (260, 70, 90, 150, -0.35, 170),
+        (430, 40, 140, 110, 0.5, 120),
+        (90, 260, 170, 120, -0.2, 140),
+        (350, 290, 100, 130, 0.4, 250),
+    ):
+        u = x - slant * (y - top)
+        img[(u >= left) & (u < left + width) & (y >= top) & (y < top + height)] = gray
+    return img
+
+
+def _camera(tx: float) -> le_geometry.Camera_f64:
+    return le_geometry.Camera_f64(
+        focal_x=500.0,
+        focal_y=500.0,
+        offset_x=WIDTH / 2,
+        offset_y=HEIGHT / 2,
+        width=WIDTH,
+        height=HEIGHT,
+        tx=tx,
+    )
+
+
+def _matches(use_rotation_filter: bool) -> set[tuple[int, int]]:
+    result = reconstruct_lines_stereo(
+        _image(0),
+        _image(DISPARITY),
+        _camera(0.0),
+        _camera(1.0),
+        StereoConfig(use_rotation_filter=use_rotation_filter),
+    )
+    if result.matches is None:
+        return set()
+    return {(int(left), int(right)) for left, right in result.matches}
+
+
+def test_rotation_filter_keeps_matches_of_unrotated_pair() -> None:
+    """The images are only shifted, so the filter has next to nothing to reject."""
+    unfiltered = _matches(use_rotation_filter=False)
+    filtered = _matches(use_rotation_filter=True)
+
+    assert len(unfiltered) >= 10
+    assert filtered <= unfiltered
+    assert len(filtered) >= 0.9 * len(unfiltered)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))

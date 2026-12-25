@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -90,20 +89,6 @@ Lines raster_lines(int count, std::uint64_t seed) {
   return lines;
 }
 
-/// @brief The lines the motion filter takes as those of the previous frame.
-Lines accepted(const Lines& lines, const Vec2f& movement, const lsfm::MotionFilterSpec& spec) {
-  Lines result;
-  for (const LineSegment2f& l : lines) {
-    try {
-      static_cast<void>(lsfm::detail::previous_motion_lines({l}, movement, spec));
-      result.push_back(l);
-    } catch (const std::invalid_argument&) {
-      continue;
-    }
-  }
-  return result;
-}
-
 TEST(LinePairs, TheStereoTestKeepsThePairsOfStereoLineFilter) {
   const Lines left = raster_lines(500, 1);
   Lines right = raster_lines(500, 2);
@@ -136,9 +121,9 @@ TEST(LinePairs, TheMotionTestComparesDirectionsAcrossZeroDegrees) {
 
 TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
   const Lines current = raster_lines(500, 3);
-  Lines all_previous = raster_lines(500, 4);
+  Lines previous = raster_lines(500, 4);
   const Lines moved = shifted(current, -7.0F, -11.0F);
-  all_previous.insert(all_previous.end(), moved.begin(), moved.end());
+  previous.insert(previous.end(), moved.begin(), moved.end());
   // At 0 degrees a direction of 360 equals one of 0. The distances are those of whole steps of the raster.
   for (const auto& [angle, distance] : std::vector<std::pair<float, float>>{{0.0F, 200.0F},
                                                                             {5.0F, 0.0F},
@@ -151,8 +136,6 @@ TEST(LinePairs, TheMotionTestKeepsThePairsOfMotionLineFilter) {
       SCOPED_TRACE("angle " + std::to_string(angle) + ", distance " + std::to_string(distance) + ", movement in x " +
                    std::to_string(movement.x()));
       const lsfm::MotionFilterSpec spec{kWidth, kHeight, angle, distance};
-      const Lines previous = accepted(all_previous, movement, spec);
-      EXPECT_GT(previous.size(), 800U);
       lsfm::SwitchedMotionLineFilter filter(spec, cpu_policy(), lsfm::BackendContext());
       const Pairs expected = indices(filter.candidates(current, previous, movement));
       EXPECT_FALSE(expected.empty());

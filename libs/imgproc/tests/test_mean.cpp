@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -114,7 +115,7 @@ TEST_F(MeanTest, LineOutsideBounds) {
 }
 
 template <class FT>
-class FastMeanTest : public ::testing::Test {
+class MeanSamplesTest : public ::testing::Test {
  protected:
   typedef LineSegment<FT> Segment;
 
@@ -124,7 +125,7 @@ class FastMeanTest : public ::testing::Test {
 
   /// An image of the plane 10 + 3x + 2y; the pixels around it are not a number, which spoils
   /// any sample that reads them, even with no weight.
-  FastMeanTest() : outer(kRows + 8, kCols + 8, CV_32F, cv::Scalar(kOutside)), image() {
+  MeanSamplesTest() : outer(kRows + 8, kCols + 8, CV_32F, cv::Scalar(kOutside)), image() {
     image = outer(cv::Rect(4, 4, kCols, kRows));
     for (int y = 0; y != kRows; ++y) {
       for (int x = 0; x != kCols; ++x) image.at<float>(y, x) = static_cast<float>(10 + 3 * x + 2 * y);
@@ -136,10 +137,11 @@ class FastMeanTest : public ::testing::Test {
                    Vec2<FT>(static_cast<FT>(x2), static_cast<FT>(y2)));
   }
 
-  template <class IP>
-  void expectInside(const Segment& l, FT dist) const {
+  /// The samples of a mean M read the image only, and its three forms agree.
+  template <class M>
+  void expectInside(const Segment& l, FT param) const {
     std::vector<FT> values;
-    FastMean<FT, float, IP>::process(values, image, l, dist);
+    M::process(values, image, l, param);
     for (FT v : values) {
       ASSERT_GE(v, static_cast<FT>(9.99));
       ASSERT_LE(v, static_cast<FT>(10 + 3 * (kCols - 1) + 2 * (kRows - 1)) + static_cast<FT>(0.01));
@@ -147,34 +149,42 @@ class FastMeanTest : public ::testing::Test {
     FT sum = 0, variance = -1;
     for (FT v : values) sum += v;
     const FT mean = values.empty() ? 0 : sum / static_cast<FT>(values.size());
-    const FT given = FastMean<FT, float, IP>::process(image, l, dist);
-    const FT with_variance = FastMean<FT, float, IP>::process(variance, image, l, dist);
+    const FT given = M::process(image, l, param);
+    const FT with_variance = M::process(variance, image, l, param);
     ASSERT_EQ(given, mean);
     ASSERT_EQ(with_variance, mean);
     ASSERT_GE(variance, 0);
+  }
+
+  template <class IP>
+  void expectAllInside(const Segment& l, FT param) const {
+    expectInside<Mean<FT, float, IP>>(l, param);
+    expectInside<FastMean<FT, float, IP>>(l, param);
+    expectInside<MeanSampled<FT, float, IP>>(l, param);
+    expectInside<FastMeanSampled<FT, float, IP>>(l, param);
   }
 
   cv::Mat outer, image;
 };
 
 typedef ::testing::Types<float, double> FloatTypes;
-TYPED_TEST_SUITE(FastMeanTest, FloatTypes);
+TYPED_TEST_SUITE(MeanSamplesTest, FloatTypes);
 
-TYPED_TEST(FastMeanTest, FastMeanStaysInsideTheImage) {
+TYPED_TEST(MeanSamplesTest, SamplesStayInsideTheImage) {
   cv::RNG rng(3);
   for (int i = 0; i != 5000; ++i) {
     const auto l = this->segment(rng.uniform(-6.0, 15.0), rng.uniform(-6.0, 13.0), rng.uniform(-6.0, 15.0),
                                  rng.uniform(-6.0, 13.0));
-    const TypeParam dist = static_cast<TypeParam>(rng.uniform(1, 4));
-    this->template expectInside<NearestInterpolator<TypeParam, float>>(l, dist);
-    this->template expectInside<RoundNearestInterpolator<TypeParam, float>>(l, dist);
-    this->template expectInside<FastRoundNearestInterpolator<TypeParam, float>>(l, dist);
-    this->template expectInside<LinearInterpolator<TypeParam, float>>(l, dist);
-    this->template expectInside<CubicInterpolator<TypeParam, float>>(l, dist);
+    const TypeParam param = static_cast<TypeParam>(rng.uniform(1, 4));
+    this->template expectAllInside<NearestInterpolator<TypeParam, float>>(l, param);
+    this->template expectAllInside<RoundNearestInterpolator<TypeParam, float>>(l, param);
+    this->template expectAllInside<FastRoundNearestInterpolator<TypeParam, float>>(l, param);
+    this->template expectAllInside<LinearInterpolator<TypeParam, float>>(l, param);
+    this->template expectAllInside<CubicInterpolator<TypeParam, float>>(l, param);
   }
 }
 
-TYPED_TEST(FastMeanTest, SamplesFollowTheLine) {
+TYPED_TEST(MeanSamplesTest, SamplesFollowTheLine) {
   for (int step = 1; step != 4; ++step) {
     const TypeParam dist = static_cast<TypeParam>(step);
     std::vector<TypeParam> values;
@@ -197,7 +207,7 @@ TYPED_TEST(FastMeanTest, SamplesFollowTheLine) {
   }
 }
 
-TYPED_TEST(FastMeanTest, SamplesTheLastRowAndColumn) {
+TYPED_TEST(MeanSamplesTest, SamplesTheLastRowAndColumn) {
   std::vector<TypeParam> values;
   FastMean<TypeParam, float>::process(values, this->image, this->segment(8, 0, 8, 6));
   ASSERT_EQ(values.size(), 6u);
@@ -211,7 +221,7 @@ TYPED_TEST(FastMeanTest, SamplesTheLastRowAndColumn) {
   for (size_t y = 0; y != values.size(); ++y) EXPECT_NEAR(values[y], 31 + 2 * static_cast<int>(y), 1e-3);
 }
 
-TYPED_TEST(FastMeanTest, NothingInsideTheImage) {
+TYPED_TEST(MeanSamplesTest, NothingInsideTheImage) {
   TypeParam variance = 5;
   EXPECT_EQ((FastMean<TypeParam, float>::process(variance, this->image, this->segment(-5, -3, 15, -2))), 0);
   EXPECT_EQ(variance, 0);
@@ -225,4 +235,75 @@ TYPED_TEST(FastMeanTest, NothingInsideTheImage) {
   const TypeParam nan = std::numeric_limits<TypeParam>::quiet_NaN();
   const auto l = this->segment(2, 1, 6, 1);
   EXPECT_EQ((FastMean<TypeParam, float>::process(this->image, LineSegment<TypeParam>(l, 0, nan))), 0);
+}
+
+TYPED_TEST(MeanSamplesTest, MeanSamplesOnlyThePartInside) {
+  typedef Mean<TypeParam, float> M;
+  std::vector<TypeParam> values;
+  // y = 2 from x = 0 to 8, one sample for each column, whichever way the line runs
+  for (const auto& l : {this->segment(-5, 2, 20, 2), this->segment(20, 2, -5, 2)}) {
+    M::process(values, this->image, l);
+    ASSERT_EQ(values.size(), 9u);
+    std::sort(values.begin(), values.end());
+    for (size_t x = 0; x != values.size(); ++x) EXPECT_NEAR(values[x], 14 + 3 * static_cast<int>(x), 1e-3);
+  }
+  // the last row and the last column belong to the image
+  M::process(values, this->image, this->segment(0, 6, 8, 6));
+  EXPECT_EQ(values.size(), 9u);
+  M::process(values, this->image, this->segment(8, 0, 8, 6));
+  EXPECT_EQ(values.size(), 7u);
+  Mean<TypeParam, float, NearestInterpolator<TypeParam, float>>::process(values, this->image,
+                                                                         this->segment(6, 3, 12, 3));
+  EXPECT_EQ(values.size(), 3u);
+}
+
+TYPED_TEST(MeanSamplesTest, MeanOutsideTheImageIsZero) {
+  typedef Mean<TypeParam, float> M;
+  // beside the image; the second and the third line would meet it if they were longer
+  for (const auto& l : {this->segment(-5, -3, 15, -2), this->segment(-5, 3, -2, 3), this->segment(-6, -4, -2, -1),
+                        this->segment(20, 0, 22, 6)}) {
+    TypeParam variance = 5;
+    EXPECT_EQ(M::process(this->image, l), 0);
+    EXPECT_EQ(M::process(variance, this->image, l), 0);
+    EXPECT_EQ(variance, 0);
+    std::vector<TypeParam> values(3);
+    M::process(values, this->image, l);
+    EXPECT_TRUE(values.empty());
+  }
+  // linear interpolation needs two pixels
+  const cv::Mat column = this->image.col(2);
+  EXPECT_EQ(M::process(column, this->segment(0, 0, 0, 6)), 0);
+}
+
+TYPED_TEST(MeanSamplesTest, SampledTakesTheNumberOfSamples) {
+  typedef MeanSampled<TypeParam, float> M;
+  std::vector<TypeParam> values;
+  // shorter than the number of samples, a whole number of pixels long, and slanted
+  for (const auto& l : {this->segment(1, 1, 3, 1), this->segment(0, 2, 8, 2), this->segment(0.3, 0.7, 7.1, 5.2)}) {
+    const auto mid = l.centerPoint();
+    for (int n = 1; n != 60; ++n) {
+      M::process(values, this->image, l, static_cast<TypeParam>(n));
+      ASSERT_EQ(values.size(), static_cast<size_t>(n));
+      ASSERT_NEAR(M::process(this->image, l, static_cast<TypeParam>(n)), 10 + 3 * getX(mid) + 2 * getY(mid), 1e-2);
+    }
+  }
+  M::process(values, this->image, this->segment(1, 1, 3, 1), 3);
+  std::sort(values.begin(), values.end());
+  ASSERT_EQ(values.size(), 3u);
+  for (size_t i = 0; i != values.size(); ++i) EXPECT_NEAR(values[i], 15 + 3 * static_cast<int>(i), 1e-3);
+
+  // a distance that is not above 0 leaves one sample
+  Mean<TypeParam, float>::process(values, this->image, this->segment(1, 1, 3, 1), 0);
+  ASSERT_EQ(values.size(), 1u);
+  EXPECT_NEAR(values[0], 18, 1e-3);
+
+  // the fast mean stays at whole pixels
+  typedef FastMeanSampled<TypeParam, float> F;
+  F::process(values, this->image, this->segment(0, 2, 8, 2), 5);
+  EXPECT_EQ(values.size(), 4u);
+  F::process(values, this->image, this->segment(0, 2, 8, 2), 20);
+  EXPECT_EQ(values.size(), 8u);
+  F::process(values, this->image, this->segment(0, 2, 8, 2), 1);
+  ASSERT_EQ(values.size(), 1u);
+  EXPECT_NEAR(values[0], 14 + 3 * 4, 1e-3);
 }

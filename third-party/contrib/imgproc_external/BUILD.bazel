@@ -3,7 +3,6 @@
 Core algorithm implementations extracted from research papers under their
 original copyrights. Used by libs/imgproc through thin wrapper classes.
 
-- rcmg_core.hpp: RCMG edge detector (Evans, 2005-2007, All rights reserved)
 - susan_core.hpp: SUSAN edge detector (Crown Copyright 1995-1999, research only)
 """
 
@@ -12,26 +11,24 @@ load("//tools/bazel:copts.bzl", "posix_copts")
 
 package(default_visibility = ["//visibility:public"])
 
+_COPTS = posix_copts([
+    "-Wno-old-style-cast",
+    "-Wno-conversion",
+    "-Wno-sign-conversion",
+    "-Wno-effc++",
+    "-Wno-unused-parameter",
+    "-Wno-unused-variable",
+])
+
+cc_library(
+    name = "susan",
+    hdrs = ["include/susan_core.hpp"],
+    copts = _COPTS,
+    includes = ["include"],
+    deps = ["@opencv"],
+)
+
 cc_library(
     name = "imgproc_external",
-    hdrs = glob(
-        [
-            "include/*.h",
-            "include/*.hpp",
-        ],
-        allow_empty = True,
-    ),
-    copts = posix_copts([
-        "-Wno-old-style-cast",
-        "-Wno-conversion",
-        "-Wno-sign-conversion",
-        "-Wno-effc++",
-        "-Wno-unused-parameter",
-        "-Wno-unused-variable",
-    ]),
-    includes = ["include"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "@opencv",
-    ],
+    deps = [":susan"],
 )

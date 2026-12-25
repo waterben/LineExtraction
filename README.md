@@ -290,10 +290,12 @@ from lsfm.data import TestImages
 ```
 
 OpenCV, Eigen etc. are statically linked, so the wheel runs without a compiler on any
-Linux x86_64 machine with Python 3.12, glibc 2.38 (Ubuntu 24.04) and the system's ARPACK
-(`libarpack2t64`), which `le_lfd` needs.
+Linux x86_64 machine with Python 3.12 and glibc 2.38 or newer (Ubuntu 24.04).
 A build with CUDA gives [a wheel of its own](docs/BAZEL.md#the-cuda-wheel), which takes
 NVIDIA's libraries from PyPI.
+A second wheel, `lsfm-contrib`, holds the third-party algorithms LSD, EDLines and SUSAN,
+each under its own license
+([The Contrib Wheel](docs/BAZEL.md#the-contrib-wheel)).
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies
@@ -362,7 +364,6 @@ The core LineExtraction library and tools are licensed under MIT. However, the p
   - EDLines Zero: BSD-style with citation requirement
 
 - **`third-party/contrib/imgproc_external/`** - External image processing implementations ([Various Licenses](third-party/contrib/imgproc_external/README.md))
-  - RCMG: All rights reserved (no open-source license granted)
   - SUSAN: Crown Copyright (research only, must not be sold)
 
 ### GUI Components (Qt-based)
@@ -395,11 +396,10 @@ The Line Analyzer application uses Qt5, which offers multiple licensing options:
 
 | Component | License | Commercial Use | Source Disclosure | Notes |
 |-----------|---------|----------------|-------------------|-------|
-| Core Libraries (`libs/`) | **MIT** | ✅ Yes | ❌ No | Main codebase |
+| Core Libraries (`libs/`) | **MIT** | ✅ Yes | ❌ No | The LBD descriptor and the binomial NFA are adapted from BSD-3-Clause and MIT code, see [LICENSES](docs/LICENSES.md) |
 | `contrib/matlab_coder` | Academic | ❌ No | - | MATLAB restrictions |
 | `contrib/lsd_external/lsd_fgioi` | **AGPL v3** | ⚠️ Complex | ✅ Yes | Strong copyleft |
 | `contrib/lsd_external/edlines` | BSD-style | ✅ Yes | ❌ No | Citation required |
-| `contrib/imgproc_external/rcmg` | All rights reserved | ❌ No | ❌ No | No open-source license |
 | `contrib/imgproc_external/susan` | Crown Copyright | ❌ No | ❌ No | Research only |
 | `qplot` | **GPL v3** | ⚠️ No* | ✅ Yes | *Unless commercial license |
 | `qplot3d` | zlib (QwtPlot3D), LGPL v2+ or GL2PS License (GL2PS) | ✅ Yes | ⚠️ LGPL parts only | QwtPlot3D, not QCustomPlot |
@@ -417,7 +417,7 @@ If you need to use this project in proprietary/commercial software:
      wrappers around contrib code are separate targets that only comparison
      tools, evaluation and tests use: `//libs/lsd:lib_lsd_contrib`
      (`LsdFGioi`, `LsdEDLZ`), `//libs/imgproc:lib_imgproc_contrib`
-     (`RCMGradient`, `SusanGradient`, `PCMatlab`) and the Python modules
+     (`SusanGradient`, `PCMatlab`) and the Python modules
      `le_lsd_contrib` and `le_imgproc_contrib`. They carry the Bazel tag
      `contrib`, so `bazel build //... --build_tag_filters=-contrib` skips them
    - Build custom visualization (avoid QCustomPlot/Line Analyzer)

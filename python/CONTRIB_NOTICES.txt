@@ -1,0 +1,110 @@
+Notices of the lsfm-contrib wheel
+=================================
+
+This wheel holds algorithms that wrap third-party code. They are not under one
+license: check the license of each module before you use it.
+
+  Module              Classes        License
+  le_lsd_contrib      LsdFGioi       GNU Affero General Public License, version 3
+                                     or any later version
+  le_lsd_contrib      LsdEDLZ        BSD-style, below
+  le_imgproc_contrib  SusanGradient  for research purposes only, must not be sold,
+                                     below
+
+LsdFGioi and LsdEDLZ are one extension, so the GNU Affero General Public License,
+in the file LICENSE.AGPL-3.0 beside this one, applies to le_lsd_contrib as a
+whole. le_imgproc_contrib is a separate extension that is not linked with it.
+LineExtraction's own code in both is available under the MIT License, in the
+file LICENSE.MIT. The libraries linked into the modules, and the code adapted in
+LineExtraction's own libraries, are listed in THIRD_PARTY_NOTICES.txt.
+
+The complete source code of the release v<YYYY.MM.DD.N> is the tag of that name
+at https://github.com/waterben/LineExtraction, where the release is published.
+
+LSD, in LsdFGioi (third-party/contrib/lsd_external/src/lsd_fgioi_impl.cpp)
+--------------------------------------------------------------------------
+
+LSD: a Line Segment Detector, by Rafael Grompone von Gioi, Jeremie Jakubowicz,
+Jean-Michel Morel and Gregory Randall, Image Processing On Line, 2012.
+http://dx.doi.org/10.5201/ipol.2012.gjmr-lsd
+
+Copyright (c) 2007-2011 rafael grompone von gioi <grompone@gmail.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+EDLines, in LsdEDLZ (third-party/contrib/lsd_external/src/lsd_edlz_impl.cpp)
+----------------------------------------------------------------------------
+
+The line detector of C. Akinlar and C. Topal (EDLines, 2011), implemented by
+Lilian Zhang and ported to OpenCV by Manuele Tamburrano and Stefano Fabri:
+
+Copyright (C) 2011-2012, Lilian Zhang, all rights reserved.
+Copyright (C) 2013, Manuele Tamburrano, Stefano Fabri, all rights reserved.
+Third party copyrights are property of their respective owners.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+  * The name of the copyright holders may not be used to endorse or promote products
+    derived from this software without specific prior written permission.
+
+This software is provided by the copyright holders and contributors "as is" and
+any express or implied warranties, including, but not limited to, the implied
+warranties of merchantability and fitness for a particular purpose are disclaimed.
+In no event shall the Intel Corporation or contributors be liable for any direct,
+indirect, incidental, special, exemplary, or consequential damages
+(including, but not limited to, procurement of substitute goods or services;
+loss of use, data, or profits; or business interruption) however caused
+and on any theory of liability, whether in contract, strict liability,
+or tort (including negligence or otherwise) arising in any way out of
+the use of this software, even if advised of the possibility of such damage.
+
+SUSAN, in SusanGradient (third-party/contrib/imgproc_external/include/susan_core.hpp)
+-------------------------------------------------------------------------------------
+
+Benjamin Wassermann ported the code to C++ templates and OpenCV. Its header:
+
+SUSAN Version 2l by Stephen Smith
+Oxford Centre for Functional Magnetic Resonance Imaging of the Brain,
+Department of Clinical Neurology, Oxford University, Oxford, UK
+(Previously in Computer Vision and Image Processing Group - now
+Computer Vision and Electro Optics Group - DERA Chertsey, UK)
+Email:    steve@fmrib.ox.ac.uk
+WWW:      http://www.fmrib.ox.ac.uk/~steve
+
+(C) Crown Copyright (1995-1999), Defence Evaluation and Research Agency,
+Farnborough, Hampshire, GU14 6TD, UK
+DERA WWW site:
+http://www.dera.gov.uk/
+DERA Computer Vision and Electro Optics Group WWW site:
+http://www.dera.gov.uk/imageprocessing/dera/group_home.html
+DERA Computer Vision and Electro Optics Group point of contact:
+Dr. John Savage, jtsavage@dera.gov.uk, +44 1344 633203
+
+A UK patent has been granted: "Method for digitally processing
+images to determine the position of edges and/or corners therein for
+guidance of unmanned vehicle", UK Patent 2272285. Proprietor:
+Secretary of State for Defence, UK. 15 January 1997
+
+This code is issued for research purposes only and remains the
+property of the UK Secretary of State for Defence. This code must
+not be passed on without this header information being kept
+intact. This code must not be sold.

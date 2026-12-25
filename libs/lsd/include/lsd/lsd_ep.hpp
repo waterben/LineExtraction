@@ -100,7 +100,7 @@ class LsdEP : public LsdExt<FT, LPT, PT> {
   /// @brief Support point type
   typedef PT point_type;
   /// @brief Edge pattern type
-  typedef EsdPattern<typename ESOURCE::EdgeResponseFilter::mag_type, CORNER_RULE> Edge;
+  typedef EsdPattern<typename ESOURCE::EdgeResponseFilter::mag_type, ESOURCE::NUM_DIR, CORNER_RULE> Edge;
 
   /// @brief Line type
   typedef typename LsdBase<FT, LPT>::Line Line;

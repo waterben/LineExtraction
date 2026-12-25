@@ -14,9 +14,8 @@ The `imgproc` library provides foundational image processing components:
 - **Phase Congruency**: Multi-scale edge detection invariant to contrast
 - **Special Filters**: SUSAN, RCMG color gradient, steerable filters
 
-> **License note:** `rcmg.hpp` (RCMG: all rights reserved), `susan.hpp`
-> (SUSAN: Crown Copyright, research use only) and `pc_matlab.hpp` (MATLAB
-> Coder phase congruency: academic license) wrap third-party code that is not
+> **License note:** `susan.hpp` (SUSAN: Crown Copyright, research use only)
+> and `pc_matlab.hpp` (MATLAB Coder phase congruency: academic license) wrap third-party code that is not
 > MIT licensed. They are in the separate target
 > `//libs/imgproc:lib_imgproc_contrib`;
 > `lib_imgproc` does not link them. See
@@ -273,8 +272,11 @@ lsd.detect(cv::imread("image.png"));
 
 ### RCMG Color Gradient
 
-Robust Color Morphological Gradient for multi-channel images. Needs
-`//libs/imgproc:lib_imgproc_contrib` (third-party code, see the license note above).
+Robust Color Morphological Gradient for gray and multi-channel images, after
+[Evans and Liu (2006)](https://doi.org/10.1109/TIP.2005.864164). The magnitude is the
+largest distance between two pixels of the mask. The rejection removes the two
+pixels that are furthest apart first, as often as given, which suppresses noise. The
+paper recommends 1 or 2 for a 3x3 mask and 4 to 9 for a 5x5 mask.
 
 ```cpp
 #include <imgproc/rcmg.hpp>
@@ -284,7 +286,7 @@ cv::Mat colorImage = cv::imread("image.png");
 // 3-channel color gradient
 lsfm::RCMGradient<uchar, 3, short, int, float> rcmg(
     3,              // mask size
-    0,              // rejection
+    1,              // rejection
     cv::NORM_L2SQR  // color norm
 );
 
@@ -292,6 +294,10 @@ rcmg.process(colorImage);
 cv::Mat mag = rcmg.magnitude();
 cv::Mat dir = rcmg.direction();
 ```
+
+The direction is that of the line through the two pixels, from left to right: it has no
+sign, because no color comes before another. All results are 0 in a margin of half the
+mask size, because the operator needs the whole mask inside the image.
 
 ### Image Pyramid
 
@@ -376,7 +382,8 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 
 | Header | Description |
 |--------|-------------|
-| `rcmg.hpp` | Robust Color Morphological Gradient (`lib_imgproc_contrib`) |
+| `rcmg.hpp` | Robust Color Morphological Gradient |
+| `morphological_gradient.hpp` | The computation behind `rcmg.hpp` |
 | `susan.hpp` | SUSAN edge/corner detector (`lib_imgproc_contrib`) |
 | `steerable.hpp` | Steerable filter basis functions |
 | `image_operator.hpp` | Generic image operators |

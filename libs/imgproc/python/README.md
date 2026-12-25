@@ -10,7 +10,7 @@ This module exposes the image filter interface hierarchy to Python:
 - **Abstract interfaces**: `FilterI`, `GradientI`, `LaplaceI`
 - **Gradient filters**: `SobelGradient`, `ScharrGradient`, `PrewittGradient`
 - **Laplacian filters**: `LaplaceSimple`, `LoG`, `LaplaceCV`
-- **Extra gradients** in the separate module `le_imgproc_contrib`: `SusanGradient`, `RCMGradientColor`, `RCMGradient`. They wrap third-party code that is not MIT licensed (SUSAN, RCMG)
+- **Extra gradients**: `RCMGradientColor` and `RCMGradient` (robust color morphological gradient), and `SusanGradient` in the separate module `le_imgproc_contrib`, because it wraps third-party code that is not MIT licensed
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
 
@@ -62,13 +62,13 @@ grad = le_imgproc.SobelGradient()
 grad.process(img)
 
 # Access results
-magnitude = grad.magnitude()   # numpy array (int32)
-direction = grad.direction()   # numpy array (float32)
-gx = grad.gx()                 # X-gradient (int16)
-gy = grad.gy()                 # Y-gradient (int16)
+magnitude = grad.magnitude()  # numpy array (int32)
+direction = grad.direction()  # numpy array (float32)
+gx = grad.gx()  # X-gradient (int16)
+gy = grad.gy()  # Y-gradient (int16)
 
 # All results as dict
-results = grad.results()       # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...}
+results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...}
 ```
 
 ## Available Filters
@@ -81,8 +81,8 @@ results = grad.results()       # {"gx": FilterData, "gy": ..., "mag": ..., "dir"
 | `ScharrGradient` | Scharr derivative gradient (3x3, more accurate) | — |
 | `PrewittGradient` | Prewitt derivative gradient (3x3) | — |
 | `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_kernel_size`, `grad_susan_t` |
-| `le_imgproc_contrib.RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_rcmg_mask_size`, `grad_rcmg_rejection`, `grad_rcmg_colnorm` |
-| `le_imgproc_contrib.RCMGradient` | RCMG + derivative direction (1-channel) | Same as `RCMGradientColor` + derivative params |
+| `RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_mask_size`, `grad_rejection`, `grad_color_norm` |
+| `RCMGradient` | Robust Morphological Gradient (1-channel) | `grad_mask_size`, `grad_rejection`, `grad_norm_type` |
 
 ### Laplacian Operators
 
@@ -144,13 +144,13 @@ img[:, 32:] = 255
 # G2: steerable Gaussian
 g2 = le_imgproc.QuadratureG2(kernel_size=9)
 g2.process(img)
-even = g2.even()          # Symmetric (line) response
-odd = g2.odd()            # Antisymmetric (edge) magnitude
-ox, oy = g2.odd_xy()      # X/Y odd components
-energy = g2.energy()      # Local energy
-phase = g2.phase()        # Local phase
+even = g2.even()  # Symmetric (line) response
+odd = g2.odd()  # Antisymmetric (edge) magnitude
+ox, oy = g2.odd_xy()  # X/Y odd components
+energy = g2.energy()  # Local energy
+phase = g2.phase()  # Local phase
 direction = g2.direction()
-laplace = g2.laplace()    # Alias for even()
+laplace = g2.laplace()  # Alias for even()
 
 # Steering (G2 only)
 g2_steered, h2_steered = g2.steer(direction)
@@ -161,8 +161,8 @@ lgf = le_imgproc.QuadratureLGF(wave_length=5.0, sigma_onf=0.55)
 lgf.process(img)
 
 # Thresholds and ranges
-et = lgf.even_threshold(0.5)   # Threshold at 50% of range
-er = lgf.energy_range()        # Range object with .lower, .upper
+et = lgf.even_threshold(0.5)  # Threshold at 50% of range
+er = lgf.energy_range()  # Range object with .lower, .upper
 ```
 
 ## Parameter Configuration
@@ -206,8 +206,8 @@ python/
 │   ├── filter_binding.hpp           # Binding function declarations
 │   ├── filter_binding.cpp           # Core types + gradient bindings
 │   ├── laplace_binding.cpp          # Laplacian filter bindings
-│   ├── gradient_extra_binding.hpp   # SUSAN, RCMG binding declarations
-│   ├── gradient_extra_binding.cpp   # SUSAN, RCMG bindings (le_imgproc_contrib)
+│   ├── susan_binding.hpp, .cpp      # SUSAN bindings (le_imgproc_contrib)
+│   ├── rcmg_binding.hpp, .cpp       # RCMG bindings
 │   ├── image_operator_binding.cpp   # Image operator bindings
 │   ├── quadrature_binding.cpp       # Quadrature filter bindings
 │   ├── module_le_imgproc.cpp        # PYBIND11_MODULE entry point
@@ -215,6 +215,7 @@ python/
 ├── tests/
 │   ├── test_filter_binding.cpp      # C++ unit tests
 │   ├── test_le_imgproc.py           # Python integration tests
+│   ├── test_rcmg.py                 # Tests of the RCMG classes
 │   └── test_le_imgproc_contrib.py   # Tests of le_imgproc_contrib
 ├── BUILD.bazel
 └── README.md

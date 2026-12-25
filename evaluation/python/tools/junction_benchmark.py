@@ -38,14 +38,10 @@ TOLERANCES: tuple[float, ...] = (3.0, 5.0)
 #: Least lengths in pixels of a junction's second-longest segment.
 MIN_BRANCHES: tuple[int, ...] = (0, 20, 50)
 
-#: Photo sets: title, ground truth file, ``TestImages`` method, setup script,
-#: and the annotated position of the center of the first pixel, which the
-#: detector puts at 0. Wireframe annotates from the image's corner. York Urban
-#: annotates 1 px farther than the edges in its photos lie, as if it counted
-#: pixels from 1.
-PHOTO_SETS: tuple[tuple[str, str, str, str, float], ...] = (
-    ("Wireframe", "wireframe_gt.csv", "wireframe", "setup_wireframe.sh", 0.5),
-    ("York Urban", "york_urban_gt.csv", "york_urban", "setup_york_urban.sh", 1.0),
+#: Photo sets: title, ground truth file, ``TestImages`` method and setup script.
+PHOTO_SETS: tuple[tuple[str, str, str, str], ...] = (
+    ("Wireframe", "wireframe_gt.csv", "wireframe", "setup_wireframe.sh"),
+    ("York Urban", "york_urban_gt.csv", "york_urban", "setup_york_urban.sh"),
 )
 
 #: Views of the rendered scene, on a circle around it.
@@ -63,14 +59,13 @@ Case = tuple[Any, np.ndarray]
 
 
 def photo_cases(
-    images: Any, csv_name: str, subset: str, origin: float, limit: int | None
+    images: Any, csv_name: str, subset: str, limit: int | None
 ) -> list[Case]:
     """Collect the annotated photos of a dataset.
 
     :param images: ``TestImages`` instance.
     :param csv_name: Ground truth file of the dataset.
     :param subset: Name of the ``TestImages`` method that finds its images.
-    :param origin: Annotated position of the center of the first pixel.
     :param limit: Number of images to take, or None for all.
     :return: One case per image.
     :raises FileNotFoundError: If the ground truth or an image is missing.
@@ -85,7 +80,7 @@ def photo_cases(
     cases = []
     for entry in sorted(entries, key=lambda e: e.image_name)[:limit]:
         segments = segments_to_array(entry.segments).reshape(-1, 4)
-        known = annotated_junctions(segments - origin)
+        known = annotated_junctions(segments)
         cases.append((find(entry.image_name), known))
     return cases
 
@@ -290,9 +285,9 @@ def main() -> None:
 
     images = TestImages()
     scores = {}
-    for title, csv_name, subset, script, origin in PHOTO_SETS:
+    for title, csv_name, subset, script in PHOTO_SETS:
         try:
-            cases = photo_cases(images, csv_name, subset, origin, args.limit)
+            cases = photo_cases(images, csv_name, subset, args.limit)
         except FileNotFoundError as exc:
             missing = str(exc).splitlines()[0]
             log.warning(

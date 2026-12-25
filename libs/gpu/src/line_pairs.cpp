@@ -26,12 +26,6 @@ constexpr unsigned int kAngleBins = kMotionBins;  // unsigned, as in MotionLineF
 constexpr float kBinDegrees = 30.0F;
 constexpr int kWordBits = 64;
 
-/// @brief The most bins from the origin a line of the new frame may reach.
-///
-/// `pixelOfLine` adds up steps between the edges of the bins. From some 5000 bins on a step can be lost in the rounding
-/// of a `float`, and then it does not end.
-constexpr float kMaxBins = 4096.0F;
-
 static_assert(kMotionBins * kMotionBins <= kMotionCellWords * kWordBits);
 
 using Cells = std::vector<std::pair<int, int>>;
@@ -43,16 +37,16 @@ void check_lines(const std::vector<LineSegment2f>& lines, const std::string& who
 /// @brief The bin of the direction of a line of the motion filter.
 int angle_bin(float angle) { return static_cast<int>(static_cast<unsigned int>(angle / kBinDegrees) % kAngleBins); }
 
-/// @brief The end points of a line in units of cells: `cells` of them are as long as the image.
-struct Ends {
-  float x1, y1, x2, y2;
-  Ends(const LineSegment2f& line, const MotionFilterSpec& spec, int cells)
-      : x1(getX(line.startPoint()) / static_cast<float>(spec.width) * static_cast<float>(cells)),
-        y1(getY(line.startPoint()) / static_cast<float>(spec.height) * static_cast<float>(cells)),
-        x2(getX(line.endPoint()) / static_cast<float>(spec.width) * static_cast<float>(cells)),
-        y2(getY(line.endPoint()) / static_cast<float>(spec.height) * static_cast<float>(cells)) {}
-  [[nodiscard]] float largest() const { return std::max({x1, y1, x2, y2}); }
-};
+/// @brief The lines of the previous frame after the movement of the image, as `MotionLineFilter::create` moves them.
+std::vector<LineSegment2f> moved_lines(const std::vector<LineSegment2f>& lines, const Vec2f& movement) {
+  std::vector<LineSegment2f> moved;
+  moved.reserve(lines.size());
+  for (const LineSegment2f& line : lines) {
+    moved.emplace_back(Vec2f(getX(line.startPoint()) + getX(movement), getY(line.startPoint()) + getY(movement)),
+                       Vec2f(getX(line.endPoint()) + getX(movement), getY(line.endPoint()) + getY(movement)));
+  }
+  return moved;
+}
 
 /// @brief The values of a line of either frame but for its bins.
 MotionLine motion_line(const LineSegment2f& line) {
@@ -100,14 +94,15 @@ std::vector<StereoLine> stereo_lines(const std::vector<LineSegment2f>& lines, co
   return result;
 }
 
-void check_current_lines(const std::vector<LineSegment2f>& current, const MotionFilterSpec& spec) {
+void check_motion_lines(const std::vector<LineSegment2f>& current,
+                        const std::vector<LineSegment2f>& previous,
+                        const Vec2f& movement) {
   check_lines(current, "SwitchedMotionLineFilter (new frame)");
-  for (std::size_t i = 0; i != current.size(); ++i) {
-    if (Ends(current[i], spec, kMotionBins).largest() > kMaxBins) {
-      throw std::invalid_argument("SwitchedMotionLineFilter (new frame) got line " + std::to_string(i) +
-                                  " that reaches beyond 4096 bins from the origin");
-    }
+  if (!std::isfinite(getX(movement)) || !std::isfinite(getY(movement))) {
+    throw std::invalid_argument("SwitchedMotionLineFilter needs a finite movement");
   }
+  check_lines(previous, "SwitchedMotionLineFilter (previous frame)");
+  check_lines(moved_lines(previous, movement), "SwitchedMotionLineFilter (previous frame, moved)");
 }
 
 std::vector<MotionLine> current_motion_lines(const std::vector<LineSegment2f>& current, const MotionFilterSpec& spec) {
@@ -120,9 +115,8 @@ std::vector<MotionLine> current_motion_lines(const std::vector<LineSegment2f>& c
       // The neighbor before bin 0 is the last one.
       data.angle_bins |= 1U << (static_cast<unsigned int>(angle_bin(data.angle) + kMotionBins + step) % kAngleBins);
     }
-    const Ends ends(line, spec, kMotionBins);
     crossed.clear();
-    pixelOfLine(ends.x1, ends.y1, ends.x2, ends.y2, crossed);
+    cellsOfLine<kMotionBins>(line.startPoint(), line.endPoint(), spec.width, spec.height, crossed);
     for (const auto& [x, y] : crossed) {
       for (int nx = std::max(0, x - 1); nx <= std::min(kMotionBins - 1, x + 1); ++nx) {
         for (int ny = std::max(0, y - 1); ny <= std::min(kMotionBins - 1, y + 1); ++ny) add_cell(nx, ny, data);
@@ -136,37 +130,15 @@ std::vector<MotionLine> current_motion_lines(const std::vector<LineSegment2f>& c
 std::vector<MotionLine> previous_motion_lines(const std::vector<LineSegment2f>& previous,
                                               const Vec2f& movement,
                                               const MotionFilterSpec& spec) {
-  if (!std::isfinite(getX(movement)) || !std::isfinite(getY(movement))) {
-    throw std::invalid_argument("SwitchedMotionLineFilter needs a finite movement");
-  }
-  check_lines(previous, "SwitchedMotionLineFilter (previous frame)");
-  std::vector<LineSegment2f> moved;
-  moved.reserve(previous.size());
-  for (const LineSegment2f& line : previous) {
-    moved.emplace_back(Vec2f(getX(line.startPoint()) + getX(movement), getY(line.startPoint()) + getY(movement)),
-                       Vec2f(getX(line.endPoint()) + getX(movement), getY(line.endPoint()) + getY(movement)));
-  }
-  check_lines(moved, "SwitchedMotionLineFilter (previous frame, moved)");
-
   std::vector<MotionLine> result;
-  result.reserve(moved.size());
+  result.reserve(previous.size());
   Cells crossed;
-  for (std::size_t i = 0; i != moved.size(); ++i) {
-    const auto refuse = [i] {
-      throw std::invalid_argument("SwitchedMotionLineFilter got line " + std::to_string(i) +
-                                  " of the previous frame that leaves the grid of bins after the movement");
-    };
-    MotionLine data = motion_line(moved[i]);
+  for (const LineSegment2f& line : moved_lines(previous, movement)) {
+    MotionLine data = motion_line(line);
     data.angle_bins = 1U << static_cast<unsigned int>(angle_bin(data.angle));
-    const Ends ends(moved[i], spec, kMotionBins - 1);
-    if (ends.largest() >= static_cast<float>(kMotionBins)) refuse();
     crossed.clear();
-    pixelOfLine(ends.x1, ends.y1, ends.x2, ends.y2, crossed);
-    for (const auto& [x, y] : crossed) {
-      // The rounding of a step can leave the grid where the end points do not.
-      if (x < 0 || x >= kMotionBins || y < 0 || y >= kMotionBins) refuse();
-      add_cell(x, y, data);
-    }
+    cellsOfLine<kMotionBins>(line.startPoint(), line.endPoint(), spec.width, spec.height, crossed);
+    for (const auto& [x, y] : crossed) add_cell(x, y, data);
     result.push_back(data);
   }
   return result;

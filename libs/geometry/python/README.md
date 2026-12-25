@@ -182,7 +182,7 @@ seg.in_range_point(x, y)   # True if point projects into segment
 seg.in_range_tol(x, y, tol)  # ... with tolerance
 
 # Clipping
-seg.trim_to_box(max_x, max_y, min_x=0, min_y=0)  # -> new segment
+seg.trim_to_box(max_x, max_y, min_x=0, min_y=0)  # -> new segment, empty if none of it is inside
 
 # Segment-to-segment
 seg.check_overlap(other)  # True if segments overlap
@@ -279,18 +279,18 @@ mag[50, :] = 1.0   # strong horizontal edge at row 50
 # Initial estimate (slightly off)
 seg = geo.LineSegment.from_endpoints(10.0, 48.0, 90.0, 48.0)
 
-# Optimize single segment (returns error, distance, rotation)
-error, d, r = geo.optimize_line_segment(mag, seg)
-print(f"Error: {error:.4f}, shift: {d:.2f}, rotation: {r:.4f}")
+# Optimize single segment (returns mean gradient magnitude along it, distance, rotation)
+mean_mag, d, r = geo.optimize_line_segment(mag, seg)
+print(f"Mean magnitude: {mean_mag:.4f}, shift: {d:.2f}, rotation: {r:.4f}")
 
-# In-place optimization (modifies seg, returns error)
-error = geo.optimize_line_segment_inplace(mag, seg)
+# In-place optimization (modifies seg, returns the mean magnitude)
+mean_mag = geo.optimize_line_segment_inplace(mag, seg)
 
 # Batch optimization
 segments = [seg, geo.LineSegment.from_endpoints(20.0, 49.0, 80.0, 49.0)]
-optimized, errors = geo.optimize_line_segments(mag, segments)
-for s, e in zip(optimized, errors):
-    print(f"  {s}, error={e:.4f}")
+optimized, mean_mags = geo.optimize_line_segments(mag, segments)
+for s, m in zip(optimized, mean_mags):
+    print(f"  {s}, mean magnitude={m:.4f}")
 ```
 
 ## Visualization Helpers
