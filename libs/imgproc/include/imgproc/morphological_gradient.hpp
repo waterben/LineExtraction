@@ -71,7 +71,7 @@ class MorphologicalGradient {
     pixels_ = mask * mask;
     // a round takes two pixels, and the last round needs two as well
     rounds_ = std::clamp(rejection, 0, pixels_ / 2 - 1) + 1;
-    width_ = static_cast<std::size_t>(src.cols - mask + 1);
+    width_ = static_cast<std::size_t>(src.cols - mask) + 1;
     first_.resize(width_);
     second_.resize(width_);
     low_.resize(width_);

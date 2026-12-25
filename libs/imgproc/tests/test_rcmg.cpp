@@ -32,7 +32,8 @@ cv::Mat makeNoise(int rows, int cols, int type, int levels) {
   cv::Mat img(rows, cols, type);
   // few levels give many pairs with the same distance
   rng.fill(img, cv::RNG::UNIFORM, 0, levels);
-  return img * (255 / (levels - 1));
+  const int step = 255 / (levels - 1);
+  return img * step;
 }
 
 struct Result {
