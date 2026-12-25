@@ -283,6 +283,9 @@ from lsfm.data import TestImages
 
 OpenCV, Eigen etc. are statically linked, so the wheel runs without a compiler on any
 Linux x86_64 machine with Python 3.12 and glibc 2.38 or newer (Ubuntu 24.04).
+A second wheel, `lsfm-contrib`, holds the third-party algorithms LSD, EDLines and SUSAN,
+each under its own license
+([The Contrib Wheel](docs/BAZEL.md#the-contrib-wheel)).
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies
@@ -407,7 +410,7 @@ If you need to use this project in proprietary/commercial software:
      tools, evaluation and tests use: `//libs/lsd:lib_lsd_contrib`
      (`LsdFGioi`, `LsdEDLZ`), `//libs/imgproc:lib_imgproc_contrib`
      (`RCMGradient`, `SusanGradient`, `PCMatlab`) and the Python modules
-     `le_lsd_contrib` and `le_imgproc_contrib`. They carry the Bazel tag
+     `le_lsd_contrib`, `le_imgproc_contrib` and `le_rcmg_contrib`. They carry the Bazel tag
      `contrib`, so `bazel build //... --build_tag_filters=-contrib` skips them
    - Build custom visualization (avoid QCustomPlot/Line Analyzer)
 

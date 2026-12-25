@@ -67,8 +67,10 @@ if [[ ${#wheels[@]} -gt 0 ]]; then
   flags=(--config=release "--define=PROJECT_VERSION=${wheel_version}")
   bazel build "${flags[@]}" "${wheels[@]}"
   execroot="$(bazel info "${flags[@]}" execution_root)"
-  bazel cquery "${flags[@]}" --output=files "${wheels[@]}" 2>/dev/null \
-    | while read -r file; do cp "$execroot/$file" "$out/"; done
+  # cquery takes one expression, so several wheels are given as a set. Like the
+  # query above it is a command of its own, so that its failure is seen.
+  built="$(bazel cquery "${flags[@]}" --output=files "set(${wheels[*]})")"
+  while read -r file; do cp "$execroot/$file" "$out/"; done <<<"$built"
 fi
 
 # A selection with neither stack has no files to ship; its release is the tag

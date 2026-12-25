@@ -52,7 +52,7 @@ Core algorithm implementations extracted from research papers:
 | **RCMG** | Adrian N. Evans (U. Bath) | All rights reserved | No open-source license |
 | **SUSAN** | Stephen Smith (FMRIB) | Crown Copyright | Research only, must not be sold |
 
-**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`RCMGradient`, `SusanGradient`) and the `le_imgproc_contrib` Python module
+**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`RCMGradient`, `SusanGradient`) and the Python modules `le_rcmg_contrib` and `le_imgproc_contrib`
 
 [📄 Full Documentation](imgproc_external/README.md)
 
@@ -77,7 +77,11 @@ tools (`apps/line_analyzer`), evaluation, examples and tests depend on those:
 | `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`) | `lsd/lsd_fgioi.hpp`, `lsd/lsd_edlz.hpp` | `lsd_external` |
 | `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`) | `imgproc/rcmg.hpp`, `imgproc/susan.hpp`, `imgproc/pc_matlab.hpp` | `imgproc_external`, `matlab_coder` |
 | `//libs/lsd/python:le_lsd_contrib` | Python `LsdFGioi`, `LsdEDLZ` | `lib_lsd_contrib` |
-| `//libs/imgproc/python:le_imgproc_contrib` | Python `SusanGradient`, `RCMGradient*` | `lib_imgproc_contrib` |
+| `//libs/imgproc:lib_imgproc_susan` | `imgproc/susan.hpp` | `imgproc_external:susan` |
+| `//libs/imgproc/python:le_imgproc_contrib` | Python `SusanGradient` | `lib_imgproc_susan` |
+| `//libs/imgproc/python:le_rcmg_contrib` | Python `RCMGradient*` | `lib_imgproc_contrib` |
+
+`//python:lsfm_contrib_wheel` packages `le_lsd_contrib` and `le_imgproc_contrib`.
 
 Every one of these targets, and every test that uses them, carries the Bazel
 tag `contrib`, so `bazel build //... --build_tag_filters=-contrib` and
