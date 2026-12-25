@@ -25,6 +25,39 @@ come; each one would have caught a bug that was fixed by hand instead.
   so "fast" and "balanced" find only a few lines with them. Give them presets of
   their own, or offer none.
 
+## Line Analyzer as a web app
+
+A Python package shows the Line Analyzer in Jupyter, in other web pages and on
+its own page: one front end, one Python core on the `lsfm` bindings, and an
+adapter per host. It holds no GPL code, unlike `apps/line_analyzer`. The steps
+build on each other, and each is one change and one pull request.
+
+- **Bindings for the first version.** `detect` releases Python's global lock,
+  parameters tell their type and description, and lines, edge segment maps and
+  line profiles arrive as arrays.
+- **Python core.** A package under `python/` with one session per open
+  analyzer: image, detector, presets, parameters, lines and layers. It answers
+  requests made of a small header and binary buffers, runs without any web
+  dependency, and is usable from a script. A session handles one request at a
+  time.
+- **Front end and hosts.** Detect, tune and inspect in one TypeScript file,
+  used by a notebook widget (anywidget), an HTML element and a page of its own.
+  The web server listens on the own machine only, asks for a token, checks the
+  calling page's address, and takes images as uploads, never as file paths. A
+  separate MIT wheel, an example notebook and a still picture for saved
+  notebooks belong to it.
+- **Line tools.** Edit and freeze lines, line profile, precision and continuity
+  optimizer, quivers, and the NFA filter, whose classes in `edge/nfa.hpp` need
+  bindings.
+- **Remaining detectors.** The application offers 18 variants that the bindings
+  lack: ED, ES, Hough, eight quadrature, four phase congruency, SUSAN, RMG and
+  RCMG. SUSAN may only come through `lsfm-contrib`.
+- **Evaluation.** Accuracy and the ground truth inspector. Its matching lives
+  in the Qt window today and moves into `libs/algorithm` first.
+- **3D plot and the Qt application's end.** Once the web version covers what is
+  used, decide on removing `apps/line_analyzer`, `third-party/qplot` and
+  `third-party/qplot3d`.
+
 ## Other
 
 - **The Cayley form of a line through the origin points elsewhere.** For a
