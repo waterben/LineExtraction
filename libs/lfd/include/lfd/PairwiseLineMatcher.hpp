@@ -109,6 +109,9 @@ class PairwiseLineMatcher {
   static constexpr FT minSine = static_cast<FT>(0.0872);
   /// @brief Lines closer than this many pixels to another one have no reliable side.
   static constexpr FT sideTolerance = static_cast<FT>(2);
+  /// @brief Growth of that tolerance beyond the ends of a line, per length of the line: a small error of its direction
+  /// moves the extended line further the longer it is extended.
+  static constexpr FT sideToleranceGrowth = static_cast<FT>(0.5);
 
   /// @brief A line as the rules need it.
   struct Shape {
@@ -284,15 +287,36 @@ class PairwiseLineMatcher {
     return x;
   }
 
+  /// @brief Get the error to expect of a point's distance to a line.
+  /// @param line The line.
+  /// @param p The point.
+  /// @return The tolerance in pixels, larger for a point beyond the ends of the line.
+  static FT tolerance(const Shape& line, const Vec2<FT>& p) {
+    const FT along = line.direction.dot(p - line.start);
+    const FT beyond = std::max(std::max(-along, along - line.length), FT(0));
+    return sideTolerance * (1 + sideToleranceGrowth * beyond / line.length);
+  }
+
   /// @brief Tell on which side of a line another one lies.
   /// @param line The line with the sides.
   /// @param other The line whose side is asked for.
-  /// @return 1 or -1, or 0 if it is close to the line or crosses it.
+  /// @return 1 or -1, or 0 if it is close to the line, possibly beyond its ends, or crosses it.
   static int side(const Shape& line, const Shape& other) {
     const FT s = line.distance(other.start), e = line.distance(other.end);
-    if (s > sideTolerance && e > sideTolerance) return 1;
-    if (s < -sideTolerance && e < -sideTolerance) return -1;
-    return 0;
+    // the tolerance is never smaller than this, and most lines that fail do so here
+    if (std::min(std::abs(s), std::abs(e)) <= sideTolerance || (s > 0) != (e > 0)) return 0;
+    if (std::abs(s) <= tolerance(line, other.start) || std::abs(e) <= tolerance(line, other.end)) return 0;
+    return s > 0 ? 1 : -1;
+  }
+
+  /// @brief Check if a line lies on another side of a second one in the two images.
+  /// @param a The candidate with the line that has the sides.
+  /// @param b The candidate with the other line.
+  /// @return True if both sides are certain and differ.
+  static bool changesSide(const Node& a, const Node& b) {
+    // the sign alone rules out most pairs
+    if ((a.left.distance(b.left.start) > 0) == (a.right.distance(b.right.start) > 0)) return false;
+    return side(a.left, b.left) * side(a.right, b.right) < 0;
   }
 
   /// @brief Check if two candidates cannot both be matches.
@@ -300,8 +324,8 @@ class PairwiseLineMatcher {
   /// @param b The second candidate.
   /// @return True if they share a line, or if one lies on another side of the other in the two images.
   static bool conflict(const Node& a, const Node& b) {
-    return a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx ||
-           side(a.left, b.left) * side(a.right, b.right) < 0 || side(b.left, a.left) * side(b.right, a.right) < 0;
+    return a.match.queryIdx == b.match.queryIdx || a.match.matchIdx == b.match.matchIdx || changesSide(a, b) ||
+           changesSide(b, a);
   }
 
   /// @brief Choose the matches among the candidates.

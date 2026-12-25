@@ -127,6 +127,35 @@ TYPED_TEST(PairwiseLineMatcherTest, MatchesAnImageTurnedByAnyAngle) {
   }
 }
 
+// The error of one end by less than a pixel puts the far line on the other side of the short one's extension.
+TYPED_TEST(PairwiseLineMatcherTest, ToleratesASmallErrorOfAShortLineFarAway) {
+  typedef Vec2<TypeParam> V;
+  this->left.push_back(LineSegment<TypeParam>(V(100, 100), V(120, 100)));
+  this->right.push_back(LineSegment<TypeParam>(V(115, 105), V(135, static_cast<TypeParam>(105.7))));
+  this->left.push_back(LineSegment<TypeParam>(V(1100, 110), V(1140, 120)));
+  this->right.push_back(LineSegment<TypeParam>(V(1115, 115), V(1155, 125)));
+  this->candidates.clear();
+  for (int i = 0; i != 7; ++i) this->candidates.push_back(DescriptorMatch<TypeParam>(i, i, TypeParam(0)));
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 7U);
+}
+
+// The tolerance grows with the distance a line is extended, but not without limit.
+TYPED_TEST(PairwiseLineMatcherTest, RejectsALineThatChangesSidesBeyondTheEnds) {
+  typedef Vec2<TypeParam> P;
+  this->left = {LineSegment<TypeParam>(P(0, 50), P(100, 50)), LineSegment<TypeParam>(P(200, 80), P(240, 80))};
+  this->right = {this->left[0], LineSegment<TypeParam>(P(200, 20), P(240, 20))};
+  this->candidates = {DescriptorMatch<TypeParam>(0, 0), DescriptorMatch<TypeParam>(1, 1)};
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 1u);
+  matcher.match1D(this->left, this->left, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 2u);
+}
+
 TYPED_TEST(PairwiseLineMatcherTest, StoresTheMissingDistances) {
   this->candidates[1].distance = static_cast<TypeParam>(0.3);
   PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
