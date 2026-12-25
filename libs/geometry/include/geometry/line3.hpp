@@ -373,73 +373,50 @@ class Line3 {
   /// @brief Convert Plücker coordinates to Cayley representation.
   ///
   /// Converts from Plücker line representation (m, l) to the Cayley
-  /// representation (w, s) which is better suited for optimization.
+  /// representation (w, s) which is better suited for optimization. s stands for
+  /// the rotation with the columns l, m / w and their cross product, and w for
+  /// the distance of the line from the origin.
+  ///
+  /// A half turn has no Cayley form. Near one, w comes back negative, which
+  /// stands for the same line with another rotation. Only the direction
+  /// (-1, 0, 0) makes both of them half turns: that line comes back reversed.
   /// @param m Momentum vector (m = p × v).
-  /// @param l Direction vector.
+  /// @param l Direction vector, of unit length.
   /// @param[out] w Scalar component of Cayley representation.
   /// @param[out] s Vector component of Cayley representation.
   static void cayleyRepresentationFromPluecker(const Vec3<FT>& m, const Vec3<FT>& l, FT& w, Vec3<FT>& s) {
-    static const Matx33<FT> I = Matx33<FT>::Identity();
+    const FT sign = FT(1) + l[0] <= LIMITS<FT>::tau() ? FT(-1) : FT(1);
+    const Vec3<FT> q0 = l * sign;
+    Vec3<FT> q1;
 
     // L2 norm
     w = detail::sqrt(m.dot(m));
-
-    Matx33<FT> Q;
-    Q(0, 0) = l[0];
-    Q(1, 0) = l[1];
-    Q(2, 0) = l[2];
-
     if (w <= LIMITS<FT>::tau()) {
-      Vec3<FT> e1, e2, tmp;
-
-      // create orthogonal base
-      tmp[0] = -l[1];  // shift and negate
-      tmp[1] = l[2];
-      tmp[2] = l[0];
-      e1 = l.cross(tmp);
-      e2 = l.cross(e1);
-
-      Q(0, 1) = e1[0];
-      Q(1, 1) = e1[1];
-      Q(2, 1) = e1[2];
-
-      Q(0, 2) = e2[0];
-      Q(1, 2) = e2[1];
-      Q(2, 2) = e2[2];
+      // The line meets the origin, so any vector orthogonal to it will do. The
+      // axis it is farthest from is never parallel to it.
+      Vec3<FT> axis(FT(0), FT(0), FT(0));
+      int least = 0;
+      q0.cwiseAbs().minCoeff(&least);
+      axis[least] = FT(1);
+      q1 = q0.cross(axis);
+      q1 /= detail::sqrt(q1.dot(q1));
     } else {
-      Vec3<FT> lXm = l.cross(m);
-      FT lXmNorm = detail::sqrt(lXm.dot(lXm));
+      q1 = m * (sign / w);
+    }
+    Vec3<FT> q2 = q0.cross(q1);
 
-      Q(0, 1) = m[0] / w;
-      Q(1, 1) = m[1] / w;
-      Q(2, 1) = m[2] / w;
-
-      /*if (lXmNorm < LIMITS<FT>::tau()) {
-          // l is 0 -> set s to 0 and return to prevent div by zero
-          s[0] = 0;
-          s[1] = 0;
-          s[2] = 0;
-          return;
-      } else {*/
-      Q(0, 2) = lXm[0] / lXmNorm;
-      Q(1, 2) = lXm[1] / lXmNorm;
-      Q(2, 2) = lXm[2] / lXmNorm;
-      //}
+    // 1 + trace, which is 0 for a half turn. This and the same sum with the
+    // second and third column negated add up to 2 * (1 + q0[0]).
+    FT d = FT(1) + q0[0] + q1[1] + q2[2];
+    if (d < FT(1.0E-3) * (FT(1) + q0[0])) {
+      w = -w;
+      q1 = -q1;
+      q2 = -q2;
+      d = FT(1) + q0[0] + q1[1] + q2[2];
     }
 
-    Matx33<FT> sx = (Q - I) * ((Q + I).inverse());
-
-    if (!(sx.allFinite())) {  // happens only very rarely
-      Eigen::Matrix<FT, Eigen::Dynamic, Eigen::Dynamic> QpI = (Q + I);
-      Eigen::Matrix<FT, Eigen::Dynamic, Eigen::Dynamic> QpIPseudoInv = pseudoInverse<FT>(QpI);
-
-      sx = (Q - I) * (QpIPseudoInv);
-      w = w * -1;
-    }
-
-    s[0] = sx(2, 1);
-    s[1] = sx(0, 2);
-    s[2] = sx(1, 0);
+    // (Q - I) * (Q + I)^-1 of a rotation Q is (Q - Q^T) / (1 + trace(Q)).
+    s = Vec3<FT>(q1[2] - q2[1], q2[0] - q0[2], q0[1] - q1[0]) / d;
   }
 
   /// @brief Convert Cayley representation (4-vector) to Plücker coordinates.
