@@ -370,6 +370,19 @@ def build_param_ranges(
     return ranges
 
 
+def _gray_values(image: np.ndarray) -> np.ndarray:
+    """Convert a color image to gray, with the values ``load_images`` gives.
+
+    :param image: Grayscale image, or a color image in the order of OpenCV (uint8).
+    :type image: numpy.ndarray
+    :return: Grayscale image (uint8).
+    :rtype: numpy.ndarray
+    """
+    if image.ndim == 2:
+        return image
+    return np.array(Image.fromarray(image[..., ::-1]).convert("L"), dtype=np.uint8)
+
+
 def _compute_gradient_magnitude(gray: np.ndarray) -> np.ndarray:
     """Compute gradient magnitude from a grayscale image using Sobel.
 
@@ -423,7 +436,7 @@ def make_detect_fn(
     ) -> list[Any]:
         """Detect line segments with the given parameters.
 
-        :param src: Grayscale input image (uint8).
+        :param src: Input image, gray or color as the detector takes it (uint8).
         :type src: np.ndarray
         :param params: Parameter configuration as list of name/value dicts.
         :type params: list[dict[str, Any]]
@@ -445,7 +458,7 @@ def make_detect_fn(
 
         # Optional precision refinement
         if precision_opt is not None and segments:
-            mag = _compute_gradient_magnitude(src)
+            mag = _compute_gradient_magnitude(_gray_values(src))
             _, segments = precision_opt.optimize_all(mag, segments)
 
         return segments

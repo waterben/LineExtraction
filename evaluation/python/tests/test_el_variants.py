@@ -52,5 +52,30 @@ def test_a_kept_variant_scores_like_a_new_one(tmp_path: Path, name: str) -> None
     assert kept == score(False)
 
 
+def test_a_color_variant_is_refined_on_gray_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refinement needs one channel, also when the detector takes three."""
+    rng = np.random.default_rng(0)
+    photo = rng.integers(0, 256, (100, 120, 3), np.uint8)
+    photo[30:70, 30:90] = (200, 40, 90)
+    Image.fromarray(photo).save(tmp_path / "a.png")
+    ((_, gray),) = op.load_images([tmp_path], {"a.png"})
+    ((_, color),) = op.load_images([tmp_path], {"a.png"}, color=True)
+    seen = []
+
+    # OpenCV's Python module, which computes the magnitude, is not in this build.
+    def magnitude(image: np.ndarray) -> np.ndarray:
+        seen.append(image)
+        dy, dx = np.gradient(image.astype(np.float32) / 255.0)
+        return np.asarray(np.hypot(dx, dy), np.float32)
+
+    monkeypatch.setattr(op, "_compute_gradient_magnitude", magnitude)
+    op._import_modules()
+    detect = op.make_detect_fn(op._detector_class("Rcmg"), refine=True, keep=True)
+    assert detect(color, [])
+    np.testing.assert_array_equal(seen[0], gray)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
