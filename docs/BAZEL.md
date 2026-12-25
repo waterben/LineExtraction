@@ -577,7 +577,7 @@ types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 
 The Python bindings can be packaged as a pip-installable wheel file (`.whl`).
 The wheel contains all 7 native extension modules with statically linked C++ dependencies
-(OpenCV, Eigen, etc.), so users only need `pip install` — no compiler or system libraries required.
+(OpenCV, Eigen, etc.), so users only need `pip install`, no compiler.
 
 ### Build the Wheel
 
@@ -591,7 +591,7 @@ run several times slower. A release passes it.
 The output file is at:
 
 ```
-bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
+bazel-bin/python/lsfm-0.0.0-cp312-cp312-linux_x86_64.whl
 ```
 
 ### Wheel Contents
@@ -616,7 +616,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 
 ```bash
 # Install into a virtualenv
-pip install bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
+pip install bazel-bin/python/lsfm-0.0.0-cp312-cp312-linux_x86_64.whl
 
 # Or with uv (faster)
 uv pip install bazel-bin/python/lsfm-*.whl
@@ -641,8 +641,8 @@ from lsfm.data import TestImages
 
 ### Distribute to Other Machines
 
-The wheel is a self-contained `.whl` file that can be copied to any Linux x86_64 machine
-with Python 3.12:
+The wheel is one `.whl` file that can be copied to another Linux x86_64 machine that
+meets the requirements below:
 
 ```bash
 # Copy the wheel
@@ -656,8 +656,10 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
 
 - Python 3.12 (matching the `cp312` ABI tag)
 - Linux x86_64
-- `numpy >= 1.24.0` (installed automatically by pip)
-- No C++ compiler, OpenCV, Eigen, or other system libraries needed
+- `numpy >= 1.24.0` and `Pillow >= 10.0.0` (installed automatically by pip)
+- glibc 2.38 or newer for a wheel built on Ubuntu 24.04, as a release's is; on an
+  older system such as Ubuntu 22.04 the modules do not load
+- No C++ compiler, OpenCV or Eigen needed
 
 ### Platform and Python Version
 

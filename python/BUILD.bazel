@@ -55,6 +55,8 @@ py_wheel(
     python_tag = PYTHON_TAG,
     requires = [
         "numpy>=1.24.0",
+        # lsfm.synthetic draws its images with it.
+        "Pillow>=10.0.0",
     ],
     strip_path_prefixes = [
         "libs/algorithm/python",

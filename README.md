@@ -263,7 +263,7 @@ le_imgproc       le_geometry       le_eval
 ### Pip Package (Wheel)
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
-containing all 7 native modules with no external C++ dependencies:
+containing all 7 native modules:
 
 ```bash
 # Build the wheel, optimized
@@ -281,8 +281,8 @@ from lsfm import le_edge, le_geometry
 from lsfm.data import TestImages
 ```
 
-The wheel is self-contained (OpenCV, Eigen etc. statically linked) and can be distributed
-to any Linux x86_64 machine with Python 3.12 — no compiler or system libraries needed.
+OpenCV, Eigen etc. are statically linked, so the wheel runs without a compiler on any
+Linux x86_64 machine with Python 3.12 and glibc 2.38 or newer (Ubuntu 24.04).
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies
