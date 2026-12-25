@@ -11,6 +11,10 @@ CSV format::
     image001.jpg,10.0,20.0,100.0,200.0
     ...
 
+The coordinates in the CSV file are those of the detectors, which put the center
+of the first pixel at 0. The datasets put it elsewhere (:data:`PIXEL_ORIGINS`),
+so the converter shifts their annotations.
+
 Usage::
 
     # York Urban (.mat files)
@@ -36,6 +40,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 
+#: Where the annotations of a dataset put the center of the first pixel, in x and
+#: in y. Wireframe counts from the corner of the image. York Urban lies 1 px beside
+#: the edges in its photos, as if it counted pixels from 1. The strongest gradient
+#: across the annotated lines of the photos confirms both.
+PIXEL_ORIGINS: dict[str, float] = {"york_urban": 1.0, "wireframe": 0.5}
+
+
 class LineSegmentGT(NamedTuple):
     """A ground truth line segment with image association.
 
@@ -58,11 +69,33 @@ class LineSegmentGT(NamedTuple):
     y2: float
 
 
+def to_detector_pixels(
+    segments: list[LineSegmentGT], origin: float
+) -> list[LineSegmentGT]:
+    """Move segments so that the center of the first pixel lies at 0.
+
+    :param segments: Segments as the dataset annotates them.
+    :type segments: list[LineSegmentGT]
+    :param origin: Annotated position of the center of the first pixel.
+    :type origin: float
+    :return: The segments in the coordinates of the detectors.
+    :rtype: list[LineSegmentGT]
+    """
+    return [
+        LineSegmentGT(
+            s.image_name, s.x1 - origin, s.y1 - origin, s.x2 - origin, s.y2 - origin
+        )
+        for s in segments
+    ]
+
+
 def convert_york_urban(
     input_dir: Path,
     image_dir: Path,
 ) -> list[LineSegmentGT]:
     """Convert York Urban .mat annotations to line segments.
+
+    The coordinates stay as annotated, see :func:`to_detector_pixels`.
 
     The York Urban DB stores annotations as MATLAB ``.mat`` files, one per
     image, named ``<ImageStem>LinesAndVP.mat``.  Each file contains:
@@ -221,6 +254,8 @@ def convert_wireframe(
     image_dir: Path,
 ) -> list[LineSegmentGT]:
     """Convert Wireframe .pkl annotations to line segments.
+
+    The coordinates stay as annotated, see :func:`to_detector_pixels`.
 
     The Wireframe dataset stores annotations as pickle files with:
     - ``points``: list of (x, y) junction coordinates
@@ -565,7 +600,7 @@ def main() -> None:
         )
         sys.exit(1)
 
-    write_csv(segments, args.output)
+    write_csv(to_detector_pixels(segments, PIXEL_ORIGINS[args.dataset]), args.output)
 
 
 if __name__ == "__main__":

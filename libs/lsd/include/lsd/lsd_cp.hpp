@@ -388,7 +388,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         FT err_dist = 2,
         int pat_tol = 2,
         int flags = 0)
-      : LsdCCBase<FT, LPT, PT, GRAD, FIT>(th_high, th_low),
+      : LsdCCBase<FT, LPT, PT, GRAD, FIT>(th_low, th_high),
         flags_(flags),
         min_pix_(min_pix),
         max_gap_(max_gap),

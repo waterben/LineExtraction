@@ -33,7 +33,7 @@ The `lfd` library provides a unified framework for:
 - Multiple band configurations
 - Rotation normalization support
 - Template-based for flexible types
-- Its header alone is the target `//libs/lfd:lib_lfd_lbd`, which links no detector and no ARPACK
+- Its header alone is the target `//libs/lfd:lib_lfd_lbd`, which links no detector
 
 **Line Graph Descriptor** (`LineGraphDescriptor.hpp`):
 
@@ -59,7 +59,7 @@ The `lfd` library provides a unified framework for:
 - `GchImgInterpolate` reads the image, `GchGradInterpolate` its gradient split
   by sign and turned to the segment, `GchGradImgInterpolate` both
 - The helper's interpolator decides how a position between pixels is read
-- With the LR descriptor it is the target `//libs/lfd:lib_lfd_lr`, which links no detector and no ARPACK
+- With the LR descriptor it is the target `//libs/lfd:lib_lfd_lr`, which links no detector
 
 #### Point Feature Descriptors
 
@@ -83,29 +83,32 @@ The `lfd` library provides a unified framework for:
 - On photos the average precision rises from 0.37 with LBD alone to 0.63 for flat
   scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
 
-**Line Matcher** (`lineMatching.hpp`):
+**Line Matching** (`lineMatching.hpp`), free functions around OpenCV's binary LBD descriptor:
 
 ```cpp
-// Basic line-to-line matching
-class LineMatching;
+// The best match of each line, if its distance is small enough. The mask is optional: a row for each line of
+// the first image, a column for each line of the second one, and 0 excludes the pair.
+std::vector<cv::DMatch> matches = lsfm::lineMatchingLsdAndCV(img0, img1, lines0, lines1, mask);
 
-// Features:
-// - Descriptor distance-based matching
-// - Bidirectional verification
-// - Confidence scoring
-// - Multiple match strategies
+// Only the matches that both directions agree on
+std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, lines1);
 ```
 
 **Pairwise Line Matcher** (`PairwiseLineMatcher.hpp`):
 
-- Matches between two images
-- Geometric constraint support: angles, crossing points, distances and sides of
-  two lines of one image are compared with the ones of their matches in the
-  other image, so the images may be rotated against each other
-- Distance ratio testing
-- Cross-checking
-- Needs ARPACK, BLAS and SuperLU, so a target using it links `@superlu` and does
-  not build on Windows
+- Implements the graph matching of L. Zhang and R. Koch, "An efficient and robust
+  line segment matching approach based on LBD descriptor and pairwise geometric
+  consistency", JVCIR 24(7), 2013, with the spectral technique of M. Leordeanu
+  and M. Hebert, ICCV 2005
+- Takes a list of candidate pairs and returns the largest group of them that is
+  consistent, each line at most once
+- Compares the angle, the crossing point and the distances of two lines of one
+  image with the ones of their matches in the other image, so the images may be
+  shifted, turned and scaled against each other. A match must also lie on the same
+  side of the others in both images
+- Drops candidates with a descriptor distance above 0.35
+- Needs at least two candidates that agree; time and memory grow with the square
+  of the number of candidates, so filter them first
 
 **Feature Matcher** (`FeatureMatcher.hpp`):
 
@@ -138,6 +141,9 @@ class LineMatching;
 - Moves the lines of the previous frame by the expected movement and pairs them
   with the new lines nearby: the image is divided into 12 by 12 cells, and a
   pair needs lines in the same or in neighboring cells
+- Takes lines that leave the image, before or after the movement: up to one cell
+  outside, a line counts in the cells at the border; farther outside it has no
+  pairs
 - Rejects a pair whose angles differ by more than `angleTh` degrees, measured
   around the circle
 - Rejects a pair whose start points and end points are both more than
@@ -146,9 +152,14 @@ class LineMatching;
 
 **Global Rotation Filter** (`GlobalRotationFilter.hpp`):
 
-- Global rotation estimation
-- Outlier rejection
-- Consistency checking
+- Estimates the rotation between two images from the directions and lengths of
+  all lines, by the direction histograms of the same paper, with bins of 10
+  degrees
+- Rejects a pair whose angle is more than 22.5 degrees off that rotation, if the
+  histograms of both images are similar after it and no clearly different rotation
+  fits nearly as well
+- Rejects a pair whose lines differ in length by more than 4 times the shorter
+  one, and every line without a length
 
 #### Point Filtering
 
@@ -159,8 +170,9 @@ class LineMatching;
 
 **Motion Point Filter** (`MotionPointFilter.hpp`):
 
-- Optical flow consistency
-- Motion validation
+- Moves the points of the previous frame by the expected movement and pairs them
+  with the new points in the same or in neighboring cells, by the same 12 by 12
+  cells and the same rule for the border as the motion line filter
 
 ### Feature Tools
 

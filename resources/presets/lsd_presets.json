@@ -5,348 +5,432 @@
     ],
     "num_images": 102,
     "num_gt_segments": 12122,
-    "num_samples": 10,
+    "num_samples": 500,
     "match_threshold": 5.0,
     "seed": 42,
+    "min_recall_share": 0.5,
     "refine": false,
-    "total_duration_seconds": 4911.0
+    "total_duration_seconds": 4335.5
   },
   "detectors": {
     "LsdCC": {
       "fast": {
         "params": {
-          "nms_th_low": 0.002239,
-          "nms_th_high": 0.047399,
-          "edge_min_pixels": 20,
-          "edge_max_gap": 3,
-          "split_error_distance": 2.234374
+          "nms_th_low": 0.105214,
+          "nms_th_high": 0.165445,
+          "edge_min_pixels": 56,
+          "edge_max_gap": 4,
+          "split_error_distance": 2.28937
         },
-        "score": 0.093704,
-        "configs_evaluated": 10,
-        "duration_seconds": 173.3
+        "score": 0.2292,
+        "precision": 0.2292,
+        "recall": 0.142779,
+        "f1": 0.15691,
+        "configs_evaluated": 1001,
+        "duration_seconds": 135.2
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.002239,
-          "nms_th_high": 0.047399,
-          "edge_min_pixels": 20,
-          "edge_max_gap": 3,
-          "split_error_distance": 2.234374
+          "nms_th_low": 0.081442,
+          "nms_th_high": 0.15802,
+          "edge_min_pixels": 28,
+          "edge_max_gap": 5,
+          "split_error_distance": 3.250913
         },
-        "score": 0.139819,
-        "configs_evaluated": 10,
-        "duration_seconds": 170.4
+        "score": 0.189922,
+        "precision": 0.170743,
+        "recall": 0.282669,
+        "f1": 0.189922,
+        "configs_evaluated": 1001,
+        "duration_seconds": 135.2
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.018894,
-          "nms_th_high": 0.005035,
-          "edge_min_pixels": 6,
+          "nms_th_low": 0.017692,
+          "nms_th_high": 0.041501,
+          "edge_min_pixels": 5,
           "edge_max_gap": 5,
-          "split_error_distance": 3.278667
+          "split_error_distance": 2.40455
         },
-        "score": 0.491296,
-        "configs_evaluated": 10,
-        "duration_seconds": 169.7
+        "score": 0.506847,
+        "precision": 0.025683,
+        "recall": 0.506847,
+        "f1": 0.047508,
+        "configs_evaluated": 1001,
+        "duration_seconds": 135.2
       }
     },
     "LsdCP": {
       "fast": {
         "params": {
-          "nms_th_low": 0.003171,
-          "nms_th_high": 0.0477,
-          "edge_min_pixels": 19,
-          "edge_max_gap": 5,
-          "split_error_distance": 4.137788,
+          "nms_th_low": 0.111715,
+          "nms_th_high": 0.126748,
+          "edge_min_pixels": 55,
+          "edge_max_gap": 1,
+          "split_error_distance": 1.669794,
           "edge_pattern_tolerance": 2
         },
-        "score": 0.082775,
-        "configs_evaluated": 10,
-        "duration_seconds": 133.9
+        "score": 0.237474,
+        "precision": 0.237474,
+        "recall": 0.128553,
+        "f1": 0.146912,
+        "configs_evaluated": 1001,
+        "duration_seconds": 172.5
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.003171,
-          "nms_th_high": 0.0477,
-          "edge_min_pixels": 19,
-          "edge_max_gap": 5,
-          "split_error_distance": 4.137788,
-          "edge_pattern_tolerance": 2
+          "nms_th_low": 0.045859,
+          "nms_th_high": 0.107323,
+          "edge_min_pixels": 34,
+          "edge_max_gap": 3,
+          "split_error_distance": 1.950603,
+          "edge_pattern_tolerance": 5
         },
-        "score": 0.126078,
-        "configs_evaluated": 10,
-        "duration_seconds": 133.5
+        "score": 0.184235,
+        "precision": 0.173158,
+        "recall": 0.25426,
+        "f1": 0.184235,
+        "configs_evaluated": 1001,
+        "duration_seconds": 172.5
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.019698,
-          "nms_th_high": 0.026004,
+          "nms_th_low": 0.00879,
+          "nms_th_high": 0.017041,
           "edge_min_pixels": 3,
-          "edge_max_gap": 5,
-          "split_error_distance": 3.561384,
-          "edge_pattern_tolerance": 1
+          "edge_max_gap": 4,
+          "split_error_distance": 4.096099,
+          "edge_pattern_tolerance": 2
         },
-        "score": 0.464934,
-        "configs_evaluated": 10,
-        "duration_seconds": 133.9
+        "score": 0.471337,
+        "precision": 0.011817,
+        "recall": 0.471337,
+        "f1": 0.022636,
+        "configs_evaluated": 1001,
+        "duration_seconds": 172.5
       }
     },
     "LsdBurns": {
       "fast": {
         "params": {
-          "nms_th_low": 0.013716,
-          "nms_th_high": 0.007539,
-          "edge_min_pixels": 20,
-          "edge_partitions": 19
+          "nms_th_low": 0.085795,
+          "nms_th_high": 0.232631,
+          "edge_min_pixels": 110,
+          "edge_partitions": 8
         },
-        "score": 0.049871,
-        "configs_evaluated": 10,
-        "duration_seconds": 259.9
+        "score": 0.268717,
+        "precision": 0.268717,
+        "recall": 0.1541,
+        "f1": 0.171456,
+        "configs_evaluated": 1001,
+        "duration_seconds": 288.9
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.013716,
-          "nms_th_high": 0.007539,
-          "edge_min_pixels": 20,
-          "edge_partitions": 19
+          "nms_th_low": 0.048729,
+          "nms_th_high": 0.124463,
+          "edge_min_pixels": 72,
+          "edge_partitions": 8
         },
-        "score": 0.081686,
-        "configs_evaluated": 10,
-        "duration_seconds": 258.7
+        "score": 0.211645,
+        "precision": 0.196484,
+        "recall": 0.301596,
+        "f1": 0.211645,
+        "configs_evaluated": 1001,
+        "duration_seconds": 288.9
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.012743,
-          "nms_th_high": 0.025062,
-          "edge_min_pixels": 5,
-          "edge_partitions": 6
+          "nms_th_low": 0.021311,
+          "nms_th_high": 0.030803,
+          "edge_min_pixels": 4,
+          "edge_partitions": 8
         },
-        "score": 0.501891,
-        "configs_evaluated": 10,
-        "duration_seconds": 261.9
+        "score": 0.508057,
+        "precision": 0.011772,
+        "recall": 0.508057,
+        "f1": 0.022693,
+        "configs_evaluated": 1001,
+        "duration_seconds": 288.9
       }
     },
     "LsdFBW": {
       "fast": {
         "params": {
-          "nms_th_low": 0.019458,
-          "nms_th_high": 0.04246,
-          "edge_min_pixels": 19,
-          "angle_th": 10.027257
+          "nms_th_low": 0.076428,
+          "nms_th_high": 0.184598,
+          "edge_min_pixels": 129,
+          "angle_th": 39.671988
         },
-        "score": 0.064638,
-        "configs_evaluated": 10,
-        "duration_seconds": 264.7
+        "score": 0.275094,
+        "precision": 0.275094,
+        "recall": 0.166328,
+        "f1": 0.182104,
+        "configs_evaluated": 1001,
+        "duration_seconds": 365.6
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.019458,
-          "nms_th_high": 0.04246,
-          "edge_min_pixels": 19,
-          "angle_th": 10.027257
+          "nms_th_low": 0.054635,
+          "nms_th_high": 0.134207,
+          "edge_min_pixels": 60,
+          "angle_th": 17.776632
         },
-        "score": 0.108412,
-        "configs_evaluated": 10,
-        "duration_seconds": 266.1
+        "score": 0.217445,
+        "precision": 0.19416,
+        "recall": 0.32698,
+        "f1": 0.217445,
+        "configs_evaluated": 1001,
+        "duration_seconds": 365.6
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.01986,
-          "nms_th_high": 0.032787,
-          "edge_min_pixels": 6,
-          "angle_th": 28.366475
+          "nms_th_low": 0.022336,
+          "nms_th_high": 0.037436,
+          "edge_min_pixels": 4,
+          "angle_th": 13.051159
         },
-        "score": 0.513717,
-        "configs_evaluated": 10,
-        "duration_seconds": 264.5
+        "score": 0.520403,
+        "precision": 0.014801,
+        "recall": 0.520403,
+        "f1": 0.02829,
+        "configs_evaluated": 1001,
+        "duration_seconds": 365.6
       }
     },
     "LsdFGioi": {
       "fast": {
         "params": {
-          "quant_error": 2.148628,
-          "angle_th": 25.96245,
-          "log_eps": 2.85176,
-          "density_th": 0.439772,
-          "bins": 941
+          "quant_error": 8.96586,
+          "angle_th": 36.385055,
+          "log_eps": 79.402007,
+          "density_th": 0.166417,
+          "bins": 709
         },
-        "score": 0.094939,
-        "configs_evaluated": 10,
-        "duration_seconds": 170.2
+        "score": 0.283665,
+        "precision": 0.283665,
+        "recall": 0.151175,
+        "f1": 0.172336,
+        "configs_evaluated": 1001,
+        "duration_seconds": 2157.2
       },
       "balanced": {
         "params": {
-          "quant_error": 2.148628,
-          "angle_th": 25.96245,
-          "log_eps": 2.85176,
-          "density_th": 0.439772,
-          "bins": 941
+          "quant_error": 5.232393,
+          "angle_th": 40.784639,
+          "log_eps": 35.075413,
+          "density_th": 0.232254,
+          "bins": 1696
         },
-        "score": 0.144872,
-        "configs_evaluated": 10,
-        "duration_seconds": 169.9
+        "score": 0.216921,
+        "precision": 0.208215,
+        "recall": 0.300296,
+        "f1": 0.216921,
+        "configs_evaluated": 1001,
+        "duration_seconds": 2157.2
       },
       "accurate": {
         "params": {
-          "quant_error": 0.603781,
-          "angle_th": 28.367113,
-          "log_eps": -1.00139,
-          "density_th": 0.332666,
-          "bins": 779
+          "quant_error": 2.411755,
+          "angle_th": 40.731128,
+          "log_eps": -3.520149,
+          "density_th": 0.290891,
+          "bins": 407
         },
-        "score": 0.461251,
-        "configs_evaluated": 10,
-        "duration_seconds": 166.2
+        "score": 0.495727,
+        "precision": 0.082388,
+        "recall": 0.495727,
+        "f1": 0.132822,
+        "configs_evaluated": 1001,
+        "duration_seconds": 2157.2
       }
     },
     "LsdEDLZ": {
       "fast": {
         "params": {
-          "grad_th": 20.45965,
-          "anchor_th": 2.529848,
-          "scan_int": 3,
-          "min_len": 30,
-          "fit_error": 2.600433,
-          "validate": false
+          "grad_th": 128.306975,
+          "anchor_th": 1.852745,
+          "scan_int": 4,
+          "min_len": 46,
+          "fit_error": 2.370616,
+          "validate": true
         },
-        "score": 0.115222,
-        "configs_evaluated": 10,
-        "duration_seconds": 63.1
+        "score": 0.223013,
+        "precision": 0.223013,
+        "recall": 0.138465,
+        "f1": 0.149475,
+        "configs_evaluated": 1001,
+        "duration_seconds": 262.6
       },
       "balanced": {
         "params": {
-          "grad_th": 20.45965,
-          "anchor_th": 2.529848,
-          "scan_int": 3,
-          "min_len": 30,
-          "fit_error": 2.600433,
-          "validate": false
+          "grad_th": 110.203938,
+          "anchor_th": 17.335708,
+          "scan_int": 1,
+          "min_len": 23,
+          "fit_error": 1.720677,
+          "validate": true
         },
-        "score": 0.137912,
-        "configs_evaluated": 10,
-        "duration_seconds": 63.1
+        "score": 0.179624,
+        "precision": 0.158851,
+        "recall": 0.274507,
+        "f1": 0.179624,
+        "configs_evaluated": 1001,
+        "duration_seconds": 262.6
       },
       "accurate": {
         "params": {
-          "grad_th": 14.635413,
-          "anchor_th": 1.063865,
+          "grad_th": 79.050243,
+          "anchor_th": 6.286206,
           "scan_int": 1,
-          "min_len": 11,
-          "fit_error": 1.584615,
+          "min_len": 5,
+          "fit_error": 1.012614,
           "validate": false
         },
-        "score": 0.380833,
-        "configs_evaluated": 10,
-        "duration_seconds": 63.2
+        "score": 0.412169,
+        "precision": 0.033228,
+        "recall": 0.412169,
+        "f1": 0.059256,
+        "configs_evaluated": 1001,
+        "duration_seconds": 262.6
       }
     },
     "LsdEL": {
       "fast": {
         "params": {
-          "nms_th_low": 0.003171,
-          "nms_th_high": 0.0477,
-          "edge_min_pixels": 19,
-          "split_error_distance": 3.034797
+          "nms_th_low": 0.112156,
+          "nms_th_high": 0.270395,
+          "edge_min_pixels": 156,
+          "split_error_distance": 9.36096
         },
-        "score": 0.035836,
-        "configs_evaluated": 10,
-        "duration_seconds": 217.9
+        "score": 0.17783,
+        "precision": 0.17783,
+        "recall": 0.130378,
+        "f1": 0.131413,
+        "configs_evaluated": 1001,
+        "duration_seconds": 142.2
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.003171,
-          "nms_th_high": 0.0477,
-          "edge_min_pixels": 19,
-          "split_error_distance": 3.034797
+          "nms_th_low": 0.067695,
+          "nms_th_high": 0.103288,
+          "edge_min_pixels": 92,
+          "split_error_distance": 7.996784
         },
-        "score": 0.063601,
-        "configs_evaluated": 10,
-        "duration_seconds": 217.6
+        "score": 0.164612,
+        "precision": 0.142363,
+        "recall": 0.253939,
+        "f1": 0.164612,
+        "configs_evaluated": 1001,
+        "duration_seconds": 142.2
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.00284,
-          "nms_th_high": 0.048819,
-          "edge_min_pixels": 9,
-          "split_error_distance": 2.552315
+          "nms_th_low": 0.006557,
+          "nms_th_high": 0.05524,
+          "edge_min_pixels": 11,
+          "split_error_distance": 2.378133
         },
-        "score": 0.465597,
-        "configs_evaluated": 10,
-        "duration_seconds": 217.6
+        "score": 0.476294,
+        "precision": 0.02878,
+        "recall": 0.476294,
+        "f1": 0.052491,
+        "configs_evaluated": 1001,
+        "duration_seconds": 142.2
       }
     },
     "LsdEP": {
       "fast": {
         "params": {
-          "nms_th_low": 0.003171,
-          "nms_th_high": 0.0477,
-          "edge_min_pixels": 19,
-          "split_error_distance": 3.034797
+          "nms_th_low": 0.126051,
+          "nms_th_high": 0.268939,
+          "edge_min_pixels": 149,
+          "split_error_distance": 8.468791
         },
-        "score": 0.036806,
-        "configs_evaluated": 10,
-        "duration_seconds": 176.7
+        "score": 0.162483,
+        "precision": 0.162483,
+        "recall": 0.138049,
+        "f1": 0.129188,
+        "configs_evaluated": 1001,
+        "duration_seconds": 155.9
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.003171,
-          "nms_th_high": 0.0477,
-          "edge_min_pixels": 19,
-          "split_error_distance": 3.034797
+          "nms_th_low": 0.067695,
+          "nms_th_high": 0.103288,
+          "edge_min_pixels": 92,
+          "split_error_distance": 7.996784
         },
-        "score": 0.065158,
-        "configs_evaluated": 10,
-        "duration_seconds": 178.4
+        "score": 0.156728,
+        "precision": 0.12759,
+        "recall": 0.268254,
+        "f1": 0.156728,
+        "configs_evaluated": 1001,
+        "duration_seconds": 155.9
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.00284,
-          "nms_th_high": 0.048819,
-          "edge_min_pixels": 9,
-          "split_error_distance": 2.552315
+          "nms_th_low": 0.007155,
+          "nms_th_high": 0.039129,
+          "edge_min_pixels": 4,
+          "split_error_distance": 2.957997
         },
-        "score": 0.463524,
-        "configs_evaluated": 10,
-        "duration_seconds": 177.4
+        "score": 0.472635,
+        "precision": 0.019088,
+        "recall": 0.472635,
+        "f1": 0.035845,
+        "configs_evaluated": 1001,
+        "duration_seconds": 155.9
       }
     },
     "LsdHoughP": {
       "fast": {
         "params": {
-          "nms_th_low": 0.004,
-          "nms_th_high": 0.012,
-          "hough_rho": 1.334272,
-          "hough_vote_th": 200,
-          "edge_min_len": 22.701814,
-          "edge_max_gap": 1.18526
+          "nms_th_low": 0.098634,
+          "nms_th_high": 0.298445,
+          "hough_rho": 0.714375,
+          "hough_vote_th": 65,
+          "edge_min_len": 32.169465,
+          "edge_max_gap": 9.857341
         },
-        "score": 0.035666,
-        "configs_evaluated": 10,
-        "duration_seconds": 178.7
+        "score": 0.084953,
+        "precision": 0.084953,
+        "recall": 0.068152,
+        "f1": 0.064078,
+        "configs_evaluated": 1001,
+        "duration_seconds": 655.5
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.017162,
-          "nms_th_high": 0.007324,
-          "hough_rho": 0.545606,
-          "hough_vote_th": 129,
-          "edge_min_len": 29.559465,
-          "edge_max_gap": 2.00835
+          "nms_th_low": 0.068886,
+          "nms_th_high": 0.3312,
+          "hough_rho": 0.708153,
+          "hough_vote_th": 33,
+          "edge_min_len": 27.475679,
+          "edge_max_gap": 7.297206
         },
-        "score": 0.02938,
-        "configs_evaluated": 300
+        "score": 0.075974,
+        "precision": 0.06727,
+        "recall": 0.11933,
+        "f1": 0.075974,
+        "configs_evaluated": 1001,
+        "duration_seconds": 655.5
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.014996,
-          "nms_th_high": 0.047235,
-          "hough_rho": 0.501947,
-          "hough_vote_th": 62,
-          "edge_min_len": 9.585113,
-          "edge_max_gap": 3.73818
+          "nms_th_low": 0.094895,
+          "nms_th_high": 0.123655,
+          "hough_rho": 0.678129,
+          "hough_vote_th": 13,
+          "edge_min_len": 9.25545,
+          "edge_max_gap": 9.150512
         },
-        "score": 0.097285,
-        "configs_evaluated": 300
+        "score": 0.197646,
+        "precision": 0.024494,
+        "recall": 0.197646,
+        "f1": 0.041134,
+        "configs_evaluated": 1001,
+        "duration_seconds": 655.5
       }
     }
   }

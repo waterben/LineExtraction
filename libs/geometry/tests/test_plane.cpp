@@ -80,3 +80,28 @@ TEST(PlaneTest, RotateAroundOriginAndPivot) {
   EXPECT_NEAR(q.normal().y(), -1.f, 1e-6f);
   EXPECT_NEAR(q.distance(Vec3f(4, 5, 9)), 0.f, 1e-5f);
 }
+
+TEST(PlaneTest, IntersectsALineFromBothSides) {
+  const Planef p(Vec3f(0, 0, 2), Vec3f(0, 0, 1));  // z=2
+  for (const float dir : {1.f, -1.f}) {
+    const Line3f l(Vec3f(3, 4, 7), Vec3f(0, 0, dir));
+    EXPECT_TRUE(p.intersection(l)) << dir;
+    Vec3f ip(0, 0, 0);
+    ASSERT_TRUE(p.intersection(l, ip)) << dir;
+    EXPECT_NEAR(ip.x(), 3.f, 1e-6f);
+    EXPECT_NEAR(ip.y(), 4.f, 1e-6f);
+    EXPECT_NEAR(ip.z(), 2.f, 1e-6f);
+  }
+
+  const Line3f parallel(Vec3f(0, 0, 0), Vec3f(1, 0, 0));
+  Vec3f ip;
+  EXPECT_FALSE(p.intersection(parallel));
+  EXPECT_FALSE(p.intersection(parallel, ip));
+}
+
+TEST(PlaneTest, KnowsParallelPlanes) {
+  const Planef p(0.f, Vec3f(0, 0, 1));
+  EXPECT_TRUE(p.intersection(Planef(1.f, Vec3f(0, 1, 0))));
+  EXPECT_FALSE(p.intersection(Planef(1.f, Vec3f(0, 0, 1))));
+  EXPECT_FALSE(p.intersection(Planef(1.f, Vec3f(0, 0, -1))));
+}

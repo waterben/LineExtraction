@@ -434,36 +434,29 @@ TEST(CpuPath, BadLinesAreRefusedByName) {
   expect_refused([&] { motion.candidates({good}, {good}, Vec2f(0.0F, 2.0F * kLimit)); }, "moved) got line 0");
 }
 
-TEST(CpuPath, AMovedLineOutsideTheBinsIsRefused) {
-  const Lines current{line(10.0F, 10.0F, 60.0F, 40.0F)};
-  SwitchedMotionLineFilter filter = cpu_motion();
-  // The grid ends at 12/11 of the image: x 698.18 and y 523.64.
-  const Lines previous{line(600.0F, 400.0F, 690.0F, 420.0F)};
-  EXPECT_NO_THROW(filter.candidates(current, previous, Vec2f(8.0F, 0.0F)));
-  EXPECT_NO_THROW(filter.candidates(current, previous, Vec2f(-5000.0F, -5000.0F)));
-  expect_refused([&] { filter.candidates(current, previous, Vec2f(9.0F, 0.0F)); }, "line 0 of the previous frame");
-  expect_refused([&] { filter.candidates(current, previous, Vec2f(0.0F, 104.0F)); }, "line 0 of the previous frame");
+/// @brief Lines inside, at the border and far outside the image, some of which stopped earlier motion filters.
+const Lines kLinesAnywhere{
+    line(10.0F, 10.0F, 60.0F, 40.0F),       line(600.0F, 400.0F, 690.0F, 420.0F),
+    line(500.0F, 300.0F, 640.0F, 20.0F),    line(-30.0F, 100.0F, -20.0F, 200.0F),
+    line(0.0F, 0.0F, 219000.0F, 160000.0F), line(572493.875F, 613775.062F, 11182.5566F, 613920.562F),
+    line(-9000.0F, 240.0F, 9000.0F, 241.0F)};
+
+TEST(CpuPath, LinesOutsideTheImageHaveThePairsOfMotionLineFilter) {
+  SwitchedMotionLineFilter filter = cpu_motion(motion_spec(30.0F, 0.0F));
+  for (const Vec2f& movement : {Vec2f(0.0F, 0.0F), Vec2f(9.0F, 104.0F), Vec2f(-5000.0F, -5000.0F)}) {
+    SCOPED_TRACE(movement.x());
+    EXPECT_EQ(indices(filter.candidates(kLinesAnywhere, kLinesAnywhere, movement)),
+              motion_reference(kLinesAnywhere, kLinesAnywhere, movement, filter.spec()));
+  }
 }
 
-TEST(CpuPath, ALineWhoseLastCellIsRoundedOutOfTheGridIsRefused) {
-  MotionFilterSpec spec;
-  spec.width = 1920;
-  spec.height = 1080;
-  SwitchedMotionLineFilter filter = cpu_motion(spec);
-  const Lines line_inside{line(1600.0F, 800.0F, 1920.0F, 60.0F)};
-  expect_refused([&] { filter.candidates(line_inside, line_inside, Vec2f(0.0F, 0.0F)); }, "leaves the grid of bins");
-}
-
-TEST(CpuPath, ANewLineTooManyBinsAwayIsRefused) {
+TEST(CpuPath, AMovedLineMoreThanACellOutsideHasNoPair) {
+  // A cell is 53.3 pixels wide. The line starts at x 600 and is moved to 690 and to 700, on both sides of 693.3.
+  const Lines previous{line(600.0F, 400.0F, 620.0F, 400.0F)};
+  const Lines current{line(630.0F, 400.0F, 639.0F, 400.0F)};
   SwitchedMotionLineFilter filter = cpu_motion();
-  const Lines previous{line(10.0F, 10.0F, 60.0F, 40.0F)};
-  const Vec2f still(0.0F, 0.0F);
-  // MotionLineFilter never returns for this line.
-  const Lines endless{line(572493.875F, 613775.062F, 11182.5566F, 613920.562F)};
-  expect_refused([&] { filter.candidates(endless, previous, still); }, "beyond 4096 bins");
-  // 4096 bins are 218453 pixels.
-  EXPECT_NO_THROW(filter.candidates({line(0.0F, 0.0F, 218000.0F, 160000.0F)}, previous, still));
-  expect_refused([&] { filter.candidates({line(0.0F, 0.0F, 219000.0F, 0.0F)}, previous, still); }, "beyond 4096 bins");
+  EXPECT_EQ(indices(filter.candidates(current, previous, Vec2f(90.0F, 0.0F))), (Pairs{{0, 0}}));
+  EXPECT_TRUE(filter.candidates(current, previous, Vec2f(100.0F, 0.0F)).empty());
 }
 
 #if defined(LSFM_WITH_CUDA)
@@ -511,6 +504,16 @@ TEST(DevicePath, MotionDeviceMatchesCpu) {
     for (const int count : {2000, 1, 65, 300}) {
       expect_device_equals_cpu(device, two_views(count, 8, 20.0F), Vec2f(12.5F, 3.25F));
     }
+  }
+}
+
+TEST(DevicePath, LinesOutsideTheImageHaveThePairsOfTheCpu) {
+  if (!have_device()) return;
+  SwitchedMotionLineFilter device(motion_spec(30.0F, 0.0F), policy_of(BackendMode::kCuda));
+  for (const Vec2f& movement : {Vec2f(0.0F, 0.0F), Vec2f(9.0F, 104.0F), Vec2f(-5000.0F, -5000.0F)}) {
+    SCOPED_TRACE(movement.x());
+    expect_device_equals_cpu(device, {kLinesAnywhere, kLinesAnywhere}, movement);
+    expect_device_equals_cpu(device, two_views(500, 12, 400.0F), movement);
   }
 }
 

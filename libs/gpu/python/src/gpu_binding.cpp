@@ -210,9 +210,9 @@ void bind_line_filters(py::module_& m) {
           py::arg("current"), py::arg("previous"), py::arg("movement") = std::make_pair(0.0F, 0.0F),
           "The pairs of two lists of le_geometry.LineSegment as an int32 array of rows (index in current, index in\n"
           "previous), sorted. movement is that of the image from the previous frame to the new one, (x, y) in pixels.\n"
-          "Raises ValueError for a movement or a line that is not finite, a line that reaches too far from the origin\n"
-          "and a line of the previous frame that leaves the filter's grid of bins after the movement; the message\n"
-          "names the line.")
+          "A line more than 1/12 of the image size outside the image has no pair. Raises ValueError for a movement or "
+          "a\n"
+          "line that is not finite and a line that reaches too far from the origin; the message names the line.")
       .def_property_readonly(
           "operation", [](const SwitchedMotionLineFilter&) { return motion_filter_operation(); },
           "The operation name of the policy and the calibration, 'filter.motion'.");

@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <opencv2/features2d.hpp>
 #include <opencv2/highgui/highgui.hpp>
 
 #include <iostream>
@@ -30,11 +31,6 @@
 
 #define MATCHES_DIST_THRESHOLD_LM 75  // 25
 
-typedef double FT;
-
-using namespace cv;
-using namespace cv::line_descriptor;
-
 namespace lsfm {
 
 /// @brief Convert a vector of LineSegment objects to a vector of KeyLine objects.
@@ -44,10 +40,10 @@ namespace lsfm {
 /// @param octave Octave level for the KeyLine (default: 0)
 /// @return Vector of KeyLine objects corresponding to the input line segments
 template <class FT>
-std::vector<KeyLine> lineSegment2KeyLine(const std::vector<LineSegment<FT>>& lines0,
-                                         const cv::Mat& cam0gray,
-                                         int octave = 0) {
-  std::vector<KeyLine> klV0;
+std::vector<cv::line_descriptor::KeyLine> lineSegment2KeyLine(const std::vector<LineSegment<FT>>& lines0,
+                                                              const cv::Mat& cam0gray,
+                                                              int octave = 0) {
+  std::vector<cv::line_descriptor::KeyLine> klV0;
   klV0.reserve(lines0.size());
   for (size_t i = 0; i < lines0.size(); ++i) {
     klV0.push_back(lineSegment2KeyLine(lines0[i], cam0gray, static_cast<int>(i), octave));
@@ -63,7 +59,10 @@ std::vector<KeyLine> lineSegment2KeyLine(const std::vector<LineSegment<FT>>& lin
 /// @param octave Octave level for the KeyLine (default: 0)
 /// @return KeyLine representation of the input line segment
 template <class FT>
-KeyLine lineSegment2KeyLine(const LineSegment<FT>& ls, const cv::Mat& img, int classId = 0, int octave = 0) {
+cv::line_descriptor::KeyLine lineSegment2KeyLine(const LineSegment<FT>& ls,
+                                                 const cv::Mat& img,
+                                                 int classId = 0,
+                                                 int octave = 0) {
   int imgMaxSize = std::max(img.size().width, img.size().height);
   return lineSegment2KeyLine(ls, imgMaxSize, classId, octave);
 }
@@ -77,8 +76,11 @@ KeyLine lineSegment2KeyLine(const LineSegment<FT>& ls, const cv::Mat& img, int c
 /// @param octave Octave level for the KeyLine (default: 0)
 /// @return KeyLine representation of the input line segment
 template <class FT>
-KeyLine lineSegment2KeyLine(const LineSegment<FT>& ls, const int& imgMaxSize, int classId = 0, int octave = 0) {
-  KeyLine kl;
+cv::line_descriptor::KeyLine lineSegment2KeyLine(const LineSegment<FT>& ls,
+                                                 const int& imgMaxSize,
+                                                 int classId = 0,
+                                                 int octave = 0) {
+  cv::line_descriptor::KeyLine kl;
 
   kl.startPointX = static_cast<float>(ls.startPoint().x());
   kl.startPointY = static_cast<float>(ls.startPoint().y());
@@ -108,7 +110,7 @@ KeyLine lineSegment2KeyLine(const LineSegment<FT>& ls, const int& imgMaxSize, in
 /// @param kl Input KeyLine to convert
 /// @return LineSegment representation of the input KeyLine
 template <class FType>
-LineSegment<FType> keyLine2LineSegment(const KeyLine& kl) {
+LineSegment<FType> keyLine2LineSegment(const cv::line_descriptor::KeyLine& kl) {
   return LineSegment<FType>(kl.getStartPoint(), kl.getEndPoint(), kl.octave);
 }
 
@@ -118,7 +120,7 @@ LineSegment<FType> keyLine2LineSegment(const KeyLine& kl) {
 /// @param klV Input vector of KeyLine objects to convert
 /// @return Vector of LineSegment objects corresponding to the input KeyLines
 template <class FType>
-std::vector<LineSegment<FType>> keyLine2LineSegment(const std::vector<KeyLine>& klV) {
+std::vector<LineSegment<FType>> keyLine2LineSegment(const std::vector<cv::line_descriptor::KeyLine>& klV) {
   std::vector<LineSegment<FType>> lsV;
   lsV.reserve(klV.size());
   for (size_t i = 0; i < klV.size(); ++i) {
@@ -221,7 +223,7 @@ cv::Mat drawKeyLineMatches(const cv::Mat& img1,
                            const GV& l1,
                            const cv::Mat& img2,
                            const GV& l2,
-                           const std::vector<DMatch>& matches,
+                           const std::vector<cv::DMatch>& matches,
                            const std::vector<int>& lineNumber = std::vector<int>(),
                            bool connect = false) {
   cv::Size size(img1.cols + img2.cols, MAX(img1.rows, img2.rows));
@@ -233,7 +235,7 @@ cv::Mat drawKeyLineMatches(const cv::Mat& img1,
   outImgR = outImg(cv::Rect(img1.cols, 0, img2.cols, img2.rows));
 
   if (img1.type() == CV_8U)
-    cvtColor(img1, outImgL, cv::COLOR_GRAY2BGR);
+    cv::cvtColor(img1, outImgL, cv::COLOR_GRAY2BGR);
   else
     img1.copyTo(outImgL);
 
@@ -247,7 +249,7 @@ cv::Mat drawKeyLineMatches(const cv::Mat& img1,
 
   bool useNumbers = (lineNumber.size() > 0);
   int idx = 0;
-  for_each(matches.begin(), matches.end(), [&](const DMatch& m) {
+  for_each(matches.begin(), matches.end(), [&](const cv::DMatch& m) {
     cv::Vec3i color(20 + rng.uniform(0, 225), 20 + rng.uniform(0, 225), 20 + rng.uniform(0, 225));
 
     const size_t query = static_cast<size_t>(m.queryIdx), train = static_cast<size_t>(m.trainIdx);
@@ -377,22 +379,25 @@ cv::Mat drawKeyLineMatches(const cv::Mat& img1,
 /// Matches are filtered by MATCHES_DIST_THRESHOLD_LM distance threshold.
 /// @param lsd_descr0 Descriptor matrix for the first (query) set of lines
 /// @param lsd_descr1 Descriptor matrix for the second (train) set of lines
-/// @param mask Optional mask restricting which descriptor pairs to compare
+/// @param mask Which pairs may match (CV_8UC1): a row for each query, a column for each train descriptor, 0 excludes
+///             the pair. All pairs may match if it is empty.
 /// @return Vector of good DMatch objects passing the distance threshold
-inline std::vector<DMatch> lineMatchingLsdAndCV(const cv::Mat& lsd_descr0,
-                                                const cv::Mat& lsd_descr1,
-                                                cv::Mat mask = cv::Mat::ones(0, 0, CV_8UC1)) {
-  if (mask.rows == 0 && mask.cols == 0) mask = cv::Mat::ones(lsd_descr0.rows, lsd_descr1.rows, CV_8UC1);
-
-  /* create a BinaryDescriptorMatcher object */
-  Ptr<BinaryDescriptorMatcher> bdm = BinaryDescriptorMatcher::createBinaryDescriptorMatcher();
-
+inline std::vector<cv::DMatch> lineMatchingLsdAndCV(const cv::Mat& lsd_descr0,
+                                                    const cv::Mat& lsd_descr1,
+                                                    const cv::Mat& mask = cv::Mat()) {
   /* compute matches */
-  std::vector<DMatch> lsd_matches;
-  bdm->match(lsd_descr0, lsd_descr1, lsd_matches, mask);
+  std::vector<cv::DMatch> lsd_matches;
+  if (mask.empty()) {
+    const auto bdm = cv::line_descriptor::BinaryDescriptorMatcher::createBinaryDescriptorMatcher();
+    bdm->match(lsd_descr0, lsd_descr1, lsd_matches);
+  } else {
+    // BinaryDescriptorMatcher only knows a mask of whole query lines, not of pairs
+    CV_Assert(mask.type() == CV_8UC1 && mask.rows == lsd_descr0.rows && mask.cols == lsd_descr1.rows);
+    cv::BFMatcher(cv::NORM_HAMMING).match(lsd_descr0, lsd_descr1, lsd_matches, mask);
+  }
 
   /* select best matches */
-  std::vector<DMatch> good_matches;
+  std::vector<cv::DMatch> good_matches;
   good_matches.clear();
   for (size_t i = 0; i < lsd_matches.size(); i++) {
     if (lsd_matches[i].distance < MATCHES_DIST_THRESHOLD_LM) good_matches.push_back(lsd_matches[i]);
@@ -409,30 +414,28 @@ inline std::vector<DMatch> lineMatchingLsdAndCV(const cv::Mat& lsd_descr0,
 /// @param cam1gray Grayscale image for the second (train) view
 /// @param lines0 Line segments detected in the first image
 /// @param lines1 Line segments detected in the second image
-/// @param mask Optional mask restricting which descriptor pairs to compare
+/// @param mask Which pairs may match (CV_8UC1): a row for each line of lines0, a column for each line of lines1, 0
+///             excludes the pair. All pairs may match if it is empty.
 /// @return Vector of good DMatch objects passing the distance threshold
 template <class LSV>
-inline std::vector<DMatch> lineMatchingLsdAndCV(const cv::Mat& cam0gray,
-                                                const cv::Mat& cam1gray,
-                                                const LSV& lines0,
-                                                const LSV& lines1,
-                                                cv::Mat mask = cv::Mat::ones(0, 0, CV_8UC1)) {
-  if (mask.rows == 0 && mask.cols == 0)
-    mask = cv::Mat::ones(static_cast<int>(lines0.size()), static_cast<int>(lines1.size()), CV_8UC1);
-
-  std::vector<KeyLine> klV0, klV1;
+inline std::vector<cv::DMatch> lineMatchingLsdAndCV(const cv::Mat& cam0gray,
+                                                    const cv::Mat& cam1gray,
+                                                    const LSV& lines0,
+                                                    const LSV& lines1,
+                                                    const cv::Mat& mask = cv::Mat()) {
+  std::vector<cv::line_descriptor::KeyLine> klV0, klV1;
   klV0 = lineSegment2KeyLine(lines0, cam0gray);
   klV1 = lineSegment2KeyLine(lines1, cam1gray);
 
   /* create a pointer to a BinaryDescriptor object with default parameters */
-  Ptr<BinaryDescriptor> bd = BinaryDescriptor::createBinaryDescriptor();
+  cv::Ptr<cv::line_descriptor::BinaryDescriptor> bd = cv::line_descriptor::BinaryDescriptor::createBinaryDescriptor();
 
   /* compute descriptors for lines from first octave */
-  Mat lsd_descr0, lsd_descr1;
+  cv::Mat lsd_descr0, lsd_descr1;
   bd->compute(cam0gray, klV0, lsd_descr0);
   bd->compute(cam1gray, klV1, lsd_descr1);
 
-  return lineMatchingLsdAndCV(lsd_descr0, lsd_descr1);
+  return lineMatchingLsdAndCV(lsd_descr0, lsd_descr1, mask);
 }
 
 /// @brief Perform left-right consistency check on two sets of matches.
@@ -446,7 +449,7 @@ inline std::vector<MATCH> leftRightCheck(std::vector<MATCH> mVec1, std::vector<M
   std::vector<MATCH> lrMatches;
 
   for (size_t i = 0; i < mVec1.size(); ++i) {
-    if (std::find_if(mVec2.begin(), mVec2.end(), [&](const DMatch& arg) {
+    if (std::find_if(mVec2.begin(), mVec2.end(), [&](const cv::DMatch& arg) {
           return arg.trainIdx == mVec1[i].queryIdx && arg.queryIdx == mVec1[i].trainIdx;
         }) != mVec2.end()) {
       lrMatches.push_back(mVec1[i]);
@@ -461,8 +464,9 @@ inline std::vector<MATCH> leftRightCheck(std::vector<MATCH> mVec1, std::vector<M
 /// @param bd BinaryDescriptor instance to use (default: newly created)
 /// @return Descriptor matrix where each row is the LBD descriptor for the corresponding KeyLine
 inline cv::Mat createLBD(const cv::Mat& cam0gray,
-                         std::vector<KeyLine> klV,
-                         const Ptr<BinaryDescriptor>& bd = BinaryDescriptor::createBinaryDescriptor()) {
+                         std::vector<cv::line_descriptor::KeyLine> klV,
+                         const cv::Ptr<cv::line_descriptor::BinaryDescriptor>& bd =
+                             cv::line_descriptor::BinaryDescriptor::createBinaryDescriptor()) {
   cv::Mat lsd_descr;
   bd->compute(cam0gray, klV, lsd_descr);
   return lsd_descr;
@@ -477,8 +481,9 @@ inline cv::Mat createLBD(const cv::Mat& cam0gray,
 template <class FT>
 inline cv::Mat createLBD(const cv::Mat& cam0gray,
                          const std::vector<LineSegment<FT>>& lineVec,
-                         const Ptr<BinaryDescriptor>& bd = BinaryDescriptor::createBinaryDescriptor()) {
-  std::vector<KeyLine> klV = lineSegment2KeyLine(lineVec, cam0gray);
+                         const cv::Ptr<cv::line_descriptor::BinaryDescriptor>& bd =
+                             cv::line_descriptor::BinaryDescriptor::createBinaryDescriptor()) {
+  std::vector<cv::line_descriptor::KeyLine> klV = lineSegment2KeyLine(lineVec, cam0gray);
   return createLBD(cam0gray, klV, bd);
 }
 
@@ -487,9 +492,9 @@ inline cv::Mat createLBD(const cv::Mat& cam0gray,
 /// @param l_descr0 Descriptor matrix for the first (query) set of lines
 /// @param l_descr1 Descriptor matrix for the second (train) set of lines
 /// @return Vector of DMatch objects that pass both matching and left-right consistency
-inline std::vector<DMatch> matchingLRcheck(const cv::Mat& l_descr0, const cv::Mat& l_descr1) {
-  std::vector<DMatch> matches01 = lineMatchingLsdAndCV(l_descr0, l_descr1);
-  std::vector<DMatch> matches10 = lineMatchingLsdAndCV(l_descr1, l_descr0);
+inline std::vector<cv::DMatch> matchingLRcheck(const cv::Mat& l_descr0, const cv::Mat& l_descr1) {
+  std::vector<cv::DMatch> matches01 = lineMatchingLsdAndCV(l_descr0, l_descr1);
+  std::vector<cv::DMatch> matches10 = lineMatchingLsdAndCV(l_descr1, l_descr0);
   return leftRightCheck(matches01, matches10);
 }
 
@@ -502,14 +507,14 @@ inline std::vector<DMatch> matchingLRcheck(const cv::Mat& l_descr0, const cv::Ma
 /// @param lines1 Line segments detected in the second image
 /// @return Vector of DMatch objects that pass both matching and left-right consistency
 template <class LSV>
-inline std::vector<DMatch> matchingLRcheck(const cv::Mat& cam0gray,
-                                           const cv::Mat& cam1gray,
-                                           const LSV& lines0,
-                                           const LSV& lines1) {
+inline std::vector<cv::DMatch> matchingLRcheck(const cv::Mat& cam0gray,
+                                               const cv::Mat& cam1gray,
+                                               const LSV& lines0,
+                                               const LSV& lines1) {
   cv::Mat l_descr0, l_descr1;
 
   /* create a pointer to a BinaryDescriptor object with default parameters */
-  Ptr<BinaryDescriptor> bd = BinaryDescriptor::createBinaryDescriptor();
+  cv::Ptr<cv::line_descriptor::BinaryDescriptor> bd = cv::line_descriptor::BinaryDescriptor::createBinaryDescriptor();
 
   l_descr0 = createLBD(cam0gray, lines0, bd);
   l_descr1 = createLBD(cam1gray, lines1, bd);

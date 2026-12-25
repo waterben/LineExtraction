@@ -60,9 +60,8 @@ and the largest distance of two lines in pixels, 200 by default and 0 for no lim
 which is measured after that movement. A spec outside the range the CPU filter accepts,
 or not finite, or without an image size, or with a negative angle or distance, MUST be
 refused with `std::invalid_argument`, and so MUST a line that is not finite or reaches
-beyond 2^24 pixels from the origin, a line of the new frame that reaches beyond 4096
-bins of the motion filter, and a line of the previous frame that leaves its grid of bins
-after the movement.
+beyond 2^24 pixels from the origin, for a line of the previous frame also after the
+movement. A line that leaves the image SHALL be accepted.
 
 #### Scenario: Equal to the CPU filters
 
@@ -85,9 +84,16 @@ after the movement.
 
 #### Scenario: Bad input is refused
 
-- **WHEN** the image height is zero, the overlap is above one, a line is not
-  finite, or a moved line lies far outside the image
+- **WHEN** the image height is zero, the overlap is above one, or a line is not
+  finite
 - **THEN** `std::invalid_argument` is thrown
+
+#### Scenario: A line leaves the image
+
+- **WHEN** the movement carries a line of the previous frame out of the image, or a line
+  of the new frame lies far outside it
+- **THEN** the motion filter returns the pairs of `create`, none for a line more than one
+  cell of the grid outside the image
 
 ### Requirement: The GPU pairs equal the CPU pairs
 

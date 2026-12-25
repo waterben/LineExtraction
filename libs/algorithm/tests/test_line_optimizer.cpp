@@ -308,6 +308,26 @@ TEST_P(PrecisionOptimizeTest, RecoversSegment) {
   EXPECT_LT(angle_difference_deg(seg, truth), deg_tol);
 }
 
+TEST(PrecisionOptimizeParametersTest, ReportsAnUnknownName) {
+  lsfm::PrecisionOptimize opt;
+  opt.value("search_range_d", 2.0);
+  EXPECT_EQ(opt.value("search_range_d").getDouble(), 2.0);
+  EXPECT_THROW(opt.value("search_range", 3.0), std::invalid_argument);
+  EXPECT_THROW(opt.value(lsfm::ValueManager::NameValueVector{{"search_range", 3.0}}), std::invalid_argument);
+  EXPECT_THROW(lsfm::PrecisionOptimize({{"use_fats", true}}), std::invalid_argument);
+  EXPECT_EQ(opt.value("search_range_d").getDouble(), 2.0);
+}
+
+TEST(PrecisionOptimizeResultTest, ReturnsThePositiveMeanMagnitude) {
+  const Segment truth = truth_segment();
+  const cv::Mat mag = ridge_image(truth, CV_32F, 0.0);
+  std::vector<Segment> lines{perturbed(truth, -0.4, 0.3)};
+  const std::vector<double> means = lsfm::PrecisionOptimize().optimize_all(mag, lines);
+  ASSERT_EQ(means.size(), 1U);
+  EXPECT_GT(means[0], 0.9 * kAmplitude);
+  EXPECT_LE(means[0], kAmplitude);
+}
+
 /// @brief Readable test name, such as BFGSDeltaFloatClean.
 std::string precision_case_name(const ::testing::TestParamInfo<PrecisionCase>& info) {
   static const char* const kSearch[] = {"BFGS", "LBFGS", "CG"};

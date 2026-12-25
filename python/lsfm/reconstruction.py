@@ -275,7 +275,7 @@ def reconstruct_lines_stereo(
     for i, m in enumerate(best):
         if np.isnan(m.distance):
             continue
-        if rot_filter is not None and not rot_filter.filter(i, m.match_idx):
+        if rot_filter is not None and rot_filter.filter(i, m.match_idx):
             continue
         pairs.append((i, m.match_idx))
 

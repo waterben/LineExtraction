@@ -14,17 +14,60 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
-#include <vector>
 
 namespace lsfm {
+
+namespace detail {
+
+/// @brief Positions along one axis of an image that an interpolator can read.
+/// @tparam FT Floating-point type of the positions.
+/// @tparam IP Interpolator type.
+template <class FT, class IP>
+struct SampleRange {
+  FT low;      ///< @brief Smallest position.
+  FT edge;     ///< @brief Last position of the image a sample can stand for.
+  FT high;     ///< @brief Largest position to read, at `edge` or just before it.
+  bool valid;  ///< @brief False if the image is too small for the interpolator.
+
+  /// @brief Find the positions.
+  /// @param size Size of the image along the axis.
+  explicit SampleRange(int size) : low(static_cast<FT>(IP::BorderStart)), edge(0), high(0), valid(false) {
+    // the interpolator reads BorderStart pixels before and BorderEnd pixels after a position
+    const int last = size - std::max(static_cast<int>(IP::BorderEnd), 1);
+    edge = static_cast<FT>(last);
+    // on the last position itself the pixel after it has no weight, but would still be read
+    high = IP::BorderEnd > 0 ? std::nextafter(edge, low) : edge;
+    valid = last >= IP::BorderStart + (IP::BorderEnd > 0 ? 1 : 0);
+  }
+
+  /// @brief Move a position to the nearest one the interpolator can read.
+  /// @param pos Position, may be NaN.
+  /// @return The position inside the range.
+  FT clamp(FT pos) const { return std::min(std::max(low, pos), high); }
+};
+
+/// @brief Distance between the samples that divide a length evenly, with one at each end.
+/// @tparam FT Floating-point type.
+/// @param length Length to divide.
+/// @param samples Number of samples, rounded down.
+/// @return The distance; for less than two samples one above the length, which leaves the one in the middle.
+template <class FT>
+inline FT sampleDistance(FT length, FT samples) {
+  const FT n = std::floor(samples);
+  return n >= 2 ? length / (n - 1) : 2 * length;
+}
+
+}  // namespace detail
 
 /// @brief Compute mean value along a line segment with sub-pixel interpolation.
 ///
 /// This struct provides methods to sample pixel values along a line segment and
 /// compute statistical measures (mean, variance). The sampling uses a configurable
 /// interpolator for sub-pixel accuracy and walks along the line at specified
-/// distance intervals.
+/// distance intervals. Only the part of the line inside the image has samples; they
+/// lie in the middle of it, with the same distance left over at both ends.
 /// @tparam FT Floating-point type for calculations (e.g., float, double).
 /// @tparam MT Matrix element type for the input image.
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
@@ -37,36 +80,19 @@ struct Mean {
   /// @brief Compute mean value along a line segment.
   ///
   /// Samples the image at regular intervals along the line segment and returns
-  /// the arithmetic mean of all sampled values. The line is trimmed to fit
-  /// within the image boundaries before sampling.
+  /// the arithmetic mean of all sampled values.
   /// @tparam PT Point template type (e.g., Vec2).
   /// @param[in] mag Input image (magnitude or intensity).
   /// @param[in] l Line segment to sample along.
-  /// @param[in] dist Distance between sample points (default: 1 pixel).
-  /// @return Mean value of all samples along the line.
+  /// @param[in] dist Distance between sample points (default: 1 pixel). A distance that is not
+  /// above 0 gives one sample, in the middle.
+  /// @return Mean value of all samples along the line, 0 if no part of it lies where the
+  /// interpolator can read the image.
   template <template <class> class PT>
   static inline FT process(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
-    CV_Assert(cv::DataType<MT>::type == mag.type());
-
-    // make sure line is not outside of mat
-    LineSegment<FT, PT> tl = l;
-    tl.trim2Box(static_cast<FT>(mag.cols - IP::BorderEnd), static_cast<FT>(mag.rows - IP::BorderEnd),
-                static_cast<FT>(IP::BorderStart), static_cast<FT>(IP::BorderStart));
-
-    FT length = tl.length();
-    FT offset = static_cast<FT>(fmod(length, dist)) / static_cast<FT>(2);
-    PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
     FT ret = 0;
-    int n = 0;
-    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
-    for (; offset <= length; offset += dist) {
-      ret += IP::getNB(mag, tl.lineDist(offset, start));
-      ++n;
-    }
-
-    // normalize
-    if (n != 0) ret /= static_cast<FT>(n);
-    return ret;
+    const int n = forEachSample(mag, l, dist, [&ret](FT val) { ret += val; });
+    return n != 0 ? ret / static_cast<FT>(n) : ret;
   }
 
   /// @brief Compute mean value and variance along a line segment.
@@ -74,41 +100,24 @@ struct Mean {
   /// Samples the image at regular intervals along the line segment and computes
   /// both the arithmetic mean and variance of all sampled values.
   /// @tparam PT Point template type (e.g., Vec2).
-  /// @param[out] variance Computed variance of the sampled values.
+  /// @param[out] variance Computed variance of the sampled values, 0 without a sample.
   /// @param[in] mag Input image (magnitude or intensity).
   /// @param[in] l Line segment to sample along.
   /// @param[in] dist Distance between sample points (default: 1 pixel).
-  /// @return Mean value of all samples along the line.
+  /// @return Mean value of all samples along the line, 0 without a sample.
   template <template <class> class PT>
   static inline FT process(FT& variance, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
-    CV_Assert(cv::DataType<MT>::type == mag.type());
-
-    // make sure line is not outside of mat
-    LineSegment<FT, PT> tl = l;
-    tl.trim2Box(static_cast<FT>(mag.cols - IP::BorderEnd), static_cast<FT>(mag.rows - IP::BorderEnd),
-                static_cast<FT>(IP::BorderStart), static_cast<FT>(IP::BorderStart));
-
-    FT length = tl.length();
-    std::vector<FT> vals;
-    vals.reserve(static_cast<size_t>(length / dist));
-    FT offset = static_cast<FT>(fmod(length, dist)) / static_cast<FT>(2);
-    PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
-    FT ret = 0, ret2 = 0, val;
+    FT ret = 0, ret2 = 0;
     variance = 0;
-    int n = 0;
-    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
-    for (; offset <= length; offset += dist) {
-      val = IP::getNB(mag, tl.lineDist(offset, start));
+    const int n = forEachSample(mag, l, dist, [&ret, &ret2](FT val) {
       ret += val;
       ret2 += val * val;
-      ++n;
-    }
+    });
+    if (n == 0) return ret;
 
-    if (n != 0) {
-      // normalize
-      ret /= static_cast<FT>(n);
-      variance = ret2 / static_cast<FT>(n) - ret * ret;
-    }
+    ret /= static_cast<FT>(n);
+    // rounding can put the variance of equal values just below 0
+    variance = std::max(ret2 / static_cast<FT>(n) - ret * ret, FT(0));
     return ret;
   }
 
@@ -124,30 +133,57 @@ struct Mean {
   /// @param[in] dist Distance between sample points (default: 1 pixel).
   template <class V, template <class> class PT>
   static inline void process(V& ret, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist = 1) {
+    ret.clear();
+    forEachSample(mag, l, dist, [&ret](FT val) { ret.push_back(static_cast<typename V::value_type>(val)); });
+  }
+
+ private:
+  /// @brief Hand every sample of a line inside the image to a function.
+  /// @tparam PT Point template type (e.g., Vec2).
+  /// @tparam F Type of the function.
+  /// @param mag Input image.
+  /// @param l Line segment to sample along.
+  /// @param dist Distance between sample points in pixels.
+  /// @param f Function that takes the interpolated value.
+  /// @return Number of samples.
+  template <template <class> class PT, class F>
+  static inline int forEachSample(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist, F f) {
     CV_Assert(cv::DataType<MT>::type == mag.type());
 
-    // make sure line is not outside of mat
-    LineSegment<FT, PT> tl = l;
-    tl.trim2Box(static_cast<FT>(mag.cols - IP::BorderEnd), static_cast<FT>(mag.rows - IP::BorderEnd),
-                static_cast<FT>(IP::BorderStart), static_cast<FT>(IP::BorderStart));
+    const detail::SampleRange<FT, IP> cols(mag.cols), rows(mag.rows);
+    if (!cols.valid || !rows.valid) return 0;
 
-    FT length = tl.length();
-    ret.clear();
-    ret.reserve(static_cast<size_t>(length));
-    FT offset = fmod(length, dist) / 2;
-    PT<FT> start = tl.start() > tl.end() ? tl.endPoint() : tl.startPoint();
-    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): the samples lie at a distance, not at an index.
-    for (; offset <= length; offset += dist) {
-      ret.push_back(IP::get(mag, tl.lineDist(offset, start)));
+    // the points of the segment are start + t * (dx, dy) for t from 0 to its length
+    const PT<FT> start = l.start() > l.end() ? l.endPoint() : l.startPoint();
+    const FT x = getX(start), y = getY(start), dx = l.normalY(), dy = -l.normalX();
+    FT from = 0, to = l.length();
+    if (!std::isfinite(to)) return 0;
+    // a line along the border can be rounded out of the image
+    const FT eps = std::numeric_limits<FT>::epsilon() * 8;
+    const FT tol = eps * static_cast<FT>(std::max(mag.cols, mag.rows));
+    if (!detail::clipRange(x, dx, cols.low - tol, cols.edge + tol, from, to) ||
+        !detail::clipRange(y, dy, rows.low - tol, rows.edge + tol, from, to))
+      return 0;
+
+    const FT length = to - from;
+    // the last sample may lie at the very end, where rounding must not drop it
+    const int n = dist > 0 ? static_cast<int>(length / dist * (1 + eps)) + 1 : 1;
+    const FT rest = n > 1 ? length - static_cast<FT>(n - 1) * dist : length;
+    const FT first = from + std::max(rest, FT(0)) / 2;
+    for (int i = 0; i != n; ++i) {
+      const FT t = i == 0 ? first : first + static_cast<FT>(i) * dist;
+      f(static_cast<FT>(IP::getNB(mag, cols.clamp(x + dx * t), rows.clamp(y + dy * t))));
     }
+    return n;
   }
 };
 
 /// @brief Compute mean value along a line segment using sample count.
 ///
 /// This struct wraps Mean to provide sampling based on a specified number of
-/// samples rather than a fixed distance. The distance between samples is
-/// computed from the line length and desired sample count.
+/// samples rather than a fixed distance. The samples divide the whole line evenly,
+/// with one at each end; less than two give the one in the middle. A part of the line
+/// outside the image has no samples, so such a line has fewer of them.
 /// @tparam FT Floating-point type for calculations (e.g., float, double).
 /// @tparam MT Matrix element type for the input image.
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
@@ -165,7 +201,7 @@ struct MeanSampled {
   /// @return Mean value of all samples along the line.
   template <template <class> class PT>
   static inline FT process(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT samples = 20) {
-    return Mean<FT, MT, IP>::process(mag, l, l.length() / floor(samples) - 1);
+    return Mean<FT, MT, IP>::process(mag, l, detail::sampleDistance(l.length(), samples));
   }
 
   /// @brief Compute mean value and variance along a line segment.
@@ -177,7 +213,7 @@ struct MeanSampled {
   /// @return Mean value of all samples along the line.
   template <template <class> class PT>
   static inline FT process(FT& variance, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT samples = 20) {
-    return Mean<FT, MT, IP>::process(variance, mag, l, l.length() / floor(samples) - 1);
+    return Mean<FT, MT, IP>::process(variance, mag, l, detail::sampleDistance(l.length(), samples));
   }
 
   /// @brief Collect all sample values along a line segment.
@@ -189,7 +225,7 @@ struct MeanSampled {
   /// @param[in] samples Number of samples to take along the line (default: 20).
   template <class V, template <class> class PT>
   static inline void process(V& ret, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT samples = 20) {
-    Mean<FT, MT, IP>::process(ret, mag, l, l.length() / floor(samples) - 1);
+    Mean<FT, MT, IP>::process(ret, mag, l, detail::sampleDistance(l.length(), samples));
   }
 };
 
@@ -268,17 +304,16 @@ struct FastMean {
  private:
   /// @brief Whole positions of a line along its main axis, with the position across it.
   struct Range {
-    int beg;   ///< First position along the main axis.
-    int end;   ///< Position after the last one.
-    FT cross;  ///< Position across the main axis at the first position.
-    FT slope;  ///< Change across the main axis for each step.
-    FT low;    ///< Smallest position across the main axis the interpolator can read.
-    FT high;   ///< Largest one.
+    int beg;                             ///< First position along the main axis.
+    int end;                             ///< Position after the last one.
+    FT cross;                            ///< Position across the main axis at the first position.
+    FT slope;                            ///< Change across the main axis for each step.
+    detail::SampleRange<FT, IP> across;  ///< Positions across the main axis the interpolator can read.
 
     /// @brief Position of a sample across the main axis.
     /// @param n Index of the sample.
     /// @return The position, which rounding cannot move out of the image.
-    FT crossAt(int n) const { return std::min(std::max(cross + slope * static_cast<FT>(n), low), high); }
+    FT crossAt(int n) const { return across.clamp(cross + slope * static_cast<FT>(n)); }
   };
 
   /// @brief Find the samples of a line inside the image.
@@ -292,14 +327,10 @@ struct FastMean {
   /// @return The samples, all of which the interpolator can read.
   static inline Range clip(FT from, FT to, int size, int cross_size, FT slope, FT offset, int step) {
     if (from > to) std::swap(from, to);
-    // the interpolator reads BorderStart pixels before and BorderEnd pixels after a position
-    const int edge = cross_size - std::max(static_cast<int>(IP::BorderEnd), 1);
-    const FT low = static_cast<FT>(IP::BorderStart), high = static_cast<FT>(edge);
-    Range r{0, 0, 0, 0, low, high};
+    const detail::SampleRange<FT, IP> across(cross_size);
+    Range r{0, 0, 0, 0, across};
     // the image is too small, or an end of the line is not a number
-    if (edge < IP::BorderStart + (IP::BorderEnd > 0 ? 1 : 0) || !std::isfinite(from) || !std::isfinite(to)) return r;
-    // on the last position itself the pixel after it has no weight, but would still be read
-    if (IP::BorderEnd > 0) r.high = std::nextafter(high, low);
+    if (!across.valid || !std::isfinite(from) || !std::isfinite(to)) return r;
 
     const FT last = static_cast<FT>(size);
     r.beg = static_cast<int>(std::min(std::max(from + FT(0.5), FT(0)), last));
@@ -308,7 +339,7 @@ struct FastMean {
     r.slope = slope * static_cast<FT>(step);
     r.cross = offset + slope * static_cast<FT>(r.beg);
 
-    const auto inside = [low, high](FT pos) { return pos >= low && pos <= high; };
+    const auto inside = [&across](FT pos) { return pos >= across.low && pos <= across.edge; };
     int n = (r.end - r.beg + step - 1) / step;
     while (n > 0 && !inside(r.cross + r.slope * static_cast<FT>(n - 1))) --n;
     int skip = 0;
@@ -355,7 +386,8 @@ struct FastMean {
 /// @brief Fast mean computation along a line segment using sample count.
 ///
 /// This struct wraps FastMean to provide sampling based on a specified number
-/// of samples rather than a fixed distance.
+/// of samples rather than a fixed distance. FastMean samples at whole pixels, so
+/// the number is met only roughly, and a line has at most one sample for each pixel.
 /// @tparam FT Floating-point type for calculations (e.g., float, double).
 /// @tparam MT Matrix element type for the input image.
 /// @tparam IP Interpolator type (defaults to LinearInterpolator).
@@ -373,7 +405,7 @@ struct FastMeanSampled {
   /// @return Mean value of all samples along the line.
   template <template <class> class PT>
   static inline FT process(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT samples = 20) {
-    return FastMean<FT, MT, IP>::process(mag, l, l.length() / floor(samples) - 1);
+    return FastMean<FT, MT, IP>::process(mag, l, distance(l, samples));
   }
 
   /// @brief Compute mean value and variance along a line segment.
@@ -385,7 +417,7 @@ struct FastMeanSampled {
   /// @return Mean value of all samples along the line.
   template <template <class> class PT>
   static inline FT process(FT& variance, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT samples = 20) {
-    return FastMean<FT, MT, IP>::process(variance, mag, l, l.length() / floor(samples) - 1);
+    return FastMean<FT, MT, IP>::process(variance, mag, l, distance(l, samples));
   }
 
   /// @brief Collect all sample values along a line segment.
@@ -397,10 +429,20 @@ struct FastMeanSampled {
   /// @param[in] samples Number of samples to take along the line (default: 20).
   template <class V, template <class> class PT>
   static inline void process(V& ret, const cv::Mat& mag, const LineSegment<FT, PT>& l, FT samples = 20) {
-    FastMean<FT, MT, IP>::process(ret, mag, l, l.length() / floor(samples) - 1);
+    FastMean<FT, MT, IP>::process(ret, mag, l, distance(l, samples));
+  }
+
+ private:
+  /// @brief Distance of the samples along the main axis of a line.
+  /// @tparam PT Point template type (e.g., Vec2).
+  /// @param l Line segment to sample along.
+  /// @param samples Number of samples to take along the line.
+  /// @return Distance in pixels.
+  template <template <class> class PT>
+  static inline FT distance(const LineSegment<FT, PT>& l, FT samples) {
+    return detail::sampleDistance(l.length() * std::max(std::abs(l.normalX()), std::abs(l.normalY())), samples);
   }
 };
-
 
 /// @brief Helper struct for obtaining function pointers to mean computation functions.
 ///

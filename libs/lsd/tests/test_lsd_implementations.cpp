@@ -80,6 +80,18 @@ TEST_F(LSDTest, LsdCP_Basic) {
   EXPECT_GE(segments.size(), size_t{0});  // May not always find segments with stricter criteria
 }
 
+TEST_F(LSDTest, LsdCP_ThresholdsKeepTheirOrder) {
+  LsdCP<float> lsd(0.004f, 0.012f);
+  EXPECT_FLOAT_EQ(lsd.value("nms_th_low").getFloat(), 0.004f);
+  EXPECT_FLOAT_EQ(lsd.value("nms_th_high").getFloat(), 0.012f);
+
+  // detect() sorts the two, so a wrong order shows only once one of them is set by name
+  LsdCP<float> named({{"nms_th_low", 0.004f}, {"nms_th_high", 0.2f}});
+  lsd.value("nms_th_high", 0.2f);
+  EXPECT_FLOAT_EQ(lsd.value("nms_th_low").getFloat(), named.value("nms_th_low").getFloat());
+  EXPECT_FLOAT_EQ(lsd.value("nms_th_high").getFloat(), named.value("nms_th_high").getFloat());
+}
+
 TEST_F(LSDTest, LsdEL_Basic) {
   // Test LsdEL (Edge Linking)
   LsdEL<float> lsd_el(0.004f, 0.012f, 10, 3, 10, 4, 0);
@@ -243,4 +255,15 @@ TEST_F(LSDTest, ColorGradientFindsLinesWithoutGrayContrast) {
   LsdEL<float, Vec2, Vec2<int>, EdgeSourceGRAD<ColorGradient, NonMaximaSuppression<short, int, float>>> linked;
   linked.detect(color);
   EXPECT_EQ(linked.lineSegments().size(), size_t{4});
+}
+
+TEST_F(LSDTest, LsdEP_GivesAccessToItsEdgeDetector) {
+  LsdEP<float> lsd_ep(0.004f, 0.012f, 17);
+  LsdEP<float>::Edge& edge = lsd_ep.edge();
+  EXPECT_EQ(edge.value("edge_min_pixels").getInt(), 17);
+
+  lsd_ep.detect(test_img);
+  const LsdEP<float>& detector = lsd_ep;
+  EXPECT_EQ(&detector.edge(), &edge);
+  EXPECT_EQ(edge.segments().size(), lsd_ep.segments().size());
 }

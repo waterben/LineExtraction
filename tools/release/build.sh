@@ -9,8 +9,9 @@
 # //python:lsfm_wheel.
 #
 # Usage: tools/release/build.sh [--cuda] <version> <directory> [<prebuilt>]
-#   --cuda       only the bindings wheels, built with CUDA, and no SHA256SUMS:
-#                the files another run takes as <prebuilt>. It needs the
+#   --cuda       only the bindings wheels, built with CUDA and without the
+#                contrib one, and no SHA256SUMS: the files another run takes
+#                as <prebuilt>. It needs the
 #                toolkit containers/packages/toolchain.env pins
 #                (tools/dev/install-cuda.sh)
 #   <version>    YYYY.MM.DD.N (tools/release/version.py)
@@ -70,9 +71,13 @@ fi
 # are looked for under the C++ roots, tools/cpp/roots.txt, and python/.
 echo "=== Bindings wheels ${wheel_version} ==="
 universe="$(python3 -m tools.cpp.roots --universe) + //python/..."
+targets="kind(\"^py_wheel rule\$\", $universe)"
+# The contrib wheel holds nothing of CUDA and fits both `lsfm` wheels, so only
+# the build without CUDA makes it.
+"$cuda" && targets="$targets except attr(tags, \"\\bcontrib\\b\", $universe)"
 # The query runs as a command of its own, so its failure stops the release
 # instead of leaving the list empty and shipping no bindings.
-query="$(bazel query "kind(\"^py_wheel rule\$\", $universe)")"
+query="$(bazel query "$targets")"
 mapfile -t wheels < <(printf '%s\n' "$query" | sed '/^$/d')
 if [[ ${#wheels[@]} -gt 0 ]]; then
   # Bazel's default compiles without optimization, which makes the detectors
@@ -81,8 +86,10 @@ if [[ ${#wheels[@]} -gt 0 ]]; then
   flags=(--config=release "--define=PROJECT_VERSION=${wheel_version}" "--//tools/bazel/features:cuda=$cuda")
   bazel build "${flags[@]}" "${wheels[@]}"
   execroot="$(bazel info "${flags[@]}" execution_root)"
-  bazel cquery "${flags[@]}" --output=files "${wheels[@]}" 2>/dev/null \
-    | while read -r file; do cp "$execroot/$file" "$out/"; done
+  # cquery takes one expression, so several wheels are given as a set. Like the
+  # query above it is a command of its own, so that its failure is seen.
+  built="$(bazel cquery "${flags[@]}" --output=files "set(${wheels[*]})")"
+  while read -r file; do cp "$execroot/$file" "$out/"; done <<<"$built"
 fi
 
 if [[ -n "$prebuilt" ]]; then

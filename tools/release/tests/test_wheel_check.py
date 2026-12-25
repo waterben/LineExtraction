@@ -85,10 +85,10 @@ def test_a_library_from_a_toolkit_is_a_finding() -> None:
 def test_a_library_no_requirement_provides_is_a_finding() -> None:
     needed = {
         "le_gpu.so": ["libcudart.so.12", "libstdc++.so.6", "ld-linux-x86-64.so.2"],
-        "le_lfd.so": ["libarpack.so.2", "libsuperlu.so.6", "libc.so.6"],
+        "le_lfd.so": ["libm.so.6", "libarpack.so.2", "libc.so.6"],
     }
     assert wheel_check.needed_findings(needed) == [
-        "le_lfd.so needs libsuperlu.so.6, which nothing the wheel asks for provides"
+        "le_lfd.so needs libarpack.so.2, which nothing the wheel asks for provides"
     ]
 
 

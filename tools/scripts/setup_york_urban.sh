@@ -114,12 +114,56 @@ if [[ "$CLEAN" == true ]]; then
     rm -f "${GT_DIR}/york_urban_gt.csv"
 fi
 
+# Convert annotations to CSV ground truth
+convert_annotations() {
+    log_step "Converting annotations to CSV ground truth..."
+
+    # Find Python3 in venv or system
+    PYTHON3=""
+    if [[ -x "${WORKSPACE_ROOT}/.venv/bin/python3" ]]; then
+        PYTHON3="${WORKSPACE_ROOT}/.venv/bin/python3"
+    elif command -v python3 &>/dev/null; then
+        PYTHON3="python3"
+    else
+        log_error "Python3 not found. Install Python3 or set up the project venv."
+        exit 1
+    fi
+
+    # Check that scipy is available (needed for .mat loading)
+    if ! "${PYTHON3}" -c "import scipy" 2>/dev/null; then
+        log_warn "scipy not found in Python environment."
+        log_warn "Installing scipy..."
+        "${PYTHON3}" -m pip install scipy --quiet || {
+            log_error "Failed to install scipy. Please install it manually:"
+            log_error "  pip install scipy"
+            exit 1
+        }
+    fi
+
+    # Run the conversion script
+    "${PYTHON3}" "${CONVERTER}" \
+        --dataset york_urban \
+        --input-dir "${DATASET_DIR}/annotations" \
+        --image-dir "${DATASET_DIR}/images" \
+        --output "${GT_DIR}/york_urban_gt.csv" || {
+        log_error "Ground truth conversion failed."
+        log_error "You can run the converter manually later:"
+        log_error "  python3 ${CONVERTER} --dataset york_urban \\"
+        log_error "    --input-dir ${DATASET_DIR}/annotations \\"
+        log_error "    --image-dir ${DATASET_DIR}/images \\"
+        log_error "    --output ${GT_DIR}/york_urban_gt.csv"
+        exit 1
+    }
+}
+
 # Check if already set up
 if [[ -d "${DATASET_DIR}/images" ]] && [[ -f "${GT_DIR}/york_urban_gt.csv" ]]; then
     IMAGE_COUNT=$(find "${DATASET_DIR}/images" -name "*.jpg" -o -name "*.png" 2>/dev/null | wc -l)
     if [[ "$IMAGE_COUNT" -ge 100 ]]; then
         log_info "York Urban dataset already set up (${IMAGE_COUNT} images found)"
         log_info "Use --clean to re-download"
+        # The converter may have changed since the CSV file was written.
+        convert_annotations
         exit 0
     fi
 fi
@@ -264,45 +308,7 @@ done < <(find "${EXTRACT_DIR}" -type f -iname "*.mat" | sort)
 
 log_info "Copied ${MAT_COUNT} annotation files to ${DATASET_DIR}/annotations/"
 
-# Convert annotations to CSV ground truth
-log_step "Converting annotations to CSV ground truth..."
-
-# Find Python3 in venv or system
-PYTHON3=""
-if [[ -x "${WORKSPACE_ROOT}/.venv/bin/python3" ]]; then
-    PYTHON3="${WORKSPACE_ROOT}/.venv/bin/python3"
-elif command -v python3 &>/dev/null; then
-    PYTHON3="python3"
-else
-    log_error "Python3 not found. Install Python3 or set up the project venv."
-    exit 1
-fi
-
-# Check that scipy is available (needed for .mat loading)
-if ! "${PYTHON3}" -c "import scipy" 2>/dev/null; then
-    log_warn "scipy not found in Python environment."
-    log_warn "Installing scipy..."
-    "${PYTHON3}" -m pip install scipy --quiet || {
-        log_error "Failed to install scipy. Please install it manually:"
-        log_error "  pip install scipy"
-        exit 1
-    }
-fi
-
-# Run the conversion script
-"${PYTHON3}" "${CONVERTER}" \
-    --dataset york_urban \
-    --input-dir "${DATASET_DIR}/annotations" \
-    --image-dir "${DATASET_DIR}/images" \
-    --output "${GT_DIR}/york_urban_gt.csv" || {
-    log_error "Ground truth conversion failed."
-    log_error "You can run the converter manually later:"
-    log_error "  python3 ${CONVERTER} --dataset york_urban \\"
-    log_error "    --input-dir ${DATASET_DIR}/annotations \\"
-    log_error "    --image-dir ${DATASET_DIR}/images \\"
-    log_error "    --output ${GT_DIR}/york_urban_gt.csv"
-    exit 1
-}
+convert_annotations
 
 # Summary
 echo ""

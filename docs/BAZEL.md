@@ -650,7 +650,7 @@ types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 
 The Python bindings can be packaged as a pip-installable wheel file (`.whl`).
 The wheel contains all 8 native extension modules with statically linked C++ dependencies
-(OpenCV, Eigen, etc.), so users need `pip install` and [the system's ARPACK](#distribute-to-other-machines), no compiler.
+(OpenCV, Eigen, etc.), so users only need `pip install`, no compiler.
 
 ### Build the Wheel
 
@@ -664,7 +664,7 @@ run several times slower. A release passes it.
 The output file is at:
 
 ```
-bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
+bazel-bin/python/lsfm-0.0.0-cp312-cp312-linux_x86_64.whl
 ```
 
 ### Wheel Contents
@@ -690,7 +690,7 @@ bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
 
 ```bash
 # Install into a virtualenv
-pip install bazel-bin/python/lsfm-0.1.0-cp312-cp312-linux_x86_64.whl
+pip install bazel-bin/python/lsfm-0.0.0-cp312-cp312-linux_x86_64.whl
 
 # Or with uv (faster)
 uv pip install bazel-bin/python/lsfm-*.whl
@@ -730,11 +730,9 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
 
 - Python 3.12 (matching the `cp312` ABI tag)
 - Linux x86_64
-- `numpy >= 1.24.0` (installed automatically by pip)
+- `numpy >= 1.24.0` and `Pillow >= 10.0.0` (installed automatically by pip)
 - glibc 2.38 or newer for a wheel built on Ubuntu 24.04, as a release's is; on an
   older system such as Ubuntu 22.04 the modules do not load
-- ARPACK, with the LAPACK and BLAS it depends on, for `le_lfd`:
-  `sudo apt-get install libarpack2t64` on Ubuntu 24.04
 - No C++ compiler, OpenCV or Eigen needed
 
 ### The CUDA Wheel
@@ -771,6 +769,27 @@ environment and runs it ([Releases](development/release.md#the-cuda-wheel)). The
 requirements are in
 [the python-cuda-wheel spec](../openspec/specs/python-cuda-wheel/spec.md).
 
+### The Contrib Wheel
+
+`//python:lsfm_contrib_wheel` is a second wheel, `lsfm-contrib`, with algorithms that wrap
+third-party code. The code is not MIT licensed, so it is not in `lsfm`:
+
+| Module | Classes | License |
+|--------|---------|---------|
+| `le_lsd_contrib` | `LsdFGioi` | AGPL-3.0 or later |
+| `le_lsd_contrib` | `LsdEDLZ` | BSD-style |
+| `le_imgproc_contrib` | `SusanGradient` | Crown Copyright: research purposes only, must not be sold |
+
+```bash
+bazel build --config=release //python:lsfm_wheel //python:lsfm_contrib_wheel
+pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_contrib-*.whl
+```
+
+Check each license before you use a module; the wheel carries their texts. `LsdFGioi` and
+`LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`. The
+wheel requires the `lsfm` wheel of the same version, whose base classes it uses. The CUDA wheel of that
+version serves too.
+
 ### Platform and Python Version
 
 The wheel is built for the CPython that `PYTHON_TAG` in `tools/bazel/pybind.bzl`
@@ -783,8 +802,8 @@ rebuilding on each target platform.
 
 ### Target Definition
 
-The wheel target is defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
-It uses `py_wheel` from `@rules_python//python:packaging.bzl`.
+Both wheel targets are defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
+They use `py_wheel` from `@rules_python//python:packaging.bzl`.
 
 ## Performance Tips
 

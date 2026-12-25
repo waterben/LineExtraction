@@ -126,15 +126,37 @@ TYPED_TEST(PointMatcherTest, MotionMatcherAppliesOptions) {
 
 TEST(MotionPointFilterTest, RoundsTheMovedPointOnce) {
   typedef std::vector<cv::KeyPoint> PointVector;
-  // the point lies on a bin's edge, where rounding the movement first puts it into the next bin
+  // the moved point lies on the edge of the second bin, where rounding the movement first puts it into the first one
   const PointVector points(1, cv::KeyPoint(66.6666641f, 50.0f, 1.0f));
-  const PointVector previous(1, cv::KeyPoint(31.5105019f, 50.0f, 1.0f));
+  const PointVector previous(1, cv::KeyPoint(2.51000047f, 50.0f, 1.0f));
   MotionPointFilter<double, PointVector> filter(320, 320);
   std::vector<DescriptorMatch<double>> matches;
   std::vector<size_t> point_matches, previous_matches;
-  filter.create(points, previous, std::pair<double, double>(-2.4195928507798063, 0), matches, point_matches,
+  filter.create(points, previous, std::pair<double, double>(24.15666652725769, 0), matches, point_matches,
                 previous_matches);
   EXPECT_EQ(matches.size(), 1u);
+}
+
+TEST(MotionPointFilterTest, TakesPointsThatLeaveTheImage) {
+  typedef std::vector<cv::KeyPoint> PointVector;
+  const auto count = [](float now, float before, double movement) {
+    MotionPointFilter<double, PointVector> filter(120, 120);
+    std::vector<DescriptorMatch<double>> matches;
+    std::vector<size_t> point_matches, previous_matches;
+    filter.create(PointVector(1, cv::KeyPoint(now, 50.0f, 1.0f)), PointVector(1, cv::KeyPoint(before, 50.0f, 1.0f)),
+                  std::pair<double, double>(movement, 0), matches, point_matches, previous_matches);
+    return matches.size();
+  };
+  // cells of 10 pixels: up to one cell outside a point still counts at the border
+  EXPECT_EQ(count(115.0f, 100.0f, 25), 1u);
+  EXPECT_EQ(count(5.0f, 30.0f, -35), 1u);
+  EXPECT_EQ(count(115.0f, 100.0f, 400), 0u);
+  EXPECT_EQ(count(5.0f, 30.0f, -400), 0u);
+  // the same cells for both frames, so the search reaches as far to the right as to the left
+  EXPECT_EQ(count(95.0f, 85.0f, 0), 1u);
+  EXPECT_EQ(count(95.0f, 105.0f, 0), 1u);
+  EXPECT_EQ(count(95.0f, 75.0f, 0), 0u);
+  EXPECT_EQ(count(95.0f, 115.0f, 0), 0u);
 }
 
 TYPED_TEST(PointMatcherTest, StereoMatchesShiftedPoints) {

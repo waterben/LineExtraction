@@ -7,33 +7,26 @@
 /// @file rcmg.hpp
 /// @brief Robust Colour Morphological Gradient (RCMG) edge detector.
 ///
-/// Wrapper around the RCMG core algorithm (rcmg_core.hpp) providing the
-/// Gradient<> interface, option management, and lazy direction computation.
-/// The core algorithm implementation is by Adrian N. Evans, University of
-/// Bath (2005-2007) and resides in third-party/contrib/imgproc_external
-/// under its original copyright.
+/// The Gradient<> interface, options and lazy direction of the operator that
+/// morphological_gradient.hpp computes.
 /// @see A.N. Evans and X.U. Liu, "A Morphological Gradient Approach to Color
 ///      Edge Detection", IEEE Trans. Image Processing, 15(6), pp. 1454-1463, 2006.
 
 #pragma once
 
 #include <imgproc/gradient.hpp>
-
-#include <rcmg_core.hpp>
+#include <imgproc/morphological_gradient.hpp>
 
 namespace lsfm {
 
 /// @brief Robust Colour Morphological Gradient (RCMG) edge detector.
 ///
 /// Computes edges in multi-channel images using the morphological gradient
-/// approach. The algorithm finds the median-centered difference within a
-/// sliding window, rejecting s pairs of pixels that are furthest apart in
-/// color space to achieve noise robustness.
-/// The gradient direction is derived from the spatial positions of the
-/// maximum-distance pixel pair within the window.
-///
-/// This class provides the Gradient<> framework interface; the core algorithm
-/// is implemented in rcmg_impl::RCMGCore (see rcmg_core.hpp).
+/// approach: the magnitude is the largest distance between two pixels of a
+/// sliding window, after the s pairs of pixels that are furthest apart in
+/// color space are removed to suppress noise.
+/// The gradient direction is that of the line through the two pixels. It has
+/// no sign, because no color comes before another: gx is never negative.
 /// @tparam IT Input image type (e.g., uchar).
 /// @tparam channels Number of color channels (default: 3 for RGB/BGR).
 /// @tparam GT Gradient component type (default: short).
@@ -58,7 +51,7 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
   mutable cv::Mat_<DT> dir_;  ///< Computed direction image (lazy).
   mutable bool dir_done_;     ///< Direction computation flag.
 
-  rcmg_impl::RCMGCore<IT, channels, GT, MT> core_;  ///< Core algorithm implementation.
+  detail::MorphologicalGradient<IT, channels, GT, MT> core_;  ///< Computes the images.
 
  public:
   typedef IT img_type;   ///< Input image pixel type.
@@ -134,6 +127,9 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
   ///
   /// Computes gradient magnitude and components using the morphological
   /// gradient algorithm. Results can be retrieved using magnitude(), gx(), gy().
+  /// They are 0 in the margin where the window would leave the image: (mask - 1) / 2
+  /// pixels at the left and top, mask / 2 at the right and bottom.
+  /// At least one pair is kept, however large the number of pairs to reject is.
   /// @param img Input multi-channel image.
   void process(const cv::Mat& img) {
     dir_done_ = false;
@@ -236,10 +232,8 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
 /// @brief Single-channel specialization of RCMG gradient operator.
 ///
 /// Specialized implementation of the RCMG algorithm for grayscale images.
-/// Uses scalar intensity differences instead of vector color differences.
-///
-/// This class provides the Gradient<> framework interface; the core algorithm
-/// is implemented in rcmg_impl::RCMGCore (see rcmg_core.hpp).
+/// Uses scalar intensity differences instead of vector color differences, so
+/// the norm type has no effect.
 /// @tparam IT Input image type (e.g., uchar).
 /// @tparam GT Gradient component type (default: short).
 /// @tparam MT Magnitude type (default: int).
@@ -258,7 +252,7 @@ class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
   mutable cv::Mat_<DT> dir_;  ///< Computed direction image (lazy).
   mutable bool dir_done_;     ///< Direction computation flag.
 
-  rcmg_impl::RCMGCore<IT, 1, GT, MT> core_;  ///< Core algorithm implementation.
+  detail::MorphologicalGradient<IT, 1, GT, MT> core_;  ///< Computes the images.
 
  public:
   typedef IT img_type;   ///< Input image pixel type.
@@ -329,6 +323,10 @@ class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
 
 
   /// @brief Process an image to compute RCMG edge gradients.
+  ///
+  /// The results are 0 in the margin where the window would leave the image:
+  /// (mask - 1) / 2 pixels at the left and top, mask / 2 at the right and bottom.
+  /// At least one pair is kept, however large the number of pairs to reject is.
   /// @param img Input single-channel image.
   void process(const cv::Mat& img) {
     dir_done_ = false;

@@ -14,6 +14,8 @@
 
 #include <cmath>
 #include <limits>
+#include <numbers>
+#include <stdexcept>
 #include <vector>
 
 using namespace lsfm;
@@ -105,4 +107,143 @@ TYPED_TEST(PairwiseLineMatcherTest, MatchesAScaledImage) {
   matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
   ASSERT_EQ(matches.size(), this->left.size());
   for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx);
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, MatchesAnImageTurnedByAnyAngle) {
+  const auto turned = this->right;
+  for (int degrees = 0; degrees < 360; degrees += 20) {
+    const double a = degrees * std::numbers::pi / 180;
+    const TypeParam c = static_cast<TypeParam>(std::cos(a)), s = static_cast<TypeParam>(std::sin(a));
+    for (size_t i = 0; i != turned.size(); ++i) {
+      const Vec2<TypeParam> b = turned[i].startPoint(), e = turned[i].endPoint();
+      this->right[i] = LineSegment<TypeParam>(Vec2<TypeParam>(c * b.x() - s * b.y(), s * b.x() + c * b.y()),
+                                              Vec2<TypeParam>(c * e.x() - s * e.y(), s * e.x() + c * e.y()));
+    }
+    PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+    typename TestFixture::MatchVector matches;
+    matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+    EXPECT_EQ(matches.size(), this->left.size()) << degrees;
+    for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx) << degrees;
+  }
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, StoresTheMissingDistances) {
+  this->candidates[1].distance = static_cast<TypeParam>(0.3);
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  for (size_t i = 0; i != this->candidates.size(); ++i) {
+    const auto& c = this->candidates[i];
+    // the second one had a distance already
+    const TypeParam expected =
+        i == 1 ? static_cast<TypeParam>(0.3)
+               : this->tags[static_cast<size_t>(c.queryIdx)].distance(this->tags[static_cast<size_t>(c.matchIdx)]);
+    EXPECT_EQ(c.distance, expected) << i;
+  }
+  for (const auto& m : matches) EXPECT_EQ(m.distance, 0);
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, UsesEachLineOnce) {
+  // two more lines that both lie on the first one of the right image
+  this->right.push_back(this->right[0]);
+  this->right.push_back(this->right[0]);
+  this->tags.push_back(this->tags[0]);
+  this->tags.push_back(this->tags[0]);
+  for (int i = 0; i != 5; ++i) {
+    for (int j = 5; j != 7; ++j) this->candidates.push_back(DescriptorMatch<TypeParam>(i, j));
+  }
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  std::vector<int> usedLeft(5), usedRight(7);
+  for (const auto& m : matches) {
+    ++usedLeft[static_cast<size_t>(m.queryIdx)];
+    ++usedRight[static_cast<size_t>(m.matchIdx)];
+  }
+  for (const int n : usedLeft) EXPECT_EQ(n, 1);
+  for (const int n : usedRight) EXPECT_LE(n, 1);
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, SkipsCandidatesItMustNotUse) {
+  // a wrong descriptor, a masked pair, a distance that is not a number
+  this->tags[0] = Tag<TypeParam>(5);
+  typename TestFixture::TagVector other = this->tags;
+  other[0] = Tag<TypeParam>(0);
+  for (auto& c : this->candidates) {
+    if (c.queryIdx == 1) c.filterState = FS_MASKED;
+    if (c.queryIdx == 2) c.distance = std::numeric_limits<TypeParam>::quiet_NaN();
+  }
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, other, this->candidates, matches);
+  ASSERT_EQ(matches.size(), 2u);
+  for (const auto& m : matches) {
+    EXPECT_EQ(m.queryIdx, m.matchIdx);
+    EXPECT_GE(m.queryIdx, 3);
+  }
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, SkipsLinesWithoutALength) {
+  this->left[4] = LineSegment<TypeParam>();
+  this->right[3] = LineSegment<TypeParam>(Vec2<TypeParam>(9, 9), Vec2<TypeParam>(9, 9));
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  ASSERT_EQ(matches.size(), 3u);
+  for (const auto& m : matches) {
+    EXPECT_EQ(m.queryIdx, m.matchIdx);
+    EXPECT_LT(m.queryIdx, 3);
+  }
+}
+
+// Two matches agree in everything else, but one line has changed the side of the other.
+TYPED_TEST(PairwiseLineMatcherTest, RejectsALineOnTheOtherSide) {
+  typedef Vec2<TypeParam> P;
+  this->left = {LineSegment<TypeParam>(P(0, 50), P(100, 50)), LineSegment<TypeParam>(P(20, 40), P(80, 40))};
+  this->right = {LineSegment<TypeParam>(P(0, 50), P(100, 50)), LineSegment<TypeParam>(P(20, 60), P(80, 60))};
+  this->candidates = {DescriptorMatch<TypeParam>(0, 0), DescriptorMatch<TypeParam>(1, 1)};
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 1u);
+  matcher.match1D(this->left, this->left, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 2u);
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, MatchesParallelLines) {
+  typedef Vec2<TypeParam> P;
+  this->left.clear();
+  this->right.clear();
+  this->candidates.clear();
+  for (int i = 0; i != 5; ++i) {
+    const TypeParam y = static_cast<TypeParam>(10 * i * i);
+    this->left.push_back(LineSegment<TypeParam>(P(0, y), P(60, y)));
+    // tilted a little to alternating sides, so that the lines cross at another place far away
+    this->right.push_back(LineSegment<TypeParam>(P(7, y), P(67, y + (i % 2 == 0 ? 1 : -1))));
+    for (int j = 0; j != 5; ++j) this->candidates.push_back(DescriptorMatch<TypeParam>(i, j));
+  }
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  ASSERT_EQ(matches.size(), 5u);
+  for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx);
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, NeedsCandidatesThatAgree) {
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector none, matches{DescriptorMatch<TypeParam>(0, 0)};
+  matcher.match1D(this->left, this->right, this->tags, this->tags, none, matches);
+  EXPECT_TRUE(matches.empty());
+  // nothing to compare the only candidate with
+  this->candidates.resize(1);
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  EXPECT_TRUE(matches.empty());
+}
+
+TYPED_TEST(PairwiseLineMatcherTest, RefusesALineThatDoesNotExist) {
+  this->candidates.push_back(DescriptorMatch<TypeParam>(0, 5));
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  EXPECT_THROW(matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches),
+               std::out_of_range);
 }

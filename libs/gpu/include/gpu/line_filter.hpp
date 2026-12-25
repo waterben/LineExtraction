@@ -151,12 +151,9 @@ class SwitchedMotionLineFilter {
   /// @param previous The lines of the previous frame.
   /// @param movement The movement of the image from the previous frame to the new one, in pixels.
   /// @return The pairs, `pairs()`.
-  /// @throws std::invalid_argument When the movement or a line is not finite, a line reaches beyond 2^24 pixels from
-  /// the origin, a line of the new frame reaches beyond 4096 bins, 341 times the image size, or a line of the previous
-  /// frame leaves the grid of bins after the movement, where `MotionLineFilter` has no result. The grid ends at 12/11
-  /// of the width and of the height, and coordinates below 0 count as 0. `MotionLineFilter` also rounds the last cell
-  /// of a few lines out of the grid: lines in its top row whose right end lies on the edge of a column, a multiple of
-  /// 1/11 of the width.
+  /// A line that lies more than a cell, 1/12 of the image size, outside the image has no pair.
+  /// @throws std::invalid_argument When the movement or a line is not finite, or a line reaches beyond 2^24 pixels from
+  /// the origin, one of the previous frame also after the movement.
   const LinePairs& candidates(const std::vector<LineSegment2f>& current,
                               const std::vector<LineSegment2f>& previous,
                               const Vec2f& movement);
