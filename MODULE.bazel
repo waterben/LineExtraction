@@ -41,14 +41,6 @@ bazel_dep(name = "opencv_contrib", version = "4.12.0")
 # Force latest libjpeg_turbo with SIMD fixes (bcr.2 released 9 days ago)
 bazel_dep(name = "libjpeg_turbo", version = "3.1.3.bcr.2")
 
-# arpack++ from local registry - header-only C++ interface to ARPACK
-# Requires system-installed arpack, lapack, blas libraries
-bazel_dep(name = "arpackpp", version = "2.4.0")
-
-# SuperLU from local registry - sparse direct solver
-# Used by arpack++ for LU decomposition variants (ARluSymMatrix, etc.)
-bazel_dep(name = "superlu", version = "7.0.1")
-
 # pybind11 for Python bindings
 bazel_dep(name = "pybind11_bazel", version = "3.0.1")
 

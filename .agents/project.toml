@@ -40,7 +40,7 @@ paths = ["third-party/**"]
 # The patched dependency modules the build reads first.
 [[stops]]
 id = "local-registry"
-why = "the local Bazel registry pins and patches OpenCV, ARPACK++ and SuperLU for every build"
+why = "the local Bazel registry pins and patches OpenCV and opencv_contrib for every build"
 paths = ["tools/bazel/registry/**"]
 grant = "toolchain"
 
