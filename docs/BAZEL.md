@@ -661,6 +661,28 @@ ssh user@server 'pip install /tmp/lsfm-*.whl'
   older system such as Ubuntu 22.04 the modules do not load
 - No C++ compiler, OpenCV or Eigen needed
 
+### The Contrib Wheel
+
+`//python:lsfm_contrib_wheel` is a second wheel, `lsfm-contrib`, with algorithms that wrap
+third-party code. The code is not MIT licensed, so it is not in `lsfm`:
+
+| Module | Classes | License |
+|--------|---------|---------|
+| `le_lsd_contrib` | `LsdFGioi` | AGPL-3.0 or later |
+| `le_lsd_contrib` | `LsdEDLZ` | BSD-style |
+| `le_imgproc_contrib` | `SusanGradient` | Crown Copyright: research purposes only, must not be sold |
+
+```bash
+bazel build --config=release //python:lsfm_wheel //python:lsfm_contrib_wheel
+pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_contrib-*.whl
+```
+
+Check each license before you use a module; the wheel carries their texts. `LsdFGioi` and
+`LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`. The
+wheel requires the `lsfm` wheel of the same version, whose base classes it uses.
+`RCMGradient`, in `le_rcmg_contrib`, is in no wheel, because its author grants no license to
+distribute it. It can be used from a Bazel build.
+
 ### Platform and Python Version
 
 The wheel is built for the CPython that `PYTHON_TAG` in `tools/bazel/pybind.bzl`
@@ -673,8 +695,8 @@ rebuilding on each target platform.
 
 ### Target Definition
 
-The wheel target is defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
-It uses `py_wheel` from `@rules_python//python:packaging.bzl`.
+Both wheel targets are defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
+They use `py_wheel` from `@rules_python//python:packaging.bzl`.
 
 ## Performance Tips
 

@@ -12,26 +12,37 @@ load("//tools/bazel:copts.bzl", "posix_copts")
 
 package(default_visibility = ["//visibility:public"])
 
+_COPTS = posix_copts([
+    "-Wno-old-style-cast",
+    "-Wno-conversion",
+    "-Wno-sign-conversion",
+    "-Wno-effc++",
+    "-Wno-unused-parameter",
+    "-Wno-unused-variable",
+])
+
+# One target per work, because their terms differ: the lsfm-contrib wheel may
+# hold SUSAN, but not RCMG.
+cc_library(
+    name = "rcmg",
+    hdrs = ["include/rcmg_core.hpp"],
+    copts = _COPTS,
+    includes = ["include"],
+    deps = ["@opencv"],
+)
+
+cc_library(
+    name = "susan",
+    hdrs = ["include/susan_core.hpp"],
+    copts = _COPTS,
+    includes = ["include"],
+    deps = ["@opencv"],
+)
+
 cc_library(
     name = "imgproc_external",
-    hdrs = glob(
-        [
-            "include/*.h",
-            "include/*.hpp",
-        ],
-        allow_empty = True,
-    ),
-    copts = posix_copts([
-        "-Wno-old-style-cast",
-        "-Wno-conversion",
-        "-Wno-sign-conversion",
-        "-Wno-effc++",
-        "-Wno-unused-parameter",
-        "-Wno-unused-variable",
-    ]),
-    includes = ["include"],
-    visibility = ["//visibility:public"],
     deps = [
-        "@opencv",
+        ":rcmg",
+        ":susan",
     ],
 )

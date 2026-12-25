@@ -56,9 +56,9 @@ libs/imgproc/python/tests/test_le_imgproc.py::TestQuadratureLGF.test_odd_grad_ra
 libs/imgproc/python/tests/test_le_imgproc.py::TestQuadratureS.test_odd_grad_range
 libs/imgproc/python/tests/test_le_imgproc.py::TestQuadratureSF.test_odd_grad_range
 libs/imgproc/python/tests/test_le_imgproc_contrib.py::TestSusanGradient.test_parametrized_construction
-libs/imgproc/python/tests/test_le_imgproc_contrib.py::TestRCMGradientColor.test_gradient_components
-libs/imgproc/python/tests/test_le_imgproc_contrib.py::TestRCMGradientGray.test_f32_preset
-libs/imgproc/python/tests/test_le_imgproc_contrib.py::TestRCMGradientGray.test_f64_preset
+libs/imgproc/python/tests/test_le_rcmg_contrib.py::TestRCMGradientColor.test_gradient_components
+libs/imgproc/python/tests/test_le_rcmg_contrib.py::TestRCMGradientGray.test_f32_preset
+libs/imgproc/python/tests/test_le_rcmg_contrib.py::TestRCMGradientGray.test_f64_preset
 libs/lfd/python/tests/test_le_lfd.py::TestModuleImport.test_import_module
 libs/lfd/python/tests/test_le_lfd.py::TestModuleImport.test_core_types
 libs/lfd/python/tests/test_le_lfd.py::TestModuleImport.test_re_exported_geometry

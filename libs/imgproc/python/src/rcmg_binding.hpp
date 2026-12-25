@@ -1,8 +1,8 @@
-/// @file gradient_extra_binding.hpp
-/// @brief pybind11 binding declarations for SusanGradient and RCMGradient.
+/// @file rcmg_binding.hpp
+/// @brief pybind11 binding declarations for RCMGradient.
 ///
-/// These wrap non-MIT code under third-party/contrib/imgproc_external and are
-/// registered by the le_imgproc_contrib module only.
+/// It wraps non-MIT code under third-party/contrib/imgproc_external and is
+/// registered by the le_rcmg_contrib module only.
 
 #pragma once
 
@@ -14,10 +14,6 @@ namespace py = pybind11;
 
 namespace lsfm {
 namespace python {
-
-/// @brief Bind SusanGradient (uchar only, non-templated call).
-/// @param m The pybind11 module
-void bind_susan_gradient(py::module_& m);
 
 /// @brief Bind RCMGradient<uchar,3,...> (3-channel color RCMG).
 /// @param m The pybind11 module

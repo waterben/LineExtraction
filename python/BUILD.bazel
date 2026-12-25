@@ -3,6 +3,10 @@
 Build the wheel:
     bazel build --config=release //python:lsfm_wheel
 
+The algorithms that wrap third-party code (LSD, EDLines, SUSAN) are a wheel of
+their own, where each keeps its license:
+    bazel build --config=release //python:lsfm_contrib_wheel
+
 The resulting .whl file is at:
     bazel-bin/python/lsfm-<version>-<tags>.whl
 
@@ -82,7 +86,7 @@ py_wheel(
         # ── Native extension modules (.so) ─────────────────────────────
         # MIT code only. le_lsd_contrib and le_imgproc_contrib wrap non-MIT
         # third-party code (third-party/contrib) and are deliberately not
-        # part of this wheel.
+        # part of this wheel; lsfm_contrib_wheel below ships them.
         "//libs/algorithm/python:le_algorithm",
         "//libs/imgproc/python:le_imgproc",
         "//libs/edge/python:le_edge",
@@ -93,5 +97,55 @@ py_wheel(
 
         # ── Type stubs (.pyi) ──────────────────────────────────────────
         ":_wheel_stubs",
+    ],
+)
+
+# The contrib modules import le_lsd and le_imgproc for their base classes, so both
+# wheels have to come from the same build.
+genrule(
+    name = "_contrib_wheel_requires",
+    outs = ["contrib_wheel_requires.txt"],
+    cmd = "echo 'lsfm==$(PROJECT_VERSION)' > $@",
+    tags = ["contrib"],
+)
+
+# Each module keeps the license of the code it wraps, see CONTRIB_NOTICES.txt.
+# They are separate extensions, which are not linked with each other.
+# le_rcmg_contrib is in no wheel: RCMG grants no license to distribute it.
+py_wheel(
+    name = "lsfm_contrib_wheel",
+    abi = PYTHON_TAG,
+    author = "Benjamin Wassermann",
+    distribution = "lsfm-contrib",
+    extra_distinfo_files = {
+        "//:LICENSE": "LICENSE.MIT",
+        "//third-party/contrib/lsd_external:COPYING.AGPL-3.0": "LICENSE.AGPL-3.0",
+        "CONTRIB_NOTICES.txt": "CONTRIB_NOTICES.txt",
+        "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
+    },
+    homepage = "https://github.com/waterben/LineExtraction",
+    license = "AGPL-3.0-or-later (le_lsd_contrib), research use only and not for sale (le_imgproc_contrib)",
+    platform = select({
+        "@platforms//cpu:aarch64": "linux_aarch64",
+        "//conditions:default": "linux_x86_64",
+    }),
+    python_requires = ">=3.12",
+    python_tag = PYTHON_TAG,
+    requires_file = ":_contrib_wheel_requires",
+    strip_path_prefixes = [
+        "libs/imgproc/python",
+        "libs/lsd/python",
+    ],
+    summary = "Third-party algorithms for lsfm, each under its own license: LSD, EDLines and SUSAN",
+    tags = [
+        "contrib",
+        "no-sanitizers",
+    ],
+    version = "$(PROJECT_VERSION)",
+    deps = [
+        "//libs/imgproc/python:le_imgproc_contrib",
+        "//libs/imgproc/python:le_imgproc_contrib_pyi",
+        "//libs/lsd/python:le_lsd_contrib",
+        "//libs/lsd/python:le_lsd_contrib_pyi",
     ],
 )
