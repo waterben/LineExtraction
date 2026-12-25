@@ -5,6 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 #include <gpu/calibrate.hpp>
+#include <gpu/detail/line_views.hpp>
 #include <gpu/detail/stroke_image.hpp>
 #include <gpu/edge_source.hpp>
 #include <gpu/lbd.hpp>
@@ -17,7 +18,6 @@
 #include <algorithm>
 #include <charconv>
 #include <chrono>
-#include <cmath>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -223,21 +223,8 @@ cv::Mat unit_descriptors(int count, int size, cv::RNG& rng) {
   return descriptors;
 }
 
-/// @brief Lines of 20 to 180 pixels in every direction, centered in an image of the calibration's size.
-std::vector<LineSegment2f> random_lines(int count, cv::RNG& rng) {
-  std::vector<LineSegment2f> lines;
-  lines.reserve(static_cast<std::size_t>(count));
-  for (int i = 0; i != count; ++i) {
-    const float x = rng.uniform(0.0F, static_cast<float>(kCalibrationLineImageWidth));
-    const float y = rng.uniform(0.0F, static_cast<float>(kCalibrationLineImageHeight));
-    const float half = rng.uniform(10.0F, 90.0F);
-    const float angle = rng.uniform(0.0F, static_cast<float>(2.0 * CV_PI));
-    const float dx = half * std::cos(angle);
-    const float dy = half * std::sin(angle);
-    lines.emplace_back(Vec4f(x - dx, y - dy, x + dx, y + dy));
-  }
-  return lines;
-}
+/// @brief The size of the images the line descriptors, filters and matchers are timed for.
+cv::Size line_image_size() { return {kCalibrationLineImageWidth, kCalibrationLineImageHeight}; }
 
 std::string size_text(const cv::Size& size) { return std::to_string(size.width) + "x" + std::to_string(size.height); }
 
@@ -342,7 +329,7 @@ CalibrationSample time_lbd(const LbdSpec& spec, int count, int repetitions, int 
   cv::RNG rng(42);
   const cv::Mat dx = random_gradient(rng);
   const cv::Mat dy = random_gradient(rng);
-  const std::vector<LineSegment2f> lines = random_lines(count, rng);
+  const std::vector<LineSegment2f> lines = detail::random_lines(count, line_image_size(), rng);
 
   const std::string operation = lbd_operation(spec);
   const TimerSetup setup = timer_setup(device);
@@ -363,7 +350,7 @@ CalibrationSample time_lr(const LrSpec& spec, int count, int repetitions, int de
   cv::RNG rng(42);
   const cv::Mat gx = random_gradient(rng);
   const cv::Mat gy = random_gradient(rng);
-  const std::vector<LineSegment2f> lines = random_lines(count, rng);
+  const std::vector<LineSegment2f> lines = detail::random_lines(count, line_image_size(), rng);
   const cv::Mat img = noise_image(gx.size());
 
   const std::string operation = lr_operation();
@@ -397,74 +384,69 @@ CalibrationSample time_lsd_chains(const cv::Size& size, int repetitions, int dev
   return sample;
 }
 
-/// @brief Time a switched line filter or line matcher on two sets of random lines.
+/// @brief Time a switched line filter or line matcher.
 /// @tparam Switched The class, such as `SwitchedStereoLineFilter`.
-/// @tparam Pass A function that runs it on the two sets.
+/// @tparam Pass A function that runs it on `count` lines per side.
 template <class Switched, class Spec, class Pass>
 CalibrationSample time_line_pairs(
     const Spec& spec, const std::string& operation, int count, int repetitions, int device, const Pass& pass) {
-  cv::RNG rng(42);
-  const std::vector<LineSegment2f> first = random_lines(count, rng);
-  const std::vector<LineSegment2f> second = random_lines(count, rng);
-
   const TimerSetup setup = timer_setup(device);
   Switched cpu(spec, setup.cpu, setup.usable);
   Switched gpu(spec, setup.cuda, setup.usable);
   CalibrationSample sample;
   sample.pixels = static_cast<std::uint64_t>(count) * static_cast<std::uint64_t>(count);
   // The pairs are on the host when a pass returns; few lines may give none.
-  sample.cpu_ms = median_ms([&] { pass(cpu, first, second); }, repetitions);
+  sample.cpu_ms = median_ms([&] { pass(cpu); }, repetitions);
   const auto device_pass = [&] {
-    pass(gpu, first, second);
+    pass(gpu);
     require_device_pass(gpu, operation, std::to_string(count) + " lines per side");
   };
   sample.gpu_ms = median_ms(device_pass, repetitions);
   return sample;
 }
 
+/// @brief Two sets of lines a filter is timed on, drawn apart from each other: a filter tests the pairs of all lines,
+/// and hardly takes longer for those with a partner.
+struct LineSets {
+  std::vector<LineSegment2f> first{};
+  std::vector<LineSegment2f> second{};
+};
+
+LineSets line_sets(int count) {
+  cv::RNG rng(42);
+  LineSets sets;
+  sets.first = detail::random_lines(count, line_image_size(), rng);
+  sets.second = detail::random_lines(count, line_image_size(), rng);
+  return sets;
+}
+
 CalibrationSample time_stereo_filter(const StereoFilterSpec& spec, int count, int repetitions, int device) {
+  const LineSets lines = line_sets(count);
   return time_line_pairs<SwitchedStereoLineFilter>(
       spec, stereo_filter_operation(), count, repetitions, device,
-      [](SwitchedStereoLineFilter& filter, const auto& left, const auto& right) { filter.candidates(left, right); });
+      [&](SwitchedStereoLineFilter& filter) { filter.candidates(lines.first, lines.second); });
 }
 
 CalibrationSample time_motion_filter(const MotionFilterSpec& spec, int count, int repetitions, int device) {
+  const LineSets lines = line_sets(count);
   return time_line_pairs<SwitchedMotionLineFilter>(
       spec, motion_filter_operation(), count, repetitions, device,
-      [](SwitchedMotionLineFilter& filter, const auto& current, const auto& previous) {
-        filter.candidates(current, previous, Vec2f(0.0F, 0.0F));
-      });
-}
-
-/// @brief What the descriptors of the lines of an image read: random gradients and a random image.
-LineImages random_line_images(cv::RNG& rng) {
-  LineImages images;
-  images.gx = random_gradient(rng);
-  images.gy = random_gradient(rng);
-  images.img.create(images.gx.size(), CV_8UC1);
-  rng.fill(images.img, cv::RNG::UNIFORM, 0, 256);
-  return images;
+      [&](SwitchedMotionLineFilter& filter) { filter.candidates(lines.first, lines.second, Vec2f(0.0F, 0.0F)); });
 }
 
 CalibrationSample time_stereo_matcher(const StereoMatcherSpec& spec, int count, int repetitions, int device) {
-  cv::RNG rng(7);
-  const LineImages left_images = random_line_images(rng);
-  const LineImages right_images = random_line_images(rng);
+  const detail::LineViews views = detail::line_views(count, line_image_size());
   return time_line_pairs<SwitchedStereoLineMatcher>(
-      spec, stereo_matcher_operation(), count, repetitions, device,
-      [&](SwitchedStereoLineMatcher& matcher, const auto& left, const auto& right) {
-        matcher.match(left_images, left, right_images, right);
+      spec, stereo_matcher_operation(), count, repetitions, device, [&](SwitchedStereoLineMatcher& matcher) {
+        matcher.match(views.images[0], views.lines[0], views.images[1], views.lines[1]);
       });
 }
 
 CalibrationSample time_motion_matcher(const MotionMatcherSpec& spec, int count, int repetitions, int device) {
-  cv::RNG rng(7);
-  const LineImages current_images = random_line_images(rng);
-  const LineImages previous_images = random_line_images(rng);
+  const detail::LineViews views = detail::line_views(count, line_image_size());
   return time_line_pairs<SwitchedMotionLineMatcher>(
-      spec, motion_matcher_operation(), count, repetitions, device,
-      [&](SwitchedMotionLineMatcher& matcher, const auto& current, const auto& previous) {
-        matcher.match(current_images, current, previous_images, previous, Vec2f(0.0F, 0.0F));
+      spec, motion_matcher_operation(), count, repetitions, device, [&](SwitchedMotionLineMatcher& matcher) {
+        matcher.match(views.images[0], views.lines[0], views.images[1], views.lines[1], views.movement);
       });
 }
 
