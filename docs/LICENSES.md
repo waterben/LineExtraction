@@ -17,6 +17,9 @@ added or removed.
   around it are separate targets tagged `contrib`:
   `//libs/lsd:lib_lsd_contrib`, `//libs/imgproc:lib_imgproc_contrib`,
   `//libs/lsd/python:le_lsd_contrib`, `//libs/imgproc/python:le_imgproc_contrib`.
+- The `lsfm` wheel carries the notices of the code it contains: every library
+  linked into its modules is listed with its license in
+  `python/THIRD_PARTY_NOTICES.txt`.
 - Datasets and model weights are downloaded by scripts, never committed, and
   each script states the data's terms.
 
@@ -59,12 +62,14 @@ whether they are reimplementations or adaptations of someone else's source.
 | opencv | 4.12.0 | Apache-2.0 | |
 | opencv_contrib | 4.12.0 | Apache-2.0 | Built without `OPENCV_ENABLE_NONFREE`, so the patented SURF is not compiled |
 | libjpeg_turbo | (BCR) | IJG / BSD-3-Clause / zlib | Through OpenCV |
+| libpng | (BCR) | libpng-2.0 | Through OpenCV |
+| zlib | (BCR) | Zlib | Through OpenCV |
 | lbfgspp (LBFGS++) | 0.4.0 | MIT | Header-only, pinned by commit; built against the eigen module below |
 | cppoptlib (CppNumericalSolvers) | 2.0.0 | MIT | Header-only; only with `--//tools/bazel/features:cppoptlib=true` and in the line optimizer's test |
 | arpackpp | 2.4.0 | BSD-3-Clause | Links system ARPACK, LAPACK, BLAS (BSD-3-Clause) |
 | superlu | 7.0.1 | BSD-3-Clause | |
 | eigen | 3.4.0 | MPL-2.0 | Used unmodified, header-only |
-| pybind11 / pybind11_bazel | 2.13.6 | BSD-3-Clause | |
+| pybind11 / pybind11_bazel | 3.0.1 | BSD-3-Clause | |
 | cvnp | 1.0.0 | MIT | |
 | nlohmann_json | 3.12.0 | MIT | |
 | googletest | (BCR) | BSD-3-Clause | Tests only |
@@ -80,7 +85,7 @@ The uv environment (`pyproject.toml`, `uv.lock`) is a development environment,
 not a dependency of the wheel. `ultralytics` (**AGPL-3.0**) and
 `segment-anything` (Apache-2.0) are in the optional `segmentation` extra, used
 only by `examples/notebooks/demo_pytorch_esd.ipynb`. The wheel itself requires
-only `numpy` (BSD-3-Clause).
+only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU).
 
 ## Datasets
 
