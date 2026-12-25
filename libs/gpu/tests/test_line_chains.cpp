@@ -14,6 +14,7 @@
 #include <gpu/detail/line_chains.hpp>
 #include <gpu/environment.hpp>
 #include <gpu/lbd.hpp>
+#include <imgproc/derivative.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -526,7 +527,7 @@ TEST(LineChains, SettingsOutOfRangeThrow) {
     static_cast<void>(lsfm::detail::detect_line_chains(img, settings));
   };
   ChainSettings settings;
-  settings.kernel_size = 7;
+  settings.kernel_size = 9;
   EXPECT_THROW(detect(settings), cv::Exception);
   settings = ChainSettings{};
   settings.min_pixels = 1;
@@ -687,7 +688,7 @@ TEST(LineChainsOnDevice, DeviceMatchesReference) {
     inputs.push_back(noise_image(6, 1.0)(cv::Rect(cv::Point(0, 0), size)).clone());
   }
 
-  std::vector<ChainSettings> settings(8);
+  std::vector<ChainSettings> settings(9);
   settings[1].kernel_size = 5;
   settings[2].min_pixels = 2;
   settings[2].error_distance = 0.5F;
@@ -702,6 +703,9 @@ TEST(LineChainsOnDevice, DeviceMatchesReference) {
   settings[7].min_pixels = 2;
   settings[7].max_gap = 40;
   settings[7].corner_rule = true;
+  settings[8].kernel_size = 7;
+  settings[8].min_pixels = 4;
+  settings[8].max_gap = 3;
 
   Deviation deviation;
   std::size_t segments = 0;
@@ -809,7 +813,7 @@ TEST(LineChainsOnDevice, WhatTheReferenceRefusesThrows) {
   // The CPU filters read around a region, and the device has only the region.
   EXPECT_THROW(detect(img(cv::Rect(10, 10, 50, 50)), ChainSettings{}), cv::Exception);
   ChainSettings settings;
-  settings.kernel_size = 7;
+  settings.kernel_size = 9;
   EXPECT_THROW(detect(img, settings), cv::Exception);
   settings = ChainSettings{};
   settings.min_pixels = 1;
@@ -827,8 +831,7 @@ cv::Mat described_on_cpu(const cv::Mat& image, LineChains chains, const LbdSpec&
   lsfm::detail::remove_undirected(chains);
   cv::Mat dx;
   cv::Mat dy;
-  cv::Sobel(image, dx, CV_16S, 1, 0, taps);
-  cv::Sobel(image, dy, CV_16S, 0, 1, taps);
+  lsfm::SobelDerivative<uchar, short>(taps).process(image, dx, dy);
   BackendPolicy policy;
   policy.mode = BackendMode::kCpu;
   SwitchedLbd lbd(spec, policy, BackendContext());
@@ -864,7 +867,7 @@ TEST(LineChainsOnDevice, DescribesTheSegmentsOfTheLastImage) {
   std::size_t rows = 0;
   std::size_t without_a_line = 0;
   for (std::size_t i = 0; i != inputs.size(); ++i) {
-    for (const int taps : {3, 5}) {
+    for (const int taps : {3, 5, 7}) {
       SCOPED_TRACE(std::to_string(i) + " with " + std::to_string(taps) + " taps");
       ChainSettings settings;
       settings.kernel_size = taps;

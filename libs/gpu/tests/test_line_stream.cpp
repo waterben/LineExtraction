@@ -14,6 +14,7 @@
 #include <gpu/lbd.hpp>
 #include <gpu/line_stream.hpp>
 #include <gpu/lsd_chains.hpp>
+#include <imgproc/derivative.hpp>
 #include <opencv2/imgproc.hpp>
 
 #include <gtest/gtest.h>
@@ -416,7 +417,7 @@ TEST(Settings, OutOfRangeAreRefused) {
   refused([](LineStreamSettings& s) { s.nms_th_low = 0.5F; });
   refused([](LineStreamSettings& s) { s.edge_min_pixels = 1; });
   refused([](LineStreamSettings& s) { s.split_error_distance = -1.F; });
-  refused([](LineStreamSettings& s) { s.grad_kernel_size = 7; });
+  refused([](LineStreamSettings& s) { s.grad_kernel_size = 9; });
   refused([](LineStreamSettings& s) { s.edge_max_gap = -1; });
   refused([](LineStreamSettings& s) { s.line_flags = lsfm::CC_FIND_NEAR_COMPLEX; });
   refused([](LineStreamSettings& s) { s.depth = 0; });
@@ -431,8 +432,7 @@ cv::Mat reference_descriptors(const cv::Mat& image,
                               int taps = LineStreamSettings().grad_kernel_size) {
   cv::Mat dx;
   cv::Mat dy;
-  cv::Sobel(image, dx, CV_16S, 1, 0, taps);
-  cv::Sobel(image, dy, CV_16S, 0, 1, taps);
+  lsfm::SobelDerivative<uchar, short>(taps).process(image, dx, dy);
   SwitchedLbd lbd(spec, kCpuPolicy, context_of(false));
   return lbd.describe(dx, dy, segments);
 }
@@ -471,7 +471,7 @@ std::vector<cv::Mat> frames_to_describe() {
 /// @brief Every frame of a stream with descriptors has the segments of one without and the reference's descriptors.
 void expect_described(BackendMode mode, Backend backend) {
   const std::vector<cv::Mat> frames = frames_to_describe();
-  for (const int taps : {3, 5}) {
+  for (const int taps : {3, 5, 7}) {
     for (const LbdSpec spec : {LbdSpec{}, LbdSpec{4, 3}, LbdSpec{1, 12}}) {
       SCOPED_TRACE(std::to_string(taps) + " taps, " + lsfm::lbd_operation(spec));
       LineStreamSettings settings;

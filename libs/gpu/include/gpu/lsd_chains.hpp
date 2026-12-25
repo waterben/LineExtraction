@@ -161,7 +161,7 @@ class LsdChains : public LsdBase<FT> {
   [[nodiscard]] int kernelSize() const { return settings_.kernel_size; }
 
   /// @brief Set the size of the Sobel kernel, the named value `grad_kernel_size`.
-  /// @param taps 3 or 5.
+  /// @param taps 3, 5 or 7.
   /// @throws std::invalid_argument For another size.
   void kernelSize(int taps) { set(&detail::ChainSettings::kernel_size, taps); }
 
@@ -244,7 +244,7 @@ class LsdChains : public LsdBase<FT> {
           if (v.type()) kernelSize(v.getInt());
           return Value(kernelSize());
         },
-        "Kernel size of the Sobel derivative, 3 or 5.");
+        "Kernel size of the Sobel derivative, 3, 5 or 7.");
   }
 
   detail::ChainSettings settings_{};

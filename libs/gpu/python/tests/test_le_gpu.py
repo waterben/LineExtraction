@@ -1013,7 +1013,7 @@ def test_lsd_chains_settings() -> None:
     detector.detect(rectangle_image())
     assert len(detector.line_segments()) == 4
     with pytest.raises(ValueError, match="grad_kernel_size"):
-        detector.set_value("grad_kernel_size", le_imgproc.Value(7))
+        detector.set_value("grad_kernel_size", le_imgproc.Value(9))
     with pytest.raises(ValueError, match="nms_th_low"):
         le_gpu.LsdChains(th_low=0.0, policy=policy)
     with pytest.raises(ValueError, match="edge_max_gap"):

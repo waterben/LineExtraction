@@ -784,7 +784,7 @@ void bind_gpu(py::module_& m) {
       "    'edge_max_gap': Max gap in pixels over which chains are joined, 0 for none\n"
       "    'split_error_distance': Max split error\n"
       "    'line_flags': 0, or 2 (CC_CORNER_RULE) to cut chains at sharp corners\n"
-      "    'grad_kernel_size': Taps of the Sobel kernel, 3 or 5")
+      "    'grad_kernel_size': Taps of the Sobel kernel, 3, 5 or 7")
       .def(py::init([](float th_low, float th_high, int min_pix, int max_gap, float err_dist, int flags,
                        const BackendPolicy& policy) {
              return std::make_unique<Chains>(th_low, th_high, min_pix, max_gap, err_dist, flags, policy);
@@ -869,7 +869,8 @@ void bind_gpu(py::module_& m) {
           py::arg("flags") = LineStreamSettings().line_flags,
           py::arg("kernel_size") = LineStreamSettings().grad_kernel_size, py::arg("depth") = LineStreamSettings().depth,
           py::arg("policy") = BackendPolicy(), py::arg("descriptors") = py::none(),
-          "The arguments of LsdChains, the taps of its Sobel kernel (3 or 5), the most frames between push and pop,\n"
+          "The arguments of LsdChains, the taps of its Sobel kernel (3, 5 or 7), the most frames between push and "
+          "pop,\n"
           "the policy, and the number of bands and the band width of the LBD descriptors to compute, such as (9, 7),\n"
           "or None for none. Raises ValueError for one out of range.")
       .def(

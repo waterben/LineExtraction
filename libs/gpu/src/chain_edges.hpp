@@ -26,7 +26,7 @@ struct ChainEdgeSetup {
 /// @brief The setup of the edges for settings.
 /// @param settings The relative thresholds and the taps of the kernel.
 /// @return The kernels and the thresholds.
-/// @throws cv::Exception For a kernel size other than 3 and 5.
+/// @throws cv::Exception For a kernel size other than 3, 5 and 7.
 [[nodiscard]] ChainEdgeSetup chain_edge_setup(const ChainSettings& settings);
 
 /// @brief Refuse an image the detector does not take.
