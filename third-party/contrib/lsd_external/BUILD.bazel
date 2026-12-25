@@ -33,3 +33,6 @@ cc_library(
         "@opencv",
     ],
 )
+
+# The license of the LSD code, which the lsfm-contrib wheel carries.
+exports_files(["COPYING.AGPL-3.0"])

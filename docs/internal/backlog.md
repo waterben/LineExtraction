@@ -52,6 +52,3 @@ come; each one would have caught a bug that was fixed by hand instead.
   `@superlu`. Remove the two modules from `MODULE.bazel` and the
   local registry, their system packages from `containers/packages/ubuntu-cpp.txt`
   and `ARPACKPP_COPTS` from `tools/bazel/copts.bzl`.
-- **Optional contrib wheel.** `le_lsd_contrib` and `le_imgproc_contrib` are not
-  in the MIT wheel. If Python users outside Bazel need them, add a separate
-  wheel with AGPL-3.0 metadata rather than adding them to `lsfm`.

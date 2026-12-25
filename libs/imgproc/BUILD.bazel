@@ -36,13 +36,31 @@ project_cc_library(
     ],
 )
 
+# SUSAN alone, for the lsfm-contrib wheel, which must not reach RCMG or the
+# MATLAB Coder output.
 project_cc_library(
-    name = "lib_imgproc_contrib",
+    name = "lib_imgproc_susan",
     srcs = [],
-    hdrs = _CONTRIB_HDRS,
+    hdrs = ["include/imgproc/susan.hpp"],
     tags = ["contrib"],
     deps = [
         ":lib_imgproc",
+        "//third-party/contrib/imgproc_external:susan",
+        "@opencv",
+    ],
+)
+
+project_cc_library(
+    name = "lib_imgproc_contrib",
+    srcs = [],
+    hdrs = [
+        "include/imgproc/pc_matlab.hpp",
+        "include/imgproc/rcmg.hpp",
+    ],
+    tags = ["contrib"],
+    deps = [
+        ":lib_imgproc",
+        ":lib_imgproc_susan",
         "//third-party/contrib:imgproc_external",
         "//third-party/contrib:matlab_coder",
         "@opencv",
