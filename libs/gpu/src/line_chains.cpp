@@ -203,8 +203,7 @@ LineChains merge(const LineChains& a, const LineChains& b) {
 
 /// Hands the settings to an edge source.
 void configure(Edges& source, const ChainSettings& settings) {
-  // The device form has been compared with this one up to 5 taps only.
-  CV_Assert(settings.kernel_size == 3 || settings.kernel_size == 5);
+  CV_Assert(is_chain_kernel(settings.kernel_size));
   source.pixelExtractor().threshold(static_cast<double>(settings.low), static_cast<double>(settings.high));
   source.pixelExtractor().border(1);
   source.value("grad_kernel_size", settings.kernel_size);

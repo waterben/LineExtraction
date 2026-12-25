@@ -15,13 +15,12 @@
 /// Run with: bazel run -c opt //libs/gpu:bench_line_matcher
 
 #include <benchmark/benchmark.h>
+#include <gpu/detail/line_views.hpp>
 #include <gpu/line_matcher.hpp>
 #include <lfd/MotionLineMatcher.hpp>
 #include <lfd/StereoLineMatcher.hpp>
 #include <opencv2/core.hpp>
-#include <opencv2/imgproc.hpp>
 
-#include <cmath>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -32,52 +31,9 @@ namespace {
 constexpr int kWidth = 1920;
 constexpr int kHeight = 1080;
 
-using Lines = std::vector<lsfm::LineSegment2f>;
+using Views = lsfm::detail::LineViews;
 
-/// @brief Lines of 20 to 180 pixels in every direction, centered in the image.
-Lines random_lines(int count, cv::RNG& rng) {
-  Lines lines;
-  for (int i = 0; i != count; ++i) {
-    const float x = rng.uniform(0.0F, static_cast<float>(kWidth));
-    const float y = rng.uniform(0.0F, static_cast<float>(kHeight));
-    const float half = rng.uniform(10.0F, 90.0F);
-    const float angle = rng.uniform(0.0F, static_cast<float>(2.0 * CV_PI));
-    const float dx = half * std::cos(angle);
-    const float dy = half * std::sin(angle);
-    lines.emplace_back(lsfm::Vec4f(x - dx, y - dy, x + dx, y + dy));
-  }
-  return lines;
-}
-
-/// @brief Two views of a noise image, the second moved by `kShift` pixels to the left, and their lines.
-struct Views {
-  lsfm::LineImages images[2]{};
-  Lines lines[2]{};
-};
-
-constexpr int kShift = 8;
-
-Views views_of(int count) {
-  cv::RNG rng(42);
-  cv::Mat scene(kHeight, kWidth + kShift, CV_8UC1);
-  rng.fill(scene, cv::RNG::UNIFORM, 0, 256);
-  cv::GaussianBlur(scene, scene, cv::Size(5, 5), 0);
-  Views views;
-  for (int side = 0; side != 2; ++side) {
-    lsfm::LineImages& images = views.images[side];
-    images.img = scene(cv::Rect(side * kShift, 0, kWidth, kHeight)).clone();
-    cv::Sobel(images.img, images.gx, CV_16S, 1, 0);
-    cv::Sobel(images.img, images.gy, CV_16S, 0, 1);
-  }
-  views.lines[0] = random_lines(count, rng);
-  for (const lsfm::LineSegment2f& line : views.lines[0]) {
-    const lsfm::Vec2f a = line.startPoint();
-    const lsfm::Vec2f b = line.endPoint();
-    const auto shift = static_cast<float>(kShift);
-    views.lines[1].emplace_back(lsfm::Vec4f(getX(a) - shift, getY(a), getX(b) - shift, getY(b)));
-  }
-  return views;
-}
+Views views_of(int count) { return lsfm::detail::line_views(count, cv::Size(kWidth, kHeight)); }
 
 void count_pairs(benchmark::State& state, std::size_t matches) {
   const auto count = static_cast<double>(state.range(0));
@@ -117,8 +73,6 @@ lsfm::BackendPolicy policy_of(lsfm::BackendMode mode) {
   return policy;
 }
 
-lsfm::Vec2f movement() { return {static_cast<float>(kShift), 0.0F}; }
-
 void BM_Stereo(benchmark::State& state, lsfm::BackendMode mode) {
   lsfm::StereoMatcherSpec spec;
   spec.filter.height = kHeight;
@@ -150,7 +104,7 @@ void BM_Motion(benchmark::State& state, lsfm::BackendMode mode) {
   spec.filter.height = kHeight;
   lsfm::SwitchedMotionLineMatcher matcher(spec, policy_of(mode));
   time_matcher(state, matcher, mode, [](auto& m, const Views& views) -> const lsfm::LineMatches& {
-    return m.match(views.images[0], views.lines[0], views.images[1], views.lines[1], movement());
+    return m.match(views.images[0], views.lines[0], views.images[1], views.lines[1], views.movement);
   });
 }
 
@@ -188,7 +142,7 @@ void BM_MotionLineMatcher(benchmark::State& state) {
   Creator previous = creator_of(views.images[1]);
   lsfm::MotionLineMatcher<float> matcher(current, previous, kWidth, kHeight);
   time_reference(state, views, [&](const Views& v, lsfm::LineMatches& found) {
-    matcher.match(v.lines[0], v.lines[1], std::make_pair(getX(movement()), getY(movement())), found);
+    matcher.match(v.lines[0], v.lines[1], std::make_pair(getX(v.movement), getY(v.movement)), found);
   });
 }
 

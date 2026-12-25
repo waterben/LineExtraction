@@ -7,14 +7,16 @@
 #include "cpu_pairs.hpp"
 #include "pair_kernel.hpp"
 #include "switched_call.hpp"
+#include <gpu/detail/kept_pairs.hpp>
 #include <gpu/detail/line_pair_inputs.hpp>
+#include <gpu/detail/pair_words.hpp>
 #include <gpu/line_filter.hpp>
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace lsfm {
 
@@ -42,29 +44,23 @@ LinePairs sorted_rows(const LinePairs& pairs) {
 #if defined(LSFM_WITH_CUDA)
 
 /// @brief The pairs a device keeps, read from its bits.
+/// @param pairs The pairs of the last call, whose memory the new ones take.
 template <class Line, class Limits>
 LinePairs pairs_from_device(const std::vector<Line>& first,
                             const std::vector<Line>& second,
                             const Limits& limits,
                             DeviceMemoryPool& memory,
-                            int device) {
-  LinePairs pairs;
+                            int device,
+                            LinePairs pairs) {
   const std::size_t row_words = detail::words_per_line(second.size());
   int line = 0;
+  std::size_t end = 0;
   const auto read = [&](const std::uint64_t* words, std::size_t lines) {
-    std::size_t kept = pairs.size();
-    for (std::size_t i = 0; i != lines * row_words; ++i) kept += static_cast<std::size_t>(std::popcount(words[i]));
-    // At least twice the room, so that a list of many parts is not copied for each.
-    if (kept > pairs.capacity()) pairs.reserve(std::max(kept, 2 * pairs.capacity()));
-    for (std::size_t i = 0; i != lines; ++i, ++line) {
-      for (std::size_t word = 0; word != row_words; ++word) {
-        for (std::uint64_t bits = *words++; bits != 0; bits &= bits - 1) {
-          pairs.emplace_back(line, static_cast<int>(word) * detail::kPairWordBits + std::countr_zero(bits));
-        }
-      }
-    }
+    end = detail::write_kept_pairs(words, lines, row_words, line, end, pairs);
+    line += static_cast<int>(lines);
   };
   detail::pairs_on_device(first, second, limits, memory, device, read);
+  pairs.resize(end);
   return pairs;
 }
 
@@ -105,7 +101,7 @@ const LinePairs& SwitchedStereoLineFilter::candidates(const std::vector<LineSegm
 #if defined(LSFM_WITH_CUDA)
     const detail::StereoLimits limits{impl.spec.max_disparity, impl.spec.angle_th};
     return pairs_from_device(detail::stereo_lines(left, impl.spec), detail::stereo_lines(right, impl.spec), limits,
-                             impl.device_memory(), impl.policy.device);
+                             impl.device_memory(), impl.policy.device, std::move(impl.pairs));
 #else
     return std::nullopt;
 #endif
@@ -153,7 +149,7 @@ const LinePairs& SwitchedMotionLineFilter::candidates(const std::vector<LineSegm
     const detail::MotionLimits limits{impl.spec.angle_th, impl.spec.max_distance};
     return pairs_from_device(detail::current_motion_lines(current, impl.spec),
                              detail::previous_motion_lines(previous, movement, impl.spec), limits, impl.device_memory(),
-                             impl.policy.device);
+                             impl.policy.device, std::move(impl.pairs));
 #else
     return std::nullopt;
 #endif

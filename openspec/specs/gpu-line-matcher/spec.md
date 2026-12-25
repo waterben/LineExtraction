@@ -89,7 +89,8 @@ addition.
 `lsfm_gpu_calibrate` SHALL time both matchers from images on the CPU and the GPU, copies
 included, at its descriptor counts, each as many lines on both sides, and write the
 operations `match.stereo` and `match.motion`, whose sizes are numbers of line pairs, into
-the calibration file it writes.
+the calibration file it writes. The lines SHALL be those of two views of one scene, in
+which every line has a partner.
 
 #### Scenario: The file holds the matchers' crossovers
 

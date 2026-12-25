@@ -138,7 +138,6 @@ int compare(const Arguments& arguments) {
   const auto entries = lsfm::GroundTruthLoader::load_csv(arguments.ground_truth);
   // Segments of the two detectors match at a tighter distance than those a person drew.
   constexpr double kSameSegment = 2;
-  constexpr int kLargestKernel = 5;
   std::cout << "parameters and detector          precision   recall       F1  segments   length  as LsdCC\n";
   const std::vector<Variant> variants{{"", true, false}, {", no gaps", false, false}, {", corner rule", true, true}};
   for (const bool adaptive : {false, true}) {
@@ -152,9 +151,6 @@ int compare(const Arguments& arguments) {
 
       LsdCC<double> detector;
       if (adaptive) lsfm::DetectorProfile::from_image(image).apply(detector, lsfm::DetectorId::LSD_CC);
-      // The chains take no Sobel kernel of 7 taps, so both detectors use the largest one they share.
-      const int kernel_size = std::min(detector.value("grad_kernel_size").getInt(), kLargestKernel);
-      detector.value("grad_kernel_size", kernel_size);
       const int max_gap = detector.maxGap();
       detector.detect(image);
       const Segments expected = as_double(detector.lineSegments());
@@ -162,7 +158,7 @@ int compare(const Arguments& arguments) {
       ChainSettings settings;
       settings.low = detector.value("nms_th_low").get<float>();
       settings.high = detector.value("nms_th_high").get<float>();
-      settings.kernel_size = kernel_size;
+      settings.kernel_size = detector.value("grad_kernel_size").getInt();
       settings.min_pixels = detector.minPixels();
       settings.error_distance = static_cast<float>(detector.distance());
       for (std::size_t v = 0; v < variants.size(); ++v) {

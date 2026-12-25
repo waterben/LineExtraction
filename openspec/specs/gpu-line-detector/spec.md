@@ -57,7 +57,7 @@ interface. Its settings SHALL be the named values `nms_th_low`, `nms_th_high`,
 `grad_kernel_size`, with `LsdCC`'s defaults 0.004, 0.012, 10, 0, 2, 0 and 3. A threshold
 outside (0, 1], fewer than 2 pixels, a gap outside 0 to 32767, an error distance that
 is not a positive finite number, a flag other than `CC_CORNER_RULE` and a kernel of
-other than 3 or 5 taps MUST be refused with `std::invalid_argument` and leave the
+other than 3, 5 or 7 taps MUST be refused with `std::invalid_argument` and leave the
 setting as it was. `detect` MUST refuse with `std::invalid_argument` an upper
 threshold below the lower one, an image that is empty or not `CV_8UC1`, and one
 with more than 32767 rows or columns; no lines of an earlier image remain then.

@@ -25,10 +25,18 @@ struct ChainSettings {
   float high = 0.012F;         ///< @brief A chain is kept when one of its pixels is above this relative magnitude
   int min_pixels = 10;         ///< @brief The fewest pixels of a chain and of a segment, above 1
   float error_distance = 2.F;  ///< @brief The distance in pixels above which a range is split, above 0
-  int kernel_size = 3;         ///< @brief The taps of the Sobel kernel, 3 or 5
+  int kernel_size = 3;         ///< @brief The taps of the Sobel kernel, 3, 5 or 7
   int max_gap = 0;             ///< @brief The most missing pixels over which two chains are joined, 0 to 32767
   bool corner_rule = false;    ///< @brief Whether chains are cut where they turn sharply, as with `CC_CORNER_RULE`
 };
+
+/// @brief Whether both forms of the detector have the same derivatives with a Sobel kernel.
+///
+/// From 9 taps on the scaled weights have fractions with which a response can lie halfway between two whole numbers,
+/// and a device can round it to the other one than the CPU.
+/// @param taps The taps of the kernel.
+/// @return True for 3, 5 and 7.
+[[nodiscard]] constexpr bool is_chain_kernel(int taps) { return taps == 3 || taps == 5 || taps == 7; }
 
 /// @brief What the detector finds in an image.
 struct LineChains {
@@ -57,7 +65,7 @@ struct ChainEdges {
 /// @param image A non-empty `CV_8UC1` image with at most 32767 rows and columns.
 /// @param settings The relative thresholds.
 /// @return The direction map, the magnitude and the absolute upper threshold.
-/// @throws cv::Exception For another image or a kernel size other than 3 and 5.
+/// @throws cv::Exception For another image or a kernel size other than 3, 5 and 7.
 [[nodiscard]] ChainEdges find_edges(const cv::Mat& image, const ChainSettings& settings);
 
 /// @brief Link edge pixels into ordered chains, each link by a rule that reads a fixed neighborhood.
@@ -105,7 +113,7 @@ void link_chains(const ChainEdges& edges, int min_pixels, int max_gap, LineChain
 /// @param settings The settings.
 /// @param[out] gradient Receives the gradient the edges were found in, unless it is null.
 /// @return The points, the chains and the segments.
-/// @throws cv::Exception For another image, a kernel size other than 3 and 5, or settings `split_chains` or
+/// @throws cv::Exception For another image, a kernel size other than 3, 5 and 7, or settings `split_chains` or
 /// `link_chains` refuses.
 [[nodiscard]] LineChains detect_line_chains(const cv::Mat& image,
                                             const ChainSettings& settings,

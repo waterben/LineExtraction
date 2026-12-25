@@ -52,8 +52,8 @@ void check_chain_settings(const ChainSettings& settings) {
     throw std::invalid_argument("LsdChains needs a finite split_error_distance above 0, got " +
                                 std::to_string(settings.error_distance));
   }
-  if (settings.kernel_size != 3 && settings.kernel_size != 5) {
-    throw std::invalid_argument("LsdChains needs a grad_kernel_size of 3 or 5, got " +
+  if (!is_chain_kernel(settings.kernel_size)) {
+    throw std::invalid_argument("LsdChains needs a grad_kernel_size of 3, 5 or 7, got " +
                                 std::to_string(settings.kernel_size));
   }
 }

@@ -22,37 +22,18 @@ Brute-force matching (`SwitchedMatcher` in `libs/gpu`), the LBD descriptor
 `SwitchedMotionLineFilter`) and both matchers from end to end
 (`SwitchedStereoLineMatcher`, `SwitchedMotionLineMatcher`) are done.
 
-- **The calibration times the line matchers on lines without partners.**
-  `lsfm_gpu_calibrate` draws the two sets of lines apart from each other. The CPU
-  path describes only lines with a candidate, so at few lines it does less work
-  than on two views of a scene, and the crossover of `match.stereo` and
-  `match.motion` comes out near 250000 line pairs. `bench_line_matcher`, whose
-  lines have partners, puts it between 10000 and 90000. A file of a calibration
-  replaces the default threshold with the higher one. Draw the second set as the
-  first moved by a few pixels, and measure again.
-
-- **Reading the kept pairs is most of a large line filter call.** At 10000 lines
-  per side the host of the GTX 1060 machine takes 12.9 of the 21 ms of the stereo
-  filter to read the pairs from the bits, and 3 to 5 of them count the bits to
-  reserve the list: `line_filter.cpp` is built without the processor's popcount
-  instruction. Count on the device, or do without the count, and time it again.
-  The kernel with one thread per first line, which wrote a list on the device, was
-  about 12 % faster for this one case at the same GPU clock, and slower in every
-  other one.
+- **Descriptors that stay on the device** for `SwitchedMatcher`, which uploads what
+  `LineStream` gives. On a GTX 1060 the two uploads of a match take 0.2 ms with 1000
+  lines a side and 0.3 ms with 2500, which is 3 to 8 percent of the match. The host
+  needs the descriptors either way, since it computes the distances of the matches.
 
 ## GPU line detector
 
 The detector of [ADR 0100](../adr/0100-link-edge-pixels-in-parallel.md), from the
-image to the segments on the device. It is `LsdChains` in `libs/gpu`; each item
-is one change, in this order.
+image to the segments on the device. It is `LsdChains` in `libs/gpu`.
 
-1. **Sobel kernels of 7 taps and more.** `LsdChains` refuses them, since the device
-   was compared with the CPU up to 5 taps only. With 7 taps both give the same
-   derivatives, from 9 on they can round them differently. `DetectorProfile` picks 7
-   taps on two images of York Urban.
-2. **Descriptors that stay on the device** for `SwitchedMatcher`. `LineStream` computes
-   them there and downloads them, and the matcher uploads them again. Measure first what
-   the two copies take of a frame.
+- **Sobel kernels of 9 taps and more.** `LsdChains` refuses them, since the device
+  can round their derivatives differently from the CPU.
 
 ## Detectors
 
@@ -64,9 +45,17 @@ is one change, in this order.
   congruency, SUSAN, RMG and RCMG edge sources scale their magnitude otherwise,
   so "fast" and "balanced" find only a few lines with them. Give them presets of
   their own, or offer none.
+- **Preset optimization counts a parameter set twice when it is drawn twice.**
+  `merge_scores` (`evaluation/python/tools/optimize_presets.py`) then adds its
+  scores twice and divides by the images once. With real-valued parameters this is
+  very unlikely. Drop the repeated samples of a run.
 
 ## Other
 
+- **`PairwiseLineMatcher` can keep matches with incompatible rotations.** Two
+  candidates that differ by more than the 45 degrees allowed are both kept when a
+  third one supports each of them, since the selection checks shared lines and
+  sides only. Reject them there too, and measure the matches before and after.
 - **`LsdLd` computes results that nobody asked for.** Its `detect` calls
   `imageData("canny_map")` of `LdHough`, which fills every image of the detector: the
   derivatives, the direction and the magnitude beside the binary edge map. `LsdHough`

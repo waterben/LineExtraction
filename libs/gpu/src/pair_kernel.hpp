@@ -10,6 +10,7 @@
 #pragma once
 
 #include <gpu/detail/line_pairs.hpp>
+#include <gpu/detail/pair_words.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -19,15 +20,6 @@
 
 namespace lsfm {
 namespace detail {
-
-constexpr int kPairWordBits = 64;  ///< @brief The pairs a word holds a bit for each of
-
-/// @brief The words of a line of the first set: a bit for each line of the second.
-/// @param second_count The lines of the second set.
-/// @return The number of words.
-constexpr std::size_t words_per_line(std::size_t second_count) {
-  return (second_count + kPairWordBits - 1) / kPairWordBits;
-}
 
 /// @brief Takes the words of the next lines of the first set, `words_per_line` for each. Bit b of a line's word w is
 /// set where the line is kept with line 64 w + b of the second set. The words are gone when it returns.

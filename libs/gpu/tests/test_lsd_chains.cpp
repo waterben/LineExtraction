@@ -160,8 +160,8 @@ TEST(CpuPath, ARegionOfALargerImageRunsOnTheCpu) {
 
 TEST(CpuPath, AnImageAsSmallAsTheKernelRunsOnTheCpu) {
   LsdChains<float> detector(policy_of(BackendMode::kCuda), context_of(true));
-  for (const auto& [taps, size] :
-       {std::pair(3, cv::Size(50, 1)), std::pair(5, cv::Size(50, 2)), std::pair(5, cv::Size(1, 50))}) {
+  for (const auto& [taps, size] : {std::pair(3, cv::Size(50, 1)), std::pair(5, cv::Size(50, 2)),
+                                   std::pair(5, cv::Size(1, 50)), std::pair(7, cv::Size(50, 3))}) {
     SCOPED_TRACE(std::to_string(taps) + " taps, " + std::to_string(size.width) + "x" + std::to_string(size.height));
     detector.kernelSize(taps);
     detector.detect(cv::Mat::zeros(size, CV_8UC1));
@@ -270,7 +270,7 @@ TEST(Detector, SettingsOutOfRangeAreRefusedAndChangeNothing) {
     EXPECT_THROW(detector.distance(distance), std::invalid_argument) << distance;
   }
   EXPECT_THROW(detector.minPixels(1), std::invalid_argument);
-  for (const int taps : {1, 4, 7})
+  for (const int taps : {1, 4, 9})
     EXPECT_THROW(detector.value("grad_kernel_size", taps), std::invalid_argument) << taps;
   for (const int gap : {-1, 32768}) EXPECT_THROW(detector.maxGap(gap), std::invalid_argument) << gap;
   for (const int flags : {-1, 1, 4, 3, 8}) EXPECT_THROW(detector.flags(flags), std::invalid_argument) << flags;
@@ -340,7 +340,7 @@ TEST(DevicePath, DeviceMatchesCpu) {
   LsdChains<float> cpu(policy_of(BackendMode::kCpu), context_of(false));
   std::size_t segments = 0;
   // With 4 pixels, the chains are also joined over gaps and cut at corners.
-  for (const int taps : {3, 5}) {
+  for (const int taps : {3, 5, 7}) {
     for (const int min_pixels : {10, 4}) {
       for (const cv::Size size : {cv::Size(320, 240), cv::Size(1920, 1080), cv::Size(33, 65), cv::Size(640, 480)}) {
         SCOPED_TRACE(std::to_string(taps) + " taps, " + std::to_string(min_pixels) + " pixels, " +

@@ -3,12 +3,15 @@
 /// descriptors, the line filters, the line matchers and the line chain detector, and of the command that runs it
 
 #include <gpu/calibrate.hpp>
+#include <gpu/detail/line_views.hpp>
 #include <gpu/detail/stroke_image.hpp>
 #include <gpu/edge_source.hpp>
+#include <gpu/line_matcher.hpp>
 #include <gpu/lsd_chains.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 #include <sstream>
@@ -1352,6 +1355,32 @@ TEST_F(CalibrateLineMatchers, BadRequestsAreRefusedBeforeAnythingIsTimed) {
   }
   EXPECT_TRUE(stereo.empty());
   EXPECT_TRUE(motion.empty());
+}
+
+TEST_F(CalibrateLineMatchers, TheLinesOfTheTwoViewsArePartners) {
+  constexpr int kLines = 200;
+  const cv::Size size(lsfm::kCalibrationLineImageWidth, lsfm::kCalibrationLineImageHeight);
+  const lsfm::detail::LineViews views = lsfm::detail::line_views(kLines, size);
+  for (const auto& images : views.images) EXPECT_EQ(images.gx.size(), size);
+
+  lsfm::BackendPolicy cpu;
+  cpu.mode = lsfm::BackendMode::kCpu;
+  lsfm::StereoMatcherSpec stereo;
+  stereo.filter.height = size.height;
+  lsfm::MotionMatcherSpec motion;
+  motion.filter.width = size.width;
+  motion.filter.height = size.height;
+  lsfm::SwitchedStereoLineMatcher stereo_matcher(stereo, cpu);
+  lsfm::SwitchedMotionLineMatcher motion_matcher(motion, cpu);
+  const auto partners = [](const lsfm::LineMatches& matches) {
+    return std::count_if(matches.begin(), matches.end(),
+                         [](const auto& match) { return match.queryIdx == match.matchIdx; });
+  };
+  EXPECT_GT(partners(stereo_matcher.match(views.images[0], views.lines[0], views.images[1], views.lines[1])),
+            kLines * 9 / 10);
+  EXPECT_GT(
+      partners(motion_matcher.match(views.images[0], views.lines[0], views.images[1], views.lines[1], views.movement)),
+      kLines * 8 / 10);
 }
 
 TEST_F(CalibrateLineMatchers, TheMachineTimersTimeBothPathsOrSayThatTheGpuDidNotRun) {

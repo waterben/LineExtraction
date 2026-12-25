@@ -35,7 +35,7 @@ struct LineStreamSettings {
   int edge_max_gap = 0;              ///< @brief The most missing pixels over which chains are joined, 0 to 32767
   float split_error_distance = 2.F;  ///< @brief The distance in pixels above which a chain is split, above 0
   int line_flags = 0;                ///< @brief `CC_CORNER_RULE` or 0, see `LsdChains::flags`
-  int grad_kernel_size = 3;          ///< @brief The taps of the Sobel kernel, 3 or 5
+  int grad_kernel_size = 3;          ///< @brief The taps of the Sobel kernel, 3, 5 or 7
   int depth = 2;                     ///< @brief The most frames between `push` and `pop`, at least 1
   std::optional<LbdSpec> descriptors{};  ///< @brief The LBD descriptor of every segment, or nothing to compute none
 };
