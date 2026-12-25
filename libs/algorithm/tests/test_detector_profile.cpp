@@ -113,8 +113,8 @@ TEST(ProfileHintsTest, SuggestProfileFromUniform) {
   EXPECT_GE(hints.precision, 0.0);
   EXPECT_LE(hints.precision, 100.0);
 
-  // Factors in [0.5, 2.0]
-  EXPECT_GE(hints.contrast_factor, 0.5);
+  // Factors in [0.1, 2.0] and [0.5, 2.0]
+  EXPECT_GE(hints.contrast_factor, 0.1);
   EXPECT_LE(hints.contrast_factor, 2.0);
   EXPECT_GE(hints.noise_factor, 0.5);
   EXPECT_LE(hints.noise_factor, 2.0);
@@ -133,6 +133,33 @@ TEST(ProfileHintsTest, HighNoiseRaisesFactors) {
   EXPECT_GT(hints.noise_factor, 1.0);
   // Noisy image → gap tolerance should be elevated
   EXPECT_GT(hints.gap_tolerance, 50.0);
+}
+
+TEST(ProfileHintsTest, UsualPhotoKeepsTheTunedPresets) {
+  // The means over York Urban.
+  ImageProperties props{};
+  props.contrast = 0.475;
+  props.noise_level = 0.340;
+  props.edge_density = 0.382;
+  props.dynamic_range = 0.767;
+
+  const auto hints = props.suggest_profile();
+  EXPECT_DOUBLE_EQ(hints.detail, 50.0);
+  EXPECT_DOUBLE_EQ(hints.gap_tolerance, 50.0);
+  EXPECT_DOUBLE_EQ(hints.min_length, 50.0);
+  EXPECT_DOUBLE_EQ(hints.precision, 50.0);
+  EXPECT_DOUBLE_EQ(hints.contrast_factor, 1.0);
+  EXPECT_DOUBLE_EQ(hints.noise_factor, 1.0);
+}
+
+TEST(ProfileHintsTest, ThresholdsFollowTheContrast) {
+  // The gradients of a pale image are weak, so its thresholds must be low.
+  ImageProperties pale{};
+  pale.contrast = 0.1;
+  ImageProperties hard{};
+  hard.contrast = 0.9;
+  EXPECT_LT(pale.suggest_profile().contrast_factor, 0.5);
+  EXPECT_GT(hard.suggest_profile().contrast_factor, 1.0);
 }
 
 TEST(ProfileHintsTest, ClampWorks) {
@@ -389,14 +416,14 @@ TEST(DetectorProfileTest, NoiseFactorIncreasesThresholds) {
 
 TEST(DetectorProfileTest, ContrastFactorAffectsParams) {
   DetectorProfile base(50, 50, 50, 50);
-  DetectorProfile low_contrast(50, 50, 50, 50);
-  low_contrast.set_contrast_factor(1.8);
+  DetectorProfile high_contrast(50, 50, 50, 50);
+  high_contrast.set_contrast_factor(1.8);
 
   auto base_params = base.to_params(DetectorId::LSD_EDLZ);
-  auto lc_params = low_contrast.to_params(DetectorId::LSD_EDLZ);
+  auto hc_params = high_contrast.to_params(DetectorId::LSD_EDLZ);
 
-  // Low contrast factor → higher grad_th
-  EXPECT_LT(find_param(base_params, "grad_th"), find_param(lc_params, "grad_th"));
+  // Higher contrast factor → higher grad_th
+  EXPECT_LT(find_param(base_params, "grad_th"), find_param(hc_params, "grad_th"));
 }
 
 // =============================================================================

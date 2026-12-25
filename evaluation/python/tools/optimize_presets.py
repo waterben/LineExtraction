@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Optimize LSD detector parameters over image databases to determine presets.
 
-This script runs parameter optimization for all 9 LSD detectors using
-ground truth line segment annotations from the York Urban and/or Wireframe
-datasets. Every detector tries random samples of its whole search space, and then as
-many again near the best ones. Three of all samples become its presets:
+This script runs parameter optimization for all 9 LSD detectors, and for the
+``LsdEL`` variants of the line analyzer, using ground truth line segment
+annotations from the York Urban and/or Wireframe datasets. Every detector tries
+random samples of its whole search space, and then as many again near the best
+ones. Three of all samples become its presets:
 
 - **Balanced** — the best **F1** (harmonic mean of P and R)
 - **Accurate** — the best **Recall** (find all lines)
@@ -80,6 +81,7 @@ _le_algorithm = None
 _le_geometry = None
 _le_lsd = None
 _le_lsd_contrib = None
+_el_variants = None
 
 
 def _import_modules() -> None:
@@ -88,7 +90,7 @@ def _import_modules() -> None:
     This avoids import errors when the script is analyzed by linters
     or run outside of the Bazel environment.
     """
-    global _le_algorithm, _le_geometry, _le_lsd, _le_lsd_contrib  # noqa: PLW0603
+    global _le_algorithm, _le_geometry, _le_lsd, _le_lsd_contrib, _el_variants  # noqa: PLW0603
     if _le_algorithm is not None:
         return
     import le_algorithm
@@ -108,22 +110,29 @@ def _import_modules() -> None:
     else:
         _le_lsd_contrib = le_lsd_contrib
 
+    # So do the LsdEL variants of the line analyzer, for the SUSAN gradient.
+    try:
+        import el_variants
+    except ImportError:
+        _el_variants = None
+    else:
+        _el_variants = el_variants
+
 
 def _detector_class(cls_name: str) -> Any:
-    """Look up a detector class in ``le_lsd``, then in ``le_lsd_contrib``.
+    """Look up a detector class in ``le_lsd``, ``le_lsd_contrib``, ``el_variants``.
 
     :param cls_name: Python class name, e.g. ``"LsdCC_f64"``.
     :type cls_name: str
     :return: The detector class.
-    :raises AttributeError: If neither module provides the class.
+    :raises AttributeError: If no module provides the class.
     """
-    if hasattr(_le_lsd, cls_name):
-        return getattr(_le_lsd, cls_name)
-    if _le_lsd_contrib is not None and hasattr(_le_lsd_contrib, cls_name):
-        return getattr(_le_lsd_contrib, cls_name)
+    for module in (_le_lsd, _le_lsd_contrib, _el_variants):
+        if hasattr(module, cls_name):
+            return getattr(module, cls_name)
     raise AttributeError(
-        f"{cls_name} is in neither le_lsd nor le_lsd_contrib"
-        " (le_lsd_contrib holds the non-MIT detectors and is optional)"
+        f"{cls_name} is in none of le_lsd, le_lsd_contrib and el_variants"
+        " (the last two hold non-MIT code and are optional)"
     )
 
 
@@ -155,11 +164,17 @@ class DetectorDef:
     :param params: List of ``(name, type, min, max, step)`` tuples defining
         the search space for each parameter.
     :type params: list[tuple]
+    :param color: The detector takes a color image.
+    :type color: bool
+    :param keep: Keep one detector per image, which filters it only once.
+    :type keep: bool
     """
 
     name: str
     cls_name: str
     params: list[tuple[str, str, Any, Any, Any]] = field(default_factory=list)
+    color: bool = False
+    keep: bool = False
 
 
 # Each param tuple: (name, type, min, max, step)
@@ -269,6 +284,43 @@ DETECTOR_DEFS: list[DetectorDef] = [
     ),
 ]
 
+#: The "LSD EL ..." detectors of the line analyzer: name there after "LSD EL",
+#: class in ``el_variants``, and the scale of the edge thresholds. The gradients,
+#: quadrature filters and phase congruencies each have a magnitude of their own.
+EL_VARIANTS: list[tuple[str, str, float]] = [
+    ("QFSt Odd", "QfstOdd", 1.0),
+    ("SQ Odd", "SqOdd", 1.0),
+    ("SQF Odd", "SqfOdd", 1.0),
+    ("SQLGF Odd", "SqlgfOdd", 2.0),
+    ("QFSt Even", "QfstEven", 1.0),
+    ("SQ Even", "SqEven", 1.0),
+    ("SQF Even", "SqfEven", 0.5),
+    ("SQLGF Even", "SqlgfEven", 1.0),
+    ("PCLG", "Pclg", 2.5),
+    ("PCSQ", "Pcsq", 3.0),
+    ("PCLSq", "Pclsq", 0.5),
+    ("PCLSqf", "Pclsqf", 0.5),
+    ("SUSAN", "Susan", 1.5),
+    ("RMG", "Rmg", 1.5),
+    ("RCMG", "Rcmg", 0.2),
+]
+
+DETECTOR_DEFS += [
+    DetectorDef(
+        name=f"LsdEL {variant}",
+        cls_name=cls_name,
+        params=[
+            ("nms_th_low", "float", 0.002 * scale, 0.150 * scale, 0.002 * scale),
+            ("nms_th_high", "float", 0.005 * scale, 0.300 * scale, 0.005 * scale),
+            ("edge_min_pixels", "int", 3, 200, 5),
+            ("split_error_distance", "float", 0.5, 15.0, 0.5),
+        ],
+        color=variant == "RCMG",
+        keep=True,
+    )
+    for variant, cls_name, scale in EL_VARIANTS
+]
+
 #: The presets and the score each one is chosen by.
 PRESET_PROFILES: dict[str, str] = {
     "fast": "precision",
@@ -336,6 +388,7 @@ def _compute_gradient_magnitude(gray: np.ndarray) -> np.ndarray:
 def make_detect_fn(
     detector_cls: type,
     refine: bool = False,
+    keep: bool = False,
 ) -> Any:
     """Create a detection function for the optimizer.
 
@@ -346,10 +399,23 @@ def make_detect_fn(
     :type detector_cls: type
     :param refine: Apply precision refinement after detection.
     :type refine: bool
+    :param keep: Keep one detector per image. Every call must set the same
+        parameters, and the images must stay as they are.
+    :type keep: bool
     :return: Detection function suitable for ParamOptimizer.optimize().
     :rtype: callable
     """
     precision_opt = _le_algorithm.PrecisionOptimize() if refine else None
+    kept: dict[int, Any] = {}
+
+    def detector_for(src: np.ndarray) -> Any:
+        """Make a detector, or take the one that has seen the image."""
+        if not keep:
+            return detector_cls()
+        key = src.ctypes.data
+        if key not in kept:
+            kept[key] = detector_cls()
+        return kept[key]
 
     def detect_fn(
         src: np.ndarray,
@@ -364,7 +430,7 @@ def make_detect_fn(
         :return: Detected line segments.
         :rtype: list[LineSegment_f64]
         """
-        det = detector_cls()
+        det = detector_for(src)
         for p in params:
             name = p["name"]
             value = p["value"]
@@ -391,6 +457,7 @@ def load_images(
     image_dirs: list[Path],
     gt_image_names: set[str],
     max_images: int = 0,
+    color: bool = False,
 ) -> list[tuple[str, np.ndarray]]:
     """Load images that have corresponding ground truth entries.
 
@@ -400,7 +467,9 @@ def load_images(
     :type gt_image_names: set[str]
     :param max_images: Maximum number of images to load (0 = all).
     :type max_images: int
-    :return: List of (image_name, grayscale_image) tuples.
+    :param color: Load the images as blue, green and red like OpenCV, not as gray.
+    :type color: bool
+    :return: List of (image_name, image) tuples.
     :rtype: list[tuple[str, np.ndarray]]
     """
     images: list[tuple[str, np.ndarray]] = []
@@ -417,8 +486,10 @@ def load_images(
             if name not in gt_image_names or name in seen:
                 continue
             try:
-                pil_img = Image.open(img_path).convert("L")
+                pil_img = Image.open(img_path).convert("RGB" if color else "L")
                 img = np.array(pil_img, dtype=np.uint8)
+                if color:
+                    img = np.ascontiguousarray(img[..., ::-1])
             except Exception:  # noqa: BLE001
                 log.warning("Failed to read image: %s", img_path)
                 continue
@@ -589,7 +660,11 @@ def score_samples(job: SearchJob) -> list[Sample]:
         build_param_ranges(job.detector),
         job.images,
         load_ground_truth(job.gt_paths),
-        make_detect_fn(_detector_class(job.detector.cls_name), refine=job.refine),
+        make_detect_fn(
+            _detector_class(job.detector.cls_name),
+            refine=job.refine,
+            keep=job.detector.keep,
+        ),
         progress_callback,
     )
     return [
@@ -780,6 +855,10 @@ def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
     jobs = min(args.jobs, len(images))
     # Interleaved, so that every group gets images of all datasets.
     groups = [images[i::jobs] for i in range(jobs)]
+    color_groups = groups
+    if any(d.color for d in defs):
+        images = load_images(image_dirs, gt_image_names, args.max_images, color=True)
+        color_groups = [images[i::jobs] for i in range(jobs)]
 
     with multiprocessing.Pool(jobs) as pool:
         for number, det_def in enumerate(defs, start=1):
@@ -792,7 +871,9 @@ def run_optimization(args: argparse.Namespace) -> dict[str, Any]:
                 len(det_def.params),
             )
             start = time.time()
-            samples = search(pool, det_def, groups, args)
+            samples = search(
+                pool, det_def, color_groups if det_def.color else groups, args
+            )
             elapsed = round(time.time() - start, 1)
             log.info("  [%s] complete in %s", det_def.name, format_duration(elapsed))
             results["detectors"][det_def.name] = {

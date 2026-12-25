@@ -8,8 +8,9 @@
 /// @brief Implementation of DetectorProfile with per-detector parameter mapping.
 ///
 /// Each map_lsd_*() function translates the 4 intuitive knobs (detail,
-/// gap_tolerance, min_length, precision) into concrete detector parameters.
-/// Adaptive factors (contrast_factor, noise_factor) scale thresholds.
+/// gap_tolerance, min_length, precision) into concrete detector parameters,
+/// starting from the detector's "balanced" preset. Adaptive factors
+/// (contrast_factor, noise_factor) scale thresholds.
 
 #include <algorithm/detector_profile.hpp>
 
@@ -67,7 +68,7 @@ DetectorProfile::DetectorProfile(const ProfileHints& hints)
       gap_tolerance_(std::clamp(hints.gap_tolerance, 0.0, 100.0)),
       min_length_(std::clamp(hints.min_length, 0.0, 100.0)),
       precision_(std::clamp(hints.precision, 0.0, 100.0)),
-      contrast_factor_(std::clamp(hints.contrast_factor, 0.5, 2.0)),
+      contrast_factor_(std::clamp(hints.contrast_factor, 0.1, 2.0)),
       noise_factor_(std::clamp(hints.noise_factor, 0.5, 2.0)) {}
 
 DetectorProfile DetectorProfile::from_image(const cv::Mat& image) {
@@ -125,275 +126,165 @@ std::vector<std::string> DetectorProfile::supported_detectors() {
 // Helpers
 // ============================================================================
 
-double DetectorProfile::lerp(double t, double lo, double hi) { return lo + t * (hi - lo); }
+namespace {
+
+/// @brief What a parameter becomes at three positions of a knob.
+struct Anchors {
+  double at0;    ///< Value with the knob at 0.
+  double at50;   ///< Value with the knob in the middle.
+  double at100;  ///< Value with the knob at 100.
+};
+
+/// @brief Interpolates linearly between the anchors.
+double linear(double knob, const Anchors& a) {
+  const double t = knob / 50.0;
+  return t < 1.0 ? a.at0 + t * (a.at50 - a.at0) : a.at50 + (t - 1.0) * (a.at100 - a.at50);
+}
+
+/// @brief Interpolates the logarithm, for thresholds that span several octaves.
+double geometric(double knob, const Anchors& a) {
+  return std::exp(linear(knob, {std::log(a.at0), std::log(a.at50), std::log(a.at100)}));
+}
+
+/// @brief Interpolates linearly and rounds to a whole number.
+int whole(double knob, const Anchors& a) { return static_cast<int>(std::lround(linear(knob, a))); }
+
+/// @brief Gradient kernel of a precision: the smallest one, except for the highest quarter.
+int kernelSize(double precision) { return precision > 75.0 ? 5 : 3; }
+
+}  // namespace
 
 // ============================================================================
 // Mapping tables
 // ============================================================================
 //
-// Each map_lsd_*() function uses the 4 knobs (each 0–100, normalized to
-// t ∈ [0,1]) to interpolate between parameter extremes.
+// With all knobs in the middle, a detector gets its "balanced" preset of
+// resources/presets/lsd_presets.json, the best F1 of a search on York Urban;
+// test_lsd_presets.cpp holds the two together. Parameters the preset does not
+// name keep the default of the detector there.
 //
-// Convention:
-//   detail↑  → lower thresholds, more sensitive → more detections
-//   gap_tolerance↑ → larger max_gap, more lenient linking
-//   min_length↑ → larger minimum pixel count
-//   precision↑ → smaller error tolerances, higher quality
+// Convention, starting from the middle:
+//   detail up        lower thresholds, more lines. The ends are close to those of
+//                    the "fast" (0) and "accurate" (100) presets.
+//   gap_tolerance up larger gaps are bridged
+//   min_length up    short edges are dropped
+//   precision up     lines follow their edges more closely
 //
-// Adaptive factors multiply threshold parameters:
-//   contrast_factor > 1 → raise thresholds (low contrast image)
-//   noise_factor > 1 → raise thresholds (noisy image)
+// The adaptive factors multiply the thresholds.
 
 ParamConfig DetectorProfile::map_lsd_cc() const {
-  double td = detail_ / 100.0;
-  double tg = gap_tolerance_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  // Adaptive threshold scaling
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  // nms_th_low: detail↑ → lower threshold (0.001 .. 0.020)
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  // nms_th_high: detail↑ → lower threshold (0.004 .. 0.060)
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  // edge_min_pixels: min_length 0→3, 100→50
-  int min_pix = static_cast<int>(std::round(lerp(tm, 3.0, 50.0)));
-  // edge_max_gap: gap_tolerance 0→0, 100→5
-  int max_gap = static_cast<int>(std::round(lerp(tg, 0.0, 5.0)));
-  // split_error_distance: precision↑ → smaller error (0.5 .. 5.0)
-  double split_err = lerp(1.0 - tp, 0.5, 5.0);
-  // grad_kernel_size: precision↑ → larger kernel (3→5→7)
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)), NV("nms_th_low", Value(nms_lo)),
-      NV("nms_th_high", Value(nms_hi)),      NV("edge_min_pixels", Value(min_pix)),
-      NV("edge_max_gap", Value(max_gap)),    NV("split_error_distance", Value(split_err)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.105, 0.081442, 0.018}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.2, 0.15802, 0.041}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {5, 28, 56}))),
+      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 5, 10}))),
+      NV("split_error_distance", Value(linear(precision_, {6, 3.250913, 1}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_cp() const {
-  double td = detail_ / 100.0;
-  double tg = gap_tolerance_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  int min_pix = static_cast<int>(std::round(lerp(tm, 3.0, 50.0)));
-  int max_gap = static_cast<int>(std::round(lerp(tg, 0.0, 5.0)));
-  double split_err = lerp(1.0 - tp, 0.5, 5.0);
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-  // edge_pattern_tolerance: precision↑ → less tolerance (1 .. 5)
-  int pat_tol = std::max(1, static_cast<int>(std::round(lerp(1.0 - tp, 0.0, 5.0))));
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)),
-      NV("nms_th_low", Value(nms_lo)),
-      NV("nms_th_high", Value(nms_hi)),
-      NV("edge_min_pixels", Value(min_pix)),
-      NV("edge_max_gap", Value(max_gap)),
-      NV("split_error_distance", Value(split_err)),
-      NV("edge_pattern_tolerance", Value(pat_tol)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.11, 0.045859, 0.009}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.2, 0.107323, 0.017}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {3, 34, 68}))),
+      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 3, 6}))),
+      NV("split_error_distance", Value(linear(precision_, {5, 1.950603, 1}))),
+      NV("edge_pattern_tolerance", Value(whole(precision_, {8, 5, 1}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_burns() const {
-  double td = detail_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  // nms_th_low / nms_th_high: detail↑ → more sensitive
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  // edge_min_pixels: min_length 0→2, 100→30
-  int min_pix = static_cast<int>(std::round(lerp(tm, 2.0, 30.0)));
-  // edge_partitions: precision↑ → more partitions (6 .. 36)
-  int partitions = static_cast<int>(std::round(lerp(tp, 6.0, 36.0)));
-  // grad_kernel_size
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)), NV("nms_th_low", Value(nms_lo)),          NV("nms_th_high", Value(nms_hi)),
-      NV("edge_min_pixels", Value(min_pix)), NV("edge_partitions", Value(partitions)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.086, 0.048729, 0.021}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.23, 0.124463, 0.031}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 72, 144}))),
+      NV("edge_partitions", Value(whole(precision_, {4, 8, 16}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_fbw() const {
-  double td = detail_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  // edge_min_pixels: 0 means auto-compute; let's range 0..30
-  int min_pix = static_cast<int>(std::round(lerp(tm, 0.0, 30.0)));
-  // angle_th: precision↑ → tighter angle tolerance (5..45 degrees)
-  double angle = lerp(1.0 - tp, 5.0, 45.0);
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)), NV("nms_th_low", Value(nms_lo)), NV("nms_th_high", Value(nms_hi)),
-      NV("edge_min_pixels", Value(min_pix)), NV("angle_th", Value(angle)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.076, 0.054635, 0.022}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.2, 0.134207, 0.037}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 60, 130}))),
+      NV("angle_th", Value(linear(precision_, {40, 17.776632, 10}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_fgioi() const {
-  double td = detail_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  // FGioi has its own internal gradient — no grad_kernel_size/NMS
-  // quant_error: detail↑ → higher quant tolerance (more detections)
-  double quant = lerp(td, 1.0, 4.0);
-  // angle_th: precision↑ → tighter angle tolerance
-  double angle = lerp(1.0 - tp, 10.0, 45.0);
-  // density_th: detail↑ → lower density requirement → more detections
-  double density = lerp(1.0 - td, 0.3, 0.9);
-  // log_eps: detail↑ → lower NFA threshold → more detections
-  double log_eps = lerp(1.0 - td, 0.0, 2.0);
-  // bins: precision↑ → more bins
-  int bins = static_cast<int>(std::round(lerp(tp, 512.0, 2048.0)));
-
-  // Adaptive: noise → increase density requirement
-  density = std::clamp(density * noise_factor_, 0.1, 0.95);
-
-  // min_length is not directly exposed by FGioi, but log_eps indirectly
-  // controls it. We additionally scale log_eps by min_length knob.
-  log_eps = lerp(tm, log_eps * 0.5, log_eps * 2.0);
-  log_eps = std::clamp(log_eps, 0.0, 5.0);
-
+  // FGioi has a gradient of its own and no edge thresholds. It ignores gradients
+  // below a multiple of quant_error, and has no length either: the number of
+  // false alarms, 10^-log_eps, falls with the length of a line.
+  const double scale = contrast_factor_ * noise_factor_;
+  const double log_eps = linear(detail_, {80, 35.075413, -3.5}) + linear(min_length_, {-20, 0, 40});
   return {
-      NV("quant_error", Value(quant)), NV("angle_th", Value(angle)), NV("density_th", Value(density)),
-      NV("log_eps", Value(log_eps)),   NV("bins", Value(bins)),
+      NV("quant_error", Value(scale * geometric(detail_, {9, 5.232393, 2.4}))),
+      NV("angle_th", Value(linear(precision_, {60, 40.784639, 22.5}))),
+      NV("density_th", Value(linear(precision_, {0.1, 0.232254, 0.6}))),
+      NV("log_eps", Value(log_eps)),
+      NV("bins", Value(whole(precision_, {512, 1696, 2048}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_edlz() const {
-  double td = detail_ / 100.0;
-  double tg = gap_tolerance_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  // grad_th: detail↑ → lower threshold (3 .. 30)
-  double grad_th = lerp(1.0 - td, 3.0, 30.0) * th_scale;
-  // anchor_th: detail↑ → lower anchor threshold (0.5 .. 5)
-  double anchor_th = lerp(1.0 - td, 0.5, 5.0) * th_scale;
-  // scan_int: gap_tolerance↑ → larger interval (1..3)
-  int scan_int = static_cast<int>(std::round(lerp(tg, 1.0, 3.0)));
-  // min_len: min_length 0→5, 100→50
-  int min_len = static_cast<int>(std::round(lerp(tm, 5.0, 50.0)));
-  // fit_error: precision↑ → smaller error (0.5 .. 4.0)
-  double fit_err = lerp(1.0 - tp, 0.5, 4.0);
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_th", Value(grad_th)), NV("anchor_th", Value(anchor_th)), NV("scan_int", Value(scan_int)),
-      NV("min_len", Value(min_len)), NV("fit_error", Value(fit_err)),
+      NV("grad_th", Value(scale * geometric(detail_, {150, 110.203938, 30}))),
+      NV("anchor_th", Value(scale * geometric(detail_, {20, 17.335708, 3}))),
+      NV("scan_int", Value(whole(gap_tolerance_, {1, 1, 3}))),
+      NV("min_len", Value(whole(min_length_, {5, 23, 46}))),
+      NV("fit_error", Value(linear(precision_, {4, 1.720677, 0.8}))),
+      NV("validate", Value(detail_ < 100.0)),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_el() const {
-  double td = detail_ / 100.0;
-  double tg = gap_tolerance_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  // NMS thresholds
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  // edge_min_pixels
-  int min_pix = static_cast<int>(std::round(lerp(tm, 3.0, 50.0)));
-  // edge_max_gap: gap_tolerance
-  int max_gap = static_cast<int>(std::round(lerp(tg, 0.0, 8.0)));
-  // split_error_distance: precision
-  double split_err = lerp(1.0 - tp, 0.5, 5.0);
-  // split_min_length: min_length
-  int split_min = static_cast<int>(std::round(lerp(tm, 2.0, 20.0)));
-  // grad_kernel_size
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-  // nfa_precision: precision↑ → finer nfa precision (1/16 .. 1/4)
-  double nfa_prec = lerp(1.0 - tp, 0.0625, 0.25);
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)),    NV("nms_th_low", Value(nms_lo)),
-      NV("nms_th_high", Value(nms_hi)),         NV("edge_min_pixels", Value(min_pix)),
-      NV("edge_max_gap", Value(max_gap)),       NV("split_error_distance", Value(split_err)),
-      NV("split_min_length", Value(split_min)), NV("nfa_precision", Value(nfa_prec)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.11, 0.067695, 0.0066}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.27, 0.103288, 0.04}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {5, 92, 160}))),
+      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 3, 8}))),
+      NV("split_error_distance", Value(linear(precision_, {15, 7.996784, 1}))),
+      NV("split_min_length", Value(whole(min_length_, {2, 5, 20}))),
+      NV("nfa_precision", Value(linear(precision_, {0.25, 0.125, 0.0625}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_ep() const {
-  double td = detail_ / 100.0;
-  double tg = gap_tolerance_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  int min_pix = static_cast<int>(std::round(lerp(tm, 3.0, 50.0)));
-  int max_gap = static_cast<int>(std::round(lerp(tg, 0.0, 8.0)));
-  double split_err = lerp(1.0 - tp, 0.5, 5.0);
-  int split_min = static_cast<int>(std::round(lerp(tm, 2.0, 20.0)));
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-  // edge_pat_tol: precision↑ → less tolerance (0 .. 5)
-  int pat_tol = static_cast<int>(std::round(lerp(1.0 - tp, 0.0, 5.0)));
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)),    NV("nms_th_low", Value(nms_lo)),
-      NV("nms_th_high", Value(nms_hi)),         NV("edge_min_pixels", Value(min_pix)),
-      NV("edge_max_gap", Value(max_gap)),       NV("split_error_distance", Value(split_err)),
-      NV("split_min_length", Value(split_min)), NV("edge_pat_tol", Value(pat_tol)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.126, 0.067695, 0.0072}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.27, 0.103288, 0.039}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 92, 160}))),
+      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 3, 8}))),
+      NV("split_error_distance", Value(linear(precision_, {15, 7.996784, 1}))),
+      NV("split_min_length", Value(whole(min_length_, {2, 5, 20}))),
+      NV("edge_pat_tol", Value(whole(precision_, {5, 2, 0}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_houghp() const {
-  double td = detail_ / 100.0;
-  double tg = gap_tolerance_ / 100.0;
-  double tm = min_length_ / 100.0;
-  double tp = precision_ / 100.0;
-
-  double th_scale = contrast_factor_ * noise_factor_;
-
-  // NMS thresholds
-  double nms_lo = lerp(1.0 - td, 0.001, 0.020) * th_scale;
-  double nms_hi = lerp(1.0 - td, 0.004, 0.060) * th_scale;
-
-  int kernel = (tp > 0.7) ? 7 : (tp > 0.3 ? 5 : 3);
-
-  // hough_rho: precision↑ → finer resolution (0.5 .. 3.0)
-  double rho = lerp(1.0 - tp, 0.5, 3.0);
-  // hough_theta: precision↑ → finer angle (pi/360 .. pi/90)
-  double theta = lerp(1.0 - tp, CV_PI / 360.0, CV_PI / 90.0);
-  // hough_vote_th: detail↑ → lower vote threshold (50 .. 300)
-  int vote_th = static_cast<int>(std::round(lerp(1.0 - td, 50.0, 300.0)));
-  // edge_min_len: min_length 0→3, 100→50
-  double edge_min = lerp(tm, 3.0, 50.0);
-  // edge_max_gap: gap_tolerance 0→0, 100→10
-  double edge_gap = lerp(tg, 0.0, 10.0);
-
+  const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_kernel_size", Value(kernel)), NV("nms_th_low", Value(nms_lo)),     NV("nms_th_high", Value(nms_hi)),
-      NV("hough_rho", Value(rho)),           NV("hough_theta", Value(theta)),     NV("hough_vote_th", Value(vote_th)),
-      NV("edge_min_len", Value(edge_min)),   NV("edge_max_gap", Value(edge_gap)),
+      NV("grad_kernel_size", Value(kernelSize(precision_))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.1, 0.068886, 0.04}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.4, 0.3312, 0.12}))),
+      NV("hough_rho", Value(linear(precision_, {2, 0.708153, 0.5}))),
+      NV("hough_theta", Value(linear(precision_, {CV_PI / 90.0, CV_PI / 180.0, CV_PI / 360.0}))),
+      NV("hough_vote_th", Value(whole(detail_, {65, 33, 13}))),
+      NV("edge_min_len", Value(linear(min_length_, {5, 27.475679, 55}))),
+      NV("edge_max_gap", Value(linear(gap_tolerance_, {0, 7.297206, 15}))),
   };
 }
 

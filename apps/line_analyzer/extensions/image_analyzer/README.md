@@ -38,15 +38,15 @@ The analyzer computes four normalized properties from the source image:
 
 ## Suggested Profile
 
-Based on the computed image properties, the panel suggests values for the [Detector Profile](../detector_profile/README.md) panel:
+Based on the computed image properties, the panel suggests values for the [Detector Profile](../detector_profile/README.md) panel. A usual photo gets 50% for every slider and 1.0 for both factors, which are the tuned presets; only unusual properties move them:
 
 | Suggestion | Description | Range |
 |------------|-------------|-------|
-| **Detail** | Increases with contrast, decreases with noise | 10–90% |
+| **Detail** | Decreases with noise | 10–90% |
 | **Gap Tolerance** | Increases with noise, decreases with edge density | 10–90% |
 | **Min Length** | Increases with noise and edge density | 10–90% |
 | **Precision** | Increases with dynamic range, decreases with noise | 10–90% |
-| **Contrast Factor** | > 1 for low-contrast images (raises thresholds) | 0.5–2.0 |
+| **Contrast Factor** | < 1 for low-contrast images (lowers thresholds) | 0.1–2.0 |
 | **Noise Factor** | > 1 for noisy images (raises thresholds) | 0.5–2.0 |
 
 ## Operations

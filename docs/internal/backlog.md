@@ -16,25 +16,14 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Detectors
 
-- **`DetectorProfile` is far from the tuned presets.** The "balanced" presets
-  reach an F1 of up to 0.22 on York Urban, the profile adapted to the image at
-  most 0.16, mainly because its edge thresholds are much lower and its least
-  edge lengths much shorter.
-- **The `LSD EL` presets do not suit its variants in the analyzer.** The phase
-  congruency, SUSAN, RMG and RCMG edge sources scale their magnitude otherwise,
-  so "fast" and "balanced" find only a few lines with them. Give them presets of
-  their own, or offer none.
+- **`LsdFBW` ignores an angle tolerance set after its construction.** The
+  setter `angleThreshold()` and the parameter `angle_th` store the value, but
+  `prec_` and `nang_`, which the detection reads, are computed in the
+  constructor only (`lsd/lsd_fbw.hpp`). The presets and `DetectorProfile` set
+  `angle_th` in this way. After a fix, search its presets again.
 
 ## Other
 
-- **The Cayley form of a line through the origin points elsewhere.** For a
-  line without momentum, `Line3::cayleyRepresentationFromPluecker`
-  (`geometry/line3.hpp`) builds a matrix from two helper vectors that it does
-  not normalize, so it is no rotation: the direction (0.6, 0.8, 0) comes back
-  as (0.55, 0.83, 0.12). Only a line along an axis survives. For (1, 1, -1)
-  the first helper vector is zero.
-- **`Plane::angle` for a line does not compile when it is used.** It reads
-  `line.n_`, which `Line3` does not have (`geometry/plane.hpp`).
 - **Painted patterns do not lie on the surfaces.** `render_textured`
   (`python/lsfm/synthetic/renderer.py`) paints the brick, shingle and grass
   patterns in image space, starting at the bounding box of each face. In a
@@ -45,10 +34,3 @@ come; each one would have caught a bug that was fixed by hand instead.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
-- **`FeatureFilter::filterList` with an output list swaps the indices.** It calls
-  `filter(matchIdx, queryIdx)`, so it tests another pair than the one it copies.
-  Nothing calls it yet.
-- **ARPACK++ and SuperLU are unused.** No target links `@arpackpp` or
-  `@superlu`. Remove the two modules from `MODULE.bazel` and the
-  local registry, their system packages from `containers/packages/ubuntu-cpp.txt`
-  and `ARPACKPP_COPTS` from `tools/bazel/copts.bzl`.

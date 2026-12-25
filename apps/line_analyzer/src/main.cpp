@@ -37,19 +37,8 @@ class SafeApplication : public QApplication {
   }
 };
 
-#define USE_PERIODIC_FFT
 #include <edge/edge_drawing.hpp>
 #include <edge/edge_simple.hpp>
-#include <imgproc/gradient_adapter.hpp>
-#include <imgproc/pc_lgf.hpp>
-#include <imgproc/pc_matlab.hpp>
-#include <imgproc/pc_sqf.hpp>
-#include <imgproc/quadratureG2.hpp>
-#include <imgproc/quadratureLGF.hpp>
-#include <imgproc/quadratureS.hpp>
-#include <imgproc/quadratureSF.hpp>
-#include <imgproc/rcmg.hpp>
-#include <imgproc/susan.hpp>
 #include <lsd/lsd_burns.hpp>
 #include <lsd/lsd_cc.hpp>
 #include <lsd/lsd_cp.hpp>
@@ -59,6 +48,8 @@ class SafeApplication : public QApplication {
 #include <lsd/lsd_fbw.hpp>
 #include <lsd/lsd_fgioi.hpp>
 #include <lsd/lsd_hcv.hpp>
+
+#include <el_variants.hpp>
 #ifdef _MSC_VER
 #  include <lsd/lsd_edta.hpp>
 #  pragma comment(lib, "../../../lib/EDLinesLib.lib")  // DetectLinesByED function
@@ -105,118 +96,22 @@ int main(int argc, char* argv[]) {
   w.addDetector(createDetectorND<lsfm::LsdEDTA<float_type, cv::Point_>>("LSD EDTA"));
 #endif
 
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<
-          float_type, cv::Point_, lsfm::Vec2i,
-          lsfm::EdgeSourceQUAD<lsfm::QuadratureG2<uchar, float_type>,
-                               lsfm::NonMaximaSuppression<float_type, float_type, float_type,
-                                                          lsfm::FastNMS4<float_type, float_type, float_type>>>>>(
-          "LSD EL QFSt Odd"));
-  w.addDetector(createDetectorES<
-                lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                            lsfm::EdgeSourceQUAD<lsfm::QuadratureS<uchar, float_type, float_type>,
-                                                 lsfm::NonMaximaSuppression<float_type, float_type, float_type>>>>(
-      "LSD EL SQ Odd"));
-  w.addDetector(createDetectorES<
-                lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                            lsfm::EdgeSourceQUAD<lsfm::QuadratureSF<uchar, float_type>,
-                                                 lsfm::NonMaximaSuppression<float_type, float_type, float_type>>>>(
-      "LSD EL SQF Odd"));
-  w.addDetector(createDetectorES<
-                lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                            lsfm::EdgeSourceQUAD<lsfm::QuadratureLGF<uchar, float_type>,
-                                                 lsfm::NonMaximaSuppression<float_type, float_type, float_type>>>>(
-      "LSD EL SQLGF Odd"));
-
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<
-          float_type, cv::Point_, lsfm::Vec2i,
-          lsfm::EdgeSourceQUADZC<
-              lsfm::QuadratureG2<uchar, float_type>,
-              lsfm::ZeroCrossing<float_type, float_type, float_type,
-                                 lsfm::FastZC<float_type, float_type, float_type, lsfm::NCC_BASIC, lsfm::EZCMap4>>>>>(
-          "LSD EL QFSt Even"));
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                                   lsfm::EdgeSourceQUADZC<lsfm::QuadratureS<uchar, float_type, float_type>,
-                                                          lsfm::ZeroCrossing<float_type, float_type, float_type>>>>(
-          "LSD EL SQ Even"));
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                                   lsfm::EdgeSourceQUADZC<lsfm::QuadratureSF<uchar, float_type>,
-                                                          lsfm::ZeroCrossing<float_type, float_type, float_type>>>>(
-          "LSD EL SQF Even"));
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                                   lsfm::EdgeSourceQUADZC<lsfm::QuadratureLGF<uchar, float_type>,
-                                                          lsfm::ZeroCrossing<float_type, float_type, float_type>>>>(
-          "LSD EL SQLGF Even"));
-
-  /*w.addDetector(createDetectorES<lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-  lsfm::EdgeSourceQUAD<lsfm::QuadratureG2<uchar, float_type>, lsfm::NonMaximaSuppression<float_type, float_type,
-  float_type, lsfm::FastNMS4<float_type, float_type, float_type>>>>>("LSD EL QFSt"));
-  w.addDetector(createDetectorES<lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-  lsfm::EdgeSourceQUAD<lsfm::QuadratureS<uchar, float_type, float_type>,lsfm::NonMaximaSuppression<float_type,
-  float_type, float_type>>>>("LSD EL SQ")); w.addDetector(createDetectorES<lsfm::LsdEL<float_type, cv::Point_,
-  lsfm::Vec2i, lsfm::EdgeSourceQUAD<lsfm::QuadratureSF<uchar, float_type>, lsfm::NonMaximaSuppression<float_type,
-  float_type, float_type>>>>("LSD EL SQF")); w.addDetector(createDetectorES<lsfm::LsdEL<float_type, cv::Point_,
-  lsfm::Vec2i, lsfm::EdgeSourceQUAD<lsfm::QuadratureLGF<uchar, float_type>, lsfm::NonMaximaSuppression<float_type,
-  float_type, float_type>>>>("LSD EL SQLGF"));*/
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<
-          float_type, cv::Point_, lsfm::Vec2i,
-          lsfm::EdgeSourcePC<lsfm::PCLgf<uchar, float_type>,
-                             lsfm::NonMaximaSuppression<float_type, float_type, float_type,
-                                                        lsfm::FastNMS4<float_type, float_type, float_type>>>>>(
-          "LSD EL PCLG"));
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<
-          float_type, cv::Point_, lsfm::Vec2i,
-          lsfm::EdgeSourcePC<lsfm::PCSqf<uchar, float_type>,
-                             lsfm::NonMaximaSuppression<float_type, float_type, float_type,
-                                                        lsfm::FastNMS4<float_type, float_type, float_type>>>>>(
-          "LSD EL PCSQ"));
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<
-          float_type, cv::Point_, lsfm::Vec2i,
-          lsfm::EdgeSourcePCLZC<
-              lsfm::PCLSq<uchar, float_type, float_type>,
-              lsfm::ZeroCrossing<float_type, float_type, float_type,
-                                 lsfm::FastZC<float_type, float_type, float_type, lsfm::NCC_BASIC, lsfm::EZCMap4>>>>>(
-          "LSD EL PCLSq"));
-  w.addDetector(
-      createDetectorES<lsfm::LsdEL<
-          float_type, cv::Point_, lsfm::Vec2i,
-          lsfm::EdgeSourcePCLZC<
-              lsfm::PCLSqf<uchar, float_type>,
-              lsfm::ZeroCrossing<float_type, float_type, float_type,
-                                 lsfm::FastZC<float_type, float_type, float_type, lsfm::NCC_BASIC, lsfm::EZCMap4>>>>>(
-          "LSD EL PCLSqf"));
-  // static_assert (sizeof(float_type) == sizeof(double), "Comment out this and next line!");
-  // w.addDetector(createDetectorES<lsfm::LsdEL<double, cv::Point_, lsfm::Vec2i,
-  // lsfm::EdgeSourcePC<lsfm::PCMatlab<uchar>, lsfm::NonMaximaSuppression<double, double, double, lsfm::FastNMS4<double,
-  // double, double>>>>>("LSD EL PCML"));
-  w.addDetector(
-      createDetectorES<
-          lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                      lsfm::EdgeSourceGRAD<
-                          lsfm::SusanGradient<short, int, float_type>,
-                          lsfm::NonMaximaSuppression<short, int, float_type, lsfm::FastNMS4<short, int, float_type>>>>>(
-          "LSD EL SUSAN"));
-  w.addDetector(
-      createDetectorES<
-          lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                      lsfm::EdgeSourceGRAD<
-                          lsfm::RCMGradient<uchar, 1, short, int, float_type>,
-                          lsfm::NonMaximaSuppression<short, int, float_type, lsfm::FastNMS4<short, int, float_type>>>>>(
-          "LSD EL RMG"));
-  w.addDetector(
-      createDetectorES<
-          lsfm::LsdEL<float_type, cv::Point_, lsfm::Vec2i,
-                      lsfm::EdgeSourceGRAD<
-                          lsfm::RCMGradient<uchar, 3, short, int, float_type>,
-                          lsfm::NonMaximaSuppression<short, int, float_type, lsfm::FastNMS4<short, int, float_type>>>>>(
-          "LSD EL RCMG", D_COLOR_INPUT));
+  using El = lsfm::ElVariants<float_type, cv::Point_, lsfm::Vec2i>;
+  w.addDetector(createDetectorES<El::QfstOdd>("LSD EL QFSt Odd"));
+  w.addDetector(createDetectorES<El::SqOdd>("LSD EL SQ Odd"));
+  w.addDetector(createDetectorES<El::SqfOdd>("LSD EL SQF Odd"));
+  w.addDetector(createDetectorES<El::SqlgfOdd>("LSD EL SQLGF Odd"));
+  w.addDetector(createDetectorES<El::QfstEven>("LSD EL QFSt Even"));
+  w.addDetector(createDetectorES<El::SqEven>("LSD EL SQ Even"));
+  w.addDetector(createDetectorES<El::SqfEven>("LSD EL SQF Even"));
+  w.addDetector(createDetectorES<El::SqlgfEven>("LSD EL SQLGF Even"));
+  w.addDetector(createDetectorES<El::Pclg>("LSD EL PCLG"));
+  w.addDetector(createDetectorES<El::Pcsq>("LSD EL PCSQ"));
+  w.addDetector(createDetectorES<El::Pclsq>("LSD EL PCLSq"));
+  w.addDetector(createDetectorES<El::Pclsqf>("LSD EL PCLSqf"));
+  w.addDetector(createDetectorES<El::Susan>("LSD EL SUSAN"));
+  w.addDetector(createDetectorES<El::Rmg>("LSD EL RMG"));
+  w.addDetector(createDetectorES<El::Rcmg>("LSD EL RCMG", D_COLOR_INPUT));
 
   w.addTool<PrecisionOptimizer>();
   w.addTool<ContinuityOptimizer>();

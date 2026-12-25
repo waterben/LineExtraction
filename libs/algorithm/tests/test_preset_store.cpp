@@ -300,3 +300,22 @@ TEST(PresetStoreTest, BooleanParams) {
   }
   EXPECT_TRUE(found_bool);
 }
+
+TEST(PresetStoreTest, CarryOverScalesWhatBothPresetsName) {
+  const auto store = PresetStore::from_string(R"({"detectors": {
+    "LsdEL": {"balanced": {"params": {"th": 0.1, "pixels": 90, "flag": true, "own": 2.0}}},
+    "LsdEL X": {"balanced": {"params": {"th": 0.3, "pixels": 30, "flag": false}}}}})");
+  const ParamConfig params = {NV("th", 0.05), NV("pixels", 50), NV("flag", true), NV("own", 4.0), NV("other", 7)};
+
+  const auto carried = store.carry_over(params, "LsdEL", "LsdEL X");
+  ASSERT_EQ(carried.size(), params.size());
+  EXPECT_NEAR(carried[0].value.getDouble(), 0.15, 1e-12);
+  EXPECT_EQ(carried[1].value.getInt(), 17);
+  EXPECT_TRUE(carried[2].value.getBool());
+  EXPECT_DOUBLE_EQ(carried[3].value.getDouble(), 4.0);
+  EXPECT_EQ(carried[4].value.getInt(), 7);
+
+  // Without presets for the variant, or without a variant, nothing changes.
+  EXPECT_DOUBLE_EQ(store.carry_over(params, "LsdEL", "LsdEL Y")[0].value.getDouble(), 0.05);
+  EXPECT_DOUBLE_EQ(store.carry_over(params, "LsdEL", "LsdEL")[0].value.getDouble(), 0.05);
+}

@@ -110,6 +110,14 @@ def test_jobs_share_the_samples_of_a_seed(tmp_path: Path) -> None:
     assert op.merge_scores([score(images[:1]), score(images[1:])]) == whole
 
 
+def test_color_images_are_in_the_order_of_opencv(tmp_path: Path) -> None:
+    """Blue comes first, as in the images the line analyzer reads."""
+    Image.new("RGB", (4, 3), (10, 20, 30)).save(tmp_path / "a.png")
+    ((_, image),) = op.load_images([tmp_path], {"a.png"}, color=True)
+    assert image.shape == (3, 4, 3)
+    assert image[0, 0].tolist() == [30, 20, 10]
+
+
 def test_jobs_share_the_samples_of_any_seed(tmp_path: Path) -> None:
     """With the seed 0, the processes still draw the same samples."""
     _, csv_path = rectangles(tmp_path)

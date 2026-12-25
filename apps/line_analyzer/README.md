@@ -226,7 +226,7 @@ The application ships with optimized parameter presets for the core LSD detector
 
 **Supported Detectors:**
 
-Presets are available for the following 9 detectors:
+Presets are available for the following 9 detectors and for the variants of LSD EL:
 
 | Detector | Fast Score | Balanced Score | Accurate Score |
 |----------|-----------|----------------|----------------|
@@ -245,11 +245,27 @@ them. The scores are the precision for Fast, the F1 for Balanced and the recall
 for Accurate, on York Urban at 5 px. `evaluation/python/results.md` also gives
 them on Wireframe, which the search did not see.
 
-Variant detectors (e.g., LSD EL QFSt Odd, LSD EL SUSAN) share the base detector's preset since they differ only in the edge source, not in the line fitting parameters. The
-thresholds of the LSD EL presets were tuned for its Sobel gradient, though. With
-the phase congruency (PC), SUSAN, RMG and RCMG variants, "Fast" and "Balanced"
-therefore find only a few lines per image; "Accurate" or the defaults suit them
-better.
+The 15 variants of LSD EL differ in what finds the edges, and every gradient,
+quadrature filter and phase congruency has a magnitude of its own. Each variant
+therefore has presets of its own:
+
+| Detector | Fast Score | Balanced Score | Accurate Score |
+|----------|-----------|----------------|----------------|
+| LSD EL QFSt Odd | 0.225 | 0.164 | 0.458 |
+| LSD EL SQ Odd | 0.211 | 0.174 | 0.484 |
+| LSD EL SQF Odd | 0.206 | 0.166 | 0.455 |
+| LSD EL SQLGF Odd | 0.194 | 0.148 | 0.455 |
+| LSD EL QFSt Even | 0.178 | 0.147 | 0.411 |
+| LSD EL SQ Even | 0.196 | 0.149 | 0.428 |
+| LSD EL SQF Even | 0.208 | 0.153 | 0.378 |
+| LSD EL SQLGF Even | 0.213 | 0.155 | 0.445 |
+| LSD EL PCLG | 0.226 | 0.154 | 0.321 |
+| LSD EL PCSQ | 0.228 | 0.114 | 0.221 |
+| LSD EL PCLSq | 0.182 | 0.101 | 0.239 |
+| LSD EL PCLSqf | 0.183 | 0.104 | 0.230 |
+| LSD EL SUSAN | 0.143 | 0.109 | 0.241 |
+| LSD EL RMG | 0.154 | 0.108 | 0.241 |
+| LSD EL RCMG | 0.175 | 0.112 | 0.249 |
 
 Detectors without preset support (LSD ED, LSD ES, LSD HOUGH) show a disabled Preset dropdown.
 

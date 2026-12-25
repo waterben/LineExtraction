@@ -154,6 +154,18 @@ class PresetStore {
   /// @param preset_name Preset profile name.
   void apply(ValueManager& vm, const std::string& detector_name, const std::string& preset_name) const;
 
+  /// @brief Carry parameters over from a detector to a variant of it.
+  ///
+  /// A variant with another edge source needs other thresholds. Every number
+  /// both "balanced" presets name is multiplied by the ratio of the two, so the
+  /// balanced parameters of `from` become those of `to`.
+  ///
+  /// @param params Parameters for the detector `from`.
+  /// @param from Name of the detector the parameters are for.
+  /// @param to Name of the variant.
+  /// @return Parameters for `to`; `params` if one of them has no presets.
+  ParamConfig carry_over(ParamConfig params, const std::string& from, const std::string& to) const;
+
  private:
   /// @brief A single preset entry: parameters + optimization score.
   struct PresetEntry {
