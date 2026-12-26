@@ -37,11 +37,18 @@ enum class OptimMetric : int {
   RECALL = 2      ///< Optimize for recall.
 };
 
+/// @brief How detected segments are compared with the ground truth.
+enum class OptimMeasure : int {
+  ENDPOINTS = 0,  ///< AccuracyMeasure: whole segments, by the distance of their endpoints.
+  COVERAGE = 1    ///< CoverageMeasure: the shared length; needs ground truth that marks every line.
+};
+
 /// @brief Result of a single parameter evaluation.
 struct EvalResult {
   ParamConfig params{};       ///< Parameter configuration used.
   AccuracyResult accuracy{};  ///< Accuracy result for this configuration.
   double score{0};            ///< The metric value being optimized.
+  double mean_detections{0};  ///< Mean number of detected segments per image.
 };
 
 /// @brief Complete search result.
@@ -124,6 +131,17 @@ class ParamOptimizer {
   /// @brief Set the optimization metric.
   void set_metric(OptimMetric m) { metric_ = m; }
 
+  /// @brief Get how detections are compared with the ground truth.
+  OptimMeasure measure() const { return measure_; }
+
+  /// @brief Set how detections are compared with the ground truth.
+  ///
+  /// With OptimMeasure::COVERAGE, the accuracy of a result holds the scores of a
+  /// CoverageMeasure with its default tolerances. The matching threshold and the
+  /// match counts belong to OptimMeasure::ENDPOINTS.
+  /// @param m The measure; OptimMeasure::ENDPOINTS unless set.
+  void set_measure(OptimMeasure m) { measure_ = m; }
+
   /// @brief Get the matching threshold.
   double match_threshold() const { return match_threshold_; }
 
@@ -163,7 +181,8 @@ class ParamOptimizer {
     result.total_configs = static_cast<int>(configs.size());
     result.all_results.reserve(configs.size());
 
-    AccuracyMeasure<double> accuracy(match_threshold_);
+    const AccuracyMeasure<double> endpoints(match_threshold_);
+    const CoverageMeasure<double> coverage;
 
     // Build ground truth lookup
     std::map<std::string, const GroundTruthEntry*> gt_map;
@@ -182,6 +201,7 @@ class ParamOptimizer {
       double total_precision = 0;
       double total_recall = 0;
       double total_f1 = 0;
+      double total_detections = 0;
       int n_evaluated = 0;
 
       for (const auto& [img_name, img] : images) {
@@ -189,11 +209,18 @@ class ParamOptimizer {
         if (gt_it == gt_map.end()) continue;
 
         auto detected = detect(img, config);
-        AccuracyResult acc = accuracy.evaluate(detected, gt_it->second->segments);
-
-        total_precision += acc.precision;
-        total_recall += acc.recall;
-        total_f1 += acc.f1;
+        const auto& truth = gt_it->second->segments;
+        const auto add = [&](const auto& scores) {
+          total_precision += scores.precision;
+          total_recall += scores.recall;
+          total_f1 += scores.f1;
+        };
+        if (measure_ == OptimMeasure::COVERAGE) {
+          add(coverage.evaluate(detected, truth));
+        } else {
+          add(endpoints.evaluate(detected, truth));
+        }
+        total_detections += static_cast<double>(detected.size());
         ++n_evaluated;
       }
 
@@ -201,6 +228,7 @@ class ParamOptimizer {
         eval.accuracy.precision = total_precision / n_evaluated;
         eval.accuracy.recall = total_recall / n_evaluated;
         eval.accuracy.f1 = total_f1 / n_evaluated;
+        eval.mean_detections = total_detections / n_evaluated;
       }
 
       eval.score = extract_metric(eval.accuracy);
@@ -229,9 +257,10 @@ class ParamOptimizer {
   }
 
  private:
-  OptimMetric metric_;      ///< Metric to optimize.
-  double match_threshold_;  ///< Endpoint matching threshold.
-  bool verbose_;            ///< Verbose output flag.
+  OptimMetric metric_;                             ///< Metric to optimize.
+  double match_threshold_;                         ///< Endpoint matching threshold.
+  bool verbose_;                                   ///< Verbose output flag.
+  OptimMeasure measure_{OptimMeasure::ENDPOINTS};  ///< Comparison with the ground truth.
 
   /// @brief Extract the target metric from an accuracy result.
   double extract_metric(const AccuracyResult& acc) const {

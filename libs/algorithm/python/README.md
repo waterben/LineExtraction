@@ -10,11 +10,12 @@ parameter optimization for line segment detection pipelines:
 - **LineMerge** — merge collinear / near-collinear line segments
 - **LineConnect** — connect nearby segments via gradient evidence
 - **AccuracyMeasure** — precision, recall, F1, and structural AP (sAP)
+- **CoverageMeasure** — precision, recall and F1 by the length that lines share
 - **GroundTruthLoader** — load / save ground truth annotations (CSV)
 - **ImageAnalyzer** — image property analysis (contrast, noise, edges, range)
 - **DetectorProfile** — intuitive 4-slider parameter profiles for all 9 LSD detectors
 - **ParamOptimizer** — automated hyperparameter search (grid + random)
-- **AccuracyResult**, **EvalResult**, **SearchResult** — result containers
+- **AccuracyResult**, **CoverageResult**, **EvalResult**, **SearchResult** — result containers
 - **ParamRange** — search space definition helpers
 - **PrecisionOptimize** — headless line position optimizer (L-BFGS-B)
 - **PresetStore** — load/query optimized detector parameter presets (JSON)
@@ -182,6 +183,32 @@ print(f"sAP = {sap:.3f}")
 | `true_positives` | int | Detected segments matching ground truth |
 | `false_positives` | int | Detected segments without match |
 | `false_negatives` | int | Ground truth segments without match |
+
+## CoverageMeasure
+
+Compares by length instead of by segment: precision is the share of the detected
+length that lies on ground truth, recall the share of the ground truth length that is
+detected. A line found in pieces counts for what the pieces cover. It needs ground
+truth that marks every line.
+
+```python
+measure = alg.CoverageMeasure(max_distance=2.0, max_angle=10.0)  # pixels, degrees
+result = measure.evaluate(detected, ground_truth)
+print(f"P={result.precision:.3f}  R={result.recall:.3f}  F1={result.f1:.3f}")
+print(f"{result.truth_covered:.0f} of {result.truth_length:.0f} px found")
+```
+
+A `ParamOptimizer` uses it after `optimizer.measure = alg.OptimMeasure.COVERAGE`.
+
+### CoverageResult
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `precision` | float | `detected_covered / detected_length` |
+| `recall` | float | `truth_covered / truth_length` |
+| `f1` | float | Harmonic mean of precision and recall |
+| `detected_length`, `detected_covered` | float | Length of the detected segments, and the part on ground truth, in pixels |
+| `truth_length`, `truth_covered` | float | Length of the ground truth, and the detected part, in pixels |
 
 ## GroundTruthLoader
 
@@ -586,7 +613,8 @@ result = optimizer.optimize(strategy, space, images, gt, detect_fn,
 | Field / Property | Type | Description |
 |------------------|------|-------------|
 | `params` | list[dict] | Parameter configuration (read-only) |
-| `accuracy` | AccuracyResult | Full accuracy metrics |
+| `accuracy` | AccuracyResult | Mean precision, recall and F1 of the chosen `measure` |
+| `mean_detections` | float | Mean number of detected segments per image |
 | `score` | float | Optimized metric value |
 
 ## Parameter Dict Convention
@@ -758,6 +786,8 @@ Templated classes are available in double (default) and float variants:
 | `LineConnect_f32` | `LineConnect<float>` | f32 |
 | `AccuracyMeasure` | `AccuracyMeasure<double>` | f64 |
 | `AccuracyMeasure_f32` | `AccuracyMeasure<float>` | f32 |
+| `CoverageMeasure` | `CoverageMeasure<double>` | f64 |
+| `CoverageMeasure_f32` | `CoverageMeasure<float>` | f32 |
 | `LineContinuityOptimizer` | `LineContinuityOptimizer<double>` | f64 |
 | `LineContinuityOptimizer_f32` | `LineContinuityOptimizer<float>` | f32 |
 

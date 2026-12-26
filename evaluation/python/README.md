@@ -28,11 +28,41 @@ The `optimize_presets.py` script runs parameter optimization for all 9 LSD detec
 for the 15 `LSD EL` variants of the [Line Analyzer](../../apps/line_analyzer/README.md),
 using ground truth line segment annotations. Three presets per detector are generated:
 
-- **Balanced** — the best F1 (harmonic mean of P and R)
-- **Accurate** — the best Recall (find all lines)
-- **Fast** — the best Precision (fewer, confident lines) among the parameter sets
-  that find at least half of the lines "balanced" finds (`--min-recall-share`).
+- **Balanced** — the best F1 (harmonic mean of P and R) among the parameter sets
+  that give at most `--max-lines` lines per image. The shipped presets allow 400 on
+  photos of 640 x 480 px, because more lines slow down whatever uses them.
+- **Accurate** — the best Recall (find all lines) among those that keep three
+  quarters of the precision of "balanced" (`--min-precision-share`), without a limit
+  on lines. The set with the best recall of all reports mostly wrong lines.
+- **Fast** — the best Precision (fewer, confident lines) among those that find at
+  least half of what "balanced" finds (`--min-recall-share`), within `--max-lines`.
   The most precise set of all often finds almost nothing.
+
+### What counts as found
+
+`--measure` chooses how detections are compared with the annotation:
+
+- `coverage` compares lengths (`CoverageMeasure` of
+  [algorithm](../../libs/algorithm/README.md#coveragemeasure)). It is what the shipped
+  presets are chosen by, and it needs an annotation of every line.
+- `endpoints`, the default, compares whole segments by their endpoints
+  (`AccuracyMeasure`).
+
+York Urban's own annotation and Wireframe mark only the main lines of buildings and
+rooms, about one line in six on York Urban. A search on them counts most lines a
+detector finds as wrong and chooses settings that find too little. The presets are
+therefore searched on the annotation of the York Urban photos that marks every line, on
+the 51 photos of York Urban's own training split. The other 51 show how well they do on
+photos the search did not see:
+
+```bash
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --jobs 4 --score $PWD/resources/presets/lsd_presets.json
+```
+
+### How the search works
 
 Every detector tries `--samples` random parameter sets of its whole search space,
 and then as many again near the best three. The presets are chosen among all of
@@ -50,7 +80,10 @@ gradient, which is not under the MIT license, and is part of no wheel.
 Download at least one dataset with ground truth annotations:
 
 ```bash
-# York Urban Line Segment Database (102 images, recommended)
+# The York Urban photos with every line marked (102 images, recommended)
+./tools/scripts/setup_york_urban_lines.sh
+
+# York Urban Line Segment Database, the same photos with their main lines
 ./tools/scripts/setup_york_urban.sh
 
 # Wireframe Dataset (462+ images, larger)
@@ -62,23 +95,24 @@ Download at least one dataset with ground truth annotations:
 ```bash
 # Quick test on one detector (50 random samples)
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
-    --detectors LsdFGioi --samples 50
+    --measure coverage --max-lines 400 --detectors LsdFGioi --samples 50
 
 # One variant of the Line Analyzer
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
-    --detectors "LsdEL SUSAN" --samples 50
+    --measure coverage --max-lines 400 --detectors "LsdEL SUSAN" --samples 50
 
-# Full optimization on all detectors (300 samples each) in 4 processes
+# The shipped presets (500 samples each) in 4 processes
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
-    --samples 300 --jobs 4 --output $PWD/lsd_presets.json
+    --measure coverage --max-lines 400 \
+    --samples 500 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
 
-# Combined datasets
+# Two datasets with their main lines, by endpoints
 bazel run -c opt //evaluation/python:optimize_presets -- \
     --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
                    $PWD/resources/datasets/ground_truth/wireframe_gt.csv \
@@ -93,20 +127,20 @@ JSON file with optimized parameters per detector and profile:
 
 ```json
 {
-  "metadata": { "num_images": 102, "num_samples": 300, ... },
+  "metadata": { "num_images": 51, "num_samples": 500, "measure": "coverage", ... },
   "detectors": {
     "LsdCC": {
-      "fast":     { "params": { "nms_th_low": 0.008, ... }, "score": 0.85, ... },
-      "balanced": { "params": { "nms_th_low": 0.004, ... }, "score": 0.72, ... },
-      "accurate": { "params": { "nms_th_low": 0.002, ... }, "score": 0.90, ... }
+      "fast":     { "params": { "nms_th_low": 0.088, ... }, "score": 0.94, ... },
+      "balanced": { "params": { "nms_th_low": 0.029, ... }, "score": 0.69, ... },
+      "accurate": { "params": { "nms_th_low": 0.026, ... }, "score": 0.82, ... }
     },
     ...
   }
 }
 ```
 
-`score` is the one the preset is chosen by. `precision`, `recall` and `f1` stand
-beside it.
+`score` is the one the preset is chosen by. `precision`, `recall`, `f1` and
+`lines_per_image` stand beside it.
 
 ## LBD Descriptor Benchmark
 

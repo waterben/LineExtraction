@@ -2,7 +2,7 @@
 """Convert external dataset annotations to GroundTruthLoader CSV format.
 
 This script converts ground truth line segment annotations from York Urban
-(.mat) and Wireframe (.pkl/.json) datasets into the CSV format expected by
+(.mat, its own ones and those that mark every line) and Wireframe (.pkl/.json) datasets into the CSV format expected by
 ``le_algorithm.GroundTruthLoader``.
 
 CSV format::
@@ -22,6 +22,12 @@ Usage::
         --input-dir resources/datasets/YorkUrban/annotations \\
         --image-dir resources/datasets/YorkUrban/images \\
         --output resources/datasets/ground_truth/york_urban_gt.csv
+
+    # York Urban with every line marked (.mat files), only the photos to search on
+    python convert_ground_truth.py --dataset york_urban_lines --split train \\
+        --input-dir resources/datasets/YorkUrban/annotations_lines \\
+        --image-dir resources/datasets/YorkUrban/images \\
+        --output resources/datasets/ground_truth/york_urban_lines_train_gt.csv
 
     # Wireframe (.pkl files)
     python convert_ground_truth.py --dataset wireframe \\
@@ -43,8 +49,13 @@ from typing import NamedTuple
 #: Where the annotations of a dataset put the center of the first pixel, in x and
 #: in y. Wireframe counts from the corner of the image. York Urban lies 1 px beside
 #: the edges in its photos, as if it counted pixels from 1. The strongest gradient
-#: across the annotated lines of the photos confirms both.
-PIXEL_ORIGINS: dict[str, float] = {"york_urban": 1.0, "wireframe": 0.5}
+#: across the annotated lines of the photos confirms both. The same measurement puts
+#: the annotation of all York Urban lines at 0.76 px in x and 0.63 px in y.
+PIXEL_ORIGINS: dict[str, float] = {
+    "york_urban": 1.0,
+    "york_urban_lines": 0.7,
+    "wireframe": 0.5,
+}
 
 
 class LineSegmentGT(NamedTuple):
@@ -246,6 +257,61 @@ def convert_york_urban(
             )
 
     print(f"York Urban: {len(segments)} segments from {len(mat_files)} annotations")
+    return segments
+
+
+def convert_york_urban_lines(
+    input_dir: Path,
+    image_dir: Path,
+    split: str = "all",
+) -> list[LineSegmentGT]:
+    """Convert the annotation of every line in the York Urban photos.
+
+    The coordinates stay as annotated, see :func:`to_detector_pixels`.
+
+    Cho, Yuille and Lee annotated the photos anew for their detector Linelet. Each
+    photo has a file ``<ImageStem>_GND.mat`` with ``line_gnd``, an array of shape
+    ``(N, 4)`` holding ``x1, y1, x2, y2``. Repeated rows and rows without a length
+    are left out.
+
+    The split is the one York Urban comes with: numbers of the photos, from 1 and
+    in the order of their names, in ``ECCV_TrainingAndTestImageNumbers.mat``.
+
+    :param input_dir: Directory containing ``*_GND.mat`` files, and the file with
+        the split unless all photos are wanted.
+    :type input_dir: Path
+    :param image_dir: Directory containing the corresponding images.
+    :type image_dir: Path
+    :param split: Which photos to convert: ``"all"``, ``"train"`` or ``"test"``.
+    :type split: str
+    :return: List of ground truth line segments.
+    :rtype: list[LineSegmentGT]
+    :raises FileNotFoundError: If a photo is missing.
+    """
+    import numpy as np
+    import scipy.io  # type: ignore[import-untyped]
+
+    suffix = "_GND"
+    mat_files = sorted(input_dir.glob(f"*{suffix}.mat"))
+    if split != "all":
+        numbers = scipy.io.loadmat(
+            str(input_dir / "ECCV_TrainingAndTestImageNumbers.mat")
+        )
+        key = {"train": "trainingSetIndex", "test": "testSetIndex"}[split]
+        mat_files = [mat_files[int(n) - 1] for n in numbers[key].ravel()]
+
+    image_map = _build_image_map(image_dir)
+    segments: list[LineSegmentGT] = []
+    for mat_path in mat_files:
+        stem = mat_path.stem[: -len(suffix)]
+        if stem not in image_map:
+            raise FileNotFoundError(f"No image found for annotation {mat_path.name}")
+        lines = scipy.io.loadmat(str(mat_path))["line_gnd"].astype(float)[:, :4]
+        lines = np.unique(lines, axis=0)
+        lines = lines[np.any(lines[:, :2] != lines[:, 2:], axis=1)]
+        segments += [LineSegmentGT(image_map[stem], *map(float, row)) for row in lines]
+
+    print(f"York Urban, all lines: {len(segments)} segments, {len(mat_files)} images")
     return segments
 
 
@@ -557,8 +623,14 @@ def main() -> None:
     parser.add_argument(
         "--dataset",
         required=True,
-        choices=["york_urban", "wireframe"],
+        choices=list(PIXEL_ORIGINS),
         help="Dataset type to convert",
+    )
+    parser.add_argument(
+        "--split",
+        choices=["all", "train", "test"],
+        default="all",
+        help="Photos to convert, for york_urban_lines only (default: all)",
     )
     parser.add_argument(
         "--input-dir",
@@ -581,12 +653,17 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    if args.split != "all" and args.dataset != "york_urban_lines":
+        parser.error("--split needs --dataset york_urban_lines")
+
     if not args.input_dir.is_dir():
         print(f"ERROR: Input directory not found: {args.input_dir}", file=sys.stderr)
         sys.exit(1)
 
     if args.dataset == "york_urban":
         segments = convert_york_urban(args.input_dir, args.image_dir)
+    elif args.dataset == "york_urban_lines":
+        segments = convert_york_urban_lines(args.input_dir, args.image_dir, args.split)
     elif args.dataset == "wireframe":
         segments = convert_wireframe(args.input_dir, args.image_dir)
     else:

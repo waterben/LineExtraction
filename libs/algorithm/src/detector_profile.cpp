@@ -159,9 +159,9 @@ int kernelSize(double precision) { return precision > 75.0 ? 5 : 3; }
 // ============================================================================
 //
 // With all knobs in the middle, a detector gets its "balanced" preset of
-// resources/presets/lsd_presets.json, the best F1 of a search on York Urban;
-// test_lsd_presets.cpp holds the two together. Parameters the preset does not
-// name keep the default of the detector there.
+// resources/presets/lsd_presets.json, the best F1 of a search on York Urban with
+// every line marked; test_lsd_presets.cpp holds the two together. Parameters the
+// preset does not name keep the default of the detector there.
 //
 // Convention, starting from the middle:
 //   detail up        lower thresholds, more lines. The ends are close to those of
