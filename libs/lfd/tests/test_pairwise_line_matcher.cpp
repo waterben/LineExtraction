@@ -16,6 +16,7 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace lsfm;
@@ -52,6 +53,15 @@ class PairwiseLineMatcherTest : public ::testing::Test {
     for (int i = 0; i != 5; ++i) {
       for (int j = 0; j != 5; ++j) candidates.push_back(DescriptorMatch<FT>(i, j));
     }
+  }
+
+  /// @brief Turn a line around the origin.
+  static LineSegment<FT> turned(const LineSegment<FT>& l, double degrees) {
+    const double a = degrees * std::numbers::pi / 180;
+    const FT c = static_cast<FT>(std::cos(a)), s = static_cast<FT>(std::sin(a));
+    const Vec2<FT> b = l.startPoint(), e = l.endPoint();
+    return LineSegment<FT>(Vec2<FT>(c * b.x() - s * b.y(), s * b.x() + c * b.y()),
+                           Vec2<FT>(c * e.x() - s * e.y(), s * e.x() + c * e.y()));
   }
 
   LineVector left, right;
@@ -110,14 +120,96 @@ TYPED_TEST(PairwiseLineMatcherTest, MatchesAScaledImage) {
 }
 
 TYPED_TEST(PairwiseLineMatcherTest, MatchesAnImageTurnedByAnyAngle) {
-  const auto turned = this->right;
+  const auto original = this->right;
   for (int degrees = 0; degrees < 360; degrees += 20) {
-    const double a = degrees * std::numbers::pi / 180;
-    const TypeParam c = static_cast<TypeParam>(std::cos(a)), s = static_cast<TypeParam>(std::sin(a));
-    for (size_t i = 0; i != turned.size(); ++i) {
-      const Vec2<TypeParam> b = turned[i].startPoint(), e = turned[i].endPoint();
-      this->right[i] = LineSegment<TypeParam>(Vec2<TypeParam>(c * b.x() - s * b.y(), s * b.x() + c * b.y()),
-                                              Vec2<TypeParam>(c * e.x() - s * e.y(), s * e.x() + c * e.y()));
+    for (size_t i = 0; i != original.size(); ++i) this->right[i] = this->turned(original[i], degrees);
+    PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+    typename TestFixture::MatchVector matches;
+    matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+    EXPECT_EQ(matches.size(), this->left.size()) << degrees;
+    for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx) << degrees;
+  }
+}
+
+// The error of one end by less than a pixel puts the far line on the other side of the short one's extension.
+TYPED_TEST(PairwiseLineMatcherTest, ToleratesASmallErrorOfAShortLineFarAway) {
+  typedef Vec2<TypeParam> V;
+  this->left.push_back(LineSegment<TypeParam>(V(100, 100), V(120, 100)));
+  this->right.push_back(LineSegment<TypeParam>(V(115, 105), V(135, static_cast<TypeParam>(105.7))));
+  this->left.push_back(LineSegment<TypeParam>(V(1100, 110), V(1140, 120)));
+  this->right.push_back(LineSegment<TypeParam>(V(1115, 115), V(1155, 125)));
+  this->candidates.clear();
+  for (int i = 0; i != 7; ++i) this->candidates.push_back(DescriptorMatch<TypeParam>(i, i, TypeParam(0)));
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 7U);
+}
+
+// The tolerance grows with the distance a line is extended, but not without limit.
+TYPED_TEST(PairwiseLineMatcherTest, RejectsALineThatChangesSidesBeyondTheEnds) {
+  typedef Vec2<TypeParam> P;
+  this->left = {LineSegment<TypeParam>(P(0, 50), P(100, 50)), LineSegment<TypeParam>(P(200, 80), P(240, 80))};
+  this->right = {this->left[0], LineSegment<TypeParam>(P(200, 20), P(240, 20))};
+  this->candidates = {DescriptorMatch<TypeParam>(0, 0), DescriptorMatch<TypeParam>(1, 1)};
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 1u);
+  matcher.match1D(this->left, this->left, this->tags, this->tags, this->candidates, matches);
+  EXPECT_EQ(matches.size(), 2u);
+}
+
+// Candidates are compared in blocks, so a count below, at and just above the size of one or two blocks.
+TYPED_TEST(PairwiseLineMatcherTest, ComparesAnyNumberOfCandidates) {
+  typedef Vec2<TypeParam> P;
+  for (const int count : {2, 15, 16, 17, 31, 32, 33, 50}) {
+    this->left.clear();
+    this->right.clear();
+    this->tags.clear();
+    this->candidates.clear();
+    for (int i = 0; i != count; ++i) {
+      const int column = i % 7, row = i / 7;
+      const P start(static_cast<TypeParam>(100 * column), static_cast<TypeParam>(100 * row));
+      const double a = 0.9 * i;
+      const P end(start.x() + static_cast<TypeParam>(40 * std::cos(a)),
+                  start.y() + static_cast<TypeParam>(40 * std::sin(a)));
+      this->left.push_back(LineSegment<TypeParam>(start, end));
+      this->right.push_back(LineSegment<TypeParam>(P(start.x() + 15, start.y() + 5), P(end.x() + 15, end.y() + 5)));
+      this->tags.emplace_back(TypeParam(0));
+      this->candidates.push_back(DescriptorMatch<TypeParam>(i, i));
+    }
+    PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+    typename TestFixture::MatchVector matches;
+    matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+    EXPECT_EQ(matches.size(), static_cast<size_t>(count)) << count;
+    for (const auto& m : matches) EXPECT_EQ(m.queryIdx, m.matchIdx) << count;
+  }
+}
+
+// Lines that are tilted to opposite sides in the two images cross far apart. That only counts from 5 degrees on.
+TYPED_TEST(PairwiseLineMatcherTest, IgnoresTheCrossingOfNearlyParallelLines) {
+  typedef Vec2<TypeParam> P;
+  this->candidates = {DescriptorMatch<TypeParam>(0, 0), DescriptorMatch<TypeParam>(1, 1)};
+  PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
+  typename TestFixture::MatchVector matches;
+  for (const auto& [rise, expected] : {std::pair<int, size_t>{7, 2u}, std::pair<int, size_t>{14, 0u}}) {
+    // 4 or 8 degrees
+    const TypeParam r = static_cast<TypeParam>(rise);
+    this->left = {LineSegment<TypeParam>(P(0, 0), P(100, 0)), LineSegment<TypeParam>(P(0, 20), P(100, 20 + r))};
+    this->right = {this->left[0], LineSegment<TypeParam>(P(0, 20), P(100, 20 - r))};
+    matcher.match1D(this->left, this->right, this->tags, this->tags, this->candidates, matches);
+    EXPECT_EQ(matches.size(), expected) << rise;
+  }
+}
+
+// The directions of the lines jump from +180 to -180 degrees between the two images.
+TYPED_TEST(PairwiseLineMatcherTest, ComparesDirectionsAcrossHalfATurn) {
+  const auto first = this->left, second = this->right;
+  for (int degrees = 170; degrees <= 190; ++degrees) {
+    for (size_t i = 0; i != first.size(); ++i) {
+      this->left[i] = this->turned(first[i], degrees);
+      this->right[i] = this->turned(second[i], degrees + 3);
     }
     PairwiseLineMatcher<TypeParam, Tag<TypeParam>> matcher;
     typename TestFixture::MatchVector matches;
