@@ -75,16 +75,13 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
   //! Describes the gradient components, magnitude, edge map, and segment map.
   //! @return Constant reference to DataDescriptor listing all available data layers.
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("edge_map",
-                                        "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"));
-      dsc.push_back(
-          DataDescriptorEntry("segment_map", "LineData map, indicating which pixel corresponds to which segment"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"},
+        {"gy", "Gradient in y direction"},
+        {"mag", "Gradient magnitude"},
+        {"edge_map", "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"},
+        {"segment_map", "LineData map, indicating which pixel corresponds to which segment"},
+    };
     return dsc;
   }
 

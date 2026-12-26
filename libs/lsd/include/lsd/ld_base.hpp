@@ -15,6 +15,8 @@
 #include <opencv2/imgproc/types_c.h>
 #include <utility/value_manager.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 /// @brief Descriptor entry for image data layers.
@@ -87,7 +89,7 @@ class LdBase : public ValueManager {
   /// Use this to understand what data is available via imageData().
   /// @return Image data descriptor containing name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const {
-    static DataDescriptor id;
+    static const DataDescriptor id{};
     return id;
   }
 
@@ -107,15 +109,17 @@ class LdBase : public ValueManager {
   /// }
   /// @endcode
   virtual const ImageData& imageData() const {
-    static ImageData id;
+    static const ImageData id{};
     return id;
   }
 
   /// @brief Get a single auxiliary image data layer by name.
-  /// Searches for a data layer with the given name and returns it, or an empty Mat if not found.
+  /// Searches for a data layer with the given name and returns it, or an empty Mat if not found. The result is the
+  /// entry of imageData() for that name. This implementation reads it from that list, so it computes every layer; a
+  /// detector that computes a layer only on request overrides it and computes the one asked for.
   /// @param name Name of the data layer (e.g., "gradient_magnitude")
   /// @return The requested image data as cv::Mat, or empty Mat if not found
-  const cv::Mat imageData(const std::string& name) const {
+  virtual const cv::Mat imageData(const std::string& name) const {
     const DataDescriptor& data = imageDataDescriptor();
     typename DataDescriptor::const_iterator f =
         find_if(data.begin(), data.end(), [&name](const DataDescriptorEntry& e) { return (e.name == name); });
