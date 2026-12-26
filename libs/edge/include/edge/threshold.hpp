@@ -366,9 +366,8 @@ class DynamicThreshold : public Threshold<IT> {
           int y_end = std::min(mag.rows, y + r_ + 1);
 
           // Store the processed value in ret at (y, x)
-          ret(y, x) = mag.at<IT>(y, x) >= th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end)))
-                          ? th_.max()
-                          : 0;
+          ret(y, x) =
+              mag.at<IT>(y, x) > th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end))) ? th_.max() : 0;
         }
       });
     } else {
@@ -382,9 +381,8 @@ class DynamicThreshold : public Threshold<IT> {
           int y_end = std::min(mag.rows, y + r_ + 1);
 
           // Store the processed value in ret at (y, x)
-          ret(y, x) = mag.at<IT>(y, x) >= th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end)))
-                          ? th_.max()
-                          : 0;
+          ret(y, x) =
+              mag.at<IT>(y, x) > th_.process(mag(cv::Range(y_start, y_end), cv::Range(x_start, x_end))) ? th_.max() : 0;
         }
       }
     }

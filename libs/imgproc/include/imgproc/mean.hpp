@@ -150,6 +150,9 @@ struct Mean {
   static inline int forEachSample(const cv::Mat& mag, const LineSegment<FT, PT>& l, FT dist, F f) {
     CV_Assert(cv::DataType<MT>::type == mag.type());
 
+    // a segment without a direction, such as trim2Box returns for one beside the box, has no samples
+    if (l.empty()) return 0;
+
     const detail::SampleRange<FT, IP> cols(mag.cols), rows(mag.rows);
     if (!cols.valid || !rows.valid) return 0;
 

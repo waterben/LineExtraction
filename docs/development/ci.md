@@ -876,8 +876,7 @@ and maps every target those lists name in `.agents/project.toml`'s
 `test-cpp = "bazel test {BAZEL_FLAGS:} //..."`.
 A new repository gets both from `init --build bazel`, which leaves out the
 `make` module: it writes the template's mapping of every target its
-selection has, and the gate steps its Makefile would have printed
-([Scaffold](scaffold.md#modules)).
+selection has, and the gate steps its Makefile would have printed.
 `lint-shell` reads its scripts from `tools/quality/shell-scripts.txt`, with
 or without a Makefile, and the setup action, the cloud-session setup, the
 bootstrap script, the dev container and the dev image check run every target

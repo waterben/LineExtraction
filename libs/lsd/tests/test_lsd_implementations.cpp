@@ -132,6 +132,14 @@ TEST_F(LSDTest, LsdBurns_Basic) {
   EXPECT_GE(segments.size(), size_t{0});
 }
 
+TEST_F(LSDTest, LsdBurnsKeepsItsPartitionMaps) {
+  LsdBurns<float> lsd_burns(0.004f, 0.012f, 10, 12, BURNS_NMS);
+  lsd_burns.detect(test_img);
+  ASSERT_FALSE(lsd_burns.lineSegments().empty());
+  EXPECT_GT(countNonZero(lsd_burns.imageData("pmap")), 0);
+  EXPECT_GT(countNonZero(lsd_burns.imageData("spmap")), 0);
+}
+
 TEST_F(LSDTest, LsdFBW_Basic) {
   // Test LsdFBW (Fast Burns-White)
   LsdFBW<float> lsd_fbw(0.004f, 0.012f, 10, 22.5f, FBW_NMS);

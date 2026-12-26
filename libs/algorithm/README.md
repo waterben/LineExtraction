@@ -871,7 +871,7 @@ libs/algorithm/
 
 | Suite | Tests | Description |
 |-------|-------|-------------|
-| `LineMergeTest` | 6 | Collinear merge, distant preserve, perpendicular, empty, single, AVG |
+| `LineMergeTest` | 7 | Collinear merge, distant preserve, perpendicular, empty, single, AVG in both directions |
 | `LineConnectTest` | 3 | Empty input, single segment, ValueManager |
 | `AccuracyMeasureTest` | 7 | Perfect match, no detections, all FP, partial, both empty, reversed, sAP |
 | `CoverageMeasureTest` | 5 | Pieces of a line, overlapping pieces, tolerances, slanted segment, empty sets |

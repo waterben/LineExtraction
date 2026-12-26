@@ -383,7 +383,7 @@ void bind_edge_sources(py::module_& m, const std::string& suffix) {
                                     "    'grad_kernel_size': Kernel size (1, 3, 5, 7)\n"
                                     "    'nms_th_low': NMS lower threshold\n"
                                     "    'nms_th_high': NMS upper threshold\n"
-                                    "    'es_use_dir': Use direction for NMS (0 or 1)")
+                                    "    'es_use_dir': Use direction for NMS (bool, 0 and 1 work too)")
                                        .c_str())
       .def(py::init<bool>(), py::arg("use_dir") = false, "Construct with optional direction-based NMS.")
       .def("process", &ESSobel::process, py::arg("img"), "Process input image to compute edge responses.")

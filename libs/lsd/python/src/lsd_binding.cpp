@@ -79,34 +79,18 @@ void bind_lsd_core_types(py::module_& m) {
 // LdBase<FT> binding (abstract line detector)
 // ============================================================================
 
-/// @brief Type alias to avoid commas in PYBIND11_OVERRIDE macros.
-template <class FT>
-using LdBaseV2 = LdBase<FT, Vec2>;
-
-/// @brief Type alias to avoid commas in PYBIND11_OVERRIDE macros.
-template <class FT>
-using LsdBaseV2 = LsdBase<FT, Vec2>;
-
-/// @brief Trampoline enabling Python subclassing of LdBase<FT>.
-template <class FT>
-class PyLdBase : public LdBaseV2<FT> {
- public:
-  using LdBaseV2<FT>::LdBaseV2;
-  void detect(const cv::Mat& image) override { PYBIND11_OVERRIDE_PURE(void, LdBaseV2<FT>, detect, image); }
-};
-
 template <class FT>
 void bind_ld_base(py::module_& m, const std::string& suffix) {
   using Base = LdBase<FT, Vec2>;
   const std::string cls = "LdBase" + suffix;
 
-  py::class_<Base, ValueManager, PyLdBase<FT>>(m, cls.c_str(),
-                                               ("Abstract base for line detectors" + suffix +
-                                                ".\n\n"
-                                                "Defines the interface for all line detection algorithms.\n"
-                                                "Call detect(image) then access results via lines(),\n"
-                                                "image_data_descriptor(), and image_data().")
-                                                   .c_str())
+  py::class_<Base, ValueManager>(m, cls.c_str(),
+                                 ("Abstract base for line detectors" + suffix +
+                                  ".\n\n"
+                                  "Defines the interface for all line detection algorithms.\n"
+                                  "Call detect(image) then access results via lines(),\n"
+                                  "image_data_descriptor(), and image_data().")
+                                     .c_str())
       .def("detect", static_cast<void (Base::*)(const cv::Mat&)>(&Base::detect), py::arg("image"),
            "Detect lines in a grayscale input image.", py::call_guard<py::gil_scoped_release>())
       .def("lines", &Base::lines, py::return_value_policy::reference_internal, "Get detected lines.")
@@ -125,27 +109,19 @@ void bind_ld_base(py::module_& m, const std::string& suffix) {
 // LsdBase<FT> binding (abstract line segment detector)
 // ============================================================================
 
-/// @brief Trampoline enabling Python subclassing of LsdBase<FT>.
-template <class FT>
-class PyLsdBase : public LsdBaseV2<FT> {
- public:
-  using LsdBaseV2<FT>::LsdBaseV2;
-  void detect(const cv::Mat& image) override { PYBIND11_OVERRIDE_PURE(void, LsdBaseV2<FT>, detect, image); }
-};
-
 template <class FT>
 void bind_lsd_base(py::module_& m, const std::string& suffix) {
   using Base = LsdBase<FT, Vec2>;
   using LdB = LdBase<FT, Vec2>;
   const std::string cls = "LsdBase" + suffix;
 
-  py::class_<Base, LdB, PyLsdBase<FT>>(m, cls.c_str(),
-                                       ("Abstract base for line segment detectors" + suffix +
-                                        ".\n\n"
-                                        "Extends LdBase with line segment and endpoint access.\n"
-                                        "Call detect(image) then access results via line_segments(),\n"
-                                        "end_points(), or lines().")
-                                           .c_str())
+  py::class_<Base, LdB>(m, cls.c_str(),
+                        ("Abstract base for line segment detectors" + suffix +
+                         ".\n\n"
+                         "Extends LdBase with line segment and endpoint access.\n"
+                         "Call detect(image) then access results via line_segments(),\n"
+                         "end_points(), or lines().")
+                            .c_str())
       .def("line_segments", &Base::lineSegments, py::return_value_policy::reference_internal,
            "Get detected line segments with full geometric information.")
       .def(
@@ -315,7 +291,7 @@ void bind_lsd_fbw(py::module_& m, const std::string& suffix) {
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min supporting pixels\n"
                          "    'angle_th': Gradient angle tolerance (degrees)\n"
-                         "    'line_flags': Detection flags (FBW_NMS, FBW_PATAN)")
+                         "    'line_flags': Detection flags (FBW_NMS, FBW_PATAN for the faster atan2)")
                             .c_str())
       .def(py::init<FT, FT, int, FT, int>(), py::arg("th_low") = static_cast<FT>(0.004),
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 0,
@@ -502,8 +478,6 @@ template void bind_lsd_el<double>(py::module_&, const std::string&);
 template void bind_lsd_ep<double>(py::module_&, const std::string&);
 template void bind_lsd_houghp<double>(py::module_&, const std::string&);
 template void bind_lsd_preset<double>(py::module_&, const std::string&);
-
-#undef COMMA
 
 }  // namespace python
 }  // namespace lsfm

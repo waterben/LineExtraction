@@ -213,7 +213,6 @@ Photorealistic synthetic indoor dataset with known camera intrinsics, depth maps
 - **Source:** [github.com/apple/ml-hypersim](https://github.com/apple/ml-hypersim) (Roberts et al., ICCV 2021)
 - **Content:** Tone-mapped RGB images, depth maps (`.npy`), per-frame `cameras.json`
 - **Default scenes:** `ai_001_001`, `ai_001_002`
-- **Bazel target:** `//resources/datasets:hypersim`
 
 **Setup:**
 
@@ -431,7 +430,7 @@ To add a new image dataset for evaluation:
 | `//resources:synthetic_simple` | Synthetic test image |
 | `//resources:synthetic_challenge` | Challenge test image |
 | `//resources:presets` | Detector parameter presets JSON |
-| `//resources/datasets:bsds500` | BSDS500 (auto-downloaded) |
+| `@bsds500//:all` | BSDS500 (auto-downloaded) |
 | `//resources/datasets:york_urban` | York Urban images |
 | `//resources/datasets:wireframe` | Wireframe images |
 | `//resources/datasets:hpatches` | HPatches sequences (setup script required) |

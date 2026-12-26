@@ -343,7 +343,7 @@ def convert_wireframe(
 
     if not pkl_files:
         # Also try .json files (alternative annotation format)
-        json_segments = _convert_wireframe_json(input_dir, image_dir)
+        json_segments = _convert_wireframe_json(input_dir)
         if json_segments:
             return json_segments
         print(f"WARNING: No .pkl or .json files found in {input_dir}", file=sys.stderr)
@@ -409,10 +409,7 @@ def convert_wireframe(
     return segments
 
 
-def _convert_wireframe_json(
-    input_dir: Path,
-    image_dir: Path,
-) -> list[LineSegmentGT]:
+def _convert_wireframe_json(input_dir: Path) -> list[LineSegmentGT]:
     """Convert Wireframe JSON annotations (alternative format).
 
     Supports two JSON formats:
@@ -425,8 +422,6 @@ def _convert_wireframe_json(
 
     :param input_dir: Directory containing .json annotation files.
     :type input_dir: Path
-    :param image_dir: Directory containing the corresponding images.
-    :type image_dir: Path
     :return: List of ground truth line segments.
     :rtype: list[LineSegmentGT]
     """
