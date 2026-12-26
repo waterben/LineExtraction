@@ -212,10 +212,10 @@ ParamConfig DetectorProfile::map_lsd_fbw() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.134, 0.034646, 0.017}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.149, 0.048581, 0.025}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {4, 39, 130}))),
-      NV("angle_th", Value(linear(precision_, {40, 26.245251, 10}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.077, 0.032838, 0.016}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.083, 0.06085, 0.03}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 42, 140}))),
+      NV("angle_th", Value(linear(precision_, {40, 26.991803, 10}))),
   };
 }
 

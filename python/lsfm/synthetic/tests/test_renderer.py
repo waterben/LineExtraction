@@ -4,8 +4,8 @@ import numpy as np
 
 import le_geometry
 
-from lsfm.synthetic.camera_rig import CameraRig
-from lsfm.synthetic.ground_truth import SceneGroundTruth
+from lsfm.synthetic.camera_rig import CameraRig, make_stereo_camera
+from lsfm.synthetic.ground_truth import SceneGroundTruth, render_depth_map
 from lsfm.synthetic.primitives import Box3D
 from lsfm.synthetic.renderer import (
     render_all_textured_views,
@@ -121,3 +121,47 @@ if __name__ == "__main__":
     # Propagate pytest's exit status: py_test runs this file as a script and
     # passes only when the script exits 0.
     sys.exit(pytest.main([__file__, "-v", "-p", "no:cacheprovider"]))
+
+
+class TestTexturesLieOnTheSurfaces:
+    """The views of a rig see the same pattern at the same place."""
+
+    def test_a_stereo_pair_agrees_at_every_depth(self) -> None:
+        scene = Scene()
+        scene.add(Box3D(width=6.0, height=2.0, depth=6.0), le_geometry.Pose_f64())
+        cam = CameraRig.orbital(
+            n_cameras=8,
+            target=(0.0, 0.0, 0.0),
+            radius=12.0,
+            height=3.0,
+            focal_length=800.0,
+            image_width=640,
+            image_height=480,
+        ).cameras[1]
+        baseline = 0.8
+        rig = CameraRig([cam, make_stereo_camera(cam, baseline)])
+        gt = SceneGroundTruth(scene, rig)
+        left, right = (
+            render_textured(scene, gt, view, draw_edges=False, show_ground=False)
+            for view in (0, 1)
+        )
+        depths = [render_depth_map(scene, c, 640, 480) for c in rig.cameras]
+        rows, cols = np.nonzero(np.isfinite(depths[0]))
+        depth = depths[0][rows, cols]
+        assert depth.max() > 1.5 * depth.min()
+
+        # where the right view sees the same point, between two of its pixels
+        shifted = cols - 800.0 * baseline / depth
+        first = np.floor(shifted).astype(int)
+        part = shifted - first
+        both = (first >= 0) & (
+            np.abs(depths[1][rows, first] - depth)
+            + abs(depths[1][rows, first + 1] - depth)
+            < 0.1
+        )
+        assert both.mean() > 0.8
+        left_gray, right_gray = (i.mean(axis=2) for i in (left, right))
+        seen = right_gray[rows, first] * (1 - part) + right_gray[rows, first + 1] * part
+        pattern = left_gray[rows, cols]
+        assert pattern[both].std() > 3
+        assert np.abs(seen - pattern)[both].mean() < 1

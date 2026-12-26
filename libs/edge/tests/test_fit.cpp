@@ -223,4 +223,22 @@ TEST(FitTest, CovarianceCentroidAccuracy) {
   EXPECT_NEAR(sxy, 0.0f, 0.01f);
 }
 
+template <class FIT>
+class FitWithoutDirectionTest : public testing::Test {};
+using Fits = testing::Types<lsfm::RegressionFit<double, cv::Point2d>, lsfm::EigenFit<double, cv::Point2d>>;
+TYPED_TEST_SUITE(FitWithoutDirectionTest, Fits);
+
+/// @brief Points without a main direction still give a line through their center.
+TYPED_TEST(FitWithoutDirectionTest, GivesALineThroughTheCenter) {
+  const std::vector<std::vector<cv::Point2d>> sets{
+      {{4, 7}}, {{4, 7}, {4, 7}}, {{3, 6}, {5, 6}, {5, 8}, {3, 8}}, {{4, 6}, {5, 7}, {4, 8}, {3, 7}}};
+  for (const auto& points : sets) {
+    double nx = 0, ny = 0, px = 0, py = 0;
+    TypeParam::fit(points.data(), points.data() + points.size(), px, py, nx, ny);
+    EXPECT_NEAR(std::hypot(nx, ny), 1, 1e-9) << points.size();
+    EXPECT_NEAR(px, 4, 1e-9) << points.size();
+    EXPECT_NEAR(py, 7, 1e-9) << points.size();
+  }
+}
+
 }  // namespace

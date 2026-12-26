@@ -4,6 +4,9 @@ load("//tools/bazel:cc.bzl", "HDRS", "project_cc_benchmarks", "project_cc_librar
 
 package(default_visibility = ["//visibility:public"])
 
+# A test holds its table of accepted parameter values to the detectors.
+exports_files(["README.md"])
+
 # Headers that wrap code under third-party/contrib (non-MIT licenses).
 _CONTRIB_HDRS = [
     "include/lsd/lsd_edlz.hpp",

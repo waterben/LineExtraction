@@ -57,7 +57,7 @@ Precision (P) and recall (R) are in percent.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Wireframe | 462 | 227.7 | 65.9 | 14.0 | 48.5 | 16.0 | 55.3 | 1.0 | 3.4 | 2.5 | 8.7 |
 | York Urban | 102 | 525.7 | 77.4 | 8.1 | 55.2 | 8.9 | 60.5 | 0.8 | 5.4 | 1.9 | 13.1 |
-| Rendered church | 24 | 183.8 | 11.7 | 5.8 | 91.1 | 5.9 | 92.2 | 0.1 | 2.1 | 0.3 | 4.6 |
+| Rendered church | 24 | 263.3 | 11.7 | 4.1 | 91.5 | 4.2 | 93.6 | 0.1 | 2.5 | 0.3 | 6.4 |
 
 For stricter use on photos, only the junctions whose second-longest segment has
 at least a given length:
@@ -84,7 +84,7 @@ at least a given length:
   raises the precision at 3 px from 14 % to 40 % on Wireframe and from 8 % to
   21 % on York Urban. The price is recall, which falls from 48.5 % to 22.6 % and
   from 55.2 % to 21.4 %. At 50 px only a few junctions per image are left.
-- **The rendered scene** shows that 91 % of its visible corners are found. Its
+- **The rendered scene** shows that 91.5 % of its visible corners are found. Its
   precision says little: the textures of the walls and roofs draw many small
   corners of their own, which are not in the list. Precision on rendered
   shapes without texture is given in
@@ -201,10 +201,10 @@ Rendered views, by the angle between them in degrees:
 
 | Method | AP | best F1 | AP 10 | AP 20 | AP 30 |
 |---|---|---|---|---|---|
-| LBD | 0.459 | 0.588 | 0.689 | 0.441 | 0.234 |
-| LBD + surroundings | 0.730 | 0.803 | 0.948 | 0.728 | 0.501 |
-| Graph matching, LBD only | 0.856 | 0.904 | 0.953 | 0.853 | 0.756 |
-| Graph matching | 0.841 | 0.880 | 0.951 | 0.857 | 0.707 |
+| LBD | 0.641 | 0.749 | 0.828 | 0.633 | 0.452 |
+| LBD + surroundings | 0.762 | 0.836 | 0.953 | 0.757 | 0.564 |
+| Graph matching, LBD only | 0.873 | 0.918 | 0.965 | 0.859 | 0.789 |
+| Graph matching | 0.869 | 0.906 | 0.964 | 0.872 | 0.764 |
 
 | Set | Segments of at least 15 px per image | With a counterpart |
 |---|---|---|
@@ -223,7 +223,7 @@ four cores of an Intel Xeon at 2.1 GHz that runs nothing else:
 | 4 | 42 ms | 32 ms |
 
 An earlier version of the matcher took 272 and 255 ms. It gave the same 20,244
-matches with the same distances. The tables here were made with that version
+matches with the same distances. The tables of the photos were made with that version
 and with the detection of that time; later corrections elsewhere in the library
 move the scores a little, on HPatches from 0.632 to 0.627 for graph matching and
 from 0.373 to 0.368 for LBD alone.
@@ -235,7 +235,7 @@ this:
 |---|---|---|
 | HPatches | +0.033 | 41 of 50 |
 | ETH3D | +0.005 | 67 of 118 |
-| Rendered church | -0.015 | 22 of 102 |
+| Rendered church | -0.004 | 27 of 102 |
 
 Of 18.5 matched junctions per HPatches pair, 15.3 lie within 4 px of their true
 place.
@@ -244,7 +244,7 @@ place.
 
 - **Graph matching beats LBD alone** on all three sets, at every level and in
   every ETH3D scene. The average precision rises from 0.37 to 0.63 on HPatches,
-  from 0.25 to 0.48 on ETH3D and from 0.46 to 0.84 on the rendered views.
+  from 0.25 to 0.48 on ETH3D and from 0.64 to 0.87 on the rendered views.
 - **Depth does not break the method,** although it expects neighbors to move
   alike. On photos of scenes with depth it gains 0.23, more than the 0.15 asked for
   and nearly as much as on the flat ones (0.26).
@@ -254,8 +254,8 @@ place.
   quarter of the 30 best matches per ETH3D pair count as wrong, some of them only
   because of errors in the depth.
 - **The support of the neighbors is the larger part of the gain.** Without the
-  descriptor it reaches 0.60 on HPatches, 0.48 on ETH3D and 0.86 on the rendered
-  views; the descriptor without it 0.50, 0.35 and 0.73.
+  descriptor it reaches 0.60 on HPatches, 0.48 on ETH3D and 0.87 on the rendered
+  views; the descriptor without it 0.50, 0.35 and 0.76.
 - **On top of that support, the graph descriptor hardly matters for scenes with
   depth.** It adds 0.03 on flat photos. On ETH3D it adds 0.005 and raises four
   scenes of eight, so by the rule above it does not help. This is close: with

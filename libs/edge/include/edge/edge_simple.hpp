@@ -32,12 +32,12 @@ class EsdSimple : public EsdBase<MT, index_type> {
   cv::Vec3b col{};
 #endif
 
-  short dmapStore_[20]{};
+  int dmapStore_[20]{};
 
-  const short* dmap{nullptr};
-  const short* pdmap{nullptr};
-  const short* rvdmap{nullptr};
-  const short* fwdmap{nullptr};
+  const int* dmap{nullptr};
+  const int* pdmap{nullptr};
+  const int* rvdmap{nullptr};
+  const int* fwdmap{nullptr};
   const MT* pmag_{nullptr};
 
   int min_pix_{};
@@ -99,13 +99,13 @@ class EsdSimple : public EsdBase<MT, index_type> {
 #endif
 
     dmapStore_[0] = dmapStore_[8] = dmapStore_[16] = 1;
-    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = static_cast<short>(dir.cols + 1);
-    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = static_cast<short>(dir.cols);
-    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = static_cast<short>(dir.cols - 1);
+    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = dir.cols + 1;
+    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = dir.cols;
+    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = dir.cols - 1;
     dmapStore_[4] = dmapStore_[12] = -1;
-    dmapStore_[5] = dmapStore_[13] = static_cast<short>(-1 - dir.cols);
-    dmapStore_[6] = dmapStore_[14] = static_cast<short>(-dir.cols);
-    dmapStore_[7] = dmapStore_[15] = static_cast<short>(1 - dir.cols);
+    dmapStore_[5] = dmapStore_[13] = -1 - dir.cols;
+    dmapStore_[6] = dmapStore_[14] = -dir.cols;
+    dmapStore_[7] = dmapStore_[15] = 1 - dir.cols;
 
 
     for_each(seeds.begin(), seeds.end(), [&](index_type idx) {

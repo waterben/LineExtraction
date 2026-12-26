@@ -236,6 +236,7 @@ The key entry point for custom benchmarks.  Override `prepare_impl()` and
 ```python
 import le_eval
 import le_lsd
+import le_lsd_contrib  # AGPL and MIT detectors, not in the release wheel
 import numpy as np
 
 
@@ -259,7 +260,7 @@ class LsdBenchmark(le_eval.CVPerformanceTask):
 # Create benchmark tasks
 tasks = [
     LsdBenchmark("LsdCC", le_lsd.LsdCC()),
-    LsdBenchmark("LsdFGioi", le_lsd.LsdFGioi()),
+    LsdBenchmark("LsdFGioi", le_lsd_contrib.LsdFGioi()),
     LsdBenchmark("LsdBurns", le_lsd.LsdBurns()),
 ]
 ```
@@ -325,6 +326,7 @@ test.clear()
 """Benchmark LSD detectors across a folder of test images."""
 import le_eval
 import le_lsd
+import le_lsd_contrib  # AGPL and MIT detectors, not in the release wheel
 
 
 class DetectorTask(le_eval.CVPerformanceTask):
@@ -349,8 +351,8 @@ test.show_std_dev = True
 for name, det in [
     ("CC", le_lsd.LsdCC()),
     ("Burns", le_lsd.LsdBurns()),
-    ("FGioi", le_lsd.LsdFGioi()),
-    ("EDLines", le_lsd.LsdEDLZ()),
+    ("FGioi", le_lsd_contrib.LsdFGioi()),
+    ("EDLines", le_lsd_contrib.LsdEDLZ()),
 ]:
     test.add_task(DetectorTask(name, det))
 

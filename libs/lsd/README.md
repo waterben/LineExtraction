@@ -482,6 +482,36 @@ void optimize_for_precision(const cv::Mat& image) {
 }
 ```
 
+### Accepted Parameter Values
+
+A detector refuses a value it cannot work with: constructor and setter throw a
+`cv::Exception` (a `RuntimeError` in Python) and the old value stays. Every value
+it takes gives a result on an image of any size, down to a single pixel. An empty
+image is refused.
+
+| Parameter | Detectors | Lowest | Highest |
+|-----------|-----------|--------|---------|
+| `edge_min_pixels` | `LsdBurns`, `LsdCC`, `LsdCP` | 2 | |
+| `edge_min_pixels` | `LsdFBW` | 0 | |
+| `edge_max_gap` | `LsdCC`, `LsdCP`, `LsdEL`, `LsdEP` | 0 | |
+| `split_error_distance` | `LsdCC`, `LsdCP`, `LsdEL`, `LsdEP` | 0 | |
+| `edge_partitions` | `LsdBurns` | 4 | 255 |
+| `angle_th` | `LsdFBW` | above 0 | 90 |
+| `angle_th` | `LsdFGioi` | above 0 | 179 |
+| `density_th` | `LsdFGioi` | 0 | 1 |
+| `quant_error` | `LsdFGioi` | 0 | |
+| `bins` | `LsdFGioi` | 1 | 2^20 |
+| `min_len` | `LsdEDLZ` | | 2^20 |
+| `hough_rho` | `LsdHoughP`, `LdHough` | above 0 | 100 |
+| `hough_theta` | `LsdHoughP`, `LdHough` | above 0 | pi |
+
+With `edge_min_pixels` 0, `LsdFBW` derives the number from each image. Angles are
+in degrees, `hough_theta` is in radians, distances are in pixels.
+
+The two resolutions of the Hough transform also have to fit the image: `detect`
+throws if they are too coarse to tell its lines apart, or so fine that the votes
+would take more than 256 MB.
+
 ## Performance Characteristics
 
 | Algorithm | Speed | Precision | Robustness | Memory |
