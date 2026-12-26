@@ -360,9 +360,11 @@ class _Turns:
         :return: Yields True for a detection after which a newer one arrived
             while it waited.
         """
-        ticket = next(self._tickets)
+        ticket = -1
         try:
             with self._changed:
+                # numbered and queued in one step, so the order is the queue's
+                ticket = next(self._tickets)
                 self._waiting.append(ticket)
                 if detection:
                     self._detections.add(ticket)

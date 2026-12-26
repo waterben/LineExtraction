@@ -81,7 +81,11 @@ _LOWEST = {
 
 
 class AnalyzerError(Exception):
-    """A request the session cannot fulfil; the session stays as it was."""
+    """A request the session cannot fulfil.
+
+    The session stays as it was, except that a detection which fails inside the
+    detector leaves no lines.
+    """
 
 
 @dataclass(frozen=True)

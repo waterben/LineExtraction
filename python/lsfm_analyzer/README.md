@@ -32,8 +32,9 @@ value = session.layer_value("mag", 10, 20)  # the exact value at x, y
 mean, deviation = session.profile(0, [-2, 0, 2], layer="mag")
 ```
 
-A faulty call raises `AnalyzerError` and leaves the session as it was. Every
-array the session hands out is a copy of its own.
+A faulty call raises `AnalyzerError` and leaves the session as it was, except
+that a detection which fails inside the detector leaves no lines. Every array the
+session hands out is a copy of its own.
 
 ## Requests
 
