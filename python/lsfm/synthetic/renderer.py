@@ -32,7 +32,6 @@ def render_wireframe(
     background: int = 255,
     line_color: int = 0,
     thickness: int = 1,
-    anti_alias: bool = True,
 ) -> NDArray[np.uint8]:
     """Render a single view as a wireframe grayscale image.
 
@@ -46,8 +45,6 @@ def render_wireframe(
     :type line_color: int
     :param thickness: Line thickness in pixels.
     :type thickness: int
-    :param anti_alias: Whether to use anti-aliased lines.
-    :type anti_alias: bool
     :return: Grayscale uint8 image.
     :rtype: numpy.ndarray
     """
@@ -76,7 +73,6 @@ def render_all_views(
     background: int = 255,
     line_color: int = 0,
     thickness: int = 1,
-    anti_alias: bool = True,
 ) -> list[NDArray[np.uint8]]:
     """Render all views as wireframe grayscale images.
 
@@ -88,8 +84,6 @@ def render_all_views(
     :type line_color: int
     :param thickness: Line thickness in pixels.
     :type thickness: int
-    :param anti_alias: Whether to use anti-aliased lines.
-    :type anti_alias: bool
     :return: List of grayscale uint8 images, one per view.
     :rtype: list[numpy.ndarray]
     """
@@ -100,7 +94,6 @@ def render_all_views(
             background=background,
             line_color=line_color,
             thickness=thickness,
-            anti_alias=anti_alias,
         )
         for i in range(gt.n_views)
     ]

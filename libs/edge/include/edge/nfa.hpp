@@ -109,9 +109,10 @@ class NfaContrast : public ValueManager {
     this->value(options);
   }
 
-  NfaContrast(const cv::Mat& E, FT log_e) : E_(E), log_e_(log_e) { init(); }
+  NfaContrast(const cv::Mat& E, FT log_e) : E_(E), Nl_(0), h_(), log_e_(log_e) { init(); }
 
-  NfaContrast(const cv::Mat& E, const EdgeSegmentVector& segs, FT log_e) : E_(E), Nl_(getNl(segs)), log_e_(log_e) {
+  NfaContrast(const cv::Mat& E, const EdgeSegmentVector& segs, FT log_e)
+      : E_(E), Nl_(getNl(segs)), h_(), log_e_(log_e) {
     init();
     getH(E, h_);
   }
@@ -260,13 +261,13 @@ class NfaContrast : public ValueManager {
   // this will hold the results for all u up to max -> non sparse
   static inline void getH(const cv::Mat& E, MT max, std::vector<FT>& ret) {
     ret.clear();
-    ret.resize(max, 0);
+    ret.resize(static_cast<size_t>(max) + 1, 0);
 
     const MT* p = E.ptr<MT>();
     const MT* pe = p + E.rows * E.cols;
     // count values in E
     for (; p != pe; ++p) {
-      ++ret[*p];
+      ++ret[static_cast<size_t>(*p)];
     }
     // get number of non zero values in E as normalization factor
     FT n = 1 / (static_cast<FT>(E.rows * E.cols) - ret[0]);
@@ -356,7 +357,7 @@ class NfaBinom : public ValueManager {
       return;
     }
 
-    if (pos == seg.begin() || seg.begin() + 1) {
+    if (pos <= seg.begin() + 1) {
       if (pos + 1 < seg.end() - 1) eval(EdgeSegment(pos + 1, seg.end(), seg.flags() & ES_REVERSE), dirVec, v, n);
     } else if (pos >= seg.end() - 2) {
       if (pos - 1 > seg.begin()) eval(EdgeSegment(seg.begin(), pos, seg.flags() & ES_REVERSE), dirVec, v, n);
@@ -480,15 +481,15 @@ class NfaBinom : public ValueManager {
   }
 
   NfaBinom(const cv::Mat& dir, FT r, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
-      : matx_(dir), range_(r), logNT_(0), log_e_(log_e), th_(0), p_(p) {
+      : matx_(dir), maty_(), range_(r), logNT_(0), log_e_(log_e), th_(0), p_(p) {
     init();
-    logNT_ = static_cast<FT>(2.0) * (std::log10(static_cast<FT>(dir.cols)) + std::log10(static_cast<FT>(dir.rows)));
+    update(dir, r);
   }
 
   NfaBinom(const cv::Mat& gx, const cv::Mat& gy, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(gx), maty_(gy), range_(0), logNT_(0), log_e_(log_e), th_(0), p_(p) {
     init();
-    logNT_ = static_cast<FT>(2.0) * (std::log10(static_cast<FT>(gx.cols)) + std::log10(static_cast<FT>(gx.rows)));
+    update(gx, gy);
   }
 
   Value valueLogEps(const Value& e = Value::NAV()) {
@@ -542,8 +543,9 @@ class NfaBinom : public ValueManager {
 
 
   inline FT eval(const EdgeSegment& seg, const PointVector& points) const {
-    return range_ > 0 ? log_nfaNT(seg.size() - 1, aligned(matx_, seg, points, th_, range_), p_, logNT_)
-                      : log_nfaNT(seg.size() - 1, aligned(matx_, maty_, seg, points, th_), p_, logNT_);
+    return range_ > 0
+               ? log_nfaNT(static_cast<int>(seg.size()) - 1, aligned(matx_, seg, points, th_, range_), p_, logNT_)
+               : log_nfaNT(static_cast<int>(seg.size()) - 1, aligned(matx_, maty_, seg, points, th_), p_, logNT_);
   }
 
   inline FT eval(const EdgeSegment& seg, const PointVector& points, FT dir) const {
@@ -554,9 +556,10 @@ class NfaBinom : public ValueManager {
 
   inline FT eval(const EdgeSegment& seg, const PointVector& points, const Line<FT>& line) const {
     return range_ > 0
-               ? log_nfaNT(seg.size(), aligned(matx_, seg, points, line.gradientAnglef() / 360 * range_, th_, range_),
-                           p_, logNT_)
-               : log_nfaNT(seg.size(), aligned(matx_, maty_, seg, points, line.gradientAnglef(), th_), p_, logNT_);
+               ? log_nfaNT(static_cast<int>(seg.size()),
+                           aligned(matx_, seg, points, line.gradientAnglef() / 360 * range_, th_, range_), p_, logNT_)
+               : log_nfaNT(static_cast<int>(seg.size()), aligned(matx_, maty_, seg, points, line.gradientAnglef(), th_),
+                           p_, logNT_);
   }
 
   void eval(const EdgeSegmentVector& in, const PointVector& points, std::vector<FT>& n) const {
@@ -632,8 +635,8 @@ class NfaBinom : public ValueManager {
   }
 
   void createDirVec(const PointVector& points, std::vector<FT>& dirVec) const {
-    if (points.empty()) return;
     dirVec.clear();
+    if (points.empty()) return;
     dirVec.reserve(points.size());
 
     if (range_ > 0) {
@@ -668,9 +671,9 @@ class NfaBinom : public ValueManager {
 
   inline static int aligned(const cv::Mat& dir, const EdgeSegment& seg, const PointVector& points, FT th, FT r) {
     int k = 0;
-    size_t s = seg.size();
-    FT last = get<FT>(dir, points[0]);
-    for (size_t i = 1; i != s; ++i) {
+    size_t e = seg.end();
+    FT last = get<FT>(dir, points[seg.begin()]);
+    for (size_t i = seg.begin() + 1; i != e; ++i) {
       FT tmp = get<FT>(dir, points[i]);
       if (angleDiff(last, tmp, r) < th) ++k;
       last = tmp;
@@ -693,10 +696,10 @@ class NfaBinom : public ValueManager {
   inline static int aligned(
       const cv::Mat& gx, const cv::Mat& gy, const EdgeSegment& seg, const PointVector& points, FT th) {
     int k = 0;
-    size_t s = seg.size();
-    FT last = cv::fastAtan2(get<GT>(gy, points[0]), get<GT>(gx, points[0]));
+    size_t e = seg.end();
+    FT last = cv::fastAtan2(get<GT>(gy, points[seg.begin()]), get<GT>(gx, points[seg.begin()]));
     FT tmp;
-    for (size_t i = 1; i != s; ++i) {
+    for (size_t i = seg.begin() + 1; i != e; ++i) {
       tmp = cv::fastAtan2(get<GT>(gy, points[i]), get<GT>(gx, points[i]));
       if (angleDiffD(last, tmp) < th) ++k;
       last = tmp;
@@ -872,9 +875,7 @@ class NfaBinom : public ValueManager {
 
   static inline FT log_nfa(int n, int k, FT p, int N) { return log_nfaNT(n, k, p, std::log10(static_cast<FT>(N))); }
 
-  static inline FT nfa(int n, int k, FT p, int N) {
-    return -std::pow(10, log_nfaNT(n, k, p, std::log10(static_cast<FT>(N))));
-  }
+  static inline FT nfa(int n, int k, FT p, int N) { return std::pow(static_cast<FT>(10), -log_nfa(n, k, p, N)); }
 };
 
 /// @brief Alternative NFA validation using binomial test with different
@@ -887,7 +888,15 @@ template <class GT, class FT, class PT>
 class NfaBinom2 : public ValueManager {
   cv::Mat matx_, maty_;
   FT range_, log_e_, th_, p_;
-  int N_;
+  double N_;
+
+  /// @brief Get the square of the number of pixels, which an int does not hold above 215 x 215 pixels.
+  /// @param m Matrix of the size of the image
+  /// @return Number of tests
+  static double numberOfTests(const cv::Mat& m) {
+    const double pixels = static_cast<double>(m.cols) * m.rows;
+    return pixels * pixels;
+  }
 
   void eval(const EdgeSegment& seg, const std::vector<FT>& dirVec, EdgeSegmentVector& v, std::vector<FT>& n) const {
     int l = static_cast<int>(seg.size() - 1);
@@ -905,7 +914,7 @@ class NfaBinom2 : public ValueManager {
       return;
     }
 
-    if (pos == seg.begin() || seg.begin() + 1) {
+    if (pos <= seg.begin() + 1) {
       if (pos + 1 < seg.end() - 1) eval(EdgeSegment(pos + 1, seg.end(), seg.flags() & ES_REVERSE), dirVec, v, n);
     } else if (pos >= seg.end() - 2) {
       if (pos - 1 > seg.begin()) eval(EdgeSegment(seg.begin(), pos, seg.flags() & ES_REVERSE), dirVec, v, n);
@@ -962,17 +971,15 @@ class NfaBinom2 : public ValueManager {
   }
 
   NfaBinom2(const cv::Mat& dir, FT r, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
-      : matx_(dir), range_(r), log_e_(log_e), th_(0), p_(p), N_(0) {
+      : matx_(dir), maty_(), range_(r), log_e_(log_e), th_(0), p_(p), N_(0) {
     init();
-    N_ = dir.cols * dir.rows;
-    N_ = N_ * N_;
+    update(dir, r);
   }
 
   NfaBinom2(const cv::Mat& gx, const cv::Mat& gy, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(gx), maty_(gy), range_(0), log_e_(log_e), th_(0), p_(p), N_(0) {
     init();
-    N_ = gx.cols * gx.rows;
-    N_ = N_ * N_;
+    update(gx, gy);
   }
 
   Value valueLogEps(const Value& e = Value::NAV()) {
@@ -1005,8 +1012,7 @@ class NfaBinom2 : public ValueManager {
   void update(const cv::Mat& dir, FT range) {
     matx_ = dir;
     range_ = range;
-    N_ = dir.cols * dir.rows;
-    N_ = N_ * N_;
+    N_ = numberOfTests(dir);
     th_ = range * p_;
   }
 
@@ -1014,8 +1020,7 @@ class NfaBinom2 : public ValueManager {
     matx_ = gx;
     maty_ = gy;
     range_ = 0;
-    N_ = gx.cols * gx.rows;
-    N_ = N_ * N_;
+    N_ = numberOfTests(gx);
     th_ = 360 * p_;
   }
 
@@ -1028,8 +1033,10 @@ class NfaBinom2 : public ValueManager {
 
 
   inline FT eval(const EdgeSegment& seg, const PointVector& points) const {
-    return range_ > 0 ? log_nfa(seg.size() - 1, NfaBinom<GT, FT, PT>::aligned(matx_, seg, points, th_, range_), p_, N_)
-                      : log_nfa(seg.size() - 1, NfaBinom<GT, FT, PT>::aligned(matx_, maty_, seg, points, th_), p_, N_);
+    return range_ > 0 ? log_nfa(static_cast<int>(seg.size()) - 1,
+                                NfaBinom<GT, FT, PT>::aligned(matx_, seg, points, th_, range_), p_, N_)
+                      : log_nfa(static_cast<int>(seg.size()) - 1,
+                                NfaBinom<GT, FT, PT>::aligned(matx_, maty_, seg, points, th_), p_, N_);
   }
 
   inline FT eval(const EdgeSegment& seg, const PointVector& points, FT dir) const {
@@ -1041,11 +1048,11 @@ class NfaBinom2 : public ValueManager {
 
   inline FT eval(const EdgeSegment& seg, const PointVector& points, const Line<FT>& line) const {
     return range_ > 0
-               ? log_nfa(seg.size(),
+               ? log_nfa(static_cast<int>(seg.size()),
                          NfaBinom<GT, FT, PT>::aligned(matx_, seg, points, line.gradientAnglef() / 360 * range_, th_,
                                                        range_),
                          p_, N_)
-               : log_nfa(seg.size(),
+               : log_nfa(static_cast<int>(seg.size()),
                          NfaBinom<GT, FT, PT>::aligned(matx_, maty_, seg, points, line.gradientAnglef(), th_), p_, N_);
   }
 
@@ -1122,8 +1129,8 @@ class NfaBinom2 : public ValueManager {
   }
 
   void createDirVec(const PointVector& points, std::vector<FT>& dirVec) const {
-    if (points.empty()) return;
     dirVec.clear();
+    if (points.empty()) return;
     dirVec.reserve(points.size());
 
     if (range_ > 0) {
@@ -1136,36 +1143,44 @@ class NfaBinom2 : public ValueManager {
     }
   }
 
-  static uint64 binomial(uint64 n, uint64 k) {
-    uint64 c = 1, d, i;
-    if (k > n) return 0;
-    if (k == 0U || k == n) return 1;
-    if (k > n - k) k = n - k;  // take advantage of symmetry
-    for (i = 1; i <= k; ++i, --n) {
-      d = c / i;
-      if (d > UINT64_MAX / n)  // return 0 on overflow
-        return 0U;
-      c = d * n + c % i * n / i;  // split c*n/i into (c/i*i + c%i)*n/i
-    }
-    return c;
+  /// @brief Number of false alarms: N times the probability of at least k successes in n tries.
+  /// @param n Number of tries
+  /// @param k Number of successes
+  /// @param p Probability of one success
+  /// @param N Number of tests
+  /// @return Number of false alarms
+  static FT nfa(int n, int k, FT p, double N) { return static_cast<FT>(N * binomialTail(n, k, p)); }
+
+  /// @brief Significance -log10(nfa) of k successes in n tries.
+  /// @param n Number of tries
+  /// @param k Number of successes
+  /// @param p Probability of one success
+  /// @param N Number of tests
+  /// @return Significance; more than 0 for less than one false alarm
+  static FT log_nfa(int n, int k, FT p, double N) {
+    return static_cast<FT>(-(std::log10(N) + std::log10(binomialTail(n, k, p))));
   }
 
-  static FT nfa(int n, int k, FT p, int N) {
+ private:
+  /// @brief Get the probability of at least k successes in n tries.
+  /// The terms are built from logarithms, because the binomial coefficients overflow for the lengths of segments.
+  /// @param n Number of tries
+  /// @param k Number of successes
+  /// @param p Probability of one success
+  /// @return Probability
+  static double binomialTail(int n, int k, FT p) {
     CV_Assert(!(n < 0 || k < 0 || k > n || p <= 0 || p >= 1));
+    if (k == 0) return 1;
 
-    if (n == 0 || k == 0) return static_cast<FT>(N);
-    if (n == k) return static_cast<FT>(N) * std::pow(p, static_cast<FT>(n));
-
-    FT sum = 0;
-
-    for (int i = k; i != n; ++i) {
-      sum += static_cast<FT>(binomial(static_cast<uint64>(n), static_cast<uint64>(i))) *
-             std::pow(p, static_cast<FT>(i)) * std::pow(p, static_cast<FT>(n - i));
+    const double log_p = std::log(static_cast<double>(p));
+    const double log_q = std::log1p(-static_cast<double>(p));
+    double sum = 0;
+    for (int i = k; i <= n; ++i) {
+      sum += std::exp(std::lgamma(n + 1.0) - std::lgamma(i + 1.0) - std::lgamma(n - i + 1.0) + i * log_p +
+                      (n - i) * log_q);
     }
-    return static_cast<FT>(N) * sum;
+    return sum;
   }
-
-  static inline FT log_nfa(int n, int k, FT p, int N) { return -std::log10(nfa(n, k, p, N)); }
 };
 
 

@@ -81,7 +81,7 @@ results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...
 | `SobelGradient` | Sobel derivative gradient (3x3, 5x5, 7x7) | `grad_kernel_size` |
 | `ScharrGradient` | Scharr derivative gradient (3x3, more accurate) | — |
 | `PrewittGradient` | Prewitt derivative gradient (3x3) | — |
-| `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_kernel_size`, `grad_susan_t` |
+| `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_brightness_th`, `grad_small_kernel`, `grad_max_no` |
 | `RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_mask_size`, `grad_rejection`, `grad_color_norm` |
 | `RCMGradient` | Robust Morphological Gradient (1-channel) | `grad_mask_size`, `grad_rejection`, `grad_norm_type` |
 
@@ -104,21 +104,23 @@ results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...
 
 ### Image Operators
 
-| Class | Description | Parameters |
-|-------|-------------|------------|
+An operator takes its parameters when it is constructed.
+
+| Class | Description | Arguments |
+|-------|-------------|-----------|
 | `ImageOperator` | Abstract base class for operators | — |
 | `NoOp` | Identity (pass-through) operator | — |
-| `GaussianBlurOperator` | Gaussian blur | `op_sigma`, `op_kernel_size` |
-| `MedianBlurOperator` | Median blur | `op_kernel_size` |
-| `BlurOperator` | Simple box blur | `op_kernel_size` |
-| `BilateralOperator` | Bilateral edge-preserving filter | `op_d`, `op_sigma_color`, `op_sigma_space` |
-| `FastNlMeansOperator` | Non-local means denoising | `op_h`, `op_template_size`, `op_search_size` |
-| `GaussianNoiseOperator` | Add Gaussian noise | `op_mean`, `op_stddev` |
-| `UniformNoiseOperator` | Add uniform random noise | `op_lower`, `op_upper` |
-| `ResizeOperator` | Resize image | `op_width`, `op_height` |
-| `RotateOperator` | Rotate image around pivot | `op_angle`, `op_pivot_x`, `op_pivot_y` |
-| `ScaleOperator` | Scale image around pivot | `op_scale`, `op_pivot_x`, `op_pivot_y` |
-| `TranslateOperator` | Translate (shift) image | `op_tx`, `op_ty` |
+| `GaussianBlurOperator` | Gaussian blur | `sigma`, `ksize_w`, `ksize_h`, or `kernel_size` alone |
+| `MedianBlurOperator` | Median blur | `ksize` |
+| `BlurOperator` | Simple box blur | `kernel_size` |
+| `BilateralOperator` | Bilateral edge-preserving filter | `d`, `sigma_color`, `sigma_space` |
+| `FastNlMeansOperator` | Non-local means denoising | `h`, `template_window_size`, `search_window_size` |
+| `GaussianNoiseOperator` | Add Gaussian noise | `sigma`, `mean` |
+| `UniformNoiseOperator` | Add uniform random noise | `lower`, `upper` |
+| `ResizeOperator` | Resize image | `width`, `height`, `interpolation` |
+| `RotateOperator` | Rotate image around pivot | `angle`, `pivot_x`, `pivot_y`, `interpolation` |
+| `ScaleOperator` | Scale image around pivot | `scale`, `pivot_x`, `pivot_y`, `interpolation` |
+| `TranslateOperator` | Translate (shift) image | `dx`, `dy`, `interpolation` |
 | `PipelineOperator` | Chain multiple operators sequentially | — |
 
 ## Display Mapping
@@ -209,6 +211,8 @@ A `Value` has two read-only properties. `type_name` is `"float"`, `"int"`,
 `"bool"`, `"str"`, or `"none"` for an unset value. `value` is the content as a
 plain Python `float`, `int`, `bool` or `str`, and `None` for an unset value. The
 typed getters such as `get_int()` raise if the value holds another type.
+
+Reading a name that is not registered raises a `KeyError`. Setting one is ignored.
 
 ## Build & Test
 

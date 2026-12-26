@@ -257,7 +257,6 @@ libs/edge/include/edge/fit.hpp: apply has no /// comment
 libs/edge/include/edge/fit.hpp: apply has no /// comment
 libs/edge/include/edge/fit.hpp: apply has no /// comment
 libs/edge/include/edge/fit.hpp: apply has no /// comment
-libs/edge/include/edge/fit.hpp: apply has no /// comment
 libs/edge/include/edge/fit.hpp: dist has no /// comment
 libs/edge/include/edge/fit.hpp: dist has no /// comment
 libs/edge/include/edge/fit.hpp: eigen has no /// comment
@@ -325,8 +324,6 @@ libs/edge/include/edge/index.hpp: toIndex has no /// comment
 libs/edge/include/edge/index.hpp: toIndex has no /// comment
 libs/edge/include/edge/index.hpp: toIndex has no /// comment
 libs/edge/include/edge/index.hpp: toIndex has no /// comment
-libs/edge/include/edge/index.hpp: toIndexI has no /// comment
-libs/edge/include/edge/index.hpp: toIndexI has no /// comment
 libs/edge/include/edge/index.hpp: toIndexV has no /// comment
 libs/edge/include/edge/index.hpp: toIndexV has no /// comment
 libs/edge/include/edge/index.hpp: toPoint has no /// comment
@@ -334,8 +331,6 @@ libs/edge/include/edge/index.hpp: toPoint has no /// comment
 libs/edge/include/edge/index.hpp: toPoint has no /// comment
 libs/edge/include/edge/index.hpp: toPoint has no /// comment
 libs/edge/include/edge/index.hpp: toPoint has no /// comment
-libs/edge/include/edge/index.hpp: toPointI has no /// comment
-libs/edge/include/edge/index.hpp: toPointI has no /// comment
 libs/edge/include/edge/index.hpp: toPointV has no /// comment
 libs/edge/include/edge/index.hpp: toPointV has no /// comment
 libs/edge/include/edge/index.hpp: toVec2 has no /// comment

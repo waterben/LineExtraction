@@ -346,5 +346,5 @@ libs/geometry/
 - [utility](../utility/README.md) — Core utilities
 - [Geometry Examples](../../examples/geometry/README.md) — Demonstration programs
 - [Python Bindings](python/README.md) — `le_geometry` Python module
-- [Thesis Evaluations](../../evaluation/thesis/README.md) — Precision evaluations using geometric primitives
+- [Thesis Evaluations](../../evaluation/thesis/) — Precision evaluations using geometric primitives
 - [Main README](../../README.md) — Project overview

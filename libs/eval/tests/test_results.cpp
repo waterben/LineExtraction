@@ -45,3 +45,14 @@ TEST(ResultsTest, CreateNMSColors) {
   EXPECT_EQ(img.at<cv::Vec3b>(0, 0), (cv::Vec3b{0, 0, 255}));    // 0 -> red
   EXPECT_EQ(img.at<cv::Vec3b>(0, 4), (cv::Vec3b{255, 255, 0}));  // 4 -> cyan
 }
+
+TEST(ResultsTest, DirColorTakesAnyAngle) {
+  // both ends of the range are one direction, and a second turn has the colors of the first
+  EXPECT_EQ(lsfm::dirColor(-CV_PI), lsfm::dirColor(CV_PI));
+  EXPECT_EQ(lsfm::dirColor(-CV_PI), (cv::Vec3b{255, 0, 150}));
+  EXPECT_EQ(lsfm::dirColor(0.0), (cv::Vec3b{0, 255, 255}));
+  for (const double angle : {0.3, 1.1, 3.0}) {
+    const cv::Vec3b once = lsfm::dirColor(angle), twice = lsfm::dirColor(angle + 2 * CV_PI);
+    EXPECT_LE(cv::norm(once, twice, cv::NORM_INF), 1);
+  }
+}

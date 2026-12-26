@@ -5,6 +5,8 @@ and concrete gradient filters work correctly from Python across all
 type presets (uint8, uint16, float32, float64).
 """
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -98,6 +100,7 @@ class TestValue:
             (False, "bool"),
             (42, "int"),
             (-(2**31), "int"),
+            (2**40, "int"),
             (3.14, "float"),
             (2.0, "float"),
             ("hello", "str"),
@@ -115,6 +118,26 @@ class TestValue:
             v.value = given
         with pytest.raises(AttributeError):
             v.type_name = type_name
+
+    @pytest.mark.parametrize(
+        ("given", "type_name", "expected"),
+        [
+            (np.int64(2**40), "int", 2**40),
+            (np.uint8(7), "int", 7),
+            (np.float32(1.5), "float", 1.5),
+            (np.float64(2.5), "float", 2.5),
+            (np.bool_(True), "bool", True),
+        ],
+    )
+    def test_numpy_scalar_keeps_its_type(
+        self, given: Any, type_name: str, expected: bool | int | float
+    ) -> None:
+        v = le_imgproc.Value(given)
+        assert v.type_name == type_name
+        assert v.value == expected
+
+    def test_large_int_is_not_cut(self) -> None:
+        assert le_imgproc.Value(2**40).get_int() == 2**40
 
 
 class TestFilterData:
@@ -263,6 +286,24 @@ class TestPrewittGradient:
 
 class TestValueManager:
     """Test ValueManager parameter access via concrete filters."""
+
+    @pytest.mark.parametrize(
+        "getter",
+        ["get_value", "get_int", "get_float", "get_double", "get_bool", "get_string"],
+    )
+    def test_unknown_name_raises(self, getter: str) -> None:
+        grad = le_imgproc.SobelGradient()
+        with pytest.raises(KeyError, match="no_such_name"):
+            getattr(grad, getter)("no_such_name")
+
+    def test_int_beyond_the_parameter_is_refused(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        before = grad.get_int("grad_kernel_size")
+        with pytest.raises(TypeError):
+            grad.set_int("grad_kernel_size", 2**40)
+        with pytest.raises(RuntimeError):
+            grad.set_value("grad_kernel_size", le_imgproc.Value(2**40))
+        assert grad.get_int("grad_kernel_size") == before
 
     def test_get_values(self) -> None:
         grad = le_imgproc.SobelGradient()

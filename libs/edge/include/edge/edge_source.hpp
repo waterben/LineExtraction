@@ -279,8 +279,8 @@ class EdgeSourceGRAD : public EdgeSourceNMS<GRAD, NMS> {
   }
 
   Value valueUseDir(const Value& v = Value::NAV()) {
-    if (v.type()) useDir_ = (v.getInt() != 0);
-    return (useDir_ ? 1 : 0);
+    if (v.type()) useDir_ = v.type() == Value::BOOL ? v.getBool() : v.getInt() != 0;
+    return useDir_;
   }
 
   using EdgeSourceT<GRAD, NMS>::responseFilter;
@@ -462,8 +462,8 @@ class EdgeSourceQUAD : public EdgeSourceNMS<QUAD, NMS> {
   }
 
   Value valueUseDir(const Value& v = Value::NAV()) {
-    if (v.type()) useDir_ = (v.getInt() != 0);
-    return useDir_ ? 1 : 0;
+    if (v.type()) useDir_ = v.type() == Value::BOOL ? v.getBool() : v.getInt() != 0;
+    return useDir_;
   }
   Value valueQuadOps(const Value& v = Value::NAV()) {
     if (v.type()) quadOps_ = static_cast<ESQuadratureOptions>(v.getInt());

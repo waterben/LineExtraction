@@ -105,57 +105,6 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
   inline const std::vector<PointData>& ldRight() const { return pdRight_; }
 
   using FeatureFilter<FT>::create;
-  /*
-          template<class FMV>
-          void create(const GV& left, const GV& right, FMV& matches) {
-              matches.clear();
-              matches.reserve(left.size() * right.size() / 10);
-
-              FT bstep = static_cast<FT>(height_) / bins;
-
-              trainSide(left,pdLeft_);
-              trainSideAndBins(right, bstep, pdRight_);
-
-              std::vector<char> ridxList;
-              size_t lsize = pdRight_.size();
-              ridxList.reserve(lsize);
-
-              int size = static_cast<int>(pdLeft_.size());
-              for (int lidx = 0; lidx != size; ++lidx) {
-                  const PointData ld = pdLeft_[lidx];
-                  ridxList.assign(lsize,0);
-
-                  const std::array<std::vector<int>,bins>& qbins = this->bins_[static_cast<int>(ld.angle / 90) % 4];
-
-                  int start = static_cast<int>(ld.beg.y()) / bstep, end = static_cast<int>(ld.end.y()) / bstep;
-
-                  if (start > end)
-                      std::swap(start,end);
-                  ++end;
-
-                  if (end > bins)
-                      end = bins;
-
-                  if (end < 0)
-                      end = 0;
-
-                  if (start > bins)
-                      start = bins;
-
-                  if (start < 0)
-                      start = 0;
-
-                  for (; start < end; ++start) {
-                      for_each(qbins[start].begin(), qbins[start].end(), [&,this](int ridx) {
-                          if (!ridxList[ridx] && !this->filter(lidx,ridx)) {
-                              matches.push_back(typename FMV::value_type(lidx,ridx));
-                              ++ridxList[ridx];
-                          }
-                      });
-                  }
-              }
-          }
-  */
   /// @brief Create match candidates using spatial binning and stereo constraints.
   /// Generates match candidates filtered by bin proximity and stereo consistency,
   /// and tracks per-point match counts.
@@ -176,8 +125,6 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
     lm.resize(left.size(), 0);
     rm.resize(right.size(), 0);
 
-    // FT bstep = static_cast<FT>(height_) / bins;
-
     trainSide(left, pdLeft_);
     trainSideAndBins(right, pdRight_);
 
@@ -192,9 +139,9 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
 
       const std::vector<std::vector<int>>& qbins = this->bins_;
 
-      int yBin = static_cast<int>((pd.position.y() / static_cast<FT>(height_)) * static_cast<FT>(bins));
-      yBin = std::min(std::max(0, yBin), bins);
-      int start = std::max(0, yBin - searchHeightBins), end = std::min(yBin + searchHeightBins, bins);
+      const int yBin = binOf(pd.position.y());
+      int start = std::max(0, yBin - searchHeightBins);
+      const int end = std::min(yBin + searchHeightBins + 1, bins);
 
       for (; start < end; ++start) {
         const std::vector<int>& bin = qbins[static_cast<size_t>(start)];
@@ -230,6 +177,14 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
     bins_.assign(static_cast<size_t>(bins), std::vector<int>());
   }
 
+  /// @brief Get the vertical bin of a row; a row outside the image counts for the first or the last bin.
+  /// @param y Row of a point
+  /// @return Index of the bin
+  int binOf(FT y) const {
+    const FT bin = y / static_cast<FT>(height_) * static_cast<FT>(bins);
+    return static_cast<int>(std::min(std::max(bin, static_cast<FT>(0)), static_cast<FT>(bins - 1)));
+  }
+
   /// @brief Pre-compute point data for one side.
   /// @param points Input points
   /// @param data Output pre-computed point data
@@ -258,35 +213,7 @@ class StereoPointFilter : public FeatureFilter<FT>, public OptionManager {
       PointData pd(point.pt);
       data.push_back(pd);
 
-
-      const int binY = static_cast<int>(point.pt.y / static_cast<float>(height_) * static_cast<float>(bins));
-      this->bins_.at(static_cast<size_t>(binY)).push_back(idx);
-
-      /*
-      std::array<std::vector<int>,bins>& qbins = this->bins_[static_cast<int>(pd.angle / 90) % 4];
-      int start = static_cast<int>(pd.beg[1] / bstep), end = static_cast<int>(pd.end[1] / bstep);
-
-      if (start > end)
-          std::swap(start,end);
-      ++end;
-
-      if (end > bins)
-          end = bins;
-
-      if (end < 0)
-          end = 0;
-
-      if (start > bins)
-          start = bins;
-
-      if (start < 0)
-          start = 0;
-
-
-      for (; start < end; ++start) {
-          qbins[start].push_back(idx);
-      }
-      */
+      this->bins_[static_cast<size_t>(binOf(pd.position.y()))].push_back(idx);
     }
   }
 };

@@ -117,10 +117,13 @@ class MeasureTaskRunner : public InputTaskRunner<MeasureTaskT> {
           task->run(loops);
           // Record measurement after run
           task->measure();
-          // Collect results if necessary
-          this->collect(*task);
         }
       }
+    }
+
+    // A task keeps the measures of all images, so they are collected once at the end
+    for (auto& task : this->input_tasks) {
+      this->collect(*task);
     }
 
     std::cout << "Task sequence " << this->name

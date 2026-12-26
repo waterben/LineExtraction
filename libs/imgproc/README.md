@@ -435,4 +435,4 @@ bazel test //libs/imgproc:test_gradient
 ## Evaluation & Benchmarks
 
 - [Performance Benchmarks](../../evaluation/performance/README.md) - Gradient operator and FFT timing
-- [Thesis Evaluations](../../evaluation/thesis/README.md) - Gradient orientation, noise robustness, filter analysis, color processing
+- [Thesis Evaluations](../../evaluation/thesis/) - Gradient orientation, noise robustness, filter analysis, color processing

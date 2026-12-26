@@ -500,21 +500,11 @@ class FitLine : public ValueManager {
   template <template <class> class LPT>
   inline void apply(typename std::vector<index_type>::const_iterator beg,
                     typename std::vector<index_type>::const_iterator end,
-                    Line<float_type, LPT>& l) const {
-    std::vector<point_type> tmp;
-    tmp.resize(std::distance(beg, end));
-    index2Point(beg, end, &tmp.front());
-    fit_.fit(&tmp.front(), &tmp.back() + 1, l);
-  }
-
-  template <template <class> class LPT>
-  inline void apply(typename std::vector<index_type>::const_iterator beg,
-                    typename std::vector<index_type>::const_iterator end,
                     Line<float_type, LPT>& l,
                     const cv::Mat& data) const {
     std::vector<point_type> tmp;
     tmp.resize(std::distance(beg, end));
-    index2Point(beg, end, &tmp.front());
+    index2Point(beg, end, tmp.data(), data.cols);
     fit_.fit(&tmp.front(), &tmp.back() + 1, l, data);
   }
 

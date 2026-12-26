@@ -118,7 +118,8 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 
 - `GlobalThreshold`: Global thresholding
 - `ThresholdOtsu`: Otsu's automatic threshold estimation
-- `ThresholdLocalWinning`: Local adaptive thresholding
+- `LocalThreshold`, `LocalThresholdTiles`: One threshold per tile
+- `DynamicThreshold`: One threshold per pixel, from the window around it
 
 **Sub-pixel Localization** (`spe.hpp`):
 
@@ -265,14 +266,13 @@ using namespace lsfm;
 int main() {
     // ... (edge detection as above) ...
 
-    NfaContrast<uchar, float, cv::Point2f> nfa(255, 0);  // range [0, 255]
+    // keep the segments, or the parts of them, with fewer than one expected false alarm
+    NfaContrast<float, float, index_type> nfa(mag, 0);  // 0 = -log10(1)
+    EdgeSegmentVector valid;
+    std::vector<float> significance;  // -log10(NFA) of each valid segment
+    nfa.eval(detector, valid, significance);
 
-    for (const auto& seg : detector.segments()) {
-        double nfa_value = nfa(mag, seg, points);
-        if (nfa_value < 1.0) {
-            std::cout << "Valid edge segment (NFA=" << nfa_value << ")\n";
-        }
-    }
+    std::cout << valid.size() << " of " << detector.segments().size() << " segments are valid\n";
 
     return 0;
 }
@@ -388,7 +388,7 @@ void processEdges(const cv::Mat& dir, const cv::Mat& mag, Detector& detector) {
 ## Evaluation & Benchmarks
 
 - [Performance Benchmarks](../../evaluation/performance/README.md) - NMS, edge segmentation, and sub-pixel timing
-- [Thesis Evaluations](../../evaluation/thesis/README.md) - SPE precision, gradient orientation accuracy
+- [Thesis Evaluations](../../evaluation/thesis/) - SPE precision, gradient orientation accuracy
 
 ## Author & License
 

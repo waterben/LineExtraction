@@ -216,23 +216,6 @@ struct IndexConvert {
     toPoint(&idx[0], &idx[0] + s, &ret[0], cols);
   }
 
-  template <class ITER, class VT, class COL>
-  static inline VT toPointI(ITER beg, ITER end, const COL& cols) {
-    VT ret;
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toPoint(beg, end, ret.begin(), cols);
-    return ret;
-  }
-
-  template <class ITER, class VT, class COL>
-  static inline void toPointI(ITER beg, ITER& end, VT& ret, const COL& cols) {
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toPoint(beg, end, ret.begin(), cols);
-    return ret;
-  }
-
   static inline void toIndex(const PT& p, index_type& idx, int cols) { point2Index(p, idx, cols); }
 
   static inline index_type toIndex(const PT& p, int cols) { return point2Index(p, cols); }
@@ -267,23 +250,6 @@ struct IndexConvert {
     size_t s = p.size();
     ret.resize(s);
     toIndex(&p[0], &p[0] + s, &ret[0], cols);
-  }
-
-  template <class ITER, class VT, class COL>
-  static inline VT toIndexI(ITER beg, ITER end, const COL& cols) {
-    VT ret;
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toIndex(beg, end, ret.begin(), cols);
-    return ret;
-  }
-
-  template <class ITER, class VT, class COL>
-  static inline void toIndexI(ITER beg, ITER end, VT& ret, const COL& cols) {
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toIndex(beg, end, ret.begin(), cols);
-    return ret;
   }
 
   static inline void convert(
@@ -339,23 +305,6 @@ struct IndexConvert<index_type> {
     toPoint(&idx[0], &idx[0] + s, &ret[0], cols);
   }
 
-  template <class ITER, class VT, class COL>
-  static inline VT toPointI(ITER beg, ITER end, const COL& cols) {
-    VT ret;
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toPoint(beg, end, ret.begin(), cols);
-    return ret;
-  }
-
-  template <class ITER, class VT, class COL>
-  static inline void toPointI(ITER beg, ITER end, VT& ret, const COL& cols) {
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toPoint(beg, end, ret.begin(), cols);
-    return ret;
-  }
-
   static inline void toIndex(const index_type& p, index_type& idx, int /*cols*/) { idx = p; }
 
   static inline index_type toIndex(const index_type& p, int /*cols*/) { return p; }
@@ -390,23 +339,6 @@ struct IndexConvert<index_type> {
     size_t s = p.size();
     ret.resize(s);
     toVec(&p[0], &p[0] + s, &ret[0], cols);
-  }
-
-  template <class ITER, class VT, class COL>
-  static inline VT toIndexI(ITER beg, ITER end, const COL& cols) {
-    VT ret;
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toIndex(beg, end, ret.begin(), cols);
-    return ret;
-  }
-
-  template <class ITER, class VT, class COL>
-  static inline void toIndexI(ITER beg, ITER end, VT& ret, const COL& cols) {
-    size_t s = std::distance(beg, end);
-    ret.reserve(s);
-    toIndex(beg, end, ret.begin(), cols);
-    return ret;
   }
 
   static inline void convert(const index_type* beg,

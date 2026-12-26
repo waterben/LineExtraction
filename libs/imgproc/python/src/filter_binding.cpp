@@ -162,6 +162,17 @@ static py::object value_to_python(const Value& v) {
   return py::none();
 }
 
+/// @brief Get the value of a parameter by name.
+/// @param vm Manager that holds the parameter
+/// @param name Name of the parameter
+/// @return The current value
+/// @throws py::key_error for a name that is not registered
+static Value registered_value(const ValueManager& vm, const std::string& name) {
+  const ValueManager::NameValuePair pair = vm.valuePair(name);
+  if (pair.name.empty()) throw py::key_error("unknown parameter '" + name + "'");
+  return pair.value;
+}
+
 void bind_core_types(py::module_& m) {
   // Range specializations for every type used across all presets.
   bind_range<double>(m, "RangeD", "Value range with double bounds.");
@@ -187,13 +198,14 @@ void bind_core_types(py::module_& m) {
       });
 
   // --- Value ---
-  // Note: bool constructor registered before int to avoid Python bool→int ambiguity.
+  // The bool and int constructors take no conversions: with them a large integer or a NumPy float becomes a bool.
+  // bool comes before int, because a Python bool is an int too.
   py::class_<Value>(m, "Value", "Type-safe variant supporting float, int, bool, and string.")
-      .def(py::init<bool>(), py::arg("val"))
-      .def(py::init<int>(), py::arg("val"))
+      .def(py::init<bool>(), py::arg("val").noconvert())
+      .def(py::init<int64_t>(), py::arg("val").noconvert())
       .def(py::init<double>(), py::arg("val") = 0.0)
       .def(py::init<const std::string&>(), py::arg("val"))
-      .def("get_int", &Value::getInt, "Get value as integer.")
+      .def("get_int", &Value::getInt64, "Get value as integer.")
       .def("get_float", &Value::getFloat, "Get value as float.")
       .def("get_double", &Value::getDouble, "Get value as double.")
       .def("get_bool", &Value::getBool, "Get value as bool.")
@@ -231,8 +243,8 @@ void bind_core_types(py::module_& m) {
           },
           "Get the description of every parameter as a dict {name: str}.")
       .def(
-          "get_value", [](const ValueManager& vm, const std::string& n) { return vm.value(n); }, py::arg("name"),
-          "Get parameter value by name.")
+          "get_value", [](const ValueManager& vm, const std::string& n) { return registered_value(vm, n); },
+          py::arg("name"), "Get parameter value by name. Raises KeyError for a name that is not registered.")
       .def(
           "set_value", [](ValueManager& vm, const std::string& n, const Value& v) { vm.value(n, v); }, py::arg("name"),
           py::arg("value"), "Set parameter value by name.")
@@ -252,19 +264,21 @@ void bind_core_types(py::module_& m) {
           "set_string", [](ValueManager& vm, const std::string& n, const std::string& v) { vm.value(n, Value(v)); },
           py::arg("name"), py::arg("value"), "Set string parameter by name.")
       .def(
-          "get_int", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getInt(); }, py::arg("name"),
-          "Get parameter by name as integer.")
+          "get_int", [](const ValueManager& vm, const std::string& n) { return registered_value(vm, n).getInt64(); },
+          py::arg("name"), "Get parameter by name as integer.")
       .def(
-          "get_float", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getDouble(); },
+          "get_float", [](const ValueManager& vm, const std::string& n) { return registered_value(vm, n).getDouble(); },
           py::arg("name"), "Get parameter by name as float.")
       .def(
-          "get_double", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getDouble(); },
+          "get_double",
+          [](const ValueManager& vm, const std::string& n) { return registered_value(vm, n).getDouble(); },
           py::arg("name"), "Get parameter by name as float (same as get_float).")
       .def(
-          "get_bool", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getBool(); },
+          "get_bool", [](const ValueManager& vm, const std::string& n) { return registered_value(vm, n).getBool(); },
           py::arg("name"), "Get parameter by name as bool.")
       .def(
-          "get_string", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getString(); },
+          "get_string",
+          [](const ValueManager& vm, const std::string& n) { return registered_value(vm, n).getString(); },
           py::arg("name"), "Get parameter by name as string.");
 }
 
