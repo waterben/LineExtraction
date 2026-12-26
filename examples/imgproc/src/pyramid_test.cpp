@@ -17,6 +17,7 @@
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
 #include <utility/matlab_helpers.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -41,7 +42,7 @@ void showPyramid(const std::string& name, P& p, bool BW = false) {
     out.convertTo(out, CV_8U);
     out.setTo(255, out > 0);
   }
-  imshow(name, out);
+  showImage(name, out);
 }
 
 
@@ -82,7 +83,7 @@ int main(int argc, char** argv) {
   showPyramid("nms", imgNMS, true);
 
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

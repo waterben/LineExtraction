@@ -14,6 +14,7 @@ Strategy:
   3. The resulting cmake() target exposes headers from include/ and the .a files
 """
 
+load("@rules_cc//cc:defs.bzl", "cc_import")
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 
 package(default_visibility = ["//visibility:public"])

@@ -1,9 +1,9 @@
-/// @file lsd_precision.cpp
-/// @brief Thesis evaluation: Line Segment Detector precision with different gradients
+/// @file gradient_profiling.cpp
+/// @brief Thesis evaluation: Runtime of the gradient operators with large kernels
 ///
-/// Evaluates LSD precision using various gradient operators.
-/// Measures detection quality and sensitivity to gradient computation method.
+/// Measures the mean time per image of the Sobel, Gauss, steerable and spherical quadrature filters.
 
+#include "image_files.hpp"
 #include <imgproc/derivative_gradient.hpp>
 #include <imgproc/gradient_adapter.hpp>
 #include <imgproc/laplace.hpp>
@@ -63,37 +63,14 @@ struct Entry {
   }
 };
 
-void parseFolder(const fs::path& folder, std::vector<fs::path>& files) {
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-      }
-    }
-    if (fs::is_directory(file)) parseFolder(file, files);
-  });
-}
-
 template <class GT, class MT, class DT>
-void processPath(std::vector<Entry<GT, MT, DT>>& entries, const std::pair<fs::path, std::string>& path) {
-  std::cout << "processing " << path.first << std::endl;
-  std::vector<fs::path> files;
-  parseFolder(path.first, files);
-
-  for_each(entries.begin(), entries.end(), [&](Entry<GT, MT, DT>& e) {
-    e.time = 0;
-    e.images = 0;
-  });
-
+void processFiles(std::vector<Entry<GT, MT, DT>>& entries, const std::vector<fs::path>& files) {
   std::for_each(files.begin(), files.end(), [&](const fs::path& file) {
     cv::Mat rgb = cv::imread(file.generic_string());
     if (rgb.empty()) {
       cout << "Can not open " << file.generic_string() << endl;
+      return;
     }
-    std::cout << file << std::endl;
     cv::Mat src;
     cv::cvtColor(rgb, src, cv::COLOR_BGR2GRAY);
 
@@ -102,15 +79,8 @@ void processPath(std::vector<Entry<GT, MT, DT>>& entries, const std::pair<fs::pa
 }
 
 int main(int argc, char** argv) {
-  char c;
-  std::cin >> c;
-
-  std::vector<std::pair<fs::path, std::string>> sets;
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/Selection", "Selection"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/BSDS500", "BSDS500"));
-  sets.push_back(std::pair<fs::path, std::string>("../../images/MDB/MiddEval3-Q", "MDB-Q"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/MDB/MiddEval3-H", "MDB-H"));
-  // sets.push_back(std::pair<fs::path, std::string>("../../images/MDB/MiddEval3-F", "MDB-F"));
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv);
+  if (files.empty()) return 1;
 
   std::vector<Entry<short, int, float>> gradI;
   /*gradI.push_back(Entry<short, int, float>(new DerivativeGradient<uchar, short, int, float, RobertsDerivative<uchar,
@@ -219,46 +189,24 @@ int main(int argc, char** argv) {
   std::vector<Entry<double, double, double>> gradD;
   // gradD.push_back(Entry<double, double, double>(new GradientPC<PCMatlab<uchar>>, "PC ML"));
 
-  int cols = gradI.size() + gradF.size() + gradD.size() + 1;
-  int rows = sets.size() + 1;
-  std::vector<std::vector<std::string>> table;
-  table.resize(cols);
-  for_each(table.begin(), table.end(), [&](std::vector<std::string>& row) { row.resize(rows); });
+  processFiles(gradI, files);
+  processFiles(gradF, files);
+  processFiles(gradD, files);
 
-  table[0][0] = "Method";
+  std::vector<std::vector<std::string>> table{{"Method", "Time"}};
+  auto addRows = [&table](const auto& entries) {
+    for (const auto& e : entries) {
+      const double ms = static_cast<double>(e.time) * 1000 / (e.images * cv::getTickFrequency());
+      table.push_back({e.name, utility::format("%.3f", ms) + "ms"});
+    }
+  };
+  addRows(gradI);
+  addRows(gradF);
+  addRows(gradD);
 
-  int row = 1;
-  for_each(gradI.begin(), gradI.end(), [&](const Entry<short, int, float>& e) { table[row++][0] = e.name; });
-  for_each(gradF.begin(), gradF.end(), [&](const Entry<float, float, float>& e) { table[row++][0] = e.name; });
-  for_each(gradD.begin(), gradD.end(), [&](const Entry<double, double, double>& e) { table[row++][0] = e.name; });
-
-  int col = 1;
-  for_each(sets.begin(), sets.end(), [&](const std::pair<fs::path, std::string>& data) {
-    processPath(gradI, data);
-    processPath(gradF, data);
-    processPath(gradD, data);
-
-    table[0][col] = data.second;
-    row = 1;
-    for_each(gradI.begin(), gradI.end(), [&](const Entry<short, int, float>& e) {
-      table[row++][col] =
-          utility::format("%.3f", (static_cast<double>(e.time * 1000) / (e.images * cv::getTickFrequency()))) + "ms";
-    });
-
-    for_each(gradF.begin(), gradF.end(), [&](const Entry<float, float, float>& e) {
-      table[row++][col] =
-          utility::format("%.3f", (static_cast<double>(e.time * 1000) / (e.images * cv::getTickFrequency()))) + "ms";
-    });
-
-    for_each(gradD.begin(), gradD.end(), [&](const Entry<double, double, double>& e) {
-      table[row++][col] =
-          utility::format("%.3f", (static_cast<double>(e.time * 1000) / (e.images * cv::getTickFrequency()))) + "ms";
-    });
-    ++col;
-  });
-
+  fs::create_directories("results");
   std::ofstream ofs;
-  ofs.open("gradient_profiling.csv");
+  ofs.open("results/gradient_profiling.csv");
 
   for_each(table.begin(), table.end(), [&](const std::vector<std::string>& row) {
     for_each(row.begin(), row.end(), [&](const std::string& cell) {

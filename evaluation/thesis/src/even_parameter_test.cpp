@@ -7,6 +7,8 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <Eigen/Core>
 
@@ -34,7 +36,7 @@ void showGradient(const std::string& name, const cv::Mat& mag, double mul = 1) {
   mag -= vmin;
   mag /= vmax - vmin;
   mag *= mul;
-  imshow("gradient " + name, mag);
+  showImage("gradient " + name, mag);
 }
 
 double d_lower = 0.1, d_upper = 10, start = 1;
@@ -109,14 +111,13 @@ double optimizeGradKernel2(GRAD& grad, double derivative_prec = 1e-7) {
 
 
 int main(int argc, char** argv) {
-  const char* filename = argc >= 2 ? argv[1] : "../../images/circle2.png";
-  // const char* filename = argc >= 2 ? argv[1] : "../../images/bike.png";
-  // const char* filename = argc >= 2 ? argv[1] : "../../images/office1_low.JPG";
+  TestImages::init(argv[0]);
+  const std::string filename = argc >= 2 ? argv[1] : TestImages::circle();
 
   cv::Mat src = cv::imread(filename, IMREAD_GRAYSCALE);
   if (src.empty()) {
     cout << "Can not open " << filename << endl;
-    return -1;
+    return 1;
   }
 
   GaussianBlur(src, src, cv::Size(3, 3), 0.6);
@@ -139,7 +140,7 @@ int main(int argc, char** argv) {
   quad9.process(src);
   showGradient("Quad9 -", Mat(abs(quad9.even())));
 
-  cv::waitKey();
+  waitForKey();
 
   QuadratureS<uchar, FT, FT> quadS3(1, 2, 3, 1);
   QuadratureS<uchar, FT, FT> quadS5(1, 2, 5, 1);
@@ -222,7 +223,7 @@ int main(int argc, char** argv) {
   log9.process(src);
   showGradient("LoG9 -", log9.laplace());
 
-  cv::waitKey();*/
+  waitForKey();*/
 
   e = optimizeGradKernel2(quad3);
   std::cout << "Quad3 - error: " << e << ", spacing: " << quad3.kernelSpacing() << std::endl;
@@ -249,7 +250,7 @@ int main(int argc, char** argv) {
   quad9.process(src);
   showGradient("Quad9 -", Mat(abs(quad9.even())));
 
-  cv::waitKey();
+  waitForKey();
 
   e = optimizeGradKernel(quadS3);
   std::cout << "QuadS3 - error: " << e << ", spacing: " << quadS3.kernelSpacing() << ", scale: " << quadS3.scale()
@@ -304,7 +305,7 @@ int main(int argc, char** argv) {
   quadS9.process(src);
   showGradient("QuadS9 -", quadS9.even());
 
-  cv::waitKey();*/
+  waitForKey();*/
 
 
   /*QuadratureS<uchar, FT, FT> quadS5(1.0, 2.0, 5, 1);
@@ -330,7 +331,7 @@ int main(int argc, char** argv) {
   //showGradient("QuadS5 e-", quadS5.even());
   //showGradient("QuadS7 e-", quadS7.even());
   showGradient("QuadS9 e-", quadS9.even());
-  cv::waitKey();*/
+  waitForKey();*/
 
   return 0;
 }

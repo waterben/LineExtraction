@@ -4,13 +4,14 @@
 /// Compares grayscale vs color channel Sobel gradient computation.
 /// Evaluates gradient response differences for RGB processing.
 
+#include "image_files.hpp"
 #include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 
 #include <algorithm>
-#include <cctype>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -46,6 +47,7 @@ double test(const std::vector<fs::path>& files,
     cv::Mat src = imread(file.generic_string(), IMREAD_COLOR);
     if (src.empty()) {
       cout << "Can not open " << file.generic_string() << endl;
+      return;
     }
 
     GaussianBlur(src, src, cv::Size(7, 7), blur);
@@ -94,13 +96,13 @@ double test(const std::vector<fs::path>& files,
     data.push_back(MyData(cG, cRGB, cDiff));
 
     if (show) {
-      imshow("image", src > 0);
-      imshow("nms gray", tmp > 0);
-      imshow("nms RGB", tmp2 > 0);
-      imshow("dilate", d > 0);
-      imshow("diff", (tmp2 - d) > 0);
+      showImage("image", src > 0);
+      showImage("nms gray", tmp > 0);
+      showImage("nms RGB", tmp2 > 0);
+      showImage("dilate", d > 0);
+      showImage("diff", (tmp2 - d) > 0);
 
-      waitKey(0);
+      waitForKey(0);
     }
   });
 
@@ -119,44 +121,20 @@ double test(const std::vector<fs::path>& files,
 
 
 int main(int argc, char** argv) {
-  const char* cfolder = argc >= 2 ? argv[1] : "../../images/BSDS500";
-
-  fs::path folder(cfolder);
-
-  if (!fs::is_directory(folder)) {
-    cout << "Can not open folder" << cfolder << endl;
-    return -1;
-  }
-
-  std::vector<fs::path> files;
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(),
-                     [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-        // std::cout << file.filename().string() << std::endl;
-      }
-    }
-  });
-
-
-  std::cout << "Found image files: " << files.size() << std::endl;
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv, {"BSDS500"});
+  if (files.empty()) return 1;
 
   DerivativeGradient<uchar, short, int, float, SobelDerivative, QuadraticMagnitude> sobel;
   NonMaximaSuppression<short, int, float, FastNMS8<short, int, float>> nms;
 
   double mean = 0;
 
+  fs::create_directories("results");
   std::ofstream f;
-  f.open("data.csv");
+  f.open("results/color_test_sobel.csv");
   f << "Blur (Sigma);Lower Threshold;Upper Threshold;Dilation Size;Information Gain" << std::endl;
   int count = 0;
-  double res = test(files, sobel, nms, 1, 0.03f, 0.06f, 3, true);
-
-  res = test(files, sobel, nms, 0.6, 0.004f, 0.012f, 3);
+  double res = test(files, sobel, nms, 0.6, 0.004f, 0.012f, 3);
   mean += res;
   ++count;
   f << "0.6;0.004;0.012;3;" << res << std::endl;
@@ -273,9 +251,6 @@ int main(int argc, char** argv) {
   f << "1.2;0.05;0.1;5;" << res << std::endl;*/
 
   std::cout << "mean info gain: " << mean / count << std::endl;
-
-  char c;
-  std::cin >> c;
 
   return 0;
 }

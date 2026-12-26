@@ -13,6 +13,8 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <string>
 
 using namespace lsfm;
 
@@ -97,8 +99,8 @@ TEST_F(TestImagesTest, StereoPair) {
   EXPECT_NE(right.find("im1.png"), std::string::npos);
 
   // Should contain resolution directory
-  EXPECT_NE(left.find("mdb_H"), std::string::npos);
-  EXPECT_NE(right.find("mdb_H"), std::string::npos);
+  EXPECT_NE(left.find("MDB/MiddEval3-H"), std::string::npos);
+  EXPECT_NE(right.find("MDB/MiddEval3-H"), std::string::npos);
 }
 
 /// @brief Test stereoLeft() convenience method.
@@ -121,13 +123,37 @@ TEST_F(TestImagesTest, StereoRight) {
 TEST_F(TestImagesTest, DifferentResolutions) {
   // Test Quarter resolution
   auto [left_q, right_q] = TestImages::stereoPair("Adirondack", "Q");
-  EXPECT_NE(left_q.find("mdb_Q"), std::string::npos);
-  EXPECT_NE(right_q.find("mdb_Q"), std::string::npos);
+  EXPECT_NE(left_q.find("MDB/MiddEval3-Q"), std::string::npos);
+  EXPECT_NE(right_q.find("MDB/MiddEval3-Q"), std::string::npos);
 
   // Test Full resolution
   auto [left_f, right_f] = TestImages::stereoPair("Adirondack", "F");
-  EXPECT_NE(left_f.find("mdb_F"), std::string::npos);
-  EXPECT_NE(right_f.find("mdb_F"), std::string::npos);
+  EXPECT_NE(left_f.find("MDB/MiddEval3-F"), std::string::npos);
+  EXPECT_NE(right_f.find("MDB/MiddEval3-F"), std::string::npos);
+}
+
+/// @brief The runfiles beside a program hold its images, also where no environment variable names them.
+TEST_F(TestImagesTest, FindsRunfilesBesideTheProgram) {
+  namespace fs = std::filesystem;
+  const fs::path program = fs::path(::testing::TempDir()) / "runfiles_program";
+  const fs::path runfiles = program.string() + ".runfiles";
+  const fs::path image = runfiles / "_main" / "resources" / "only_in_runfiles.png";
+  const fs::path stereo = runfiles / "_main" / "resources" / "datasets" / "MDB" / "MiddEval3-Q" / "Scene" / "im0.png";
+  const fs::path bsds500 = runfiles / "+http_archive+bsds500" / "BSDS500" / "data" / "images" / "val" / "1.jpg";
+  for (const fs::path& file : {image, stereo, bsds500}) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file) << "image";
+  }
+
+  TestImages::init(program.string().c_str());
+  EXPECT_EQ(TestImages::programName(), "runfiles_program");
+  EXPECT_TRUE(fs::equivalent(TestImages::get("only_in_runfiles.png"), image));
+  EXPECT_TRUE(fs::equivalent(TestImages::stereoLeft("Scene", "Q"), stereo));
+  EXPECT_TRUE(fs::equivalent(TestImages::bsds500("1.jpg", "val"), bsds500));
+  EXPECT_TRUE(fs::equivalent(TestImages::get("BSDS500"), bsds500.parent_path().parent_path()));
+  EXPECT_TRUE(TestImages::has("MDB/MiddEval3-Q"));
+  EXPECT_FALSE(TestImages::has("MDB/MiddEval3-X"));
+  EXPECT_EQ(TestImages::bsds500("2.jpg", "val"), "BSDS500/val/2.jpg");
 }
 
 /// @brief Test multiple initialization calls (should not crash).

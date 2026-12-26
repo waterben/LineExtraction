@@ -12,6 +12,8 @@
 #include <geometry/draw.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <iostream>
 #include <map>
@@ -24,7 +26,8 @@ using namespace cv;
 typedef double FT;
 
 
-int main() {
+int main(int /*argc*/, char** argv) {
+  lsfm::TestImages::init(argv[0]);
   // rodrigues(rodrigues(lsfm::Vec3<FT>(0,0,CV_PI/2)) * rodrigues(lsfm::Vec3<FT>(CV_PI,0,0)));
   //  camera parameters
   lsfm::Vec3<FT> originL(0, -0.7, 10);
@@ -90,19 +93,6 @@ int main() {
     std::cout << resL[data.first] * n << ", " << resL[data.second] * n << endl;
     std::cout << resR[data.first] * n << ", " << resR[data.second] * n << endl;
   });
-
-  const char* fleft = "../apps/ressources/stereoanalyser/images/stereo_tria_1024x1024_left.png";
-  const char* fright = "../apps/ressources/stereoanalyser/images/stereo_tria_1024x1024_right.png";
-
-  Mat imLeft = imread(fleft, 0);
-  Mat imRight = imread(fright, 0);
-
-  if (!imLeft.empty() && !imRight.empty()) {
-    imshow("Left projection", drawGeometry(resL, edges, imLeft));
-    imshow("Right projection", drawGeometry(resR, edges, imRight));
-    waitKey();
-  }
-
 
   Mat img(static_cast<int>(ceil(size.y())), static_cast<int>(ceil(size.x())), CV_8UC3);
   img.setTo(cv::Vec3<uchar>(0, 0, 0));
@@ -188,22 +178,22 @@ int main() {
     }
 
     camLCV.project(vertices, resL);
-    imshow("Left projection", drawGeometry(resL, edges, img));
+    showImage("Left projection", drawGeometry(resL, edges, img));
 
     camRCV.project(vertices, resR);
-    imshow("Right projection", drawGeometry(resR, edges, img));
+    showImage("Right projection", drawGeometry(resR, edges, img));
 
     /*camP.project(vertices,res);
-    imshow("projected point own", drawGeometry(res,edges,img));
+    showImage("projected point own", drawGeometry(res,edges,img));
 
 
     camP.project(lineSegments,resLSP);
-    imshow("projected line segments pluecker", drawGeometry(resLSP,img));
+    showImage("projected line segments pluecker", drawGeometry(resLSP,img));
 
     camCV.project(lineSegments,resLSCV);
-    imshow("projected line segments two points CV", drawGeometry(resLSCV,img));*/
+    showImage("projected line segments two points CV", drawGeometry(resLSCV,img));*/
 
-    key = waitKey() % 256;
+    key = waitForKey() % 256;
   }
 
   return 0;

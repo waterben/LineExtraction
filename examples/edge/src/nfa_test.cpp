@@ -15,6 +15,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -111,7 +112,7 @@ void showNfa(EDGE& edge, const cv::Mat& src, const NFA& nfa, const std::string& 
     }
   });
 
-  imshow("nfa " + name, edgeImg);
+  showImage("nfa " + name, edgeImg);
 
   if (n.size() > 20) {
     std::vector<std::pair<size_t, float>> idxVec;
@@ -127,7 +128,7 @@ void showNfa(EDGE& edge, const cv::Mat& src, const NFA& nfa, const std::string& 
       drawSegment(edgeImg, out[idxVec[i].first], edge.points(), color);
     }
 
-    imshow("nfa top 20 " + name, edgeImg);
+    showImage("nfa top 20 " + name, edgeImg);
   }
 }
 
@@ -148,7 +149,7 @@ int main(int argc, char** argv) {
   // noise.apply(src);
   GaussianBlur(src, src, cv::Size(5, 5), 0.6);
 
-  // imshow("img",src);
+  // showImage("img",src);
   lsfm::Vec2i a(1, 2);
   lsfm::Vec2f b(static_cast<float>(getX(a)), static_cast<float>(getY(a)));
 
@@ -192,7 +193,7 @@ int main(int argc, char** argv) {
   testNfa(sobel, nms, link, nfab2, "link b2");
   showNfa(link, src, nfab2, "link b2");
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

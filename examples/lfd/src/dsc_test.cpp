@@ -18,6 +18,7 @@
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -46,8 +47,9 @@ int main(int argc, char** argv) {
   cv::Mat srcR = cv::imread(filename2, IMREAD_GRAYSCALE);
 
   if (srcL.empty() || srcR.empty()) {
-    cout << "Can not open files" << endl;
-    return -1;
+    cout << "Can not open the stereo images. Pass a left and a right image, or download the Middlebury images"
+         << " with tools/scripts/setup_mdb_dataset.sh --resolution H" << endl;
+    return 1;
   }
 
   resize(srcL, srcL, cv::Size(0, 0), 0.65, 0.65);
@@ -140,8 +142,8 @@ int main(int argc, char** argv) {
             << ", time for matching: " << (end - start) * 1000 / cv::getTickFrequency() << std::endl;
 
 
-  // imshow("Detected Lines Img1", drawLines<MyFloat>(srcL, lsdL.lineSegments()));
-  // imshow("Detected Lines Img2", drawLines<MyFloat>(srcR, lsdR.lineSegments()));
+  // showImage("Detected Lines Img1", drawLines<MyFloat>(srcL, lsdL.lineSegments()));
+  // showImage("Detected Lines Img2", drawLines<MyFloat>(srcR, lsdR.lineSegments()));
 
   MyFloat mean = 0;
   for_each(bfmatches3.begin(), bfmatches3.end(), [&](const DescriptorMatch<MyFloat>& data) { mean += data.distance; });
@@ -156,8 +158,8 @@ int main(int argc, char** argv) {
   });
 
   std::cout << "final matches: " << bfmatches2.size() << std::endl;
-  imshow("Detected matches", drawMatches<MyFloat, DescriptorMatch<MyFloat>>(srcL, lsdL.lineSegments(), srcR,
-                                                                            lsdR.lineSegments(), bfmatches2));
+  showImage("Detected matches", drawMatches<MyFloat, DescriptorMatch<MyFloat>>(srcL, lsdL.lineSegments(), srcR,
+                                                                               lsdR.lineSegments(), bfmatches2));
 
   /*cv::Mat segL, segR;
   cvtColor(srcL, segL, cv::COLOR_GRAY2BGR);
@@ -175,7 +177,7 @@ int main(int argc, char** argv) {
   });
 
 
-  imshow("Detected lines L", srcL);
+  showImage("Detected lines L", srcL);
 
   for_each(lsdR.lineSegments().begin(), lsdR.lineSegments().end(), [&](const LsdBase<MyFloat>::LineSegment &l){
       Vec3b color(20 + rng.uniform(0, 225), 20 + rng.uniform(0, 225), 20 + rng.uniform(0, 225));
@@ -187,7 +189,7 @@ int main(int argc, char** argv) {
   });
 
 
-  imshow("Detected lines R", srcR);
+  showImage("Detected lines R", srcR);
 
 
   for_each(lsdL.segments().begin(), lsdL.segments().end(), [&](const LsdCC<MyFloat>::LineData &seg){
@@ -197,7 +199,7 @@ int main(int argc, char** argv) {
       });
   });
 
-  imshow("Detected Segements L", segL);
+  showImage("Detected Segements L", segL);
 
   for_each(lsdR.segments().begin(), lsdR.segments().end(), [&](const LsdCC<MyFloat>::LineData &seg){
       Vec3b color(20 + rng.uniform(0, 225), 20 + rng.uniform(0, 225), 20 + rng.uniform(0, 225));
@@ -206,10 +208,10 @@ int main(int argc, char** argv) {
       });
   });
 
-  imshow("Detected Segements R", segR);*/
+  showImage("Detected Segements R", segR);*/
 
 
-  cv::waitKey();
+  waitForKey();
 
   return 0;
 }

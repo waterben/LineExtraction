@@ -36,7 +36,7 @@ bazel run //examples/other:test_other_houghlines
 
 ```bash
 # --- Quick start (web viewer — works on all platforms) ---
-rerun --serve &
+rerun --serve-web &
 # Open http://localhost:9090 in your browser
 
 # --- C++ demo ---

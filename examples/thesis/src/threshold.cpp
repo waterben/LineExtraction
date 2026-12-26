@@ -23,6 +23,8 @@
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
 #include <opencv2/ximgproc.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <ctime>
 #include <filesystem>
@@ -60,7 +62,7 @@ void showOp(const std::string& name, OP& op, int use_range = 0) {
     cv::minMaxIdx(mag, &vmin, &vmax);
     mag /= vmax;
   }
-  imshow(name, mag);
+  showImage(name, mag);
 }
 
 Mat thinImage(const Mat& src) {
@@ -85,7 +87,7 @@ class ThresholdApp : public EvalApp {
 
   void defineArgs() override {
     ConsoleApp::defineArgs();
-    opts_.add_string("input", 'i', "Input file", input_, false, "../../images/windmill.jpg");
+    opts_.add_string("input", 'i', "Input file", input_, false, TestImages::windmill());
     opts_.add_string("output", 'o', "Output folder", output_, false, "./results/threshold_example");
     opts_.add_switch("prio", 'p', "Run as high prio process", run_high_prio_);
     opts_.add_switch("no-results", '\0', "Don't write results", no_results_);
@@ -110,7 +112,7 @@ class ThresholdApp : public EvalApp {
     cv::Mat mat_op = op.process(mat);
 
     if (show_visuals_) {
-      imshow(description, mat_op);
+      showImage(description, mat_op);
     }
 
     if (write_visuals_) {
@@ -120,7 +122,7 @@ class ThresholdApp : public EvalApp {
 
   void initEval() override {
     if (write_visuals_ || !no_results_) {
-      fs::create_directory(output_.c_str());
+      fs::create_directories(output_);
     }
 
     cout.precision(5);
@@ -194,13 +196,13 @@ class ThresholdApp : public EvalApp {
       cv::Mat mag_th_otsu_thin = thinImage(mag_th_otsu);
 
       if (show_visuals_) {
-        imshow("Image", img);
-        imshow("Sobel magnitude", mag / sobel.magnitudeRange().upper);
-        imshow("Sobel magnitude with low threshold", mag_th_low);
-        imshow("Sobel magnitude with good threshold", mag_th_good);
-        imshow("Sobel magnitude with high threshold", mag_th_high);
-        imshow("Sobel magnitude with good threshold thinned", mag_th_good_thin);
-        imshow("Sobel magnitude with Otsu threshold thinned", mag_th_otsu_thin);
+        showImage("Image", img);
+        showImage("Sobel magnitude", mag / sobel.magnitudeRange().upper);
+        showImage("Sobel magnitude with low threshold", mag_th_low);
+        showImage("Sobel magnitude with good threshold", mag_th_good);
+        showImage("Sobel magnitude with high threshold", mag_th_high);
+        showImage("Sobel magnitude with good threshold thinned", mag_th_good_thin);
+        showImage("Sobel magnitude with Otsu threshold thinned", mag_th_otsu_thin);
       }
 
       if (write_visuals_) {
@@ -290,11 +292,12 @@ class ThresholdApp : public EvalApp {
     // process(otsu_dynamic_th_r50_img, img, "otsu_dynamic_th_r50_img", "Image dynamic (r50) Otsu th");
 
 
-    waitKey();
+    if (show_visuals_) waitForKey();
   }
 };
 
 int main(int argc, char** argv) {
+  TestImages::init(argv[0]);
   ThresholdApp app("thesis_imgproc_threshold_examples");
   return app.run(argc, argv);
 }
