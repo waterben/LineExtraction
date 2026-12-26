@@ -74,6 +74,10 @@ another number format, and no work for a layer or a table row nobody looks at.
   `maybe-uninitialized` in `geometry/line.hpp`, reached from
   `ground_truth_inspector.cpp`, and the application treats warnings as errors.
   The documented `bazel run` builds it without optimization.
+- **A detector cannot be written in Python.** The bindings of `LdBase` and
+  `LsdBase` (`libs/lsd/python/src/lsd_binding.cpp`) carry the code that lets a
+  Python class override `detect`, but no constructor, so creating such a class
+  raises a `TypeError`. Add `py::init`, with a test, or drop the unused code.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth

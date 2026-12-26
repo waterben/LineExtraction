@@ -15,6 +15,9 @@ Tests cover:
 from __future__ import annotations
 
 import math
+import threading
+import time
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -621,6 +624,73 @@ class TestLineGraph:
         options.common_std = -1
         with pytest.raises(ValueError, match="common_std"):
             le_lsd.LineGraphBuilder(options)
+
+
+# ============================================================================
+# Threads
+# ============================================================================
+
+
+def _noisy_image() -> np.ndarray:
+    """Noise with bright squares, large enough that a detection takes a while."""
+    rng = np.random.default_rng(seed=1)
+    img = rng.integers(0, 120, size=(1000, 1200), dtype=np.uint8)
+    for row in range(50, 950, 150):
+        for col in range(50, 1150, 150):
+            img[row : row + 100, col : col + 100] += 130
+    return img
+
+
+def _ticks_during(call: Callable[[], None]) -> tuple[int, float]:
+    """Count how often a second Python thread runs while call() does.
+
+    :param call: The work to watch.
+    :return: The ticks of the other thread during the call, and its duration.
+    """
+    ticks: list[float] = []
+    running = threading.Event()
+    stop = threading.Event()
+
+    def tick() -> None:
+        while not stop.is_set():
+            ticks.append(time.perf_counter())
+            running.set()
+            time.sleep(0.001)
+
+    thread = threading.Thread(target=tick)
+    thread.start()
+    try:
+        assert running.wait(timeout=10)
+        begin = time.perf_counter()
+        call()
+        end = time.perf_counter()
+    finally:
+        stop.set()
+        thread.join()
+    return sum(begin < t < end for t in ticks), end - begin
+
+
+class TestThreads:
+    """Detectors leave the interpreter to other Python threads."""
+
+    @pytest.mark.parametrize(
+        "name",
+        ["LsdCC", "LsdCP", "LsdBurns", "LsdFBW", "LsdEL", "LsdEP", "LsdHoughP"],
+    )
+    def test_detect_lets_other_threads_run(self, name: str) -> None:
+        detector = getattr(le_lsd, name)()
+        img = _noisy_image()
+        ticks, seconds = _ticks_during(lambda: detector.detect(img))
+        # With the global lock held, the other thread gets at most a tick as
+        # the call begins and one as it ends.
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of detect"
+        assert detector.line_segments()
+
+    def test_detect_of_the_base_class_lets_other_threads_run(self) -> None:
+        detector = le_lsd.LsdCC()
+        img = _noisy_image()
+        ticks, seconds = _ticks_during(lambda: le_lsd.LsdBase.detect(detector, img))
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of detect"
 
 
 if __name__ == "__main__":

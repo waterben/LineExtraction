@@ -217,15 +217,13 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
   }
 
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("dir", "Gradient direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("edge_map",
-                                        "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"},
+        {"gy", "Gradient in y direction"},
+        {"dir", "Gradient direction"},
+        {"mag", "Gradient magnitude"},
+        {"edge_map", "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"},
+    };
     return dsc;
   }
 

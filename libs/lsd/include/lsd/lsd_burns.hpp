@@ -316,14 +316,10 @@ class LsdBurns : public LsdBase<FT, LPT> {
   /// @brief Get descriptor information for auxiliary image data.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("pmap", "Parition map"));
-      dsc.push_back(DataDescriptorEntry("spmap", "Shifted parition map"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"}, {"mag", "Gradient magnitude"},
+        {"pmap", "Parition map"},          {"spmap", "Shifted parition map"},
+    };
     return dsc;
   }
 

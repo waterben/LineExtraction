@@ -87,7 +87,7 @@ class LdBase : public ValueManager {
   /// Use this to understand what data is available via imageData().
   /// @return Image data descriptor containing name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const {
-    static DataDescriptor id;
+    static const DataDescriptor id{};
     return id;
   }
 
@@ -107,7 +107,7 @@ class LdBase : public ValueManager {
   /// }
   /// @endcode
   virtual const ImageData& imageData() const {
-    static ImageData id;
+    static const ImageData id{};
     return id;
   }
 

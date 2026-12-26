@@ -314,13 +314,12 @@ class LsdFBW : public LsdBase<FT, LPT> {
   /// @brief Get descriptor information for auxiliary image data.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("th_dir", "Threshold filtered gradient direction"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"},
+        {"gy", "Gradient in y direction"},
+        {"mag", "Gradient magnitude"},
+        {"th_dir", "Threshold filtered gradient direction"},
+    };
     return dsc;
   }
 

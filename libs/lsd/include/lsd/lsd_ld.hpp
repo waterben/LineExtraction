@@ -431,32 +431,32 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
   /// of the edge source that it does not name.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc = lineDetector_.imageDataDescriptor();
+    static const DataDescriptor dsc = [this] {
+      DataDescriptor table = lineDetector_.imageDataDescriptor();
       typename DataDescriptor::const_iterator f =
-          find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "gx"); });
-      if (f == dsc.end()) dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
+          find_if(table.begin(), table.end(), [](const DataDescriptorEntry& e) { return (e.name == "gx"); });
+      if (f == table.end()) table.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
 
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "gy"); });
-      if (f == dsc.end()) dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
+      f = find_if(table.begin(), table.end(), [](const DataDescriptorEntry& e) { return (e.name == "gy"); });
+      if (f == table.end()) table.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
 
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "dir"); });
-      if (f == dsc.end()) dsc.push_back(DataDescriptorEntry("dir", "Gradient direction"));
+      f = find_if(table.begin(), table.end(), [](const DataDescriptorEntry& e) { return (e.name == "dir"); });
+      if (f == table.end()) table.push_back(DataDescriptorEntry("dir", "Gradient direction"));
 
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "mag"); });
-      if (f == dsc.end()) dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
+      f = find_if(table.begin(), table.end(), [](const DataDescriptorEntry& e) { return (e.name == "mag"); });
+      if (f == table.end()) table.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
 
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "edge_map"); });
-      if (f == dsc.end())
-        dsc.push_back(DataDescriptorEntry(
+      f = find_if(table.begin(), table.end(), [](const DataDescriptorEntry& e) { return (e.name == "edge_map"); });
+      if (f == table.end())
+        table.push_back(DataDescriptorEntry(
             "edge_map", "Dir map, indicating if pixel is on edge or not (also giving direction 0-7)"));
 
-      f = find_if(dsc.begin(), dsc.end(), [](const DataDescriptorEntry& e) { return (e.name == "canny_map"); });
-      if (f == dsc.end())
-        dsc.push_back(DataDescriptorEntry("canny_map",
-                                          "Binary edge map, indicating if pixel is on edge or not after hysteresis"));
-    }
+      f = find_if(table.begin(), table.end(), [](const DataDescriptorEntry& e) { return (e.name == "canny_map"); });
+      if (f == table.end())
+        table.push_back(DataDescriptorEntry("canny_map",
+                                            "Binary edge map, indicating if pixel is on edge or not after hysteresis"));
+      return table;
+    }();
     return dsc;
   }
 

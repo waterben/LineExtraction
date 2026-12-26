@@ -76,6 +76,23 @@ detector = le_lsd.LsdCC()
 detector.detect(img)  # uint8 grayscale image
 ```
 
+#### Threads
+
+`detect` releases Python's global lock while the C++ detector runs, so other
+Python threads keep working. Converting the image argument happens under the
+lock.
+
+One detector serves one thread at a time, because nothing guards it. The
+segments, lines and image layers it returned point into the detector's memory:
+finish with them, or copy the numbers you need, before the next `detect`. Give
+every thread its own detector, or coordinate the access yourself. Do not modify the image array
+while `detect` reads it.
+
+The detectors in `le_lsd_contrib` wrap third-party code that was not checked
+for shared state, so their `detect` keeps the global lock. Call it on the
+detector itself: `le_lsd.LsdBase.detect(det, img)` goes through the binding of
+the base class, which releases the lock.
+
 ### Results
 
 ```python

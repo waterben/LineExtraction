@@ -92,8 +92,8 @@ The answer counts as yes when
   that the next `detect` overwrites, so a caller has to coordinate anyway.
 - `LsdFGioi` and `LsdEDLZ` in `le_lsd_contrib` keep the lock. They wrap foreign
   C code that nobody checked for shared state.
-- A Python class derived from `LsdBase` keeps working: its override takes the
-  lock back before Python code runs.
+- Python classes cannot be derived from `LsdBase` or `LdBase`: the bindings offer
+  no constructor, before this change as after it. Adding one is not part of it.
 - `line_segments_array()` carries the normal, because it cannot be derived from
   the endpoints: a line may run against its normal's usual side.
 - `imageData(name)` becomes virtual, and the detectors that compute a layer late

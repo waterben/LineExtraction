@@ -5,22 +5,43 @@
 Depends: none
 Touches: `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/python/`
 
-- [ ] 1.1 Two threads can ask for the image data descriptors at the same time
+- [x] 1.1 Two threads can ask for the image data descriptors at the same time
   - Test: `libs/lsd/tests/test_lsd_threads.cpp::LsdThreads.DescriptorsAreBuiltOnce` -- fails today under ThreadSanitizer, because the first callers fill a shared table without a guard
   - Change: `libs/lsd/include/lsd/ld_base.hpp`, `libs/lsd/include/lsd/lsd_cc_base.hpp`, `libs/lsd/include/lsd/lsd_burns.hpp`, `libs/lsd/include/lsd/lsd_el.hpp`, `libs/lsd/include/lsd/lsd_ep.hpp`, `libs/lsd/include/lsd/lsd_fbw.hpp`, `libs/lsd/include/lsd/lsd_hcv.hpp`, `libs/lsd/include/lsd/lsd_ld.hpp`, `libs/lsd/include/lsd/lsd_edlz.hpp`, `libs/lsd/tests/test_lsd_threads.cpp`
   - Validate: `bazel test --config=tsan //libs/lsd:test_lsd_threads`, `bazel test //libs/lsd/...`
-- [ ] 1.2 Detectors in two threads find the same lines as in one
+  - Outcome: every table is now an initialized `static const` (in `lsd_ld.hpp`
+    built by a lambda); names, order and descriptions are unchanged.
+    `bazel test --config=tsan //libs/lsd:test_lsd_threads`: passed.
+    `bazel test //libs/lsd/...`: 12 of 12 passed. With the headers of `HEAD`
+    put back for one run, the TSan command failed with a data race in
+    `DescriptorsAreBuiltOnce` (`std::vector<DataDescriptorEntry>::_M_realloc_insert`).
+    The test asserts that four detectors in four threads get one table with the
+    expected number of layers, for the eight MIT tables. The table of
+    `LsdEDLZ` is compiled by `//libs/lsd/...` but not raced by a test.
+- [x] 1.2 Detectors in two threads find the same lines as in one
   - Test: `libs/lsd/tests/test_lsd_threads.cpp::LsdThreads.EachDetectorMatchesItsSerialResult` -- will pass on arrival once 1.1 landed, unless another shared state exists; sharing one detector between the threads makes ThreadSanitizer report it
   - Change: `libs/lsd/tests/test_lsd_threads.cpp`
   - Validate: `bazel test --config=tsan //libs/lsd:test_lsd_threads`
-- [ ] 1.3 Another Python thread keeps running while a detector works
+  - Outcome: passed on arrival, because 1.1 removed the shared state the
+    detectors wrote and no other was found. `bazel test --config=tsan
+    //libs/lsd:test_lsd_threads`: passed. Perturbation: with all threads calling
+    `detectors[0]` instead of their own, the same command with
+    `--test_filter='LsdThreads.EachDetector*'` failed with a data race in
+    `cv::Mat::operator=`; the test was restored and passed again. It asserts
+    that nine detector types, each thread with its own detector and image, find
+    the lines one thread found before.
+- [x] 1.3 Another Python thread keeps running while a detector works
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestThreads::test_detect_lets_other_threads_run` -- fails today because `detect` keeps the global lock
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
-- [ ] 1.4 A detector written in Python still works through the base class
-  - Test: `libs/lsd/python/tests/test_le_lsd.py::TestThreads::test_python_detector_overrides_detect` -- will pass on arrival, because the override takes the lock itself; calling into Python without it crashes the test
-  - Change: `libs/lsd/python/tests/test_le_lsd.py`
-  - Validate: `bazel test //libs/lsd/python:all`
+  - Outcome: the eight `detect` bindings of `le_lsd` release the global lock;
+    FGioi and EDLZ bind their own `detect` and keep it.
+    `bazel test //libs/lsd/python:all`: 2 of 2 passed; `test_le_lsd` with
+    `--runs_per_test=20`: passed 20 times. With the binding of `HEAD` put back
+    for one run, all eight new cases failed with 1 tick during 0.149 s to
+    0.394 s of `detect`. The test asserts that a second Python thread ticks at
+    least five times during one `detect` call, for each of the seven detectors
+    and through `LsdBase.detect`.
 
 ## 2. WP-002 Describe parameters
 

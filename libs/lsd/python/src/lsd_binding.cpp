@@ -106,7 +106,7 @@ void bind_ld_base(py::module_& m, const std::string& suffix) {
                                                 "image_data_descriptor(), and image_data().")
                                                    .c_str())
       .def("detect", static_cast<void (Base::*)(const cv::Mat&)>(&Base::detect), py::arg("image"),
-           "Detect lines in a grayscale input image.")
+           "Detect lines in a grayscale input image.", py::call_guard<py::gil_scoped_release>())
       .def("lines", &Base::lines, py::return_value_policy::reference_internal, "Get detected lines.")
       .def("image_data_descriptor", &Base::imageDataDescriptor, py::return_value_policy::reference_internal,
            "Get descriptors for auxiliary image data layers.")
@@ -186,7 +186,7 @@ void bind_lsd_cc(py::module_& m, const std::string& suffix) {
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 10, py::arg("max_gap") = 0,
            py::arg("err_dist") = static_cast<FT>(2), py::arg("flags") = 0, "Construct CC detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
@@ -222,7 +222,7 @@ void bind_lsd_cp(py::module_& m, const std::string& suffix) {
            py::arg("err_dist") = static_cast<FT>(2), py::arg("pat_tol") = 2, py::arg("flags") = 0,
            "Construct CP detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
@@ -256,7 +256,7 @@ void bind_lsd_burns(py::module_& m, const std::string& suffix) {
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 5, py::arg("part_num") = 12,
            py::arg("flags") = 0, "Construct Burns detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
@@ -290,7 +290,7 @@ void bind_lsd_fbw(py::module_& m, const std::string& suffix) {
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 0,
            py::arg("ang_th") = static_cast<FT>(22.5), py::arg("flags") = 0, "Construct FBW detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
@@ -327,7 +327,7 @@ void bind_lsd_el(py::module_& m, const std::string& suffix) {
            py::arg("min_len") = 5, py::arg("log_eps") = static_cast<FT>(0), py::arg("flags") = 0,
            "Construct EL detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
@@ -367,7 +367,7 @@ void bind_lsd_ep(py::module_& m, const std::string& suffix) {
            py::arg("min_len") = 5, py::arg("pat_tol") = 2, py::arg("max_gap") = 3, py::arg("mag_mul") = 3.0f,
            py::arg("mag_th") = 5.0f, py::arg("flags") = 0, "Construct EP detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
@@ -404,7 +404,7 @@ void bind_lsd_houghp(py::module_& m, const std::string& suffix) {
            py::arg("vote_threshold") = 150, py::arg("min_length") = 10.0, py::arg("max_gap") = 3.0,
            "Construct Probabilistic Hough detector with parameters.")
       .def("detect", static_cast<void (Det::*)(const cv::Mat&)>(&Det::detect), py::arg("image"),
-           "Detect line segments in a grayscale image.")
+           "Detect line segments in a grayscale image.", py::call_guard<py::gil_scoped_release>())
       .def("line_segments", &Det::lineSegments, py::return_value_policy::reference_internal)
       .def("lines", &Det::lines, py::return_value_policy::reference_internal)
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
