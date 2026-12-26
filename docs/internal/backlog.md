@@ -114,9 +114,8 @@ another number format, and no work for a layer or a table row nobody looks at.
   small split distance (`LsdCC`), a negative split distance (`LsdCC`, `LsdEL`)
   or gap (`LsdEP`), and fine or coarse Hough steps. `lsfm_analyzer` keeps a
   table of bounds for these; the library should check them.
-- **Some lines are not numbers.** The `accurate` preset of `LsdCC`, `LsdCP` and
-  `LsdEP` gives 3 lines with NaN on `resources/windmill.jpg`, and `LsdEL` and
-  `LsdEP` give one at a split distance from 4 to 9.4.
-- **Two layers of `LsdBurns` are always black.** `getArea` (`lsd/lsd_burns.hpp`)
-  clears the partition maps while it collects the areas, so `pmap` and `spmap`
-  are all 0 after a detection.
+- **Some lines are not numbers.** On `resources/windmill.jpg`, `LsdEL` and
+  `LsdEP` give a line with NaN at some split distances from 4 to 9.4.
+- **Two layers of `LsdBurns` lose areas.** `getArea` (`lsd/lsd_burns.hpp`) clears
+  the partition maps where it collects an area, so `pmap` and `spmap` show only
+  part of the image, or nothing on a simple one.

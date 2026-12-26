@@ -1,5 +1,28 @@
 # Review
 
+## 2026-12-26 -- openspec-verify -- 24bb4ca -- 0 CRITICAL, 1 WARNING, 1 SUGGESTION
+
+Mode `first`: the branch was rebased onto `main`, so the commit of the earlier pass below is no longer an ancestor. That section stays the record of that pass. This one concentrates on what changed since: the rebase, the fixes, the display mapping and the backlog. Base of the change: `origin/main`, 928c3bd5.
+
+- WARNING, `docs/internal/backlog.md:117`: the entry "Some lines are not numbers" says that the `accurate` preset of `LsdCC`, `LsdCP` and `LsdEP` gives 3 lines with NaN on `resources/windmill.jpg`. With the presets now on `main`, no preset of any of the seven detectors gives one there. The entry's second half still holds: `LsdEL` and `LsdEP` give one at split distances of 4, 6 and 9.4 with their other parameters at the defaults. The same sentence in the outcome of task 2.2 (`tasks.md:40`) is the record of that run and may stay.
+- SUGGESTION, `docs/internal/backlog.md:120`: "Two layers of `LsdBurns` are always black" is too strong. On `resources/windmill.jpg` with default parameters, `pmap` and `spmap` hold 11545 and 11710 nonzero pixels of 134400; on a plain square they are all 0. `getArea` clears only the areas grown from a strong pixel, so the maps keep the leftovers. The defect stands, its description does not. The outcome of task 3.2 (`tasks.md:57`) says "on every probed image", which this image contradicts.
+
+The earlier findings:
+
+- Request order (`protocol.py`): fixed. The number is taken under the lock. 150 rounds of 12 detections racing behind a held turn, with a thread switch every microsecond, kept the queue in order and ran exactly one detection each. No committed test covers the race.
+- D-001: accepted, with a `Reviewed:` line. No decision is open.
+- "Leaves the session as it was" (`session.py`, `README.md`): the exception for a failing detection is documented. The integer of more than 4300 digits still raises `ValueError` from the session, and the request interface answers it; not worth another change.
+- `float64` range beyond a double (`filter_binding.cpp`): fixed. With a build of the current source, -1.7e308, 0 and 1.7e308 map to 0, 128 and 255, NaN and both infinities map as documented, and an array of 40 rows maps as its small-range counterpart does. The path for every other range is unchanged.
+
+What was checked:
+
+- Completeness: all 11 tasks are ticked. No `Deferred:` line.
+- Correctness: `git range-diff` shows the six commits of the earlier pass unchanged by the rebase, so its result on requirements and scenarios stands. The one test with a preset value written into it reads the file now. Every preset on `main` lies inside the session's bounds and ran on all seven detectors. The preset, layer and supersession tests passed again, 94 tests.
+- Coherence: the README, ADR 0100 and the proposal's Decisions match the changed code. The document lister ran against `origin/main` with the terms `lsfm_analyzer` and `to_display`; the unchanged documents it lists only name a changed file, and none describes old behavior. The backlog's note on the Qt application agrees with `docs/LICENSES.md`.
+- `openspec validate --strict`, `task-format-check`, `lint-spell` and `python -m tools.planning.decisions check` and `open` passed.
+- Left to CI, not run here: the full `check`. On f59b19e the `gate` job passed its lint, formatting, types, tests and build steps, and the `cpp` job passed too. Only `decisions.md` and `docs/internal/backlog.md` changed after it, and no CI has run on 24bb4ca.
+- Not run: the benchmark and the sanitizers. The benchmark's numbers predate the change to the display mapping, which adds one check per call.
+
 ## 2026-12-26 -- openspec-verify -- 45b6f4f -- 0 CRITICAL, 2 WARNING, 2 SUGGESTION
 
 Mode `first`, no earlier pass. Base of the change: `ea858709`, the head of the unmerged pull request it sits on.
