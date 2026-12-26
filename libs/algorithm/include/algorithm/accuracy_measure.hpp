@@ -183,13 +183,13 @@ class AccuracyMeasure {
 
 /// @brief Result of a comparison by length.
 struct CoverageResult {
-  double precision{0};         ///< Share of the detected length that lies on ground truth.
-  double recall{0};            ///< Share of the ground truth length that is detected.
-  double f1{0};                ///< Harmonic mean of precision and recall.
-  double detected_length{0};   ///< Length of all detected segments in pixels.
-  double detected_covered{0};  ///< Part of detected_length that lies on ground truth.
-  double truth_length{0};      ///< Length of all ground truth segments in pixels.
-  double truth_covered{0};     ///< Part of truth_length that is detected.
+  double precision{0};         ///< @brief Share of the detected length that lies on ground truth.
+  double recall{0};            ///< @brief Share of the ground truth length that is detected.
+  double f1{0};                ///< @brief Harmonic mean of precision and recall.
+  double detected_length{0};   ///< @brief Length of all detected segments in pixels.
+  double detected_covered{0};  ///< @brief Part of detected_length that lies on ground truth.
+  double truth_length{0};      ///< @brief Length of all ground truth segments in pixels.
+  double truth_covered{0};     ///< @brief Part of truth_length that is detected.
 };
 
 /// @brief Compares detected line segments with ground truth by length.
@@ -212,10 +212,12 @@ class CoverageMeasure {
   explicit CoverageMeasure(double max_distance = 2.0, double max_angle = 10.0)
       : max_distance_(max_distance), max_angle_(max_angle) {}
 
-  /// @brief Get the largest distance of a match in pixels.
+  /// @brief Get the largest distance of a match.
+  /// @return The distance in pixels.
   double max_distance() const { return max_distance_; }
 
-  /// @brief Get the largest angle of a match in degrees.
+  /// @brief Get the largest angle of a match.
+  /// @return The angle in degrees.
   double max_angle() const { return max_angle_; }
 
   /// @brief Compare detected segments with ground truth.

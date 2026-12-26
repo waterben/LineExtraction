@@ -39,8 +39,8 @@ enum class OptimMetric : int {
 
 /// @brief How detected segments are compared with the ground truth.
 enum class OptimMeasure : int {
-  ENDPOINTS = 0,  ///< AccuracyMeasure: whole segments, by the distance of their endpoints.
-  COVERAGE = 1    ///< CoverageMeasure: the shared length; needs ground truth that marks every line.
+  ENDPOINTS = 0,  ///< @brief AccuracyMeasure: whole segments, by the distance of their endpoints.
+  COVERAGE = 1    ///< @brief CoverageMeasure: the shared length; needs ground truth that marks every line.
 };
 
 /// @brief Result of a single parameter evaluation.
@@ -48,7 +48,7 @@ struct EvalResult {
   ParamConfig params{};       ///< Parameter configuration used.
   AccuracyResult accuracy{};  ///< Accuracy result for this configuration.
   double score{0};            ///< The metric value being optimized.
-  double mean_detections{0};  ///< Mean number of detected segments per image.
+  double mean_detections{0};  ///< @brief Mean number of detected segments per image.
 };
 
 /// @brief Complete search result.
@@ -132,6 +132,7 @@ class ParamOptimizer {
   void set_metric(OptimMetric m) { metric_ = m; }
 
   /// @brief Get how detections are compared with the ground truth.
+  /// @return The measure, OptimMeasure::ENDPOINTS unless set.
   OptimMeasure measure() const { return measure_; }
 
   /// @brief Set how detections are compared with the ground truth.
@@ -260,7 +261,7 @@ class ParamOptimizer {
   OptimMetric metric_;                             ///< Metric to optimize.
   double match_threshold_;                         ///< Endpoint matching threshold.
   bool verbose_;                                   ///< Verbose output flag.
-  OptimMeasure measure_{OptimMeasure::ENDPOINTS};  ///< Comparison with the ground truth.
+  OptimMeasure measure_{OptimMeasure::ENDPOINTS};  ///< @brief Comparison with the ground truth.
 
   /// @brief Extract the target metric from an accuracy result.
   double extract_metric(const AccuracyResult& acc) const {

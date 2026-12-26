@@ -588,8 +588,8 @@ that translates the 4 human-readable sliders to a `ParamConfig` vector:
    Parameters the preset does not name keep the detector's default there.
 2. From there, each slider moves its parameters toward one value at 0 and
    another one at 100, thresholds in logarithmic steps (e.g., `detail 0%→50%→100%`
-   maps `quant_error 9→5.2→2.4` for LsdFGioi). The ends of `detail` have about
-   the thresholds of the "fast" and the "accurate" preset.
+   maps `quant_error 8.8→6.5→3.3` for LsdFGioi). At `detail` 0 they are about those
+   of the "fast" preset, at 100 about half of those in the middle.
 3. Threshold-related parameters are multiplied by the combined adaptive
    factor `contrast_factor * noise_factor`.
 4. The resulting `ParamConfig` can be injected into a detector via

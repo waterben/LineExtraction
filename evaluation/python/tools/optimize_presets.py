@@ -899,8 +899,10 @@ def fixed(detector: DetectorDef, params: dict[str, Any]) -> DetectorDef:
     :rtype: DetectorDef
     """
     # A range of a switch always has both ends, but detectors take 0 and 1 as well.
+    # One set gains nothing from kept detectors, which fill the memory on many images.
     return replace(
         detector,
+        keep=False,
         params=[
             (name, "float", params[name], params[name], 1.0)
             if ptype == "float"
