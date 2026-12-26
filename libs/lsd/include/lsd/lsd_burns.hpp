@@ -132,6 +132,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
   typedef typename LsdBase<FT, LPT>::ImageData ImageData;                  ///< Image data type
   typedef std::vector<PT> PointVector;                                     ///< Vector of points
 
+  using LsdBase<FT, LPT>::imageData;
+
   /// @brief Create a Burns line detector with specified parameters.
   /// The Burns algorithm uses gradient thresholding and directional partitioning
   /// to segment edges, then fits lines to connected components.

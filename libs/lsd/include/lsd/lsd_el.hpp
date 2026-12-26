@@ -227,13 +227,22 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
     return dsc;
   }
 
+  /// @brief Get a single auxiliary image data layer by name.
+  /// Computes only that layer, so asking for another one than "dir" leaves the direction uncomputed.
+  /// @param name Name of the data layer, as in imageDataDescriptor()
+  /// @return The layer, or an empty Mat for a name the descriptor does not have
+  virtual const cv::Mat imageData(const std::string& name) const final {
+    if (name == "gx") return esource_.gx();
+    if (name == "gy") return esource_.gy();
+    if (name == "dir") return esource_.direction();
+    if (name == "mag") return esource_.magnitude();
+    if (name == "edge_map") return esource_.directionMap();
+    return cv::Mat();
+  }
+
   virtual const ImageData& imageData() const final {
     if (imageData_.empty()) {
-      imageData_.push_back(esource_.gx());
-      imageData_.push_back(esource_.gy());
-      imageData_.push_back(esource_.direction());
-      imageData_.push_back(esource_.magnitude());
-      imageData_.push_back(esource_.directionMap());
+      for (const DataDescriptorEntry& entry : imageDataDescriptor()) imageData_.push_back(imageData(entry.name));
     }
     return imageData_;
   }

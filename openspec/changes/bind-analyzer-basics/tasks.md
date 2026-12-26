@@ -88,26 +88,78 @@ Touches: `libs/imgproc/python/`, `libs/lsd/python/README.md`, `libs/lsd/python/s
 Depends: WP-001, WP-002
 Touches: `libs/edge/`, `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/python/`
 
-- [ ] 3.1 All lines of a detection arrive as one array
+- [x] 3.1 All lines of a detection arrive as one array
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestArrays::test_line_segments_array_matches_segments` -- fails today because no such method exists
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
-- [ ] 3.2 A function labels each pixel with its edge segment
+  - Outcome: `LsdBase.line_segments_array()` fills an `(n, 6)` array of the
+    detector's number type in one C++ loop, so every detector inherits it.
+    `bazel test //libs/lsd/python:all`: 2 of 2 passed. The method is new, so
+    the binding of `HEAD` has nothing to call. The test asserts, for the seven
+    detectors in both number types, that the array is C-contiguous, equals the
+    values read from `line_segments()` one by one, is `(0, 6)` without lines
+    and keeps its numbers over the next `detect`. `project_overlay match` on
+    the changed paths matched no check.
+- [x] 3.2 A function labels each pixel with its edge segment
   - Test: `libs/edge/tests/test_segment_map.cpp::SegmentMap.LabelsEachPixelWithItsSegment` -- fails today because the function does not exist
   - Change: `libs/edge/include/edge/segment_map.hpp`, `libs/edge/tests/test_segment_map.cpp`, `libs/edge/README.md`
   - Validate: `bazel test //libs/edge:test_segment_map`
-- [ ] 3.3 The edge linking and pattern detectors return their maps
+  - Outcome: `lsfm::segmentMap(segments, indexes, size)` returns the
+    `CV_32SC1` label image; a segment ending beyond `indexes` or a pixel
+    outside the image throws `std::out_of_range`, so nothing is written out of
+    bounds. `bazel test //libs/edge:test_segment_map`: passed. The header is
+    new, so the test does not compile without it. It asserts every pixel of a
+    5x4 map, with -1 outside the segments and the later segment on a shared
+    pixel, a map of -1 and an empty one without segments, and the two throws.
+    `project_overlay match` on the changed paths matched no check.
+- [x] 3.3 The edge linking and pattern detectors return their maps
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestArrays::test_segment_and_pattern_maps` -- fails today because the detectors have no such methods
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
-- [ ] 3.4 Asking for one layer computes only that layer
+  - Outcome: `segment_map()` on `LsdEL` and `LsdEP` and `pattern_map()` on
+    `LsdEP` and `LsdCP` call `lsfm::segmentMap` with the size of the stored x
+    gradient and release the global lock meanwhile.
+    `bazel test //libs/lsd/python:all`: 2 of 2 passed. The methods are new, so
+    the binding of `HEAD` has nothing to call. `EdgeSegment` lists of a
+    detector are not reachable from Python, so the test draws three separate
+    disks, whose outlines are one closed edge each: in both number types each
+    map is `int32` of the image's shape, labels only pixels within 1.5 of an
+    outline, uses every label from 0 up and no other, and keeps each label on
+    one disk; `segment_map` has exactly one label per disk, `pattern_map`
+    several. It also asserts an empty array before `detect`, -1 everywhere for
+    a black image and that neither name is in EL's or EP's
+    `image_data_descriptor()`. `project_overlay match` on the changed paths
+    matched no check.
+- [x] 3.4 Asking for one layer computes only that layer
   - Test: `libs/lsd/tests/test_lsd_implementations.cpp::LSDTest.NamedLayerLeavesDirectionUncomputed` -- fails today because `imageData(name)` builds every layer; it also compares each layer read by name with the one in the list
   - Change: `libs/lsd/include/lsd/ld_base.hpp`, `libs/lsd/include/lsd/lsd_el.hpp`, `libs/lsd/include/lsd/lsd_ep.hpp`, `libs/lsd/include/lsd/lsd_hcv.hpp`, `libs/lsd/tests/test_lsd_implementations.cpp`
   - Validate: `bazel test //libs/lsd/...`
-- [ ] 3.5 Another Python thread keeps running while a layer is computed
+  - Outcome: `imageData(name)` is virtual; `LsdEL`, `LsdEP`, `LdHough` and
+    `LsdHoughP` answer it from their edge source without building the list,
+    and `LsdLd` and `LsdLdES` (`lsd_ld.hpp`) forward to the line detector the
+    same way. `LsdBurns` (`lsd_burns.hpp`) needed
+    `using LsdBase<FT, LPT>::imageData;`, or `-Woverloaded-virtual` fails the
+    build. `bazel test //libs/lsd/...`: 12 of 12 passed; `bazel build //...`:
+    passed. With the headers of `HEAD` put back for one run, the test failed
+    for all six detectors it uses. It asserts that `detect` and reading every
+    layer but `dir`, and an unknown name, which gives an empty `Mat`, leave the
+    direction uncomputed, and that each layer read by name has the data, size
+    and type of its entry in the list. `project_overlay match` on the changed
+    paths matched no check.
+- [x] 3.5 Another Python thread keeps running while a layer is computed
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestThreads::test_layer_lets_other_threads_run` -- fails today because `image_data_by_name` keeps the global lock
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
+  - Outcome: `image_data_by_name` and the `image_data` bindings of `le_lsd`
+    release the global lock during the C++ call. `LsdFGioi` and `LsdEDLZ`
+    inherit the released `image_data_by_name`, which reads only stored layers
+    there. `bazel test //libs/lsd/python:all`: 2 of 2 passed; `test_le_lsd`
+    with `--runs_per_test=20`: passed 20 times. With the releases of these two
+    methods taken out for one run, all six new cases failed with 1 tick during
+    0.038 s to 0.050 s. The test asserts that a second Python thread ticks at
+    least five times while `LsdEL`, `LsdEP` and `LsdHoughP` compute the
+    direction, asked for by name and with all layers. `project_overlay match`
+    on the changed paths matched no check.
 
 ## 4. WP-004 Sample the profile of a line
 

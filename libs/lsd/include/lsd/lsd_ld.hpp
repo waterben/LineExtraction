@@ -18,7 +18,6 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
-#include <cstddef>
 #include <string>
 
 namespace lsfm {
@@ -198,6 +197,11 @@ class LsdLd : public LsdExt<typename LD::float_type, LPT, PT> {
   /// @brief Get descriptor information for auxiliary image data.
   /// @return Data descriptor from the underlying line detector
   virtual const DataDescriptor& imageDataDescriptor() const final { return lineDetector_.imageDataDescriptor(); }
+
+  /// @brief Get a single auxiliary image data layer by name.
+  /// @param name Name of the data layer, as in imageDataDescriptor()
+  /// @return The layer of the underlying line detector, or an empty Mat for a name it does not have
+  virtual const cv::Mat imageData(const std::string& name) const final { return lineDetector_.imageData(name); }
 
   /// @brief Get auxiliary image data computed during detection.
   /// @return Image data layers from the underlying line detector
@@ -460,31 +464,27 @@ class LsdLdES : public LsdExt<typename LD::float_type, LPT, PT> {
     return dsc;
   }
 
+  /// @brief Get a single auxiliary image data layer by name.
+  /// The gradient, direction and edge maps are those of the edge source, which was traced; every other layer is the
+  /// line detector's. Only the layer asked for is computed.
+  /// @param name Name of the data layer, as in imageDataDescriptor()
+  /// @return The layer, or an empty Mat for a name the descriptor does not have
+  virtual const cv::Mat imageData(const std::string& name) const final {
+    if (name == "gx") return esource_.gx();
+    if (name == "gy") return esource_.gy();
+    if (name == "dir") return esource_.direction();
+    if (name == "mag") return esource_.magnitude();
+    if (name == "edge_map") return esource_.directionMap();
+    if (name == "canny_map") return binaryEdgeMap_;
+    return lineDetector_.imageData(name);
+  }
+
   /// @brief Get auxiliary image data computed during detection.
-  /// The layers of imageDataDescriptor(), in its order. The gradient,
-  /// direction and edge maps are those of the edge source, which was traced;
-  /// every other layer is the line detector's.
+  /// The layers of imageDataDescriptor(), in its order, each as imageData(name) returns it.
   /// @return Vector of image data layers
   virtual const ImageData& imageData() const final {
     if (imageData_.empty()) {
-      const DataDescriptor& dsc = imageDataDescriptor();
-      for (std::size_t i = 0; i != dsc.size(); ++i) {
-        const std::string& name = dsc[i].name;
-        if (name == "gx")
-          imageData_.push_back(esource_.gx());
-        else if (name == "gy")
-          imageData_.push_back(esource_.gy());
-        else if (name == "dir")
-          imageData_.push_back(esource_.direction());
-        else if (name == "mag")
-          imageData_.push_back(esource_.magnitude());
-        else if (name == "edge_map")
-          imageData_.push_back(esource_.directionMap());
-        else if (name == "canny_map")
-          imageData_.push_back(binaryEdgeMap_);
-        else
-          imageData_.push_back(lineDetector_.imageData()[i]);
-      }
+      for (const DataDescriptorEntry& entry : imageDataDescriptor()) imageData_.push_back(imageData(entry.name));
     }
     return imageData_;
   }

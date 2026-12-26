@@ -112,10 +112,12 @@ class LdBase : public ValueManager {
   }
 
   /// @brief Get a single auxiliary image data layer by name.
-  /// Searches for a data layer with the given name and returns it, or an empty Mat if not found.
+  /// Searches for a data layer with the given name and returns it, or an empty Mat if not found. The result is the
+  /// entry of imageData() for that name. This implementation reads it from that list, so it computes every layer; a
+  /// detector that computes a layer only on request overrides it and computes the one asked for.
   /// @param name Name of the data layer (e.g., "gradient_magnitude")
   /// @return The requested image data as cv::Mat, or empty Mat if not found
-  const cv::Mat imageData(const std::string& name) const {
+  virtual const cv::Mat imageData(const std::string& name) const {
     const DataDescriptor& data = imageDataDescriptor();
     typename DataDescriptor::const_iterator f =
         find_if(data.begin(), data.end(), [&name](const DataDescriptorEntry& e) { return (e.name == name); });

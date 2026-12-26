@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pytest
@@ -646,6 +647,112 @@ class TestLineGraph:
 
 
 # ============================================================================
+# Arrays
+# ============================================================================
+
+
+DETECTORS = ["LsdCC", "LsdCP", "LsdBurns", "LsdFBW", "LsdEL", "LsdEP", "LsdHoughP"]
+
+
+def _segment_rows(segments: list[Any]) -> list[list[float]]:
+    """Read the numbers of every segment one by one.
+
+    :param segments: The segments of a detection.
+    :return: x1, y1, x2, y2, normal_x, normal_y of each segment.
+    """
+    return [
+        [*s.start_point(), *s.end_point(), s.normal_x, s.normal_y] for s in segments
+    ]
+
+
+class TestArrays:
+    """Results of a detection arrive as arrays."""
+
+    @pytest.mark.parametrize(
+        "suffix, dtype", [("", np.float32), ("_f64", np.float64)], ids=["f32", "f64"]
+    )
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_line_segments_array_matches_segments(
+        self, name: str, suffix: str, dtype: type, square_image_u8: np.ndarray
+    ) -> None:
+        detector = getattr(le_lsd, f"{name}{suffix}")()
+        empty = detector.line_segments_array()
+        assert empty.shape == (0, 6)
+        assert empty.dtype == dtype
+
+        if name == "LsdHoughP":
+            detector.set_int("hough_vote_th", 20)
+        detector.detect(square_image_u8)
+        segments = detector.line_segments()
+        assert segments
+        array = detector.line_segments_array()
+        assert array.shape == (len(segments), 6)
+        assert array.dtype == dtype
+        assert array.flags.c_contiguous
+        np.testing.assert_array_equal(array, _segment_rows(segments))
+
+        # the array owns its numbers, the next detection leaves them alone
+        kept = array.copy()
+        detector.detect(np.zeros_like(square_image_u8))
+        assert detector.line_segments_array().shape == (0, 6)
+        np.testing.assert_array_equal(array, kept)
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"], ids=["f32", "f64"])
+    @pytest.mark.parametrize(
+        "name, method",
+        [
+            ("LsdEL", "segment_map"),
+            ("LsdEP", "segment_map"),
+            ("LsdEP", "pattern_map"),
+            ("LsdCP", "pattern_map"),
+        ],
+    )
+    def test_segment_and_pattern_maps(
+        self, name: str, method: str, suffix: str
+    ) -> None:
+        detector = getattr(le_lsd, f"{name}{suffix}")()
+        read_map = getattr(detector, method)
+        empty = read_map()
+        assert empty.size == 0
+        assert empty.dtype == np.int32
+
+        # separate disks: each outline is one closed edge, made of many patterns
+        disks = [(50, 50, 30), (170, 60, 40), (110, 150, 35)]
+        rows, cols = np.mgrid[0:200, 0:240]
+        img = np.zeros(rows.shape, dtype=np.uint8)
+        distances = []
+        for x, y, radius in disks:
+            distance = np.hypot(cols - x, rows - y)
+            img[distance <= radius] = 200
+            distances.append(np.abs(distance - radius))
+
+        detector.detect(img)
+        labels = read_map()
+        assert labels.shape == img.shape
+        assert labels.dtype == np.int32
+        # nothing but the outlines is labeled
+        assert (labels[np.min(distances, axis=0) > 1.5] == -1).all()
+
+        count = labels.max() + 1
+        np.testing.assert_array_equal(np.unique(labels), np.arange(-1, count))
+        per_disk = [set(labels[(d <= 1.5) & (labels >= 0)]) for d in distances]
+        # every label belongs to one disk
+        assert sum(len(found) for found in per_disk) == count
+        if method == "segment_map":
+            assert [len(found) for found in per_disk] == [1, 1, 1]
+        else:
+            assert min(len(found) for found in per_disk) > 1
+
+        if name != "LsdCP":
+            assert method not in [e.name for e in detector.image_data_descriptor()]
+
+        detector.detect(np.zeros_like(img))
+        nothing = read_map()
+        assert nothing.shape == img.shape
+        assert (nothing == -1).all()
+
+
+# ============================================================================
 # Threads
 # ============================================================================
 
@@ -660,7 +767,7 @@ def _noisy_image() -> np.ndarray:
     return img
 
 
-def _ticks_during(call: Callable[[], None]) -> tuple[int, float]:
+def _ticks_during(call: Callable[[], object]) -> tuple[int, float]:
     """Count how often a second Python thread runs while call() does.
 
     :param call: The work to watch.
@@ -710,6 +817,19 @@ class TestThreads:
         img = _noisy_image()
         ticks, seconds = _ticks_during(lambda: le_lsd.LsdBase.detect(detector, img))
         assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of detect"
+
+    @pytest.mark.parametrize("read", ["by_name", "all"])
+    @pytest.mark.parametrize("name", ["LsdEL", "LsdEP", "LsdHoughP"])
+    def test_layer_lets_other_threads_run(self, name: str, read: str) -> None:
+        detector = getattr(le_lsd, name)()
+        detector.detect(_noisy_image())
+        # the direction is computed when it is first read, by name or in the list
+        calls: dict[str, Callable[[], object]] = {
+            "by_name": lambda: detector.image_data_by_name("dir"),
+            "all": detector.image_data,
+        }
+        ticks, seconds = _ticks_during(calls[read])
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of reading"
 
 
 if __name__ == "__main__":

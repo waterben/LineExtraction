@@ -80,7 +80,9 @@ detector.detect(img)  # uint8 grayscale image
 
 `detect` releases Python's global lock while the C++ detector runs, so other
 Python threads keep working. Converting the image argument happens under the
-lock.
+lock. `image_data_by_name`, `image_data`, `segment_map` and `pattern_map`
+release it while the C++ side computes; handing the result to NumPy happens
+under the lock.
 
 One detector serves one thread at a time, because nothing guards it. The
 segments, lines and image layers it returned point into the detector's memory:
@@ -104,7 +106,19 @@ lines = detector.lines()  # list[Line]
 
 # Endpoint tuples
 endpoints = detector.end_points()  # list of endpoint data
+
+# All segments in one array, without a Python object per line
+array = detector.line_segments_array()  # shape (n, 6)
+x1, y1, x2, y2, normal_x, normal_y = array.T
 ```
+
+`line_segments_array()` returns a new C-contiguous array with one row per
+segment, in the order of `line_segments()`: `x1, y1, x2, y2, normal_x,
+normal_y`. Its type is the detector's number type, `float32`, or `float64` for
+the `_f64` detectors, and its shape is `(0, 6)` without lines. Unlike the
+result of `line_segments()`, the array owns its numbers, so the next `detect`
+does not change it. The normal is part of each row because the endpoints do not
+give it: a line may run either way along its normal.
 
 ### Auxiliary Image Data
 
@@ -121,6 +135,38 @@ data = detector.image_data()
 for entry, mat in zip(detector.image_data_descriptor(), data):
     print(f"{entry.name}: shape={mat.shape}, dtype={mat.dtype}")
 ```
+
+`image_data_by_name(name)` returns one layer and computes only that one, so
+reading `"mag"` from `LsdEL`, `LsdEP` or `LsdHoughP` does not compute the
+gradient direction `"dir"`. `image_data()` computes every layer. An unknown
+name gives an empty array.
+
+### Segment and Pattern Maps
+
+The edge linking and pattern detectors can say which pixel belongs to which
+edge:
+
+| Method | Detectors | Label |
+|--------|-----------|-------|
+| `segment_map()` | `LsdEL`, `LsdEP` | index of the edge segment |
+| `pattern_map()` | `LsdEP`, `LsdCP` | index of the pattern, a part of an edge |
+
+```python
+det = le_lsd.LsdEP()
+det.detect(img)
+segments = det.segment_map()  # int32, shape of img
+patterns = det.pattern_map()  # int32, shape of img
+edge_pixels = segments >= 0
+```
+
+Each call returns a new `int32` image of the input's size, with -1 outside every
+segment or pattern. Where two share a pixel, the higher index wins. Before the
+first `detect` the array is empty. `LsdEP.pattern_map()` also labels patterns of
+edges that were too short to become a segment.
+
+These maps are not entries of `image_data_descriptor()`. The layer
+`segment_map` of `LsdCC` and `LsdCP` is another image: its labels start at 1, and
+0 and negative values mean that no segment covers the pixel.
 
 ### Parameter Configuration
 

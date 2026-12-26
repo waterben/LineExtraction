@@ -146,6 +146,15 @@ detector.detect(direction_map, magnitude_map, seed_indices);
 - `EsdBase`: Base class for edge detection algorithms
 - Helper functions for segment analysis
 
+**Segment Map** (`segment_map.hpp`):
+
+- `segmentMap(segments, indexes, size)` returns a `CV_32SC1` image of `size`
+  with the index of its segment in `segments` at each pixel and -1 outside
+  every segment. `indexes` holds linear pixel indexes (`row * cols + col`), as
+  `points()` of a detector does, and each segment is a range of it. Where two
+  segments share a pixel, the later one wins. A segment that ends beyond
+  `indexes`, or a pixel outside the image, throws `std::out_of_range`.
+
 **Utilities** (`index.hpp`):
 
 - Index/coordinate conversion functions
@@ -283,6 +292,7 @@ int main() {
 | `edge_pattern.hpp` | Pattern-based edge segment detection |
 | `edge_drawing.hpp` | Drawing-based edge tracing |
 | `edge_segment.hpp` | Edge segment data structures |
+| `segment_map.hpp` | Image labeling each pixel with its edge segment |
 | `index.hpp` | Index and coordinate utilities |
 | `spe.hpp` | Sub-pixel edge localization estimators |
 | `split.hpp` | Edge segment splitting algorithms |
