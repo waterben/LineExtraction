@@ -19,3 +19,4 @@ Pillow>=10.0.0
 pybind11-stubgen==2.5.4
 rerun-sdk>=0.29.0
 tornado>=6.5
+anywidget>=0.9

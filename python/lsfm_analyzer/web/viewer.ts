@@ -3,7 +3,9 @@
  * reaches through a transport.
  *
  * `mount(element, transport)` builds the page inside a shadow root of the
- * element. Nothing here runs when the module is imported.
+ * element. The default export is what a notebook widget renders. Importing the
+ * module only registers the element `<lsfm-analyzer>`, where there is a
+ * registry to take it.
  */
 
 /** The header of a request or of an answer. */
@@ -18,6 +20,40 @@ export interface Reply {
 /** What carries requests to a session. Answers arrive in the requests' order. */
 export interface Transport {
   request(header: Header, buffers?: readonly ArrayBuffer[]): Promise<Reply>;
+}
+
+/** A transport that holds something to give back. */
+export interface ClosableTransport extends Transport {
+  /** Give up the connection; requests that are not answered yet stay so. */
+  close(): void;
+}
+
+/** What a host of the front end can be told. */
+export interface Listener {
+  /** The lines of a detection are drawn. */
+  detected?(count: number): void;
+  /**
+   * A person has selected a line, or -1 for none. `values` are x1, y1, x2, y2
+   * and the normal of the line.
+   */
+  selected?(line: number, values: number[]): void;
+  /**
+   * New lines have dropped the selection. `stale` says that a person had
+   * selected among lines that are not these.
+   */
+  dropped?(stale: boolean): void;
+}
+
+/** What `mount` returns: the view, for its host to act on. */
+export interface Mounted {
+  /** Read the session anew, which something else has changed, and detect. */
+  reload(): void;
+  /** Show what another view has made of the session, without changing it. */
+  sync(): void;
+  /** Mark a line, or none with -1, without telling the listener. */
+  select(line: number): void;
+  /** Stop drawing and telling; the element's content stays. */
+  dispose(): void;
 }
 
 /** How an answer describes one of its arrays. */
@@ -80,7 +116,7 @@ interface View {
  *
  * @param url - The server's WebSocket, `ws://127.0.0.1:PORT/ws?token=...`.
  */
-export function webSocketTransport(url: string): Transport {
+export function webSocketTransport(url: string): ClosableTransport {
   interface Waiting {
     resolve: (reply: Reply) => void;
     reject: (error: Error) => void;
@@ -126,6 +162,7 @@ export function webSocketTransport(url: string): Transport {
   };
 
   return {
+    close: () => socket.close(),
     async request(header, buffers = []) {
       // requests wait here in the order of the calls, and are sent in it
       await opened;
@@ -320,6 +357,11 @@ class Canvas {
       this.height = height;
       this.fit();
     }
+  }
+
+  /** Give the graphics context back, of which a browser has only so many. */
+  dispose(): void {
+    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
   /** Fit the next image shown, whatever its size. */
@@ -771,7 +813,7 @@ const PAGE = `
   }
   .results {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+    grid-template-columns: minmax(380px, 1fr) minmax(0, 340px);
     grid-template-rows: minmax(0, 1fr);
     border-top: 1px solid #ddd;
   }
@@ -781,6 +823,7 @@ const PAGE = `
   .head, .row {
     display: grid;
     grid-template-columns: 6ch repeat(6, minmax(0, 1fr));
+    column-gap: 6px;
     height: 20px;
     line-height: 20px;
     padding: 0 8px;
@@ -880,6 +923,8 @@ class Viewer {
   private readonly profile: HTMLCanvasElement;
   private lines: Float64Array = new Float64Array();
   private selected = -1;
+  /** Whether a person has selected a line among the lines that are shown. */
+  private picked = false;
   /** What a person wants to see: "image" or a layer's name. */
   private shown = "image";
   /** What the canvas shows, "" while that is out of date. */
@@ -895,6 +940,7 @@ class Viewer {
   constructor(
     private readonly root: ShadowRoot,
     private readonly transport: Transport,
+    private listener: Listener,
   ) {
     this.canvas = new Canvas(this.find("canvas"));
     this.status = this.find("status");
@@ -950,18 +996,32 @@ class Viewer {
         void this.load(dropped);
       }
     });
-    void this.start();
+    void this.read(true);
   }
 
-  /** Read what a session offers and what it is set to. */
-  private async start(): Promise<void> {
-    await this.change(async () => {
-      const [detector, preprocessing, parameters, layers] = await Promise.all([
+  /**
+   * Read what a session offers and what it is set to, and the image it holds if
+   * it holds one.
+   *
+   * @param detects - Whether to detect then, or to show the session's lines.
+   */
+  private async read(detects: boolean): Promise<void> {
+    const requests = async () => {
+      const [detector, preprocessing, parameters, layers, picture, found] = await Promise.all([
         this.ask({ op: "detector" }),
         this.ask({ op: "preprocessing" }),
         this.ask({ op: "parameters" }),
         this.ask({ op: "layers" }),
+        // refused where no image is loaded, which is no error here
+        this.transport.request({ op: "prepared_image" }),
+        detects ? null : this.ask({ op: "lines" }),
       ]);
+      if (picture.header.status === "ok") {
+        this.hasImage = true;
+        this.prepared = grayOf(picture, 0);
+        this.imageStale = false;
+        this.drawn = "";
+      }
       this.offer(layers.header.layers as Layer[]);
       const names = detector.header.detectors as string[];
       this.detector.replaceChildren(...names.map((name) => new Option(name)));
@@ -973,7 +1033,53 @@ class Viewer {
       );
       this.preprocessing = preprocessing.header.preprocessing as Preprocessing;
       this.parameters = parameters.header.parameters as Parameter[];
-    });
+      if (found !== null && this.hasImage) {
+        this.showFound(found);
+      }
+    };
+    await this.change(requests, detects);
+  }
+
+  /** Show the lines the session holds, of an answer to `lines`. */
+  private showFound(found: Reply): void {
+    this.detected = found.header.lines !== null;
+    // a layer is fetched once nothing is unanswered
+    if (this.shown === "image" || !this.detected) {
+      this.canvas.setImage(this.prepared!, "image");
+      this.drawn = "image";
+    }
+    this.showLines(
+      this.detected ? new Float64Array(found.buffers[0]) : new Float64Array(),
+    );
+    this.showCount(this.detected ? "" : "No lines yet.");
+    if (this.detected) {
+      this.listener.detected?.(this.lines.length / 6);
+    }
+  }
+
+  reload(): void {
+    void this.read(true);
+  }
+
+  sync(): void {
+    void this.read(false);
+  }
+
+  /** Mark a line for the host, which is not told of it. */
+  choose(line: number): void {
+    const known = Number.isInteger(line) && line >= 0 && line < this.lines.length / 6;
+    // another line that the host names replaces what a person has selected
+    if (line >= 0 && line !== this.selected) {
+      this.picked = false;
+    }
+    if ((known ? line : -1) !== this.selected) {
+      this.mark(known ? line : -1, "host");
+    }
+  }
+
+  dispose(): void {
+    this.listener = {};
+    this.canvas.dispose();
   }
 
   private async setDetector(): Promise<void> {
@@ -1132,14 +1238,18 @@ class Viewer {
    * Change the session, then detect with what has become of it.
    *
    * @param requests - Sends the change and reads its answers.
+   * @param detects - Whether a detection follows; not where nothing changed.
    */
-  private async change(requests: () => Promise<void>): Promise<void> {
+  private async change(
+    requests: () => Promise<void>,
+    detects = true,
+  ): Promise<void> {
     this.error.textContent = "";
     this.pending += 1;
     this.showBusy();
     try {
       await requests();
-      this.wanted = true;
+      this.wanted ||= detects;
     } catch (error) {
       this.report(error, false);
     } finally {
@@ -1195,7 +1305,7 @@ class Viewer {
     if (this.detected && this.errorPasses) {
       this.error.textContent = "";
     }
-    this.lines =
+    const lines =
       detection.status === "fulfilled"
         ? new Float64Array(detection.value.buffers[0])
         : new Float64Array();
@@ -1208,28 +1318,54 @@ class Viewer {
     } else {
       this.drawn = "";
     }
-    this.canvas.setLines(endsOf(this.lines));
-    this.table.setLines(this.lines);
-    this.selected = -1;
-    void this.showProfile();
-    void this.readPointer();
-    this.canvas.draw();
-    const count = this.lines.length / 6;
+    this.showLines(lines);
     const time = Math.round(performance.now() - started);
+    this.showCount(this.detected ? ` in ${time} ms` : "Detection failed.");
     if (this.detected) {
-      this.status.textContent = `${count} lines in ${time} ms`;
-      this.status.dataset.count = String(count);
-    } else {
-      this.status.textContent = "Detection failed.";
-      delete this.status.dataset.count;
+      this.listener.detected?.(lines.length / 6);
     }
-    this.status.dataset.generation = String(++this.generation);
     if (image.status === "rejected") {
       throw image.reason;
     }
     if (detection.status === "rejected") {
       throw detection.reason;
     }
+  }
+
+  /** Draw other lines and list them; the selection is of the old ones. */
+  private showLines(lines: Float64Array): void {
+    const same =
+      lines.length === this.lines.length &&
+      lines.every((value, index) => Object.is(value, this.lines[index]));
+    const stale = this.picked && !same;
+    this.picked &&= same;
+    const dropped = this.selected >= 0 || stale;
+    this.lines = lines;
+    this.canvas.setLines(endsOf(lines));
+    this.table.setLines(lines);
+    this.selected = -1;
+    if (dropped) {
+      this.listener.dropped?.(stale);
+    }
+    void this.showProfile();
+    void this.readPointer();
+    this.canvas.draw();
+  }
+
+  /**
+   * State how many lines there are, or why there are none.
+   *
+   * @param note - What follows the count, or what stands in its place.
+   */
+  private showCount(note: string): void {
+    const count = this.lines.length / 6;
+    this.status.textContent = this.detected ? `${count} lines${note}` : note;
+    if (this.detected) {
+      this.status.dataset.count = String(count);
+    } else {
+      delete this.status.dataset.count;
+    }
+    this.status.dataset.generation = String(++this.generation);
   }
 
   /** Fetch the image a detection reads. */
@@ -1283,14 +1419,23 @@ class Viewer {
     }
   }
 
-  /** Select a line, or none with -1, where it was chosen. */
+  /** Select a line, or none with -1, as a person did in image or table. */
   private select(line: number, where: "image" | "table"): void {
+    this.picked = line >= 0;
+    this.mark(line, where);
+    const values = line < 0 ? [] : this.lines.subarray(6 * line, 6 * line + 6);
+    this.listener.selected?.(line, Array.from(values));
+  }
+
+  /** Mark a line everywhere and bring it into view where it was not chosen. */
+  private mark(line: number, where: "image" | "table" | "host"): void {
     this.selected = line;
     this.canvas.select(line);
     this.table.select(line);
-    if (line >= 0 && where === "image") {
+    if (line >= 0 && where !== "table") {
       this.table.reveal(line);
-    } else if (line >= 0) {
+    }
+    if (line >= 0 && where !== "image") {
       const [x1, y1, x2, y2] = this.lines.subarray(6 * line, 6 * line + 4);
       this.canvas.reveal((x1 + x2) / 2, (y1 + y2) / 2);
     }
@@ -1416,7 +1561,10 @@ function control(
   input.dataset.testid = id;
   // what is being typed is not overwritten by an answer that arrives
   input.addEventListener("input", () => (input.dataset.editing = "true"));
-  input.addEventListener("change", () => {
+  const commit = () => {
+    if (input.dataset.editing === undefined) {
+      return; // Enter has handed it on already
+    }
     delete input.dataset.editing;
     if (type === "checkbox") {
       entered(input.checked);
@@ -1426,6 +1574,13 @@ function control(
       entered(Number(input.value));
     } else {
       input.value = input.dataset.value ?? ""; // no number: the one in use
+    }
+  };
+  input.addEventListener("change", commit);
+  // a notebook's output takes Enter's default, which would raise the change
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      commit();
     }
   });
   // text that is typed and put back raises no change
@@ -1472,13 +1627,239 @@ function endsOf(lines: Float64Array): Float32Array {
  *
  * @param element - Gets a shadow root with the whole front end.
  * @param transport - Reaches the session to work on.
+ * @param listener - Told of detections and selections.
  */
-export function mount(element: HTMLElement, transport: Transport): void {
+export function mount(
+  element: HTMLElement,
+  transport: Transport,
+  listener: Listener = {},
+): Mounted {
   const root = element.attachShadow({ mode: "open" });
   root.innerHTML = PAGE;
+  let viewer: Viewer | null = null;
   try {
-    new Viewer(root, transport);
+    viewer = new Viewer(root, transport, listener);
   } catch (error) {
     root.querySelector('[data-testid="error"]')!.textContent = String(error);
   }
+  return {
+    reload: () => viewer?.reload(),
+    sync: () => viewer?.sync(),
+    select: (line) => viewer?.choose(line),
+    dispose: () => viewer?.dispose(),
+  };
+}
+
+/** The height the front end gets where its place gives it none. */
+const HEIGHT = "640px";
+
+/** The model of a notebook widget, as anywidget hands it to `render`. */
+interface Model {
+  get(name: string): unknown;
+  set(name: string, value: unknown): void;
+  save_changes(): void;
+  send(content: unknown, callbacks?: unknown, buffers?: ArrayBuffer[]): void;
+  on(name: string, call: (content: Header, buffers: Binary[]) => void): void;
+  off(name: string, call: (content: Header, buffers: Binary[]) => void): void;
+}
+
+/** A buffer as a notebook hands it over. */
+type Binary = ArrayBuffer | ArrayBufferView;
+
+/** The bytes of a buffer on their own, aligned for any typed array. */
+function bytesOf(buffer: Binary): ArrayBuffer {
+  if (!ArrayBuffer.isView(buffer)) {
+    return buffer;
+  }
+  const view = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+  return view.slice().buffer as ArrayBuffer;
+}
+
+/**
+ * The most bytes of buffers a view sends: Jupyter takes 10 MiB in one message
+ * and drops the kernel's connection on a larger one. The rest is for the header.
+ */
+const MAX_SENT = 10 * 1024 * 1024 - 64 * 1024;
+
+/**
+ * Talk to the session of a widget over the notebook's messages. Every view of a
+ * widget gets every answer, so a view marks its requests as its own.
+ */
+function widgetTransport(
+  model: Model,
+): ClosableTransport & { sent(id: unknown): boolean } {
+  const own = Math.random().toString(36).slice(2);
+  const waiting = new Map<string, (reply: Reply) => void>();
+  let last = 0;
+  const receive = (content: Header, buffers: Binary[]) => {
+    const resolve = waiting.get(content.id as string);
+    if (resolve !== undefined) {
+      waiting.delete(content.id as string);
+      resolve({ header: content, buffers: buffers.map(bytesOf) });
+    }
+  };
+  model.on("msg:custom", receive);
+  return {
+    request(header, buffers = []) {
+      if (buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0) > MAX_SENT) {
+        return Promise.reject(
+          new Error(
+            "a notebook takes an upload up to 10 MiB; load a larger image in " +
+              "Python with widget.session.load_image(), then widget.refresh()",
+          ),
+        );
+      }
+      const id = `${own}:${++last}`;
+      return new Promise<Reply>((resolve) => {
+        waiting.set(id, resolve);
+        model.send({ ...header, id }, undefined, [...buffers]);
+      });
+    },
+    sent: (id) => String(id).startsWith(`${own}:`),
+    close: () => model.off("msg:custom", receive),
+  };
+}
+
+/**
+ * Show a view of a notebook widget.
+ *
+ * @param widget - The widget's model and the element of this view.
+ * @returns What removes the view again.
+ */
+function render({ model, el }: { model: Model; el: HTMLElement }): () => void {
+  const box = document.createElement("div");
+  box.style.height = HEIGHT;
+  el.append(box);
+  const transport = widgetTransport(model);
+  const view: Mounted = mount(box, transport, {
+    // show the line that is selected in Python, which drops the selection
+    // itself once the lines are others
+    detected: () => view.select(Number(model.get("selected"))),
+    selected: (line) => select(line),
+    // the kernel may have taken it for one of the new lines
+    dropped: (stale) => {
+      if (stale) {
+        select(-1);
+      }
+    },
+  });
+  const select = (line: number) => {
+    model.set("selected", line);
+    model.save_changes();
+  };
+  const follow = () => view.select(Number(model.get("selected")));
+  const reload = (content: Header) => {
+    if (content.refresh === true) {
+      view.reload();
+    } else if ("changed" in content && !transport.sent(content.changed)) {
+      view.sync();
+    }
+  };
+  model.on("change:selected", follow);
+  model.on("msg:custom", reload);
+  return () => {
+    model.off("change:selected", follow);
+    model.off("msg:custom", reload);
+    transport.close();
+    view.dispose();
+    box.remove();
+  };
+}
+
+export default { render };
+
+/**
+ * Register `<lsfm-analyzer url="ws://127.0.0.1:PORT/ws?token=...">`, the front
+ * end on the server at that address. It sends the events `lsfm-detect`, with
+ * the `count` of lines, and `lsfm-select`, with the line's `index` and its
+ * numbers as `line`, or the index -1 alone.
+ */
+function register(): void {
+  class AnalyzerElement extends HTMLElement {
+    static readonly observedAttributes = ["url"];
+    /** The address the element shows now. */
+    #url: string | null = null;
+    private shown: { box: HTMLElement; view: Mounted; close(): void } | null = null;
+
+    constructor() {
+      super();
+      const style = document.createElement("style");
+      style.textContent = `:host { display: block; height: ${HEIGHT}; }`;
+      this.attachShadow({ mode: "open" }).append(style);
+    }
+
+    get url(): string | null {
+      return this.getAttribute("url");
+    }
+
+    set url(value: string | null) {
+      if (value === null) {
+        this.removeAttribute("url");
+      } else {
+        this.setAttribute("url", value);
+      }
+    }
+
+    connectedCallback(): void {
+      // a `url` set before the element was defined hides the property
+      if (Object.prototype.hasOwnProperty.call(this, "url")) {
+        const early = this.url;
+        delete (this as { url?: string | null }).url;
+        this.url = early;
+      }
+      this.update();
+    }
+
+    disconnectedCallback(): void {
+      this.update();
+    }
+
+    attributeChangedCallback(): void {
+      this.update();
+    }
+
+    /** Show the server at the element's address, if it is in a page. */
+    private update(): void {
+      // an element that was only moved is connected and keeps its session
+      const url = this.isConnected ? this.getAttribute("url") : null;
+      if (url === this.#url) {
+        return;
+      }
+      this.#url = url;
+      this.shown?.view.dispose();
+      this.shown?.close();
+      this.shown?.box.remove();
+      this.shown = null;
+      if (url === null) {
+        return;
+      }
+      const box = document.createElement("div");
+      box.style.height = "100%";
+      this.shadowRoot!.append(box);
+      let transport: ClosableTransport;
+      try {
+        transport = webSocketTransport(url);
+      } catch (error) {
+        transport = { request: () => Promise.reject(error), close: () => {} };
+      }
+      const view = mount(box, transport, {
+        detected: (count) => this.tell("lsfm-detect", { count }),
+        selected: (index, line) =>
+          this.tell("lsfm-select", index < 0 ? { index } : { index, line }),
+        dropped: () => this.tell("lsfm-select", { index: -1 }),
+      });
+      this.shown = { box, view, close: () => transport.close() };
+    }
+
+    private tell(name: string, detail: object): void {
+      this.dispatchEvent(
+        new CustomEvent(name, { detail, bubbles: true, composed: true }),
+      );
+    }
+  }
+  customElements.define("lsfm-analyzer", AnalyzerElement);
+}
+
+if (typeof customElements !== "undefined" && !customElements.get("lsfm-analyzer")) {
+  register();
 }

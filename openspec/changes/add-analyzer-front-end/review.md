@@ -1,5 +1,15 @@
 # Review
 
+## 2026-12-26 -- fresh-context reviewer (task loop) -- d6cb583.. -- WP-003 Notebooks and other pages embed it
+
+- `fix` A change made in one view of a widget left the others with stale lines, so a selection there meant another line in Python: the widget tells the views of a changed session and the others read it without detecting, with tests.
+- `fix` The element's plain `url` field hid the attribute, so setting the property did nothing and broke a later `setAttribute`: a `#url` field and a `url` accessor that reflects the attribute, also for a value set before the element is defined, with tests.
+- `fix` The README claimed a still picture without a kernel: it shows where widgets cannot be rendered at all, JupyterLab without the model shows its own error, and after a kernel restart the cell is run again; the notebook's text says the same.
+- `fix` A line clicked while a detection ran was applied to the new lines: a selection made among replaced lines is dropped, and one set in Python after `refresh()` stays, with a test that holds and releases the answers.
+- `fix` Nothing asserted that a removed view or a changed `url` gives the WebGL context back: both assert that it is lost.
+- `fix` `docs/JUPYTER.md` did not list the new notebook: added to its table.
+- `fix` At notebook width the table's length and angle columns touched: the columns have a gap and the table keeps 380 px before the profile does, with a test.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- 7c00a01.. -- WP-002 A person detects, tunes and inspects in a browser
 
 - `fix` A control typed into and put back got no `change` and stayed marked as being edited, so no answer reached it: leaving it ends the mark and shows the value in use, with a test.

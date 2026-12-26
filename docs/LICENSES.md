@@ -91,7 +91,12 @@ not a dependency of the wheel. `ultralytics` (**AGPL-3.0**) and
 only by `examples/notebooks/demo_pytorch_esd.ipynb`. The wheel itself requires
 only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU). The web server of
 `lsfm_analyzer` (`python/lsfm_analyzer/server.py`) uses `tornado`
-(Apache-2.0); the `lsfm` wheel does not require it.
+(Apache-2.0); the `lsfm` wheel does not require it. The notebook widget of
+`lsfm_analyzer` (`python/lsfm_analyzer/widget.py`) uses `anywidget` (MIT) and
+`traitlets` (BSD-3-Clause). `anywidget` requires `ipywidgets`, `psygnal`
+(BSD-3-Clause), `typing-extensions` (PSF-2.0) and, through `ipywidgets`,
+IPython with what it needs, all under BSD, MIT, ISC or Apache-2.0 licenses;
+the `lsfm` wheel does not require them either.
 
 ## Development tools of the front end
 

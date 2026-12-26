@@ -4,10 +4,13 @@ The state of one Line Analyzer session -- image, preprocessing, detector,
 parameters, presets, lines and layers -- and a request interface that any front
 end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
 web framework, no GUI and no contrib module. The web server,
-`lsfm_analyzer.server`, needs `tornado` besides.
+`lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
+`lsfm_analyzer.widget`, needs `anywidget`.
 
 To detect, tune and inspect lines in a browser, start the
-[web server](#web-server), which serves [the page](#the-page).
+[web server](#web-server), which serves [the page](#the-page). The same front
+end runs in a [notebook](#notebook-widget) and as an
+[element in another page](#html-element).
 
 ## Usage
 
@@ -266,12 +269,96 @@ python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
 ```
 
 `static/index.html` is written by hand. `viewer.js` exports
-`mount(element, transport)`, which builds the page in a shadow root of the
-element, and `webSocketTransport(url)`; any object with a
+`mount(element, transport, listener)`, which builds the page in a shadow root of
+the element, and `webSocketTransport(url)`; any object with a
 `request(header, buffers)` that resolves to `{header, buffers}`, in the order of
-the calls, is a transport. See
+the calls, is a transport. Its default export is what the widget renders, and
+importing it registers the [element](#html-element). See
 [the front end's checks](../../docs/development/ci.md#the-front-ends-checks)
 for what `test-browser` installs.
+
+## Notebook widget
+
+In Jupyter, `AnalyzerWidget` shows [the page](#the-page) in a cell's output,
+on a session in the kernel. It needs no server and no network port:
+
+```python
+from lsfm_analyzer.widget import AnalyzerWidget
+
+widget = AnalyzerWidget("resources/windmill.jpg")
+widget  # the last line of a cell shows it
+```
+
+and in later cells:
+
+```python
+widget.lines  # the current lines, (n, 6), or None
+widget.selected  # the index of the selected line, -1 for none
+widget.session.parameters()  # the Session behind the views
+widget.session.apply_preset("accurate")
+widget.refresh()  # the views read the session anew
+```
+
+`AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
+file's path, the content of an image file or an 8-bit array, and detects it at
+once. Instead of a detector's name it takes a `Session`, which it leaves as it
+is. `selected` is a synced `traitlets` attribute, which can be observed and set;
+it is -1 again once the lines are others.
+
+Every display of a widget is a view on the same session. What one view changes,
+the others show at once, without detecting again.
+
+A display of a widget that holds an image has a PNG of the prepared image with
+its lines beside the view, its longer side at most 1024 pixels. It is of the
+moment of the display, and does not follow the view. It is what a reader sees
+where widgets cannot be rendered at all, such as on a code hosting site.
+JupyterLab, opening a saved notebook without the widget's model, shows its own
+error in place of the view instead. After a kernel restart, run the cell again
+to get a view that works.
+
+Jupyter takes 10 MiB in one message, so a view refuses a larger upload: load
+such an image in Python with `widget.session.load_image()` and call
+`widget.refresh()`. A request is answered when the kernel gets to it, after a
+cell that is running.
+
+Under Bazel, depend on `//python/lsfm_analyzer:widget`. The
+[example notebook](../../examples/notebooks/demo_web_line_analyzer.ipynb)
+goes through all of this.
+
+## HTML element
+
+A page of another application embeds [the page](#the-page) as an element. It
+loads the script from a running [server](#web-server), which has to be told the
+page's origin, such as with `--allow-origin http://localhost:8000`:
+
+```html
+<script type="module" src="http://127.0.0.1:8765/viewer.js"></script>
+<lsfm-analyzer url="ws://127.0.0.1:8765/ws?token=TOKEN"></lsfm-analyzer>
+```
+
+`TOKEN` is the server's `token`, which the application that starts the server
+passes to its page. Whoever has it can use the server until it stops.
+
+The element is 640 pixels high unless the page's styles say otherwise. A new
+`url`, set as the attribute or as the property, closes its connection and starts
+over with a new session, as removing the element closes it; moving it within the page keeps it. It does not connect
+again by itself once a connection is lost.
+
+It tells the page by events, which bubble and leave a shadow root:
+
+| Event | `detail` |
+| --- | --- |
+| `lsfm-detect` | `{count}`, after each detection that succeeds. |
+| `lsfm-select` | `{index, line}` when a line is selected, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click or by a new detection. |
+
+### Chromium's local network access
+
+A page served by this machine itself, on `127.0.0.1` or `localhost`, loads the
+script and connects without more ado. For a page from a public address,
+Chromium asks its user for permission to reach the loopback address, and blocks
+both the script and the socket until it is granted (seen in Chromium 159; the
+browser's permission is `local-network-access`). The server has nothing to send
+for this.
 
 ## Limits
 
@@ -300,5 +387,5 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 
 ```bash
 bazel test //python/lsfm_analyzer:all
-python3 -m tools.ci.targets run test-browser   # the page, in a real browser
+python3 -m tools.ci.targets run test-browser   # page, widget and element in a real browser
 ```

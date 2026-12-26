@@ -17,6 +17,8 @@ dependencies = [
     "requests>=2.32.4",
     # The web server of lsfm_analyzer.
     "tornado>=6.5",
+    # The notebook widget of lsfm_analyzer.
+    "anywidget>=0.9",
     "urllib3==1.26.6",
     "xmljson==0.2.1",
     "pre-commit>=3.0.0",

@@ -7,6 +7,7 @@ browser or binding is a failure.
 
 from __future__ import annotations
 
+import base64
 import io
 import os
 import shutil
@@ -15,22 +16,28 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
-from PIL import Image
+from PIL import Image, ImageDraw
 
 if os.environ.get("LSFM_BROWSER_TESTS") != "1":
     pytest.skip("LSFM_BROWSER_TESTS=1 runs the browser tests", allow_module_level=True)
 
 from lsfm_analyzer import AnalyzerError, Session, server
-from playwright.sync_api import Browser, Page, expect, sync_playwright
+from lsfm_analyzer.widget import AnalyzerWidget
+from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
 
 _ROOT = Path(__file__).parents[3]
 _STATIC = Path(__file__).parents[1] / "static"
+
+#: What holds a front end: its page, or the element of one view on a page.
+_Holder = Page | Locator
 
 #: The size of the drawn test image, width by height.
 _WIDTH, _HEIGHT = 320, 240
@@ -94,7 +101,7 @@ def page(browser: Browser, running: server.BackgroundServer) -> Iterator[Page]:
     assert errors == []
 
 
-def _part(page: Page, name: str) -> Any:
+def _part(page: _Holder, name: str) -> Any:
     """An element of the front end, by its test id."""
     return page.locator(f'[data-testid="{name}"]')
 
@@ -140,12 +147,12 @@ def _hold(
     return release
 
 
-def _settled(page: Page) -> None:
+def _settled(page: _Holder) -> None:
     """Wait until no request that changes what is shown is unanswered."""
     expect(_part(page, "status")).to_have_attribute("data-busy", "false")
 
 
-def _upload(page: Page, data: bytes, name: str = "image.png") -> None:
+def _upload(page: _Holder, data: bytes, name: str = "image.png") -> None:
     _part(page, "file").set_input_files(
         {"name": name, "mimeType": "image/png", "buffer": data}
     )
@@ -159,7 +166,7 @@ def _load(page: Page, pixels: NDArray[np.uint8] | None = None) -> None:
     _settled(page)
 
 
-def _count(page: Page, lines: int) -> None:
+def _count(page: _Holder, lines: int) -> None:
     """Wait until the page states this number of lines."""
     expect(_part(page, "status")).to_have_attribute("data-count", str(lines))
 
@@ -179,13 +186,13 @@ def _session(pixels: NDArray[np.uint8] | None = None) -> Session:
     return session
 
 
-def _shot(page: Page, name: str) -> NDArray[np.int16]:
+def _shot(page: _Holder, name: str) -> NDArray[np.int16]:
     """What an element shows, as RGB."""
     shot = _part(page, name).screenshot()
     return np.asarray(Image.open(io.BytesIO(shot)).convert("RGB"), dtype=np.int16)
 
 
-def _canvas(page: Page) -> NDArray[np.int16]:
+def _canvas(page: _Holder) -> NDArray[np.int16]:
     return _shot(page, "canvas")
 
 
@@ -195,13 +202,17 @@ def _line_pixels(shown: NDArray[np.int16]) -> int:
     return int(((red > 200) & (green > 120) & (green < 220) & (blue < 90)).sum())
 
 
+#: Whether a canvas has given its graphics context back.
+_LOST = "canvas => canvas.getContext('webgl2').isContextLost()"
+
+
 def _session_of(detector: str) -> Session:
     session = _session()
     session.set_detector(detector)
     return session
 
 
-def _view(page: Page) -> tuple[float, float, float]:
+def _view(page: _Holder) -> tuple[float, float, float]:
     """The canvas's view: screen pixels per image pixel and the image's corner."""
     text = _part(page, "canvas").get_attribute("data-view")
     assert text is not None
@@ -299,7 +310,7 @@ class TestShow:
         expect(_part(page, "error")).to_contain_text("cannot be decoded")
 
 
-def _set(page: Page, name: str, value: str) -> None:
+def _set(page: _Holder, name: str, value: str) -> None:
     """Enter a value into a control, as a person does, and leave it."""
     _part(page, name).fill(value)
     _part(page, name).press("Enter")
@@ -526,7 +537,7 @@ class TestTune:
 _OFFSETS = list(range(-5, 6))
 
 
-def _at(page: Page, x: float, y: float) -> tuple[float, float]:
+def _at(page: _Holder, x: float, y: float) -> tuple[float, float]:
     """Where the image position (x, y), in pixels, is in the browser's window."""
     box = _part(page, "canvas").bounding_box()
     assert box is not None
@@ -543,11 +554,11 @@ def _distinct(value: Callable[[int, int], int], y: int) -> tuple[int, int]:
     raise AssertionError(f"row {y} has no pixel that differs from its neighbors")
 
 
-def _middle(page: Page, line: NDArray[np.float64]) -> tuple[float, float]:
+def _middle(page: _Holder, line: NDArray[np.float64]) -> tuple[float, float]:
     return _at(page, (line[0] + line[2]) / 2, (line[1] + line[3]) / 2)
 
 
-def _row(page: Page, line: int) -> Any:
+def _row(page: _Holder, line: int) -> Any:
     return page.locator(f'[data-testid="row"][data-line="{line}"]')
 
 
@@ -720,6 +731,36 @@ class TestInspect:
 
         expect(_part(page, "canvas")).to_have_attribute("data-selected", "-1")
 
+    def test_the_columns_of_a_narrow_table_stay_apart(self, page: Page) -> None:
+        # as wide as a notebook's output
+        page.set_viewport_size({"width": 960, "height": 800})
+        shape = Image.new("L", (_WIDTH, _HEIGHT), 40)
+        # sides that run at angles of three digits, both ways
+        ImageDraw.Draw(shape).polygon([(60, 40), (280, 90), (150, 210)], fill=200)
+        _load(page, np.asarray(shape))
+        expect(_part(page, "row")).not_to_have_count(0)
+        assert any(
+            len(text) == 6 and text.startswith("-1")
+            for text in _part(page, "row").locator("span").all_inner_texts()
+        )
+
+        nearest = page.evaluate(
+            """() => {
+                const root = document.getElementById("analyzer").shadowRoot;
+                const gaps = [...root.querySelectorAll(".head, .row")].flatMap((row) => {
+                    const texts = [...row.children].map((cell) => {
+                        const range = document.createRange();
+                        range.selectNodeContents(cell);
+                        return range.getBoundingClientRect();
+                    });
+                    return texts.slice(1).map((next, at) => next.left - texts[at].right);
+                });
+                return Math.min(...gaps);
+            }"""
+        )
+
+        assert nearest >= 4
+
     def test_ten_thousand_lines_keep_the_table_small(self, page: Page) -> None:
         pixels = np.full((1100, 1200), 40, dtype=np.uint8)
         for y in range(4, 1100 - 22, 22):
@@ -736,6 +777,599 @@ class TestInspect:
         _part(page, "table").evaluate("table => table.scrollTo(0, table.scrollHeight)")
         expect(_row(page, count - 1)).to_be_in_viewport()
         assert rows.count() < 100
+
+
+# What a notebook's front end gives the widget's script: the model that all
+# views of one widget share. Its messages go to the real widget in Python.
+_NOTEBOOK = """
+async ({ source, selected }) => {
+  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  const widget = (await import(url)).default;
+  const state = { selected };
+  const changed = new Set();
+  const listeners = new Map();
+  const of = (name) => listeners.get(name) ?? listeners.set(name, new Set()).get(name);
+  const emit = (name, ...values) => [...of(name)].forEach((call) => call(...values));
+  const change = (name, value) => {
+    if (state[name] !== value) {
+      state[name] = value;
+      emit(`change:${name}`);
+    }
+  };
+  const text = (buffer) => btoa(Array.from(new Uint8Array(buffer),
+    (byte) => String.fromCharCode(byte)).join(""));
+  // as in ipywidgets: until the kernel has echoed what was saved, its older
+  // value of that attribute is not taken
+  const unechoed = new Map();
+  const count = (name, by) => unechoed.set(name, (unechoed.get(name) ?? 0) + by);
+  const binary = (encoded) =>
+    new DataView(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer);
+  let held = null;
+  const deliver = (messages) => {
+    for (const { data, buffers } of messages) {
+      if (data.method === "custom") {
+        emit("msg:custom", data.content, buffers.map(binary));
+      } else if (data.method === "echo_update") {
+        Object.keys(data.state).forEach((name) => count(name, -1));
+      } else {
+        Object.entries(data.state)
+          .filter(([name]) => !(unechoed.get(name) > 0))
+          .forEach(([name, value]) => change(name, value));
+      }
+    }
+  };
+  window.fromKernel = (messages) =>
+    held === null ? deliver(messages) : held.push(...messages);
+  window.hold = () => (held = []);
+  window.release = () => {
+    const messages = held;
+    held = null;
+    deliver(messages);
+  };
+  const toKernel = async (data, buffers) =>
+    window.fromKernel(await window.kernel(data, buffers.map(text)));
+  const model = {
+    get: (name) => state[name],
+    set: (name, value) => {
+      if (state[name] !== value) {
+        changed.add(name);
+        change(name, value);
+      }
+    },
+    save_changes: () => {
+      if (changed.size > 0) {
+        const values = Object.fromEntries([...changed].map((n) => [n, state[n]]));
+        changed.forEach((name) => count(name, 1));
+        changed.clear();
+        void toKernel({ method: "update", state: values, buffer_paths: [] }, []);
+      }
+    },
+    send: (content, callbacks, buffers = []) =>
+      void toKernel({ method: "custom", content }, buffers),
+    on: (name, call) => of(name).add(call),
+    off: (name, call) => of(name).delete(call),
+  };
+  const removals = {};
+  window.show = (id) => {
+    const element = document.getElementById(id);
+    removals[id] = widget.render({ model, el: element });
+  };
+  window.remove = (id) => removals[id]();
+  window.listening = () =>
+    [...listeners.values()].reduce((sum, calls) => sum + calls.size, 0);
+}
+"""
+
+
+class _Notebook:
+    """A page on which views of one widget talk to it, as in a notebook."""
+
+    def __init__(self, page: Page, widget: AnalyzerWidget) -> None:
+        self.page = page
+        self.widget = widget
+        #: The id of every request the views have sent.
+        self.ids: list[str] = []
+        self._outbox: list[dict[str, Any]] = []
+        widget.comm.send = self._sent
+        page.set_content('<div id="a"></div><div id="b"></div>')
+        page.expose_function("kernel", self._receive)
+        page.evaluate(_NOTEBOOK, {"source": widget._esm, "selected": widget.selected})
+
+    def _sent(
+        self, data: Any = None, metadata: Any = None, buffers: Any = None
+    ) -> None:
+        encoded = [base64.b64encode(bytes(b)).decode() for b in buffers or []]
+        self._outbox.append({"data": data, "buffers": encoded})
+
+    def _take(self) -> list[dict[str, Any]]:
+        taken, self._outbox = self._outbox, []
+        return taken
+
+    def _receive(
+        self, data: dict[str, Any], buffers: list[str]
+    ) -> list[dict[str, Any]]:
+        if data["method"] == "custom":
+            self.ids.append(data["content"]["id"])
+        views = [memoryview(base64.b64decode(buffer)) for buffer in buffers]
+        self.widget._handle_msg({"content": {"data": data}, "buffers": views})
+        return self._take()
+
+    def show(self, name: str = "a") -> Locator:
+        """Display a view and return the element it is in."""
+        self.page.evaluate("name => window.show(name)", name)
+        view = self.page.locator(f"#{name}")
+        _settled(view)
+        return view
+
+    def flush(self) -> None:
+        """Hand the views what Python has sent on its own."""
+        self.page.evaluate("messages => window.fromKernel(messages)", self._take())
+
+
+class TestWidget:
+    def test_a_change_and_a_detection_reach_the_session(self, page: Page) -> None:
+        widget = AnalyzerWidget()
+        view = _Notebook(page, widget).show()
+        session = _session()
+        first = len(session.detect())
+
+        _upload(view, _png(_pixels()))
+        _count(view, first)
+        _set(view, "param-edge_min_pixels", "150")
+
+        session.set_parameters({"edge_min_pixels": 150})
+        lines = session.detect()
+        assert len(lines) != first
+        _count(view, len(lines))
+        _settled(view)
+        values = {p.name: p.value for p in widget.session.parameters()}
+        assert values["edge_min_pixels"] == 150
+        np.testing.assert_array_equal(widget.lines, lines)
+
+    def test_an_image_of_python_is_shown_with_its_lines(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+
+        view = _Notebook(page, widget).show()
+
+        lines = widget.lines
+        assert lines is not None
+        _count(view, len(lines))
+        expect(_part(view, "row")).not_to_have_count(0)
+        assert _line_pixels(_canvas(view)) > 100
+
+    def test_the_selected_line_is_synced(self, page: Page) -> None:
+        lines = _session().detect()
+        widget = AnalyzerWidget(_png(_pixels()))
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        canvas = _part(view, "canvas")
+
+        page.mouse.click(*_middle(view, lines[3]))
+        _wait_for(page, lambda: widget.selected == 3)
+        _row(view, 7).click()
+        _wait_for(page, lambda: widget.selected == 7)
+        page.mouse.click(*_at(view, 5, 5))
+        _wait_for(page, lambda: widget.selected == -1)
+
+        widget.selected = 5
+        notebook.flush()
+
+        expect(canvas).to_have_attribute("data-selected", "5")
+        expect(_row(view, 5)).to_have_attribute("aria-selected", "true")
+        expect(_part(view, "profile")).to_have_attribute("data-line", "5")
+
+        _set(view, "param-edge_min_pixels", "150")
+
+        _wait_for(page, lambda: widget.selected == -1)
+        expect(canvas).to_have_attribute("data-selected", "-1")
+
+    def test_a_selection_made_in_python_is_shown_on_display(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.selected = 2
+
+        view = _Notebook(page, widget).show()
+
+        expect(_part(view, "canvas")).to_have_attribute("data-selected", "2")
+        assert widget.selected == 2
+
+    def test_refresh_makes_the_view_reload(self, page: Page) -> None:
+        widget = AnalyzerWidget()
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        widget.session.load_image(_pixels())
+        widget.session.set_detector("LsdHoughP")
+        widget.session.set_preprocessing(scale=2)
+        count = len(widget.session.detect())
+
+        widget.refresh()
+        notebook.flush()
+
+        _count(view, count)
+        expect(_part(view, "detector")).to_have_value("LsdHoughP")
+        expect(_part(view, "scale")).to_have_value("2")
+        assert _line_pixels(_canvas(view)) > 100
+
+    def test_a_line_selected_in_python_after_a_refresh_stays(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        _row(view, 2).click()
+        _wait_for(page, lambda: widget.selected == 2)
+        widget.session.set_parameters({"edge_min_pixels": 30})
+        widget.session.detect()
+
+        widget.refresh()
+        widget.selected = 4
+        notebook.flush()
+
+        _settled(view)
+        expect(_part(view, "canvas")).to_have_attribute("data-selected", "4")
+        expect(_row(view, 4)).to_have_attribute("aria-selected", "true")
+        assert widget.selected == 4
+
+    def test_a_change_in_one_view_reaches_the_others(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _part(second, "layer").select_option("mag")
+        _settled(second)
+
+        _set(first, "param-edge_min_pixels", "150")
+
+        _settled(first)
+        lines = widget.lines
+        assert lines is not None
+        _count(second, len(lines))
+        expect(_part(second, "param-edge_min_pixels")).to_have_value("150")
+        expect(_part(second, "canvas")).to_have_attribute("data-shown", "mag")
+
+        _upload(first, _png(_textured()))
+
+        _wait_for(page, lambda: widget.session.image[210:230, 30:70].std() > 0)
+        _settled(first)
+        lines = widget.lines
+        assert lines is not None
+        _count(second, len(lines))
+
+        _row(second, 1).click()
+
+        _wait_for(page, lambda: widget.selected == 1)
+        expect(_part(first, "canvas")).to_have_attribute("data-selected", "1")
+        expect(_row(first, 1)).to_have_text(str(_row(second, 1).text_content()))
+        # the views have stopped asking
+        page.wait_for_timeout(200)
+        sent = len(notebook.ids)
+        page.wait_for_timeout(300)
+        assert len(notebook.ids) == sent
+
+    @pytest.mark.parametrize("before", [None, 1])
+    def test_a_line_clicked_while_a_detection_runs_is_dropped(
+        self, page: Page, before: int | None
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        old = len(widget.session.detect())
+        if before is not None:
+            _row(view, before).click()
+            _wait_for(page, lambda: widget.selected == before)
+        # the view does not know yet: its next detection finds other lines
+        widget.session.set_parameters({"edge_min_pixels": 150})
+        page.evaluate("window.hold()")
+        _part(view, "detect").click()
+        _wait_for(page, lambda: widget.session.lines is not None)
+        assert len(widget.session.detect()) != old
+
+        _row(view, 2).click()
+        _wait_for(page, lambda: widget.selected == 2)
+        page.evaluate("window.release()")
+
+        _settled(view)
+        _wait_for(page, lambda: widget.selected == -1)
+        expect(_part(view, "canvas")).to_have_attribute("data-selected", "-1")
+
+    def test_two_views_keep_their_answers_apart(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        page.evaluate("window.hold()")
+
+        # both views have sent as much, so only their own ids tell them apart
+        _set(first, "param-edge_min_pixels", "150")
+        _set(second, "blur", "5")
+        _wait_for(page, lambda: widget.session.preprocessing.blur == 5)
+        page.evaluate("window.release()")
+
+        count = len(widget.session.detect())
+        for view in (first, second):
+            _settled(view)
+            _count(view, count)
+            expect(_part(view, "error")).to_have_text("")
+        expect(_part(first, "param-edge_min_pixels")).to_have_value("150")
+        expect(_part(second, "scale")).to_have_value("1")
+        expect(_part(second, "blur")).to_have_value("5")
+        assert len(set(notebook.ids)) == len(notebook.ids)
+
+    def test_enter_enters_a_value_where_the_notebook_takes_its_default(
+        self, page: Page
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        view = _Notebook(page, widget).show()
+        # JupyterLab's output leaves Enter in a field without a change event
+        page.evaluate(
+            "document.addEventListener('keypress', e => e.preventDefault(), true)"
+        )
+
+        _set(view, "param-edge_min_pixels", "150")
+
+        _wait_for(page, lambda: widget.session.lines is not None)
+        _settled(view)
+        values = {p.name: p.value for p in widget.session.parameters()}
+        assert values["edge_min_pixels"] == 150
+
+    def test_an_upload_the_notebook_would_drop_is_refused(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        lines = widget.lines
+        sent = len(notebook.ids)
+
+        # Jupyter takes 10 MiB in one message and drops the kernel's connection
+        _upload(view, bytes(10 * 1024 * 1024))
+
+        expect(_part(view, "error")).to_contain_text("10 MiB")
+        expect(_part(view, "error")).to_contain_text("load_image")
+        _settled(view)
+        assert len(notebook.ids) == sent
+        np.testing.assert_array_equal(widget.lines, lines)
+
+    def test_a_removed_view_stops_listening(self, page: Page) -> None:
+        notebook = _Notebook(page, AnalyzerWidget(_pixels()))
+        view = notebook.show("a")
+        one = page.evaluate("window.listening()")
+        canvas = _part(notebook.show("b"), "canvas").element_handle()
+        assert not canvas.evaluate(_LOST)
+
+        page.evaluate("window.remove('b')")
+
+        assert canvas.evaluate(_LOST)
+        assert page.evaluate("window.listening()") == one > 0
+        page.evaluate("window.remove('a')")
+        assert page.evaluate("window.listening()") == 0
+        expect(view.locator("div")).to_have_count(0)
+
+
+_HOST_PAGE = """<!doctype html>
+<meta charset="utf-8">
+<title>A page of another application</title>
+<link rel="icon" href="data:,">
+<script>
+  window.heard = [];
+  for (const name of ["lsfm-detect", "lsfm-select"]) {
+    document.addEventListener(name, (event) => window.heard.push([name, event.detail]));
+  }
+</script>
+<script type="module" src="{script}"></script>
+<div id="frame"></div>
+<script>
+  // inside a shadow root, which an event has to leave
+  const frame = document.getElementById("frame").attachShadow({ mode: "open" });
+  frame.innerHTML = '<lsfm-analyzer url="{address}"></lsfm-analyzer>';
+</script>
+"""
+
+
+@contextmanager
+def _site() -> Iterator[tuple[str, dict[str, bytes]]]:
+    """A web server of another origin, which serves the pages put into it.
+
+    :return: Yields its origin and its pages by path.
+    """
+    pages: dict[str, bytes] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            content = pages.get(self.path)
+            self.send_response(404 if content is None else 200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(content or b"")
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as site:
+        thread = threading.Thread(target=site.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{site.server_address[1]}", pages
+        finally:
+            site.shutdown()
+            thread.join()
+
+
+def _address(analyzer: server.BackgroundServer) -> str:
+    return f"ws://127.0.0.1:{analyzer.port}/ws?token={analyzer.token}"
+
+
+def _host_page(analyzer: server.BackgroundServer) -> bytes:
+    page = _HOST_PAGE.replace("{script}", f"{analyzer.url}viewer.js")
+    return page.replace("{address}", _address(analyzer)).encode()
+
+
+@pytest.fixture
+def embedding(browser: Browser) -> Iterator[tuple[Page, server.BackgroundServer]]:
+    """A page of an allowed origin that holds the element, without an error."""
+    with _site() as (origin, pages):
+        with server.BackgroundServer(port=0, allowed_origins=[origin]) as analyzer:
+            pages["/"] = _host_page(analyzer)
+            context = browser.new_context(viewport={"width": 1200, "height": 800})
+            page = context.new_page()
+            page.set_default_timeout(15_000)
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on(
+                "console",
+                lambda message: (
+                    errors.append(message.text) if message.type == "error" else None
+                ),
+            )
+            page.goto(origin)
+            yield page, analyzer
+            context.close()
+            assert errors == []
+
+
+def _heard(page: Page, name: str) -> list[Any]:
+    """The details of the events of this name the host page has received."""
+    heard = page.evaluate("window.heard")
+    return [detail for event, detail in heard if event == name]
+
+
+class TestEmbed:
+    def test_another_page_detects_and_hears_of_it(
+        self, embedding: tuple[Page, server.BackgroundServer]
+    ) -> None:
+        page, _ = embedding
+        lines = _session().detect()
+
+        _load(page)
+
+        _count(page, len(lines))
+        assert _heard(page, "lsfm-detect") == [{"count": len(lines)}]
+        assert _heard(page, "lsfm-select") == []
+
+        page.mouse.click(*_middle(page, lines[3]))
+        _wait_for(page, lambda: len(_heard(page, "lsfm-select")) == 1)
+        _row(page, 7).click()
+        page.mouse.click(*_at(page, 5, 5))
+
+        _wait_for(page, lambda: len(_heard(page, "lsfm-select")) == 3)
+        assert _heard(page, "lsfm-select") == [
+            {"index": 3, "line": pytest.approx(lines[3].tolist())},
+            {"index": 7, "line": pytest.approx(lines[7].tolist())},
+            {"index": -1},
+        ]
+
+    def test_a_detection_that_drops_the_selection_says_so(
+        self, embedding: tuple[Page, server.BackgroundServer]
+    ) -> None:
+        page, _ = embedding
+        _load(page)
+        _row(page, 2).click()
+
+        _part(page, "detect").click()
+
+        _wait_for(page, lambda: len(_heard(page, "lsfm-detect")) == 2)
+        assert _heard(page, "lsfm-select")[-1] == {"index": -1}
+
+    def test_the_url_mounts_anew_and_removal_closes_the_socket(
+        self, embedding: tuple[Page, server.BackgroundServer]
+    ) -> None:
+        page, analyzer = embedding
+        sockets: list[Any] = []
+        # once its socket has answered, the first page cannot report it late
+        _load(page)
+        page.on("websocket", lambda socket: sockets.append(socket))
+        page.reload()
+        _load(page)
+        element = page.locator("lsfm-analyzer")
+        assert len(sockets) == 1
+
+        # another place in the page is no other address
+        element.evaluate("element => document.body.append(element)")
+        _settled(page)
+        assert len(sockets) == 1 and not sockets[0].is_closed()
+
+        canvas = _part(page, "canvas").element_handle()
+        element.evaluate(
+            "(element, url) => element.setAttribute('url', url)",
+            f"{_address(analyzer)}&again",
+        )
+
+        _wait_for(page, lambda: len(sockets) == 2 and sockets[0].is_closed())
+        assert canvas.evaluate(_LOST)
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        expect(_part(page, "canvas")).to_have_count(1)
+
+        element.evaluate("element => element.remove()")
+
+        _wait_for(page, lambda: sockets[1].is_closed())
+
+    def test_the_url_is_a_property_too(
+        self, embedding: tuple[Page, server.BackgroundServer]
+    ) -> None:
+        page, analyzer = embedding
+        sockets: list[Any] = []
+        _load(page)
+        page.on("websocket", lambda socket: sockets.append(socket))
+        element = page.locator("lsfm-analyzer")
+        address = _address(analyzer)
+        assert element.evaluate("element => element.url") == address
+
+        element.evaluate(
+            "(element, url) => { element.url = url; }", f"{address}&property"
+        )
+
+        _wait_for(page, lambda: len(sockets) == 1)
+        assert element.get_attribute("url") == f"{address}&property"
+        element.evaluate(
+            "(element, url) => element.setAttribute('url', url)", f"{address}&attribute"
+        )
+        _wait_for(page, lambda: len(sockets) == 2 and sockets[0].is_closed())
+        assert element.evaluate("element => element.url") == f"{address}&attribute"
+
+        element.evaluate("element => { element.url = null; }")
+
+        _wait_for(page, lambda: sockets[1].is_closed())
+        assert element.get_attribute("url") is None
+
+    def test_a_url_set_before_the_script_has_run_is_taken(
+        self, browser: Browser
+    ) -> None:
+        with _site() as (origin, pages):
+            with server.BackgroundServer(port=0, allowed_origins=[origin]) as analyzer:
+                pages["/"] = (
+                    '<!doctype html><link rel="icon" href="data:,">'
+                    "<lsfm-analyzer></lsfm-analyzer>"
+                    "<script>document.querySelector('lsfm-analyzer').url = "
+                    f"'{_address(analyzer)}';</script>"
+                    f'<script type="module" src="{analyzer.url}viewer.js"></script>'
+                ).encode()
+                context = browser.new_context()
+                page = context.new_page()
+
+                page.goto(origin)
+                _load(page)
+
+                _count(page, len(_session().detect()))
+                element = page.locator("lsfm-analyzer")
+                assert element.get_attribute("url") == _address(analyzer)
+                context.close()
+
+    def test_a_page_of_another_origin_gets_nothing(self, browser: Browser) -> None:
+        with _site() as (origin, pages), _site() as (allowed, _):
+            with server.BackgroundServer(port=0, allowed_origins=[allowed]) as analyzer:
+                pages["/"] = _host_page(analyzer)
+                context = browser.new_context()
+                page = context.new_page()
+                refused: list[str] = []
+                page.on("console", lambda message: refused.append(message.text))
+
+                page.goto(origin)
+
+                _wait_for(page, lambda: any("CORS" in text for text in refused))
+                assert page.evaluate("!customElements.get('lsfm-analyzer')")
+                outcome = page.evaluate(
+                    """(url) => new Promise((resolve) => {
+                        const socket = new WebSocket(url);
+                        socket.onopen = () => resolve("open");
+                        socket.onerror = () => resolve("refused");
+                    })""",
+                    _address(analyzer),
+                )
+                assert outcome == "refused"
+                context.close()
 
 
 class TestCompiled:

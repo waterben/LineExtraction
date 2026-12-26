@@ -1523,6 +1523,7 @@ name = "line-extraction-deps-env"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "anywidget" },
     { name = "debugpy" },
     { name = "gitpython" },
     { name = "ipykernel" },
@@ -1580,6 +1581,7 @@ notebooks = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anywidget", specifier = ">=0.9" },
     { name = "debugpy", specifier = "==1.8.14" },
     { name = "gitpython", specifier = "==3.1.43" },
     { name = "ipykernel", specifier = ">=6.29.0" },
