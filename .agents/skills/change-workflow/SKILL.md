@@ -88,8 +88,8 @@ runs the full gate, less what a proof for exactly the merged tree covers, when
   names, `make lint-cpp` when it touches a Bazel file, and
   `make coverage-cpp` when it changes what the tests reach. The sanitizers
   are not run before a push by default: each is a full rebuild of every
-  package, and `memory-checks.yml` checks a ready pull request that changes
-  the C++ code under both, as a full run does. Run `make sanitize-cpp-asan` and
+  package, and a full run -- scheduled where the repository turned one on, by
+  hand, or on `ci:full` -- checks under both. Run `make sanitize-cpp-asan` and
   `make sanitize-cpp-ubsan` only for a cause the `sanitizers` skill names. A
   new package needs its floor in `tools/cpp/coverage-floors.txt`.
 - **Skills under `.agents/skills/`** -- run `make agents` first, then
@@ -119,7 +119,7 @@ workflow, whatever a local run already checked. Who may start such a run, a
 manual one or one the label asks for, is stated in
 `AGENTS.md#commits-pushes-and-pull-requests`.
 In a C++ repository the heavy check is the sanitizer run, which no push
-needs by default: CI checks a ready C++ pull request under both sanitizers. When a change has
+needs by default: a full run checks under both sanitizers. When a change has
 a cause for one before its push (the `sanitizers` skill),
 `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan` run the suites under
 AddressSanitizer and UndefinedBehaviorSanitizer here. When the machine cannot,
