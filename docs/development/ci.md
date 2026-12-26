@@ -19,6 +19,7 @@ This guide explains what each run must do.
 | `.github/workflows/release.yml` | `release` | run by hand on the default branch, in the `release` environment: the next free `YYYY.MM.DD.N` version, `make check`, the release's files, and a tag and GitHub release with generated notes ([Releases](release.md)) |
 | `.github/workflows/security.yml` | `secrets`, `dependency-review` | gitleaks over the history, on every pull request and on `main`, and weekly where the `schedule` answer is `weekly`; and, on a public repository, GitHub's dependency review of a pull request's changed dependencies (a private one needs GitHub Advanced Security for it) |
 | `.github/workflows/pr-labeler.yml` | `label` | applies path and branch labels to a pull request |
+| `.github/workflows/memory-checks.yml` | `asan`, `ubsan` | `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`, one job each, tests only -- on a ready pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `tools/cpp/roots.txt`, `MODULE.bazel`, its lock, `.bazelrc`, `.bazelversion` or the setup action; `ci:skip` does not skip it, since no local proof covers a sanitizer run ([The slow jobs](#the-slow-jobs)) |
 | `.github/workflows/windows.yml` | `cpp` | the C++ libraries' tests, built natively with MSVC on GitHub's hosted Windows runner, less the contrib targets, the Python bindings and the Qt app -- on a pull request or a push to `main` that changes `libs/`, `tools/bazel/`, `MODULE.bazel`, its lock or `.bazelrc`, and by hand; `ci:skip` does not skip it, since no local proof covers Windows |
 
 ## What runs when
@@ -151,16 +152,25 @@ every slow job.
 
 A C++ change is not run under the sanitizers before it is pushed: neither a
 pull request's proof nor `make ci-verify` runs them, because each sanitizer is
-a full rebuild of every package and costs a large share of a proof. A full run
+a full rebuild of every package and costs a large share of a proof. CI
 checks under AddressSanitizer, with every feature flag in
 `tools/bazel/features` on, and under UndefinedBehaviorSanitizer. Run them
 before a push only for a cause: a change to memory ownership, lifetimes, raw
 buffers or threads that the tests reach, a crash a test cannot explain, or a
-red full run to fix: `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`.
+red CI run to fix: `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`.
 The `sanitizers` skill (`.agents/skills/sanitizers/SKILL.md`) says how to read
 a finding. `make check` does not include them.
 
-CI runs them only in a full run, in `sanitizers.yml`: on `ci.yml`'s monthly
+CI runs both in `memory-checks.yml`, on a ready pull request and on a push to
+`main` that change the C++ code or its build. Its two jobs, `Memory checks /
+asan` and `Memory checks / ubsan`, run at the same time, build only the tests
+and keep a Bazel disk cache each, apart from the gate's. A draft skips them,
+and so does a pull request labeled `ci:full`, where `sanitizers.yml` runs the
+same targets. Branch protection should not require them: on a pull request that
+changes no C++ code the workflow does not start, and a required check then
+waits forever.
+
+CI also runs them in a full run, in `sanitizers.yml`: on `ci.yml`'s monthly
 cron, by hand, and on a pull request labeled `ci:full`, draft or ready. A
 person who wants one run dispatches it, naming the choice:
 `gh workflow run sanitizers.yml --ref <branch> -f sanitizer=asan`. The choices
@@ -569,6 +579,8 @@ What a pull request labeled `ci:skip` still runs, workflow by workflow:
   beats.
 - `sanitizers.yml` is skipped: it runs only under `ci:full`, which `ci:skip`
   beats.
+- `memory-checks.yml` runs where its paths changed: it ignores the label,
+  since no local proof covers a sanitizer run.
 - `windows.yml` runs where its paths changed: it ignores the label, since
   no local proof covers a Windows build.
 - The `dev-image` job is a `ci.yml` job, so it is skipped, and a proof covers

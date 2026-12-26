@@ -155,9 +155,15 @@ Use sanitizers to detect memory errors and data races:
 bazel test --config=asan //libs/...
 bazel run --config=asan //libs/utility:test_value
 
+# Undefined Behavior Sanitizer (signed overflow, bad shifts, null access)
+bazel test --config=ubsan //libs/...
+
 # Thread Sanitizer (data races, deadlocks)
 bazel test --config=tsan //libs/...
 ```
+
+CI runs the first two on every pull request that changes the C++ code
+([CI](development/ci.md)).
 
 **Note:** Sanitizer builds are slower and use more memory. Don't combine multiple sanitizers.
 

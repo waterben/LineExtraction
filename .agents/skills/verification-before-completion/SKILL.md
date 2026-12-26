@@ -128,10 +128,11 @@ make coverage-cpp                               # line coverage against the floo
 A `(cached) PASSED` is a pass Bazel recorded earlier for the same inputs:
 evidence for those inputs, not a new run. The sanitizer and coverage runs
 are outside `make check`, so a claim that rests on them names them. CI runs
-the sanitizers and coverage only in a full run, a scheduled one where the
-repository turned it on, a manual run or a `ci:full` label. A pull request's
-proof leaves the sanitizers to that full run by default: say that they did not
-run, rather than claiming a sanitizer-clean change.
+coverage only in a full run, a scheduled one where the repository turned it
+on, a manual run or a `ci:full` label. It runs the sanitizers there too, and
+in `memory-checks.yml` on a ready pull request that changes the C++ code. A
+pull request's proof leaves the sanitizers to that run: say that they are left
+to CI, rather than claiming a sanitizer-clean change before it passed.
 
 If you changed a skill, run `make agents` and then `make agents-check`: the
 check asserts the committed `.claude` adapters reproduce byte-for-byte and

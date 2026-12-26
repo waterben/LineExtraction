@@ -1,0 +1,69 @@
+---
+name: Memory checks
+
+# The C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer, on a
+# ready pull request and on a push to main that change the C++ code or its
+# build. sanitizers.yml runs the same targets, and ThreadSanitizer, by hand
+# and under ci:full.
+"on":
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "libs/**"
+      - "tools/bazel/**"
+      - "tools/cpp/roots.txt"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/actions/setup/**"
+      - ".github/workflows/memory-checks.yml"
+  push:
+    branches: [main]
+    paths:
+      - "libs/**"
+      - "tools/bazel/**"
+      - "tools/cpp/roots.txt"
+      - "MODULE.bazel"
+      - "MODULE.bazel.lock"
+      - ".bazelrc"
+      - ".bazelversion"
+      - ".github/actions/setup/**"
+      - ".github/workflows/memory-checks.yml"
+
+concurrency:
+  group: memory-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  cpp:
+    # A draft skips it, as it skips the gate's tests. It ignores ci:skip, as
+    # windows.yml does: no local proof covers a sanitizer run. Under ci:full
+    # sanitizers.yml runs the same checks, so this one stays out.
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:full'))
+    name: ${{ matrix.sanitizer }}
+    strategy:
+      # One sanitizer's finding never hides the other's.
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, ubsan]
+    runs-on: ${{ fromJSON(!contains(github.event.pull_request.labels.*.name, 'ci:self-hosted') && (vars.LINUX_RUNS_ON || '"ubuntu-24.04"') || contains(vars.LINUX_RUNS_ON, 'self-hosted') && vars.LINUX_RUNS_ON || 'ci:self-hosted, and LINUX_RUNS_ON names no self-hosted runner') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # A disk cache of its own: under the shared name, whichever workflow
+      # finished first on main would save its objects for all of them, and the
+      # gate would find sanitizer objects it cannot use.
+      - uses: ./.github/actions/setup
+        with:
+          disk-cache: ${{ matrix.sanitizer }}
+
+      # Only what the tests need: a benchmark or an example is built but
+      # never run, so it could not report anything.
+      - name: Test the C++ libraries under the sanitizer
+        env:
+          BAZEL_FLAGS: --build_tests_only
+        run: python3 -m tools.ci.targets run sanitize-cpp-${{ matrix.sanitizer }}

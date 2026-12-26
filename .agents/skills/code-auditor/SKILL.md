@@ -121,7 +121,8 @@ Dimension-specific gates:
   For C++, `make coverage-cpp` gives each package's line coverage against
   its floor in `tools/cpp/coverage-floors.txt`, and `make sanitize-cpp
   SANITIZER=asan` and `SANITIZER=ubsan` are checks of their own, which
-  `make check` does not run; CI runs them only in a full run.
+  `make check` does not run; CI runs the sanitizers on a C++ change, in
+  `memory-checks.yml`, and coverage only in a full run.
 - **A suite outside `make check`:** if one exists and you did not run it, say
   that its dimension is source-read only.
 - **Generated files:** `make agents`, then `make agents-check` -- a

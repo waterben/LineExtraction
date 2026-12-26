@@ -63,5 +63,5 @@ run_target() {
 # fatal: the session carries on without the archives it could not fetch.
 export PATH="$HOME/.local/bin:$PATH"
 run_target prefetch-cpp >&2 \
-  || echo "online-session-setup: the prefetch-cpp target failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to a full run, and report them as not run (rerun it to see which repository it names)" >&2
+  || echo "online-session-setup: the prefetch-cpp target failed; the C++ targets that need a GitHub source archive will not build here; leave the tests to CI's gate and the sanitizers to its memory checks, and report them as not run (rerun it to see which repository it names)" >&2
 exit 0
