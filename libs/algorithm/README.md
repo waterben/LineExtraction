@@ -474,15 +474,18 @@ to 8-bit grayscale internally).
 #### Profile Hints
 
 `ImageProperties::suggest_profile()` returns a `ProfileHints` struct
-with heuristic slider suggestions and adaptive scaling factors:
+with heuristic slider suggestions and adaptive scaling factors. An image with
+the properties of a usual photo, as in York Urban and Wireframe, gets 50 for every
+slider and 1 for both factors, which are the tuned presets. Only what lies
+outside the usual range moves them:
 
 | Field | Range | Derivation Logic |
 |-------|-------|------------------|
-| `detail` | 10–90 | Increases with contrast, decreases with noise |
+| `detail` | 10–90 | Decreases with noise |
 | `gap_tolerance` | 10–90 | Increases with noise, decreases with edge density |
 | `min_length` | 10–90 | Increases with noise and edge density |
 | `precision` | 10–90 | Increases with dynamic range, decreases with noise |
-| `contrast_factor` | 0.5–2.0 | >1 for low-contrast images (raises thresholds) |
+| `contrast_factor` | 0.1–2.0 | <1 for low-contrast images (lowers thresholds, as their gradients are weak) |
 | `noise_factor` | 0.5–2.0 | >1 for noisy images (raises thresholds) |
 
 #### Usage
@@ -533,7 +536,7 @@ two multiplicative factors that modulate the parameter translation:
 
 | Factor | Range | Effect |
 |--------|-------|--------|
-| `contrast_factor` | 0.5–2.0 | Scales threshold-like parameters. >1 for low-contrast images. |
+| `contrast_factor` | 0.1–2.0 | Scales threshold-like parameters. <1 for low-contrast images. |
 | `noise_factor` | 0.5–2.0 | Scales threshold-like parameters. >1 for noisy images. |
 
 These factors are multiplied into threshold / gradient parameters during
@@ -545,10 +548,13 @@ on different image types.
 Each of the 9 detectors has its own mapping function (`map_lsd_cc()`, etc.)
 that translates the 4 human-readable sliders to a `ParamConfig` vector:
 
-1. The slider percentage is normalized to `[0, 1]`.
-2. Linear interpolation (`lerp`) maps each slider to the detector-specific
-   parameter range (e.g., `detail 0%→100%` maps `quant_error 3.0→0.5`
-   for LsdFGioi).
+1. With all sliders at 50, a detector gets its "balanced" preset of
+   `resources/presets/lsd_presets.json`, the best F1 of a search on York Urban.
+   Parameters the preset does not name keep the detector's default there.
+2. From there, each slider moves its parameters toward one value at 0 and
+   another one at 100, thresholds in logarithmic steps (e.g., `detail 0%→50%→100%`
+   maps `quant_error 9→5.2→2.4` for LsdFGioi). The ends of `detail` have about
+   the thresholds of the "fast" and the "accurate" preset.
 3. Threshold-related parameters are multiplied by the combined adaptive
    factor `contrast_factor * noise_factor`.
 4. The resulting `ParamConfig` can be injected into a detector via
@@ -558,14 +564,14 @@ that translates the 4 human-readable sliders to a `ParamConfig` vector:
 
 | DetectorId | Name | Key Mapped Parameters |
 |-----------|------|----------------------|
-| `LSD_CC` | LsdCC | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
-| `LSD_CP` | LsdCP | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
-| `LSD_BURNS` | LsdBurns | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `angle_th` |
-| `LSD_FBW` | LsdFBW | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `angle_th` |
-| `LSD_FGIOI` | LsdFGioi | `quant_error`, `angle_th`, `min_length`, `refine` |
-| `LSD_EDLZ` | LsdEDLZ | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `min_length` |
-| `LSD_EL` | LsdEL | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error` |
-| `LSD_EP` | LsdEP | `nms_th_low`, `nms_th_high`, `min_pix`, `max_gap`, `quant_error`, `pat_tol` |
+| `LSD_CC` | LsdCC | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance` |
+| `LSD_CP` | LsdCP | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `edge_pattern_tolerance` |
+| `LSD_BURNS` | LsdBurns | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_partitions` |
+| `LSD_FBW` | LsdFBW | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `angle_th` |
+| `LSD_FGIOI` | LsdFGioi | `quant_error`, `log_eps`, `angle_th`, `density_th`, `bins` |
+| `LSD_EDLZ` | LsdEDLZ | `grad_th`, `anchor_th`, `scan_int`, `min_len`, `fit_error`, `validate` |
+| `LSD_EL` | LsdEL | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `split_min_length`, `nfa_precision` |
+| `LSD_EP` | LsdEP | `nms_th_low`, `nms_th_high`, `edge_min_pixels`, `edge_max_gap`, `split_error_distance`, `split_min_length`, `edge_pat_tol` |
 | `LSD_HOUGHP` | LsdHoughP | `nms_th_low`, `nms_th_high`, `hough_rho`, `hough_theta`, `hough_vote_th`, `edge_min_len`, `edge_max_gap` |
 
 #### Usage
@@ -836,14 +842,17 @@ libs/algorithm/
 | `GroundTruthTest` | 1 | make_entry |
 | `SearchResultTest` | 1 | top_n |
 
-**test_detector_profile** (31 tests):
+**test_detector_profile** (33 tests):
 
 | Suite | Tests | Description |
 |-------|-------|-------------|
 | `ImageAnalyzerTest` | 6 | Uniform, high contrast, noisy, empty throws, color, range validation |
-| `ProfileHintsTest` | 3 | Suggest from uniform, high noise factors, clamp |
+| `ProfileHintsTest` | 5 | Suggest from uniform, a usual photo keeps the presets, thresholds follow the contrast, noise factors, clamp |
 | `DetectorProfileTest` | 21 | Construction, from_hints, from_image, setters, name resolution, params for all 9 detectors, monotonicity (detail/gap/length/precision), adaptive factors, extreme values |
 | `IntegrationTest` | 1 | Analyze → profile → params for all detectors |
+
+**test_lsd_presets** (2 tests): the shipped presets of a detector name the same
+parameters, and `DetectorProfile` with every slider at 50 gives the "balanced" one.
 
 ### Python Tests (pytest)
 

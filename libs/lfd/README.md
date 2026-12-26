@@ -103,7 +103,9 @@ std::vector<cv::DMatch> checked = lsfm::matchingLRcheck(img0, img1, lines0, line
 - Compares the angle, the crossing point and the distances of two lines of one
   image with the ones of their matches in the other image, so the images may be
   shifted, turned and scaled against each other. A match must also lie on the same
-  side of the others in both images
+  side of the others in both images. Closer than 2 pixels to a line has no side,
+  and beyond the ends of a line that tolerance grows by 2 pixels per two lengths
+  of the line, because a small error of its direction moves its extension further
 - Drops candidates with a descriptor distance above 0.35
 - Needs at least two candidates that agree; time and memory grow with the square
   of the number of candidates, so filter them first

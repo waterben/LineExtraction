@@ -4,7 +4,7 @@ Note: This application requires Qt5 and OpenGL.
 Build with: bazel build //apps/line_analyzer:app_line_analyzer
 """
 
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//tools/bazel:copts.bzl", "LE_COPTS_COMPAT")
 load("//tools/bazel:qt5.bzl", "qt5_moc", "qt5_uic")
 
@@ -159,6 +159,25 @@ qt5_uic(
 )
 
 # ---------------------------------------------------------------------------
+# LsdEL variants
+# ---------------------------------------------------------------------------
+
+# The types of the "LSD EL ..." detectors. Needs no Qt: the evaluation tunes
+# their presets with it.
+cc_library(
+    name = "el_variants",
+    hdrs = ["src/el_variants.hpp"],
+    includes = ["src"],
+    tags = ["contrib"],
+    deps = [
+        "//libs/edge:lib_edge",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
+        "//libs/lsd:lib_lsd",
+    ],
+)
+
+# ---------------------------------------------------------------------------
 # Application binary
 # ---------------------------------------------------------------------------
 
@@ -200,6 +219,7 @@ cc_binary(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     deps = [
+        ":el_variants",
         ":line_analyzer_uic",
         "//libs/algorithm:lib_algorithm",
         "//libs/edge:lib_edge",

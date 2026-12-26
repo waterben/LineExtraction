@@ -156,6 +156,20 @@ class Analyzer : public QMainWindow {
   /// @brief Refresh the detector parameter table from the current detector's ValueManager.
   void refreshDetectorOptions();
 
+  /// @brief Resolve a display name like "LSD CC" to a DetectorId.
+  /// @param name Detector display name from the combo box.
+  /// @return Pair of (found, DetectorId). found is false for unsupported detectors.
+  static std::pair<bool, lsfm::DetectorId> resolveDetectorId(const QString& name);
+
+  /// @brief Get the name that the presets of a detector are stored under.
+  /// @param name Detector display name from the combo box.
+  /// @return A name like "LsdCC", or "LsdEL PCLG" for the variant "LSD EL PCLG";
+  /// empty for unsupported detectors.
+  static std::string presetKey(const QString& name);
+
+  /// @brief Get the loaded parameter presets, empty if there are none.
+  const lsfm::PresetStore& presets() const { return presetStore; }
+
   /// @brief Apply the selected preset to the current detector.
   void applyPreset(int presetIndex);
 
@@ -226,11 +240,6 @@ class Analyzer : public QMainWindow {
   void setLineSelected(Line& l);
   void processLineData();
   void clearLines();
-
-  /// @brief Resolve a display name like "LSD CC" to a DetectorId.
-  /// @param name Detector display name from the combo box.
-  /// @return Pair of (found, DetectorId). found is false for unsupported detectors.
-  static std::pair<bool, lsfm::DetectorId> resolveDetectorId(const QString& name);
 
   /// @brief Find the presets JSON file path relative to the workspace.
   /// @return Absolute path to lsd_presets.json, or empty string if not found.

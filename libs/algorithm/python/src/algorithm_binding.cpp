@@ -422,13 +422,14 @@ void bind_image_analyzer(py::module_& m) {
   // ProfileHints
   py::class_<ProfileHints>(m, "ProfileHints",
                            "Suggested knob values and adaptive scaling factors.\n\n"
-                           "Knobs are in [0, 100] percent. Factors are in [0.5, 2.0].")
+                           "Knobs are in [0, 100] percent. The contrast factor is in [0.1, 2.0],\n"
+                           "the noise factor in [0.5, 2.0].")
       .def(py::init<>())
       .def_readwrite("detail", &ProfileHints::detail, "Detail level [0, 100].")
       .def_readwrite("gap_tolerance", &ProfileHints::gap_tolerance, "Gap tolerance [0, 100].")
       .def_readwrite("min_length", &ProfileHints::min_length, "Minimum length [0, 100].")
       .def_readwrite("precision", &ProfileHints::precision, "Precision [0, 100].")
-      .def_readwrite("contrast_factor", &ProfileHints::contrast_factor, "Contrast scaling factor [0.5, 2.0].")
+      .def_readwrite("contrast_factor", &ProfileHints::contrast_factor, "Contrast scaling factor [0.1, 2.0].")
       .def_readwrite("noise_factor", &ProfileHints::noise_factor, "Noise scaling factor [0.5, 2.0].")
       .def("clamp", &ProfileHints::clamp, "Clamp all values to valid ranges.")
       .def("__repr__", [](const ProfileHints& h) {
@@ -504,7 +505,7 @@ void bind_detector_profile(py::module_& m) {
                     "Minimum length [0, 100].")
       .def_property("precision", &DetectorProfile::precision, &DetectorProfile::set_precision, "Precision [0, 100].")
       .def_property("contrast_factor", &DetectorProfile::contrast_factor, &DetectorProfile::set_contrast_factor,
-                    "Contrast factor [0.5, 2.0].")
+                    "Contrast factor [0.1, 2.0].")
       .def_property("noise_factor", &DetectorProfile::noise_factor, &DetectorProfile::set_noise_factor,
                     "Noise factor [0.5, 2.0].")
       // Parameter generation

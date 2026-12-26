@@ -480,10 +480,8 @@ class EdgeSourceQUAD : public EdgeSourceNMS<QUAD, NMS> {
   /// @param img Input grayscale image
   virtual void process(const cv::Mat& img) override {
     erf_.process(img);
-    double low = 0, high = 0;
-    epe_.threshold(low, high);
-    low = magnitudeThreshold(low);
-    high = magnitudeThreshold(high);
+    double low = magnitudeThreshold(epe_.thresholdLow());
+    double high = magnitudeThreshold(epe_.thresholdHigh());
 
     if (low < 0) low = 0;
     if (high < 0) high = 0;
@@ -859,11 +857,8 @@ class EdgeSourcePCLZC : public EdgeSourceQUADZC<PCL, ZC> {
     magMax_ = -1;
     erf_.process(img);
 
-    double low = 0, high = 0;
-    epe_.threshold(low, high);
-
-    low = erf_.pcLaplaceThreshold(low);
-    high = erf_.pcLaplaceThreshold(high);
+    double low = erf_.pcLaplaceThreshold(epe_.thresholdLow());
+    double high = erf_.pcLaplaceThreshold(epe_.thresholdHigh());
 
     if (low < 0) low = 0;
     if (high < 0) high = 0;

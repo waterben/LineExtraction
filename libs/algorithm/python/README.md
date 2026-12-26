@@ -273,14 +273,14 @@ values and adaptive scaling factors.
 | `gap_tolerance` | float | 0–100 | Suggested gap tolerance |
 | `min_length` | float | 0–100 | Suggested minimum length |
 | `precision` | float | 0–100 | Suggested precision level |
-| `contrast_factor` | float | 0.5–2.0 | Adaptive contrast scaling (>1 for low-contrast images) |
+| `contrast_factor` | float | 0.1–2.0 | Adaptive contrast scaling (<1 for low-contrast images) |
 | `noise_factor` | float | 0.5–2.0 | Adaptive noise scaling (>1 for noisy images) |
 
 Methods:
 
 | Method | Description |
 |--------|-------------|
-| `clamp()` | Clamp sliders to [0, 100] and factors to [0.5, 2.0] |
+| `clamp()` | Clamp sliders to [0, 100], the contrast factor to [0.1, 2.0] and the noise factor to [0.5, 2.0] |
 
 ## DetectorProfile
 
@@ -333,7 +333,7 @@ for p in params:
 | `gap_tolerance` | float | 0–100 | Gap tolerance (read/write) |
 | `min_length` | float | 0–100 | Minimum length (read/write) |
 | `precision` | float | 0–100 | Precision level (read/write) |
-| `contrast_factor` | float | 0.5–2.0 | Adaptive contrast factor (read/write) |
+| `contrast_factor` | float | 0.1–2.0 | Adaptive contrast factor (read/write) |
 | `noise_factor` | float | 0.5–2.0 | Adaptive noise factor (read/write) |
 
 ### Static Methods

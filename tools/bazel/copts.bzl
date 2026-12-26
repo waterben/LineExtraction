@@ -35,9 +35,9 @@ LE_COPTS = posix_copts(WARNINGS + ["-Werror"], MSVC_WARNINGS)
 # Base warnings without strict conversion checks
 LE_COPTS_COMPAT = posix_copts(_BASE + ["-Werror"], MSVC_WARNINGS)
 
-# Warning flags for third-party C++ code (qplot, qplot3d). These two and
-# ARPACKPP_COPTS stay plain lists: they are used inside another select's
-# value, where a select cannot nest, and only on Linux.
+# Warning flags for third-party C++ code (qplot, qplot3d). These two stay plain
+# lists: they are used inside another select's value, where a select cannot
+# nest, and only on Linux.
 LE_THIRD_PARTY_COPTS = [
     "-Wall",
     "-Wextra",
@@ -82,16 +82,3 @@ LE_PYBIND_COPTS = posix_copts(_BASE + [
     "-Wno-zero-as-null-pointer-constant",
     "-Wno-unused-parameter",
 ], MSVC_WARNINGS)
-
-# Warning suppressions for arpack++ headers (legacy C++98 code)
-# arpack++ is not a system include, so we need to suppress warnings manually
-ARPACKPP_COPTS = [
-    "-Wno-shadow",
-    "-Wno-overloaded-virtual",
-    "-Wno-implicit-fallthrough",
-    "-Wno-conversion",
-    "-Wno-sign-conversion",
-    "-Wno-old-style-cast",
-    "-Wno-zero-as-null-pointer-constant",
-    "-Wno-effc++",
-]

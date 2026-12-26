@@ -73,6 +73,7 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 # exists under python/ without being listed here.
 [lint.isort]
 known-first-party = [
+    "el_variants",
     "le_algorithm",
     "le_edge",
     "le_eval",
