@@ -28,13 +28,13 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`imgproc/`](examples/imgproc/README.md) - Gradient operators, FFT, steerable filters, pyramids
   - [`lfd/`](examples/lfd/README.md) - Line feature descriptor matching (stereo, video, motion)
   - [`lsd/`](examples/lsd/README.md) - Line Segment Detection algorithm variants
-  - [`thesis/`](examples/thesis/README.md) - Thesis figure generation
+  - [`thesis/`](examples/thesis/) - Thesis figure generation
   - [`other/`](examples/other/README.md) - Miscellaneous demos (Hough transform)
   - [`notebooks/`](examples/notebooks/) - **Jupyter tutorials** for Python onboarding (see [below](#jupyter-tutorials))
 
 - **`evaluation/`** - [Performance evaluation](evaluation/README.md) and thesis benchmarks:
   - [`performance/`](evaluation/performance/README.md) - Computational benchmarks (gradient, NMS, LSD, GPU)
-  - [`thesis/`](evaluation/thesis/README.md) - Precision evaluations (gradient accuracy, noise robustness, SPE)
+  - [`thesis/`](evaluation/thesis/) - Precision evaluations (gradient accuracy, noise robustness, SPE)
   - [`python/`](evaluation/python/README.md) - Python tools for result analysis (charts, CSV tables)
 
 - **`third-party/`** - [Third-party libraries](third-party/README.md) (QCustomPlot, external LSD implementations)
@@ -127,7 +127,7 @@ The [`examples/`](examples/README.md) directory contains standalone programs dem
 | [imgproc](examples/imgproc/README.md) | `libs/imgproc` | Gradient operators, FFT, steerable filters, pyramids |
 | [lfd](examples/lfd/README.md) | `libs/lfd` | LBD descriptors, stereo/motion matching, video tracking |
 | [lsd](examples/lsd/README.md) | `libs/lsd` | All LSD variants (EDLines, FGioi, Burns, EL, EP) |
-| [thesis](examples/thesis/README.md) | `libs/eval` | Publication-quality figure generation |
+| [thesis](examples/thesis/) | `libs/eval` | Publication-quality figure generation |
 
 ```bash
 # Build and run an example
@@ -171,7 +171,7 @@ See [`docs/JUPYTER.md`](docs/JUPYTER.md) for detailed setup and troubleshooting.
 The [`evaluation/`](evaluation/README.md) directory contains performance benchmarks and precision evaluations:
 
 - **[Performance Benchmarks](evaluation/performance/README.md)**: Computational efficiency of all core algorithms (gradient, NMS, LSD, GPU convolution/FFT). Uses a task registry with auto-discovery.
-- **[Thesis Evaluations](evaluation/thesis/README.md)**: Precision and accuracy evaluations for gradient orientation, noise robustness, sub-pixel estimation, and color processing.
+- **[Thesis Evaluations](evaluation/thesis/)**: Precision and accuracy evaluations for gradient orientation, noise robustness, sub-pixel estimation, and color processing.
 - **[Python Tools](evaluation/python/README.md)**: LBD descriptor benchmark & parameter sweep, line graph junction and matching benchmarks, 3D reconstruction benchmark, chart plotting, CSV tables, and LaTeX utilities.
 
 ```bash

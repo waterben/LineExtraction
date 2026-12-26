@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace lsfm {
@@ -277,9 +278,11 @@ class LineMerge : public ValueManager {
     using point_type = typename LineSegmentType::point_type;
 
     if (merge_type_ == MergeType::AVG) {
-      // Average the endpoints
+      // Average the endpoints. A segment has no direction here, so b is turned to run the same way as a.
       auto as = a.startPoint(), ae = a.endPoint();
       auto bs = b.startPoint(), be = b.endPoint();
+      const FT along = (getX(ae) - getX(as)) * (getX(be) - getX(bs)) + (getY(ae) - getY(as)) * (getY(be) - getY(bs));
+      if (along < 0) std::swap(bs, be);
       point_type s((getX(as) + getX(bs)) / 2, (getY(as) + getY(bs)) / 2);
       point_type e((getX(ae) + getX(be)) / 2, (getY(ae) + getY(be)) / 2);
       return LineSegmentType(s, e);

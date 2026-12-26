@@ -53,13 +53,13 @@ for seg in segments:
 | Class | Algorithm | Key Parameters |
 |-------|-----------|----------------|
 | `LsdCC` | Connected Components | `th_low`, `th_high`, `min_pix`, `max_gap`, `err_dist`, `flags` |
-| `LsdCP` | Connected Pairs | (defaults) |
+| `LsdCP` | Connected Pairs | `th_low`, `th_high`, `min_pix`, `max_gap`, `err_dist`, `pat_tol`, `flags` |
 | `LsdBurns` | Burns gradient regions | `th_low`, `th_high`, `min_pix`, `part_num`, `flags` |
-| `LsdFBW` | Fast region growing | `flags` |
+| `LsdFBW` | Fast region growing | `th_low`, `th_high`, `min_pix`, `ang_th`, `flags` |
 | `le_lsd_contrib.LsdFGioi` | Grompone di Gioi (LSD/PLSD), AGPL-3.0 | `quant`, `ang_th`, `log_eps`, `density_th`, `n_bins` |
 | `le_lsd_contrib.LsdEDLZ` | EDLines, third-party license | `gradient_threshold`, `anchor_threshold`, `min_line_len` |
-| `LsdEL` | Edge Linking | `th_low`, `th_high`, `min_pix`, `dist`, `min_len` |
-| `LsdEP` | Edge Pattern | `th_low`, `th_high`, `min_pix`, `dist`, `min_len` |
+| `LsdEL` | Edge Linking | `th_low`, `th_high`, `min_pix`, `dist`, `min_len`, `log_eps`, `flags` |
+| `LsdEP` | Edge Pattern | `th_low`, `th_high`, `min_pix`, `dist`, `min_len`, `pat_tol`, `max_gap`, `mag_mul`, `mag_th`, `flags` |
 | `LsdHoughP` | Probabilistic Hough | `th_low`, `th_high`, `vote_threshold`, `min_length`, `max_gap` |
 
 All detectors are available in double precision with a `_f64` suffix (e.g.,
@@ -199,8 +199,8 @@ det = le_lsd.LsdCC()
 det.detect(img)
 segments = det.line_segments()
 
-# With custom thresholds
-det = le_lsd.LsdCC(th_low=10, th_high=30, min_pix=15, max_gap=3)
+# With custom thresholds, as parts of the largest gradient (0 to 1)
+det = le_lsd.LsdCC(th_low=0.01, th_high=0.03, min_pix=15, max_gap=3)
 det.detect(img)
 ```
 
@@ -242,7 +242,7 @@ Classic gradient-based approach:
 
 ```python
 det = le_lsd.LsdBurns(
-    th_low=10, th_high=30,
+    th_low=0.01, th_high=0.03,
     min_pix=10, part_num=5,
     flags=le_lsd.BURNS_NMS,
 )
@@ -255,7 +255,7 @@ Wraps OpenCV's probabilistic Hough:
 
 ```python
 det = le_lsd.LsdHoughP(
-    th_low=50, th_high=150,
+    th_low=0.05, th_high=0.15,
     vote_threshold=30,
     min_length=20,
     max_gap=5,
@@ -326,7 +326,7 @@ le_lsd.BURNS_NMS  # 1 — enable non-maximum suppression
 
 ```python
 le_lsd.FBW_NMS    # 1 — enable non-maximum suppression
-le_lsd.FBW_PATAN  # 2 — use pattern analysis
+le_lsd.FBW_PATAN  # 2 — use the faster, less exact atan2
 ```
 
 ### Edge-Based Detector Flags

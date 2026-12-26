@@ -953,24 +953,26 @@ class LeastSquareSplit : public ValueManager {
     const PT* pPoints = points.data();
     const PT* pbeg = nullptr;
     const PT* pend = nullptr;
-    size_t beg = seg.begin(), end = seg.end(), s = end - beg, end2 = end - static_cast<size_t>(min_len_);
-    if (s < static_cast<size_t>(min_len_)) return;
+    size_t beg = seg.begin(), end = seg.end();
+    if (end - beg < static_cast<size_t>(min_len_)) return;
+    // the last point where a window of min_len_ points can start
+    const size_t last = end - static_cast<size_t>(min_len_);
 
     Line<FT> line;
-    for (; beg < end; ++beg) {
+    for (; beg <= last; ++beg) {
       pbeg = pPoints + beg;
       pend = pbeg + min_len_;
 
       FIT::fit(pbeg, pend, line);
       FT max_dist = 0;
-      for (; pbeg != pend; ++pbeg) std::max(max_dist, distanceCheck(line, *pbeg));
+      for (; pbeg != pend; ++pbeg) max_dist = std::max(max_dist, distanceCheck(line, *pbeg));
       if (max_dist <= dist_) break;
     }
 
     // nothing found
-    if (beg == end2) return;
+    if (beg > last) return;
 
-    end2 = beg + static_cast<size_t>(min_len_);
+    size_t end2 = beg + static_cast<size_t>(min_len_);
 
     // add points
     for (; end2 != end; ++end2) {
@@ -985,28 +987,30 @@ class LeastSquareSplit : public ValueManager {
     const PT* pPoints = points.data();
     const PT* pbeg;
     const PT* pend;
-    size_t beg = seg.begin(), end = seg.end(), s = end - beg, end2 = end - static_cast<size_t>(min_len_);
-    if (s < static_cast<size_t>(min_len_)) return;
+    size_t beg = seg.begin(), end = seg.end();
+    if (end - beg < static_cast<size_t>(min_len_)) return;
+    // the last point where a window of min_len_ points can start
+    const size_t last = end - static_cast<size_t>(min_len_);
 
     Vec2<FT> normal = Vec2<FT>::Zero();
     Vec2<FT> centroid = Vec2<FT>::Zero();
     FT max_dist = 0;
     FT dist_norm = 0;
-    for (; beg < end; ++beg) {
+    for (; beg <= last; ++beg) {
       pbeg = pPoints + beg;
       pend = pbeg + min_len_;
 
       FIT::fit_unorm(pbeg, pend, getX(centroid), getY(centroid), getX(normal), getY(normal));
       max_dist = 0;
       dist_norm = dist_ * l2_norm<FT>(normal);
-      for (; pbeg != pend; ++pbeg) std::max(max_dist, distanceCheck(normal, centroid, *pbeg));
+      for (; pbeg != pend; ++pbeg) max_dist = std::max(max_dist, distanceCheck(normal, centroid, *pbeg));
       if (max_dist <= dist_norm) break;
     }
 
     // nothing found
-    if (beg == end2) return;
+    if (beg > last) return;
 
-    end2 = beg + static_cast<size_t>(min_len_);
+    size_t end2 = beg + static_cast<size_t>(min_len_);
 
     // add points
     for (; end2 != end; ++end2) {
@@ -1052,7 +1056,7 @@ class LeastSquareSplit : public ValueManager {
 
       // if only one pattern is included, a fit is found
       if (beg + 1 == pos) {
-        line = Line<FT>(*pbeg, *pend);
+        line = Line<FT>(*pbeg, *(pend - 1));
         break;
       }
 
@@ -1061,7 +1065,7 @@ class LeastSquareSplit : public ValueManager {
       // check if all distances are less threshold
       FT max_dist = distanceCheck(line, points[units[beg].begin()]);
       for (size_t ubeg = beg; ubeg != pos; ++ubeg) {
-        std::max(max_dist, distanceCheck(line, points[units[ubeg].end() - 1]));
+        max_dist = std::max(max_dist, distanceCheck(line, points[units[ubeg].end() - 1]));
       }
       if (max_dist <= dist_) break;
 
@@ -1115,8 +1119,8 @@ class LeastSquareSplit : public ValueManager {
 
       // if only one pattern is included, a fit is found
       if (beg + 1 == pos) {
-        normal[0] = static_cast<FT>(getX(*(pend - 1)) - getX(*pbeg));
-        normal[1] = static_cast<FT>(getY(*(pend - 1)) - getY(*pbeg));
+        normal[0] = static_cast<FT>(getY(*pbeg) - getY(*(pend - 1)));
+        normal[1] = static_cast<FT>(getX(*(pend - 1)) - getX(*pbeg));
         centroid[0] = static_cast<FT>(getX(*pbeg));
         centroid[1] = static_cast<FT>(getY(*pbeg));
         dist_norm = dist_ * l2_norm<FT>(normal);
@@ -1127,9 +1131,9 @@ class LeastSquareSplit : public ValueManager {
       dist_norm = dist_ * l2_norm<FT>(normal);
 
       // check if all distances are less threshold
-      max_dist = distanceCheck(normal, points[units[beg].begin()]);
+      max_dist = distanceCheck(normal, centroid, points[units[beg].begin()]);
       for (size_t ubeg = beg; ubeg != pos; ++ubeg) {
-        std::max(max_dist, distanceCheck(normal, centroid, points[units[ubeg].end() - 1]));
+        max_dist = std::max(max_dist, distanceCheck(normal, centroid, points[units[ubeg].end() - 1]));
       }
       if (max_dist <= dist_norm) break;
 
@@ -1229,25 +1233,27 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     const PT* pPoints = points.data();
     const PT* pbeg;
     const PT* pend;
-    size_t beg = seg.begin(), end = seg.end(), s = end - beg, end2 = end - static_cast<size_t>(min_len_);
-    if (s < static_cast<size_t>(min_len_)) return;
+    size_t beg = seg.begin(), end = seg.end();
+    if (end - beg < static_cast<size_t>(min_len_)) return;
+    // the last point where a window of min_len_ points can start
+    const size_t last = end - static_cast<size_t>(min_len_);
 
     Line<FT> line;
     FT max_dist = 0;
-    for (; beg < end; ++beg) {
+    for (; beg <= last; ++beg) {
       pbeg = pPoints + beg;
       pend = pbeg + min_len_;
 
       FIT::fit(pbeg, pend, line);
       max_dist = 0;
-      for (; pbeg != pend; ++pbeg) std::max(max_dist, distanceCheck(line, *pbeg));
+      for (; pbeg != pend; ++pbeg) max_dist = std::max(max_dist, distanceCheck(line, *pbeg));
       if (max_dist <= dist_) break;
     }
 
     // nothing found
-    if (beg == end2) return;
+    if (beg > last) return;
 
-    end2 = beg + static_cast<size_t>(min_len_);
+    size_t end2 = beg + static_cast<size_t>(min_len_);
     pbeg = pPoints + beg;
     pend = pPoints + end2;
 
@@ -1261,7 +1267,7 @@ class AdaptiveLeastSquareSplit : public ValueManager {
 
       // test if all points still fit
       max_dist = 0;
-      for (const PT* ubeg = pbeg; ubeg != pend; ++ubeg) std::max(max_dist, distanceCheck(line, *ubeg));
+      for (const PT* ubeg = pbeg; ubeg != pend; ++ubeg) max_dist = std::max(max_dist, distanceCheck(line, *ubeg));
       if (max_dist > dist_) break;
     }
 
@@ -1319,7 +1325,7 @@ class AdaptiveLeastSquareSplit : public ValueManager {
 
     Line<FT> line;
     // try to get initial fit
-    for (; beg < end; ++beg, pbeg += 2) {
+    for (; beg < end; ++beg) {
       while (unit_size < static_cast<size_t>(min_len_) && pos != end) {
         unit_size += units[pos].size();
         ++pos;
@@ -1333,7 +1339,7 @@ class AdaptiveLeastSquareSplit : public ValueManager {
 
       // if only one pattern is included, a fit is found
       if (beg + 1 == pos) {
-        line = Line<FT>(*pbeg, *pend);
+        line = Line<FT>(*pbeg, *(pend - 1));
         break;
       }
 
@@ -1342,7 +1348,7 @@ class AdaptiveLeastSquareSplit : public ValueManager {
       // check if all distances are less threshold
       FT max_dist = distanceCheck(line, points[units[beg].begin()]);
       for (size_t ubeg = beg; ubeg != pos; ++ubeg) {
-        std::max(max_dist, distanceCheck(line, points[units[ubeg].end() - 1]));
+        max_dist = std::max(max_dist, distanceCheck(line, points[units[ubeg].end() - 1]));
       }
       if (max_dist <= dist_) break;
 
@@ -1351,16 +1357,16 @@ class AdaptiveLeastSquareSplit : public ValueManager {
 
     // add unit
     for (; pos < end; ++pos) {
-      if (distanceCheck(line, points[units[beg].end() - 1]) > dist_) break;
-      pend = points.data() + units[pos - 1].end();
+      if (distanceCheck(line, points[units[pos].end() - 1]) > dist_) break;
+      pend = points.data() + units[pos].end();
 
       // update line fit
       FIT::fit(pbeg, pend, line);
 
       // test if all points still fit
       FT max_dist = distanceCheck(line, points[units[beg].begin()]);
-      for (size_t ubeg = beg; ubeg != pos; ++ubeg) {
-        std::max(max_dist, distanceCheck(line, points[units[ubeg].end() - 1]));
+      for (size_t ubeg = beg; ubeg <= pos; ++ubeg) {
+        max_dist = std::max(max_dist, distanceCheck(line, points[units[ubeg].end() - 1]));
       }
       if (max_dist > dist_) break;
     }
