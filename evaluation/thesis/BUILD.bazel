@@ -3,22 +3,40 @@ load("//tools/bazel:copts.bzl", "LE_COPTS_COMPAT")
 
 package(default_visibility = ["//visibility:public"])
 
+# The images of the thesis, where the setup script has downloaded them, or else BSDS500 images
+_IMAGES = [
+    "//resources/datasets:mdb_q",
+    "@bsds500//:val",
+]
+
 cc_binary(
     name = "eval_color_test_sobel",
-    srcs = ["src/color_test_sobel.cpp"],
+    srcs = [
+        "src/color_test_sobel.cpp",
+        "src/image_files.hpp",
+    ],
+    data = ["@bsds500//:all"],
     deps = [
         "//libs/edge:lib_edge",
         "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )
 
 cc_binary(
     name = "eval_color_test_rcmg",
-    srcs = ["src/color_test_rcmg.cpp"],
+    srcs = [
+        "src/color_test_rcmg.cpp",
+        "src/image_files.hpp",
+    ],
+    data = ["@bsds500//:all"],
     deps = [
         "//libs/edge:lib_edge",
         "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
     ],
 )
@@ -26,8 +44,11 @@ cc_binary(
 cc_binary(
     name = "eval_even_parameter",
     srcs = ["src/even_parameter_test.cpp"],
+    data = ["//resources:circle"],
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
         "@eigen",
         "@lbfgspp",
         "@opencv",
@@ -36,20 +57,30 @@ cc_binary(
 
 cc_binary(
     name = "eval_filter_results",
-    srcs = ["src/filter_results.cpp"],
+    srcs = [
+        "src/filter_results.cpp",
+        "src/image_files.hpp",
+    ],
+    data = ["//resources:windmill"],
     deps = [
         "//libs/imgproc:lib_imgproc",
         "//libs/imgproc:lib_imgproc_contrib",
+        "//libs/utility:lib_utility",
         "@opencv",
     ],
 )
 
 cc_binary(
     name = "eval_gradient_noise",
-    srcs = ["src/gradient_noise.cpp"],
+    srcs = [
+        "src/gradient_noise.cpp",
+        "src/image_files.hpp",
+    ],
+    data = _IMAGES,
     deps = [
         "//libs/imgproc:lib_imgproc",
         "//libs/imgproc:lib_imgproc_contrib",
+        "//libs/utility:lib_utility",
         "@opencv",
     ],
 )
@@ -62,14 +93,36 @@ cc_binary(
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
         "//libs/imgproc:lib_imgproc_contrib",
+        "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
+        "@opencv",
+    ],
+)
+
+cc_binary(
+    name = "eval_gradient_profiling",
+    srcs = [
+        "src/gradient_profiling.cpp",
+        "src/image_files.hpp",
+    ],
+    copts = LE_COPTS_COMPAT,
+    data = _IMAGES,
+    deps = [
+        "//libs/imgproc:lib_imgproc",
+        "//libs/imgproc:lib_imgproc_contrib",
+        "//libs/utility:lib_utility",
         "@opencv",
     ],
 )
 
 cc_binary(
     name = "eval_image_denoise",
-    srcs = ["src/image_denoise.cpp"],
+    srcs = [
+        "src/image_denoise.cpp",
+        "src/image_files.hpp",
+    ],
     copts = LE_COPTS_COMPAT,
+    data = _IMAGES,
     deps = [
         "//libs/edge:lib_edge",
         "//libs/imgproc:lib_imgproc",
@@ -81,10 +134,15 @@ cc_binary(
 
 cc_binary(
     name = "eval_phase_dc",
-    srcs = ["src/phase_dc.cpp"],
+    srcs = [
+        "src/image_files.hpp",
+        "src/phase_dc.cpp",
+    ],
+    data = _IMAGES,
     deps = [
         "//libs/imgproc:lib_imgproc",
         "//libs/imgproc:lib_imgproc_contrib",
+        "//libs/utility:lib_utility",
         "@opencv",
     ],
 )
@@ -98,6 +156,7 @@ cc_binary(
         "//libs/eval:lib_eval",
         "//libs/imgproc:lib_imgproc",
         "//libs/utility:lib_utility",
+        "//libs/utility:lib_utility_gui",
         "@opencv",
         "@opencv_contrib//:ximgproc",
     ],

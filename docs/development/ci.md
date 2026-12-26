@@ -185,13 +185,20 @@ red full run to fix: `make sanitize-cpp-asan` and `make sanitize-cpp-ubsan`.
 The `sanitizers` skill (`.agents/skills/sanitizers/SKILL.md`) says how to read
 a finding. `make check` does not include them.
 
-CI runs them only in a full run, in `sanitizers.yml`: on `ci.yml`'s monthly
-cron, by hand, and on a pull request labeled `ci:full`, draft or ready. A
+A large C++ pull request, one that changes more than 500 lines under `libs/`,
+is a reason to run them by hand before the merge. An agent that opens or grows
+one says so and gives the command:
+`gh workflow run sanitizers.yml --ref <branch> -f sanitizer=all`.
+
+CI runs them only in a full run, in `sanitizers.yml`: monthly, on the 1st at
+03:17 UTC, by hand, and on a pull request labeled `ci:full`, draft or ready. A
 person who wants one run dispatches it, naming the choice:
 `gh workflow run sanitizers.yml --ref <branch> -f sanitizer=asan`. The choices
 are `all`, the default, which runs AddressSanitizer and UndefinedBehaviorSanitizer,
 `asan`, `ubsan` and `tsan`; ThreadSanitizer runs only when it is chosen. The
-workflow has no push trigger and no path filter. An agent does not start such a
+workflow has no push trigger and no path filter. It is the one scheduled
+workflow that is turned on here; GitHub disables it after 60 days without
+activity in the repository. An agent does not start such a
 run itself: it proposes the exact command to the person and says what the run
 costs, and the rule is in [AGENTS.md](../../AGENTS.md#commits-pushes-and-pull-requests).
 A pull request labeled `ci:skip` skips it even when it is labeled `ci:full`.
@@ -894,8 +901,7 @@ and maps every target those lists name in `.agents/project.toml`'s
 `test-cpp = "bazel test {BAZEL_FLAGS:} //..."`.
 A new repository gets both from `init --build bazel`, which leaves out the
 `make` module: it writes the template's mapping of every target its
-selection has, and the gate steps its Makefile would have printed
-([Scaffold](scaffold.md#modules)).
+selection has, and the gate steps its Makefile would have printed.
 `lint-shell` reads its scripts from `tools/quality/shell-scripts.txt`, with
 or without a Makefile, and the setup action, the cloud-session setup, the
 bootstrap script, the dev container and the dev image check run every target

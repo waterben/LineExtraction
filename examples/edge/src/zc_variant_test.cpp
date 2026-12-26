@@ -18,6 +18,7 @@
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -49,7 +50,7 @@ void showZC(const std::string& name, ZC& zc) {
   emapImg.setTo(cv::Vec3b(0, 150, 255), emap == 1);    // orange
   emapImg.setTo(cv::Vec3b(0, 0, 255), emap == 0);      // red
 
-  imshow("zc " + name, emapImg);
+  showImage("zc " + name, emapImg);
 }
 
 int main(int argc, char** argv) {
@@ -109,7 +110,7 @@ int main(int argc, char** argv) {
   fast8_zcf.processD(laplacef, sobelf);
   showZC("fast8_zcf dir", fast8_zcf);
 
-  waitKey();
+  waitForKey();
 
   laplace.process(src);
   fast4_zci.process(laplace);
@@ -133,7 +134,7 @@ int main(int argc, char** argv) {
   fast4_zcf.processD(laplacef, sobelf);
   showZC("fast4_zcf dir", fast4_zcf);
 
-  waitKey();
+  waitForKey();
 
   laplace.process(src);
   precise8i_zc.process(laplace);
@@ -146,7 +147,7 @@ int main(int argc, char** argv) {
   precise8i_zc.processD(laplace, sobel);
   showZC("precise8i_zc dir", precise8i_zc);
 
-  waitKey();
+  waitForKey();
 
   laplacef.process(src);
   precise8l_zc.process(laplacef);
@@ -159,7 +160,7 @@ int main(int argc, char** argv) {
   precise8l_zc.processD(laplacef, sobelf);
   showZC("precise8l_zc dir", precise8l_zc);
 
-  waitKey();
+  waitForKey();
 
   laplacef.process(src);
   precise8lcv_zc.process(laplacef);
@@ -172,7 +173,7 @@ int main(int argc, char** argv) {
   precise8lcv_zc.processD(laplacef, sobelf);
   showZC("precise8lcv_zc dir", precise8lcv_zc);
 
-  waitKey();
+  waitForKey();
 
   laplacef.process(src);
   precise8c_zc.process(laplacef);
@@ -185,7 +186,7 @@ int main(int argc, char** argv) {
   precise8c_zc.processD(laplacef, sobelf);
   showZC("precise8c_zc dir", precise8c_zc);
 
-  waitKey();
+  waitForKey();
 
   laplacef.process(src);
   precise4l_zc.process(laplacef);
@@ -198,7 +199,7 @@ int main(int argc, char** argv) {
   precise4l_zc.processD(laplacef, sobelf);
   showZC("precise4l_zc dir", precise4l_zc);
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

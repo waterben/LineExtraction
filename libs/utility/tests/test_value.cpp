@@ -157,3 +157,36 @@ TEST_F(ValueTest, EmptyStringHandling) {
   EXPECT_EQ(empty_str.type(), Value::STRING);
   EXPECT_STREQ(empty_str.get<const char*>(), "");
 }
+
+TEST_F(ValueTest, AssignedBoolIsABool) {
+  Value val(1.5);
+  val = true;
+  EXPECT_EQ(val.type(), Value::BOOL);
+  EXPECT_TRUE(val.getBool());
+  val.setBool(false);
+  EXPECT_FALSE(val.getBool());
+  val.fromString("true");
+  EXPECT_EQ(val.type(), Value::BOOL);
+  EXPECT_EQ(val.toString(), "true");
+}
+
+TEST_F(ValueTest, BoolConvertsToNumbers) {
+  const Value val(true);
+  EXPECT_DOUBLE_EQ(static_cast<double>(val), 1.0);
+  EXPECT_FLOAT_EQ(static_cast<float>(val), 1.0F);
+  EXPECT_EQ(static_cast<int>(val), 1);
+}
+
+TEST_F(ValueTest, StringAssignedToItselfStays) {
+  Value val("a text longer than a pointer");
+  const Value& same = val;
+  val = same;
+  EXPECT_EQ(val.getString(), "a text longer than a pointer");
+}
+
+TEST_F(ValueTest, IntIsNotCut) {
+  const int64_t large = int64_t{1} << 40;
+  const Value val(large);
+  EXPECT_EQ(val.getInt64(), large);
+  EXPECT_THROW(val.getInt(), cv::Exception);
+}

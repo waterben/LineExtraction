@@ -134,7 +134,7 @@ here.
 | Wireframe | `tools/scripts/setup_wireframe.sh` | No dataset license stated |
 | York Urban | `tools/scripts/setup_york_urban.sh` | No license stated |
 | York Urban, every line marked (Cho, Yuille & Lee) | `tools/scripts/setup_york_urban_lines.sh` | No license stated; cite the papers |
-| BSDS500 | `@bsds500` in `MODULE.bazel`, used by `//evaluation/performance` | Berkeley terms: non-commercial research and education |
+| BSDS500 | `@bsds500` in `MODULE.bazel`, used by `//evaluation/performance` and `//evaluation/thesis` | Berkeley terms: non-commercial research and education |
 
 "No license stated" means research use is customary but nothing grants
 redistribution or commercial use. Check the source before publishing results

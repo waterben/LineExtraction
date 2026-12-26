@@ -13,6 +13,7 @@
 #include <imgproc/rcmg.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 
 #include <ctime>
 #include <fstream>
@@ -90,10 +91,10 @@ int main(int /*argc*/, char** /*argv*/) {
 
 
        circle(img, l1.world2line(world1, origin), 2, Scalar(255, 255, 0));
-       imshow("line", img);
+       showImage("line", img);
        l1.rotate(CV_PI / 180, origin);
        l2.rotate(CV_PI / 180, origin);
-   } while (waitKey(5000) != 'q');*/
+   } while (waitForKey(5000) != 'q');*/
 
   /*Line2d gtline(Point2d(10, 10), Point2d(100, 10));
   LineSegment2d line(Point2d(20,-10), Point2d(20, 10));

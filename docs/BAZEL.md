@@ -412,13 +412,13 @@ cc_test(
 
 ### MDB (Manual Setup)
 
-The Middlebury Stereo Dataset requires manual download due to size (~1GB):
+The Middlebury Stereo Dataset is downloaded by a script (~500 MB for all resolutions):
 
 ```bash
 # Download and setup MDB dataset
 ./tools/scripts/setup_mdb_dataset.sh --resolution all
 
-# Or only quarter resolution (~50MB)
+# Or only quarter resolution (~30 MB)
 ./tools/scripts/setup_mdb_dataset.sh --resolution Q
 ```
 

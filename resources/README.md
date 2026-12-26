@@ -8,6 +8,7 @@ Test images, evaluation datasets, ground truth annotations, and optimized detect
 resources/
 ├── BUILD.bazel              # Bazel filegroups
 ├── windmill.jpg             # Default test image
+├── circle.png               # Bright disk on a dark background
 ├── office.png               # Office photo for demos and pipeline visualization
 ├── synthetic_simple.png     # Synthetic image with known line segments (6 GT segments)
 ├── synthetic_challenge.png  # More complex synthetic test image (31 GT segments)
@@ -38,6 +39,7 @@ resources/
 | Image | Description | Used By |
 |-------|-------------|---------|
 | `windmill.jpg` | Default test image for examples | Most examples, CLI defaults |
+| `circle.png` | Bright disk (value 200, radius 80) on a dark background (50), 256×256 | Noise, zero crossing and filter parameter programs |
 | `office.png` | Office photo for demos and pipeline visualization | Defense slides, tutorials |
 | `synthetic_simple.png` | Synthetic image with known line geometry | Accuracy tests, tutorials |
 | `synthetic_challenge.png` | More complex synthetic test image | Challenge evaluations |
@@ -122,7 +124,8 @@ Multi-resolution stereo pairs for stereo evaluation.
 
 - **Source:** [Middlebury Stereo Evaluation](https://vision.middlebury.edu/stereo/)
 - **Resolutions:** Quarter (Q), Half (H), Full (F)
-- **Setup:** `./tools/scripts/setup_mdb_dataset.sh`
+- **Content:** 30 scenes with a left image, a right image and the calibration each
+- **Setup:** `./tools/scripts/setup_mdb_dataset.sh` (Q ~30 MB, H ~110 MB, F ~360 MB)
 
 ### HPatches (Homography Patches Benchmark)
 
@@ -158,6 +161,9 @@ noise/
 ├── im0_gray.png           # Clean stereo pair
 └── im0_noise_gray.png     # Noisy stereo pair
 ```
+
+These files are not part of the repository and have no download. `bazel run //examples/imgproc:test_imgproc_noise -- <image>`
+writes the noisy versions of any image to `results/noise/`.
 
 ### ETH3D Multi-View Stereo Benchmark
 
@@ -213,7 +219,6 @@ Photorealistic synthetic indoor dataset with known camera intrinsics, depth maps
 - **Source:** [github.com/apple/ml-hypersim](https://github.com/apple/ml-hypersim) (Roberts et al., ICCV 2021)
 - **Content:** Tone-mapped RGB images, depth maps (`.npy`), per-frame `cameras.json`
 - **Default scenes:** `ai_001_001`, `ai_001_002`
-- **Bazel target:** `//resources/datasets:hypersim`
 
 **Setup:**
 
@@ -431,7 +436,7 @@ To add a new image dataset for evaluation:
 | `//resources:synthetic_simple` | Synthetic test image |
 | `//resources:synthetic_challenge` | Challenge test image |
 | `//resources:presets` | Detector parameter presets JSON |
-| `//resources/datasets:bsds500` | BSDS500 (auto-downloaded) |
+| `@bsds500//:all` | BSDS500 (auto-downloaded) |
 | `//resources/datasets:york_urban` | York Urban images |
 | `//resources/datasets:wireframe` | Wireframe images |
 | `//resources/datasets:hpatches` | HPatches sequences (setup script required) |

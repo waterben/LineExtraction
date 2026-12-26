@@ -7,10 +7,9 @@ package(default_visibility = ["//visibility:public"])
 project_cc_library(
     name = "lib_eval",
     deps = [
-        "//libs/edge:lib_edge",
-        "//libs/imgproc:lib_imgproc",
         "//libs/utility:lib_utility",
         "@bazel_tools//tools/cpp/runfiles",
+        "@opencv",
     ],
 )
 

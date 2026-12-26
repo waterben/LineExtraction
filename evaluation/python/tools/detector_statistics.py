@@ -423,7 +423,6 @@ def detect_with_strategy(
     cls_name: str,
     strategy: str,
     image: np.ndarray,
-    profile_cache: dict[str, Any] | None = None,
 ) -> tuple[list[Any], float]:
     """Run detection on a single image using the given strategy.
 
@@ -435,8 +434,6 @@ def detect_with_strategy(
     :type strategy: str
     :param image: Grayscale input image (uint8 numpy array).
     :type image: numpy.ndarray
-    :param profile_cache: Optional dict caching adaptive profiles per image.
-    :type profile_cache: dict or None
     :return: Tuple of (detected_segments, detection_time_ms).
     :rtype: tuple[list, float]
     """
@@ -567,7 +564,7 @@ def _combo_worker(
     precision_opt = _le_algorithm.PrecisionOptimize() if refine else None
     stats: list[ImageStats] = []
 
-    for img_idx, (img_name, img) in enumerate(images):
+    for img_name, img in images:
         gt_segs = gt_map.get(img_name, [])
         if not gt_segs:
             continue

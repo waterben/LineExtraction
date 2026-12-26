@@ -319,8 +319,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
     static const DataDescriptor dsc{
-        {"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"}, {"mag", "Gradient magnitude"},
-        {"pmap", "Parition map"},          {"spmap", "Shifted parition map"},
+        {"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"},  {"mag", "Gradient magnitude"},
+        {"pmap", "Partition map"},         {"spmap", "Shifted partition map"},
     };
     return dsc;
   }
@@ -515,7 +515,9 @@ class LsdBurns : public LsdBase<FT, LPT> {
     };
 
     double sscale = th_high_ / th_low_ / 100;
-    pmap = partitionMap_.ptr<uchar>();
+    // getArea clears the pixels it has collected, so it works on a copy: the maps are image data of the detector
+    cv::Mat unvisited = partitionMap_.clone();
+    pmap = unvisited.ptr<uchar>();
     for (int i = 0; i != part_num_; ++i) {
       part = i + 1;
       size_t cc_size = static_cast<size_t>(static_cast<double>(seeds_[static_cast<size_t>(i)].size()) * sscale) + 100;
@@ -545,7 +547,8 @@ class LsdBurns : public LsdBase<FT, LPT> {
       if (ccdata->size() < static_cast<size_t>(this->min_pix_)) ccLists_.pop_back();
     }
 
-    pmap = partitionMapShifted_.ptr<uchar>();
+    partitionMapShifted_.copyTo(unvisited);
+    pmap = unvisited.ptr<uchar>();
     for (int i = 0; i != part_num_; ++i) {
       part = i + 1;
       size_t cc_size_shifted =

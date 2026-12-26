@@ -4,6 +4,7 @@
 /// Evaluates various image denoising methods.
 /// Analyzes edge preservation and noise reduction effectiveness.
 
+#include "image_files.hpp"
 #include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <imgproc/image_operator.hpp>
@@ -61,24 +62,8 @@ cv::Mat createNMS(NMS& nms) {
   return emapImg;
 }
 
-void parseFolder(const fs::path& folder, std::vector<fs::path>& files) {
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-      }
-    }
-    if (fs::is_directory(file)) parseFolder(file, files);
-  });
-}
-
-double processError(Entry& e, const fs::path& path, int n, double& time) {
+double processError(Entry& e, const std::vector<fs::path>& files, int n, double& time) {
   std::cout << "processing noise" << n << " (" << e.name << ")...";
-  std::vector<fs::path> files;
-  parseFolder(path, files);
   GaussianNoiseOperator op_noise(n);
 #ifdef WRITE_IMAGE_FILES
   DerivativeGradient<uchar, short, int, float, SobelDerivative, QuadraticMagnitude> sobel;
@@ -110,10 +95,10 @@ double processError(Entry& e, const fs::path& path, int n, double& time) {
 #ifdef WRITE_IMAGE_FILES
     std::string name = e.name;
     std::replace(name.begin(), name.end(), ' ', '_');
-    cv::imwrite(utility::format("./denoise/%s_noise%i_%s.png", file.stem().generic_string(), n, name), res);
+    cv::imwrite(utility::format("results/denoise/%s_noise%i_%s.png", file.stem().generic_string(), n, name), res);
     sobel.process(res);
     nms.process(sobel);
-    cv::imwrite(utility::format("./denoise/%s_noise%i_nms_%s.png", file.stem().generic_string(), n, name),
+    cv::imwrite(utility::format("results/denoise/%s_noise%i_nms_%s.png", file.stem().generic_string(), n, name),
                 createNMS(nms));
 #endif
     res.convertTo(res, CV_32S);
@@ -128,11 +113,10 @@ double processError(Entry& e, const fs::path& path, int n, double& time) {
   return ret;
 }
 
-int main() {
-  char c;
-  std::cin >> c;
-
-  fs::path path = "../../images/MDB/MiddEval3-Q";
+int main(int argc, char** argv) {
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv);
+  if (files.empty()) return 1;
+  fs::create_directories("results/denoise");
 
   std::vector<Entry> filter;
 
@@ -190,13 +174,13 @@ int main() {
     size_t inner_row = 1;
     for_each(filter.begin(), filter.end(), [&](Entry& e) {
       double time;
-      table[inner_row][col] = utility::format("%.3f", processError(e, path, static_cast<int>(10 * col), time));
+      table[inner_row][col] = utility::format("%.3f", processError(e, files, static_cast<int>(10 * col), time));
       table[inner_row++][col + 5] = utility::format("%.3f", time);
     });
   }
 
   std::ofstream ofs;
-  ofs.open("image_denoise.csv");
+  ofs.open("results/image_denoise.csv");
 
   for_each(table.begin(), table.end(), [&](const std::vector<std::string>& col) {
     for_each(col.begin(), col.end(), [&](const std::string& cell) {

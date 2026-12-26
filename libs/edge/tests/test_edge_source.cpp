@@ -68,3 +68,12 @@ TYPED_TEST(EdgeSourceThresholdTest, ThresholdsDecideWhichEdgelsStay) {
   EXPECT_LT(edgels<TypeParam>(0.3, 0.6), all);
   EXPECT_EQ(edgels<TypeParam>(1.5, 2.0), 0u);
 }
+
+TEST(EdgeSourceTest, UseDirIsABool) {
+  EdgeSourcePC<PCLgf<uchar, double>, Nms> source;
+  EXPECT_EQ(source.value("es_use_dir").type(), Value::BOOL);
+  source.value("es_use_dir", Value(true));
+  EXPECT_TRUE(source.value("es_use_dir").getBool());
+  source.value("es_use_dir", Value(0));
+  EXPECT_FALSE(source.value("es_use_dir").getBool());
+}

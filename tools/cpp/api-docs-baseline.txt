@@ -132,18 +132,14 @@ libs/edge/include/edge/fit.hpp: variable lsfm::MEstimatorFit< FT, cv::Point >::r
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::convert
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::convertDir
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toIndex
-libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toIndexI
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toIndexV
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toPoint
-libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toPointI
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert::toPointV
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::convert
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::convertDir
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toIndex
-libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toIndexI
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toIndexV
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toPoint
-libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toPointI
 libs/edge/include/edge/index.hpp: function lsfm::IndexConvert< index_type >::toPointV
 libs/edge/include/edge/index.hpp: function lsfm::is_same
 libs/edge/include/edge/index.hpp: function lsfm::point2Index
@@ -161,14 +157,11 @@ libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueMaxGap
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueMinPix
 libs/edge/include/edge/line_tracer.hpp: function lsfm::LineTracer::valueSearchSteps
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::NfaBinom2
-libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::binomial
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::createDirVec
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::epsilon
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::eval
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::evalLV
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::log_eps
-libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::log_nfa
-libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::nfa
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::precision
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::threshold
 libs/edge/include/edge/nfa.hpp: function lsfm::NfaBinom2::update

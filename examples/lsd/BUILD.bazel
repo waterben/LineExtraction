@@ -7,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 # Common dependencies for all LSD examples
 _LSD_DEPS = [
     "//libs/utility:lib_utility",
+    "//libs/utility:lib_utility_gui",
     "//libs/lsd:lib_lsd",
     "@opencv",
 ]

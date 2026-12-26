@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -41,7 +42,7 @@ namespace lsfm {
 /// @brief Utility class for resolving test image paths.
 ///
 /// Searches for images in standard locations:
-/// - Bazel: via runfiles (`@bsds500`, `//resources/datasets`)
+/// - Bazel: via runfiles (`@bsds500`, `//resources`, `//resources/datasets`)
 /// - Standalone: resources/datasets/, ../resources/datasets/, etc.
 ///
 /// Supported datasets: windmill, BSDS500, MDB stereo, noise,
@@ -51,10 +52,25 @@ class TestImages {
   /// @brief Initialize the test image resolver.
   /// @param argv0 The argv[0] from main() - used for runfiles detection
   /// Call this once at program start before using get().
+  ///
+  /// `bazel run` starts a program inside its runfiles. init() then changes to the directory the command was
+  /// called from, so that a relative path on the command line, or of a result, is relative to that directory.
   static void init(const char* argv0) {
     instance().argv0_ = argv0 ? argv0 : "";
     instance().initialized_ = true;
     instance().detectSearchPaths();
+    if (const char* caller_dir = std::getenv("BUILD_WORKING_DIRECTORY")) {
+      std::error_code ec;
+      std::filesystem::current_path(caller_dir, ec);
+      if (ec) std::cerr << "Warning: Can not change to " << caller_dir << ": " << ec.message() << std::endl;
+    }
+  }
+
+  /// @brief Name of the running program, taken from the argv[0] given to init().
+  /// @return The file name without its extension, or "program" without an argv[0].
+  static std::string programName() {
+    const std::string name = std::filesystem::path(instance().argv0_).stem().string();
+    return name.empty() ? "program" : name;
   }
 
   /// @brief Get the full path to a test image.
@@ -69,8 +85,17 @@ class TestImages {
     return instance().resolve(relative_path);
   }
 
+  /// @brief Check if a test image or a folder of them is there.
+  /// @param relative_path The relative path within datasets (e.g., "MDB/MiddEval3-Q")
+  /// @return True if get() returns an existing path.
+  static bool has(const std::string& relative_path) { return !instance().find(relative_path).empty(); }
+
   /// @brief Get path to the windmill test image (convenience).
   static std::string windmill() { return get("windmill.jpg"); }
+
+  /// @brief Get path to the image of a bright disk on a dark background (convenience).
+  /// @return Path of the image.
+  static std::string circle() { return get("circle.png"); }
 
   /// @brief Get path to an image in the noise dataset.
   /// @param name Image name (e.g., "bike.png", "circle.png")
@@ -105,9 +130,9 @@ class TestImages {
   /// @param scene Scene name (e.g., "Adirondack", "Bicycle1")
   /// @param resolution Resolution: "Q" (quarter), "H" (half), or "F" (full)
   /// @return Pair of paths (left, right) or empty strings if not found
-  /// @note MDB dataset must be downloaded manually using setup_mdb_dataset.sh
+  /// @note Dataset must be downloaded using ./tools/scripts/setup_mdb_dataset.sh
   static std::pair<std::string, std::string> stereoPair(const std::string& scene, const std::string& resolution = "H") {
-    std::string res_dir = "mdb_" + resolution;
+    std::string res_dir = "MDB/MiddEval3-" + resolution;
     std::string left = get(res_dir + "/" + scene + "/im0.png");
     std::string right = get(res_dir + "/" + scene + "/im1.png");
     return {left, right};
@@ -134,7 +159,7 @@ class TestImages {
   }
 
  private:
-  TestImages() : argv0_{}, search_paths_{}, initialized_{false} {}
+  TestImages() : argv0_{}, search_paths_{}, bsds500_paths_{}, initialized_{false} {}
   static TestImages& instance() {
     static TestImages inst;
     return inst;
@@ -144,16 +169,24 @@ class TestImages {
     namespace fs = std::filesystem;
     search_paths_.clear();
 
-    if (isBazelRun()) {
-      // Bazel: construct runfiles paths
-      const char* runfiles_dir = std::getenv("RUNFILES_DIR");
-      if (runfiles_dir) {
-        // External BSDS500 repository
-        search_paths_.push_back(std::string(runfiles_dir) + "/bsds500/BSDS500/data/images");
-        // Local resources (windmill.jpg, etc.)
-        search_paths_.push_back(std::string(runfiles_dir) + "/line_extraction/resources");
-        // Local datasets (noise, MDB, etc.)
-        search_paths_.push_back(std::string(runfiles_dir) + "/line_extraction/resources/datasets");
+    bsds500_paths_.clear();
+
+    // Bazel: `bazel test` names the runfiles, `bazel run` only starts the program in them. They always lie beside
+    // the program, so a direct call of the binary finds them there too.
+    std::vector<fs::path> runfiles_dirs;
+    if (const char* runfiles_dir = std::getenv("RUNFILES_DIR")) runfiles_dirs.emplace_back(runfiles_dir);
+    if (!argv0_.empty()) runfiles_dirs.emplace_back(argv0_ + ".runfiles");
+    for (const auto& dir : runfiles_dirs) {
+      std::error_code ec;
+      if (dir.empty() || !fs::is_directory(dir, ec)) continue;
+      const fs::path runfiles = fs::absolute(dir);
+      // Images (windmill.jpg, etc.) and downloaded datasets (noise, MDB, etc.) of this repository
+      search_paths_.push_back((runfiles / "_main" / "resources").string());
+      search_paths_.push_back((runfiles / "_main" / "resources" / "datasets").string());
+      // The BSDS500 repository, whose directory name is the canonical one Bazel gives it
+      for (const auto& repository : fs::directory_iterator(runfiles, ec)) {
+        const fs::path images = repository.path() / "BSDS500" / "data" / "images";
+        if (fs::is_directory(images, ec)) bsds500_paths_.push_back(images);
       }
     }
 
@@ -183,7 +216,7 @@ class TestImages {
     }
   }
 
-  std::string resolve(const std::string& relative_path) const {
+  std::string find(const std::string& relative_path) const {
     namespace fs = std::filesystem;
 
     for (const auto& base : search_paths_) {
@@ -192,6 +225,20 @@ class TestImages {
         return full_path.string();
       }
     }
+
+    const fs::path in_bsds500 = fs::path(relative_path).lexically_relative("BSDS500");
+    if (!in_bsds500.empty() && *in_bsds500.begin() != "..") {
+      for (const auto& images : bsds500_paths_) {
+        fs::path full_path = images / in_bsds500;
+        if (fs::exists(full_path)) return full_path.lexically_normal().string();
+      }
+    }
+    return {};
+  }
+
+  std::string resolve(const std::string& relative_path) const {
+    std::string found = find(relative_path);
+    if (!found.empty()) return found;
 
     // Not found - return the relative path as fallback (may work if cwd is correct)
     std::cerr << "Warning: Test image not found: " << relative_path << std::endl;
@@ -204,6 +251,7 @@ class TestImages {
 
   std::string argv0_;
   std::vector<std::string> search_paths_;
+  std::vector<std::filesystem::path> bsds500_paths_;
   bool initialized_;
 };
 

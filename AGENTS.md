@@ -375,6 +375,11 @@ unless it is labeled `ci:full` (see [CI](docs/development/ci.md)).
 A ready pull request labeled `ci:<area>` runs only the checks of that area
 and of the areas its changed files fall under
 ([Scoped CI](docs/development/ci-scopes.md)).
+The sanitizers never run on a pull request by themselves. For a large C++
+change, more than 500 changed lines under `libs/`, remind the person to run
+them before the merge and give the command,
+`gh workflow run sanitizers.yml --ref <branch> -f sanitizer=all`.
+
 Run `make check` locally only for a cause:
 
 - a focused check fails;

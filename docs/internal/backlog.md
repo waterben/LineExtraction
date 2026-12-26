@@ -22,6 +22,15 @@ come; each one would have caught a bug that was fixed by hand instead.
   constructor only (`lsd/lsd_fbw.hpp`). The presets and `DetectorProfile` set
   `angle_th` in this way. After a fix, search its presets again.
 
+- **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and
+  the edge linking and pattern detectors turn to one side of an edge, they mean to keep the pixel on the
+  other side as a new start if it is stronger than the one straight ahead
+  (`vp > v` in `edge/edge_drawing.hpp`, `edge/edge_linking.hpp` and
+  `edge/edge_pattern.hpp`). The comparison comes after the value it needs is
+  overwritten, so it is never true for one of the two sides. A fix changes the
+  lines of `LsdEL` and `LsdEP`: measure them against the ground truth and
+  search their presets again.
+
 ## Line Analyzer as a web app
 
 The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
@@ -77,26 +86,6 @@ another number format, and no work for a layer or a table row nobody looks at.
   `maybe-uninitialized` in `geometry/line.hpp`, reached from
   `ground_truth_inspector.cpp`, and the application treats warnings as errors.
   The documented `bazel run` builds it without optimization.
-- **A detector cannot be written in Python.** The bindings of `LdBase` and
-  `LsdBase` (`libs/lsd/python/src/lsd_binding.cpp`) carry the code that lets a
-  Python class override `detect`, but no constructor, so creating such a class
-  raises a `TypeError`. Add `py::init`, with a test, or drop the unused code.
-- **Python parameter values change their type without notice.**
-  `le_imgproc.Value(2**40)` and `Value(np.float32(1.5))` become `Value(true)`,
-  because the bool constructor takes what the others refuse. `get_value` answers
-  an unknown name with 0.0 instead of an error. `es_use_dir` is a yes or no
-  parameter that calls itself an integer and refuses `set_bool`.
-- **The le_lsd README has samples that fail.** `libs/lsd/python/README.md` passes
-  thresholds such as `th_low=10`, but they lie between 0 and 1, so the sample
-  raises a `RuntimeError`.
-- **The `LsdFBW` flag for a precise angle does the opposite.** The header says
-  that `FBW_PATAN` selects the precise `atan2` (`lsd/lsd_fbw.hpp`), but with it
-  the detector calls `cv::fastAtan2`, and without it `std::atan2`. The le_lsd
-  README calls the flag "pattern analysis". Decide which one is meant.
-- **`Mean` samples a segment without a direction.** For an empty segment, such as
-  `trim2Box` returns for a line outside the box, `Mean` and `MeanSampled`
-  (`imgproc/mean.hpp`) answer with the pixel at (0, 0), where `FastMean` finds no
-  sample. `line_profile` in le_geometry checks for it itself.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth

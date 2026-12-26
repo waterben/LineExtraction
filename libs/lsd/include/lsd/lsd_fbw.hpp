@@ -22,7 +22,7 @@ namespace lsfm {
 
 /// @brief Flag: Use Non-Maxima Suppression in FBW detector.
 static const int FBW_NMS = 1;
-/// @brief Flag: Use precise atan2 computation for angle estimation.
+/// @brief Flag: Use the faster cv::fastAtan2, exact to about 0.3 degrees, instead of std::atan2.
 static const int FBW_PATAN = 2;
 
 /// @brief Pixel status: Not used in any line region.
@@ -103,7 +103,7 @@ class LsdFBW : public LsdBase<FT, LPT> {
     this->add("angle_th", std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueAngleThreshold, this, std::placeholders::_1),
               "Gradient angle tolerance.");
     this->add("line_flags", std::bind(&LsdFBW<FT, LPT, PT, GRAD, FIT>::valueFlags, this, std::placeholders::_1),
-              "Flags for line detector: 0 - none, 1 - enable nms, 2 - use precise atan2.");
+              "Flags for line detector: 0 - none, 1 - enable nms, 2 - use the faster, less exact atan2.");
   }
 
  public:
@@ -167,7 +167,7 @@ class LsdFBW : public LsdBase<FT, LPT> {
   /// @param ang_th Gradient angle tolerance in degrees (range (0..90])
   /// @param flags Detection flags bitmask:
   ///   - FBW_NMS: Use Non-Maxima Suppression for seed filtering
-  ///   - FBW_PATAN: Use precise atan2 computation for angle estimation
+  ///   - FBW_PATAN: Use the faster cv::fastAtan2 instead of std::atan2
   LsdFBW(FT th_low = static_cast<FT>(0.004),
          FT th_high = static_cast<FT>(0.012),
          int min_pix = 0,
@@ -261,7 +261,7 @@ class LsdFBW : public LsdBase<FT, LPT> {
   //! @return The current flags value.
   //! Supported flags:
   //! - FBW_NMS: Use Non-Maxima Suppression for flood detector
-  //! - FBW_PATAN: Use precise atan2 computation for angle estimation
+  //! - FBW_PATAN: Use the faster cv::fastAtan2 instead of std::atan2
   Value valueFlags(const Value& f = Value::NAV()) {
     if (f.type()) flags(f.getInt());
     return flags_;

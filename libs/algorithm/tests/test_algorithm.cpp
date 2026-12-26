@@ -118,6 +118,23 @@ TEST(LineMergeTest, AvgMerge) {
   EXPECT_NEAR(getY(sp), 0.5, 0.1);
 }
 
+TEST(LineMergeTest, AvgMergeTakesSegmentsOfOppositeDirection) {
+  LineMerge<double> merger(20.0, 10.0, 5.0, 15.0, MergeType::AVG);
+
+  LineMerge<double>::LineSegmentVector input = {
+      LineSegment2d(cv::Point2d(0, 0), cv::Point2d(10, 0)),
+      LineSegment2d(cv::Point2d(12, 1), cv::Point2d(2, 1)),
+  };
+
+  LineMerge<double>::LineSegmentVector output;
+  merger.merge_lines(input, output);
+
+  ASSERT_EQ(output.size(), 1u);
+  EXPECT_NEAR(getX(output[0].startPoint()), 1.0, 1e-9);
+  EXPECT_NEAR(getX(output[0].endPoint()), 11.0, 1e-9);
+  EXPECT_NEAR(getY(output[0].endPoint()), 0.5, 1e-9);
+}
+
 // =============================================================================
 // LineConnect Tests
 // =============================================================================

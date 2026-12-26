@@ -15,6 +15,7 @@
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -44,8 +45,9 @@ int main(int argc, char** argv) {
   cv::Mat src2 = imread(filename2, IMREAD_GRAYSCALE);
 
   if (src1.empty() || src2.empty()) {
-    cout << "Can not open files" << endl;
-    return -1;
+    cout << "Can not open the stereo images. Pass a left and a right image, or download the Middlebury images"
+         << " with tools/scripts/setup_mdb_dataset.sh --resolution H" << endl;
+    return 1;
   }
 
   GaussianBlur(src1, src1, Size(3, 3), 0.6);
@@ -77,12 +79,10 @@ int main(int argc, char** argv) {
             << std::endl;
 
   for (size_t i = 0; i != matches2.size(); ++i) {
-    imshow("Detected Lines Img1", drawLine(src1, lsd1.lineSegments()[static_cast<size_t>(matches2[i].queryIdx)]));
-    imshow("Detected Lines Img2", drawLine(src2, lsd2.lineSegments()[static_cast<size_t>(matches2[i].matchIdx)]));
-    waitKey();
+    showImage("Detected Lines Img1", drawLine(src1, lsd1.lineSegments()[static_cast<size_t>(matches2[i].queryIdx)]));
+    showImage("Detected Lines Img2", drawLine(src2, lsd2.lineSegments()[static_cast<size_t>(matches2[i].matchIdx)]));
+    if (waitForKey() % 256 == 'q') break;
   }
-
-  waitKey();
 
   return 0;
 }

@@ -13,7 +13,7 @@ Examples demonstrating gradient operators, frequency domain analysis, steerable 
 | `test_imgproc_step_line` | [step_line_test.cpp](src/step_line_test.cpp) | Step edge vs line (ridge) edge model comparison using gradients and quadrature filters |
 | `test_imgproc_fft` | [fft_test.cpp](src/fft_test.cpp) | FFT and periodic FFT (`perfft2`) with boundary artifact reduction and spectrum visualization |
 | `test_imgproc_pyramid` | [pyramid_test.cpp](src/pyramid_test.cpp) | Gaussian pyramid construction with gradient and NMS at multiple scales |
-| `test_imgproc_noise` | [noise_test.cpp](src/noise_test.cpp) | Gaussian noise addition, noise estimation from patches, and PSNR calculation |
+| `test_imgproc_noise` | [noise_test.cpp](src/noise_test.cpp) | Gaussian noise addition with five noise levels, written to `results/noise/` |
 
 ## Building & Running
 

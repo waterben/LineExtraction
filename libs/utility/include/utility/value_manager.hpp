@@ -141,7 +141,7 @@ class ValueManager {
   /// @param idx Parameter index.
   /// @return NameValuePair or empty if index out of range.
   NameValuePair valuePair(size_t idx) const {
-    if (idx > values_.size()) return NameValuePair();
+    if (idx >= values_.size()) return NameValuePair();
     ValueMap::const_iterator f = values_.begin();
     for (size_t i = 0; i != idx; ++i, ++f);
     return NameValuePair(f->first, f->second.func(Value::NAV()), f->second.description);
@@ -160,7 +160,7 @@ class ValueManager {
   /// @param idx Parameter index.
   /// @return Value or empty Value if index out of range.
   Value value(size_t idx) const {
-    if (idx > values_.size()) return Value();
+    if (idx >= values_.size()) return Value();
     ValueMap::const_iterator f = values_.begin();
     for (size_t i = 0; i != idx; ++i, ++f);
     return f->second.func(Value::NAV());
@@ -183,7 +183,7 @@ class ValueManager {
   /// @param idx Parameter index.
   /// @param value New value to set.
   inline void value(size_t idx, const Value& value) {
-    if (idx > values_.size()) return;
+    if (idx >= values_.size()) return;
     ValueMap::iterator f = values_.begin();
     for (size_t i = 0; i != idx; ++i, ++f);
     f->second.func(value);

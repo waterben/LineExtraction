@@ -307,3 +307,18 @@ TYPED_TEST(MeanSamplesTest, SampledTakesTheNumberOfSamples) {
   ASSERT_EQ(values.size(), 1u);
   EXPECT_NEAR(values[0], 14 + 3 * 4, 1e-3);
 }
+
+TEST_F(MeanTest, SegmentWithoutADirectionHasNoSamples) {
+  // the pixel at (0, 0) must not answer for it
+  const Mat img(10, 10, CV_32F, Scalar(7));
+  const LineSegment<float> none;
+  ASSERT_TRUE(none.empty());
+  float variance = -1;
+  std::vector<float> samples(3, 1.0F);
+  EXPECT_EQ((Mean<float, float>::process(img, none, 1.0F)), 0);
+  EXPECT_EQ((Mean<float, float>::process(variance, img, none, 1.0F)), 0);
+  EXPECT_EQ(variance, 0);
+  Mean<float, float>::process(samples, img, none, 1.0F);
+  EXPECT_TRUE(samples.empty());
+  EXPECT_EQ((MeanSampled<float, float>::process(img, none, 5)), 0);
+}

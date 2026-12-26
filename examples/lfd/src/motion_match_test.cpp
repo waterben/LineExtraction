@@ -18,6 +18,7 @@
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -46,8 +47,9 @@ int main(int argc, char** argv) {
   cv::Mat src2 = imread(filename2, IMREAD_GRAYSCALE);
 
   if (src1.empty() || src2.empty()) {
-    cout << "Can not open files " << endl;
-    return -1;
+    cout << "Can not open the stereo images. Pass a left and a right image, or download the Middlebury images"
+         << " with tools/scripts/setup_mdb_dataset.sh --resolution H" << endl;
+    return 1;
   }
 
   // GaussianBlur(src1, src1, Size(3, 3), 0.6);
@@ -134,25 +136,25 @@ int main(int argc, char** argv) {
   std::cout << "matches: " << bfmatchesRes.size()
             << ", time for matching: " << (end - start) * 1000 / getTickFrequency() << std::endl;
 
-  imshow(
+  showImage(
       "Detected matches, Pairwise & Motion Line Filter - nicht so gut",
       drawMatches<MyType, DescriptorMatch<MyType>>(src1, lsd1.lineSegments(), src2, lsd2.lineSegments(), bfmatchesRes));
 
   cv::Mat modelImage = lsfm::drawLines<MyType>(src1, lsd1.lineSegments());
-  cv::imshow("src1", modelImage);
+  showImage("src1", modelImage);
   modelImage = lsfm::drawLines<MyType>(src2, lsd2.lineSegments());
-  cv::imshow("src2", modelImage);
+  showImage("src2", modelImage);
 
 
-  waitKey();
+  waitForKey();
 
   /*for (size_t i = 0; i != matches.size(); ++i) {
-      imshow("Detected Lines Img1", drawLine<float>(src1, lsd1.lineSegments()[matches[i].queryIdx]));
-      imshow("Detected Lines Img2", drawLine<float>(src2, lsd2.lineSegments()[matches[i].matchIdx]));
-      waitKey();
+      showImage("Detected Lines Img1", drawLine<float>(src1, lsd1.lineSegments()[matches[i].queryIdx]));
+      showImage("Detected Lines Img2", drawLine<float>(src2, lsd2.lineSegments()[matches[i].matchIdx]));
+      waitForKey();
   }
 
-  waitKey();*/
+  waitForKey();*/
 
   return 0;
 }
