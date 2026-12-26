@@ -229,8 +229,12 @@ class TestConstructed:
         with pytest.raises(ValueError, match="not both"):
             AnalyzerWidget(session=Session(), detector="LsdEL")
 
-    def test_an_image_too_small_to_detect_is_left_for_the_view_to_say(self) -> None:
-        widget = AnalyzerWidget(np.zeros((2, 2), dtype=np.uint8))
+    def test_a_failed_detection_is_left_for_the_view_to_say(self) -> None:
+        session = Session("LsdHoughP")
+        # an angle resolution too fine for the image makes the detector fail
+        session.set_parameters({"hough_theta": 1e-7})
+
+        widget = AnalyzerWidget(np.zeros((240, 240), dtype=np.uint8), session=session)
 
         assert widget.lines is None
 

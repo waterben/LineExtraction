@@ -418,7 +418,7 @@ class TestTune:
 
         _set(page, "param-edge_min_pixels", "1")
 
-        expect(_part(page, "error")).to_contain_text("edge_min_pixels is from 2")
+        expect(_part(page, "error")).to_contain_text("refuses edge_min_pixels 1")
         expect(_part(page, "param-edge_min_pixels")).to_have_value("10")
 
         _set(page, "scale", "100")
@@ -466,16 +466,21 @@ class TestTune:
         expect(_part(page, "detect")).to_have_text("Detect")
 
     def test_a_failed_detection_is_told_apart(self, page: Page) -> None:
-        session = _session()
+        session = _session_of("LsdHoughP")
+        theta = next(p.value for p in session.parameters() if p.name == "hough_theta")
         lines = session.detect()
         _load(page)
-        page.mouse.click(*_middle(page, lines[3]))
-        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+        _part(page, "detector").select_option("LsdHoughP")
+        _count(page, len(lines))
+        _settled(page)
+        page.mouse.click(*_middle(page, lines[1]))
+        expect(_part(page, "profile")).to_have_attribute("data-line", "1")
         status = _part(page, "status")
 
-        _set(page, "scale", "0.01")
+        # an angle resolution too fine for the image makes the detector fail
+        _set(page, "param-hough_theta", "1e-7")
 
-        expect(_part(page, "error")).to_contain_text("a detection needs 3 pixels")
+        expect(_part(page, "error")).to_contain_text("too fine")
         _settled(page)
         expect(status).to_have_text("Detection failed.")
         assert status.get_attribute("data-count") is None
@@ -484,7 +489,7 @@ class TestTune:
         expect(_part(page, "canvas")).to_have_attribute("data-selected", "-1")
         assert _part(page, "profile").get_attribute("data-line") is None
 
-        _set(page, "scale", "1")
+        _set(page, "param-hough_theta", str(theta))
 
         _count(page, len(lines))
         expect(_part(page, "error")).to_have_text("")
