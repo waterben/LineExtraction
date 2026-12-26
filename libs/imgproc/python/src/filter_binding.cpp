@@ -126,6 +126,40 @@ static void bind_range(py::module_& m, const char* name, const char* doc) {
       });
 }
 
+/// @brief Python's name for the type a Value holds, "none" if it is unset.
+static std::string value_type_name(const Value& v) {
+  switch (v.type()) {
+    case Value::FLOAT:
+      return "float";
+    case Value::INT:
+      return "int";
+    case Value::BOOL:
+      return "bool";
+    case Value::STRING:
+      return "str";
+    case Value::NOT_A_VALUE:
+      break;
+  }
+  return "none";
+}
+
+/// @brief The content of a Value as a plain Python object, None if it is unset.
+static py::object value_to_python(const Value& v) {
+  switch (v.type()) {
+    case Value::FLOAT:
+      return py::float_(v.getDouble());
+    case Value::INT:
+      return py::int_(v.getInt64());
+    case Value::BOOL:
+      return py::bool_(v.getBool());
+    case Value::STRING:
+      return py::str(v.getString());
+    case Value::NOT_A_VALUE:
+      break;
+  }
+  return py::none();
+}
+
 void bind_core_types(py::module_& m) {
   // Range specializations for every type used across all presets.
   bind_range<double>(m, "RangeD", "Value range with double bounds.");
@@ -163,6 +197,10 @@ void bind_core_types(py::module_& m) {
       .def("get_bool", &Value::getBool, "Get value as bool.")
       .def("get_string", &Value::getString, "Get value as string.")
       .def("to_string", &Value::toString, "Convert to string representation.")
+      .def_property_readonly("type_name", &value_type_name,
+                             "Type of the value: 'float', 'int', 'bool', 'str', or 'none' if it is unset.")
+      .def_property_readonly("value", &value_to_python,
+                             "The value as a plain Python float, int, bool or str, or None if it is unset.")
       .def("__repr__", [](const Value& v) { return "Value(" + v.toString() + ")"; });
 
   // --- ValueManager ---
@@ -180,6 +218,16 @@ void bind_core_types(py::module_& m) {
             return d;
           },
           "Get all parameters as a dict {name: Value}.")
+      .def(
+          "descriptions",
+          [](const ValueManager& vm) {
+            py::dict d;
+            for (const auto& nv : vm.values()) {
+              d[py::cast(nv.name)] = py::cast(nv.description);
+            }
+            return d;
+          },
+          "Get the description of every parameter as a dict {name: str}.")
       .def(
           "get_value", [](const ValueManager& vm, const std::string& n) { return vm.value(n); }, py::arg("name"),
           "Get parameter value by name.")

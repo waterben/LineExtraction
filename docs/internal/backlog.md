@@ -78,6 +78,18 @@ another number format, and no work for a layer or a table row nobody looks at.
   `LsdBase` (`libs/lsd/python/src/lsd_binding.cpp`) carry the code that lets a
   Python class override `detect`, but no constructor, so creating such a class
   raises a `TypeError`. Add `py::init`, with a test, or drop the unused code.
+- **Python parameter values change their type without notice.**
+  `le_imgproc.Value(2**40)` and `Value(np.float32(1.5))` become `Value(true)`,
+  because the bool constructor takes what the others refuse. `get_value` answers
+  an unknown name with 0.0 instead of an error. `es_use_dir` is a yes or no
+  parameter that calls itself an integer and refuses `set_bool`.
+- **The le_lsd README has samples that fail.** `libs/lsd/python/README.md` passes
+  thresholds such as `th_low=10`, but they lie between 0 and 1, so the sample
+  raises a `RuntimeError`.
+- **The `LsdFBW` flag for a precise angle does the opposite.** The header says
+  that `FBW_PATAN` selects the precise `atan2` (`lsd/lsd_fbw.hpp`), but with it
+  the detector calls `cv::fastAtan2`, and without it `std::atan2`. The le_lsd
+  README calls the flag "pattern analysis". Decide which one is meant.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth

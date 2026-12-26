@@ -15,6 +15,7 @@ Tests cover:
 from __future__ import annotations
 
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -294,6 +295,24 @@ class TestValueManager:
         det.set_double("hough_rho", 2.0)
         val = det.get_double("hough_rho")
         assert val == pytest.approx(2.0)
+
+    @pytest.mark.parametrize(
+        "cls_name",
+        [
+            "LsdCC",
+            "LsdCP",
+            "LsdBurns",
+            "LsdFBW",
+            "LsdEL",
+            "LsdEP",
+            "LsdHoughP",
+        ],
+    )
+    def test_documented_names_exist(self, cls_name: str) -> None:
+        cls = getattr(le_lsd, cls_name)
+        documented = re.findall(r"^\s*'(\w+)':", cls.__doc__, flags=re.MULTILINE)
+        assert documented, f"the docstring of {cls_name} names no parameter"
+        assert set(documented) - set(cls().values()) == set()
 
 
 # ============================================================================

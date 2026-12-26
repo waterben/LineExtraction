@@ -48,18 +48,40 @@ Touches: `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/python/`
 Depends: none
 Touches: `libs/imgproc/python/`, `libs/lsd/python/README.md`, `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/tests/test_le_lsd.py`
 
-- [ ] 2.1 A value tells its type and converts to a plain Python value
+- [x] 2.1 A value tells its type and converts to a plain Python value
   - Test: `libs/imgproc/python/tests/test_le_imgproc.py::TestValue::test_type_and_python_value` -- fails today because `Value` has neither property
   - Change: `libs/imgproc/python/src/filter_binding.cpp`, `libs/imgproc/python/README.md`, `libs/imgproc/python/tests/test_le_imgproc.py`
   - Validate: `bazel test //libs/imgproc/python:all`
-- [ ] 2.2 Every parameter comes with its description
+  - Outcome: `Value` has the read-only properties `type_name` and `value`; the
+    getters are unchanged. `bazel test //libs/imgproc/python:all`: 4 of 4
+    passed. With the binding of `HEAD` put back for one run, all eight cases
+    failed. The test asserts that `bool`, `int`, `float` and `str` values name
+    their type and return a plain Python value of that type, and that neither
+    property can be assigned. No Python call builds an unset value, so no test
+    covers `"none"` and `None`. `project_overlay match` on the changed paths
+    matched no check.
+- [x] 2.2 Every parameter comes with its description
   - Test: `libs/imgproc/python/tests/test_le_imgproc.py::TestValueManager::test_descriptions` -- fails today because the binding drops the text
   - Change: `libs/imgproc/python/src/filter_binding.cpp`, `libs/imgproc/python/README.md`, `libs/imgproc/python/tests/test_le_imgproc.py`
   - Validate: `bazel test //libs/imgproc/python:all`
-- [ ] 2.3 The documented parameter names of the detectors exist
+  - Outcome: `ValueManager.descriptions()` returns name to description.
+    `bazel test //libs/imgproc/python:all`: 4 of 4 passed. With the binding of
+    `HEAD` put back for one run, `test_descriptions` failed. The test asserts
+    that `descriptions()` has the keys of `values()`, that every text is a
+    non-empty string, and that the one for `grad_kernel_size` names the kernel
+    size. `project_overlay match` on the changed paths matched no check.
+- [x] 2.3 The documented parameter names of the detectors exist
   - Test: `libs/lsd/python/tests/test_le_lsd.py::TestValueManager::test_documented_names_exist` -- fails today because docstrings name `nfa_log_eps`, `split_min_len`, `edge_pat_tol` and `burns_partitions`
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/README.md`, `libs/lsd/python/tests/test_le_lsd.py`
   - Validate: `bazel test //libs/lsd/python:all`
+  - Outcome: the docstrings of CP, Burns, EL and EP and the README sample now
+    use `edge_pattern_tolerance`, `edge_partitions`, `split_min_length`,
+    `nfa_log_e`, `edge_min_pixels` and `split_error_distance`; `edge_pat_tol`
+    stays for EP, where it exists. `bazel test //libs/lsd/python:all`: 2 of 2
+    passed. With the binding of `HEAD` put back for one run, the cases of CP,
+    Burns, EL and EP failed. The test asserts that each of the seven docstrings
+    names at least one parameter and no name that `values()` lacks.
+    `project_overlay match` on the changed paths matched no check.
 
 ## 3. WP-003 Hand over lines and maps as arrays
 

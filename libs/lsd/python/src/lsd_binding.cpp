@@ -214,8 +214,9 @@ void bind_lsd_cp(py::module_& m, const std::string& suffix) {
                          "    'edge_min_pixels': Min supporting pixels\n"
                          "    'edge_max_gap': Maximum gap\n"
                          "    'split_error_distance': Max split error\n"
-                         "    'edge_pat_tol': Pattern tolerance\n"
-                         "    'line_flags': Detection flags (CP_* constants)")
+                         "    'edge_pattern_tolerance': Pixels a primitive may change before a new pattern starts\n"
+                         "    'line_flags': Detection flags (1: complex near search, 2: corner rule,\n"
+                         "        4: merge instead of split)")
                             .c_str())
       .def(py::init<FT, FT, int, int, FT, int, int>(), py::arg("th_low") = static_cast<FT>(0.004),
            py::arg("th_high") = static_cast<FT>(0.012), py::arg("min_pix") = 10, py::arg("max_gap") = 0,
@@ -249,7 +250,7 @@ void bind_lsd_burns(py::module_& m, const std::string& suffix) {
                          "    'nms_th_low': Lower gradient threshold\n"
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min supporting pixels\n"
-                         "    'burns_partitions': Number of direction partitions\n"
+                         "    'edge_partitions': Number of gradient direction partitions\n"
                          "    'line_flags': Detection flags (BURNS_NMS)")
                             .c_str())
       .def(py::init<FT, FT, int, int, int>(), py::arg("th_low") = static_cast<FT>(0.004),
@@ -318,8 +319,8 @@ void bind_lsd_el(py::module_& m, const std::string& suffix) {
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min edge segment pixels\n"
                          "    'split_error_distance': Split distance\n"
-                         "    'split_min_len': Min segment length after split\n"
-                         "    'nfa_log_eps': NFA epsilon (logarithmic)\n"
+                         "    'split_min_length': Min pixels of a segment after a split\n"
+                         "    'nfa_log_e': NFA acceptance threshold, -log10(epsilon)\n"
                          "    'line_flags': Flags (EL_USE_NFA, EL_USE_PRECISE_SPE)")
                             .c_str())
       .def(py::init<FT, FT, int, FT, int, FT, int>(), py::arg("th_low") = static_cast<FT>(0.004),
@@ -355,7 +356,7 @@ void bind_lsd_ep(py::module_& m, const std::string& suffix) {
                          "    'nms_th_high': Upper gradient threshold\n"
                          "    'edge_min_pixels': Min edge segment pixels\n"
                          "    'split_error_distance': Split distance\n"
-                         "    'split_min_len': Min segment length after split\n"
+                         "    'split_min_length': Min pixels of a segment after a split\n"
                          "    'edge_pat_tol': Pattern tolerance\n"
                          "    'edge_max_gap': Maximum gap\n"
                          "    'edge_mag_mul': Magnitude multiplier\n"

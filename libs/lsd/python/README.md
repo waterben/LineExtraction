@@ -134,11 +134,11 @@ for name, val in detector.values().items():
     print(f"{name} = {val}")
 
 # Modify parameters
-detector.set_int("cc_min_pixels", 20)
-detector.set_double("cc_err_dist", 1.5)
+detector.set_int("edge_min_pixels", 20)
+detector.set_double("split_error_distance", 1.5)
 
 # Read back
-val = detector.get_value("cc_min_pixels")
+val = detector.get_value("edge_min_pixels")
 print(val.get_int())
 ```
 
