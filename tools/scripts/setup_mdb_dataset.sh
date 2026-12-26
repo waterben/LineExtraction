@@ -137,10 +137,14 @@ download_resolution() {
     fi
     rm -f "$zip_file"
 
-    mkdir -p "$output_dir"
+    # `set -e` does not apply in here, because the caller tests the result
+    mkdir -p "$output_dir" || return 1
     local scene_dir
     for scene_dir in "${extract_dir}"/MiddEval3/{training,test}"${res}"/*/; do
-        cp -r "$scene_dir" "$output_dir/"
+        if ! cp -r "$scene_dir" "$output_dir/"; then
+            log_error "  Could not copy $(basename "$scene_dir") to ${output_dir}"
+            return 1
+        fi
         ((++scenes))
     done
     rm -rf "$extract_dir"
