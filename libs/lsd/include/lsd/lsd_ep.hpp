@@ -17,6 +17,8 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 // TODO adapt nfa for patterns and add to lsdep

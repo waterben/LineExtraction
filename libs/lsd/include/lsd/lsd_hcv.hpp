@@ -13,6 +13,8 @@
 #include <lsd/lsd_ld.hpp>
 #include <opencv2/opencv.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 /// @brief Standard Hough Transform based line detector.

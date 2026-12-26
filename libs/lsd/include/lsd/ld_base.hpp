@@ -15,6 +15,8 @@
 #include <opencv2/imgproc/types_c.h>
 #include <utility/value_manager.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 /// @brief Descriptor entry for image data layers.

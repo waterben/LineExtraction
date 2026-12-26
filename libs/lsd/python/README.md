@@ -87,8 +87,8 @@ under the lock.
 One detector serves one thread at a time, because nothing guards it. The
 segments, lines and image layers it returned point into the detector's memory:
 finish with them, or copy the numbers you need, before the next `detect`. Give
-every thread its own detector, or coordinate the access yourself. Do not modify the image array
-while `detect` reads it.
+every thread its own detector, or coordinate the access yourself. Do not modify
+the image array while `detect` reads it.
 
 The detectors in `le_lsd_contrib` wrap third-party code that was not checked
 for shared state, so their `detect` keeps the global lock. Call it on the

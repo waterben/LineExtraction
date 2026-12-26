@@ -18,6 +18,8 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 /// @brief Flag to enable NFA-based validation in EL detector.

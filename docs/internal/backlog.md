@@ -34,9 +34,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Bindings for the first version.** `detect` releases Python's global lock,
-  parameters tell their type and description, and lines, edge segment maps and
-  line profiles arrive as arrays.
 - **Python core.** A package under `python/` with one session per open
   analyzer: image, detector, presets, parameters, lines and layers. It answers
   requests made of a small header and binary buffers, runs without any web
