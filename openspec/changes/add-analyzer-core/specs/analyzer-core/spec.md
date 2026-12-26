@@ -30,11 +30,15 @@ A session SHALL offer the detectors `LsdBurns`, `LsdCC`, `LsdCP`, `LsdEL`, `LsdE
 - **THEN** the kept array is unchanged
 
 ### Requirement: Parameters are described and set
-A session SHALL list each parameter of the chosen detector with its name, type, value and description, and SHALL reject an unknown name or a value of another type without changing any parameter.
+A session SHALL list each parameter of the chosen detector with its name, type, value and description, and SHALL reject an unknown name or a value of another type without changing any parameter. A value on which the detector would crash or not return SHALL be rejected the same way.
 
 #### Scenario: A parameter is set
 - **WHEN** a listed parameter is set to a value of its type
 - **THEN** the next list shows that value and the next detection uses it
+
+#### Scenario: A value that would crash the detector is set
+- **WHEN** a negative split distance is set
+- **THEN** an error names the parameter and all values are as before
 
 #### Scenario: A wrong value is set
 - **WHEN** an unknown name or a text for a number is set

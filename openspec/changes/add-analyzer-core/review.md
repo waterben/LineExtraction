@@ -1,5 +1,12 @@
 # Review
 
+## 2026-12-26 -- fresh-context reviewer (task loop) -- aee4e57.. -- WP-002 A session is tuned
+
+- `fix`, high, `python/lsfm_analyzer/session.py`: values inside the first table of bounds still crashed a detection: a minimum of 65536 pixels, segments of one pixel on `LsdCC`, a huge number of partitions and a coarse Hough step on a small image. The bounds are tighter now.
+- `fix`, high, `python/lsfm_analyzer/tests/test_session.py`: no test ran a detection at the edges of the table. One does, in a process of its own.
+- `fix`, medium: the library never reads the `angle_th` of `LsdFBW` that is set after construction. It is on the backlog already and named in the task's outcome.
+- `fix`, low: the outcome, the backlog entry and D-001 did not reflect the bounds, and the new tests sat below the main block. Fixed.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- 6b7b867005ca4f95ce768429f4cd5159c188a39f.. -- WP-001 A session detects lines
 
 - `fix`, high, `python/lsfm_analyzer/session.py`: from a width of 32767 four detectors access memory out of bounds, because they keep row offsets in 16 bit. A detection refuses such an image now; the library defect is on the backlog, together with the one on sides of 1 pixel.

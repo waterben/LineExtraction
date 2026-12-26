@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import io
-from collections.abc import Callable
+import math
+import os
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+import le_algorithm
 import le_imgproc
 import le_lsd
 
@@ -25,6 +29,13 @@ _FACTORIES: dict[str, Callable[[], le_lsd.LsdBase_f64]] = {
 
 #: The names of the detectors a session offers, all in double precision.
 DETECTORS = tuple(_FACTORIES)
+
+#: The names of the parameter presets a session applies.
+PRESETS = ("fast", "balanced", "accurate")
+
+# the repository's preset file, at the same place beside this package in a
+# checkout and in Bazel runfiles
+_PRESET_FILE = Path(__file__).parents[2] / "resources" / "presets" / "lsd_presets.json"
 
 #: The shortest side a detection accepts. Below it some detectors crash the
 #: process or never return, which no exception handling can catch.
@@ -45,6 +56,28 @@ _FILE_FORMATS = ("BMP", "GIF", "JPEG", "PNG", "PPM", "TIFF", "WEBP")
 _WIDE_MODES = ("I", "F")
 
 
+#: The values a parameter may take where the detector does not check them
+#: itself: outside of them a detection crashes the process or does not return.
+_BOUNDS = {
+    "edge_max_gap": (0.0, math.inf),
+    # 46340 is the largest number whose square fits the int the detectors use
+    "edge_min_pixels": (1.0, 46340.0),
+    "edge_partitions": (1.0, 254.0),
+    # a coarser step leaves OpenCV's accumulator of a small image empty, a
+    # finer one takes gigabytes
+    "hough_rho": (0.1, 20.0),
+    "hough_theta": (0.01, math.pi),
+    "split_error_distance": (0.0, math.inf),
+}
+
+#: Lowest values that differ for one detector: LsdCC crashes on segments of one
+#: pixel, and 0 lets LsdFBW derive the size from the image.
+_LOWEST = {
+    ("LsdCC", "edge_min_pixels"): 2.0,
+    ("LsdFBW", "edge_min_pixels"): 0.0,
+}
+
+
 class AnalyzerError(Exception):
     """A request the session cannot fulfil; the session stays as it was."""
 
@@ -61,6 +94,73 @@ class Preprocessing:
     scale: float = 1.0
     noise: float = 0.0
     blur: float = 0.0
+
+
+@dataclass(frozen=True)
+class Parameter:
+    """One parameter of a detector.
+
+    :param name: The name to set it by.
+    :param type: ``"float"``, ``"int"``, ``"bool"`` or ``"str"``.
+    :param value: The value the next detection uses.
+    :param description: What it does.
+    """
+
+    name: str
+    type: str
+    value: float | int | bool | str
+    description: str
+
+
+def _converted(name: str, kind: str, value: object) -> float | int | bool | str:
+    """Turn a value into the plain Python type a parameter takes.
+
+    The type is checked, not the range.
+
+    :param name: The parameter's name.
+    :param kind: The parameter's type, see :class:`Parameter`.
+    :param value: The value to set.
+    :return: The value as that type.
+    :raises AnalyzerError: If the value is of another type, a float that is not
+        finite or an int beyond 32 bit.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        # a bool is a number to Python, not to a parameter
+        if kind == "bool":
+            return bool(value)
+    elif kind == "int" and isinstance(value, (int, np.integer)):
+        if -(2**31) <= value < 2**31:
+            return int(value)
+    elif kind == "float" and isinstance(value, (int, float, np.integer, np.floating)):
+        # an int is taken too: JSON writers drop the point of a whole number
+        try:
+            number = float(value)
+        except OverflowError:
+            number = math.inf
+        if math.isfinite(number):
+            return number
+    elif kind == "str" and isinstance(value, str):
+        return str(value)
+    raise AnalyzerError(f"parameter {name} takes a value of type {kind}, not {value!r}")
+
+
+def _set(
+    detector: le_lsd.LsdBase_f64, name: str, value: float | int | bool | str
+) -> None:
+    """Set a parameter through the setter of the value's type.
+
+    :param detector: The detector to set.
+    :param name: The parameter's name.
+    :param value: A value of the parameter's type.
+    """
+    if isinstance(value, bool):
+        detector.set_bool(name, value)
+    elif isinstance(value, int):
+        detector.set_int(name, value)
+    elif isinstance(value, float):
+        detector.set_float(name, value)
+    else:
+        detector.set_string(name, value)
 
 
 def _decode(data: bytes) -> NDArray[np.uint8]:
@@ -161,6 +261,22 @@ def _gray(array: NDArray[np.generic]) -> NDArray[np.uint8]:
     return np.array(array, dtype=np.uint8, order="C")
 
 
+def _check_bounds(detector: str, name: str, value: float | int | bool | str) -> None:
+    """Refuse a value on which a detection would crash or not return.
+
+    :param detector: The detector's name.
+    :param name: The parameter's name.
+    :param value: The value, already of the parameter's type.
+    :raises AnalyzerError: If the value is outside :data:`_BOUNDS`.
+    """
+    if name not in _BOUNDS:
+        return
+    low, high = _BOUNDS[name]
+    low = _LOWEST.get((detector, name), low)
+    if not low <= float(value) <= high:
+        raise AnalyzerError(f"{name} is from {low:g} to {high:g}, not {value!r}")
+
+
 class Session:
     """One open analyzer.
 
@@ -168,12 +284,20 @@ class Session:
     takes is copied. A session does no locking.
     """
 
-    def __init__(self, detector: str = "LsdCC") -> None:
+    def __init__(
+        self,
+        detector: str = "LsdCC",
+        *,
+        preset_file: str | os.PathLike[str] | None = None,
+    ) -> None:
         """Open a session without an image.
 
         :param detector: One of :data:`DETECTORS`.
+        :param preset_file: The file :meth:`apply_preset` reads, ``None`` for
+            the repository's ``resources/presets/lsd_presets.json``.
         :raises AnalyzerError: If the detector is not offered.
         """
+        self._preset_file = _PRESET_FILE if preset_file is None else Path(preset_file)
         # the loaded image, that image scaled with noise, and the latter
         # blurred; an array is replaced, never written into
         self._image: NDArray[np.uint8] | None = None
@@ -302,6 +426,72 @@ class Session:
         self._detector = name
         self._lines = None
 
+    def parameters(self) -> list[Parameter]:
+        """List the parameters of the chosen detector, sorted by name.
+
+        Every detector keeps its own values while another one is chosen.
+        """
+        detector = self._instances[self._detector]
+        texts = detector.descriptions()
+        return [
+            Parameter(name, value.type_name, value.value, texts[name])
+            for name, value in sorted(detector.values().items())
+        ]
+
+    def set_parameters(self, values: Mapping[str, object]) -> None:
+        """Set parameters of the chosen detector; a change drops the lines.
+
+        All names, types and bounds are checked before the first value is set.
+        A detector may round or clamp a value, which :meth:`parameters` then
+        shows.
+
+        :param values: The new values by parameter name. A float parameter
+            takes an int too.
+        :raises AnalyzerError: If a name is unknown, a value is of another
+            type or would crash the detector; all parameters then stay.
+        """
+        if not isinstance(values, Mapping):
+            raise AnalyzerError(
+                f"parameter values are a mapping, not {type(values).__name__}"
+            )
+        detector = self._instances[self._detector]
+        current = detector.values()
+        changed: dict[str, float | int | bool | str] = {}
+        for name, value in values.items():
+            if name not in current:
+                raise AnalyzerError(f"{self._detector} has no parameter {name!r}")
+            new = _converted(name, current[name].type_name, value)
+            _check_bounds(self._detector, name, new)
+            if new != current[name].value:
+                changed[name] = new
+        for name, new in changed.items():
+            _set(detector, name, new)
+        if changed:
+            self._lines = None
+
+    def apply_preset(self, preset: str) -> None:
+        """Set the parameters a preset of the chosen detector names.
+
+        The other parameters keep their values. A change drops the lines.
+
+        :param preset: One of :data:`PRESETS`.
+        :raises AnalyzerError: If the preset is not offered, the preset file
+            cannot be read or has no such preset for the detector, or a value
+            in it does not fit; all parameters then stay.
+        """
+        if preset not in PRESETS:
+            offered = ", ".join(PRESETS)
+            raise AnalyzerError(f"unknown preset {preset!r}, one of {offered}")
+        try:
+            store = le_algorithm.PresetStore(str(self._preset_file))
+            entries = store.get_by_name(self._detector, preset)
+        except Exception as error:  # the store raises several types
+            raise AnalyzerError(
+                f"no preset {preset} of {self._detector} from "
+                f"{self._preset_file}: {error}"
+            ) from error
+        self.set_parameters({entry["name"]: entry["value"] for entry in entries})
+
     def detect(self) -> NDArray[np.float64]:
         """Detect the line segments of the prepared image.
 
@@ -343,6 +533,7 @@ class Session:
     def lines(self) -> NDArray[np.float64] | None:
         """The lines of the last detection, ``None`` if there is none.
 
-        A new image, other preprocessing or another detector drops them.
+        A new image, other preprocessing, another detector or a changed
+        parameter drops them.
         """
         return None if self._lines is None else self._lines.copy()

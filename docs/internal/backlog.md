@@ -111,3 +111,13 @@ another number format, and no work for a layer or a table row nobody looks at.
   `LsdEL` and `LsdEP` overflow their 16 bit (`edge/edge_linking.hpp`,
   `edge/edge_pattern.hpp`, `lsd/lsd_cc.hpp`, `lsd/lsd_cp.hpp`). `lsfm_analyzer`
   refuses both sizes; the library should refuse or handle them itself.
+- **Detectors do not check their parameters.** A value of the right type can
+  crash or hang a detection: a minimum of 0 pixels (`LsdBurns`, `LsdCC`), no
+  or 100 million partitions (`LsdBurns`), a minimum of 65536 pixels, whose
+  square overflows (`LsdCC`, `LsdBurns`, `LsdFBW`), segments of one pixel with a
+  small split distance (`LsdCC`), a negative split distance (`LsdCC`, `LsdEL`)
+  or gap (`LsdEP`), and fine or coarse Hough steps. `lsfm_analyzer` keeps a
+  table of bounds for these; the library should check them.
+- **Some lines are not numbers.** The `accurate` preset of `LsdCC`, `LsdCP` and
+  `LsdEP` gives 3 lines with NaN on `resources/windmill.jpg`, and `LsdEL` and
+  `LsdEP` give one at a split distance from 4 to 9.4.

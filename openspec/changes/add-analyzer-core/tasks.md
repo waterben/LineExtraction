@@ -28,14 +28,17 @@ Depends: 1.2
 Covers: Parameters are described and set; Presets are applied
 Touches: `python/lsfm_analyzer/**`
 
-- [ ] 2.1 Parameters are listed and set with their types checked
+- [x] 2.1 Parameters are listed and set with their types checked
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestParameters` -- fails today because the session lists none
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.2 The fast, balanced and accurate presets are applied
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py -k Parameters` (39 failed, `Session` had no `parameters` and no `set_parameters`); then `bazel test //python/lsfm_analyzer:all` passed, 188 tests. `__init__.py` changed too, to export `Parameter`. Types are checked, ranges are not: `grad_kernel_size`, `es_use_dir` and `edge_pattern_tolerance` are clamped or rounded by the detector, which the list then shows, and `edge_mag_mul` and `edge_mag_th` are kept in single precision. A probe found values of the right type that crash or hang `detect`: `edge_min_pixels` 0 (`LsdBurns`, `LsdCC`), `edge_partitions` 0, a negative `split_error_distance` (`LsdCC`, `LsdEL`), a negative `edge_max_gap` (`LsdEP`, hangs), a huge or infinite `hough_rho` or `hough_theta`, and -2147483648 for `edge_min_pixels` (`LsdFBW`).
+  - Outcome: review added bounds for the values that crash or hang a detector (decisions D-001). The `angle_th` of `LsdFBW` is set but not read by the library, which the backlog names.
+- [x] 2.2 The fast, balanced and accurate presets are applied
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestPresets` -- fails today because the session knows no preset
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py` (cannot import `PRESETS`, the session knew no preset); then `bazel test //python/lsfm_analyzer:all` passed, 229 tests; `typecheck-py`, `lint-py`, `format-check-py`, `lint-cpp`, `lint-spell`, `hollow-tests-check`, `py-test-exit-check`, `agents-check` and `task-format-check` passed. `__init__.py` changed too, to export `PRESETS`. On `resources/windmill.jpg` the `accurate` preset of `LsdCC`, `LsdCP` and `LsdEP` returns 3 lines each that hold NaN, which the session passes on.
 
 ## 3. WP-003 A result is inspected
 

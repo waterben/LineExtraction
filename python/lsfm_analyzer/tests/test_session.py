@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,7 +15,14 @@ from numpy.typing import NDArray
 from PIL import Image
 
 import le_imgproc
-from lsfm_analyzer import DETECTORS, AnalyzerError, Preprocessing, Session
+import le_lsd
+from lsfm_analyzer import (
+    DETECTORS,
+    PRESETS,
+    AnalyzerError,
+    Preprocessing,
+    Session,
+)
 
 
 def color_image() -> np.ndarray:
@@ -475,6 +484,341 @@ class TestPreprocessing:
             session.load_image(step_image())
         assert session.image.shape == (50, 50)
         assert session.prepared_image.shape == (100, 100)
+
+
+def values_of(session: Session) -> dict[str, object]:
+    """Read the values of all parameters of the chosen detector.
+
+    :param session: The session.
+    :return: The value of every listed parameter.
+    """
+    return {parameter.name: parameter.value for parameter in session.parameters()}
+
+
+#: A parameter and a value that leave no line of the square image.
+NO_LINES = {
+    name: ("edge_min_len", 1000.0) if name == "LsdHoughP" else ("edge_min_pixels", 1000)
+    for name in DETECTORS
+}
+
+
+class TestParameters:
+    """The parameters of the detector are listed and set."""
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_every_parameter_is_listed(self, name: str) -> None:
+        detector = getattr(le_lsd, f"{name}_f64")()
+        values, texts = detector.values(), detector.descriptions()
+        listed = Session(name).parameters()
+        assert [parameter.name for parameter in listed] == sorted(values)
+        for parameter in listed:
+            assert parameter.type == values[parameter.name].type_name
+            assert parameter.value == values[parameter.name].value
+            assert type(parameter.value).__name__ == parameter.type
+            assert parameter.description == texts[parameter.name]
+            assert parameter.description
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_a_set_value_is_listed_and_used(self, name: str) -> None:
+        session = loaded(square_image(), name)
+        assert len(session.detect())
+        parameter, value = NO_LINES[name]
+        session.set_parameters({parameter: value})
+        assert values_of(session)[parameter] == value
+        assert session.lines is None
+        assert session.detect().shape == (0, 6)
+
+    def test_parameters_are_set_without_an_image(self) -> None:
+        session = Session()
+        session.set_parameters({"edge_min_pixels": 20, "nms_th_low": 0.01})
+        assert values_of(session)["edge_min_pixels"] == 20
+        assert values_of(session)["nms_th_low"] == 0.01
+
+    @pytest.mark.parametrize("value", [3, 3.0, np.int64(3), np.float32(3)])
+    def test_a_float_parameter_takes_any_real_number(self, value: object) -> None:
+        # JSON from a browser writes 3.0 as 3
+        session = Session()
+        session.set_parameters({"split_error_distance": value})
+        kept = values_of(session)["split_error_distance"]
+        assert type(kept) is float
+        assert kept == 3.0
+
+    def test_an_int_parameter_takes_a_numpy_integer(self) -> None:
+        session = Session()
+        session.set_parameters({"edge_min_pixels": np.int32(21)})
+        assert values_of(session)["edge_min_pixels"] == 21
+
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("no_such_parameter", 1),
+            ("edge_min_pixels", "5"),
+            ("edge_min_pixels", 5.0),
+            ("edge_min_pixels", True),
+            ("edge_min_pixels", None),
+            ("edge_min_pixels", 2**31),
+            ("edge_min_pixels", -(2**31) - 1),
+            ("nms_th_low", "0.1"),
+            ("nms_th_low", True),
+            ("nms_th_low", [0.1]),
+            ("nms_th_low", float("nan")),
+            ("nms_th_low", float("inf")),
+            ("nms_th_low", 10**400),
+        ],
+    )
+    def test_a_wrong_value_changes_nothing(self, name: str, value: object) -> None:
+        session = loaded(square_image())
+        lines = session.detect()
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match=name):
+            session.set_parameters({"edge_max_gap": 2, name: value})
+        assert values_of(session) == before
+        kept = session.lines
+        assert kept is not None
+        np.testing.assert_array_equal(kept, lines)
+
+    @pytest.mark.parametrize("faulty", [None, "edge_min_pixels", [("a", 1)]])
+    def test_the_values_are_a_mapping(self, faulty: object) -> None:
+        with pytest.raises(AnalyzerError, match="mapping"):
+            Session().set_parameters(faulty)  # type: ignore[arg-type]
+
+    def test_unchanged_values_keep_the_lines(self) -> None:
+        session = loaded(square_image())
+        lines = session.detect()
+        session.set_parameters({"edge_min_pixels": 10})
+        session.set_parameters({})
+        kept = session.lines
+        assert kept is not None
+        np.testing.assert_array_equal(kept, lines)
+
+    def test_every_detector_keeps_its_own_values(self) -> None:
+        session = Session("LsdCC")
+        session.set_parameters({"edge_min_pixels": 33})
+        session.set_detector("LsdEL")
+        assert values_of(session)["edge_min_pixels"] == 10
+        session.set_detector("LsdCC")
+        assert values_of(session)["edge_min_pixels"] == 33
+
+    def test_a_derived_size_is_not_listed(self) -> None:
+        session = loaded(square_image(), "LsdFBW")
+        session.detect()
+        assert values_of(session)["edge_min_pixels"] == 0
+        session.set_parameters({"edge_min_pixels": 12})
+        session.detect()
+        assert values_of(session)["edge_min_pixels"] == 12
+
+
+#: The repository's preset file.
+PRESET_FILE = Path(__file__).parents[3] / "resources" / "presets" / "lsd_presets.json"
+
+
+def preset_values(detector: str, preset: str) -> dict[str, object]:
+    """Read a preset from the repository's preset file.
+
+    :param detector: The detector's name.
+    :param preset: The preset's name.
+    :return: The values the preset names.
+    """
+    content = json.loads(PRESET_FILE.read_text(encoding="utf-8"))
+    values: dict[str, object] = content["detectors"][detector][preset]["params"]
+    return values
+
+
+def preset_file(directory: Path, params: dict[str, object]) -> Path:
+    """Write a preset file with one ``fast`` preset of ``LsdCC``.
+
+    :param directory: Where to write it.
+    :param params: The preset's values.
+    :return: The file.
+    """
+    path = directory / "presets.json"
+    content = {"detectors": {"LsdCC": {"fast": {"params": params}}}}
+    path.write_text(json.dumps(content), encoding="utf-8")
+    return path
+
+
+class TestPresets:
+    """The fast, balanced and accurate presets are applied."""
+
+    def test_offered_presets(self) -> None:
+        assert PRESETS == ("fast", "balanced", "accurate")
+
+    @pytest.mark.parametrize("preset", ["fast", "balanced", "accurate"])
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_every_named_parameter_gets_the_presets_value(
+        self, name: str, preset: str
+    ) -> None:
+        session = Session(name)
+        expected = values_of(session) | preset_values(name, preset)
+        session.apply_preset(preset)
+        assert values_of(session) == expected
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_the_next_detection_uses_the_preset(self, name: str) -> None:
+        image = noise_image((120, 160))
+        session = loaded(image, name)
+        session.detect()
+        session.apply_preset("accurate")
+        assert session.lines is None
+        detector = getattr(le_lsd, f"{name}_f64")()
+        for parameter, value in preset_values(name, "accurate").items():
+            kind = detector.get_value(parameter).type_name
+            getattr(detector, f"set_{kind}")(parameter, value)
+        detector.detect(image)
+        np.testing.assert_array_equal(session.detect(), detector.line_segments_array())
+
+    def test_another_parameter_keeps_its_value(self) -> None:
+        session = Session()
+        session.set_parameters({"grad_kernel_size": 5})
+        session.apply_preset("fast")
+        assert values_of(session)["grad_kernel_size"] == 5
+
+    def test_the_file_is_found_from_any_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        session = Session()
+        session.apply_preset("balanced")
+        assert values_of(session)["edge_min_pixels"] == 28
+
+    def test_the_caller_names_another_file(self, tmp_path: Path) -> None:
+        path = preset_file(tmp_path, {"edge_min_pixels": 42, "nms_th_low": 1})
+        session = Session(preset_file=path)
+        session.apply_preset("fast")
+        assert values_of(session)["edge_min_pixels"] == 42
+        assert values_of(session)["nms_th_low"] == 1.0
+
+    @pytest.mark.parametrize(
+        "faulty",
+        [
+            {"edge_max_gap": 3, "no_such_parameter": 1},
+            {"edge_max_gap": 3, "edge_min_pixels": "many"},
+            {"edge_max_gap": 3, "edge_min_pixels": 2.5},
+        ],
+        ids=["unknown-name", "text-for-int", "float-for-int"],
+    )
+    def test_a_faulty_preset_is_not_applied_in_part(
+        self, tmp_path: Path, faulty: dict[str, object]
+    ) -> None:
+        session = Session(preset_file=preset_file(tmp_path, faulty))
+        session.load_image(square_image())
+        session.detect()
+        before = values_of(session)
+        with pytest.raises(AnalyzerError):
+            session.apply_preset("fast")
+        assert values_of(session) == before
+        assert session.lines is not None
+
+    @pytest.mark.parametrize(
+        "detector, preset",
+        [("LsdCC", "fastest"), ("LsdCC", "balanced"), ("LsdEL", "fast")],
+        ids=["unknown-preset", "preset-not-in-file", "detector-not-in-file"],
+    )
+    def test_a_missing_preset_is_an_error(
+        self, tmp_path: Path, detector: str, preset: str
+    ) -> None:
+        path = preset_file(tmp_path, {"edge_min_pixels": 42})
+        session = Session(detector, preset_file=path)
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match=preset):
+            session.apply_preset(preset)
+        assert values_of(session) == before
+
+    @pytest.mark.parametrize("content", [None, "{ no json", "{}"])
+    def test_a_file_that_cannot_be_read_is_an_error(
+        self, tmp_path: Path, content: str | None
+    ) -> None:
+        path = tmp_path / "presets.json"
+        if content is not None:
+            path.write_text(content, encoding="utf-8")
+        session = Session(preset_file=path)
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match="presets.json"):
+            session.apply_preset("fast")
+        assert values_of(session) == before
+
+
+class TestBounds:
+    """Values that would crash or hang a detection."""
+
+    @pytest.mark.parametrize(
+        ("detector", "name", "value"),
+        [
+            ("LsdCC", "edge_min_pixels", 0),
+            ("LsdBurns", "edge_min_pixels", -2147483648),
+            ("LsdBurns", "edge_partitions", 0),
+            ("LsdCC", "split_error_distance", -1.0),
+            ("LsdEL", "split_error_distance", -1.0),
+            ("LsdEP", "edge_max_gap", -1),
+            ("LsdHoughP", "hough_rho", 1e9),
+            ("LsdHoughP", "hough_theta", 1e300),
+            ("LsdHoughP", "hough_theta", 1e-6),
+            ("LsdHoughP", "hough_rho", 100.0),
+            ("LsdCC", "edge_min_pixels", 1),
+            ("LsdCC", "edge_min_pixels", 65536),
+            ("LsdBurns", "edge_min_pixels", 65536),
+            ("LsdFBW", "edge_min_pixels", 65536),
+            ("LsdBurns", "edge_partitions", 100000000),
+        ],
+    )
+    def test_a_value_that_would_crash_is_refused(
+        self, detector: str, name: str, value: float
+    ) -> None:
+        session = Session(detector)
+        before = session.parameters()
+        with pytest.raises(AnalyzerError, match=name):
+            session.set_parameters({name: value})
+        assert session.parameters() == before
+
+    def test_fbw_may_derive_its_size(self) -> None:
+        Session("LsdFBW").set_parameters({"edge_min_pixels": 0})
+
+    @pytest.mark.parametrize("preset", PRESETS)
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_every_preset_is_within_the_bounds(self, name: str, preset: str) -> None:
+        Session(name).apply_preset(preset)
+
+    def test_detections_at_the_bounds_return(self) -> None:
+        # in a process of its own, because a failure ends the interpreter
+        script = """
+import itertools
+
+import numpy as np
+
+from lsfm_analyzer import DETECTORS, Session
+from lsfm_analyzer.session import _BOUNDS, _LOWEST
+
+images = [
+    np.random.default_rng(1).integers(0, 256, shape).astype(np.uint8)
+    for shape in [(3, 3), (7, 9), (240, 320)]
+]
+for name in DETECTORS:
+    listed = {p.name: p.type for p in Session(name).parameters()}
+    edges = []
+    for parameter in sorted(set(listed) & set(_BOUNDS)):
+        low, high = _BOUNDS[parameter]
+        low = _LOWEST.get((name, parameter), low)
+        # an open upper bound is taken large
+        high = 1000.0 if high == float("inf") else high
+        kind = int if listed[parameter] == "int" else float
+        edges.append([(parameter, kind(low)), (parameter, kind(high))])
+    for image in images:
+        for values in itertools.product(*edges):
+            session = Session(name)
+            session.set_parameters(dict(values))
+            session.load_image(image)
+            session.detect()
+"""
+        path = os.pathsep.join(sys.path)
+        run = subprocess.run(
+            [sys.executable, "-c", script],
+            env={**os.environ, "PYTHONPATH": path},
+            capture_output=True,
+            text=True,
+            timeout=240,
+            check=False,
+        )
+        assert run.returncode == 0, run.stderr[-2000:]
 
 
 if __name__ == "__main__":

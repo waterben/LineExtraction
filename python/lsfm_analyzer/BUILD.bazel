@@ -10,9 +10,13 @@ py_library(
         "__init__.py",
         "session.py",
     ],
-    data = ["py.typed"],
+    data = [
+        "py.typed",
+        "//resources:presets",
+    ],
     imports = [".."],
     deps = [
+        "//libs/algorithm/python:le_algorithm_py",
         "//libs/imgproc/python:le_imgproc_py",
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
@@ -27,6 +31,7 @@ py_test(
     deps = [
         ":lsfm_analyzer",
         "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",
