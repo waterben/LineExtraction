@@ -100,6 +100,12 @@ def test_merged_scores_are_means_over_all_images() -> None:
     ]
 
 
+def test_parameters_drawn_twice_count_once() -> None:
+    """A sample keeps its scores, however often a search draws it."""
+    twice = [sample("a", 0.4, 0.5, 0.6, 7), sample("a", 0.4, 0.5, 0.6, 7)]
+    assert op.merge_scores([(2, twice), (1, twice)]) == [sample("a", 0.4, 0.5, 0.6, 7)]
+
+
 def rectangles(folder: Path) -> tuple[list[tuple[str, np.ndarray]], Path]:
     """Write two photos of a rectangle and their ground truth."""
     images = []

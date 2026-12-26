@@ -168,48 +168,48 @@
     "LsdFBW": {
       "fast": {
         "params": {
-          "nms_th_low": 0.133552,
-          "nms_th_high": 0.148599,
-          "edge_min_pixels": 46,
-          "angle_th": 16.924866
+          "nms_th_low": 0.076818,
+          "nms_th_high": 0.082551,
+          "edge_min_pixels": 52,
+          "angle_th": 10.696722
         },
-        "score": 0.922603,
-        "precision": 0.922603,
-        "recall": 0.304762,
-        "f1": 0.449332,
-        "lines_per_image": 126.470588,
+        "score": 0.935947,
+        "precision": 0.935947,
+        "recall": 0.324454,
+        "f1": 0.4717,
+        "lines_per_image": 136.019608,
         "configs_evaluated": 1001,
-        "duration_seconds": 314.7
+        "duration_seconds": 234.0
       },
       "balanced": {
         "params": {
-          "nms_th_low": 0.034646,
-          "nms_th_high": 0.048581,
-          "edge_min_pixels": 39,
-          "angle_th": 26.245251
+          "nms_th_low": 0.032838,
+          "nms_th_high": 0.06085,
+          "edge_min_pixels": 42,
+          "angle_th": 26.991803
         },
-        "score": 0.697929,
-        "precision": 0.828018,
-        "recall": 0.608708,
-        "f1": 0.697929,
-        "lines_per_image": 396.666667,
+        "score": 0.699265,
+        "precision": 0.807085,
+        "recall": 0.622113,
+        "f1": 0.699265,
+        "lines_per_image": 395.823529,
         "configs_evaluated": 1001,
-        "duration_seconds": 314.7
+        "duration_seconds": 234.0
       },
       "accurate": {
         "params": {
-          "nms_th_low": 0.0276,
-          "nms_th_high": 0.044449,
-          "edge_min_pixels": 8,
-          "angle_th": 17.501279
+          "nms_th_low": 0.0208,
+          "nms_th_high": 0.052868,
+          "edge_min_pixels": 11,
+          "angle_th": 29.056018
         },
-        "score": 0.772828,
-        "precision": 0.625262,
-        "recall": 0.772828,
-        "f1": 0.685013,
-        "lines_per_image": 2304.705882,
+        "score": 0.772026,
+        "precision": 0.612783,
+        "recall": 0.772026,
+        "f1": 0.676366,
+        "lines_per_image": 1794.058824,
         "configs_evaluated": 1001,
-        "duration_seconds": 314.7
+        "duration_seconds": 234.0
       }
     },
     "LsdFGioi": {

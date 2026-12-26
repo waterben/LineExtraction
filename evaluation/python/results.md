@@ -79,9 +79,9 @@ that is found, and the number of lines.
 | LsdBurns   | fast     | 0.946 | 0.288 | 0.430 |   192 | 0.414 |   113 |
 | LsdBurns   | balanced | 0.787 | 0.602 | 0.675 |   361 | 0.675 |   207 |
 | LsdBurns   | accurate | 0.629 | 0.778 | 0.688 |  2231 | 0.780 |  1283 |
-| LsdFBW     | fast     | 0.925 | 0.275 | 0.412 |   111 | 0.410 |    73 |
-| LsdFBW     | balanced | 0.839 | 0.589 | 0.683 |   364 | 0.672 |   205 |
-| LsdFBW     | accurate | 0.661 | 0.769 | 0.704 |  2112 | 0.772 |  1210 |
+| LsdFBW     | fast     | 0.942 | 0.311 | 0.453 |   125 | 0.436 |    73 |
+| LsdFBW     | balanced | 0.815 | 0.601 | 0.684 |   365 | 0.677 |   208 |
+| LsdFBW     | accurate | 0.648 | 0.768 | 0.696 |  1639 | 0.772 |   945 |
 | LsdFGioi   | fast     | 0.951 | 0.283 | 0.423 |   133 | 0.431 |    92 |
 | LsdFGioi   | balanced | 0.856 | 0.605 | 0.701 |   356 | 0.680 |   212 |
 | LsdFGioi   | accurate | 0.658 | 0.769 | 0.705 |   913 | 0.784 |   505 |
@@ -221,8 +221,8 @@ All numbers are computed over 51 images per (detector, strategy) pair.
 | LsdFGioi   | adaptive | 0.857 | 0.601 | 0.699 | 0.095 | 0.712 |  349.9 |  66.1 |
 | LsdCC      | adaptive | 0.800 | 0.617 | 0.690 | 0.085 | 0.696 |  370.8 |   8.2 |
 | LsdCC      | profile  | 0.799 | 0.618 | 0.690 | 0.085 | 0.696 |  374.9 |   6.4 |
-| LsdFBW     | profile  | 0.839 | 0.589 | 0.683 | 0.096 | 0.696 |  363.5 |  15.5 |
-| LsdFBW     | adaptive | 0.841 | 0.585 | 0.681 | 0.100 | 0.696 |  355.6 |  17.1 |
+| LsdFBW     | profile  | 0.815 | 0.601 | 0.684 | 0.089 | 0.684 |  365.1 |  15.5 |
+| LsdFBW     | adaptive | 0.816 | 0.598 | 0.682 | 0.091 | 0.684 |  357.9 |  17.1 |
 | LsdFGioi   | default  | 0.844 | 0.576 | 0.675 | 0.094 | 0.693 |  724.8 |  91.0 |
 | LsdBurns   | profile  | 0.787 | 0.602 | 0.675 | 0.084 | 0.680 |  361.2 |  12.3 |
 | LsdCP      | profile  | 0.849 | 0.568 | 0.673 | 0.093 | 0.687 |  366.0 |   6.9 |
@@ -249,6 +249,7 @@ All numbers are computed over 51 images per (detector, strategy) pair.
 mP = mean precision, mR = mean recall, mF1 = mean F1 (macro-averaged over images),
 σF1 = std-dev of F1, mdF1 = median F1,
 det/img = mean detections per image, ms/img = mean detection time per image.
+The times of `LsdFBW` are those of presets a little different from the current ones.
 
 ---
 
@@ -258,7 +259,7 @@ det/img = mean detections per image, ms/img = mean detection time per image.
 |:-----------|------------:|--------:|------------:|--------:|
 | LsdFGioi   | 0.675 |    725 | 0.701 |  356 |
 | LsdCC      | 0.642 |   1770 | 0.690 |  375 |
-| LsdFBW     | 0.635 |   1765 | 0.683 |  364 |
+| LsdFBW     | 0.635 |   1765 | 0.684 |  365 |
 | LsdBurns   | 0.496 |   9431 | 0.675 |  361 |
 | LsdCP      | 0.643 |   1712 | 0.673 |  366 |
 | LsdEDLZ    | 0.657 |    722 | 0.667 |  364 |
@@ -279,7 +280,7 @@ detectors find more, but with four to twenty times as many lines.
 | LsdCC      | 0.767 |  930.4 | 0.662 |  208.3 | 0.656 |  198.2 |
 | LsdCP      | 0.760 |  899.7 | 0.612 |  196.4 | 0.603 |  182.2 |
 | LsdBurns   | 0.794 | 4715.2 | 0.659 |  216.1 | 0.653 |  202.6 |
-| LsdFBW     | 0.772 | 1011.9 | 0.659 |  215.4 | 0.650 |  203.0 |
+| LsdFBW     | 0.772 | 1011.9 | 0.665 |  216.4 | 0.659 |  204.4 |
 | LsdFGioi   | 0.658 |  426.3 | 0.666 |  226.2 | 0.659 |  213.8 |
 | LsdEDLZ    | 0.677 |  372.8 | 0.618 |  211.4 | 0.613 |  202.3 |
 | LsdEL      | 0.787 | 2367.9 | 0.541 |  189.5 | 0.536 |  181.8 |
