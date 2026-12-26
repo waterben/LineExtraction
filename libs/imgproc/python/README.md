@@ -174,12 +174,22 @@ grad = le_imgproc.SobelGradient()
 
 # List all parameters
 params = grad.values()  # dict {name: Value}
+texts = grad.descriptions()  # dict {name: str}, with the same keys
 
 # Get/set specific parameter
 grad.set_int("grad_kernel_size", 5)
 val = grad.get_value("grad_kernel_size")
 print(val.get_int())  # 5
+
+# Read a value without knowing its type beforehand
+print(val.type_name)  # int
+print(val.value)  # 5, a plain Python int
 ```
+
+A `Value` has two read-only properties. `type_name` is `"float"`, `"int"`,
+`"bool"`, `"str"`, or `"none"` for an unset value. `value` is the content as a
+plain Python `float`, `int`, `bool` or `str`, and `None` for an unset value. The
+typed getters such as `get_int()` raise if the value holds another type.
 
 ## Build & Test
 

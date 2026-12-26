@@ -17,10 +17,18 @@
 #include <geometry/line.hpp>
 #include <geometry/line_optimizer.hpp>
 #include <geometry/polygon.hpp>
+#include <imgproc/mean.hpp>
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <numeric>
+#include <span>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -628,6 +636,124 @@ void bind_line_optimizer(py::module_& m, const std::string& suffix) {
 }
 
 // ============================================================================
+// Line profile — mean and deviation along a segment shifted sideways
+// ============================================================================
+
+namespace {
+
+using ProfileSegment = LineSegment<double, Vec2>;
+using ProfileFunc = void (*)(
+    const cv::Mat&, const ProfileSegment&, std::span<const double>, double, std::span<double>, std::span<double>);
+
+/// Most samples of one line, which bounds the memory a small step takes.
+constexpr double kMaxProfileSamples = 1e7;
+
+/// Fill mean and deviation for every offset; touches no Python object.
+template <class MT>
+void sample_profile(const cv::Mat& image,
+                    const ProfileSegment& segment,
+                    std::span<const double> offsets,
+                    double step,
+                    std::span<double> means,
+                    std::span<double> deviations) {
+  using MeanOp = Mean<double, MT, LinearInterpolator<double, MT>>;
+  std::vector<double> samples;
+  for (std::size_t i = 0; i != offsets.size(); ++i) {
+    ProfileSegment shifted(segment);
+    shifted.translateOrtho(offsets[i]);
+    // the samples, not the mean alone: a mean of 0 would look like a line without samples
+    if (!shifted.empty()) MeanOp::process(samples, image, shifted, step);
+    if (samples.empty()) {
+      means[i] = deviations[i] = std::numeric_limits<double>::quiet_NaN();
+      continue;
+    }
+    const auto count = static_cast<double>(samples.size());
+    const double mean = std::accumulate(samples.begin(), samples.end(), 0.0) / count;
+    double squares = 0;
+    for (const double value : samples) squares += (value - mean) * (value - mean);
+    means[i] = mean;
+    deviations[i] = std::sqrt(squares / count);
+  }
+}
+
+/// The sampler for an image type, nullptr for a type without one.
+ProfileFunc profile_for(int type) {
+  switch (type) {
+    case CV_8UC1:
+      return &sample_profile<std::uint8_t>;
+    case CV_8SC1:
+      return &sample_profile<std::int8_t>;
+    case CV_16UC1:
+      return &sample_profile<std::uint16_t>;
+    case CV_16SC1:
+      return &sample_profile<std::int16_t>;
+    case CV_32SC1:
+      return &sample_profile<std::int32_t>;
+    case CV_32FC1:
+      return &sample_profile<float>;
+    case CV_64FC1:
+      return &sample_profile<double>;
+    default:
+      return nullptr;
+  }
+}
+
+template <class FT>
+void bind_line_profile(py::module_& m, const std::string& suffix) {
+  using LST = LineSegment<FT, Vec2>;
+  using Offsets = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
+  m.def(("line_profile" + suffix).c_str(),
+        [](const cv::Mat& image, const LST& segment, const Offsets& offsets, double step) -> py::tuple {
+          const ProfileFunc sample = profile_for(image.type());
+          if (sample == nullptr) {
+            throw py::value_error("line_profile: image of type " + cv::typeToString(image.type()) +
+                                  ", expected one channel of uint8, int8, uint16, int16, int32, float32 or float64");
+          }
+          if (offsets.ndim() != 1) {
+            throw py::value_error("line_profile: offsets have " + std::to_string(offsets.ndim()) +
+                                  " dimensions, expected 1");
+          }
+          if (!(step > 0) || !std::isfinite(step)) {
+            throw py::value_error("line_profile: step must be above 0 and finite, got " + std::to_string(step));
+          }
+          // a copy, which another thread cannot change while the lock is released
+          const ProfileSegment base(segment, segment.octave());
+          // no line is longer inside the image than its diagonal; a normal that is not of length 1 scales the line
+          const double scale = std::hypot(base.normalX(), base.normalY());
+          const double reach = base.empty() ? 0 : std::min(base.length(), std::hypot(image.cols, image.rows) / scale);
+          if (reach / step > kMaxProfileSamples) {
+            throw py::value_error("line_profile: step " + std::to_string(step) + " is too small for this line");
+          }
+
+          const auto size = static_cast<std::size_t>(offsets.size());
+          py::array_t<double> means(offsets.size());
+          py::array_t<double> deviations(offsets.size());
+          const std::span<const double> in(offsets.data(), size);
+          const std::span<double> mean_out(means.mutable_data(), size);
+          const std::span<double> deviation_out(deviations.mutable_data(), size);
+          {
+            const py::gil_scoped_release release;
+            sample(image, base, in, step, mean_out, deviation_out);
+          }
+          return py::make_tuple(means, deviations);
+        },
+        py::arg("image"), py::arg("segment"), py::arg("offsets"), py::arg("step") = 1.0,
+        "Mean and standard deviation along a segment shifted sideways.\n\n"
+        "For each offset the segment is moved by that many pixels along its normal,\n"
+        "a negative offset against it, and sampled every `step` pixels with linear\n"
+        "interpolation. The image has one channel of uint8, int8, uint16, int16,\n"
+        "int32, float32 or float64.\n\n"
+        "Returns (mean, std), two float64 arrays with one entry per offset. The\n"
+        "deviation is that of the samples themselves (divided by their number). Only\n"
+        "the part of a line inside the image has samples; where there is none, and\n"
+        "for a segment without a direction, both entries are NaN. A step that would\n"
+        "take more than ten million samples raises a ValueError.");
+}
+
+}  // namespace
+
+// ============================================================================
 // Visualization helpers (non-templated)
 // ============================================================================
 
@@ -666,6 +792,7 @@ void bind_geometry_preset(py::module_& m, const std::string& suffix) {
   bind_polygon<FT>(m, suffix);
   bind_draw<FT>(m, suffix);
   bind_line_optimizer<FT>(m, suffix);
+  bind_line_profile<FT>(m, suffix);
 }
 
 // --- Explicit instantiations ---

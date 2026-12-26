@@ -91,6 +91,31 @@ class TestValue:
         v = le_imgproc.Value(42)
         assert "Value" in repr(v)
 
+    @pytest.mark.parametrize(
+        ("given", "type_name"),
+        [
+            (True, "bool"),
+            (False, "bool"),
+            (42, "int"),
+            (-(2**31), "int"),
+            (3.14, "float"),
+            (2.0, "float"),
+            ("hello", "str"),
+            ("", "str"),
+        ],
+    )
+    def test_type_and_python_value(
+        self, given: bool | int | float | str, type_name: str
+    ) -> None:
+        v = le_imgproc.Value(given)
+        assert v.type_name == type_name
+        assert type(v.value) is type(given)
+        assert v.value == given
+        with pytest.raises(AttributeError):
+            v.value = given
+        with pytest.raises(AttributeError):
+            v.type_name = type_name
+
 
 class TestFilterData:
     """Test FilterData binding."""
@@ -255,6 +280,13 @@ class TestValueManager:
         grad.set_int("grad_kernel_size", 5)
         v2 = grad.get_value("grad_kernel_size")
         assert v2.get_int() == 5
+
+    def test_descriptions(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        descriptions = grad.descriptions()
+        assert descriptions.keys() == grad.values().keys()
+        assert all(isinstance(text, str) and text for text in descriptions.values())
+        assert "kernel size" in descriptions["grad_kernel_size"].lower()
 
 
 # ============================================================================

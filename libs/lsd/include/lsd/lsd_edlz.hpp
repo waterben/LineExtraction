@@ -315,15 +315,11 @@ class LsdEDLZ : public LsdBase<FT, LPT> {
   /// @brief Get descriptor information for auxiliary image data.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("th_mag", "Gradient magnitude with threshold"));
-      dsc.push_back(DataDescriptorEntry("dir_map", "Direction map"));
-      dsc.push_back(DataDescriptorEntry("edge_map", "Edge map"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"}, {"gy", "Gradient in y direction"},
+        {"mag", "Gradient magnitude"},     {"th_mag", "Gradient magnitude with threshold"},
+        {"dir_map", "Direction map"},      {"edge_map", "Edge map"},
+    };
     return dsc;
   }
 

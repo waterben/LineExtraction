@@ -99,6 +99,8 @@ virtual void detect(const cv::Mat& image) = 0;
 virtual const LineVector& lines() const;
 virtual const DataDescriptor& imageDataDescriptor() const;
 virtual const ImageData& imageData() const;
+// Override it as well if a layer is computed on request, so that only that one is computed
+virtual const cv::Mat imageData(const std::string& name) const;
 ```
 
 **Features:**

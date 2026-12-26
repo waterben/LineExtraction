@@ -17,6 +17,8 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
 
+#include <string>
+
 namespace lsfm {
 
 // TODO adapt nfa for patterns and add to lsdep
@@ -223,27 +225,34 @@ class LsdEP : public LsdExt<FT, LPT, PT> {
   /// @brief Get descriptor information for auxiliary image data layers.
   /// @return Data descriptor with name and description for each layer
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static DataDescriptor dsc;
-    if (dsc.empty()) {
-      dsc.push_back(DataDescriptorEntry("gx", "Gradient in x direction"));
-      dsc.push_back(DataDescriptorEntry("gy", "Gradient in y direction"));
-      dsc.push_back(DataDescriptorEntry("dir", "Gradient direction"));
-      dsc.push_back(DataDescriptorEntry("mag", "Gradient magnitude"));
-      dsc.push_back(DataDescriptorEntry("edge_map",
-                                        "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"));
-    }
+    static const DataDescriptor dsc{
+        {"gx", "Gradient in x direction"},
+        {"gy", "Gradient in y direction"},
+        {"dir", "Gradient direction"},
+        {"mag", "Gradient magnitude"},
+        {"edge_map", "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"},
+    };
     return dsc;
+  }
+
+  /// @brief Get a single auxiliary image data layer by name.
+  /// Computes only that layer, so asking for another one than "dir" leaves the direction uncomputed.
+  /// @param name Name of the data layer, as in imageDataDescriptor()
+  /// @return The layer, or an empty Mat for a name the descriptor does not have
+  virtual const cv::Mat imageData(const std::string& name) const final {
+    if (name == "gx") return esource_.gx();
+    if (name == "gy") return esource_.gy();
+    if (name == "dir") return esource_.direction();
+    if (name == "mag") return esource_.magnitude();
+    if (name == "edge_map") return esource_.directionMap();
+    return cv::Mat();
   }
 
   /// @brief Get auxiliary image data computed during detection.
   /// @return Vector of image data layers (gx, gy, dir, mag, edge_map)
   virtual const ImageData& imageData() const final {
     if (imageData_.empty()) {
-      imageData_.push_back(esource_.gx());
-      imageData_.push_back(esource_.gy());
-      imageData_.push_back(esource_.direction());
-      imageData_.push_back(esource_.magnitude());
-      imageData_.push_back(esource_.directionMap());
+      for (const DataDescriptorEntry& entry : imageDataDescriptor()) imageData_.push_back(imageData(entry.name));
     }
     return imageData_;
   }
