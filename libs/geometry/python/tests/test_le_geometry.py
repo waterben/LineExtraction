@@ -633,11 +633,18 @@ class TestLineProfile:
 
     @pytest.mark.parametrize(
         "seg",
-        [le_geometry.LineSegment(), le_geometry.LineSegment.from_endpoints(20, 10, 20, 10)],
+        [
+            le_geometry.LineSegment(),
+            le_geometry.LineSegment.from_endpoints(20, 10, 20, 10),
+        ],
         ids=["default", "one point"],
     )
-    def test_segment_without_direction_has_no_profile(self, seg: le_geometry.LineSegment) -> None:
-        mean, std = le_geometry.line_profile(np.full((50, 60), 7, np.uint8), seg, [-1.0, 0.0, 1.0])
+    def test_segment_without_direction_has_no_profile(
+        self, seg: le_geometry.LineSegment
+    ) -> None:
+        mean, std = le_geometry.line_profile(
+            np.full((50, 60), 7, np.uint8), seg, [-1.0, 0.0, 1.0]
+        )
         assert np.isnan(mean).all()
         assert np.isnan(std).all()
 
