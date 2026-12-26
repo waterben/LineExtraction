@@ -1,5 +1,10 @@
 # Review
 
+## 2026-12-26 -- fresh-context reviewer (task loop) -- 6dc2862.. -- WP-003 A result is inspected
+
+- `fix`, low, `libs/imgproc/python/src/filter_binding.cpp`: the scaling to 8 bit works in single precision, so a very large or very small range did not reach 255. It is scaled in double first.
+- `fix`, low: the black `pmap` and `spmap` layers of `LsdBurns` were named only in the change folder. They are on the backlog.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- aee4e57.. -- WP-002 A session is tuned
 
 - `fix`, high, `python/lsfm_analyzer/session.py`: values inside the first table of bounds still crashed a detection: a minimum of 65536 pixels, segments of one pixel on `LsdCC`, a huge number of partitions and a coarse Hough step on a small image. The bounds are tighter now.

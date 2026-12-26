@@ -11,6 +11,7 @@ Usage::
     session.apply_preset("balanced")
     session.set_parameters({"edge_min_pixels": 20})
     lines = session.detect()  # (n, 6): x1, y1, x2, y2, normal_x, normal_y
+    shown = session.layer_image("mag")  # 8 bit, shown.lowest to shown.highest
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from lsfm_analyzer.session import (
     DETECTORS,
     PRESETS,
     AnalyzerError,
+    Layer,
+    LayerImage,
     Parameter,
     Preprocessing,
     Session,
@@ -28,6 +31,8 @@ __all__ = [
     "DETECTORS",
     "PRESETS",
     "AnalyzerError",
+    "Layer",
+    "LayerImage",
     "Parameter",
     "Preprocessing",
     "Session",

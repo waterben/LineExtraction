@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -14,12 +15,14 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
+import le_geometry
 import le_imgproc
 import le_lsd
 from lsfm_analyzer import (
     DETECTORS,
     PRESETS,
     AnalyzerError,
+    Layer,
     Preprocessing,
     Session,
 )
@@ -819,6 +822,310 @@ for name in DETECTORS:
             check=False,
         )
         assert run.returncode == 0, run.stderr[-2000:]
+
+
+GRADIENT_LAYERS = ("gx", "gy", "mag")
+EDGE_LAYERS = ("gx", "gy", "dir", "mag", "edge_map")
+SEGMENT_LAYERS = ("gx", "gy", "mag", "edge_map", "segment_map")
+
+#: The layers each detector offers, in its order.
+LAYERS = {
+    "LsdBurns": (*GRADIENT_LAYERS, "pmap", "spmap"),
+    "LsdCC": SEGMENT_LAYERS,
+    "LsdCP": SEGMENT_LAYERS,
+    "LsdEL": EDGE_LAYERS,
+    "LsdEP": EDGE_LAYERS,
+    "LsdFBW": (*GRADIENT_LAYERS, "th_dir"),
+    "LsdHoughP": (*EDGE_LAYERS, "canny_map"),
+}
+
+
+def detected(image: np.ndarray, detector: str = "LsdCC") -> Session:
+    """Open a session on an image and detect its lines.
+
+    :param image: The image to load.
+    :param detector: The detector to choose.
+    :return: The session.
+    """
+    session = loaded(image, detector)
+    session.detect()
+    return session
+
+
+def layer_of(detector: str, image: np.ndarray, name: str) -> np.ndarray:
+    """Read a layer from a detector of the bindings.
+
+    :param detector: The detector's name.
+    :param image: The image to detect on.
+    :param name: The layer's name.
+    :return: A copy of the layer.
+    """
+    instance = getattr(le_lsd, f"{detector}_f64")()
+    instance.detect(image.copy())
+    return np.array(instance.image_data_by_name(name))
+
+
+class LayerStub:
+    """A detector that hands out one given layer and notes what it was asked."""
+
+    def __init__(self, layer: np.ndarray | Exception) -> None:
+        self.layer = layer
+        self.asked: list[str] = []
+
+    def image_data_descriptor(self) -> list[le_lsd.DataDescriptorEntry]:
+        return [le_lsd.DataDescriptorEntry("mag", "Gradient magnitude")]
+
+    def image_data_by_name(self, name: str) -> np.ndarray:
+        self.asked.append(name)
+        if isinstance(self.layer, Exception):
+            raise self.layer
+        return self.layer
+
+
+def stubbed(layer: np.ndarray | Exception) -> tuple[Session, LayerStub]:
+    """Detect and then put a stub in the detector's place.
+
+    :param layer: What the stub hands out, or raises.
+    :return: The session and the stub.
+    """
+    session = detected(square_image())
+    stub = LayerStub(layer)
+    # no detector of the library hands out such a layer
+    session._instances["LsdCC"] = stub  # type: ignore[assignment]
+    return session, stub
+
+
+class TestLayers:
+    """Layers are listed, shown and read at a pixel."""
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_every_detector_lists_its_layers(self, name: str) -> None:
+        layers = Session(name).layers()
+        assert tuple(layer.name for layer in layers) == LAYERS[name]
+        assert all(isinstance(layer, Layer) for layer in layers)
+        assert all(layer.description for layer in layers)
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_every_layer_is_shown_and_read(self, name: str) -> None:
+        # a scaled image, so that the layer's size is that of the prepared one
+        session = loaded(square_image()[:200], name)
+        session.set_preprocessing(scale=0.5)
+        session.detect()
+        for layer in LAYERS[name]:
+            raw = layer_of(name, session.prepared_image, layer)
+            shown = session.layer_image(layer)
+            assert shown.pixels.dtype == np.uint8
+            assert shown.pixels.shape == raw.shape == (100, 120)
+            assert (shown.lowest, shown.highest) == (raw.min(), raw.max())
+            expected, _, _ = le_imgproc.to_display(raw)
+            np.testing.assert_array_equal(shown.pixels, expected)
+            row, column = np.unravel_index(raw.argmax(), raw.shape)
+            for x, y in ((int(column), int(row)), (0, 0), (119, 99), (17, 40)):
+                value = session.layer_value(layer, x, y)
+                assert type(value) is (float if raw.dtype.kind == "f" else int)
+                assert value == raw[y, x]
+
+    def test_0_and_255_stand_for_the_range(self) -> None:
+        shown = detected(step_image()).layer_image("gx")
+        assert shown.lowest < shown.highest
+        assert (shown.pixels.min(), shown.pixels.max()) == (0, 255)
+
+    def test_numpy_coordinates_are_taken(self) -> None:
+        session = detected(step_image())
+        value = session.layer_value("mag", np.int64(119), np.int32(90))
+        assert value == session.layer_value("mag", 119, 90) > 0
+
+    @pytest.mark.parametrize(
+        "x, y",
+        [(-1, 0), (0, -1), (240, 0), (0, 180), (1.0, 0), (0, True), ("0", 0)],
+    )
+    def test_a_pixel_outside_the_image_is_refused(self, x: object, y: object) -> None:
+        session = detected(step_image())
+        with pytest.raises(AnalyzerError):
+            session.layer_value("mag", x, y)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("name", ["nothing", "", "dir", None, ["mag"]])
+    def test_an_unknown_layer_is_refused(self, name: object) -> None:
+        # "dir" is a layer of other detectors, not of LsdCC
+        session = detected(square_image())
+        with pytest.raises(AnalyzerError, match="layer"):
+            session.layer_image(name)  # type: ignore[arg-type]
+        with pytest.raises(AnalyzerError, match="layer"):
+            session.layer_value(name, 0, 0)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda session: session.load_image(step_image()),
+            lambda session: session.set_preprocessing(blur=1.0),
+            lambda session: session.set_detector("LsdEL"),
+            lambda session: session.set_parameters({"edge_min_pixels": 20}),
+        ],
+        ids=["image", "preprocessing", "detector", "parameter"],
+    )
+    def test_no_layer_without_lines(self, change: Callable[[Session], None]) -> None:
+        session = detected(square_image())
+        change(session)
+        with pytest.raises(AnalyzerError, match="detect"):
+            session.layer_image("mag")
+        with pytest.raises(AnalyzerError, match="detect"):
+            session.layer_value("mag", 0, 0)
+
+    def test_no_layer_before_a_detection(self) -> None:
+        for session in (Session(), loaded(square_image())):
+            with pytest.raises(AnalyzerError, match="detect"):
+                session.layer_image("mag")
+
+    def test_a_shown_layer_is_a_copy(self) -> None:
+        session = detected(square_image())
+        value = session.layer_value("mag", 30, 100)
+        kept = session.layer_image("mag").pixels
+        expected = kept.copy()
+        kept_and_written = session.layer_image("mag").pixels
+        kept_and_written[:] = 1
+        assert session.layer_value("mag", 30, 100) == value
+        session.load_image(np.zeros((240, 240), dtype=np.uint8))
+        session.detect()
+        np.testing.assert_array_equal(kept, expected)
+
+    def test_only_the_asked_layer_is_computed(self) -> None:
+        session, stub = stubbed(np.zeros((240, 240), np.int32))
+        session.layer_image("mag")
+        session.layer_value("mag", 0, 0)
+        assert stub.asked == ["mag", "mag"]
+
+    @pytest.mark.parametrize(
+        "layer",
+        [
+            np.zeros((0, 0), np.uint8),
+            np.zeros((240, 240, 3), np.uint8),
+            np.zeros((120, 240), np.uint8),
+            RuntimeError("no such layer"),
+        ],
+        ids=["empty", "three channels", "other size", "error"],
+    )
+    def test_a_layer_that_is_no_image_is_refused(
+        self, layer: np.ndarray | Exception
+    ) -> None:
+        session, _ = stubbed(layer)
+        with pytest.raises(AnalyzerError, match="mag"):
+            session.layer_image("mag")
+        with pytest.raises(AnalyzerError, match="mag"):
+            session.layer_value("mag", 0, 0)
+
+
+def direct_profile(
+    image: np.ndarray, line: np.ndarray, offsets: list[float]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Sample a profile with the bindings alone.
+
+    :param image: The image or layer to sample.
+    :param line: One row of the lines.
+    :param offsets: The sideways offsets.
+    :return: Mean and deviation per offset.
+    """
+    segment = le_geometry.LineSegment_f64.from_endpoints(*line[:4])
+    mean, deviation = le_geometry.line_profile_f64(
+        np.ascontiguousarray(image), segment, np.array(offsets, dtype=np.float64)
+    )
+    return mean, deviation
+
+
+class TestProfile:
+    """The profile across a detected line is sampled."""
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_the_sides_of_a_step_edge_are_its_gray_values(self, name: str) -> None:
+        session = loaded(step_image(), name)
+        lines = session.detect()
+        longest = int(np.hypot(*(lines[:, 2:4] - lines[:, :2]).T).argmax())
+        mean, deviation = session.profile(longest, [-4.0, 4.0])
+        # a positive offset goes with the line's normal
+        right = lines[longest, 4] > 0
+        np.testing.assert_allclose(mean, [40, 210] if right else [210, 40])
+        np.testing.assert_allclose(deviation, [0, 0], atol=1e-9)
+        assert mean.dtype == deviation.dtype == np.float64
+
+    def test_the_prepared_image_is_sampled(self) -> None:
+        session = loaded(step_image())
+        session.set_preprocessing(blur=2.0)
+        line = session.detect()[0]
+        offsets = [-2.0, 0.0, 2.0]
+        mean, deviation = session.profile(0, offsets)
+        expected = direct_profile(session.prepared_image, line, offsets)
+        np.testing.assert_array_equal(mean, expected[0])
+        np.testing.assert_array_equal(deviation, expected[1])
+        assert 40 < mean[1] < 210
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_every_layer_is_sampled(self, name: str) -> None:
+        session = loaded(square_image(), name)
+        lines = session.detect()
+        last = len(lines) - 1
+        offsets = [-1.5, 0.0, 3.0]
+        for layer in LAYERS[name]:
+            mean, deviation = session.profile(np.int64(last), offsets, layer=layer)
+            raw = layer_of(name, session.prepared_image, layer)
+            expected = direct_profile(raw, lines[last], offsets)
+            np.testing.assert_array_equal(mean, expected[0])
+            np.testing.assert_array_equal(deviation, expected[1])
+
+    @pytest.mark.parametrize(
+        "offsets", [(0, 2), range(2), np.array([0, 2], dtype=np.int32), []]
+    )
+    def test_offsets_of_any_number_kind_are_taken(self, offsets: object) -> None:
+        session = detected(step_image())
+        mean, deviation = session.profile(0, offsets)  # type: ignore[arg-type]
+        assert mean.shape == deviation.shape == (len(offsets),)  # type: ignore[arg-type]
+
+    def test_an_offset_outside_the_image_has_no_value(self) -> None:
+        mean, deviation = detected(step_image()).profile(0, [1000.0])
+        assert np.isnan(mean).all() and np.isnan(deviation).all()
+
+    @pytest.mark.parametrize("line", [-1, 10**6, 0.0, True, "0", None])
+    def test_a_line_that_is_not_there_is_refused(self, line: object) -> None:
+        session = detected(step_image())
+        with pytest.raises(AnalyzerError, match="line"):
+            session.profile(line, [0.0])  # type: ignore[arg-type]
+
+    def test_the_index_after_the_last_line_is_refused(self) -> None:
+        session = loaded(step_image())
+        count = len(session.detect())
+        with pytest.raises(AnalyzerError, match="line"):
+            session.profile(count, [0.0])
+
+    @pytest.mark.parametrize(
+        "offsets",
+        [
+            1.0,
+            None,
+            "0",
+            ["1"],
+            [True],
+            [[0.0, 1.0]],
+            [0.0, [1.0]],
+            [float("nan")],
+            [float("inf")],
+            [10**400],
+        ],
+    )
+    def test_offsets_that_are_no_numbers_are_refused(self, offsets: object) -> None:
+        session = detected(step_image())
+        with pytest.raises(AnalyzerError, match="offsets"):
+            session.profile(0, offsets)  # type: ignore[arg-type]
+
+    def test_an_unknown_layer_is_refused(self) -> None:
+        session = detected(step_image())
+        with pytest.raises(AnalyzerError, match="layer"):
+            session.profile(0, [0.0], layer="nothing")
+
+    @pytest.mark.parametrize("layer", [None, "mag"])
+    def test_no_profile_without_lines(self, layer: str | None) -> None:
+        session = detected(step_image())
+        session.set_preprocessing(blur=1.0)
+        for without in (Session(), loaded(step_image()), session):
+            with pytest.raises(AnalyzerError, match="detect"):
+                without.profile(0, [0.0], layer=layer)
 
 
 if __name__ == "__main__":

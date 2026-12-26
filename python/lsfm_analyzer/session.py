@@ -5,15 +5,17 @@ from __future__ import annotations
 import io
 import math
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
 import le_algorithm
+import le_geometry
 import le_imgproc
 import le_lsd
 
@@ -110,6 +112,33 @@ class Parameter:
     type: str
     value: float | int | bool | str
     description: str
+
+
+@dataclass(frozen=True)
+class Layer:
+    """One image layer a detector computes besides its lines.
+
+    :param name: The name to ask for it by.
+    :param description: What it holds.
+    """
+
+    name: str
+    description: str
+
+
+@dataclass(frozen=True, eq=False)
+class LayerImage:
+    """A layer mapped to 8 bit for display.
+
+    :param pixels: 8-bit values of the prepared image's size.
+    :param lowest: The layer's value that 0 stands for.
+    :param highest: The layer's value that 255 stands for, equal to ``lowest``
+        for a constant layer, which is all 0.
+    """
+
+    pixels: NDArray[np.uint8]
+    lowest: float
+    highest: float
 
 
 def _converted(name: str, kind: str, value: object) -> float | int | bool | str:
@@ -259,6 +288,36 @@ def _gray(array: NDArray[np.generic]) -> NDArray[np.uint8]:
         rgb = Image.fromarray(np.ascontiguousarray(array, dtype=np.uint8))
         return np.array(rgb.convert("L"), dtype=np.uint8)
     return np.array(array, dtype=np.uint8, order="C")
+
+
+def _inside(value: object, size: int) -> bool:
+    """Tell whether a value is a position among ``size`` ones.
+
+    :param value: The position, from 0.
+    :param size: How many positions there are.
+    :return: True for an int from 0 to ``size - 1``; a bool is none.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        return False
+    return bool(0 <= value < size)
+
+
+def _offsets(values: object) -> NDArray[np.float64]:
+    """Check the sideways offsets of a profile.
+
+    :param values: A list or one-dimensional array of numbers.
+    :return: The offsets in double precision.
+    :raises AnalyzerError: If the values are no such list, or one is not finite.
+    """
+    try:
+        array = np.asarray(values)
+    except (TypeError, ValueError) as error:  # a ragged list
+        raise AnalyzerError(f"offsets are a list of numbers: {error}") from error
+    if array.ndim == 1 and array.dtype.kind in "iuf":
+        offsets = array.astype(np.float64)
+        if np.isfinite(offsets).all():
+            return offsets
+    raise AnalyzerError(f"offsets are a list of finite numbers, not {values!r}")
 
 
 def _check_bounds(detector: str, name: str, value: float | int | bool | str) -> None:
@@ -537,3 +596,112 @@ class Session:
         parameter drops them.
         """
         return None if self._lines is None else self._lines.copy()
+
+    def layers(self) -> list[Layer]:
+        """List the layers of the chosen detector; needs no image."""
+        detector = self._instances[self._detector]
+        return [
+            Layer(entry.name, entry.description)
+            for entry in detector.image_data_descriptor()
+        ]
+
+    def layer_image(self, name: str) -> LayerImage:
+        """Compute a layer of the last detection, mapped to 8 bit.
+
+        NaN and infinity do not count for the range: NaN and -inf become 0,
+        +inf becomes 255.
+
+        :param name: The name of one of :meth:`layers`.
+        :return: The layer in new pixels, with the range they stand for.
+        :raises AnalyzerError: If the detector has no such layer, there are no
+            lines, or the detector does not give the layer as an image.
+        """
+        pixels, lowest, highest = le_imgproc.to_display(self._layer(name))
+        return LayerImage(pixels, lowest, highest)
+
+    def layer_value(
+        self, name: str, x: int | np.integer[Any], y: int | np.integer[Any]
+    ) -> float:
+        """Read the value of a layer of the last detection at a pixel.
+
+        :param name: The name of one of :meth:`layers`.
+        :param x: The pixel's column, from 0.
+        :param y: The pixel's row, from 0.
+        :return: The value, an int for a layer of integers.
+        :raises AnalyzerError: As :meth:`layer_image`, or if the pixel is
+            outside the image.
+        """
+        layer = self._layer(name)
+        height, width = layer.shape
+        if not (_inside(x, width) and _inside(y, height)):
+            raise AnalyzerError(
+                f"no pixel ({x!r}, {y!r}) in an image of {width} x {height} pixels"
+            )
+        value: float = layer[y, x].item()
+        return value
+
+    def profile(
+        self,
+        line: int | np.integer[Any],
+        offsets: Sequence[float] | NDArray[np.floating | np.integer],
+        *,
+        layer: str | None = None,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Sample mean and deviation along a detected line shifted sideways.
+
+        For each offset the line is moved by that many pixels along its normal,
+        a negative offset against it, and sampled every pixel with linear
+        interpolation, as ``le_geometry.line_profile`` does.
+
+        :param line: The line's row in the result of :meth:`detect`.
+        :param offsets: The sideways offsets in pixels.
+        :param layer: The name of one of :meth:`layers` to sample, ``None`` for
+            the prepared image.
+        :return: Mean and standard deviation, two new arrays with one entry per
+            offset. Both entries are NaN where no sample lies in the image, and
+            for a line without a direction.
+        :raises AnalyzerError: If there are no lines, the line or an offset is
+            none, or as :meth:`layer_image` for the layer.
+        """
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        if not _inside(line, len(self._lines)):
+            raise AnalyzerError(
+                f"no line {line!r} among the {len(self._lines)} detected ones"
+            )
+        shifts = _offsets(offsets)
+        image = self._loaded() if layer is None else self._layer(layer)
+        segment = le_geometry.LineSegment_f64.from_endpoints(
+            *self._lines[line, :4].tolist()
+        )
+        mean, deviation = le_geometry.line_profile_f64(image, segment, shifts)
+        return mean, deviation
+
+    def _layer(self, name: str) -> NDArray[np.generic]:
+        """Get a layer of the last detection, computing only that one.
+
+        :param name: The layer's name.
+        :return: The layer in the detector's memory, which the next detection
+            overwrites: nothing of it may be handed out.
+        :raises AnalyzerError: As :meth:`layer_image`.
+        """
+        names = [layer.name for layer in self.layers()]
+        if name not in names:
+            offered = ", ".join(names)
+            raise AnalyzerError(
+                f"{self._detector} has no layer {name!r}, one of {offered}"
+            )
+        # what the detector holds without lines belongs to another image,
+        # preprocessing, detector or set of parameters
+        if self._lines is None:
+            raise AnalyzerError(f"there is no layer {name} before a detect()")
+        try:
+            data = self._instances[self._detector].image_data_by_name(name)
+        except Exception as error:  # OpenCV's errors arrive as several types
+            raise AnalyzerError(f"layer {name} failed: {error}") from error
+        if data.shape != self._loaded().shape:
+            raise AnalyzerError(
+                f"{self._detector} gives layer {name} with shape {data.shape}, "
+                "not as an image"
+            )
+        return np.ascontiguousarray(data)

@@ -32,8 +32,7 @@ Touches: `python/lsfm_analyzer/**`
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestParameters` -- fails today because the session lists none
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py -k Parameters` (39 failed, `Session` had no `parameters` and no `set_parameters`); then `bazel test //python/lsfm_analyzer:all` passed, 188 tests. `__init__.py` changed too, to export `Parameter`. Types are checked, ranges are not: `grad_kernel_size`, `es_use_dir` and `edge_pattern_tolerance` are clamped or rounded by the detector, which the list then shows, and `edge_mag_mul` and `edge_mag_th` are kept in single precision. A probe found values of the right type that crash or hang `detect`: `edge_min_pixels` 0 (`LsdBurns`, `LsdCC`), `edge_partitions` 0, a negative `split_error_distance` (`LsdCC`, `LsdEL`), a negative `edge_max_gap` (`LsdEP`, hangs), a huge or infinite `hough_rho` or `hough_theta`, and -2147483648 for `edge_min_pixels` (`LsdFBW`).
-  - Outcome: review added bounds for the values that crash or hang a detector (decisions D-001). The `angle_th` of `LsdFBW` is set but not read by the library, which the backlog names.
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py -k Parameters` (39 failed, `Session` had no `parameters` and no `set_parameters`); then `bazel test //python/lsfm_analyzer:all` passed, 188 tests. `__init__.py` changed too, to export `Parameter`. Types are checked, ranges are not: `grad_kernel_size`, `es_use_dir` and `edge_pattern_tolerance` are clamped or rounded by the detector, which the list then shows, and `edge_mag_mul` and `edge_mag_th` are kept in single precision. A probe found values of the right type that crash or hang `detect`: `edge_min_pixels` 0 (`LsdBurns`, `LsdCC`), `edge_partitions` 0, a negative `split_error_distance` (`LsdCC`, `LsdEL`), a negative `edge_max_gap` (`LsdEP`, hangs), a huge or infinite `hough_rho` or `hough_theta`, and -2147483648 for `edge_min_pixels` (`LsdFBW`). Review added bounds for the values that crash or hang a detector (decisions D-001). The `angle_th` of `LsdFBW` is set but not read by the library, which the backlog names.
 - [x] 2.2 The fast, balanced and accurate presets are applied
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestPresets` -- fails today because the session knows no preset
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_session.py`
@@ -46,18 +45,21 @@ Depends: 1.3
 Covers: Image layers are computed when asked for; The profile of a line is sampled
 Touches: `python/lsfm_analyzer/**`, `libs/imgproc/python/**`
 
-- [ ] 3.1 An array of any number type is mapped to 8 bit with its range
+- [x] 3.1 An array of any number type is mapped to 8 bit with its range
   - Test: `libs/imgproc/python/tests/test_le_imgproc.py::TestToDisplay` -- fails today because the function does not exist
   - Change: `libs/imgproc/python/src/filter_binding.cpp`, `libs/imgproc/python/tests/test_le_imgproc.py`, `libs/imgproc/python/README.md`
   - Validate: `bazel test //libs/imgproc/python:all`
-- [ ] 3.2 Layers are listed, shown and read at a pixel
+  - Outcome: red with `.venv/bin/pytest libs/imgproc/python/tests/test_le_imgproc.py -k ToDisplay` (27 failed, `le_imgproc` had no `to_display`); then `bazel test //libs/imgproc/python:all` passed. NaN and infinity stay out of the range: NaN and -inf become 0, +inf 255, and the range is (0, 0) without a finite value. A constant array becomes all 0. `filter_binding.hpp` and `module_le_imgproc.cpp` changed too, to declare and register `bind_display`. `typecheck-py`, `lint-py`, `format-check-py`, `format-check-cpp`, `lint-cpp`, `lint-spell`, `hollow-tests-check`, `py-test-exit-check` and `agents-check` passed, and `clang_tidy --files` on the two changed `.cpp` files had no finding.
+- [x] 3.2 Layers are listed, shown and read at a pixel
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestLayers` -- fails today because the session has no layers
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 3.3 The profile across a detected line is sampled
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py -k Layers` (cannot import `Layer`, the session had no layers); then `bazel test //python/lsfm_analyzer:all` passed. `__init__.py` changed too, to export `Layer` and `LayerImage`. All seven detectors give every layer as one channel of the prepared image's size; the `pmap` and `spmap` of `LsdBurns` were all 0 after a detection on every probed image, which the session passes on.
+- [x] 3.3 The profile across a detected line is sampled
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestProfile` -- fails today because the session samples none
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py -k Profile` (40 failed, `Session` had no `profile`); then `bazel test //python/lsfm_analyzer:all` passed. `typecheck-py`, `lint-py`, `format-check-py`, `lint-spell` and `hollow-tests-check` passed on the whole work package.
 
 ## 4. WP-004 A front end talks to the session
 

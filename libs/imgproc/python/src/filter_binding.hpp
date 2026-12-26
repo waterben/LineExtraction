@@ -45,6 +45,14 @@ namespace python {
 void bind_core_types(py::module_& m);
 
 // ============================================================================
+// Non-templated: display mapping
+// ============================================================================
+
+/// @brief Bind to_display, which maps a single-channel array to 8 bit.
+/// @param m The pybind11 module to add bindings to
+void bind_display(py::module_& m);
+
+// ============================================================================
 // Templated: filter interface and concrete class bindings
 // ============================================================================
 

@@ -121,3 +121,6 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Some lines are not numbers.** The `accurate` preset of `LsdCC`, `LsdCP` and
   `LsdEP` gives 3 lines with NaN on `resources/windmill.jpg`, and `LsdEL` and
   `LsdEP` give one at a split distance from 4 to 9.4.
+- **Two layers of `LsdBurns` are always black.** `getArea` (`lsd/lsd_burns.hpp`)
+  clears the partition maps while it collects the areas, so `pmap` and `spmap`
+  are all 0 after a detection.
