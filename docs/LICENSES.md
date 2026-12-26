@@ -93,6 +93,21 @@ only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU). The web server of
 `lsfm_analyzer` (`python/lsfm_analyzer/server.py`) uses `tornado`
 (Apache-2.0); the `lsfm` wheel does not require it.
 
+## Development tools of the front end
+
+Used to build and test the front end of `lsfm_analyzer`, in development and CI
+only; nothing of them is shipped.
+
+| Package | Version | License | Pinned in | Used for |
+|---------|---------|---------|-----------|----------|
+| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | compiles `web/viewer.ts` |
+| playwright | 1.63.0 | Apache-2.0 | `pyproject.toml`, group `dev` | drives the page in the browser tests |
+| pyee, greenlet | as in `uv.lock` | MIT; MIT and PSF-2.0 | `uv.lock` | what `playwright` requires |
+
+The browser tests run the Chromium that `playwright install` downloads, which
+is BSD-3-Clause with parts under other licenses; it is fetched, not committed
+or shipped.
+
 ## Datasets
 
 None of these is committed. Each download script prints the terms it lists

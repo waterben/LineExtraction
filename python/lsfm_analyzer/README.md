@@ -6,6 +6,9 @@ end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
 web framework, no GUI and no contrib module. The web server,
 `lsfm_analyzer.server`, needs `tornado` besides.
 
+To detect, tune and inspect lines in a browser, start the
+[web server](#web-server), which serves [the page](#the-page).
+
 ## Usage
 
 Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout, build the
@@ -222,6 +225,54 @@ fit the framing closes the connection:
 | 1011 | The server failed on the connection. |
 | 1001 | The server stops. Best effort: a client that is still sending or reading may see the connection drop without it. |
 
+## The page
+
+The page at the server's address is one view on one session:
+
+- **Load** an image with the file button, or drop it onto the page. It is shown
+  fitted; the wheel zooms about the pointer and dragging pans.
+- **Tune** the preprocessing values, the detector, a preset and each of the
+  detector's parameters, whose tooltips say what they do. Every change detects
+  again, as **Detect** does. One detection runs at a time: what is changed
+  meanwhile is detected together, once, with the latest values. A value the core
+  refuses is reported, and its control shows the value still in use. While a
+  detection runs, the button reads **Detecting...**; one that fails says so in
+  place of the line count.
+- **Look** at the image or at one of the detector's layers, chosen under
+  `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
+  highest. The pointer reads the pixel's position and value.
+- **Inspect** a line: click it in the image or in the table below. It is marked
+  in both, and its profile is drawn, the mean and deviation of the shown image
+  or layer along the line shifted by -5 to 5 pixels. A new detection drops the
+  selection.
+
+The status line counts the lines and states the time from sending the detection
+to drawing its lines. The page needs a browser with WebGL2. An image wider or
+higher than the graphics card's largest texture is drawn thinned out; its lines
+and values are those of the whole image. Once the connection is gone, as after
+an upload too large for the server, the page says so and has to be reloaded.
+
+### Working on the page
+
+The page's source is `web/viewer.ts`. The committed `static/viewer.js`, which
+the server serves, is what `tsc` makes of it, so that neither the server nor a
+build needs Node. From the repository root:
+
+```bash
+python3 -m tools.ci.targets run setup-deps    # installs the pinned compiler
+python3 -m tools.ci.targets run web           # compiles
+python3 -m tools.ci.targets run web-check     # fails where static/ is not current
+python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
+```
+
+`static/index.html` is written by hand. `viewer.js` exports
+`mount(element, transport)`, which builds the page in a shadow root of the
+element, and `webSocketTransport(url)`; any object with a
+`request(header, buffers)` that resolves to `{header, buffers}`, in the order of
+the calls, is a transport. See
+[the front end's checks](../../docs/development/ci.md#the-front-ends-checks)
+for what `test-browser` installs.
+
 ## Limits
 
 - A detection takes an image with sides of at least 3 pixels and a width of at
@@ -249,4 +300,5 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 
 ```bash
 bazel test //python/lsfm_analyzer:all
+python3 -m tools.ci.targets run test-browser   # the page, in a real browser
 ```

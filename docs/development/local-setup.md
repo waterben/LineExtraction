@@ -25,8 +25,9 @@ every target. The build itself is plain Bazel.
 | `actionlint` | Workflow linting; part of `make lint` and the pre-commit pass |
 
 Node runs the pinned OpenSpec CLI, which `make setup-openspec` installs and
-`make openspec ARGS=...` runs.
-Nothing else here needs it.
+`make openspec ARGS=...` runs, and the TypeScript compiler of the Line
+Analyzer's front end (`tools/typescript`), which `make setup-deps` installs
+and `make web` runs.
 
 The C++ stack adds Bazel and buildifier to the toolchain file, and three
 packages from Ubuntu 24.04's own archive, listed in

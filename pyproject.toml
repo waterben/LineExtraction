@@ -64,6 +64,8 @@ dev = [
     # whatever LLVM its distribution ships.
     "clang-format==21.1.6",
     "clang-tidy==21.1.6",
+    # The browser `make test-browser` drives the Line Analyzer's page with.
+    "playwright==1.63.0",
 ]
 # What `make test-notebooks` runs the notebooks with.
 notebooks = [

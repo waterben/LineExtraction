@@ -25,3 +25,8 @@ bindings-lock bazel
 bindings-env bazel
 test-py bazel
 typecheck-py bazel
+# The front end's compiler runs on Node; its browser tests build the bindings
+# and run the compiler's check.
+web node
+web-check node
+test-browser bazel node

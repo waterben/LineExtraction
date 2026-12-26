@@ -18,18 +18,23 @@ Depends: 1.1
 Covers: An image and its lines are shown; A result is tuned in the front end; A result is inspected; The shipped script is the compiled source
 Touches: `python/lsfm_analyzer/**`, `tools/typescript/**`, `.agents/project.toml`, `.github/**`, `pyproject.toml`, `uv.lock`, `docs/**`, `.gitignore`
 
-- [ ] 2.1 The front end loads an image, detects and draws the lines, and its compiled file is checked
+- [x] 2.1 The front end loads an image, detects and draws the lines, and its compiled file is checked
   - Test: `python/lsfm_analyzer/tests/test_browser.py::TestShow` -- fails today because there is no page
   - Change: `python/lsfm_analyzer/web/`, `python/lsfm_analyzer/static/`, `python/lsfm_analyzer/server.py`, `python/lsfm_analyzer/tests/test_browser.py`, `tools/typescript/`, `.agents/project.toml`, `.github/ci.toml`, `pyproject.toml`, `uv.lock`, `docs/LICENSES.md`, `docs/development/ci.md`
   - Validate: `python3 -m tools.ci.targets run web-check test-browser`
-- [ ] 2.2 Detector, parameters, presets and preprocessing are tuned, one detection at a time
+  - Outcome: red first, the five tests of `test_browser.py` failed with no `static/` and no page; then `web-check` and `test-browser` pass, 5 tests (TypeScript 6.0.3, Playwright 1.63.0). `server.py` needed no change. `TestCompiled` runs the mapped `web-check` against an edited copy of `static/`. Also changed beyond the `Change:` line: `.github/ci-scopes.toml`, `.github/pr_labeler_config.yml`, `tools/dev/check-requirements.txt`, `docs/development/ci-scopes.md` and `local-setup.md`. Also passed `lint-py`, `lint-shell`, `lint-yaml`, `lint-spell`, `lint-actions`, `format-check-py`, `typecheck-py`, `agents-check`, `project-check`, `skill-refs-check`, the other contract checks, `uv run pytest tools` (1230 passed, 8 skipped), and for `docs/LICENSES.md` `license-check` and `core-build`. The review changed: a wheel turn during a drag stays; the zoom test's wait can fail; `test-browser` installs Chromium only where it cannot be launched (`INSTALL_FLAGS=` leaves the system packages out), so it ran here without installing; `tools/dev/check-requirements.txt` names `node` for it
+
+- [x] 2.2 Detector, parameters, presets and preprocessing are tuned, one detection at a time
   - Test: `python/lsfm_analyzer/tests/test_browser.py::TestTune` -- fails today because the page has no controls
   - Change: `python/lsfm_analyzer/web/`, `python/lsfm_analyzer/static/`, `python/lsfm_analyzer/tests/test_browser.py`
   - Validate: `python3 -m tools.ci.targets run web-check test-browser`
-- [ ] 2.3 Layers, pixel values, line picking, the line table and the profile
+  - Outcome: red first, the five `TestTune` tests timed out on the missing controls; then `web-check` and `test-browser` pass, 10 tests; `ruff`, `typecheck-py` and `lint-spell` clean. The collected changes are checked on both sides: the frames the page sends and the values the server's session sees per detection. The review changed: a control typed into and put back shows the value in use again; a running detection reads as busy and the button says so; a failed detection says that it failed, not "0 lines"; its error goes with the next detection that succeeds; the parameter and preset controls wait for a new detector; a connection closed for size is explained; every expected count differs from the one before
+
+- [x] 2.3 Layers, pixel values, line picking, the line table and the profile
   - Test: `python/lsfm_analyzer/tests/test_browser.py::TestInspect` -- fails today because the page shows lines only
   - Change: `python/lsfm_analyzer/web/`, `python/lsfm_analyzer/static/`, `python/lsfm_analyzer/tests/test_browser.py`
   - Validate: `python3 -m tools.ci.targets run web-check test-browser`
+  - Outcome: red first, the five `TestInspect` tests failed on the missing layers, table and profile; then `web-check` and `test-browser` pass, 15 tests in about 10 s. `bazel test //python/lsfm_analyzer:all` passes; a plain `uv run pytest python/lsfm_analyzer` skips the browser file. The profile samples what is shown, the image or the layer. With release bindings, `resources/windmill.jpg` (300 x 448, 834 lines), headless Chromium with software WebGL, median of 11 from the Detect click to the finished drawing: 44 ms at device scale 1 and 62 ms at 2, about 34 ms of it until the draw is submitted; a bare `Session.detect` takes 20 to 28 ms. The Qt application was not measured. The package README describes the page. The review changed: a picture being fetched counts as busy and the canvas names what it shows (`data-shown`), which the layer tests wait for; tests added for a setting changed while a layer is shown and for a failed detection; a failed profile request leaves no old profile. After it, `web-check` and `test-browser` pass, 25 tests, five runs in a row
 
 ## 3. WP-003 Notebooks and other pages embed it
 

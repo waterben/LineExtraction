@@ -100,6 +100,31 @@ tree. The scheduled runs share a group of their own, and a manual run has one pe
 branch: a push cannot replace either while it waits, and a manual run on
 another branch cannot cancel a manual run on `main`.
 
+## The front end's checks
+
+The front end of `lsfm_analyzer` is one TypeScript file,
+`python/lsfm_analyzer/web/viewer.ts`, and the module `tsc` makes of it is
+committed under `python/lsfm_analyzer/static/`. `make web` compiles it with the
+compiler `tools/typescript/package.json` pins, which `make setup-deps`
+installs.
+
+`make web-check`, in the gate's types step, compiles into a temporary directory
+and fails, naming the file, where a script under `static/` differs from the
+compiler's output, is missing there or has no source.
+
+`make test-browser`, in the gate's tests step, drives the page in a real
+browser against the real server
+(`python/lsfm_analyzer/tests/test_browser.py`). It builds the bindings and
+runs the tests with `LSFM_BROWSER_TESTS=1`. Before them it launches
+Playwright's Chromium once, and only where that fails, as on a fresh CI runner,
+installs it with the system packages it needs
+(`playwright install --with-deps chromium`, which runs `apt` and uses `sudo`
+where the user is not root). Where Chromium is usable already, nothing is
+installed. `make test-browser INSTALL_FLAGS=` downloads a missing Chromium
+without the system packages. In a plain `pytest` run, such as `make test-py`,
+the browser tests skip; with `LSFM_BROWSER_TESTS=1` a missing browser or
+binding fails them.
+
 ## The slow jobs
 
 A slow job is a job of `ci.yml` beside the gate, named by a `[jobs.<name>]`
