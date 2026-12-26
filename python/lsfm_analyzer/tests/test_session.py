@@ -682,7 +682,10 @@ class TestPresets:
         monkeypatch.chdir(tmp_path)
         session = Session()
         session.apply_preset("balanced")
-        assert values_of(session)["edge_min_pixels"] == 28
+        # read from the file, because tuning the presets again changes it
+        store = json.loads(PRESET_FILE.read_text())["detectors"]
+        expected = store["LsdCC"]["balanced"]["params"]["edge_min_pixels"]
+        assert values_of(session)["edge_min_pixels"] == expected
 
     def test_the_caller_names_another_file(self, tmp_path: Path) -> None:
         path = preset_file(tmp_path, {"edge_min_pixels": 42, "nms_th_low": 1})
