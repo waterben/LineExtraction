@@ -1492,6 +1492,13 @@ class TestToDisplay:
         image, _, _ = le_imgproc.to_display(np.array([[low, high]], dtype=dtype))
         np.testing.assert_array_equal(image, [[0, 255]])
 
+    def test_a_range_beyond_a_double(self) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[-1.7e308, 0.0, 1.7e308]])
+        )
+        np.testing.assert_array_equal(image, [[0, 128, 255]])
+        assert (lowest, highest) == (-1.7e308, 1.7e308)
+
     @pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "float32", "float64"])
     def test_negative_values(self, dtype: str) -> None:
         image, lowest, highest = le_imgproc.to_display(
