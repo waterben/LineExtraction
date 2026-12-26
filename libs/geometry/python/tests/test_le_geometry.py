@@ -541,6 +541,116 @@ class TestLineOptimizer:
 
 
 # ============================================================================
+# Line profile
+# ============================================================================
+
+
+def column_ramp(dtype: type = np.float64) -> np.ndarray:
+    """Create a 50x60 image in which every pixel holds its column."""
+    return np.tile(np.arange(60, dtype=dtype), (50, 1))
+
+
+class TestLineProfile:
+    """Test the mean and deviation along shifted line segments."""
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_ramp_gives_known_mean_and_deviation(self, suffix: str) -> None:
+        segment = getattr(le_geometry, "LineSegment" + suffix)
+        line_profile = getattr(le_geometry, "line_profile" + suffix)
+        image = column_ramp()
+        offsets = [-2.5, 0.0, 0.5, 3.0]
+
+        # across the ramp: one value along the line, which the offset moves
+        down = segment.from_endpoints(20, 10, 20, 40)
+        assert (down.normal_x, down.normal_y) == (-1.0, 0.0)
+        mean, std = line_profile(image, down, offsets)
+        assert mean.dtype == std.dtype == np.float64
+        assert mean == pytest.approx([22.5, 20.0, 19.5, 17.0])
+        assert std == pytest.approx([0.0] * 4, abs=1e-6)
+        # the other direction has the other normal
+        up = segment.from_endpoints(20, 40, 20, 10)
+        mean, _ = line_profile(image, up, offsets)
+        assert mean == pytest.approx([17.5, 20.0, 20.5, 23.0])
+
+        # along the ramp: the columns 10 to 40, wherever the line is shifted
+        along = segment.from_endpoints(10, 25, 40, 25)
+        mean, std = line_profile(image, along, np.array(offsets))
+        assert mean == pytest.approx([25.0] * 4)
+        assert std == pytest.approx([math.sqrt((31**2 - 1) / 12)] * 4)
+        # every second of them
+        mean, std = line_profile(image, along, [0.0], step=2.0)
+        assert mean == pytest.approx([25.0])
+        assert std == pytest.approx([2 * math.sqrt((16**2 - 1) / 12)])
+
+    @pytest.mark.parametrize(
+        "dtype",
+        [np.uint8, np.int8, np.uint16, np.int16, np.int32, np.float32, np.float64],
+    )
+    def test_layer_types_and_border(self, dtype: type) -> None:
+        image = column_ramp(dtype)
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        # columns 120, 59.5, 59 (the last), 20, 0 (the first), -0.5 and -80
+        offsets = [-100.0, -39.5, -39.0, 0.0, 20.0, 20.5, 100.0]
+        inside = [False, False, True, True, True, False, False]
+
+        mean, std = le_geometry.line_profile(image, down, offsets)
+        assert np.isfinite(mean).tolist() == inside
+        assert np.isfinite(std).tolist() == inside
+        assert np.isnan(mean).tolist() == np.isnan(std).tolist()
+        assert mean[2:5] == pytest.approx([59.0, 20.0, 0.0])
+        assert std[2:5] == pytest.approx([0.0] * 3, abs=1e-6)
+
+        # a line that sticks out on both sides has the samples of the columns 0 to 59
+        across = le_geometry.LineSegment.from_endpoints(-10, 25, 70, 25)
+        mean, std = le_geometry.line_profile(image, across, [0.0])
+        assert mean == pytest.approx([29.5])
+        assert std == pytest.approx([math.sqrt((60**2 - 1) / 12)])
+
+    @pytest.mark.parametrize(
+        ("image", "name"),
+        [
+            (np.zeros((50, 60, 3), dtype=np.uint8), "CV_8UC3"),
+            (np.zeros((50, 60, 2), dtype=np.float32), "CV_32FC2"),
+            (np.zeros((50, 60), dtype=np.int64), "numpy format"),
+        ],
+    )
+    def test_unsupported_image_raises(self, image: np.ndarray, name: str) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        with pytest.raises(ValueError, match=name):
+            le_geometry.line_profile(image, down, [0.0])
+
+    @pytest.mark.parametrize("step", [0.0, -1.0, math.nan, math.inf, 1e-300])
+    def test_invalid_step_raises(self, step: float) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        with pytest.raises(ValueError, match="step"):
+            le_geometry.line_profile(column_ramp(), down, [0.0], step=step)
+
+    def test_step_is_measured_in_pixels(self) -> None:
+        # the normal is far shorter than 1, so the segment is only 10 pixels long in the image
+        seg = le_geometry.LineSegment_f64(-1e-10, 0.0, 0.0, 0.0, 1e11)
+        with pytest.raises(ValueError, match="step"):
+            le_geometry.line_profile_f64(column_ramp(), seg, [0.0])
+
+    @pytest.mark.parametrize(
+        "seg",
+        [le_geometry.LineSegment(), le_geometry.LineSegment.from_endpoints(20, 10, 20, 10)],
+        ids=["default", "one point"],
+    )
+    def test_segment_without_direction_has_no_profile(self, seg: le_geometry.LineSegment) -> None:
+        mean, std = le_geometry.line_profile(np.full((50, 60), 7, np.uint8), seg, [-1.0, 0.0, 1.0])
+        assert np.isnan(mean).all()
+        assert np.isnan(std).all()
+
+    def test_offsets_shape(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        mean, std = le_geometry.line_profile(column_ramp(), down, [])
+        assert mean.shape == std.shape == (0,)
+        for offsets in (1.0, [[0.0, 1.0]]):
+            with pytest.raises(ValueError, match="offsets"):
+                le_geometry.line_profile(column_ramp(), down, offsets)
+
+
+# ============================================================================
 # Double (f64) preset tests
 # ============================================================================
 

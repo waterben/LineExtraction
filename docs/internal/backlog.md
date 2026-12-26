@@ -90,6 +90,10 @@ another number format, and no work for a layer or a table row nobody looks at.
   that `FBW_PATAN` selects the precise `atan2` (`lsd/lsd_fbw.hpp`), but with it
   the detector calls `cv::fastAtan2`, and without it `std::atan2`. The le_lsd
   README calls the flag "pattern analysis". Decide which one is meant.
+- **`Mean` samples a segment without a direction.** For an empty segment, such as
+  `trim2Box` returns for a line outside the box, `Mean` and `MeanSampled`
+  (`imgproc/mean.hpp`) answer with the pixel at (0, 0), where `FastMean` finds no
+  sample. `line_profile` in le_geometry checks for it itself.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth

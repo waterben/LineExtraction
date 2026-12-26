@@ -100,6 +100,7 @@ Touches: `libs/edge/`, `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/pyt
     values read from `line_segments()` one by one, is `(0, 6)` without lines
     and keeps its numbers over the next `detect`. `project_overlay match` on
     the changed paths matched no check.
+  - Outcome: measured in a release build (`bazel build --config=release //python:lsfm_wheel`) on a 1200 x 1792 image with 40,509 lines of `LsdEL_f64`: `detect` 32.5 ms, `line_segments_array()` 0.14 ms and equal to the values of `line_segments()`; the magnitude by name 0.04 ms, the direction 30 ms, `segment_map()` 1.2 ms, a `line_profile` with 49 offsets on a line of 298 pixels 0.1 ms; the longest stall of another Python thread during nine detections 0.8 ms.
 - [x] 3.2 A function labels each pixel with its edge segment
   - Test: `libs/edge/tests/test_segment_map.cpp::SegmentMap.LabelsEachPixelWithItsSegment` -- fails today because the function does not exist
   - Change: `libs/edge/include/edge/segment_map.hpp`, `libs/edge/tests/test_segment_map.cpp`, `libs/edge/README.md`
@@ -166,11 +167,37 @@ Touches: `libs/edge/`, `libs/lsd/include/lsd/`, `libs/lsd/tests/`, `libs/lsd/pyt
 Depends: none
 Touches: `libs/geometry/python/`
 
-- [ ] 4.1 The mean and deviation across a line come back per offset
+- [x] 4.1 The mean and deviation across a line come back per offset
   - Test: `libs/geometry/python/tests/test_le_geometry.py::TestLineProfile::test_ramp_gives_known_mean_and_deviation` -- fails today because no such function exists
   - Change: `libs/geometry/python/src/geometry_binding.cpp`, `libs/geometry/python/README.md`, `libs/geometry/python/tests/test_le_geometry.py`
   - Validate: `bazel test //libs/geometry/python:all`
-- [ ] 4.2 The profile reads every layer type a detector returns, and a gap where the line leaves the image
+  - Outcome: `line_profile` and `line_profile_f64` return `(mean, std)`, two
+    float64 arrays, from the samples `lsfm::Mean` collects with linear
+    interpolation; a positive offset moves along the segment's normal, the
+    deviation is divided by the number of samples, and the global lock is
+    released while sampling. `bazel test //libs/geometry/python:all`: passed.
+    The functions are new, so the binding of `HEAD` has nothing to call. The
+    test asserts, for both segment types, that on an image whose pixels hold
+    their column a line across the ramp has deviation 0 and a mean that moves
+    by the offset against x for a normal of (-1, 0), the reversed line the
+    other way, and a line along the ramp keeps mean 25 and the known deviation
+    at every offset, also with `step=2`. `project_overlay match` on the changed
+    paths matched no check.
+- [x] 4.2 The profile reads every layer type a detector returns, and a gap where the line leaves the image
   - Test: `libs/geometry/python/tests/test_le_geometry.py::TestLineProfile::test_layer_types_and_border` -- fails today because no such function exists
   - Change: `libs/geometry/python/src/geometry_binding.cpp`, `libs/geometry/python/tests/test_le_geometry.py`
   - Validate: `bazel test //libs/geometry/python:all`
+  - Outcome: the image type selects the sampler, any other type or channel
+    count raises `ValueError` naming it, as do offsets that are not
+    one-dimensional and a step that is not above 0, not finite or so small that
+    it would take more than ten million samples. A segment without a direction
+    gives NaN. `bazel test //libs/geometry/python:all`: passed. The test
+    asserts, for uint8, int8, uint16, int16, int32, float32 and float64, the
+    same means on the same ramp, NaN in both arrays exactly at the offsets that
+    leave the image and none on its first and last column, and that a line
+    sticking out on both sides counts its part inside; further cases assert the
+    errors and the empty result for no offsets. Every layer of the `le_lsd`
+    detectors, both edge maps included, was passed to the function once without
+    error. `clang_tidy` on `geometry_binding.cpp`: no findings;
+    `clang-format`, `ruff format --check` and `ruff check`: clean.
+    `project_overlay match` on the changed paths matched no check.

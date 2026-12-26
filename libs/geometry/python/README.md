@@ -14,6 +14,7 @@ optimization routines:
 - **Polygon** — 2D polygon with vertex list
 - **Drawing** — render line segments onto images
 - **LineOptimizer** — refine segments against gradient magnitude (L-BFGS-B)
+- **Line profile** — mean and deviation along a segment at sideways offsets
 - **Visualization helpers** — edge coloring, border padding, normalized saving
 
 **3D Geometry:**
@@ -293,6 +294,39 @@ for s, m in zip(optimized, mean_mags):
     print(f"  {s}, mean magnitude={m:.4f}")
 ```
 
+## Line Profile
+
+`line_profile` gives the mean and the standard deviation of an image along a
+segment, shifted sideways by each of a list of offsets:
+
+```python
+import le_geometry as geo
+import numpy as np
+
+# every pixel holds its column
+image = np.tile(np.arange(60, dtype=np.uint8), (50, 1))
+seg = geo.LineSegment.from_endpoints(20.0, 10.0, 20.0, 40.0)
+print(seg.normal_x, seg.normal_y)  # -1.0 0.0
+
+mean, std = geo.line_profile(image, seg, [-2.0, 0.0, 2.0, 100.0])
+print(mean)  # [22. 20. 18. nan]
+print(std)   # [ 0.  0.  0. nan]
+```
+
+A positive offset moves the segment in the direction of its normal
+(`normal_x`, `normal_y`), a negative one against it. Each shifted segment is
+sampled every `step` pixels (default 1) with linear interpolation, as
+`lsfm::Mean` does, and the deviation is that of the samples themselves (divided
+by their number). Only the part of a line inside the image has samples; where
+there is none, and for a segment without a direction, both entries are NaN. A
+step that would take more than ten million samples raises a `ValueError`.
+
+The image has one channel of `uint8`, `int8`, `uint16`, `int16`, `int32`,
+`float32` or `float64` and is contiguous, so every layer of a detector's
+`image_data()` can be passed as it is. Both results are new `float64` arrays
+with one entry per offset. Python's global lock is released while sampling.
+Use `line_profile_f64` for a `LineSegment_f64`.
+
 ## Visualization Helpers
 
 ```python
@@ -444,6 +478,7 @@ Each class is available in single and double precision:
 | `draw_lines` | `draw_lines_f64` | Drawing (f64 segments) |
 | `trim_to_box` | `trim_to_box_f64` | Clipping (f64 line) |
 | `optimize_line_segment` | `optimize_line_segment_f64` | Optimizer (f64) |
+| `line_profile` | `line_profile_f64` | Line profile (f64 segment) |
 
 ## Build & Test
 
@@ -464,7 +499,7 @@ bazel test //libs/geometry/...
 python/
 ├── src/
 │   ├── geometry_binding.hpp     # Binding declarations
-│   ├── geometry_binding.cpp     # 2D geometry/draw/optimizer bindings
+│   ├── geometry_binding.cpp     # 2D geometry/draw/optimizer/profile bindings
 │   ├── geometry3d_binding.cpp   # 3D geometry bindings (Line3, cameras, etc.)
 │   └── module_le_geometry.cpp   # PYBIND11_MODULE entry
 ├── tests/
@@ -478,7 +513,7 @@ python/
 ```
 le_geometry  (standalone — no Python imports)
     │
-    └── Provides Line, LineSegment, Polygon, drawing, optimizer
+    └── Provides Line, LineSegment, Polygon, drawing, optimizer, line profile
 ```
 
 `le_geometry` is a root module with no Python-level imports.

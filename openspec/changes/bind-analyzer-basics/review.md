@@ -1,5 +1,10 @@
 # Review
 
+## 2026-12-26 -- fresh-context reviewer (task loop) -- 2843531bf46440512acd5627715786c6467268d8.. -- WP-004 Sample the profile of a line
+
+- `fix`, medium, `libs/geometry/python/src/geometry_binding.cpp`: a segment without a direction gave the value of pixel (0, 0) at every offset. It gives NaN now. `Mean` has the same gap, which is on the backlog.
+- `fix`, low to medium, same file: the check for a step that is too small assumed a normal of length 1, so another segment could still overflow the sample count. It takes the length of the normal into account now, and its limit is ten million samples, because a step just above the old limit could take gigabytes.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- 63442a14a9a92a54fe8636cf6e6367cedac32f93.. -- WP-003 Hand over lines and maps as arrays
 
 - `fix`, low, `libs/lsd/python/README.md`: the section on the maps did not say that the layer `segment_map` of `LsdCC` and `LsdCP` labels its pixels otherwise, nor that `LsdEP.pattern_map()` covers edges without a segment. Both are stated now.
