@@ -132,9 +132,13 @@ class LsdFGioi : public LsdBase<FT, LPT> {
            FT log_eps = 0,
            FT density_th = static_cast<FT>(0.7),
            int n_bins = 1024)
-      : quant_(quant), angle_th_(ang_th), log_eps_(log_eps), density_th_(density_th), num_bins_(n_bins) {
-    CV_Assert(quant >= 0 && ang_th > 0 && ang_th < 180 && log_eps >= 0 && density_th < 1 && density_th >= 0 &&
-              n_bins > 0);
+      : log_eps_(log_eps) {
+    CV_Assert(log_eps >= 0);
+    // the setters check the values
+    quantError(quant);
+    angleThreshold(ang_th);
+    densityThreshold(density_th);
+    bins(n_bins);
     init();
   }
 
