@@ -39,7 +39,6 @@ libs/edge/include/edge/edge_linking.hpp: function lsfm::EsdLinking::valueMagThre
 libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::EsdPattern
 libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::magMul
 libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::magThresold
-libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::maxGap
 libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::minPixels
 libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::operator=
 libs/edge/include/edge/edge_pattern.hpp: function lsfm::EsdPattern::patternThreshold
@@ -247,7 +246,6 @@ libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::Adapt
 libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::apply
 libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::applyD
 libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::applyP
-libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::distance
 libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::minLength
 libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::setup
 libs/edge/include/edge/split.hpp: function lsfm::AdaptiveLeastSquareSplit::valueDistance
@@ -256,9 +254,7 @@ libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::ExtRamerSplit
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::apply
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::applyD
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::applyP
-libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::distance
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::distanceHigh
-libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::distanceLow
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::minLength
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::setup
 libs/edge/include/edge/split.hpp: function lsfm::ExtRamerSplit::valueDistanceHigh
@@ -269,7 +265,6 @@ libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::LeastSquareSp
 libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::apply
 libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::applyD
 libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::applyP
-libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::distance
 libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::line_mode
 libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::minLength
 libs/edge/include/edge/split.hpp: function lsfm::LeastSquareSplit::setup
@@ -279,7 +274,6 @@ libs/edge/include/edge/split.hpp: function lsfm::NoMerge::apply
 libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::apply
 libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::applyD
 libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::applyP
-libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::distance
 libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::minLength
 libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::setup
 libs/edge/include/edge/split.hpp: function lsfm::RamerSplit::valueDistance

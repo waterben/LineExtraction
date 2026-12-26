@@ -99,6 +99,7 @@ project_pybind_module(
 
 project_pybind_tests(
     srcs = ["tests/test_le_lsd_contrib.py"],
+    data = ["//libs/lsd:README.md"],
     tags = ["contrib"],
     deps = [
         ":le_lsd_contrib_py",

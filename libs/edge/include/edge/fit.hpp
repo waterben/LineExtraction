@@ -124,6 +124,24 @@ inline void covariance(const PT* beg, const PT* end, FT& sx, FT& sy, FT& sxy, FT
   }
 }
 
+/// @brief Scale the normal of a fitted line to unit length.
+/// Points without a main direction, such as a single pixel or a square ring, give no normal. They get a vertical one:
+/// every line through their center fits them equally well.
+/// @tparam FT Floating-point type for calculations
+/// @param nx x-component of the normal
+/// @param ny y-component of the normal
+template <class FT>
+inline void normalizeFit(FT& nx, FT& ny) {
+  const FT norm = static_cast<FT>(hypot(nx, ny));
+  if (norm > 0) {
+    nx /= norm;
+    ny /= norm;
+  } else {
+    nx = 0;
+    ny = 1;
+  }
+}
+
 /// @brief Line fitting using regression method.
 /// Fits a line to points using least-squares regression on covariance matrix.
 /// @tparam FT Floating-point type for calculations
@@ -167,9 +185,7 @@ class RegressionFit {
 
   static inline void fit(FT sx, FT sy, FT sxy, FT& nx, FT& ny) {
     fit_unorm(sx, sy, sxy, nx, ny);
-    FT norm = static_cast<FT>(hypot(nx, ny));
-    nx /= norm;
-    ny /= norm;
+    normalizeFit(nx, ny);
   }
 
   static inline void fit_unorm(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
@@ -285,9 +301,7 @@ class EigenFit {
   /// @param ny Output Y component of unit normal
   static inline void fit(FT sx, FT sy, FT sxy, FT& nx, FT& ny) {
     fit_unorm(sx, sy, sxy, nx, ny);
-    FT norm = static_cast<FT>(hypot(nx, ny));
-    nx /= norm;
-    ny /= norm;
+    normalizeFit(nx, ny);
   }
 
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {

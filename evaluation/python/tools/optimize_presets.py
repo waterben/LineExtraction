@@ -737,11 +737,12 @@ def merge_scores(parts: list[tuple[int, list[Sample]]]) -> list[Sample]:
     total = sum(count for count, _ in parts)
     sums: dict[tuple[tuple[str, Any], ...], np.ndarray] = {}
     for count, samples in parts:
-        for sample in samples:
+        # parameters that were drawn twice have two entries with the same scores
+        once = {tuple(sample.params.items()): sample for sample in samples}
+        for key, sample in once.items():
             scores = np.array(
                 [sample.precision, sample.recall, sample.f1, sample.lines]
             )
-            key = tuple(sample.params.items())
             sums[key] = sums.get(key, 0.0) + scores * count
     return [
         Sample(dict(key), *(round(float(v), 6) for v in sums[key] / total))

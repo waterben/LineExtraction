@@ -12,6 +12,7 @@
 #pragma once
 
 #include <edge/edge_segment.hpp>
+#include <utility/check.hpp>
 
 #include <cstddef>
 // #define NO_EDGE_THICK_CHECK
@@ -36,14 +37,14 @@ class EsdLinking : public EsdBase<MT, index_type> {
   cv::Vec3b col;  ///< Current segment color for debug visualization
 #endif
 
-  short dmapStore_[20];        ///< Direction offset lookup table (size 20 for wraparound)
+  int dmapStore_[20];          ///< Direction offset lookup table (size 20 for wraparound)
   char abs_diffmapStore_[15];  ///< Precomputed absolute difference map for direction angles
 
-  const short* dmap{nullptr};    ///< Pointer to direction offset map (centered at index 8)
-  const short* pdmap{nullptr};   ///< Current direction map pointer (either rvdmap or fwdmap)
-  const short* rvdmap{nullptr};  ///< Reverse direction map (backward traversal)
-  const short* fwdmap{nullptr};  ///< Forward direction map (forward traversal)
-  const MT* pmag_{nullptr};      ///< Pointer to gradient magnitude data
+  const int* dmap{nullptr};    ///< Pointer to direction offset map (centered at index 8)
+  const int* pdmap{nullptr};   ///< Current direction map pointer (either rvdmap or fwdmap)
+  const int* rvdmap{nullptr};  ///< Reverse direction map (backward traversal)
+  const int* fwdmap{nullptr};  ///< Forward direction map (forward traversal)
+  const MT* pmag_{nullptr};    ///< Pointer to gradient magnitude data
 
   int minPixels_,  ///< Minimum segment length filter
       maxGap_;     ///< Maximum allowed gap when linking segments
@@ -66,7 +67,7 @@ class EsdLinking : public EsdBase<MT, index_type> {
       : EsdBase<MT, index_type>(),
         dir_(),
         minPixels_(minPix),
-        maxGap_(maxGap),
+        maxGap_(checkAtLeast("edge_max_gap", maxGap, 0)),
         magMul_(magMul),
         magTh_(magTh),
         addedSeeds_() {
@@ -120,8 +121,9 @@ class EsdLinking : public EsdBase<MT, index_type> {
   int maxGap() const { return maxGap_; }
 
   /// @brief Set maximum allowed gap in pixels.
-  /// @param mg New maximum gap value
-  void maxGap(int mg) { maxGap_ = mg; }
+  /// @param mg New maximum gap value, 0 or more
+  /// @throws cv::Exception If the value is negative.
+  void maxGap(int mg) { maxGap_ = checkAtLeast("edge_max_gap", mg, 0); }
 
   /// @brief Get or set magnitude multiplier via value interface.
   /// @param mm Value object with new magnitude multiplier (optional)
@@ -170,13 +172,13 @@ class EsdLinking : public EsdBase<MT, index_type> {
 #endif
 
     dmapStore_[0] = dmapStore_[8] = dmapStore_[16] = 1;
-    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = static_cast<short>(dir.cols + 1);
-    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = static_cast<short>(dir.cols);
-    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = static_cast<short>(dir.cols - 1);
+    dmapStore_[1] = dmapStore_[9] = dmapStore_[17] = dir.cols + 1;
+    dmapStore_[2] = dmapStore_[10] = dmapStore_[18] = dir.cols;
+    dmapStore_[3] = dmapStore_[11] = dmapStore_[19] = dir.cols - 1;
     dmapStore_[4] = dmapStore_[12] = -1;
-    dmapStore_[5] = dmapStore_[13] = static_cast<short>(-1 - dir.cols);
-    dmapStore_[6] = dmapStore_[14] = static_cast<short>(-dir.cols);
-    dmapStore_[7] = dmapStore_[15] = static_cast<short>(1 - dir.cols);
+    dmapStore_[5] = dmapStore_[13] = -1 - dir.cols;
+    dmapStore_[6] = dmapStore_[14] = -dir.cols;
+    dmapStore_[7] = dmapStore_[15] = 1 - dir.cols;
 
     if (USE_CORNER_RULE) {
       for_each(seeds.begin(), seeds.end(), [&](index_type idx) { searchC(idx); });

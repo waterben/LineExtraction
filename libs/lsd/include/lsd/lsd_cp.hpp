@@ -11,6 +11,7 @@
 
 #include <edge/edge_segment.hpp>
 #include <lsd/lsd_cc_base.hpp>
+#include <utility/check.hpp>
 
 #include <cmath>
 
@@ -57,8 +58,8 @@ template <class FT,
           class GRAD = DerivativeGradient<uchar, short, int, FT, SobelDerivative, QuadraticMagnitude>,
           class FIT = FitLine<EigenFit<FT, PT>>>
 class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
-  int flags_{}, min_pix_{}, max_gap_{}, pat_tol_{};
-  FT err_dist_{};
+  int flags_{0}, min_pix_{10}, max_gap_{0}, pat_tol_{2};
+  FT err_dist_{2};
 
   void init() {
     this->add("edge_min_pixels", std::bind(&LsdCP<FT, LPT, PT, GRAD, FIT>::valueMinPixel, this, std::placeholders::_1),
@@ -116,18 +117,19 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     /// @param s Pixel count in this primitive run
     /// @param d Chain code direction (0-7)
     /// @param dn Direction change to next primitive
-    PatternPrimitive(ushort s = 0, char d = -1, char dn = -1) : size(s), dir(d), dir_next(dn) {}
+    PatternPrimitive(unsigned int s = 0, char d = -1, char dn = -1) : size(s), dir(d), dir_next(dn) {}
 
-    ushort size{};    ///< Number of pixels in the primitive run
-    char dir{};       ///< Chain code direction (0-7)
-    char dir_next{};  ///< Direction change to the next primitive
+    unsigned int size{};  ///< Number of pixels in the primitive run
+    char dir{};           ///< Chain code direction (0-7)
+    char dir_next{};      ///< Direction change to the next primitive
 
     //! @brief Check if this primitive matches another within tolerance.
     //! @param rhs Primitive to compare against
     //! @param tol Allowed pixel count difference
     //! @return True if directions match and sizes are within tolerance
     inline bool match(const PatternPrimitive& rhs, int tol) const {
-      return dir == rhs.dir && (size == rhs.size || std::abs(size - rhs.size) <= tol);
+      return dir == rhs.dir &&
+             (size == rhs.size || std::abs(static_cast<int>(size) - static_cast<int>(rhs.size)) <= tol);
     }
 
     //! @brief Equality comparison operator.
@@ -187,7 +189,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     /// @param b Start position in the point list
     /// @param s Number of points in the pattern
     /// @param f Control flags (CP_PATTERN_REVERSE, CP_PATTERN_TERMINATE, CP_PATTERN_IGNORE)
-    Pattern(size_t b = 0, ushort s = 0, uchar f = 0) : beg(b), size(s), flags(f) {}
+    Pattern(size_t b = 0, unsigned int s = 0, uchar f = 0) : beg(b), size(s), flags(f) {}
 
     /// @brief Construct a pattern with primitive data.
     /// @param b Start position in the point list
@@ -196,7 +198,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     /// @param sp Primitive pixel count
     /// @param d Primitive direction
     /// @param dn Direction change to next primitive
-    Pattern(size_t b, ushort s, uchar f, ushort sp, char d = -1, char dn = -1)
+    Pattern(size_t b, unsigned int s, uchar f, unsigned int sp, char d = -1, char dn = -1)
         : beg(b), primitive(sp, d, dn), size(s), flags(f) {}
 
     /// @brief Construct a pattern from an existing primitive.
@@ -204,11 +206,11 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     /// @param s Number of points
     /// @param f Control flags
     /// @param pp Pattern primitive to copy
-    Pattern(size_t b, ushort s, uchar f, const PatternPrimitive& pp) : beg(b), primitive(pp), size(s), flags(f) {}
+    Pattern(size_t b, unsigned int s, uchar f, const PatternPrimitive& pp) : beg(b), primitive(pp), size(s), flags(f) {}
 
     size_t beg{};                  ///< Start position in the global point list
     PatternPrimitive primitive{};  ///< Primitive characterizing this pattern
-    ushort size{};                 ///< Number of points in this pattern
+    unsigned int size{};           ///< Number of points in this pattern
     uchar flags{};                 ///< Control flags (reverse, terminate, ignore)
 
     //! @brief Get the starting position in the global point vector.
@@ -395,7 +397,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         pat_tol_(pat_tol),
         err_dist_(err_dist) {
     CV_Assert(pat_tol > 0 && max_gap >= 0 && min_pix > 1 && th_high <= 1 && th_high > 0 && th_low <= 1 && th_low > 0 &&
-              th_high >= th_low && err_dist > 0);
+              th_high >= th_low && err_dist >= 0);
     init();
   }
 
@@ -427,7 +429,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
   //! @brief Set the minimum number of supporting pixels for line region detection.
   //! @param mp The new minimum pixels value. Must be > 1. Typical range [5..20].
-  void minPixels(int mp) { min_pix_ = mp; }
+  //! @throws cv::Exception If the value is below 2.
+  void minPixels(int mp) { min_pix_ = checkAtLeast("edge_min_pixels", mp, 2); }
 
   //! @brief Get or set the maximum gap search distance for connecting nearby pixels.
   //! @param mg The new maximum gap value, or Value::NAV() to only query.
@@ -443,7 +446,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
 
   //! @brief Set the maximum gap search distance for connecting nearby pixels.
   //! @param mg The new maximum gap value. Must be >= 0. Typical range [0..X].
-  void maxGap(int mg) { max_gap_ = mg; }
+  //! @throws cv::Exception If the value is negative.
+  void maxGap(int mg) { max_gap_ = checkAtLeast("edge_max_gap", mg, 0); }
 
   //! @brief Get or set the error distance threshold for pattern merge/split operations.
   //! @param d The new distance value in pixels, or Value::NAV() to only query.
@@ -458,8 +462,9 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   FT distance() const { return err_dist_; }
 
   //! @brief Set the error distance threshold for pattern merge/split operations.
-  //! @param d The new error distance value in pixels. Must be > 0.
-  void distance(FT d) { err_dist_ = d; }
+  //! @param d The new error distance value in pixels. Must be >= 0.
+  //! @throws cv::Exception If the value is negative or not a number.
+  void distance(FT d) { err_dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
   //! @brief Get or set the pattern tolerance for primitive matching.
   //! @param pt The new pattern tolerance value, or Value::NAV() to only query.
@@ -608,42 +613,21 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     lsmap_.row(rows_ - 1).setTo(-1);
     lsmap_.col(cols_ - 1).setTo(-1);
 
-    size_t size = static_cast<size_t>(static_cast<FT>(seeds_.size()) * th_high_ / th_low_);
+    size_t size = detail::expectedSupport(seeds_.size(), th_low_, th_high_, lsmap_.total());
     points_.clear();
     points_.reserve(size);
     patterns_.clear();
     if (pat_tol_ > 0) {
-      patterns_.reserve(size / static_cast<size_t>(2 * pat_tol_));
+      patterns_.reserve(size / (2 * static_cast<size_t>(pat_tol_)));
     }
 
-    short dmapStore[28][4] = {{-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3},
-                              {1, 1, 0, 4},
-                              {static_cast<short>(1 + cols_), 1, 1, 5},
-                              {static_cast<short>(cols_), 0, 1, 6},
-                              {static_cast<short>(-1 + cols_), -1, 1, 7},
-                              {-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3},
-                              {1, 1, 0, 4},
-                              {static_cast<short>(1 + cols_), 1, 1, 5},
-                              {static_cast<short>(cols_), 0, 1, 6},
-                              {static_cast<short>(-1 + cols_), -1, 1, 7},
-                              {-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3},
-                              {1, 1, 0, 4},
-                              {static_cast<short>(1 + cols_), 1, 1, 5},
-                              {static_cast<short>(cols_), 0, 1, 6},
-                              {static_cast<short>(-1 + cols_), -1, 1, 7},
-                              {-1, -1, 0, 0},
-                              {static_cast<short>(-1 - cols_), -1, -1, 1},
-                              {static_cast<short>(-cols_), 0, -1, 2},
-                              {static_cast<short>(1 - cols_), 1, -1, 3}};
+    int dmapStore[28][4] = {{-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3},
+                            {1, 1, 0, 4},   {1 + cols_, 1, 1, 5},    {cols_, 0, 1, 6},   {-1 + cols_, -1, 1, 7},
+                            {-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3},
+                            {1, 1, 0, 4},   {1 + cols_, 1, 1, 5},    {cols_, 0, 1, 6},   {-1 + cols_, -1, 1, 7},
+                            {-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3},
+                            {1, 1, 0, 4},   {1 + cols_, 1, 1, 5},    {cols_, 0, 1, 6},   {-1 + cols_, -1, 1, 7},
+                            {-1, -1, 0, 0}, {-1 - cols_, -1, -1, 1}, {-cols_, 0, -1, 2}, {1 - cols_, 1, -1, 3}};
 
     char diffmapStore[] = {1, 2, 3, -4, -3, -2, -1, 0, 1, 2, 3, 4, -3, -2, -1};
     char abs_diffmapStore[] = {1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1};
@@ -652,8 +636,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
     int* plsmap = lsmap_.template ptr<int>();
     const mag_type* pmag = grad_.magnitude().template ptr<mag_type>();
 
-    const short (*dmap)[4] = &dmapStore[8];
-    const short (*pdmap)[4] = dmap;
+    const int (*dmap)[4] = &dmapStore[8];
+    const int (*pdmap)[4] = dmap;
     const char* diffmap = &diffmapStore[7];
     const char* abs_diffmap = &abs_diffmapStore[7];
 
@@ -895,13 +879,13 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       auto checkEnd = [&](uchar flags) {
         // only need to add current pattern with termination flag
         if (lp.primitive.size == 0) {
-          p.size = static_cast<ushort>(this->points_.size() - p.beg);
+          p.size = static_cast<unsigned int>(this->points_.size() - p.beg);
           p.flags = seg.rstate | flags;
           patterns_.push_back(p);
         }
         // current pattern fits to last, merge and reset
         else if (lp.primitive.match(p.primitive, pat_tol_)) {
-          lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+          lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
           lp.flags = seg.rstate | flags;
           patterns_.push_back(lp);
           lp = Pattern();
@@ -912,7 +896,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           patterns_.push_back(lp);
           lp = Pattern();
 
-          p.size = static_cast<ushort>(this->points_.size() - p.beg);
+          p.size = static_cast<unsigned int>(this->points_.size() - p.beg);
           p.flags = seg.rstate | flags;
           patterns_.push_back(p);
         }
@@ -933,17 +917,17 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           // if no last pattern exist, just store current pattern as last and continue
           else if (lp.primitive.size == 0) {
             lp = p;
-            lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+            lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
           } else if (lp.primitive.match(p.primitive, pat_tol_)) {
             // current pattern equals last pattern, update lp size and primitive size
             if (lp.primitive.dir_next == p.primitive.dir_next) {
-              float repeat = static_cast<float>(lp.size) / lp.primitive.size + 1;
-              lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
-              lp.primitive.size = static_cast<ushort>(std::round(lp.size / repeat));
+              float repeat = static_cast<float>(lp.size) / static_cast<float>(lp.primitive.size) + 1;
+              lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
+              lp.primitive.size = static_cast<unsigned int>(std::round(static_cast<float>(lp.size) / repeat));
             }
             // no more repeat, but current element fits to last, add last pattern and reset to no last pattern
             else {
-              lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+              lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
               lp.flags = seg.rstate;
               patterns_.push_back(lp);
               lp = Pattern();
@@ -957,11 +941,11 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
               Pattern& blp = patterns_.back();
               if (!blp.terminate() && lp.primitive.dir == blp.primitive.dir) {
                 unsigned int s = blp.primitive.size + p.primitive.size;
-                if (lp.size <= s + static_cast<unsigned int>(2 * pat_tol_) &&
-                    lp.size >= s - static_cast<unsigned int>(2 * pat_tol_)) {
+                if (lp.size <= s + 2U * static_cast<unsigned int>(pat_tol_) &&
+                    lp.size >= s - 2U * static_cast<unsigned int>(pat_tol_)) {
                   unsigned int blpadd =
-                      static_cast<unsigned int>(round(static_cast<double>(lp.size * blp.primitive.size) / s));
-                  blp.size += static_cast<ushort>(blpadd);
+                      static_cast<unsigned int>(round(static_cast<double>(lp.size) * blp.primitive.size / s));
+                  blp.size += static_cast<unsigned int>(blpadd);
                   p.beg = blp.endpos();
                   goto update_lp;
                 }
@@ -972,7 +956,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
             patterns_.push_back(lp);
           update_lp:
             lp = p;
-            lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+            lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
           }
           // reset current pattern
           p = Pattern(this->points_.size());
@@ -1012,13 +996,13 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       auto checkEnd = [&](uchar flags) {
         // only need to add current pattern with termination flag
         if (lp.primitive.size == 0) {
-          p.size = static_cast<ushort>(this->points_.size() - p.beg);
+          p.size = static_cast<unsigned int>(this->points_.size() - p.beg);
           p.flags = seg.rstate | flags;
           patterns_.push_back(p);
         }
         // current pattern fits to last, merge and reset
         else if (lp.primitive.match(p.primitive, pat_tol_)) {
-          lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+          lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
           lp.flags = seg.rstate | flags;
           patterns_.push_back(lp);
           lp = Pattern();
@@ -1029,7 +1013,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           patterns_.push_back(lp);
           lp = Pattern();
 
-          p.size = static_cast<ushort>(this->points_.size() - p.beg);
+          p.size = static_cast<unsigned int>(this->points_.size() - p.beg);
           p.flags = seg.rstate | flags;
           patterns_.push_back(p);
         }
@@ -1094,17 +1078,17 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           // if no last pattern exist, just store current pattern as last and continue
           else if (lp.primitive.size == 0) {
             lp = p;
-            lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+            lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
           } else if (lp.primitive.match(p.primitive, pat_tol_)) {
             // current pattern equals last pattern, update lp size and primitive size
             if (lp.primitive.dir_next == p.primitive.dir_next) {
-              float repeat = static_cast<float>(lp.size) / lp.primitive.size + 1;
-              lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
-              lp.primitive.size = static_cast<ushort>(std::round(lp.size / repeat));
+              float repeat = static_cast<float>(lp.size) / static_cast<float>(lp.primitive.size) + 1;
+              lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
+              lp.primitive.size = static_cast<unsigned int>(std::round(static_cast<float>(lp.size) / repeat));
             }
             // no more repeat, but current element fits to last, add last pattern and reset to no last pattern
             else {
-              lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+              lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
               lp.flags = seg.rstate;
               patterns_.push_back(lp);
               lp = Pattern();
@@ -1118,11 +1102,11 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
               Pattern& blp = patterns_.back();
               if (!blp.terminate() && lp.primitive.dir == blp.primitive.dir) {
                 unsigned int s = blp.primitive.size + p.primitive.size;
-                if (lp.size <= s + static_cast<unsigned int>(2 * pat_tol_) &&
-                    lp.size >= s - static_cast<unsigned int>(2 * pat_tol_)) {
+                if (lp.size <= s + 2U * static_cast<unsigned int>(pat_tol_) &&
+                    lp.size >= s - 2U * static_cast<unsigned int>(pat_tol_)) {
                   unsigned int blpadd =
-                      static_cast<unsigned int>(round(static_cast<double>(lp.size * blp.primitive.size) / s));
-                  blp.size += static_cast<ushort>(blpadd);
+                      static_cast<unsigned int>(round(static_cast<double>(lp.size) * blp.primitive.size / s));
+                  blp.size += static_cast<unsigned int>(blpadd);
                   p.beg = blp.endpos();
                   goto update_lp;
                 }
@@ -1133,7 +1117,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
             patterns_.push_back(lp);
           update_lp:
             lp = p;
-            lp.size = static_cast<ushort>(this->points_.size() - lp.beg);
+            lp.size = static_cast<unsigned int>(this->points_.size() - lp.beg);
           }
           // reset current pattern
           p = Pattern(this->points_.size());
@@ -1199,8 +1183,8 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
       Pattern lp, p(this->points_.size());
       SearchState ls;
 
-      const short (*fwdmap)[4] = dmap;
-      const short (*rvdmap)[4] = dmap + 4;
+      const int (*fwdmap)[4] = dmap;
+      const int (*rvdmap)[4] = dmap + 4;
 
       // CV_Assert(seg.sstate.x != 83 || seg.sstate.y != 61);
       switch (seg.sstate.dir) {
@@ -1344,8 +1328,11 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
   }
 
   void splitPatterns() {
-    char abs_diffmapStore[] = {1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1};
-    const char* abs_diffmap = &abs_diffmapStore[7];
+    // The direction of a pattern of one pixel is unknown, -1. It counts as 7, so differences go from -8 to 8.
+    auto turn = [](const Pattern& a, const Pattern& b) {
+      static const char steps[] = {0, 1, 2, 3, 4, 3, 2, 1};
+      return steps[(directionIndex(a.primitive.dir) - directionIndex(b.primitive.dir) + 8) % 8];
+    };
 
     lineData_.clear();
     lineData_.reserve(patterns_.size() / 2);
@@ -1427,9 +1414,7 @@ class LsdCP : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
         // corner check
         if (max_count != 0) {
           PatternIter e2 = p_idx + max_count;
-          if (abs_diffmap[static_cast<int>((e2 - 1)->primitive.dir - e2->primitive.dir)] >
-              abs_diffmap[static_cast<int>((p_idx - 1)->primitive.dir - p_idx->primitive.dir)])
-            max_end = e2;
+          if (turn(*(e2 - 1), *e2) > turn(*(p_idx - 1), *p_idx)) max_end = e2;
         }
         search(fbeg, max_end);
         search(max_end, end);

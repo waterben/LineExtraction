@@ -97,6 +97,19 @@ TEST(EsdLinkingTest, SetMaxGap) {
   EXPECT_EQ(link.maxGap(), 5);
 }
 
+/// @brief A negative gap is refused, by the constructor too, and changes nothing.
+TEST(EsdLinkingTest, NegativeMaxGapIsRefused) {
+  EsdLinking<int> link(10, 3);
+  EXPECT_THROW(link.maxGap(-1), cv::Exception);
+  EXPECT_EQ(link.maxGap(), 3);
+  EXPECT_THROW(EsdLinking<int>(10, -1), cv::Exception);
+
+  EsdPattern<int> pattern(10, 3);
+  EXPECT_THROW(pattern.maxGap(-1), cv::Exception);
+  EXPECT_EQ(pattern.maxGap(), 3);
+  EXPECT_THROW(EsdPattern<int>(10, -1), cv::Exception);
+}
+
 // ===========================================================================
 // Gap=0  –  the former infinite-loop / crash regression
 // ===========================================================================

@@ -386,10 +386,10 @@ for this.
 
 ## Limits
 
-- A detection takes an image with sides of at least 3 pixels and a width of at
-  most 32766. A scaled image is
-  held to Pillow's pixel limit, an image file to twice that, raw pixels to none.
-- A parameter value on which a detector would crash or not return is refused.
+- A scaled image is held to Pillow's pixel limit, an image file to twice that,
+  raw pixels to none.
+- A parameter value the detector cannot work with is refused. A resolution of
+  `LsdHoughP` may fit one image and not another, so its detection can fail.
 - A file's EXIF orientation is not applied.
 - Added noise cannot be seeded.
 - The detectors are those of `le_lsd`; the ones of `lsfm-contrib` are not

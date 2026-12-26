@@ -14,6 +14,7 @@
 #include <edge/edge_segment.hpp>
 #include <edge/edge_source.hpp>
 #include <edge/fit.hpp>
+#include <utility/check.hpp>
 
 #include <cstddef>
 
@@ -53,7 +54,9 @@ class RamerSplit : public ValueManager {
   /// @brief Construct a Ramer-Douglas-Peucker splitter.
   /// @param dist Error distance threshold for splitting
   /// @param minp Minimum segment length (number of pixels)
-  RamerSplit(FT dist = 2, int minp = 2) : dist_(dist), min_len_(minp) { init(); }
+  RamerSplit(FT dist = 2, int minp = 2) : dist_(checkAtLeast("split_error_distance", dist, FT(0))), min_len_(minp) {
+    init();
+  }
 
   /// @brief Construct from option name-value pairs.
   /// @param options Option values for configuration
@@ -74,9 +77,14 @@ class RamerSplit : public ValueManager {
     return dist_;
   }
 
+  /// @brief Get the maximum distance of a point to its line.
+  /// @return Distance in pixels
   FT distance() const { return dist_; }
 
-  void distance(FT d) { dist_ = d; }
+  /// @brief Set the maximum distance of a point to its line.
+  /// @param d Distance in pixels, 0 or more
+  /// @throws cv::Exception If the value is negative or not a number.
+  void distance(FT d) { dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());
@@ -539,7 +547,12 @@ class ExtRamerSplit : public ValueManager {
 
  public:
   ExtRamerSplit(float_type dist_low = 2, int minp = 2, float_type dist_high = 6)
-      : dist_low_(dist_low), dist_high_(dist_high), max_len_(0), min_len_(minp), mag_max_(0), mag_() {
+      : dist_low_(checkAtLeast("split_error_distance", dist_low, float_type(0))),
+        dist_high_(dist_high),
+        max_len_(0),
+        min_len_(minp),
+        mag_max_(0),
+        mag_() {
     init();
   }
 
@@ -560,9 +573,14 @@ class ExtRamerSplit : public ValueManager {
     return dist_low_;
   }
 
+  /// @brief Get the lower distance of a point to its line.
+  /// @return Distance in pixels
   float_type distanceLow() const { return dist_low_; }
 
-  void distanceLow(float_type d) { dist_low_ = d; }
+  /// @brief Set the lower distance of a point to its line.
+  /// @param d Distance in pixels, 0 or more
+  /// @throws cv::Exception If the value is negative or not a number.
+  void distanceLow(float_type d) { dist_low_ = checkAtLeast("split_error_distance", d, float_type(0)); }
 
   Value valueDistanceHigh(const Value& d = Value::NAV()) {
     if (d.type()) distanceHigh(d.get<float_type>());
@@ -573,8 +591,12 @@ class ExtRamerSplit : public ValueManager {
 
   void distanceHigh(float_type d) { dist_high_ = d; }
 
+  /// @brief Set both distances of a point to its line.
+  /// @param low Lower distance in pixels, 0 or more
+  /// @param high Upper distance in pixels
+  /// @throws cv::Exception If the lower distance is negative or not a number.
   void distance(float_type low, float_type high) {
-    dist_low_ = low;
+    distanceLow(low);
     dist_high_ = high;
   }
 
@@ -830,7 +852,10 @@ class LeastSquareSplit : public ValueManager {
   typedef PT point_type;
   typedef std::vector<PT> PointVector;
 
-  LeastSquareSplit(FT dist = 1, int minp = 15) : dist_(dist), min_len_(minp), mode_(0) { init(); }
+  LeastSquareSplit(FT dist = 1, int minp = 15)
+      : dist_(checkAtLeast("split_error_distance", dist, FT(0))), min_len_(minp), mode_(0) {
+    init();
+  }
 
   LeastSquareSplit(const ValueManager::NameValueVector& options) : dist_(1), min_len_(15), mode_(0) {
     init();
@@ -847,9 +872,14 @@ class LeastSquareSplit : public ValueManager {
     return dist_;
   }
 
+  /// @brief Get the maximum distance of a point to its line.
+  /// @return Distance in pixels
   FT distance() const { return dist_; }
 
-  void distance(FT d) { dist_ = d; }
+  /// @brief Set the maximum distance of a point to its line.
+  /// @param d Distance in pixels, 0 or more
+  /// @throws cv::Exception If the value is negative or not a number.
+  void distance(FT d) { dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());
@@ -1169,7 +1199,10 @@ class AdaptiveLeastSquareSplit : public ValueManager {
   typedef PT point_type;
   typedef std::vector<PT> PointVector;
 
-  AdaptiveLeastSquareSplit(FT dist = 1, int minp = 15) : dist_(dist), min_len_(minp), mode_(0) { init(); }
+  AdaptiveLeastSquareSplit(FT dist = 1, int minp = 15)
+      : dist_(checkAtLeast("split_error_distance", dist, FT(0))), min_len_(minp), mode_(0) {
+    init();
+  }
 
   AdaptiveLeastSquareSplit(const ValueManager::NameValueVector& options) : dist_(1), min_len_(15), mode_(0) {
     init();
@@ -1186,9 +1219,14 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     return dist_;
   }
 
+  /// @brief Get the maximum distance of a point to its line.
+  /// @return Distance in pixels
   FT distance() const { return dist_; }
 
-  void distance(FT d) { dist_ = d; }
+  /// @brief Set the maximum distance of a point to its line.
+  /// @param d Distance in pixels, 0 or more
+  /// @throws cv::Exception If the value is negative or not a number.
+  void distance(FT d) { dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());

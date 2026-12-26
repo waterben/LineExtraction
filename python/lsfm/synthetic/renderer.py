@@ -2,8 +2,8 @@
 
 - :func:`render_wireframe` — renders a single view as wireframe (grayscale)
 - :func:`render_all_views` — renders all views as wireframes
-- :func:`render_textured` — renders with colored procedural textures, ground
-  plane, and sky background (RGB)
+- :func:`render_textured` — renders with colored procedural textures on the
+  surfaces, ground plane, and sky background (RGB)
 
 Uses **Pillow** (``PIL``) for drawing so that the module does not depend
 on ``cv2`` at runtime — the LE native extensions bundle their own OpenCV
@@ -218,19 +218,19 @@ _TEXTURE_GENERATORS = {
 
 
 def _tint_texture(
-    texture_gray: NDArray[np.uint8],
+    texture_gray: NDArray[np.float64],
     base_color: tuple[int, int, int],
 ) -> NDArray[np.uint8]:
     """Apply an RGB color tint to a grayscale texture.
 
-    :param texture_gray: Grayscale texture ``(H, W)`` uint8.
+    :param texture_gray: Gray values from 0 to 255, of any shape ``S``.
     :type texture_gray: numpy.ndarray
     :param base_color: RGB base color to tint with.
     :type base_color: tuple[int, int, int]
-    :return: RGB image ``(H, W, 3)`` uint8.
+    :return: RGB values ``(*S, 3)`` uint8.
     :rtype: numpy.ndarray
     """
-    scale = texture_gray.astype(np.float32) / 255.0
+    scale = texture_gray / 255.0
     rgb = np.empty((*texture_gray.shape, 3), dtype=np.uint8)
     for c in range(3):
         rgb[..., c] = np.clip(scale * base_color[c], 0, 255).astype(np.uint8)
@@ -283,73 +283,48 @@ def _project_face_verts(
     return verts_2d, z_vals, True
 
 
-def _rasterize_triangle_textured(
-    pu: NDArray[np.float64],
-    pv: NDArray[np.float64],
-    z: NDArray[np.float64],
-    depth_buf: NDArray[np.float64],
-    color_buf: NDArray[np.uint8],
-    texture_rgb: NDArray[np.uint8],
-    x_off: int,
-    y_off: int,
-) -> None:
-    """Rasterize a triangle with per-pixel z-test, writing textured color.
+def _face_coordinates(face_verts_3d: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Coordinates of a face's vertices on the face itself.
 
-    Uses barycentric interpolation to compute camera-space depth at
-    every pixel inside the triangle.  Only pixels closer than the
-    current depth buffer value are written.
+    The first axis is horizontal in the world, so that rows of bricks are.
 
-    :param pu: Screen-space X of the 3 triangle vertices.
-    :param pv: Screen-space Y of the 3 triangle vertices.
-    :param z: Camera-space Z (depth) of the 3 triangle vertices.
-    :param depth_buf: Depth buffer ``(H, W)``, updated in-place.
-    :param color_buf: Color buffer ``(H, W, 3)``, updated in-place.
-    :param texture_rgb: Face texture ``(TH, TW, 3)`` for the bounding box.
-    :param x_off: Screen X of the texture's top-left corner.
-    :param y_off: Screen Y of the texture's top-left corner.
+    :param face_verts_3d: Vertices ``(N, 3)`` of a flat face, in world space.
+    :type face_verts_3d: numpy.ndarray
+    :return: Coordinates ``(N, 2)`` in world units, the smallest of each axis 0.
+    :rtype: numpy.ndarray
     """
-    h, w = depth_buf.shape
-    min_u = max(0, int(math.floor(pu.min())))
-    max_u = min(w - 1, int(math.ceil(pu.max())))
-    min_v = max(0, int(math.floor(pv.min())))
-    max_v = min(h - 1, int(math.ceil(pv.max())))
+    normal = np.cross(
+        face_verts_3d[1] - face_verts_3d[0], face_verts_3d[2] - face_verts_3d[0]
+    )
+    normal /= np.linalg.norm(normal)
+    across = np.cross(np.array([0.0, 1.0, 0.0]), normal)
+    if np.linalg.norm(across) < 1e-6:  # a floor or ceiling, any axis does
+        across = np.array([1.0, 0.0, 0.0])
+    across /= np.linalg.norm(across)
+    coords = face_verts_3d @ np.stack([across, np.cross(normal, across)], axis=1)
+    return np.asarray(coords - coords.min(axis=0), dtype=np.float64)
 
-    if min_u > max_u or min_v > max_v:
-        return
 
-    area = (pu[1] - pu[0]) * (pv[2] - pv[0]) - (pu[2] - pu[0]) * (pv[1] - pv[0])
-    if abs(area) < 1e-10:
-        return
-    inv_area = 1.0 / area
+def _sample_texture(
+    texture_gray: NDArray[np.uint8], points: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """Read a texture between its pixels, with linear interpolation.
 
-    px = np.arange(min_u, max_u + 1, dtype=np.float64) + 0.5
-    py = np.arange(min_v, max_v + 1, dtype=np.float64) + 0.5
-    px_grid, py_grid = np.meshgrid(px, py)
-
-    w0 = (
-        (pu[1] - px_grid) * (pv[2] - py_grid) - (pu[2] - px_grid) * (pv[1] - py_grid)
-    ) * inv_area
-    w1 = (
-        (pu[2] - px_grid) * (pv[0] - py_grid) - (pu[0] - px_grid) * (pv[2] - py_grid)
-    ) * inv_area
-    w2 = 1.0 - w0 - w1
-
-    inside = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
-    depth = w0 * z[0] + w1 * z[1] + w2 * z[2]
-    valid = inside & (depth > 0)
-
-    roi_depth = depth_buf[min_v : max_v + 1, min_u : max_u + 1]
-    closer = valid & (depth < roi_depth)
-    roi_depth[closer] = depth[closer]
-
-    tex_h, tex_w = texture_rgb.shape[:2]
-    tx = np.clip(np.arange(min_u, max_u + 1) - x_off, 0, tex_w - 1)
-    ty = np.clip(np.arange(min_v, max_v + 1) - y_off, 0, tex_h - 1)
-    tx_grid, ty_grid = np.meshgrid(tx, ty)
-
-    for c in range(3):
-        roi_color = color_buf[min_v : max_v + 1, min_u : max_u + 1, c]
-        roi_color[closer] = texture_rgb[ty_grid, tx_grid, c][closer]
+    :param texture_gray: Texture ``(H, W)``.
+    :type texture_gray: numpy.ndarray
+    :param points: Positions ``(N, 2)`` as column and row; outside of the
+        texture its border counts.
+    :type points: numpy.ndarray
+    :return: ``N`` gray values.
+    :rtype: numpy.ndarray
+    """
+    last = np.array([texture_gray.shape[1] - 1, texture_gray.shape[0] - 1])
+    points = np.clip(points, 0, last)
+    x0, y0 = low = np.minimum(points.astype(np.intp), last - 1).T
+    tx, ty = points.T - low
+    top = texture_gray[y0, x0] * (1 - tx) + texture_gray[y0, x0 + 1] * tx
+    bottom = texture_gray[y0 + 1, x0] * (1 - tx) + texture_gray[y0 + 1, x0 + 1] * tx
+    return np.asarray(top * (1 - ty) + bottom * ty, dtype=np.float64)
 
 
 def render_textured(
@@ -375,6 +350,9 @@ def render_textured(
     **per-pixel z-buffer** with barycentric depth interpolation to
     ensure correct occlusion even when faces partially overlap in screen
     space.  Returns an **RGB** uint8 image.
+
+    A texture lies on its face: every view of the rig sees the same pattern at
+    the same place, so its lines have the depth of the surface.
 
     A simple **directional light** (Lambertian shading) modulates face
     brightness to add depth cues.  The *light_dir* vector points
@@ -413,7 +391,7 @@ def render_textured(
     :rtype: numpy.ndarray
     """
     from lsfm.synthetic.conversions import _transform_vertices
-    from lsfm.synthetic.ground_truth import _camera_extrinsics
+    from lsfm.synthetic.ground_truth import _camera_extrinsics, _rasterize_triangle
 
     w = int(gt.width)
     h = int(gt.height)
@@ -427,6 +405,11 @@ def render_textured(
     fx, fy = cam.focal
     cx, cy = cam.offset
     cam_pos = np.array(cam.origin, dtype=np.float64)
+    # world to camera, for every view of the rig
+    all_rot, all_trans = (
+        np.stack(part) for part in zip(*map(_camera_extrinsics, gt.rig.cameras))
+    )
+    all_focal = np.array([c.focal for c in gt.rig.cameras], dtype=np.float64)
 
     # Normalize light direction (toward the light source)
     if light_dir is None:
@@ -441,7 +424,20 @@ def render_textured(
         cos_theta = float(np.dot(n, light_vec))
         return ambient + (1.0 - ambient) * max(0.0, cos_theta)
 
+    def _texture_side(verts_3d: NDArray[np.float64]) -> int:
+        """Pixels along the longer side of a face's texture.
+
+        Enough for the view that shows the face largest. It must not depend on
+        the rendered view, because the pattern does on the size.
+        """
+        verts = verts_3d @ all_rot.transpose(0, 2, 1) + all_trans[:, None]
+        valid = verts[..., 2].min(axis=1) >= 1e-3
+        shape = verts[valid, :, :2] / verts[valid, :, 2:]
+        extent = np.ptp(shape, axis=1) * all_focal[valid]
+        return math.ceil(min(extent.max(initial=2.0), max(w, h)))
+
     def _rasterize_face(
+        verts_3d: NDArray[np.float64],
         verts_2d: NDArray[np.float64],
         z_vals: NDArray[np.float64],
         tex_type: str,
@@ -450,29 +446,23 @@ def render_textured(
         brightness: float = 1.0,
     ) -> None:
         """Fan-triangulate a face and rasterize with z-test."""
-        pts = verts_2d.astype(np.int32)
-        x_min = max(0, int(pts[:, 0].min()))
-        y_min = max(0, int(pts[:, 1].min()))
-        x_max = min(w - 1, int(pts[:, 0].max()))
-        y_max = min(h - 1, int(pts[:, 1].max()))
-
-        if x_max <= x_min or y_max <= y_min:
+        low, high = verts_2d.min(axis=0), verts_2d.max(axis=0)
+        if high[0] <= 0 or high[1] <= 0 or low[0] >= w or low[1] >= h:
             return
 
-        tw = x_max - x_min + 1
-        th = y_max - y_min + 1
-        gen = _TEXTURE_GENERATORS[tex_type]
-        texture_gray = gen(tw, th, seed)
+        coords = _face_coordinates(verts_3d)
+        coords *= (_texture_side(verts_3d) - 1) / coords.max()
+        tw, th = (max(2, math.ceil(side) + 1) for side in coords.max(axis=0))
+        texture_gray = _TEXTURE_GENERATORS[tex_type](tw, th, seed)
         lit_color = tuple(int(min(255, c * brightness)) for c in base_color)
-        texture_rgb = _tint_texture(texture_gray, lit_color)
 
         for k in range(1, len(verts_2d) - 1):
-            pu = np.array([verts_2d[0, 0], verts_2d[k, 0], verts_2d[k + 1, 0]])
-            pv = np.array([verts_2d[0, 1], verts_2d[k, 1], verts_2d[k + 1, 1]])
-            zv = np.array([z_vals[0], z_vals[k], z_vals[k + 1]])
-            _rasterize_triangle_textured(
-                pu, pv, zv, depth_buf, img_arr, texture_rgb, x_min, y_min
+            tri = [0, k, k + 1]
+            rows, cols, weights = _rasterize_triangle(
+                verts_2d[tri, 0], verts_2d[tri, 1], z_vals[tri], depth_buf
             )
+            gray = _sample_texture(texture_gray, weights @ coords[tri])
+            img_arr[rows, cols] = _tint_texture(gray, lit_color)
 
     # Ground plane — tiled into small quads so that quads behind the
     # camera are individually culled instead of killing the entire plane.
@@ -506,6 +496,7 @@ def render_textured(
                 )
                 if t_valid:
                     _rasterize_face(
+                        tile_verts,
                         tv_2d,
                         tz,
                         "grass",
@@ -540,6 +531,7 @@ def render_textured(
             if not valid:
                 continue
             _rasterize_face(
+                face_verts_3d,
                 fv_2d,
                 fz,
                 tex_type,

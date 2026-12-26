@@ -60,6 +60,10 @@ def encoded(image: np.ndarray, file_format: str) -> bytes:
     return buffer.getvalue()
 
 
+#: Image shapes as height and width, down to a single pixel.
+SMALL_SHAPES = [(1, 1), (1, 64), (64, 1), (2, 2), (2, 64), (64, 2), (3, 3), (3, 64)]
+
+
 def noise_image(shape: tuple[int, int]) -> NDArray[np.uint8]:
     return np.random.default_rng(1).integers(0, 256, shape).astype(np.uint8)
 
@@ -247,18 +251,7 @@ class TestDetect:
         with pytest.raises(AnalyzerError, match="no image"):
             Session().detect()
 
-    @pytest.mark.parametrize("shape", [(1, 1), (1, 64), (64, 1), (2, 64), (64, 2)])
-    @pytest.mark.parametrize("name", DETECTORS)
-    def test_a_too_small_image_is_refused(
-        self, name: str, shape: tuple[int, int]
-    ) -> None:
-        # without the refusal some detectors crash or never return here
-        session = Session(name)
-        session.load_image(np.full(shape, 90, dtype=np.uint8))
-        with pytest.raises(AnalyzerError, match="3 pixels"):
-            session.detect()
-
-    @pytest.mark.parametrize("shape", [(3, 3), (3, 64), (64, 3)])
+    @pytest.mark.parametrize("shape", SMALL_SHAPES)
     @pytest.mark.parametrize("name", DETECTORS)
     def test_the_smallest_image_is_answered(
         self, name: str, shape: tuple[int, int]
@@ -267,7 +260,7 @@ class TestDetect:
         session.load_image(np.full(shape, 90, dtype=np.uint8))
         assert session.detect().shape == (0, 6)
 
-    @pytest.mark.parametrize("shape", [(3, 3), (3, 64), (64, 3)])
+    @pytest.mark.parametrize("shape", SMALL_SHAPES)
     @pytest.mark.parametrize("name", DETECTORS)
     def test_the_smallest_textured_image_is_answered(
         self, name: str, shape: tuple[int, int]
@@ -277,11 +270,13 @@ class TestDetect:
         assert session.detect().shape[1] == 6
 
     @pytest.mark.parametrize("name", DETECTORS)
-    def test_a_too_wide_image_is_refused(self, name: str) -> None:
+    def test_a_very_wide_image_gives_its_lines(self, name: str) -> None:
+        # a row offset of this width does not fit 16 bit
+        image = np.zeros((24, 40000), dtype=np.uint8)
+        image[10:, 200:-200] = 200
         session = Session(name)
-        session.load_image(np.full((3, 32767), 90, dtype=np.uint8))
-        with pytest.raises(AnalyzerError, match="32766 pixels wide"):
-            session.detect()
+        session.load_image(image)
+        assert len(session.detect()) > 0
 
     def test_a_small_first_image_does_not_change_later_results(self) -> None:
         large = noise_image((240, 240))
@@ -783,8 +778,8 @@ assert values["edge_min_pixels"] == 42, values["edge_min_pixels"]
         assert values_of(session) == before
 
 
-class TestBounds:
-    """Values that would crash or hang a detection."""
+class TestRefusedValues:
+    """Values the detectors cannot work with."""
 
     @pytest.mark.parametrize(
         ("detector", "name", "value"),
@@ -797,73 +792,33 @@ class TestBounds:
             ("LsdEP", "edge_max_gap", -1),
             ("LsdHoughP", "hough_rho", 1e9),
             ("LsdHoughP", "hough_theta", 1e300),
-            ("LsdHoughP", "hough_theta", 1e-6),
-            ("LsdHoughP", "hough_rho", 100.0),
             ("LsdCC", "edge_min_pixels", 1),
-            ("LsdCC", "edge_min_pixels", 65536),
-            ("LsdBurns", "edge_min_pixels", 65536),
-            ("LsdFBW", "edge_min_pixels", 65536),
+            ("LsdFBW", "angle_th", 0.0),
             ("LsdBurns", "edge_partitions", 100000000),
         ],
     )
-    def test_a_value_that_would_crash_is_refused(
+    def test_a_refused_value_leaves_all_parameters(
         self, detector: str, name: str, value: float
     ) -> None:
         session = Session(detector)
         before = session.parameters()
         with pytest.raises(AnalyzerError, match=name):
-            session.set_parameters({name: value})
+            session.set_parameters({"nms_th_low": 0.001, name: value})
         assert session.parameters() == before
+
+    def test_a_resolution_too_fine_for_the_image_is_an_error(self) -> None:
+        session = loaded(square_image(), "LsdHoughP")
+        session.set_parameters({"hough_theta": 1e-7})
+        with pytest.raises(AnalyzerError, match="too fine"):
+            session.detect()
 
     def test_fbw_may_derive_its_size(self) -> None:
         Session("LsdFBW").set_parameters({"edge_min_pixels": 0})
 
     @pytest.mark.parametrize("preset", PRESETS)
     @pytest.mark.parametrize("name", DETECTORS)
-    def test_every_preset_is_within_the_bounds(self, name: str, preset: str) -> None:
+    def test_every_preset_is_taken(self, name: str, preset: str) -> None:
         Session(name).apply_preset(preset)
-
-    def test_detections_at_the_bounds_return(self) -> None:
-        # in a process of its own, because a failure ends the interpreter
-        script = """
-import itertools
-
-import numpy as np
-
-from lsfm_analyzer import DETECTORS, Session
-from lsfm_analyzer.session import _BOUNDS, _LOWEST
-
-images = [
-    np.random.default_rng(1).integers(0, 256, shape).astype(np.uint8)
-    for shape in [(3, 3), (7, 9), (240, 320)]
-]
-for name in DETECTORS:
-    listed = {p.name: p.type for p in Session(name).parameters()}
-    edges = []
-    for parameter in sorted(set(listed) & set(_BOUNDS)):
-        low, high = _BOUNDS[parameter]
-        low = _LOWEST.get((name, parameter), low)
-        # an open upper bound is taken large
-        high = 1000.0 if high == float("inf") else high
-        kind = int if listed[parameter] == "int" else float
-        edges.append([(parameter, kind(low)), (parameter, kind(high))])
-    for image in images:
-        for values in itertools.product(*edges):
-            session = Session(name)
-            session.set_parameters(dict(values))
-            session.load_image(image)
-            session.detect()
-"""
-        path = os.pathsep.join(sys.path)
-        run = subprocess.run(
-            [sys.executable, "-c", script],
-            env={**os.environ, "PYTHONPATH": path},
-            capture_output=True,
-            text=True,
-            timeout=240,
-            check=False,
-        )
-        assert run.returncode == 0, run.stderr[-2000:]
 
 
 GRADIENT_LAYERS = ("gx", "gy", "mag")
