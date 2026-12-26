@@ -26,6 +26,20 @@ py_library(
     ],
 )
 
+# The web server, apart from the core, which needs no web framework.
+py_library(
+    name = "server",
+    srcs = ["server.py"],
+    data = glob(
+        ["static/**"],
+        allow_empty = True,
+    ),
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//tornado",
+    ],
+)
+
 py_test(
     name = "test_session",
     srcs = ["tests/test_session.py"],
@@ -50,6 +64,20 @@ py_test(
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_server",
+    srcs = ["tests/test_server.py"],
+    main = "tests/test_server.py",
+    deps = [
+        ":lsfm_analyzer",
+        ":server",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+        "@pip//tornado",
     ],
 )
 

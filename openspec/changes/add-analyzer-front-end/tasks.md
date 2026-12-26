@@ -6,10 +6,11 @@ Depends: none
 Covers: The web server is closed to others
 Touches: `python/lsfm_analyzer/**`, `tools/bazel/python/**`, `pyproject.toml`, `uv.lock`, `docs/LICENSES.md`
 
-- [ ] 1.1 A loopback server answers requests over a WebSocket, with token, origin and host checks
+- [x] 1.1 A loopback server answers requests over a WebSocket, with token, origin and host checks
   - Test: `python/lsfm_analyzer/tests/test_server.py` -- fails today because there is no server
   - Change: `python/lsfm_analyzer/server.py`, `python/lsfm_analyzer/tests/test_server.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/README.md` (how requests travel over the socket), `tools/bazel/python/requirements.in`, `tools/bazel/python/requirements_lock.txt`, `pyproject.toml`, `uv.lock`, `docs/LICENSES.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
+  - Outcome: red first, `test_server` failed on the missing `lsfm_analyzer.server`; then `bazel test //python/lsfm_analyzer:all` passes 3 of 3 (tornado 6.6.2), and `uv run pytest` (tornado 6.5.4) 1943 passed, 13 skipped. Overlay checks for `docs/LICENSES.md`: `license-check` clean, `core-build` 112 of 112. Also passed `ruff check`, `ruff format --check`, `typecheck-py`, `lint-spell`, `lint-cpp`, `format-check-cpp`, `uv lock --check`. The server is a Bazel target of its own, `//python/lsfm_analyzer:server`, so the core keeps no web framework. `MODULE.bazel.lock` changed with the pip requirements, and `bindings-lock` added hashes to every entry of `requirements_lock.txt`; no version there changed besides the added `tornado`. The review changed: the command opens a mode-0600 redirect file in a private temporary directory, so no command line holds the token; `wait()` and `stop()` wait on an event, so an interrupted command ends after the request that runs, tested with a real SIGINT; `http://[::1]:PORT` is no origin of its own; `--allow-origin` refuses `*` and an empty port; the close code 1001 is asserted and documented as best effort; the port-in-use test requires exit code 2. After these, `bazel test //python/lsfm_analyzer:all` passes 3 of 3, `test_server` 20 runs in a row, `uv run pytest python/lsfm_analyzer` 518 passed, and `ruff`, `typecheck-py` and `lint-spell` are clean
 
 ## 2. WP-002 A person detects, tunes and inspects in a browser
 

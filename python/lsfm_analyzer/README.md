@@ -3,7 +3,8 @@
 The state of one Line Analyzer session -- image, preprocessing, detector,
 parameters, presets, lines and layers -- and a request interface that any front
 end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
-web framework, no GUI and no contrib module.
+web framework, no GUI and no contrib module. The web server,
+`lsfm_analyzer.server`, needs `tornado` besides.
 
 ## Usage
 
@@ -131,6 +132,95 @@ Nothing is superseded unless requests wait: a host that calls `handle` from one
 thread only runs every detection. A host that hands requests to other threads
 decides their order by the order of its `handle` calls, so it must not let two
 of them race.
+
+## Web server
+
+The server carries the requests over a WebSocket, for a browser or another
+client on the same machine:
+
+```bash
+python3 -m tools.ci.targets run bindings-env
+PYTHONPATH=python uv run python -m lsfm_analyzer.server
+```
+
+It prints the address of its page, `http://127.0.0.1:8765/#token=...`, and
+opens it in a browser. Ctrl+C ends it, after a request that is running.
+
+The browser is not given that address, which would put the token on a command
+line that other users of the machine can read. It opens a file in a temporary
+directory of your own, which leads it to the page and is removed when the server
+ends. A browser that cannot read the temporary directory, as some packaged ones
+cannot, needs the printed address instead.
+
+| Option | Meaning |
+| --- | --- |
+| `--port PORT` | The port, 8765 by default; 0 picks a free one. |
+| `--allow-origin ORIGIN` | Let pages of this origin connect too, such as `http://localhost:8000`; may be repeated. |
+| `--no-browser` | Only print the address. |
+
+`/` and `/viewer.js` are the files of these names in `static/`, and 404 where
+there is none. Pages of an allowed origin may load `viewer.js`.
+
+From Python, such as a test or a notebook, the server runs in a thread of its
+own:
+
+```python
+from lsfm_analyzer.server import BackgroundServer
+
+with BackgroundServer(port=0) as server:
+    print(server.page_url)  # server.url, server.port and server.token too
+```
+
+Under Bazel, depend on `//python/lsfm_analyzer:server`.
+
+### Who gets in
+
+- The server listens on `127.0.0.1` only.
+- A WebSocket needs the token, a new one for every server, as
+  `ws://127.0.0.1:PORT/ws?token=...`. The page URL has it in the fragment, which
+  a browser does not send. The server logs no address, so no log holds it.
+- A WebSocket that states an `Origin` needs the server's own,
+  `http://127.0.0.1:PORT` or `http://localhost:PORT`, or an allowed one, which
+  is named in full: there is no `*`. A client that states none, which no browser
+  is, needs the token only.
+- Every HTTP request has to name the server in `Host`: `127.0.0.1`, `localhost`
+  or `[::1]` with its port. A page that points a name of its own at this machine
+  is refused.
+- An image arrives as bytes; the server reads no file a client names.
+
+Anyone who has the token can use the server until it stops.
+
+### Requests over the socket
+
+Each connection has a session and a `RequestHandler` of its own.
+
+A request is a text message
+
+```json
+{"header": {"op": "detect", "layers": ["mag"], "id": 1}, "buffers": 0}
+```
+
+followed by as many binary messages as `buffers` says, at most 8. `header` is
+the request's header as described under [Requests](#requests).
+
+The answer is a text message holding the answer's header, followed by one binary
+message for each entry of its `arrays`, in their order. No message is
+compressed.
+
+The requests of a connection run one after another, in the order they arrive.
+So none is answered as `superseded`: a front end that tunes a value sends its
+next `detect` once the running one is answered. Requests of different
+connections run side by side.
+
+A faulty header is answered with `"status": "error"`. A message that does not
+fit the framing closes the connection:
+
+| Close code | Cause |
+| --- | --- |
+| 1002 | A text that is not `{"header": ..., "buffers": n}` or is longer than 1 MiB, a binary message that was not announced, or a text where a buffer is due. |
+| 1009 | A message, or the buffers of one request together, over 128 MiB. |
+| 1011 | The server failed on the connection. |
+| 1001 | The server stops. Best effort: a client that is still sending or reading may see the connection drop without it. |
 
 ## Limits
 

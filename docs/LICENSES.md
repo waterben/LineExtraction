@@ -89,7 +89,9 @@ The uv environment (`pyproject.toml`, `uv.lock`) is a development environment,
 not a dependency of the wheel. `ultralytics` (**AGPL-3.0**) and
 `segment-anything` (Apache-2.0) are in the optional `segmentation` extra, used
 only by `examples/notebooks/demo_pytorch_esd.ipynb`. The wheel itself requires
-only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU).
+only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU). The web server of
+`lsfm_analyzer` (`python/lsfm_analyzer/server.py`) uses `tornado`
+(Apache-2.0); the `lsfm` wheel does not require it.
 
 ## Datasets
 
