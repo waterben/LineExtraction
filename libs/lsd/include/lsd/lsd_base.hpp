@@ -13,7 +13,37 @@
 #include <edge/edge_segment.hpp>
 #include <lsd/ld_base.hpp>
 
+#include <algorithm>
+#include <cstddef>
+
 namespace lsfm {
+
+namespace detail {
+
+/// @brief Estimate how many support pixels grow from the seeds, to reserve memory for them.
+/// @tparam FT Floating-point type of the thresholds.
+/// @param seeds Number of seed pixels.
+/// @param th_low Threshold a support pixel has to exceed.
+/// @param th_high Threshold a seed pixel has to exceed.
+/// @param limit Highest estimate, such as the number of pixels in the image.
+/// @return The estimate, the limit where the thresholds give none.
+template <class FT>
+inline std::size_t expectedSupport(std::size_t seeds, FT th_low, FT th_high, std::size_t limit) {
+  const double estimate = static_cast<double>(seeds) * static_cast<double>(th_high) / static_cast<double>(th_low);
+  // false for a value that is not a number, too
+  return estimate >= 0 && estimate < static_cast<double>(limit) ? static_cast<std::size_t>(estimate) : limit;
+}
+
+/// @brief Estimate how many segments the support pixels form, to reserve memory for them.
+/// @param support Number of support pixels.
+/// @param min_pix Least number of support pixels of a segment, 1 or more.
+/// @return The estimate.
+inline std::size_t expectedSegments(std::size_t support, int min_pix) {
+  const std::size_t least = static_cast<std::size_t>(min_pix);
+  return support / (least * least) + 100;
+}
+
+}  // namespace detail
 
 /// @brief Base class for line segment detectors.
 /// Extends the line detector base class with support for line segments and endpoints.

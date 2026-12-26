@@ -221,9 +221,9 @@ class LsdCCBase : public LsdExt<FT, LPT, PT> {
     char* pemap = emap_.ptr<char>() + cols_;
 
     int r = rows_ - 1, c = cols_ - 1;
-    for (int y = 1; y != r; ++y, pgx += cols_, pgy += cols_, pemap += cols_, pmag += cols_) {
+    for (int y = 1; y < r; ++y, pgx += cols_, pgy += cols_, pemap += cols_, pmag += cols_) {
       pemap[0] = pemap[c] = -1;
-      for (int x = 1; x != c; ++x) {
+      for (int x = 1; x < c; ++x) {
         /* region numbers
         (Top-Left Origin)
 

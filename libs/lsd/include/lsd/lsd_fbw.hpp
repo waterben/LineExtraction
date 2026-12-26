@@ -14,7 +14,9 @@
 #include <edge/nms.hpp>
 #include <imgproc/derivative_gradient.hpp>
 #include <lsd/lsd_base.hpp>
+#include <utility/check.hpp>
 
+#include <algorithm>
 #include <limits>
 
 
@@ -84,11 +86,13 @@ class LsdFBW : public LsdBase<FT, LPT> {
   FT th_low_{};    // gives the lower threshold for the gradient
   FT th_high_{};   // gives the higher threshold for the gradient
   FT angle_th_{};  // Gradient angle tolerance in degrees.
-  int min_pix_{};  // minimum amount of supporting pixels
+  int min_pix_{};  // minimum amount of supporting pixels, 0 derives it from the image size
   FT quant_{};
 
-  FT prec_{};
-  FT nang_{};
+  // set by detect()
+  FT prec_{};          // angle tolerance in radians
+  FT nang_{};          // angle tolerance as a share of 180 degrees
+  int min_support_{};  // minimum amount of supporting pixels in the current image
 
   void init() {
     this->addManager(grad_);
@@ -178,9 +182,6 @@ class LsdFBW : public LsdBase<FT, LPT> {
               th_high >= th_low && min_pix >= 0);
     init();
 
-    prec_ = static_cast<FT>(CV_PI * ang_th / 180);
-    nang_ = ang_th / 180;
-
     // th_high_ = th_low_ = static_cast<FT>(quant / std::sin(prec_));
   }
 
@@ -237,8 +238,9 @@ class LsdFBW : public LsdBase<FT, LPT> {
   int minPixels() const { return min_pix_; }
 
   //! @brief Set the minimum number of supporting pixels for line segment.
-  //! @param mp The new minimum pixels value. Must be >= 0. Typical range [0..X].
-  void minPixels(int mp) { min_pix_ = mp; }
+  //! @param mp The new minimum pixels value. Must be >= 0; 0 derives it from the size of every image.
+  //! @throws cv::Exception If the value is negative.
+  void minPixels(int mp) { min_pix_ = checkAtLeast("edge_min_pixels", mp, 0); }
 
   //! @brief Get or set the gradient angle tolerance in degrees.
   //! @param t The new angle threshold value, or Value::NAV() to only query.
@@ -254,7 +256,8 @@ class LsdFBW : public LsdBase<FT, LPT> {
 
   //! @brief Set the gradient angle tolerance in degrees.
   //! @param t The new angle threshold value in degrees. Range (0..90].
-  void angleThreshold(FT t) { angle_th_ = t; }
+  //! @throws cv::Exception If the value is outside of the range.
+  void angleThreshold(FT t) { angle_th_ = checkPositive("angle_th", t, FT(90)); }
 
   //! @brief Get or set the detection flags controlling algorithm behavior.
   //! @param f The new flags value, or Value::NAV() to only query.
@@ -300,10 +303,16 @@ class LsdFBW : public LsdBase<FT, LPT> {
     rows_ = img_.rows;
     pixel_count_ = cols_ * rows_;
 
-    if (min_pix_ == 0)
-      min_pix_ = static_cast<int>(
-          -(5 * (log10(static_cast<FT>(cols_)) + log10(static_cast<FT>(rows_))) / 2 + log10(static_cast<FT>(11))) /
-          log10(nang_));  // minimal number of points in region that can give a meaningful even
+    prec_ = static_cast<FT>(CV_PI * angle_th_ / 180);
+    nang_ = angle_th_ / 180;
+
+    // minimal number of points in region that can give a meaningful event
+    min_support_ =
+        min_pix_ > 0
+            ? min_pix_
+            : std::max(1, static_cast<int>(-(5 * (log10(static_cast<FT>(cols_)) + log10(static_cast<FT>(rows_))) / 2 +
+                                             log10(static_cast<FT>(11))) /
+                                           log10(nang_)));
 
     // the algorithm
     preprocess();
@@ -380,13 +389,10 @@ class LsdFBW : public LsdBase<FT, LPT> {
     const grad_type* pgx = grad_.gx().template ptr<grad_type>();
     const grad_type* pgy = grad_.gy().template ptr<grad_type>();
 
-    // iterate over whole image, line by line and magintude one line ahead
-    size_t idx = static_cast<size_t>(cols_ - 1), end = static_cast<size_t>(cols_ * (rows_ - 1) - 1), r_end;
-    while (idx < end) {
-      idx += 2;
-      r_end = idx + static_cast<size_t>(cols_ - 2);
-
-      for (; idx < r_end; ++idx) {
+    // iterate over the image without its border, line by line
+    const size_t cols = static_cast<size_t>(cols_), end = static_cast<size_t>(rows_ - 1) * cols;
+    for (size_t row = cols; row < end; row += cols) {
+      for (size_t idx = row + 1; idx + 1 < row + cols; ++idx) {
         mag_type m = pmag[idx];
 
         if (m > low) {
@@ -430,13 +436,10 @@ class LsdFBW : public LsdBase<FT, LPT> {
     const grad_type* pgx = grad_.gx().template ptr<grad_type>();
     const grad_type* pgy = grad_.gy().template ptr<grad_type>();
 
-    // iterate over whole image, line by line and magintude one line ahead
-    size_t idx = static_cast<size_t>(cols_ - 1), end = static_cast<size_t>(cols_ * (rows_ - 1) - 1), r_end;
-    while (idx < end) {
-      idx += 2;
-      r_end = idx + static_cast<size_t>(cols_ - 2);
-
-      for (; idx < r_end; ++idx) {
+    // iterate over the image without its border, line by line
+    const size_t cols = static_cast<size_t>(cols_), end = static_cast<size_t>(rows_ - 1) * cols;
+    for (size_t row = cols; row < end; row += cols) {
+      for (size_t idx = row + 1; idx + 1 < row + cols; ++idx) {
         // the magnitude in the pixel
         mag_type mag = pmag[idx];
 
@@ -452,11 +455,11 @@ class LsdFBW : public LsdBase<FT, LPT> {
   }
 
   void findRegions() {
-    size_t size = static_cast<size_t>(static_cast<FT>(seeds_.size()) * th_high_ / th_low_);
+    const size_t size = detail::expectedSupport(seeds_.size(), th_low_, th_high_, static_cast<size_t>(pixel_count_));
     areas_.clear();
     areas_.reserve(size);
     lineData_.clear();
-    lineData_.reserve(size / static_cast<size_t>(min_pix_ * min_pix_) + 100);
+    lineData_.reserve(detail::expectedSegments(size, min_support_));
     lineSegments_.reserve(lineData_.size());
 
     FT rangle;
@@ -466,7 +469,7 @@ class LsdFBW : public LsdBase<FT, LPT> {
       size_t start = areas_.size();
       regionGrow(idx, prec_, rangle);
       // ignore region
-      if (areas_.size() - start < static_cast<size_t>(min_pix_)) return;
+      if (areas_.size() - start < static_cast<size_t>(min_support_)) return;
 
 
       LineData ld(start, areas_.size());

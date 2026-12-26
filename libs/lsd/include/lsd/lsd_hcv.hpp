@@ -12,10 +12,50 @@
 #include <edge/edge_source.hpp>
 #include <lsd/lsd_ld.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/check.hpp>
 
+#include <cmath>
 #include <string>
 
 namespace lsfm {
+
+namespace detail {
+
+/// @brief Refuse a distance resolution no Hough transform can use.
+/// @param rho Distance resolution of the accumulator in pixels.
+/// @return The value.
+/// @throws cv::Exception If the value is not above 0, or above 100.
+inline double checkHoughRho(double rho) { return checkPositive("hough_rho", rho, 100.0); }
+
+/// @brief Refuse an angle resolution no Hough transform can use.
+/// @param theta Angle resolution of the accumulator in radians.
+/// @return The value.
+/// @throws cv::Exception If the value is not above 0, or above pi.
+inline double checkHoughTheta(double theta) { return checkPositive("hough_theta", theta, CV_PI); }
+
+/// @brief Refuse resolutions that do not fit an image.
+/// OpenCV does not check them: it writes beside an accumulator with too few distances, and allocates any amount of
+/// memory for one with too many cells.
+/// @param size Size of the image.
+/// @param rho Distance resolution of the accumulator in pixels.
+/// @param theta Angle resolution of the accumulator in radians.
+/// @throws cv::Exception If the accumulator does not cover the image, or has more than 2^26 cells (256 MB).
+inline void checkHoughAccumulator(const cv::Size& size, double rho, double theta) {
+  // the sizes as in OpenCV
+  const double angles = std::floor(CV_PI / theta) + 1;
+  const double distances = std::round(((size.width + size.height) * 2.0 + 1) / rho);
+  if (angles * distances > (1 << 26))
+    CV_Error(cv::Error::StsOutOfRange,
+             cv::format("hough_rho %g and hough_theta %g are too fine for an image of %d x %d pixels", rho, theta,
+                        size.width, size.height));
+
+  const double farthest = std::round(std::hypot(size.width - 1, size.height - 1) / rho);
+  if (farthest > std::floor((distances - 1) / 2))
+    CV_Error(cv::Error::StsOutOfRange,
+             cv::format("hough_rho %g is too coarse for an image of %d x %d pixels", rho, size.width, size.height));
+}
+
+}  // namespace detail
 
 /// @brief Standard Hough Transform based line detector.
 /// Wraps OpenCV's HoughLines with integrated gradient-based edge detection.
@@ -97,8 +137,8 @@ class LdHough : public LdBase<FT, LPT> {
           double rho_msdiv = 0,
           double theta_msdiv = 0)
       : esource_({NV("nms_th_low", th_low), NV("nms_th_high", th_high)}),
-        rho_(rho),
-        theta_(theta),
+        rho_(detail::checkHoughRho(rho)),
+        theta_(detail::checkHoughTheta(theta)),
         rho_msdiv_(rho_msdiv),
         theta_msdiv_(theta_msdiv),
         voteThreshold_(voteThreshold) {
@@ -125,7 +165,7 @@ class LdHough : public LdBase<FT, LPT> {
   /// @param v New rho value (optional)
   /// @return Current or updated rho
   Value valueRho(const Value& v = Value::NAV()) {
-    if (v.type()) rho_ = v.getDouble();
+    if (v.type()) rho_ = detail::checkHoughRho(v.getDouble());
     return rho_;
   }
 
@@ -133,7 +173,7 @@ class LdHough : public LdBase<FT, LPT> {
   /// @param v New theta value in radians (optional)
   /// @return Current or updated theta
   Value valueTheta(const Value& v = Value::NAV()) {
-    if (v.type()) theta_ = v.getDouble();
+    if (v.type()) theta_ = detail::checkHoughTheta(v.getDouble());
     return theta_;
   }
 
@@ -173,6 +213,7 @@ class LdHough : public LdBase<FT, LPT> {
     clearData();
     esource_.process(image);
     binaryEdgeMap_ = esource_.hysteresis_binary();
+    detail::checkHoughAccumulator(binaryEdgeMap_.size(), rho_, theta_);
 
     cv::HoughLines(binaryEdgeMap_, cvLines_, rho_, theta_, voteThreshold_);
 
@@ -329,8 +370,8 @@ class LsdHoughP : public LsdBase<FT, LPT> {
         cvLines_(),
         binaryEdgeMap_(),
         imageData_(),
-        rho_(rho),
-        theta_(theta),
+        rho_(detail::checkHoughRho(rho)),
+        theta_(detail::checkHoughTheta(theta)),
         minLength_(minLength),
         maxGap_(maxGap),
         voteThreshold_(voteThreshold) {
@@ -373,7 +414,7 @@ class LsdHoughP : public LsdBase<FT, LPT> {
   /// @param v New rho value (optional)
   /// @return Current or updated rho
   Value valueRho(const Value& v = Value::NAV()) {
-    if (v.type()) rho_ = v.getDouble();
+    if (v.type()) rho_ = detail::checkHoughRho(v.getDouble());
     return rho_;
   }
 
@@ -381,7 +422,7 @@ class LsdHoughP : public LsdBase<FT, LPT> {
   /// @param v New theta value in radians (optional)
   /// @return Current or updated theta
   Value valueTheta(const Value& v = Value::NAV()) {
-    if (v.type()) theta_ = v.getDouble();
+    if (v.type()) theta_ = detail::checkHoughTheta(v.getDouble());
     return theta_;
   }
 
@@ -424,6 +465,7 @@ class LsdHoughP : public LsdBase<FT, LPT> {
     clearData();
     esource_.process(image);
     binaryEdgeMap_ = esource_.hysteresis_binary();
+    detail::checkHoughAccumulator(binaryEdgeMap_.size(), rho_, theta_);
 
     cv::HoughLinesP(binaryEdgeMap_, cvLines_, rho_, theta_, voteThreshold_, minLength_, maxGap_);
 

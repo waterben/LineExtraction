@@ -143,8 +143,6 @@ libs/edge/include/edge/edge_pattern.hpp: magMul has no /// comment
 libs/edge/include/edge/edge_pattern.hpp: magMul has no /// comment
 libs/edge/include/edge/edge_pattern.hpp: magThresold has no /// comment
 libs/edge/include/edge/edge_pattern.hpp: magThresold has no /// comment
-libs/edge/include/edge/edge_pattern.hpp: maxGap has no /// comment
-libs/edge/include/edge/edge_pattern.hpp: maxGap has no /// comment
 libs/edge/include/edge/edge_pattern.hpp: minPixels has no /// comment
 libs/edge/include/edge/edge_pattern.hpp: minPixels has no /// comment
 libs/edge/include/edge/edge_pattern.hpp: name has no /// comment
@@ -521,17 +519,12 @@ libs/edge/include/edge/split.hpp: applyP has no /// comment
 libs/edge/include/edge/split.hpp: applyP has no /// comment
 libs/edge/include/edge/split.hpp: check has no /// comment
 libs/edge/include/edge/split.hpp: check has no /// comment
-libs/edge/include/edge/split.hpp: distance has no /// comment
-libs/edge/include/edge/split.hpp: distance has no /// comment
-libs/edge/include/edge/split.hpp: distance has no /// comment
 libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
 libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
 libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
 libs/edge/include/edge/split.hpp: distanceCheck has no /// comment
 libs/edge/include/edge/split.hpp: distanceHigh has no /// comment
 libs/edge/include/edge/split.hpp: distanceHigh has no /// comment
-libs/edge/include/edge/split.hpp: distanceLow has no /// comment
-libs/edge/include/edge/split.hpp: distanceLow has no /// comment
 libs/edge/include/edge/split.hpp: float_type has no /// comment
 libs/edge/include/edge/split.hpp: float_type has no /// comment
 libs/edge/include/edge/split.hpp: float_type has no /// comment

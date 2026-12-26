@@ -103,6 +103,7 @@ std::cout << table;  // Pretty print
 | `test_images.hpp` | Test image path resolution |
 | `string_table.hpp` | 2D string table with CSV export |
 | `range.hpp` | Simple range template |
+| `check.hpp` | Range checks for parameter values |
 | `limit.hpp` | Numeric limit constants |
 | `format.hpp` | Printf-style string formatting |
 | `response_convert.hpp` | Image response visualization |

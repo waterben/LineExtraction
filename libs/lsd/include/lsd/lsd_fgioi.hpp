@@ -11,6 +11,7 @@
 
 // External implementation header (third-party code - AGPL)
 #include <lsd/lsd_base.hpp>
+#include <utility/check.hpp>
 
 #include <cstdlib>
 #include <lsd_fgioi.hpp>
@@ -49,9 +50,9 @@ namespace lsfm {
 template <class FT, template <class> class LPT = Vec2>
 class LsdFGioi : public LsdBase<FT, LPT> {
   /// @brief Detection parameters
-  FT quant_{}, angle_th_{}, log_eps_{}, density_th_{};
+  FT quant_{2}, angle_th_{FT(22.5)}, log_eps_{0}, density_th_{FT(0.7)};
   /// @brief Number of gradient magnitude bins
-  int num_bins_{};
+  int num_bins_{1024};
 
   /// @brief Initialize the detector and register all parameters.
   void init() {
@@ -132,7 +133,7 @@ class LsdFGioi : public LsdBase<FT, LPT> {
            FT density_th = static_cast<FT>(0.7),
            int n_bins = 1024)
       : quant_(quant), angle_th_(ang_th), log_eps_(log_eps), density_th_(density_th), num_bins_(n_bins) {
-    CV_Assert(quant >= 0 && ang_th > 0 && ang_th <= 180 && log_eps >= 0 && density_th < 1 && density_th >= 0 &&
+    CV_Assert(quant >= 0 && ang_th > 0 && ang_th < 180 && log_eps >= 0 && density_th < 1 && density_th >= 0 &&
               n_bins > 0);
     init();
   }
@@ -164,8 +165,9 @@ class LsdFGioi : public LsdBase<FT, LPT> {
   FT quantError() const { return quant_; }
 
   /// @brief Set quantization error bound relative to gradient norm.
-  /// @param q Quantization error (typically 0-5)
-  void quantError(FT q) { quant_ = q; }
+  /// @param q Quantization error, 0 or more (typically 0-5)
+  /// @throws cv::Exception If the value is negative or not a number.
+  void quantError(FT q) { quant_ = checkAtLeast("quant_error", q, FT(0)); }
 
   /// @brief Get/set angle threshold via ValueManager interface.
   /// @param t New angle threshold value in degrees (optional)
@@ -181,8 +183,9 @@ class LsdFGioi : public LsdBase<FT, LPT> {
 
   /// @brief Set gradient angle tolerance threshold.
   /// Controls how strictly gradient angles must align for line detection.
-  /// @param t Angle tolerance in degrees (typically 10-45)
-  void angleThreshold(FT t) { angle_th_ = t; }
+  /// @param t Angle tolerance in degrees, above 0 and at most 179 (typically 10-45)
+  /// @throws cv::Exception If the value is outside of the range.
+  void angleThreshold(FT t) { angle_th_ = checkPositive("angle_th", t, FT(179)); }
 
   /// @brief Get/set log epsilon via ValueManager interface.
   /// @param e New log epsilon value (optional)
@@ -215,7 +218,8 @@ class LsdFGioi : public LsdBase<FT, LPT> {
 
   /// @brief Set minimum density of aligned region points in rectangle.
   /// @param t Density threshold (0-1, typically 0.5-0.9)
-  void densityThreshold(FT t) { density_th_ = t; }
+  /// @throws cv::Exception If the value is outside of the range.
+  void densityThreshold(FT t) { density_th_ = checkBetween("density_th", t, FT(0), FT(1)); }
 
   /// @brief Get/set bins via ValueManager interface.
   /// @param b New bin count (optional)
@@ -231,8 +235,9 @@ class LsdFGioi : public LsdBase<FT, LPT> {
 
   /// @brief Set number of gradient magnitude histogram bins.
   /// More bins provide finer magnitude quantization.
-  /// @param b Number of bins (typically 1024-4096)
-  void bins(int b) { num_bins_ = b; }
+  /// @param b Number of bins, 1 to 2^20 (typically 1024-4096)
+  /// @throws cv::Exception If the value is outside of the range.
+  void bins(int b) { num_bins_ = checkBetween("bins", b, 1, 1 << 20); }
 
   using LsdBase<FT, LPT>::detect;
   using LsdBase<FT, LPT>::lines;

@@ -39,14 +39,6 @@ PRESETS = ("fast", "balanced", "accurate")
 # checkout and in Bazel runfiles
 _PRESET_FILE = Path(__file__).parents[2] / "resources" / "presets" / "lsd_presets.json"
 
-#: The shortest side a detection accepts. Below it some detectors crash the
-#: process or never return, which no exception handling can catch.
-_MIN_SIDE = 3
-
-#: The widest image a detection accepts. Several detectors keep row offsets in
-#: 16 bit, so a wider image makes them access memory out of bounds.
-_MAX_WIDTH = 32766
-
 # the ranges of the Line Analyzer application's controls, each with "off"
 _RANGES = {"scale": (0.01, 10.0), "noise": (0.0, 200.0), "blur": (0.0, 10.0)}
 
@@ -56,28 +48,6 @@ _FILE_FORMATS = ("BMP", "GIF", "JPEG", "PNG", "PPM", "TIFF", "WEBP")
 
 #: Pillow's modes with more than 8 bits, which converting to 8 bit would clip.
 _WIDE_MODES = ("I", "F")
-
-
-#: The values a parameter may take where the detector does not check them
-#: itself: outside of them a detection crashes the process or does not return.
-_BOUNDS = {
-    "edge_max_gap": (0.0, math.inf),
-    # 46340 is the largest number whose square fits the int the detectors use
-    "edge_min_pixels": (1.0, 46340.0),
-    "edge_partitions": (1.0, 254.0),
-    # a coarser step leaves OpenCV's accumulator of a small image empty, a
-    # finer one takes gigabytes
-    "hough_rho": (0.1, 20.0),
-    "hough_theta": (0.01, math.pi),
-    "split_error_distance": (0.0, math.inf),
-}
-
-#: Lowest values that differ for one detector: LsdCC crashes on segments of one
-#: pixel, and 0 lets LsdFBW derive the size from the image.
-_LOWEST = {
-    ("LsdCC", "edge_min_pixels"): 2.0,
-    ("LsdFBW", "edge_min_pixels"): 0.0,
-}
 
 
 class AnalyzerError(Exception):
@@ -324,22 +294,6 @@ def _offsets(values: object) -> NDArray[np.float64]:
     raise AnalyzerError(f"offsets are a list of finite numbers, not {values!r}")
 
 
-def _check_bounds(detector: str, name: str, value: float | int | bool | str) -> None:
-    """Refuse a value on which a detection would crash or not return.
-
-    :param detector: The detector's name.
-    :param name: The parameter's name.
-    :param value: The value, already of the parameter's type.
-    :raises AnalyzerError: If the value is outside :data:`_BOUNDS`.
-    """
-    if name not in _BOUNDS:
-        return
-    low, high = _BOUNDS[name]
-    low = _LOWEST.get((detector, name), low)
-    if not low <= float(value) <= high:
-        raise AnalyzerError(f"{name} is from {low:g} to {high:g}, not {value!r}")
-
-
 class Session:
     """One open analyzer.
 
@@ -504,14 +458,15 @@ class Session:
     def set_parameters(self, values: Mapping[str, object]) -> None:
         """Set parameters of the chosen detector; a change drops the lines.
 
-        All names, types and bounds are checked before the first value is set.
+        All names and types are checked before the first value is set, and the
+        detector checks the values.
         A detector may round or clamp a value, which :meth:`parameters` then
         shows.
 
         :param values: The new values by parameter name. A float parameter
             takes an int too.
         :raises AnalyzerError: If a name is unknown, a value is of another
-            type or would crash the detector; all parameters then stay.
+            type or the detector refuses it; all parameters then stay.
         """
         if not isinstance(values, Mapping):
             raise AnalyzerError(
@@ -524,13 +479,23 @@ class Session:
             if name not in current:
                 raise AnalyzerError(f"{self._detector} has no parameter {name!r}")
             new = _converted(name, current[name].type_name, value)
-            _check_bounds(self._detector, name, new)
             if new != current[name].value:
                 changed[name] = new
+        if not changed:
+            return
+        # a detector of its own takes the values first, so that a refused one
+        # leaves none of the others set
+        trial = _FACTORIES[self._detector]()
+        for name, new in changed.items():
+            try:
+                _set(trial, name, new)
+            except Exception as error:  # OpenCV's errors arrive as several types
+                raise AnalyzerError(
+                    f"{self._detector} refuses {name} {new!r}: {error}"
+                ) from error
         for name, new in changed.items():
             _set(detector, name, new)
-        if changed:
-            self._lines = None
+        self._lines = None
 
     def apply_preset(self, preset: str) -> None:
         """Set the parameters a preset of the chosen detector names.
@@ -560,35 +525,15 @@ class Session:
 
         :return: A new array of shape (n, 6): x1, y1, x2, y2, normal_x and
             normal_y per line.
-        :raises AnalyzerError: If no image is loaded, a side of it is shorter
-            than 3 pixels, it is wider than 32766, or the detector fails.
+        :raises AnalyzerError: If no image is loaded or the detector fails.
         """
         image = self._loaded()
-        if min(image.shape) < _MIN_SIDE:
-            raise AnalyzerError(
-                f"a detection needs {_MIN_SIDE} pixels a side, the image has "
-                f"{image.shape[1]} x {image.shape[0]}"
-            )
-        if image.shape[1] > _MAX_WIDTH:
-            raise AnalyzerError(
-                f"a detection takes an image up to {_MAX_WIDTH} pixels wide, this "
-                f"one has {image.shape[1]}"
-            )
         detector = self._instances[self._detector]
         self._lines = None
-        # LsdFBW writes the size it derives from the first image back into its
-        # parameter, which would hold for every later image
-        derive_size = (
-            self._detector == "LsdFBW"
-            and detector.get_value("edge_min_pixels").get_int() == 0
-        )
         try:
             detector.detect(image)
         except Exception as error:  # OpenCV's errors arrive as several types
             raise AnalyzerError(f"{self._detector} failed: {error}") from error
-        finally:
-            if derive_size:
-                detector.set_int("edge_min_pixels", 0)
         self._lines = np.array(detector.line_segments_array(), dtype=np.float64)
         return self._lines.copy()
 
