@@ -164,11 +164,10 @@ a finding. `make check` does not include them.
 CI runs both in `memory-checks.yml`, on a ready pull request and on a push to
 `main` that change the C++ code or its build. Its two jobs, `Memory checks /
 asan` and `Memory checks / ubsan`, run at the same time, build only the tests
-and keep a Bazel disk cache each, apart from the gate's. A draft skips them,
-and so does a pull request labeled `ci:full`, where `sanitizers.yml` runs the
-same targets. Branch protection should not require them: on a pull request that
-changes no C++ code the workflow does not start, and a required check then
-waits forever.
+and keep a Bazel disk cache each, apart from the gate's. A draft skips them;
+no label does. Branch protection should not require them: on a pull request
+that changes no C++ code the workflow does not start, and a required check
+then waits forever.
 
 CI also runs them in a full run, in `sanitizers.yml`: on `ci.yml`'s monthly
 cron, by hand, and on a pull request labeled `ci:full`, draft or ready. A

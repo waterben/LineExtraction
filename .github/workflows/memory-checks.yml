@@ -40,10 +40,10 @@ permissions:
 
 jobs:
   cpp:
-    # A draft skips it, as it skips the gate's tests. It ignores ci:skip, as
-    # windows.yml does: no local proof covers a sanitizer run. Under ci:full
-    # sanitizers.yml runs the same checks, so this one stays out.
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:full'))
+    # A draft skips it, as it skips the gate's tests. It runs whatever the
+    # labels say: no local proof covers a sanitizer run, and ci:full's own run
+    # in sanitizers.yml does not start beside ci:skip.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.sanitizer }}
     strategy:
       # One sanitizer's finding never hides the other's.
@@ -64,6 +64,4 @@ jobs:
       # Only what the tests need: a benchmark or an example is built but
       # never run, so it could not report anything.
       - name: Test the C++ libraries under the sanitizer
-        env:
-          BAZEL_FLAGS: --build_tests_only
-        run: python3 -m tools.ci.targets run sanitize-cpp-${{ matrix.sanitizer }}
+        run: python3 -m tools.ci.targets run BAZEL_FLAGS=--build_tests_only sanitize-cpp-${{ matrix.sanitizer }}
