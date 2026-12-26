@@ -263,9 +263,11 @@ class CoverageMeasure {
  private:
   /// @brief Start, direction and length of a segment.
   struct Piece {
-    double x, y;    ///< Start point.
-    double dx, dy;  ///< Direction of length 1.
-    double length;  ///< Length in pixels.
+    double x;       ///< @brief x coordinate of the start point.
+    double y;       ///< @brief y coordinate of the start point.
+    double dx;      ///< @brief x part of the direction, which has length 1.
+    double dy;      ///< @brief y part of the direction.
+    double length;  ///< @brief Length in pixels.
   };
 
   /// @brief Parts of a segment, as distances of their ends from its start.
