@@ -7,15 +7,38 @@ web framework, no GUI and no contrib module. The web server,
 `lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
 `lsfm_analyzer.widget`, needs `anywidget`.
 
-To detect, tune and inspect lines in a browser, start the
-[web server](#web-server), which serves [the page](#the-page). The same front
-end runs in a [notebook](#notebook-widget) and as an
-[element in another page](#html-element).
+One front end detects, tunes and inspects lines, and there are three ways to
+use it:
+
+- the [web server](#web-server), which serves [the page](#the-page) to a browser
+  on the same machine;
+- the [notebook widget](#notebook-widget), in a cell's output, on a session in
+  the kernel;
+- the [HTML element](#html-element), in another application's page, on a running
+  server.
+
+A script uses the [session](#usage) directly.
+
+## Install
+
+The package is the wheel `lsfm-analyzer`, MIT licensed. It requires the `lsfm`
+wheel of the same version, which holds the bindings, and like it needs CPython
+3.12 on Linux. A release has both files; its `lsfm` wheel needs glibc 2.38 or
+newer, as Ubuntu 24.04 has. From a checkout:
+
+```bash
+bazel build --config=release //python:lsfm_wheel //python:lsfm_analyzer_wheel
+pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
+lsfm-analyzer   # starts the web server and opens its page
+```
+
+The installed package has the parameter presets inside; JupyterLab for the widget
+is not among its requirements.
 
 ## Usage
 
-Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout, build the
-bindings once and put `python/` on the path:
+Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout without an
+installed wheel, build the bindings once and put `python/` on the path:
 
 ```bash
 python3 -m tools.ci.targets run bindings-env
@@ -142,7 +165,8 @@ of them race.
 ## Web server
 
 The server carries the requests over a WebSocket, for a browser or another
-client on the same machine:
+client on the same machine. With the wheel installed, `lsfm-analyzer` starts it;
+in a checkout:
 
 ```bash
 python3 -m tools.ci.targets run bindings-env
@@ -368,6 +392,13 @@ for this.
 - A parameter value on which a detector would crash or not return is refused.
 - A file's EXIF orientation is not applied.
 - Added noise cannot be seeded.
+- The detectors are those of `le_lsd`; the ones of `lsfm-contrib` are not
+  offered.
+- The server takes a message of up to 128 MiB, a widget's view an upload of up to
+  10 MiB; load a larger image [in Python](#notebook-widget).
+- The server is for one person on their own machine: it listens on the loopback
+  address alone and has no logins.
+- A front end that lost its server does not connect again by itself.
 - The `dir` layer of `LsdEL`, `LsdEP` and `LsdHoughP` and `th_dir` of `LsdFBW`
   cost tens of milliseconds at 2 megapixels, several times what `mag` costs.
 
@@ -383,9 +414,17 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 
 `mag` meets the target. The `dir` layer of `LsdEL` and `LsdEP` does not.
 
+The page's status line states the time from sending a detection to drawing its
+lines. From a click on **Detect** to the finished drawing took 24 ms for
+`resources/windmill.jpg` (300 x 448, 834 lines) with `LsdCC`, the bare detection
+4 ms, in headless Chromium with WebGL in software on four cores, at a device
+scale of 1.
+
 ## Tests
 
 ```bash
 bazel test //python/lsfm_analyzer:all
 python3 -m tools.ci.targets run test-browser   # page, widget and element in a real browser
 ```
+
+The browser tests run in Chromium alone.

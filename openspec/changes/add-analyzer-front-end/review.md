@@ -1,5 +1,14 @@
 # Review
 
+## 2026-12-26 -- fresh-context reviewer (task loop) -- a9a051e.. -- WP-004 It ships and is documented
+
+- `fix` Nothing held the wheel's contents: `test_wheel` checks its file names, the `lsfm==` requirement, the command and the license; it builds no empty `__init__.py`, which in a reused sandbox emptied the package's source file.
+- `fix` The `python/BUILD.bazel` docstring built the analyzer wheel without optimization: it passes `--config=release` as the others do.
+- `fix` `traitlets` is imported directly but was not required: in the wheel's requirements and in the lists of `docs/LICENSES.md` and `docs/BAZEL.md`.
+- `fix` Nothing said where the wheel installs: `docs/BAZEL.md` names CPython 3.12 on Linux, and the package README the glibc 2.38 a release wheel needs.
+- `fix` The backlog intro said its steps build on each other, which the new entries do not: each adds or closes something of its own.
+- `fix` The `wheel` target searches the C++ roots alone and builds no wheel, an older defect: a backlog entry records it, and the target is unchanged.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- d6cb583.. -- WP-003 Notebooks and other pages embed it
 
 - `fix` A change made in one view of a widget left the others with stale lines, so a selection there meant another line in Python: the widget tells the views of a changed session and the others read it without detecting, with tests.

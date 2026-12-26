@@ -116,6 +116,14 @@ bazel run //apps/line_analyzer:app_line_analyzer
 
 See the [apps documentation](apps/README.md) for details.
 
+**Web Line Analyzer** ([`python/lsfm_analyzer/`](python/lsfm_analyzer/README.md)):
+
+- Detect, tune and inspect lines on a page in the browser, in a Jupyter widget or
+  in an element of another page
+- MIT licensed, in the wheel `lsfm-analyzer`
+  ([install](python/lsfm_analyzer/README.md#install)), which starts with the
+  command `lsfm-analyzer`
+
 ## Examples
 
 The [`examples/`](examples/README.md) directory contains standalone programs demonstrating each library module:
@@ -151,6 +159,7 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | 7 | [`tutorial_7_3d_geometry`](examples/notebooks/tutorial_7_3d_geometry.ipynb) | **3D Geometry & Camera Models** — 3D lines, planes, poses, camera hierarchy, projection |
 | — | [`demo_pytorch_esd`](examples/notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration** — Object segmentation (SAM/YOLO) + ESD line extraction |
 | — | [`intro_line_extraction_overview`](examples/notebooks/intro_line_extraction_overview.ipynb) | **API Reference** — Compact tour of all Python modules |
+| — | [`demo_web_line_analyzer`](examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — Detect, tune and inspect lines in a notebook widget, with the result in Python, and its server and HTML element |
 | — | [`demo_line_features`](examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), runtime comparison, Rerun visualization |
 | — | [`demo_rerun_lsd`](examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with the inline Rerun viewer |
 | — | [`demo_stereo_reconstruction`](examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — Matching and triangulating line segments from a calibrated stereo pair |
@@ -286,6 +295,8 @@ Linux x86_64 machine with Python 3.12 and glibc 2.38 or newer (Ubuntu 24.04).
 A second wheel, `lsfm-contrib`, holds the third-party algorithms LSD, EDLines and SUSAN,
 each under its own license
 ([The Contrib Wheel](docs/BAZEL.md#the-contrib-wheel)).
+A third, `lsfm-analyzer`, is the web Line Analyzer on top of `lsfm`
+([The Line Analyzer Wheel](docs/BAZEL.md#the-line-analyzer-wheel)).
 See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies

@@ -59,6 +59,38 @@ py_library(
     ],
 )
 
+# The lsfm-analyzer wheel holds the modules above and these files, the presets
+# as a copy inside the package (//python:lsfm_analyzer_wheel).
+filegroup(
+    name = "wheel_data",
+    srcs = [
+        "py.typed",
+        "static/index.html",
+        "static/viewer.js",
+        ":packaged_presets",
+    ],
+)
+
+genrule(
+    name = "packaged_presets",
+    srcs = ["//resources:presets"],
+    outs = ["presets/lsd_presets.json"],
+    cmd = "cp $< $@",
+)
+
+py_test(
+    name = "test_wheel",
+    srcs = ["tests/test_wheel.py"],
+    data = ["//python:lsfm_analyzer_wheel"],
+    env = {"LSFM_ANALYZER_WHEEL": "$(rootpath //python:lsfm_analyzer_wheel)"},
+    # No empty __init__.py for this package, which the test does not depend on:
+    # in a reused sandbox Bazel writes it through the link another test left
+    # there, and so empties the source file.
+    legacy_create_init = 0,
+    main = "tests/test_wheel.py",
+    deps = ["@pip//pytest"],
+)
+
 py_test(
     name = "test_session",
     srcs = ["tests/test_session.py"],
