@@ -24,8 +24,9 @@ All tools are in [tools/](tools/).
 
 ## Preset Optimization
 
-The `optimize_presets.py` script runs parameter optimization for all 9 LSD detectors using
-ground truth line segment annotations. Three presets per detector are generated:
+The `optimize_presets.py` script runs parameter optimization for all 9 LSD detectors, and
+for the 15 `LSD EL` variants of the [Line Analyzer](../../apps/line_analyzer/README.md),
+using ground truth line segment annotations. Three presets per detector are generated:
 
 - **Balanced** — the best F1 (harmonic mean of P and R)
 - **Accurate** — the best Recall (find all lines)
@@ -36,6 +37,13 @@ ground truth line segment annotations. Three presets per detector are generated:
 Every detector tries `--samples` random parameter sets of its whole search space,
 and then as many again near the best three. The presets are chosen among all of
 them. `--jobs` shares the images between processes without changing the result.
+
+The variants (`"LsdEL SUSAN"`, `"LsdEL PCLG"`, ...) differ from `LsdEL` only in what
+finds the edges, but every gradient, quadrature filter and phase congruency has a
+magnitude of its own and needs thresholds of its own. The `el_variants` module
+binds the same classes as the analyzer uses. Its filters keep the response to an
+image, so that trying another threshold costs little. The module links the SUSAN
+gradient, which is not under the MIT license, and is part of no wheel.
 
 ### Prerequisites
 
@@ -58,7 +66,13 @@ bazel run -c opt //evaluation/python:optimize_presets -- \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
     --detectors LsdFGioi --samples 50
 
-# Full optimization on all 9 detectors (300 samples each) in 4 processes
+# One variant of the Line Analyzer
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --detectors "LsdEL SUSAN" --samples 50
+
+# Full optimization on all detectors (300 samples each) in 4 processes
 bazel run -c opt //evaluation/python:optimize_presets -- \
     --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \

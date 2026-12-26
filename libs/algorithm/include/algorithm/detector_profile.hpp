@@ -132,11 +132,11 @@ class DetectorProfile {
 
   // ----- Adaptive factor accessors -----
 
-  /// @brief Get the contrast scaling factor [0.5, 2.0].
+  /// @brief Get the contrast scaling factor [0.1, 2.0].
   double contrast_factor() const { return contrast_factor_; }
 
-  /// @brief Set the contrast scaling factor [0.5, 2.0].
-  void set_contrast_factor(double v) { contrast_factor_ = std::clamp(v, 0.5, 2.0); }
+  /// @brief Set the contrast scaling factor [0.1, 2.0].
+  void set_contrast_factor(double v) { contrast_factor_ = std::clamp(v, 0.1, 2.0); }
 
   /// @brief Get the noise scaling factor [0.5, 2.0].
   double noise_factor() const { return noise_factor_; }
@@ -184,13 +184,10 @@ class DetectorProfile {
   double gap_tolerance_ = 50;     ///< Gap tolerance knob [0, 100].
   double min_length_ = 50;        ///< Minimum length knob [0, 100].
   double precision_ = 50;         ///< Precision knob [0, 100].
-  double contrast_factor_ = 1.0;  ///< Adaptive contrast factor [0.5, 2.0].
+  double contrast_factor_ = 1.0;  ///< Adaptive contrast factor [0.1, 2.0].
   double noise_factor_ = 1.0;     ///< Adaptive noise factor [0.5, 2.0].
 
   // ----- Per-detector mapping functions -----
-
-  /// @brief Linear interpolation helper: maps t in [0, 1] to [lo, hi].
-  static double lerp(double t, double lo, double hi);
 
   /// @brief Map knobs to LsdCC parameters.
   ParamConfig map_lsd_cc() const;

@@ -215,3 +215,32 @@ TEST_F(FeatureFilterTest, InvalidMatchIndices) {
   EXPECT_EQ(invalid_desc_match.matchIdx, -1);
   EXPECT_FLOAT_EQ(invalid_desc_match.distance, 0.5f);
 }
+
+namespace {
+
+// Keeps the pairs whose left index is less than the right one.
+struct LeftBelowRight : public FeatureFilter<float> {
+  using FeatureFilter<float>::filter;
+  bool filter(int lfIdx, int rfIdx) const override { return lfIdx >= rfIdx; }
+};
+
+}  // namespace
+
+TEST_F(FeatureFilterTest, FilterListIntoAnotherListKeepsWhatFilterListInPlaceKeeps) {
+  const LeftBelowRight filter;
+  const std::vector<DescriptorMatch<float>> matches = {{0, 1, 0.1F}, {1, 0, 0.2F}, {2, 5, 0.3F}, {3, 4, FS_MASKED}};
+
+  std::vector<DescriptorMatch<float>> kept = {{9, 9, 0.9F}};
+  filter.filterList(matches, kept);
+  ASSERT_EQ(kept.size(), 2u);
+  EXPECT_EQ(kept[0].queryIdx, 0);
+  EXPECT_EQ(kept[0].matchIdx, 1);
+  EXPECT_FLOAT_EQ(kept[0].distance, 0.1F);
+  EXPECT_EQ(kept[1].queryIdx, 2);
+  EXPECT_FLOAT_EQ(kept[1].distance, 0.3F);
+
+  auto masked = matches;
+  filter.filterList(masked);
+  const auto left = std::count_if(masked.begin(), masked.end(), [](const auto& m) { return m.filterState == FS_NONE; });
+  EXPECT_EQ(static_cast<size_t>(left), kept.size());
+}

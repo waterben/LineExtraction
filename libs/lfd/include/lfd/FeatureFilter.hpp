@@ -106,15 +106,15 @@ class FeatureFilter {
   /// @brief Filter matches and store unfiltered results in output container.
   /// Preserves ordering and skips filtered (masked) matches.
   /// @tparam FMV Feature match vector type
-  /// @param matches Input matches vector
-  /// @param out Output container for unfiltered matches
+  /// @param matches Input matches vector, which stays as it is
+  /// @param out Output container for unfiltered matches, not the input itself
   template <class FMV>
-  void filterList(FMV& matches, FMV& out) const {
+  void filterList(const FMV& matches, FMV& out) const {
     out.clear();
     out.reserve(matches.size());
-    for_each(matches.begin(), matches.end(), [this, &out](FeatureMatch<FT>& fm) {
-      if (!this->filter(fm.matchIdx, fm.queryIdx)) out.push_back(fm);
-    });
+    for (const auto& fm : matches) {
+      if (fm.filterState != FS_MASKED && !this->filter(fm.queryIdx, fm.matchIdx)) out.push_back(fm);
+    }
   }
 
   /// @brief Create a match set by applying filter.

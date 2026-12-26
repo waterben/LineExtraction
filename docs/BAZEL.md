@@ -237,8 +237,6 @@ Managed via Bzlmod (`MODULE.bazel`):
 |------------|---------|--------|
 | OpenCV | 4.12.0.bcr.1 | BCR |
 | opencv_contrib | 4.12.0.bcr.1 | Local Registry |
-| arpack++ | 2.3.1 | Local Registry |
-| SuperLU | 7.0.0 | Local Registry |
 | libjpeg_turbo | 3.1.3.bcr.2 | BCR |
 | GoogleTest | 1.15.2 | BCR |
 | Google Benchmark | 1.9.1 | BCR |

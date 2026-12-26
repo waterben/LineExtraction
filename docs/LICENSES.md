@@ -72,8 +72,6 @@ whether they are reimplementations or adaptations of someone else's source.
 | zlib | (BCR) | Zlib | Through OpenCV |
 | lbfgspp (LBFGS++) | 0.4.0 | MIT | Header-only, pinned by commit; built against the eigen module below |
 | cppoptlib (CppNumericalSolvers) | 2.0.0 | MIT | Header-only; only with `--//tools/bazel/features:cppoptlib=true` and in the line optimizer's test |
-| arpackpp | 2.4.0 | BSD-3-Clause | Links system ARPACK, LAPACK, BLAS (BSD-3-Clause) |
-| superlu | 7.0.1 | BSD-3-Clause | |
 | eigen | 3.4.0 | MPL-2.0 | Used unmodified, header-only |
 | pybind11 / pybind11_bazel | 3.0.1 | BSD-3-Clause | |
 | cvnp | 1.0.0 | MIT | |

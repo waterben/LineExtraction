@@ -16,10 +16,6 @@ libs/algorithm/include/algorithm/accuracy_measure.hpp: the comment on true_posit
 libs/algorithm/include/algorithm/detector_profile.hpp: contrast_factor returns a value but has no @return
 libs/algorithm/include/algorithm/detector_profile.hpp: detail returns a value but has no @return
 libs/algorithm/include/algorithm/detector_profile.hpp: gap_tolerance returns a value but has no @return
-libs/algorithm/include/algorithm/detector_profile.hpp: lerp returns a value but has no @return
-libs/algorithm/include/algorithm/detector_profile.hpp: lerp: no @param for hi
-libs/algorithm/include/algorithm/detector_profile.hpp: lerp: no @param for lo
-libs/algorithm/include/algorithm/detector_profile.hpp: lerp: no @param for t
 libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_burns returns a value but has no @return
 libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_cc returns a value but has no @return
 libs/algorithm/include/algorithm/detector_profile.hpp: map_lsd_cp returns a value but has no @return

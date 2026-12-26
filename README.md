@@ -297,8 +297,6 @@ All dependencies are automatically managed by both build systems:
 | OpenCV | 4.12+ | Image processing, computer vision |
 | opencv_contrib | 4.12+ | Extended modules (line_descriptor, ximgproc) |
 | Eigen3 | 3.4+ | Linear algebra |
-| arpack++ | 2.3+ | Sparse eigenvalue problems |
-| SuperLU | 7.0+ | Sparse linear algebra |
 | LBFGS++ | 0.4.0 | Box-constrained line optimization (L-BFGS-B) |
 | cppoptlib | 2.0.0 | Optional line optimizer with BFGS and CG |
 | Google Test | 1.15+ | Unit testing |

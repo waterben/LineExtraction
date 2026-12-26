@@ -1,8 +1,27 @@
 """Python evaluation tools — preset optimization and ground truth conversion."""
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//tools/bazel:pybind.bzl", "project_pybind_module")
 
 package(default_visibility = ["//visibility:public"])
+
+# The analyzer's LsdEL variants, for tuning their presets
+project_pybind_module(
+    name = "el_variants",
+    srcs = ["src/module_el_variants.cpp"],
+    py_deps = ["//libs/lsd/python:le_lsd_py"],
+    stub_deps = [
+        "//libs/edge/python:le_edge.so",
+        "//libs/geometry/python:le_geometry.so",
+        "//libs/imgproc/python:le_imgproc.so",
+        "//libs/lsd/python:le_lsd.so",
+    ],
+    tags = ["contrib"],
+    deps = [
+        "//apps/line_analyzer:el_variants",
+        "@cvnp",
+    ],
+)
 
 # Parameter preset optimization script
 # Usage:
@@ -20,6 +39,7 @@ py_binary(
     ],
     main = "tools/optimize_presets.py",
     deps = [
+        ":el_variants_py",
         "//libs/algorithm/python:le_algorithm_py",
         "//libs/geometry/python:le_geometry_py",
         "//libs/lsd/python:le_lsd_contrib_py",
@@ -37,6 +57,25 @@ py_test(
     ],
     main = "tests/test_optimize_presets.py",
     deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_el_variants",
+    srcs = [
+        "tests/test_el_variants.py",
+        "tools/optimize_presets.py",
+    ],
+    main = "tests/test_el_variants.py",
+    tags = ["contrib"],
+    deps = [
+        ":el_variants_py",
         "//libs/algorithm/python:le_algorithm_py",
         "//libs/geometry/python:le_geometry_py",
         "//libs/lsd/python:le_lsd_py",

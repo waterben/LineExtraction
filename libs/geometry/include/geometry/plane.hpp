@@ -21,6 +21,9 @@
 #include <geometry/eigen2cv.hpp>
 #include <geometry/line3.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 namespace lsfm {
 
 /// @brief 3D plane representation in Hesse normal form.
@@ -261,13 +264,15 @@ class Plane {
 
   /// @brief Compute angle between two planes.
   /// @param plane Other plane.
-  /// @return Angle in radians [0, π].
-  inline FT angle(Plane<FT>& plane) const { return std::acos(n_.dot(plane.n_)); }
+  /// @return Angle between the normals in radians [0, π].
+  inline FT angle(const Plane<FT>& plane) const { return std::acos(std::clamp(n_.dot(plane.n_), FT(-1), FT(1))); }
 
   /// @brief Compute angle between plane and line.
   /// @param line Line to compute angle with.
-  /// @return Angle in radians.
-  inline FT angle(Line3<FT>& line) const { return std::acos(n_.dot(line.n_)); }
+  /// @return Angle in radians [0, π/2], 0 for a line parallel to the plane.
+  inline FT angle(const Line3<FT>& line) const {
+    return std::asin(std::min(detail::abs(n_.dot(line.direction())), FT(1)));
+  }
 
   /// @brief Flip the plane normal direction.
   ///
