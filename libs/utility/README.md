@@ -69,7 +69,8 @@ Cross-build-system test image resolution.
 int main(int argc, char** argv) {
     lsfm::TestImages::init(argv[0]);
 
-    // Works under Bazel and when run standalone
+    // Works under Bazel and when run standalone. After init(), a relative path
+    // means the directory `bazel run` was called from.
     std::string path = lsfm::TestImages::get("windmill.jpg");
     std::string bsds = lsfm::TestImages::bsds500("100007.jpg");
     auto [left, right] = lsfm::TestImages::stereoPair("Adirondack");
@@ -112,6 +113,7 @@ std::cout << table;  // Pretty print
 | `camera_utilities.hpp` | Stereo calibration utilities |
 | `matlab_helpers.hpp` | MATLAB-like matrix functions |
 | `matlab_helpers_gui.hpp` | GUI utilities (requires highgui) |
+| `show_image.hpp` | Show images in windows, or save them where no window can open (requires highgui) |
 
 ## GUI Components
 
@@ -128,7 +130,9 @@ The utility library provides optional GUI components in a separate library to av
 **`lib_utility_gui`** (GUI utilities):
 
 - Contains `showMat()` for displaying matrices in windows
-- Dependencies: `lib_utility`, OpenCV highgui
+- Contains `showImage()` and `waitForKey()`, which stand in for `cv::imshow()` and `cv::waitKey()`. Where OpenCV can
+  not open a window, they save the image to `results/<program>/<window>.png` and do not wait
+- Dependencies: `lib_utility`, OpenCV highgui and imgcodecs
 - Used only by GUI applications/examples
 
 ### Usage in GUI Applications

@@ -20,6 +20,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -57,7 +58,7 @@ void showOp(const std::string& name, OP& op, int use_range = 0) {
     cv::minMaxIdx(mag, &vmin, &vmax);
     mag /= vmax;
   }
-  imshow(name, mag);
+  showImage(name, mag);
 }
 
 
@@ -79,7 +80,7 @@ int main(int argc, char** argv) {
 
   ThresholdOtsu<uchar, 256, float> otsu;
 
-  imshow("img", src);
+  showImage("img", src);
 
   double tmp = static_cast<double>(cv::getTickCount());
   int th = otsu.process(src);
@@ -91,7 +92,7 @@ int main(int argc, char** argv) {
   src_th.setTo(0, src < th);
   src_th.setTo(255, src >= th);
 
-  imshow("img th", src_th);
+  showImage("img th", src_th);
   DerivativeGradient<uchar, short, float, float, RobertsDerivative> roberts;
   DerivativeGradient<uchar, short, float, float, PrewittDerivative> prewitt;
   DerivativeGradient<uchar, short, float, float, SobelDerivative> sobel;
@@ -157,7 +158,7 @@ int main(int argc, char** argv) {
             << std::endl;
   mag.setTo(0, mag < th);
 
-  imshow("sobel_th", mag / sobel.magnitudeRange().upper * 4);
+  showImage("sobel_th", mag / sobel.magnitudeRange().upper * 4);
 
   // mag = sobel.magnitude();
 
@@ -184,10 +185,10 @@ int main(int argc, char** argv) {
              cv::Point(bin_w * (i), hist_h - cvRound(hist.at<float>(i))), cv::Scalar(255, 0, 0), 2, 8, 0);
   }
 
-  imshow("calcHist Demo", histImage);
+  showImage("calcHist Demo", histImage);
 
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

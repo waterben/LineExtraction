@@ -7,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 # Common dependencies for all edge examples
 _EDGE_DEPS = [
     "//libs/utility:lib_utility",
+    "//libs/utility:lib_utility_gui",
     "//libs/edge:lib_edge",
     "//libs/imgproc:lib_imgproc",
     "@opencv",
@@ -64,7 +65,7 @@ cc_binary(
     name = "zc_test",
     srcs = ["src/zc_test.cpp"],
     data = _TEST_DATA,
-    deps = _EDGE_DEPS + ["//libs/utility:lib_utility_gui"],  # For showMat()
+    deps = _EDGE_DEPS,
 )
 
 cc_binary(

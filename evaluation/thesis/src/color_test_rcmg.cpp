@@ -4,10 +4,12 @@
 /// Compares grayscale Sobel and color RCMG gradient computation on test images.
 /// Analyzes differences in gradient response for RGB vs grayscale processing.
 
+#include "image_files.hpp"
 #include <edge/nms.hpp>
 #include <imgproc/rcmg.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 
 #include <algorithm>
 #include <ctime>
@@ -46,6 +48,7 @@ double test(const std::vector<fs::path>& files,
     cv::Mat src = imread(file.generic_string());
     if (src.empty()) {
       cout << "Can not open " << file.generic_string() << endl;
+      return;
     }
 
     GaussianBlur(src, src, cv::Size(7, 7), blur);
@@ -89,13 +92,13 @@ double test(const std::vector<fs::path>& files,
     if (show) {
       std::cout << cG << ", " << cRGB << ", " << cDiff << ", " << (static_cast<double>(cG + cDiff) / cG - 1) * 100
                 << std::endl;
-      imshow("image", src);
-      imshow("nms gray", tmp > 0);
-      imshow("nms RGB", tmp2 > 0);
-      if (!d.empty()) imshow("dilate", d > 0);
-      imshow("diff", tmp3 > 0);
+      showImage("image", src);
+      showImage("nms gray", tmp > 0);
+      showImage("nms RGB", tmp2 > 0);
+      if (!d.empty()) showImage("dilate", d > 0);
+      showImage("diff", tmp3 > 0);
 
-      waitKey(0);
+      waitForKey(0);
     }
   });
 
@@ -114,30 +117,8 @@ double test(const std::vector<fs::path>& files,
 
 
 int main(int argc, char** argv) {
-  const char* cfolder = argc >= 2 ? argv[1] : "../../images/BSDS500";
-
-  fs::path folder(cfolder);
-
-  if (!fs::is_directory(folder)) {
-    cout << "Can not open folder" << cfolder << endl;
-    return -1;
-  }
-
-  std::vector<fs::path> files;
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-        // std::cout << file.filename().string() << std::endl;
-      }
-    }
-  });
-
-
-  std::cout << "Found image files: " << files.size() << std::endl;
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv, {"BSDS500"});
+  if (files.empty()) return 1;
 
   RCMGradient<uchar, 1, short, int> rmg(3, 1);
   RCMGradient<uchar, 3, short, int> rcmg(3, 1, cv::NORM_L2);
@@ -147,8 +128,9 @@ int main(int argc, char** argv) {
 
   double mean = 0;
 
+  fs::create_directories("results");
   std::ofstream f;
-  f.open("data.csv");
+  f.open("results/color_test_rcmg.csv");
   f << "Blur (Sigma);Lower Threshold;Upper Threshold;Dilation Size;Information Gain" << std::endl;
   int count = 0;
 
@@ -213,9 +195,6 @@ int main(int argc, char** argv) {
   f << "1.0;0.03;0.06;3;" << res << std::endl;
 
   std::cout << "mean info gain: " << mean / count << std::endl;
-
-  char c;
-  std::cin >> c;
 
   return 0;
 }

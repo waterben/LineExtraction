@@ -8,6 +8,12 @@ filegroup(
     srcs = ["windmill.jpg"],
 )
 
+# Bright disk on a dark background, for noise and edge examples
+filegroup(
+    name = "circle",
+    srcs = ["circle.png"],
+)
+
 # Office photo for demos and pipeline visualization
 filegroup(
     name = "office",

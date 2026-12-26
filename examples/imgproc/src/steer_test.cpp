@@ -11,6 +11,8 @@
 #include <imgproc/steerable.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <ctime>
 #include <fstream>
@@ -23,7 +25,8 @@ using namespace lsfm;
 using namespace cv;
 
 
-int main() {
+int main(int /*argc*/, char** argv) {
+  lsfm::TestImages::init(argv[0]);
   double r = 0;
   do {
     Mat_<double> sg1 = SteerGaussianD1<double>(r, 501, 5);
@@ -34,13 +37,13 @@ int main() {
     double vmin, vmax;
     cv::minMaxIdx(sg1, &vmin, &vmax);
     std::cout << "min: " << vmin << ", max: " << vmax << std::endl;
-    imshow("gaussian d1", sg1 / (vmax - vmin) + 0.5);
+    showImage("gaussian d1", sg1 / (vmax - vmin) + 0.5);
 
     cv::minMaxIdx(sg2, &vmin, &vmax);
-    imshow("gaussian d2", sg2 / (vmax - vmin) + 0.5);
+    showImage("gaussian d2", sg2 / (vmax - vmin) + 0.5);
     std::cout << "min: " << vmin << ", max: " << vmax << std::endl;
     r += CV_PI / 180;
-  } while (cv::waitKey() % 256 != 'q');
+  } while (waitForKey() % 256 != 'q');
 
 
   return 0;

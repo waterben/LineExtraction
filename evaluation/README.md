@@ -28,9 +28,10 @@ bazel build //evaluation/...
 # Performance benchmark suite (single binary with all benchmarks)
 bazel run //evaluation/performance:eval_performance
 
-# Individual thesis evaluations
+# Individual thesis evaluations, on their default images or on a folder of your own
 bazel run //evaluation/thesis:eval_gradient_orientation
 bazel run //evaluation/thesis:eval_spe_precision
+bazel run //evaluation/thesis:eval_gradient_noise -- /path/to/images
 ```
 
 ## Key Features

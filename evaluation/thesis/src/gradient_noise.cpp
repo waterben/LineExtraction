@@ -4,6 +4,7 @@
 /// Tests various gradient operators under noise conditions.
 /// Evaluates filter response quality and noise sensitivity for different algorithms.
 
+#include "image_files.hpp"
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
@@ -73,24 +74,8 @@ struct Entry {
   }
 };
 
-void parseFolder(const fs::path& folder, std::vector<fs::path>& files) {
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-      }
-    }
-    if (fs::is_directory(file)) parseFolder(file, files);
-  });
-}
-
-double processError(Entry& e, const fs::path& path, int n) {
+double processError(Entry& e, const std::vector<fs::path>& files, int n) {
   std::cout << "processing noise" << n << " (" << e.name << ")...";
-  std::vector<fs::path> files;
-  parseFolder(path, files);
   GaussianNoiseOperator op_noise(n);
 
   double ret = 0;
@@ -128,8 +113,9 @@ double processError(Entry& e, const fs::path& path, int n) {
   return ret;
 }
 
-int main(int /*argc*/, char** /*argv*/) {
-  fs::path path = "../../images/MDB/MiddEval3-Q";
+int main(int argc, char** argv) {
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv);
+  if (files.empty()) return 1;
 
   std::vector<Entry> filter;
   /*filter.push_back(Entry(new DerivativeGradient<uchar,short, FT, FT, RobertsDerivative<uchar,short>>,"Roberts (2x2)",
@@ -212,12 +198,13 @@ int main(int /*argc*/, char** /*argv*/) {
     int inner_row = 1;
     for_each(filter.begin(), filter.end(), [&](Entry& e) {
       table[static_cast<size_t>(inner_row++)][static_cast<size_t>(col)] =
-          utility::format("%.3f", processError(e, path, 10 * col));
+          utility::format("%.3f", processError(e, files, 10 * col));
     });
   }
 
+  fs::create_directories("results");
   std::ofstream ofs;
-  ofs.open("noise_error.csv");
+  ofs.open("results/noise_error.csv");
 
   for_each(table.begin(), table.end(), [&](const std::vector<std::string>& col) {
     for_each(col.begin(), col.end(), [&](const std::string& cell) {

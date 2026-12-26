@@ -23,6 +23,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/line_descriptor/descriptor.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
@@ -54,8 +55,9 @@ int main(int argc, char** argv) {
   cv::Mat src2 = imread(filename2, IMREAD_GRAYSCALE);
 
   if (src1.empty() || src2.empty()) {
-    cout << "Can not open files" << endl;
-    return -1;
+    cout << "Can not open the stereo images. Pass a left and a right image, or download the Middlebury images"
+         << " with tools/scripts/setup_mdb_dataset.sh --resolution H" << endl;
+    return 1;
   }
 
   resize(src1, src1, Size(0, 0), 0.6, 0.6);
@@ -69,10 +71,10 @@ int main(int argc, char** argv) {
   lsd1.detect(src1);
   lsd2.detect(src2);
 
-  //    imshow("dx", lsd1.imageData()[0]);
-  //    imshow("dy", lsd1.imageData()[1]);
+  //    showImage("dx", lsd1.imageData()[0]);
+  //    showImage("dy", lsd1.imageData()[1]);
 
-  //    waitKey();
+  //    waitForKey();
 
   cv::Mat dsc1, dsc2;
 
@@ -255,12 +257,12 @@ int main(int argc, char** argv) {
   cv::Mat im2 = drawLines<MyFloat>(src2, lsd2.lineSegments());
   //    cv::resize(im1, im1, cv::Size(im1.size().width / 2, im1.size().height / 2));
   //    cv::resize(im2, im2, cv::Size(im2.size().width / 2, im2.size().height / 2));
-  imshow("Detected Lines Img1", im1);
-  imshow("Detected Lines Img2", im2);
+  showImage("Detected Lines Img1", im1);
+  showImage("Detected Lines Img2", im2);
 
   cv::Mat im3 = drawMatches<MyFloat>(src1, lsd1.lineSegments(), src2, lsd2.lineSegments(), pmatches);
   //    cv::resize(im3, im3, cv::Size(im3.size().width / 2, im3.size().height / 2));
-  imshow("Detected matches pmatches - wenig aber gut", im3);
+  showImage("Detected matches pmatches - wenig aber gut", im3);
 
 
   std::vector<cv::line_descriptor::KeyLine> klV1, klV2;
@@ -271,14 +273,14 @@ int main(int argc, char** argv) {
   for (size_t j = 0; j < lsd2.lineSegments().size(); j++) {
     klV2.push_back(lineSegment2KeyLine(lsd2.lineSegments()[j], src2));
   }
-  imshow("Detected matches flann - schlecht",
-         drawKeyLineMatches<MyFloat, DescriptorMatch<MyFloat>>(src1, klV1, src2, klV2, flannMatches));
+  showImage("Detected matches flann - schlecht",
+            drawKeyLineMatches<MyFloat, DescriptorMatch<MyFloat>>(src1, klV1, src2, klV2, flannMatches));
 
-  imshow("Detected matches mbfmatches - schlecht",
-         drawKeyLineMatches<MyFloat, DescriptorMatch<MyFloat>>(src1, klV1, src2, klV2, mbfmatches));
+  showImage("Detected matches mbfmatches - schlecht",
+            drawKeyLineMatches<MyFloat, DescriptorMatch<MyFloat>>(src1, klV1, src2, klV2, mbfmatches));
 
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }
