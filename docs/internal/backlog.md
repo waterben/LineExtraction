@@ -14,14 +14,6 @@ come; each one would have caught a bug that was fixed by hand instead.
   Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
   to record the cost, on a fixed machine.
 
-## Detectors
-
-- **`LsdFBW` ignores an angle tolerance set after its construction.** The
-  setter `angleThreshold()` and the parameter `angle_th` store the value, but
-  `prec_` and `nang_`, which the detection reads, are computed in the
-  constructor only (`lsd/lsd_fbw.hpp`). The presets and `DetectorProfile` set
-  `angle_th` in this way. After a fix, search its presets again.
-
 ## Line Analyzer as a web app
 
 A Python package shows the Line Analyzer in Jupyter, in other web pages and on
@@ -90,32 +82,15 @@ another number format, and no work for a layer or a table row nobody looks at.
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth
   fixing if the web version replaces it.
-- **Painted patterns do not lie on the surfaces.** `render_textured`
-  (`python/lsfm/synthetic/renderer.py`) paints the brick, shingle and grass
-  patterns in image space, starting at the bounding box of each face. In a
-  stereo pair their lines get the depth of the box's corner, not of the
-  surface: 18 of the 47 lines `demo_stereo_reconstruction` keeps are off by
-  10 % or more, with a reprojection error near zero. Map the pattern onto the
-  face instead.
+- **`setup_york_urban.sh` turns off the certificate check.** When the server's
+  certificate cannot be verified, the script downloads the archive again without
+  the check. The server leaves out an intermediate certificate, so this is the
+  usual case. Stop there and ask for `--file`, or compare a checksum. Its photos
+  also differ from those of `setup_york_urban_lines.sh`, and both write to the same
+  folder, so the scores in `results.md` come out only with the latter's.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
-- **Some detectors crash on very small and very wide images.** With a side of 1
-  pixel `LsdBurns` and `LsdFBW` can loop forever, and they, `LsdCC` and `LsdCP`
-  can segfault. From a width of 32767 the row offsets of `LsdCC`, `LsdCP`,
-  `LsdEL` and `LsdEP` overflow their 16 bit (`edge/edge_linking.hpp`,
-  `edge/edge_pattern.hpp`, `lsd/lsd_cc.hpp`, `lsd/lsd_cp.hpp`). `lsfm_analyzer`
-  refuses both sizes; the library should refuse or handle them itself.
-- **Detectors do not check their parameters.** A value of the right type can
-  crash or hang a detection: a minimum of 0 pixels (`LsdBurns`, `LsdCC`), no
-  or 100 million partitions (`LsdBurns`), a minimum of 65536 pixels, whose
-  square overflows (`LsdCC`, `LsdBurns`, `LsdFBW`), segments of one pixel with a
-  small split distance (`LsdCC`), a negative split distance (`LsdCC`, `LsdEL`)
-  or gap (`LsdEP`), and fine or coarse Hough steps. `lsfm_analyzer` keeps a
-  table of bounds for these; the library should check them.
-- **Some lines are not numbers.** The `accurate` preset of `LsdCC`, `LsdCP` and
-  `LsdEP` gives 3 lines with NaN on `resources/windmill.jpg`, and `LsdEL` and
-  `LsdEP` give one at a split distance from 4 to 9.4.
 - **Two layers of `LsdBurns` are always black.** `getArea` (`lsd/lsd_burns.hpp`)
   clears the partition maps while it collects the areas, so `pmap` and `spmap`
   are all 0 after a detection.
