@@ -45,3 +45,39 @@ def test_york_urban_counts_pixels_from_one(
     lines = np.array([[1.0, 1.0], [101.0, 20.5]])
     io.savemat(str(tmp_path / "aLinesAndVP.mat"), {"lines": lines})
     assert run(monkeypatch, "york_urban", tmp_path) == ("a.jpg", [0, 0, 100, 19.5])
+
+
+def test_all_york_urban_lines_follow_the_split_of_the_photos(tmp_path: Path) -> None:
+    """Photos count from 1 by name; empty and repeated rows are left out."""
+    io = pytest.importorskip("scipy.io")
+    for number, name in enumerate("abc", start=1):
+        (tmp_path / f"{name}.jpg").touch()
+        row = [number, 0.0, 9.0, 9.0]
+        lines = np.array([row, row, [0.0, 0.0, 0.0, 0.0]])
+        io.savemat(str(tmp_path / f"{name}_GND.mat"), {"line_gnd": lines})
+    io.savemat(
+        str(tmp_path / "ECCV_TrainingAndTestImageNumbers.mat"),
+        {"trainingSetIndex": np.array([[3], [1]]), "testSetIndex": np.array([[2]])},
+    )
+
+    def photos(split: str) -> list[tuple[str, float]]:
+        lines = convert.convert_york_urban_lines(tmp_path, tmp_path, split)
+        return [(line.image_name, line.x1) for line in lines]
+
+    assert photos("all") == [("a.jpg", 1), ("b.jpg", 2), ("c.jpg", 3)]
+    assert photos("train") == [("c.jpg", 3), ("a.jpg", 1)]
+    assert photos("test") == [("b.jpg", 2)]
+
+
+def test_all_york_urban_lines_move_by_their_own_offset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The center of the first pixel moves from 0.7 to 0."""
+    io = pytest.importorskip("scipy.io")
+    (tmp_path / "a.jpg").touch()
+    lines = np.array([[0.7, 0.7, 100.7, 20.2]])
+    io.savemat(str(tmp_path / "a_GND.mat"), {"line_gnd": lines})
+    assert run(monkeypatch, "york_urban_lines", tmp_path) == (
+        "a.jpg",
+        [0, 0, 100, 19.5],
+    )

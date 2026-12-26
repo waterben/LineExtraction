@@ -43,7 +43,9 @@ def test_a_kept_variant_scores_like_a_new_one(tmp_path: Path, name: str) -> None
     def score(keep: bool) -> list[op.Sample]:
         variant = dataclasses.replace(detector, keep=keep)
         return op.score_samples(
-            op.SearchJob(variant, images, [csv_path], 5, 5.0, 42, False, False)
+            op.SearchJob(
+                variant, images, [csv_path], 5, "endpoints", 5.0, 42, False, False
+            )
         )
 
     kept = score(True)

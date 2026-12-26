@@ -17,6 +17,7 @@ The `algorithm` library sits on top of the detection modules (`lsd`, `lfd`,
 | **LineMerge** | `line_merge.hpp` | Merge collinear / near-collinear segments (legacy) |
 | **LineConnect** | `line_connect.hpp` | Connect nearby segments via gradient evidence (legacy) |
 | **AccuracyMeasure** | `accuracy_measure.hpp` | Precision, recall, F1, and sAP metrics |
+| **CoverageMeasure** | `accuracy_measure.hpp` | Precision, recall and F1 by the length that lines share |
 | **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format |
 | **ParamOptimizer** | `param_search.hpp` | Automated parameter search (grid + random) |
 | **PrecisionOptimize** | `precision_optimize.hpp` | Sub-pixel line refinement (L-BFGS-B) |
@@ -35,6 +36,7 @@ ValueManager (from libs/utility)
   └── PrecisionOptimize       — L-BFGS-B sub-pixel optimization
 
 AccuracyMeasure<FT>           — detection quality metrics
+CoverageMeasure<FT>           — the same by shared length, for complete ground truth
 GroundTruthLoader             — CSV I/O for ground truth segments
 
 SearchStrategy (abstract)
@@ -285,6 +287,38 @@ double sap = measure.structural_ap(detected, ground_truth,
 ```
 
 Averages F1 across multiple distance thresholds in one call.
+
+### CoverageMeasure
+
+Computes precision, recall and F1 by length instead of by segment. A piece of a
+segment is covered if a segment of the other set runs beside it, by default within
+2 px and 10 degrees:
+
+- **precision** is the covered share of the detected length,
+- **recall** is the covered share of the ground truth length.
+
+```
+  GT:  ════════════════════
+  Det: ───────    ─────────────      found: 16 of 20 → recall 0.8
+                                     right: 16 of 20 → precision 0.8
+```
+
+`AccuracyMeasure` counts a line found in two pieces as one miss and two errors, here
+it counts for what the pieces cover. Use it only with ground truth that marks every
+line, such as `york_urban_lines_gt.csv`
+([Resources](../../resources/README.md#every-line-of-york-urban)): where only the main
+lines are marked, all others a detector finds count as wrong. A line found twice is
+not punished, so look at the number of segments as well.
+
+```cpp
+lsfm::CoverageMeasure<double> measure(/*max_distance=*/2.0, /*max_angle=*/10.0);
+lsfm::CoverageResult result = measure.evaluate(detected, ground_truth);
+
+std::cout << result.precision << " " << result.recall << " " << result.f1 << "\n"
+          << result.truth_covered << " of " << result.truth_length << " px found\n";
+```
+
+`ParamOptimizer::set_measure(OptimMeasure::COVERAGE)` makes a parameter search use it.
 
 ### GroundTruthLoader
 
@@ -549,12 +583,13 @@ Each of the 9 detectors has its own mapping function (`map_lsd_cc()`, etc.)
 that translates the 4 human-readable sliders to a `ParamConfig` vector:
 
 1. With all sliders at 50, a detector gets its "balanced" preset of
-   `resources/presets/lsd_presets.json`, the best F1 of a search on York Urban.
+   `resources/presets/lsd_presets.json`, the best F1 of a search on York Urban with
+   every line marked.
    Parameters the preset does not name keep the detector's default there.
 2. From there, each slider moves its parameters toward one value at 0 and
    another one at 100, thresholds in logarithmic steps (e.g., `detail 0%→50%→100%`
-   maps `quant_error 9→5.2→2.4` for LsdFGioi). The ends of `detail` have about
-   the thresholds of the "fast" and the "accurate" preset.
+   maps `quant_error 8.8→6.5→3.3` for LsdFGioi). At `detail` 0 they are about those
+   of the "fast" preset, at 100 about half of those in the middle.
 3. Threshold-related parameters are multiplied by the combined adaptive
    factor `contrast_factor * noise_factor`.
 4. The resulting `ParamConfig` can be injected into a detector via
@@ -751,7 +786,10 @@ This applies to:
 | `GridSearchStrategy` | `GridSearchStrategy` | — |
 | `RandomSearchStrategy` | `RandomSearchStrategy` | — |
 | `ParamOptimizer` | `ParamOptimizer` | — |
+| `CoverageMeasure` | `CoverageMeasure<double>` | (default) |
+| `CoverageMeasure_f32` | `CoverageMeasure<float>` | `_f32` |
 | `AccuracyResult` | `AccuracyResult` | — |
+| `CoverageResult` | `CoverageResult` | — |
 | `EvalResult` | `EvalResult` | — |
 | `SearchResult` | `SearchResult` | — |
 | `ImageProperties` | `ImageProperties` | — |
@@ -799,7 +837,7 @@ libs/algorithm/
 ├── BUILD.bazel                              # Bazel build (project_cc_* macros)
 ├── README.md                                # This file
 ├── include/algorithm/
-│   ├── accuracy_measure.hpp                 # AccuracyMeasure, AccuracyResult
+│   ├── accuracy_measure.hpp                 # AccuracyMeasure, CoverageMeasure and their results
 │   ├── detector_profile.hpp                 # DetectorProfile, DetectorId
 │   ├── ground_truth.hpp                     # GroundTruthEntry, GroundTruthLoader
 │   ├── image_analyzer.hpp                   # ImageAnalyzer, ImageProperties, ProfileHints
@@ -829,16 +867,17 @@ libs/algorithm/
 
 ### C++ Tests (Google Test)
 
-**test_algorithm** (30 tests):
+**test_algorithm** (36 tests):
 
 | Suite | Tests | Description |
 |-------|-------|-------------|
 | `LineMergeTest` | 6 | Collinear merge, distant preserve, perpendicular, empty, single, AVG |
 | `LineConnectTest` | 3 | Empty input, single segment, ValueManager |
 | `AccuracyMeasureTest` | 7 | Perfect match, no detections, all FP, partial, both empty, reversed, sAP |
+| `CoverageMeasureTest` | 5 | Pieces of a line, overlapping pieces, tolerances, slanted segment, empty sets |
 | `GridSearchTest` | 5 | Single param, two params, empty space, int, bool |
 | `RandomSearchTest` | 3 | Correct count, reproducible, within bounds |
-| `ParamOptimizerTest` | 3 | Basic optimization, progress callback, cancellation |
+| `ParamOptimizerTest` | 4 | Basic optimization, search by coverage, progress callback, cancellation |
 | `GroundTruthTest` | 1 | make_entry |
 | `SearchResultTest` | 1 | top_n |
 
@@ -861,6 +900,7 @@ parameters, and `DetectorProfile` with every slider at 50 gives the "balanced" o
 | `TestLineMerge` | 4 | Construction, collinear merge, distant preserve, empty |
 | `TestLineConnect` | 2 | Construction, empty input |
 | `TestAccuracyMeasure` | 4 | Perfect match, no detections, threshold property, sAP |
+| `TestCoverageMeasure` | 2 | Pieces of a line, search by coverage |
 | `TestGroundTruth` | 2 | make_entry, repr |
 | `TestSearchStrategy` | 4 | Grid single param, grid bool, random count, reproducible |
 | `TestParamOptimizer` | 2 | Construction, basic optimization |

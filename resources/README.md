@@ -17,6 +17,7 @@ resources/
     ├── BUILD.bazel          # Bazel filegroups for all datasets
     ├── ground_truth/        # CSV ground truth annotations
     │   ├── york_urban_gt.csv        # 12,122 segments from 102 images
+    │   ├── york_urban_lines_gt.csv  # 69,021 segments, every line in the same images
     │   ├── wireframe_gt.csv         # 34,287 segments from ~5,000 images
     │   ├── example_gt.csv           # GT for synthetic_simple.png
     │   ├── example_challenge_gt.csv # GT for synthetic_challenge.png
@@ -68,6 +69,29 @@ resources/
 ```
 
 This downloads the dataset (~30 MB), extracts images to `resources/datasets/YorkUrban/images/`, and converts `.mat` annotations to `resources/datasets/ground_truth/york_urban_gt.csv`.
+
+#### Every line of York Urban
+
+York Urban marks only the main lines of buildings and rooms. Cho, Yuille and Lee marked
+every line in the same photos for their detector Linelet, 69,021 of them. This annotation
+serves to search the detector presets, because an incomplete one counts lines a
+detector rightly finds as errors.
+
+- **Source:** [github.com/NamgyuCho/Linelet-code-and-YorkUrban-LineSegment-DB](https://github.com/NamgyuCho/Linelet-code-and-YorkUrban-LineSegment-DB) (Cho, Yuille & Lee, TPAMI 2018)
+- **License:** none stated. Never commit the data or files converted from it.
+
+```bash
+./tools/scripts/setup_york_urban_lines.sh
+
+# With an archive downloaded by hand
+./tools/scripts/setup_york_urban_lines.sh --file /path/to/YorkUrban-LineSegment.zip
+```
+
+This downloads 97 MB with the photos in it and writes three files to
+`resources/datasets/ground_truth/`: `york_urban_lines_gt.csv` with all photos, and
+`york_urban_lines_train_gt.csv` and `york_urban_lines_test_gt.csv` with the two halves
+of York Urban's own split. Presets are searched on the first half and tested on the
+second.
 
 ### Wireframe Dataset
 
@@ -238,7 +262,8 @@ photo.jpg,299.47,20.23,209.71,160.07
 Multiple segments per image are represented as multiple rows with the same `image_name`.
 
 The center of the first pixel lies at (0, 0), as the detectors count. The York Urban
-annotations put it at (1, 1) and those of Wireframe at (0.5, 0.5), so
+annotations put it at (1, 1), those of every York Urban line at (0.7, 0.7) and those of
+Wireframe at (0.5, 0.5), so
 `tools/scripts/convert_ground_truth.py` moves them. Run a setup script again to write
 its CSV file anew with the current converter; it does not download the images twice.
 
@@ -279,28 +304,34 @@ Presets are pre-computed optimal parameter configurations for all 9 LSD detector
 
 | Profile | Optimization Target | Description |
 |---------|---------------------|-------------|
-| **Fast** | Precision | Fewer but more accurate detections, at least half of the lines "balanced" finds |
-| **Balanced** | F1 score | Best trade-off between precision and recall |
-| **Accurate** | Recall | Maximum detection coverage |
+| **Fast** | Precision | Fewer but more accurate detections, at least half of what "balanced" finds |
+| **Balanced** | F1 score | Best trade-off between precision and recall with at most 400 lines per photo of 640 x 480 px |
+| **Accurate** | Recall | Most of the lines, with at least three quarters of the precision of "balanced" |
+
+The scores compare lengths, on photos in which every line is marked: precision is the
+share of the detected length that lies on a marked line, recall the share of the marked
+length that is detected.
 
 ### Preset File Structure
 
 ```json
 {
   "metadata": {
-    "ground_truth_files": ["resources/datasets/ground_truth/york_urban_gt.csv"],
-    "num_images": 102,
-    "num_gt_segments": 12122,
+    "ground_truth_files": ["resources/datasets/ground_truth/york_urban_lines_train_gt.csv"],
+    "num_images": 51,
+    "num_gt_segments": 32549,
     "num_samples": 500,
-    "match_threshold": 5.0,
+    "measure": "coverage",
     "seed": 42,
-    "min_recall_share": 0.5
+    "max_lines": 400.0,
+    "min_recall_share": 0.5,
+    "min_precision_share": 0.75
   },
   "detectors": {
     "LsdCC": {
-      "fast":     { "params": { ... }, "score": 0.229, ... },
-      "balanced": { "params": { ... }, "score": 0.190, ... },
-      "accurate": { "params": { ... }, "score": 0.507, ... }
+      "fast":     { "params": { ... }, "score": 0.935, ... },
+      "balanced": { "params": { ... }, "score": 0.692, ... },
+      "accurate": { "params": { ... }, "score": 0.817, ... }
     },
     ...
   }
@@ -312,20 +343,25 @@ Presets are pre-computed optimal parameter configurations for all 9 LSD detector
 Use the preset optimization tool to generate presets for your own datasets:
 
 ```bash
-# Generate presets using York Urban ground truth
+# Generate the shipped presets
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --max-lines 400 \
     --output $PWD/resources/presets/lsd_presets.json \
-    --samples 300 --jobs 4
+    --samples 500 --jobs 4
 
 # Optimize specific detectors only
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --max-lines 400 \
     --detectors LsdCC LsdFGioi LsdEDLZ \
     --samples 100
 ```
+
+`--measure coverage` needs ground truth that marks every line. Leave it out for an
+annotation of the main lines only; the presets then find less.
 
 ## Adding New Datasets
 
@@ -348,7 +384,7 @@ To add a new image dataset for evaluation:
 
    ```bash
    python tools/scripts/convert_ground_truth.py \
-       --dataset <york_urban|wireframe> \
+       --dataset <york_urban|york_urban_lines|wireframe> \
        --input-dir /path/to/annotations \
        --image-dir /path/to/images \
        --output resources/datasets/ground_truth/my_dataset_gt.csv

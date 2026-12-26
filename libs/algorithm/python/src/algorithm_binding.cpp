@@ -174,6 +174,27 @@ void bind_accuracy_measure(py::module_& m, const std::string& suffix) {
           "Compute structural AP averaging F1 across thresholds.")
       .def("__repr__",
            [cls](const AM& self) { return "<" + cls + "(threshold=" + std::to_string(self.threshold()) + ")>"; });
+
+  using CM = CoverageMeasure<FT>;
+  const std::string coverage_cls = "CoverageMeasure" + suffix;
+  py::class_<CM>(m, coverage_cls.c_str(),
+                 ("Comparison of detected segments with ground truth by length" + suffix +
+                  ".\n\n"
+                  "A piece of a segment is covered if a segment of the other set runs\n"
+                  "beside it. Needs ground truth that marks every line.")
+                     .c_str())
+      .def(py::init<double, double>(), py::arg("max_distance") = 2.0, py::arg("max_angle") = 10.0,
+           "Construct with the largest distance in pixels and the largest angle in degrees.")
+      .def_property_readonly("max_distance", &CM::max_distance, "Largest distance of a match in pixels.")
+      .def_property_readonly("max_angle", &CM::max_angle, "Largest angle of a match in degrees.")
+      .def("evaluate", &CM::evaluate, py::arg("detected"), py::arg("ground_truth"),
+           "Compare detected segments with ground truth.\n\n"
+           "Returns:\n"
+           "    CoverageResult with precision, recall, F1 and the lengths in pixels.")
+      .def("__repr__", [coverage_cls](const CM& self) {
+        return "<" + coverage_cls + "(max_distance=" + std::to_string(self.max_distance()) +
+               ", max_angle=" + std::to_string(self.max_angle()) + ")>";
+      });
 }
 
 // ============================================================================
@@ -226,6 +247,24 @@ void bind_search_strategy(py::module_& m) {
         return os.str();
       });
 
+  // CoverageResult (bound once, used by all CoverageMeasure variants)
+  py::class_<CoverageResult>(m, "CoverageResult",
+                             "Result of a comparison by length.\n\n"
+                             "Contains precision, recall, F1, and the lengths in pixels.")
+      .def(py::init<>())
+      .def_readwrite("precision", &CoverageResult::precision, "Share of the detected length on ground truth.")
+      .def_readwrite("recall", &CoverageResult::recall, "Share of the ground truth length that is detected.")
+      .def_readwrite("f1", &CoverageResult::f1, "F1 score.")
+      .def_readwrite("detected_length", &CoverageResult::detected_length)
+      .def_readwrite("detected_covered", &CoverageResult::detected_covered)
+      .def_readwrite("truth_length", &CoverageResult::truth_length)
+      .def_readwrite("truth_covered", &CoverageResult::truth_covered)
+      .def("__repr__", [](const CoverageResult& r) {
+        std::ostringstream os;
+        os << "CoverageResult(precision=" << r.precision << ", recall=" << r.recall << ", f1=" << r.f1 << ")";
+        return os.str();
+      });
+
   // ParamRange
   py::class_<ParamRange>(m, "ParamRange", "Defines a parameter's search range.")
       .def(py::init<const std::string&, double, double, double>(), py::arg("name"), py::arg("min_val"),
@@ -253,6 +292,11 @@ void bind_search_strategy(py::module_& m) {
       .value("F1", OptimMetric::F1, "F1 score (harmonic mean of precision/recall).")
       .value("PRECISION", OptimMetric::PRECISION, "Precision only.")
       .value("RECALL", OptimMetric::RECALL, "Recall only.");
+
+  // OptimMeasure enum
+  py::enum_<OptimMeasure>(m, "OptimMeasure", "How ParamOptimizer compares detections with ground truth.")
+      .value("ENDPOINTS", OptimMeasure::ENDPOINTS, "AccuracyMeasure: whole segments, by their endpoints.")
+      .value("COVERAGE", OptimMeasure::COVERAGE, "CoverageMeasure: the shared length.");
 
   // SearchStrategy base class (abstract — not directly constructible)
   // The py::class_ registers the type with the module; nothing else names it.
@@ -318,6 +362,7 @@ void bind_param_optimizer(py::module_& m) {
           "Parameter configuration as list of dicts.")
       .def_readwrite("accuracy", &EvalResult::accuracy)
       .def_readwrite("score", &EvalResult::score)
+      .def_readwrite("mean_detections", &EvalResult::mean_detections, "Mean number of segments per image.")
       .def("__repr__", [](const EvalResult& r) { return "<EvalResult(score=" + std::to_string(r.score) + ")>"; });
 
   // SearchResult — best_params converted to Python dicts
@@ -347,6 +392,8 @@ void bind_param_optimizer(py::module_& m) {
            "    metric: Optimization metric (F1, PRECISION, RECALL).\n"
            "    match_threshold: Endpoint distance threshold for matching.\n"
            "    verbose: Enable verbose output.")
+      .def_property("measure", &ParamOptimizer::measure, &ParamOptimizer::set_measure,
+                    "How detections are compared with the ground truth (OptimMeasure).")
       .def(
           "optimize",
           [](ParamOptimizer& self, SearchStrategy& strategy, const SearchSpace& space,

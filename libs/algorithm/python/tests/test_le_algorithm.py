@@ -96,6 +96,37 @@ class TestAccuracyMeasure:
         assert sap == pytest.approx(1.0)
 
 
+class TestCoverageMeasure:
+    """Tests for CoverageMeasure and CoverageResult bindings."""
+
+    def test_pieces_of_a_line(self) -> None:
+        measure = le_algorithm.CoverageMeasure(max_distance=2.0, max_angle=10.0)
+        pieces = [_make_segment(0, 0, 30, 0), _make_segment(60, 0, 100, 0)]
+        result = measure.evaluate(pieces, [_make_segment(0, 0, 100, 0)])
+        assert result.precision == pytest.approx(1.0)
+        assert result.recall == pytest.approx(0.7)
+        assert result.truth_covered == pytest.approx(70.0)
+        assert "CoverageResult" in repr(result)
+
+    def test_optimizer_uses_it(self) -> None:
+        optimizer = le_algorithm.ParamOptimizer()
+        assert optimizer.measure == le_algorithm.OptimMeasure.ENDPOINTS
+        optimizer.measure = le_algorithm.OptimMeasure.COVERAGE
+        line = [_make_segment(0, 0, 100, 0)]
+        result = optimizer.optimize(
+            le_algorithm.GridSearchStrategy(),
+            [le_algorithm.ParamRange("p", 0.0, 0.0, 1.0)],
+            [("a.png", np.zeros((4, 4), np.uint8))],
+            [le_algorithm.GroundTruthLoader.make_entry("a.png", line)],
+            lambda _image, _params: [
+                _make_segment(0, 0, 50, 0),
+                _make_segment(50, 0, 100, 0),
+            ],
+        )
+        assert result.best_score == pytest.approx(1.0)
+        assert result.all_results[0].mean_detections == 2
+
+
 class TestGroundTruth:
     """Tests for GroundTruthLoader and GroundTruthEntry bindings."""
 

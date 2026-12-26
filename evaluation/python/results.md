@@ -1,7 +1,7 @@
 # Parameter Optimization — Detection Statistics
 
-Evaluation of all 9 LSD detectors on the **York Urban** dataset (102 images,
-12 122 ground-truth line segments) using three parameter strategies:
+Evaluation of all 9 LSD detectors on 51 photos of the **York Urban** dataset in which
+**every line is marked** (36,472 lines), using three parameter strategies:
 
 | Strategy     | Description |
 |:-------------|:------------|
@@ -9,72 +9,94 @@ Evaluation of all 9 LSD detectors on the **York Urban** dataset (102 images,
 | **profile**  | `DetectorProfile(50, 50, 50, 50)` — neutral sliders, no adaptive factors: the "balanced" preset. |
 | **adaptive** | `DetectorProfile.from_image(img)` — image-adaptive profile. |
 
-Matching threshold: 5 px (endpoint distance), the default of
-`detector_statistics.py`.
+The 51 photos are the test half of the dataset's own split. The presets were chosen
+on the other half, so no photo here took part in the search.
+
+## What the scores count
+
+York Urban's own annotation marks 12,122 lines on its 102 photos, only those that
+follow the three main directions of the scene. The authors of Linelet marked 69,021
+lines on the same photos (`york_urban_lines` in
+[resources/README.md](../../resources/README.md)). With the first annotation about
+five of six real lines count as wrong detections, so the scores here use the second.
+
+The scores compare lengths (`CoverageMeasure`): a detected and a marked line share
+the part in which they lie within 2 px of each other and differ by at most 10° in
+direction.
+
+- **Precision (P)** is the share of the detected length that lies on marked lines.
+- **Recall (R)** is the share of the marked length that is detected.
+- A line that a detector breaks into pieces still counts as found. The number of
+  lines per image tells how much it breaks them.
 
 The annotations are in the detectors' pixel coordinates, with the center of the
-first pixel at 0: `tools/scripts/convert_ground_truth.py` subtracts 1 px on York
-Urban and 0.5 px on Wireframe.
+first pixel at 0: `tools/scripts/convert_ground_truth.py` subtracts 0.7 px for this
+annotation and 0.5 px on Wireframe.
 
-Both sections come from one optimized build (`-c opt`) and one machine (4 cores
-of an Intel Xeon at 2.1 GHz, December 2026), one detector at a time:
+All numbers come from one optimized build (`-c opt`) and one machine (4 cores of an
+Intel Xeon at 2.1 GHz, December 2026). The times were taken with one detector at a
+time:
 
 ```bash
-bazel run -c opt //evaluation/python:detector_statistics -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+bazel run -c opt //evaluation/python:detector_statistics -- --measure coverage \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images
-bazel run -c opt //evaluation/python:detector_statistics -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/wireframe_gt.csv \
-    --image-dir $PWD/resources/datasets/Wireframe/images --max-images 50
 ```
 
-A second run gives the same scores and detection counts. The times moved by up to
-about 40% between the two runs, so a smaller difference between two detectors
-means nothing.
+A second run gives the same scores and detection counts. The times move by up to
+about 40% between two runs, so a smaller difference between two detectors means
+nothing.
 
 ---
 
 ## Presets
 
-The three presets of each detector in `resources/presets/lsd_presets.json`, on
-all images of both sets. `optimize_presets.py` chose them on **York Urban** (102
-images, 500 random parameter sets per detector and 501 near the best of them).
-**Wireframe** (462 images) took no part in the search.
+The three presets of each detector in `resources/presets/lsd_presets.json`.
+`optimize_presets.py` chose them on the 51 York Urban photos of the training half
+(32,549 lines), among 500 random parameter sets per detector and 501 near the best
+of them:
 
-- **balanced** is the set with the best F1.
-- **accurate** is the set with the best recall. Its precision is very low.
-- **fast** is the set with the best precision among those that reach at least half
-  of the recall of "balanced".
+- **balanced** is the set with the best F1 among those that give at most 400 lines per
+  image. The F1 of "accurate" shows that more lines can score still higher, but they
+  slow down whatever uses them, and most of them are short.
+- **fast** is the set with the best precision among those with at most 400 lines and
+  at least half of the recall of "balanced".
+- **accurate** is the set with the best recall among those with at least three
+  quarters of the precision of "balanced", with any number of lines.
 
-| Detector   | Preset   | York P | York R | York F1 | York det/img | Wireframe P | Wireframe R | Wireframe F1 | Wireframe det/img |
-|:-----------|:---------|-------:|-------:|--------:|-------------:|------------:|------------:|-------------:|------------------:|
-| LsdCC      | fast     | 0.229 | 0.143 | 0.157 |    50 | 0.321 | 0.126 | 0.170 |    29 |
-| LsdCC      | balanced | 0.171 | 0.283 | 0.190 |   169 | 0.219 | 0.264 | 0.229 |    95 |
-| LsdCC      | accurate | 0.026 | 0.507 | 0.048 |  2921 | 0.028 | 0.525 | 0.053 |  1752 |
-| LsdCP      | fast     | 0.237 | 0.129 | 0.147 |    44 | 0.313 | 0.106 | 0.149 |    25 |
-| LsdCP      | balanced | 0.173 | 0.254 | 0.184 |   138 | 0.234 | 0.217 | 0.216 |    71 |
-| LsdCP      | accurate | 0.012 | 0.471 | 0.023 |  5718 | 0.012 | 0.482 | 0.022 |  3812 |
-| LsdBurns   | fast     | 0.269 | 0.154 | 0.171 |    49 | 0.334 | 0.145 | 0.191 |    32 |
-| LsdBurns   | balanced | 0.196 | 0.302 | 0.212 |   150 | 0.249 | 0.274 | 0.250 |    84 |
-| LsdBurns   | accurate | 0.012 | 0.508 | 0.023 |  6651 | 0.012 | 0.540 | 0.024 |  4357 |
-| LsdFBW     | fast     | 0.275 | 0.166 | 0.182 |    50 | 0.341 | 0.139 | 0.186 |    30 |
-| LsdFBW     | balanced | 0.194 | 0.327 | 0.217 |   174 | 0.241 | 0.300 | 0.257 |    97 |
-| LsdFBW     | accurate | 0.015 | 0.520 | 0.028 |  5307 | 0.016 | 0.545 | 0.031 |  3313 |
-| LsdFGioi   | fast     | 0.284 | 0.151 | 0.172 |    42 | 0.374 | 0.133 | 0.182 |    27 |
-| LsdFGioi   | balanced | 0.208 | 0.300 | 0.217 |   135 | 0.267 | 0.269 | 0.255 |    77 |
-| LsdFGioi   | accurate | 0.082 | 0.496 | 0.133 |   731 | 0.096 | 0.490 | 0.157 |   406 |
-| LsdEDLZ    | fast     | 0.223 | 0.138 | 0.149 |    51 | 0.304 | 0.117 | 0.161 |    28 |
-| LsdEDLZ    | balanced | 0.159 | 0.275 | 0.180 |   181 | 0.206 | 0.238 | 0.212 |    91 |
-| LsdEDLZ    | accurate | 0.033 | 0.412 | 0.059 |  1825 | 0.037 | 0.405 | 0.066 |  1030 |
-| LsdEL      | fast     | 0.178 | 0.130 | 0.131 |    68 | 0.266 | 0.134 | 0.169 |    37 |
-| LsdEL      | balanced | 0.142 | 0.254 | 0.165 |   188 | 0.211 | 0.243 | 0.217 |    89 |
-| LsdEL      | accurate | 0.029 | 0.476 | 0.052 |  2423 | 0.030 | 0.479 | 0.056 |  1440 |
-| LsdEP      | fast     | 0.162 | 0.138 | 0.129 |    81 | 0.241 | 0.145 | 0.171 |    46 |
-| LsdEP      | balanced | 0.128 | 0.268 | 0.157 |   228 | 0.192 | 0.256 | 0.211 |   105 |
-| LsdEP      | accurate | 0.019 | 0.473 | 0.036 |  3651 | 0.019 | 0.484 | 0.037 |  2367 |
-| LsdHoughP  | fast     | 0.087 | 0.069 | 0.065 |   102 | 0.135 | 0.061 | 0.073 |    52 |
-| LsdHoughP  | balanced | 0.068 | 0.119 | 0.077 |   224 | 0.098 | 0.130 | 0.100 |   143 |
-| LsdHoughP  | accurate | 0.024 | 0.191 | 0.040 |  1176 | 0.035 | 0.204 | 0.057 |   654 |
+**Wireframe** (462 images) is a second test. Its annotation leaves out many lines, so a
+precision would say little there: the table gives the share of the marked length
+that is found, and the number of lines.
+
+| Detector   | Preset   | York P | York R | York F1 | York det/img | Wireframe R | Wireframe det/img |
+|:-----------|:---------|-------:|-------:|--------:|-------------:|------------:|------------------:|
+| LsdCC      | fast     | 0.943 | 0.296 | 0.438 |    97 | 0.410 |    55 |
+| LsdCC      | balanced | 0.799 | 0.618 | 0.690 |   375 | 0.683 |   204 |
+| LsdCC      | accurate | 0.622 | 0.819 | 0.700 |  1968 | 0.801 |  1130 |
+| LsdCP      | fast     | 0.947 | 0.276 | 0.415 |    99 | 0.382 |    54 |
+| LsdCP      | balanced | 0.849 | 0.568 | 0.673 |   366 | 0.628 |   188 |
+| LsdCP      | accurate | 0.662 | 0.782 | 0.711 |  1743 | 0.766 |   962 |
+| LsdBurns   | fast     | 0.946 | 0.288 | 0.430 |   192 | 0.414 |   113 |
+| LsdBurns   | balanced | 0.787 | 0.602 | 0.675 |   361 | 0.675 |   207 |
+| LsdBurns   | accurate | 0.629 | 0.778 | 0.688 |  2231 | 0.780 |  1283 |
+| LsdFBW     | fast     | 0.925 | 0.275 | 0.412 |   111 | 0.410 |    73 |
+| LsdFBW     | balanced | 0.839 | 0.589 | 0.683 |   364 | 0.672 |   205 |
+| LsdFBW     | accurate | 0.661 | 0.769 | 0.704 |  2112 | 0.772 |  1210 |
+| LsdFGioi   | fast     | 0.951 | 0.283 | 0.423 |   133 | 0.431 |    92 |
+| LsdFGioi   | balanced | 0.856 | 0.605 | 0.701 |   356 | 0.680 |   212 |
+| LsdFGioi   | accurate | 0.658 | 0.769 | 0.705 |   913 | 0.784 |   505 |
+| LsdEDLZ    | fast     | 0.941 | 0.272 | 0.409 |    98 | 0.394 |    58 |
+| LsdEDLZ    | balanced | 0.832 | 0.567 | 0.667 |   364 | 0.632 |   196 |
+| LsdEDLZ    | accurate | 0.674 | 0.698 | 0.679 |  1144 | 0.715 |   660 |
+| LsdEL      | fast     | 0.868 | 0.224 | 0.345 |   167 | 0.331 |   109 |
+| LsdEL      | balanced | 0.777 | 0.492 | 0.596 |   389 | 0.565 |   190 |
+| LsdEL      | accurate | 0.594 | 0.745 | 0.655 |  1518 | 0.752 |   853 |
+| LsdEP      | fast     | 0.889 | 0.241 | 0.369 |   242 | 0.319 |   122 |
+| LsdEP      | balanced | 0.780 | 0.508 | 0.608 |   388 | 0.584 |   188 |
+| LsdEP      | accurate | 0.614 | 0.748 | 0.668 |  1522 | 0.749 |   853 |
+| LsdHoughP  | fast     | 0.864 | 0.179 | 0.290 |   112 | 0.274 |    64 |
+| LsdHoughP  | balanced | 0.584 | 0.350 | 0.414 |   339 | 0.431 |   158 |
+| LsdHoughP  | accurate | 0.432 | 0.502 | 0.442 |  1044 | 0.600 |   594 |
 
 ### Variants of LsdEL
 
@@ -82,87 +104,96 @@ The Line Analyzer's 15 variants of `LsdEL` differ in what finds the edges: anoth
 gradient, a quadrature filter or phase congruency. Each has presets of its own, from
 the same search as above.
 
-| Detector         | Preset   | York P | York R | York F1 | York det/img | Wireframe P | Wireframe R | Wireframe F1 | Wireframe det/img |
-|:-----------------|:---------|-------:|-------:|--------:|-------------:|------------:|------------:|-------------:|------------------:|
-| LsdEL QFSt Odd   | fast     | 0.225 | 0.108 | 0.129 |    36 | 0.315 | 0.095 | 0.138 |    21 |
-| LsdEL QFSt Odd   | balanced | 0.161 | 0.214 | 0.164 |   119 | 0.233 | 0.200 | 0.206 |    64 |
-| LsdEL QFSt Odd   | accurate | 0.020 | 0.458 | 0.037 |  3397 | 0.019 | 0.458 | 0.037 |  2213 |
-| LsdEL SQ Odd     | fast     | 0.211 | 0.136 | 0.144 |    55 | 0.288 | 0.130 | 0.170 |    32 |
-| LsdEL SQ Odd     | balanced | 0.149 | 0.271 | 0.174 |   195 | 0.205 | 0.261 | 0.221 |   100 |
-| LsdEL SQ Odd     | accurate | 0.023 | 0.484 | 0.043 |  3044 | 0.024 | 0.495 | 0.046 |  1888 |
-| LsdEL SQF Odd    | fast     | 0.206 | 0.118 | 0.132 |    48 | 0.296 | 0.119 | 0.160 |    28 |
-| LsdEL SQF Odd    | balanced | 0.159 | 0.227 | 0.166 |   147 | 0.223 | 0.227 | 0.216 |    79 |
-| LsdEL SQF Odd    | accurate | 0.035 | 0.455 | 0.063 |  1890 | 0.037 | 0.446 | 0.066 |  1102 |
-| LsdEL SQLGF Odd  | fast     | 0.194 | 0.113 | 0.125 |    48 | 0.288 | 0.097 | 0.137 |    23 |
-| LsdEL SQLGF Odd  | balanced | 0.131 | 0.226 | 0.148 |   177 | 0.197 | 0.204 | 0.193 |    79 |
-| LsdEL SQLGF Odd  | accurate | 0.019 | 0.455 | 0.036 |  3526 | 0.019 | 0.448 | 0.036 |  2158 |
-| LsdEL QFSt Even  | fast     | 0.178 | 0.104 | 0.115 |    48 | 0.256 | 0.105 | 0.139 |    30 |
-| LsdEL QFSt Even  | balanced | 0.142 | 0.198 | 0.147 |   133 | 0.187 | 0.181 | 0.175 |    75 |
-| LsdEL QFSt Even  | accurate | 0.016 | 0.411 | 0.031 |  3579 | 0.015 | 0.408 | 0.029 |  2412 |
-| LsdEL SQ Even    | fast     | 0.196 | 0.099 | 0.116 |    39 | 0.294 | 0.086 | 0.124 |    20 |
-| LsdEL SQ Even    | balanced | 0.159 | 0.180 | 0.149 |   104 | 0.221 | 0.162 | 0.178 |    55 |
-| LsdEL SQ Even    | accurate | 0.020 | 0.428 | 0.037 |  3182 | 0.020 | 0.428 | 0.037 |  1994 |
-| LsdEL SQF Even   | fast     | 0.208 | 0.108 | 0.125 |    43 | 0.306 | 0.101 | 0.144 |    23 |
-| LsdEL SQF Even   | balanced | 0.143 | 0.212 | 0.153 |   154 | 0.204 | 0.198 | 0.193 |    75 |
-| LsdEL SQF Even   | accurate | 0.023 | 0.378 | 0.043 |  2416 | 0.025 | 0.360 | 0.045 |  1358 |
-| LsdEL SQLGF Even | fast     | 0.213 | 0.108 | 0.125 |    39 | 0.316 | 0.091 | 0.132 |    20 |
-| LsdEL SQLGF Even | balanced | 0.149 | 0.213 | 0.155 |   137 | 0.201 | 0.191 | 0.188 |    71 |
-| LsdEL SQLGF Even | accurate | 0.016 | 0.445 | 0.031 |  3970 | 0.016 | 0.447 | 0.030 |  2593 |
-| LsdEL PCLG       | fast     | 0.226 | 0.107 | 0.128 |    35 | 0.324 | 0.115 | 0.162 |    24 |
-| LsdEL PCLG       | balanced | 0.150 | 0.212 | 0.154 |   140 | 0.204 | 0.222 | 0.206 |    79 |
-| LsdEL PCLG       | accurate | 0.032 | 0.321 | 0.056 |  1314 | 0.038 | 0.339 | 0.068 |   716 |
-| LsdEL PCSQ       | fast     | 0.228 | 0.061 | 0.085 |    19 | 0.272 | 0.056 | 0.088 |    14 |
-| LsdEL PCSQ       | balanced | 0.157 | 0.115 | 0.114 |    60 | 0.179 | 0.106 | 0.127 |    42 |
-| LsdEL PCSQ       | accurate | 0.015 | 0.221 | 0.026 |  2220 | 0.012 | 0.232 | 0.022 |  1708 |
-| LsdEL PCLSq      | fast     | 0.182 | 0.061 | 0.078 |    29 | 0.238 | 0.059 | 0.088 |    18 |
-| LsdEL PCLSq      | balanced | 0.114 | 0.119 | 0.101 |   106 | 0.157 | 0.112 | 0.124 |    55 |
-| LsdEL PCLSq      | accurate | 0.017 | 0.239 | 0.030 |  1995 | 0.020 | 0.244 | 0.036 |  1138 |
-| LsdEL PCLSqf     | fast     | 0.183 | 0.058 | 0.077 |    26 | 0.259 | 0.067 | 0.100 |    18 |
-| LsdEL PCLSqf     | balanced | 0.124 | 0.115 | 0.104 |    93 | 0.169 | 0.120 | 0.133 |    54 |
-| LsdEL PCLSqf     | accurate | 0.015 | 0.230 | 0.027 |  2214 | 0.017 | 0.248 | 0.031 |  1381 |
-| LsdEL SUSAN      | fast     | 0.143 | 0.078 | 0.089 |    42 | 0.196 | 0.058 | 0.086 |    21 |
-| LsdEL SUSAN      | balanced | 0.100 | 0.156 | 0.109 |   167 | 0.116 | 0.119 | 0.113 |    83 |
-| LsdEL SUSAN      | accurate | 0.022 | 0.241 | 0.038 |  1601 | 0.022 | 0.215 | 0.039 |   960 |
-| LsdEL RMG        | fast     | 0.154 | 0.067 | 0.082 |    36 | 0.204 | 0.055 | 0.082 |    20 |
-| LsdEL RMG        | balanced | 0.113 | 0.132 | 0.108 |   131 | 0.124 | 0.105 | 0.107 |    69 |
-| LsdEL RMG        | accurate | 0.011 | 0.241 | 0.021 |  3286 | 0.010 | 0.232 | 0.019 |  2141 |
-| LsdEL RCMG       | fast     | 0.175 | 0.065 | 0.083 |    30 | 0.235 | 0.052 | 0.080 |    17 |
-| LsdEL RCMG       | balanced | 0.125 | 0.129 | 0.112 |   113 | 0.140 | 0.102 | 0.111 |    59 |
-| LsdEL RCMG       | accurate | 0.014 | 0.249 | 0.027 |  2633 | 0.013 | 0.232 | 0.025 |  1664 |
+| Detector         | Preset   | York P | York R | York F1 | York det/img | Wireframe R | Wireframe det/img |
+|:-----------------|:---------|-------:|-------:|--------:|-------------:|------------:|------------------:|
+| LsdEL QFSt Odd   | fast     | 0.896 | 0.251 | 0.379 |   104 | 0.367 |    68 |
+| LsdEL QFSt Odd   | balanced | 0.771 | 0.532 | 0.621 |   364 | 0.593 |   191 |
+| LsdEL QFSt Odd   | accurate | 0.603 | 0.702 | 0.639 |  2119 | 0.704 |  1315 |
+| LsdEL SQ Odd     | fast     | 0.859 | 0.251 | 0.377 |   144 | 0.341 |    86 |
+| LsdEL SQ Odd     | balanced | 0.750 | 0.503 | 0.595 |   363 | 0.591 |   195 |
+| LsdEL SQ Odd     | accurate | 0.590 | 0.734 | 0.647 |  1440 | 0.751 |   828 |
+| LsdEL SQF Odd    | fast     | 0.861 | 0.238 | 0.363 |   123 | 0.332 |    73 |
+| LsdEL SQF Odd    | balanced | 0.723 | 0.486 | 0.576 |   365 | 0.575 |   196 |
+| LsdEL SQF Odd    | accurate | 0.615 | 0.669 | 0.632 |  1705 | 0.694 |  1028 |
+| LsdEL SQLGF Odd  | fast     | 0.866 | 0.219 | 0.339 |   131 | 0.314 |    80 |
+| LsdEL SQLGF Odd  | balanced | 0.718 | 0.466 | 0.557 |   372 | 0.530 |   171 |
+| LsdEL SQLGF Odd  | accurate | 0.553 | 0.688 | 0.607 |  1598 | 0.703 |   830 |
+| LsdEL QFSt Even  | fast     | 0.882 | 0.252 | 0.380 |    83 | 0.341 |    51 |
+| LsdEL QFSt Even  | balanced | 0.776 | 0.492 | 0.594 |   355 | 0.541 |   200 |
+| LsdEL QFSt Even  | accurate | 0.612 | 0.666 | 0.630 |  1391 | 0.663 |   864 |
+| LsdEL SQ Even    | fast     | 0.894 | 0.231 | 0.355 |    88 | 0.326 |    55 |
+| LsdEL SQ Even    | balanced | 0.781 | 0.475 | 0.583 |   356 | 0.548 |   193 |
+| LsdEL SQ Even    | accurate | 0.628 | 0.642 | 0.624 |  1717 | 0.673 |  1063 |
+| LsdEL SQF Even   | fast     | 0.884 | 0.217 | 0.338 |    90 | 0.304 |    52 |
+| LsdEL SQF Even   | balanced | 0.776 | 0.437 | 0.552 |   322 | 0.501 |   157 |
+| LsdEL SQF Even   | accurate | 0.602 | 0.592 | 0.591 |  1396 | 0.604 |   739 |
+| LsdEL SQLGF Even | fast     | 0.892 | 0.226 | 0.349 |    92 | 0.330 |    56 |
+| LsdEL SQLGF Even | balanced | 0.768 | 0.452 | 0.561 |   356 | 0.537 |   192 |
+| LsdEL SQLGF Even | accurate | 0.594 | 0.638 | 0.607 |  1284 | 0.675 |   775 |
+| LsdEL PCLG       | fast     | 0.936 | 0.217 | 0.342 |    97 | 0.355 |    65 |
+| LsdEL PCLG       | balanced | 0.787 | 0.433 | 0.551 |   375 | 0.552 |   201 |
+| LsdEL PCLG       | accurate | 0.680 | 0.524 | 0.585 |  1208 | 0.616 |   654 |
+| LsdEL PCSQ       | fast     | 0.855 | 0.160 | 0.263 |    50 | 0.252 |    35 |
+| LsdEL PCSQ       | balanced | 0.565 | 0.313 | 0.392 |   426 | 0.406 |   307 |
+| LsdEL PCSQ       | accurate | 0.431 | 0.368 | 0.384 |  1352 | 0.448 |  1003 |
+| LsdEL PCLSq      | fast     | 0.904 | 0.183 | 0.292 |    77 | 0.280 |    47 |
+| LsdEL PCLSq      | balanced | 0.754 | 0.346 | 0.466 |   363 | 0.425 |   180 |
+| LsdEL PCLSq      | accurate | 0.582 | 0.453 | 0.503 |  1163 | 0.510 |   619 |
+| LsdEL PCLSqf     | fast     | 0.882 | 0.170 | 0.274 |    74 | 0.285 |    49 |
+| LsdEL PCLSqf     | balanced | 0.705 | 0.331 | 0.442 |   361 | 0.436 |   204 |
+| LsdEL PCLSqf     | accurate | 0.551 | 0.422 | 0.471 |  1167 | 0.506 |   696 |
+| LsdEL SUSAN      | fast     | 0.857 | 0.161 | 0.261 |    71 | 0.221 |    41 |
+| LsdEL SUSAN      | balanced | 0.747 | 0.328 | 0.448 |   332 | 0.372 |   190 |
+| LsdEL SUSAN      | accurate | 0.611 | 0.464 | 0.518 |  1575 | 0.480 |  1004 |
+| LsdEL RMG        | fast     | 0.827 | 0.159 | 0.257 |   103 | 0.215 |    60 |
+| LsdEL RMG        | balanced | 0.629 | 0.340 | 0.432 |   380 | 0.358 |   222 |
+| LsdEL RMG        | accurate | 0.506 | 0.528 | 0.508 |  3025 | 0.507 |  1984 |
+| LsdEL RCMG       | fast     | 0.826 | 0.167 | 0.269 |    91 | 0.228 |    51 |
+| LsdEL RCMG       | balanced | 0.660 | 0.336 | 0.437 |   368 | 0.360 |   217 |
+| LsdEL RCMG       | accurate | 0.517 | 0.515 | 0.506 |  2487 | 0.508 |  1606 |
 
-- `SQ Odd` is the best variant, with an F1 slightly above the one of `LsdEL` itself
-  (0.174 against 0.165 on York Urban).
-- With the "balanced" preset of `LsdEL`, whose thresholds suit the Sobel gradient,
-  the variants reach these F1 scores instead:
+With the "balanced" preset of `LsdEL`, whose thresholds suit the Sobel gradient, the
+variants reach these scores instead:
 
-| Detector         | York F1, preset of LsdEL | York F1, own preset | Wireframe F1, preset of LsdEL | Wireframe F1, own preset |
-|:-----------------|-------------------------:|--------------------:|------------------------------:|-------------------------:|
-| LsdEL QFSt Odd   | 0.143 | 0.164 | 0.176 | 0.206 |
-| LsdEL SQ Odd     | 0.173 | 0.174 | 0.220 | 0.221 |
-| LsdEL SQF Odd    | 0.160 | 0.166 | 0.218 | 0.216 |
-| LsdEL SQLGF Odd  | 0.145 | 0.148 | 0.188 | 0.193 |
-| LsdEL QFSt Even  | 0.090 | 0.147 | 0.098 | 0.175 |
-| LsdEL SQ Even    | 0.111 | 0.149 | 0.131 | 0.178 |
-| LsdEL SQF Even   | 0.080 | 0.153 | 0.110 | 0.193 |
-| LsdEL SQLGF Even | 0.119 | 0.155 | 0.140 | 0.188 |
-| LsdEL PCLG       | 0.100 | 0.154 | 0.128 | 0.206 |
-| LsdEL PCSQ       | 0.080 | 0.114 | 0.081 | 0.127 |
-| LsdEL PCLSq      | 0.034 | 0.101 | 0.044 | 0.124 |
-| LsdEL PCLSqf     | 0.033 | 0.104 | 0.050 | 0.133 |
-| LsdEL SUSAN      | 0.061 | 0.109 | 0.059 | 0.113 |
-| LsdEL RMG        | 0.061 | 0.108 | 0.058 | 0.107 |
-| LsdEL RCMG       | 0.034 | 0.112 | 0.036 | 0.111 |
+| Detector         | York F1, preset of LsdEL | det/img | York F1, own preset | det/img |
+|:-----------------|-------------------------:|--------:|--------------------:|--------:|
+| LsdEL QFSt Odd   | 0.484 |   142 | 0.621 |   364 |
+| LsdEL SQ Odd     | 0.585 |   359 | 0.595 |   363 |
+| LsdEL SQF Odd    | 0.550 |   315 | 0.576 |   365 |
+| LsdEL SQLGF Odd  | 0.535 |   352 | 0.557 |   372 |
+| LsdEL QFSt Even  | 0.356 |    62 | 0.594 |   355 |
+| LsdEL SQ Even    | 0.398 |    97 | 0.583 |   356 |
+| LsdEL SQF Even   | 0.340 |    80 | 0.552 |   322 |
+| LsdEL SQLGF Even | 0.404 |   109 | 0.561 |   356 |
+| LsdEL PCLG       | 0.275 |    38 | 0.551 |   375 |
+| LsdEL PCSQ       | 0.228 |    38 | 0.392 |   426 |
+| LsdEL PCLSq      | 0.142 |    17 | 0.466 |   363 |
+| LsdEL PCLSqf     | 0.145 |    19 | 0.442 |   361 |
+| LsdEL SUSAN      | 0.179 |    33 | 0.448 |   332 |
+| LsdEL RMG        | 0.197 |    47 | 0.432 |   380 |
+| LsdEL RCMG       | 0.118 |    22 | 0.437 |   368 |
 
-- `PCSQ`, `PCLSq`, `PCLSqf`, `SUSAN`, `RMG` and `RCMG` find at most a quarter of the
-  annotated lines, even with "accurate". The others find 32 % to 50 %.
+- `QFSt Odd` is the best variant with an F1 of 0.62, a little above `LsdEL` itself
+  (0.60). `SQ Odd` and `QFSt Even` reach the F1 of `LsdEL`.
+- `SQ Odd`, `SQF Odd` and `SQLGF Odd` lose at most 0.03 with the preset of `LsdEL`. All
+  others need thresholds of their own: most of them find next to nothing with it.
+- `PCSQ`, `PCLSq`, `PCLSqf`, `SUSAN`, `RMG` and `RCMG` stay below an F1 of 0.47 with
+  "balanced".
+- "balanced" of `PCSQ` gives 426 lines per image here. The limit of 400 held on the
+  photos of the search.
 
-Reproduce the search with:
+Reproduce the search and the York Urban columns with:
 
 ```bash
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
     --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --max-lines 400 \
     --samples 500 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --jobs 4 --score $PWD/resources/presets/lsd_presets.json
 ```
 
 ---
@@ -178,88 +209,110 @@ bazel run -c opt //evaluation/python:optimize_presets -- \
 
 ---
 
+---
+
 ## Aggregate Results
 
-All numbers are computed over 102 images per (detector, strategy) pair.
+All numbers are computed over 51 images per (detector, strategy) pair.
 
-| Detector   | Strategy | mP    | mR    | mF1   | σF1   | mdF1  | μP    | μR    | μF1   | det/img | ms/img |
-|:-----------|:---------|------:|------:|------:|------:|------:|------:|------:|------:|--------:|-------:|
-| **LsdFBW** | profile  | 0.194 | 0.327 | **0.217** | 0.118 | 0.212 | 0.193 | 0.281 | 0.229 |  173.6 |   6.5 |
-| **LsdFBW** | adaptive | 0.196 | 0.322 | **0.217** | 0.120 | 0.212 | 0.195 | 0.278 | 0.229 |  169.1 |   7.6 |
-| LsdFGioi   | profile  | 0.208 | 0.300 | 0.217 | 0.114 | 0.204 | 0.202 | 0.229 | 0.214 |  134.8 |  44.8 |
-| LsdFGioi   | adaptive | 0.210 | 0.297 | 0.216 | 0.114 | 0.203 | 0.204 | 0.227 | 0.215 |  132.2 |  48.0 |
-| LsdBurns   | profile  | 0.197 | 0.302 | 0.212 | 0.116 | 0.196 | 0.195 | 0.247 | 0.218 |  150.4 |   5.2 |
-| LsdBurns   | adaptive | 0.197 | 0.297 | 0.210 | 0.118 | 0.196 | 0.197 | 0.243 | 0.218 |  147.1 |   5.2 |
-| LsdCC      | profile  | 0.171 | 0.283 | 0.190 | 0.104 | 0.181 | 0.168 | 0.239 | 0.197 |  169.4 |   2.6 |
-| LsdCC      | adaptive | 0.171 | 0.278 | 0.189 | 0.104 | 0.178 | 0.170 | 0.236 | 0.197 |  165.3 |   2.7 |
-| LsdCP      | profile  | 0.173 | 0.254 | 0.184 | 0.104 | 0.161 | 0.173 | 0.201 | 0.186 |  138.0 |   3.7 |
-| LsdCP      | adaptive | 0.174 | 0.252 | 0.184 | 0.104 | 0.162 | 0.174 | 0.199 | 0.186 |  135.8 |   3.9 |
-| LsdEDLZ    | profile  | 0.159 | 0.275 | 0.180 | 0.104 | 0.161 | 0.156 | 0.239 | 0.189 |  181.5 |   9.0 |
-| LsdEDLZ    | adaptive | 0.159 | 0.272 | 0.179 | 0.104 | 0.161 | 0.158 | 0.236 | 0.189 |  178.0 |   8.1 |
-| LsdEL      | adaptive | 0.143 | 0.252 | 0.165 | 0.101 | 0.152 | 0.145 | 0.225 | 0.177 |  184.1 |   2.9 |
-| LsdEL      | profile  | 0.142 | 0.254 | 0.165 | 0.100 | 0.151 | 0.144 | 0.227 | 0.176 |  187.7 |   2.7 |
-| LsdEP      | adaptive | 0.128 | 0.266 | 0.157 | 0.097 | 0.144 | 0.130 | 0.243 | 0.169 |  222.8 |   3.1 |
-| LsdEP      | profile  | 0.128 | 0.268 | 0.157 | 0.096 | 0.144 | 0.128 | 0.245 | 0.168 |  227.5 |   3.0 |
-| LsdEDLZ    | default  | 0.060 | 0.350 | 0.096 | 0.077 | 0.067 | 0.064 | 0.371 | 0.109 |  689.4 |  13.4 |
-| LsdFGioi   | default  | 0.060 | 0.338 | 0.095 | 0.084 | 0.058 | 0.062 | 0.385 | 0.106 |  740.0 |  55.5 |
-| LsdHoughP  | adaptive | 0.070 | 0.120 | 0.078 | 0.063 | 0.066 | 0.057 | 0.098 | 0.072 |  204.4 |  11.9 |
-| LsdHoughP  | profile  | 0.068 | 0.119 | 0.077 | 0.062 | 0.066 | 0.052 | 0.098 | 0.068 |  223.6 |  14.8 |
-| LsdFBW     | default  | 0.037 | 0.501 | 0.066 | 0.066 | 0.039 | 0.039 | 0.573 | 0.073 | 1751.6 |  25.8 |
-| LsdCP      | default  | 0.035 | 0.457 | 0.061 | 0.062 | 0.034 | 0.036 | 0.518 | 0.068 | 1687.5 |   9.5 |
-| LsdCC      | default  | 0.034 | 0.459 | 0.060 | 0.061 | 0.032 | 0.036 | 0.523 | 0.067 | 1747.5 |   8.3 |
-| LsdEP      | default  | 0.015 | 0.456 | 0.027 | 0.035 | 0.013 | 0.014 | 0.540 | 0.028 | 4516.5 |   9.6 |
-| LsdEL      | default  | 0.014 | 0.464 | 0.026 | 0.035 | 0.013 | 0.014 | 0.550 | 0.027 | 4739.8 |   9.0 |
-| LsdBurns   | default  | 0.007 | 0.466 | 0.013 | 0.016 | 0.007 | 0.007 | 0.555 | 0.014 | 9481.1 |  27.1 |
-| LsdHoughP  | default  | 0.003 | 0.062 | 0.006 | 0.008 | 0.002 | 0.003 | 0.086 | 0.006 | 3285.8 |  71.5 |
+| Detector   | Strategy | mP    | mR    | mF1   | σF1   | mdF1  | det/img | ms/img |
+|:-----------|:---------|------:|------:|------:|------:|------:|--------:|-------:|
+| LsdFGioi   | profile  | 0.856 | 0.605 | 0.701 | 0.092 | 0.712 |  356.2 |  71.0 |
+| LsdFGioi   | adaptive | 0.857 | 0.601 | 0.699 | 0.095 | 0.712 |  349.9 |  66.1 |
+| LsdCC      | adaptive | 0.800 | 0.617 | 0.690 | 0.085 | 0.696 |  370.8 |   8.2 |
+| LsdCC      | profile  | 0.799 | 0.618 | 0.690 | 0.085 | 0.696 |  374.9 |   6.4 |
+| LsdFBW     | profile  | 0.839 | 0.589 | 0.683 | 0.096 | 0.696 |  363.5 |  15.5 |
+| LsdFBW     | adaptive | 0.841 | 0.585 | 0.681 | 0.100 | 0.696 |  355.6 |  17.1 |
+| LsdFGioi   | default  | 0.844 | 0.576 | 0.675 | 0.094 | 0.693 |  724.8 |  91.0 |
+| LsdBurns   | profile  | 0.787 | 0.602 | 0.675 | 0.084 | 0.680 |  361.2 |  12.3 |
+| LsdCP      | profile  | 0.849 | 0.568 | 0.673 | 0.093 | 0.687 |  366.0 |   6.9 |
+| LsdBurns   | adaptive | 0.789 | 0.599 | 0.673 | 0.086 | 0.680 |  353.4 |  10.9 |
+| LsdCP      | adaptive | 0.852 | 0.566 | 0.672 | 0.096 | 0.687 |  357.9 |   6.8 |
+| LsdEDLZ    | profile  | 0.832 | 0.567 | 0.667 | 0.090 | 0.676 |  363.6 |  15.7 |
+| LsdEDLZ    | adaptive | 0.832 | 0.566 | 0.666 | 0.091 | 0.676 |  361.6 |  15.4 |
+| LsdEDLZ    | default  | 0.660 | 0.666 | 0.657 | 0.071 | 0.653 |  721.8 |  20.8 |
+| LsdCP      | default  | 0.556 | 0.779 | 0.643 | 0.067 | 0.646 | 1711.7 |  12.0 |
+| LsdCC      | default  | 0.550 | 0.787 | 0.642 | 0.067 | 0.644 | 1769.5 |  13.9 |
+| LsdFBW     | default  | 0.554 | 0.759 | 0.635 | 0.066 | 0.640 | 1765.3 |  33.9 |
+| LsdEP      | profile  | 0.780 | 0.508 | 0.608 | 0.104 | 0.624 |  388.0 |   7.1 |
+| LsdEP      | adaptive | 0.782 | 0.507 | 0.608 | 0.106 | 0.624 |  381.3 |   5.6 |
+| LsdEL      | profile  | 0.777 | 0.492 | 0.596 | 0.104 | 0.605 |  389.1 |   5.2 |
+| LsdEL      | adaptive | 0.778 | 0.492 | 0.596 | 0.104 | 0.605 |  384.6 |   5.2 |
+| LsdEP      | default  | 0.407 | 0.805 | 0.535 | 0.075 | 0.534 | 4153.7 |  12.9 |
+| LsdEL      | default  | 0.391 | 0.817 | 0.523 | 0.075 | 0.524 | 4356.2 |  12.5 |
+| LsdBurns   | default  | 0.364 | 0.799 | 0.496 | 0.075 | 0.500 | 9430.7 |  52.2 |
+| LsdHoughP  | adaptive | 0.590 | 0.348 | 0.415 | 0.120 | 0.417 |  327.7 |  24.0 |
+| LsdHoughP  | profile  | 0.584 | 0.350 | 0.414 | 0.121 | 0.417 |  338.5 |  24.4 |
+| LsdHoughP  | default  | 0.140 | 0.305 | 0.188 | 0.068 | 0.172 | 2902.8 |  84.1 |
 
 **Legend:**
 mP = mean precision, mR = mean recall, mF1 = mean F1 (macro-averaged over images),
 σF1 = std-dev of F1, mdF1 = median F1,
-μP / μR / μF1 = micro-averaged precision / recall / F1 (pooled TP/FP/FN),
 det/img = mean detections per image, ms/img = mean detection time per image.
 
 ---
 
-## Best Strategy per Detector
+## Neutral Profile against Defaults
 
-| Detector   | Best Strategy | mF1   | Improvement over default |
-|:-----------|:--------------|------:|:-------------------------|
-| LsdFBW     | profile       | 0.217 | 3.3 times (0.066 → 0.217) |
-| LsdFGioi   | profile       | 0.217 | 2.3 times (0.095 → 0.217) |
-| LsdBurns   | profile       | 0.212 | 16.2 times (0.013 → 0.212) |
-| LsdCC      | profile       | 0.190 | 3.2 times (0.060 → 0.190) |
-| LsdCP      | profile       | 0.184 | 3.0 times (0.061 → 0.184) |
-| LsdEDLZ    | profile       | 0.180 | 1.9 times (0.096 → 0.180) |
-| LsdEL      | adaptive      | 0.165 | 6.2 times (0.026 → 0.165) |
-| LsdEP      | adaptive      | 0.157 | 5.7 times (0.027 → 0.157) |
-| LsdHoughP  | adaptive      | 0.078 | 13.6 times (0.006 → 0.078) |
+| Detector   | F1, default | det/img | F1, profile | det/img |
+|:-----------|------------:|--------:|------------:|--------:|
+| LsdFGioi   | 0.675 |    725 | 0.701 |  356 |
+| LsdCC      | 0.642 |   1770 | 0.690 |  375 |
+| LsdFBW     | 0.635 |   1765 | 0.683 |  364 |
+| LsdBurns   | 0.496 |   9431 | 0.675 |  361 |
+| LsdCP      | 0.643 |   1712 | 0.673 |  366 |
+| LsdEDLZ    | 0.657 |    722 | 0.667 |  364 |
+| LsdEP      | 0.535 |   4154 | 0.608 |  388 |
+| LsdEL      | 0.523 |   4356 | 0.596 |  389 |
+| LsdHoughP  | 0.188 |   2903 | 0.414 |  338 |
+
+---
+
+## Wireframe
+
+The recall of the three strategies on 50 images of the **Wireframe** dataset, by
+length as above. The dataset took no part in the search. The defaults of most
+detectors find more, but with four to twenty times as many lines.
+
+| Detector   | R, default | det/img | R, profile | det/img | R, adaptive | det/img |
+|:-----------|-----------:|--------:|-----------:|--------:|------------:|--------:|
+| LsdCC      | 0.767 |  930.4 | 0.662 |  208.3 | 0.656 |  198.2 |
+| LsdCP      | 0.760 |  899.7 | 0.612 |  196.4 | 0.603 |  182.2 |
+| LsdBurns   | 0.794 | 4715.2 | 0.659 |  216.1 | 0.653 |  202.6 |
+| LsdFBW     | 0.772 | 1011.9 | 0.659 |  215.4 | 0.650 |  203.0 |
+| LsdFGioi   | 0.658 |  426.3 | 0.666 |  226.2 | 0.659 |  213.8 |
+| LsdEDLZ    | 0.677 |  372.8 | 0.618 |  211.4 | 0.613 |  202.3 |
+| LsdEL      | 0.787 | 2367.9 | 0.541 |  189.5 | 0.536 |  181.8 |
+| LsdEP      | 0.776 | 2254.3 | 0.563 |  190.0 | 0.556 |  181.2 |
+| LsdHoughP  | 0.338 | 1355.0 | 0.440 |  169.9 | 0.440 |  164.7 |
 
 ---
 
 ## Key Findings
 
 1. **The neutral profile is the "balanced" preset**, which `DetectorProfile` starts
-   from. Its F1 on York Urban lies between 0.18 and 0.22 for all detectors but
-   `LsdEL` (0.17), `LsdEP` (0.16) and `LsdHoughP` (0.08), and on Wireframe between
-   0.20 and 0.25 for all but `LsdHoughP` (0.10).
+   from. For six detectors it finds 57 % to 62 % of the marked length, and 79 % to 86 %
+   of what it finds lies on marked lines. `LsdEL` and `LsdEP` find half, and `LsdHoughP`
+   a third at a precision of 0.58.
 
-2. **Every detector gains over its defaults by reducing over-detection.** The
-   presets need much higher edge thresholds and longer edges than the defaults, so
-   that they report a fraction of the segments (`LsdBurns`: 9 481 per image with the
-   defaults, 150 with the neutral profile). The annotations hold the main lines of a
-   scene, not every edge.
+2. **Every detector gains over its defaults, with fewer lines.** `LsdEDLZ` and
+   `LsdFGioi` have good defaults and gain 0.01 and 0.03 in F1 with half the lines.
+   `LsdBurns` gains 0.18 and returns 361 lines instead of 9,431.
 
 3. **Adapting to the image changes little on these photos.** The mean F1 of all
-   detectors is 0.177 for both profiles on York Urban, 0.206 neutral and 0.207
-   adaptive on Wireframe. `DetectorProfile.from_image` leaves a usual photo at the
-   presets and only moves away from them for unusual contrast, noise, edge density or
-   dynamic range.
+   detectors is 0.634 neutral and 0.633 adaptive.
+   `DetectorProfile.from_image` leaves a usual photo at the presets and only moves
+   away from them for unusual contrast, noise, edge density or dynamic range.
 
-4. **LsdFBW, LsdFGioi and LsdBurns are the strongest detectors** on both datasets,
-   with an F1 of 0.21 to 0.22 on York Urban.
+4. **LsdFGioi, LsdCC and LsdFBW are the strongest detectors**, with an F1 of 0.68 to
+   0.70 at about 370 lines. `LsdBurns`, `LsdCP` and `LsdEDLZ` follow within 0.02.
+   `LsdCC` needs a tenth of the time of `LsdFGioi`.
 
-5. **LsdHoughP performs poorly across all strategies**, with an F1 of 0.08 on York
-   Urban at best.
+5. **LsdHoughP performs poorly across all strategies**, with an F1 of 0.42 at best.
+
+6. **The presets carry over to Wireframe**, whose photos show rooms instead of
+   streets: "balanced" finds more than half and up to 68 % of the marked length there
+   for all detectors but `LsdHoughP`, with about 200 lines per image.
 
 ---
 
@@ -339,80 +392,3 @@ void tolerance(int pt) { pat_tol_ = std::max(1, pt); }
 | `libs/lsd/tests/test_lsd_cp_crash.cpp` | New ASAN regression test (8 test cases) |
 | `evaluation/python/tools/detector_statistics.py` | `set_double` → `set_float` (matching Python binding API) |
 | `evaluation/python/tools/optimize_presets.py` | Same `set_double` → `set_float` fix |
-
----
-
-## Wireframe Dataset Evaluation
-
-Evaluation of all 9 LSD detectors on the **Wireframe** dataset (50 images,
-ground-truth line segments) using the same three parameter strategies.
-Matching threshold: 5 px (endpoint distance).
-
-### Aggregate Results (Wireframe)
-
-| Detector   | Strategy | mP    | mR    | mF1   | σF1   | mdF1  | μP    | μR    | μF1   | det/img | ms/img |
-|:-----------|:---------|------:|------:|------:|------:|------:|------:|------:|------:|--------:|-------:|
-| **LsdFBW** | adaptive | 0.236 | 0.278 | **0.246** | 0.069 | 0.247 | 0.225 | 0.258 | 0.240 |   95.8 |   4.4 |
-| **LsdFGioi** | profile  | 0.255 | 0.257 | **0.244** | 0.067 | 0.232 | 0.239 | 0.234 | 0.236 |   81.7 |  28.4 |
-| LsdFBW     | profile  | 0.230 | 0.281 | 0.243 | 0.069 | 0.247 | 0.215 | 0.262 | 0.236 |  101.5 |   4.9 |
-| LsdFGioi   | adaptive | 0.258 | 0.251 | 0.242 | 0.069 | 0.232 | 0.245 | 0.227 | 0.236 |   77.3 |  27.1 |
-| LsdBurns   | adaptive | 0.243 | 0.251 | 0.238 | 0.073 | 0.241 | 0.229 | 0.230 | 0.229 |   83.7 |   3.2 |
-| LsdBurns   | profile  | 0.239 | 0.255 | 0.237 | 0.073 | 0.241 | 0.222 | 0.234 | 0.228 |   88.0 |   3.1 |
-| LsdCC      | adaptive | 0.207 | 0.242 | 0.213 | 0.072 | 0.219 | 0.197 | 0.225 | 0.210 |   95.4 |   1.5 |
-| LsdCC      | profile  | 0.201 | 0.245 | 0.211 | 0.070 | 0.219 | 0.189 | 0.229 | 0.207 |  101.2 |   1.3 |
-| LsdCP      | profile  | 0.228 | 0.208 | 0.209 | 0.068 | 0.213 | 0.216 | 0.193 | 0.204 |   74.2 |   2.2 |
-| LsdCP      | adaptive | 0.231 | 0.204 | 0.209 | 0.068 | 0.213 | 0.223 | 0.188 | 0.204 |   70.4 |   2.2 |
-| LsdEL      | profile  | 0.203 | 0.223 | 0.205 | 0.063 | 0.207 | 0.193 | 0.210 | 0.201 |   90.7 |   1.6 |
-| LsdEL      | adaptive | 0.206 | 0.219 | 0.205 | 0.068 | 0.200 | 0.196 | 0.206 | 0.201 |   87.7 |   1.4 |
-| LsdEDLZ    | adaptive | 0.199 | 0.226 | 0.204 | 0.061 | 0.215 | 0.192 | 0.211 | 0.201 |   92.0 |   4.8 |
-| LsdEDLZ    | profile  | 0.197 | 0.228 | 0.203 | 0.061 | 0.213 | 0.186 | 0.214 | 0.199 |   95.6 |   4.8 |
-| LsdEP      | adaptive | 0.190 | 0.233 | 0.202 | 0.067 | 0.213 | 0.178 | 0.221 | 0.197 |  103.6 |   1.9 |
-| LsdEP      | profile  | 0.187 | 0.237 | 0.202 | 0.064 | 0.217 | 0.176 | 0.226 | 0.198 |  107.5 |   1.9 |
-| LsdEDLZ    | default  | 0.074 | 0.323 | 0.117 | 0.045 | 0.105 | 0.071 | 0.316 | 0.116 |  372.8 |   8.9 |
-| LsdFGioi   | default  | 0.062 | 0.306 | 0.102 | 0.043 | 0.096 | 0.060 | 0.306 | 0.100 |  426.3 |  29.2 |
-| LsdHoughP  | adaptive | 0.096 | 0.128 | 0.102 | 0.063 | 0.091 | 0.073 | 0.117 | 0.090 |  134.0 |   7.4 |
-| LsdHoughP  | profile  | 0.095 | 0.130 | 0.100 | 0.061 | 0.084 | 0.069 | 0.119 | 0.087 |  145.1 |   9.7 |
-| LsdFBW     | default  | 0.043 | 0.502 | 0.078 | 0.033 | 0.072 | 0.042 | 0.503 | 0.077 | 1011.9 |  15.6 |
-| LsdCP      | default  | 0.041 | 0.427 | 0.073 | 0.030 | 0.068 | 0.040 | 0.426 | 0.072 |  899.7 |   4.2 |
-| LsdCC      | default  | 0.040 | 0.436 | 0.073 | 0.031 | 0.065 | 0.039 | 0.436 | 0.072 |  930.4 |   4.6 |
-| LsdEP      | default  | 0.018 | 0.458 | 0.035 | 0.017 | 0.033 | 0.017 | 0.462 | 0.033 | 2254.3 |   5.7 |
-| LsdEL      | default  | 0.018 | 0.475 | 0.034 | 0.016 | 0.033 | 0.017 | 0.477 | 0.033 | 2367.9 |   4.9 |
-| LsdBurns   | default  | 0.010 | 0.497 | 0.019 | 0.010 | 0.018 | 0.009 | 0.504 | 0.018 | 4715.2 |  14.7 |
-| LsdHoughP  | default  | 0.006 | 0.082 | 0.011 | 0.008 | 0.009 | 0.005 | 0.084 | 0.010 | 1355.0 |  38.4 |
-
-### Best Strategy per Detector (Wireframe)
-
-| Detector   | Best Strategy | mF1   | Improvement over default |
-|:-----------|:--------------|------:|:-------------------------|
-| LsdFBW     | adaptive      | 0.246 | 3.1 times (0.078 → 0.246) |
-| LsdFGioi   | profile       | 0.244 | 2.4 times (0.102 → 0.244) |
-| LsdBurns   | adaptive      | 0.238 | 12.7 times (0.019 → 0.238) |
-| LsdCC      | adaptive      | 0.213 | 2.9 times (0.073 → 0.213) |
-| LsdCP      | profile       | 0.209 | 2.9 times (0.073 → 0.209) |
-| LsdEL      | profile       | 0.205 | 6.0 times (0.034 → 0.205) |
-| LsdEDLZ    | adaptive      | 0.204 | 1.7 times (0.117 → 0.204) |
-| LsdEP      | adaptive      | 0.202 | 5.8 times (0.035 → 0.202) |
-| LsdHoughP  | adaptive      | 0.102 | 9.4 times (0.011 → 0.102) |
-
-### Cross-Dataset Comparison
-
-| Detector   | Best (York Urban) | Best (Wireframe) | Δ mF1  |
-|:-----------|:------------------|:-----------------|-------:|
-| LsdFBW     | 0.217 (profile) | 0.246 (adaptive) | +0.028 |
-| LsdFGioi   | 0.217 (profile) | 0.244 (profile) | +0.027 |
-| LsdBurns   | 0.212 (profile) | 0.238 (adaptive) | +0.026 |
-| LsdCC      | 0.190 (profile) | 0.213 (adaptive) | +0.024 |
-| LsdCP      | 0.184 (profile) | 0.209 (profile) | +0.025 |
-| LsdEDLZ    | 0.180 (profile) | 0.204 (adaptive) | +0.024 |
-| LsdEL      | 0.165 (adaptive) | 0.205 (profile) | +0.041 |
-| LsdEP      | 0.157 (adaptive) | 0.202 (adaptive) | +0.045 |
-| LsdHoughP  | 0.078 (adaptive) | 0.102 (adaptive) | +0.024 |
-
-**Key observations:**
-
-- All detectors score **higher on Wireframe** than on York Urban, although the
-  presets were chosen on York Urban. The gain over the defaults carries over to
-  images the search did not see.
-- The order of the detectors is nearly the same on both: `LsdFBW`, `LsdFGioi` and
-  `LsdBurns` lead, `LsdHoughP` comes last.
-- The neutral and the adaptive profile differ by at most 0.003 in F1.
