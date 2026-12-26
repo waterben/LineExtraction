@@ -67,15 +67,18 @@ Depends: WP-002, WP-003
 Covers: Requests are answered with a header and buffers; One request at a time, and the newest detection wins
 Touches: `python/lsfm_analyzer/**`, `docs/**`
 
-- [ ] 4.1 Every session operation is reachable as a request with buffers
+- [x] 4.1 Every session operation is reachable as a request with buffers
   - Test: `python/lsfm_analyzer/tests/test_protocol.py::TestRequests` -- fails today because there is no request interface
   - Change: `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_protocol.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 4.2 A waiting detection gives way to a newer one
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_protocol.py` (cannot import `RequestHandler`, there was no request interface); then `bazel test //python/lsfm_analyzer:all` passed. The interface is `RequestHandler(session).handle(header, buffers)`. A `detect` request takes the layers to answer with, so that lines and layers come from one detection.
+- [x] 4.2 A waiting detection gives way to a newer one
   - Test: `python/lsfm_analyzer/tests/test_protocol.py::TestSuperseded` -- fails today because requests are not ordered
   - Change: `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/tests/test_protocol.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 4.3 The package is documented and its speed is measured
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_protocol.py -k Superseded` on the handler without turn-taking (6 failed, it had no queue). Against the finished handler, switching supersession off failed 3 tests and reversing the order of the queue failed 2. Then `bazel test //python/lsfm_analyzer:all` passed. A waiting detection is superseded also when a parameter change lies between the two: the newer one sees the change, and a read between them gets no lines rather than stale ones, since every change drops the lines. A later red run, a `detect` with a mistyped `layers` replacing a waiting one, was fixed by checking that field on arrival.
+- [x] 4.3 The package is documented and its speed is measured
   - Test: none -- documentation and a benchmark that no test can time reliably
   - Change: `python/lsfm_analyzer/benchmark.py`, `python/lsfm_analyzer/README.md`, `python/lsfm_analyzer/BUILD.bazel`, `docs/adr/0100-analyzer-request-interface.md`, `docs/adr/README.md`, `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run adr-check`
+  - Outcome: `adr-check` passed. `bazel run --config=release //python/lsfm_analyzer:benchmark` (optimized build, 4 CPUs, 1632 x 1224, layer `mag`, median of 21) first gave request/bare 1.25 for `LsdCC` and 1.23 for `LsdEL`, over the target of 1.20: `to_display` made two copies of the whole array in double. `libs/imgproc/python/src/filter_binding.cpp`, outside this work package, now maps 16 rows at a time; 168 arrays of all seven types, finite and not, came out bit-identical, and `bazel test //libs/imgproc/python:all` passed. After it, the last run: `LsdBurns` 1.05 (107.6 to 113.1 ms), `LsdCC` 1.13 (52.7 to 59.7), `LsdCP` 1.09 (66.1 to 72.4), `LsdEL` 1.13 (73.1 to 82.9), `LsdEP` 1.12 (81.5 to 91.6), `LsdFBW` 1.04 (152.1 to 158.6), `LsdHoughP` 1.04 (504.7 to 523.6); over four runs `LsdCC` ranged from 1.11 to 1.18. The target is met for `mag` only: the `dir` layer of `LsdEL` and `LsdEP` takes about 40 ms to compute and 20 ms to map, which the README and the backlog name. `typecheck-py`, `lint-py`, `format-check-py`, `format-check-cpp`, `lint-cpp`, `lint-spell`, `agents-check`, `task-format-check`, `hollow-tests-check` and `py-test-exit-check` passed, and `clang_tidy --files` on `filter_binding.cpp` had no finding.

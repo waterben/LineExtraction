@@ -34,15 +34,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Python core.** A package under `python/` with one session per open
-  analyzer: image, detector, presets, parameters, lines and layers. It answers
-  requests made of a small header and binary buffers, runs without any web
-  dependency, and is usable from a script. A session handles one request at a
-  time, and drops a detection that a newer one replaces. A buffer leaves the
-  session, or is copied, before the next `detect` overwrites it. For display a
-  layer goes out as 8 bit, together with the lines; the exact value under the
-  pointer is a request of its own. A benchmark compares the session's answer
-  with the bare `detect`: at 2 MP, lines and one layer may add at most a fifth.
 - **Front end and hosts.** Detect, tune and inspect in one TypeScript file,
   used by a notebook widget (anywidget), an HTML element and a page of its own.
   WebGL draws the lines and colors the layers, straight from the received
@@ -59,6 +50,10 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Remaining detectors.** The application offers 18 variants that the bindings
   lack: ED, ES, Hough, eight quadrature, four phase congruency, SUSAN, RMG and
   RCMG. SUSAN may only come through `lsfm-contrib`.
+- **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
+  `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
+  detection. Lines and a layer should add at most a fifth to it, which `mag`
+  meets.
 - **Evaluation.** Accuracy and the ground truth inspector. Its matching lives
   in the Qt window today and moves into `libs/algorithm` first.
 - **3D plot and the Qt application's end.** Once the web version covers what is

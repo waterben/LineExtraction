@@ -1,0 +1,561 @@
+"""Tests of the requests an analyzer session answers."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import threading
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+from PIL import Image
+
+from lsfm_analyzer import DETECTORS, PRESETS, RequestHandler, Session
+
+
+def square_image() -> NDArray[np.uint8]:
+    """Draw a bright square on black.
+
+    :return: A gray image of 120 rows and 160 columns.
+    """
+    image = np.zeros((120, 160), dtype=np.uint8)
+    image[30:90, 40:120] = 200
+    return image
+
+
+def png(image: NDArray[np.uint8]) -> bytes:
+    buffer = io.BytesIO()
+    Image.fromarray(image).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def answer(
+    handler: RequestHandler, header: object, buffers: object = ()
+) -> tuple[dict[str, Any], list[memoryview]]:
+    """Handle a request and check what holds for every answer.
+
+    :param handler: The handler to ask.
+    :param header: The request's header.
+    :param buffers: The request's buffers.
+    :return: The answer.
+    """
+    reply, data = handler.handle(header, buffers)
+    # strict JSON has no NaN and no infinity
+    json.dumps(reply, allow_nan=False)
+    assert reply["status"] in ("ok", "error", "superseded")
+    assert len(reply["arrays"]) == len(data)
+    for described, buffer in zip(reply["arrays"], data):
+        assert buffer.format == "B"
+        assert buffer.ndim == 1
+        size = np.dtype(described["dtype"]).itemsize
+        assert buffer.nbytes == size * int(np.prod(described["shape"]))
+    return reply, data
+
+
+def ask(
+    handler: RequestHandler, header: dict[str, Any], buffers: object = ()
+) -> tuple[dict[str, Any], dict[str, NDArray[Any]]]:
+    """Handle a request that is expected to succeed.
+
+    :param handler: The handler to ask.
+    :param header: The request's header.
+    :param buffers: The request's buffers.
+    :return: The answer's header and its arrays by name.
+    """
+    reply, data = answer(handler, header, buffers)
+    assert reply["status"] == "ok", reply
+    arrays = {
+        described["name"]: np.frombuffer(
+            buffer, dtype=np.dtype(described["dtype"]).newbyteorder("<")
+        ).reshape(described["shape"])
+        for described, buffer in zip(reply["arrays"], data)
+    }
+    return reply, arrays
+
+
+def loaded(detector: str = "LsdCC") -> tuple[RequestHandler, Session]:
+    """Make a handler whose session holds the square.
+
+    :param detector: The session's detector.
+    :return: The handler and its session.
+    """
+    session = Session(detector)
+    session.load_image(square_image())
+    return RequestHandler(session), session
+
+
+class TestRequests:
+    """Every session operation is reachable as a request with buffers."""
+
+    def test_a_detection_over_the_interface(self) -> None:
+        handler = RequestHandler(Session())
+        ask(handler, {"op": "load_image"}, [png(square_image())])
+        reply, arrays = ask(handler, {"op": "detect"})
+        expected = Session()
+        expected.load_image(square_image())
+        lines = expected.detect()
+        assert reply["lines"] == len(lines) >= 4
+        assert reply["arrays"] == [
+            {"name": "lines", "dtype": "float64", "shape": [len(lines), 6]}
+        ]
+        np.testing.assert_array_equal(arrays["lines"], lines)
+
+    def test_a_detection_brings_layers_along(self) -> None:
+        handler, session = loaded()
+        reply, arrays = ask(handler, {"op": "detect", "layers": ["mag", "gx"]})
+        assert [a["name"] for a in reply["arrays"]] == ["lines", "mag", "gx"]
+        for described in reply["arrays"][1:]:
+            shown = session.layer_image(described["name"])
+            assert described["lowest"] == shown.lowest
+            assert described["highest"] == shown.highest
+            np.testing.assert_array_equal(arrays[described["name"]], shown.pixels)
+
+    def test_a_detection_without_lines_has_an_empty_array(self) -> None:
+        handler = RequestHandler(Session())
+        ask(handler, {"op": "load_image"}, [png(np.zeros((32, 32), np.uint8))])
+        reply, arrays = ask(handler, {"op": "detect"})
+        assert reply["lines"] == 0
+        assert arrays["lines"].shape == (0, 6)
+
+    def test_a_raw_gray_array_is_loaded(self) -> None:
+        handler = RequestHandler(Session())
+        image = square_image()
+        ask(
+            handler,
+            {"op": "load_image", "array": {"dtype": "uint8", "shape": [120, 160]}},
+            [memoryview(image)],
+        )
+        _, arrays = ask(handler, {"op": "image"})
+        np.testing.assert_array_equal(arrays["image"], image)
+
+    def test_a_raw_color_array_is_read_as_rgb(self) -> None:
+        handler = RequestHandler(Session())
+        image = np.zeros((4, 5, 3), dtype=np.uint8)
+        image[..., 0] = 255
+        ask(
+            handler,
+            {"op": "load_image", "array": {"dtype": "uint8", "shape": [4, 5, 3]}},
+            [image.tobytes()],
+        )
+        _, arrays = ask(handler, {"op": "image"})
+        red = Image.new("RGB", (1, 1), (255, 0, 0)).convert("L").getpixel((0, 0))
+        assert (arrays["image"] == red).all()
+
+    def test_preprocessing_is_read_and_set(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "set_preprocessing", "blur": 1.5})
+        assert reply["preprocessing"] == {"scale": 1.0, "noise": 0.0, "blur": 1.5}
+        reply, _ = ask(handler, {"op": "preprocessing"})
+        assert reply["preprocessing"]["blur"] == 1.5
+        _, arrays = ask(handler, {"op": "prepared_image"})
+        np.testing.assert_array_equal(arrays["prepared_image"], session.prepared_image)
+
+    def test_the_detector_is_read_and_chosen(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "detector"})
+        assert reply["detector"] == "LsdCC"
+        assert reply["detectors"] == list(DETECTORS)
+        assert reply["presets"] == list(PRESETS)
+        reply, _ = ask(handler, {"op": "set_detector", "detector": "LsdEL"})
+        assert reply["detector"] == session.detector == "LsdEL"
+
+    def test_parameters_are_listed_and_set(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "parameters"})
+        assert [p["name"] for p in reply["parameters"]] == [
+            p.name for p in session.parameters()
+        ]
+        assert set(reply["parameters"][0]) == {"name", "type", "value", "description"}
+        reply, _ = ask(
+            handler, {"op": "set_parameters", "values": {"edge_min_pixels": 17}}
+        )
+        values = {p["name"]: p["value"] for p in reply["parameters"]}
+        assert values["edge_min_pixels"] == 17
+
+    def test_a_preset_is_applied(self) -> None:
+        handler, _ = loaded()
+        other = Session()
+        other.apply_preset("fast")
+        reply, _ = ask(handler, {"op": "apply_preset", "preset": "fast"})
+        assert [p["value"] for p in reply["parameters"]] == [
+            p.value for p in other.parameters()
+        ]
+
+    def test_lines_are_asked_again(self) -> None:
+        handler, _ = loaded()
+        reply, arrays = ask(handler, {"op": "lines"})
+        assert reply["lines"] is None
+        assert not arrays
+        _, detected = ask(handler, {"op": "detect"})
+        reply, arrays = ask(handler, {"op": "lines"})
+        assert reply["lines"] == len(detected["lines"])
+        np.testing.assert_array_equal(arrays["lines"], detected["lines"])
+
+    def test_layers_are_listed_shown_and_read(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "layers"})
+        assert [entry["name"] for entry in reply["layers"]] == [
+            layer.name for layer in session.layers()
+        ]
+        ask(handler, {"op": "detect"})
+        reply, arrays = ask(handler, {"op": "layer_image", "layer": "mag"})
+        np.testing.assert_array_equal(arrays["mag"], session.layer_image("mag").pixels)
+        reply, _ = ask(handler, {"op": "layer_value", "layer": "mag", "x": 40, "y": 60})
+        assert reply["value"] == session.layer_value("mag", 40, 60)
+        assert reply["value"] > 0
+
+    @pytest.mark.parametrize(
+        ("value", "written"),
+        [(np.nan, "NaN"), (np.inf, "Infinity"), (-np.inf, "-Infinity")],
+    )
+    def test_a_value_json_cannot_write_is_a_text(
+        self, value: float, written: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handler, session = loaded()
+        monkeypatch.setattr(session, "layer_value", lambda *_: float(value))
+        reply, _ = ask(handler, {"op": "layer_value", "layer": "mag", "x": 0, "y": 0})
+        assert reply["value"] == written
+
+    def test_a_profile_is_sampled(self) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "detect"})
+        offsets = [-3, 0, 3.5, 1000]
+        for layer in (None, "mag"):
+            header = {"op": "profile", "line": 0, "offsets": offsets}
+            if layer is not None:
+                header["layer"] = layer
+            _, arrays = ask(handler, header)
+            mean, deviation = session.profile(0, offsets, layer=layer)
+            np.testing.assert_array_equal(arrays["mean"], mean)
+            np.testing.assert_array_equal(arrays["deviation"], deviation)
+        # the far offset leaves the image, which only a buffer can say
+        assert np.isnan(arrays["mean"][-1])
+
+    def test_an_id_is_repeated(self) -> None:
+        handler, _ = loaded()
+        for given in (7, "seven"):
+            assert ask(handler, {"op": "detector", "id": given})[0]["id"] == given
+            reply, _ = answer(handler, {"op": "nothing", "id": given})
+            assert reply["id"] == given
+
+    def test_an_array_is_not_copied(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        handler, session = loaded()
+        lines = np.arange(12, dtype=np.float64).reshape(2, 6)
+        monkeypatch.setattr(session, "detect", lambda: lines)
+        _, data = answer(handler, {"op": "detect"})
+        assert np.shares_memory(np.frombuffer(data[0], dtype=np.float64), lines)
+
+    @pytest.mark.parametrize(
+        ("header", "buffers", "message"),
+        [
+            (None, [], "dict"),
+            ([("op", "detect")], [], "dict"),
+            ("detect", [], "dict"),
+            ({}, [], "unknown op"),
+            ({"op": "open"}, [], "unknown op"),
+            ({"op": ["detect"]}, [], "unknown op"),
+            ({"op": "detect", "id": [1]}, [], "id is"),
+            ({"op": "detect", "id": True}, [], "id is"),
+            ({"op": "detect", "id": 10**5000}, [], "id is"),
+            ({"op": "detect", "fast": True}, [], "no field 'fast'"),
+            ({"op": "detect", 3: True}, [], "no field 3"),
+            ({"op": "detect", "layers": "mag"}, [], "layers"),
+            ({"op": "detect", "layers": [["mag"]]}, [], "layers"),
+            ({"op": "detect", "layers": ["mag", "mag"]}, [], "layers"),
+            ({"op": "detect", "layers": ["nms"]}, [], "no layer 'nms'"),
+            ({"op": "detect"}, [b"x"], "0 buffers"),
+            ({"op": "detect"}, None, "0 buffers"),
+            ({"op": "load_image"}, [], "1 buffers"),
+            ({"op": "load_image"}, b"x", "1 buffers"),
+            ({"op": "load_image"}, ["picture.png"], "bytes-like"),
+            ({"op": "load_image"}, [12], "bytes-like"),
+            ({"op": "load_image"}, [None], "bytes-like"),
+            (
+                {"op": "load_image"},
+                [memoryview(np.zeros((4, 4), np.uint8)[:, ::2])],
+                "bytes-like",
+            ),
+            ({"op": "load_image"}, [b""], "cannot be decoded"),
+            ({"op": "load_image"}, [b"no image"], "cannot be decoded"),
+            ({"op": "load_image", "path": "a.png"}, [b""], "no field 'path'"),
+            ({"op": "load_image", "array": None}, [b""], "dict of dtype"),
+            ({"op": "load_image", "array": {"shape": [1, 1]}}, [b"1"], "dtype"),
+            (
+                {"op": "load_image", "array": {"dtype": "float64", "shape": [1, 1]}},
+                [b"12345678"],
+                "uint8",
+            ),
+            (
+                {"op": "load_image", "array": {"dtype": "uint8", "shape": [2, 2]}},
+                [b"123"],
+                "3 bytes",
+            ),
+            (
+                {"op": "load_image", "array": {"dtype": "uint8", "shape": [-2, -2]}},
+                [b"1234"],
+                "shape is",
+            ),
+            (
+                {"op": "load_image", "array": {"dtype": "uint8", "shape": [2.0, 2]}},
+                [b"1234"],
+                "shape is",
+            ),
+            (
+                {"op": "load_image", "array": {"dtype": "uint8", "shape": [4]}},
+                [b"1234"],
+                "shape is",
+            ),
+            (
+                {"op": "load_image", "array": {"dtype": "uint8", "shape": [2, 2, 1]}},
+                [b"1234"],
+                "of shape",
+            ),
+            (
+                {
+                    "op": "load_image",
+                    "array": {"dtype": "uint8", "shape": [0, 10**30]},
+                },
+                [b""],
+                "failed",
+            ),
+            ({"op": "set_detector"}, [], "needs the field detector"),
+            ({"op": "set_detector", "detector": 3}, [], "unknown detector"),
+            ({"op": "set_preprocessing", "blur": "1"}, [], "blur"),
+            ({"op": "set_preprocessing", "blurr": 1}, [], "no field 'blurr'"),
+            ({"op": "set_parameters"}, [], "needs the field values"),
+            ({"op": "set_parameters", "values": [1]}, [], "mapping"),
+            ({"op": "set_parameters", "values": {"none": 1}}, [], "no parameter"),
+            ({"op": "apply_preset", "preset": {}}, [], "unknown preset"),
+            ({"op": "layer_image"}, [], "needs the field layer"),
+            ({"op": "layer_image", "layer": 1}, [], "no layer"),
+            ({"op": "layer_value", "layer": "mag", "x": 0}, [], "needs the field y"),
+            ({"op": "layer_value", "layer": "mag", "x": 0.5, "y": 0}, [], "no pixel"),
+            ({"op": "profile", "line": 0}, [], "needs the field offsets"),
+            ({"op": "profile", "line": "0", "offsets": [0]}, [], "no line"),
+            ({"op": "profile", "line": 0, "offsets": None}, [], "offsets"),
+        ],
+    )
+    def test_a_faulty_request_is_answered(
+        self, header: object, buffers: object, message: str
+    ) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "detect"})
+        before = (session.image, session.lines, session.parameters())
+        reply, data = answer(handler, header, buffers)
+        assert reply["status"] == "error"
+        assert message in reply["error"]
+        assert not data
+        after = (session.image, session.lines, session.parameters())
+        np.testing.assert_array_equal(after[0], before[0])
+        np.testing.assert_array_equal(after[1], before[1])
+        assert after[2] == before[2]
+        ask(handler, {"op": "detect"})
+
+    def test_an_unexpected_failure_is_answered(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        handler, session = loaded()
+
+        def broken() -> None:
+            raise RuntimeError("out of luck")
+
+        monkeypatch.setattr(session, "detect", broken)
+        reply, _ = answer(handler, {"op": "detect"})
+        assert reply["status"] == "error"
+        assert "RuntimeError: out of luck" in reply["error"]
+        assert "out of luck" in caplog.text
+        ask(handler, {"op": "detector"})
+
+
+#: How long a test waits for a thread before it gives up, in seconds. It only
+#: ends a test that would hang; nothing is timed by it.
+_TIMEOUT = 30.0
+
+
+class Arrivals(threading.Condition):
+    """A condition that tells a test when a request has joined the queue."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.joined = threading.Semaphore(0)
+
+    def wait_for(
+        self, predicate: Callable[[], Any], timeout: float | None = None
+    ) -> Any:
+        # a request waits for its turn only once it has its place in the order
+        self.joined.release()
+        return super().wait_for(predicate, timeout)
+
+
+class Held:
+    """A handler whose first detection runs until the test lets it go."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.handler, self.session = loaded()
+        #: The parameter ``edge_min_pixels`` of every detection that ran.
+        self.ran: list[object] = []
+        self.answers: dict[str, dict[str, Any]] = {}
+        self.order: list[str] = []
+        self._threads: list[threading.Thread] = []
+        self._running = threading.Event()
+        self._release = threading.Event()
+        self._arrivals = Arrivals()
+        monkeypatch.setattr(self.handler._turns, "_changed", self._arrivals)
+        detect = self.session.detect
+
+        def held() -> NDArray[np.float64]:
+            self.ran.append(values_of(self.session)["edge_min_pixels"])
+            if len(self.ran) == 1:
+                self._running.set()
+                assert self._release.wait(_TIMEOUT)
+            return detect()
+
+        monkeypatch.setattr(self.session, "detect", held)
+        self.send("first", {"op": "detect"})
+        assert self._running.wait(_TIMEOUT)
+
+    def send(self, key: str, header: dict[str, Any]) -> None:
+        """Send a request from a thread and return once it is in the queue.
+
+        :param key: What the answer is kept under.
+        :param header: The request's header.
+        """
+
+        def run() -> None:
+            self.answers[key], _ = self.handler.handle(header)
+            self.order.append(key)
+
+        thread = threading.Thread(target=run, daemon=True)
+        self._threads.append(thread)
+        thread.start()
+        assert self._arrivals.joined.acquire(timeout=_TIMEOUT)
+
+    def finish(self) -> dict[str, str]:
+        """Let the first detection end and wait for every answer.
+
+        :return: The status of each answer.
+        """
+        self._release.set()
+        for thread in self._threads:
+            thread.join(_TIMEOUT)
+            assert not thread.is_alive()
+        return {key: reply["status"] for key, reply in self.answers.items()}
+
+
+def values_of(session: Session) -> dict[str, object]:
+    return {parameter.name: parameter.value for parameter in session.parameters()}
+
+
+def set_pixels(value: int) -> dict[str, Any]:
+    return {"op": "set_parameters", "values": {"edge_min_pixels": value}}
+
+
+class TestSuperseded:
+    """One request at a time, and the newest detection wins."""
+
+    def test_only_the_newest_of_three_detections_runs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = Held(monkeypatch)
+        held.send("second", {"op": "detect", "id": 2})
+        held.send("third", {"op": "detect", "id": 3})
+        held.send("fourth", {"op": "detect", "id": 4})
+        assert held.finish() == {
+            "first": "ok",
+            "second": "superseded",
+            "third": "superseded",
+            "fourth": "ok",
+        }
+        assert len(held.ran) == 2
+        assert held.answers["second"] == {
+            "id": 2,
+            "status": "superseded",
+            "arrays": [],
+        }
+
+    def test_the_other_requests_run_in_the_order_of_arrival(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = Held(monkeypatch)
+        sent = [f"set {value}" for value in range(11, 31)]
+        for value in range(11, 31):
+            held.send(f"set {value}", set_pixels(value))
+        assert not held.answers  # one request at a time
+        held.finish()
+        assert held.order == ["first", *sent]
+        assert values_of(held.session)["edge_min_pixels"] == 30
+
+    def test_the_newer_detection_runs_with_the_changes_before_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = Held(monkeypatch)
+        before = values_of(held.session)["edge_min_pixels"]
+        held.send("set", set_pixels(21))
+        held.send("older", {"op": "detect"})
+        held.send("change", set_pixels(22))
+        held.send("newer", {"op": "detect"})
+        statuses = held.finish()
+        assert statuses["older"] == "superseded"
+        assert statuses["newer"] == "ok"
+        assert held.ran == [before, 22]
+
+    def test_a_read_after_a_superseded_detection_gets_no_stale_lines(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = Held(monkeypatch)
+        held.send("set", set_pixels(21))
+        held.send("older", {"op": "detect"})
+        held.send("lines", {"op": "lines"})
+        held.send("newer", {"op": "detect"})
+        held.finish()
+        assert held.answers["lines"]["lines"] is None
+
+    @pytest.mark.parametrize(
+        "faulty",
+        [
+            {"op": "detect", "fast": True},
+            {"op": "detect", "layers": "mag"},
+            {"op": "detect", "id": []},
+        ],
+    )
+    def test_a_faulty_detection_replaces_none(
+        self, faulty: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = Held(monkeypatch)
+        held.send("waiting", {"op": "detect"})
+        reply, _ = held.handler.handle(faulty)
+        assert reply["status"] == "error"
+        assert held.finish()["waiting"] == "ok"
+
+    def test_an_error_message_stays_short(self) -> None:
+        handler, _ = loaded()
+        reply, _buffers = handler.handle({"op": "x" * 100_000})
+        assert reply["status"] == "error"
+        assert len(reply["error"]) <= 503
+
+    def test_an_interrupted_request_gives_up_its_place(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handler, _ = loaded()
+
+        def interrupted(*_: object) -> bool:
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patch:
+            patch.setattr(handler._turns._changed, "wait_for", interrupted)
+            with pytest.raises(KeyboardInterrupt):
+                handler.handle({"op": "detect"})
+        done = threading.Thread(
+            target=handler.handle, args=({"op": "detect"},), daemon=True
+        )
+        done.start()
+        done.join(_TIMEOUT)
+        assert not done.is_alive()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))

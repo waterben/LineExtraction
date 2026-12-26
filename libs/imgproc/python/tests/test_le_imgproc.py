@@ -1474,6 +1474,17 @@ class TestToDisplay:
         np.testing.assert_array_equal(image, [[0, 51, 255], [255, 0, 102]])
         assert (lowest, highest) == (10.0, 15.0)
 
+    @pytest.mark.parametrize("rows", [15, 16, 17, 20, 33])
+    def test_rows_of_every_block_are_mapped(self, rows: int) -> None:
+        array = np.arange(rows * 3, dtype=np.float64).reshape(rows, 3)
+        array[-1, 0] = np.nan
+        array[-1, 1] = np.inf
+        expected = np.rint(array * (255.0 / (rows * 3 - 1)))
+        expected[-1, :2] = 0, 255
+        image, _, highest = le_imgproc.to_display(array)
+        assert highest == rows * 3 - 1
+        np.testing.assert_allclose(image.astype(float), expected, atol=1)
+
     @pytest.mark.parametrize(
         ("dtype", "low", "high"), [("float32", -3e38, 3e38), ("float64", 0, 1e-40)]
     )

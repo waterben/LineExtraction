@@ -33,3 +33,4 @@ pull request description, not an ADR.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
+| [0100](0100-analyzer-request-interface.md) | Every front end of the analyzer talks to it in headers and buffers | Accepted |

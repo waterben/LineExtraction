@@ -288,13 +288,20 @@ static std::tuple<cv::Mat, double, double> map_to_8bit(const cv::Mat& img) {
   double highest = 0.0;
   cv::minMaxLoc(img, &lowest, &highest, nullptr, nullptr, finite);
 
-  // subtracted first and in double, so a small range on a large offset survives
+  // A few rows at a time through one small buffer: copies of the whole array in
+  // double would cost more than the mapping itself.
+  constexpr int stripe = 16;
+  const double factor = highest > lowest ? 255.0 / (highest - lowest) : 0.0;
+  cv::Mat out(img.size(), CV_8U);
   cv::Mat shifted;
-  cv::subtract(img, cv::Scalar(lowest), shifted, cv::noArray(), CV_64F);
-  // scaled in double too: the scaling to 8 bit works in single precision
-  shifted.convertTo(shifted, CV_64F, highest > lowest ? 255.0 / (highest - lowest) : 0.0);
-  cv::Mat out;
-  shifted.convertTo(out, CV_8U);
+  for (int row = 0; row < img.rows; row += stripe) {
+    const cv::Range rows(row, std::min(row + stripe, img.rows));
+    // subtracted first and in double, so a small range on a large offset survives
+    cv::subtract(img.rowRange(rows), cv::Scalar(lowest), shifted, cv::noArray(), CV_64F);
+    // scaled in double too: the scaling to 8 bit works in single precision
+    shifted.convertTo(shifted, CV_64F, factor);
+    shifted.convertTo(out.rowRange(rows), CV_8U);
+  }
 
   if (floating) {
     // converting a non-finite value to an integer differs between processors

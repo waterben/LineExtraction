@@ -1,5 +1,12 @@
 # Review
 
+## 2026-12-26 -- fresh-context reviewer (task loop) -- b3b776a.. -- WP-004 A front end talks to the session
+
+- `fix`, medium, `libs/imgproc/python`: no test mapped more than one block of rows. One does.
+- `fix`, low, `python/lsfm_analyzer/protocol.py`: an interrupt could leave a ticket in the queue and block the handler, and an interrupted newer detection still replaced the older one. Both fixed.
+- `fix`, low, same file: an error text quoted the request's value without a limit. It is cut at 500 characters.
+- `fix`, low, `python/lsfm_analyzer/README.md`: the pixel limit was stated too strongly, and the speed section did not say which layer misses the target. Fixed.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- 6dc2862.. -- WP-003 A result is inspected
 
 - `fix`, low, `libs/imgproc/python/src/filter_binding.cpp`: the scaling to 8 bit works in single precision, so a very large or very small range did not reach 255. It is scaled in double first.

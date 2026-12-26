@@ -1,6 +1,6 @@
 """The state of one Line Analyzer session, usable from a script."""
 
-load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -8,6 +8,7 @@ py_library(
     name = "lsfm_analyzer",
     srcs = [
         "__init__.py",
+        "protocol.py",
         "session.py",
     ],
     data = [
@@ -37,5 +38,29 @@ py_test(
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_protocol",
+    srcs = ["tests/test_protocol.py"],
+    main = "tests/test_protocol.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_binary(
+    name = "benchmark",
+    srcs = ["benchmark.py"],
+    main = "benchmark.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
     ],
 )
