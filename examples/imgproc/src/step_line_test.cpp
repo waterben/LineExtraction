@@ -21,9 +21,11 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/types_c.h>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -79,9 +81,9 @@ void showGradient(const std::string& name, GRAD& grad, int use_range = 0) {
 
     cv::Mat tmp = mag * 255;
     tmp.convertTo(tmp, CV_8U);
-    imwrite(name + "_energy.png", tmp);
+    imwrite("results/step_line_" + name + "_energy.png", tmp);
   }
-  imshow("gradient " + name, mag);
+  showImage("gradient " + name, mag);
 }
 
 template <class NMS>
@@ -105,13 +107,14 @@ void showNMS(const std::string& name, NMS& nms, bool use_dir = true) {
     emapImg.setTo(cv::Vec3b(255, 255, 255), emap >= 0);
   }
 
-  imwrite(name + "_nms.png", emapImg);
-  imshow("nms " + name, emapImg);
+  imwrite("results/step_line_" + name + "_nms.png", emapImg);
+  showImage("nms " + name, emapImg);
 }
 
 
 int main(int argc, char** argv) {
   lsfm::TestImages::init(argv[0]);
+  std::filesystem::create_directories("results");
   std::string filename = argc >= 2 ? argv[1] : lsfm::TestImages::windmill();
 
   cv::Mat src = cv::imread(filename, IMREAD_GRAYSCALE);
@@ -126,7 +129,7 @@ int main(int argc, char** argv) {
   // noise.apply(src);
   GaussianBlur(src, src, cv::Size(3, 3), 0.6);
 
-  imshow("img", src);
+  showImage("img", src);
 
   DerivativeGradient<uchar, float, float, float, GaussianDerivative, Magnitude> guassian;
   GradientEnergy<QuadratureG2<uchar, float, Polar>> quad({NV("grad_kernel_size", 5), NV("grad_kernel_spacing", 0.95)});
@@ -144,7 +147,7 @@ int main(int argc, char** argv) {
   f_nms.process(quad, 0.01, 0.1);
   showNMS("quad", f_nms, false);
 
-  waitKey();
+  waitForKey();
 
   return 0;
 }

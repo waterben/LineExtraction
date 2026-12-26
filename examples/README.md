@@ -14,6 +14,7 @@ Demonstration programs showcasing the capabilities of the LineExtraction library
 | [other/](other/) | — | Miscellaneous demos (Hough transform, **Rerun C++ demo**, Rerun Python demo) |
 | [qt/](qt/) | — | Qt-based visualization (currently empty) |
 | [thesis/](thesis/) | `libs/eval` | Figure generation for thesis chapters |
+| [tests/](tests/) | — | Test that runs the examples |
 | [notebooks/](notebooks/) | all | **Jupyter tutorial series and interactive demos** (Python) |
 
 ## Building
@@ -41,6 +42,24 @@ Most examples accept an optional image path as command-line argument. Without ar
 bazel run //examples/edge:nms_test              # default test image
 bazel run //examples/edge:nms_test -- image.jpg # custom image
 ```
+
+A relative path means the directory you call `bazel run` from, for images and for results.
+
+### Windows
+
+OpenCV is built without a window system by default. The examples then save each image to
+`results/<program>/<window>.png` and end by themselves. On Linux, `--config=gtk` (needs `libgtk-3-dev`)
+builds them with windows:
+
+```bash
+bazel run --config=gtk //examples/edge:nms_test
+```
+
+In your own example, use `showImage()` and `waitForKey()` from `utility/show_image.hpp` instead of
+`cv::imshow()` and `cv::waitKey()` to get the same behavior, and add the example to
+[`tests/`](tests/test_run_examples.py).
+
+### Test Images
 
 Test images are resolved via the `TestImages` utility:
 

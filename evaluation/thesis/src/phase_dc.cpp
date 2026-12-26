@@ -4,6 +4,7 @@
 /// Analyzes phase response and DC component of various gradient filters.
 /// Compares filter characteristics in frequency domain.
 
+#include "image_files.hpp"
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
@@ -65,35 +66,17 @@ struct Entry {
   }
 };
 
-void parseFolder(const fs::path& folder, std::vector<fs::path>& files) {
-  fs::directory_iterator end_iter;
-  for_each(fs::directory_iterator(folder), fs::directory_iterator(), [&files](const fs::path& file) {
-    if (fs::is_regular_file(file)) {
-      std::string ext = file.extension().generic_string();
-      std::transform(ext.begin(), ext.end(), ext.begin(),
-                     [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-      if (ext == ".jpg" || ext == ".png") {
-        files.push_back(file);
-      }
-    }
-    if (fs::is_directory(file)) parseFolder(file, files);
-  });
-}
-
-double processError(Entry& e, const fs::path& path) {
+double processError(Entry& e, const std::vector<fs::path>& files) {
   std::cout << "processing " << e.name << "...";
-  std::vector<fs::path> files;
-  parseFolder(path, files);
-
   double ret = 0;
   int count = 0;
   std::for_each(files.begin(), files.end(), [&](const fs::path& file) {
     cv::Mat src = cv::imread(file.generic_string());
-    cv::cvtColor(src, src, cv::COLOR_BGR2GRAY);
     if (src.empty()) {
       cout << "Can not open " << file.generic_string() << endl;
       return;
     }
+    cv::cvtColor(src, src, cv::COLOR_BGR2GRAY);
 
     ret += e.phaseError(src);
     ++count;
@@ -103,8 +86,9 @@ double processError(Entry& e, const fs::path& path) {
   return ret;
 }
 
-int main() {
-  fs::path path = "../../images/MDB/MiddEval3-Q";
+int main(int argc, char** argv) {
+  const std::vector<fs::path> files = imagesToEvaluate(argc, argv);
+  if (files.empty()) return 1;
 
   cv::Ptr<QuadratureI<uchar, double, double, double, double>> gt(new QuadratureSF<uchar, FT>(1, 2, 1.2));
   cv::Ptr<QuadratureI<uchar, double, double, double, double>> ft(new QuadratureS<uchar, FT, FT>(1, 2, 3, 1.2));
@@ -144,12 +128,13 @@ int main() {
   for_each(filter.begin(), filter.end(), [&](Entry& e) {
     std::ostringstream oss;
     oss.setf(std::ios::fixed);
-    oss << std::setprecision(3) << processError(e, path);
+    oss << std::setprecision(3) << processError(e, files);
     table[static_cast<size_t>(row++)][1] = oss.str();
   });
 
+  fs::create_directories("results");
   std::ofstream ofs;
-  ofs.open("phase_error.csv");
+  ofs.open("results/phase_error.csv");
 
   for_each(table.begin(), table.end(), [&](const std::vector<std::string>& col) {
     for_each(col.begin(), col.end(), [&](const std::string& cell) {

@@ -48,6 +48,9 @@ bazel run //examples/lsd:lsd -- /path/to/image.jpg
 # Real-time video (webcam by default)
 bazel run //examples/lsd:lsd_video
 
+# Real-time video from a file
+bazel run //examples/lsd:lsd_video -- video.avi
+
 # --- Rerun visualization (Python) ---
 
 # Run with a specific detector (native viewer)

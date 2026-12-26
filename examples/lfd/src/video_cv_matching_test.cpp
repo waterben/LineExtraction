@@ -7,8 +7,10 @@
 /// - Motion descriptor for temporal filtering
 /// - Visualization of tracked lines across frames
 ///
-/// @usage ./video_cv_matching_test [video_path]
-/// @param video_path Optional path to video file
+/// @usage ./video_cv_matching_test <stereo_video> <intrinsics> <extrinsics>
+/// @param stereo_video Video with the left and the right image side by side
+/// @param intrinsics File with the matrices M1, D1, M2 and D2 of OpenCV's stereo calibration
+/// @param extrinsics File with the matrices R and T of OpenCV's stereo calibration
 /// @note Requires OpenCV with line_descriptor module.
 
 #include <geometry/draw.hpp>
@@ -16,6 +18,8 @@
 #include <lsd/lsd_cc.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <ctime>
 #include <fstream>
@@ -57,6 +61,7 @@ void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
       }
     }
   }
+  if (!done) border.push_back(0);
   done = false;
   for (int i = 0; i < lower.rows && !done; i++) {
     for (int j = 0; j < lower.cols && !done; j++) {
@@ -66,6 +71,7 @@ void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
       }
     }
   }
+  if (!done) border.push_back(0);
   done = false;
   for (int i = left.cols - 1; i >= 0 && !done; i--) {
     for (int j = 0; j < left.rows && !done; j++) {
@@ -75,6 +81,7 @@ void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
       }
     }
   }
+  if (!done) border.push_back(0);
   done = false;
   for (int i = 0; i < right.cols && !done; i++) {
     for (int j = 0; j < right.rows && !done; j++) {
@@ -84,6 +91,7 @@ void findBlackCroppingArea(const cv::Mat img, std::vector<int>& border) {
       }
     }
   }
+  if (!done) border.push_back(0);
 }
 
 //! Calculates Undistort-Rectify Map
@@ -143,21 +151,22 @@ void coutPairVector(std::vector<std::pair<int, int>> pixel) {
 
 
 int main(int argc, char** argv) {
-  std::string filename1 = "../../../Datasets/euroc/t1_3_stereo.avi";
-  std::string filename2 = "../../../Datasets/euroc/intrinsics.yml";
-  std::string filename3 = "../../../Datasets/euroc/extrinsics.yml";
-
-  if (argc > 2) {
-    filename1 = argv[1];
-    filename2 = argv[2];
-    filename3 = argv[3];
+  if (argc < 4) {
+    cout << "usage: " << argv[0] << " <stereo_video> <intrinsics.yml> <extrinsics.yml>" << endl
+         << "The video shows the left and the right image side by side. The files hold the matrices M1, D1, M2, D2"
+         << " and R, T of OpenCV's stereo calibration." << endl;
+    return 1;
   }
+  TestImages::init(argv[0]);
+  const std::string filename1 = argv[1], filename2 = argv[2], filename3 = argv[3];
 
   cv::Mat frames1, im_grayLeft, im_grayRight;
   VideoCapture capture;
   capture = VideoCapture(filename1);
-  capture.grab();
-  capture.retrieve(frames1, IMREAD_GRAYSCALE);
+  if (!capture.read(frames1)) {
+    cout << "Can not read a frame of " << filename1 << endl;
+    return 1;
+  }
   cvtColor(frames1, frames1, cv::COLOR_RGB2GRAY);
   std::cout << "type: " << frames1.type() << std::endl;
 
@@ -168,9 +177,9 @@ int main(int argc, char** argv) {
 
   cv::Mat P1, P2, map11, map12, map21, map22;
 
-  if (!stereoRectification(filename2, filename3, img_size, scaleFactor, P1, P2, map11, map12, map21, map22)) {
-    cout << "Can not open files " << endl;
-    return -1;
+  if (stereoRectification(filename2, filename3, img_size, scaleFactor, P1, P2, map11, map12, map21, map22) < 0) {
+    cout << "Can not open the calibration files" << endl;
+    return 1;
   }
 
   // find black borders
@@ -318,12 +327,12 @@ int main(int argc, char** argv) {
                     bfmatches2.push_back(data);
             });
             std::cout <<  "final matches: " << bfmatches2.size() << std::endl;
-            imshow("Detected Stereo matches", drawMatches<MyType,DescriptorMatch<MyType>>(im_grayLeft,
+            showImage("Detected Stereo matches", drawMatches<MyType,DescriptorMatch<MyType>>(im_grayLeft,
        lsd1.lineSegments(), im_grayRight, lsd2.lineSegments(), bfmatches2));
     */
 
-    imshow("Detected matches, cv3 lbd matching", drawKeyLineMatches<double, DescriptorMatch<double>>(
-                                                     im_grayLeft, keylines1, im_grayRight, keylines2, lbdMatches));
+    showImage("Detected matches, cv3 lbd matching", drawKeyLineMatches<double, DescriptorMatch<double>>(
+                                                        im_grayLeft, keylines1, im_grayRight, keylines2, lbdMatches));
 
 
     // Tracking ---------------------------------------------------------
@@ -375,10 +384,10 @@ int main(int argc, char** argv) {
     std::cout << "mlm matches: " << motionMatches.size()
               << ", time for matching: " << (end - start) * 1000 / getTickFrequency() << std::endl;
 
-    imshow("Detected tracking matches",
-           drawMatches<MyType, DescriptorMatch<MyType>>(im_grayLeft, lsd1.lineSegments(), previousImGrayLeft,
-                                                        previousLeftLines, motionMatches));
-    // imshow("Detected matches", drawMatches<MyType,DescriptorMatch<MyType>>(previousImGrayLeft, previousLeftLines,
+    showImage("Detected tracking matches",
+              drawMatches<MyType, DescriptorMatch<MyType>>(im_grayLeft, lsd1.lineSegments(), previousImGrayLeft,
+                                                           previousLeftLines, motionMatches));
+    // showImage("Detected matches", drawMatches<MyType,DescriptorMatch<MyType>>(previousImGrayLeft, previousLeftLines,
     // im_grayLeft, lsd1.lineSegments(), motionMatches));
 
 
@@ -388,9 +397,9 @@ int main(int argc, char** argv) {
     drawLines<MyType>(linesLeft, lsd1.lineSegments());
     drawLines<MyType>(linesRight, lsd2.lineSegments());
     drawLines<MyType>(linesPrevLeft, previousLeftLines);
-    imshow("leftLines", linesLeft);
-    imshow("rightLeft", linesRight);
-    imshow("prevLeftLines", linesPrevLeft);
+    showImage("leftLines", linesLeft);
+    showImage("rightLeft", linesRight);
+    showImage("prevLeftLines", linesPrevLeft);
 
 
     // get new frame
@@ -402,8 +411,7 @@ int main(int argc, char** argv) {
     previousLeftLines = lsd1.lineSegments();
     previousRightLines = lsd2.lineSegments();
 
-    waitKey(1);
-    last_key_press = waitKey(1) % 256;
+    last_key_press = waitForKey(1) % 256;
   }
 
 

@@ -17,6 +17,7 @@ project_cc_library(
 project_cc_tests(
     deps = [
         ":lib_utility",
+        ":lib_utility_gui",
     ],
 )
 
@@ -24,9 +25,13 @@ project_cc_tests(
 project_cc_library(
     name = "lib_utility_gui",
     srcs = [],
-    hdrs = ["include/utility/matlab_helpers_gui.hpp"],
+    hdrs = [
+        "include/utility/matlab_helpers_gui.hpp",
+        "include/utility/show_image.hpp",
+    ],
     deps = [
         ":lib_utility",
         "@opencv//:highgui",  # GUI module for cv::imshow
+        "@opencv//:imgcodecs",
     ],
 )

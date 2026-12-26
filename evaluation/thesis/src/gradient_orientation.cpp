@@ -20,6 +20,8 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/matlab_helpers.hpp>
+#include <utility/show_image.hpp>
+#include <utility/test_images.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -36,7 +38,7 @@ using namespace std;
 namespace fs = std::filesystem;
 
 
-std::string path = "./orientation/", fname;
+std::string path = "results/orientation/", fname;
 int stepsi = -1, steps = 45;
 double magTh = 0.1;
 
@@ -97,8 +99,8 @@ double error(const cv::Mat& gt, const cv::Mat& dir, bool hr = false) {
   }
 #endif
 #ifdef SHOW_IMAGES
-  imshow("error", res / CV_PI * 10);
-  cv::waitKey();
+  showImage("error", res / CV_PI * 10);
+  waitForKey();
 #endif
   return cv::sum(res)[0];
 }
@@ -127,7 +129,7 @@ double testSingle(Entry<GT, MT, DT>& e, const cv::Mat& img, const cv::Mat& mask,
   cv::Mat nimg;
   img.copyTo(nimg);
 
-  // cv::imshow("img", img);
+  // showImage("img", img);
 
   cv::Mat nmask;
   mask.copyTo(nmask);
@@ -153,12 +155,12 @@ double testSingle(Entry<GT, MT, DT>& e, const cv::Mat& img, const cv::Mat& mask,
   }
 #endif
 #ifdef SHOW_IMAGES
-  cv::imshow("img", nimg);
-  cv::imshow("mask", nmask > 0);
-  // cv::imshow("gt", gt > 0);
-  cv::imshow("cA", quiverDir<DT, uchar>(nimg, gt, Range<double>(-CV_PI, CV_PI), nmask > 0, 2, 2, 1, 8, 1));
-  cv::imshow("cB", quiverDir<DT, uchar>(nimg, dir, Range<double>(-CV_PI, CV_PI), nmask > 0, 2, 2, 1, 8, 1));
-  // cv::imshow(e.name + "-mask", nmask > 0);
+  showImage("img", nimg);
+  showImage("mask", nmask > 0);
+  // showImage("gt", gt > 0);
+  showImage("cA", quiverDir<DT, uchar>(nimg, gt, Range<double>(-CV_PI, CV_PI), nmask > 0, 2, 2, 1, 8, 1));
+  showImage("cB", quiverDir<DT, uchar>(nimg, dir, Range<double>(-CV_PI, CV_PI), nmask > 0, 2, 2, 1, 8, 1));
+  // showImage(e.name + "-mask", nmask > 0);
   std::cout << rot << std::endl;
 #endif
 
@@ -245,22 +247,24 @@ double testDisk(Entry<GT, MT, DT>& e, cv::Mat img, cv::Mat mask, double blur = 0
   cv::imwrite(path + fname + "-mask.png", mask);
 #endif
 #ifdef SHOW_IMAGES
-  cv::imshow("img", img);
-  cv::imshow("mask", mask > 0);
-  cv::imshow("A", quiverDir<DT, uchar>(img, gt, Range<double>(-CV_PI, CV_PI), mask, 4, 4, 1, 8, 1));
-  cv::imshow("B", quiverDir<DT, uchar>(img, dir, Range<double>(-CV_PI, CV_PI), mask, 4, 4, 1, 8, 1));
-  // cv::imshow(e.name + "-mask", mask > 0);
+  showImage("img", img);
+  showImage("mask", mask > 0);
+  showImage("A", quiverDir<DT, uchar>(img, gt, Range<double>(-CV_PI, CV_PI), mask, 4, 4, 1, 8, 1));
+  showImage("B", quiverDir<DT, uchar>(img, dir, Range<double>(-CV_PI, CV_PI), mask, 4, 4, 1, 8, 1));
+  // showImage(e.name + "-mask", mask > 0);
 
   // cv::Mat res = e.fixGrad(e.process(img));
-  // imshow(e.name + " - grad", res);
-  // imshow(e.name + " - grad", quiverDir<DT, MT>(res, e.grad->direction(), e.grad->directionRange(),
+  // showImage(e.name + " - grad", res);
+  // showImage(e.name + " - grad", quiverDir<DT, MT>(res, e.grad->direction(), e.grad->directionRange(),
   // e.grad->magnitude(), 1, 1, 4, 1, 0.5));
 #endif
   return error(gt, dir) / num;
 }
 
 
-int main() {
+int main(int /*argc*/, char** argv) {
+  TestImages::init(argv[0]);
+  fs::create_directories(path);
   std::vector<Entry<short>> gradI;
   gradI.push_back(Entry<short>(new SusanGradient<short, int, double>, "Susan (37)", ENTRY_HALF_RANGE));
   gradI.push_back(Entry<short>(new SusanGradient<short, int, double>(20, true), "Susan (3x3)", ENTRY_HALF_RANGE));
@@ -601,7 +605,7 @@ int main() {
   std::cout << "done" << std::endl;
 
   std::ofstream ofs;
-  ofs.open("gradient_orientation_box.csv");
+  ofs.open("results/gradient_orientation_box.csv");
 
   for_each(table_box.begin(), table_box.end(), [&](const std::vector<std::string>& box_row) {
     for_each(box_row.begin(), box_row.end(), [&](const std::string& cell) {
@@ -614,7 +618,7 @@ int main() {
 
   ofs.close();
 
-  ofs.open("gradient_orientation_disk.csv");
+  ofs.open("results/gradient_orientation_disk.csv");
 
   for_each(table_disk.begin(), table_disk.end(), [&](const std::vector<std::string>& disk_row) {
     for_each(disk_row.begin(), disk_row.end(), [&](const std::string& cell) {
@@ -626,8 +630,6 @@ int main() {
   });
 
   ofs.close();
-
-  cv::waitKey();
 
   return 0;
 }

@@ -18,6 +18,7 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/imgproc_c.h>
+#include <utility/show_image.hpp>
 #include <utility/test_images.hpp>
 
 #include <iostream>
@@ -85,7 +86,7 @@ void showNfa(LSD& lsd, const cv::Mat& src, const NFA& nfa, const std::string& na
     text(edgeImg, lsd.lineSegments()[idxVec[i].first].centerPoint(), buffer, color, 0, 0.4);
   }
 
-  imshow("nfa all " + name, edgeImg);
+  showImage("nfa all " + name, edgeImg);
 
   cvtColor(src, edgeImg, cv::COLOR_GRAY2BGR);
   for (size_t i = 0; i != n.size() / 2; ++i) {
@@ -96,7 +97,7 @@ void showNfa(LSD& lsd, const cv::Mat& src, const NFA& nfa, const std::string& na
     text(edgeImg, lsd.lineSegments()[idxVec[i].first].centerPoint(), buffer, color, 0, 0.4);
   }
 
-  imshow("nfa filtered " + name, edgeImg);
+  showImage("nfa filtered " + name, edgeImg);
 
   cvtColor(src, edgeImg, cv::COLOR_GRAY2BGR);
   for (size_t i = 0; i != n.size() / 2; ++i) {
@@ -106,7 +107,7 @@ void showNfa(LSD& lsd, const cv::Mat& src, const NFA& nfa, const std::string& na
     text(edgeImg, lsd.lineSegments()[idxVec[i].first].centerPoint(), buffer, color, 0, 0.4);
   }
 
-  imshow("nfa top 50% " + name, edgeImg);
+  showImage("nfa top 50% " + name, edgeImg);
 
   cvtColor(src, edgeImg, cv::COLOR_GRAY2BGR);
   for (size_t i = 0; i != n.size() && i != 20; ++i) {
@@ -116,7 +117,7 @@ void showNfa(LSD& lsd, const cv::Mat& src, const NFA& nfa, const std::string& na
     text(edgeImg, lsd.lineSegments()[idxVec[i].first].centerPoint(), buffer, color, 0, 0.4);
   }
 
-  imshow("nfa top 20 " + name, edgeImg);
+  showImage("nfa top 20 " + name, edgeImg);
 }
 
 static void help() {
@@ -168,7 +169,7 @@ int main(int argc, char** argv) {
     LineSegment<FT> l2(pt1, pt2);
     line(q, l2, Scalar(255, 0, 0), 1, cv::LINE_AA, 0.0, 4.0);
   });
-  imshow("quiver", q);
+  showImage("quiver", q);
 
   nfac.update(lsd.edgeSource());
   nfab.update(lsd.edgeSource());
@@ -187,7 +188,7 @@ int main(int argc, char** argv) {
   std::vector<FT> n;
   calcMagnitude<FT, int>(lsd.segments(), lsd.indexes(), lsd.edgeSource().magnitude(), n);
 
-  cv::waitKey();
+  waitForKey();
 
   return 0;
 }

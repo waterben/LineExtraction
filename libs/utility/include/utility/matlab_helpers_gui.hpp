@@ -18,10 +18,11 @@
 #include <opencv2/core/core.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <utility/matlab_helpers.hpp>
+#include <utility/show_image.hpp>
 
 namespace lsfm {
 
-/// @brief Display a matrix in a window with optional normalization.
+/// @brief Display a matrix in a window with optional normalization, or save it where no window can open.
 /// @param name Window name.
 /// @param out Matrix to display.
 /// @param normalize Normalization mode (IMG_NORM_FALSE/TRUE/AUTO).
@@ -39,8 +40,8 @@ inline void showMat(const std::string& name, const cv::Mat& out, int normalize =
   } else
     cpy = out;
 
-  cv::imshow(name, cpy);
-  if (refresh) cv::waitKey(1);
+  showImage(name, cpy);
+  if (refresh) waitForKey(1);
 }
 
 }  // namespace lsfm

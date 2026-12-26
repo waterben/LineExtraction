@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:public"])
 # Common dependencies for LFD examples
 _LFD_DEPS = [
     "//libs/utility:lib_utility",
+    "//libs/utility:lib_utility_gui",
     "//libs/lfd:lib_lfd",
     "//libs/lsd:lib_lsd",
     "@opencv",
