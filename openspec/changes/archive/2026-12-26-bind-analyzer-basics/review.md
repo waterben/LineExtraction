@@ -1,5 +1,15 @@
 # Review
 
+## 2026-12-26 -- openspec-verify -- 8a760e2 -- 0 CRITICAL, 0 WARNING, 0 SUGGESTION
+
+Mode `delta`: checked what changed since 8068b6b. This pass ran in the session that made the fixes, not in a fresh context.
+
+- The four findings of the pass on 8068b6b are settled: D-001 is `accepted`, the finished item left the backlog, the four headers include `<string>`, and the paragraph on threads is wrapped.
+- All tasks are ticked, and `decisions open` names no entry. The delta changes no behavior a document describes; the unchanged documents the lister names only link to the changed ones.
+- `openspec validate --strict`, `task-format-check`, `lint-spell` and `format-check-cpp`: passed.
+- `bazel test //libs/lsd/...`: 12 of 12 passed. `//libs/edge/...`, `//libs/lfd/...`, `//libs/eval/...` and `//python/...` build with the changed headers. clang-tidy on `lsd_binding.cpp`: no finding.
+- Left to CI: the full `check` on this commit, clang-tidy on the other sources included.
+
 ## 2026-12-26 -- openspec-verify -- 8068b6b -- 0 CRITICAL, 2 WARNING, 2 SUGGESTION
 
 Mode `first`: no earlier pass, so everything was checked, the whole branch from its merge base with `origin/main` included. Recommended for verify: opus (claude-opus-5-5, effort medium); this turn ran claude-opus-5-6.
