@@ -289,7 +289,7 @@ def convert_york_urban_lines(
     :raises FileNotFoundError: If a photo is missing.
     """
     import numpy as np
-    import scipy.io  # type: ignore[import-untyped]
+    import scipy.io
 
     suffix = "_GND"
     mat_files = sorted(input_dir.glob(f"*{suffix}.mat"))
