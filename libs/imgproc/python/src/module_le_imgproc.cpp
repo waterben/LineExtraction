@@ -56,6 +56,9 @@ PYBIND11_MODULE(le_imgproc, m) {
   // Shared core types (Range variants, Value, ValueManager, FilterData).
   lsfm::python::bind_core_types(m);
 
+  // to_display, the mapping of a data layer to 8 bit.
+  lsfm::python::bind_display(m);
+
   // Image operators (non-templated: blur, noise, resize, etc.).
   lsfm::python::bind_image_operators(m);
 

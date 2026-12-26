@@ -1456,6 +1456,110 @@ class TestQuadratureSF:
         assert q.energy().shape == (64, 64)
 
 
+# ============================================================================
+# Display mapping
+# ============================================================================
+
+
+class TestToDisplay:
+    """Test to_display, the mapping of an array to 8 bit."""
+
+    @pytest.mark.parametrize(
+        "dtype", ["uint8", "int8", "uint16", "int16", "int32", "float32", "float64"]
+    )
+    def test_lowest_becomes_0_and_highest_255(self, dtype: str) -> None:
+        array = np.array([[10, 11, 15], [15, 10, 12]], dtype=dtype)
+        image, lowest, highest = le_imgproc.to_display(array)
+        assert image.dtype == np.uint8
+        np.testing.assert_array_equal(image, [[0, 51, 255], [255, 0, 102]])
+        assert (lowest, highest) == (10.0, 15.0)
+
+    @pytest.mark.parametrize("rows", [15, 16, 17, 20, 33])
+    def test_rows_of_every_block_are_mapped(self, rows: int) -> None:
+        array = np.arange(rows * 3, dtype=np.float64).reshape(rows, 3)
+        array[-1, 0] = np.nan
+        array[-1, 1] = np.inf
+        expected = np.rint(array * (255.0 / (rows * 3 - 1)))
+        expected[-1, :2] = 0, 255
+        image, _, highest = le_imgproc.to_display(array)
+        assert highest == rows * 3 - 1
+        np.testing.assert_allclose(image.astype(float), expected, atol=1)
+
+    @pytest.mark.parametrize(
+        ("dtype", "low", "high"), [("float32", -3e38, 3e38), ("float64", 0, 1e-40)]
+    )
+    def test_extreme_ranges(self, dtype: str, low: float, high: float) -> None:
+        image, _, _ = le_imgproc.to_display(np.array([[low, high]], dtype=dtype))
+        np.testing.assert_array_equal(image, [[0, 255]])
+
+    def test_a_range_beyond_a_double(self) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[-1.7e308, 0.0, 1.7e308]])
+        )
+        np.testing.assert_array_equal(image, [[0, 128, 255]])
+        assert (lowest, highest) == (-1.7e308, 1.7e308)
+
+    @pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "float32", "float64"])
+    def test_negative_values(self, dtype: str) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[-128, -77, 127]], dtype=dtype)
+        )
+        np.testing.assert_array_equal(image, [[0, 51, 255]])
+        assert (lowest, highest) == (-128.0, 127.0)
+
+    @pytest.mark.parametrize(
+        "dtype, offset", [("int32", 2**31 - 6), ("float32", 1e6), ("float64", 1e12)]
+    )
+    def test_small_range_on_a_large_offset(self, dtype: str, offset: float) -> None:
+        array = np.array([[offset, offset + 1, offset + 5]], dtype=dtype)
+        image, lowest, highest = le_imgproc.to_display(array)
+        np.testing.assert_array_equal(image, [[0, 51, 255]])
+        assert (lowest, highest) == (offset, offset + 5)
+
+    @pytest.mark.parametrize("dtype", ["uint8", "int32", "float64"])
+    def test_constant_array_becomes_0(self, dtype: str) -> None:
+        image, lowest, highest = le_imgproc.to_display(np.full((3, 4), 7, dtype=dtype))
+        np.testing.assert_array_equal(image, np.zeros((3, 4), np.uint8))
+        assert (lowest, highest) == (7.0, 7.0)
+
+    @pytest.mark.parametrize("dtype", ["float32", "float64"])
+    def test_non_finite_values_stay_out_of_the_range(self, dtype: str) -> None:
+        array = np.array([[np.nan, -np.inf, 0, 1], [5, np.inf, np.nan, 1]], dtype=dtype)
+        image, lowest, highest = le_imgproc.to_display(array)
+        np.testing.assert_array_equal(image, [[0, 0, 0, 51], [255, 255, 0, 51]])
+        assert (lowest, highest) == (0.0, 5.0)
+
+    @pytest.mark.parametrize("dtype", ["float32", "float64"])
+    def test_no_finite_value(self, dtype: str) -> None:
+        image, lowest, highest = le_imgproc.to_display(
+            np.array([[np.nan, np.inf, -np.inf]], dtype=dtype)
+        )
+        np.testing.assert_array_equal(image, [[0, 255, 0]])
+        assert (lowest, highest) == (0.0, 0.0)
+
+    def test_result_is_an_array_of_its_own(self) -> None:
+        array = np.array([[0, 255]], dtype=np.uint8)
+        image, _, _ = le_imgproc.to_display(array)
+        array[:] = 9
+        np.testing.assert_array_equal(image, [[0, 255]])
+        image[:] = 1
+        np.testing.assert_array_equal(array, [[9, 9]])
+
+    @pytest.mark.parametrize(
+        "array",
+        [
+            np.zeros((2, 2, 3), np.uint8),
+            np.zeros((0, 3), np.uint8),
+            np.zeros(3, np.uint8),
+            np.zeros((2, 2), np.int64),
+        ],
+        ids=["channels", "empty", "one dimension", "int64"],
+    )
+    def test_refused_arrays(self, array: np.ndarray) -> None:
+        with pytest.raises(ValueError):
+            le_imgproc.to_display(array)
+
+
 if __name__ == "__main__":
     import sys
 

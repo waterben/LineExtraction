@@ -24,8 +24,10 @@
 #include <utility/value.hpp>
 #include <utility/value_manager.hpp>
 
+#include <cmath>
 #include <limits>
 #include <string>
+#include <tuple>
 
 namespace py = pybind11;
 
@@ -264,6 +266,84 @@ void bind_core_types(py::module_& m) {
       .def(
           "get_string", [](const ValueManager& vm, const std::string& n) { return vm.value(n).getString(); },
           py::arg("name"), "Get parameter by name as string.");
+}
+
+// ============================================================================
+// Display mapping
+// ============================================================================
+
+/// @brief Map a single-channel array linearly to 8 bit.
+/// @param img Array with at least one element
+/// @return The 8-bit array and the lowest and highest finite value of img
+static std::tuple<cv::Mat, double, double> map_to_8bit(const cv::Mat& img) {
+  const bool floating = img.depth() == CV_32F || img.depth() == CV_64F;
+  // the bound has to fit the depth: a comparison converts it to that depth
+  const double bound = img.depth() == CV_32F ? static_cast<double>(std::numeric_limits<float>::max())
+                                             : std::numeric_limits<double>::max();
+  cv::Mat finite;  // stays empty for integers, which selects every element
+  if (floating) {
+    finite = cv::abs(img) <= bound;  // false for NaN and infinity
+  }
+
+  double lowest = 0.0;
+  double highest = 0.0;
+  cv::minMaxLoc(img, &lowest, &highest, nullptr, nullptr, finite);
+
+  // A few rows at a time through one small buffer: copies of the whole array in
+  // double would cost more than the mapping itself.
+  constexpr int stripe = 16;
+  // the range of two finite doubles can exceed a double, so both ends are halved
+  const double half = std::isfinite(highest - lowest) ? 1.0 : 0.5;
+  const double factor = highest > lowest ? 255.0 / (highest * half - lowest * half) : 0.0;
+  cv::Mat out(img.size(), CV_8U);
+  cv::Mat shifted;
+  for (int row = 0; row < img.rows; row += stripe) {
+    const cv::Range rows(row, std::min(row + stripe, img.rows));
+    // subtracted first and in double, so a small range on a large offset survives
+    if (half < 1.0) {
+      img.rowRange(rows).convertTo(shifted, CV_64F, half);
+      cv::subtract(shifted, cv::Scalar(lowest * half), shifted);
+    } else {
+      cv::subtract(img.rowRange(rows), cv::Scalar(lowest), shifted, cv::noArray(), CV_64F);
+    }
+    // scaled in double too: the scaling to 8 bit works in single precision
+    shifted.convertTo(shifted, CV_64F, factor);
+    shifted.convertTo(out.rowRange(rows), CV_8U);
+  }
+
+  if (floating) {
+    // converting a non-finite value to an integer differs between processors
+    out.setTo(0, ~finite);
+    out.setTo(255, img > bound);
+  }
+  return {out, lowest, highest};
+}
+
+void bind_display(py::module_& m) {
+  m.def(
+      "to_display",
+      [](const cv::Mat& array) {
+        if (array.empty() || array.channels() != 1) {
+          throw py::value_error("to_display: expected a non-empty array of one channel");
+        }
+        std::tuple<cv::Mat, double, double> mapped;
+        {
+          const py::gil_scoped_release release;
+          mapped = map_to_8bit(array);
+        }
+        const auto& [image, lowest, highest] = mapped;
+        return py::make_tuple(image, lowest, highest);
+      },
+      py::arg("array"),
+      "Map an array to 8 bit for display.\n\n"
+      "The lowest value of the array becomes 0 and the highest 255, linearly in\n"
+      "between. A constant array becomes all 0. NaN and infinity do not count for\n"
+      "the range: NaN and -inf become 0, +inf becomes 255. Without any finite value\n"
+      "the range is (0, 0). The array has one channel of uint8, int8, uint16, int16,\n"
+      "int32, float32 or float64.\n\n"
+      "Returns (image, lowest, highest), a new uint8 array of the same size and the\n"
+      "two values that 0 and 255 stand for. Another shape or type raises a\n"
+      "ValueError.");
 }
 
 // ============================================================================

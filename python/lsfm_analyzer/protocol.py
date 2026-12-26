@@ -1,0 +1,443 @@
+"""Requests to a session as a header and binary buffers, for any host.
+
+A request and its answer are both a header and a list of buffers. The header is
+a dict that JSON can write. A buffer is a bytes-like object; an array in it lies
+in C order, its numbers little-endian, and the header describes it. The
+package's README lists the operations and their fields.
+
+Usage::
+
+    from lsfm_analyzer import RequestHandler, Session
+
+    handler = RequestHandler(Session())
+    handler.handle({"op": "load_image"}, [image_file_bytes])
+    header, buffers = handler.handle({"op": "detect", "layers": ["mag"]})
+    # header["arrays"][i] describes buffers[i]: name, dtype and shape
+"""
+
+from __future__ import annotations
+
+import itertools
+import logging
+import math
+import threading
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from lsfm_analyzer.session import DETECTORS, PRESETS, AnalyzerError, Session
+
+_LOG = logging.getLogger(__name__)
+
+#: The largest id taken: every whole number up to it is exact in JavaScript.
+_MAX_ID = 2**53
+
+
+@dataclass(frozen=True)
+class _Array:
+    """An array of an answer.
+
+    :param name: What the array holds.
+    :param values: The array, which nothing else writes into.
+    :param extra: Further fields of its description.
+    """
+
+    name: str
+    values: NDArray[np.generic]
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+#: What an operation returns: fields of the answer's header and its arrays.
+_Result = tuple[dict[str, Any], list[_Array]]
+
+
+@dataclass(frozen=True)
+class _Operation:
+    """One operation a request can name.
+
+    :param run: Does it, given the session, the header's fields and buffers.
+    :param required: The fields a request has to have.
+    :param optional: The fields it may have besides.
+    :param buffers: How many buffers it takes.
+    :param check: Refuses a faulty field on arrival, before the request takes a
+        place in the order: a detection refused there replaces no other.
+    """
+
+    run: Callable[[Session, dict[str, Any], list[memoryview]], _Result]
+    required: tuple[str, ...] = ()
+    optional: tuple[str, ...] = ()
+    buffers: int = 0
+    check: Callable[[dict[str, Any]], None] | None = None
+
+
+def _number(value: object) -> object:
+    """Make a value fit for JSON, which has no NaN and no infinity.
+
+    :param value: A number, a bool or a text.
+    :return: The value, or ``"NaN"``, ``"Infinity"`` or ``"-Infinity"``.
+    """
+    if not isinstance(value, float) or math.isfinite(value):
+        return value
+    if math.isnan(value):
+        return "NaN"
+    return "Infinity" if value > 0 else "-Infinity"
+
+
+def _detector(session: Session, *_: object) -> _Result:
+    fields = {"detector": session.detector}
+    return {**fields, "detectors": list(DETECTORS), "presets": list(PRESETS)}, []
+
+
+def _set_detector(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.set_detector(header["detector"])
+    return {"detector": session.detector}, []
+
+
+def _image_shape(description: object, size: int) -> tuple[int, ...]:
+    """Check the description of a raw image against its buffer.
+
+    :param description: The request's ``array`` field.
+    :param size: The bytes of the request's buffer.
+    :return: The shape.
+    :raises AnalyzerError: If it describes no 8-bit array of that size.
+    """
+    if not isinstance(description, dict) or set(description) != {"dtype", "shape"}:
+        raise AnalyzerError(f"array is a dict of dtype and shape, not {description!r}")
+    if description["dtype"] != "uint8":
+        raise AnalyzerError(f"an image's dtype is uint8, not {description['dtype']!r}")
+    shape = description["shape"]
+    if (
+        not isinstance(shape, (list, tuple))
+        or len(shape) not in (2, 3)
+        or not all(type(side) is int and side >= 0 for side in shape)
+    ):
+        raise AnalyzerError(f"shape is [h, w] or [h, w, 3], not {shape!r}")
+    if math.prod(shape) != size:
+        raise AnalyzerError(f"the buffer has {size} bytes, not those of shape {shape}")
+    return tuple(shape)
+
+
+def _load_image(
+    session: Session, header: dict[str, Any], buffers: list[memoryview]
+) -> _Result:
+    data = buffers[0]
+    if "array" in header:
+        shape = _image_shape(header["array"], data.nbytes)
+        session.load_image(np.frombuffer(data, dtype=np.uint8).reshape(shape))
+    else:
+        session.load_image(data)
+    return {}, []
+
+
+def _image(session: Session, *_: object) -> _Result:
+    return {}, [_Array("image", session.image)]
+
+
+def _prepared_image(session: Session, *_: object) -> _Result:
+    return {}, [_Array("prepared_image", session.prepared_image)]
+
+
+def _preprocessing(session: Session, *_: object) -> _Result:
+    return {"preprocessing": asdict(session.preprocessing)}, []
+
+
+def _set_preprocessing(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.set_preprocessing(
+        scale=header.get("scale"),
+        noise=header.get("noise"),
+        blur=header.get("blur"),
+    )
+    return _preprocessing(session)
+
+
+def _parameters(session: Session, *_: object) -> _Result:
+    listed = [
+        {**asdict(parameter), "value": _number(parameter.value)}
+        for parameter in session.parameters()
+    ]
+    return {"parameters": listed}, []
+
+
+def _set_parameters(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.set_parameters(header["values"])
+    return _parameters(session)
+
+
+def _apply_preset(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.apply_preset(header["preset"])
+    return _parameters(session)
+
+
+def _layers(session: Session, *_: object) -> _Result:
+    return {"layers": [asdict(layer) for layer in session.layers()]}, []
+
+
+def _shown(session: Session, name: str) -> _Array:
+    shown = session.layer_image(name)
+    extra = {"lowest": _number(shown.lowest), "highest": _number(shown.highest)}
+    return _Array(name, shown.pixels, extra)
+
+
+def _check_layer_names(header: dict[str, Any]) -> None:
+    names = header.get("layers", [])
+    if (
+        not isinstance(names, list)
+        or not all(isinstance(name, str) for name in names)
+        or len(set(names)) != len(names)
+    ):
+        raise AnalyzerError(f"layers is a list of different names, not {names!r}")
+
+
+def _detect(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    names = header.get("layers", [])
+    # checked before the detection, so that a faulty request changes nothing
+    offered = [layer.name for layer in session.layers()]
+    for name in names:
+        if name not in offered:
+            raise AnalyzerError(
+                f"{session.detector} has no layer {name!r}, one of {', '.join(offered)}"
+            )
+    lines = session.detect()
+    arrays = [_Array("lines", lines)] + [_shown(session, name) for name in names]
+    return {"lines": len(lines)}, arrays
+
+
+def _lines(session: Session, *_: object) -> _Result:
+    lines = session.lines
+    if lines is None:
+        return {"lines": None}, []
+    return {"lines": len(lines)}, [_Array("lines", lines)]
+
+
+def _layer_image(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    return {}, [_shown(session, header["layer"])]
+
+
+def _layer_value(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    value = session.layer_value(header["layer"], header["x"], header["y"])
+    return {"value": _number(value)}, []
+
+
+def _profile(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    mean, deviation = session.profile(
+        header["line"], header["offsets"], layer=header.get("layer")
+    )
+    return {}, [_Array("mean", mean), _Array("deviation", deviation)]
+
+
+_OPERATIONS = {
+    "detector": _Operation(_detector),
+    "set_detector": _Operation(_set_detector, ("detector",)),
+    "load_image": _Operation(_load_image, optional=("array",), buffers=1),
+    "image": _Operation(_image),
+    "prepared_image": _Operation(_prepared_image),
+    "preprocessing": _Operation(_preprocessing),
+    "set_preprocessing": _Operation(
+        _set_preprocessing, optional=("scale", "noise", "blur")
+    ),
+    "parameters": _Operation(_parameters),
+    "set_parameters": _Operation(_set_parameters, ("values",)),
+    "apply_preset": _Operation(_apply_preset, ("preset",)),
+    "detect": _Operation(_detect, optional=("layers",), check=_check_layer_names),
+    "lines": _Operation(_lines),
+    "layers": _Operation(_layers),
+    "layer_image": _Operation(_layer_image, ("layer",)),
+    "layer_value": _Operation(_layer_value, ("layer", "x", "y")),
+    "profile": _Operation(_profile, ("line", "offsets"), ("layer",)),
+}
+
+
+def _id_of(header: object) -> dict[str, Any]:
+    """Get the id an answer repeats, so that a host can match the two.
+
+    :param header: The request's header.
+    :return: The ``id`` field alone, empty if the request has none that fits.
+    """
+    if isinstance(header, dict):
+        given = header.get("id")
+        if isinstance(given, str) or (type(given) is int and abs(given) <= _MAX_ID):
+            return {"id": given}
+    return {}
+
+
+def _bytes_of(buffer: object) -> memoryview:
+    """View a buffer as plain bytes, without copying it.
+
+    :param buffer: A bytes-like object in C order.
+    :return: The view.
+    :raises AnalyzerError: If it is no such object.
+    """
+    try:
+        view = memoryview(buffer)  # type: ignore[arg-type]
+        # a view with a side of 0 cannot be cast
+        return view.cast("B") if view.nbytes else memoryview(b"")
+    except (TypeError, ValueError) as error:
+        raise AnalyzerError(f"a buffer is bytes-like in C order: {error}") from error
+
+
+def _parsed(
+    header: object, buffers: object
+) -> tuple[_Operation, dict[str, Any], list[memoryview]]:
+    """Check what a request has to have, without looking at the session.
+
+    :param header: The request's header.
+    :param buffers: The request's buffers.
+    :return: The operation, the header and the buffers as bytes.
+    :raises AnalyzerError: If the header or the buffers do not fit an operation.
+    """
+    if not isinstance(header, dict):
+        raise AnalyzerError(f"a header is a dict, not {type(header).__name__}")
+    name = header.get("op")
+    if not isinstance(name, str) or name not in _OPERATIONS:
+        offered = ", ".join(_OPERATIONS)
+        raise AnalyzerError(f"unknown op {name!r}, one of {offered}")
+    operation = _OPERATIONS[name]
+    if "id" in header and not _id_of(header):
+        # the value is not shown: Python refuses to write a huge number
+        raise AnalyzerError(
+            f"id is a text or a whole number up to 2**53, not this "
+            f"{type(header['id']).__name__}"
+        )
+    missing = [key for key in operation.required if key not in header]
+    if missing:
+        raise AnalyzerError(f"{name} needs the field {missing[0]}")
+    known = {"op", "id", *operation.required, *operation.optional}
+    unknown = [key for key in header if key not in known]
+    if unknown:
+        raise AnalyzerError(f"{name} has no field {unknown[0]!r}")
+    if not isinstance(buffers, (list, tuple)) or len(buffers) != operation.buffers:
+        raise AnalyzerError(f"{name} takes a list of {operation.buffers} buffers")
+    if operation.check is not None:
+        operation.check(header)
+    return operation, header, [_bytes_of(buffer) for buffer in buffers]
+
+
+def _buffer(values: NDArray[np.generic]) -> memoryview:
+    """View an array's bytes, little-endian and in C order.
+
+    :param values: The array; it is not copied if it lies that way already.
+    :return: The bytes.
+    """
+    ordered = np.ascontiguousarray(values, dtype=values.dtype.newbyteorder("<"))
+    return memoryview(ordered.reshape(-1).view(np.uint8))
+
+
+#: The longest error text an answer carries.
+_MAX_MESSAGE = 500
+
+
+class _Turns:
+    """Lets one request run at a time, in the order of their arrival."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._tickets = itertools.count()
+        self._waiting: deque[int] = deque()
+        self._detections: set[int] = set()  # tickets of queued detections
+
+    @contextmanager
+    def take(self, *, detection: bool) -> Iterator[bool]:
+        """Wait for the turn of a request that arrives now.
+
+        :param detection: Whether the request is a detection.
+        :return: Yields True for a detection after which a newer one arrived
+            while it waited.
+        """
+        ticket = -1
+        try:
+            with self._changed:
+                # numbered and queued in one step, so the order is the queue's
+                ticket = next(self._tickets)
+                self._waiting.append(ticket)
+                if detection:
+                    self._detections.add(ticket)
+                self._changed.wait_for(lambda: self._waiting[0] == ticket)
+                # a newer detection that gave up its place replaces nothing
+                superseded = detection and max(self._detections) > ticket
+            yield superseded
+        finally:
+            # an interrupted request leaves the queue too, wherever it was
+            with self._changed:
+                if ticket in self._waiting:
+                    self._waiting.remove(ticket)
+                self._detections.discard(ticket)
+                self._changed.notify_all()
+
+
+class RequestHandler:
+    """Answers requests for one session, one at a time.
+
+    :meth:`handle` may be called from several threads. The requests run in the
+    order of the calls, and a detection that still waits when a newer one
+    arrives is not run. While threads call it, use the session through this one
+    handler only: the session itself does no locking.
+    """
+
+    def __init__(self, session: Session) -> None:
+        """Answer requests for a session.
+
+        :param session: The session the requests act on.
+        """
+        self._session = session
+        self._turns = _Turns()
+
+    def handle(
+        self, header: object, buffers: object = ()
+    ) -> tuple[dict[str, Any], list[memoryview]]:
+        """Answer one request.
+
+        A faulty request is answered too, not raised.
+
+        :param header: A dict with ``op``, the operation's fields and, if the
+            answer should repeat it, ``id``.
+        :param buffers: The operation's buffers, a list or tuple.
+        :return: The answer's header and buffers. ``status`` is ``"ok"``,
+            ``"error"`` with a message in ``error``, or ``"superseded"`` for a
+            detection that a newer one replaced. ``arrays`` describes the
+            buffers in their order. The buffers are the caller's to keep.
+        """
+        answer = _id_of(header)
+        try:
+            operation, fields, views = _parsed(header, buffers)
+            detection = operation is _OPERATIONS["detect"]
+            with self._turns.take(detection=detection) as superseded:
+                if superseded:
+                    return {**answer, "status": "superseded", "arrays": []}, []
+                result, arrays = operation.run(self._session, fields, views)
+            described = [
+                {
+                    "name": array.name,
+                    "dtype": array.values.dtype.name,
+                    "shape": list(array.values.shape),
+                    **array.extra,
+                }
+                for array in arrays
+            ]
+            answer.update(status="ok", **result, arrays=described)
+            return answer, [_buffer(array.values) for array in arrays]
+        except AnalyzerError as error:
+            message = str(error)
+        except Exception as error:  # a host gets an answer, whatever went wrong
+            _LOG.exception("a request failed")
+            message = f"the request failed: {type(error).__name__}: {error}"
+        # a message may quote a value of the request, whatever its size
+        if len(message) > _MAX_MESSAGE:
+            message = message[:_MAX_MESSAGE] + "..."
+        return {**answer, "status": "error", "error": message, "arrays": []}, []

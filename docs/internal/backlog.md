@@ -34,15 +34,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Python core.** A package under `python/` with one session per open
-  analyzer: image, detector, presets, parameters, lines and layers. It answers
-  requests made of a small header and binary buffers, runs without any web
-  dependency, and is usable from a script. A session handles one request at a
-  time, and drops a detection that a newer one replaces. A buffer leaves the
-  session, or is copied, before the next `detect` overwrites it. For display a
-  layer goes out as 8 bit, together with the lines; the exact value under the
-  pointer is a request of its own. A benchmark compares the session's answer
-  with the bare `detect`: at 2 MP, lines and one layer may add at most a fifth.
 - **Front end and hosts.** Detect, tune and inspect in one TypeScript file,
   used by a notebook widget (anywidget), an HTML element and a page of its own.
   WebGL draws the lines and colors the layers, straight from the received
@@ -59,6 +50,10 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Remaining detectors.** The application offers 18 variants that the bindings
   lack: ED, ES, Hough, eight quadrature, four phase congruency, SUSAN, RMG and
   RCMG. SUSAN may only come through `lsfm-contrib`.
+- **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
+  `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
+  detection. Lines and a layer should add at most a fifth to it, which `mag`
+  meets.
 - **Evaluation.** Accuracy and the ground truth inspector. Its matching lives
   in the Qt window today and moves into `libs/algorithm` first.
 - **3D plot and the Qt application's end.** Once the web version covers what is
@@ -105,3 +100,22 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
+- **Some detectors crash on very small and very wide images.** With a side of 1
+  pixel `LsdBurns` and `LsdFBW` can loop forever, and they, `LsdCC` and `LsdCP`
+  can segfault. From a width of 32767 the row offsets of `LsdCC`, `LsdCP`,
+  `LsdEL` and `LsdEP` overflow their 16 bit (`edge/edge_linking.hpp`,
+  `edge/edge_pattern.hpp`, `lsd/lsd_cc.hpp`, `lsd/lsd_cp.hpp`). `lsfm_analyzer`
+  refuses both sizes; the library should refuse or handle them itself.
+- **Detectors do not check their parameters.** A value of the right type can
+  crash or hang a detection: a minimum of 0 pixels (`LsdBurns`, `LsdCC`), no
+  or 100 million partitions (`LsdBurns`), a minimum of 65536 pixels, whose
+  square overflows (`LsdCC`, `LsdBurns`, `LsdFBW`), segments of one pixel with a
+  small split distance (`LsdCC`), a negative split distance (`LsdCC`, `LsdEL`)
+  or gap (`LsdEP`), and fine or coarse Hough steps. `lsfm_analyzer` keeps a
+  table of bounds for these; the library should check them.
+- **Some lines are not numbers.** The `accurate` preset of `LsdCC`, `LsdCP` and
+  `LsdEP` gives 3 lines with NaN on `resources/windmill.jpg`, and `LsdEL` and
+  `LsdEP` give one at a split distance from 4 to 9.4.
+- **Two layers of `LsdBurns` are always black.** `getArea` (`lsd/lsd_burns.hpp`)
+  clears the partition maps while it collects the areas, so `pmap` and `spmap`
+  are all 0 after a detection.

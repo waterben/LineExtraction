@@ -13,6 +13,7 @@ This module exposes the image filter interface hierarchy to Python:
 - **Extra gradients**: `RCMGradientColor` and `RCMGradient` (robust color morphological gradient), and `SusanGradient` in the separate module `le_imgproc_contrib`, because it wraps third-party code that is not MIT licensed
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
+- **Display mapping**: `to_display`, any single-channel array to 8 bit
 
 Images are passed as NumPy arrays and automatically converted to/from `cv::Mat` via [cvnp](https://github.com/pthom/cvnp) — a Pybind11 type-caster that uses shared memory (zero-copy) for the conversion.
 
@@ -119,6 +120,24 @@ results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...
 | `ScaleOperator` | Scale image around pivot | `op_scale`, `op_pivot_x`, `op_pivot_y` |
 | `TranslateOperator` | Translate (shift) image | `op_tx`, `op_ty` |
 | `PipelineOperator` | Chain multiple operators sequentially | — |
+
+## Display Mapping
+
+`to_display(array)` maps a data layer, such as a gradient or a segment map, to
+8 bit so that it can be shown as a gray image:
+
+```python
+image, lowest, highest = le_imgproc.to_display(grad.magnitude())
+```
+
+`image` is a new `uint8` array of the same size, in which 0 stands for `lowest`
+and 255 for `highest`, linearly in between. The array has one channel of
+`uint8`, `int8`, `uint16`, `int16`, `int32`, `float32` or `float64`; another
+type or shape, or an empty array, raises a `ValueError`.
+
+- A constant array becomes all 0, and `lowest` equals `highest`.
+- NaN and infinity do not count for the range. NaN and `-inf` become 0, `+inf`
+  becomes 255. An array without a finite value has the range `(0, 0)`.
 
 ## Type Presets
 
