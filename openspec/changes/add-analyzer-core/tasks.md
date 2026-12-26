@@ -6,18 +6,21 @@ Depends: none
 Covers: A session needs no web framework; An image is loaded and prepared; Every line of a detection arrives in one array
 Touches: `python/lsfm_analyzer/**`, `openspec/config.yaml`
 
-- [ ] 1.1 A session loads an image and turns it into gray values
+- [x] 1.1 A session loads an image and turns it into gray values
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestImage` -- fails today because the package does not exist
   - Change: `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/py.typed`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_session.py`, `openspec/config.yaml`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 1.2 A detection returns every line in an array of its own
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py` (cannot import `AnalyzerError` from `lsfm_analyzer`, the package did not exist); then `bazel test //python/lsfm_analyzer:all` passed, 17 tests.
+- [x] 1.2 A detection returns every line in an array of its own
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestDetect` -- fails today because nothing detects
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/BUILD.bazel`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 1.3 Scale, noise and blur are applied to the loaded image
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py` (cannot import `DETECTORS`, nothing detected); then `bazel test //python/lsfm_analyzer:all` passed, 93 tests. The first green run hung: `LsdBurns` and `LsdFBW` never return, and `LsdBurns`, `LsdCC`, `LsdCP` and `LsdFBW` crash the process, on images with a side of 1 pixel. `detect` refuses a side under 3 pixels.
+- [x] 1.3 Scale, noise and blur are applied to the loaded image
   - Test: `python/lsfm_analyzer/tests/test_session.py::TestPreprocessing` -- fails today because nothing prepares the image
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:all`
+  - Outcome: red with `.venv/bin/pytest python/lsfm_analyzer/tests/test_session.py` (cannot import `Preprocessing`, nothing prepared the image); then `bazel test //python/lsfm_analyzer:all` passed, 120 tests; `typecheck-py`, `lint-py`, `format-check-py`, `agents-check`, `lint-spell`, `hollow-tests-check`, `py-test-exit-check` and `task-format-check` passed. `__init__.py` and `BUILD.bazel` changed too, to export `Preprocessing` and to depend on `le_imgproc`, and `.ruff.toml`, where `agents-check` requires every package under `python/` to be listed as first party. The noise cannot be seeded from Python: it differs after a change of scale or noise and stays while only the blur changes.
 
 ## 2. WP-002 A session is tuned
 

@@ -105,3 +105,9 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
+- **Some detectors crash on very small and very wide images.** With a side of 1
+  pixel `LsdBurns` and `LsdFBW` can loop forever, and they, `LsdCC` and `LsdCP`
+  can segfault. From a width of 32767 the row offsets of `LsdCC`, `LsdCP`,
+  `LsdEL` and `LsdEP` overflow their 16 bit (`edge/edge_linking.hpp`,
+  `edge/edge_pattern.hpp`, `lsd/lsd_cc.hpp`, `lsd/lsd_cp.hpp`). `lsfm_analyzer`
+  refuses both sizes; the library should refuse or handle them itself.

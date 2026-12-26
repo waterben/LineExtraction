@@ -1,0 +1,7 @@
+# Review
+
+## 2026-12-26 -- fresh-context reviewer (task loop) -- 6b7b867005ca4f95ce768429f4cd5159c188a39f.. -- WP-001 A session detects lines
+
+- `fix`, high, `python/lsfm_analyzer/session.py`: from a width of 32767 four detectors access memory out of bounds, because they keep row offsets in 16 bit. A detection refuses such an image now; the library defect is on the backlog, together with the one on sides of 1 pixel.
+- `fix`, medium, same file: `LsdFBW` wrote the size derived from the first image into its parameter, which then held for later images. The session sets it back.
+- `fix`, low, `python/lsfm_analyzer/tests/test_session.py`: the test of the smallest image used flat images only. A textured case was added.
