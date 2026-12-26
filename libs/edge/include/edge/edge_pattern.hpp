@@ -170,6 +170,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     return maxGap_;
   }
 
+  /// @brief Get maximum allowed gap in pixels.
+  /// @return Current maximum gap setting
   int maxGap() const { return maxGap_; }
 
   /// @brief Set maximum allowed gap in pixels.

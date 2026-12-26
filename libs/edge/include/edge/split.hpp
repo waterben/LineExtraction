@@ -77,6 +77,8 @@ class RamerSplit : public ValueManager {
     return dist_;
   }
 
+  /// @brief Get the maximum distance of a point to its line.
+  /// @return Distance in pixels
   FT distance() const { return dist_; }
 
   /// @brief Set the maximum distance of a point to its line.
@@ -571,6 +573,8 @@ class ExtRamerSplit : public ValueManager {
     return dist_low_;
   }
 
+  /// @brief Get the lower distance of a point to its line.
+  /// @return Distance in pixels
   float_type distanceLow() const { return dist_low_; }
 
   /// @brief Set the lower distance of a point to its line.
@@ -587,6 +591,10 @@ class ExtRamerSplit : public ValueManager {
 
   void distanceHigh(float_type d) { dist_high_ = d; }
 
+  /// @brief Set both distances of a point to its line.
+  /// @param low Lower distance in pixels, 0 or more
+  /// @param high Upper distance in pixels
+  /// @throws cv::Exception If the lower distance is negative or not a number.
   void distance(float_type low, float_type high) {
     distanceLow(low);
     dist_high_ = high;
@@ -864,6 +872,8 @@ class LeastSquareSplit : public ValueManager {
     return dist_;
   }
 
+  /// @brief Get the maximum distance of a point to its line.
+  /// @return Distance in pixels
   FT distance() const { return dist_; }
 
   /// @brief Set the maximum distance of a point to its line.
@@ -1205,6 +1215,8 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     return dist_;
   }
 
+  /// @brief Get the maximum distance of a point to its line.
+  /// @return Distance in pixels
   FT distance() const { return dist_; }
 
   /// @brief Set the maximum distance of a point to its line.
