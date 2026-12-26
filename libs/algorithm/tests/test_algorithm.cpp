@@ -264,6 +264,64 @@ TEST(AccuracyMeasureTest, StructuralAP) {
 }
 
 // =============================================================================
+// CoverageMeasure Tests
+// =============================================================================
+
+namespace {
+
+LineSegment2d segment(double x1, double y1, double x2, double y2) {
+  return LineSegment2d(cv::Point2d(x1, y1), cv::Point2d(x2, y2));
+}
+
+}  // namespace
+
+TEST(CoverageMeasureTest, PiecesOfALineCountForWhatTheyCover) {
+  // 30 + 40 px of 100 found, one of them drawn backwards; 20 px beyond the end are wrong.
+  const auto result =
+      CoverageMeasure<double>().evaluate({segment(0, 1, 30, 1), segment(120, 0, 60, 0)}, {segment(0, 0, 100, 0)});
+  EXPECT_NEAR(result.detected_length, 90, 1e-9);
+  EXPECT_NEAR(result.detected_covered, 70, 1e-9);
+  EXPECT_NEAR(result.truth_length, 100, 1e-9);
+  EXPECT_NEAR(result.truth_covered, 70, 1e-9);
+  EXPECT_NEAR(result.precision, 70.0 / 90.0, 1e-9);
+  EXPECT_NEAR(result.recall, 0.7, 1e-9);
+  EXPECT_NEAR(result.f1, 2.0 * 70 / 190, 1e-9);
+}
+
+TEST(CoverageMeasureTest, OverlappingPiecesCoverTheTruthOnce) {
+  const auto result =
+      CoverageMeasure<double>().evaluate({segment(0, 0, 60, 0), segment(40, 0, 100, 0)}, {segment(0, 0, 100, 0)});
+  EXPECT_NEAR(result.truth_covered, 100, 1e-9);
+  EXPECT_NEAR(result.detected_covered, 120, 1e-9);
+}
+
+TEST(CoverageMeasureTest, FarAndTurnedSegmentsDoNotCount) {
+  const std::vector<LineSegment2d> truth = {segment(0, 0, 100, 0)};
+  EXPECT_NEAR(CoverageMeasure<double>(2, 10).evaluate({segment(0, 1.9, 100, 1.9)}, truth).f1, 1, 1e-9);
+  EXPECT_EQ(CoverageMeasure<double>(2, 10).evaluate({segment(0, 2.1, 100, 2.1)}, truth).f1, 0);
+  // 11 degrees
+  const std::vector<LineSegment2d> turned = {segment(40, -1, 50.29, 1)};
+  EXPECT_EQ(CoverageMeasure<double>(2, 10).evaluate(turned, truth).f1, 0);
+  EXPECT_GT(CoverageMeasure<double>(2, 12).evaluate(turned, truth).precision, 0.99);
+}
+
+TEST(CoverageMeasureTest, OnlyTheNearPartOfASlantedSegmentCounts) {
+  // It rises by 4 px over 100 px and leaves the 2 px beside the truth in its middle.
+  const auto result = CoverageMeasure<double>().evaluate({segment(0, 0, 100, 4)}, {segment(0, 0, 100, 0)});
+  EXPECT_NEAR(result.precision, 0.5, 1e-9);
+  EXPECT_NEAR(result.recall, 0.5, 1e-2);
+}
+
+TEST(CoverageMeasureTest, EmptySets) {
+  const CoverageMeasure<float> measure;
+  const std::vector<LineSegment<float>> none, one = {LineSegment<float>(cv::Point2f(0, 0), cv::Point2f(9, 0))};
+  EXPECT_EQ(measure.evaluate(none, none).f1, 1);
+  EXPECT_EQ(measure.evaluate(none, one).f1, 0);
+  EXPECT_EQ(measure.evaluate(one, none).f1, 0);
+  EXPECT_EQ(measure.evaluate(one, one).f1, 1);
+}
+
+// =============================================================================
 // SearchStrategy Tests
 // =============================================================================
 
@@ -411,6 +469,24 @@ TEST(ParamOptimizerTest, BasicOptimization) {
 
   // The best sensitivity should give F1=1.0 (2 TP, 0 FP, 0 FN)
   EXPECT_DOUBLE_EQ(result.best_score, 1.0);
+}
+
+TEST(ParamOptimizerTest, CoverageCountsPiecesOfALine) {
+  const std::vector<std::pair<std::string, cv::Mat>> images = {{"a.png", cv::Mat()}, {"b.png", cv::Mat()}};
+  const std::vector<LineSegment2d> line = {segment(0, 0, 100, 0)};
+  const std::vector<GroundTruthEntry> truth = {{"a.png", line}, {"b.png", line}};
+  const auto detect = [](const cv::Mat&, const ParamConfig&) {
+    return std::vector<LineSegment2d>{segment(0, 0, 50, 0), segment(50, 0, 100, 0)};
+  };
+  const SearchSpace space = {ParamRange("p", 0, 0, 1)};
+
+  ParamOptimizer optimizer;
+  const auto by_endpoints = optimizer.optimize(GridSearchStrategy(), space, images, truth, detect);
+  EXPECT_EQ(by_endpoints.best_score, 0);
+  optimizer.set_measure(OptimMeasure::COVERAGE);
+  const auto by_length = optimizer.optimize(GridSearchStrategy(), space, images, truth, detect);
+  EXPECT_NEAR(by_length.best_score, 1, 1e-9);
+  EXPECT_EQ(by_length.all_results.front().mean_detections, 2);
 }
 
 TEST(ParamOptimizerTest, ProgressCallback) {

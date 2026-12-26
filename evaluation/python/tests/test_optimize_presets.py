@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -14,37 +15,60 @@ from PIL import Image
 from evaluation.python.tools import optimize_presets as op
 
 
-def sample(name: str, precision: float, recall: float, f1: float) -> op.Sample:
+def sample(
+    name: str, precision: float, recall: float, f1: float, lines: float = 0
+) -> op.Sample:
     """Make a scored sample that is known by its name."""
-    return op.Sample({"name": name}, precision, recall, f1)
+    return op.Sample({"name": name}, precision, recall, f1, lines)
+
+
+def names(chosen: dict[str, op.Sample]) -> dict[str, str]:
+    """Give the names of the chosen samples."""
+    return {preset: chosen_one.params["name"] for preset, chosen_one in chosen.items()}
 
 
 SAMPLES = [
-    sample("finds almost nothing", 0.90, 0.01, 0.02),
-    sample("precise", 0.40, 0.21, 0.27),
-    sample("best f1", 0.30, 0.40, 0.34),
-    sample("finds most", 0.05, 0.80, 0.09),
+    sample("finds almost nothing", 0.90, 0.01, 0.02, 1),
+    sample("precise", 0.40, 0.21, 0.27, 20),
+    sample("best f1", 0.30, 0.40, 0.34, 60),
+    sample("finds more", 0.23, 0.50, 0.32, 90),
+    sample("finds most", 0.05, 0.80, 0.09, 900),
 ]
 
 
-def test_fast_must_find_a_share_of_what_balanced_finds() -> None:
-    """The most precise sample is no preset if it finds almost nothing."""
-    chosen = {k: s.params["name"] for k, s in op.choose_presets(SAMPLES).items()}
-    assert chosen == {
+def test_no_preset_finds_almost_nothing_or_mostly_wrong_lines() -> None:
+    """The most precise sample and the one with the best recall are no presets."""
+    assert names(op.choose_presets(SAMPLES)) == {
         "fast": "precise",
         "balanced": "best f1",
-        "accurate": "finds most",
+        "accurate": "finds more",
     }
 
 
 @pytest.mark.parametrize(
-    ("share", "name"), [(0.0, "finds almost nothing"), (1.0, "best f1")]
+    ("share", "fast", "accurate"),
+    [(0.0, "finds almost nothing", "finds most"), (1.0, "best f1", "best f1")],
 )
-def test_the_share_decides_between_precision_and_recall(
-    share: float, name: str
+def test_the_shares_decide_between_precision_and_recall(
+    share: float, fast: str, accurate: str
 ) -> None:
-    """Without a share precision alone counts, with a full one "balanced" remains."""
-    assert op.choose_presets(SAMPLES, share)["fast"].params["name"] == name
+    """Without a share one score alone counts, with a full one "balanced" remains."""
+    assert names(op.choose_presets(SAMPLES, share, share)) == {
+        "fast": fast,
+        "balanced": "best f1",
+        "accurate": accurate,
+    }
+
+
+def test_the_limit_on_lines_leaves_accurate_free() -> None:
+    """Only "fast" and "balanced" must stay below it."""
+    assert names(op.choose_presets(SAMPLES, 0, 0, max_lines=30)) == {
+        "fast": "finds almost nothing",
+        "balanced": "precise",
+        "accurate": "finds most",
+    }
+    with pytest.raises(ValueError, match="more than 0.5 lines"):
+        op.choose_presets(SAMPLES, max_lines=0.5)
 
 
 def test_the_second_round_stays_near_a_sample_and_inside_the_ranges() -> None:
@@ -58,7 +82,7 @@ def test_the_second_round_stays_near_a_sample_and_inside_the_ranges() -> None:
             ("b", "bool", 0, 1, 1),
         ],
     )
-    near = op.near(detector, op.Sample({"f": 0.4, "i": 6, "b": True}, 0, 0, 0))
+    near = op.near(detector, op.Sample({"f": 0.4, "i": 6, "b": True}, 0, 0, 0, 0))
     assert near.params == [
         ("f", "float", 0.0, 1.4, 0.5),
         ("i", "int", 5, 7, 1),
@@ -68,10 +92,10 @@ def test_the_second_round_stays_near_a_sample_and_inside_the_ranges() -> None:
 
 def test_merged_scores_are_means_over_all_images() -> None:
     """Groups count by their number of images, whatever order they come in."""
-    a = [sample("a", 0.1, 0.2, 0.3), sample("b", 0.4, 0.4, 0.4)]
-    b = [sample("b", 0.1, 0.1, 0.1), sample("a", 0.4, 0.2, 0.0)]
+    a = [sample("a", 0.1, 0.2, 0.3, 6), sample("b", 0.4, 0.4, 0.4)]
+    b = [sample("b", 0.1, 0.1, 0.1), sample("a", 0.4, 0.2, 0.0, 9)]
     assert op.merge_scores([(2, a), (1, b)]) == [
-        sample("a", 0.2, 0.2, 0.2),
+        sample("a", 0.2, 0.2, 0.2, 7),
         sample("b", 0.3, 0.3, 0.3),
     ]
 
@@ -95,18 +119,22 @@ def rectangles(folder: Path) -> tuple[list[tuple[str, np.ndarray]], Path]:
     return images, csv_path
 
 
-def test_jobs_share_the_samples_of_a_seed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("measure", ["endpoints", "coverage"])
+def test_jobs_share_the_samples_of_a_seed(tmp_path: Path, measure: str) -> None:
     """Two groups of images score the same samples as one group of both."""
     images, csv_path = rectangles(tmp_path)
     detector = next(d for d in op.DETECTOR_DEFS if d.name == "LsdEL")
 
     def score(group: list[tuple[str, np.ndarray]]) -> tuple[int, list[op.Sample]]:
-        job = op.SearchJob(detector, group, [csv_path], 5, 5.0, 42, False, False)
+        job = op.SearchJob(
+            detector, group, [csv_path], 5, measure, 5.0, 42, False, False
+        )
         return len(group), op.score_samples(job)
 
     whole = op.merge_scores([score(images)])
     assert len(whole) == 5
     assert max(s.recall for s in whole) > 0.5
+    assert max(s.lines for s in whole) >= 4
     assert op.merge_scores([score(images[:1]), score(images[1:])]) == whole
 
 
@@ -129,14 +157,46 @@ def test_jobs_share_the_samples_of_any_seed(tmp_path: Path) -> None:
         jobs=2,
         seed=0,
         max_images=0,
+        measure="coverage",
         match_threshold=5.0,
+        max_lines=0,
         min_recall_share=0.5,
+        min_precision_share=0.75,
         refine=False,
     )
     results = op.run_optimization(args)
     assert results["metadata"]["seed"] > 0
     # 6 samples, then 2 near each of the 3 presets
     assert results["detectors"]["LsdEL"]["fast"]["configs_evaluated"] == 12
+
+
+@pytest.mark.parametrize("name", ["LsdEL", "LsdHoughP"])
+def test_presets_score_as_in_their_search(tmp_path: Path, name: str) -> None:
+    """Scoring a file of presets on the same photos gives the scores in it."""
+    _, csv_path = rectangles(tmp_path)
+    args = argparse.Namespace(
+        ground_truth=[str(csv_path)],
+        image_dir=[str(tmp_path)],
+        detectors=[name],
+        samples=30,
+        jobs=2,
+        seed=1,
+        max_images=0,
+        measure="coverage",
+        match_threshold=5.0,
+        max_lines=0,
+        min_recall_share=0.5,
+        min_precision_share=0.75,
+        refine=False,
+        score=str(tmp_path / "presets.json"),
+    )
+    results = op.run_optimization(args)
+    Path(args.score).write_text(json.dumps(results))
+    for preset, scored in op.score_presets(args)[name].items():
+        wanted = results["detectors"][name][preset]
+        assert scored.f1 > 0
+        assert scored.f1 == pytest.approx(wanted["f1"], abs=1e-3)
+        assert scored.lines == pytest.approx(wanted["lines_per_image"])
 
 
 if __name__ == "__main__":

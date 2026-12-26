@@ -26,9 +26,9 @@ project_pybind_module(
 # Parameter preset optimization script
 # Usage:
 #   bazel run -c opt //evaluation/python:optimize_presets -- \
-#       --ground-truth $PWD/resources/datasets/ground_truth/york_urban_gt.csv \
+#       --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
 #       --image-dir $PWD/resources/datasets/YorkUrban/images \
-#       --samples 300 --jobs 4
+#       --measure coverage --max-lines 400 --samples 500 --jobs 4
 py_binary(
     name = "optimize_presets",
     srcs = ["tools/optimize_presets.py"],

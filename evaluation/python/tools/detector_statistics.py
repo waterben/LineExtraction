@@ -22,6 +22,12 @@ Usage::
         --image-dir resources/datasets/YorkUrban/images \\
         --detectors LsdFGioi --max-images 10
 
+    # York Urban with every line marked, scored by the shared length
+    bazel run //evaluation/python:detector_statistics -- \\
+        --ground-truth \\
+            resources/datasets/ground_truth/york_urban_lines_test_gt.csv \\
+        --image-dir resources/datasets/YorkUrban/images --measure coverage
+
     # Full run on both datasets
     bazel run //evaluation/python:detector_statistics -- \\
         --ground-truth resources/datasets/ground_truth/york_urban_gt.csv \\
@@ -173,12 +179,12 @@ class ImageStats:
     :type num_detected: int
     :param num_gt: Number of ground truth segments.
     :type num_gt: int
-    :param tp: True positives.
-    :type tp: int
-    :param fp: False positives.
-    :type fp: int
-    :param fn: False negatives.
-    :type fn: int
+    :param tp: True positives, ``None`` if lengths are compared.
+    :type tp: int or None
+    :param fp: False positives, ``None`` if lengths are compared.
+    :type fp: int or None
+    :param fn: False negatives, ``None`` if lengths are compared.
+    :type fn: int or None
     :param detect_time_ms: Detection time in milliseconds.
     :type detect_time_ms: float
     """
@@ -191,9 +197,9 @@ class ImageStats:
     f1: float
     num_detected: int
     num_gt: int
-    tp: int
-    fp: int
-    fn: int
+    tp: int | None
+    fp: int | None
+    fn: int | None
     detect_time_ms: float
 
 
@@ -524,7 +530,7 @@ def _combo_worker(
     strategy: str,
     images: list[tuple[str, np.ndarray]],
     gt_map: dict[str, list[Any]],
-    match_threshold: float,
+    match_threshold: float | None,
     result_queue: mp.Queue,
     refine: bool = False,
 ) -> None:
@@ -544,14 +550,20 @@ def _combo_worker(
     :type images: list[tuple[str, numpy.ndarray]]
     :param gt_map: Ground truth lookup.
     :type gt_map: dict[str, list]
-    :param match_threshold: Endpoint matching threshold.
-    :type match_threshold: float
+    :param match_threshold: Endpoint matching threshold, or ``None`` to compare the
+        shared length.
+    :type match_threshold: float or None
     :param result_queue: Queue to put results into.
     :type result_queue: multiprocessing.Queue
     :param refine: Apply precision refinement to detected segments.
     :type refine: bool
     """
-    measure = _le_algorithm.AccuracyMeasure(threshold=match_threshold)
+    endpoints = match_threshold is not None
+    measure = (
+        _le_algorithm.AccuracyMeasure(threshold=match_threshold)
+        if endpoints
+        else _le_algorithm.CoverageMeasure()
+    )
     precision_opt = _le_algorithm.PrecisionOptimize() if refine else None
     stats: list[ImageStats] = []
 
@@ -589,9 +601,9 @@ def _combo_worker(
                 f1=round(result.f1, 6),
                 num_detected=len(detected),
                 num_gt=len(gt_segs),
-                tp=result.true_positives,
-                fp=result.false_positives,
-                fn=result.false_negatives,
+                tp=result.true_positives if endpoints else None,
+                fp=result.false_positives if endpoints else None,
+                fn=result.false_negatives if endpoints else None,
                 detect_time_ms=round(dt_ms, 2),
             )
         )
@@ -604,7 +616,7 @@ def evaluate_all(
     strategies: list[str],
     images: list[tuple[str, np.ndarray]],
     gt_map: dict[str, list[Any]],
-    match_threshold: float,
+    match_threshold: float | None,
     refine: bool = False,
 ) -> list[ImageStats]:
     """Run detection and evaluate across all combinations.
@@ -621,8 +633,9 @@ def evaluate_all(
     :type images: list[tuple[str, numpy.ndarray]]
     :param gt_map: Ground truth segments indexed by image name.
     :type gt_map: dict[str, list]
-    :param match_threshold: Endpoint distance threshold in pixels.
-    :type match_threshold: float
+    :param match_threshold: Endpoint distance threshold in pixels, or ``None`` to
+        compare the shared length.
+    :type match_threshold: float or None
     :param refine: Apply precision refinement to detected segments.
     :type refine: bool
     :return: List of per-image statistics records.
@@ -723,9 +736,10 @@ def aggregate(all_stats: list[ImageStats]) -> list[AggregateStats]:
         times = [r.detect_time_ms for r in records]
         detected_counts = [r.num_detected for r in records]
 
-        total_tp = sum(r.tp for r in records)
-        total_fp = sum(r.fp for r in records)
-        total_fn = sum(r.fn for r in records)
+        # 0 if lengths are compared, which gives no counts to pool.
+        total_tp = sum(r.tp or 0 for r in records)
+        total_fp = sum(r.fp or 0 for r in records)
+        total_fn = sum(r.fn or 0 for r in records)
 
         micro_p = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
         micro_r = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
@@ -985,7 +999,12 @@ def run_statistics(args: argparse.Namespace) -> dict[str, Any]:
         log.info("Precision refinement enabled (--refine)")
     total_start = time.time()
     all_stats = evaluate_all(
-        detectors, strategies, images, gt_map, args.match_threshold, refine=refine
+        detectors,
+        strategies,
+        images,
+        gt_map,
+        args.match_threshold if args.measure == "endpoints" else None,
+        refine=refine,
     )
     total_elapsed = time.time() - total_start
     log.info("Evaluation complete in %s", format_duration(total_elapsed))
@@ -1000,6 +1019,7 @@ def run_statistics(args: argparse.Namespace) -> dict[str, Any]:
             "ground_truth_files": [str(p) for p in gt_paths],
             "num_images": len(images),
             "num_gt_segments": total_gt_segs,
+            "measure": args.measure,
             "match_threshold": args.match_threshold,
             "refine": refine,
             "strategies": strategies,
@@ -1086,10 +1106,19 @@ def main() -> None:
         help="Maximum number of images to use (0 = all, default: 0).",
     )
     parser.add_argument(
+        "--measure",
+        choices=["endpoints", "coverage"],
+        default="endpoints",
+        help="Compare whole segments by their endpoints, or the shared length, for "
+        "ground truth that marks every line. Lengths have no pooled scores (μP, μR, "
+        "μF1), which stay 0 (default: endpoints).",
+    )
+    parser.add_argument(
         "--match-threshold",
         type=float,
         default=5.0,
-        help="Endpoint distance threshold in pixels (default: 5.0).",
+        help="Endpoint distance threshold in pixels, for --measure endpoints "
+        "(default: 5.0).",
     )
     parser.add_argument(
         "--output-dir",

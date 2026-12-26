@@ -104,6 +104,7 @@ here.
 | Middlebury Stereo 2014 | `tools/scripts/setup_mdb_dataset.sh` | No license stated; cite the papers |
 | Wireframe | `tools/scripts/setup_wireframe.sh` | No dataset license stated |
 | York Urban | `tools/scripts/setup_york_urban.sh` | No license stated |
+| York Urban, every line marked (Cho, Yuille & Lee) | `tools/scripts/setup_york_urban_lines.sh` | No license stated; cite the papers |
 | BSDS500 | `@bsds500` in `MODULE.bazel`, used by `//evaluation/performance` | Berkeley terms: non-commercial research and education |
 
 "No license stated" means research use is customary but nothing grants

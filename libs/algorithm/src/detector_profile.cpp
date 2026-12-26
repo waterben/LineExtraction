@@ -159,13 +159,13 @@ int kernelSize(double precision) { return precision > 75.0 ? 5 : 3; }
 // ============================================================================
 //
 // With all knobs in the middle, a detector gets its "balanced" preset of
-// resources/presets/lsd_presets.json, the best F1 of a search on York Urban;
-// test_lsd_presets.cpp holds the two together. Parameters the preset does not
-// name keep the default of the detector there.
+// resources/presets/lsd_presets.json, the best F1 of a search on York Urban with
+// every line marked; test_lsd_presets.cpp holds the two together. Parameters the
+// preset does not name keep the default of the detector there.
 //
 // Convention, starting from the middle:
-//   detail up        lower thresholds, more lines. The ends are close to those of
-//                    the "fast" (0) and "accurate" (100) presets.
+//   detail up        lower thresholds, more lines. At 0 they are close to those of
+//                    the "fast" preset, at 100 about half as high as in the middle.
 //   gap_tolerance up larger gaps are bridged
 //   min_length up    short edges are dropped
 //   precision up     lines follow their edges more closely
@@ -176,11 +176,11 @@ ParamConfig DetectorProfile::map_lsd_cc() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.105, 0.081442, 0.018}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.2, 0.15802, 0.041}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {5, 28, 56}))),
-      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 5, 10}))),
-      NV("split_error_distance", Value(linear(precision_, {6, 3.250913, 1}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.088, 0.028622, 0.015}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.132, 0.053738, 0.027}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {5, 23, 56}))),
+      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 4, 10}))),
+      NV("split_error_distance", Value(linear(precision_, {6, 3.943046, 1}))),
   };
 }
 
@@ -188,12 +188,12 @@ ParamConfig DetectorProfile::map_lsd_cp() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.11, 0.045859, 0.009}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.2, 0.107323, 0.017}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {3, 34, 68}))),
-      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 3, 6}))),
-      NV("split_error_distance", Value(linear(precision_, {5, 1.950603, 1}))),
-      NV("edge_pattern_tolerance", Value(whole(precision_, {8, 5, 1}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.08, 0.017983, 0.009}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.137, 0.089394, 0.045}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {3, 19, 68}))),
+      NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 4, 8}))),
+      NV("split_error_distance", Value(linear(precision_, {5, 2.330881, 1}))),
+      NV("edge_pattern_tolerance", Value(whole(precision_, {8, 3, 1}))),
   };
 }
 
@@ -201,10 +201,10 @@ ParamConfig DetectorProfile::map_lsd_burns() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.086, 0.048729, 0.021}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.23, 0.124463, 0.031}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {4, 72, 144}))),
-      NV("edge_partitions", Value(whole(precision_, {4, 8, 16}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.087, 0.03124, 0.015}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.182, 0.056744, 0.028}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 46, 144}))),
+      NV("edge_partitions", Value(whole(precision_, {4, 6, 16}))),
   };
 }
 
@@ -212,10 +212,10 @@ ParamConfig DetectorProfile::map_lsd_fbw() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.076, 0.054635, 0.022}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.2, 0.134207, 0.037}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {4, 60, 130}))),
-      NV("angle_th", Value(linear(precision_, {40, 17.776632, 10}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.134, 0.034646, 0.017}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.149, 0.048581, 0.025}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 39, 130}))),
+      NV("angle_th", Value(linear(precision_, {40, 26.245251, 10}))),
   };
 }
 
@@ -224,24 +224,24 @@ ParamConfig DetectorProfile::map_lsd_fgioi() const {
   // below a multiple of quant_error, and has no length either: the number of
   // false alarms, 10^-log_eps, falls with the length of a line.
   const double scale = contrast_factor_ * noise_factor_;
-  const double log_eps = linear(detail_, {80, 35.075413, -3.5}) + linear(min_length_, {-20, 0, 40});
+  const double log_eps = linear(detail_, {15, 3.826773, -5}) + linear(min_length_, {-20, 0, 40});
   return {
-      NV("quant_error", Value(scale * geometric(detail_, {9, 5.232393, 2.4}))),
-      NV("angle_th", Value(linear(precision_, {60, 40.784639, 22.5}))),
-      NV("density_th", Value(linear(precision_, {0.1, 0.232254, 0.6}))),
+      NV("quant_error", Value(scale * geometric(detail_, {8.8, 6.531897, 3.3}))),
+      NV("angle_th", Value(linear(precision_, {60, 49.509909, 22.5}))),
+      NV("density_th", Value(linear(precision_, {0.1, 0.383489, 0.7}))),
       NV("log_eps", Value(log_eps)),
-      NV("bins", Value(whole(precision_, {512, 1696, 2048}))),
+      NV("bins", Value(whole(precision_, {512, 1939, 2048}))),
   };
 }
 
 ParamConfig DetectorProfile::map_lsd_edlz() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
-      NV("grad_th", Value(scale * geometric(detail_, {150, 110.203938, 30}))),
-      NV("anchor_th", Value(scale * geometric(detail_, {20, 17.335708, 3}))),
-      NV("scan_int", Value(whole(gap_tolerance_, {1, 1, 3}))),
-      NV("min_len", Value(whole(min_length_, {5, 23, 46}))),
-      NV("fit_error", Value(linear(precision_, {4, 1.720677, 0.8}))),
+      NV("grad_th", Value(scale * geometric(detail_, {147, 25.703033, 13}))),
+      NV("anchor_th", Value(scale * geometric(detail_, {18, 10.874762, 5.4}))),
+      NV("scan_int", Value(whole(gap_tolerance_, {1, 2, 3}))),
+      NV("min_len", Value(whole(min_length_, {5, 15, 46}))),
+      NV("fit_error", Value(linear(precision_, {4, 1.947199, 0.8}))),
       NV("validate", Value(detail_ < 100.0)),
   };
 }
@@ -250,11 +250,11 @@ ParamConfig DetectorProfile::map_lsd_el() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.11, 0.067695, 0.0066}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.27, 0.103288, 0.04}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {5, 92, 160}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.137, 0.02247, 0.011}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.143, 0.074833, 0.037}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {5, 75, 160}))),
       NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 3, 8}))),
-      NV("split_error_distance", Value(linear(precision_, {15, 7.996784, 1}))),
+      NV("split_error_distance", Value(linear(precision_, {10, 4.17893, 1}))),
       NV("split_min_length", Value(whole(min_length_, {2, 5, 20}))),
       NV("nfa_precision", Value(linear(precision_, {0.25, 0.125, 0.0625}))),
   };
@@ -264,11 +264,11 @@ ParamConfig DetectorProfile::map_lsd_ep() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.126, 0.067695, 0.0072}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.27, 0.103288, 0.039}))),
-      NV("edge_min_pixels", Value(whole(min_length_, {4, 92, 160}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.077, 0.03084, 0.015}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.18, 0.049053, 0.025}))),
+      NV("edge_min_pixels", Value(whole(min_length_, {4, 65, 160}))),
       NV("edge_max_gap", Value(whole(gap_tolerance_, {0, 3, 8}))),
-      NV("split_error_distance", Value(linear(precision_, {15, 7.996784, 1}))),
+      NV("split_error_distance", Value(linear(precision_, {15, 6.735744, 1}))),
       NV("split_min_length", Value(whole(min_length_, {2, 5, 20}))),
       NV("edge_pat_tol", Value(whole(precision_, {5, 2, 0}))),
   };
@@ -278,13 +278,13 @@ ParamConfig DetectorProfile::map_lsd_houghp() const {
   const double scale = contrast_factor_ * noise_factor_;
   return {
       NV("grad_kernel_size", Value(kernelSize(precision_))),
-      NV("nms_th_low", Value(scale * geometric(detail_, {0.1, 0.068886, 0.04}))),
-      NV("nms_th_high", Value(scale * geometric(detail_, {0.4, 0.3312, 0.12}))),
-      NV("hough_rho", Value(linear(precision_, {2, 0.708153, 0.5}))),
+      NV("nms_th_low", Value(scale * geometric(detail_, {0.12, 0.096214, 0.048}))),
+      NV("nms_th_high", Value(scale * geometric(detail_, {0.208, 0.147737, 0.074}))),
+      NV("hough_rho", Value(linear(precision_, {2, 0.738925, 0.5}))),
       NV("hough_theta", Value(linear(precision_, {CV_PI / 90.0, CV_PI / 180.0, CV_PI / 360.0}))),
-      NV("hough_vote_th", Value(whole(detail_, {65, 33, 13}))),
-      NV("edge_min_len", Value(linear(min_length_, {5, 27.475679, 55}))),
-      NV("edge_max_gap", Value(linear(gap_tolerance_, {0, 7.297206, 15}))),
+      NV("hough_vote_th", Value(whole(detail_, {66, 54, 15}))),
+      NV("edge_min_len", Value(linear(min_length_, {4, 8.561761, 30}))),
+      NV("edge_max_gap", Value(linear(gap_tolerance_, {0, 9.500512, 20}))),
   };
 }
 
