@@ -415,10 +415,17 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 `mag` meets the target. The `dir` layer of `LsdEL` and `LsdEP` does not.
 
 The page's status line states the time from sending a detection to drawing its
-lines. From a click on **Detect** to the finished drawing took 24 ms for
-`resources/windmill.jpg` (300 x 448, 834 lines) with `LsdCC`, the bare detection
-4 ms, in headless Chromium with WebGL in software on four cores, at a device
-scale of 1.
+lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
+of 0.6 and optimized bindings, in headless Chromium with WebGL in software on
+four cores:
+
+| Image | Lines | Page | Qt application |
+| --- | --- | --- | --- |
+| `resources/windmill.jpg`, 300 x 448 | 2,529 | 29 ms | about 160 ms |
+| The same, tiled 4 x 4, 2.2 MP | 40,509 | 142 ms | about 7,900 ms |
+
+The application's times are from 2026-12-25, built optimized on the same kind of
+machine; the two were not run side by side.
 
 ## Tests
 

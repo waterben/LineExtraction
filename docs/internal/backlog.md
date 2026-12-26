@@ -49,9 +49,9 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Detector profiles.** The application's profile panel sets a detector's
   parameters from a few sliders such as detail and gap tolerance. The page has
   presets and single parameters only.
-- **Speed against the application.** The page's time from the click to the drawn
-  result has not been compared with the application's. Measure both on the same
-  images before the application goes.
+- **A graphics context the browser takes away.** A browser can drop a WebGL
+  context, for example with many views in one notebook. The page does not handle
+  that, so its image area would stay blank without a message.
 - **Large images in a notebook.** A view of the widget refuses an upload over
   10 MiB, Jupyter's limit for one message, so such an image is loaded from
   Python. Sending it in parts would lift that.

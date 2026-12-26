@@ -1,5 +1,20 @@
 # Review
 
+## 2026-12-26 -- openspec-verify -- 2610215 -- 0 CRITICAL, 1 WARNING, 3 SUGGESTION
+
+Mode `first`: no earlier pass; the whole change was checked against `origin/main`. The branch's three earlier commits, which record and archive the change before this one, are expected and were not graded.
+
+- `WARNING` `proposal.md:73` The Speed decision says the page must not be slower than the Qt application, measured and reported. Only the page was measured (24 ms from the click to the finished drawing); the application was not, as tasks 2.3 and 4.2 and `docs/internal/backlog.md:52` say, so the comparison is unproven. Suggested: `openspec-update` to state the decision as what was measured, or a measurement of the application.
+- `SUGGESTION` `python/lsfm_analyzer/tests/test_wheel.py:49` No automated test installs the wheels: the scenario "An installed wheel works on its own" is held in parts by `test_wheel`, `TestPresets` and `TestCommand`, and as a whole only by a run by hand. That run was repeated in this pass and holds.
+- `SUGGESTION` `python/lsfm_analyzer/web/viewer.ts:265` Nothing handles a WebGL context the browser takes away, as it does where a page has too many: the canvas of an older view in a long notebook would stay blank without a message. Read from the code, not reproduced.
+- `SUGGESTION` `.agents/skills/building/SKILL.md:30` The skill does not name the one compile step this change adds, `web`, with its check `web-check`. What it says stays true, since the compiled script is committed.
+
+Completeness: 9 of 9 tasks ticked, no `Deferred:` line, no `decisions.md`. Correctness: all 9 requirements are on a `Covers:` line, and each scenario has a passing test, the wheel's as said above. Coherence: the code follows the proposal's other decisions and ADR 0101; every document the Impact list names as stale is changed, and no unchanged document the lister names was found to describe old behavior, from what each says about the changed paths and terms.
+
+Checks on 2610215: `openspec validate --strict` and `task-format-check` pass. The full `check` passes, exit 0, run because the change adds a toolchain: pytest 1974 passed and 15 skipped, `bazel test` 123 passed and 1 skipped, `core-build` 114 of 114, `test-browser` 45 passed, and `web-check`, `license-check`, `test-notebooks`, the linters, formats, types and builds clean. Both release wheels in an empty environment: every preset of the 7 detectors applied and detected, and the command served the page and the script and refused a socket without the token. Not run: sanitizers and coverage, as asked.
+
+Since this pass: the page was timed on the images of the earlier application measurement (same line counts), which settles the warning, and the lost WebGL context is in the backlog.
+
 ## 2026-12-26 -- fresh-context reviewer (task loop) -- a9a051e.. -- WP-004 It ships and is documented
 
 - `fix` Nothing held the wheel's contents: `test_wheel` checks its file names, the `lsfm==` requirement, the command and the license; it builds no empty `__init__.py`, which in a reused sandbox emptied the package's source file.

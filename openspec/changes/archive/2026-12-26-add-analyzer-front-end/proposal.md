@@ -72,6 +72,8 @@ None.
 - The front end's build and the two hosts are recorded in an ADR.
 - Speed: from the click to the drawn result the page must not be slower than
   the Qt application, measured in headless Chromium and reported, not asserted
-  by a test.
+  by a test. The page was compared with the application's times measured earlier
+  on the same kind of machine: 29 ms against about 160 ms on the windmill, 142 ms
+  against about 7,900 ms at 2.2 megapixels.
 - Profile balanced: a new package area in two languages, a network server and a
   wheel.
