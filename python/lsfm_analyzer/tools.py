@@ -3,7 +3,7 @@
 A tool is a Python class. It reads a view of the session and returns new lines,
 which the session makes one step of. It never draws: a front end builds its
 controls from the descriptions of its values. The module needs ``numpy`` and
-the ``le_geometry`` binding.
+the ``le_algorithm``, ``le_geometry`` and ``le_imgproc`` bindings.
 
 Usage::
 
@@ -36,7 +36,9 @@ from typing import Any, ClassVar, Self, overload
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+import le_algorithm
 import le_geometry
+import le_imgproc
 
 #: A line or a normal of at most this length has no direction.
 _MIN_LENGTH = 1e-9
@@ -49,6 +51,51 @@ _SLANT_TOLERANCE = 1e-6
 
 #: The attributes of a tool that no value may take the name of.
 _RESERVED = ("name", "tab", "description", "run")
+
+#: A detector's layers of the gradient magnitude, the one to take first.
+_MAGNITUDES = ("qmag", "nmag", "mag")
+
+#: The interpolations of the precision optimizer, in the order of its numbers.
+_INTERPOLATIONS = ("nearest", "nearest_round", "bilinear", "bicubic")
+
+#: The merge strategies of the continuity optimizer.
+_MERGES = {
+    "endpoints": le_algorithm.ContinuityMergeType.STANDARD,
+    "average": le_algorithm.ContinuityMergeType.AVG,
+}
+
+
+def segment_of(row: NDArray[np.float64]) -> tuple[le_geometry.LineSegment_f64, bool]:
+    """Make the library's segment of one row of lines.
+
+    The segment has the row's own normal, so the order of the end points does
+    not turn its sides. The library keeps the start of a segment before its end
+    along the direction (normal_y, -normal_x), and turns the normal to get
+    there, so the ends of a row that runs against it are swapped here.
+
+    :param row: x1, y1, x2, y2, normal_x and normal_y.
+    :return: The segment, and whether the row's second point comes first.
+    """
+    x1, y1, x2, y2, nx, ny = row.tolist()
+    beg, end = ny * x1 - nx * y1, ny * x2 - nx * y2
+    backwards = end < beg
+    if backwards:
+        beg, end = end, beg
+    distance = nx * x1 + ny * y1
+    return le_geometry.LineSegment_f64(nx, ny, distance, beg, end), backwards
+
+
+def row_of(segment: le_geometry.LineSegment_f64, backwards: bool) -> list[float]:
+    """Make a row of lines of a segment, the reverse of :func:`segment_of`.
+
+    :param segment: The segment.
+    :param backwards: Whether the row runs from the segment's end to its start.
+    :return: x1, y1, x2, y2, normal_x and normal_y.
+    """
+    first, second = segment.start_point(), segment.end_point()
+    if backwards:
+        first, second = second, first
+    return [*first, *second, segment.normal_x, segment.normal_y]
 
 
 class Value[V](abc.ABC):
@@ -216,6 +263,7 @@ class ToolView:
         image: NDArray[np.uint8],
         selected: int | None,
         layer: Callable[[str], NDArray[np.generic]],
+        layers: Sequence[str] = (),
     ) -> None:
         """Show a session to a tool.
 
@@ -223,11 +271,14 @@ class ToolView:
         :param image: The prepared image.
         :param selected: The selected line, ``None`` for none.
         :param layer: Gives a layer by its name.
+        :param layers: The names of the layers there are.
         """
         self._lines = lines
         self._image = image
         self._selected = selected
+        self._selected_read = False
         self._layer = layer
+        self._layers = tuple(layers)
 
     @property
     def lines(self) -> NDArray[np.float64]:
@@ -242,7 +293,18 @@ class ToolView:
     @property
     def selected(self) -> int | None:
         """The row of the selected line, ``None`` for none."""
+        self._selected_read = True
         return self._selected
+
+    @property
+    def selected_read(self) -> bool:
+        """Whether :attr:`selected` has been read."""
+        return self._selected_read
+
+    @property
+    def layers(self) -> tuple[str, ...]:
+        """The names of the detector's layers."""
+        return self._layers
 
     def layer(self, name: str) -> NDArray[np.generic]:
         """Get a layer of the detection.
@@ -365,6 +427,256 @@ class FlipDirection(Tool):
 
     def run(self, view: ToolView) -> Lines:
         return Lines(view.lines[:, [2, 3, 0, 1, 4, 5]])
+
+
+def _sobel(view: ToolView) -> le_imgproc.SobelGradient:
+    """Compute the Sobel gradient of the prepared image.
+
+    :param view: The session.
+    :return: The gradient; a step of one gray value has the magnitude 4.
+    """
+    gradient = le_imgproc.SobelGradient()
+    gradient.process(view.image)
+    return gradient
+
+
+def _magnitude(view: ToolView) -> NDArray[np.generic]:
+    """Get the gradient magnitude of the detection, else compute it.
+
+    :param view: The session.
+    :return: The first of the detector's magnitude layers, else the magnitude
+        of a Sobel gradient of the prepared image; int32 or float32.
+    """
+    for name in _MAGNITUDES:
+        if name in view.layers:
+            layer = view.layer(name)
+            break
+    else:
+        layer = np.asarray(_sobel(view).magnitude())
+    # the optimizers read these two types
+    if layer.dtype not in (np.int32, np.float32):
+        layer = layer.astype(np.float32)
+    return layer
+
+
+class OptimizePosition(Tool):
+    """Move and turn lines to the highest mean gradient magnitude near them."""
+
+    name = "Optimize position"
+    tab = "lines"
+
+    shift = Number(
+        1.0,
+        "How far a line may move along its normal, in pixels either way.",
+        minimum=0.0,
+        maximum=20.0,
+    )
+    rotation = Number(
+        1.0,
+        "How far a line may turn about its center, in degrees either way.",
+        minimum=0.0,
+        maximum=45.0,
+    )
+    interpolation = Choice(
+        "bilinear",
+        _INTERPOLATIONS,
+        "How the gradient magnitude is read between the pixels. With the two "
+        "nearest ones it changes in jumps, which seldom moves a line.",
+    )
+    selected_only = Flag(False, "Optimize the selected line alone, not every line.")
+
+    def run(self, view: ToolView) -> Lines | None:
+        lines = view.lines
+        rows = range(len(lines))
+        if self.selected_only:
+            if view.selected is None:
+                raise ValueError("no line is selected")
+            rows = range(view.selected, view.selected + 1)
+        if not rows:
+            return None
+        segments = [segment_of(lines[row]) for row in rows]
+        optimizer = le_algorithm.PrecisionOptimize(
+            {
+                "search_range_d": self.shift,
+                "search_range_r": self.rotation,
+                "interpolation": _INTERPOLATIONS.index(self.interpolation),
+            }
+        )
+        _, optimized = optimizer.optimize_all(
+            _magnitude(view), [segment for segment, _ in segments]
+        )
+        for row, segment, (_, backwards) in zip(rows, optimized, segments):
+            moved = row_of(segment, backwards)
+            # a line that did not move keeps its row, bit for bit
+            if not np.allclose(moved[:4], lines[row, :4], rtol=0.0, atol=1e-9):
+                lines[row] = moved
+        return Lines(lines)
+
+
+class JoinBrokenLines(Tool):
+    """Join nearly collinear lines, the pieces of a broken one."""
+
+    name = "Join broken lines"
+    tab = "lines"
+
+    max_dist = Number(
+        20.0,
+        "The largest distance between an end of one line and an end of the "
+        "other, in pixels.",
+        minimum=0.01,
+        maximum=1000.0,
+    )
+    angle_error = Number(
+        5.0,
+        "The largest angle between two lines, in degrees.",
+        minimum=0.001,
+        maximum=90.0,
+    )
+    distance_error = Number(
+        3.0,
+        "The largest distance of one line's middle from the other line, in pixels.",
+        minimum=0.1,
+        maximum=50.0,
+    )
+    parallel_error = Number(
+        10.0,
+        "The largest gap along the lines that is joined without the gradient, "
+        "in pixels.",
+        minimum=0.0,
+        maximum=100.0,
+    )
+    merge = Choice(
+        "endpoints",
+        tuple(_MERGES),
+        "What a joined line is: from one outermost end to the other, or the "
+        "average of the two.",
+    )
+    use_gradient = Flag(
+        False, "Join across a larger gap too where the gradient along it is strong."
+    )
+    accuracy = Number(
+        2.0,
+        "With the gradient: the pixels between two samples along a gap.",
+        minimum=0.5,
+        maximum=100.0,
+    )
+    threshold = Number(
+        50.0,
+        "With the gradient: the least mean Sobel magnitude of the prepared image "
+        "along a gap; a step of one gray value has the magnitude 4.",
+        minimum=0.0,
+        maximum=1e9,
+    )
+
+    def run(self, view: ToolView) -> Lines | None:
+        lines = view.lines
+        if len(lines) < 2:
+            return None
+        segments = [segment_of(row)[0] for row in lines]
+        optimizer = le_algorithm.LineContinuityOptimizer(
+            self.max_dist,
+            self.angle_error,
+            self.distance_error,
+            self.parallel_error,
+            _MERGES[self.merge],
+            self.accuracy,
+            self.threshold,
+        )
+        if self.use_gradient:
+            # not a detector's layer: some hold the squared magnitude
+            magnitude = np.asarray(_sobel(view).magnitude())
+            joined = optimizer.optimize(segments, magnitude)
+        else:
+            joined = optimizer.optimize(segments)
+        if len(joined) == len(segments):
+            return None
+
+        def key(segment: le_geometry.LineSegment_f64) -> tuple[float, ...]:
+            values = (segment.normal_x, segment.normal_y, segment.origin_dist)
+            return (*values, segment.start, segment.end)
+
+        # a line that was not joined keeps its row, end points in their order
+        rows = {key(segment): row for segment, row in zip(segments, lines.tolist())}
+        return Lines(
+            np.reshape(
+                [rows.get(key(one)) or row_of(one, False) for one in joined], (-1, 6)
+            )
+        )
+
+
+class FilterBySignificance(Tool):
+    """Keep the lines that noise would hardly give.
+
+    A line's value is the negative decimal logarithm of its number of false
+    alarms: the higher it is, the more significant is the line.
+    """
+
+    name = "Filter by significance"
+    tab = "lines"
+
+    measure = Choice(
+        "contrast",
+        ("contrast", "orientation"),
+        "What a line is judged by: the smallest gradient magnitude along it, or "
+        "how many gradients along it are square to it, all towards the same side.",
+    )
+    mode = Choice(
+        "threshold",
+        ("threshold", "best"),
+        "Keep the lines at or above the threshold, or the count of best ones.",
+    )
+    threshold = Number(
+        0.0,
+        "With mode threshold: the least value kept; 0 allows one false alarm, "
+        "1 a tenth of one.",
+        minimum=-1e9,
+        maximum=1e9,
+    )
+    count = Integer(
+        50,
+        "With mode best: how many lines are kept.",
+        minimum=1,
+        maximum=1_000_000,
+    )
+    tau = Number(
+        22.5,
+        "With measure orientation: how far a gradient may turn from the line's "
+        "and still agree, in degrees.",
+        minimum=0.1,
+        maximum=180.0,
+    )
+    p = Number(
+        0.125,
+        "With measure orientation: how likely a gradient agrees by chance, "
+        "tau / 180 to match the tolerance.",
+        minimum=0.001,
+        maximum=0.999,
+    )
+
+    def run(self, view: ToolView) -> Lines:
+        lines = view.lines
+        segments = [segment_of(row)[0] for row in lines]
+        if self.measure == "contrast":
+            values = le_algorithm.line_nfa_contrast(segments, _magnitude(view))
+        else:
+            if "gx" in view.layers and "gy" in view.layers:
+                gx, gy = view.layer("gx"), view.layer("gy")
+            else:
+                gradient = _sobel(view)
+                gx, gy = np.asarray(gradient.gx()), np.asarray(gradient.gy())
+            # which side a normal points to differs between the detectors, so
+            # the better of the two sides counts
+            flipped = [segment.normal_flipped() for segment in segments]
+            values = np.maximum(
+                le_algorithm.line_nfa_orientation(segments, gx, gy, self.tau, self.p),
+                le_algorithm.line_nfa_orientation(flipped, gx, gy, self.tau, self.p),
+            ).tolist()
+        significance = np.array(values, dtype=np.float64)
+        if self.mode == "threshold":
+            return Lines(lines[significance >= self.threshold])
+        # among equal values the earlier line; the kept ones stay in their order
+        best = np.argsort(-significance, kind="stable")[: self.count]
+        return Lines(lines[np.sort(best)])
 
 
 @dataclass(frozen=True)

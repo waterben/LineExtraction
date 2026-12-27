@@ -215,11 +215,22 @@ def _detect(session: Session, header: dict[str, Any], _: list[memoryview]) -> _R
     return {"lines": len(lines)}, arrays
 
 
+def _history(session: Session) -> dict[str, Any]:
+    return {"steps": session.steps, "repeatable": session.repeatable}
+
+
 def _lines(session: Session, *_: object) -> _Result:
     lines = session.lines
     if lines is None:
-        return {"lines": None, "steps": session.steps}, []
-    return {"lines": len(lines), "steps": session.steps}, [_Array("lines", lines)]
+        return {"lines": None, **_history(session)}, []
+    return {"lines": len(lines), **_history(session)}, [_Array("lines", lines)]
+
+
+def _before(session: Session, *_: object) -> _Result:
+    lines = session.previous_lines
+    if lines is None:
+        return {"lines": None}, []
+    return {"lines": len(lines)}, [_Array("lines", lines)]
 
 
 #: The fields of a request that hold the values of a move.
@@ -257,8 +268,13 @@ def _undo(session: Session, *_: object) -> _Result:
     return _lines(session)
 
 
+def _repeat_steps(session: Session, *_: object) -> _Result:
+    session.repeat_steps()
+    return _lines(session)
+
+
 def _steps(session: Session, *_: object) -> _Result:
-    return {"steps": session.steps}, []
+    return _history(session), []
 
 
 def _script(session: Session, *_: object) -> _Result:
@@ -322,6 +338,8 @@ _OPERATIONS = {
     "move_line": _Operation(_move_line, ("line",), _MOVE_FIELDS),
     "set_line": _Operation(_set_line, ("line", "endpoints")),
     "undo": _Operation(_undo),
+    "before": _Operation(_before),
+    "repeat_steps": _Operation(_repeat_steps),
     "steps": _Operation(_steps),
     "script": _Operation(_script),
     "tools": _Operation(_tools),

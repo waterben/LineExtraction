@@ -1,5 +1,15 @@
 # Review
 
+## 2026-12-27 -- fresh-context reviewer (task loop) -- WP-001.. -- WP-002 The analyzer offers the three tools
+
+- fix: the orientation measure dropped true edges of a detector whose normals
+  do not follow the gradient. Both sides are scored and the larger counts.
+- fix: a tool run that sent a selection it never read was not repeatable.
+- fix: a repeated tool that changed nothing fell out of the recipe.
+- fix: joining by gradient compared the threshold with a squared magnitude on
+  some detectors. It reads the linear Sobel magnitude.
+- fix: optimizing with no range recorded a step for rounding alone.
+
 ## 2026-12-27 -- fresh-context reviewer (task loop) -- 5e20a07.. -- WP-001 The library measures and joins lines
 
 - fix: the search grid could leave out a mergeable pair where rounding spread

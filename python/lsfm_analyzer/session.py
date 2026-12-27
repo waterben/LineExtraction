@@ -23,14 +23,18 @@ import le_imgproc
 import le_lsd
 
 from lsfm_analyzer.tools import (
+    FilterBySignificance,
     FlipDirection,
     FlipNormals,
+    JoinBrokenLines,
     Lines,
+    OptimizePosition,
     Tool,
     ToolInfo,
     ToolView,
     declared,
     describe,
+    segment_of,
 )
 
 _FACTORIES: dict[str, Callable[[], le_lsd.LsdBase_f64]] = {
@@ -75,7 +79,13 @@ _MIN_LENGTH = 1e-9
 _MOVE_KEYS = ("shift", "rotate", "start", "end")
 
 #: The tools every session offers, which no added one replaces.
-_BUILT_IN: tuple[type[Tool], ...] = (FlipNormals, FlipDirection)
+_BUILT_IN: tuple[type[Tool], ...] = (
+    FlipNormals,
+    FlipDirection,
+    OptimizePosition,
+    JoinBrokenLines,
+    FilterBySignificance,
+)
 
 
 #: How OpenCV writes an error: its version and source file, the line, the error
@@ -170,10 +180,13 @@ class _Step:
     :param name: The text that names it.
     :param code: The statement of a script that repeats it, ``None`` where a
         script cannot.
+    :param again: The tool and its values that :meth:`Session.repeat_steps`
+        runs for it, ``None`` for a change it does not repeat.
     """
 
     name: str
     code: str | None
+    again: tuple[str, dict[str, object]] | None = None
 
 
 def _converted(name: str, kind: str, value: object) -> float | int | bool | str:
@@ -402,26 +415,6 @@ def _checked_move(move: object) -> dict[str, float]:
     return {key: _finite(key, move.get(key, 0.0)) for key in _MOVE_KEYS}
 
 
-def _segment(row: NDArray[np.float64]) -> tuple[le_geometry.LineSegment_f64, bool]:
-    """Make the library's segment of one row of lines.
-
-    The segment has the row's own normal, so the order of the end points does
-    not turn its sides. The library keeps the start of a segment before its end
-    along the direction (normal_y, -normal_x), and turns the normal to get
-    there, so the ends of a row that runs against it are swapped here.
-
-    :param row: x1, y1, x2, y2, normal_x and normal_y.
-    :return: The segment, and whether the row's second point comes first.
-    """
-    x1, y1, x2, y2, nx, ny = row.tolist()
-    beg, end = ny * x1 - nx * y1, ny * x2 - nx * y2
-    backwards = end < beg
-    if backwards:
-        beg, end = end, beg
-    distance = nx * x1 + ny * y1
-    return le_geometry.LineSegment_f64(nx, ny, distance, beg, end), backwards
-
-
 def _moved(row: NDArray[np.float64], move: Mapping[str, float]) -> NDArray[np.float64]:
     """Move one row of lines as the Line Analyzer application does.
 
@@ -438,7 +431,7 @@ def _moved(row: NDArray[np.float64], move: Mapping[str, float]) -> NDArray[np.fl
     """
     if not any(move.values()):
         return row.copy()
-    segment, backwards = _segment(row)
+    segment, backwards = segment_of(row)
     shifted = segment.translated_ortho(move["shift"])
     segment = le_geometry.LineSegment_f64(
         shifted.normal_x,
@@ -523,6 +516,8 @@ class Session:
         # the steps since the detection, and the lines the last of them replaced
         self._steps: list[_Step] = []
         self._replaced: deque[NDArray[np.float64]] = deque(maxlen=_UNDO_STEPS)
+        # the tool steps of the last dropped history that had some
+        self._repeatable: list[tuple[str, dict[str, object]]] = []
         # by name, the built-in ones first; a run works on a copy of a tool
         self._tools: dict[str, Tool] = {kind.name: kind() for kind in _BUILT_IN}
         self._detector = ""
@@ -553,6 +548,7 @@ class Session:
         prepared = _blurred(noisy, self._preprocessing.blur)
         self._image, self._noisy, self._prepared = gray, noisy, prepared
         self._drop_lines()
+        self._repeatable = []
 
     @property
     def image(self) -> NDArray[np.uint8]:
@@ -752,7 +748,14 @@ class Session:
         return None if self._lines is None else self._lines.copy()
 
     def _drop_lines(self) -> None:
-        """Forget the lines and the steps that changed them."""
+        """Forget the lines and the steps that changed them.
+
+        The tool steps among them stay to be repeated. A history without one
+        leaves those of an earlier history.
+        """
+        again = [step.again for step in self._steps if step.again is not None]
+        if again:
+            self._repeatable = again
         self._lines = None
         self._steps.clear()
         self._replaced.clear()
@@ -920,6 +923,20 @@ class Session:
             the selected line is none, the tool fails or it returns neither
             :class:`~lsfm_analyzer.Lines` nor ``None``; the lines then stay.
         """
+        self._run(name, values, selected, always=False)
+
+    def _run(
+        self,
+        name: str,
+        values: Mapping[str, object] | None,
+        selected: int | np.integer[Any] | None,
+        *,
+        always: bool,
+    ) -> None:
+        """Run a tool as :meth:`run_tool` does.
+
+        :param always: Make a step even of a run that changes nothing.
+        """
         # compared one by one, so a name that cannot be hashed is refused too
         tool = next((one for key, one in self._tools.items() if key == name), None)
         if tool is None:
@@ -955,7 +972,9 @@ class Session:
             vars(run).update(
                 {key: given.get(key, value.default) for key, value in known.items()}
             )
-            result = run.run(ToolView(lines, self._loaded(), chosen, self._layer))
+            names = [layer.name for layer in self.layers()]
+            view = ToolView(lines, self._loaded(), chosen, self._layer, names)
+            result = run.run(view)
             if result is not None and not isinstance(result, Lines):
                 raise TypeError(
                     f"a tool returns Lines or None, not {type(result).__name__}"
@@ -964,7 +983,7 @@ class Session:
             raise AnalyzerError(
                 f"{name} failed: {type(error).__name__}: {error}"
             ) from error
-        if result is None:
+        if result is None and not always:
             return
         arguments = [repr(name)]
         if given:
@@ -978,24 +997,38 @@ class Session:
                 f"# The script does not add the tool {name!r}: add it with "
                 f"session.add_tool() before this line.\n{code}"
             )
-        self._commit(result.lines, name, code)
+        # a selected line's number means another line after a new detection
+        named = chosen is not None and view.selected_read
+        again = None if named else (name, given)
+        changed = lines if result is None else result.lines
+        self._commit(changed, name, code, again, always=always)
 
-    def _commit(self, lines: NDArray[np.float64], name: str, code: str | None) -> None:
-        """Replace the lines, as a step; the same lines are none.
+    def _commit(
+        self,
+        lines: NDArray[np.float64],
+        name: str,
+        code: str | None,
+        again: tuple[str, dict[str, object]] | None = None,
+        *,
+        always: bool = False,
+    ) -> None:
+        """Replace the lines, as a step; the same lines are none unless asked for.
 
         :param lines: The new lines, of shape (n, 6); they are copied.
         :param name: The text that names the step.
         :param code: The statement of :meth:`script` that repeats it, ``None``
             where a script cannot.
+        :param again: The tool run :meth:`repeat_steps` repeats it with.
+        :param always: Make a step even of the same lines.
         :raises AnalyzerError: If there are no lines to replace.
         """
         if self._lines is None:
             raise AnalyzerError("there are no lines before a detect()")
         changed = np.array(lines, dtype=np.float64)
-        if np.array_equal(changed, self._lines, equal_nan=True):
+        if not always and np.array_equal(changed, self._lines, equal_nan=True):
             return
         self._replaced.append(self._lines)
-        self._steps.append(_Step(name, code))
+        self._steps.append(_Step(name, code, again))
         self._lines = changed
 
     def undo(self) -> None:
@@ -1015,6 +1048,40 @@ class Session:
     def steps(self) -> list[str]:
         """The names of the steps since the detection, the oldest first."""
         return [step.name for step in self._steps]
+
+    @property
+    def previous_lines(self) -> NDArray[np.float64] | None:
+        """The lines before the last step, a new array.
+
+        ``None`` where there is no step, or its lines are no longer kept, as for
+        :meth:`undo`.
+        """
+        return self._replaced[-1].copy() if self._replaced else None
+
+    @property
+    def repeatable(self) -> list[str]:
+        """The names of the tool steps :meth:`repeat_steps` runs, in order.
+
+        They are those of the last dropped history that had some: a detection
+        drops the history, and so does a changed setting before it. Moves, set
+        lines and tool runs that read a selected line are not among them, as a
+        line's number means another line afterwards. A new image drops them.
+        """
+        return [name for name, _ in self._repeatable]
+
+    def repeat_steps(self) -> None:
+        """Run the :attr:`repeatable` tool steps again, as steps.
+
+        Each makes a step, one that changes nothing too, so that the next
+        detection offers all of them again.
+
+        :raises AnalyzerError: If there is none, or as :meth:`run_tool` for the
+            first one that fails; the steps made before it stay.
+        """
+        if not self._repeatable:
+            raise AnalyzerError("there is no tool step to repeat")
+        for name, values in self._repeatable:
+            self._run(name, values, None, always=True)
 
     def script(self) -> str:
         """Write a script that repeats the lines of this session.
@@ -1148,7 +1215,7 @@ class Session:
             row = _moved(row, _checked_move(move))
         shifts = _offsets(offsets)
         image = self._loaded() if layer is None else self._layer(layer)
-        segment, _ = _segment(row)
+        segment, _ = segment_of(row)
         mean, deviation = le_geometry.line_profile_f64(image, segment, shifts)
         return mean, deviation
 

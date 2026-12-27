@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import sys
 from typing import Any
 
@@ -98,16 +99,72 @@ def tool_names(session: Session) -> list[str]:
     return [info.name for info in session.tools()]
 
 
-class TestBuiltIn:
-    """Every session offers the two flips for all lines."""
+BUILT_IN = [
+    "Flip normals",
+    "Flip direction",
+    "Optimize position",
+    "Join broken lines",
+    "Filter by significance",
+]
 
-    def test_the_flips_are_listed(self) -> None:
+
+class TestBuiltIn:
+    """Every session offers the built-in tools."""
+
+    def test_they_are_listed(self) -> None:
         listed = Session().tools()
         assert [(info.name, info.tab) for info in listed] == [
-            ("Flip normals", "lines"),
-            ("Flip direction", "lines"),
+            (name, "lines") for name in BUILT_IN
         ]
-        assert all(info.description and not info.parameters for info in listed)
+        assert all(info.description for info in listed)
+        assert [len(info.parameters) for info in listed[:2]] == [0, 0]
+
+    @pytest.mark.parametrize(
+        ("name", "defaults"),
+        [
+            (
+                "Optimize position",
+                {
+                    "shift": 1.0,
+                    "rotation": 1.0,
+                    "interpolation": "bilinear",
+                    "selected_only": False,
+                },
+            ),
+            (
+                "Join broken lines",
+                {
+                    "max_dist": 20.0,
+                    "angle_error": 5.0,
+                    "distance_error": 3.0,
+                    "parallel_error": 10.0,
+                    "merge": "endpoints",
+                    "use_gradient": False,
+                    "accuracy": 2.0,
+                    "threshold": 50.0,
+                },
+            ),
+            (
+                "Filter by significance",
+                {
+                    "measure": "contrast",
+                    "mode": "threshold",
+                    "threshold": 0.0,
+                    "count": 50,
+                    "tau": 22.5,
+                    "p": 0.125,
+                },
+            ),
+        ],
+    )
+    def test_their_values(self, name: str, defaults: dict[str, object]) -> None:
+        (info,) = [one for one in Session().tools() if one.name == name]
+        assert {p.name: p.default for p in info.parameters} == defaults
+        assert all(p.description for p in info.parameters)
+        for parameter in info.parameters:
+            if parameter.type in ("float", "int"):
+                assert parameter.minimum is not None
+                assert parameter.maximum is not None
 
     def test_the_normals_are_flipped(self) -> None:
         session = detected()
@@ -495,6 +552,320 @@ class TestRun:
         assert "add_tool" in source[at - 1]
         assert "'Keep longer lines'" in source[at - 1]
         compile("\n".join(source), "script", "exec")
+
+
+def edge_image() -> NDArray[np.uint8]:
+    """Draw a step edge with a half-bright row, so its gradient peaks at y = 30.
+
+    :return: A gray image of 120 rows and 160 columns.
+    """
+    image = np.zeros((120, 160), dtype=np.uint8)
+    image[30] = 100
+    image[31:] = 200
+    return image
+
+
+def noisy_image() -> NDArray[np.uint8]:
+    """Draw two bars on black above a field of faint noise.
+
+    :return: A gray image; the bars' upper edges are at y = 19.5 and y = 39.5.
+    """
+    image = np.zeros((120, 160), dtype=np.uint8)
+    image[20:30, 20:140] = 200
+    image[40:50, 20:140] = 100
+    noise = np.random.default_rng(1).integers(0, 20, (50, 160))
+    image[60:110] = noise.astype(np.uint8)
+    return image
+
+
+def placed(
+    image: NDArray[np.uint8], rows: list[list[float]], detector: str = "LsdCC"
+) -> Session:
+    """Open a session on an image that holds just these lines.
+
+    :param image: The image.
+    :param rows: x1, y1, x2, y2, normal_x and normal_y per line.
+    :param detector: The session's detector.
+    """
+    session = Session(detector)
+    session.load_image(image)
+    session.detect()
+
+    class Place(Returns):
+        name = "Place"
+
+    session.add_tool(Place(lambda view: Lines(np.reshape(rows, (-1, 6)))))
+    session.run_tool("Place")
+    return session
+
+
+class TestOptimizePosition:
+    """Lines are moved to the highest gradient near them."""
+
+    NAME = "Optimize position"
+
+    def test_a_line_beside_an_edge_comes_to_lie_on_it(self) -> None:
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+        session.run_tool(self.NAME, {"shift": 2.0})
+        (line,) = lines_of(session)
+        np.testing.assert_allclose(line, [40, 30, 120, 30, 0, 1], atol=0.1)
+        assert session.steps[-1] == self.NAME
+
+    def test_the_direction_and_the_side_of_a_line_stay(self) -> None:
+        session = placed(edge_image(), [[120, 29, 40, 29, 0, 1]])
+        session.run_tool(self.NAME, {"shift": 2.0})
+        (line,) = lines_of(session)
+        np.testing.assert_allclose(line, [120, 30, 40, 30, 0, 1], atol=0.1)
+
+    def test_a_tilted_line_is_turned(self) -> None:
+        slope = np.radians(1.0)
+        rows = [[40, 30 - 40 * slope, 120, 30 + 40 * slope]]
+        session = placed(edge_image(), Lines(rows).lines.tolist())
+        session.run_tool(self.NAME, {"shift": 2.0, "rotation": 3.0})
+        (line,) = lines_of(session)
+        np.testing.assert_allclose(line[[1, 3]], [30, 30], atol=0.1)
+
+    def test_a_range_of_nothing_is_no_step(self) -> None:
+        slope = np.radians(17.0)
+        rows = [[40.3, 31.7, 40.3 + 70 * np.cos(slope), 31.7 + 70 * np.sin(slope)]]
+        session = placed(edge_image(), Lines(rows).lines.tolist())
+        session.run_tool(self.NAME, {"shift": 0.0, "rotation": 0.0})
+        assert session.steps == ["Place"]
+
+    def test_only_the_selected_line_changes(self) -> None:
+        rows = [[40.0, 31, 70, 31, 0, 1], [80.0, 31, 120, 31, 0, 1]]
+        session = placed(edge_image(), rows)
+        session.run_tool(self.NAME, {"shift": 2.0, "selected_only": True}, selected=1)
+        lines = lines_of(session)
+        np.testing.assert_array_equal(lines[0], rows[0])
+        np.testing.assert_allclose(lines[1], [80, 30, 120, 30, 0, 1], atol=0.1)
+
+    def test_all_lines_change_without_selected_only(self) -> None:
+        rows = [[40.0, 31, 70, 31, 0, 1], [80.0, 31, 120, 31, 0, 1]]
+        session = placed(edge_image(), rows)
+        session.run_tool(self.NAME, {"shift": 2.0}, selected=1)
+        np.testing.assert_allclose(lines_of(session)[:, [1, 3]], 30, atol=0.1)
+
+    def test_selected_only_needs_a_selected_line(self) -> None:
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+        with pytest.raises(AnalyzerError, match="Optimize position.*selected"):
+            session.run_tool(self.NAME, {"selected_only": True})
+
+    def test_bicubic_finds_the_edge_too(self) -> None:
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+        session.run_tool(self.NAME, {"shift": 2.0, "interpolation": "bicubic"})
+        np.testing.assert_allclose(lines_of(session)[0, [1, 3]], 30, atol=0.1)
+
+    @pytest.mark.parametrize("interpolation", ["nearest", "nearest_round"])
+    def test_the_nearest_interpolations_keep_within_the_shift(
+        self, interpolation: str
+    ) -> None:
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+        session.run_tool(self.NAME, {"shift": 2.0, "interpolation": interpolation})
+        assert (np.abs(lines_of(session)[0, [1, 3]] - 31) <= 2).all()
+
+    def test_without_a_magnitude_layer_the_gradient_is_computed(self) -> None:
+        def unused(name: str) -> NDArray[np.generic]:
+            raise AssertionError(name)
+
+        rows = np.array([[40.0, 31, 120, 31, 0, 1]])
+        view = ToolView(rows, edge_image(), None, unused)
+        (tool,) = [t for t in Session()._tools.values() if t.name == self.NAME]
+        run = copy.copy(tool)
+        vars(run)["shift"] = 2.0
+        result = run.run(view)
+        assert isinstance(result, Lines)
+        np.testing.assert_allclose(result.lines[0, [1, 3]], 30, atol=0.1)
+
+
+class TestJoinBrokenLines:
+    """Pieces of one line become one."""
+
+    NAME = "Join broken lines"
+
+    def test_two_pieces_of_one_edge(self) -> None:
+        # the last line runs against its normal's direction and stays as it is
+        other = [100.0, 80, 20, 80, 0, 1]
+        rows = [[20.0, 30, 60, 30, 0, 1], [63.0, 30, 100, 30, 0, 1], other]
+        session = placed(edge_image(), rows)
+        session.run_tool(self.NAME)
+        lines = lines_of(session)
+        assert len(lines) == 2
+        assert sorted(lines[0, [0, 2]]) == [20, 100]
+        np.testing.assert_allclose(lines[0, [1, 3]], 30)
+        np.testing.assert_allclose(lines[0, 4:], [0, 1], atol=1e-12)
+        np.testing.assert_array_equal(lines[1], other)
+
+    def test_nothing_to_join_is_no_step(self) -> None:
+        rows = [[100.0, 30, 20, 30, 0, 1], [20.0, 80, 100, 80, 0, 1]]
+        session = placed(edge_image(), rows)
+        session.run_tool(self.NAME)
+        assert session.steps == ["Place"]
+
+    def test_the_pieces_may_be_averaged(self) -> None:
+        rows = [[20.0, 30, 100, 30, 0, 1], [20.0, 32, 100, 32, 0, 1]]
+        session = placed(edge_image(), rows)
+        session.run_tool(self.NAME, {"merge": "average"})
+        (line,) = lines_of(session)
+        np.testing.assert_allclose(line[[1, 3]], [31, 31])
+
+    @pytest.mark.parametrize(("y", "bridged"), [(30, True), (100, False)])
+    def test_the_gradient_bridges_a_larger_gap(self, y: int, bridged: bool) -> None:
+        rows = [[20.0, y, 50, y, 0, 1], [90.0, y, 130, y, 0, 1]]
+        session = placed(edge_image(), rows)
+        session.run_tool(self.NAME, {"max_dist": 50})
+        assert len(lines_of(session)) == 2
+        session.run_tool(self.NAME, {"max_dist": 50, "use_gradient": True})
+        assert len(lines_of(session)) == (1 if bridged else 2)
+
+    @pytest.mark.parametrize(
+        ("step", "values", "bridged"),
+        [
+            # a step of one gray value has the magnitude 4
+            (10, {}, False),
+            (20, {}, True),
+            (200, {"threshold": 790.0}, True),
+            (200, {"threshold": 810.0}, False),
+        ],
+    )
+    @pytest.mark.parametrize("detector", ["LsdCC", "LsdHoughP"])
+    def test_the_threshold_is_a_sobel_magnitude(
+        self, detector: str, step: int, values: dict[str, float], bridged: bool
+    ) -> None:
+        image = np.zeros((120, 160), dtype=np.uint8)
+        image[30:] = step
+        rows = [[20.0, 30, 50, 30, 0, 1], [90.0, 30, 130, 30, 0, 1]]
+        session = placed(image, rows, detector)
+        session.run_tool(self.NAME, {"max_dist": 50, "use_gradient": True, **values})
+        assert len(lines_of(session)) == (1 if bridged else 2)
+
+
+class TestFilterBySignificance:
+    """Lines that noise would give as well go."""
+
+    NAME = "Filter by significance"
+
+    @pytest.mark.parametrize("measure", ["contrast", "orientation"])
+    def test_the_noise_line_goes(self, measure: str) -> None:
+        edge = [30.0, 20, 130, 20, 0, -1]
+        noise = [30.0, 85, 130, 85, 0, -1]
+        session = placed(noisy_image(), [noise, edge])
+        session.run_tool(self.NAME, {"measure": measure})
+        np.testing.assert_array_equal(lines_of(session), [edge])
+
+    @pytest.mark.parametrize("measure", ["contrast", "orientation"])
+    def test_the_best_ones_are_kept_in_their_order(self, measure: str) -> None:
+        rows = [
+            [30.0, 70, 130, 70, 0, -1],
+            [30.0, 40, 130, 40, 0, -1],
+            [30.0, 85, 130, 85, 0, -1],
+            [30.0, 20, 130, 20, 0, -1],
+            [30.0, 100, 130, 100, 0, -1],
+        ]
+        session = placed(noisy_image(), rows)
+        session.run_tool(self.NAME, {"measure": measure, "mode": "best", "count": 2})
+        np.testing.assert_array_equal(lines_of(session), [rows[1], rows[3]])
+
+    @pytest.mark.parametrize("detector", DETECTORS)
+    def test_the_side_of_the_normal_does_not_count(self, detector: str) -> None:
+        image = np.zeros((240, 240), dtype=np.uint8)
+        image[30:210, 30:210] = 200
+        session = Session(detector)
+        session.load_image(image)
+        found = session.detect()
+        session.run_tool(self.NAME, {"measure": "orientation"})
+        np.testing.assert_array_equal(lines_of(session), found)
+        session.run_tool("Flip normals")
+        flipped = lines_of(session)
+        session.run_tool(self.NAME, {"measure": "orientation"})
+        np.testing.assert_array_equal(lines_of(session), flipped)
+        # every side of the square is there
+        middles = (flipped[:, :2] + flipped[:, 2:4]) / 2
+        for side in ([30, 120], [210, 120], [120, 30], [120, 210]):
+            assert (np.abs(middles - side).max(axis=1) < 5).any()
+
+    def test_more_than_there_are_keeps_all(self) -> None:
+        session = placed(noisy_image(), [[30, 85, 130, 85, 0, -1]])
+        session.run_tool(self.NAME, {"mode": "best", "count": 9})
+        assert session.steps == ["Place"]
+
+    def test_a_high_threshold_leaves_no_line(self) -> None:
+        session = placed(noisy_image(), [[30, 20, 130, 20, 0, -1]])
+        session.run_tool(self.NAME, {"threshold": 100000.0})
+        assert lines_of(session).shape == (0, 6)
+
+    @pytest.mark.parametrize("measure", ["contrast", "orientation"])
+    def test_without_the_layers_the_gradient_is_computed(self, measure: str) -> None:
+        def unused(name: str) -> NDArray[np.generic]:
+            raise AssertionError(name)
+
+        rows = np.array([[30.0, 85, 130, 85, 0, -1], [30.0, 20, 130, 20, 0, -1]])
+        view = ToolView(rows, noisy_image(), None, unused)
+        (tool,) = [t for t in Session()._tools.values() if t.name == self.NAME]
+        run = copy.copy(tool)
+        vars(run)["measure"] = measure
+        result = run.run(view)
+        assert isinstance(result, Lines)
+        np.testing.assert_array_equal(result.lines, rows[1:])
+
+
+class TestBuiltInRuns:
+    """What holds for all the built-in optimizers and the filter."""
+
+    @pytest.mark.parametrize("detector", DETECTORS)
+    def test_they_run_on_what_every_detector_finds(self, detector: str) -> None:
+        session = detected()
+        session.set_detector(detector)
+        session.detect()
+        session.run_tool("Optimize position")
+        session.run_tool("Join broken lines", {"use_gradient": True})
+        session.run_tool("Filter by significance", {"measure": "orientation"})
+        session.run_tool("Filter by significance")
+
+    @pytest.mark.parametrize("name", BUILT_IN[2:])
+    def test_they_take_no_lines(self, name: str) -> None:
+        session = placed(edge_image(), [])
+        session.run_tool(name)
+        assert lines_of(session).shape == (0, 6)
+
+    @pytest.mark.parametrize(
+        ("name", "values"),
+        [
+            ("Optimize position", {"shift": -1.0}),
+            ("Optimize position", {"rotation": 100.0}),
+            ("Optimize position", {"interpolation": "cubic"}),
+            ("Join broken lines", {"max_dist": 0.0}),
+            ("Join broken lines", {"angle_error": 91.0}),
+            ("Join broken lines", {"merge": "both"}),
+            ("Join broken lines", {"accuracy": 0.0}),
+            ("Join broken lines", {"threshold": -1.0}),
+            ("Filter by significance", {"count": 0}),
+            ("Filter by significance", {"tau": 0.0}),
+            ("Filter by significance", {"p": 1.0}),
+            ("Filter by significance", {"p": 0.0}),
+            ("Filter by significance", {"mode": "worst"}),
+        ],
+    )
+    def test_an_odd_value_is_refused(
+        self, name: str, values: dict[str, object]
+    ) -> None:
+        session = detected()
+        (key,) = values
+        with pytest.raises(AnalyzerError, match=f"{name}: {key}"):
+            session.run_tool(name, values)
+        assert session.steps == []
+
+    def test_the_script_repeats_them(self) -> None:
+        session = detected()
+        session.run_tool("Optimize position")
+        session.run_tool("Filter by significance", {"mode": "best", "count": 2})
+        source = session.script()
+        assert "add_tool" not in source
+        source = source.replace("Path(IMAGE).read_bytes()", "IMAGE")
+        source = source.replace('IMAGE = "path/to/image"', "IMAGE = image")
+        scope: dict[str, Any] = {"image": square_image()}
+        exec(compile(source, "script", "exec"), scope)
+        np.testing.assert_array_equal(scope["session"].lines, session.lines)
 
 
 if __name__ == "__main__":

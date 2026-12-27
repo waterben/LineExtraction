@@ -21,14 +21,16 @@ Covers: Lines are filtered by significance; Broken lines are joined
 Depends: WP-001
 Covers: Line positions are optimized; Broken lines are joined; Lines are filtered by significance; The lines before a step are kept; Tool steps are repeated
 
-- [ ] 2.1 Offer the three built-in tools on a session
+- [x] 2.1 Offer the three built-in tools on a session
   - Test: `python/lsfm_analyzer/tests/test_tools.py` -- fails today because the tools do not exist
   - Change: `python/lsfm_analyzer/tools.py`, `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_tools.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.2 Answer the lines before the last step and repeat tool steps
+  - Outcome: `Optimize position`, `Join broken lines` and `Filter by significance` are built in; `ToolView` has `layers`, and the row-to-segment helper moved to `tools.py`. `BUILD.bazel` needed no change. `test_protocol.py` and `test_server.py` changed too: they name the listed tools. The detectors' `mag` layer holds the squared magnitude, so a join with the gradient reads the Sobel magnitude of the prepared image instead (`threshold` 50, a step of one gray value is 4). The `orientation` filter counts the better side of a line, as `LsdHoughP`'s normals do not follow the gradient. An optimized line within 1e-9 px of its row keeps the row. The nearest interpolations seldom move a line, the objective being constant in steps. `bazel test //python/lsfm_analyzer:all` passed
+- [x] 2.2 Answer the lines before the last step and repeat tool steps
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- fail today because both are unknown
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/widget.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_widget.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
+  - Outcome: `Session.previous_lines`, `repeatable` and `repeat_steps()`; the ops `before` and `repeat_steps`; `lines`, `steps` and every line-changing answer carry `repeatable`, `detect` does not. A tool run is left out of `repeatable` only if the tool read the selected line. A repeated tool makes a step even if it changes nothing, so the next detection offers all of them again; the widget tells its views of such a step. A changed setting drops the history before the detection does, so what is repeatable is taken from whatever drops it. A `repeat_steps` stopped by a tool is answered with an error after lines changed, so a view reads `lines` again. `bazel test //python/lsfm_analyzer:all` passed. `test-browser` has two failures until the page places the built-in tools: its Tools tab lists them
 
 ## 3. WP-003 The page runs them and compares
 

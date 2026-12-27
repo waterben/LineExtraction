@@ -725,6 +725,9 @@ class TestInstalledTools:
             assert [tool["name"] for tool in header["tools"]] == [
                 "Flip normals",
                 "Flip direction",
+                "Optimize position",
+                "Join broken lines",
+                "Filter by significance",
                 "Installed",
             ]
             connection.close()

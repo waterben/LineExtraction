@@ -25,8 +25,11 @@ from lsfm_analyzer import (
     PRESETS,
     AnalyzerError,
     Layer,
+    Lines,
     Preprocessing,
     Session,
+    Tool,
+    ToolView,
 )
 
 
@@ -1184,6 +1187,228 @@ class TestEdit:
                 session.set_line(0, 0, 0, 1, 1)
             with pytest.raises(AnalyzerError, match="undo"):
                 session.undo()
+
+
+def broken_image() -> NDArray[np.uint8]:
+    """Draw a bright bar on black that a dark gap of 4 pixels breaks.
+
+    :return: A gray image of 120 rows and 160 columns.
+    """
+    image = np.zeros((120, 160), dtype=np.uint8)
+    image[30:90, 20:140] = 200
+    image[30:90, 78:82] = 0
+    return image
+
+
+class Fails(Tool):
+    """Fail where the test says so."""
+
+    name = "Fails"
+    broken = False
+
+    def run(self, view: ToolView) -> Lines:
+        if type(self).broken:
+            raise RuntimeError("out of order")
+        return Lines(view.lines[1:])
+
+
+class TestLinesBefore:
+    """The lines before the last step are kept."""
+
+    def test_there_are_none_without_a_step(self) -> None:
+        session = Session()
+        assert session.previous_lines is None
+        session.load_image(broken_image())
+        session.detect()
+        assert session.previous_lines is None
+
+    def test_after_a_filter_they_are_the_unfiltered_ones(self) -> None:
+        session = Session()
+        session.load_image(broken_image())
+        unfiltered = session.detect()
+        session.run_tool("Filter by significance", {"mode": "best", "count": 2})
+        before = session.previous_lines
+        assert before is not None
+        np.testing.assert_array_equal(before, unfiltered)
+        before[:] = 0.0
+        np.testing.assert_array_equal(session.previous_lines, unfiltered)
+        session.undo()
+        assert session.previous_lines is None
+
+    def test_they_are_those_of_the_last_step(self) -> None:
+        session = detected(broken_image())
+        session.move_line(0, shift=1.0)
+        between = session.lines
+        session.move_line(1, shift=1.0)
+        np.testing.assert_array_equal(session.previous_lines, between)
+        session.detect()
+        assert session.previous_lines is None
+
+
+class TestRepeatSteps:
+    """Tool steps are run again after a new detection."""
+
+    def test_joined_and_filtered_lines_are_so_again(self) -> None:
+        session = Session()
+        session.load_image(broken_image())
+        count = len(session.detect())
+        assert session.repeatable == []
+        session.run_tool("Join broken lines")
+        joined = session.lines
+        assert joined is not None and len(joined) < count
+        session.run_tool("Filter by significance", {"mode": "best", "count": 3})
+        session.set_parameters({"edge_min_pixels": 20})
+        other = session.detect()
+        assert session.repeatable == ["Join broken lines", "Filter by significance"]
+        assert session.steps == []
+
+        session.repeat_steps()
+
+        assert session.steps == ["Join broken lines", "Filter by significance"]
+        lines = session.lines
+        assert lines is not None and len(lines) == 3
+        by_hand = Session()
+        by_hand.load_image(broken_image())
+        by_hand.set_parameters({"edge_min_pixels": 20})
+        np.testing.assert_array_equal(by_hand.detect(), other)
+        by_hand.run_tool("Join broken lines")
+        by_hand.run_tool("Filter by significance", {"mode": "best", "count": 3})
+        np.testing.assert_array_equal(lines, by_hand.lines)
+        assert session.script() == by_hand.script()
+
+    def test_a_tool_that_reads_the_selection_is_not_repeated(self) -> None:
+        class Reads(Tool):
+            name = "Reads"
+
+            def run(self, view: ToolView) -> Lines:
+                return Lines(np.delete(view.lines, view.selected or 0, axis=0))
+
+        session = detected(broken_image())
+        session.add_tool(Reads)
+        session.run_tool("Reads", selected=1)
+        session.run_tool("Reads")
+        session.detect()
+        assert session.repeatable == ["Reads"]
+
+    def test_changes_that_name_a_line_are_not_repeated(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.move_line(0, shift=1.0)
+        session.set_line(1, 5.0, 5.0, 50.0, 60.0)
+        session.run_tool("Optimize position", {"selected_only": True}, selected=0)
+        session.run_tool("Flip direction", selected=0)
+        session.run_tool("Flip normals", selected=-1)
+        assert len(session.steps) == 6
+        session.detect()
+        # the flips are given a selected line and do not read it
+        assert session.repeatable == ["Flip normals", "Flip direction", "Flip normals"]
+
+    def test_the_recipe_survives_a_repeat_that_changes_nothing(self) -> None:
+        class Once(Tool):
+            name = "Once"
+            done: list[None] = []
+
+            def run(self, view: ToolView) -> Lines | None:
+                if self.done:
+                    return None
+                self.done.append(None)
+                return Lines(view.lines[1:])
+
+        session = detected(broken_image())
+        session.add_tool(Once)
+        session.run_tool("Once")
+        session.run_tool("Flip normals")
+        session.detect()
+        unchanged = session.lines
+
+        session.repeat_steps()
+
+        assert session.steps == ["Once", "Flip normals"]
+        session.undo()
+        np.testing.assert_array_equal(session.lines, unchanged)
+        session.undo()
+        np.testing.assert_array_equal(session.lines, unchanged)
+        session.repeat_steps()
+        session.detect()
+        assert session.repeatable == ["Once", "Flip normals"]
+
+    def test_an_undone_step_is_not_repeated(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.run_tool("Flip direction")
+        session.undo()
+        session.detect()
+        assert session.repeatable == ["Flip normals"]
+
+    def test_a_detection_without_tool_steps_keeps_them(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.detect()
+        session.detect()
+        assert session.repeatable == ["Flip normals"]
+        session.move_line(0, shift=1.0)
+        session.detect()
+        assert session.repeatable == ["Flip normals"]
+        session.run_tool("Flip direction")
+        session.detect()
+        assert session.repeatable == ["Flip direction"]
+
+    @pytest.mark.parametrize(
+        "drop",
+        [
+            lambda session: session.set_preprocessing(blur=1.0),
+            lambda session: session.set_detector("LsdEL"),
+            lambda session: session.set_parameters({"edge_min_pixels": 20}),
+        ],
+        ids=["preprocessing", "detector", "parameter"],
+    )
+    def test_a_changed_setting_keeps_them_for_the_detection(
+        self, drop: Callable[[Session], object]
+    ) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        drop(session)
+        with pytest.raises(AnalyzerError, match="Flip normals.*detect"):
+            session.repeat_steps()
+        session.detect()
+        assert session.repeatable == ["Flip normals"]
+        session.repeat_steps()
+        assert session.steps == ["Flip normals"]
+
+    def test_a_new_image_drops_them(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.detect()
+        session.run_tool("Flip direction")
+        session.load_image(broken_image())
+        session.detect()
+        assert session.repeatable == []
+        with pytest.raises(AnalyzerError, match="repeat"):
+            session.repeat_steps()
+        assert session.steps == []
+
+    def test_a_tool_that_fails_keeps_the_steps_made(self) -> None:
+        session = detected(broken_image())
+        session.add_tool(Fails)
+        session.run_tool("Flip normals")
+        session.run_tool("Fails")
+        session.run_tool("Flip direction")
+        session.detect()
+        Fails.broken = True
+        try:
+            with pytest.raises(AnalyzerError, match="Fails.*out of order"):
+                session.repeat_steps()
+        finally:
+            Fails.broken = False
+        assert session.steps == ["Flip normals"]
+        assert session.repeatable == ["Flip normals", "Fails", "Flip direction"]
+
+    def test_the_list_handed_out_is_a_copy(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.detect()
+        session.repeatable.clear()
+        assert session.repeatable == ["Flip normals"]
 
 
 class TestSteps:

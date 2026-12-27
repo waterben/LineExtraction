@@ -60,7 +60,7 @@ _CHANGES = (
 
 #: The operations that change lines, which a view's selection stays through as
 #: long as the number of lines does.
-_EDITS = ("move_line", "set_line", "undo", "run_tool")
+_EDITS = ("move_line", "set_line", "undo", "run_tool", "repeat_steps")
 
 
 def _same(
@@ -114,7 +114,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
 
     #: The index of the line selected in a view, among :attr:`lines`; -1 for
     #: none. It is -1 again once the lines are others, but stays through a move,
-    #: a set, an undo or a tool run of a view that keeps their number.
+    #: a set, an undo, a tool run or a repeat of the steps of a view that keeps
+    #: their number.
     selected = traitlets.Int(-1).tag(sync=True)
 
     def __init__(
@@ -187,10 +188,14 @@ class AnalyzerWidget(anywidget.AnyWidget):
         """
         try:
             before = self._session.lines
+            steps = self._session.steps
             header, answered = self._requests.handle(content, buffers or [])
             after = self._session.lines
-            changed = not _same(before, after)
             asked = content.get("op") if isinstance(content, dict) else None
+            # a repeated step, and the undo of one, may change no line
+            changed = not _same(before, after) or (
+                asked in _EDITS and steps != self._session.steps
+            )
             edited = (
                 asked in _EDITS
                 and before is not None

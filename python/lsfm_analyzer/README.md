@@ -83,6 +83,26 @@ positive `start` shortens it. `set_line` turns the normal so that it is
 perpendicular to the new line, on the side it was. A change that leaves no line
 of a finite length is refused.
 
+`session.previous_lines` are the lines before the last step, for a comparison,
+and `None` where there is no step to undo.
+
+A detection starts anew, and `session.repeat_steps()` runs the tool steps of the
+dropped history again, in order and as steps; `session.repeatable` names them.
+Moves, set lines and tool runs that read a selected line (`view.selected`) are
+left out, as a line's number means another line afterwards. Each repeated tool
+makes a step, one that changes nothing too. The first tool that fails stops the
+repetition, and the steps made before it stay. A history without a tool step,
+such as that of a second detection, leaves the earlier one's to be repeated; a
+new image drops them.
+
+```python
+session.run_tool("Join broken lines")
+session.set_parameters({"edge_min_pixels": 20})
+session.detect()
+session.repeatable  # ["Join broken lines"]
+session.repeat_steps()
+```
+
 Each change is a step, named by the line's index. A move by nothing, and end
 points a line has already, are none. At least the last 50 steps can be undone.
 A new image, other preprocessing, another detector, a changed parameter and a
@@ -131,11 +151,11 @@ widget.refresh()  # the views read the session anew
 ```
 
 `add_tool` takes a `Tool`, or a subclass of it that takes no argument. It
-replaces an added tool of the same name; the built-in ones, `Flip normals` and
-`Flip direction`, stay as they are. `tools()` lists each tool with its `name`,
-`tab`, `description` and `parameters`, the built-in ones first. The flips are in
-the tab `lines`, an added tool in `tools` unless its class says otherwise. The
-description is the class's docstring unless `description` is set.
+replaces an added tool of the same name; the
+[built-in ones](#built-in-tools) stay as they are. `tools()` lists each tool
+with its `name`, `tab`, `description` and `parameters`, the built-in ones first.
+Those are in the tab `lines`, an added tool in `tools` unless its class says
+otherwise. The description is the class's docstring unless `description` is set.
 
 The values are class attributes, and `self.<name>` in `run` is the value of this
 run:
@@ -151,8 +171,8 @@ A session runs a shallow copy of the tool, so what a run assigns to itself does
 not stay for the next one.
 
 `run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
-`selected`, the row of the selected line or `None`; and `layer(name)`. Every
-array is a copy. It returns `None` to change nothing, or `Lines(array)` with an
+`selected`, the row of the selected line or `None`; `layers`, the names of the
+detector's layers; and `layer(name)`. Every array is a copy. It returns `None` to change nothing, or `Lines(array)` with an
 array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
 brought to length 1, or `(n, 4)`, the end points alone. A line of end points
 runs from the first point to the second and gets the library's normal for them,
@@ -162,6 +182,50 @@ line of end points has length 0.
 `run_tool(name, values=None, *, selected=None)` raises `AnalyzerError` naming
 the tool, and leaves the lines, if a value is of the wrong kind or range, the
 tool fails or it returns something else.
+
+### Built-in tools
+
+| Tool | What it does |
+| --- | --- |
+| `Flip normals` | Gives every line the opposite normal and swaps its end points. |
+| `Flip direction` | Swaps the end points and keeps the normal. |
+| `Optimize position` | Moves and turns lines to the highest mean gradient magnitude, with `le_algorithm.PrecisionOptimize`. |
+| `Join broken lines` | Joins nearly collinear lines, with `le_algorithm.LineContinuityOptimizer`. |
+| `Filter by significance` | Removes the lines that noise would give as well, by their number of false alarms. |
+
+```python
+session.run_tool("Optimize position", {"shift": 2.0, "selected_only": True}, selected=0)
+session.run_tool("Join broken lines", {"use_gradient": True, "max_dist": 40.0})
+session.run_tool("Filter by significance", {"mode": "best", "count": 100})
+```
+
+| Tool | Value (default) | Meaning |
+| --- | --- | --- |
+| `Optimize position` | `shift` (1), `rotation` (1) | how far a line may move, in pixels and degrees either way |
+| | `interpolation` (`bilinear`) | `nearest`, `nearest_round`, `bilinear` or `bicubic`; the nearest ones seldom move a line |
+| | `selected_only` (false) | the selected line alone; without one the run is refused |
+| `Join broken lines` | `max_dist` (20) | the largest distance between two ends, in pixels |
+| | `angle_error` (5), `distance_error` (3) | the largest angle in degrees, and distance beside each other in pixels |
+| | `parallel_error` (10) | the largest gap along the lines without the gradient, in pixels |
+| | `merge` (`endpoints`) | from one outermost end to the other, or `average` |
+| | `use_gradient` (false) | join across a larger gap too where the gradient along it is strong |
+| | `accuracy` (2), `threshold` (50) | with the gradient: pixels between samples, and the least mean Sobel magnitude; a step of one gray value has 4 |
+| `Filter by significance` | `measure` (`contrast`) | by the smallest magnitude along a line, or by `orientation`, the gradients that agree |
+| | `mode` (`threshold`) | keep the lines at or above `threshold`, or the `count` `best` ones |
+| | `threshold` (0), `count` (50) | a line's value is `-log10` of its number of false alarms |
+| | `tau` (22.5), `p` (0.125) | for `orientation`: the angle tolerance in degrees, and the chance of agreeing |
+
+`Optimize position` and the filter's `contrast` read the detector's layer
+`qmag`, `nmag` or `mag`, the first it has, else the Sobel magnitude of the
+prepared image; the layer `mag` of the detectors here holds the squared
+magnitude. A join always reads the Sobel magnitude, so its `threshold` means the
+same with every detector. The significance of a line depends on all the lines
+there are. `orientation` counts the better of a line's two sides, as the side a
+detector's normals point to differs.
+
+A joined line's normal points to the side the normal of its first line did.
+Lines that are not joined, and lines a filter keeps, stay as they are; the lines
+kept stay in their order.
 
 ### Tools of installed packages
 
@@ -231,19 +295,24 @@ profiles can hold NaN.
 | `set_parameters` | `values`, a dict by name | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
 | `detect` | [`layers`], a list of layer names | `lines`, the count; array `lines`, then one per layer |
-| `lines` | | `lines`, the count or null; `steps`; array `lines` if there are any |
+| `lines` | | `lines`, the count or null; `steps`, `repeatable`; array `lines` if there are any |
 | `layers` | | `layers`: `name`, `description` each |
 | `layer_image` | `layer` | one array of that name |
 | `layer_value` | `layer`, `x`, `y` | `value` |
 | `profile` | `line`, `offsets`, [`layer`], [`move`] | arrays `mean`, `deviation` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
-| `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | `lines`, `steps`; array `lines` |
-| `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | `lines`, `steps`; array `lines` |
-| `undo` | | `lines`, `steps`; array `lines` |
-| `steps` | | `steps`, the names of the steps, the oldest first |
+| `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
+| `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | as `lines` |
+| `undo` | | as `lines` |
+| `before` | | `lines`, the count or null; array `lines`, the lines before the last step, unless null |
+| `repeat_steps` | | as `lines` |
+| `steps` | | `steps`, the names of the steps, the oldest first; `repeatable`, those of the steps to repeat |
 | `script` | | `script`, the Python source |
 | `tools` | | `tools`: `name`, `tab`, `description`, `parameters` each |
-| `run_tool` | `name`, [`values`], [`selected`] | `lines`, `steps`; array `lines` |
+| `run_tool` | `name`, [`values`], [`selected`] | as `lines` |
+
+A `repeat_steps` that a failing tool stops is answered with an error, although
+the steps before it have changed the lines: ask for `lines` again.
 
 `move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile
 is then sampled where that move would put the line.
