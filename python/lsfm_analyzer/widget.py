@@ -58,9 +58,9 @@ _CHANGES = (
     "apply_preset",
 )
 
-#: The operations that change single lines, which a view's selection stays
-#: through as long as the number of lines does.
-_EDITS = ("move_line", "set_line", "undo")
+#: The operations that change lines, which a view's selection stays through as
+#: long as the number of lines does.
+_EDITS = ("move_line", "set_line", "undo", "run_tool")
 
 
 def _same(
@@ -114,7 +114,7 @@ class AnalyzerWidget(anywidget.AnyWidget):
 
     #: The index of the line selected in a view, among :attr:`lines`; -1 for
     #: none. It is -1 again once the lines are others, but stays through a move,
-    #: a set or an undo of a view that keeps their number.
+    #: a set, an undo or a tool run of a view that keeps their number.
     selected = traitlets.Int(-1).tag(sync=True)
 
     def __init__(

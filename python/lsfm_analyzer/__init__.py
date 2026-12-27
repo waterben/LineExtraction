@@ -15,6 +15,7 @@ Usage::
     session.move_line(0, shift=1.5, rotate=2.0)  # a step that undo() takes back
     session.set_line(1, 10.0, 10.0, 90.0, 12.0)
     session.undo()
+    session.run_tool("Flip normals")  # a Tool, built in or added with add_tool
     print(session.script())  # Python that repeats the session
 
 A front end asks the same through :class:`RequestHandler`, a header and binary
@@ -34,15 +35,35 @@ from lsfm_analyzer.session import (
     Preprocessing,
     Session,
 )
+from lsfm_analyzer.tools import (
+    Choice,
+    Flag,
+    Integer,
+    Lines,
+    Number,
+    Tool,
+    ToolInfo,
+    ToolParameter,
+    ToolView,
+)
 
 __all__ = [
     "DETECTORS",
     "PRESETS",
     "AnalyzerError",
+    "Choice",
+    "Flag",
+    "Integer",
     "Layer",
     "LayerImage",
+    "Lines",
+    "Number",
     "Parameter",
     "Preprocessing",
     "RequestHandler",
     "Session",
+    "Tool",
+    "ToolInfo",
+    "ToolParameter",
+    "ToolView",
 ]

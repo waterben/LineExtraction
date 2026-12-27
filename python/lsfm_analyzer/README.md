@@ -1,7 +1,7 @@
 # lsfm_analyzer
 
 The state of one Line Analyzer session -- image, preprocessing, detector,
-parameters, presets, lines and layers -- and a request interface that any front
+parameters, presets, lines, layers and tools -- and a request interface that any front
 end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
 web framework, no GUI and no contrib module. The web server,
 `lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
@@ -91,11 +91,92 @@ A new image, other preprocessing, another detector, a changed parameter and a
 `script()` returns Python source that loads the image from a path to be filled
 in, sets the preprocessing and the parameters that differ from the detector's
 defaults, detects and repeats every step. It cannot repeat added noise, which is
-random, and says so in a comment.
+random, and says so in a comment. It does not add [tools](#tools) either: a
+comment says which to add before the line that runs one.
 
 A faulty call raises `AnalyzerError` and leaves the session as it was, except
 that a detection which fails inside the detector leaves no lines. Every array the
 session hands out is a copy of its own.
+
+## Tools
+
+A tool is a Python class that reads the lines of a session and returns new ones.
+The session makes a run one step, which `undo` takes back. A tool returns data
+and never draws: a front end builds its controls from the values it declares.
+This one keeps the lines longer than a value:
+
+```python
+from pathlib import Path
+
+from lsfm_analyzer import Lines, Number, Tool, ToolView
+from lsfm_analyzer.widget import AnalyzerWidget
+
+
+class Longer(Tool):
+    """Keep the lines longer than a value."""
+
+    name = "Keep longer lines"
+    length = Number(20.0, "The length a line has to exceed.", minimum=0.0)
+
+    def run(self, view: ToolView) -> Lines:
+        lines = view.lines
+        across = lines[:, 2:4] - lines[:, :2]
+        return Lines(lines[(across**2).sum(axis=1) > self.length**2])
+
+
+widget = AnalyzerWidget(Path("resources/windmill.jpg"))
+widget.session.add_tool(Longer)
+widget.session.run_tool("Keep longer lines", {"length": 30.0})
+widget.refresh()  # the views read the session anew
+```
+
+`add_tool` takes a `Tool`, or a subclass of it that takes no argument. It
+replaces an added tool of the same name; the built-in ones, `Flip normals` and
+`Flip direction`, stay as they are. `tools()` lists each tool with its `name`,
+`tab`, `description` and `parameters`, the built-in ones first. The flips are in
+the tab `lines`, an added tool in `tools` unless its class says otherwise. The
+description is the class's docstring unless `description` is set.
+
+The values are class attributes, and `self.<name>` in `run` is the value of this
+run:
+
+| Description | Value |
+| --- | --- |
+| `Number(default, description, minimum=None, maximum=None)` | a finite number, `float` |
+| `Integer(default, description, minimum=None, maximum=None)` | a whole number, `int` |
+| `Flag(default, description)` | a switch, `bool` |
+| `Choice(default, choices, description)` | one text of a list, `str` |
+
+A session runs a shallow copy of the tool, so what a run assigns to itself does
+not stay for the next one.
+
+`run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
+`selected`, the row of the selected line or `None`; and `layer(name)`. Every
+array is a copy. It returns `None` to change nothing, or `Lines(array)` with an
+array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
+brought to length 1, or `(n, 4)`, the end points alone. A line of end points
+runs from the first point to the second and gets the library's normal for them,
+`(-dy, dx)` divided by its length. All numbers are finite, and no normal and no
+line of end points has length 0.
+
+`run_tool(name, values=None, *, selected=None)` raises `AnalyzerError` naming
+the tool, and leaves the lines, if a value is of the wrong kind or range, the
+tool fails or it returns something else.
+
+### Tools of installed packages
+
+The [web server](#web-server) adds to each session the tools that installed
+packages declare as entry points of the group `lsfm_analyzer.tools`. A
+package's `pyproject.toml` names the class:
+
+```toml
+[project.entry-points."lsfm_analyzer.tools"]
+longer = "my_package.tools:Longer"
+```
+
+A tool that cannot be loaded or added is logged with its entry point's name and
+left out. No request adds a tool or carries code to run. A session of a script
+or a notebook takes tools from `add_tool` alone.
 
 ## Requests
 
@@ -161,9 +242,16 @@ profiles can hold NaN.
 | `undo` | | `lines`, `steps`; array `lines` |
 | `steps` | | `steps`, the names of the steps, the oldest first |
 | `script` | | `script`, the Python source |
+| `tools` | | `tools`: `name`, `tab`, `description`, `parameters` each |
+| `run_tool` | `name`, [`values`], [`selected`] | `lines`, `steps`; array `lines` |
 
 `move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile
 is then sampled where that move would put the line.
+
+Each of a tool's `parameters` has `name`, `type` (`"float"`, `"int"`, `"bool"`
+or `"str"`), `default`, `description`, `minimum`, `maximum` and `choices`, the
+last three null where there is none. `values` of `run_tool` is a dict by name,
+and `selected` the row of the selected line, null or -1 for none.
 
 `load_image` takes an image as its one buffer, never as a path:
 
@@ -359,6 +447,7 @@ and in later cells:
 widget.lines  # the current lines, (n, 6), or None
 widget.selected  # the index of the selected line, -1 for none
 widget.session.move_line(0, shift=1.0)  # a step on the session
+widget.session.run_tool("Flip normals")  # and a tool, see Tools
 widget.session.parameters()  # the Session behind the views
 widget.session.apply_preset("accurate")
 widget.refresh()  # the views read the session anew
@@ -369,7 +458,8 @@ file's path, the content of an image file or an 8-bit array, and detects it at
 once. Instead of a detector's name it takes a `Session`, which it leaves as it
 is. `selected` is a synced `traitlets` attribute, which can be observed and set;
 it is -1 again once the lines are others. It stays through a `move_line`,
-`set_line` or `undo` request of a view that keeps the number of lines.
+`set_line`, `undo` or `run_tool` request of a view that keeps the number of
+lines.
 
 Every display of a widget is a view on the same session. What one view changes,
 the others show at once, without detecting again.

@@ -191,8 +191,9 @@ class TestSelected:
             {"op": "move_line", "line": 3, "shift": 2.0},
             {"op": "set_line", "line": 3, "endpoints": [5.0, 5.0, 60.0, 9.0]},
             {"op": "undo"},
+            {"op": "run_tool", "name": "Flip direction"},
         ],
-        ids=["move", "set", "undo"],
+        ids=["move", "set", "undo", "tool"],
     )
     def test_it_stays_through_an_edit_of_a_view(self, edit: dict[str, Any]) -> None:
         widget = AnalyzerWidget(_pixels())

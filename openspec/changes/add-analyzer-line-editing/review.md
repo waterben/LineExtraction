@@ -1,5 +1,12 @@
 # Review
 
+## 2026-12-27 -- fresh-context reviewer (task loop) -- 5d5669f.. -- WP-002 Tools plug into a session
+
+- fix: a tool could return a normal that does not belong to its end points, and
+  a later move then rebuilt another line from it. Such a normal is refused.
+- fix: the normal of a line of end points was computed in NumPy. It comes from
+  the library's segment.
+
 ## 2026-12-27 -- fresh-context reviewer (task loop) -- cf5f30c.. -- WP-001 Lines are changed in steps
 
 - fix: `refresh()` and the README said that a step made from Python shows after

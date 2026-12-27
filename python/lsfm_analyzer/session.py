@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import math
 import os
@@ -19,6 +20,17 @@ import le_algorithm
 import le_geometry
 import le_imgproc
 import le_lsd
+
+from lsfm_analyzer.tools import (
+    FlipDirection,
+    FlipNormals,
+    Lines,
+    Tool,
+    ToolInfo,
+    ToolView,
+    declared,
+    describe,
+)
 
 _FACTORIES: dict[str, Callable[[], le_lsd.LsdBase_f64]] = {
     "LsdBurns": le_lsd.LsdBurns_f64,
@@ -60,6 +72,9 @@ _MIN_LENGTH = 1e-9
 
 #: The values of a move, in the order they apply.
 _MOVE_KEYS = ("shift", "rotate", "start", "end")
+
+#: The tools every session offers, which no added one replaces.
+_BUILT_IN: tuple[type[Tool], ...] = (FlipNormals, FlipDirection)
 
 
 class AnalyzerError(Exception):
@@ -301,6 +316,15 @@ def _inside(value: object, size: int) -> bool:
     return bool(0 <= value < size)
 
 
+def _is_none_selected(value: object) -> bool:
+    """Tell whether a value of a selected line stands for none.
+
+    :param value: The value.
+    :return: True for ``None`` and for the int -1.
+    """
+    return value is None or (isinstance(value, (int, np.integer)) and value == -1)
+
+
 def _offsets(values: object) -> NDArray[np.float64]:
     """Check the sideways offsets of a profile.
 
@@ -447,7 +471,8 @@ class Session:
 
     The lines of a detection can be changed. Each change is a step that
     :meth:`undo` takes back, and that :meth:`script` repeats. Whatever drops
-    the lines drops the steps.
+    the lines drops the steps. A :class:`~lsfm_analyzer.Tool` changes all of
+    them at once.
     """
 
     def __init__(
@@ -477,6 +502,8 @@ class Session:
         # the steps since the detection, and the lines the last of them replaced
         self._steps: list[_Step] = []
         self._replaced: deque[NDArray[np.float64]] = deque(maxlen=_UNDO_STEPS)
+        # by name, the built-in ones first; a run works on a copy of a tool
+        self._tools: dict[str, Tool] = {kind.name: kind() for kind in _BUILT_IN}
         self._detector = ""
         self.set_detector(detector)
 
@@ -815,6 +842,119 @@ class Session:
             changed, f"Set line {index}", f"session.set_line({index}, {values})"
         )
 
+    def add_tool(self, tool: Tool | type[Tool]) -> None:
+        """Offer a tool; it replaces an added one of the same name.
+
+        :param tool: A :class:`~lsfm_analyzer.Tool`, or a subclass of it that
+            takes no argument.
+        :raises AnalyzerError: If it is no tool, cannot be made, has no name,
+            tab or description text, or has the name of a built-in one; the
+            tools then stay.
+        """
+        if isinstance(tool, type) and issubclass(tool, Tool):
+            kind = tool
+            try:
+                tool = kind()
+            except Exception as error:  # a tool's own code
+                raise AnalyzerError(
+                    f"the tool {kind.__name__} cannot be made: {error}"
+                ) from error
+        if not isinstance(tool, Tool):
+            raise AnalyzerError(f"a tool is a Tool or a subclass of it, not {tool!r}")
+        for attribute in ("name", "tab", "description"):
+            text = getattr(tool, attribute)
+            needed = attribute != "description"
+            if not isinstance(text, str) or (needed and not text.strip()):
+                raise AnalyzerError(
+                    f"the tool {type(tool).__name__} needs a text as {attribute}, "
+                    f"not {text!r}"
+                )
+        if any(tool.name == kind.name for kind in _BUILT_IN):
+            raise AnalyzerError(f"the tool {tool.name!r} is built in and stays")
+        self._tools[tool.name] = tool
+
+    def tools(self) -> list[ToolInfo]:
+        """List the tools, the built-in ones first, then as they were added."""
+        return [describe(tool) for tool in self._tools.values()]
+
+    def run_tool(
+        self,
+        name: str,
+        values: Mapping[str, object] | None = None,
+        *,
+        selected: int | np.integer[Any] | None = None,
+    ) -> None:
+        """Run a tool on the lines, as one step named after it.
+
+        A tool that returns nothing, or the lines as they are, makes no step.
+
+        :param name: The name of one of :meth:`tools`.
+        :param values: Its values by name; the others keep their defaults.
+        :param selected: The row of the selected line, ``None`` or -1 for none.
+        :raises AnalyzerError: If there is no such tool or no lines, a value or
+            the selected line is none, the tool fails or it returns neither
+            :class:`~lsfm_analyzer.Lines` nor ``None``; the lines then stay.
+        """
+        # compared one by one, so a name that cannot be hashed is refused too
+        tool = next((one for key, one in self._tools.items() if key == name), None)
+        if tool is None:
+            offered = ", ".join(self._tools)
+            raise AnalyzerError(f"unknown tool {name!r}, one of {offered}")
+        lines = self._lines
+        if lines is None:
+            raise AnalyzerError(f"{name}: there are no lines before a detect()")
+        chosen = None
+        if _inside(selected, len(lines)):
+            chosen = int(selected)  # type: ignore[arg-type]
+        elif not _is_none_selected(selected):
+            raise AnalyzerError(
+                f"{name}: no line {selected!r} among the {len(lines)} there are"
+            )
+        if values is None:
+            values = {}
+        if not isinstance(values, Mapping):
+            raise AnalyzerError(
+                f"{name}: values are a mapping, not {type(values).__name__}"
+            )
+        known = declared(type(tool))
+        given = {}
+        for key, value in values.items():
+            if key not in known:
+                raise AnalyzerError(f"{name} has no value {key!r}")
+            try:
+                given[key] = known[key].checked(value)
+            except ValueError as error:
+                raise AnalyzerError(f"{name}: {key} {error}") from error
+        try:
+            run = copy.copy(tool)
+            vars(run).update(
+                {key: given.get(key, value.default) for key, value in known.items()}
+            )
+            result = run.run(ToolView(lines, self._loaded(), chosen, self._layer))
+            if result is not None and not isinstance(result, Lines):
+                raise TypeError(
+                    f"a tool returns Lines or None, not {type(result).__name__}"
+                )
+        except Exception as error:  # a tool's own code
+            raise AnalyzerError(
+                f"{name} failed: {type(error).__name__}: {error}"
+            ) from error
+        if result is None:
+            return
+        arguments = [repr(name)]
+        if given:
+            pairs = ", ".join(f"{k!r}: {_literal(v)}" for k, v in given.items())
+            arguments.append(f"{{{pairs}}}")
+        if chosen is not None:
+            arguments.append(f"selected={chosen}")
+        code = f"session.run_tool({', '.join(arguments)})"
+        if type(tool) not in _BUILT_IN:
+            code = (
+                f"# The script does not add the tool {name!r}: add it with "
+                f"session.add_tool() before this line.\n{code}"
+            )
+        self._commit(result.lines, name, code)
+
     def _commit(self, lines: NDArray[np.float64], name: str, code: str | None) -> None:
         """Replace the lines, as a step; the same lines are none.
 
@@ -857,7 +997,8 @@ class Session:
         It chooses the detector, loads the image from a path the reader fills
         in, sets the preprocessing and the parameters that differ from a new
         detector's, detects and repeats the steps. A comment says where it cannot
-        repeat them exactly.
+        repeat them exactly: for added noise, and for an added tool, which the
+        reader has to add.
 
         :return: The Python source.
         """

@@ -265,6 +265,17 @@ def _script(session: Session, *_: object) -> _Result:
     return {"script": session.script()}, []
 
 
+def _tools(session: Session, *_: object) -> _Result:
+    return {"tools": [asdict(info) for info in session.tools()]}, []
+
+
+def _run_tool(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    session.run_tool(
+        header["name"], header.get("values"), selected=header.get("selected")
+    )
+    return _lines(session)
+
+
 def _layer_image(
     session: Session, header: dict[str, Any], _: list[memoryview]
 ) -> _Result:
@@ -313,6 +324,8 @@ _OPERATIONS = {
     "undo": _Operation(_undo),
     "steps": _Operation(_steps),
     "script": _Operation(_script),
+    "tools": _Operation(_tools),
+    "run_tool": _Operation(_run_tool, ("name",), ("values", "selected")),
 }
 
 

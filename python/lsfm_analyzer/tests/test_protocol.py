@@ -14,7 +14,16 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm_analyzer import DETECTORS, PRESETS, RequestHandler, Session
+from lsfm_analyzer import (
+    DETECTORS,
+    PRESETS,
+    Lines,
+    Number,
+    RequestHandler,
+    Session,
+    Tool,
+    ToolView,
+)
 
 
 def square_image() -> NDArray[np.uint8]:
@@ -31,6 +40,16 @@ def png(image: NDArray[np.uint8]) -> bytes:
     buffer = io.BytesIO()
     Image.fromarray(image).save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+class Keep(Tool):
+    """Keep the first lines."""
+
+    name = "Keep"
+    count = Number(2.0, "How many.", minimum=0.0)
+
+    def run(self, view: ToolView) -> Lines:
+        return Lines(view.lines[: int(self.count)])
 
 
 def answer(
@@ -274,6 +293,53 @@ class TestRequests:
         assert (reply["lines"], reply["steps"]) == (count, [])
         np.testing.assert_array_equal(arrays["lines"], detected["lines"])
 
+    def test_the_tools_are_listed(self) -> None:
+        handler, session = loaded()
+        session.add_tool(Keep)
+        reply, arrays = ask(handler, {"op": "tools"})
+        assert not arrays
+        assert [entry["name"] for entry in reply["tools"]] == [
+            "Flip normals",
+            "Flip direction",
+            "Keep",
+        ]
+        assert reply["tools"][0]["tab"] == "lines"
+        assert reply["tools"][2] == {
+            "name": "Keep",
+            "tab": "tools",
+            "description": "Keep the first lines.",
+            "parameters": [
+                {
+                    "name": "count",
+                    "type": "float",
+                    "default": 2.0,
+                    "description": "How many.",
+                    "minimum": 0.0,
+                    "maximum": None,
+                    "choices": None,
+                }
+            ],
+        }
+
+    def test_a_tool_is_run(self) -> None:
+        handler, session = loaded()
+        session.add_tool(Keep)
+        _, detected = ask(handler, {"op": "detect"})
+
+        reply, arrays = ask(handler, {"op": "run_tool", "name": "Flip normals"})
+        assert reply["steps"] == ["Flip normals"]
+        assert reply["lines"] == len(detected["lines"])
+        np.testing.assert_array_equal(arrays["lines"], session.lines)
+        np.testing.assert_array_equal(arrays["lines"][:, 4:], -detected["lines"][:, 4:])
+
+        header = {"op": "run_tool", "name": "Keep", "selected": 0}
+        reply, arrays = ask(handler, {**header, "values": {"count": 3}})
+        assert (reply["lines"], reply["steps"]) == (3, ["Flip normals", "Keep"])
+        reply, _ = ask(handler, {**header, "values": None, "selected": None})
+        assert reply["lines"] == 2
+        reply, _ = ask(handler, {"op": "script"})
+        assert "session.run_tool('Keep', {'count': 3.0}, selected=0)" in reply["script"]
+
     def test_the_profile_of_a_move_is_sampled(self) -> None:
         handler, session = loaded()
         ask(handler, {"op": "detect"})
@@ -409,6 +475,26 @@ class TestRequests:
             ({"op": "set_line", "line": 0, "endpoints": [1, 2, 1, 2]}, [], "length"),
             ({"op": "undo"}, [], "no step to undo"),
             ({"op": "undo", "line": 0}, [], "no field 'line'"),
+            ({"op": "tools", "name": "x"}, [], "no field 'name'"),
+            ({"op": "run_tool"}, [], "needs the field name"),
+            ({"op": "run_tool", "name": "Draw"}, [], "unknown tool 'Draw'"),
+            ({"op": "run_tool", "name": ["Flip normals"]}, [], "unknown tool"),
+            ({"op": "run_tool", "name": "Flip normals", "code": "1"}, [], "no field"),
+            (
+                {"op": "run_tool", "name": "Flip normals", "values": [1]},
+                [],
+                "mapping",
+            ),
+            (
+                {"op": "run_tool", "name": "Flip normals", "values": {"a": 1}},
+                [],
+                "no value 'a'",
+            ),
+            (
+                {"op": "run_tool", "name": "Flip normals", "selected": 10**6},
+                [],
+                "no line",
+            ),
         ],
     )
     def test_a_faulty_request_is_answered(

@@ -26,18 +26,21 @@ Covers: A line is changed; Changes are steps that can be undone; The session wri
 Depends: WP-001
 Covers: A tool is a Python class; Tools are listed and added; The web server finds installed tools
 
-- [ ] 2.1 Run a tool on a session's lines as one step, with flip normals and flip direction built in
+- [x] 2.1 Run a tool on a session's lines as one step, with flip normals and flip direction built in
   - Test: `python/lsfm_analyzer/tests/test_tools.py` -- fails today because `lsfm_analyzer.tools` does not exist
   - Change: `python/lsfm_analyzer/tools.py`, `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_tools.py`, `python/BUILD.bazel`
   - Validate: `bazel test //python/lsfm_analyzer:test_tools //python/lsfm_analyzer:test_session //python/lsfm_analyzer:test_wheel`
-- [ ] 2.2 List and run tools over requests, and let the web server add installed ones
+  - Outcome: `bazel test //python/lsfm_analyzer:test_tools` failed to build before the change, `lsfm_analyzer/tools.py` missing. `bazel test //python/lsfm_analyzer:test_tools //python/lsfm_analyzer:test_session //python/lsfm_analyzer:test_wheel` passes after it, as do `python3 -m tools.ci.targets run lint-py`, `format-check-py` and `typecheck-py`. `python/BUILD.bazel` needed no change, the wheel takes the library's sources; `tests/test_wheel.py` names the new module
+- [x] 2.2 List and run tools over requests, and let the web server add installed ones
   - Test: `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_server.py` -- new tests fail today because the operations and the entry points are unknown
   - Change: `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/server.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_server.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:test_protocol //python/lsfm_analyzer:test_server`
-- [ ] 2.3 Record why a tool returns data and never draws
+  - Outcome: `bazel test //python/lsfm_analyzer:test_protocol //python/lsfm_analyzer:test_server //python/lsfm_analyzer:test_widget` failed with 10, 2 and 1 tests before the change and passes after it. The widget keeps its selection through a `run_tool` request too, in `widget.py` with its test. `bazel test //python/lsfm_analyzer:all` (6 targets) passes, and so do `python3 -m tools.ci.targets run lint-py`, `format-check-py` and `typecheck-py`; the README's tool example runs
+- [x] 2.3 Record why a tool returns data and never draws
   - Test: none -- a document
   - Change: `docs/adr/0102-analyzer-tools.md`, `docs/adr/README.md`
   - Validate: `python3 -m tools.ci.targets run adr-check`
+  - Outcome: `python3 -m tools.ci.targets run adr-check` passes with the record and its row in the index
 
 ## 3. WP-003 The page edits lines and runs tools
 

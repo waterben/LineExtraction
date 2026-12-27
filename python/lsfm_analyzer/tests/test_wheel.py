@@ -28,6 +28,7 @@ _PACKAGE = {
     "session.py",
     "static/index.html",
     "static/viewer.js",
+    "tools.py",
     "widget.py",
 }
 
