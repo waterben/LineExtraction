@@ -328,7 +328,8 @@ class Tool(abc.ABC):
 
     #: The name a tool is listed and run by.
     name: str = ""
-    #: The tab of a front end that holds its controls.
+    #: The tab of a front end that holds its controls. The page of this package
+    #: shows the built-in tools under Lines and every added one under Tools.
     tab: ClassVar[str] = "tools"
     #: What it does; the class's docstring if empty.
     description: str = ""

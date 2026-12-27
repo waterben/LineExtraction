@@ -828,11 +828,11 @@ class Session:
         points = [_finite(name, value) for name, value in given.items()]
         if points == lines[index, :4].tolist():
             return
-        dx, dy = points[2] - points[0], points[3] - points[1]
-        length = math.hypot(dx, dy)
+        length = math.hypot(points[2] - points[0], points[3] - points[1])
         if not _MIN_LENGTH < length < math.inf:
             raise AnalyzerError("a line has a finite length above 0 between its ends")
-        nx, ny = -dy / length, dx / length
+        segment = le_geometry.LineSegment_f64.from_endpoints(*points)
+        nx, ny = segment.normal_x, segment.normal_y
         if nx * lines[index, 4] + ny * lines[index, 5] < 0:
             nx, ny = -nx, -ny
         changed = lines.copy()

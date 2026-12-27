@@ -1226,7 +1226,7 @@ class TestSteps:
         expect(_steps(page)).to_have_count(0)
         expect(_part(page, "undo")).to_be_disabled()
 
-    def test_undo_keeps_the_pending_move_first(self, page: Page) -> None:
+    def test_undo_takes_back_the_pending_move(self, page: Page) -> None:
         sent = _sent_frames(page)
         session = _edit(page)
         _part(page, "move-shift").fill("2")
@@ -1236,10 +1236,26 @@ class TestSteps:
         _part(page, "undo").click()
 
         _settled(page)
-        ops = [op for op in _ops(sent) if op in ("move_line", "undo")]
-        assert ops == ["move_line", "undo"]
+        assert [op for op in _ops(sent) if op in ("move_line", "undo")] == []
+        assert _preview(page) == []
+        expect(_part(page, "move-shift")).to_have_value("0")
         _expect_ends(page, 3, _lines_of(session)[3])
-        expect(_steps(page)).to_have_count(0)
+
+    def test_undo_with_a_refused_move_keeps_the_steps(self, page: Page) -> None:
+        session = _edit(page)
+        _part(page, "flip-normals").click()
+        session.run_tool("Flip normals")
+        expect(_steps(page)).to_have_count(1)
+        _settled(page)
+        _part(page, "move-start-value").fill("5000")
+        expect(_part(page, "error")).to_contain_text("no line of a finite length")
+
+        _part(page, "undo").click()
+
+        _settled(page)
+        expect(_part(page, "move-start-value")).to_have_value("0")
+        expect(_steps(page)).to_have_text(["Flip normals"])
+        _expect_ends(page, 3, _lines_of(session)[3])
 
     def test_the_lines_are_saved_as_csv(self, page: Page) -> None:
         session = _edit(page)
@@ -1751,7 +1767,7 @@ class TestWidget:
         widget = AnalyzerWidget(_pixels())
         notebook = _Notebook(page, widget)
         view = notebook.show()
-        widget.session.move_line(3, shift=2)
+        widget.session.run_tool("Flip direction")
         lines = widget.lines
         assert lines is not None
 
@@ -1761,7 +1777,7 @@ class TestWidget:
         _settled(view)
         _expect_ends(page, 3, lines[3])
         np.testing.assert_array_equal(widget.lines, lines)
-        assert widget.session.steps == ["Move line 3"]
+        assert widget.session.steps == ["Flip direction"]
 
     def test_a_view_shown_later_keeps_the_lines(self, page: Page) -> None:
         widget = AnalyzerWidget(_pixels())

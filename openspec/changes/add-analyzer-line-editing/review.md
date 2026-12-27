@@ -1,5 +1,54 @@
 # Review
 
+## 2026-12-27 -- openspec-verify -- 3af0099 -- 1 CRITICAL, 6 WARNING, 2 SUGGESTION
+
+Mode: first. Base: `origin/main` (7f2f3f1). All tasks are ticked, every
+`Covers:` name is a requirement and every requirement is covered. The strict
+validation and `task-format-check` pass. No affected document reads as stale.
+
+### CRITICAL
+
+- `python/lsfm_analyzer/tests/test_tools.py:474`
+  `test_every_detected_line_passes_through_a_tool` has no assertion, so
+  `hollow-tests-check`, a step of the gate, fails. Assert on the result.
+
+### WARNING
+
+- `python/lsfm_analyzer/web/viewer.ts:2049` (and `:2042` for the flips, `keep`
+  at `:1985`): a pending move that was refused is still sent ahead of Undo.
+  The move fails and Undo then takes back an earlier step the person had kept,
+  with no redo. Reproduced in Chromium: flip, end move of -1000, Undo leaves
+  no step.
+- `python/lsfm_analyzer/tests/test_browser.py:1750`: the hosts scenario "A tool
+  run from Python is shown" has no test that runs a tool; this one moves a line
+  and reads the steps from the session, not from the view.
+- `python/lsfm_analyzer/session.py:835`: `set_line` computes the normal by hand
+  where `LineSegment_f64.from_endpoints` gives it, as `Lines` does
+  (review priority: no reimplementation of what the library has).
+- D-001 (a pending move is kept when another line is selected) is open:
+  `openspec-walkthrough`.
+- D-002 (a new detection drops the steps) is open: `openspec-walkthrough`.
+- D-003 (ends move from the first point towards the second) is open:
+  `openspec-walkthrough`.
+
+### SUGGESTION
+
+- `python/lsfm_analyzer/tools.py:331`: `Tool.tab` is documented as the tab that
+  holds a tool's controls, but the page shows every added tool in `Tools`
+  (`python/lsfm_analyzer/web/viewer.ts:2111`). Say so, or drop the promise.
+- `tasks.md`: `tests/test_wheel.py` changed but is on no `Change:` line, which
+  is a cause for `make check`; see the checks below.
+
+### Checks
+
+Run on 3af0099: `bazel test //python/lsfm_analyzer:all` (6 targets),
+`test-browser` (81), `test-py`, `typecheck-py`, `lint`, `format-check`,
+`web-check`, `agents-check`, `openspec-validate` and the other contract checks
+of the `test` step pass, except `hollow-tests-check`. A `make check` was stopped
+during `typecheck-cpp`, as the branch changes no C++. Left to CI:
+`typecheck-cpp`, `doc-check-cpp`, `test-cpp`, `license-check`, `core-build`,
+`test-notebooks`, `build-cpp` and `docs-cpp`.
+
 ## 2026-12-27 -- fresh-context reviewer (task loop) -- c406798.. -- WP-003 The page edits lines and runs tools
 
 - fix: moving stayed possible while an undo or a tool run was unanswered, so a

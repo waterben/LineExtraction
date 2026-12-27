@@ -1768,7 +1768,12 @@ class Viewer {
             });
         }
         this.find("undo").addEventListener("click", () => {
-            this.keep();
+            // a move that is no step yet is what Undo takes back: kept first, a
+            // refused one would take the step before it along
+            if (this.move !== null) {
+                this.dropMove();
+                return;
+            }
             void this.edit({ op: "undo" });
         });
         this.find("csv").addEventListener("click", () => saveCsv(this.lines));

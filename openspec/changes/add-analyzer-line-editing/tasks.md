@@ -28,7 +28,7 @@ Covers: A tool is a Python class; Tools are listed and added; The web server fin
 
 - [x] 2.1 Run a tool on a session's lines as one step, with flip normals and flip direction built in
   - Test: `python/lsfm_analyzer/tests/test_tools.py` -- fails today because `lsfm_analyzer.tools` does not exist
-  - Change: `python/lsfm_analyzer/tools.py`, `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_tools.py`, `python/BUILD.bazel`
+  - Change: `python/lsfm_analyzer/tools.py`, `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_tools.py`, `python/lsfm_analyzer/tests/test_wheel.py`, `python/BUILD.bazel`
   - Validate: `bazel test //python/lsfm_analyzer:test_tools //python/lsfm_analyzer:test_session //python/lsfm_analyzer:test_wheel`
   - Outcome: `bazel test //python/lsfm_analyzer:test_tools` failed to build before the change, `lsfm_analyzer/tools.py` missing. `bazel test //python/lsfm_analyzer:test_tools //python/lsfm_analyzer:test_session //python/lsfm_analyzer:test_wheel` passes after it, as do `python3 -m tools.ci.targets run lint-py`, `format-check-py` and `typecheck-py`. `python/BUILD.bazel` needed no change, the wheel takes the library's sources; `tests/test_wheel.py` names the new module
 - [x] 2.2 List and run tools over requests, and let the web server add installed ones

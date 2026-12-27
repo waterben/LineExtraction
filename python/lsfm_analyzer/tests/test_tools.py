@@ -477,6 +477,9 @@ class TestRun:
         session.detect()
         session.run_tool("Flip normals")
         session.run_tool("Flip direction")
+        # a detector that finds nothing here leaves the flips nothing to change
+        flips = ["Flip normals", "Flip direction"]
+        assert session.steps == (flips if len(lines_of(session)) else [])
 
     def test_the_script_says_that_the_tool_has_to_be_added(self) -> None:
         session = detected()

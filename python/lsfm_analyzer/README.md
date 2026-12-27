@@ -419,8 +419,8 @@ rotation and a move of either end, as [a session does](#usage). Each has a
 slider, reaching 2 pixels, 5 degrees and 10 pixels either way, and a number
 field, which takes larger values. The image and the profile show the moved line
 while the values change; the table keeps the line as it is. **Keep** makes the
-move a step and **Reset** drops it. Selecting another line, a flip, an undo, a
-drag or a tool keeps the move first; a detection or a changed setting drops it.
+move a step and **Reset** drops it. Selecting another line, a flip, a drag or a
+tool keeps the move first; **Undo**, a detection or a changed setting drops it.
 
 In the image, the selected line has a handle at each end. Dragging a handle
 moves that end, and dragging the line elsewhere moves the whole line; a press

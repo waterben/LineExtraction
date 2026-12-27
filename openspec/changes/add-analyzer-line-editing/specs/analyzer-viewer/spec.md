@@ -14,6 +14,10 @@ pan or select.
 - **WHEN** a person selects a line, moves the shift slider and presses Keep
 - **THEN** the table shows the new end points and a step is listed
 
+#### Scenario: A move that is not kept is undone
+- **WHEN** a person moves a slider and presses Undo
+- **THEN** the line is where it was and the steps before are kept
+
 #### Scenario: A move is reset
 - **WHEN** a person moves a slider and presses Reset
 - **THEN** the line is where it was and no step is added
