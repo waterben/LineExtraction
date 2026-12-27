@@ -1,0 +1,44 @@
+# Decisions
+
+No person was available while the change was proposed and refined. Each entry
+is the most conservative option taken instead of asking.
+
+## D-001 -- 2026-12-27 -- proposal -- open
+What: the detectors are spelled as the preset file spells them (`LsdED`, `LsdES`, `LsdHough`, `LsdEL <variant>`), the new ones exist in double precision only, and `LsdEDTA` is left out.
+Why: what "the detectors the Qt app offers" are in Python. The web version computes in double, and the application has `LsdEDTA` only when built with MSVC.
+
+## D-002 -- 2026-12-27 -- proposal -- open
+What: a profile leaves `grad_kernel_size` of an `LsdEL` variant alone, although the application applies it there too.
+Why: the profile means the Sobel kernel; on a variant it would shrink the quadrature filter to 3.
+
+## D-003 -- 2026-12-27 -- proposal -- open
+What: moving a slider or `Auto from image` changes no parameter; a button applies the profile.
+Why: when the sliders take effect; the application does the same.
+
+## D-004 -- 2026-12-27 -- proposal -- open
+What: only `LsdEL RCMG` reads color, a gray image is refused for it, and the page keeps showing the gray image.
+Why: how far "color input" goes. Color anywhere else would change results of today.
+
+## D-005 -- 2026-12-27 -- proposal -- open
+What: the web server offers the contrib detectors as soon as `lsfm-contrib` is installed, with no further switch.
+Why: whether using AGPL and research-only code needs its own opt-in; installing the package is that choice, as it is for its tools.
+
+## D-006 -- 2026-12-27 -- proposal -- open
+What: SUSAN's detector is in an extension module of its own, `le_lsd_susan`, not in `le_lsd_contrib`.
+Why: one linked module would put research-only code under the AGPL's terms.
+
+## D-007 -- 2026-12-27 -- proposal -- open
+What: the contrib detectors keep Python's lock while they detect, so such a detection holds up other connections.
+Why: the third-party code is not checked for shared state; releasing the lock could corrupt results.
+
+## D-008 -- 2026-12-27 -- proposal -- open
+What: the phase congruency filters in `libs/imgproc` refuse a number of scales outside 1 to 16.
+Why: 100000 scales did not return in a probe. It narrows what the library accepts for every caller, not only the analyzer.
+
+## D-009 -- 2026-12-27 -- proposal -- open
+What: the display choices start as the page looks today (normals and marks off, although the application has both on), are not stored, and mark the start as well as the end. The grid lies over the image without axis labels. Color maps, hiding the image and interpolation are left out.
+Why: which of the application's display controls the request's five cover, and with which defaults.
+
+## D-010 -- 2026-12-27 -- proposal -- open
+What: the edit of `third-party/contrib/README.md`, whose table of targets that reach third-party code would miss the SUSAN module, stays in the plan as the last task, 4.3, and stops the run for a person.
+Why: the project's `vendored-code` stop covers the file and no grant covers the stop. Leaving the edit out would leave the license boundary drawn wrongly.
