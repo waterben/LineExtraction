@@ -199,6 +199,20 @@ TEST(LsdFBWParameters, SizeIsDerivedForEveryImage) {
   EXPECT_EQ(endpoints(reused), endpoints(fresh));
 }
 
+TEST(LsdHoughParameters, AVoteThresholdOfZeroKeepsSingleVotes) {
+  // the standard transform keeps a peak with more votes than the threshold, so 0 and 1 differ
+  cv::Mat image(40, 40, CV_8U, cv::Scalar(0));
+  image.at<uchar>(20, 20) = 200;  // a few edge pixels around one dot
+  lsfm::LdHough<double> detector;
+  detector.value("hough_rho", 0.3);  // fine enough that the dot's edge pixels vote apart
+  detector.value("hough_vote_th", 0);
+  detector.detect(image);
+  const auto with_zero = detector.lines().size();
+  detector.value("hough_vote_th", 1);
+  detector.detect(image);
+  EXPECT_GT(with_zero, detector.lines().size());
+}
+
 TEST(LsdHoughParameters, ResolutionsThatDoNotFitTheImageAreRefused) {
   lsfm::LsdHoughP<double> segments;
   lsfm::LdHough<double> lines;
