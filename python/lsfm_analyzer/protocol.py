@@ -218,8 +218,51 @@ def _detect(session: Session, header: dict[str, Any], _: list[memoryview]) -> _R
 def _lines(session: Session, *_: object) -> _Result:
     lines = session.lines
     if lines is None:
-        return {"lines": None}, []
-    return {"lines": len(lines)}, [_Array("lines", lines)]
+        return {"lines": None, "steps": session.steps}, []
+    return {"lines": len(lines), "steps": session.steps}, [_Array("lines", lines)]
+
+
+#: The fields of a request that hold the values of a move.
+_MOVE_FIELDS = ("shift", "rotate", "start", "end")
+
+
+def _move_of(header: dict[str, Any]) -> dict[str, Any]:
+    return {name: header[name] for name in _MOVE_FIELDS if name in header}
+
+
+def _preview_line(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    moved = session.moved_line(header["line"], **_move_of(header))
+    return {}, [_Array("line", moved)]
+
+
+def _move_line(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.move_line(header["line"], **_move_of(header))
+    return _lines(session)
+
+
+def _set_line(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    endpoints = header["endpoints"]
+    if not isinstance(endpoints, (list, tuple)) or len(endpoints) != 4:
+        raise AnalyzerError(f"endpoints is [x1, y1, x2, y2], not {endpoints!r}")
+    session.set_line(header["line"], *endpoints)
+    return _lines(session)
+
+
+def _undo(session: Session, *_: object) -> _Result:
+    session.undo()
+    return _lines(session)
+
+
+def _steps(session: Session, *_: object) -> _Result:
+    return {"steps": session.steps}, []
+
+
+def _script(session: Session, *_: object) -> _Result:
+    return {"script": session.script()}, []
 
 
 def _layer_image(
@@ -237,7 +280,10 @@ def _layer_value(
 
 def _profile(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
     mean, deviation = session.profile(
-        header["line"], header["offsets"], layer=header.get("layer")
+        header["line"],
+        header["offsets"],
+        layer=header.get("layer"),
+        move=header.get("move"),
     )
     return {}, [_Array("mean", mean), _Array("deviation", deviation)]
 
@@ -260,7 +306,13 @@ _OPERATIONS = {
     "layers": _Operation(_layers),
     "layer_image": _Operation(_layer_image, ("layer",)),
     "layer_value": _Operation(_layer_value, ("layer", "x", "y")),
-    "profile": _Operation(_profile, ("line", "offsets"), ("layer",)),
+    "profile": _Operation(_profile, ("line", "offsets"), ("layer", "move")),
+    "preview_line": _Operation(_preview_line, ("line",), _MOVE_FIELDS),
+    "move_line": _Operation(_move_line, ("line",), _MOVE_FIELDS),
+    "set_line": _Operation(_set_line, ("line", "endpoints")),
+    "undo": _Operation(_undo),
+    "steps": _Operation(_steps),
+    "script": _Operation(_script),
 }
 
 

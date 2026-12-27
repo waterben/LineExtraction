@@ -62,6 +62,37 @@ value = session.layer_value("mag", 10, 20)  # the exact value at x, y
 mean, deviation = session.profile(0, [-2, 0, 2], layer="mag")
 ```
 
+The lines of a detection can be changed:
+
+```python
+move = {"shift": 1.5, "rotate": 2.0, "start": -3.0, "end": 3.0}
+moved = session.moved_line(0, **move)  # where line 0 would go, (6,)
+mean, deviation = session.profile(0, [-2, 0, 2], move=move)  # and its profile
+session.move_line(0, **move)  # keep it
+session.set_line(1, 10.0, 10.0, 90.0, 12.0)  # from the first to the second point
+session.steps  # ["Move line 0", "Set line 1"]
+session.undo()  # takes back the last step
+Path("repeat.py").write_text(session.script())
+```
+
+A move shifts the line along its normal, rotates it by `rotate` degrees about
+its center, clockwise on screen, and then moves the first end point by `start`
+and the second by `end` along the line. Positive values move an end from the
+first point towards the second, so a positive `end` lengthens the line and a
+positive `start` shortens it. `set_line` turns the normal so that it is
+perpendicular to the new line, on the side it was. A change that leaves no line
+of a finite length is refused.
+
+Each change is a step, named by the line's index. A move by nothing, and end
+points a line has already, are none. At least the last 50 steps can be undone.
+A new image, other preprocessing, another detector, a changed parameter and a
+`detect()` drop the lines and their steps.
+
+`script()` returns Python source that loads the image from a path to be filled
+in, sets the preprocessing and the parameters that differ from the detector's
+defaults, detects and repeats every step. It cannot repeat added noise, which is
+random, and says so in a comment.
+
 A faulty call raises `AnalyzerError` and leaves the session as it was, except
 that a detection which fails inside the detector leaves no lines. Every array the
 session hands out is a copy of its own.
@@ -119,11 +150,20 @@ profiles can hold NaN.
 | `set_parameters` | `values`, a dict by name | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
 | `detect` | [`layers`], a list of layer names | `lines`, the count; array `lines`, then one per layer |
-| `lines` | | `lines`, the count or null; array `lines` if there are any |
+| `lines` | | `lines`, the count or null; `steps`; array `lines` if there are any |
 | `layers` | | `layers`: `name`, `description` each |
 | `layer_image` | `layer` | one array of that name |
 | `layer_value` | `layer`, `x`, `y` | `value` |
-| `profile` | `line`, `offsets`, [`layer`] | arrays `mean`, `deviation` |
+| `profile` | `line`, `offsets`, [`layer`], [`move`] | arrays `mean`, `deviation` |
+| `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
+| `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | `lines`, `steps`; array `lines` |
+| `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | `lines`, `steps`; array `lines` |
+| `undo` | | `lines`, `steps`; array `lines` |
+| `steps` | | `steps`, the names of the steps, the oldest first |
+| `script` | | `script`, the Python source |
+
+`move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile
+is then sampled where that move would put the line.
 
 `load_image` takes an image as its one buffer, never as a path:
 
@@ -318,6 +358,7 @@ and in later cells:
 ```python
 widget.lines  # the current lines, (n, 6), or None
 widget.selected  # the index of the selected line, -1 for none
+widget.session.move_line(0, shift=1.0)  # a step on the session
 widget.session.parameters()  # the Session behind the views
 widget.session.apply_preset("accurate")
 widget.refresh()  # the views read the session anew
@@ -327,7 +368,8 @@ widget.refresh()  # the views read the session anew
 file's path, the content of an image file or an 8-bit array, and detects it at
 once. Instead of a detector's name it takes a `Session`, which it leaves as it
 is. `selected` is a synced `traitlets` attribute, which can be observed and set;
-it is -1 again once the lines are others.
+it is -1 again once the lines are others. It stays through a `move_line`,
+`set_line` or `undo` request of a view that keeps the number of lines.
 
 Every display of a widget is a view on the same session. What one view changes,
 the others show at once, without detecting again.

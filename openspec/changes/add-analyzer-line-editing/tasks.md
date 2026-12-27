@@ -5,18 +5,21 @@
 Depends: none
 Covers: A line is changed; Changes are steps that can be undone; The session writes its script; The profile of a line is sampled; A notebook shows the analyzer
 
-- [ ] 1.1 Move and set a line of a session, and undo each step
+- [x] 1.1 Move and set a line of a session, and undo each step
   - Test: `python/lsfm_analyzer/tests/test_session.py` -- new tests fail today because `Session` has no `move_line`, `set_line`, `moved_line`, `undo` or `steps`
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/__init__.py`
   - Validate: `bazel test //python/lsfm_analyzer:test_session`
-- [ ] 1.2 Write the script that repeats a session
+  - Outcome: `bazel test //python/lsfm_analyzer:test_session` failed with 60 new tests before the change and passes after it. The test oracle `direct_profile` now builds its segment from the row's normal, as the profile does; with `from_endpoints` four layer profiles differed by about 1e-12
+- [x] 1.2 Write the script that repeats a session
   - Test: `python/lsfm_analyzer/tests/test_session.py` -- a new test runs the script and compares the lines; fails today because there is no `script`
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`
   - Validate: `bazel test //python/lsfm_analyzer:test_session`
-- [ ] 1.3 Ask for changes, undo, steps and script over requests, and keep the notebook's selection through an edit
+  - Outcome: `bazel test //python/lsfm_analyzer:test_session` failed with 14 tests while `script` was taken out (it was first written with the step records of 1.1) and passes with it
+- [x] 1.3 Ask for changes, undo, steps and script over requests, and keep the notebook's selection through an edit
   - Test: `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_widget.py` -- new tests fail today because the operations are unknown
   - Change: `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/widget.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_widget.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:test_protocol //python/lsfm_analyzer:test_widget`
+  - Outcome: `bazel test //python/lsfm_analyzer:test_protocol //python/lsfm_analyzer:test_widget` failed with 18 and 5 tests before the change and passes after it. `bazel test //python/lsfm_analyzer:all` (5 targets) passes, and so do `python3 -m tools.ci.targets run lint-py`, `format-check-py` and `typecheck-py`
 
 ## 2. WP-002 Tools plug into a session
 

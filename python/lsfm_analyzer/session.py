@@ -5,8 +5,9 @@ from __future__ import annotations
 import io
 import math
 import os
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,15 @@ _FILE_FORMATS = ("BMP", "GIF", "JPEG", "PNG", "PPM", "TIFF", "WEBP")
 
 #: Pillow's modes with more than 8 bits, which converting to 8 bit would clip.
 _WIDE_MODES = ("I", "F")
+
+#: How many of the last steps a session can undo.
+_UNDO_STEPS = 50
+
+#: A line of at most this many pixels has no length.
+_MIN_LENGTH = 1e-9
+
+#: The values of a move, in the order they apply.
+_MOVE_KEYS = ("shift", "rotate", "start", "end")
 
 
 class AnalyzerError(Exception):
@@ -115,6 +125,19 @@ class LayerImage:
     pixels: NDArray[np.uint8]
     lowest: float
     highest: float
+
+
+@dataclass(frozen=True)
+class _Step:
+    """One change of the lines.
+
+    :param name: The text that names it.
+    :param code: The statement of a script that repeats it, ``None`` where a
+        script cannot.
+    """
+
+    name: str
+    code: str | None
 
 
 def _converted(name: str, kind: str, value: object) -> float | int | bool | str:
@@ -296,11 +319,135 @@ def _offsets(values: object) -> NDArray[np.float64]:
     raise AnalyzerError(f"offsets are a list of finite numbers, not {values!r}")
 
 
+def _finite(name: str, value: object) -> float:
+    """Check one number of a change.
+
+    :param name: The number's name.
+    :param value: Its value.
+    :return: The value as a float.
+    :raises AnalyzerError: If it is no finite number.
+    """
+    # a bool is a number to Python, not to a change
+    number = (int, float, np.integer, np.floating)
+    if not isinstance(value, bool) and isinstance(value, number):
+        try:
+            result = float(value)
+        except OverflowError:
+            result = math.inf
+        if math.isfinite(result):
+            return result
+    raise AnalyzerError(f"{name} is a finite number, not {value!r}")
+
+
+def _checked_move(move: object) -> dict[str, float]:
+    """Check the values of a move.
+
+    :param move: A mapping with any of the keys ``shift``, ``rotate``,
+        ``start`` and ``end``.
+    :return: All four values, 0 where none was given.
+    :raises AnalyzerError: If it is no such mapping, or a value is no finite
+        number.
+    """
+    if not isinstance(move, Mapping):
+        raise AnalyzerError(f"a move is a mapping, not {type(move).__name__}")
+    unknown = [key for key in move if key not in _MOVE_KEYS]
+    if unknown:
+        offered = ", ".join(_MOVE_KEYS)
+        raise AnalyzerError(f"a move has no value {unknown[0]!r}, one of {offered}")
+    return {key: _finite(key, move.get(key, 0.0)) for key in _MOVE_KEYS}
+
+
+def _segment(row: NDArray[np.float64]) -> tuple[le_geometry.LineSegment_f64, bool]:
+    """Make the library's segment of one row of lines.
+
+    The segment has the row's own normal, so the order of the end points does
+    not turn its sides. The library keeps the start of a segment before its end
+    along the direction (normal_y, -normal_x), and turns the normal to get
+    there, so the ends of a row that runs against it are swapped here.
+
+    :param row: x1, y1, x2, y2, normal_x and normal_y.
+    :return: The segment, and whether the row's second point comes first.
+    """
+    x1, y1, x2, y2, nx, ny = row.tolist()
+    beg, end = ny * x1 - nx * y1, ny * x2 - nx * y2
+    backwards = end < beg
+    if backwards:
+        beg, end = end, beg
+    distance = nx * x1 + ny * y1
+    return le_geometry.LineSegment_f64(nx, ny, distance, beg, end), backwards
+
+
+def _moved(row: NDArray[np.float64], move: Mapping[str, float]) -> NDArray[np.float64]:
+    """Move one row of lines as the Line Analyzer application does.
+
+    The line is shifted along its normal, rotated about its center, and then
+    each end is moved along the line, positive from its first point towards its
+    second.
+
+    :param row: x1, y1, x2, y2, normal_x and normal_y.
+    :param move: ``shift``, ``rotate`` in degrees, ``start`` and ``end``.
+    :return: The moved row, a new array; a move by nothing gives the row as it
+        is.
+    :raises AnalyzerError: If nothing is left of the line, or the result is not
+        finite.
+    """
+    if not any(move.values()):
+        return row.copy()
+    segment, backwards = _segment(row)
+    shifted = segment.translated_ortho(move["shift"])
+    segment = le_geometry.LineSegment_f64(
+        shifted.normal_x,
+        shifted.normal_y,
+        shifted.origin_dist,
+        segment.start,
+        segment.end,
+    )
+    segment = segment.rotated(math.radians(move["rotate"]), segment.center_dist)
+    # the distances of the row's first and second point along the line
+    beg, end = segment.start, segment.end
+    if backwards:
+        beg, end = end, beg
+    towards_second = -1.0 if backwards else 1.0
+    beg += towards_second * move["start"]
+    end += towards_second * move["end"]
+    length = beg - end if backwards else end - beg
+    if not _MIN_LENGTH < length < math.inf:
+        raise AnalyzerError("the move leaves no line of a finite length above 0")
+    points = le_geometry.LineSegment_f64(
+        segment.normal_x,
+        segment.normal_y,
+        segment.origin_dist,
+        min(beg, end),
+        max(beg, end),
+    ).end_points()
+    if backwards:
+        points = (*points[2:], *points[:2])
+    moved = np.array([*points, segment.normal_x, segment.normal_y], dtype=np.float64)
+    if not np.isfinite(moved).all():
+        raise AnalyzerError("the move gives a line that is not finite")
+    return moved
+
+
+def _literal(value: float | int | bool | str) -> str:
+    """Write a parameter's value as Python code.
+
+    :param value: The value.
+    :return: An expression that gives it.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return f'float("{value}")'
+    return repr(value)
+
+
 class Session:
     """One open analyzer.
 
     Every array a session hands out is a copy of its own, and every array it
     takes is copied. A session does no locking.
+
+    The lines of a detection can be changed. Each change is a step that
+    :meth:`undo` takes back, and that :meth:`script` repeats. Whatever drops
+    the lines drops the steps.
     """
 
     def __init__(
@@ -327,6 +474,9 @@ class Session:
         # one instance per detector that was chosen, made on first use
         self._instances: dict[str, le_lsd.LsdBase_f64] = {}
         self._lines: NDArray[np.float64] | None = None
+        # the steps since the detection, and the lines the last of them replaced
+        self._steps: list[_Step] = []
+        self._replaced: deque[NDArray[np.float64]] = deque(maxlen=_UNDO_STEPS)
         self._detector = ""
         self.set_detector(detector)
 
@@ -354,7 +504,7 @@ class Session:
         noisy = _scaled_noisy(gray, self._preprocessing)
         prepared = _blurred(noisy, self._preprocessing.blur)
         self._image, self._noisy, self._prepared = gray, noisy, prepared
-        self._lines = None
+        self._drop_lines()
 
     @property
     def image(self) -> NDArray[np.uint8]:
@@ -416,7 +566,7 @@ class Session:
                 noisy = _scaled_noisy(self._image, new)
             self._prepared = _blurred(noisy, new.blur)
             self._noisy = noisy
-            self._lines = None
+            self._drop_lines()
         self._preprocessing = new
 
     def _loaded(self) -> NDArray[np.uint8]:
@@ -444,7 +594,7 @@ class Session:
         if name not in self._instances:
             self._instances[name] = _FACTORIES[name]()
         self._detector = name
-        self._lines = None
+        self._drop_lines()
 
     def parameters(self) -> list[Parameter]:
         """List the parameters of the chosen detector, sorted by name.
@@ -498,7 +648,7 @@ class Session:
                 ) from error
         for name, new in changed.items():
             _set(detector, name, new)
-        self._lines = None
+        self._drop_lines()
 
     def apply_preset(self, preset: str) -> None:
         """Set the parameters a preset of the chosen detector names.
@@ -532,7 +682,7 @@ class Session:
         """
         image = self._loaded()
         detector = self._instances[self._detector]
-        self._lines = None
+        self._drop_lines()
         try:
             detector.detect(image)
         except Exception as error:  # OpenCV's errors arrive as several types
@@ -542,12 +692,219 @@ class Session:
 
     @property
     def lines(self) -> NDArray[np.float64] | None:
-        """The lines of the last detection, ``None`` if there is none.
+        """The lines of the last detection as its steps left them, or ``None``.
 
         A new image, other preprocessing, another detector or a changed
         parameter drops them.
         """
         return None if self._lines is None else self._lines.copy()
+
+    def _drop_lines(self) -> None:
+        """Forget the lines and the steps that changed them."""
+        self._lines = None
+        self._steps.clear()
+        self._replaced.clear()
+
+    def _row(self, line: object) -> tuple[NDArray[np.float64], int]:
+        """Find a line by its index.
+
+        :param line: The line's row in the lines.
+        :return: All lines, not to be written into, and the index.
+        :raises AnalyzerError: If there are no lines, or not this one.
+        """
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        if not _inside(line, len(self._lines)):
+            raise AnalyzerError(
+                f"no line {line!r} among the {len(self._lines)} detected ones"
+            )
+        return self._lines, int(line)  # type: ignore[call-overload]
+
+    def moved_line(
+        self,
+        line: int | np.integer[Any],
+        *,
+        shift: float = 0.0,
+        rotate: float = 0.0,
+        start: float = 0.0,
+        end: float = 0.0,
+    ) -> NDArray[np.float64]:
+        """Tell where a move would put a line, and change nothing.
+
+        The values apply in the order of the parameters.
+
+        :param line: The line's row in :attr:`lines`.
+        :param shift: Pixels along the line's normal, against it if negative.
+        :param rotate: Degrees about the line's center, clockwise on screen.
+        :param start: Pixels the first end point moves along the line, positive
+            towards the second point.
+        :param end: As ``start``, for the second end point.
+        :return: The moved line, a new array of shape (6,).
+        :raises AnalyzerError: If there are no lines, the line is none, a value
+            is no finite number, or nothing would be left of the line.
+        """
+        lines, index = self._row(line)
+        move = {"shift": shift, "rotate": rotate, "start": start, "end": end}
+        return _moved(lines[index], _checked_move(move))
+
+    def move_line(
+        self,
+        line: int | np.integer[Any],
+        *,
+        shift: float = 0.0,
+        rotate: float = 0.0,
+        start: float = 0.0,
+        end: float = 0.0,
+    ) -> None:
+        """Move a line, as a step; a move by nothing is none.
+
+        The values are those of :meth:`moved_line`.
+
+        :raises AnalyzerError: As :meth:`moved_line`; the lines then stay.
+        """
+        lines, index = self._row(line)
+        move = _checked_move(
+            {"shift": shift, "rotate": rotate, "start": start, "end": end}
+        )
+        changed = lines.copy()
+        changed[index] = _moved(lines[index], move)
+        given = "".join(f", {name}={value!r}" for name, value in move.items() if value)
+        self._commit(
+            changed, f"Move line {index}", f"session.move_line({index}{given})"
+        )
+
+    def set_line(
+        self,
+        line: int | np.integer[Any],
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+    ) -> None:
+        """Set the end points of a line, as a step.
+
+        The line runs from the first point to the second. Its normal is
+        perpendicular to it, on the side the normal was. The end points the line
+        has already are no step.
+
+        :param line: The line's row in :attr:`lines`.
+        :param x1: The first point's column.
+        :param y1: The first point's row.
+        :param x2: The second point's column.
+        :param y2: The second point's row.
+        :raises AnalyzerError: If there are no lines, the line is none, a value
+            is no finite number, or the points coincide or are too far apart;
+            the lines then stay.
+        """
+        lines, index = self._row(line)
+        given = {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
+        points = [_finite(name, value) for name, value in given.items()]
+        if points == lines[index, :4].tolist():
+            return
+        dx, dy = points[2] - points[0], points[3] - points[1]
+        length = math.hypot(dx, dy)
+        if not _MIN_LENGTH < length < math.inf:
+            raise AnalyzerError("a line has a finite length above 0 between its ends")
+        nx, ny = -dy / length, dx / length
+        if nx * lines[index, 4] + ny * lines[index, 5] < 0:
+            nx, ny = -nx, -ny
+        changed = lines.copy()
+        changed[index] = [*points, nx, ny]
+        values = ", ".join(repr(value) for value in points)
+        self._commit(
+            changed, f"Set line {index}", f"session.set_line({index}, {values})"
+        )
+
+    def _commit(self, lines: NDArray[np.float64], name: str, code: str | None) -> None:
+        """Replace the lines, as a step; the same lines are none.
+
+        :param lines: The new lines, of shape (n, 6); they are copied.
+        :param name: The text that names the step.
+        :param code: The statement of :meth:`script` that repeats it, ``None``
+            where a script cannot.
+        :raises AnalyzerError: If there are no lines to replace.
+        """
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        changed = np.array(lines, dtype=np.float64)
+        if np.array_equal(changed, self._lines, equal_nan=True):
+            return
+        self._replaced.append(self._lines)
+        self._steps.append(_Step(name, code))
+        self._lines = changed
+
+    def undo(self) -> None:
+        """Take back the last step; at least the last 50 can be.
+
+        :raises AnalyzerError: If there is no step, or its lines are no longer
+            kept.
+        """
+        if not self._replaced:
+            if self._steps:
+                raise AnalyzerError(f"only the last {_UNDO_STEPS} steps can be undone")
+            raise AnalyzerError("there is no step to undo")
+        self._lines = self._replaced.pop()
+        self._steps.pop()
+
+    @property
+    def steps(self) -> list[str]:
+        """The names of the steps since the detection, the oldest first."""
+        return [step.name for step in self._steps]
+
+    def script(self) -> str:
+        """Write a script that repeats the lines of this session.
+
+        It chooses the detector, loads the image from a path the reader fills
+        in, sets the preprocessing and the parameters that differ from a new
+        detector's, detects and repeats the steps. A comment says where it cannot
+        repeat them exactly.
+
+        :return: The Python source.
+        """
+        source = [
+            "# Repeats the lines of a Line Analyzer session.",
+            "from pathlib import Path",
+            "",
+            "from lsfm_analyzer import Session",
+            "",
+            'IMAGE = "path/to/image"  # fill in the image file of the session',
+            "",
+            f"session = Session({self._detector!r})",
+            "session.load_image(Path(IMAGE).read_bytes())",
+        ]
+        unset = asdict(Preprocessing())
+        settings = ", ".join(
+            f"{name}={value!r}"
+            for name, value in asdict(self._preprocessing).items()
+            if value != unset[name]
+        )
+        if settings:
+            source.append(f"session.set_preprocessing({settings})")
+        if self._preprocessing.noise:
+            source.append(
+                "# The added noise is random: the lines differ from the session's, "
+                "and a step may change another line."
+            )
+        defaults = _FACTORIES[self._detector]().values()
+        current = self._instances[self._detector].values()
+        values = [
+            f"        {name!r}: {_literal(value.value)},"
+            for name, value in sorted(current.items())
+            # by their code, as a NaN does not equal itself
+            if _literal(value.value) != _literal(defaults[name].value)
+        ]
+        if values:
+            source += ["session.set_parameters(", "    {", *values, "    }", ")"]
+        source.append("session.detect()")
+        for step in self._steps:
+            if step.code is None:
+                source.append(
+                    f"# The step {step.name!r} cannot be repeated by this script: "
+                    "the lines differ from here on."
+                )
+            else:
+                source.append(step.code)
+        return "\n".join(source) + "\n"
 
     def layers(self) -> list[Layer]:
         """List the layers of the chosen detector; needs no image."""
@@ -598,34 +955,34 @@ class Session:
         offsets: Sequence[float] | NDArray[np.floating | np.integer],
         *,
         layer: str | None = None,
+        move: Mapping[str, float] | None = None,
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Sample mean and deviation along a detected line shifted sideways.
+        """Sample mean and deviation along a line shifted sideways.
 
         For each offset the line is moved by that many pixels along its normal,
         a negative offset against it, and sampled every pixel with linear
         interpolation, as ``le_geometry.line_profile`` does.
 
-        :param line: The line's row in the result of :meth:`detect`.
+        :param line: The line's row in :attr:`lines`.
         :param offsets: The sideways offsets in pixels.
         :param layer: The name of one of :meth:`layers` to sample, ``None`` for
             the prepared image.
+        :param move: Sample where this move would put the line, any of the
+            values of :meth:`moved_line` by name; ``None`` for the line as it is.
         :return: Mean and standard deviation, two new arrays with one entry per
             offset. Both entries are NaN where no sample lies in the image, and
             for a line without a direction.
         :raises AnalyzerError: If there are no lines, the line or an offset is
-            none, or as :meth:`layer_image` for the layer.
+            none, as :meth:`moved_line` for the move, or as :meth:`layer_image`
+            for the layer.
         """
-        if self._lines is None:
-            raise AnalyzerError("there are no lines before a detect()")
-        if not _inside(line, len(self._lines)):
-            raise AnalyzerError(
-                f"no line {line!r} among the {len(self._lines)} detected ones"
-            )
+        lines, index = self._row(line)
+        row = lines[index]
+        if move is not None:
+            row = _moved(row, _checked_move(move))
         shifts = _offsets(offsets)
         image = self._loaded() if layer is None else self._layer(layer)
-        segment = le_geometry.LineSegment_f64.from_endpoints(
-            *self._lines[line, :4].tolist()
-        )
+        segment, _ = _segment(row)
         mean, deviation = le_geometry.line_profile_f64(image, segment, shifts)
         return mean, deviation
 

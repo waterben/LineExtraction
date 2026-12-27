@@ -9,6 +9,8 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -1011,17 +1013,370 @@ class TestLayers:
             session.layer_value("mag", 0, 0)
 
 
+class TestEdit:
+    """A line is moved or set."""
+
+    def test_a_shift_goes_along_the_normal(self) -> None:
+        session = detected(step_image())
+        before = session.detect()
+        nx, ny = before[0, 4:]
+        session.move_line(0, shift=2.0)
+        after = session.lines
+        assert after is not None
+        np.testing.assert_allclose(after[0, :4], before[0, :4] + [2 * nx, 2 * ny] * 2)
+        np.testing.assert_allclose(after[0, 4:], before[0, 4:])
+        np.testing.assert_array_equal(after[1:], before[1:])
+        assert session.steps == ["Move line 0"]
+
+    def test_a_move_is_asked_about_without_keeping_it(self) -> None:
+        session = detected(square_image())
+        before = session.lines
+        assert before is not None
+        moved = session.moved_line(1, shift=2.0, rotate=10.0, start=-1.0, end=3.0)
+        assert moved.shape == (6,) and moved.dtype == np.float64
+        assert not np.allclose(moved, before[1])
+        np.testing.assert_array_equal(session.lines, before)
+        assert session.steps == []
+        session.move_line(1, shift=2.0, rotate=10.0, start=-1.0, end=3.0)
+        after = session.lines
+        assert after is not None
+        np.testing.assert_array_equal(after[1], moved)
+
+    def test_shift_rotation_and_ends_apply_in_this_order(self) -> None:
+        session = detected(square_image())
+        lines = session.detect()
+        x1, y1, x2, y2, nx, ny = lines[0]
+        shift, angle, start, end = 3.0, 30.0, 2.0, 5.0
+        # shifted along the normal, then turned about the center, then both
+        # ends moved along the direction (ny, -nx) of the turned line
+        ends = np.array([[x1, y1], [x2, y2]]) + shift * np.array([nx, ny])
+        center = ends.mean(axis=0)
+        cos, sin = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+        turn = np.array([[cos, -sin], [sin, cos]])
+        ends = (ends - center) @ turn.T + center
+        normal = turn @ [nx, ny]
+        direction = np.array([normal[1], -normal[0]])
+        ends += np.array([[start], [end]]) * direction
+        moved = session.moved_line(0, shift=shift, rotate=angle, start=start, end=end)
+        np.testing.assert_allclose(moved, [*ends.ravel(), *normal], atol=1e-9)
+
+    def test_a_line_against_its_direction_keeps_its_side(self) -> None:
+        session = detected(square_image())
+        x1, y1, x2, y2, nx, ny = session.detect()[0]
+        backwards = session.lines
+        assert backwards is not None
+        backwards[0] = [x2, y2, x1, y1, nx, ny]
+        session._commit(backwards, "Turn", None)
+        moved = session.moved_line(0, shift=1.0)
+        np.testing.assert_allclose(
+            moved, [x2 + nx, y2 + ny, x1 + nx, y1 + ny, nx, ny], atol=1e-9
+        )
+        # an end moves from the first point towards the second, so a positive
+        # value lengthens at the second point whichever way the line runs
+        moved = session.moved_line(0, end=2.0)
+        np.testing.assert_allclose(
+            moved, [x2, y2, x1 - 2 * ny, y1 + 2 * nx, nx, ny], atol=1e-9
+        )
+
+    def test_a_move_by_nothing_is_no_step(self) -> None:
+        session = detected(square_image())
+        before = session.lines
+        session.move_line(0, shift=0, rotate=0.0, start=0.0, end=0.0)
+        assert session.steps == []
+        np.testing.assert_array_equal(session.lines, before)
+        np.testing.assert_array_equal(session.moved_line(0), before[0])  # type: ignore[index]
+
+    @pytest.mark.parametrize("name", ["shift", "rotate", "start", "end"])
+    @pytest.mark.parametrize(
+        "value", [float("nan"), float("inf"), "1", None, True, 10**400]
+    )
+    def test_a_faulty_value_changes_nothing(self, name: str, value: object) -> None:
+        session = detected(square_image())
+        before = session.lines
+        for call in (session.move_line, session.moved_line):
+            with pytest.raises(AnalyzerError, match=name):
+                call(0, **{name: value})  # type: ignore[arg-type]
+        np.testing.assert_array_equal(session.lines, before)
+        assert session.steps == []
+
+    def test_a_result_without_length_is_refused(self) -> None:
+        session = detected(square_image())
+        before = session.lines
+        assert before is not None
+        length = float(np.hypot(*(before[0, 2:4] - before[0, :2])))
+        for start, end in (
+            (length, 0.0),
+            (0.0, -length),
+            (length / 2 + 1, -length / 2 - 1),
+            (2 * length, 0.0),
+        ):
+            with pytest.raises(AnalyzerError, match="length"):
+                session.move_line(0, start=start, end=end)
+        with pytest.raises(AnalyzerError, match="finite"):
+            session.move_line(0, start=-1e308, end=1e308)
+        np.testing.assert_array_equal(session.lines, before)
+        assert session.steps == []
+
+    def test_a_line_is_set_by_its_end_points(self) -> None:
+        session = detected(step_image())
+        lines = session.detect()
+        side = np.sign(lines[0, 4])
+        # the line runs from the first point to the second, whichever way
+        for first, second in (((10, 20), (30, 60)), ((30, 60), (10, 20))):
+            session.set_line(0, *first, *second)
+            after = session.lines
+            assert after is not None
+            np.testing.assert_array_equal(after[0, :4], [*first, *second])
+            across = np.subtract(second, first)
+            assert abs(float(after[0, 4:] @ across)) < 1e-9
+            np.testing.assert_allclose(np.hypot(*after[0, 4:]), 1.0)
+            assert np.sign(after[0, 4]) == side
+            np.testing.assert_array_equal(after[1:], lines[1:])
+        assert session.steps == ["Set line 0", "Set line 0"]
+
+    def test_setting_the_end_points_a_line_has_is_no_step(self) -> None:
+        session = detected(square_image())
+        lines = session.detect()
+        session.set_line(0, *lines[0, :4])
+        assert session.steps == []
+        np.testing.assert_array_equal(session.lines, lines)
+
+    @pytest.mark.parametrize(
+        "points",
+        [
+            (1.0, 2.0, 1.0, 2.0),
+            (float("nan"), 0.0, 1.0, 1.0),
+            (0.0, 0.0, float("inf"), 1.0),
+            (0.0, "0", 1.0, 1.0),
+            (-1e308, 0.0, 1e308, 0.0),
+        ],
+    )
+    def test_faulty_end_points_change_nothing(self, points: tuple[Any, ...]) -> None:
+        session = detected(square_image())
+        before = session.lines
+        with pytest.raises(AnalyzerError):
+            session.set_line(0, *points)
+        np.testing.assert_array_equal(session.lines, before)
+        assert session.steps == []
+
+    @pytest.mark.parametrize("line", [-1, 10**6, 0.0, True, "0", None])
+    def test_a_line_that_is_not_there_is_refused(self, line: Any) -> None:
+        session = detected(square_image())
+        with pytest.raises(AnalyzerError, match="line"):
+            session.move_line(line, shift=1.0)
+        with pytest.raises(AnalyzerError, match="line"):
+            session.moved_line(line, shift=1.0)
+        with pytest.raises(AnalyzerError, match="line"):
+            session.set_line(line, 0, 0, 1, 1)
+        assert session.steps == []
+
+    def test_there_is_nothing_to_change_without_lines(self) -> None:
+        for session in (Session(), loaded(square_image())):
+            with pytest.raises(AnalyzerError, match="detect"):
+                session.move_line(0, shift=1.0)
+            with pytest.raises(AnalyzerError, match="detect"):
+                session.set_line(0, 0, 0, 1, 1)
+            with pytest.raises(AnalyzerError, match="undo"):
+                session.undo()
+
+
+class TestSteps:
+    """Changes are steps that can be undone."""
+
+    def test_two_changes_are_undone(self) -> None:
+        session = detected(square_image())
+        detected_lines = session.lines
+        session.move_line(1, shift=2.0)
+        between = session.lines
+        session.set_line(3, 5.0, 5.0, 50.0, 60.0)
+        assert session.steps == ["Move line 1", "Set line 3"]
+        session.undo()
+        np.testing.assert_array_equal(session.lines, between)
+        assert session.steps == ["Move line 1"]
+        session.undo()
+        np.testing.assert_array_equal(session.lines, detected_lines)
+        assert session.steps == []
+        with pytest.raises(AnalyzerError, match="undo"):
+            session.undo()
+        np.testing.assert_array_equal(session.lines, detected_lines)
+
+    def test_the_last_fifty_steps_are_undone(self) -> None:
+        session = detected(square_image())
+        states = [session.lines]
+        for _ in range(60):
+            session.move_line(0, shift=0.5)
+            states.append(session.lines)
+        for count in range(59, 9, -1):
+            session.undo()
+            np.testing.assert_array_equal(session.lines, states[count])
+        assert session.steps == ["Move line 0"] * 10
+        with pytest.raises(AnalyzerError, match="undo"):
+            session.undo()
+        np.testing.assert_array_equal(session.lines, states[10])
+
+    @pytest.mark.parametrize(
+        "drop",
+        [
+            lambda session: session.detect(),
+            lambda session: session.load_image(step_image()),
+            lambda session: session.set_preprocessing(blur=1.0),
+            lambda session: session.set_detector("LsdEL"),
+            lambda session: session.set_parameters({"edge_min_pixels": 20}),
+        ],
+        ids=["detect", "image", "preprocessing", "detector", "parameter"],
+    )
+    def test_what_drops_the_lines_drops_the_steps(
+        self, drop: Callable[[Session], object]
+    ) -> None:
+        session = detected(square_image())
+        session.move_line(0, shift=1.0)
+        drop(session)
+        assert session.steps == []
+        with pytest.raises(AnalyzerError, match="undo"):
+            session.undo()
+
+    def test_an_array_handed_out_is_not_changed(self) -> None:
+        session = detected(square_image())
+        lines = session.detect()
+        kept = lines.copy()
+        given = session.lines
+        assert given is not None
+        session.move_line(0, shift=1.0)
+        moved = session.lines
+        assert moved is not None
+        moved_kept = moved.copy()
+        session.set_line(1, 0, 0, 9, 9)
+        session.undo()
+        session.undo()
+        np.testing.assert_array_equal(lines, kept)
+        np.testing.assert_array_equal(given, kept)
+        np.testing.assert_array_equal(moved, moved_kept)
+
+    def test_lines_committed_are_copied(self) -> None:
+        session = detected(square_image())
+        new = session.lines
+        assert new is not None
+        session._commit(new, "Nothing", None)
+        assert session.steps == []
+        new = new[:2]
+        session._commit(new, "Keep two", None)
+        new[:] = 0
+        assert session.steps == ["Keep two"]
+        kept = session.lines
+        assert kept is not None and len(kept) == 2 and kept.any()
+
+
+def run_script(source: str, image: Path) -> Session:
+    """Run a session's script on an image file.
+
+    :param source: The script.
+    :param image: The image file to fill in.
+    :return: The session the script made.
+    """
+    placeholder = '"path/to/image"'
+    assert source.count(placeholder) == 1
+    namespace: dict[str, Any] = {}
+    exec(source.replace(placeholder, repr(str(image))), namespace)
+    session: Session = namespace["session"]
+    return session
+
+
+class TestWrittenScript:
+    """A script repeats a session."""
+
+    @pytest.fixture
+    def image_file(self, tmp_path: Path) -> Path:
+        path = tmp_path / "square.png"
+        path.write_bytes(encoded(square_image(), "PNG"))
+        return path
+
+    def test_the_script_repeats_the_lines(self, image_file: Path) -> None:
+        session = Session("LsdEL")
+        session.load_image(image_file.read_bytes())
+        session.set_preprocessing(scale=2.0, blur=0.5)
+        session.apply_preset("accurate")
+        lines = session.detect()
+        session.move_line(1, shift=1.5, rotate=-3.0, start=2, end=np.float64(4))
+        x1, y1, x2, y2 = session.lines[0, :4]  # type: ignore[index]
+        session.set_line(0, x2, y2, x1, y1)
+        session.move_line(np.int64(2), end=-1.0)
+        session.undo()
+        kept = session.lines
+        assert kept is not None and not np.array_equal(kept, lines)
+        source = session.script()
+        assert "set_preprocessing(scale=2.0, blur=0.5)" in source
+        assert "#" not in source.split("session.detect()")[1]
+        repeated = run_script(source, image_file)
+        np.testing.assert_array_equal(repeated.lines, session.lines)
+        assert repeated.steps == session.steps
+        assert repeated.parameters() == session.parameters()
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_defaults_are_not_written(self, name: str, image_file: Path) -> None:
+        session = Session(name)
+        session.load_image(image_file.read_bytes())
+        lines = session.detect()
+        source = session.script()
+        assert "set_parameters" not in source
+        assert "set_preprocessing" not in source
+        repeated = run_script(source, image_file)
+        assert repeated.detector == name
+        np.testing.assert_array_equal(repeated.lines, lines)
+
+    def test_only_changed_parameters_are_written(self) -> None:
+        session = Session()
+        session.set_parameters({"edge_min_pixels": 20})
+        source = session.script()
+        assert "'edge_min_pixels': 20" in source
+        assert "nms_th_low" not in source
+        compile(source, "script", "exec")
+
+    def test_added_noise_is_said(self) -> None:
+        session = Session()
+        session.set_preprocessing(noise=3.0)
+        source = session.script()
+        assert "set_preprocessing(noise=3.0)" in source
+        assert any(
+            line.startswith("#") and "noise" in line for line in source.splitlines()
+        )
+
+    def test_a_step_that_cannot_be_repeated_is_said(self) -> None:
+        session = detected(square_image())
+        lines = session.detect()
+        session._commit(lines[:2], "Keep\ntwo", None)
+        source = session.script()
+        assert "# The step 'Keep\\ntwo' cannot be repeated" in source
+        compile(source, "script", "exec")
+
+    @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+    def test_a_number_that_is_not_finite_is_python(
+        self, value: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # no setter takes such a number, so a detector of the test's holds it
+        values = dict(le_lsd.LsdCC_f64().values())
+        values["nms_th_low"] = SimpleNamespace(value=float(value))
+        detector = SimpleNamespace(values=lambda: values)
+        session = Session()
+        monkeypatch.setitem(session._instances, "LsdCC", detector)
+        source = session.script()
+        assert f"'nms_th_low': float(\"{value}\")" in source
+        compile(source, "script", "exec")
+
+
 def direct_profile(
     image: np.ndarray, line: np.ndarray, offsets: list[float]
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample a profile with the bindings alone.
 
     :param image: The image or layer to sample.
-    :param line: One row of the lines.
+    :param line: One row of the lines, running along its direction.
     :param offsets: The sideways offsets.
     :return: Mean and deviation per offset.
     """
-    segment = le_geometry.LineSegment_f64.from_endpoints(*line[:4])
+    x1, y1, x2, y2, nx, ny = line
+    segment = le_geometry.LineSegment_f64(
+        nx, ny, nx * x1 + ny * y1, ny * x1 - nx * y1, ny * x2 - nx * y2
+    )
     mean, deviation = le_geometry.line_profile_f64(
         np.ascontiguousarray(image), segment, np.array(offsets, dtype=np.float64)
     )
@@ -1066,6 +1421,42 @@ class TestProfile:
             expected = direct_profile(raw, lines[last], offsets)
             np.testing.assert_array_equal(mean, expected[0])
             np.testing.assert_array_equal(deviation, expected[1])
+
+    @pytest.mark.parametrize("layer", [None, "mag"])
+    def test_a_move_is_sampled_without_keeping_it(self, layer: str | None) -> None:
+        session = detected(step_image())
+        before = session.lines
+        offsets = [-2.0, 0.0, 2.0]
+        move = {"shift": 1.0, "rotate": 2.0, "start": 3.0}
+        mean, deviation = session.profile(0, offsets, layer=layer, move=move)
+        np.testing.assert_array_equal(session.lines, before)
+        assert not np.array_equal(mean, session.profile(0, offsets, layer=layer)[0])
+        session.move_line(0, **move)
+        kept = session.profile(0, offsets, layer=layer)
+        np.testing.assert_array_equal(mean, kept[0])
+        np.testing.assert_array_equal(deviation, kept[1])
+
+    @pytest.mark.parametrize(
+        ("move", "message"),
+        [
+            ([1.0], "move"),
+            ({"sift": 1.0}, "sift"),
+            ({"shift": float("nan")}, "shift"),
+            ({"end": -1000.0}, "length"),
+        ],
+    )
+    def test_a_faulty_move_is_not_sampled(self, move: Any, message: str) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            detected(step_image()).profile(0, [0.0], move=move)
+
+    def test_the_sampled_side_stays_when_the_points_are_swapped(self) -> None:
+        session = detected(step_image())
+        swapped = session.lines
+        assert swapped is not None
+        sides = session.profile(0, [-4.0, 4.0])[0]
+        swapped[:, [0, 1, 2, 3]] = swapped[:, [2, 3, 0, 1]]
+        session._commit(swapped, "Swap", None)
+        np.testing.assert_allclose(session.profile(0, [-4.0, 4.0])[0], sides)
 
     @pytest.mark.parametrize(
         "offsets", [(0, 2), range(2), np.array([0, 2], dtype=np.int32), []]

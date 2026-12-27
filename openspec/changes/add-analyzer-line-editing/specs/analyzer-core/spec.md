@@ -5,7 +5,7 @@
 ### Requirement: A line is changed
 A session SHALL move a line of the current result by a shift along its normal,
 a rotation in degrees about its center and a move of each end along the line,
-applied in this order, and SHALL set a line's two end points. A moved line
+positive from its first point towards its second, applied in this order, and SHALL set a line's two end points. A moved line
 SHALL keep the side its normal points to. A change SHALL be refused, with the
 lines unchanged, for a line that does not exist, a value that is not a finite
 number, or a result without length. A session SHALL also answer where a move

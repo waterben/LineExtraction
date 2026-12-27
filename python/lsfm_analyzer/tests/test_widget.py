@@ -185,6 +185,54 @@ class TestSelected:
         )
         assert widget.selected == -1
 
+    @pytest.mark.parametrize(
+        "edit",
+        [
+            {"op": "move_line", "line": 3, "shift": 2.0},
+            {"op": "set_line", "line": 3, "endpoints": [5.0, 5.0, 60.0, 9.0]},
+            {"op": "undo"},
+        ],
+        ids=["move", "set", "undo"],
+    )
+    def test_it_stays_through_an_edit_of_a_view(self, edit: dict[str, Any]) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.move_line(3, shift=-1.0)
+        before = widget.lines
+        assert before is not None
+        kernel.set("selected", 3)
+
+        header, _ = kernel.ask({**edit, "id": "a:1"})
+
+        assert header["status"] == "ok"
+        assert widget.selected == 3
+        assert widget.lines is not None
+        assert not np.array_equal(widget.lines[3], before[3])
+        # the other views are told
+        assert kernel.answers()[-1][0] == {"changed": "a:1"}
+
+    def test_a_detection_after_an_edit_drops_it(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        kernel.set("selected", 3)
+        kernel.ask({"op": "move_line", "line": 3, "shift": 2.0, "id": "a:1"})
+
+        kernel.ask({"op": "detect", "id": "a:2"})
+
+        assert widget.selected == -1
+
+    def test_an_undo_that_changes_the_count_drops_it(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        lines = widget.lines
+        assert lines is not None
+        widget.session._commit(lines[:4], "Keep four", None)
+        kernel.set("selected", 3)
+
+        kernel.ask({"op": "undo", "id": "a:1"})
+
+        assert widget.selected == -1
+
     def test_refresh_tells_the_views_to_reload(self) -> None:
         widget = AnalyzerWidget(_pixels())
         kernel = Kernel(widget)
