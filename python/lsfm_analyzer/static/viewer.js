@@ -13,8 +13,23 @@ const PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 };
 const FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
 /** The operations whose answer can hold other lines than those shown. */
 const REPLACING = ["run_tool", "undo", "repeat_steps"];
-/** The sideways offsets of a line's profile, in pixels. */
-const OFFSETS = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+/** How a line's profile is sampled, as the page starts with it. */
+const PROFILE = { range: 5, per: 1, step: 1, interpolation: "bilinear" };
+/**
+ * The least and the most of each number of the profile: the range and the
+ * sample distance in pixels, and the offsets per pixel.
+ */
+const PROFILE_BOUNDS = { range: [1, 50], per: [1, 40], step: [0.1, 1000] };
+/** The values of the quality surface, as the page starts with them. */
+const SURFACE = { shift: 1, rotation: 1, samples: 41, interpolation: "bilinear" };
+/** How the surface is seen at first: turned about the upright axis and tilted. */
+const FIRST_SIGHT = { azimuth: -35, elevation: 30 };
+/** How far a drag turns the surface, in degrees per screen pixel. */
+const TURN = 0.5;
+/** How high the surface is drawn, where its sides are 2 wide. */
+const SURFACE_HEIGHT = 1.2;
+/** How the values between pixels are read. */
+const INTERPOLATIONS = ["nearest", "nearest_round", "bilinear", "bicubic"];
 /** How near to a line a click has to be to select it, in screen pixels. */
 const PICK_DISTANCE = 6;
 /** How near to an end of the selected line a press drags that end. */
@@ -132,6 +147,24 @@ void main() {
   p /= canvas;
   gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
 }`;
+// per arrow the stem and two strokes of the head, a quarter as long as the stem
+// and 0.4 rad to each side of it
+const ARROW_VERTEX = `#version 300 es
+uniform vec3 view;
+uniform vec2 canvas;
+layout(location = 0) in vec4 ends;
+void main() {
+  vec2 a = (ends.xy + 0.5) * view.x + view.yz;
+  vec2 b = (ends.zw + 0.5) * view.x + view.yz;
+  vec2 p = gl_VertexID == 0 ? a : b;
+  if (gl_VertexID == 3 || gl_VertexID == 5) {
+    float turn = gl_VertexID == 3 ? 0.4 : -0.4;
+    mat2 turned = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+    p = b + turned * (a - b) * 0.25;
+  }
+  p /= canvas;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`;
 const LINE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec4 ink;
@@ -174,6 +207,13 @@ class Canvas {
     before;
     beforeLayout;
     beforeCount = 0;
+    arrowProgram;
+    arrows;
+    arrowLayout;
+    arrowCount = 0;
+    cross;
+    crossLayout;
+    crossShown = false;
     press = null;
     /**
      * Called with the image position of a click, the reach of a click and whether
@@ -223,6 +263,21 @@ class Canvas {
         this.beforeLayout = gl.createVertexArray();
         gl.bindVertexArray(this.beforeLayout);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.before);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+        gl.vertexAttribDivisor(0, 1);
+        this.arrowProgram = this.program(ARROW_VERTEX, LINE_FRAGMENT);
+        this.arrows = gl.createBuffer();
+        this.arrowLayout = gl.createVertexArray();
+        gl.bindVertexArray(this.arrowLayout);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.arrows);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+        gl.vertexAttribDivisor(0, 1);
+        this.cross = gl.createBuffer();
+        this.crossLayout = gl.createVertexArray();
+        gl.bindVertexArray(this.crossLayout);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.cross);
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
         gl.vertexAttribDivisor(0, 1);
@@ -329,6 +384,43 @@ class Canvas {
             gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
             this.beforeCount = ends.length / 4;
             this.element.dataset.before = String(this.beforeCount);
+        }
+        this.redraw();
+    }
+    /**
+     * Show arrows over the image, under the lines.
+     *
+     * @param ends - x1, y1, x2, y2 of each arrow, from tail to tip, or null to
+     *   show none.
+     */
+    setArrows(ends) {
+        const gl = this.gl;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.arrows);
+        gl.bufferData(gl.ARRAY_BUFFER, ends ?? new Float32Array(), gl.STATIC_DRAW);
+        this.arrowCount = ends === null ? 0 : ends.length / 4;
+        if (ends === null) {
+            delete this.element.dataset.arrows;
+        }
+        else {
+            this.element.dataset.arrows = String(this.arrowCount);
+        }
+        this.redraw();
+    }
+    /**
+     * Mark a place with a line over everything, or with null nothing.
+     *
+     * @param ends - x1, y1, x2, y2.
+     */
+    setMark(ends) {
+        this.crossShown = ends !== null;
+        if (ends === null) {
+            delete this.element.dataset.mark;
+        }
+        else {
+            const gl = this.gl;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.cross);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ends), gl.DYNAMIC_DRAW);
+            this.element.dataset.mark = ends.join();
         }
         this.redraw();
     }
@@ -585,6 +677,14 @@ class Canvas {
         gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
         gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (this.arrowCount > 0) {
+            gl.useProgram(this.arrowProgram);
+            gl.bindVertexArray(this.arrowLayout);
+            gl.uniform3f(uniform(this.arrowProgram, "view"), scale, left, top);
+            gl.uniform2f(uniform(this.arrowProgram, "canvas"), width, height);
+            gl.uniform4f(uniform(this.arrowProgram, "ink"), 0, 0.9, 0.35, 1);
+            gl.drawArraysInstanced(gl.LINES, 0, 6, this.arrowCount);
+        }
         gl.useProgram(this.lineProgram);
         gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
         gl.uniform2f(uniform(this.lineProgram, "canvas"), width, height);
@@ -613,6 +713,12 @@ class Canvas {
                 gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 1, 1, 1);
                 gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
             }
+        }
+        if (this.crossShown) {
+            gl.bindVertexArray(this.crossLayout);
+            gl.uniform1f(uniform(this.lineProgram, "halfWidth"), ratio);
+            gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 0.2, 0.2, 1);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
         }
     }
 }
@@ -700,11 +806,18 @@ class Table {
         });
     }
 }
+/** A number of three digits, without an exponent where it is short. */
+function short(value) {
+    return String(Number(value.toPrecision(3)));
+}
 /**
- * Draw the profile of a line: the mean over the offsets and, around it, the
- * deviation. An offset without a value, which is NaN, leaves a gap.
+ * Clear a plot's canvas and draw its frame, with the least and largest value.
+ *
+ * @param element - The canvas; a hidden one is left alone.
+ * @param values - What the plot has to hold; NaN does not count.
+ * @returns What to draw with, or null where there is nothing to draw.
  */
-function drawProfile(element, mean, deviation) {
+function plotFrame(element, values) {
     const ratio = window.devicePixelRatio;
     const width = element.clientWidth;
     const height = element.clientHeight;
@@ -712,41 +825,72 @@ function drawProfile(element, mean, deviation) {
     element.height = Math.round(height * ratio);
     const context = element.getContext("2d");
     context.scale(ratio, ratio);
-    if (mean.length === 0) {
-        return;
-    }
     let lowest = Infinity;
     let highest = -Infinity;
-    mean.forEach((value, index) => {
+    for (const value of values) {
         if (Number.isFinite(value)) {
-            lowest = Math.min(lowest, value - deviation[index]);
-            highest = Math.max(highest, value + deviation[index]);
+            lowest = Math.min(lowest, value);
+            highest = Math.max(highest, value);
         }
-    });
-    if (lowest > highest) {
-        return;
+    }
+    if (lowest > highest || width === 0) {
+        return null;
     }
     const range = highest - lowest || 1;
     const left = 48;
+    const right = width - 8;
     const bottom = height - 18;
-    const x = (index) => left + (index * (width - left - 8)) / (mean.length - 1);
     const y = (value) => bottom - ((value - lowest) * (bottom - 8)) / range;
     context.strokeStyle = "#ccc";
-    context.strokeRect(left, 8, width - left - 8, bottom - 8);
-    context.beginPath();
-    context.moveTo(x((mean.length - 1) / 2), 8);
-    context.lineTo(x((mean.length - 1) / 2), bottom);
-    context.stroke();
+    context.strokeRect(left, 8, right - left, bottom - 8);
     context.fillStyle = "#555";
     context.font = "11px system-ui, sans-serif";
     context.textAlign = "right";
-    // three digits, written without an exponent where the number is short
-    const label = (value) => String(Number(value.toPrecision(3)));
-    context.fillText(label(highest), left - 4, 16);
-    context.fillText(label(lowest), left - 4, bottom);
+    context.fillText(short(highest), left - 4, 16);
+    context.fillText(short(lowest), left - 4, bottom);
     context.textAlign = "center";
-    for (const index of [0, (mean.length - 1) / 2, mean.length - 1]) {
-        context.fillText(String(OFFSETS[index]), x(index), height - 4);
+    return { context, left, right, bottom, height, y };
+}
+/** Draw values as one curve; a value that is NaN leaves a gap. */
+function curve(context, values, x, y, color) {
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.beginPath();
+    let drawing = false;
+    values.forEach((value, index) => {
+        if (Number.isFinite(value)) {
+            context[drawing ? "lineTo" : "moveTo"](x(index), y(value));
+        }
+        drawing = Number.isFinite(value);
+    });
+    context.stroke();
+}
+/**
+ * Draw the profile across a line: the mean over the offsets, around it the
+ * deviation and, where given, the values at one position. An offset without a
+ * value, which is NaN, leaves a gap.
+ */
+function drawProfile(element, plot, cross) {
+    const { offsets, mean, deviation } = plot ?? {
+        offsets: [],
+        mean: new Float64Array(),
+        deviation: new Float64Array(),
+    };
+    const around = [-1, 1].flatMap((side) => Array.from(mean, (value, index) => value + side * deviation[index]));
+    const frame = plotFrame(element, [...around, ...(cross ?? [])]);
+    if (frame === null) {
+        return;
+    }
+    const { context, left, right, bottom, height, y } = frame;
+    const x = (index) => left + (index * (right - left)) / (mean.length - 1);
+    const middle = (mean.length - 1) / 2;
+    context.strokeStyle = "#ccc";
+    context.beginPath();
+    context.moveTo(x(middle), 8);
+    context.lineTo(x(middle), bottom);
+    context.stroke();
+    for (const index of [0, middle, mean.length - 1]) {
+        context.fillText(String(offsets[index]), x(index), height - 4);
     }
     context.fillStyle = "rgba(0, 102, 204, 0.18)";
     for (let index = 0; index + 1 < mean.length; index++) {
@@ -760,17 +904,194 @@ function drawProfile(element, mean, deviation) {
         context.lineTo(x(index), y(mean[index] - deviation[index]));
         context.fill();
     }
-    context.strokeStyle = "#0066cc";
-    context.lineWidth = 2;
+    curve(context, mean, x, y, "#0066cc");
+    if (cross !== null) {
+        curve(context, cross, x, y, "#d01c1c");
+    }
+}
+/** Draw the values along a line, with a share of its length marked. */
+function drawAlong(element, along, share) {
+    const frame = plotFrame(element, along?.values ?? []);
+    if (frame === null || along === null) {
+        return;
+    }
+    const { context, left, right, bottom, height, y } = frame;
+    const { values, step, length } = along;
+    const at = (position) => left + (position / length) * (right - left);
+    context.fillText("0", left, height - 4);
+    context.textAlign = "right";
+    context.fillText(`${short(length)} px`, right, height - 4);
+    curve(context, values, (index) => at(index * step), y, "#0066cc");
+    context.strokeStyle = "#d01c1c";
+    context.lineWidth = 1;
     context.beginPath();
-    let drawing = false;
-    mean.forEach((value, index) => {
-        if (Number.isFinite(value)) {
-            context[drawing ? "lineTo" : "moveTo"](x(index), y(value));
-        }
-        drawing = Number.isFinite(value);
-    });
+    context.moveTo(at(share * length), 8);
+    context.lineTo(at(share * length), bottom);
     context.stroke();
+}
+/** The colors of the layers, from blue for 0 to red for 1. */
+function colorOf(share) {
+    const [red, green, blue] = [3, 2, 1].map((at) => Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * share - at)))));
+    return `rgb(${red}, ${green}, ${blue})`;
+}
+/**
+ * Draw a quality surface as a mesh of filled cells, the far ones first, with
+ * its axes and the marks of the line's and of the best position.
+ *
+ * @param element - The canvas; a hidden one is left alone.
+ * @param surface - What to draw, or null to clear.
+ * @param azimuth - Degrees about the upright axis.
+ * @param elevation - Degrees from the side, 0, to the top, 90.
+ */
+function drawSurface(element, surface, azimuth, elevation) {
+    const ratio = window.devicePixelRatio;
+    const width = element.clientWidth;
+    const height = element.clientHeight;
+    element.width = Math.round(width * ratio);
+    element.height = Math.round(height * ratio);
+    const context = element.getContext("2d");
+    context.scale(ratio, ratio);
+    if (surface === null || width === 0 || height === 0) {
+        return;
+    }
+    const { samples, values, shift, rotation } = surface;
+    let least = Infinity;
+    let largest = -Infinity;
+    for (const value of values) {
+        least = Math.min(least, value);
+        largest = Math.max(largest, value);
+    }
+    // the best position need not be a sample, and can lie above them all
+    const top = Math.max(largest, surface.bestValue);
+    const range = top - least || 1;
+    const upright = (value) => ((value - least) / range - 0.5) * SURFACE_HEIGHT;
+    // x runs over the shifts and y over the rotations, both from -1 to 1
+    const turn = (azimuth * Math.PI) / 180;
+    const tilt = (elevation * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const [flat, steep] = [Math.cos(tilt), Math.sin(tilt)];
+    // the scale depends on the tilt alone, so that a turn does not zoom
+    const reach = (SURFACE_HEIGHT / 2) * flat + Math.SQRT2 * steep;
+    const scale = Math.max(0, Math.min((width - 90) / (2 * Math.SQRT2), (height - 36) / (2 * reach)));
+    const project = (x, y, z) => {
+        const across = x * cos - y * sin;
+        const away = x * sin + y * cos;
+        return [
+            width / 2 + scale * across,
+            height / 2 - scale * (z * flat + away * steep),
+            z * steep - away * flat,
+        ];
+    };
+    const floor = -SURFACE_HEIGHT / 2;
+    const path = (places, closed) => {
+        context.beginPath();
+        places.forEach(([x, y], at) => context[at === 0 ? "moveTo" : "lineTo"](x, y));
+        if (closed) {
+            context.closePath();
+        }
+    };
+    context.lineWidth = 1;
+    context.strokeStyle = "#bbb";
+    const corners = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+    ];
+    path(corners.map(([x, y]) => project(x, y, floor)), true);
+    context.stroke();
+    const places = [];
+    const along = (index) => (2 * index) / (samples - 1) - 1;
+    values.forEach((value, index) => {
+        const column = index % samples;
+        const row = (index - column) / samples;
+        places.push(project(along(column), along(row), upright(value)));
+    });
+    const cells = [];
+    for (let row = 0; row + 1 < samples; row++) {
+        for (let column = 0; column + 1 < samples; column++) {
+            const first = row * samples + column;
+            const around = [first, first + 1, first + samples + 1, first + samples];
+            let near = 0;
+            let height = 0;
+            for (const at of around) {
+                near += places[at][2] / 4;
+                height += values[at] / 4;
+            }
+            cells.push({ first, near, share: (height - least) / range });
+        }
+    }
+    cells.sort((one, other) => one.near - other.near);
+    context.lineJoin = "round";
+    context.lineWidth = samples > 61 ? 0.25 : 0.6;
+    context.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    for (const { first, share } of cells) {
+        path([
+            places[first],
+            places[first + 1],
+            places[first + samples + 1],
+            places[first + samples],
+        ], true);
+        context.fillStyle = colorOf(share);
+        context.fill();
+        context.stroke();
+    }
+    // the axes are the edges of the floor that are nearest, and the upright one
+    // at the corner furthest to the left
+    const front = cos >= 0 ? -1 : 1;
+    const side = sin >= 0 ? -1 : 1;
+    const [leftX, leftY] = corners.reduce((one, other) => project(...other, floor)[0] < project(...one, floor)[0] ? other : one);
+    context.lineWidth = 1;
+    context.strokeStyle = "#555";
+    context.fillStyle = "#333";
+    context.font = "11px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    const [centerX, centerY] = project(0, 0, floor);
+    // the texts of an axis stand off its own edge, so that those of the two axes
+    // part at the corner they share
+    const axis = (place, most, name, room) => {
+        const [x, y] = place(0);
+        const length = Math.hypot(x - centerX, y - centerY) || 1;
+        const out = [(x - centerX) / length, (y - centerY) / length];
+        path([place(-1), place(1)], false);
+        context.stroke();
+        const label = (text, [atX, atY], away) => context.fillText(text, atX + out[0] * away, atY + out[1] * away);
+        label(short(-most), place(-1), 12);
+        label(short(most), place(1), 12);
+        label(name, place(0), room);
+    };
+    axis((along) => project(along, front, floor), shift, "shift (px)", 24);
+    axis((along) => project(side, along, floor), rotation, "rotation (\u00b0)", 36);
+    const foot = project(leftX, leftY, floor);
+    const head = project(leftX, leftY, upright(top));
+    path([foot, head], false);
+    context.stroke();
+    context.textAlign = "right";
+    context.textBaseline = "bottom";
+    context.fillText(short(least), foot[0] - 4, foot[1] - 1);
+    context.textBaseline = "middle";
+    context.fillText(short(top), head[0] - 4, head[1]);
+    const mark = (x, y, value, color) => {
+        if (![x, y, value].every(Number.isFinite)) {
+            return;
+        }
+        const at = project(x, y, upright(value));
+        context.setLineDash([3, 3]);
+        context.strokeStyle = "#222";
+        path([project(x, y, floor), at], false);
+        context.stroke();
+        context.setLineDash([]);
+        context.beginPath();
+        context.arc(at[0], at[1], 5, 0, 2 * Math.PI);
+        context.fillStyle = color;
+        context.fill();
+        context.lineWidth = 1.5;
+        context.stroke();
+        context.lineWidth = 1;
+    };
+    mark(0, 0, surface.value, "#fff");
+    mark(surface.bestShift / shift, surface.bestRotation / rotation, surface.bestValue, "#ff00ff");
 }
 /** The squared distance of a point to the line that begins at `from`. */
 function distanceSquared(lines, from, x, y) {
@@ -804,6 +1125,72 @@ function nearestLine(lines, x, y, reach) {
     }
     return best;
 }
+/**
+ * Keeps one thing that is asked for up to date, with one request at a time:
+ * what has become wanted meanwhile is asked for next, and the answer to what
+ * is not wanted any more is dropped.
+ */
+class Latest {
+    follows;
+    asking = false;
+    /** The key of what is shown. */
+    done = "";
+    /** The key of the request that has just failed. */
+    refused = "";
+    constructor(follows) {
+        this.follows = follows;
+    }
+    /** Ask for what is wanted, unless it is shown or a request is unanswered. */
+    async update() {
+        const follows = this.follows;
+        let wanted = follows.want();
+        if (wanted === null) {
+            this.forget();
+            follows.clear();
+            return;
+        }
+        if (this.asking || this.settled(wanted.key)) {
+            return;
+        }
+        this.asking = true;
+        follows.busy(1);
+        while (wanted !== null && !this.settled(wanted.key)) {
+            this.refused = "";
+            try {
+                const reply = await follows.ask(wanted.header);
+                const now = follows.want();
+                const near = wanted.near !== undefined && now?.near === wanted.near;
+                if (now?.key === wanted.key || near) {
+                    follows.show(reply, wanted);
+                    this.done = wanted.key;
+                }
+            }
+            catch (error) {
+                if (follows.want()?.key === wanted.key) {
+                    this.refused = wanted.key;
+                    this.done = follows.fail(error, wanted) ?? "";
+                }
+            }
+            wanted = follows.want();
+        }
+        this.asking = false;
+        follows.busy(-1);
+    }
+    /** What was shown is not any more, so it is asked for again. */
+    forget() {
+        this.done = "";
+        this.refused = "";
+    }
+    settled(key) {
+        return key === this.done || key === this.refused;
+    }
+}
+/**
+ * The values of the gradient arrows, as the page starts with them. A session's
+ * block is 1 pixel; the page's is wide enough to read the arrows with the image
+ * fitted.
+ */
+const ARROWS = { cell: 8, threshold: 10, scaled: true };
 const PAGE = `
 <style>
   :host { display: block; height: 100%; }
@@ -857,7 +1244,33 @@ const PAGE = `
   .row { position: absolute; left: 0; right: 0; cursor: pointer; }
   .row[aria-selected="true"] { background: #ffd6ff; }
   figure { display: flex; flex-direction: column; margin: 0; min-height: 0; }
-  figcaption { padding: 0 8px; line-height: 20px; border-bottom: 1px solid #ddd; }
+  figcaption {
+    padding: 0 8px;
+    line-height: 20px;
+    border-bottom: 1px solid #ddd;
+  }
+  .values label, .position { display: flex; gap: 4px; align-items: center; }
+  .values input, .values select { margin: 0; font: inherit; }
+  .values { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; }
+  .values input { width: 52px; }
+  .position { padding: 2px 8px 4px; }
+  .position input { flex: 1; min-width: 0; margin: 0; }
+  .position output { min-width: 17ch; font-variant-numeric: tabular-nums; }
+  .figure-head { display: flex; justify-content: space-between; align-items: end; }
+  .figure-head { padding: 0 8px; }
+  .figure-head .tabs { border: 0; }
+  .figure-head .tabs button { flex: none; padding: 1px 10px; }
+  .figure-head label { display: flex; align-items: center; gap: 4px; }
+  .figure-head input { margin: 0; }
+  .shown-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  figure canvas.surface { cursor: grab; }
+  .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+  .marks { padding: 2px 8px 4px; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
+  .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
+  .dot.best { background: #ff00ff; }
+  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0, 420px); }
+  .app.tall .results { grid-template-columns: minmax(380px, 1fr) minmax(0, 560px); }
   figure canvas { position: static; flex: 1; min-height: 0; cursor: default; }
   .pointer { min-height: 1.4em; font-variant-numeric: tabular-nums; }
   .controls > * { margin: 0 0 8px; }
@@ -919,6 +1332,9 @@ const PAGE = `
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
+  .view { display: flex; align-items: center; gap: 12px; }
+  .view > label:first-child { flex: 1; min-width: 0; }
+  .controls .view select { flex: 1; min-width: 0; }
 </style>
 <div class="app">
   <div class="stage"><canvas data-testid="canvas"></canvas></div>
@@ -931,8 +1347,41 @@ const PAGE = `
       <div class="table" data-testid="table"></div>
     </div>
     <figure>
-      <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
-      <canvas data-testid="profile"></canvas>
+      <div class="figure-head">
+        <div class="tabs" role="tablist" aria-label="Of the selected line">
+          <button type="button" role="tab" id="show-profile" aria-controls="view-profile"
+            aria-selected="true" data-testid="show-profile">Profile</button>
+          <button type="button" role="tab" id="show-surface" aria-controls="view-surface"
+            aria-selected="false" tabindex="-1" data-testid="show-surface">Surface</button>
+        </div>
+        <label data-testid="full-switch">
+          <input type="checkbox" data-testid="full"> full
+        </label>
+      </div>
+      <div class="shown-view" role="tabpanel" id="view-profile"
+        aria-labelledby="show-profile">
+        <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
+        <div class="values" data-testid="profile-values" hidden></div>
+        <canvas data-testid="profile"></canvas>
+        <canvas data-testid="along" hidden></canvas>
+        <div class="position" data-testid="position-row" hidden>
+          <input type="range" min="0" max="1000" value="500" data-testid="position"
+            aria-label="Position along the line">
+          <output data-testid="value-at"></output>
+        </div>
+      </div>
+      <div class="shown-view" role="tabpanel" id="view-surface"
+        aria-labelledby="show-surface" hidden>
+        <figcaption data-testid="surface-caption"></figcaption>
+        <div class="values" data-testid="surface-values"></div>
+        <canvas class="surface" data-testid="surface"></canvas>
+        <div class="marks">
+          <span><span class="dot"></span><span data-testid="surface-current"></span></span>
+          <span><span class="dot best"></span><span data-testid="surface-best"></span></span>
+          <span data-testid="surface-range"></span>
+          <button type="button" data-testid="surface-reset">Reset view</button>
+        </div>
+      </div>
     </figure>
   </div>
   <div class="controls">
@@ -941,7 +1390,11 @@ const PAGE = `
       Choose an image or drop one here.
     </div>
     <div class="error" role="alert" data-testid="error"></div>
-    <label>shown <select data-testid="layer"></select></label>
+    <div class="view">
+      <label>shown <select data-testid="layer"></select></label>
+      <label class="check"><input type="checkbox" data-testid="arrows"> arrows</label>
+    </div>
+    <fieldset data-testid="arrow-values" hidden><legend>Arrows</legend></fieldset>
     <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
@@ -1050,6 +1503,22 @@ class Viewer {
     table;
     pointer;
     profile;
+    along;
+    full;
+    profileValues = { ...PROFILE };
+    /** The position of the cross-section, as a share of the line's length. */
+    share = 0.5;
+    plot = null;
+    cross = null;
+    crossSection;
+    surfaceValues = { ...SURFACE };
+    /** The surface that is drawn, and what it was asked with. */
+    surface = null;
+    surfaces;
+    sight = { ...FIRST_SIGHT };
+    surfaceCanvas;
+    /** Whether the surface is to be drawn before the next frame. */
+    turning = false;
     lines = new Float64Array();
     selected = -1;
     /** Whether a person has selected a line among the lines that are shown. */
@@ -1089,6 +1558,12 @@ class Viewer {
     earlier = 0;
     /** The controls of each tool that is shown, and what they were built from. */
     tools = new Map();
+    /** Counts the prepared images, to tell what belongs to which. */
+    version = 0;
+    arrowValues = { ...ARROWS };
+    /** The arrows that are drawn: their key and their values. */
+    arrowsShown = null;
+    arrows;
     constructor(root, transport, listener) {
         this.root = root;
         this.transport = transport;
@@ -1102,6 +1577,9 @@ class Viewer {
         this.layer = this.find("layer");
         this.pointer = this.find("pointer");
         this.profile = this.find("profile");
+        this.along = this.find("along");
+        this.full = this.find("full");
+        this.surfaceCanvas = this.find("surface");
         this.table = new Table(this.find("table"));
         this.layer.addEventListener("change", () => {
             this.shown = this.layer.value;
@@ -1112,6 +1590,12 @@ class Viewer {
         this.canvas.grabbable = () => (this.editable() ? this.shownEnds() : null);
         this.canvas.dragStarted = () => this.keep();
         this.canvas.dragged = (line, ends) => this.setLine(line, ends);
+        this.arrows = this.followArrows();
+        this.crossSection = this.followCross();
+        this.surfaces = this.followSurface();
+        this.buildArrows();
+        this.buildProfile();
+        this.buildSurface();
         this.buildTabs();
         this.buildMove();
         this.buildActions();
@@ -1176,7 +1660,13 @@ class Viewer {
             ]);
             if (picture.header.status === "ok") {
                 this.hasImage = true;
-                this.prepared = grayOf(picture, 0);
+                const prepared = grayOf(picture, 0);
+                // where the image is not shown, the one held can be older than what the
+                // arrows were computed from
+                if (this.imageStale || !sameGray(this.prepared, prepared)) {
+                    this.imageChanged();
+                }
+                this.prepared = prepared;
                 this.imageStale = false;
                 this.drawn = "";
             }
@@ -1340,6 +1830,7 @@ class Viewer {
                 this.preprocessing = reply.header.preprocessing;
                 this.imageStale = true;
                 this.drawn = "";
+                this.imageChanged();
             }
             catch (error) {
                 const reply = await this.ask({ op: "preprocessing" });
@@ -1403,6 +1894,7 @@ class Viewer {
             this.canvas.loaded();
             this.imageStale = true;
             this.drawn = "";
+            this.imageChanged();
         });
     }
     /**
@@ -1450,6 +1942,7 @@ class Viewer {
         }
         this.showBusy();
         void this.showPicture();
+        this.showArrows();
     }
     busy() {
         return this.detecting || this.pending > 0 || this.wanted;
@@ -1527,7 +2020,7 @@ class Viewer {
             this.listener.dropped?.(stale);
         }
         void this.showBefore();
-        void this.showProfile();
+        void this.showViews();
         void this.readPointer();
         this.canvas.draw();
     }
@@ -1562,7 +2055,7 @@ class Viewer {
         }
         this.showEditing();
         void this.showBefore();
-        void this.showProfile();
+        void this.showViews();
         void this.readPointer();
         this.canvas.draw();
     }
@@ -1585,7 +2078,7 @@ class Viewer {
         catch (error) {
             this.preview = null;
             this.canvas.place(null);
-            void this.showProfile();
+            void this.showViews();
             if (header.op === "repeat_steps") {
                 // the steps made before the one that failed have changed the lines
                 await this.showAnew();
@@ -1645,39 +2138,48 @@ class Viewer {
         }
         this.preview = ends;
         this.canvas.place(ends);
+        this.showMark();
         void this.edit({ op: "set_line", line, endpoints: ends });
     }
+    /** Let each list of tabs show the panel of the one that is chosen. */
     buildTabs() {
-        const tabs = [...this.root.querySelectorAll('[role="tab"]')];
-        const open = (chosen) => {
-            for (const tab of tabs) {
-                const selected = tab === chosen;
-                tab.setAttribute("aria-selected", String(selected));
-                tab.tabIndex = selected ? 0 : -1;
-                const panel = tab.getAttribute("aria-controls");
-                this.root.getElementById(panel).hidden = !selected;
-            }
-        };
-        tabs.forEach((tab, at) => {
-            tab.addEventListener("click", () => open(tab));
-            tab.addEventListener("keydown", (event) => {
-                const to = {
-                    ArrowLeft: at + tabs.length - 1,
-                    ArrowRight: at + 1,
-                    Home: 0,
-                    End: tabs.length - 1,
-                }[event.key];
-                if (to === undefined) {
-                    return;
+        for (const list of this.root.querySelectorAll('[role="tablist"]')) {
+            const tabs = [...list.querySelectorAll('[role="tab"]')];
+            const open = (chosen) => {
+                for (const tab of tabs) {
+                    const selected = tab === chosen;
+                    tab.setAttribute("aria-selected", String(selected));
+                    tab.tabIndex = selected ? 0 : -1;
+                    const panel = tab.getAttribute("aria-controls");
+                    this.root.getElementById(panel).hidden = !selected;
                 }
-                // a notebook would take these keys for itself
-                event.preventDefault();
-                event.stopPropagation();
-                const next = tabs[to % tabs.length];
-                open(next);
-                next.focus();
+                if (chosen.id.startsWith("show-")) {
+                    this.find("full-switch").hidden = this.surfaceOpen();
+                    this.makeRoom();
+                    void this.showViews();
+                }
+            };
+            tabs.forEach((tab, at) => {
+                tab.addEventListener("click", () => open(tab));
+                tab.addEventListener("keydown", (event) => {
+                    const to = {
+                        ArrowLeft: at + tabs.length - 1,
+                        ArrowRight: at + 1,
+                        Home: 0,
+                        End: tabs.length - 1,
+                    }[event.key];
+                    if (to === undefined) {
+                        return;
+                    }
+                    // a notebook would take these keys for itself
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const next = tabs[to % tabs.length];
+                    open(next);
+                    next.focus();
+                });
             });
-        });
+        }
     }
     /** Add a slider and a number field for each value of a move. */
     buildMove() {
@@ -1740,7 +2242,7 @@ class Viewer {
             this.move = null;
             this.preview = null;
             this.canvas.place(null);
-            void this.showProfile();
+            void this.showViews();
         }
         else {
             void this.previewMove();
@@ -1762,7 +2264,7 @@ class Viewer {
             // both are waited for, so that the profile's error is not the last word
             const [preview] = await Promise.allSettled([
                 this.ask({ op: "preview_line", line: move.line, ...move.values }),
-                this.showProfile(),
+                this.showViews(),
             ]);
             if (this.move !== move) {
                 continue; // it is kept or dropped meanwhile
@@ -1781,6 +2283,7 @@ class Viewer {
                 this.report(preview.reason, false);
                 this.previewFailed = true;
             }
+            this.showMark();
         }
         this.previewing = false;
         this.showBusy();
@@ -1805,7 +2308,7 @@ class Viewer {
         this.preview = null;
         this.canvas.place(null);
         this.showMove();
-        void this.showProfile();
+        void this.showViews();
     }
     /** Let the move's controls show the pending values. */
     showMove() {
@@ -2035,6 +2538,87 @@ class Viewer {
         box.append(run);
         return box;
     }
+    /** Drop what was computed from the prepared image before this one. */
+    imageChanged() {
+        this.version += 1;
+        this.arrowsShown = null;
+        this.arrows.forget();
+        this.canvas.setArrows(null);
+        this.clearSurface();
+    }
+    /** Add the switch of the gradient arrows and the controls of their values. */
+    buildArrows() {
+        const box = this.find("arrow-values");
+        const entered = (name) => (value) => {
+            this.arrowValues = { ...this.arrowValues, [name]: value };
+            this.showArrowValues();
+            this.error.textContent = "";
+            this.showArrows();
+        };
+        for (const name of ["cell", "threshold"]) {
+            control(box, `arrow-${name}`, name, "number", entered(name));
+        }
+        control(box, "arrow-scaled", "scaled", "checkbox", entered("scaled"));
+        this.showArrowValues();
+        const switched = this.find("arrows");
+        switched.addEventListener("change", () => {
+            box.hidden = !switched.checked;
+            this.showArrows();
+        });
+    }
+    showArrowValues() {
+        for (const [name, value] of Object.entries(this.arrowValues)) {
+            show(this.find(`arrow-${name}`), value);
+        }
+    }
+    /**
+     * Bring the arrows up to date. While a change or a detection is unanswered,
+     * what follows it does so.
+     */
+    showArrows() {
+        if (!this.busy() || !this.find("arrows").checked) {
+            void this.arrows.update();
+        }
+    }
+    followArrows() {
+        return new Latest({
+            want: () => {
+                if (!this.find("arrows").checked || !this.hasImage) {
+                    return null;
+                }
+                const values = this.arrowValues;
+                const header = { op: "arrows", ...values };
+                return { header, values, key: JSON.stringify([this.version, header]) };
+            },
+            ask: (header) => this.ask(header),
+            show: (reply, { key, values }) => {
+                this.arrowsShown = { key, values };
+                this.canvas.setArrows(new Float32Array(reply.buffers[0]));
+            },
+            clear: () => {
+                this.arrowsShown = null;
+                this.canvas.setArrows(null);
+            },
+            fail: (error) => {
+                this.report(error, false);
+                const shown = this.arrowsShown;
+                if (shown === null) {
+                    this.canvas.setArrows(null);
+                    return;
+                }
+                // the controls have to state the values of what is drawn
+                this.arrowValues = shown.values;
+                this.showArrowValues();
+                return shown.key;
+            },
+            busy: (change) => this.countFetching(change),
+        });
+    }
+    /** Count a picture or a result that is being fetched to be shown. */
+    countFetching(change) {
+        this.fetching += change;
+        this.showBusy();
+    }
     /**
      * State how many lines there are, or why there are none.
      *
@@ -2091,7 +2675,7 @@ class Viewer {
             this.canvas.setImage(image, name);
             this.drawn = name;
             this.canvas.draw();
-            void this.showProfile();
+            void this.showViews();
             void this.readPointer();
         }
         catch (error) {
@@ -2128,35 +2712,88 @@ class Viewer {
             this.canvas.reveal((x1 + x2) / 2, (y1 + y2) / 2);
         }
         this.showEditing();
-        void this.showProfile();
+        void this.showViews();
+    }
+    /**
+     * Bring the view of the selected line that is shown up to date; the other one
+     * asks for nothing.
+     *
+     * @returns Settles with the profile's answer.
+     */
+    showViews() {
+        this.showSurface();
+        return this.showProfile();
+    }
+    surfaceOpen() {
+        return !this.root.getElementById("view-surface").hidden;
     }
     /** Draw the profile of the selected line across what the canvas shows. */
     async showProfile() {
         const asked = ++this.profiles;
         const line = this.selected;
         const layer = this.drawn;
+        this.showMark();
+        if (this.surfaceOpen()) {
+            // nothing is asked for; another line's profile is not kept for later
+            if (this.plot !== null && this.plot.line !== line) {
+                this.clearProfile();
+            }
+            else {
+                void this.crossSection.update();
+            }
+            return;
+        }
         if (line < 0 || layer === "") {
             this.clearProfile();
             return;
         }
-        const header = { op: "profile", line, offsets: OFFSETS };
-        if (this.move !== null && this.move.line === line) {
-            header.move = { ...this.move.values };
-        }
-        if (layer !== "image") {
-            header.layer = layer;
-        }
+        const sampled = this.sampled();
+        const offsets = this.offsets();
+        const { step } = this.profileValues;
+        const full = this.full.checked;
+        const length = this.selectedLength();
+        this.countFetching(1);
         try {
-            const reply = await this.ask(header);
+            const [across, along] = await Promise.all([
+                this.ask({ op: "profile", ...sampled, offsets, step }),
+                full
+                    ? this.ask({
+                        op: "line_samples",
+                        ...sampled,
+                        positions: Array.from({ length: Math.floor(length / step + 1e-9) + 1 }, (_, at) => at * step),
+                        offsets: [0],
+                    })
+                    : null,
+            ]);
             if (asked !== this.profiles) {
                 return;
             }
-            const mean = new Float64Array(reply.buffers[0]);
-            drawProfile(this.profile, mean, new Float64Array(reply.buffers[1]));
+            const mean = new Float64Array(across.buffers[0]);
+            const deviation = new Float64Array(across.buffers[1]);
+            const values = along && new Float64Array(along.buffers[0]);
+            this.plot = {
+                line,
+                offsets,
+                mean,
+                deviation,
+                along: values && { values, step, length },
+            };
             this.find("caption").textContent = `Line ${line} across ${layer}: mean and deviation`;
-            this.profile.dataset.line = String(line);
-            this.profile.dataset.layer = layer;
-            this.profile.dataset.mean = mean.join();
+            Object.assign(this.profile.dataset, {
+                line,
+                layer,
+                offsets: offsets.join(),
+                mean: mean.join(),
+            });
+            if (values) {
+                Object.assign(this.along.dataset, { line, layer, values: values.join() });
+            }
+            else {
+                for (const name of ["line", "layer", "values"]) {
+                    delete this.along.dataset[name];
+                }
+            }
+            this.drawPlots();
         }
         catch (error) {
             if (asked !== this.profiles) {
@@ -2168,13 +2805,351 @@ class Viewer {
                 this.report(error, true);
             }
         }
+        finally {
+            this.countFetching(-1);
+            void this.crossSection.update();
+        }
     }
     clearProfile() {
+        this.plot = null;
         this.find("caption").textContent = "Select a line to see its profile.";
-        delete this.profile.dataset.line;
-        delete this.profile.dataset.layer;
-        delete this.profile.dataset.mean;
-        drawProfile(this.profile, new Float64Array(), new Float64Array());
+        for (const name of ["line", "layer", "offsets", "mean", "values"]) {
+            delete this.profile.dataset[name];
+            delete this.along.dataset[name];
+        }
+        this.drawPlots();
+        void this.crossSection.update();
+    }
+    /** Draw the plots and state the value at the position, from what is known. */
+    drawPlots() {
+        const plot = this.plot;
+        // the cross-section of another line, or of other offsets, is not drawn
+        const cross = plot !== null &&
+            this.cross?.line === plot.line &&
+            this.cross.values.length === plot.offsets.length
+            ? this.cross
+            : null;
+        drawProfile(this.profile, plot, cross?.values ?? null);
+        drawAlong(this.along, plot?.along ?? null, this.share);
+        const stated = this.find("value-at");
+        if (cross === null) {
+            stated.textContent = "";
+            delete this.profile.dataset.cross;
+            delete stated.dataset.value;
+            return;
+        }
+        const value = cross.values[(cross.values.length - 1) / 2];
+        stated.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
+        stated.dataset.value = String(value);
+        this.profile.dataset.cross = cross.values.join();
+    }
+    /** The offsets of the profile, the same number to either side. */
+    offsets() {
+        const { range, per } = this.profileValues;
+        const side = Math.floor(range * per + 1e-9);
+        return Array.from({ length: 2 * side + 1 }, (_, at) => (at - side) / per);
+    }
+    /** The fields of a request that samples the selected line as it is shown. */
+    sampled() {
+        const { interpolation } = this.profileValues;
+        const header = { line: this.selected, interpolation };
+        if (this.move !== null && this.move.line === this.selected) {
+            header.move = { ...this.move.values };
+        }
+        if (this.drawn !== "image") {
+            header.layer = this.drawn;
+        }
+        return header;
+    }
+    /** The length of the selected line, with its pending move. */
+    selectedLength() {
+        const [x1, y1, x2, y2] = this.lines.subarray(6 * this.selected);
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        // a move moves each end along the line, positive towards the second
+        return this.move !== null && this.move.line === this.selected
+            ? length + this.move.values.end - this.move.values.start
+            : length;
+    }
+    followCross() {
+        return new Latest({
+            want: () => {
+                const line = this.selected;
+                const shown = this.full.checked && !this.surfaceOpen();
+                if (!shown || line < 0 || this.drawn === "") {
+                    return null;
+                }
+                const position = this.share * this.selectedLength();
+                const header = {
+                    op: "line_samples",
+                    ...this.sampled(),
+                    positions: [position],
+                    offsets: this.offsets(),
+                };
+                const row = Array.from(this.lines.subarray(6 * line, 6 * line + 6));
+                const key = JSON.stringify([this.version, this.generation, row, header]);
+                // while the slider is dragged, an answer for a place it has left shows
+                const near = JSON.stringify([
+                    this.version,
+                    this.generation,
+                    row,
+                    { ...header, positions: [] },
+                ]);
+                return { header, key, near, line, position };
+            },
+            ask: (header) => this.ask(header),
+            show: (reply, { line, position }) => {
+                this.cross = { line, position, values: new Float64Array(reply.buffers[0]) };
+                this.drawPlots();
+            },
+            clear: () => {
+                this.cross = null;
+                this.drawPlots();
+            },
+            fail: (error) => {
+                this.cross = null;
+                this.drawPlots();
+                if (!this.busy() && !this.moveRefused()) {
+                    this.report(error, true);
+                }
+            },
+            busy: (change) => this.countFetching(change),
+        });
+    }
+    /** Whether the pending move has been refused, which its preview reports. */
+    moveRefused() {
+        return this.previewFailed && this.move !== null;
+    }
+    /** Bring the quality surface up to date, where it is shown. */
+    showSurface() {
+        // the surface of another line does not stay while this one's is on its way
+        if (this.surface !== null && this.surface.data.line !== this.selected) {
+            this.clearSurface();
+        }
+        this.find("surface-caption").textContent =
+            this.selected < 0
+                ? "Select a line to see its quality surface."
+                : `Line ${this.selected}: mean gradient over shift and rotation`;
+        void this.surfaces.update();
+    }
+    followSurface() {
+        return new Latest({
+            want: () => {
+                const line = this.selected;
+                if (!this.surfaceOpen() || line < 0) {
+                    return null;
+                }
+                const values = this.surfaceValues;
+                const header = { op: "surface", line, ...values };
+                if (this.move !== null && this.move.line === line) {
+                    header.move = { ...this.move.values };
+                }
+                const row = Array.from(this.lines.subarray(6 * line, 6 * line + 6));
+                const key = JSON.stringify([this.version, row, header]);
+                const basis = JSON.stringify([this.version, line, row, header.move]);
+                return { header, key, basis, line, values };
+            },
+            ask: (header) => this.ask(header),
+            show: ({ header, buffers }, wanted) => {
+                const { line, values } = wanted;
+                const data = {
+                    line,
+                    shift: values.shift,
+                    rotation: values.rotation,
+                    samples: values.samples,
+                    values: new Float64Array(buffers[0]),
+                    // a number that JSON cannot write arrives as its name
+                    value: Number(header.value),
+                    bestShift: Number(header.best_shift),
+                    bestRotation: Number(header.best_rotation),
+                    bestValue: Number(header.best_value),
+                };
+                this.surface = { ...wanted, data };
+                this.describeSurface(data);
+                this.drawSight();
+            },
+            clear: () => this.clearSurface(),
+            fail: (error, { basis }) => {
+                if (!this.busy() && !this.moveRefused()) {
+                    this.report(error, false);
+                }
+                const shown = this.surface;
+                if (shown === null || shown.basis !== basis) {
+                    this.dropSurface(); // it is of the line as it was
+                    return;
+                }
+                // the controls have to state the values of what is drawn
+                this.surfaceValues = shown.values;
+                this.showSurfaceValues();
+                return shown.key;
+            },
+            busy: (change) => this.countFetching(change),
+        });
+    }
+    clearSurface() {
+        this.surfaces.forget();
+        this.dropSurface();
+    }
+    /** Take the drawn surface away. */
+    dropSurface() {
+        this.surface = null;
+        this.describeSurface(null);
+        this.drawSight();
+    }
+    /** State the marked positions and the values the surface spans. */
+    describeSurface(data) {
+        const canvas = this.surfaceCanvas;
+        const current = this.find("surface-current");
+        const best = this.find("surface-best");
+        const range = this.find("surface-range");
+        if (data === null) {
+            for (const name of ["line", "grid", "value", "best"]) {
+                delete canvas.dataset[name];
+            }
+            current.textContent = best.textContent = range.textContent = "";
+            return;
+        }
+        const least = data.values.reduce((one, other) => Math.min(one, other));
+        const largest = data.values.reduce((one, other) => Math.max(one, other));
+        const number = (value) => String(Number(value.toPrecision(4)));
+        const at = (shift, rotation, value) => `shift ${number(shift)} px, rotation ${number(rotation)}\u00b0, ` +
+            `value ${number(value)}`;
+        current.textContent = `current: ${at(0, 0, data.value)}`;
+        best.textContent = `best: ${at(data.bestShift, data.bestRotation, data.bestValue)}`;
+        range.textContent = `values ${number(least)} to ${number(largest)}`;
+        Object.assign(canvas.dataset, {
+            line: data.line,
+            grid: [data.samples, least, largest].join(),
+            value: String(data.value),
+            best: [data.bestShift, data.bestRotation, data.bestValue].join(),
+        });
+    }
+    /** Draw the surface as it is seen now. */
+    drawSight() {
+        this.turning = false;
+        const { azimuth, elevation } = this.sight;
+        this.surfaceCanvas.dataset.view = `${azimuth},${elevation}`;
+        drawSurface(this.surfaceCanvas, this.surface?.data ?? null, azimuth, elevation);
+    }
+    showSurfaceValues() {
+        for (const [name, value] of Object.entries(this.surfaceValues)) {
+            show(this.find(`surface-${name}`), value);
+        }
+    }
+    /** Add the controls of the quality surface, which the mouse turns. */
+    buildSurface() {
+        const box = this.find("surface-values");
+        const labels = { shift: "shift (px)", rotation: "rotation (\u00b0)", samples: "samples" };
+        const entered = (name, value) => {
+            this.surfaceValues = { ...this.surfaceValues, [name]: value };
+            this.showSurfaceValues();
+            this.error.textContent = "";
+            this.showSurface();
+        };
+        for (const name of ["shift", "rotation", "samples"]) {
+            control(box, `surface-${name}`, labels[name], "number", (value) => {
+                entered(name, value);
+            });
+        }
+        const interpolation = choice(box, "surface-interpolation", "interpolation");
+        interpolation.addEventListener("change", () => {
+            entered("interpolation", interpolation.value);
+        });
+        this.showSurfaceValues();
+        const canvas = this.surfaceCanvas;
+        let last = null;
+        canvas.addEventListener("pointerdown", (event) => {
+            if (event.button === 0) {
+                canvas.setPointerCapture(event.pointerId);
+                last = [event.clientX, event.clientY];
+            }
+        });
+        canvas.addEventListener("pointermove", (event) => {
+            if (last === null) {
+                return;
+            }
+            const { azimuth, elevation } = this.sight;
+            const [x, y] = last;
+            last = [event.clientX, event.clientY];
+            this.sight = {
+                azimuth: azimuth + (event.clientX - x) * TURN,
+                elevation: Math.min(90, Math.max(0, elevation + (event.clientY - y) * TURN)),
+            };
+            // drawn once a frame, however often the pointer moves
+            if (!this.turning) {
+                this.turning = true;
+                requestAnimationFrame(() => this.drawSight());
+            }
+        });
+        for (const end of ["pointerup", "pointercancel"]) {
+            canvas.addEventListener(end, () => (last = null));
+        }
+        this.find("surface-reset").addEventListener("click", () => {
+            this.sight = { ...FIRST_SIGHT };
+            this.drawSight();
+        });
+        new ResizeObserver(() => this.drawSight()).observe(canvas);
+    }
+    /** Mark in the image where the cross-section of the selected line lies. */
+    showMark() {
+        const shown = this.full.checked && !this.surfaceOpen();
+        if (!shown || this.selected < 0 || this.drawn === "") {
+            this.canvas.setMark(null);
+            return;
+        }
+        const [x1, y1, x2, y2] = this.shownEnds();
+        const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const x = x1 + this.share * (x2 - x1);
+        const y = y1 + this.share * (y2 - y1);
+        const reach = this.profileValues.range / length;
+        const [acrossX, acrossY] = [(y1 - y2) * reach, (x2 - x1) * reach];
+        this.canvas.setMark([x - acrossX, y - acrossY, x + acrossX, y + acrossY]);
+    }
+    /** Give the surface and the full profile more of the page. */
+    makeRoom() {
+        const tall = this.full.checked || this.surfaceOpen();
+        this.root.querySelector(".app").classList.toggle("tall", tall);
+    }
+    /** Add the controls of the full profile. */
+    buildProfile() {
+        const box = this.find("profile-values");
+        const labels = { range: "range (px)", per: "per px", step: "every (px)" };
+        for (const name of ["range", "per", "step"]) {
+            const [least, most] = PROFILE_BOUNDS[name];
+            const input = control(box, `profile-${name}`, labels[name], "number", (value) => {
+                const held = Math.min(most, Math.max(least, Number(value)));
+                this.profileValues[name] = name === "per" ? Math.round(held) : held;
+                show(input, this.profileValues[name]);
+                void this.showViews();
+            });
+            input.min = String(least);
+            input.max = String(most);
+            show(input, this.profileValues[name]);
+        }
+        const interpolation = choice(box, "profile-interpolation", "interpolation");
+        interpolation.value = this.profileValues.interpolation;
+        interpolation.addEventListener("change", () => {
+            this.profileValues.interpolation = interpolation.value;
+            void this.showViews();
+        });
+        this.full.addEventListener("change", () => {
+            const full = this.full.checked;
+            box.hidden = !full;
+            this.along.hidden = !full;
+            this.find("position-row").hidden = !full;
+            this.makeRoom();
+            void this.showViews();
+        });
+        const position = this.find("position");
+        position.addEventListener("input", () => {
+            this.share = Number(position.value) / Number(position.max);
+            // the marks follow the pointer, the values as fast as they are answered
+            this.showMark();
+            this.drawPlots();
+            void this.crossSection.update();
+        });
+        const resized = new ResizeObserver(() => this.drawPlots());
+        resized.observe(this.profile);
+        resized.observe(this.along);
     }
     /**
      * State the pixel under the pointer and its value. A layer's value is asked
@@ -2221,6 +3196,16 @@ class Viewer {
             read === null ? "" : `x ${read.x}  y ${read.y}  ${read.name} ${read.value}`;
         this.pointer.dataset.value = read === null ? "" : String(read.value);
     }
+}
+/** Add a labeled choice of an interpolation. */
+function choice(parent, id, label) {
+    const select = document.createElement("select");
+    select.dataset.testid = id;
+    select.append(...INTERPOLATIONS.map((name) => new Option(name)));
+    const wrapper = document.createElement("label");
+    wrapper.append(label, select);
+    parent.append(wrapper);
+    return select;
 }
 /** Let a list hold these boxes, in their order. */
 function place(list, boxes) {
@@ -2298,6 +3283,13 @@ function saveCsv(lines) {
 function grayOf(reply, index) {
     const [height, width] = reply.header.arrays[index].shape;
     return { pixels: new Uint8Array(reply.buffers[index]), width, height };
+}
+/** Whether two gray images hold the same pixels. */
+function sameGray(first, second) {
+    return (first !== null &&
+        first.width === second.width &&
+        first.height === second.height &&
+        first.pixels.every((value, index) => value === second.pixels[index]));
 }
 /**
  * Add a labeled input, which hands on the value a person has entered.

@@ -87,7 +87,8 @@ What each task builds, by its number in `tasks.md`.
   the grid can be higher than it.
 - One drawing style: filled cells colored by height, with mesh lines.
 - Arrows are the application's `Gx and Gy` mode with its defaults: blocks of 1
-  pixel, threshold 10, length by magnitude. Both components are divided by the
+  pixel, threshold 10, length by magnitude. The page starts with blocks of 8
+  pixels, so that the arrows can be read with the image fitted. Both components are divided by the
   largest gradient, not each by its own maximum as the application does, which
   turns arrows away from the gradient. A block cut by the border averages the
   pixels it has. They are off until asked for.

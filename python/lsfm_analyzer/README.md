@@ -522,15 +522,21 @@ The page at the server's address is one view on one session:
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
   highest. The pointer reads the pixel's position and value.
+- **Arrows** of the gradient are drawn in green over the image and under the
+  lines while `arrows` beside `shown` is ticked, with the values `cell`,
+  `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
+  the prepared image: a new image or other preprocessing asks for them again, a
+  detection does not. The page starts with `cell` 8, so that they can be read
+  with the image fitted, where a session's default is 1.
 - **Inspect** a line: click it in the image or in the table below. It is marked
-  in both, and its profile is drawn, the mean and deviation of the shown image
-  or layer along the line shifted by -5 to 5 pixels. A new detection drops the
-  selection.
+  in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
+  deviation of the shown image or layer along the line shifted by -5 to 5
+  pixels. A new detection drops the selection.
 - **Change** the selected line, in the tab `Lines` or in the image, **improve**
   and filter the lines, and **run tools**, as described below.
 
-The file button, the status line, errors, the shown layer and the pointer's
-value stay above the tabs. The arrow keys, Home and End go from tab to tab.
+The file button, the status line, errors, the shown layer, the arrows and the
+pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
 
 The status line counts the lines and states the time from sending the detection
 to drawing its lines. The page needs a browser with WebGL2. An image wider or
@@ -538,13 +544,53 @@ higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
 
+### The profile of a line
+
+Ticking `full` above the profile makes room for all of it, of the shown image or
+layer:
+
+- **Values.** `range`, 5 pixels to either side by default, from 1 to 50; `per
+  px`, the offsets per pixel, 1, up to 40; `every`, the pixels between two
+  samples along the line, 1, at least 0.1; and the interpolation, `bilinear`.
+  They apply to the folded profile too, and a value outside its range is set to
+  the nearest one inside.
+- **Across** the line: the mean over the offsets, the deviation around it, and
+  in red the cross-section, the values at one position.
+- **Along** the line: its own values, at offset 0, with the position marked.
+- **Position.** The slider under the plots chooses it, as a share of the line's
+  length from its first end point, so that it stays when another line is
+  selected. Beside the slider is the value of the line there, and a red line
+  across the range marks the place in the image.
+
+Unticked, neither the values along the line nor a cross-section are asked for.
+
+### The quality surface
+
+`Surface`, beside `Profile`, draws the [quality surface](#usage) of the selected
+line: the mean linear Sobel magnitude of the prepared image along it, over a
+grid of shifts and rotations, as filled and meshed cells colored from blue to
+red by their height.
+
+- **Values.** `shift (px)` and `rotation`, the range to either side, 1 and 1;
+  `samples` on each, 41; and the interpolation, `bilinear`.
+- **Marks.** A white dot is the line as it is, a magenta one the position
+  `Optimize position` with the same values would move it to. Both are written
+  below, with the least and the largest value of the grid.
+- **Turning.** Dragging turns the surface about its upright axis and tilts it,
+  from the side to the top; **Reset view** goes back. No turn asks the server
+  for anything.
+
+The surface follows the selected line and a move that is not kept yet. It is
+asked for only while it is shown, one request at a time, as the profile is not
+while the surface is.
+
 ### Changing lines
 
 The tab `Lines` changes the selected line by a shift along its normal, a
 rotation and a move of either end, as [a session does](#usage). Each has a
 slider, reaching 2 pixels, 5 degrees and 10 pixels either way, and a number
-field, which takes larger values. The image and the profile show the moved line
-while the values change; the table keeps the line as it is. **Keep** makes the
+field, which takes larger values. The image, the profile and the surface show
+the moved line while the values change; the table keeps the line as it is. **Keep** makes the
 move a step and **Reset** drops it. Selecting another line, a flip, a drag or a
 tool keeps the move first; **Undo**, a detection or a changed setting drops it.
 

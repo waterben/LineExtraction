@@ -1808,6 +1808,709 @@ async ({ source, selected }) => {
 """
 
 
+def _arrow_pixels(shown: NDArray[np.int16]) -> int:
+    """Count the pixels in the color of an arrow."""
+    red, green, blue = shown[..., 0], shown[..., 1], shown[..., 2]
+    return int(((green - red > 60) & (green - blue > 40)).sum())
+
+
+#: The block the page's arrows start with; a session's own default is 1.
+_CELL = 8
+
+
+def _arrows_drawn(page: _Holder, session: Session, **values: Any) -> None:
+    """Wait until the page draws as many arrows as the session makes."""
+    count = len(session.gradient_arrows(**{"cell": _CELL, **values}))
+    assert count > 0
+    expect(_part(page, "canvas")).to_have_attribute("data-arrows", str(count))
+    _settled(page)
+
+
+class TestArrows:
+    def test_they_are_switched_on_and_off(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        switch = _part(page, "arrows")
+        expect(switch).not_to_be_checked()
+        expect(_part(page, "arrow-values")).to_be_hidden()
+        assert _asked(sent, "arrows") == 0
+        assert _arrow_pixels(_canvas(page)) == 0
+
+        switch.check()
+
+        _arrows_drawn(page, session)
+        assert _asked(sent, "arrows") == 1
+        # readable with the image fitted
+        assert _arrow_pixels(_canvas(page)) > 100
+        for name, value in (("arrow-cell", "8"), ("arrow-threshold", "10")):
+            expect(_part(page, name)).to_have_value(value)
+        expect(_part(page, "arrow-scaled")).to_be_checked()
+
+        _set(page, "arrow-cell", "10")
+
+        _arrows_drawn(page, session, cell=10)
+        assert _arrow_pixels(_canvas(page)) > 100
+
+        switch.uncheck()
+
+        expect(_part(page, "arrow-values")).to_be_hidden()
+        assert _part(page, "canvas").get_attribute("data-arrows") is None
+        _wait_for(page, lambda: _arrow_pixels(_canvas(page)) == 0)
+
+    def test_each_value_is_asked_with(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session(_textured())
+        _load(page, _textured())
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+
+        _set(page, "arrow-cell", "4")
+        _arrows_drawn(page, session, cell=4)
+        _set(page, "arrow-threshold", "200")
+        _arrows_drawn(page, session, cell=4, threshold=200)
+        _part(page, "arrow-scaled").uncheck()
+        _wait_for(page, lambda: _asked(sent, "arrows") == 4)
+
+        asked = _requests(sent, "arrows")[-1]
+        assert (asked["cell"], asked["threshold"], asked["scaled"]) == (4, 200, False)
+
+    def test_they_stay_with_the_prepared_image(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _part(page, "arrows").check()
+        _set(page, "arrow-cell", "3")
+        _arrows_drawn(page, session, cell=3)
+        asked = _asked(sent, "arrows")
+        plain = len(session.gradient_arrows(cell=3))
+
+        # neither a detection, a parameter, a layer nor the view asks again
+        _part(page, "detect").click()
+        _settled(page)
+        _set(page, "param-edge_min_pixels", "30")
+        _settled(page)
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        _drag(page, _at(page, 100, 100), (30, 20))
+        page.mouse.wheel(0, -300)
+        _settled(page)
+        assert _asked(sent, "arrows") == asked
+        expect(_part(page, "canvas")).to_have_attribute("data-arrows", str(plain))
+
+        _set(page, "blur", "3")
+
+        session.set_preprocessing(blur=3)
+        assert len(session.gradient_arrows(cell=3)) != plain
+        _arrows_drawn(page, session, cell=3)
+
+        other = _textured()
+        _load(page, other)
+        session.load_image(_png(other))
+        _arrows_drawn(page, session, cell=3)
+
+    def test_a_refused_value_is_reported(self, page: Page) -> None:
+        session = _session()
+        _load(page)
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+
+        _set(page, "arrow-cell", "0")
+
+        expect(_part(page, "error")).to_contain_text("cell is a whole number")
+        expect(_part(page, "arrow-cell")).to_have_value("8")
+        _arrows_drawn(page, session)
+
+    def test_a_late_answer_is_dropped(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        release = _hold(monkeypatch, "gradient_arrows")
+
+        _part(page, "arrows").check()
+        _wait_for(page, lambda: _asked(sent, "arrows") == 1)
+        for cell in ("2", "5", "4"):
+            _set(page, "arrow-cell", cell)
+        page.wait_for_timeout(100)
+        assert _asked(sent, "arrows") == 1
+        assert _part(page, "canvas").get_attribute("data-arrows") is None
+        release.set()
+
+        _arrows_drawn(page, session, cell=4)
+        assert _asked(sent, "arrows") == 2
+
+    def test_another_view_takes_a_blur_back_under_a_layer(self, page: Page) -> None:
+        widget = AnalyzerWidget(_png(_pixels()))
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _part(first, "layer").select_option("mag")
+        _part(first, "arrows").check()
+        _set(first, "arrow-cell", "3")
+        _arrows_drawn(first, widget.session, cell=3)
+        sharp = len(widget.session.gradient_arrows(cell=3))
+        _set(first, "blur", "3")
+        _wait_for(page, lambda: widget.session.preprocessing.blur == 3)
+        assert len(widget.session.gradient_arrows(cell=3)) != sharp
+        _arrows_drawn(first, widget.session, cell=3)
+        _settled(second)
+
+        _set(second, "blur", "0")
+
+        _wait_for(page, lambda: widget.session.preprocessing.blur == 0)
+        _arrows_drawn(first, widget.session, cell=3)
+
+    def test_python_changes_the_image_of_a_widget(self, page: Page) -> None:
+        widget = AnalyzerWidget(_png(_pixels()))
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        _part(view, "arrows").check()
+        _arrows_drawn(view, widget.session)
+
+        widget.session.load_image(_png(_textured()))
+        widget.refresh()
+        notebook.flush()
+
+        _arrows_drawn(view, widget.session)
+
+
+def _numbers(page: _Holder, name: str, attribute: str) -> list[float]:
+    """The numbers an element states in an attribute, none where it has none."""
+    text = _part(page, name).get_attribute(attribute)
+    return [] if not text else [float(value) for value in text.split(",")]
+
+
+def _shows(
+    page: Page, name: str, attribute: str, values: NDArray[np.float64] | list[float]
+) -> None:
+    """Wait until an element states these numbers."""
+    expected = pytest.approx(np.asarray(values).tolist(), abs=1e-6, nan_ok=True)
+    _wait_for(page, lambda: _numbers(page, name, attribute) == expected)
+
+
+def _length(row: NDArray[np.float64]) -> float:
+    return float(np.hypot(*(row[2:4] - row[:2])))
+
+
+def _along(
+    session: Session, line: int, step: float = 1.0, **values: Any
+) -> NDArray[np.float64]:
+    """The values along a line, one every ``step`` pixels from its first end."""
+    move = values.get("move")
+    row = _lines_of(session)[line] if move is None else session.moved_line(line, **move)
+    positions = np.arange(int(_length(row) / step + 1e-9) + 1) * step
+    sampled = session.line_samples(line, positions, [0.0], **values)
+    return np.asarray(sampled[0], dtype=np.float64)
+
+
+def _across(
+    session: Session,
+    line: int,
+    share: float,
+    offsets: list[float] | None = None,
+    **values: Any,
+) -> NDArray[np.float64]:
+    """The cross-section at a share of a line's length."""
+    position = share * _length(_lines_of(session)[line])
+    chosen = _OFFSETS if offsets is None else offsets
+    sampled = session.line_samples(line, [position], chosen, **values)
+    return np.asarray(sampled[:, 0], dtype=np.float64)
+
+
+def _marked(
+    page: Page, row: NDArray[np.float64], share: float, reach: float = 5.0
+) -> None:
+    """Wait until the image marks a share of a line, across the range."""
+
+    def there() -> bool:
+        ends = _numbers(page, "canvas", "data-mark")
+        if not ends:
+            return False
+        first, second = np.array(ends[:2]), np.array(ends[2:])
+        along = (row[2:4] - row[:2]) / _length(row)
+        at = row[:2] + share * (row[2:4] - row[:2])
+        return bool(
+            np.allclose((first + second) / 2, at, atol=1e-3)
+            and abs(np.hypot(*(second - first)) - 2 * reach) < 1e-3
+            and abs(float(along @ (second - first))) < 1e-3
+        )
+
+    _wait_for(page, there)
+
+
+def _full(page: Page, line: int = 3) -> Session:
+    """Load the image, show the full profile and select a line.
+
+    :return: A session with the page's lines.
+    """
+    session = _session()
+    session.detect()
+    _load(page)
+    _part(page, "full").check()
+    _row(page, line).click()
+    return session
+
+
+class TestFullProfile:
+    def test_it_is_folded_until_asked_for(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _row(page, 3).click()
+        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+        _settled(page)
+        for name in ("full", "along", "position", "profile-values"):
+            if name == "full":
+                expect(_part(page, name)).not_to_be_checked()
+            else:
+                expect(_part(page, name)).to_be_hidden()
+        assert _asked(sent, "line_samples") == 0
+        assert _part(page, "canvas").get_attribute("data-mark") is None
+
+        _part(page, "full").check()
+
+        for name in ("along", "position", "profile-values"):
+            expect(_part(page, name)).to_be_visible()
+        expect(_part(page, "along")).to_have_attribute("data-line", "3")
+        _settled(page)
+        assert _asked(sent, "line_samples") == 2
+
+        _part(page, "full").uncheck()
+        _row(page, 7).click()
+
+        expect(_part(page, "profile")).to_have_attribute("data-line", "7")
+        _settled(page)
+        expect(_part(page, "along")).to_be_hidden()
+        assert _part(page, "canvas").get_attribute("data-mark") is None
+        assert _asked(sent, "line_samples") == 2
+
+    def test_a_position_is_chosen(self, page: Page) -> None:
+        session = _full(page)
+        row = _lines_of(session)[3]
+
+        for share in (0.5, 0.25):
+            _part(page, "position").fill(str(int(share * 1000)))
+
+            cross = _across(session, 3, share)
+            _shows(page, "profile", "data-cross", cross)
+            _shows(page, "along", "data-values", _along(session, 3))
+            _shows(page, "value-at", "data-value", [float(cross[5])])
+            expect(_part(page, "value-at")).to_contain_text(
+                f"at {share * _length(row):.1f} px"
+            )
+            _marked(page, row, share)
+        shown = _shot(page, "profile")
+        red = (shown[..., 0] > 180) & (shown[..., 1] < 90) & (shown[..., 2] < 90)
+        assert int(red.sum()) > 20
+
+        _row(page, 7).click()
+
+        # the position is kept as a share of the next line's length
+        _shows(page, "profile", "data-cross", _across(session, 7, 0.25))
+        _marked(page, _lines_of(session)[7], 0.25)
+
+        page.mouse.click(*_at(page, 5, 5))
+
+        expect(_part(page, "value-at")).to_have_text("")
+        assert _part(page, "canvas").get_attribute("data-mark") is None
+        assert _part(page, "along").get_attribute("data-values") is None
+
+    def test_a_wider_range_and_finer_offsets(self, page: Page) -> None:
+        session = _full(page)
+
+        _set(page, "profile-range", "8")
+        _set(page, "profile-per", "4")
+
+        offsets = [at / 4 for at in range(-32, 33)]
+        _shows(page, "profile", "data-offsets", offsets)
+        mean, _ = session.profile(3, offsets)
+        _shows(page, "profile", "data-mean", mean)
+        _shows(page, "profile", "data-cross", _across(session, 3, 0.5, offsets))
+        _marked(page, _lines_of(session)[3], 0.5, reach=8)
+
+    def test_the_sampling_and_interpolation_are_asked_with(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _full(page)
+
+        _set(page, "profile-step", "2.5")
+        _part(page, "profile-interpolation").select_option("bicubic")
+
+        along = _along(session, 3, 2.5, interpolation="bicubic")
+        _shows(page, "along", "data-values", along)
+        mean, _ = session.profile(3, _OFFSETS, step=2.5, interpolation="bicubic")
+        _shows(page, "profile", "data-mean", mean)
+        across = _across(session, 3, 0.5, interpolation="bicubic")
+        _shows(page, "profile", "data-cross", across)
+        asked = _requests(sent, "profile")[-1]
+        assert (asked["step"], asked["interpolation"]) == (2.5, "bicubic")
+
+    def test_the_values_are_held_in_their_range(self, page: Page) -> None:
+        _full(page)
+
+        for name, given, used in (
+            ("profile-range", "500", "50"),
+            ("profile-range", "-1", "1"),
+            ("profile-per", "100", "40"),
+            ("profile-per", "2.4", "2"),
+            ("profile-step", "0", "0.1"),
+        ):
+            _set(page, name, given)
+            expect(_part(page, name)).to_have_value(used)
+        _settled(page)
+        expect(_part(page, "error")).to_have_text("")
+
+    def test_the_shown_layer_is_sampled(self, page: Page) -> None:
+        session = _full(page)
+
+        _part(page, "layer").select_option("mag")
+
+        expect(_part(page, "along")).to_have_attribute("data-layer", "mag")
+        _shows(page, "along", "data-values", _along(session, 3, layer="mag"))
+        _shows(page, "profile", "data-cross", _across(session, 3, 0.5, layer="mag"))
+
+    def test_it_follows_a_move_and_an_undo(self, page: Page) -> None:
+        session = _full(page)
+        row = _lines_of(session)[3].copy()
+        _part(page, "tab-lines").click()
+
+        _part(page, "move-end").fill("-10")
+
+        move = {"end": -10.0}
+        moved = session.moved_line(3, **move)
+        _shows(page, "along", "data-values", _along(session, 3, move=move))
+        _marked(page, moved, 0.5)
+
+        _part(page, "keep").click()
+
+        session.move_line(3, **move)
+        _shows(page, "along", "data-values", _along(session, 3))
+        _marked(page, moved, 0.5)
+
+        _part(page, "undo").click()
+
+        session.undo()
+        _shows(page, "along", "data-values", _along(session, 3))
+        _marked(page, row, 0.5)
+
+    def test_the_cross_section_follows_a_slider_faster_than_the_answers(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _full(page)
+        _shows(page, "profile", "data-cross", _across(session, 3, 0.5))
+        _settled(page)
+        asked = _asked(sent, "line_samples")
+        # before the calls are held, which would hold these too
+        crosses = {share: _across(session, 3, share) for share in (0.6, 0.7, 0.8)}
+        calls = _OneAtATime(monkeypatch, "line_samples")
+
+        _part(page, "position").fill("600")
+        _wait_for(page, lambda: _asked(sent, "line_samples") == asked + 1)
+        # the slider has moved on each time an answer arrives, which still shows
+        for answered, next_value in ((0.6, "700"), (0.7, "800")):
+            _part(page, "position").fill(next_value)
+            calls.release()
+            _shows(page, "profile", "data-cross", crosses[answered])
+            expect(_part(page, "value-at")).to_contain_text(
+                f"at {answered * _length(_lines_of(session)[3]):.1f} px"
+            )
+        calls.release()
+
+        _shows(page, "profile", "data-cross", crosses[0.8])
+        _settled(page)
+        assert _asked(sent, "line_samples") == asked + 3
+
+    def test_one_cross_section_is_asked_for_at_a_time(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _full(page)
+        _shows(page, "profile", "data-cross", _across(session, 3, 0.5))
+        _settled(page)
+        asked = _asked(sent, "line_samples")
+        release = _hold(monkeypatch, "line_samples")
+
+        for value in ("600", "700", "800", "900"):
+            _part(page, "position").fill(value)
+        _wait_for(page, lambda: _asked(sent, "line_samples") == asked + 1)
+        page.wait_for_timeout(100)
+        assert _asked(sent, "line_samples") == asked + 1
+        # the image follows the pointer at once
+        _marked(page, _lines_of(session)[3], 0.9)
+        release.set()
+
+        _shows(page, "profile", "data-cross", _across(session, 3, 0.9))
+        _settled(page)
+        assert _asked(sent, "line_samples") == asked + 2
+
+
+def _surface_of(page: Page, session: Session, line: int, **values: Any) -> None:
+    """Wait until the page draws the surface the session gives for a line."""
+    expected = session.quality_surface(line, **values)
+    surface = _part(page, "surface")
+    expect(surface).to_have_attribute("data-line", str(line))
+    _shows(page, "surface", "data-value", [expected.value])
+    best = [expected.best_shift, expected.best_rotation, expected.best_value]
+    _shows(page, "surface", "data-best", best)
+    grid = [float(expected.values.min()), float(expected.values.max())]
+    _shows(page, "surface", "data-grid", [len(expected.values), *grid])
+
+
+def _surface(page: Page, line: int = 3) -> Session:
+    """Load the image, show the surface view and select a line.
+
+    :return: A session with the page's lines.
+    """
+    session = _session()
+    session.detect()
+    _load(page)
+    _part(page, "show-surface").click()
+    _row(page, line).click()
+    return session
+
+
+def _colors(shot: NDArray[np.int16]) -> int:
+    return len(np.unique(shot.reshape(-1, 3), axis=0))
+
+
+class TestSurface:
+    def test_a_chosen_line_is_drawn_with_both_marks(self, page: Page) -> None:
+        session = _session()
+        session.detect()
+        _load(page)
+        expect(_part(page, "surface")).to_be_hidden()
+
+        _part(page, "show-surface").click()
+
+        expect(_part(page, "show-surface")).to_have_attribute("aria-selected", "true")
+        expect(_part(page, "profile")).to_be_hidden()
+        expect(_part(page, "surface-caption")).to_contain_text("Select a line")
+        assert _colors(_shot(page, "surface")) == 1
+
+        _row(page, 3).click()
+
+        _surface_of(page, session, 3)
+        expect(_part(page, "surface-current")).to_contain_text(
+            "current: shift 0 px, rotation 0\u00b0, value "
+        )
+        expect(_part(page, "surface-best")).to_contain_text("best: shift ")
+        expect(_part(page, "surface-range")).to_contain_text("values ")
+        _settled(page)
+        assert _colors(_shot(page, "surface")) > 50
+
+    def test_it_is_turned_and_reset(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        _settled(page)
+        surface = _part(page, "surface")
+        expect(surface).to_have_attribute("data-view", "-35,30")
+        first = _shot(page, "surface")
+        box = surface.bounding_box()
+        assert box is not None
+        middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+        page.mouse.move(*middle)
+        page.mouse.down()
+        page.mouse.move(middle[0] + 80, middle[1] + 40, steps=4)
+        page.mouse.up()
+
+        expect(surface).to_have_attribute("data-view", "5,50")
+        _wait_for(page, lambda: bool((_shot(page, "surface") != first).any()))
+        # neither a press without the button nor a turn past the top does more
+        page.mouse.move(*middle)
+        expect(surface).to_have_attribute("data-view", "5,50")
+        page.mouse.down()
+        page.mouse.move(middle[0], middle[1] + 500, steps=2)
+        page.mouse.up()
+        expect(surface).to_have_attribute("data-view", "5,90")
+
+        _part(page, "surface-reset").click()
+
+        expect(surface).to_have_attribute("data-view", "-35,30")
+        _wait_for(page, lambda: bool((_shot(page, "surface") == first).all()))
+        assert _asked(sent, "surface") == 1
+
+    def test_nothing_is_asked_while_another_view_is_shown(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        session.detect()
+        _load(page)
+        _part(page, "full").check()
+        _row(page, 3).click()
+        expect(_part(page, "along")).to_have_attribute("data-line", "3")
+        _settled(page)
+        assert _asked(sent, "surface") == 0
+
+        _part(page, "show-surface").click()
+        expect(_part(page, "full")).to_be_hidden()
+        _surface_of(page, session, 3)
+        _settled(page)
+        profiles, samples = _asked(sent, "profile"), _asked(sent, "line_samples")
+        _row(page, 7).click()
+        _surface_of(page, session, 7)
+        _settled(page)
+        assert _asked(sent, "surface") == 2
+        assert _asked(sent, "profile") == profiles
+        assert _asked(sent, "line_samples") == samples
+        assert _part(page, "canvas").get_attribute("data-mark") is None
+
+        _part(page, "show-profile").click()
+
+        expect(_part(page, "profile")).to_have_attribute("data-line", "7")
+        _row(page, 5).click()
+        expect(_part(page, "profile")).to_have_attribute("data-line", "5")
+        _settled(page)
+        assert _asked(sent, "surface") == 2
+
+    def test_the_values_are_asked_with(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        for name, value in (("shift", "1"), ("rotation", "1"), ("samples", "41")):
+            expect(_part(page, f"surface-{name}")).to_have_value(value)
+        expect(_part(page, "surface-interpolation")).to_have_value("bilinear")
+
+        _set(page, "surface-shift", "2")
+        _set(page, "surface-rotation", "3")
+        _set(page, "surface-samples", "21")
+        _part(page, "surface-interpolation").select_option("bicubic")
+
+        values = {"shift": 2.0, "rotation": 3.0, "samples": 21}
+        _surface_of(page, session, 3, interpolation="bicubic", **values)
+        asked = _requests(sent, "surface")[-1]
+        assert {name: asked[name] for name in values} == values
+        assert asked["interpolation"] == "bicubic"
+
+    def test_a_refused_value_is_reported(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+
+        _set(page, "surface-samples", "4")
+
+        expect(_part(page, "error")).to_contain_text("samples is")
+        expect(_part(page, "surface-samples")).to_have_value("41")
+        _settled(page)
+        _surface_of(page, session, 3)
+        # what is drawn is not asked for again
+        assert _asked(sent, "surface") == 2
+
+    def test_it_follows_a_move_an_undo_and_a_detection(self, page: Page) -> None:
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        _part(page, "tab-lines").click()
+
+        _part(page, "move-shift").fill("0.5")
+
+        move = {"shift": 0.5}
+        _surface_of(page, session, 3, move=move)
+
+        _part(page, "keep").click()
+        session.move_line(3, **move)
+        _surface_of(page, session, 3)
+
+        _part(page, "undo").click()
+        session.undo()
+        _surface_of(page, session, 3)
+
+        _part(page, "tab-detect").click()
+        _set(page, "blur", "3")
+
+        expect(_part(page, "surface-caption")).to_contain_text("Select a line")
+        assert _part(page, "surface").get_attribute("data-line") is None
+        _settled(page)
+        _row(page, 3).click()
+        session.set_preprocessing(blur=3)
+        session.detect()
+        _surface_of(page, session, 3)
+
+    def test_a_refused_move_is_asked_for_once(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        _part(page, "tab-lines").click()
+
+        _part(page, "move-end-value").fill("-500")
+
+        expect(_part(page, "error")).to_contain_text("no line of a finite length")
+        _settled(page)
+        page.wait_for_timeout(300)
+        assert _asked(sent, "surface") == 2
+        # the surface of the line as it was is not that of the refused move
+        assert _part(page, "surface").get_attribute("data-line") is None
+
+        _part(page, "move-end-value").fill("0")
+
+        _surface_of(page, session, 3)
+        _settled(page)
+        assert _asked(sent, "surface") == 3
+
+    @pytest.mark.parametrize("values", [False, True])
+    def test_a_failure_for_a_moved_line_ends(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch, values: bool
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+
+        def broken(*arguments: Any, **options: Any) -> Any:
+            raise AnalyzerError("no surface today")
+
+        monkeypatch.setattr(Session, "quality_surface", broken)
+        _part(page, "tab-lines").click()
+        if values:
+            # a value changes along with the line
+            _part(page, "surface-samples").evaluate("input => input.value = '21'")
+            _part(page, "surface-samples").dispatch_event("input")
+
+        _part(page, "move-shift").fill("0.5")
+        if values:
+            _part(page, "surface-samples").dispatch_event("change")
+
+        expect(_part(page, "error")).to_contain_text("no surface today")
+        _settled(page)
+        asked = _asked(sent, "surface")
+        page.wait_for_timeout(300)
+        assert _asked(sent, "surface") == asked <= 4
+        assert _part(page, "surface").get_attribute("data-line") is None
+
+    def test_one_surface_is_asked_for_at_a_time(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        release = _hold(monkeypatch, "quality_surface")
+        session = _surface(page)
+        _wait_for(page, lambda: _asked(sent, "surface") == 1)
+
+        _row(page, 5).click()
+        _row(page, 7).click()
+        page.wait_for_timeout(100)
+        assert _asked(sent, "surface") == 1
+        assert _part(page, "surface").get_attribute("data-line") is None
+        release.set()
+
+        _surface_of(page, session, 7)
+        _settled(page)
+        assert _asked(sent, "surface") == 2
+
+
+class _OneAtATime:
+    """Lets the calls of a session's method through one by one."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+        self._passes = threading.Semaphore(0)
+        method = getattr(Session, name)
+
+        def held(*arguments: Any, **options: Any) -> Any:
+            self._passes.acquire(timeout=10)
+            return method(*arguments, **options)
+
+        monkeypatch.setattr(Session, name, held)
+
+    def release(self) -> None:
+        self._passes.release()
+
+
 class _Notebook:
     """A page on which views of one widget talk to it, as in a notebook."""
 

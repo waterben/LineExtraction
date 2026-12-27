@@ -47,15 +47,23 @@ Covers: The quality of a line is sampled over shift and rotation; Gradient arrow
 Depends: WP-002
 Covers: Gradient arrows are drawn over the image; The full profile of a selected line is shown; The quality surface of a selected line is shown
 
-- [ ] 3.1 Draw gradient arrows over the image on request
+- [x] 3.1 Draw gradient arrows over the image on request
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no arrows
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.2 Show the full profile of the selected line
+  - Outcome: an `arrows` switch beside `shown` with cell, threshold and scaled; the arrows are one instanced `LINES` draw in WebGL, under the lines, asked for one request at a time and dropped where the image or a value has changed. Red seen (no `arrows` control), then `web-check` and `test-browser` pass (96).
+    After review: the arrows are asked for again where another view takes a preprocessing back while a layer is shown, and the page starts with blocks of 8 (D-007). Tests seen failing first; `test-browser` passes (116).
+
+- [x] 3.2 Show the full profile of the selected line
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page draws the mean alone, at fixed offsets
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.3 Show the quality surface of the selected line, rotatable
+  - Outcome: a `full` switch, off at first, adds the values, the cross-section, the along plot, the position slider and the value there, and marks the position in the image; only then are line samples asked for, the cross-section one request at a time. A number outside its range is set to the nearest one inside (range from 1, sample distance from 0.1). Red seen (no `full` control), then `web-check` and `test-browser` pass (104).
+    After review: while the position slider is dragged, each answer shows, then the latest place is asked for. Test seen failing first; `test-browser` passes (116).
+
+- [x] 3.3 Show the quality surface of the selected line, rotatable
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no surface
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`, `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+  - Outcome: the figure switches between `Profile` and `Surface`; the surface is painted back to front on a 2D canvas with mesh lines, axes, both marks and their text, is turned by dragging without a request, and is asked for one request at a time, only while shown. The backlog's entry is removed. Red seen (no `show-surface`), then `web-check` and `test-browser` pass (111), as do `lint`, `format-check-py`, `typecheck-py`, `hollow-tests-check`, `bazel test //python/lsfm_analyzer:all`, `openspec validate --strict` and `task-format-check` (after giving decision D-006 a work package as its scope).
+    After review: a failed request is not sent again, and a surface of the line as it was is taken away; before, a refused move repeated the request without end. Tests seen failing first; `web-check`, `test-browser` (116), `lint`, `format-check-py` and `hollow-tests-check` pass.
