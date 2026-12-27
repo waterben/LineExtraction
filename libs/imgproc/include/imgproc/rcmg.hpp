@@ -16,8 +16,40 @@
 
 #include <imgproc/gradient.hpp>
 #include <imgproc/morphological_gradient.hpp>
+#include <utility/check.hpp>
+
+#include <algorithm>
 
 namespace lsfm {
+
+namespace detail {
+
+/// @brief Window size RCMGradient uses for the size asked for.
+///
+/// Time grows with the fourth power of the size for color images, and memory
+/// with its square for every column, so a large window does not return.
+/// @param mask Window size asked for.
+/// @return The size, 3 for any smaller one.
+/// @throws cv::Exception If the size is above 15.
+inline int checkMaskSize(int mask) { return checkBetween("grad_mask_size", std::max(mask, 3), 3, 15); }
+
+/// @brief Refuse a window and a number of pairs to reject that take too long on color images.
+///
+/// Every rejected pair is another search over all pairs of the window. The
+/// searches of one window compare at most 2^17 pairs, which is every number of
+/// rejected pairs up to a size of 9, and 4 pairs at a size of 15.
+/// @param mask Window size, from 3 to 15.
+/// @param rejection Number of pairs to reject. At most half the pixels count.
+/// @throws cv::Exception If the searches would compare more pairs.
+inline void checkColorRejection(int mask, int rejection) {
+  const int pixels = mask * mask;
+  const int most = (1 << 17) / (pixels * (pixels - 1) / 2) - 1;
+  if (std::clamp(rejection, 0, pixels / 2 - 1) > most)
+    CV_Error(cv::Error::StsOutOfRange,
+             cv::format("grad_rejection must be at most %d for a grad_mask_size of %d, not %d", most, mask, rejection));
+}
+
+}  // namespace detail
 
 /// @brief Robust Colour Morphological Gradient (RCMG) edge detector.
 ///
@@ -64,18 +96,19 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
   typedef Range<DT> DirectionRange;  ///< Range type for direction values.
 
   /// @brief Construct an RCMG gradient operator.
-  /// @param mask Window size for computing differences (default: 3, meaning 3x3).
+  /// @param mask Window size for computing differences (default: 3, meaning 3x3; at most 15).
   /// @param s Number of vector pairs to reject for noise reduction (default: 0).
   /// @param cn Norm type: cv::NORM_L1, cv::NORM_L2, cv::NORM_L2SQR (default: L2SQR).
   /// @param int_lower Lower bound of input intensity range.
   /// @param int_upper Upper bound of input intensity range.
+  /// @throws cv::Exception If mask is above 15.
   RCMGradient(int mask = 3,
               int s = 0,
               int cn = cv::NORM_L2SQR,
               IT int_lower = std::numeric_limits<IT>::lowest(),
               IT int_upper = std::numeric_limits<IT>::max())
       : Gradient<IT, GT, MT, DT>(int_lower, int_upper),
-        mask_(mask < 3 ? 3 : mask),
+        mask_(detail::checkMaskSize(mask)),
         s_(s),
         norm_(cn),
         mag_(),
@@ -96,13 +129,11 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
   }
 
   /// @brief Get or set the window (mask) size.
-  /// @param ms Optional new mask size (must be >= 3).
+  /// @param ms Optional new mask size, at most 15; below 3 means 3.
   /// @return Current mask size.
+  /// @throws cv::Exception If the new size is above 15; the old one then stays.
   Value maskSize(const Value& ms = Value::NAV()) {
-    if (ms.type()) {
-      int m = ms;
-      mask_ = (m < 3) ? 3 : m;
-    }
+    if (ms.type()) mask_ = detail::checkMaskSize(ms.getInt());
     return mask_;
   }
 
@@ -131,7 +162,10 @@ class RCMGradient : public Gradient<IT, GT, MT, DT> {
   /// pixels at the left and top, mask / 2 at the right and bottom.
   /// At least one pair is kept, however large the number of pairs to reject is.
   /// @param img Input multi-channel image.
+  /// @throws cv::Exception If the mask and the rejection together take too many comparisons: more than
+  ///     4 rejected pairs at a mask of 15, 8 at 13 and 17 at 11. Smaller masks take any number.
   void process(const cv::Mat& img) {
+    detail::checkColorRejection(mask_, s_);
     dir_done_ = false;
     core_.compute(img, mag_, gx_, gy_, mask_, s_, norm_);
   }
@@ -265,18 +299,19 @@ class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
   typedef Range<DT> DirectionRange;  ///< Range type for direction values.
 
   /// @brief Construct a single-channel RCMG gradient operator.
-  /// @param mask Window size for computing differences (default: 3).
+  /// @param mask Window size for computing differences (default: 3; at most 15).
   /// @param s Number of pairs to reject for noise reduction (default: 0).
   /// @param nt Norm type (default: cv::NORM_L2SQR).
   /// @param int_lower Lower bound of input intensity range.
   /// @param int_upper Upper bound of input intensity range.
+  /// @throws cv::Exception If mask is above 15.
   RCMGradient(int mask = 3,
               int s = 0,
               int nt = cv::NORM_L2SQR,
               IT int_lower = std::numeric_limits<IT>::lowest(),
               IT int_upper = std::numeric_limits<IT>::max())
       : Gradient<IT, GT, MT, DT>(int_lower, int_upper),
-        mask_(mask < 3 ? 3 : mask),
+        mask_(detail::checkMaskSize(mask)),
         s_(s),
         norm_(nt),
         mag_(),
@@ -295,13 +330,11 @@ class RCMGradient<IT, 1, GT, MT, DT, DO> : public Gradient<IT, GT, MT, DT> {
   }
 
   /// @brief Get or set the window (mask) size.
-  /// @param ms Optional new mask size (must be >= 3).
+  /// @param ms Optional new mask size, at most 15; below 3 means 3.
   /// @return Current mask size.
+  /// @throws cv::Exception If the new size is above 15; the old one then stays.
   Value maskSize(const Value& ms = Value::NAV()) {
-    if (ms.type()) {
-      int m = ms;
-      mask_ = (m < 3) ? 3 : m;
-    }
+    if (ms.type()) mask_ = detail::checkMaskSize(ms.getInt());
     return mask_;
   }
 

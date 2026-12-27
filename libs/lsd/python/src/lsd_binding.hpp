@@ -122,6 +122,16 @@ void bind_lsd_houghp(py::module_& m, const std::string& suffix);
 // Detectors that exist in double precision only
 // ============================================================================
 
+/// @brief A detector that knows whether it has detected.
+///
+/// The filters of some edge sources have gradients of their own size before the
+/// first image, so the detector's layers do not tell.
+/// @tparam DET Detector type
+template <class DET>
+struct Tracked : DET {
+  bool detected{false};  ///< Whether detect() of the Python class has run.
+};
+
 /// @brief Bind a default constructed detector whose detect() checks the image.
 ///
 /// detect() reads a copy of the image, without the interpreter lock, so that
@@ -134,20 +144,21 @@ void bind_lsd_houghp(py::module_& m, const std::string& suffix);
 /// @param channels Number of channels the images of detect() have
 /// @return The registered class, to add methods to
 template <class DET>
-py::class_<DET, LsdBase<double, Vec2>> bind_checked_detector(py::module_& m,
-                                                             const char* name,
-                                                             const std::string& doc,
-                                                             int channels = 1) {
-  py::class_<DET, LsdBase<double, Vec2>> cls(m, name, doc.c_str());
+py::class_<Tracked<DET>, LsdBase<double, Vec2>> bind_checked_detector(py::module_& m,
+                                                                      const char* name,
+                                                                      const std::string& doc,
+                                                                      int channels = 1) {
+  py::class_<Tracked<DET>, LsdBase<double, Vec2>> cls(m, name, doc.c_str());
   cls.def(py::init<>())
       .def(
           "detect",
-          [channels](DET& detector, const cv::Mat& image) {
+          [channels](Tracked<DET>& detector, const cv::Mat& image) {
             if (image.empty() || image.depth() != CV_8U || image.channels() != channels)
               throw std::invalid_argument("detect needs a non empty uint8 image with " + std::to_string(channels) +
                                           (channels == 1 ? " channel" : " channels"));
             py::gil_scoped_release release;
             detector.detect(image.clone());
+            detector.detected = true;
           },
           py::arg("image"),
           channels == 1 ? "Detect line segments in a uint8 grayscale image."
@@ -159,12 +170,18 @@ py::class_<DET, LsdBase<double, Vec2>> bind_checked_detector(py::module_& m,
 /// @tparam DET Edge linking detector type, as LsdEL
 /// @param cls The registered class
 template <class DET>
-void def_segment_map(py::class_<DET, LsdBase<double, Vec2>>& cls) {
+void def_segment_map(py::class_<Tracked<DET>, LsdBase<double, Vec2>>& cls) {
   cls.def(
       "segment_map",
-      [](const DET& det) { return segmentMap(det.segments(), det.indexes(), det.edgeSource().gx().size()); },
+      [](const Tracked<DET>& detector) {
+        // LsdBase.detect runs a detection too, which its pixels then show
+        const bool none = !detector.detected && detector.indexes().empty();
+        return segmentMap(detector.segments(), detector.indexes(),
+                          none ? cv::Size() : detector.edgeSource().gx().size());
+      },
       py::call_guard<py::gil_scoped_release>(),
-      "Get a new int32 image holding at each pixel the index of its edge segment, and -1 outside every segment.");
+      "Get a new int32 image holding at each pixel the index of its edge segment, and -1 outside every segment.\n"
+      "It is empty before the first detect.");
 }
 
 /// @brief Bind LsdED_f64, LsdES_f64 and LsdHough_f64.
