@@ -255,6 +255,74 @@ class TestRequests:
         # the far offset leaves the image, which only a buffer can say
         assert np.isnan(arrays["mean"][-1])
 
+    def test_a_surface_is_answered(self) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "detect"})
+        values: dict[str, Any] = {
+            "shift": 2,
+            "rotation": 3.0,
+            "samples": 11,
+            "interpolation": "bicubic",
+            "move": {"shift": 1.0},
+        }
+        reply, arrays = ask(handler, {"op": "surface", "line": 1, **values})
+        expected = session.quality_surface(1, **values)
+        assert arrays["values"].dtype == np.float64
+        assert arrays["values"].shape == (11, 11)
+        np.testing.assert_array_equal(arrays["values"], expected.values)
+        for name in ("value", "best_shift", "best_rotation", "best_value"):
+            assert reply[name] == getattr(expected, name)
+        _, arrays = ask(handler, {"op": "surface", "line": 0})
+        np.testing.assert_array_equal(
+            arrays["values"], session.quality_surface(0).values
+        )
+        assert arrays["values"].shape == (41, 41)
+
+    def test_arrows_are_answered(self) -> None:
+        handler, session = loaded()
+        _, arrays = ask(handler, {"op": "arrows"})
+        assert arrays["arrows"].dtype == np.float32
+        np.testing.assert_array_equal(arrays["arrows"], session.gradient_arrows())
+        header = {"op": "arrows", "cell": 4, "threshold": 0.5, "scaled": False}
+        _, arrays = ask(handler, header)
+        expected = session.gradient_arrows(cell=4, threshold=0.5, scaled=False)
+        np.testing.assert_array_equal(arrays["arrows"], expected)
+        _, arrays = ask(handler, {"op": "arrows", "threshold": 1e9})
+        assert arrays["arrows"].shape == (0, 4)
+
+    def test_the_points_of_a_line_are_answered(self) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "detect"})
+        header = {
+            "op": "line_samples",
+            "line": 0,
+            "positions": [0, 2.5, 1000],
+            "offsets": [-3, 3],
+        }
+        _, arrays = ask(handler, header)
+        assert arrays["values"].dtype == np.float64
+        expected = session.line_samples(0, [0, 2.5, 1000], [-3, 3])
+        np.testing.assert_array_equal(arrays["values"], expected)
+        assert np.isnan(arrays["values"][:, -1]).all()
+        values: dict[str, Any] = {
+            "layer": "mag",
+            "interpolation": "nearest",
+            "move": {"shift": 1.0},
+        }
+        _, arrays = ask(handler, {**header, **values})
+        expected = session.line_samples(0, [0, 2.5, 1000], [-3, 3], **values)
+        np.testing.assert_array_equal(arrays["values"], expected)
+
+    def test_a_profile_takes_a_sampling(self) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "detect"})
+        values: dict[str, Any] = {"step": 0.5, "interpolation": "bicubic"}
+        header = {"op": "profile", "line": 0, "offsets": [-1, 0.5], **values}
+        _, arrays = ask(handler, header)
+        mean, deviation = session.profile(0, [-1, 0.5], **values)
+        np.testing.assert_array_equal(arrays["mean"], mean)
+        np.testing.assert_array_equal(arrays["deviation"], deviation)
+
     def test_a_move_is_previewed(self) -> None:
         handler, session = loaded()
         _, detected = ask(handler, {"op": "detect"})
@@ -503,6 +571,47 @@ class TestRequests:
                 {"op": "profile", "line": 0, "offsets": [0], "move": {"up": 1}},
                 [],
                 "no value 'up'",
+            ),
+            ({"op": "surface"}, [], "needs the field line"),
+            ({"op": "surface", "line": "0"}, [], "no line"),
+            ({"op": "surface", "line": 0, "samples": 1001}, [], "samples"),
+            ({"op": "surface", "line": 0, "shift": None}, [], "shift"),
+            ({"op": "surface", "line": 0, "move": {"up": 1}}, [], "no value 'up'"),
+            ({"op": "surface", "line": 0, "rotate": 1}, [], "no field 'rotate'"),
+            ({"op": "arrows", "cell": 0}, [], "cell"),
+            ({"op": "arrows", "threshold": None}, [], "threshold"),
+            ({"op": "arrows", "scaled": "no"}, [], "scaled"),
+            ({"op": "arrows", "line": 0}, [], "no field 'line'"),
+            ({"op": "profile", "line": 0, "offsets": [0], "step": 0}, [], "step"),
+            (
+                {"op": "profile", "line": 0, "offsets": [0], "interpolation": 1},
+                [],
+                "interpolation",
+            ),
+            (
+                {"op": "line_samples", "line": 0, "positions": [0]},
+                [],
+                "needs the field offsets",
+            ),
+            (
+                {"op": "line_samples", "line": 0, "offsets": [0]},
+                [],
+                "needs the field positions",
+            ),
+            (
+                {"op": "line_samples", "line": 0, "positions": "0", "offsets": [0]},
+                [],
+                "positions",
+            ),
+            (
+                {
+                    "op": "line_samples",
+                    "line": 0,
+                    "positions": [0] * 10_001,
+                    "offsets": [0] * 1000,
+                },
+                [],
+                "ten million",
             ),
             ({"op": "preview_line"}, [], "needs the field line"),
             ({"op": "preview_line", "line": 0, "shift": None}, [], "shift"),

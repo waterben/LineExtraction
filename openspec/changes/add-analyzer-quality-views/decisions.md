@@ -22,3 +22,8 @@ Why: the application has no plot along the line, and the request names one.
 ## D-005 -- 2026-12-27 -- proposal -- open
 What: one surface style (filled and meshed) and a reset button; no view-fitting buttons, no fast interpolation, no sample-count mode, no switches to hide a curve; profile defaults stay as the page samples today.
 Why: how much of the application's controls "full profile view" and "only one drawing style" cover.
+
+## D-006 -- 2026-12-27 -- apply -- open
+What: an `arrows` request whose cell cuts the image into more than ten million blocks is refused. A `profile` that would take more than a hundred million samples in all (offsets times samples along the line) is refused. A `surface` that would read more than a thousand million pixels over all its positions is refused. `line_samples` keeps the library's ten million values.
+Why: a client chooses these sizes, and one request must not exhaust the memory or the machine; raw pixels have no pixel limit of their own.
+

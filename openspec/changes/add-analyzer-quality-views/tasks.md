@@ -26,18 +26,21 @@ Covers: The quality of a line is sampled over shift and rotation; Gradient arrow
 Depends: WP-001
 Covers: The quality of a line is sampled over shift and rotation; Gradient arrows are computed from the image; A line is sampled at points; Surfaces, arrows and samples travel as arrays
 
-- [ ] 2.1 Answer the quality surface of a line
+- [x] 2.1 Answer the quality surface of a line
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- fail today because there is no surface
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.2 Answer gradient arrows, and time the surface and the arrows
+  - Outcome: `Session.quality_surface` returns a `QualitySurface`; op `surface` answers the four values in the header and the grid as array `values`. The session keeps the `SobelGradient` object and drops it where the prepared image is replaced. Red seen (29 new tests failed), then `bazel test //python/lsfm_analyzer:all` 6/6, `typecheck-py`, `lint-py` pass.
+- [x] 2.2 Answer gradient arrows, and time the surface and the arrows
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- fail today because there are no arrows
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/benchmark.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`, `bazel run --config=release //python/lsfm_analyzer:benchmark`
-- [ ] 2.3 Answer the points of a line and a profile with a chosen sampling
+  - Outcome: `Session.gradient_arrows` and op `arrows`; a cell that cuts the image into more than ten million blocks is refused (D-006). Red seen (25 new tests failed), then `bazel test //python/lsfm_analyzer:all` 6/6. Benchmark, release, 2 MP, four cores, first / median with the gradient kept: `arrows` 87.6 / 83.7 ms (13,228,960 bytes), `surface` 41 samples 6.5 / 0.8 ms, 101 samples 9.0 / 3.7 ms, on the longest line, 186 px.
+- [x] 2.3 Answer the points of a line and a profile with a chosen sampling
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- fail today because neither exists
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
+  - Outcome: `Session.line_samples` and op `line_samples`; `profile` takes `step` and `interpolation`, bounded as D-006 says. Red seen (43 new tests failed), then `bazel test //python/lsfm_analyzer:all` 6/6.
 
 ## 3. WP-003 The page shows them
 

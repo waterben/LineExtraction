@@ -98,6 +98,7 @@ py_test(
     main = "tests/test_session.py",
     deps = [
         ":lsfm_analyzer",
+        "//libs/algorithm/python:le_algorithm_py",
         "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
         "//libs/lsd/python:le_lsd_py",

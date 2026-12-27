@@ -305,14 +305,50 @@ def _layer_value(
     return {"value": _number(value)}, []
 
 
+#: The fields of a profile request besides the line and the offsets.
+_PROFILE_FIELDS = ("layer", "move", "step", "interpolation")
+
+#: The fields of a line samples request besides the line and the points.
+_SAMPLE_FIELDS = ("layer", "interpolation", "move")
+
+
 def _profile(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
-    mean, deviation = session.profile(
-        header["line"],
-        header["offsets"],
-        layer=header.get("layer"),
-        move=header.get("move"),
-    )
+    values = {name: header[name] for name in _PROFILE_FIELDS if name in header}
+    mean, deviation = session.profile(header["line"], header["offsets"], **values)
     return {}, [_Array("mean", mean), _Array("deviation", deviation)]
+
+
+def _line_samples(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    values = {name: header[name] for name in _SAMPLE_FIELDS if name in header}
+    samples = session.line_samples(
+        header["line"], header["positions"], header["offsets"], **values
+    )
+    return {}, [_Array("values", samples)]
+
+
+#: The fields of a surface request besides the line.
+_SURFACE_FIELDS = ("shift", "rotation", "samples", "interpolation", "move")
+
+
+def _surface(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    values = {name: header[name] for name in _SURFACE_FIELDS if name in header}
+    surface = session.quality_surface(header["line"], **values)
+    fields = {
+        name: _number(getattr(surface, name))
+        for name in ("value", "best_shift", "best_rotation", "best_value")
+    }
+    return fields, [_Array("values", surface.values)]
+
+
+#: The fields of an arrows request.
+_ARROW_FIELDS = ("cell", "threshold", "scaled")
+
+
+def _arrows(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    values = {name: header[name] for name in _ARROW_FIELDS if name in header}
+    return {}, [_Array("arrows", session.gradient_arrows(**values))]
 
 
 _OPERATIONS = {
@@ -333,7 +369,12 @@ _OPERATIONS = {
     "layers": _Operation(_layers),
     "layer_image": _Operation(_layer_image, ("layer",)),
     "layer_value": _Operation(_layer_value, ("layer", "x", "y")),
-    "profile": _Operation(_profile, ("line", "offsets"), ("layer", "move")),
+    "profile": _Operation(_profile, ("line", "offsets"), _PROFILE_FIELDS),
+    "line_samples": _Operation(
+        _line_samples, ("line", "positions", "offsets"), _SAMPLE_FIELDS
+    ),
+    "surface": _Operation(_surface, ("line",), _SURFACE_FIELDS),
+    "arrows": _Operation(_arrows, optional=_ARROW_FIELDS),
     "preview_line": _Operation(_preview_line, ("line",), _MOVE_FIELDS),
     "move_line": _Operation(_move_line, ("line",), _MOVE_FIELDS),
     "set_line": _Operation(_set_line, ("line", "endpoints")),

@@ -75,6 +75,53 @@ session.undo()  # takes back the last step
 Path("repeat.py").write_text(session.script())
 ```
 
+The quality of a line, the mean linear Sobel magnitude of the prepared image
+along it, can be sampled around it:
+
+```python
+surface = session.quality_surface(0, shift=2.0, rotation=1.0, samples=41)
+surface.values  # float64, one row per rotation and one column per shift
+surface.value  # at the line as it is, the middle of the grid
+surface.best_shift, surface.best_rotation, surface.best_value  # the optimizer's
+```
+
+Shift and rotation mean what they do for a move, and `move=` samples around
+where a move would put the line. `shift` is above 0 and at most 20 pixels,
+`rotation` above 0 and at most 45 degrees, `samples` an odd number from 3 to
+101, and `interpolation` one of `nearest`, `nearest_round`, `bilinear` (the
+default) and `bicubic`. The best position is the one `Optimize position` with
+the same values would move the line to; a value of the grid can be higher. No
+line changes.
+
+The gradient of the prepared image can be had as arrows, without a detection:
+
+```python
+arrows = session.gradient_arrows(cell=4, threshold=10, scaled=True)
+arrows  # float32, (n, 4): x1, y1, x2, y2 in pixels
+```
+
+The image is cut into blocks of `cell` x `cell` pixels, `cell` from 1 (the
+default) to 100. A block whose mean Sobel magnitude is above `threshold` (10) has
+one arrow along its mean gradient, from the darker to the brighter side,
+centered on the block and at most as long as the block is wide. With
+`scaled=False` every arrow is that long.
+
+The values at single points of a line, and a profile with another sampling:
+
+```python
+# (len(offsets), len(positions)), float64
+values = session.line_samples(0, [0.0, 10.0, 20.0], [-2.0, 0.0, 2.0])
+mean, deviation = session.profile(
+    0, [-2, 0, 2], step=0.5, interpolation="bicubic"
+)
+```
+
+A position is a distance in pixels from the line's first end point towards its
+second, an offset one along its normal. A value is NaN where the interpolation
+cannot read the image. `profile` takes a sample every `step` pixels, 1 by
+default, and both take `interpolation`, `bilinear` by default, `layer` and
+`move`.
+
 A move shifts the line along its normal, rotates it by `rotate` degrees about
 its center, clockwise on screen, and then moves the first end point by `start`
 and the second by `end` along the line. Positive values move an end from the
@@ -304,7 +351,10 @@ profiles can hold NaN.
 | `layers` | | `layers`: `name`, `description` each |
 | `layer_image` | `layer` | one array of that name |
 | `layer_value` | `layer`, `x`, `y` | `value` |
-| `profile` | `line`, `offsets`, [`layer`], [`move`] | arrays `mean`, `deviation` |
+| `profile` | `line`, `offsets`, [`layer`], [`move`], [`step`], [`interpolation`] | arrays `mean`, `deviation` |
+| `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
+| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
+| `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
 | `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
 | `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | as `lines` |
@@ -319,8 +369,10 @@ profiles can hold NaN.
 A `repeat_steps` that a failing tool stops is answered with an error, although
 the steps before it have changed the lines: ask for `lines` again.
 
-`move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile
-is then sampled where that move would put the line.
+`move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile,
+the points or the surface are then sampled where that move would put the line. The `shift`
+of `surface` itself is the range of the shifts, not a move; see
+[Usage](#usage) for its values.
 
 Each of a tool's `parameters` has `name`, `type` (`"float"`, `"int"`, `"bool"`
 or `"str"`), `default`, `description`, `minimum`, `maximum` and `choices`, the
@@ -652,6 +704,10 @@ for this.
 - Added noise cannot be seeded.
 - The detectors are those of `le_lsd`; the ones of `lsfm-contrib` are not
   offered.
+- Gradient arrows are refused where `cell` would cut the image into more than
+  ten million blocks, from about 10 megapixels at a cell of 1.
+- `line_samples` gives at most ten million values. A profile takes at most ten
+  million samples along its line and a hundred million over all offsets.
 - The server takes a message of up to 128 MiB, a widget's view an upload of up to
   10 MiB; load a larger image [in Python](#notebook-widget).
 - The server is for one person on their own machine: it listens on the loopback
@@ -671,6 +727,16 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
 `mag` meets the target. The `dir` layer of `LsdEL` and `LsdEP` does not.
+
+The benchmark also times the requests of the gradient arrows and the quality
+surface, the first one, which computes the Sobel gradient, and with the gradient
+kept. At 2 megapixels, on four cores:
+
+| Request | First | Gradient kept | Answer |
+| --- | --- | --- | --- |
+| `arrows` with the defaults | 88 ms | 84 ms | 13 MB, 830,000 arrows |
+| `surface`, 41 samples, a line of 186 px | 7 ms | 1 ms | 13 kB |
+| `surface`, 101 samples, the same line | 9 ms | 4 ms | 82 kB |
 
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
