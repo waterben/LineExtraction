@@ -810,7 +810,9 @@ class LsdCC : public LsdCCBase<FT, LPT, PT, GRAD, FIT> {
           no_gap = false;
       }
 
-      if (max_h > err_dist_ * std::sqrt(squaredNorm(n))) {
+      // in double: the squared length of a line over 46340 pixels does not fit an int
+      const double nx = getX(n), ny = getY(n);
+      if (max_h > err_dist_ * std::sqrt(nx * nx + ny * ny)) {
         size_t max_end = max_point;
 
         if (max_count != 0) {

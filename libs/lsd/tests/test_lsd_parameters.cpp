@@ -112,7 +112,8 @@ TYPED_TEST(LsdParameters, SmallImagesGiveAResult) {
   for (const int width : {1, 2, 3, 40}) {
     for (const int height : {1, 2, 3, 40}) {
       cv::Mat image;
-      cv::resize(scene(160, 120), image, {width, height});
+      // nearest neighbor: OpenCV's linear 8 bit resize reads misaligned, which UBSan reports
+      cv::resize(scene(160, 120), image, {width, height}, 0, 0, cv::INTER_NEAREST);
       TypeParam detector;
       detector.detect(image);
       expectNumbers(detector, std::to_string(width) + " x " + std::to_string(height));
@@ -134,6 +135,17 @@ TYPED_TEST(LsdParameters, WideImagesGiveTheirLines) {
     }
     EXPECT_GT(length, 0.9 * width) << width;
   }
+}
+
+TEST(LsdParameterRanges, LongLinesAreStillSplit) {
+  // the squared length of these edges does not fit a 32 bit int
+  cv::Mat image(32, 60200, CV_8U, cv::Scalar(0));
+  const std::vector<cv::Point> bent{{100, 6}, {30100, 18}, {60100, 6}, {60100, 31}, {100, 31}};
+  cv::fillPoly(image, std::vector<std::vector<cv::Point>>{bent}, cv::Scalar(200));
+  lsfm::LsdCC<double> detector;
+  detector.detect(image);
+  EXPECT_FALSE(detector.lineSegments().empty());
+  for (const auto& line : detector.lineSegments()) EXPECT_LT(line.length(), 35000);
 }
 
 TEST(LsdParameterRanges, ConstructorsRefuseWhatSettersRefuse) {
@@ -185,6 +197,20 @@ TEST(LsdFBWParameters, SizeIsDerivedForEveryImage) {
   reused.detect(scene(160, 120));
   fresh.detect(scene(160, 120));
   EXPECT_EQ(endpoints(reused), endpoints(fresh));
+}
+
+TEST(LsdHoughParameters, AVoteThresholdOfZeroKeepsSingleVotes) {
+  // the standard transform keeps a peak with more votes than the threshold, so 0 and 1 differ
+  cv::Mat image(40, 40, CV_8U, cv::Scalar(0));
+  image.at<uchar>(20, 20) = 200;  // a few edge pixels around one dot
+  lsfm::LdHough<double> detector;
+  detector.value("hough_rho", 0.3);  // fine enough that the dot's edge pixels vote apart
+  detector.value("hough_vote_th", 0);
+  detector.detect(image);
+  const auto with_zero = detector.lines().size();
+  detector.value("hough_vote_th", 1);
+  detector.detect(image);
+  EXPECT_GT(with_zero, detector.lines().size());
 }
 
 TEST(LsdHoughParameters, ResolutionsThatDoNotFitTheImageAreRefused) {
