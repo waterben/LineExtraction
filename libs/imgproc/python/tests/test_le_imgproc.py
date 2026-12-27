@@ -5,6 +5,9 @@ and concrete gradient filters work correctly from Python across all
 type presets (uint8, uint16, float32, float64).
 """
 
+import threading
+import time
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -1599,6 +1602,118 @@ class TestToDisplay:
     def test_refused_arrays(self, array: np.ndarray) -> None:
         with pytest.raises(ValueError):
             le_imgproc.to_display(array)
+
+
+# ============================================================================
+# Gradient arrows and the interpreter lock
+# ============================================================================
+
+
+def _step_image() -> np.ndarray:
+    """A 20x20 image that is dark on the left and bright from column 10 on."""
+    img = np.zeros((20, 20), dtype=np.uint8)
+    img[:, 10:] = 200
+    return img
+
+
+class TestGradientArrows:
+    """Test gradient_arrows."""
+
+    def test_step_edge_has_horizontal_arrows_to_the_bright_side(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        grad.process(_step_image())
+
+        arrows = le_imgproc.gradient_arrows(
+            grad.gx(), grad.gy(), grad.magnitude(), 1, 10, True
+        )
+
+        assert arrows.dtype == np.float32
+        assert arrows.shape == (40, 4)  # columns 9 and 10, every row
+        x1, y1, x2, y2 = arrows.T
+        assert y1 == pytest.approx(y2)
+        assert (x2 > x1).all()
+        assert set(((x1 + x2) / 2).tolist()) == {9.0, 10.0}
+        assert x2 - x1 == pytest.approx([1.0] * 40)
+
+    @pytest.mark.parametrize("dtype", [np.int16, np.int32, np.float32, np.float64])
+    def test_gradient_types(self, dtype: type) -> None:
+        gx = np.full((4, 6), 3, dtype)
+        gy = np.full((4, 6), 4, dtype)
+        arrows = le_imgproc.gradient_arrows(
+            gx, gy, np.full((4, 6), 5, np.float32), 2, 1.0, False
+        )
+        assert arrows.shape == (6, 4)
+        assert arrows[0] == pytest.approx([-0.1, -0.3, 1.1, 1.3])
+
+    def test_flat_image_has_no_arrow(self) -> None:
+        grad = le_imgproc.SobelGradient()
+        grad.process(np.full((20, 30), 90, np.uint8))
+        arrows = le_imgproc.gradient_arrows(
+            grad.gx(), grad.gy(), grad.magnitude(), 1, 10, True
+        )
+        assert arrows.dtype == np.float32
+        assert arrows.shape == (0, 4)
+
+    def test_images_that_do_not_fit_raise(self) -> None:
+        a = np.zeros((4, 4), np.float32)
+        for gx, gy, mag, cell in [
+            (a, a, a, 0),
+            (a, np.zeros((4, 5), np.float32), a, 1),
+            (np.zeros((4, 4), np.uint8), a, a, 1),
+        ]:
+            with pytest.raises(ValueError, match="gradient_arrows"):
+                le_imgproc.gradient_arrows(gx, gy, mag, cell, 10, True)
+
+    def test_arrows_let_other_threads_run(self) -> None:
+        gx = np.ones((3000, 4000), np.int16)
+        mag = np.ones((3000, 4000), np.float32)
+
+        ticks, seconds = _ticks_during(
+            lambda: le_imgproc.gradient_arrows(gx, gx, mag, 1, 0, True)
+        )
+
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of arrows"
+
+
+def _ticks_during(call: Callable[[], object]) -> tuple[int, float]:
+    """Count how often a second Python thread runs while call() does.
+
+    :param call: The work to watch.
+    :return: The ticks of the other thread during the call, and its duration.
+    """
+    ticks: list[float] = []
+    running = threading.Event()
+    stop = threading.Event()
+
+    def tick() -> None:
+        while not stop.is_set():
+            ticks.append(time.perf_counter())
+            running.set()
+            time.sleep(0.001)
+
+    thread = threading.Thread(target=tick)
+    thread.start()
+    try:
+        assert running.wait(timeout=10)
+        begin = time.perf_counter()
+        call()
+        end = time.perf_counter()
+    finally:
+        stop.set()
+        thread.join()
+    return sum(begin < t < end for t in ticks), end - begin
+
+
+@pytest.mark.parametrize("name", ["SobelGradient", "ScharrGradient", "PrewittGradient"])
+def test_gradient_process_lets_other_threads_run(name: str) -> None:
+    grad = getattr(le_imgproc, name)()
+    img = np.zeros((6000, 8000), np.uint8)
+
+    ticks, seconds = _ticks_during(lambda: grad.process(img))
+
+    # With the global lock held, the other thread gets at most a tick as the
+    # call begins and one as it ends.
+    assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of process"
 
 
 if __name__ == "__main__":

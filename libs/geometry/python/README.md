@@ -15,6 +15,7 @@ optimization routines:
 - **Drawing** — render line segments onto images
 - **LineOptimizer** — refine segments against gradient magnitude (L-BFGS-B)
 - **Line profile** — mean and deviation along a segment at sideways offsets
+- **Line samples** — values at positions along a segment and offsets across it
 - **Visualization helpers** — edge coloring, border padding, normalized saving
 
 **3D Geometry:**
@@ -315,8 +316,9 @@ print(std)   # [ 0.  0.  0. nan]
 
 A positive offset moves the segment in the direction of its normal
 (`normal_x`, `normal_y`), a negative one against it. Each shifted segment is
-sampled every `step` pixels (default 1) with linear interpolation, as
-`lsfm::Mean` does, and the deviation is that of the samples themselves (divided
+sampled every `step` pixels (default 1), as `lsfm::Mean` does, with the
+`interpolation` `"nearest"`, `"nearest_round"`, `"bilinear"` (default) or
+`"bicubic"`, and the deviation is that of the samples themselves (divided
 by their number). Only the part of a line inside the image has samples; where
 there is none, and for a segment without a direction, both entries are NaN. A
 step that would take more than ten million samples raises a `ValueError`.
@@ -326,6 +328,28 @@ The image has one channel of `uint8`, `int8`, `uint16`, `int16`, `int32`,
 `image_data()` can be passed as it is. Both results are new `float64` arrays
 with one entry per offset. Python's global lock is released while sampling.
 Use `line_profile_f64` for a `LineSegment_f64`.
+
+## Line Samples
+
+`line_samples` gives the values themselves, at positions along a segment and
+offsets across it:
+
+```python
+# every pixel holds its column; a segment along the columns
+seg = geo.LineSegment.from_endpoints(10.0, 25.0, 40.0, 25.0)
+values = geo.line_samples(image, seg, [0.0, 2.5, 30.0], [0.0, 1.0])
+print(values.shape)  # (2, 3): offsets, positions
+print(values[0])     # [10.  12.5 40. ]
+```
+
+A position is a distance in pixels from the segment's start point toward its
+end point, an offset one along its normal; both may lie beyond the segment. The
+`interpolation` is one of the four of `line_profile`. A value is NaN where the
+interpolation cannot read the image (the bounds are those of `lsfm::Mean`), and
+everywhere for a segment without a direction. The image types are those of
+`line_profile`. The result is a new `float64` array; more than ten million
+values raise a `ValueError`. It releases the interpreter lock while it works.
+Use `line_samples_f64` for a `LineSegment_f64`.
 
 ## Visualization Helpers
 
@@ -479,6 +503,7 @@ Each class is available in single and double precision:
 | `trim_to_box` | `trim_to_box_f64` | Clipping (f64 line) |
 | `optimize_line_segment` | `optimize_line_segment_f64` | Optimizer (f64) |
 | `line_profile` | `line_profile_f64` | Line profile (f64 segment) |
+| `line_samples` | `line_samples_f64` | Line samples (f64 segment) |
 
 ## Build & Test
 
@@ -499,7 +524,7 @@ bazel test //libs/geometry/...
 python/
 ├── src/
 │   ├── geometry_binding.hpp     # Binding declarations
-│   ├── geometry_binding.cpp     # 2D geometry/draw/optimizer/profile bindings
+│   ├── geometry_binding.cpp     # 2D geometry/draw/optimizer/profile/sample bindings
 │   ├── geometry3d_binding.cpp   # 3D geometry bindings (Line3, cameras, etc.)
 │   └── module_le_geometry.cpp   # PYBIND11_MODULE entry
 ├── tests/
@@ -513,7 +538,7 @@ python/
 ```
 le_geometry  (standalone — no Python imports)
     │
-    └── Provides Line, LineSegment, Polygon, drawing, optimizer, line profile
+    └── Provides Line, LineSegment, Polygon, drawing, optimizer, line profile and samples
 ```
 
 `le_geometry` is a root module with no Python-level imports.

@@ -17,6 +17,7 @@
 #include <imgproc/derivative_gradient.hpp>
 #include <imgproc/filter.hpp>
 #include <imgproc/gradient.hpp>
+#include <imgproc/gradient_arrows.hpp>
 #include <imgproc/laplace.hpp>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -360,6 +361,21 @@ void bind_display(py::module_& m) {
       "ValueError.");
 }
 
+void bind_gradient_arrows(py::module_& m) {
+  m.def("gradient_arrows", &gradient_arrows, py::arg("gx"), py::arg("gy"), py::arg("magnitude"), py::arg("cell"),
+        py::arg("threshold"), py::arg("scaled"), py::call_guard<py::gil_scoped_release>(),
+        "One arrow per square block of pixels, along the block's mean gradient.\n\n"
+        "gx, gy and magnitude are arrays of one size with one channel of int16,\n"
+        "int32, float32 or float64. A block of cell x cell pixels, cut by the right\n"
+        "and lower border, is kept if its mean magnitude is above the threshold and\n"
+        "its mean gradient is not zero. Its arrow runs from center - v to center + v,\n"
+        "where v is the mean gradient over the largest mean-gradient length of all\n"
+        "blocks, or over its own length without scaling, times cell / 2.\n\n"
+        "Returns a float32 array (n, 4) of x1, y1, x2, y2 in pixel coordinates, a\n"
+        "pixel (x, y) being centered at (x, y). Another type or size, or a cell\n"
+        "below 1, raises a ValueError.");
+}
+
 // ============================================================================
 // Templated interface bindings
 // ============================================================================
@@ -446,7 +462,7 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
       .def(py::init<IT, IT>(), py::arg("int_lower") = lo, py::arg("int_upper") = hi,
            "Construct with intensity range bounds.")
       .def("process", static_cast<void (SobelGrad::*)(const cv::Mat&)>(&SobelGrad::process), py::arg("img"),
-           "Process input image to compute Sobel gradients.")
+           "Process input image to compute Sobel gradients.", py::call_guard<py::gil_scoped_release>())
       .def("magnitude", &SobelGrad::magnitude)
       .def("direction", &SobelGrad::direction)
       .def("gx", &SobelGrad::gx)
@@ -465,7 +481,8 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
                                     "More accurate than Sobel for small kernels (3x3 only).")
                                        .c_str())
       .def(py::init<IT, IT>(), py::arg("int_lower") = lo, py::arg("int_upper") = hi)
-      .def("process", static_cast<void (ScharrGrad::*)(const cv::Mat&)>(&ScharrGrad::process), py::arg("img"))
+      .def("process", static_cast<void (ScharrGrad::*)(const cv::Mat&)>(&ScharrGrad::process), py::arg("img"),
+           py::call_guard<py::gil_scoped_release>())
       .def("magnitude", &ScharrGrad::magnitude)
       .def("direction", &ScharrGrad::direction)
       .def("gx", &ScharrGrad::gx)
@@ -484,7 +501,8 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
                                      "Simple 3x3 averaging derivative.")
                                         .c_str())
       .def(py::init<IT, IT>(), py::arg("int_lower") = lo, py::arg("int_upper") = hi)
-      .def("process", static_cast<void (PrewittGrad::*)(const cv::Mat&)>(&PrewittGrad::process), py::arg("img"))
+      .def("process", static_cast<void (PrewittGrad::*)(const cv::Mat&)>(&PrewittGrad::process), py::arg("img"),
+           py::call_guard<py::gil_scoped_release>())
       .def("magnitude", &PrewittGrad::magnitude)
       .def("direction", &PrewittGrad::direction)
       .def("gx", &PrewittGrad::gx)

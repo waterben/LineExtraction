@@ -145,6 +145,27 @@ lsfm::Direction<short, float>::process(gx, gy, dir);
 lsfm::FastDirection<short, float>::process(gx, gy, dir);
 ```
 
+### Gradient Arrows
+
+`gradient_arrows` turns a gradient into arrows to draw over the image: one per
+block of `cell` x `cell` pixels, cut by the right and lower border, along the
+block's mean gradient. A block is kept if its mean magnitude is above the
+threshold and its mean gradient is not zero. The arrow runs from center - v to
+center + v, pointing from dark to bright, with v the mean gradient over the
+largest mean-gradient length of all blocks (kept or not), or over its own length
+without scaling, times `cell / 2`; so no arrow is longer than a block is wide.
+
+```cpp
+#include <imgproc/gradient_arrows.hpp>
+
+// CV_32F, one row x1, y1, x2, y2 per arrow; pixel (x, y) is centered at (x, y)
+cv::Mat arrows = lsfm::gradient_arrows(gx, gy, mag, /*cell=*/8, /*threshold=*/10, /*scaled=*/true);
+```
+
+gx, gy and the magnitude have one size and one channel of `int16`, `int32`,
+`float32` or `float64`; another type or size, or a cell below 1, throws
+`std::invalid_argument`.
+
 ### Interpolation
 
 Sub-pixel value interpolation with various methods.
@@ -347,6 +368,7 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 | `derivative_gradient.hpp` | Derivative-based gradient implementation |
 | `magnitude.hpp` | Magnitude operators (L1, L2, L2²) |
 | `direction.hpp` | Direction computation (precise, fast) |
+| `gradient_arrows.hpp` | One arrow per block along the mean gradient |
 | `laplace.hpp` | Laplacian operators |
 
 ### Interpolation

@@ -656,6 +656,139 @@ class TestLineProfile:
             with pytest.raises(ValueError, match="offsets"):
                 le_geometry.line_profile(column_ramp(), down, offsets)
 
+    @pytest.mark.parametrize(
+        ("interpolation", "expected"),
+        [
+            ("nearest", 100.0),
+            ("nearest_round", 400.0),
+            ("bilinear", 250.0),
+            ("bicubic", 250.0),
+        ],
+    )
+    def test_interpolation(self, interpolation: str, expected: float) -> None:
+        # a step between the columns 1 and 2, sampled at column 1.5
+        image = np.ascontiguousarray(np.tile([100.0, 100.0, 400.0, 400.0], (50, 1)))
+        down = le_geometry.LineSegment.from_endpoints(1.5, 10, 1.5, 40)
+
+        mean, std = le_geometry.line_profile(
+            image, down, [0.0], interpolation=interpolation
+        )
+
+        assert mean == pytest.approx([expected])
+        assert std == pytest.approx([0.0], abs=1e-6)
+
+    def test_default_interpolation_is_bilinear(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20.3, 10, 20.3, 40)
+        image = column_ramp() ** 2
+        default, _ = le_geometry.line_profile(image, down, [0.0, 1.5])
+        named, _ = le_geometry.line_profile(
+            image, down, [0.0, 1.5], interpolation="bilinear"
+        )
+        assert default.tolist() == named.tolist()
+
+    def test_unknown_interpolation_raises(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        with pytest.raises(ValueError, match="cubic"):
+            le_geometry.line_profile(column_ramp(), down, [0.0], interpolation="cubic")
+
+
+class TestLineSamples:
+    """Test the values at positions along a segment and offsets across it."""
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_positions_and_offsets_of_a_ramp(self, suffix: str) -> None:
+        segment = getattr(le_geometry, "LineSegment" + suffix)
+        line_samples = getattr(le_geometry, "line_samples" + suffix)
+        image = column_ramp()
+        along = segment.from_endpoints(10, 25, 40, 25)
+
+        values = line_samples(image, along, [0.0, 2.5, 30.0], [0.0, 1.0])
+
+        assert values.dtype == np.float64
+        assert values.shape == (2, 3)  # offsets, positions
+        assert values[0] == pytest.approx([10.0, 12.5, 40.0])
+        assert values[1] == pytest.approx([10.0, 12.5, 40.0])
+        # positions count from the start point, whichever way the line runs
+        back = segment.from_endpoints(40, 25, 10, 25)
+        assert line_samples(image, back, [0.0, 10.0], [0.0])[0] == pytest.approx(
+            [40.0, 30.0]
+        )
+
+    def test_offset_goes_along_the_normal(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        assert down.normal_x == -1.0
+        values = le_geometry.line_samples(column_ramp(), down, [5.0], [-2.0, 0.0, 3.0])
+        assert values[:, 0] == pytest.approx([22.0, 20.0, 17.0])
+
+    @pytest.mark.parametrize(
+        "dtype",
+        [np.uint8, np.int8, np.uint16, np.int16, np.int32, np.float32, np.float64],
+    )
+    @pytest.mark.parametrize(
+        "interpolation", ["nearest", "nearest_round", "bilinear", "bicubic"]
+    )
+    def test_types_and_interpolations(self, dtype: type, interpolation: str) -> None:
+        along = le_geometry.LineSegment.from_endpoints(10, 25, 40, 25)
+        values = le_geometry.line_samples(
+            column_ramp(dtype), along, [3.0, 7.0], [0.0], interpolation=interpolation
+        )
+        assert values[0] == pytest.approx([13.0, 17.0])
+
+    @pytest.mark.parametrize(
+        ("interpolation", "first", "last"),
+        [
+            ("nearest", 0.0, 59.0),
+            ("nearest_round", 0.0, 59.0),
+            ("bilinear", 0.0, 59.0),
+            ("bicubic", 1.0, 58.0),
+        ],
+    )
+    def test_nan_where_the_image_cannot_be_read(
+        self, interpolation: str, first: float, last: float
+    ) -> None:
+        # a line from column 0 on, with positions that are its columns
+        along = le_geometry.LineSegment.from_endpoints(0, 25, 40, 25)
+        positions = [first - 0.5, first, last, last + 0.5, math.nan, math.inf]
+
+        values = le_geometry.line_samples(
+            column_ramp(), along, positions, [0.0], interpolation=interpolation
+        )[0]
+
+        assert np.isfinite(values).tolist() == [False, True, True, False, False, False]
+        assert values[1:3] == pytest.approx([first, last])
+
+    def test_point_outside_the_rows_is_nan(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        values = le_geometry.line_samples(column_ramp(), down, [-20.0, 0.0, 50.0], [0])
+        assert np.isnan(values[0]).tolist() == [True, False, True]
+
+    def test_segment_without_direction_is_nan(self) -> None:
+        values = le_geometry.line_samples(
+            column_ramp(), le_geometry.LineSegment(), [0.0, 1.0], [0.0]
+        )
+        assert np.isnan(values).all()
+
+    def test_no_points(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        assert le_geometry.line_samples(column_ramp(), down, [], [0.0]).shape == (1, 0)
+        assert le_geometry.line_samples(column_ramp(), down, [0.0], []).shape == (0, 1)
+
+    def test_bad_arguments_raise(self) -> None:
+        down = le_geometry.LineSegment.from_endpoints(20, 10, 20, 40)
+        image = column_ramp()
+        with pytest.raises(ValueError, match="positions"):
+            le_geometry.line_samples(image, down, 1.0, [0.0])
+        with pytest.raises(ValueError, match="offsets"):
+            le_geometry.line_samples(image, down, [0.0], [[0.0]])
+        with pytest.raises(ValueError, match="CV_8UC3"):
+            le_geometry.line_samples(
+                np.zeros((50, 60, 3), np.uint8), down, [0.0], [0.0]
+            )
+        with pytest.raises(ValueError, match="cubic"):
+            le_geometry.line_samples(image, down, [0.0], [0.0], interpolation="cubic")
+        with pytest.raises(ValueError, match="ten million"):
+            le_geometry.line_samples(image, down, np.zeros(10001), np.zeros(1000))
+
 
 # ============================================================================
 # Double (f64) preset tests

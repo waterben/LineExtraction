@@ -5,18 +5,21 @@
 Depends: none
 Covers: The quality of a line is sampled over shift and rotation; Gradient arrows are computed from the image; A line is sampled at points; Surfaces, arrows and samples travel as arrays
 
-- [ ] 1.1 Give the precision optimizer the quality surface of a line, in the library and in Python
+- [x] 1.1 Give the precision optimizer the quality surface of a line, in the library and in Python
   - Test: `libs/algorithm/tests/test_precision_surface.cpp`, `libs/algorithm/python/tests/test_le_algorithm.py` -- fail today because there is no surface
   - Change: `libs/algorithm/include/algorithm/precision_optimize.hpp`, `libs/algorithm/tests/test_precision_surface.cpp`, `libs/algorithm/python/src/algorithm_binding.cpp`, `libs/algorithm/python/tests/test_le_algorithm.py`, `libs/algorithm/README.md`, `libs/algorithm/python/README.md`
   - Validate: `bazel test //libs/algorithm/...`, `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 1.2 Compute gradient arrows in the image library and in Python
+  - Outcome: `PrecisionOptimize::surface` returns a `Surface` (values, value, best shift, rotation and value) and throws `std::invalid_argument` below 2 samples or for another magnitude type; Python answers it as a tuple, a `ValueError`. Red seen (no member `surface`), then `bazel test //libs/algorithm/...` 9/9 (also `--config=release` for the two new suites) and `doc-check-cpp` pass.
+- [x] 1.2 Compute gradient arrows in the image library and in Python
   - Test: `libs/imgproc/tests/test_gradient_arrows.cpp`, `libs/imgproc/python/tests/test_le_imgproc.py` -- fail today because there are no arrows
   - Change: `libs/imgproc/include/imgproc/gradient_arrows.hpp`, `libs/imgproc/tests/test_gradient_arrows.cpp`, `libs/imgproc/python/src/filter_binding.cpp`, `libs/imgproc/python/tests/test_le_imgproc.py`, `libs/imgproc/README.md`, `libs/imgproc/python/README.md`
   - Validate: `bazel test //libs/imgproc/...`, `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 1.3 Sample a line at points and with a chosen interpolation in `le_geometry`
+  - Outcome: new `imgproc/gradient_arrows.hpp` and `le_imgproc.gradient_arrows`; `process` of the three derivative gradients releases the lock. `filter_binding.hpp` and `module_le_imgproc.cpp` changed too, beyond the planned paths, to declare and register the binding. Red seen (missing header; 11 Python failures), then `bazel test //libs/imgproc/...` and `doc-check-cpp` pass.
+- [x] 1.3 Sample a line at points and with a chosen interpolation in `le_geometry`
   - Test: `libs/geometry/python/tests/test_le_geometry.py` -- new tests fail today because there is no `line_samples` and `line_profile` takes no interpolation
   - Change: `libs/geometry/python/src/geometry_binding.cpp`, `libs/geometry/python/tests/test_le_geometry.py`, `libs/geometry/python/README.md`
   - Validate: `bazel test //libs/geometry/python:all`
+  - Outcome: `line_samples` and `line_samples_f64`, and `interpolation` on `line_profile`; a position is measured from `start_point()` toward `end_point()`, a segment without a direction is all NaN. Red seen (new tests failed), then `bazel test //libs/geometry/python:all` passes; `format-check-cpp`, `lint-cpp` and clang-tidy on the touched translation units are clean, `typecheck-py` passes.
 
 ## 2. WP-002 The session answers them
 

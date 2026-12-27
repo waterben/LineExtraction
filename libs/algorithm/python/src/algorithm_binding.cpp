@@ -583,6 +583,44 @@ void bind_detector_profile(py::module_& m) {
 // PrecisionOptimize binding
 // ============================================================================
 
+namespace {
+
+constexpr const char* kSurfaceDoc =
+    "Sample the mean magnitude the optimizer maximizes around a line.\n\n"
+    "The columns run over the shifts from -search_range_d to search_range_d and\n"
+    "the rows over the rotations from -search_range_r to search_range_r, both\n"
+    "ends included. A cell of a line without a sample in the image is 0.\n\n"
+    "Args:\n"
+    "    magnitude: Gradient magnitude image (float32 or int32).\n"
+    "    line: Line segment, not changed.\n"
+    "    shift_samples: Number of shifts, at least 2.\n"
+    "    rotation_samples: Number of rotations, at least 2.\n\n"
+    "Returns:\n"
+    "    Tuple of (values, value, best_shift, best_rotation, best_value): a float64\n"
+    "    array (rotation_samples, shift_samples), the value at the line, and the\n"
+    "    shift in pixels, rotation in degrees and value the optimizer finds from\n"
+    "    the line within the same ranges.\n\n"
+    "Raises:\n"
+    "    ValueError: For fewer than 2 samples or another magnitude type.";
+
+/// @brief Compute a surface without the global lock and turn it into a tuple.
+py::tuple surface_to_python(const PrecisionOptimize& optimizer,
+                            const cv::Mat& magnitude,
+                            const LineSegment<double, Vec2>& line,
+                            int shift_samples,
+                            int rotation_samples) {
+  // a copy, which another thread cannot change while the lock is released
+  const LineSegment<double, Vec2> base(line, line.octave());
+  PrecisionOptimize::Surface surface;
+  {
+    const py::gil_scoped_release release;
+    surface = optimizer.surface(magnitude, base, shift_samples, rotation_samples);
+  }
+  return py::make_tuple(surface.values, surface.value, surface.best_shift, surface.best_rotation, surface.best_value);
+}
+
+}  // namespace
+
 void bind_precision_optimize(py::module_& m) {
   using LST = LineSegment<double, Vec2>;
 
@@ -713,7 +751,11 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_line",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LST& line) {
             LST copy = line;
-            const double mean = self.optimize_line(magnitude, copy);
+            double mean = 0;
+            {
+              const py::gil_scoped_release release;
+              mean = self.optimize_line(magnitude, copy);
+            }
             return py::make_tuple(mean, copy);
           },
           py::arg("magnitude"), py::arg("line"),
@@ -730,7 +772,11 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_line",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LineSegment<float, Vec2>& line) {
             LST dbl_line(line);
-            const double mean = self.optimize_line(magnitude, dbl_line);
+            double mean = 0;
+            {
+              const py::gil_scoped_release release;
+              mean = self.optimize_line(magnitude, dbl_line);
+            }
             return py::make_tuple(mean, LineSegment<float, Vec2>(dbl_line));
           },
           py::arg("magnitude"), py::arg("line"),
@@ -748,7 +794,11 @@ void bind_precision_optimize(py::module_& m) {
           "optimize_all",
           [](const PrecisionOptimize& self, const cv::Mat& magnitude, const std::vector<LST>& lines) {
             std::vector<LST> output;
-            auto means = self.optimize_copy(magnitude, lines, output);
+            std::vector<double> means;
+            {
+              const py::gil_scoped_release release;
+              means = self.optimize_copy(magnitude, lines, output);
+            }
             return py::make_tuple(means, output);
           },
           py::arg("magnitude"), py::arg("lines"),
@@ -770,7 +820,11 @@ void bind_precision_optimize(py::module_& m) {
               dbl_lines.emplace_back(seg);
             }
             std::vector<LST> output;
-            auto means = self.optimize_copy(magnitude, dbl_lines, output);
+            std::vector<double> means;
+            {
+              const py::gil_scoped_release release;
+              means = self.optimize_copy(magnitude, dbl_lines, output);
+            }
             std::vector<LineSegment<float, Vec2>> result;
             result.reserve(output.size());
             for (const auto& seg : output) {
@@ -788,6 +842,21 @@ void bind_precision_optimize(py::module_& m) {
           "Returns:\n"
           "    Tuple of (mean_magnitudes, optimized_lines) where mean_magnitudes has\n"
           "    the maximized mean gradient magnitude along each line; higher is better.")
+      // Quality surface
+      .def(
+          "surface",
+          [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LST& line, int shift_samples,
+             int rotation_samples) {
+            return surface_to_python(self, magnitude, line, shift_samples, rotation_samples);
+          },
+          py::arg("magnitude"), py::arg("line"), py::arg("shift_samples"), py::arg("rotation_samples"), kSurfaceDoc)
+      .def(
+          "surface",
+          [](const PrecisionOptimize& self, const cv::Mat& magnitude, const LineSegment<float, Vec2>& line,
+             int shift_samples, int rotation_samples) {
+            return surface_to_python(self, magnitude, LST(line), shift_samples, rotation_samples);
+          },
+          py::arg("magnitude"), py::arg("line"), py::arg("shift_samples"), py::arg("rotation_samples"), kSurfaceDoc)
       .def("__repr__", [](const PrecisionOptimize&) { return "<PrecisionOptimize>"; });
 }
 
