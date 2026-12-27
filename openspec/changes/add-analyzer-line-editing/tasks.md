@@ -41,7 +41,7 @@ Covers: A tool is a Python class; Tools are listed and added; The web server fin
 Depends: WP-002
 Covers: A selected line is edited; Steps are undone and results saved; A tool is run from the front end
 
-- [ ] 3.1 Edit the selected line by sliders, numbers and dragging, with Keep and Reset
+- [ ] 3.1 Edit the selected line by sliders, numbers and dragging, with Keep and Reset, and keep the session's lines on a refresh
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no Lines tab
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/static/index.html`, `python/lsfm_analyzer/tests/test_browser.py`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
