@@ -1271,6 +1271,23 @@ class TestSteps:
         # every digit is there
         np.testing.assert_array_equal(numbers, _lines_of(session))
 
+    def test_the_lines_wait_to_be_saved_for_an_unanswered_edit(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = _edit(page)
+        _part(page, "move-shift").fill("2")
+        _settled(page)
+        release = _hold(monkeypatch, "move_line")
+
+        _part(page, "keep").click()
+
+        expect(_part(page, "csv")).to_be_disabled()
+        release.set()
+        _settled(page)
+        session.move_line(3, shift=2)
+        expect(_part(page, "csv")).to_be_enabled()
+        np.testing.assert_array_equal(_csv(page)[2], _lines_of(session))
+
     def test_the_script_is_shown_and_copied(self, page: Page) -> None:
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])
         session = _edit(page)

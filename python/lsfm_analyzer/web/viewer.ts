@@ -2029,7 +2029,10 @@ class Viewer {
     for (const name of Object.keys(FLIPS)) {
       this.find<HTMLButtonElement>(name).disabled = !changeable;
     }
-    this.find<HTMLButtonElement>("csv").disabled = !this.detected || this.busy();
+    // the file is written from the page's own lines, which an unanswered edit
+    // is about to replace
+    this.find<HTMLButtonElement>("csv").disabled =
+      !this.detected || this.busy() || this.editing > 0;
     this.find<HTMLButtonElement>("script").disabled = !this.hasImage || this.busy();
     this.find<HTMLButtonElement>("undo").disabled =
       !changeable || (this.steps.length === 0 && this.move === null);
