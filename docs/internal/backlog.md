@@ -30,28 +30,35 @@ come; each one would have caught a bug that was fixed by hand instead.
 The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
 Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
 one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
-code, unlike `apps/line_analyzer`, and it detects, tunes and inspects. Each step
-below adds something the application does beyond that or closes a gap, and is
-one change and one pull request.
+code, unlike `apps/line_analyzer`, and it detects, tunes, inspects and changes
+lines, and runs tools. Each step below adds something the application does beyond
+that or closes a gap, and is one change and one pull request.
 
 It has to be at least as fast as the Qt application from the click to the drawn
 result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Line tools.** Edit and freeze lines, line profile, precision and continuity
-  optimizer, quivers, and the NFA filter, whose classes in `edge/nfa.hpp` need
-  bindings.
-- **Remaining detectors.** The application offers 18 variants that the bindings
-  lack: ED, ES, Hough, eight quadrature, four phase congruency, SUSAN, RMG and
-  RCMG. SUSAN may only come through `lsfm-contrib`.
+- **Optimizers and the significance filter.** The precision and continuity
+  optimizer and the NFA filter as [tools](../../python/lsfm_analyzer/README.md#tools),
+  with a view of the lines before and after, which also takes over freezing lines
+  to compare them. The NFA filter's classes in `edge/nfa.hpp` need bindings, and
+  so does a search grid for joining lines. A new detection can then run the
+  earlier steps again.
+- **3D surface, arrows and the full profile.** The image as a 3D surface,
+  arrows of the gradient, and the profile of a line along and across it.
+- **Profiles, detectors and display.** The sliders of the application's profile
+  panel, such as detail and gap tolerance, where the page has presets and single
+  parameters only; the detector variants the bindings lack, ED, ES, Hough, eight
+  quadrature, four phase congruency, SUSAN, RMG and RCMG; the detectors of
+  `lsfm-contrib` as an extension, through which alone SUSAN may come; color
+  input; and choices of how the image and the lines are shown.
+- **Accuracy and the ground truth inspector.** Its matching lives in the Qt
+  window today and moves into `libs/algorithm` first.
 - **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
   `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
   detection. Lines and a layer should add at most a fifth to it, which `mag`
   meets.
-- **Detector profiles.** The application's profile panel sets a detector's
-  parameters from a few sliders such as detail and gap tolerance. The page has
-  presets and single parameters only.
 - **A graphics context the browser takes away.** A browser can drop a WebGL
   context, for example with many views in one notebook. The page does not handle
   that, so its image area would stay blank without a message.
@@ -63,12 +70,9 @@ another number format, and no work for a layer or a table row nobody looks at.
   with the address space overridden, not yet from a real public page.
 - **One browser in the tests.** The browser tests run Chromium alone; Firefox and
   WebKit are untested.
-- **Evaluation.** Accuracy and the ground truth inspector. Its matching lives
-  in the Qt window today and moves into `libs/algorithm` first.
-- **3D plot and the Qt application's end.** The application is to be removed for
-  licensing, with `third-party/qplot` (QCustomPlot, GPL-3.0) and
-  `third-party/qplot3d`. It stays in the release that first ships the web
-  version and goes after it.
+- **The Qt application's end.** The application is to be removed for licensing,
+  with `third-party/qplot` (QCustomPlot, GPL-3.0) and `third-party/qplot3d`. It
+  stays in the release that first ships the web version and goes after it.
 
 ## Other
 

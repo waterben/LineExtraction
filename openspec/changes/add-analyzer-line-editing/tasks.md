@@ -47,15 +47,18 @@ Covers: A tool is a Python class; Tools are listed and added; The web server fin
 Depends: WP-002
 Covers: A selected line is edited; Steps are undone and results saved; A tool is run from the front end
 
-- [ ] 3.1 Edit the selected line by sliders, numbers and dragging, with Keep and Reset, and keep the session's lines on a refresh
+- [x] 3.1 Edit the selected line by sliders, numbers and dragging, with Keep and Reset, and keep the session's lines on a refresh
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no Lines tab
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/static/index.html`, `python/lsfm_analyzer/tests/test_browser.py`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.2 List and undo steps, flip, save CSV, show the script and run added tools on the page
+  - Outcome: `python3 -m tools.ci.targets run test-browser` failed with 20 new tests before the change (45 passed) and passes after it (65 tests); `python3 -m tools.ci.targets run web-check` passes, and so do `bazel test //python/lsfm_analyzer:all` (6 targets), `lint-py`, `format-check-py` and `typecheck-py`. A view of a widget now learns from the `changed` message whether the change was an edit, so `widget.py` and one assertion of `tests/test_widget.py` changed too; the views also keep the session's lines when they are first shown. After a review, a pending move is dropped when another view changes its line; a new test failed before the fix and `test-browser` (81 tests) and `web-check` pass with it
+- [x] 3.2 List and undo steps, flip, save CSV, show the script and run added tools on the page
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no steps and no Tools tab
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/static/index.html`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.3 Bring the backlog up to the five steps of the web Line Analyzer
+  - Outcome: `python3 -m tools.ci.targets run test-browser` failed with 12 new tests before the change (65 passed) and passes after it (78 tests, one of them added for a drag that ends when the selection changes); `python3 -m tools.ci.targets run web-check` passes, and so do `bazel test //python/lsfm_analyzer:all` (6 targets), `lint`, `format-check-py` and `typecheck-py`. The tab `Tools` shows every added tool, whatever tab it names, so that none is out of reach. After a review, the move controls, drag, Keep, the flips, Undo and Run wait while a tool or an undo is unanswered; two new tests failed before the fix and pass with it, in the 81 of `test-browser`, with `web-check` passing
+- [x] 3.3 Bring the backlog up to the five steps of the web Line Analyzer
   - Test: none -- a document
   - Change: `docs/internal/backlog.md`
   - Validate: none -- prose, no link changes
+  - Outcome: the backlog's items on line tools, remaining detectors, detector profiles, evaluation and the 3D plot are now the four steps that remain and the end of the Qt application; `python3 -m tools.ci.targets run lint` passes

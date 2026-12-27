@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -29,7 +30,18 @@ from PIL import Image, ImageDraw
 if os.environ.get("LSFM_BROWSER_TESTS") != "1":
     pytest.skip("LSFM_BROWSER_TESTS=1 runs the browser tests", allow_module_level=True)
 
-from lsfm_analyzer import AnalyzerError, Session, server
+from lsfm_analyzer import (
+    AnalyzerError,
+    Choice,
+    Flag,
+    Integer,
+    Lines,
+    Number,
+    Session,
+    Tool,
+    ToolView,
+    server,
+)
 from lsfm_analyzer.widget import AnalyzerWidget
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
 
@@ -784,6 +796,671 @@ class TestInspect:
         assert rows.count() < 100
 
 
+def _lines_of(held: Session | AnalyzerWidget) -> NDArray[np.float64]:
+    """The lines of a session or a widget, which has to hold some."""
+    lines = held.lines
+    assert lines is not None
+    return lines
+
+
+def _ends(page: _Holder, line: int) -> list[float]:
+    """The end points a row of the table shows."""
+    cells = _row(page, line).locator("span").all_inner_texts()
+    return [float(text) for text in cells[1:5]]
+
+
+def _expect_ends(page: Page, line: int, row: NDArray[np.float64]) -> None:
+    """Wait until the table's row shows the end points of this line."""
+    ends = row[:4].tolist()
+    _wait_for(page, lambda: _ends(page, line) == pytest.approx(ends, abs=0.051))
+
+
+def _preview(page: _Holder) -> list[float]:
+    """Where the canvas draws the selected line instead of where it is."""
+    text = _part(page, "canvas").get_attribute("data-moved")
+    return [] if text is None else [float(v) for v in text.split(",")]
+
+
+def _edit(page: Page, line: int = 3) -> Session:
+    """Load the image and select a line on the Lines tab.
+
+    :return: A session with the page's lines.
+    """
+    session = _session()
+    session.detect()
+    _load(page)
+    _part(page, "tab-lines").click()
+    _row(page, line).click()
+    return session
+
+
+def _drag(
+    page: Page, start: tuple[float, float], by: tuple[float, float]
+) -> tuple[float, float]:
+    """Drag from a place in the window by a number of screen pixels.
+
+    :return: The same distance in image pixels.
+    """
+    scale = _view(page)[0]
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(start[0] + by[0], start[1] + by[1], steps=4)
+    page.mouse.up()
+    return by[0] / scale, by[1] / scale
+
+
+def _requests(sent: list[str], op: str) -> list[dict[str, Any]]:
+    """The requests of one operation among the frames a page has sent."""
+    headers = [json.loads(frame)["header"] for frame in sent if '"header"' in frame]
+    return [header for header in headers if header["op"] == op]
+
+
+class TestEdit:
+    def test_the_tabs_work_by_click_and_by_keys(self, page: Page) -> None:
+        detect, lines = _part(page, "tab-detect"), _part(page, "tab-lines")
+        expect(detect).to_have_role("tab")
+        expect(detect).to_have_attribute("aria-selected", "true")
+        expect(_part(page, "panel-lines")).to_be_hidden()
+
+        detect.focus()
+        page.keyboard.press("ArrowRight")
+
+        expect(lines).to_be_focused()
+        expect(lines).to_have_attribute("aria-selected", "true")
+        expect(detect).to_have_attribute("aria-selected", "false")
+        expect(_part(page, "panel-lines")).to_be_visible()
+        expect(_part(page, "panel-detect")).to_be_hidden()
+        # what is read from the image stays above the tabs
+        for name in ("file", "status", "layer"):
+            expect(_part(page, name)).to_be_visible()
+        page.keyboard.press("Home")
+        expect(detect).to_be_focused()
+        _part(page, "tab-tools").click()
+        expect(_part(page, "tab-tools")).to_have_attribute("aria-selected", "true")
+        expect(_part(page, "panel-lines")).to_be_hidden()
+
+    def test_the_controls_wait_for_a_selected_line(self, page: Page) -> None:
+        _load(page)
+        _part(page, "tab-lines").click()
+
+        expect(_part(page, "lines-hint")).to_be_visible()
+        for name in ("move-shift", "move-rotate-value", "keep", "reset"):
+            expect(_part(page, name)).to_be_disabled()
+
+        _row(page, 3).click()
+
+        expect(_part(page, "lines-hint")).to_be_hidden()
+        expect(_part(page, "move-shift")).to_be_enabled()
+        expect(_part(page, "move-end-value")).to_be_enabled()
+        expect(_part(page, "keep")).to_be_disabled()
+
+    def test_a_line_is_shifted_by_the_slider_and_kept(self, page: Page) -> None:
+        session = _edit(page)
+        moved = session.moved_line(3, shift=2)
+
+        _part(page, "move-shift").fill("2")
+
+        _settled(page)
+        assert _preview(page) == pytest.approx(moved[:4].tolist())
+        expect(_part(page, "move-shift-value")).to_have_value("2")
+        _expect_ends(page, 3, _lines_of(session)[3])
+        mean, _ = session.profile(3, _OFFSETS, move={"shift": 2.0})
+        drawn = str(_part(page, "profile").get_attribute("data-mean")).split(",")
+        assert [float(v) for v in drawn] == pytest.approx(mean.tolist())
+
+        _part(page, "keep").click()
+
+        _settled(page)
+        _expect_ends(page, 3, moved)
+        assert _preview(page) == []
+        expect(_part(page, "move-shift")).to_have_value("0")
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "3")
+        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+
+    def test_the_numbers_take_more_than_the_sliders(self, page: Page) -> None:
+        session = _edit(page)
+
+        _part(page, "move-shift-value").fill("8")
+        _part(page, "move-rotate-value").fill("-20")
+        _part(page, "move-start-value").fill("-30")
+        _part(page, "move-end-value").fill("25")
+
+        _settled(page)
+        moved = session.moved_line(3, shift=8, rotate=-20, start=-30, end=25)
+        assert _preview(page) == pytest.approx(moved[:4].tolist())
+        expect(_part(page, "move-shift")).to_have_value("2")
+        expect(_part(page, "move-end")).to_have_value("10")
+        _part(page, "keep").click()
+        _expect_ends(page, 3, moved)
+
+    def test_a_reset_move_leaves_the_line(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        _part(page, "move-rotate").fill("4")
+        _settled(page)
+
+        _part(page, "reset").click()
+
+        _settled(page)
+        assert _preview(page) == []
+        expect(_part(page, "move-rotate")).to_have_value("0")
+        expect(_part(page, "move-rotate-value")).to_have_value("0")
+        expect(_part(page, "keep")).to_be_disabled()
+        _expect_ends(page, 3, _lines_of(session)[3])
+        assert _asked(sent, "move_line") == 0
+
+    def test_selecting_another_line_keeps_the_move(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        _part(page, "move-end").fill("-10")
+        _settled(page)
+
+        # the same line again keeps nothing
+        _row(page, 3).click()
+        assert _asked(sent, "move_line") == 0
+        _row(page, 5).click()
+
+        _settled(page)
+        session.move_line(3, end=-10)
+        _expect_ends(page, 3, _lines_of(session)[3])
+        assert _asked(sent, "move_line") == 1
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "5")
+        expect(_part(page, "move-end")).to_have_value("0")
+
+    def test_a_detection_and_a_setting_drop_the_move(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        _part(page, "move-shift").fill("1")
+        _settled(page)
+
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+
+        _settled(page)
+        assert _preview(page) == []
+        _part(page, "tab-lines").click()
+        expect(_part(page, "move-shift")).to_have_value("0")
+        _expect_ends(page, 3, _lines_of(session)[3])
+
+        _row(page, 3).click()
+        _part(page, "move-shift").fill("1")
+        _settled(page)
+        _part(page, "tab-detect").click()
+        _set(page, "param-edge_min_pixels", "30")
+
+        _settled(page)
+        assert _preview(page) == []
+        assert _asked(sent, "move_line") == 0
+
+    def test_a_refused_move_is_reported(self, page: Page) -> None:
+        session = _edit(page)
+
+        _part(page, "move-start-value").fill("5000")
+
+        expect(_part(page, "error")).to_contain_text("no line of a finite length")
+        _settled(page)
+        assert _preview(page) == []
+        _part(page, "keep").click()
+        _settled(page)
+        _expect_ends(page, 3, _lines_of(session)[3])
+        # the message of a refused preview goes with the next one that works
+        _part(page, "move-start-value").fill("5000")
+        expect(_part(page, "error")).to_contain_text("no line of a finite length")
+
+        _part(page, "move-start-value").fill("2")
+
+        expect(_part(page, "error")).to_have_text("")
+
+    def test_one_preview_is_asked_for_at_a_time(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        release = _hold(monkeypatch, "moved_line")
+
+        for value in ("0.5", "1", "1.5", "2"):
+            _part(page, "move-shift").fill(value)
+        _wait_for(page, lambda: _asked(sent, "preview_line") == 1)
+        page.wait_for_timeout(100)
+        assert _asked(sent, "preview_line") == 1
+        release.set()
+        _settled(page)
+
+        assert _asked(sent, "preview_line") == 2
+        assert _requests(sent, "preview_line")[-1]["shift"] == 2
+        assert _preview(page) == pytest.approx(
+            session.moved_line(3, shift=2)[:4].tolist()
+        )
+
+    def test_the_selected_line_has_handles(self, page: Page) -> None:
+        session = _edit(page)
+        line = _lines_of(session)[3]
+        _settled(page)
+        box = _part(page, "canvas").bounding_box()
+        assert box is not None
+        shown = _canvas(page)
+
+        def marked(x: float, y: float) -> bool:
+            column, row = int(x - box["x"]), int(y - box["y"])
+            return bool((np.abs(shown[row, column] - [255, 0, 255]) <= 60).all())
+
+        # beside an end the handle reaches further than the line is wide
+        end_x, end_y = _at(page, line[0], line[1])
+        middle_x, middle_y = _middle(page, line)
+        assert marked(end_x, end_y + 4)
+        assert not marked(middle_x, middle_y + 4)
+
+    @pytest.mark.parametrize("first", [True, False])
+    def test_an_end_is_dragged(self, page: Page, first: bool) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        line = _lines_of(session)[3]
+        x, y = _at(page, *(line[:2] if first else line[2:4]))
+
+        dx, dy = _drag(page, (x + 3, y + 2), (40, 24))
+
+        _settled(page)
+        points = line[:4].copy()
+        points[:2] += (dx, dy) if first else (0, 0)
+        points[2:] += (0, 0) if first else (dx, dy)
+        (request,) = _requests(sent, "set_line")
+        assert request["line"] == 3
+        assert request["endpoints"] == pytest.approx(points.tolist())
+        # the other end stays, bit for bit
+        other = slice(2, 4) if first else slice(0, 2)
+        assert request["endpoints"][other] == line[other].tolist()
+        session.set_line(3, *points)
+        _expect_ends(page, 3, _lines_of(session)[3])
+        assert _preview(page) == []
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "3")
+
+    def test_the_whole_line_is_dragged(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        line = _lines_of(session)[3]
+        view = _view(page)
+
+        dx, dy = _drag(page, _middle(page, line), (10, -30))
+
+        _settled(page)
+        points = line[:4] + [dx, dy, dx, dy]
+        (request,) = _requests(sent, "set_line")
+        assert request["endpoints"] == pytest.approx(points.tolist())
+        _expect_ends(page, 3, points)
+        assert _view(page) == view
+
+    def test_a_press_without_movement_changes_nothing(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        line = _lines_of(session)[3]
+        _part(page, "move-shift").fill("0")
+        x, y = _at(page, line[0], line[1])
+
+        for at in ((x, y), _middle(page, line), (x + 7, y)):
+            page.mouse.click(*at)
+
+        _settled(page)
+        assert _asked(sent, "set_line") == 0
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "3")
+
+    def test_a_press_elsewhere_still_pans_and_selects(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        scale, left, top = _view(page)
+
+        _drag(page, _at(page, 100, 100), (30, 20))
+
+        panned = (scale, left + 30, top + 20)
+        _wait_for(page, lambda: _view(page) == pytest.approx(panned))
+        page.mouse.click(*_middle(page, _lines_of(session)[5]))
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "5")
+        assert _asked(sent, "set_line") == 0
+
+    def test_a_drag_ends_where_the_selection_changes(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        x, y = _middle(page, _lines_of(session)[3])
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y - 30, steps=3)
+        assert _preview(page) != []
+
+        _part(page, "file").evaluate(
+            """input => input.getRootNode().querySelector('[data-line="5"]').click()"""
+        )
+        page.mouse.up()
+
+        _settled(page)
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "5")
+        assert _preview(page) == []
+        assert _asked(sent, "set_line") == 0
+
+    def test_a_drag_keeps_the_pending_move_first(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        _part(page, "move-shift").fill("2")
+        _settled(page)
+        moved = session.moved_line(3, shift=2)
+        release = _hold(monkeypatch, "move_line")
+
+        dx, dy = _drag(page, _middle(page, moved), (0, -30))
+        release.set()
+
+        _settled(page)
+        ops = [op for op in _ops(sent) if op in ("move_line", "set_line")]
+        assert ops == ["move_line", "set_line"]
+        points = moved[:4] + [dx, dy, dx, dy]
+        assert _requests(sent, "set_line")[0]["endpoints"] == pytest.approx(
+            points.tolist()
+        )
+        _expect_ends(page, 3, points)
+
+
+def _ops(sent: list[str]) -> list[str]:
+    """The operations of the frames a page has sent, in their order."""
+    return [json.loads(f)["header"]["op"] for f in sent if '"header"' in f]
+
+
+def _steps(page: _Holder) -> Any:
+    return _part(page, "steps").locator("li")
+
+
+def _csv(page: Page) -> tuple[str, list[str], NDArray[np.float64]]:
+    """Save the lines and read the file: its name, header and numbers."""
+    with page.expect_download() as download:
+        _part(page, "csv").click()
+    header, *rows = download.value.path().read_text(encoding="utf-8").splitlines()
+    numbers = [[float(text) for text in row.split(",")] for row in rows]
+    return (
+        download.value.suggested_filename,
+        header.split(","),
+        np.array(numbers, dtype=np.float64),
+    )
+
+
+class TestSteps:
+    @pytest.mark.parametrize(
+        ("button", "tool"),
+        [("flip-normals", "Flip normals"), ("flip-direction", "Flip direction")],
+    )
+    def test_a_flip_is_a_step_that_undo_takes_back(
+        self, page: Page, button: str, tool: str
+    ) -> None:
+        session = _edit(page)
+        before = _lines_of(session)
+        expect(_part(page, "undo")).to_be_disabled()
+        session.run_tool(tool)
+
+        _part(page, button).click()
+
+        expect(_steps(page)).to_have_text([tool])
+        _settled(page)
+        _expect_ends(page, 3, _lines_of(session)[3])
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "3")
+
+        _part(page, "undo").click()
+
+        expect(_steps(page)).to_have_count(0)
+        _settled(page)
+        _expect_ends(page, 3, before[3])
+        expect(_part(page, "undo")).to_be_disabled()
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "3")
+
+    def test_every_change_is_listed_until_a_new_detection(self, page: Page) -> None:
+        _edit(page)
+        _part(page, "move-shift").fill("1")
+        _part(page, "keep").click()
+        _part(page, "flip-normals").click()
+
+        expect(_steps(page)).to_have_text(["Move line 3", "Flip normals"])
+        expect(_part(page, "panel-lines")).to_contain_text(
+            "A new detection discards the steps."
+        )
+
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+
+        _part(page, "tab-lines").click()
+        expect(_steps(page)).to_have_count(0)
+        expect(_part(page, "undo")).to_be_disabled()
+
+    def test_undo_keeps_the_pending_move_first(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        _part(page, "move-shift").fill("2")
+        _settled(page)
+        expect(_part(page, "undo")).to_be_enabled()
+
+        _part(page, "undo").click()
+
+        _settled(page)
+        ops = [op for op in _ops(sent) if op in ("move_line", "undo")]
+        assert ops == ["move_line", "undo"]
+        _expect_ends(page, 3, _lines_of(session)[3])
+        expect(_steps(page)).to_have_count(0)
+
+    def test_the_lines_are_saved_as_csv(self, page: Page) -> None:
+        session = _edit(page)
+        _part(page, "move-rotate").fill("3")
+        _part(page, "keep").click()
+        _settled(page)
+        session.move_line(3, rotate=3)
+
+        name, header, numbers = _csv(page)
+
+        assert name == "lines.csv"
+        assert header == ["x1", "y1", "x2", "y2", "normal_x", "normal_y"]
+        # every digit is there
+        np.testing.assert_array_equal(numbers, _lines_of(session))
+
+    def test_the_script_is_shown_and_copied(self, page: Page) -> None:
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        session = _edit(page)
+        _part(page, "flip-normals").click()
+        session.run_tool("Flip normals")
+        expect(_part(page, "script-text")).to_be_hidden()
+
+        _part(page, "script").click()
+
+        text = _part(page, "script-text")
+        expect(text).to_have_value(session.script())
+        expect(text).not_to_be_editable()
+        _part(page, "copy").click()
+        expect(_part(page, "copy")).to_have_text("Copied")
+        assert page.evaluate("navigator.clipboard.readText()") == session.script()
+
+        # a script of lines that are not these is not left standing
+        _part(page, "undo").click()
+        expect(text).to_be_hidden()
+
+    def test_the_script_is_selected_where_there_is_no_clipboard(
+        self, page: Page
+    ) -> None:
+        session = _edit(page)
+        page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: null})")
+        _part(page, "script").click()
+        expect(_part(page, "script-text")).to_have_value(session.script())
+
+        _part(page, "copy").click()
+
+        expect(_part(page, "copy")).to_contain_text("Selected")
+        selected = _part(page, "script-text").evaluate(
+            "text => text.value.slice(text.selectionStart, text.selectionEnd)"
+        )
+        assert selected == session.script()
+
+
+class Trim(Tool):
+    """Keep the first lines and shift the selected one."""
+
+    name = "Trim lines"
+    keep = Integer(100, "How many lines to keep.", minimum=1, maximum=200)
+    shift = Number(0.0, "The shift of the selected line.", minimum=-5.0, maximum=5.0)
+    swap = Flag(False, "Swap the end points.")
+    side = Choice("right", ["left", "right"], "The side.")
+
+    def run(self, view: ToolView) -> Lines:
+        lines = view.lines
+        if view.selected is not None:
+            across = -self.shift if self.side == "left" else self.shift
+            lines[view.selected, :4] += across * np.tile(lines[view.selected, 4:], 2)
+        if self.swap:
+            lines = lines[:, [2, 3, 0, 1, 4, 5]]
+        return Lines(lines[: self.keep])
+
+
+class Broken(Tool):
+    """Fail."""
+
+    name = "Broken"
+
+    def run(self, view: ToolView) -> None:
+        raise RuntimeError("out of order")
+
+
+def _tool(page: _Holder, name: str) -> Locator:
+    return page.locator(f'[data-testid="tool"][data-tool="{name}"]')
+
+
+class TestTools:
+    @pytest.mark.parametrize(
+        ("button", "method"), [("flip-normals", "run_tool"), ("undo", "undo")]
+    )
+    def test_nothing_changes_lines_that_are_being_replaced(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch, button: str, method: str
+    ) -> None:
+        create = Session.__init__
+
+        def with_tool(session: Session, *arguments: Any) -> None:
+            create(session, *arguments)
+            session.add_tool(Trim)
+
+        monkeypatch.setattr(Session, "__init__", with_tool)
+        sent = _sent_frames(page)
+        session = _edit(page)
+        line = _lines_of(session)[3]
+        _part(page, "flip-direction").click()
+        expect(_steps(page)).to_have_count(1)
+        _settled(page)
+        release = _hold(monkeypatch, method)
+
+        _part(page, button).click()
+
+        for name in ("move-shift", "move-end-value", "keep", "undo"):
+            expect(_part(page, name)).to_be_disabled()
+        for name in ("flip-normals", "flip-direction"):
+            expect(_part(page, name)).to_be_disabled()
+        expect(_part(_tool(page, "Trim lines"), "run")).to_be_disabled()
+        _drag(page, _middle(page, line), (0, -30))
+        release.set()
+        _settled(page)
+        assert _asked(sent, "set_line") == 0
+        expect(_part(page, "move-shift")).to_be_enabled()
+        expect(_part(_tool(page, "Trim lines"), "run")).to_be_enabled()
+
+    def test_a_page_without_tools_says_how_to_add_one(self, page: Page) -> None:
+        _load(page)
+
+        _part(page, "tab-tools").click()
+
+        expect(_part(page, "no-tools")).to_contain_text("widget.session.add_tool")
+        expect(_part(page, "no-tools")).to_contain_text("installed package")
+        expect(_part(page, "tool")).to_have_count(0)
+
+    def test_an_added_tool_has_controls_and_runs(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.add_tool(Trim)
+        view = _Notebook(page, widget).show()
+        session = _session()
+        session.detect()
+        session.add_tool(Trim)
+        _row(view, 3).click()
+        _part(view, "tab-tools").click()
+        tool = _tool(view, "Trim lines")
+        expect(tool).to_contain_text("Keep the first lines and shift the selected one.")
+        expect(_part(view, "no-tools")).to_be_hidden()
+        keep, shift = _part(tool, "value-keep"), _part(tool, "value-shift")
+        expect(keep).to_have_value("100")
+        expect(keep).to_have_attribute("min", "1")
+        expect(keep).to_have_attribute("max", "200")
+        expect(keep).to_have_attribute("step", "1")
+        expect(shift).to_have_attribute("min", "-5")
+        expect(shift).to_have_attribute("title", "The shift of the selected line.")
+
+        shift.fill("2")
+        _part(tool, "value-swap").check()
+        _part(tool, "value-side").select_option("left")
+        _part(tool, "run").click()
+
+        values = {"keep": 100, "shift": 2.0, "swap": True, "side": "left"}
+        session.run_tool("Trim lines", values, selected=3)
+        _part(view, "tab-lines").click()
+        expect(_steps(view)).to_have_text(["Trim lines"])
+        _settled(view)
+        _expect_ends(page, 3, _lines_of(session)[3])
+        np.testing.assert_array_equal(_lines_of(widget), _lines_of(session))
+        expect(_part(view, "canvas")).to_have_attribute("data-selected", "3")
+        assert widget.selected == 3
+
+    def test_a_tool_that_leaves_other_lines_drops_the_selection(
+        self, page: Page
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.add_tool(Trim)
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _row(first, 3).click()
+        _wait_for(page, lambda: widget.selected == 3)
+        _part(first, "tab-tools").click()
+
+        _part(_tool(first, "Trim lines"), "value-keep").fill("5")
+        _part(_tool(first, "Trim lines"), "run").click()
+
+        for view in (first, second):
+            _count(view, 5)
+            _settled(view)
+            expect(_part(view, "canvas")).to_have_attribute("data-selected", "-1")
+        assert widget.selected == -1
+
+    def test_a_refused_value_and_a_failing_tool_are_reported(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.add_tool(Trim)
+        widget.session.add_tool(Broken)
+        view = _Notebook(page, widget).show()
+        lines = _lines_of(widget)
+        _part(view, "tab-tools").click()
+
+        _part(_tool(view, "Trim lines"), "value-shift").fill("9")
+        _part(_tool(view, "Trim lines"), "run").click()
+
+        expect(_part(view, "error")).to_contain_text("shift is at most 5")
+        _part(_tool(view, "Broken"), "run").click()
+        expect(_part(view, "error")).to_contain_text("out of order")
+        _settled(view)
+        _count(view, len(lines))
+        np.testing.assert_array_equal(_lines_of(widget), lines)
+        assert widget.session.steps == []
+
+    def test_typed_values_stay_when_the_tools_are_read_again(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.add_tool(Trim)
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        _part(view, "tab-tools").click()
+        _part(_tool(view, "Trim lines"), "value-shift").fill("2")
+
+        widget.session.add_tool(Broken)
+        widget.refresh()
+        notebook.flush()
+
+        expect(_part(view, "tool")).to_have_count(2)
+        _settled(view)
+        expect(_part(_tool(view, "Trim lines"), "value-shift")).to_have_value("2")
+        expect(_part(_tool(view, "Trim lines"), "value-keep")).to_have_value("100")
+
+
 # What a notebook's front end gives the widget's script: the model that all
 # views of one widget share. Its messages go to the real widget in Python.
 _NOTEBOOK = """
@@ -1011,6 +1688,92 @@ class TestWidget:
         expect(_part(view, "canvas")).to_have_attribute("data-selected", "4")
         expect(_row(view, 4)).to_have_attribute("aria-selected", "true")
         assert widget.selected == 4
+
+    def test_an_edit_keeps_the_selection_in_every_view(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        session = _session()
+        session.detect()
+        _part(first, "tab-lines").click()
+        _row(first, 3).click()
+        _wait_for(page, lambda: widget.selected == 3)
+
+        _part(first, "move-shift").fill("2")
+        _part(first, "keep").click()
+
+        session.move_line(3, shift=2)
+        for view in (first, second):
+            _expect_ends(page, 3, _lines_of(session)[3])
+            _settled(view)
+            expect(_part(view, "canvas")).to_have_attribute("data-selected", "3")
+        assert widget.selected == 3
+        np.testing.assert_array_equal(widget.lines, session.lines)
+        # and a second view's own selection is not undone by the first's change
+        _part(second, "tab-lines").click()
+        _part(second, "move-end").fill("-5")
+        _settled(second)
+        _part(second, "keep").click()
+        session.move_line(3, end=-5)
+        _wait_for(page, lambda: np.array_equal(_lines_of(widget), _lines_of(session)))
+        _settled(first)
+        expect(_part(first, "canvas")).to_have_attribute("data-selected", "3")
+        assert widget.selected == 3
+
+    def test_a_pending_move_goes_with_the_line_another_view_changes(
+        self, page: Page
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _part(first, "tab-lines").click()
+        _row(first, 3).click()
+        _wait_for(page, lambda: widget.selected == 3)
+        _part(first, "move-shift").fill("2")
+        _settled(first)
+        assert _preview(first) != []
+
+        _part(second, "tab-lines").click()
+        _part(second, "flip-normals").click()
+
+        expect(_steps(first)).to_have_text(["Flip normals"])
+        _settled(first)
+        assert _preview(first) == []
+        expect(_part(first, "move-shift")).to_have_value("0")
+        expect(_part(first, "keep")).to_be_disabled()
+        # so another line can be selected without the move becoming a step
+        _row(first, 5).click()
+        _wait_for(page, lambda: widget.selected == 5)
+        _settled(first)
+        assert widget.session.steps == ["Flip normals"]
+
+    def test_a_refresh_shows_the_lines_of_python(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        widget.session.move_line(3, shift=2)
+        lines = widget.lines
+        assert lines is not None
+
+        widget.refresh()
+        notebook.flush()
+
+        _settled(view)
+        _expect_ends(page, 3, lines[3])
+        np.testing.assert_array_equal(widget.lines, lines)
+        assert widget.session.steps == ["Move line 3"]
+
+    def test_a_view_shown_later_keeps_the_lines(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.move_line(3, shift=2)
+        lines = widget.lines
+        assert lines is not None
+
+        view = _Notebook(page, widget).show()
+
+        _count(view, len(lines))
+        _expect_ends(page, 3, lines[3])
+        assert widget.session.steps == ["Move line 3"]
 
     def test_a_change_in_one_view_reaches_the_others(self, page: Page) -> None:
         widget = AnalyzerWidget(_pixels())
@@ -1267,6 +2030,22 @@ class TestEmbed:
 
         _wait_for(page, lambda: len(_heard(page, "lsfm-detect")) == 2)
         assert _heard(page, "lsfm-select")[-1] == {"index": -1}
+
+    def test_an_edit_of_the_selected_line_is_told(
+        self, embedding: tuple[Page, server.BackgroundServer]
+    ) -> None:
+        page, _ = embedding
+        session = _edit(page)
+
+        _part(page, "move-shift").fill("2")
+        _part(page, "keep").click()
+
+        session.move_line(3, shift=2)
+        _wait_for(page, lambda: len(_heard(page, "lsfm-select")) == 2)
+        assert _heard(page, "lsfm-select")[-1] == {
+            "index": 3,
+            "line": pytest.approx(_lines_of(session)[3].tolist()),
+        }
 
     def test_the_url_mounts_anew_and_removal_closes_the_socket(
         self, embedding: tuple[Page, server.BackgroundServer]

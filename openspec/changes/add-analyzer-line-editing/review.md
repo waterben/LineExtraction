@@ -1,5 +1,14 @@
 # Review
 
+## 2026-12-27 -- fresh-context reviewer (task loop) -- c406798.. -- WP-003 The page edits lines and runs tools
+
+- fix: moving stayed possible while an undo or a tool run was unanswered, so a
+  move could reach another line. The controls wait for the answer now.
+- fix: another view's edit left a pending move and its preview standing. The
+  move is dropped where its line changed.
+- Left as it is: a Keep sent before a second view's page has heard of a new
+  detection moves the line of the same number; Undo takes it back.
+
 ## 2026-12-27 -- fresh-context reviewer (task loop) -- 5d5669f.. -- WP-002 Tools plug into a session
 
 - fix: a tool could return a normal that does not belong to its end points, and

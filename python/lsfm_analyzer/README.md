@@ -7,8 +7,8 @@ web framework, no GUI and no contrib module. The web server,
 `lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
 `lsfm_analyzer.widget`, needs `anywidget`.
 
-One front end detects, tunes and inspects lines, and there are three ways to
-use it:
+One front end detects, tunes, inspects and changes lines, and there are three
+ways to use it:
 
 - the [web server](#web-server), which serves [the page](#the-page) to a browser
   on the same machine;
@@ -386,8 +386,8 @@ The page at the server's address is one view on one session:
 
 - **Load** an image with the file button, or drop it onto the page. It is shown
   fitted; the wheel zooms about the pointer and dragging pans.
-- **Tune** the preprocessing values, the detector, a preset and each of the
-  detector's parameters, whose tooltips say what they do. Every change detects
+- **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
+  preset and each of the detector's parameters, whose tooltips say what they do. Every change detects
   again, as **Detect** does. One detection runs at a time: what is changed
   meanwhile is detected together, once, with the latest values. A value the core
   refuses is reported, and its control shows the value still in use. While a
@@ -400,12 +400,49 @@ The page at the server's address is one view on one session:
   in both, and its profile is drawn, the mean and deviation of the shown image
   or layer along the line shifted by -5 to 5 pixels. A new detection drops the
   selection.
+- **Change** the selected line, in the tab `Lines` or in the image, and **run
+  tools**, as described below.
+
+The file button, the status line, errors, the shown layer and the pointer's
+value stay above the tabs. The arrow keys, Home and End go from tab to tab.
 
 The status line counts the lines and states the time from sending the detection
 to drawing its lines. The page needs a browser with WebGL2. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
+
+### Changing lines
+
+The tab `Lines` changes the selected line by a shift along its normal, a
+rotation and a move of either end, as [a session does](#usage). Each has a
+slider, reaching 2 pixels, 5 degrees and 10 pixels either way, and a number
+field, which takes larger values. The image and the profile show the moved line
+while the values change; the table keeps the line as it is. **Keep** makes the
+move a step and **Reset** drops it. Selecting another line, a flip, an undo, a
+drag or a tool keeps the move first; a detection or a changed setting drops it.
+
+In the image, the selected line has a handle at each end. Dragging a handle
+moves that end, and dragging the line elsewhere moves the whole line; a press
+anywhere else pans or selects. A drag is a step once the button is let go.
+
+**Flip normals** and **Flip direction** work on all lines. The steps are listed,
+and **Undo** takes back the last one. A new detection discards them. A change
+that keeps the number of lines keeps the selection.
+
+**Save CSV** saves the current lines as `lines.csv` with the columns
+`x1,y1,x2,y2,normal_x,normal_y`, each number with all of its digits. **Python
+script** shows [the session's script](#usage), which repeats the detection and
+the steps, with a button that copies it. A change of the lines closes it.
+
+### Running tools
+
+The tab `Tools` shows each added [tool](#tools) with its description, a control
+for each of its values and a button **Run**. A run is a step like any other; a
+value the tool refuses or a failure is reported, and the lines stay. A notebook
+adds a tool with `widget.session.add_tool()` and `widget.refresh()`, the web
+server those of [installed packages](#tools-of-installed-packages). The two
+flips are buttons in the tab `Lines`.
 
 ### Working on the page
 
@@ -452,6 +489,10 @@ widget.session.parameters()  # the Session behind the views
 widget.session.apply_preset("accurate")
 widget.refresh()  # the views read the session anew
 ```
+
+The views show the session's lines and detect only where there are none. So
+what Python has changed, its steps included, is what they show after
+`refresh()`, which drops the selection.
 
 `AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
 file's path, the content of an image file or an 8-bit array, and detects it at
@@ -505,7 +546,7 @@ It tells the page by events, which bubble and leave a shadow root:
 | Event | `detail` |
 | --- | --- |
 | `lsfm-detect` | `{count}`, after each detection that succeeds. |
-| `lsfm-select` | `{index, line}` when a line is selected, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click or by a new detection. |
+| `lsfm-select` | `{index, line}` when a line is selected or the selected one is changed, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click, by a new detection or by a change of the number of lines. |
 
 ### Chromium's local network access
 

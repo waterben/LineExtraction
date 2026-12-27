@@ -209,8 +209,8 @@ class TestSelected:
         assert widget.selected == 3
         assert widget.lines is not None
         assert not np.array_equal(widget.lines[3], before[3])
-        # the other views are told
-        assert kernel.answers()[-1][0] == {"changed": "a:1"}
+        # the other views are told, and that they may keep their selection
+        assert kernel.answers()[-1][0] == {"changed": "a:1", "edited": True}
 
     def test_a_detection_after_an_edit_drops_it(self) -> None:
         widget = AnalyzerWidget(_pixels())

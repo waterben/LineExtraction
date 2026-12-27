@@ -169,7 +169,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
     def refresh(self) -> None:
         """Let the views read the session anew, after a change from Python.
 
-        They detect with what the session is set to now, and drop the selection.
+        The views show the session's lines and detect only where there are none,
+        and drop the selection.
         """
         self.selected = -1
         self.send({"refresh": True})
@@ -178,7 +179,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
         """Answer the request of a view, in the order the requests arrive.
 
         Where the request has changed the session, every view is told so, with
-        the request's id, and all but the one that sent it read it anew.
+        the request's id and whether it was an edit that keeps the number of
+        lines, and all but the one that sent it read it anew.
 
         :param content: The request's header.
         :param buffers: The request's buffers.
@@ -199,7 +201,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
                 self.selected = -1
             self.send(header, answered)
             if changed or (header["status"] == "ok" and asked in _CHANGES):
-                self.send({"changed": header.get("id")})
+                told = {"changed": header.get("id")}
+                self.send({**told, "edited": True} if changed and edited else told)
         except Exception as error:  # a view waits for an answer, whatever
             _LOG.exception("a request failed")
             given = content.get("id") if isinstance(content, dict) else None
