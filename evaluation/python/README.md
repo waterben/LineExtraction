@@ -71,9 +71,10 @@ them. `--jobs` shares the images between processes without changing the result.
 The variants (`"LsdEL SUSAN"`, `"LsdEL PCLG"`, ...) differ from `LsdEL` only in what
 finds the edges, but every gradient, quadrature filter and phase congruency has a
 magnitude of its own and needs thresholds of its own. The `el_variants` module
-binds the same classes as the analyzer uses. Its filters keep the response to an
-image, so that trying another threshold costs little. The module links the SUSAN
-gradient, which is not under the MIT license, and is part of no wheel.
+binds the classes of `lsd/lsd_el_variants.hpp` and `lsd/lsd_el_susan.hpp`, which
+the analyzer uses too. Its filters keep the response to an image, so that trying
+another threshold costs little. The module links the SUSAN gradient, which is
+not under the MIT license, and is part of no wheel.
 
 ### Prerequisites
 

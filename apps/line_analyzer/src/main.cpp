@@ -44,12 +44,12 @@ class SafeApplication : public QApplication {
 #include <lsd/lsd_cp.hpp>
 #include <lsd/lsd_edlz.hpp>
 #include <lsd/lsd_el.hpp>
+#include <lsd/lsd_el_susan.hpp>
 #include <lsd/lsd_ep.hpp>
 #include <lsd/lsd_fbw.hpp>
 #include <lsd/lsd_fgioi.hpp>
 #include <lsd/lsd_hcv.hpp>
 
-#include <el_variants.hpp>
 #ifdef _MSC_VER
 #  include <lsd/lsd_edta.hpp>
 #  pragma comment(lib, "../../../lib/EDLinesLib.lib")  // DetectLinesByED function
@@ -96,7 +96,7 @@ int main(int argc, char* argv[]) {
   w.addDetector(createDetectorND<lsfm::LsdEDTA<float_type, cv::Point_>>("LSD EDTA"));
 #endif
 
-  using El = lsfm::ElVariants<float_type, cv::Point_, lsfm::Vec2i>;
+  using El = lsfm::ElSusanVariants<float_type, cv::Point_, lsfm::Vec2i>;
   w.addDetector(createDetectorES<El::QfstOdd>("LSD EL QFSt Odd"));
   w.addDetector(createDetectorES<El::SqOdd>("LSD EL SQ Odd"));
   w.addDetector(createDetectorES<El::SqfOdd>("LSD EL SQF Odd"));

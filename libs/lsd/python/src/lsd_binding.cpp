@@ -12,6 +12,8 @@
 #include "lsd_binding.hpp"
 
 #include <cvnp/cvnp.h>
+#include <edge/edge_drawing.hpp>
+#include <edge/edge_simple.hpp>
 #include <edge/segment_map.hpp>
 #include <geometry/line.hpp>
 #include <geometry/point.hpp>
@@ -432,6 +434,61 @@ void bind_lsd_houghp(py::module_& m, const std::string& suffix) {
       .def("image_data_descriptor", &Det::imageDataDescriptor, py::return_value_policy::reference_internal)
       .def("image_data", static_cast<const typename Base::ImageData& (Det::*)() const>(&Det::imageData),
            py::return_value_policy::reference_internal, py::call_guard<py::gil_scoped_release>());
+}
+
+// ============================================================================
+// LsdED, LsdES and LsdHough, as the line analyzer has them
+// ============================================================================
+
+namespace {
+
+/// @brief LsdEL with another way to link its edge pixels.
+template <template <class, int> class LINKING>
+using LsdELLinking =
+    LsdEL<double,
+          Vec2,
+          Vec2i,
+          EdgeSourceGRAD<DerivativeGradient<uchar, short, int, double, SobelDerivative, QuadraticMagnitude>,
+                         NonMaximaSuppression<short, int, double>>,
+          LINKING<int, NonMaximaSuppression<short, int, double>::NUM_DIR>>;
+
+/// @brief Bind an edge linking detector with another linking than LsdEL's.
+/// @tparam DET Detector type
+/// @param m The pybind11 module
+/// @param name Python class name
+/// @param linking How it links edge pixels, as a sentence
+template <class DET>
+void bind_edge_linking(py::module_& m, const char* name, const std::string& linking) {
+  auto cls = bind_checked_detector<DET>(m, name,
+                                        linking +
+                                            "\n\n"
+                                            "LsdEL with this way to link the edge pixels, double precision.\n\n"
+                                            "Parameters (via set_value):\n"
+                                            "    'nms_th_low': Lower gradient threshold\n"
+                                            "    'nms_th_high': Upper gradient threshold\n"
+                                            "    'edge_min_pixels': Min edge segment pixels\n"
+                                            "    'split_error_distance': Split distance\n"
+                                            "    'split_min_length': Min pixels of a segment after a split\n"
+                                            "    'nfa_log_e': NFA acceptance threshold, -log10(epsilon)\n"
+                                            "    'line_flags': Flags (EL_USE_NFA, EL_USE_PRECISE_SPE)");
+  def_segment_map(cls);
+}
+
+}  // namespace
+
+void bind_lsd_further(py::module_& m) {
+  bind_edge_linking<LsdELLinking<EsdDrawing>>(m, "LsdED_f64", "Line segments of edges drawn from anchor pixels.");
+  bind_edge_linking<LsdELLinking<EsdSimple>>(m, "LsdES_f64", "Line segments of edges linked by a simple search.");
+  bind_checked_detector<LsdHough<double>>(m, "LsdHough_f64",
+                                          "Line segments along the lines of a Hough transform, double precision.\n\n"
+                                          "Parameters (via set_value):\n"
+                                          "    'nms_th_low': Lower gradient threshold\n"
+                                          "    'nms_th_high': Upper gradient threshold\n"
+                                          "    'hough_rho': Distance resolution (pixels)\n"
+                                          "    'hough_theta': Angle resolution (radians)\n"
+                                          "    'hough_vote_th': Min accumulator votes\n"
+                                          "    'edge_min_pix': Min pixels of a segment\n"
+                                          "    'edge_max_gap': Max gap a segment bridges");
 }
 
 // ============================================================================

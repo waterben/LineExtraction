@@ -8,6 +8,7 @@ This module provides a comprehensive collection of line segment detection
 algorithms with a unified interface:
 
 - **7 detector implementations** — CC, CP, Burns, FBW, EL, EP, HoughP
+- **17 more in double precision** — ED, ES, Hough and fourteen `LsdEL` variants
 - **2 more in `le_lsd_contrib`** — FGioi and EDLines wrap third-party code
   that is not MIT licensed (the AGPL-3.0 LSD, EDLines) and are in that
   separate module, `//libs/lsd/python:le_lsd_contrib`
@@ -64,6 +65,30 @@ for seg in segments:
 
 All detectors are available in double precision with a `_f64` suffix (e.g.,
 `LsdCC_f64`).
+
+These exist in double precision only, take no constructor arguments, and have
+their parameters set with `set_value` and its typed forms:
+
+| Class | Algorithm |
+|-------|-----------|
+| `LsdED_f64` | `LsdEL` with edges drawn from anchor pixels (Edge Drawing) |
+| `LsdES_f64` | `LsdEL` with edges linked by a simple search |
+| `LsdHough_f64` | Segments along the lines of the standard Hough transform |
+
+The fourteen `LsdEL` variants find the edges with something else than the
+Sobel gradient. They are the types of `lsd/lsd_el_variants.hpp`:
+
+| Class | Edges from |
+|-------|------------|
+| `LsdELQfstOdd_f64`, `LsdELSqOdd_f64`, `LsdELSqfOdd_f64`, `LsdELSqlgfOdd_f64` | extrema of the odd response of a quadrature filter |
+| `LsdELQfstEven_f64`, `LsdELSqEven_f64`, `LsdELSqfEven_f64`, `LsdELSqlgfEven_f64` | zero crossings of the even response |
+| `LsdELPclg_f64`, `LsdELPcsq_f64`, `LsdELPclsq_f64`, `LsdELPclsqf_f64` | phase congruency |
+| `LsdELRmg_f64` | morphological gradient |
+| `LsdELRcmg_f64` | morphological color gradient; takes three channels |
+
+The `detect` of all seventeen takes a non empty `uint8` array with one channel,
+three for `LsdELRcmg_f64`, and raises `ValueError` for any other. It reads a
+copy of the array and releases the interpreter lock.
 
 ## Unified Detector API
 
@@ -148,7 +173,7 @@ edge:
 
 | Method | Detectors | Label |
 |--------|-----------|-------|
-| `segment_map()` | `LsdEL`, `LsdEP` | index of the edge segment |
+| `segment_map()` | `LsdEL`, its variants, `LsdEP`, `LsdED_f64`, `LsdES_f64` | index of the edge segment |
 | `pattern_map()` | `LsdEP`, `LsdCP` | index of the pattern, a part of an edge |
 
 ```python

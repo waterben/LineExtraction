@@ -251,6 +251,10 @@ cv::Mat energy = pc.energy();           // Local energy
 cv::Mat phase = pc.phase();             // Local phase
 ```
 
+`PCLgf` (`imgproc/pc_lgf.hpp`) and `PCSqf` (`imgproc/pc_sqf.hpp`) take 1 to 16
+scales, `grad_numScales`, and throw `cv::Exception` for any other number: every
+scale costs a filter of the image's size.
+
 ### Laplacian Operators
 
 Second-order derivative filters.
