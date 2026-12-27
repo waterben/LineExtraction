@@ -1,6 +1,22 @@
 # Review
 
-## 2026-12-27 -- openspec-verify -- 3af0099 -- 1 CRITICAL, 6 WARNING, 2 SUGGESTION
+## 2026-12-27 -- openspec-verify -- b8c09e5 -- 0 CRITICAL, 3 WARNING, 0 SUGGESTION
+
+Mode: delta, since 3af0099, run in the main conversation.
+
+- Fixed: the flip test asserts its steps; a refused pending move no longer
+  takes an earlier step with it under Undo; the refresh scenario runs a tool;
+  `set_line` takes the library's normal; `Tool.tab` says where the page shows
+  a tool; `test_wheel.py` is on its task's `Change:` line.
+- WARNING: D-001, D-002 and D-003 are open. `openspec-walkthrough` reviews
+  them, and the change stays unarchived until then.
+
+Checks on b8c09e5: the six `lsfm_analyzer` Bazel tests, the 82 browser tests,
+web-check, hollow-tests-check, lint, format-check-py, typecheck-py,
+task-format-check and `openspec validate --strict` pass. Left to CI: the C++
+checks and builds, the license check and the notebooks; no C++ changed.
+
+2026-12-27 -- openspec-verify -- 3af0099 -- 1 CRITICAL, 6 WARNING, 2 SUGGESTION
 
 Mode: first. Base: `origin/main` (7f2f3f1). All tasks are ticked, every
 `Covers:` name is a requirement and every requirement is covered. The strict
