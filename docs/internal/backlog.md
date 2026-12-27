@@ -27,26 +27,18 @@ come; each one would have caught a bug that was fixed by hand instead.
 
 ## Line Analyzer as a web app
 
-A Python package shows the Line Analyzer in Jupyter, in other web pages and on
-its own page: one front end, one Python core on the `lsfm` bindings, and an
-adapter per host. It holds no GPL code, unlike `apps/line_analyzer`. The steps
-build on each other, and each is one change and one pull request.
+The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
+Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
+one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
+code, unlike `apps/line_analyzer`, and it detects, tunes and inspects. Each step
+below adds something the application does beyond that or closes a gap, and is
+one change and one pull request.
 
 It has to be at least as fast as the Qt application from the click to the drawn
 result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Front end and hosts.** Detect, tune and inspect in one TypeScript file,
-  used by a notebook widget (anywidget), an HTML element and a page of its own.
-  WebGL draws the lines and colors the layers, straight from the received
-  buffers. The line table builds only the rows in view. The WebSocket sends each
-  buffer as its own message, uncompressed: the server's default compression
-  doubled the time for a layer.
-  The web server listens on the own machine only, asks for a token, checks the
-  calling page's address, and takes images as uploads, never as file paths. A
-  separate MIT wheel, an example notebook and a still picture for saved
-  notebooks belong to it.
 - **Line tools.** Edit and freeze lines, line profile, precision and continuity
   optimizer, quivers, and the NFA filter, whose classes in `edge/nfa.hpp` need
   bindings.
@@ -57,14 +49,33 @@ another number format, and no work for a layer or a table row nobody looks at.
   `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
   detection. Lines and a layer should add at most a fifth to it, which `mag`
   meets.
+- **Detector profiles.** The application's profile panel sets a detector's
+  parameters from a few sliders such as detail and gap tolerance. The page has
+  presets and single parameters only.
+- **A graphics context the browser takes away.** A browser can drop a WebGL
+  context, for example with many views in one notebook. The page does not handle
+  that, so its image area would stay blank without a message.
+- **Large images in a notebook.** A view of the widget refuses an upload over
+  10 MiB, Jupyter's limit for one message, so such an image is loaded from
+  Python. Sending it in parts would lift that.
+- **A page from a public address.** Chromium lets the HTML element reach the
+  server only after its user granted local network access, seen in Chromium 159
+  with the address space overridden, not yet from a real public page.
+- **One browser in the tests.** The browser tests run Chromium alone; Firefox and
+  WebKit are untested.
 - **Evaluation.** Accuracy and the ground truth inspector. Its matching lives
   in the Qt window today and moves into `libs/algorithm` first.
-- **3D plot and the Qt application's end.** Once the web version covers what is
-  used, decide on removing `apps/line_analyzer`, `third-party/qplot` and
-  `third-party/qplot3d`.
+- **3D plot and the Qt application's end.** The application is to be removed for
+  licensing, with `third-party/qplot` (QCustomPlot, GPL-3.0) and
+  `third-party/qplot3d`. It stays in the release that first ships the web
+  version and goes after it.
 
 ## Other
 
+- **The `wheel` target builds no wheel.** `python3 -m tools.ci.targets run wheel`
+  (`.agents/project.toml`) looks for `py_wheel` rules under the C++ roots alone,
+  `libs`, while every wheel is in `//python`, so it finds none. A release is not
+  affected: `tools/release/build.sh` searches `//python` too.
 - **The Line Analyzer does not build with `--config=release`.** GCC reports
   `maybe-uninitialized` in `geometry/line.hpp`, reached from
   `ground_truth_inspector.cpp`, and the application treats warnings as errors.

@@ -1,0 +1,305 @@
+"""Tests of the notebook widget, without a browser.
+
+The messages of a view are handed to the widget the way a kernel hands them on,
+and what it sends is collected from its comm.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+from PIL import Image
+
+from lsfm_analyzer import AnalyzerError, Session
+from lsfm_analyzer.widget import AnalyzerWidget
+
+
+def _pixels(height: int = 240, width: int = 320) -> NDArray[np.uint8]:
+    """A gray image with two rectangles, so that there are lines to find."""
+    pixels = np.full((height, width), 40, dtype=np.uint8)
+    pixels[height // 8 : height * 5 // 8, width // 8 : width // 2] = 200
+    pixels[height // 4 : height // 2, width * 5 // 8 : width * 7 // 8] = 130
+    return pixels
+
+
+def _png(pixels: NDArray[np.uint8]) -> bytes:
+    stream = io.BytesIO()
+    Image.fromarray(pixels).save(stream, format="PNG")
+    return stream.getvalue()
+
+
+class Kernel:
+    """What a view and the widget say to each other, as the comm carries it."""
+
+    def __init__(self, widget: AnalyzerWidget) -> None:
+        self.widget = widget
+        self.sent: list[tuple[dict[str, Any], list[Any]]] = []
+        widget.comm.send = self._sent
+
+    def _sent(
+        self, data: Any = None, metadata: Any = None, buffers: Any = None
+    ) -> None:
+        self.sent.append((data, list(buffers or [])))
+
+    def custom(self, content: object, buffers: tuple[bytes, ...] = ()) -> None:
+        """A view sends a message of its own."""
+        self._deliver({"method": "custom", "content": content}, buffers)
+
+    def set(self, name: str, value: object) -> None:
+        """A view changes a synced attribute."""
+        self._deliver(
+            {"method": "update", "state": {name: value}, "buffer_paths": []}, ()
+        )
+
+    def _deliver(self, data: object, buffers: tuple[bytes, ...]) -> None:
+        views = [memoryview(buffer) for buffer in buffers]
+        self.widget._handle_msg({"content": {"data": data}, "buffers": views})
+
+    def answers(self) -> list[tuple[dict[str, Any], list[Any]]]:
+        """The custom messages the widget has sent, and their buffers."""
+        return [
+            (data["content"], buffers)
+            for data, buffers in self.sent
+            if data["method"] == "custom"
+        ]
+
+    def ask(
+        self, header: dict[str, Any], buffers: tuple[bytes, ...] = ()
+    ) -> tuple[dict[str, Any], list[Any]]:
+        """Send a request and return its answer."""
+        before = len(self.answers())
+        self.custom(header, buffers)
+        (answer,) = [a for a in self.answers()[before:] if "status" in a[0]]
+        return answer
+
+
+class TestRequests:
+    def test_a_parameter_change_and_a_detection_are_seen_in_python(self) -> None:
+        widget = AnalyzerWidget()
+        kernel = Kernel(widget)
+        assert widget.session.lines is None
+
+        kernel.ask({"op": "load_image", "id": "a:1"}, (_png(_pixels()),))
+        kernel.ask(
+            {"op": "set_parameters", "values": {"edge_min_pixels": 30}, "id": "a:2"}
+        )
+        header, buffers = kernel.ask({"op": "detect", "id": "a:3"})
+
+        assert (header["id"], header["status"]) == ("a:3", "ok")
+        values = {p.name: p.value for p in widget.session.parameters()}
+        assert values["edge_min_pixels"] == 30
+        lines = widget.lines
+        assert lines is not None and len(lines) == header["lines"] > 0
+        assert np.frombuffer(buffers[0], dtype=np.float64).tolist() == (
+            lines.ravel().tolist()
+        )
+
+    @pytest.mark.parametrize(
+        "content",
+        ["detect", None, 7, [], {}, {"op": "nonsense", "id": "a:1"}],
+    )
+    def test_a_malformed_message_is_answered_with_an_error(
+        self, content: object
+    ) -> None:
+        kernel = Kernel(AnalyzerWidget())
+
+        kernel.custom(content)
+
+        ((header, buffers),) = kernel.answers()
+        assert header["status"] == "error" and header["error"]
+        assert buffers == []
+        if isinstance(content, dict) and "id" in content:
+            assert header["id"] == content["id"]
+
+    def test_a_failure_outside_the_request_is_answered_too(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+
+        def broken(session: Session) -> None:
+            raise RuntimeError("it broke")
+
+        monkeypatch.setattr(Session, "lines", property(broken))
+        header, _ = kernel.ask({"op": "layers", "id": "a:1"})
+
+        assert (header["id"], header["status"]) == ("a:1", "error")
+        assert "it broke" in header["error"]
+
+
+class TestViews:
+    def test_they_are_told_of_what_changes_the_session(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+
+        def told(header: dict[str, Any], *buffers: bytes) -> list[object]:
+            before = len(kernel.answers())
+            kernel.ask(header, buffers)
+            return [
+                a["changed"] for a, _ in kernel.answers()[before:] if "changed" in a
+            ]
+
+        # what reads, and a detection that finds the same lines, change nothing
+        assert told({"op": "lines", "id": "a:1"}) == []
+        assert told({"op": "detect", "id": "a:2"}) == []
+        refused = {"op": "set_parameters", "values": {"nothing": 1}, "id": "a:3"}
+        assert told(refused) == []
+        values = {"edge_min_pixels": 150}
+        changes = {"op": "set_parameters", "values": values, "id": "a:4"}
+        assert told(changes) == ["a:4"]
+        assert told({"op": "detect", "id": "a:5"}) == ["a:5"]
+        blur = {"op": "set_preprocessing", "blur": 2, "id": "a:6"}
+        assert told(blur) == ["a:6"]
+        image = _png(_pixels())
+        assert told({"op": "load_image", "id": "a:7"}, image) == ["a:7"]
+        other = {"op": "set_detector", "detector": "LsdEL", "id": "a:8"}
+        assert told(other) == ["a:8"]
+
+
+class TestSelected:
+    def test_a_selection_of_a_view_is_seen_in_python(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        assert widget.selected == -1
+
+        Kernel(widget).set("selected", 3)
+
+        assert widget.selected == 3
+
+    def test_it_lasts_as_long_as_the_lines(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        kernel.set("selected", 3)
+
+        kernel.ask({"op": "detect", "id": "a:1"})
+        assert widget.selected == 3
+
+        kernel.ask(
+            {"op": "set_parameters", "values": {"edge_min_pixels": 150}, "id": "a:2"}
+        )
+        assert widget.selected == -1
+
+    def test_refresh_tells_the_views_to_reload(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        kernel.set("selected", 3)
+        widget.session.set_parameters({"edge_min_pixels": 150})
+
+        widget.refresh()
+
+        assert widget.selected == -1
+        assert [header for header, _ in kernel.answers()] == [{"refresh": True}]
+
+
+class TestConstructed:
+    def test_an_image_is_loaded_and_detected(self, tmp_path: Path) -> None:
+        path = tmp_path / "image.png"
+        path.write_bytes(_png(_pixels()))
+        session = Session()
+        session.load_image(_pixels())
+        expected = session.detect()
+
+        for image in (str(path), path, _png(_pixels()), _pixels()):
+            widget = AnalyzerWidget(image)
+            np.testing.assert_array_equal(widget.lines, expected)
+
+    def test_a_detector_is_chosen(self) -> None:
+        widget = AnalyzerWidget(_pixels(), detector="LsdHoughP")
+
+        assert widget.session.detector == "LsdHoughP"
+        assert widget.lines is not None
+
+    def test_a_session_is_taken_as_it_is(self) -> None:
+        session = Session("LsdEL")
+        session.load_image(_pixels())
+        session.set_parameters({"edge_min_pixels": 30})
+
+        widget = AnalyzerWidget(session=session)
+
+        assert widget.session is session
+        assert widget.lines is None
+
+    def test_a_session_and_a_detector_are_not_taken_together(self) -> None:
+        with pytest.raises(ValueError, match="not both"):
+            AnalyzerWidget(session=Session(), detector="LsdEL")
+
+    def test_a_failed_detection_is_left_for_the_view_to_say(self) -> None:
+        session = Session("LsdHoughP")
+        # an angle resolution too fine for the image makes the detector fail
+        session.set_parameters({"hough_theta": 1e-7})
+
+        widget = AnalyzerWidget(np.zeros((240, 240), dtype=np.uint8), session=session)
+
+        assert widget.lines is None
+
+    def test_a_faulty_image_is_refused(self) -> None:
+        with pytest.raises(AnalyzerError):
+            AnalyzerWidget(b"no image")
+
+
+def _picture(widget: AnalyzerWidget) -> NDArray[np.int16] | None:
+    """The still picture among the widget's displayed outputs, as RGB."""
+    bundle = widget._repr_mimebundle_()
+    assert bundle is not None
+    data, _ = bundle
+    assert data["application/vnd.jupyter.widget-view+json"]["model_id"]
+    assert data["text/plain"]
+    if "image/png" not in data:
+        return None
+    stream = io.BytesIO(base64.b64decode(data["image/png"]))
+    with Image.open(stream) as image:
+        return np.asarray(image.convert("RGB"), dtype=np.int16)
+
+
+def _line_pixels(shown: NDArray[np.int16]) -> int:
+    """Count the pixels in the color of a line."""
+    red, green, blue = shown[..., 0], shown[..., 1], shown[..., 2]
+    return int(((red > 200) & (green > 120) & (green < 220) & (blue < 90)).sum())
+
+
+class TestPicture:
+    def test_the_output_holds_a_picture_of_the_image_and_its_lines(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+
+        shown = _picture(widget)
+
+        assert shown is not None and shown.shape == (240, 320, 3)
+        assert _line_pixels(shown) > 100
+        # the image is behind the lines: the gray of its larger rectangle
+        assert int((shown == 200).all(axis=-1).sum()) > 1000
+
+    def test_without_lines_it_shows_the_image_alone(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.set_parameters({"edge_min_pixels": 150})
+
+        shown = _picture(widget)
+
+        assert shown is not None and _line_pixels(shown) == 0
+
+    def test_without_an_image_there_is_none(self) -> None:
+        assert _picture(AnalyzerWidget()) is None
+
+    def test_a_large_image_is_scaled_down(self) -> None:
+        widget = AnalyzerWidget(_pixels(1200, 3000))
+
+        shown = _picture(widget)
+
+        assert shown is not None and shown.shape == (410, 1024, 3)
+        assert _line_pixels(shown) > 100
+
+
+class TestScript:
+    def test_the_front_end_is_the_compiled_file(self) -> None:
+        script = Path(__file__).parents[1] / "static" / "viewer.js"
+
+        assert str(AnalyzerWidget()._esm) == script.read_text(encoding="utf-8")
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))

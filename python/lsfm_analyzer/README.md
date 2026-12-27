@@ -3,12 +3,42 @@
 The state of one Line Analyzer session -- image, preprocessing, detector,
 parameters, presets, lines and layers -- and a request interface that any front
 end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
-web framework, no GUI and no contrib module.
+web framework, no GUI and no contrib module. The web server,
+`lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
+`lsfm_analyzer.widget`, needs `anywidget`.
+
+One front end detects, tunes and inspects lines, and there are three ways to
+use it:
+
+- the [web server](#web-server), which serves [the page](#the-page) to a browser
+  on the same machine;
+- the [notebook widget](#notebook-widget), in a cell's output, on a session in
+  the kernel;
+- the [HTML element](#html-element), in another application's page, on a running
+  server.
+
+A script uses the [session](#usage) directly.
+
+## Install
+
+The package is the wheel `lsfm-analyzer`, MIT licensed. It requires the `lsfm`
+wheel of the same version, which holds the bindings, and like it needs CPython
+3.12 on Linux. A release has both files; its `lsfm` wheel needs glibc 2.38 or
+newer, as Ubuntu 24.04 has. From a checkout:
+
+```bash
+bazel build --config=release //python:lsfm_wheel //python:lsfm_analyzer_wheel
+pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
+lsfm-analyzer   # starts the web server and opens its page
+```
+
+The installed package has the parameter presets inside; JupyterLab for the widget
+is not among its requirements.
 
 ## Usage
 
-Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout, build the
-bindings once and put `python/` on the path:
+Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout without an
+installed wheel, build the bindings once and put `python/` on the path:
 
 ```bash
 python3 -m tools.ci.targets run bindings-env
@@ -132,6 +162,228 @@ thread only runs every detection. A host that hands requests to other threads
 decides their order by the order of its `handle` calls, so it must not let two
 of them race.
 
+## Web server
+
+The server carries the requests over a WebSocket, for a browser or another
+client on the same machine. With the wheel installed, `lsfm-analyzer` starts it;
+in a checkout:
+
+```bash
+python3 -m tools.ci.targets run bindings-env
+PYTHONPATH=python uv run python -m lsfm_analyzer.server
+```
+
+It prints the address of its page, `http://127.0.0.1:8765/#token=...`, and
+opens it in a browser. Ctrl+C ends it, after a request that is running.
+
+The browser is not given that address, which would put the token on a command
+line that other users of the machine can read. It opens a file in a temporary
+directory of your own, which leads it to the page and is removed when the server
+ends. A browser that cannot read the temporary directory, as some packaged ones
+cannot, needs the printed address instead.
+
+| Option | Meaning |
+| --- | --- |
+| `--port PORT` | The port, 8765 by default; 0 picks a free one. |
+| `--allow-origin ORIGIN` | Let pages of this origin connect too, such as `http://localhost:8000`; may be repeated. |
+| `--no-browser` | Only print the address. |
+
+`/` and `/viewer.js` are the files of these names in `static/`, and 404 where
+there is none. Pages of an allowed origin may load `viewer.js`.
+
+From Python, such as a test or a notebook, the server runs in a thread of its
+own:
+
+```python
+from lsfm_analyzer.server import BackgroundServer
+
+with BackgroundServer(port=0) as server:
+    print(server.page_url)  # server.url, server.port and server.token too
+```
+
+Under Bazel, depend on `//python/lsfm_analyzer:server`.
+
+### Who gets in
+
+- The server listens on `127.0.0.1` only.
+- A WebSocket needs the token, a new one for every server, as
+  `ws://127.0.0.1:PORT/ws?token=...`. The page URL has it in the fragment, which
+  a browser does not send. The server logs no address, so no log holds it.
+- A WebSocket that states an `Origin` needs the server's own,
+  `http://127.0.0.1:PORT` or `http://localhost:PORT`, or an allowed one, which
+  is named in full: there is no `*`. A client that states none, which no browser
+  is, needs the token only.
+- Every HTTP request has to name the server in `Host`: `127.0.0.1`, `localhost`
+  or `[::1]` with its port. A page that points a name of its own at this machine
+  is refused.
+- An image arrives as bytes; the server reads no file a client names.
+
+Anyone who has the token can use the server until it stops.
+
+### Requests over the socket
+
+Each connection has a session and a `RequestHandler` of its own.
+
+A request is a text message
+
+```json
+{"header": {"op": "detect", "layers": ["mag"], "id": 1}, "buffers": 0}
+```
+
+followed by as many binary messages as `buffers` says, at most 8. `header` is
+the request's header as described under [Requests](#requests).
+
+The answer is a text message holding the answer's header, followed by one binary
+message for each entry of its `arrays`, in their order. No message is
+compressed.
+
+The requests of a connection run one after another, in the order they arrive.
+So none is answered as `superseded`: a front end that tunes a value sends its
+next `detect` once the running one is answered. Requests of different
+connections run side by side.
+
+A faulty header is answered with `"status": "error"`. A message that does not
+fit the framing closes the connection:
+
+| Close code | Cause |
+| --- | --- |
+| 1002 | A text that is not `{"header": ..., "buffers": n}` or is longer than 1 MiB, a binary message that was not announced, or a text where a buffer is due. |
+| 1009 | A message, or the buffers of one request together, over 128 MiB. |
+| 1011 | The server failed on the connection. |
+| 1001 | The server stops. Best effort: a client that is still sending or reading may see the connection drop without it. |
+
+## The page
+
+The page at the server's address is one view on one session:
+
+- **Load** an image with the file button, or drop it onto the page. It is shown
+  fitted; the wheel zooms about the pointer and dragging pans.
+- **Tune** the preprocessing values, the detector, a preset and each of the
+  detector's parameters, whose tooltips say what they do. Every change detects
+  again, as **Detect** does. One detection runs at a time: what is changed
+  meanwhile is detected together, once, with the latest values. A value the core
+  refuses is reported, and its control shows the value still in use. While a
+  detection runs, the button reads **Detecting...**; one that fails says so in
+  place of the line count.
+- **Look** at the image or at one of the detector's layers, chosen under
+  `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
+  highest. The pointer reads the pixel's position and value.
+- **Inspect** a line: click it in the image or in the table below. It is marked
+  in both, and its profile is drawn, the mean and deviation of the shown image
+  or layer along the line shifted by -5 to 5 pixels. A new detection drops the
+  selection.
+
+The status line counts the lines and states the time from sending the detection
+to drawing its lines. The page needs a browser with WebGL2. An image wider or
+higher than the graphics card's largest texture is drawn thinned out; its lines
+and values are those of the whole image. Once the connection is gone, as after
+an upload too large for the server, the page says so and has to be reloaded.
+
+### Working on the page
+
+The page's source is `web/viewer.ts`. The committed `static/viewer.js`, which
+the server serves, is what `tsc` makes of it, so that neither the server nor a
+build needs Node. From the repository root:
+
+```bash
+python3 -m tools.ci.targets run setup-deps    # installs the pinned compiler
+python3 -m tools.ci.targets run web           # compiles
+python3 -m tools.ci.targets run web-check     # fails where static/ is not current
+python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
+```
+
+`static/index.html` is written by hand. `viewer.js` exports
+`mount(element, transport, listener)`, which builds the page in a shadow root of
+the element, and `webSocketTransport(url)`; any object with a
+`request(header, buffers)` that resolves to `{header, buffers}`, in the order of
+the calls, is a transport. Its default export is what the widget renders, and
+importing it registers the [element](#html-element). See
+[the front end's checks](../../docs/development/ci.md#the-front-ends-checks)
+for what `test-browser` installs.
+
+## Notebook widget
+
+In Jupyter, `AnalyzerWidget` shows [the page](#the-page) in a cell's output,
+on a session in the kernel. It needs no server and no network port:
+
+```python
+from lsfm_analyzer.widget import AnalyzerWidget
+
+widget = AnalyzerWidget("resources/windmill.jpg")
+widget  # the last line of a cell shows it
+```
+
+and in later cells:
+
+```python
+widget.lines  # the current lines, (n, 6), or None
+widget.selected  # the index of the selected line, -1 for none
+widget.session.parameters()  # the Session behind the views
+widget.session.apply_preset("accurate")
+widget.refresh()  # the views read the session anew
+```
+
+`AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
+file's path, the content of an image file or an 8-bit array, and detects it at
+once. Instead of a detector's name it takes a `Session`, which it leaves as it
+is. `selected` is a synced `traitlets` attribute, which can be observed and set;
+it is -1 again once the lines are others.
+
+Every display of a widget is a view on the same session. What one view changes,
+the others show at once, without detecting again.
+
+A display of a widget that holds an image has a PNG of the prepared image with
+its lines beside the view, its longer side at most 1024 pixels. It is of the
+moment of the display, and does not follow the view. It is what a reader sees
+where widgets cannot be rendered at all, such as on a code hosting site.
+JupyterLab, opening a saved notebook without the widget's model, shows its own
+error in place of the view instead. After a kernel restart, run the cell again
+to get a view that works.
+
+Jupyter takes 10 MiB in one message, so a view refuses a larger upload: load
+such an image in Python with `widget.session.load_image()` and call
+`widget.refresh()`. A request is answered when the kernel gets to it, after a
+cell that is running.
+
+Under Bazel, depend on `//python/lsfm_analyzer:widget`. The
+[example notebook](../../examples/notebooks/demo_web_line_analyzer.ipynb)
+goes through all of this.
+
+## HTML element
+
+A page of another application embeds [the page](#the-page) as an element. It
+loads the script from a running [server](#web-server), which has to be told the
+page's origin, such as with `--allow-origin http://localhost:8000`:
+
+```html
+<script type="module" src="http://127.0.0.1:8765/viewer.js"></script>
+<lsfm-analyzer url="ws://127.0.0.1:8765/ws?token=TOKEN"></lsfm-analyzer>
+```
+
+`TOKEN` is the server's `token`, which the application that starts the server
+passes to its page. Whoever has it can use the server until it stops.
+
+The element is 640 pixels high unless the page's styles say otherwise. A new
+`url`, set as the attribute or as the property, closes its connection and starts
+over with a new session, as removing the element closes it; moving it within the page keeps it. It does not connect
+again by itself once a connection is lost.
+
+It tells the page by events, which bubble and leave a shadow root:
+
+| Event | `detail` |
+| --- | --- |
+| `lsfm-detect` | `{count}`, after each detection that succeeds. |
+| `lsfm-select` | `{index, line}` when a line is selected, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click or by a new detection. |
+
+### Chromium's local network access
+
+A page served by this machine itself, on `127.0.0.1` or `localhost`, loads the
+script and connects without more ado. For a page from a public address,
+Chromium asks its user for permission to reach the loopback address, and blocks
+both the script and the socket until it is granted (seen in Chromium 159; the
+browser's permission is `local-network-access`). The server has nothing to send
+for this.
+
 ## Limits
 
 - A scaled image is held to Pillow's pixel limit, an image file to twice that,
@@ -140,6 +392,13 @@ of them race.
   `LsdHoughP` may fit one image and not another, so its detection can fail.
 - A file's EXIF orientation is not applied.
 - Added noise cannot be seeded.
+- The detectors are those of `le_lsd`; the ones of `lsfm-contrib` are not
+  offered.
+- The server takes a message of up to 128 MiB, a widget's view an upload of up to
+  10 MiB; load a larger image [in Python](#notebook-widget).
+- The server is for one person on their own machine: it listens on the loopback
+  address alone and has no logins.
+- A front end that lost its server does not connect again by itself.
 - The `dir` layer of `LsdEL`, `LsdEP` and `LsdHoughP` and `th_dir` of `LsdFBW`
   cost tens of milliseconds at 2 megapixels, several times what `mag` costs.
 
@@ -155,8 +414,24 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 
 `mag` meets the target. The `dir` layer of `LsdEL` and `LsdEP` does not.
 
+The page's status line states the time from sending a detection to drawing its
+lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
+of 0.6 and optimized bindings, in headless Chromium with WebGL in software on
+four cores:
+
+| Image | Lines | Page | Qt application |
+| --- | --- | --- | --- |
+| `resources/windmill.jpg`, 300 x 448 | 2,529 | 29 ms | about 160 ms |
+| The same, tiled 4 x 4, 2.2 MP | 40,509 | 142 ms | about 7,900 ms |
+
+The application's times are from 2026-12-25, built optimized on the same kind of
+machine; the two were not run side by side.
+
 ## Tests
 
 ```bash
 bazel test //python/lsfm_analyzer:all
+python3 -m tools.ci.targets run test-browser   # page, widget and element in a real browser
 ```
+
+The browser tests run in Chromium alone.

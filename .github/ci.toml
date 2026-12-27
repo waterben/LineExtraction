@@ -198,7 +198,7 @@ runner = "commands"
 agents = ["agents-check"]
 lint = ["lint-py", "lint-shell", "lint-yaml", "lint-actions", "lint-spell", "lint-cpp"]
 format = ["format-check-py", "format-check-cpp", "format-check-notebooks"]
-typecheck = ["typecheck-py", "typecheck-cpp", "doc-check-cpp"]
+typecheck = ["typecheck-py", "typecheck-cpp", "doc-check-cpp", "web-check"]
 test = [
   "test-py",
   "agents-check",
@@ -220,5 +220,6 @@ test = [
   "license-check",
   "core-build",
   "test-notebooks",
+  "test-browser",
 ]
 build = ["build-cpp", "docs-cpp"]

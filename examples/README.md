@@ -106,6 +106,7 @@ Work through the tutorials in order for a structured introduction:
 | [`demo_pytorch_esd.ipynb`](notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration** — Object segmentation (SAM/YOLO) combined with ESD line extraction. |
 | [`demo_rerun_lsd.ipynb`](notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with inline [Rerun.io](https://rerun.io/) viewer widget. |
 | [`demo_line_features.ipynb`](notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), cross-check & ratio test filtering, runtime comparison, interactive [Rerun.io](https://rerun.io/) visualization. |
+| [`demo_web_line_analyzer.ipynb`](notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — the [`lsfm_analyzer`](../python/lsfm_analyzer/README.md) widget to detect, tune and inspect lines in a cell, with the result in Python, and its server and HTML element. |
 
 ### Running Notebooks
 

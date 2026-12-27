@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line Analyzer</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; }
+  #analyzer { height: 100%; }
+</style>
+<div id="analyzer"></div>
+<script type="module">
+  import { mount, webSocketTransport } from "./viewer.js";
+
+  // the server's token travels in the fragment, which no request carries
+  const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
+  const address = `ws://${location.host}/ws?token=${encodeURIComponent(token)}`;
+  mount(document.getElementById("analyzer"), webSocketTransport(address));
+</script>

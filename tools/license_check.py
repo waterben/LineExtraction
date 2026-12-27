@@ -2,11 +2,12 @@
 """Check that no core target and no wheel holds code its license forbids.
 
 Core targets are every target under ``//libs/...`` that is not tagged
-``contrib``, plus the ``//python:lsfm_wheel`` wheel. The check asks Bazel
-(``cquery``, for the host platform) for their transitive dependencies and
+``contrib``, plus the ``//python:lsfm_wheel`` wheel. The
+``//python:lsfm_analyzer_wheel`` wheel is held to the same list. The check asks
+Bazel (``cquery``, for the host platform) for their transitive dependencies and
 fails if any of them is one of the non-permissive targets listed in
-``FORBIDDEN``. The ``//python:lsfm_contrib_wheel`` wheel may hold contrib code whose
-terms allow passing it on, and nothing listed in
+``FORBIDDEN``. The ``//python:lsfm_contrib_wheel`` wheel may hold contrib code
+whose terms allow passing it on, and nothing listed in
 ``FORBIDDEN_IN_CONTRIB_WHEEL``. A query error fails the check too. See
 docs/LICENSES.md for the rules and the ledger behind the lists.
 
@@ -61,6 +62,7 @@ CORE = (
 # must not reach.
 CHECKS: tuple[tuple[str, str, dict[str, str]], ...] = (
     ("core targets", CORE, FORBIDDEN),
+    ("the analyzer wheel", "//python:lsfm_analyzer_wheel", FORBIDDEN),
     (
         "the contrib wheel",
         "//python:lsfm_contrib_wheel",

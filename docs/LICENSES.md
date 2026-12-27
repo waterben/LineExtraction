@@ -25,14 +25,18 @@ added or removed.
 - The `lsfm` wheel carries the notices of the code it contains: every library
   linked into its modules is listed with its license in
   `python/THIRD_PARTY_NOTICES.txt`.
+- The `lsfm-analyzer` wheel holds LineExtraction's own code alone, under MIT: the
+  Python package, its front end and the parameter presets. It requires the
+  `lsfm` wheel of the same version, never the contrib one.
 - Datasets and model weights are downloaded by scripts, never committed, and
   each script states the data's terms.
 
 `tools/license_check.py` checks the first rule: it asks Bazel for the
 transitive dependencies of every target under `//libs/...` that is not tagged
 `contrib`, plus `//python:lsfm_wheel`, and fails if any of them is a
-non-permissive target. It also fails if `//python:lsfm_contrib_wheel` reaches
-the MATLAB Coder output or the GUI components.
+non-permissive target. It holds `//python:lsfm_analyzer_wheel` to the same
+list. It also fails if `//python:lsfm_contrib_wheel` reaches the MATLAB Coder
+output or the GUI components.
 
 ## Vendored code
 
@@ -86,10 +90,35 @@ whether they are reimplementations or adaptations of someone else's source.
 ## Python environment
 
 The uv environment (`pyproject.toml`, `uv.lock`) is a development environment,
-not a dependency of the wheel. `ultralytics` (**AGPL-3.0**) and
+not a dependency of a wheel. `ultralytics` (**AGPL-3.0**) and
 `segment-anything` (Apache-2.0) are in the optional `segmentation` extra, used
-only by `examples/notebooks/demo_pytorch_esd.ipynb`. The wheel itself requires
-only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU).
+only by `examples/notebooks/demo_pytorch_esd.ipynb`. The `lsfm` wheel itself
+requires only `numpy` (BSD-3-Clause) and `Pillow` (MIT-CMU). The
+`lsfm-analyzer` wheel requires `lsfm`, those two, `tornado`, `anywidget` and
+`traitlets`.
+The web server of
+`lsfm_analyzer` (`python/lsfm_analyzer/server.py`) uses `tornado`
+(Apache-2.0); the `lsfm` wheel does not require it. The notebook widget of
+`lsfm_analyzer` (`python/lsfm_analyzer/widget.py`) uses `anywidget` (MIT) and
+`traitlets` (BSD-3-Clause). `anywidget` requires `ipywidgets`, `psygnal`
+(BSD-3-Clause), `typing-extensions` (PSF-2.0) and, through `ipywidgets`,
+IPython with what it needs, all under BSD, MIT, ISC or Apache-2.0 licenses;
+the `lsfm` wheel does not require them either.
+
+## Development tools of the front end
+
+Used to build and test the front end of `lsfm_analyzer`, in development and CI
+only; nothing of them is shipped.
+
+| Package | Version | License | Pinned in | Used for |
+|---------|---------|---------|-----------|----------|
+| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | compiles `web/viewer.ts` |
+| playwright | 1.63.0 | Apache-2.0 | `pyproject.toml`, group `dev` | drives the page in the browser tests |
+| pyee, greenlet | as in `uv.lock` | MIT; MIT and PSF-2.0 | `uv.lock` | what `playwright` requires |
+
+The browser tests run the Chromium that `playwright install` downloads, which
+is BSD-3-Clause with parts under other licenses; it is fetched, not committed
+or shipped.
 
 ## Datasets
 

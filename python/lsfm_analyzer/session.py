@@ -35,9 +35,11 @@ DETECTORS = tuple(_FACTORIES)
 #: The names of the parameter presets a session applies.
 PRESETS = ("fast", "balanced", "accurate")
 
-# the repository's preset file, at the same place beside this package in a
-# checkout and in Bazel runfiles
-_PRESET_FILE = Path(__file__).parents[2] / "resources" / "presets" / "lsd_presets.json"
+# an installed wheel holds a copy of the preset file inside the package; a
+# checkout and Bazel runfiles have the repository's, at the same place beside it
+_PRESET_FILE = Path(__file__).with_name("presets") / "lsd_presets.json"
+if not _PRESET_FILE.is_file():
+    _PRESET_FILE = Path(__file__).parents[2] / "resources/presets/lsd_presets.json"
 
 # the ranges of the Line Analyzer application's controls, each with "off"
 _RANGES = {"scale": (0.01, 10.0), "noise": (0.0, 200.0), "blur": (0.0, 10.0)}
@@ -311,7 +313,8 @@ class Session:
 
         :param detector: One of :data:`DETECTORS`.
         :param preset_file: The file :meth:`apply_preset` reads, ``None`` for
-            the repository's ``resources/presets/lsd_presets.json``.
+            the copy of ``lsd_presets.json`` an installed package holds, else the
+            repository's ``resources/presets/lsd_presets.json``.
         :raises AnalyzerError: If the detector is not offered.
         """
         self._preset_file = _PRESET_FILE if preset_file is None else Path(preset_file)

@@ -679,19 +679,35 @@ Check each license before you use a module; the wheel carries their texts. `LsdF
 `LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`. The
 wheel requires the `lsfm` wheel of the same version, whose base classes it uses.
 
+### The Line Analyzer Wheel
+
+`//python:lsfm_analyzer_wheel` is `lsfm-analyzer`, the web Line Analyzer of
+[`python/lsfm_analyzer`](../python/lsfm_analyzer/README.md): its Python package, the
+page and the parameter presets, under MIT. It holds no extension module, so it is one
+`py3-none-any` file for every platform. It requires the `lsfm` wheel of the same
+version, `numpy`, `Pillow`, `tornado`, `anywidget` and `traitlets`, and adds the
+command `lsfm-analyzer`, which starts the web server. Because of `lsfm`, it
+installs only where that wheel does: CPython 3.12 on Linux.
+
+```bash
+bazel build --config=release //python:lsfm_wheel //python:lsfm_analyzer_wheel
+pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
+lsfm-analyzer
+```
+
 ### Platform and Python Version
 
-The wheel is built for the CPython that `PYTHON_TAG` in `tools/bazel/pybind.bzl`
-names (`cp312`, the interpreter `MODULE.bazel` pins), on Linux x86_64 or aarch64,
-whichever machine builds it. Its version is `0.0.0` from `.bazelrc`; a release
-passes `--define=PROJECT_VERSION=<version>`.
+The `lsfm` and `lsfm-contrib` wheels are built for the CPython that `PYTHON_TAG` in
+`tools/bazel/pybind.bzl` names (`cp312`, the interpreter `MODULE.bazel` pins), on
+Linux x86_64 or aarch64, whichever machine builds them. Every wheel's version is
+`0.0.0` from `.bazelrc`; a release passes `--define=PROJECT_VERSION=<version>`.
 
 **Note:** Native `.so` modules are platform-specific. Cross-platform wheels require
 rebuilding on each target platform.
 
 ### Target Definition
 
-Both wheel targets are defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
+All wheel targets are defined in [`python/BUILD.bazel`](../python/BUILD.bazel).
 They use `py_wheel` from `@rules_python//python:packaging.bzl`.
 
 ## Performance Tips

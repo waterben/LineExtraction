@@ -682,6 +682,45 @@ class TestPresets:
         expected = store["LsdCC"]["balanced"]["params"]["edge_min_pixels"]
         assert values_of(session)["edge_min_pixels"] == expected
 
+    @pytest.mark.parametrize("repository_file", [False, True])
+    def test_the_file_inside_the_package_is_read(
+        self, tmp_path: Path, repository_file: bool
+    ) -> None:
+        # the layout of an installed wheel, which holds the file in the package
+        package = tmp_path / "site" / "lsfm_analyzer"
+        package.mkdir(parents=True)
+        for module in Path(__file__).parents[1].glob("*.py"):
+            (package / module.name).write_bytes(module.read_bytes())
+        (package / "presets").mkdir()
+        preset_file(package / "presets", {"edge_min_pixels": 42}).rename(
+            package / "presets" / "lsd_presets.json"
+        )
+        if repository_file:  # one where a checkout has it does not count
+            elsewhere = tmp_path / "resources" / "presets"
+            elsewhere.mkdir(parents=True)
+            preset_file(elsewhere, {"edge_min_pixels": 7}).rename(
+                elsewhere / "lsd_presets.json"
+            )
+        script = f"""
+import lsfm_analyzer
+
+assert lsfm_analyzer.__file__.startswith({str(package)!r}), lsfm_analyzer.__file__
+session = lsfm_analyzer.Session()
+session.apply_preset("fast")
+values = {{p.name: p.value for p in session.parameters()}}
+assert values["edge_min_pixels"] == 42, values["edge_min_pixels"]
+"""
+        path = os.pathsep.join([str(package.parent), *sys.path])
+        run = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHONPATH": path},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == 0, run.stderr[-2000:]
+
     def test_the_caller_names_another_file(self, tmp_path: Path) -> None:
         path = preset_file(tmp_path, {"edge_min_pixels": 42, "nms_th_low": 1})
         session = Session(preset_file=path)

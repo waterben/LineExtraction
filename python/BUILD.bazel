@@ -7,8 +7,12 @@ The algorithms that wrap third-party code (LSD, EDLines, SUSAN) are a wheel of
 their own, where each keeps its license:
     bazel build --config=release //python:lsfm_contrib_wheel
 
-The resulting .whl file is at:
-    bazel-bin/python/lsfm-<version>-<tags>.whl
+The web Line Analyzer, python/lsfm_analyzer, is a pure Python wheel on top of
+the first one:
+    bazel build --config=release //python:lsfm_analyzer_wheel
+
+The resulting .whl files are at:
+    bazel-bin/python/<distribution>-<version>-<tags>.whl
 
 Install in a virtualenv:
     pip install bazel-bin/python/lsfm-*.whl
@@ -146,5 +150,43 @@ py_wheel(
         "//libs/imgproc/python:le_imgproc_contrib_pyi",
         "//libs/lsd/python:le_lsd_contrib",
         "//libs/lsd/python:le_lsd_contrib_pyi",
+    ],
+)
+
+genrule(
+    name = "_analyzer_wheel_requires",
+    outs = ["analyzer_wheel_requires.txt"],
+    cmd = """cat > $@ <<EOF
+lsfm==$(PROJECT_VERSION)
+anywidget>=0.9
+numpy>=1.24.0
+Pillow>=10.0.0
+tornado>=6.5
+traitlets
+EOF""",
+)
+
+# The web Line Analyzer. It is MIT code and requires the lsfm wheel alone for
+# the detectors, so nothing of the contrib wheel comes with it.
+py_wheel(
+    name = "lsfm_analyzer_wheel",
+    author = "Benjamin Wassermann",
+    console_scripts = {"lsfm-analyzer": "lsfm_analyzer.server:main"},
+    distribution = "lsfm-analyzer",
+    extra_distinfo_files = {"//:LICENSE": "LICENSE"},
+    homepage = "https://github.com/waterben/LineExtraction",
+    license = "MIT",
+    python_requires = ">=3.12",
+    # Pure Python: the default tags, py3-none-any.
+    requires_file = ":_analyzer_wheel_requires",
+    strip_path_prefixes = ["python"],
+    summary = "Detect, tune and inspect line segments in a browser or a notebook",
+    version = "$(PROJECT_VERSION)",
+    deps = [
+        # the direct files of these targets, without what they depend on
+        "//python/lsfm_analyzer",
+        "//python/lsfm_analyzer:server",
+        "//python/lsfm_analyzer:wheel_data",
+        "//python/lsfm_analyzer:widget",
     ],
 )
