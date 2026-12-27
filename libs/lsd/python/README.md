@@ -90,6 +90,10 @@ The `detect` of all seventeen takes a non empty `uint8` array with one channel,
 three for `LsdELRcmg_f64`, and raises `ValueError` for any other. It reads a
 copy of the array and releases the interpreter lock.
 
+`LsdELRmg_f64` and `LsdELRcmg_f64` take a `grad_mask_size` up to 15.
+`LsdELRcmg_f64.detect` raises for a `grad_rejection` too high for a mask above 9;
+see the [imgproc README](../../imgproc/README.md#rcmg-color-gradient).
+
 ## Unified Detector API
 
 Every detector inherits from `LsdBase` and shares the same interface:

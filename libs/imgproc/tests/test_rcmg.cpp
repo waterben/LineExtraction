@@ -239,3 +239,39 @@ TEST(RCMGTest, MarginIsZero) {
     expectMarginOfZeros<Gray>(gray, mask);
   }
 }
+
+// A window costs the square of its pixels, so its size is bounded.
+template <class RCMG>
+static void expectBoundedMask() {
+  EXPECT_NO_THROW(RCMG(15));
+  EXPECT_THROW(RCMG(16), cv::Exception);
+  RCMG rcmg(5);
+  rcmg.value("grad_mask_size", 15);
+  EXPECT_THROW(rcmg.value("grad_mask_size", 16), cv::Exception);
+  EXPECT_EQ(rcmg.value("grad_mask_size").getInt(), 15);
+  // a size below 3 still means 3
+  rcmg.value("grad_mask_size", 0);
+  EXPECT_EQ(rcmg.value("grad_mask_size").getInt(), 3);
+  EXPECT_EQ(RCMG(-4).value("grad_mask_size").getInt(), 3);
+}
+
+TEST(RCMGTest, MaskSizeIsBounded) {
+  expectBoundedMask<Color>();
+  expectBoundedMask<Gray>();
+}
+
+// Every rejected pair is another search over all pairs of the window, so color
+// images take only a few of them in a large window.
+TEST(RCMGTest, ColorRejectionIsBoundedForLargeWindows) {
+  const cv::Mat color = makeNoise(16, 17, CV_8UC3, 256);
+  Color most(15, 4);
+  EXPECT_NO_THROW(most.process(color));
+  Color more(15, 5);
+  EXPECT_THROW(more.process(color), cv::Exception);
+  // up to 9 x 9 every number of pairs is taken, as before
+  Color small(9, 1000);
+  EXPECT_NO_THROW(small.process(color));
+  // a gray window is searched pixel by pixel
+  Gray gray(15, 1000);
+  EXPECT_NO_THROW(gray.process(makeNoise(16, 17, CV_8U, 256)));
+}

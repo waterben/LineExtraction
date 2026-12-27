@@ -324,6 +324,11 @@ The direction is that of the line through the two pixels, from left to right: it
 sign, because no color comes before another. All results are 0 in a margin of half the
 mask size, because the operator needs the whole mask inside the image.
 
+The mask is at most 15, and a larger one throws `cv::Exception`. On a color image
+every rejected pair is another search over all pairs of the mask, so `process` also
+throws for more than 4 rejected pairs at a mask of 15, 8 at 13 and 17 at 11. Up to a
+mask of 9, and on gray images, any number is taken.
+
 ### Image Pyramid
 
 Multi-scale image representation.

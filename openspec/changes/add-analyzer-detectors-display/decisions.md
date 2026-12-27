@@ -42,3 +42,7 @@ Why: which of the application's display controls the request's five cover, and w
 ## D-010 -- 2026-12-27 -- proposal -- open
 What: the edit of `third-party/contrib/README.md`, whose table of targets that reach third-party code would miss the SUSAN module, stays in the plan as the last task, 4.3, and stops the run for a person.
 Why: the project's `vendored-code` stop covers the file and no grant covers the stop. Leaving the edit out would leave the license boundary drawn wrongly.
+
+## D-011 -- 2026-12-27 -- apply -- open
+What: RCMG and RMG in `libs/imgproc` refuse a mask size above 15, and RCMG on color images refuses to process when the mask and the rejection together compare more than 2^17 pairs per window (more than 4 rejected pairs at 15, 8 at 13, 17 at 11; none up to 9).
+Why: a mask of 101 exhausted memory, and at 15 every rejected pair took about 8 s on a 256 x 256 image, up to 111 of them. It narrows what the library accepts for every caller, the application too, not only the analyzer.

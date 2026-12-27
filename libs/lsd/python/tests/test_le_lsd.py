@@ -999,6 +999,42 @@ class TestVariants:
             getattr(le_lsd, name)().detect(image)
 
     @pytest.mark.parametrize("name", VARIANTS)
+    def test_no_segment_map_before_the_first_detect(self, name: str) -> None:
+        labels = getattr(le_lsd, name)().segment_map()
+        assert labels.size == 0
+        assert labels.dtype == np.int32
+
+    @pytest.mark.parametrize("name", VARIANTS)
+    def test_segment_map_of_a_blank_image(self, name: str) -> None:
+        detector = getattr(le_lsd, name)()
+        blank = _for_variant(name, np.zeros((40, 50), dtype=np.uint8))
+        detector.detect(blank)
+
+        labels = detector.segment_map()
+        assert labels.shape == (40, 50)
+        assert (labels == -1).all()
+
+    @pytest.mark.parametrize("name", ["LsdELRmg_f64", "LsdELRcmg_f64"])
+    def test_mask_size_is_bounded(self, name: str) -> None:
+        detector = getattr(le_lsd, name)()
+        detector.set_int("grad_mask_size", 15)
+
+        for size in (16, 21, 101, 2**31 - 1):
+            with pytest.raises(Exception, match="grad_mask_size"):
+                detector.set_int("grad_mask_size", size)
+            assert detector.get_int("grad_mask_size") == 15
+
+    def test_color_rejection_is_bounded_for_large_masks(
+        self, square_image_u8: np.ndarray
+    ) -> None:
+        detector = le_lsd.LsdELRcmg_f64()
+        detector.set_int("grad_mask_size", 15)
+        detector.set_int("grad_rejection", 2**31 - 1)
+
+        with pytest.raises(Exception, match="grad_rejection"):
+            detector.detect(_for_variant("LsdELRcmg_f64", square_image_u8))
+
+    @pytest.mark.parametrize("name", VARIANTS)
     def test_detect_lets_other_threads_run(self, name: str) -> None:
         detector = getattr(le_lsd, name)()
         img = _for_variant(name, _noisy_image()).copy()
