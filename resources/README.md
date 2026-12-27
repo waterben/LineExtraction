@@ -72,6 +72,13 @@ resources/
 
 This downloads the dataset (~30 MB), extracts images to `resources/datasets/YorkUrban/images/`, and converts `.mat` annotations to `resources/datasets/ground_truth/york_urban_gt.csv`.
 
+The script checks the server's certificate. If the check fails, download the archive
+in a browser and pass it in:
+
+```bash
+./tools/scripts/setup_york_urban.sh --file /path/to/YorkUrbanDB.zip
+```
+
 #### Every line of York Urban
 
 York Urban marks only the main lines of buildings and rooms. Cho, Yuille and Lee marked
