@@ -14,6 +14,7 @@
 #include <opencv2/opencv.hpp>
 #include <utility/check.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -215,7 +216,8 @@ class LdHough : public LdBase<FT, LPT> {
     binaryEdgeMap_ = esource_.hysteresis_binary();
     detail::checkHoughAccumulator(binaryEdgeMap_.size(), rho_, theta_);
 
-    cv::HoughLines(binaryEdgeMap_, cvLines_, rho_, theta_, voteThreshold_);
+    // any threshold below 1 keeps what 1 keeps, and OpenCV subtracts 1 from it
+    cv::HoughLines(binaryEdgeMap_, cvLines_, rho_, theta_, std::max(voteThreshold_, 1));
 
     for_each(cvLines_.begin(), cvLines_.end(), [this](const cv::Vec2f& line) {
       this->lines_.push_back(Line(static_cast<FT>(line[1]), static_cast<FT>(line[0])));
@@ -467,7 +469,8 @@ class LsdHoughP : public LsdBase<FT, LPT> {
     binaryEdgeMap_ = esource_.hysteresis_binary();
     detail::checkHoughAccumulator(binaryEdgeMap_.size(), rho_, theta_);
 
-    cv::HoughLinesP(binaryEdgeMap_, cvLines_, rho_, theta_, voteThreshold_, minLength_, maxGap_);
+    // any threshold below 1 keeps what 1 keeps, and OpenCV subtracts 1 from it
+    cv::HoughLinesP(binaryEdgeMap_, cvLines_, rho_, theta_, std::max(voteThreshold_, 1), minLength_, maxGap_);
 
     for_each(cvLines_.begin(), cvLines_.end(), [this](const cv::Vec4i& line) {
       this->lineSegments_.push_back(

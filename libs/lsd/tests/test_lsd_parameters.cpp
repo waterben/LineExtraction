@@ -112,7 +112,8 @@ TYPED_TEST(LsdParameters, SmallImagesGiveAResult) {
   for (const int width : {1, 2, 3, 40}) {
     for (const int height : {1, 2, 3, 40}) {
       cv::Mat image;
-      cv::resize(scene(160, 120), image, {width, height});
+      // nearest neighbor: OpenCV's linear 8 bit resize reads misaligned, which UBSan reports
+      cv::resize(scene(160, 120), image, {width, height}, 0, 0, cv::INTER_NEAREST);
       TypeParam detector;
       detector.detect(image);
       expectNumbers(detector, std::to_string(width) + " x " + std::to_string(height));
@@ -134,6 +135,17 @@ TYPED_TEST(LsdParameters, WideImagesGiveTheirLines) {
     }
     EXPECT_GT(length, 0.9 * width) << width;
   }
+}
+
+TEST(LsdParameterRanges, LongLinesAreStillSplit) {
+  // the squared length of these edges does not fit a 32 bit int
+  cv::Mat image(32, 60200, CV_8U, cv::Scalar(0));
+  const std::vector<cv::Point> bent{{100, 6}, {30100, 18}, {60100, 6}, {60100, 31}, {100, 31}};
+  cv::fillPoly(image, std::vector<std::vector<cv::Point>>{bent}, cv::Scalar(200));
+  lsfm::LsdCC<double> detector;
+  detector.detect(image);
+  EXPECT_FALSE(detector.lineSegments().empty());
+  for (const auto& line : detector.lineSegments()) EXPECT_LT(line.length(), 35000);
 }
 
 TEST(LsdParameterRanges, ConstructorsRefuseWhatSettersRefuse) {

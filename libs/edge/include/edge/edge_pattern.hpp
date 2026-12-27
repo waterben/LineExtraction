@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 // #define NO_EDGE_THICK_CHECK
 // #define NO_GRADIENT_MAX_CHECK
 // #define NO_ADDED_SEEDS
@@ -616,10 +617,10 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
             Primitive& blpp = primitives_.back();
             if (lp.prim.dir == blpp.dir) {
               const unsigned int s = blpp.size + p.prim.size;
-              const int tolerance = patTol_ * 2;
-              const int lpInt = static_cast<int>(lp_size);
-              const int sum = static_cast<int>(s);
-              if (lpInt <= sum + tolerance && lpInt >= sum - tolerance) {
+              // 64 bit: twice the tolerance of any accepted value
+              const std::int64_t tolerance = std::int64_t{2} * patTol_;
+              const std::int64_t difference = static_cast<std::int64_t>(lp_size) - static_cast<std::int64_t>(s);
+              if (std::abs(difference) <= tolerance) {
                 const double numerator = static_cast<double>(lp.seg.size()) * static_cast<double>(blpp.size);
                 const unsigned int blpadd = static_cast<unsigned int>(std::lround(numerator / static_cast<double>(s)));
                 blps.end(blps.end() + blpadd);
