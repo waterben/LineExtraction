@@ -806,11 +806,17 @@ class TestRefusedValues:
             session.set_parameters({"nms_th_low": 0.001, name: value})
         assert session.parameters() == before
 
+    def test_a_refusal_says_what_is_wrong_and_nothing_more(self) -> None:
+        with pytest.raises(AnalyzerError) as refused:
+            Session("LsdCC").set_parameters({"edge_min_pixels": 1})
+        assert str(refused.value) == "LsdCC: edge_min_pixels must be at least 2, not 1"
+
     def test_a_resolution_too_fine_for_the_image_is_an_error(self) -> None:
         session = loaded(square_image(), "LsdHoughP")
         session.set_parameters({"hough_theta": 1e-7})
-        with pytest.raises(AnalyzerError, match="too fine"):
+        with pytest.raises(AnalyzerError, match="too fine") as refused:
             session.detect()
+        assert "OpenCV" not in str(refused.value)
 
     def test_fbw_may_derive_its_size(self) -> None:
         Session("LsdFBW").set_parameters({"edge_min_pixels": 0})

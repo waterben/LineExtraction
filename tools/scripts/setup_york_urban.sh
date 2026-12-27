@@ -23,8 +23,9 @@
 #   ./tools/scripts/setup_york_urban.sh [OPTIONS]
 #
 # Options:
-#   --clean    Remove existing data before download
-#   --help     Show this help message
+#   --file <path>  Use an archive downloaded by hand
+#   --clean        Remove existing data before download
+#   --help         Show this help message
 #
 # Output:
 #   resources/datasets/YorkUrban/images/     - 102 JPEG images
@@ -76,7 +77,7 @@ log_step() {
 }
 
 show_help() {
-    head -28 "$0" | tail -23
+    sed -n '/^# Usage:/,/^# =====/p' "$0" | sed '$d; s/^# \{0,1\}//'
     exit 0
 }
 
@@ -188,57 +189,40 @@ else
     log_step "Downloading York Urban Line Segment Database..."
     log_info "URL: ${DOWNLOAD_URL}"
 
-    DOWNLOAD_SUCCESS=false
-
+    # The certificate is always checked. curl and wget name a failed check by
+    # these exit codes.
+    DOWNLOAD_STATUS=0
+    CERTIFICATE_ERROR=false
     if command -v curl &>/dev/null; then
-        # Try with SSL verification first, fall back to --insecure
-        # (elderlab.yorku.ca often has expired/misconfigured certificates)
-        if curl -L -o "${ZIP_FILE}" \
+        curl -L -o "${ZIP_FILE}" \
             --retry 3 \
             --retry-delay 5 \
             --connect-timeout 30 \
             --max-time 600 \
             --progress-bar \
-            "${DOWNLOAD_URL}" 2>&1; then
-            DOWNLOAD_SUCCESS=true
-        else
-            log_warn "SSL verification failed, retrying without certificate check..."
-            if curl -L -o "${ZIP_FILE}" \
-                --insecure \
-                --retry 3 \
-                --retry-delay 5 \
-                --connect-timeout 30 \
-                --max-time 600 \
-                --progress-bar \
-                "${DOWNLOAD_URL}" 2>&1; then
-                DOWNLOAD_SUCCESS=true
-            fi
-        fi
+            "${DOWNLOAD_URL}" 2>&1 || DOWNLOAD_STATUS=$?
+        [[ "$DOWNLOAD_STATUS" -ne 60 ]] || CERTIFICATE_ERROR=true
     elif command -v wget &>/dev/null; then
-        if wget -O "${ZIP_FILE}" \
+        wget -O "${ZIP_FILE}" \
             --tries=3 \
             --timeout=30 \
             --show-progress \
-            "${DOWNLOAD_URL}" 2>&1; then
-            DOWNLOAD_SUCCESS=true
-        else
-            log_warn "SSL verification failed, retrying without certificate check..."
-            if wget -O "${ZIP_FILE}" \
-                --no-check-certificate \
-                --tries=3 \
-                --timeout=30 \
-                --show-progress \
-                "${DOWNLOAD_URL}" 2>&1; then
-                DOWNLOAD_SUCCESS=true
-            fi
-        fi
+            "${DOWNLOAD_URL}" 2>&1 || DOWNLOAD_STATUS=$?
+        [[ "$DOWNLOAD_STATUS" -ne 5 ]] || CERTIFICATE_ERROR=true
     else
         log_error "Neither curl nor wget found. Please install one of them."
         exit 1
     fi
 
-    if [[ "$DOWNLOAD_SUCCESS" != true ]]; then
-        log_error "Download failed. Please download manually and re-run with:"
+    if [[ "$DOWNLOAD_STATUS" -ne 0 ]]; then
+        if [[ "$CERTIFICATE_ERROR" == true ]]; then
+            log_error "The server's certificate could not be verified, so nothing was downloaded."
+            log_error "The server has been seen to leave out an intermediate certificate, which"
+            log_error "a browser fetches by itself."
+        else
+            log_error "Download failed."
+        fi
+        log_error "Please download the archive in a browser and re-run with:"
         log_error "  $0 --file <path-to-zip>"
         log_error ""
         log_error "Download page:"
