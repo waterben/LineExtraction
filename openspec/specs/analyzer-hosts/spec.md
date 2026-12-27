@@ -41,7 +41,11 @@ SHALL tell the page about a selected line and a finished detection by events.
 ### Requirement: A notebook shows the analyzer
 The package SHALL provide a widget that runs the front end against a session in
 the kernel, so that lines, parameters and the selected line are Python values in
-the next cell. It SHALL need no server and no network port.
+the next cell. It SHALL need no server and no network port. The selected line
+SHALL stay selected through a change that keeps the number of lines and was
+made in a view, and SHALL be none once the lines are others. After a change
+from Python the views SHALL show the session's lines, and SHALL detect only
+where it holds none.
 
 #### Scenario: A change in the widget is seen in Python
 - **WHEN** the front end sends a parameter change and a detection to the widget
@@ -50,6 +54,18 @@ the next cell. It SHALL need no server and no network port.
 #### Scenario: A selected line is seen in Python
 - **WHEN** a line is selected in the front end
 - **THEN** the widget's `selected` attribute holds its index
+
+#### Scenario: An edit keeps the selection
+- **WHEN** the selected line is moved in a view
+- **THEN** `selected` still holds its index and `lines` holds the moved line
+
+#### Scenario: A detection drops the selection
+- **WHEN** a detection replaces the lines
+- **THEN** `selected` is -1
+
+#### Scenario: A tool run from Python is shown
+- **WHEN** Python runs a tool on the widget's session and calls `refresh`
+- **THEN** the views show the tool's lines and its step is still listed
 
 ### Requirement: A saved notebook shows a picture
 The widget's displayed output SHALL include a still picture of the image and its

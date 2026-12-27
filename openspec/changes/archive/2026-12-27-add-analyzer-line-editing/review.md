@@ -1,5 +1,19 @@
 # Review
 
+## 2026-12-27 -- openspec-verify -- deecc7f -- 0 CRITICAL, 0 WARNING, 0 SUGGESTION
+
+Mode: final, since b8c09e5, run in the main conversation.
+
+- D-001, D-002 and D-003 are accepted, so the three earlier warnings are gone.
+- The one code change since, Save CSV staying off while an edit is unanswered,
+  has a browser test that failed before it.
+- No affected document reads as stale.
+
+Checks: task-format-check and `openspec validate --strict` pass. The analyzer
+tests and the 83 browser tests passed on d065b73 and no code changed since.
+Left to CI: the C++ checks and builds, the license check and the notebooks; no
+C++ changed.
+
 ## 2026-12-27 -- openspec-verify -- b8c09e5 -- 0 CRITICAL, 3 WARNING, 0 SUGGESTION
 
 Mode: delta, since 3af0099, run in the main conversation.
@@ -16,7 +30,7 @@ web-check, hollow-tests-check, lint, format-check-py, typecheck-py,
 task-format-check and `openspec validate --strict` pass. Left to CI: the C++
 checks and builds, the license check and the notebooks; no C++ changed.
 
-2026-12-27 -- openspec-verify -- 3af0099 -- 1 CRITICAL, 6 WARNING, 2 SUGGESTION
+## 2026-12-27 -- openspec-verify -- 3af0099 -- 1 CRITICAL, 6 WARNING, 2 SUGGESTION
 
 Mode: first. Base: `origin/main` (7f2f3f1). All tasks are ticked, every
 `Covers:` name is a requirement and every requirement is covered. The strict
