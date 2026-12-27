@@ -1,0 +1,93 @@
+# Tasks
+
+## 1. WP-001 The bindings have every MIT detector
+
+Depends: none
+Covers: Every line of a detection arrives in one array; Parameters are described and set; A color detector reads the color image; A profile sets the parameters of a detector
+
+- [ ] 1.1 Move the `LsdEL` variant types into the library, SUSAN apart from them
+  - Test: `libs/lsd/tests/test_lsd_el_variants.cpp`, `libs/lsd/tests/test_lsd_el_susan.cpp` -- fail today because the headers do not exist
+  - Change: `libs/lsd/include/lsd/lsd_el_variants.hpp`, `libs/lsd/include/lsd/lsd_el_susan.hpp`, `libs/lsd/tests/test_lsd_el_variants.cpp`, `libs/lsd/tests/test_lsd_el_susan.cpp`, `libs/lsd/BUILD.bazel`, `apps/line_analyzer/src/el_variants.hpp`, `apps/line_analyzer/src/main.cpp`, `apps/line_analyzer/BUILD.bazel`, `evaluation/python/src/module_el_variants.cpp`, `evaluation/python/BUILD.bazel`, `evaluation/python/tools/optimize_presets.py`, `evaluation/python/README.md`, `libs/lsd/README.md`
+  - Validate: `bazel test //libs/lsd/... //evaluation/python:test_el_variants //evaluation/python:test_optimize_presets`, `bazel build //apps/line_analyzer:app_line_analyzer`, `python3 -m tools.ci.targets run doc-check-cpp`, `python3 -m tools.ci.targets run license-check`
+- [ ] 1.2 Offer `LsdED`, `LsdES` and `LsdHough` in Python
+  - Test: `libs/lsd/python/tests/test_le_lsd.py` -- new tests fail today because the three classes do not exist
+  - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/src/lsd_binding.hpp`, `libs/lsd/python/src/module_le_lsd.cpp`, `libs/lsd/python/tests/test_le_lsd.py`, `libs/lsd/python/README.md`
+  - Validate: `bazel test //libs/lsd/python:all`
+- [ ] 1.3 Offer the fourteen MIT `LsdEL` variants in Python, with the lines of the variants the presets were tuned on
+  - Test: `libs/lsd/python/tests/test_le_lsd.py`, `evaluation/python/tests/test_el_variants.py` -- new tests fail today because `le_lsd` has no variant; the second compares the segments with `el_variants`
+  - Change: `libs/lsd/python/src/lsd_variants_binding.cpp`, `libs/lsd/python/src/lsd_binding.hpp`, `libs/lsd/python/src/module_le_lsd.cpp`, `libs/lsd/python/BUILD.bazel`, `libs/lsd/python/tests/test_le_lsd.py`, `evaluation/python/tests/test_el_variants.py`, `evaluation/python/BUILD.bazel`, `libs/lsd/python/README.md`
+  - Validate: `bazel test //libs/lsd/python:all //evaluation/python:test_el_variants`, `python3 -m tools.ci.targets run license-check`
+- [ ] 1.4 Refuse the parameter values on which a new detector does not return
+  - Test: `libs/lsd/python/tests/test_le_lsd.py` -- a sweep of extreme values over every parameter of the new detectors, each in a child process with a time limit, fails today because 100000 phase congruency scales do not return
+  - Change: `libs/imgproc/include/imgproc/pc_lgf.hpp`, `libs/imgproc/include/imgproc/pc_sqf.hpp`, `libs/lsd/python/tests/test_le_lsd.py`, `libs/imgproc/README.md`
+  - Validate: `bazel test //libs/imgproc:all //libs/lsd/python:all`, `python3 -m tools.ci.targets run doc-check-cpp`
+- [ ] 1.5 Carry parameters over to a variant from Python
+  - Test: `libs/algorithm/python/tests/test_le_algorithm.py` -- new tests fail today because `PresetStore` has no `carry_over`
+  - Change: `libs/algorithm/python/src/algorithm_binding.cpp`, `libs/algorithm/python/tests/test_le_algorithm.py`, `libs/algorithm/python/README.md`
+  - Validate: `bazel test //libs/algorithm/python:all`
+
+## 2. WP-002 The session and the server offer them
+
+Depends: WP-001
+Covers: A session needs no web framework; An image is loaded and prepared; Every line of a detection arrives in one array; Parameters are described and set; Detectors are added to a session; A color detector reads the color image; A profile sets the parameters of a detector; The web server offers installed detectors
+
+- [ ] 2.1 Offer the built-in detectors and take added ones
+  - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- new tests fail today because the session has 7 detectors and no `add_detector`
+  - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `bazel test //python/lsfm_analyzer:all`
+- [ ] 2.2 Add the detectors of installed packages in the web server
+  - Test: `python/lsfm_analyzer/tests/test_server.py` -- new tests fail today because the server reads tool entry points only
+  - Change: `python/lsfm_analyzer/server.py`, `python/lsfm_analyzer/tests/test_server.py`, `python/lsfm_analyzer/README.md`, `docs/adr/0103-analyzer-detectors.md`, `docs/adr/README.md`
+  - Validate: `bazel test //python/lsfm_analyzer:test_server`, `python3 -m tools.ci.targets run adr-check`
+- [ ] 2.3 Detect on color with `LsdEL RCMG`
+  - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- new tests fail today because the session drops the colors
+  - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `bazel test //python/lsfm_analyzer:all`
+- [ ] 2.4 Suggest and apply a detector profile
+  - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- new tests fail today because neither exists; one applies the corner values to every detector with a profile
+  - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `bazel test //python/lsfm_analyzer:all`
+- [ ] 2.5 Time every built-in detector and the image analysis
+  - Test: none -- the benchmark reports times and judges none
+  - Change: `python/lsfm_analyzer/benchmark.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/README.md`
+  - Validate: `bazel run --config=release //python/lsfm_analyzer:benchmark`
+
+## 3. WP-003 The page shows them
+
+Depends: WP-002
+Covers: Every detector of the session can be chosen; A detector is tuned with profile sliders; How lines are drawn is chosen; A grid can be drawn over the image
+
+- [ ] 3.1 Choose every detector on the page, with presets only where there are some
+  - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the preset control stays enabled for a detector without presets
+  - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+- [ ] 3.2 Tune a detector with the profile sliders
+  - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no profile controls
+  - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+- [ ] 3.3 Choose the line color, hide lines and show normals and end marks
+  - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has none of these controls
+  - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+- [ ] 3.4 Draw a grid over the image on request
+  - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no grid
+  - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
+  - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+
+## 4. WP-004 lsfm-contrib brings its detectors
+
+Depends: WP-003
+Covers: The contrib wheel declares its detectors
+
+- [ ] 4.1 Offer the SUSAN detector in a contrib module of its own
+  - Test: `libs/lsd/python/tests/test_le_lsd_susan.py` -- fails today because there is no `le_lsd_susan`
+  - Change: `libs/lsd/python/src/module_le_lsd_susan.cpp`, `libs/lsd/python/tests/test_le_lsd_susan.py`, `libs/lsd/python/BUILD.bazel`, `python/BUILD.bazel`, `python/CONTRIB_NOTICES.txt`, `tools/license_check.py`, `docs/LICENSES.md`, `docs/BAZEL.md`, `libs/lsd/python/README.md`
+  - Validate: `bazel test //libs/lsd/python:all`, `bazel build //python:lsfm_contrib_wheel`, `python3 -m tools.ci.targets run license-check`, `python3 -m tools.ci.targets run core-build`
+- [ ] 4.2 Declare the three contrib detectors in the `lsfm-contrib` wheel
+  - Test: `python/tests/test_contrib_wheel.py` -- fails today because the wheel has no entry points
+  - Change: `python/tests/test_contrib_wheel.py`, `python/BUILD.bazel`, `docs/BAZEL.md`, `python/lsfm_analyzer/README.md`, `docs/internal/backlog.md`
+  - Validate: `bazel test //python:all`, `python3 -m tools.ci.targets run license-check`
+- [ ] 4.3 Name the SUSAN detector's wrapper and module where the third-party code is described
+  - Test: none -- prose; the file lies under `third-party/`, where the project stops a run for a person
+  - Change: `third-party/contrib/README.md`
+  - Validate: `python3 -m tools.ci.targets run license-check`
