@@ -20,6 +20,7 @@ parameter optimization for line segment detection pipelines:
 - **PrecisionOptimize** — headless line position optimizer (L-BFGS-B)
 - **PresetStore** — load/query optimized detector parameter presets (JSON)
 - **LineContinuityOptimizer** — unified geometry + gradient-assisted merge
+- **line_nfa_contrast**, **line_nfa_orientation** — significance of each line (number of false alarms)
 - **Enums**: `MergeType`, `OptimMetric`, `DetectorId`, `PrecisionSearchStrategy`, `PrecisionStopStrategy`, `InterpolationMode`, `ContinuityMergeType`
 
 Images are passed as NumPy arrays and automatically converted to/from
@@ -774,6 +775,27 @@ descs = lco.param_descriptions()
 | `ContinuityMergeType.STANDARD` | Keep the two furthest endpoints |
 | `ContinuityMergeType.AVG` | Average endpoint positions |
 
+## Line Significance
+
+Two functions give every line the value -log10(NFA): higher is more significant,
+and 0 means that one false alarm is expected. A line of fewer than two pixels
+gets -1.
+
+```python
+# Contrast: by the smallest gradient magnitude along the line
+values = alg.line_nfa_contrast(lines, magnitude)
+
+# Orientation: by how many gradients agree with the line's normal
+values = alg.line_nfa_orientation(lines, gx, gy, tau=22.5, p=0.125)
+
+kept = [line for line, value in zip(lines, values) if value >= 0]
+```
+
+`lines` are `LineSegment_f64`. The images have one channel of `uint8`, `int16`,
+`int32`, `float32` or `float64` values; an unusable image, parameter or line
+raises `ValueError`. A contrast value depends on all the lines given. See
+[Line significance](../README.md#line-significance-nfa) for the definitions.
+
 ## Type Suffixes
 
 Templated classes are available in double (default) and float variants:
@@ -800,7 +822,7 @@ Non-templated classes (`GroundTruthLoader`, `ParamOptimizer`, `PrecisionOptimize
 # Build the Python extension module
 bazel build //libs/algorithm/python:le_algorithm
 
-# Run Python tests (39 tests, 9 test classes)
+# Run Python tests
 bazel test //libs/algorithm/python:test_le_algorithm
 
 # Run with verbose output

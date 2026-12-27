@@ -8,6 +8,7 @@ Provides general-purpose algorithm tools:
 - GroundTruthLoader: Load ground truth annotations (CSV format)
 - ParamOptimizer: Parameter search framework (Grid + Random search)
 - PrecisionOptimize: Headless line precision optimization wrapper
+- LineNfa: Significance of line segments (number of false alarms)
 - ImageAnalyzer: Image property analysis (contrast, noise, edges, dynamic range)
 - DetectorProfile: Intuitive high-level parameter profiles for LSD detectors
 """
@@ -19,6 +20,7 @@ package(default_visibility = ["//visibility:public"])
 project_cc_library(
     name = "lib_algorithm",
     deps = [
+        "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",

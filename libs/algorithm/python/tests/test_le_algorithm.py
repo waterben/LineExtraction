@@ -718,6 +718,52 @@ class TestLineContinuityOptimizer:
         assert le_algorithm.ContinuityMergeType.AVG is not None
 
 
+class TestLineNfa:
+    """Tests for the line significance bindings."""
+
+    def test_contrast(self) -> None:
+        mag = np.ones((10, 20), dtype=np.float64)
+        mag[5, :] = 10.0
+        lines = [_make_segment(0, 5, 9, 5), _make_segment(0, 2, 9, 2)]
+        values = le_algorithm.line_nfa_contrast(lines, mag)
+        assert values == pytest.approx([10.0 - np.log10(90.0), -np.log10(90.0)])
+
+    @pytest.mark.parametrize(
+        "dtype", [np.uint8, np.int16, np.int32, np.float32, np.float64]
+    )
+    def test_orientation(self, dtype: type[np.generic]) -> None:
+        gx = np.full((100, 50), 10, dtype=dtype)
+        gy = np.zeros((100, 50), dtype=dtype)
+        values = le_algorithm.line_nfa_orientation(
+            [_make_segment(20, 10, 20, 29)], gx, gy
+        )
+        log_nt = 2 * np.log10(50 * 100)
+        assert values == pytest.approx([-log_nt - 20 * np.log10(0.125)])
+
+    def test_orientation_parameters(self) -> None:
+        gx = np.full((100, 50), 10.0)
+        gy = np.zeros((100, 50))
+        values = le_algorithm.line_nfa_orientation(
+            [_make_segment(20, 10, 20, 29)], gx, gy, tau=45.0, p=0.25
+        )
+        log_nt = 2 * np.log10(50 * 100)
+        assert values == pytest.approx([-log_nt - 20 * np.log10(0.25)])
+
+    def test_empty_lines(self) -> None:
+        mag = np.ones((10, 10), dtype=np.float32)
+        assert le_algorithm.line_nfa_contrast([], mag) == []
+
+    def test_bad_input(self) -> None:
+        line = [_make_segment(0, 0, 9, 0)]
+        mag = np.ones((10, 10), dtype=np.float32)
+        with pytest.raises(ValueError):
+            le_algorithm.line_nfa_contrast(line, np.ones((10, 10, 3), np.uint8))
+        with pytest.raises(ValueError):
+            le_algorithm.line_nfa_orientation(line, mag, np.ones((10, 11), np.float32))
+        with pytest.raises(ValueError):
+            le_algorithm.line_nfa_orientation(line, mag, mag, p=1.0)
+
+
 if __name__ == "__main__":
     import sys
 

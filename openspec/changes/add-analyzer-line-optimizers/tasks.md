@@ -5,14 +5,16 @@
 Depends: none
 Covers: Lines are filtered by significance; Broken lines are joined
 
-- [ ] 1.1 Give each line its number of false alarms in the library and in Python
+- [x] 1.1 Give each line its number of false alarms in the library and in Python
   - Test: `libs/algorithm/tests/test_line_nfa.cpp`, `libs/algorithm/python/tests/test_le_algorithm.py` -- fail today because there is no line significance
   - Change: `libs/algorithm/include/algorithm/line_nfa.hpp`, `libs/algorithm/BUILD.bazel`, `libs/algorithm/tests/test_line_nfa.cpp`, `libs/algorithm/python/src/algorithm_binding.cpp`, `libs/algorithm/python/src/algorithm_binding.hpp`, `libs/algorithm/python/src/module_le_algorithm.cpp`, `libs/algorithm/python/BUILD.bazel`, `libs/algorithm/python/tests/test_le_algorithm.py`, `libs/algorithm/README.md`
   - Validate: `bazel test //libs/algorithm/...`
-- [ ] 1.2 Join lines with a search grid, with the pairwise result and the first line's side kept
+  - Outcome: `line_nfa_contrast` and `line_nfa_orientation` in `line_nfa.hpp`, bound to `le_algorithm` for `LineSegment_f64`. Two values differ from the application's on purpose: H(u) counts non-zero pixels only (the application gives a share above 1 for u = 0), and a pixel without a gradient is not aligned (the application counts it as angle 0). `libs/algorithm/python/README.md` lists both functions. `bazel test //libs/algorithm/...` passed
+- [x] 1.2 Join lines with a search grid, with the pairwise result and the first line's side kept
   - Test: `libs/algorithm/tests/test_line_continuity.cpp` -- characterizes the pairwise result on random lines before the grid; the side test fails today
   - Change: `libs/algorithm/include/algorithm/line_continuity.hpp`, `libs/algorithm/tests/test_line_continuity.cpp`, `libs/algorithm/BUILD.bazel`, `libs/algorithm/README.md`
   - Validate: `bazel test //libs/algorithm/...`
+  - Outcome: the pairwise characterization passed on the unchanged loop and on the grid; the side test failed before the rule. 10,000 random lines, optimized build: 8.4 s before and 0.25 s after over 1000 x 1000 px, 4.9 s and 0.03 s over 4000 x 4000 px, with the same end points. `BUILD.bazel` needed no change, the test glob finds the new file. A review found that the grid dropped a column of cells when rounding made one end reach four; the two tests added for it failed, then passed with room for four. `bazel test //libs/algorithm/...` (8 of 8) and `format-check-cpp` passed
 
 ## 2. WP-002 The session optimizes, joins and filters
 
