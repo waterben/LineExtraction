@@ -664,12 +664,23 @@ class TestOptimizePosition:
         session.run_tool(self.NAME, {"shift": 2.0, "interpolation": interpolation})
         assert (np.abs(lines_of(session)[0, [1, 3]] - 31) <= 2).all()
 
-    def test_without_a_magnitude_layer_the_gradient_is_computed(self) -> None:
+    def test_the_linear_magnitude_is_maximized(self) -> None:
+        # along the line, 48 pixels of a step of 200 at y 29.5 and 72 of one
+        # of 150 at y 33.5: the longer one wins by the magnitude, the higher one
+        # by its square
+        image = np.zeros((120, 160), dtype=np.uint8)
+        image[30:, 40:88] = 200
+        image[34:, 88:] = 150
+        session = placed(image, [[40, 32, 159, 32, 0, -1]])
+        session.run_tool(self.NAME, {"shift": 3.0, "rotation": 0.0})
+        np.testing.assert_allclose(lines_of(session)[0, [1, 3]], 33.5, atol=0.6)
+
+    def test_no_layer_of_the_detector_is_read(self) -> None:
         def unused(name: str) -> NDArray[np.generic]:
             raise AssertionError(name)
 
         rows = np.array([[40.0, 31, 120, 31, 0, 1]])
-        view = ToolView(rows, edge_image(), None, unused)
+        view = ToolView(rows, edge_image(), None, unused, ("mag",))
         (tool,) = [t for t in Session()._tools.values() if t.name == self.NAME]
         run = copy.copy(tool)
         vars(run)["shift"] = 2.0

@@ -5,7 +5,8 @@
 ### Requirement: Line positions are optimized
 A built-in tool SHALL move lines to the highest mean gradient magnitude within
 a given shift and rotation, using the library's precision optimizer, for all
-lines or the selected one.
+lines or the selected one. The magnitude SHALL be the linear one, not its
+square.
 
 #### Scenario: A line beside an edge
 - **WHEN** a line one pixel beside a step edge is optimized with a shift of 2
@@ -33,7 +34,9 @@ result SHALL be the one a comparison of every pair of lines gives.
 A built-in tool SHALL compute for each line the negative decimal logarithm of
 its number of false alarms, by the minimum gradient magnitude along it or by
 the agreement of the gradient orientation with its normal, and SHALL keep the
-lines at or above a threshold, or a given number of the best ones.
+lines at or above a threshold, or a given number of the best ones. By
+orientation a line SHALL be scored for both sides of its normal and the larger
+value SHALL count, as the side the normals point to differs between detectors.
 
 #### Scenario: Noise lines go
 - **WHEN** a result with a line on an edge and a line in noise is filtered with

@@ -35,10 +35,23 @@ project_cc_tests(
     srcs = glob(
         ["tests/**/test_*.cpp"],
         exclude = [
+            "tests/test_line_continuity.cpp",
             "tests/test_line_optimizer.cpp",
             "tests/test_lsd_presets.cpp",
         ],
     ),
+    deps = [
+        ":lib_algorithm",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+# Compares every pair of ten thousand lines, too long for a small test in a
+# build without optimization or with a sanitizer.
+project_cc_tests(
+    size = "medium",
+    srcs = ["tests/test_line_continuity.cpp"],
     deps = [
         ":lib_algorithm",
         "@opencv//:core",

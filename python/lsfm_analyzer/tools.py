@@ -441,22 +441,19 @@ def _sobel(view: ToolView) -> le_imgproc.SobelGradient:
 
 
 def _magnitude(view: ToolView) -> NDArray[np.generic]:
-    """Get the gradient magnitude of the detection, else compute it.
+    """Get the detector's gradient magnitude, else compute it.
+
+    A detector's layer may hold the squared magnitude, so this serves only where
+    the order of the values counts and not their size.
 
     :param view: The session.
     :return: The first of the detector's magnitude layers, else the magnitude
-        of a Sobel gradient of the prepared image; int32 or float32.
+        of a Sobel gradient of the prepared image.
     """
     for name in _MAGNITUDES:
         if name in view.layers:
-            layer = view.layer(name)
-            break
-    else:
-        layer = np.asarray(_sobel(view).magnitude())
-    # the optimizers read these two types
-    if layer.dtype not in (np.int32, np.float32):
-        layer = layer.astype(np.float32)
-    return layer
+            return view.layer(name)
+    return np.asarray(_sobel(view).magnitude())
 
 
 class OptimizePosition(Tool):
@@ -502,8 +499,11 @@ class OptimizePosition(Tool):
                 "interpolation": _INTERPOLATIONS.index(self.interpolation),
             }
         )
+        # not a detector's layer: the highest mean of a squared magnitude can
+        # lie elsewhere
+        magnitude = np.asarray(_sobel(view).magnitude())
         _, optimized = optimizer.optimize_all(
-            _magnitude(view), [segment for segment, _ in segments]
+            magnitude, [segment for segment, _ in segments]
         )
         for row, segment, (_, backwards) in zip(rows, optimized, segments):
             moved = row_of(segment, backwards)

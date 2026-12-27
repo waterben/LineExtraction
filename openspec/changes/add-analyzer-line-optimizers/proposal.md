@@ -13,7 +13,7 @@ changed. The web version needs the same before it can replace the application.
   optimizer, all lines or the selected one), **Join broken lines** (the
   continuity optimizer) and **Filter by significance** (number of false alarms,
   by contrast or by gradient orientation).
-- The significance measure moves from the application into the C++ library,
+- The significance measure of the application is added to the C++ library,
   with a Python binding.
 - The continuity optimizer finds its candidates with a search grid instead of
   comparing every pair, with the same result; 10,000 lines took 9 seconds.
@@ -37,6 +37,9 @@ changed. The web version needs the same before it can replace the application.
   optimizer's candidate search, their C++ tests and bindings
 - `python/lsfm_analyzer/`: `tools.py`, `session.py`, `protocol.py`,
   `web/viewer.ts` and `static/viewer.js`, tests, `README.md`
+- The application's Continuity Optimizer uses the changed library class, so
+  the normals it returns, and with them the order of the end points, now keep
+  the first line's side
 - No new dependency; `lib_algorithm` gains a dependency on `lib_edge`, both MIT
 - Documents: `libs/algorithm/README.md`, `python/lsfm_analyzer/README.md`,
   `docs/internal/backlog.md`
@@ -44,10 +47,13 @@ changed. The web version needs the same before it can replace the application.
 
 ## Decisions
 
-- The significance is computed in the library, as the application computes it,
-  with the logarithm taken term by term so that it stays finite. The
-  application's two orientation variants give the same number, so one is
-  offered.
+- The significance is computed in the library after the application's method,
+  with the logarithm taken term by term so that it stays finite. It differs
+  where the application's values are off: the share of pixels at least as
+  strong counts non-zero pixels only, so it is at most 1; a pixel with
+  gx = gy = 0 is not aligned; and tau must be above 0. The application keeps
+  its own copy, so the two can give different values. Its two orientation
+  variants give the same number, so one is offered.
 - The tools are built in and run as every tool does, so they are steps with
   undo and appear in the script.
 - Only tool steps that do not name a line are repeated on a new detection,

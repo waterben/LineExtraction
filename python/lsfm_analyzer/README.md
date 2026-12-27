@@ -194,7 +194,7 @@ tool fails or it returns something else.
 | --- | --- |
 | `Flip normals` | Gives every line the opposite normal and swaps its end points. |
 | `Flip direction` | Swaps the end points and keeps the normal. |
-| `Optimize position` | Moves and turns lines to the highest mean gradient magnitude, with `le_algorithm.PrecisionOptimize`. |
+| `Optimize position` | Moves and turns lines to the highest mean Sobel magnitude of the prepared image, with `le_algorithm.PrecisionOptimize`. |
 | `Join broken lines` | Joins nearly collinear lines, with `le_algorithm.LineContinuityOptimizer`. |
 | `Filter by significance` | Removes the lines that noise would give as well, by their number of false alarms. |
 
@@ -220,11 +220,11 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | | `threshold` (0), `count` (50) | a line's value is `-log10` of its number of false alarms |
 | | `tau` (22.5), `p` (0.125) | for `orientation`: the angle tolerance in degrees, and the chance of agreeing |
 
-`Optimize position` and the filter's `contrast` read the detector's layer
-`qmag`, `nmag` or `mag`, the first it has, else the Sobel magnitude of the
-prepared image; the layer `mag` of the detectors here holds the squared
-magnitude. A join always reads the Sobel magnitude, so its `threshold` means the
-same with every detector. The significance of a line depends on all the lines
+`Optimize position` and a join read the linear Sobel magnitude of the prepared
+image, so that both mean the same with every detector: the layer `mag` of the
+detectors here holds the squared magnitude. The filter's `contrast` reads the
+detector's layer `qmag`, `nmag` or `mag`, the first it has, else that Sobel
+magnitude; it judges by the order of the values, which squaring keeps. The significance of a line depends on all the lines
 there are. `orientation` counts the better of a line's two sides, as the side a
 detector's normals point to differs.
 

@@ -282,6 +282,11 @@ TEST(LineContinuityOptimizerTest, EqualsThePairwiseComparisonOnRandomLines) {
   EXPECT_GT(joined, 1000u);
 }
 
+TEST(LineContinuityOptimizerTest, EqualsThePairwiseComparisonOnTenThousandLines) {
+  const auto input = random_segments<double>(11, 10000, 4000);
+  EXPECT_GT(compare(input, Parameters<double>{}), 100u);
+}
+
 TEST(LineContinuityOptimizerTest, EqualsThePairwiseComparisonForFloatLines) {
   for (unsigned seed = 100; seed < 108; ++seed) {
     for (const auto type : {ContinuityMergeType::STANDARD, ContinuityMergeType::AVG}) {
