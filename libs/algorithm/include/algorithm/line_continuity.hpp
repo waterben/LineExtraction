@@ -260,6 +260,7 @@ class LineContinuityOptimizer : public ValueManager {
   /// far off, or a max_dist that is not finite) is near every line.
   class EndpointGrid {
    public:
+    /// @brief Put both ends of every line in its cell.
     EndpointGrid(const LineSegmentVector& lines, double max_dist)
         // Wider than max_dist by more than the rounding of a distance computed in FT.
         : radius_(std::max(max_dist, 0.0) * 1.001 + 0.001),
@@ -322,9 +323,9 @@ class LineContinuityOptimizer : public ValueManager {
 
    private:
     struct Entry {
-      std::int64_t x;
-      std::int64_t y;
-      std::size_t line;
+      std::int64_t x;    ///< Cell column.
+      std::int64_t y;    ///< Cell row.
+      std::size_t line;  ///< Index of the line with an end in the cell.
     };
     using Ends = std::array<std::array<double, 2>, 2>;
 
