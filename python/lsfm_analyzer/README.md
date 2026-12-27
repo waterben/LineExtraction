@@ -91,9 +91,14 @@ dropped history again, in order and as steps; `session.repeatable` names them.
 Moves, set lines and tool runs that read a selected line (`view.selected`) are
 left out, as a line's number means another line afterwards. Each repeated tool
 makes a step, one that changes nothing too. The first tool that fails stops the
-repetition, and the steps made before it stay. A history without a tool step,
-such as that of a second detection, leaves the earlier one's to be repeated; a
-new image drops them.
+repetition, and the steps made before it stay.
+
+The steps are repeated once: after `repeat_steps()`, whether it succeeded or a
+tool stopped it, `repeatable` is empty until the next detection, or until every
+step it made is undone. A history without a tool step of its own -- that of a
+second detection, or one of repeated steps alone, all of them or some -- leaves
+the earlier steps to be repeated. A tool run after a repetition makes the whole
+history the new steps to repeat. A new image drops them.
 
 ```python
 session.run_tool("Join broken lines")
@@ -469,8 +474,8 @@ The page at the server's address is one view on one session:
   in both, and its profile is drawn, the mean and deviation of the shown image
   or layer along the line shifted by -5 to 5 pixels. A new detection drops the
   selection.
-- **Change** the selected line, in the tab `Lines` or in the image, and **run
-  tools**, as described below.
+- **Change** the selected line, in the tab `Lines` or in the image, **improve**
+  and filter the lines, and **run tools**, as described below.
 
 The file button, the status line, errors, the shown layer and the pointer's
 value stay above the tabs. The arrow keys, Home and End go from tab to tab.
@@ -495,9 +500,20 @@ In the image, the selected line has a handle at each end. Dragging a handle
 moves that end, and dragging the line elsewhere moves the whole line; a press
 anywhere else pans or selects. A drag is a step once the button is let go.
 
-**Flip normals** and **Flip direction** work on all lines. The steps are listed,
-and **Undo** takes back the last one. A new detection discards them. A change
-that keeps the number of lines keeps the selection.
+**Flip normals** and **Flip direction** work on all lines. Below them,
+`Optimize position`, `Join broken lines` and `Filter by significance`, the other
+[built-in tools](#built-in-tools), each open to their values and a button
+**Run**. An added tool whose tab is `lines` is there too. A tool is given the
+selected line, which `Optimize position` uses with `selected_only`.
+
+The steps are listed, and **Undo** takes back the last one. **Show before** draws
+the lines as they were before the last step in cyan under the current ones, so
+that removed and moved lines stand out; it follows every step and undo. A new
+detection discards the steps. **Repeat N steps** is there when the session has
+[tool steps to repeat](#usage), whose names its tooltip lists, and runs them on
+the current lines. It goes then, and is back when what it has done is undone or
+after the next detection. A change that keeps the number of lines keeps the
+selection.
 
 **Save CSV** saves the current lines as `lines.csv` with the columns
 `x1,y1,x2,y2,normal_x,normal_y`, each number with all of its digits. **Python
@@ -510,8 +526,8 @@ The tab `Tools` shows each added [tool](#tools) with its description, a control
 for each of its values and a button **Run**. A run is a step like any other; a
 value the tool refuses or a failure is reported, and the lines stay. A notebook
 adds a tool with `widget.session.add_tool()` and `widget.refresh()`, the web
-server those of [installed packages](#tools-of-installed-packages). The two
-flips are buttons in the tab `Lines`.
+server those of [installed packages](#tools-of-installed-packages). The
+built-in tools are in the tab `Lines`.
 
 ### Working on the page
 

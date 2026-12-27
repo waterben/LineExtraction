@@ -182,11 +182,13 @@ class _Step:
         script cannot.
     :param again: The tool and its values that :meth:`Session.repeat_steps`
         runs for it, ``None`` for a change it does not repeat.
+    :param repeated: Whether :meth:`Session.repeat_steps` made it.
     """
 
     name: str
     code: str | None
     again: tuple[str, dict[str, object]] | None = None
+    repeated: bool = False
 
 
 def _converted(name: str, kind: str, value: object) -> float | int | bool | str:
@@ -516,8 +518,10 @@ class Session:
         # the steps since the detection, and the lines the last of them replaced
         self._steps: list[_Step] = []
         self._replaced: deque[NDArray[np.float64]] = deque(maxlen=_UNDO_STEPS)
-        # the tool steps of the last dropped history that had some
+        # the tool steps to repeat, and whether they have been repeated on the
+        # lines of this detection
         self._repeatable: list[tuple[str, dict[str, object]]] = []
+        self._repeated = False
         # by name, the built-in ones first; a run works on a copy of a tool
         self._tools: dict[str, Tool] = {kind.name: kind() for kind in _BUILT_IN}
         self._detector = ""
@@ -750,12 +754,13 @@ class Session:
     def _drop_lines(self) -> None:
         """Forget the lines and the steps that changed them.
 
-        The tool steps among them stay to be repeated. A history without one
-        leaves those of an earlier history.
+        The tool steps among them stay to be repeated. A history without one of
+        the person's own, only with repeated ones or none, leaves those of the
+        earlier history, so that a repetition cut short loses nothing.
         """
-        again = [step.again for step in self._steps if step.again is not None]
-        if again:
-            self._repeatable = again
+        if any(step.again is not None and not step.repeated for step in self._steps):
+            self._repeatable = [s.again for s in self._steps if s.again is not None]
+        self._repeated = False
         self._lines = None
         self._steps.clear()
         self._replaced.clear()
@@ -923,7 +928,7 @@ class Session:
             the selected line is none, the tool fails or it returns neither
             :class:`~lsfm_analyzer.Lines` nor ``None``; the lines then stay.
         """
-        self._run(name, values, selected, always=False)
+        self._run(name, values, selected)
 
     def _run(
         self,
@@ -931,11 +936,12 @@ class Session:
         values: Mapping[str, object] | None,
         selected: int | np.integer[Any] | None,
         *,
-        always: bool,
+        repeated: bool = False,
     ) -> None:
         """Run a tool as :meth:`run_tool` does.
 
-        :param always: Make a step even of a run that changes nothing.
+        :param repeated: Whether :meth:`repeat_steps` runs it, which makes a
+            step even of a run that changes nothing.
         """
         # compared one by one, so a name that cannot be hashed is refused too
         tool = next((one for key, one in self._tools.items() if key == name), None)
@@ -983,7 +989,7 @@ class Session:
             raise AnalyzerError(
                 f"{name} failed: {type(error).__name__}: {error}"
             ) from error
-        if result is None and not always:
+        if result is None and not repeated:
             return
         arguments = [repr(name)]
         if given:
@@ -1001,7 +1007,7 @@ class Session:
         named = chosen is not None and view.selected_read
         again = None if named else (name, given)
         changed = lines if result is None else result.lines
-        self._commit(changed, name, code, again, always=always)
+        self._commit(changed, name, code, again, repeated=repeated)
 
     def _commit(
         self,
@@ -1010,25 +1016,25 @@ class Session:
         code: str | None,
         again: tuple[str, dict[str, object]] | None = None,
         *,
-        always: bool = False,
+        repeated: bool = False,
     ) -> None:
-        """Replace the lines, as a step; the same lines are none unless asked for.
+        """Replace the lines, as a step; the same lines are none unless repeated.
 
         :param lines: The new lines, of shape (n, 6); they are copied.
         :param name: The text that names the step.
         :param code: The statement of :meth:`script` that repeats it, ``None``
             where a script cannot.
         :param again: The tool run :meth:`repeat_steps` repeats it with.
-        :param always: Make a step even of the same lines.
+        :param repeated: Whether :meth:`repeat_steps` makes the step.
         :raises AnalyzerError: If there are no lines to replace.
         """
         if self._lines is None:
             raise AnalyzerError("there are no lines before a detect()")
         changed = np.array(lines, dtype=np.float64)
-        if not always and np.array_equal(changed, self._lines, equal_nan=True):
+        if not repeated and np.array_equal(changed, self._lines, equal_nan=True):
             return
         self._replaced.append(self._lines)
-        self._steps.append(_Step(name, code, again))
+        self._steps.append(_Step(name, code, again, repeated))
         self._lines = changed
 
     def undo(self) -> None:
@@ -1042,7 +1048,9 @@ class Session:
                 raise AnalyzerError(f"only the last {_UNDO_STEPS} steps can be undone")
             raise AnalyzerError("there is no step to undo")
         self._lines = self._replaced.pop()
-        self._steps.pop()
+        # with the last repeated step gone, they may be repeated again
+        if self._steps.pop().repeated and not any(s.repeated for s in self._steps):
+            self._repeated = False
 
     @property
     def steps(self) -> list[str]:
@@ -1062,12 +1070,14 @@ class Session:
     def repeatable(self) -> list[str]:
         """The names of the tool steps :meth:`repeat_steps` runs, in order.
 
-        They are those of the last dropped history that had some: a detection
-        drops the history, and so does a changed setting before it. Moves, set
-        lines and tool runs that read a selected line are not among them, as a
-        line's number means another line afterwards. A new image drops them.
+        They are those of the last dropped history with tool steps of its own: a
+        detection drops the history, and so does a changed setting before it.
+        Moves, set lines and tool runs that read a selected line are not among
+        them, as a line's number means another line afterwards. A new image
+        drops them. After :meth:`repeat_steps` there is none until the next
+        detection, or until every step it made is undone.
         """
-        return [name for name, _ in self._repeatable]
+        return [] if self._repeated else [name for name, _ in self._repeatable]
 
     def repeat_steps(self) -> None:
         """Run the :attr:`repeatable` tool steps again, as steps.
@@ -1078,10 +1088,12 @@ class Session:
         :raises AnalyzerError: If there is none, or as :meth:`run_tool` for the
             first one that fails; the steps made before it stay.
         """
-        if not self._repeatable:
+        if not self.repeatable:
             raise AnalyzerError("there is no tool step to repeat")
+        # without lines the first run is refused and nothing is used up
+        self._repeated = self._lines is not None
         for name, values in self._repeatable:
-            self._run(name, values, None, always=True)
+            self._run(name, values, None, repeated=True)
 
     def script(self) -> str:
         """Write a script that repeats the lines of this session.

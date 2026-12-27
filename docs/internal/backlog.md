@@ -39,12 +39,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Optimizers and the significance filter.** The precision and continuity
-  optimizer and the NFA filter as [tools](../../python/lsfm_analyzer/README.md#tools),
-  with a view of the lines before and after, which also takes over freezing lines
-  to compare them. The NFA filter's classes in `edge/nfa.hpp` need bindings, and
-  so does a search grid for joining lines. A new detection can then run the
-  earlier steps again.
 - **3D surface, arrows and the full profile.** The image as a 3D surface,
   arrows of the gradient, and the profile of a line along and across it.
 - **Profiles, detectors and display.** The sliders of the application's profile

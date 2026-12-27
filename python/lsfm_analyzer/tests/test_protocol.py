@@ -323,9 +323,13 @@ class TestRequests:
         reply, arrays = ask(handler, {"op": "repeat_steps"})
 
         assert (reply["lines"], reply["steps"]) == (2, ["Keep"])
-        assert reply["repeatable"] == ["Keep"]
+        assert reply["repeatable"] == []
         np.testing.assert_array_equal(arrays["lines"], detected["lines"][:2])
         np.testing.assert_array_equal(arrays["lines"], session.lines)
+        refused, _ = answer(handler, {"op": "repeat_steps"})
+        assert "no tool step to repeat" in refused["error"]
+        reply, _ = ask(handler, {"op": "undo"})
+        assert reply["repeatable"] == ["Keep"]
 
     def test_the_tools_are_listed(self) -> None:
         handler, session = loaded()

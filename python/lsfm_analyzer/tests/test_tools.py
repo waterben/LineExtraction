@@ -821,6 +821,7 @@ class TestBuiltInRuns:
         session.run_tool("Join broken lines", {"use_gradient": True})
         session.run_tool("Filter by significance", {"measure": "orientation"})
         session.run_tool("Filter by significance")
+        assert np.isfinite(lines_of(session)).all()
 
     @pytest.mark.parametrize("name", BUILT_IN[2:])
     def test_they_take_no_lines(self, name: str) -> None:

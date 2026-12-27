@@ -253,6 +253,47 @@ class TestSelected:
             told = {"changed": f"a:{number}", "edited": True}
             assert kernel.answers()[-1][0] == told
 
+    def test_views_are_told_of_steps_a_detection_drops(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.run_tool("Flip direction")
+        widget.session.run_tool("Flip direction")
+        lines = widget.lines
+        kernel.set("selected", 3)
+
+        kernel.ask({"op": "detect", "id": "a:1"})
+
+        np.testing.assert_array_equal(widget.lines, lines)
+        assert widget.selected == 3
+        assert kernel.answers()[-1][0] == {"changed": "a:1", "edited": True}
+        # a second one drops nothing
+        told = len(kernel.answers())
+        kernel.ask({"op": "detect", "id": "a:2"})
+        assert len(kernel.answers()) == told + 1
+
+    def test_views_are_told_of_what_there_is_to_repeat(self) -> None:
+        class Fails(Tool):
+            name = "Flip direction"
+
+            def run(self, view: ToolView) -> None:
+                raise RuntimeError("out of order")
+
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.run_tool("Flip direction")
+        widget.session.run_tool("Flip direction")
+        widget.session.detect()
+        widget.session._tools["Flip direction"] = Fails()
+        kernel.set("selected", 3)
+
+        # no step and no line changes, only what is offered
+        for number, op in enumerate(["repeat_steps", "detect"]):
+            kernel.ask({"op": op, "id": f"a:{number}"})
+
+            assert widget.selected == 3
+            told = {"changed": f"a:{number}", "edited": True}
+            assert kernel.answers()[-1][0] == told
+
     def test_a_detection_after_an_edit_drops_it(self) -> None:
         widget = AnalyzerWidget(_pixels())
         kernel = Kernel(widget)

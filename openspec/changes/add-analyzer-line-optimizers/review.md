@@ -1,5 +1,13 @@
 # Review
 
+## 2026-12-27 -- fresh-context reviewer (task loop) -- WP-002.. -- WP-003 The page runs the tools and shows the difference
+
+- fix: a repetition could be applied twice, and a partly failed one shortened
+  what the next detection offered. It is offered once per detection and keeps
+  the earlier tool steps.
+- fix: other views were not told when a detection dropped steps but found the
+  same lines.
+
 ## 2026-12-27 -- fresh-context reviewer (task loop) -- WP-001.. -- WP-002 The analyzer offers the three tools
 
 - fix: the orientation measure dropped true edges of a detector whose normals

@@ -17,4 +17,4 @@ earlier tool steps.
 
 #### Scenario: Steps are repeated
 - **WHEN** a person changes a parameter after running a tool and asks to repeat
-- **THEN** the tool runs on the new lines and a step is listed
+- **THEN** the tool runs on the new lines, a step is listed and the offer is gone

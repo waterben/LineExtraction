@@ -1401,7 +1401,80 @@ class TestRepeatSteps:
         finally:
             Fails.broken = False
         assert session.steps == ["Flip normals"]
+        assert session.repeatable == []
+        session.detect()
         assert session.repeatable == ["Flip normals", "Fails", "Flip direction"]
+
+    def test_the_steps_are_repeated_once(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.run_tool("Flip direction")
+        session.detect()
+        session.repeat_steps()
+        lines = session.lines
+        assert session.repeatable == []
+        with pytest.raises(AnalyzerError, match="repeat"):
+            session.repeat_steps()
+        np.testing.assert_array_equal(session.lines, lines)
+
+        # offered again only once every repeated step is undone
+        session.undo()
+        assert session.repeatable == []
+        session.undo()
+        assert session.repeatable == ["Flip normals", "Flip direction"]
+        session.repeat_steps()
+        np.testing.assert_array_equal(session.lines, lines)
+
+    def test_an_own_step_on_top_is_undone_without_offering_again(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.detect()
+        session.repeat_steps()
+        session.run_tool("Flip direction")
+        session.undo()
+        assert session.repeatable == []
+        session.undo()
+        assert session.repeatable == ["Flip normals"]
+
+    def test_a_first_tool_that_fails_is_offered_after_a_detection(self) -> None:
+        session = detected(broken_image())
+        session.add_tool(Fails)
+        session.run_tool("Fails")
+        session.detect()
+        Fails.broken = True
+        try:
+            with pytest.raises(AnalyzerError, match="out of order"):
+                session.repeat_steps()
+        finally:
+            Fails.broken = False
+        assert (session.steps, session.repeatable) == ([], [])
+        session.detect()
+        assert session.repeatable == ["Fails"]
+
+    @pytest.mark.parametrize("undone", [0, 1], ids=["all", "part"])
+    def test_a_history_of_repeated_steps_keeps_the_recipe(self, undone: int) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.run_tool("Flip direction")
+        session.detect()
+        session.repeat_steps()
+        for _ in range(undone):
+            session.undo()
+        session.move_line(0, shift=1.0)
+        session.detect()
+        assert session.repeatable == ["Flip normals", "Flip direction"]
+
+    def test_an_own_tool_after_a_repeat_replaces_the_recipe(self) -> None:
+        session = detected(broken_image())
+        session.run_tool("Flip normals")
+        session.detect()
+        session.repeat_steps()
+        session.run_tool("Flip direction")
+        session.detect()
+        assert session.repeatable == ["Flip normals", "Flip direction"]
+        session.run_tool("Flip direction")
+        session.detect()
+        assert session.repeatable == ["Flip direction"]
 
     def test_the_list_handed_out_is_a_copy(self) -> None:
         session = detected(broken_image())

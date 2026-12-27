@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1494,6 +1495,235 @@ class TestTools:
         _settled(view)
         expect(_part(_tool(view, "Trim lines"), "value-shift")).to_have_value("2")
         expect(_part(_tool(view, "Trim lines"), "value-keep")).to_have_value("100")
+
+
+_BEST = "Filter by significance"
+
+
+class Fragile(Tool):
+    """Drop the last line, or fail where a test says so."""
+
+    name = "Fragile"
+    broken = False
+
+    def run(self, view: ToolView) -> Lines:
+        if self.broken:
+            raise RuntimeError("out of order")
+        return Lines(view.lines[:-1])
+
+
+def _line_tool(page: _Holder, name: str) -> Locator:
+    """The form of a tool in the tab of the lines."""
+    return page.locator(f'[data-testid="line-tool"][data-tool="{name}"]')
+
+
+def _run_best(page: _Holder, count: int = 5) -> None:
+    """Keep the most significant lines with the page's form."""
+    tool = _line_tool(page, _BEST)
+    if tool.get_attribute("open") is None:
+        tool.locator("summary").click()
+    _part(tool, "value-mode").select_option("best")
+    _part(tool, "value-count").fill(str(count))
+    _part(tool, "run").click()
+
+
+def _before_colored(shown: NDArray[np.int16]) -> NDArray[np.bool_]:
+    """Where an image has the color of the lines before the last step."""
+    red, green, blue = shown[..., 0], shown[..., 1], shown[..., 2]
+    return (red < 90) & (green > 150) & (blue > 200)
+
+
+def _drawn_before(page: _Holder, line: NDArray[np.float64]) -> bool:
+    """Whether the middle of a line has the color of the lines before."""
+    box = _part(page, "canvas").bounding_box()
+    assert box is not None
+    x, y = _middle(page, line)
+    column, row = int(x - box["x"]), int(y - box["y"])
+    near = _canvas(page)[row - 2 : row + 3, column - 2 : column + 3]
+    return bool(_before_colored(near).any())
+
+
+class TestOptimize:
+    def test_the_built_in_tools_are_beside_the_lines(self, page: Page) -> None:
+        _load(page)
+        _part(page, "tab-lines").click()
+
+        forms = _part(_part(page, "panel-lines"), "line-tool")
+
+        names = ["Optimize position", "Join broken lines", _BEST]
+        expect(forms.locator("summary")).to_have_text(names)
+        expect(_part(_part(page, "panel-tools"), "line-tool")).to_have_count(0)
+        # closed until a person asks for one, so that the tab stays short
+        for name in names:
+            expect(_part(_line_tool(page, name), "run")).to_be_hidden()
+        tool = _line_tool(page, "Join broken lines")
+        tool.locator("summary").click()
+        expect(_part(tool, "value-max_dist")).to_have_value("20")
+        expect(_part(tool, "run")).to_be_enabled()
+
+    def test_a_filter_runs_and_holds_the_other_controls(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        release = _hold(monkeypatch, "run_tool")
+
+        _run_best(page)
+
+        for name in ("Optimize position", "Join broken lines", _BEST):
+            expect(_part(_line_tool(page, name), "run")).to_be_disabled()
+        expect(_part(page, "flip-normals")).to_be_disabled()
+        release.set()
+        _settled(page)
+        session.run_tool(_BEST, {"mode": "best", "count": 5})
+        _count(page, 5)
+        _expect_ends(page, 0, _lines_of(session)[0])
+        expect(_steps(page)).to_have_text([_BEST])
+        (request,) = _requests(sent, "run_tool")
+        assert request["values"]["count"] == 5
+        assert request["selected"] == 3
+
+    def test_the_lines_before_a_step_are_drawn_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        lines = _lines_of(session)
+        session.run_tool(_BEST, {"mode": "best", "count": 5})
+        kept = _lines_of(session)
+        removed = next(row for row in lines if not (kept == row).all(axis=1).any())
+        _run_best(page)
+        _count(page, 5)
+        _settled(page)
+        canvas = _part(page, "canvas")
+        # nothing is asked for while nobody looks
+        assert _asked(sent, "before") == 0
+        assert canvas.get_attribute("data-before") is None
+        assert not _drawn_before(page, removed)
+
+        _part(page, "show-before").check()
+
+        expect(canvas).to_have_attribute("data-before", str(len(lines)))
+        _settled(page)
+        assert _drawn_before(page, removed)
+        assert not _drawn_before(page, kept[0])
+
+        _part(page, "flip-normals").click()
+        expect(canvas).to_have_attribute("data-before", "5")
+        _settled(page)
+        _part(page, "undo").click()
+        expect(canvas).to_have_attribute("data-before", str(len(lines)))
+        _settled(page)
+        _part(page, "undo").click()
+        _count(page, len(lines))
+        _settled(page)
+        assert canvas.get_attribute("data-before") is None
+        assert not _before_colored(_canvas(page)).any()
+
+        _run_best(page)
+        expect(canvas).to_have_attribute("data-before", str(len(lines)))
+        _settled(page)
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+        _count(page, len(lines))
+        _settled(page)
+        assert canvas.get_attribute("data-before") is None
+        assert not _before_colored(_canvas(page)).any()
+
+    def test_the_lines_before_go_when_no_longer_asked_for(self, page: Page) -> None:
+        _edit(page)
+        _part(page, "show-before").check()
+        _run_best(page)
+        canvas = _part(page, "canvas")
+        expect(canvas).to_have_attribute("data-before", re.compile(r"^\d+$"))
+        _settled(page)
+
+        _part(page, "show-before").uncheck()
+
+        _settled(page)
+        assert canvas.get_attribute("data-before") is None
+        assert not _before_colored(_canvas(page)).any()
+
+    def test_the_tool_steps_are_repeated_on_a_new_detection(self, page: Page) -> None:
+        session = _edit(page)
+        repeat = _part(page, "repeat")
+        _run_best(page)
+        session.run_tool(_BEST, {"mode": "best", "count": 5})
+        _count(page, 5)
+        _part(page, "flip-normals").click()
+        session.run_tool("Flip normals")
+        expect(_steps(page)).to_have_count(2)
+        _settled(page)
+        # there is nothing to repeat before the steps are dropped
+        expect(repeat).to_be_hidden()
+
+        _part(page, "tab-detect").click()
+        _set(page, "param-edge_min_pixels", "30")
+        session.set_parameters({"edge_min_pixels": 30})
+        _count(page, len(session.detect()))
+        _settled(page)
+        _part(page, "tab-lines").click()
+        expect(repeat).to_have_text("Repeat 2 steps")
+        expect(repeat).to_have_attribute("title", f"{_BEST}, Flip normals")
+
+        repeat.click()
+
+        session.repeat_steps()
+        expect(_steps(page)).to_have_text([_BEST, "Flip normals"])
+        _count(page, len(_lines_of(session)))
+        _settled(page)
+        _expect_ends(page, 0, _lines_of(session)[0])
+        # not twice, until what it has done is undone
+        expect(repeat).to_be_hidden()
+        for left in (1, 0):
+            _part(page, "undo").click()
+            expect(_steps(page)).to_have_count(left)
+            _settled(page)
+        expect(repeat).to_have_text("Repeat 2 steps")
+        _load(page)
+        expect(repeat).to_be_hidden()
+
+    def test_a_repetition_that_fails_shows_what_it_has_done(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        create = Session.__init__
+
+        def with_tool(session: Session, *arguments: Any) -> None:
+            create(session, *arguments)
+            session.add_tool(Fragile)
+
+        monkeypatch.setattr(Session, "__init__", with_tool)
+        page.reload()  # a session that has the tool
+        session = _edit(page)
+        lines = _lines_of(session)
+        _part(page, "flip-direction").click()
+        expect(_steps(page)).to_have_count(1)
+        _part(page, "tab-tools").click()
+        _part(_tool(page, "Fragile"), "run").click()
+        _count(page, len(lines) - 1)
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+        _count(page, len(lines))
+        _settled(page)
+        monkeypatch.setattr(Fragile, "broken", True)
+        _part(page, "tab-lines").click()
+
+        _part(page, "repeat").click()
+
+        expect(_part(page, "error")).to_contain_text("out of order")
+        _settled(page)
+        expect(_steps(page)).to_have_text(["Flip direction"])
+        session.run_tool("Flip direction")
+        _expect_ends(page, 3, _lines_of(session)[3])
+        expect(_part(page, "repeat")).to_be_hidden()
+
+    def test_a_view_offers_what_python_can_repeat(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.run_tool("Flip normals")
+        widget.session.detect()
+
+        view = _Notebook(page, widget).show()
+
+        _part(view, "tab-lines").click()
+        expect(_part(view, "repeat")).to_have_text("Repeat 1 step")
 
 
 # What a notebook's front end gives the widget's script: the model that all
