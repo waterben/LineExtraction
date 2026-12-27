@@ -1,6 +1,6 @@
 """lib_lsd - Line Segment Detector library"""
 
-load("//tools/bazel:cc.bzl", "HDRS", "project_cc_benchmarks", "project_cc_library", "project_cc_tests")
+load("//tools/bazel:cc.bzl", "HDRS", "TESTS", "project_cc_benchmarks", "project_cc_library", "project_cc_tests")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -13,18 +13,24 @@ _CONTRIB_HDRS = [
     "include/lsd/lsd_fgioi.hpp",
 ]
 
+# LsdEL with the SUSAN gradient (research only), apart from the headers above so
+# that it reaches no AGPL code.
+_SUSAN_HDRS = ["include/lsd/lsd_el_susan.hpp"]
+
 # Tests that exercise the contrib wrappers.
 _CONTRIB_TESTS = [
     "tests/test_lsd_edge_cases.cpp",
     "tests/test_lsd_implementations.cpp",
 ]
 
+_SUSAN_TESTS = ["tests/test_lsd_el_susan.cpp"]
+
 project_cc_library(
     name = "lib_lsd",
     hdrs = glob(
         HDRS,
         allow_empty = True,
-        exclude = _CONTRIB_HDRS,
+        exclude = _CONTRIB_HDRS + _SUSAN_HDRS,
     ),
     deps = [
         "//libs/edge:lib_edge",
@@ -47,9 +53,32 @@ project_cc_library(
     ],
 )
 
+project_cc_library(
+    name = "lib_lsd_susan",
+    srcs = [],
+    hdrs = _SUSAN_HDRS,
+    tags = ["contrib"],
+    deps = [
+        ":lib_lsd",
+        "//libs/imgproc:lib_imgproc_susan",
+        "@opencv",
+    ],
+)
+
 project_cc_tests(
+    srcs = glob(
+        TESTS,
+        exclude = _SUSAN_TESTS,
+    ),
     contrib = _CONTRIB_TESTS,
     contrib_deps = [":lib_lsd_contrib"],
+    deps = [":lib_lsd"],
+)
+
+project_cc_tests(
+    srcs = _SUSAN_TESTS,
+    contrib = _SUSAN_TESTS,
+    contrib_deps = [":lib_lsd_susan"],
     deps = [":lib_lsd"],
 )
 

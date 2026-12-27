@@ -11,6 +11,7 @@ project_pybind_library(
         "src/contour_lines_binding.cpp",
         "src/line_graph_binding.cpp",
         "src/lsd_binding.cpp",
+        "src/lsd_variants_binding.cpp",
     ],
     hdrs = [
         "src/contour_lines_binding.hpp",

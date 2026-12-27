@@ -15,7 +15,10 @@ Tests cover:
 from __future__ import annotations
 
 import math
+import os
 import re
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -830,6 +833,276 @@ class TestThreads:
         }
         ticks, seconds = _ticks_during(calls[read])
         assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of reading"
+
+
+# ============================================================================
+# The detectors the line analyzer has beside those above, in double precision
+# ============================================================================
+
+
+EDGE_LINKING = ["LsdED_f64", "LsdES_f64"]
+FURTHER_DETECTORS = [*EDGE_LINKING, "LsdHough_f64"]
+
+
+VARIANTS = [
+    f"LsdEL{name}_f64"
+    for name in (
+        "QfstOdd",
+        "SqOdd",
+        "SqfOdd",
+        "SqlgfOdd",
+        "QfstEven",
+        "SqEven",
+        "SqfEven",
+        "SqlgfEven",
+        "Pclg",
+        "Pcsq",
+        "Pclsq",
+        "Pclsqf",
+        "Rmg",
+        "Rcmg",
+    )
+]
+
+
+def _further(name: str) -> Any:
+    """Create a detector that finds lines on the small images of these tests.
+
+    :param name: Name of the class.
+    :return: The detector.
+    """
+    detector = getattr(le_lsd, name)()
+    if name == "LsdHough_f64":
+        detector.set_int("hough_vote_th", 20)
+    return detector
+
+
+def _square_sides(rows: np.ndarray) -> set[str]:
+    """Name the sides of the square of square_image_u8 that a segment runs along.
+
+    :param rows: Segments as rows of x1, y1, x2, y2.
+    :return: The sides that have a segment of at least half their length.
+    """
+    found = set()
+    for x1, y1, x2, y2 in rows[:, :4]:
+        if math.hypot(x2 - x1, y2 - y1) < 20:
+            continue
+        for side, first, second, position in [
+            ("left", x1, x2, 29.5),
+            ("right", x1, x2, 69.5),
+            ("top", y1, y2, 29.5),
+            ("bottom", y1, y2, 69.5),
+        ]:
+            if abs(first - position) < 3 and abs(second - position) < 3:
+                found.add(side)
+    return found
+
+
+class TestFurtherDetectors:
+    """LsdED, LsdES and LsdHough."""
+
+    @pytest.mark.parametrize("name", FURTHER_DETECTORS)
+    def test_finds_the_sides_of_a_square(
+        self, name: str, square_image_u8: np.ndarray
+    ) -> None:
+        detector = _further(name)
+        assert isinstance(detector, le_lsd.LsdBase_f64)
+        detector.detect(square_image_u8)
+
+        rows = detector.line_segments_array()
+        assert rows.dtype == np.float64
+        assert _square_sides(rows) == {"left", "right", "top", "bottom"}
+
+    @pytest.mark.parametrize("name", [*FURTHER_DETECTORS, *VARIANTS])
+    def test_documented_names_exist(self, name: str) -> None:
+        cls = getattr(le_lsd, name)
+        documented = re.findall(r"^\s*'(\w+)':", cls.__doc__, flags=re.MULTILINE)
+        assert documented, f"the docstring of {name} names no parameter"
+        assert set(documented) - set(cls().values()) == set()
+
+    @pytest.mark.parametrize("name", EDGE_LINKING)
+    def test_segment_map_labels_the_edges(
+        self, name: str, square_image_u8: np.ndarray
+    ) -> None:
+        detector = _further(name)
+        assert detector.segment_map().size == 0
+        detector.detect(square_image_u8)
+
+        labels = detector.segment_map()
+        assert labels.shape == square_image_u8.shape
+        assert labels.dtype == np.int32
+        assert labels.max() >= 0 and labels.min() == -1
+
+    @pytest.mark.parametrize("name", FURTHER_DETECTORS)
+    @pytest.mark.parametrize(
+        "image",
+        [
+            np.zeros((40, 40), dtype=np.float32),
+            np.zeros((40, 40), dtype=np.uint16),
+            np.zeros((40, 40, 3), dtype=np.uint8),
+            np.zeros((0, 0), dtype=np.uint8),
+        ],
+        ids=["float", "16 bit", "color", "empty"],
+    )
+    def test_detect_refuses_other_arrays(self, name: str, image: np.ndarray) -> None:
+        with pytest.raises(ValueError, match="uint8"):
+            getattr(le_lsd, name)().detect(image)
+
+    @pytest.mark.parametrize("name", FURTHER_DETECTORS)
+    def test_detect_lets_other_threads_run(self, name: str) -> None:
+        detector = getattr(le_lsd, name)()
+        img = _noisy_image()
+        ticks, seconds = _ticks_during(lambda: detector.detect(img))
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of detect"
+        assert len(detector.line_segments_array())
+
+
+def _for_variant(name: str, gray: np.ndarray) -> np.ndarray:
+    """Give the image in the number of channels a variant reads.
+
+    :param name: Name of the class.
+    :param gray: A grayscale image.
+    :return: The image, in three channels for the color gradient.
+    """
+    return np.dstack([gray] * 3) if name == "LsdELRcmg_f64" else gray
+
+
+class TestVariants:
+    """LsdEL with other edge sources than the Sobel gradient."""
+
+    @pytest.mark.parametrize("name", VARIANTS)
+    def test_finds_the_sides_of_a_square(
+        self, name: str, square_image_u8: np.ndarray
+    ) -> None:
+        detector = getattr(le_lsd, name)()
+        assert isinstance(detector, le_lsd.LsdBase_f64)
+        detector.detect(_for_variant(name, square_image_u8))
+
+        rows = detector.line_segments_array()
+        assert rows.dtype == np.float64
+        assert _square_sides(rows) == {"left", "right", "top", "bottom"}
+        labels = detector.segment_map()
+        assert labels.shape == square_image_u8.shape
+        assert labels.max() >= 0 and labels.min() == -1
+
+    @pytest.mark.parametrize("name", VARIANTS)
+    @pytest.mark.parametrize("kind", ["float", "other channels", "empty"])
+    def test_detect_refuses_other_arrays(self, name: str, kind: str) -> None:
+        channels = 3 if name == "LsdELRcmg_f64" else 1
+        shape = (40, 40, channels) if channels == 3 else (40, 40)
+        image = {
+            "float": np.zeros(shape, dtype=np.float32),
+            "other channels": np.zeros((40, 40, 4 - channels), dtype=np.uint8),
+            "empty": np.zeros((0, 0), dtype=np.uint8),
+        }[kind]
+        with pytest.raises(ValueError, match="uint8"):
+            getattr(le_lsd, name)().detect(image)
+
+    @pytest.mark.parametrize("name", VARIANTS)
+    def test_detect_lets_other_threads_run(self, name: str) -> None:
+        detector = getattr(le_lsd, name)()
+        img = _for_variant(name, _noisy_image()).copy()
+        ticks, seconds = _ticks_during(lambda: detector.detect(img))
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of detect"
+        assert len(detector.line_segments_array())
+
+
+# ============================================================================
+# Extreme parameter values
+# ============================================================================
+
+#: Sets every parameter of one detector to extreme values, one at a time, and
+#: detects. It names each case before it runs it, so that the parent can tell
+#: which one crashed the process or did not return in time.
+_SWEEP = """
+import resource
+import signal
+import sys
+
+import numpy as np
+
+import le_lsd
+
+name, start, seconds = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+# A huge allocation fails instead of taking the machine's memory with it, and
+# the alarm ends the process even while it is inside C++.
+resource.setrlimit(resource.RLIMIT_AS, (6 << 30, 6 << 30))
+signal.signal(signal.SIGALRM, signal.SIG_DFL)
+
+# as the analyzer passes them on: 32 bit integers and finite floats
+extremes = {
+    "int": [-(2**31), -100000, -3, -1, 0, 1, 2, 3, 4, 17, 101, 100000, 100001, 2**31 - 1],
+    "float": [-1e30, -100000.0, -1.0, 0.0, 1e-30, 0.5, 1.0, 2.0, 100.0, 100000.0, 1e30],
+    "bool": [False, True],
+}
+image = np.random.default_rng(0).integers(0, 90, (64, 80), dtype=np.uint8)
+image[16:48, 20:60] += 150
+if name == "LsdELRcmg_f64":
+    image = np.dstack([image, image[::-1], image[:, ::-1]]).copy()
+
+values = getattr(le_lsd, name)().values()
+cases = [
+    (key, value.type_name, extreme)
+    for key, value in sorted(values.items())
+    for extreme in extremes[value.type_name]
+]
+for index, (key, kind, extreme) in enumerate(cases[start:], start):
+    print(f"{index} {key} {extreme!r}", flush=True)
+    signal.alarm(seconds)
+    try:
+        detector = getattr(le_lsd, name)()
+        getattr(detector, f"set_{kind}")(key, extreme)
+        detector.detect(image)
+        detector.line_segments_array()
+        detector.image_data()
+    except Exception:
+        pass  # refused
+    signal.alarm(0)
+"""
+
+
+def _sweep(name: str) -> list[str]:
+    """Run the sweep of one detector, going on after each case that fails.
+
+    :param name: Name of the class.
+    :return: The cases that crashed or did not return, with the exit code.
+    """
+    failed: list[str] = []
+    start = 0
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    while True:
+        run = subprocess.run(
+            [sys.executable, "-c", _SWEEP, name, str(start), "10"],
+            capture_output=True,
+            text=True,
+            env=environment,
+        )
+        if run.returncode == 0:
+            return failed
+        cases = run.stdout.splitlines()
+        assert cases, f"{name} ran no case:\n{run.stderr}"
+        failed.append(f"{cases[-1]} (exit {run.returncode})")
+        start = int(cases[-1].split()[0]) + 1
+
+
+class TestExtremeValues:
+    """A value is taken or refused: no detector crashes or does not return."""
+
+    @pytest.mark.parametrize("name", [*FURTHER_DETECTORS, *VARIANTS])
+    def test_every_value_gives_an_answer(self, name: str) -> None:
+        failed = _sweep(name)
+        assert not failed, "\n".join(failed)
+
+    @pytest.mark.parametrize("name", ["LsdELPclg_f64", "LsdELPcsq_f64"])
+    def test_number_of_scales_is_bounded(self, name: str) -> None:
+        detector = getattr(le_lsd, name)()
+        for scales in (1, 16):
+            detector.set_int("grad_numScales", scales)
+
+        for scales in (-1, 0, 17, 100000):
+            with pytest.raises(Exception, match="grad_numScales"):
+                detector.set_int("grad_numScales", scales)
+            assert detector.get_int("grad_numScales") == 16
 
 
 if __name__ == "__main__":

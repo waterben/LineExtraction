@@ -17,6 +17,7 @@
 #pragma once
 
 #include <imgproc/phase_congruency.hpp>
+#include <utility/check.hpp>
 #include <utility/limit.hpp>
 #include <utility/matlab_helpers.hpp>
 
@@ -92,6 +93,15 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
   int rows_ext_;  ///< Extended rows for FFT.
   int cols_ext_;  ///< Extended columns for FFT.
   int nscale_;    ///< Number of filter scales.
+
+  /// @brief Refuse a number of scales outside 1 to 16.
+  ///
+  /// Every scale costs a filter of the image's size, so a large number neither
+  /// returns nor fits into memory.
+  /// @param nscale Number of scales.
+  /// @return The value.
+  /// @throws cv::Exception If the value is outside.
+  static int checkScales(int nscale) { return checkBetween("grad_numScales", nscale, 1, 16); }
 
   FT minW_;             ///< Minimum wavelength.
   FT mult_;             ///< Wavelength multiplier.
@@ -227,7 +237,7 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
         cols_(0),
         rows_ext_(0),
         cols_ext_(0),
-        nscale_(nscale),
+        nscale_(checkScales(nscale)),
         minW_(minWaveLength),
         mult_(mult),
         sigmaOnf_(sigmaOnf),
@@ -342,11 +352,12 @@ class PCLgf : public PhaseCongruency<IT, FT, FT, FT, FT> {
   }
 
   /// @brief Get or set number of filter scales.
-  /// @param ns Optional new value.
+  /// @param ns Optional new value, from 1 to 16.
   /// @return Current number of scales.
+  /// @throws cv::Exception If the new value is outside 1 to 16; the old one then stays.
   Value numScales(const Value& ns = Value::NAV()) {
     if (ns.type()) {
-      nscale_ = ns;
+      nscale_ = checkScales(ns.getInt());
       max_response();
     }
     return nscale_;

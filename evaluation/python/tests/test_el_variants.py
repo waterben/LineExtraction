@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import el_variants
+import le_lsd
 from PIL import Image
 
 from evaluation.python.tools import optimize_presets as op
@@ -77,6 +79,39 @@ def test_a_color_variant_is_refined_on_gray_values(
     detect = op.make_detect_fn(op._detector_class("Rcmg"), refine=True, keep=True)
     assert detect(color, [])
     np.testing.assert_array_equal(seen[0], gray)
+
+
+#: The variants both modules offer: all of el_variants but SUSAN.
+SHARED_VARIANTS = [cls_name for _, cls_name, _ in op.EL_VARIANTS if cls_name != "Susan"]
+
+
+def shapes() -> np.ndarray:
+    """A noisy image of a turned square, a disk and a few strokes."""
+    rng = np.random.default_rng(3)
+    rows, cols = np.mgrid[0:200, 0:240]
+    image = np.full((200, 240), 60.0)
+    image[np.abs(cols - 70 + 0.3 * rows - 30) + np.abs(rows - 80) * 0.6 < 40] = 180
+    image[np.hypot(cols - 170, rows - 120) < 45] = 190
+    image[(np.abs(rows - 0.2 * cols - 140) < 2)] = 230
+    image += rng.normal(0, 4, image.shape)
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize("cls_name", SHARED_VARIANTS)
+def test_le_lsd_finds_the_lines_of_the_tuned_variant(cls_name: str) -> None:
+    """A preset tuned on el_variants belongs to the detector of le_lsd too."""
+    image = shapes()
+    if cls_name == "Rcmg":
+        image = np.dstack([image, image[::-1], image[:, ::-1]]).copy()
+    offered = getattr(le_lsd, f"LsdEL{cls_name}_f64")()
+    tuned = getattr(el_variants, cls_name)()
+
+    offered.detect(image)
+    tuned.detect(image)
+
+    rows = offered.line_segments_array()
+    assert len(rows)
+    np.testing.assert_array_equal(rows, tuned.line_segments_array())
 
 
 if __name__ == "__main__":

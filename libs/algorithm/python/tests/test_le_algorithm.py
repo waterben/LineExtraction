@@ -600,6 +600,24 @@ _TEST_PRESETS_JSON = """{
 }"""
 
 
+_VARIANT_PRESETS_JSON = """{
+  "detectors": {
+    "LsdEL": {
+      "balanced": {
+        "params": {"nms_th_low": 0.01, "nms_th_high": 0.04, "edge_min_pixels": 10},
+        "score": 0.9
+      }
+    },
+    "LsdEL SQ Odd": {
+      "balanced": {
+        "params": {"nms_th_low": 0.02, "nms_th_high": 0.02, "edge_min_pixels": 15},
+        "score": 0.8
+      }
+    }
+  }
+}"""
+
+
 class TestPresetStore:
     """Tests for PresetStore bindings."""
 
@@ -704,6 +722,58 @@ class TestPresetStore:
         store = le_algorithm.PresetStore()
         r = repr(store)
         assert "0 detectors" in r
+
+    def test_carry_over_moves_numbers_by_the_ratio_of_the_balanced_presets(
+        self,
+    ) -> None:
+        store = le_algorithm.PresetStore.from_string(_VARIANT_PRESETS_JSON)
+        params = [
+            {"name": "nms_th_low", "value": 0.005},
+            {"name": "edge_min_pixels", "value": 4},
+            {"name": "line_flags", "value": 1},
+            {"name": "es_use_dir", "value": True},
+        ]
+
+        carried = store.carry_over(params, "LsdEL", "LsdEL SQ Odd")
+
+        assert [p["name"] for p in carried] == [p["name"] for p in params]
+        low, pixels, flags, use_dir = (p["value"] for p in carried)
+        assert low == pytest.approx(0.01)
+        assert (pixels, type(pixels)) == (6, int)
+        assert (flags, type(flags)) == (1, int)
+        assert use_dir is True
+        # the list given in stays as it was
+        assert params[0]["value"] == 0.005
+
+    def test_carry_over_makes_balanced_presets_of_balanced_presets(self) -> None:
+        store = le_algorithm.PresetStore.from_string(_VARIANT_PRESETS_JSON)
+        carried = store.carry_over(
+            store.get_by_name("LsdEL", "balanced"), "LsdEL", "LsdEL SQ Odd"
+        )
+        assert carried == store.get_by_name("LsdEL SQ Odd", "balanced")
+
+    def test_carry_over_without_presets_changes_nothing(self) -> None:
+        store = le_algorithm.PresetStore.from_string(_VARIANT_PRESETS_JSON)
+        params = le_algorithm.DetectorProfile(80, 20, 60, 40).to_params(
+            le_algorithm.DetectorId.LSD_EL
+        )
+        assert store.carry_over(params, "LsdEL", "LsdEL RMG") == params
+        assert store.carry_over(params, "LsdEL", "LsdEL") == params
+
+    @pytest.mark.parametrize(
+        "params, error",
+        [
+            ([{"name": "nms_th_low", "value": None}], TypeError),
+            ([{"name": "nms_th_low"}], KeyError),
+            ([{"value": 1}], KeyError),
+        ],
+    )
+    def test_carry_over_refuses_other_lists(
+        self, params: list[dict[str, object]], error: type[Exception]
+    ) -> None:
+        store = le_algorithm.PresetStore.from_string(_VARIANT_PRESETS_JSON)
+        with pytest.raises(error):
+            store.carry_over(params, "LsdEL", "LsdEL SQ Odd")
 
 
 class TestLineContinuityOptimizer:

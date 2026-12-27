@@ -18,7 +18,7 @@ project_pybind_module(
     ],
     tags = ["contrib"],
     deps = [
-        "//apps/line_analyzer:el_variants",
+        "//libs/lsd:lib_lsd_susan",
         "@cvnp",
     ],
 )

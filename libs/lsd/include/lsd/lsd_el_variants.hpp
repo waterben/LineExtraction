@@ -4,12 +4,14 @@
 // This file is part of LineExtraction and is licensed under the MIT License.
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
-/// @file el_variants.hpp
-/// @brief LsdEL with the edge sources the analyzer offers beside the default one.
+/// @file lsd_el_variants.hpp
+/// @brief LsdEL with other edge sources than the Sobel gradient.
 ///
 /// The analyzer lists these detectors as "LSD EL ...", and
 /// evaluation/python/tools/optimize_presets.py tunes their presets. Both take the
 /// types from here, so a preset always belongs to the detector it was tuned on.
+/// The variant with the SUSAN gradient, which is not under the MIT license, is in
+/// lsd/lsd_el_susan.hpp.
 
 #pragma once
 
@@ -28,7 +30,6 @@
 #include <imgproc/quadratureS.hpp>
 #include <imgproc/quadratureSF.hpp>
 #include <imgproc/rcmg.hpp>
-#include <imgproc/susan.hpp>
 #include <lsd/lsd_el.hpp>
 
 namespace lsfm {
@@ -46,10 +47,11 @@ using PlainFilter = FILTER;
 template <class FT, template <class> class LPT = Vec2, class PT = LPT<int>, template <class> class AS = PlainFilter>
 struct ElVariants {
   /// @brief LsdEL with an edge source.
+  /// @tparam SOURCE Edge source that finds the edge pixels
   template <class SOURCE>
   using El = LsdEL<FT, LPT, PT, SOURCE>;
 
-  /// @name Edge pixel extractors
+  /// @brief Edge pixel extractors.
   /// @{
   using Nms = NonMaximaSuppression<FT, FT, FT>;
   using Nms4 = NonMaximaSuppression<FT, FT, FT, FastNMS4<FT, FT, FT>>;
@@ -58,7 +60,7 @@ struct ElVariants {
   using Zc4 = ZeroCrossing<FT, FT, FT, FastZC<FT, FT, FT, NCC_BASIC, EZCMap4>>;
   /// @}
 
-  /// @name Quadrature filters, extrema of the odd response
+  /// @brief Quadrature filters, extrema of the odd response.
   /// @{
   using QfstOdd = El<EdgeSourceQUAD<AS<QuadratureG2<uchar, FT>>, Nms4>>;
   using SqOdd = El<EdgeSourceQUAD<AS<QuadratureS<uchar, FT, FT>>, Nms>>;
@@ -66,7 +68,7 @@ struct ElVariants {
   using SqlgfOdd = El<EdgeSourceQUAD<AS<QuadratureLGF<uchar, FT>>, Nms>>;
   /// @}
 
-  /// @name Quadrature filters, zero crossings of the even response
+  /// @brief Quadrature filters, zero crossings of the even response.
   /// @{
   using QfstEven = El<EdgeSourceQUADZC<AS<QuadratureG2<uchar, FT>>, Zc4>>;
   using SqEven = El<EdgeSourceQUADZC<AS<QuadratureS<uchar, FT, FT>>, Zc>>;
@@ -74,7 +76,7 @@ struct ElVariants {
   using SqlgfEven = El<EdgeSourceQUADZC<AS<QuadratureLGF<uchar, FT>>, Zc>>;
   /// @}
 
-  /// @name Phase congruency
+  /// @brief Phase congruency.
   /// @{
   using Pclg = El<EdgeSourcePC<AS<PCLgf<uchar, FT>>, Nms4>>;
   using Pcsq = El<EdgeSourcePC<AS<PCSqf<uchar, FT>>, Nms4>>;
@@ -82,9 +84,8 @@ struct ElVariants {
   using Pclsqf = El<EdgeSourcePCLZC<AS<PCLSqf<uchar, FT>>, Zc4>>;
   /// @}
 
-  /// @name Other gradients
+  /// @brief Other gradients.
   /// @{
-  using Susan = El<EdgeSourceGRAD<AS<SusanGradient<short, int, FT>>, NmsInt4>>;
   using Rmg = El<EdgeSourceGRAD<AS<RCMGradient<uchar, 1, short, int, FT>>, NmsInt4>>;
   using Rcmg = El<EdgeSourceGRAD<AS<RCMGradient<uchar, 3, short, int, FT>>, NmsInt4>>;
   /// @}

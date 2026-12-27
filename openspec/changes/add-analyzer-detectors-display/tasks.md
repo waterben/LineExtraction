@@ -5,26 +5,31 @@
 Depends: none
 Covers: Every line of a detection arrives in one array; Parameters are described and set; A color detector reads the color image; A profile sets the parameters of a detector
 
-- [ ] 1.1 Move the `LsdEL` variant types into the library, SUSAN apart from them
+- [x] 1.1 Move the `LsdEL` variant types into the library, SUSAN apart from them
   - Test: `libs/lsd/tests/test_lsd_el_variants.cpp`, `libs/lsd/tests/test_lsd_el_susan.cpp` -- fail today because the headers do not exist
   - Change: `libs/lsd/include/lsd/lsd_el_variants.hpp`, `libs/lsd/include/lsd/lsd_el_susan.hpp`, `libs/lsd/tests/test_lsd_el_variants.cpp`, `libs/lsd/tests/test_lsd_el_susan.cpp`, `libs/lsd/BUILD.bazel`, `apps/line_analyzer/src/el_variants.hpp`, `apps/line_analyzer/src/main.cpp`, `apps/line_analyzer/BUILD.bazel`, `evaluation/python/src/module_el_variants.cpp`, `evaluation/python/BUILD.bazel`, `evaluation/python/tools/optimize_presets.py`, `evaluation/python/README.md`, `libs/lsd/README.md`
   - Validate: `bazel test //libs/lsd/... //evaluation/python:test_el_variants //evaluation/python:test_optimize_presets`, `bazel build //apps/line_analyzer:app_line_analyzer`, `python3 -m tools.ci.targets run doc-check-cpp`, `python3 -m tools.ci.targets run license-check`
-- [ ] 1.2 Offer `LsdED`, `LsdES` and `LsdHough` in Python
+  - Outcome: the SUSAN type is `ElSusanVariants<...>::Susan`, which derives from `ElVariants`, so the application and the evaluation module keep their type names; `optimize_presets.py` needed no change. The member group comments were rewritten for `doc-check-cpp`, which now reads them, and the unused `cc_library` load left the application's build file.
+- [x] 1.2 Offer `LsdED`, `LsdES` and `LsdHough` in Python
   - Test: `libs/lsd/python/tests/test_le_lsd.py` -- new tests fail today because the three classes do not exist
   - Change: `libs/lsd/python/src/lsd_binding.cpp`, `libs/lsd/python/src/lsd_binding.hpp`, `libs/lsd/python/src/module_le_lsd.cpp`, `libs/lsd/python/tests/test_le_lsd.py`, `libs/lsd/python/README.md`
   - Validate: `bazel test //libs/lsd/python:all`
-- [ ] 1.3 Offer the fourteen MIT `LsdEL` variants in Python, with the lines of the variants the presets were tuned on
+  - Outcome: the three take no constructor arguments. `bind_checked_detector` and `def_segment_map` in `lsd_binding.hpp` serve the variants of task 1.3 too; `detect` reads a copy of the array, so no layer can refer to freed memory.
+- [x] 1.3 Offer the fourteen MIT `LsdEL` variants in Python, with the lines of the variants the presets were tuned on
   - Test: `libs/lsd/python/tests/test_le_lsd.py`, `evaluation/python/tests/test_el_variants.py` -- new tests fail today because `le_lsd` has no variant; the second compares the segments with `el_variants`
   - Change: `libs/lsd/python/src/lsd_variants_binding.cpp`, `libs/lsd/python/src/lsd_binding.hpp`, `libs/lsd/python/src/module_le_lsd.cpp`, `libs/lsd/python/BUILD.bazel`, `libs/lsd/python/tests/test_le_lsd.py`, `evaluation/python/tests/test_el_variants.py`, `evaluation/python/BUILD.bazel`, `libs/lsd/python/README.md`
   - Validate: `bazel test //libs/lsd/python:all //evaluation/python:test_el_variants`, `python3 -m tools.ci.targets run license-check`
-- [ ] 1.4 Refuse the parameter values on which a new detector does not return
+  - Outcome: the fourteen classes are in `lsd_variants_binding.cpp`; `test_el_variants` finds their lines equal to those of `el_variants`, `Rcmg` on a color image.
+- [x] 1.4 Refuse the parameter values on which a new detector does not return
   - Test: `libs/lsd/python/tests/test_le_lsd.py` -- a sweep of extreme values over every parameter of the new detectors, each in a child process with a time limit, fails today because 100000 phase congruency scales do not return
   - Change: `libs/imgproc/include/imgproc/pc_lgf.hpp`, `libs/imgproc/include/imgproc/pc_sqf.hpp`, `libs/lsd/python/tests/test_le_lsd.py`, `libs/imgproc/README.md`
   - Validate: `bazel test //libs/imgproc:all //libs/lsd/python:all`, `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 1.5 Carry parameters over to a variant from Python
+  - Outcome: the sweep found one parameter that does not return, `grad_numScales` of `LsdELPcsq`; `LsdELPclg` failed only for want of memory under the child's limit. `PCLgf` and `PCSqf` now refuse a number of scales outside 1 to 16, in their setters and constructors, which `test_number_of_scales_is_bounded` pins. No other parameter of the new detectors failed.
+- [x] 1.5 Carry parameters over to a variant from Python
   - Test: `libs/algorithm/python/tests/test_le_algorithm.py` -- new tests fail today because `PresetStore` has no `carry_over`
   - Change: `libs/algorithm/python/src/algorithm_binding.cpp`, `libs/algorithm/python/tests/test_le_algorithm.py`, `libs/algorithm/python/README.md`
   - Validate: `bazel test //libs/algorithm/python:all`
+  - Outcome: `carry_over` takes any sequence of the dicts, returns a new list, and raises `KeyError` or `TypeError` for a dict it cannot read.
 
 ## 2. WP-002 The session and the server offer them
 
