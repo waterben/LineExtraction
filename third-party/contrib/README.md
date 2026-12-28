@@ -51,7 +51,7 @@ Core algorithm implementations extracted from research papers:
 |----------------|---------|---------|-------|
 | **SUSAN** | Stephen Smith (FMRIB) | Crown Copyright | Research only, must not be sold |
 
-**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`SusanGradient`) and the Python module `le_imgproc_contrib`
+**Used by:** `//libs/imgproc:lib_imgproc_contrib` (`SusanGradient`), `//libs/lsd:lib_lsd_susan` (`LsdELSusan_f64`) and the Python modules `le_imgproc_contrib` and `le_lsd_susan`
 
 [📄 Full Documentation](imgproc_external/README.md)
 
@@ -81,7 +81,8 @@ tools (`apps/line_analyzer`), evaluation, examples and tests depend on those:
 | `//libs/lsd:lib_lsd_susan` | `lsd/lsd_el_susan.hpp` | `lib_imgproc_susan` |
 | `//libs/lsd/python:le_lsd_susan` | Python `LsdELSusan_f64` | `lib_lsd_susan` |
 
-`//python:lsfm_contrib_wheel` packages `le_lsd_contrib` and `le_imgproc_contrib`.
+`//python:lsfm_contrib_wheel` packages `le_lsd_contrib`, `le_lsd_susan` and
+`le_imgproc_contrib`.
 
 Every one of these targets, and every test that uses them, carries the Bazel
 tag `contrib`, so `bazel build //... --build_tag_filters=-contrib` and

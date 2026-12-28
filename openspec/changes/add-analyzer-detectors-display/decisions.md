@@ -48,3 +48,9 @@ Reviewed: 2026-12-27 -- yes, edit that file
 ## D-011 -- 2026-12-27 -- 1.4 Bound the gradient mask -- open
 What: RCMG and RMG in `libs/imgproc` refuse a mask size above 15, and RCMG on color images refuses to process when the mask and the rejection together compare more than 2^17 pairs per window (more than 4 rejected pairs at 15, 8 at 13, 17 at 11; none up to 9).
 Why: a mask of 101 exhausted memory, and at 15 every rejected pair took about 8 s on a 256 x 256 image, up to 111 of them. It narrows what the library accepts for every caller, the application too, not only the analyzer.
+
+## D-012 -- 2026-12-28 -- 4.3 Name the SUSAN module in two sentences -- accepted
+What: the two sentences of `third-party/contrib/README.md` that name the users of SUSAN and the modules of the `lsfm-contrib` wheel also name `le_lsd_susan`.
+Why: the approval of the table edit did not cover them, and without the module they understate what carries the research-only license.
+
+Reviewed: 2026-12-28 -- yes, update both
