@@ -875,7 +875,7 @@ started right after the build, under load; the GPU's lead at 16 384 pixels is a 
 
 `GPU Frequency` in the same build, 10 runs per image: mean and standard deviation
 per frame in ms, over five BSDS500 images (0.15 MP) and the two synthetic frames.
-ETH3D was not measured here. No calibration file was loaded, so `Switched Auto`
+ETH3D was measured later, further below. No calibration file was loaded, so `Switched Auto`
 used the default threshold of that time, 4,000,000 pixels.
 
 | Task | BSDS500 | 1920x1080 | 3840x2160 |
@@ -1112,6 +1112,40 @@ and without them in turn. The lowest and the highest value of three runs:
 - At 1920x1080 the segments, with or without their descriptors, stay within the 20 ms
   of the line detection for 95 of 100 frames, and at 3840x2160 too.
 - The card ran at about 1485 MHz in these runs.
+
+### ZBook: the frequency-domain operators on ETH3D photos
+
+`GPU Frequency` on 2026-12-28 in the build of the sections above, after the restart, 10
+runs per image, no calibration file loaded. Mean and standard deviation per image in ms.
+The ETH3D column is the first photo (by file name) of each of the courtyard,
+delivery_area and electro scenes, about 25.6 MP, and averages their three means and
+deviations; the BSDS500 column averages the same five images as above. All columns are
+from one run, so compare them with each other rather than with the table of 2026-12-22.
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 | ETH3D |
+|---|---|---|---|---|
+| QuadratureLGF CPU ST | 10.38 ± 0.66 | 158.39 ± 5.29 | 636.1 ± 20.7 | 2769 ± 20 |
+| QuadratureLGF CPU MT | 3.33 ± 0.10 | 52.96 ± 0.94 | 232.1 ± 5.9 | 891 ± 14 |
+| QuadratureLGF Switched CPU | 10.34 ± 0.65 | 153.05 ± 8.21 | 631.7 ± 17.7 | 2790 ± 23 |
+| QuadratureLGF Switched Cuda | 0.66 ± 0.16 | 6.08 ± 0.40 | 45.1 ± 2.6 | 174 ± 5 |
+| QuadratureLGF Switched Auto | 0.70 ± 0.18 | 6.34 ± 0.73 | 44.1 ± 3.3 | 174 ± 6 |
+| PCLgf CPU ST | 36.17 ± 2.20 | 587.12 ± 13.23 | 2458.4 ± 13.6 | 10469 ± 61 |
+| PCLgf CPU MT | 11.65 ± 0.28 | 181.81 ± 3.10 | 775.9 ± 9.9 | 2884 ± 28 |
+| PCLgf Switched CPU | 35.60 ± 1.39 | 588.12 ± 16.07 | 2487.3 ± 13.6 | 10589 ± 45 |
+| PCLgf Switched Cuda | 2.97 ± 0.34 | 32.03 ± 0.85 | 135.3 ± 2.4 | 554 ± 8 |
+| PCLgf Switched Auto | 2.93 ± 0.40 | 31.81 ± 0.79 | 135.0 ± 2.3 | 551 ± 5 |
+| PCSqf CPU ST | 35.79 ± 1.87 | 585.66 ± 15.98 | 2491.7 ± 7.6 | 10480 ± 64 |
+| PCSqf CPU MT | 12.28 ± 0.70 | 177.23 ± 2.86 | 767.4 ± 14.2 | 2814 ± 36 |
+| PCSqf Switched CPU | 36.45 ± 1.26 | 586.91 ± 9.32 | 2487.6 ± 17.0 | 10494 ± 39 |
+| PCSqf Switched Cuda | 2.70 ± 0.31 | 28.43 ± 0.83 | 109.5 ± 2.6 | 522 ± 5 |
+| PCSqf Switched Auto | 2.80 ± 0.38 | 27.74 ± 1.20 | 110.6 ± 3.8 | 520 ± 7 |
+
+- The GPU ran every `Switched Cuda` task, on the ETH3D photos too: no cell is empty.
+- On the ETH3D photos the GPU is 5.1 to 5.4 times as fast as the multi-threaded CPU,
+  transfers included.
+- `QuadratureLGF Switched Cuda` took 45 ms at 3840x2160, against 22 ms on 2026-12-22;
+  the other GPU rows are faster than then or within their deviation of it. The cause was not
+  examined.
 
 ### Where the GPU is ahead of the multi-threaded CPU
 
