@@ -326,7 +326,7 @@ from lsfm_analyzer import Candidate, compare
 entries = compare(
     session,
     ["LsdCC", Candidate("LsdEL", preset="accurate")],
-    repeats=3,  # the shortest of three times
+    repeats=3,  # the shortest of three times, at most 100
 )
 for entry in entries:
     entry.candidate.detector, entry.parameters, entry.error
@@ -338,10 +338,12 @@ for entry in entries:
 Without candidates, every detector of the session runs. A candidate starts with
 the values the session holds for its detector, then takes its `preset` and its
 `values`. Every candidate reads the same prepared image, with the same noise.
-A detector that fails, such as `LsdEL RCMG` on a gray image, has an entry whose
-`error` says why. `progress(done, total, entry)` is called after each one, and
-`cancelled()` is asked before each one; once it is true, the entries so far are
-returned.
+The forks are made before the first detector runs, so a session that changes
+meanwhile does not change the comparison. A detector that fails, such as
+`LsdEL RCMG` on a gray image, has an entry whose `error` says why.
+`progress(done, total, entry)` is called after each one, and `cancelled()` is
+asked before each one and each repeated run; once it is true, the entries so far
+are returned.
 
 `session.fork(detector=None)` gives the further session itself, to try a
 detector without losing the lines.

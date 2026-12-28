@@ -13,7 +13,8 @@ resources/
 ├── synthetic_simple.png     # Synthetic image with known line segments (6 GT segments)
 ├── synthetic_challenge.png  # More complex synthetic test image (31 GT segments)
 ├── presets/
-│   └── lsd_presets.json     # Optimized detector parameter presets
+│   ├── lsd_presets.json     # Optimized detector parameter presets
+│   └── lsd_search_spaces.json  # Parameters and ranges a search tries
 └── datasets/
     ├── BUILD.bazel          # Bazel filegroups for all datasets
     ├── ground_truth/        # CSV ground truth annotations
@@ -308,7 +309,9 @@ for entry in entries:
 
 ## Presets
 
-Optimized detector parameter presets in `presets/lsd_presets.json`.
+Optimized detector parameter presets in `presets/lsd_presets.json`. The
+parameters and ranges that the preset optimizer and the analyzer's parameter
+search try are in `presets/lsd_search_spaces.json`.
 
 ### What Are Presets?
 
@@ -443,6 +446,7 @@ To add a new image dataset for evaluation:
 | `//resources:synthetic_simple` | Synthetic test image |
 | `//resources:synthetic_challenge` | Challenge test image |
 | `//resources:presets` | Detector parameter presets JSON |
+| `//resources:search_spaces` | Parameters and ranges a parameter search tries |
 | `@bsds500//:all` | BSDS500 (auto-downloaded) |
 | `//resources/datasets:york_urban` | York Urban images |
 | `//resources/datasets:wireframe` | Wireframe images |

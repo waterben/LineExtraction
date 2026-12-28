@@ -24,7 +24,8 @@ further session SHALL change the first one.
 `compare` SHALL run each candidate, a detector with an optional preset and
 values, on the prepared image and give its lines, their total length, the
 parameters used and the shortest detection time, in the order of the
-candidates, without changing the session. With chosen ground truth it SHALL add
+candidates, without changing the session. Every candidate SHALL read the image,
+values and ground truth the session had when the comparison began. With chosen ground truth it SHALL add
 the scores of the session's evaluation and those by length. A candidate that
 fails SHALL have an entry that says why, and the others SHALL still run.
 
@@ -38,7 +39,8 @@ fails SHALL have an entry that says why, and the others SHALL still run.
 
 ### Requirement: A comparison reports progress and ends on request
 `compare` SHALL report each finished candidate with the number done and the
-number of all, and SHALL ask before each candidate whether to end.
+number of all, and SHALL ask before each candidate and each repeated run
+whether to end. It SHALL refuse more than 100 runs of a candidate.
 
 #### Scenario: Cancelled after the first candidate
 - **WHEN** the caller asks to end after the first of two candidates

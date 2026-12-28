@@ -30,7 +30,12 @@ from lsfm_analyzer.session import (
     AnalyzerError,
     Evaluation,
     Session,
+    _finite,
+    _inside,
 )
+
+#: The most runs of one detector in a comparison.
+_MAX_REPEATS = 100
 
 
 @dataclass(frozen=True)
@@ -127,14 +132,21 @@ def coverage(
     :raises AnalyzerError: If an argument is out of range, a row is not finite
         or the sets make more than 20,000,000 pairs.
     """
-    if not 0 <= max_distance < np.inf or not 0 <= max_angle <= 90:
+    distance, angle = (
+        _finite("max_distance", max_distance),
+        _finite("max_angle", max_angle),
+    )
+    if distance < 0 or not 0 <= angle <= 90:
         raise AnalyzerError(
             "max_distance is 0 or more and max_angle from 0 to 90, not "
             f"{max_distance!r} and {max_angle!r}"
         )
     sets = []
     for name, rows in (("lines", lines), ("truth", truth)):
-        array = np.asarray(rows, dtype=np.float64)
+        try:
+            array = np.asarray(rows, dtype=np.float64)
+        except (TypeError, ValueError) as error:  # ragged rows, or no numbers
+            raise AnalyzerError(f"{name} are rows of numbers: {error}") from error
         if array.ndim != 2 or array.shape[1] not in (4, 6):
             raise AnalyzerError(f"{name} are rows of 4 or 6 values, not {array.shape}")
         if not np.isfinite(array[:, :4]).all():
@@ -170,18 +182,24 @@ def compare(
 ) -> list[ComparisonEntry]:
     """Run several detectors on the prepared image of a session.
 
+    Every candidate gets its fork of the session before the first one runs, so
+    all of them read the image, values and ground truth of that moment, whatever
+    the session does meanwhile.
+
     :param session: The session with the image, and ground truth for the scores.
         It stays as it is.
     :param candidates: Detector names or :class:`Candidate` values, ``None`` for
         every detector of the session.
-    :param repeats: How often each detector runs; the shortest time counts.
+    :param repeats: How often each detector runs, 1 to 100; the shortest time
+        counts.
     :param threshold: Passed to :meth:`~lsfm_analyzer.Session.evaluate`.
     :param max_distance: Passed to :func:`coverage`.
     :param max_angle: Passed to :func:`coverage`.
     :param progress: Called after each candidate with the number done, the
         number of all and its entry.
-    :param cancelled: Asked before each candidate; once it gives ``True``, the
-        entries made so far are returned. ``threading.Event().is_set`` fits.
+    :param cancelled: Asked before each candidate and each repeated run; once it
+        gives ``True``, the entries made so far are returned, the last one with
+        the runs it had. ``threading.Event().is_set`` fits.
     :return: One entry per candidate that ran, in their order.
     :raises AnalyzerError: If no image is loaded, a candidate names no detector
         of the session or another argument is out of range.
@@ -193,23 +211,42 @@ def compare(
     for candidate in chosen:
         if candidate.detector not in session.detectors:
             raise AnalyzerError(f"unknown detector {candidate.detector!r}")
-    count: object = repeats  # a caller without type checks may give anything
-    if not isinstance(count, int) or count < 1:
-        raise AnalyzerError(f"repeats is a whole number from 1, not {repeats!r}")
+    if not _inside(repeats, _MAX_REPEATS + 1) or repeats < 1:
+        raise AnalyzerError(f"repeats is from 1 to {_MAX_REPEATS}, not {repeats!r}")
     low, high = _THRESHOLDS
-    if not low <= threshold <= high:
+    if not low <= _finite("threshold", threshold) <= high:
         raise AnalyzerError(f"threshold is from {low:g} to {high:g}, not {threshold!r}")
     empty = np.empty((0, 4))
     coverage(empty, empty, max_distance=max_distance, max_angle=max_angle)
     session.prepared_image  # an image is needed, whatever the candidates
     truth = session.ground_truth
+    forks: list[Session | str] = []
+    for candidate in chosen:
+        try:
+            forks.append(session.fork(candidate.detector))
+        except AnalyzerError as error:
+            forks.append(str(error))
+
+    stop = False
+
+    def stopped() -> bool:
+        nonlocal stop
+        stop = stop or (cancelled is not None and cancelled())
+        return stop
 
     entries: list[ComparisonEntry] = []
     for candidate in chosen:
-        if cancelled is not None and cancelled():
+        if stopped():
             break
         entry = _run(
-            session, candidate, truth, repeats, threshold, max_distance, max_angle
+            forks.pop(0),  # let go of a fork once it has run
+            candidate,
+            truth,
+            repeats,
+            stopped,
+            threshold,
+            max_distance,
+            max_angle,
         )
         entries.append(entry)
         if progress is not None:
@@ -218,16 +255,18 @@ def compare(
 
 
 def _run(
-    session: Session,
+    fork: Session | str,
     candidate: Candidate,
     truth: NDArray[np.float64] | None,
     repeats: int,
+    stopped: Callable[[], bool],
     threshold: float,
     max_distance: float,
     max_angle: float,
 ) -> ComparisonEntry:
-    """Run one candidate; a failure is part of its entry.
+    """Run one candidate in its fork; a failure is part of its entry.
 
+    :param fork: The candidate's session, or why none could be made.
     :return: The entry.
     """
     parameters: dict[str, float | int | bool | str] = {}
@@ -236,17 +275,20 @@ def _run(
     evaluation = scores = None
     error = None
     try:
-        fork = session.fork(candidate.detector)
+        if isinstance(fork, str):
+            raise AnalyzerError(fork)
         if candidate.preset is not None:
             fork.apply_preset(candidate.preset)
         if candidate.values:
             fork.set_parameters(candidate.values)
         parameters = {entry.name: entry.value for entry in fork.parameters()}
         times = []
-        for _ in range(repeats):
+        while True:
             start = time.perf_counter()
             found = fork.detect()
             times.append(time.perf_counter() - start)
+            if len(times) == repeats or stopped():
+                break
         lines, seconds = found, min(times)
         if truth is not None:
             evaluation = fork.evaluate(threshold)

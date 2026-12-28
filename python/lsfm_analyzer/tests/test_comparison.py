@@ -75,6 +75,7 @@ def test_coverage_of_a_far_line_is_nothing() -> None:
         (np.array([[0.0, np.nan, 1.0, 1.0]]), {}),
         (np.zeros((1, 4)), {"max_distance": -1}),
         (np.zeros((1, 4)), {"max_angle": 91}),
+        ([[0, 0, 1, 1], [0]], {}),
     ],
 )
 def test_coverage_refuses_bad_arguments(
@@ -187,11 +188,42 @@ def test_progress_is_reported_and_a_comparison_is_cancelled() -> None:
     assert len(entries) == 1
 
 
+def test_the_session_may_change_during_a_comparison() -> None:
+    session = session_with_truth()
+
+    def progress(done: int, total: int, entry: ComparisonEntry) -> None:
+        session.load_image(np.zeros((40, 40), np.uint8))
+        session.clear_ground_truth()
+        session.set_parameters({"edge_min_pixels": 500})
+
+    first, second = compare(session, ["LsdCC", "LsdCC"], progress=progress)
+
+    np.testing.assert_array_equal(first.lines, second.lines)
+    assert first.parameters == second.parameters
+    assert second.evaluation is not None and second.coverage == first.coverage
+
+
+def test_repeated_runs_end_on_request() -> None:
+    asked: list[int] = []
+
+    def cancelled() -> bool:
+        asked.append(1)
+        return len(asked) > 3
+
+    entries = compare(
+        session_with_truth(), ["LsdCC", "LsdEL"], repeats=50, cancelled=cancelled
+    )
+
+    assert len(entries) == 1 and len(entries[0].lines) >= 4
+    assert len(asked) == 4
+
+
 @pytest.mark.parametrize(
     "keywords",
     [
         {"candidates": ["NoSuchDetector"]},
         {"repeats": 0},
+        {"repeats": 101},
         {"threshold": 100.0},
         {"max_distance": -1.0},
     ],

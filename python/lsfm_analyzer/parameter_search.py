@@ -33,6 +33,8 @@ from lsfm_analyzer.session import (
     _THRESHOLDS,
     AnalyzerError,
     Session,
+    _finite,
+    _inside,
 )
 
 #: The file of the default search spaces, which the preset optimizer reads too:
@@ -56,14 +58,13 @@ _STRATEGIES = ("random", "grid")
 
 #: The most configurations one search evaluates.
 _MAX_CONFIGS = 100_000
-#: The one parameter of the space that runs the session's own values.
-_BASELINE = "baseline"
+#: The one parameter of the space that makes the optimizer score once.
+_ONCE = "once"
 
 _Value = float | int | bool
 _Image = NDArray[np.generic] | bytes
 #: A parameter as ``le_algorithm`` hands it over: its name and its value.
 _Parameters = dict[str, object]
-_Key = tuple[tuple[str, object], ...]
 
 
 @dataclass(frozen=True)
@@ -175,31 +176,47 @@ def _param_range(name: str, kind: str, given: Range) -> le_algorithm.ParamRange:
         return le_algorithm.ParamRange.make_bool(name)
     if kind not in ("int", "float"):
         raise AnalyzerError(f"{name} holds text, which cannot be searched")
-    step = given.step
-    if step is None:
-        step = 1 if kind == "int" else (given.high - given.low) / 10 or 1.0
-    numbers = (given.low, given.high, step)
-    if not all(math.isfinite(number) for number in numbers):
-        raise AnalyzerError(f"the range of {name} is not finite")
-    if given.low > given.high or step <= 0:
+    label = f"the range of {name}"
+    low, high = _finite(label, given.low), _finite(label, given.high)
+    # an infinite width has no values to draw from
+    width = _finite(label, high - low)
+    default = 1.0 if kind == "int" else width / 10 or 1.0
+    step = default if given.step is None else _finite(label, given.step)
+    if width < 0 or step <= 0:
         raise AnalyzerError(
-            f"the range of {name} goes from low to high in steps above 0, not "
-            f"from {given.low:g} to {given.high:g} in steps of {step:g}"
+            f"{label} goes from low to high in steps above 0, not from {low:g} "
+            f"to {high:g} in steps of {step:g}"
         )
     if kind == "float":
-        return le_algorithm.ParamRange(name, given.low, given.high, step)
-    if any(n != int(n) or not -(2**31) <= n < 2**31 for n in numbers):
-        raise AnalyzerError(f"the range of {name} takes whole numbers of 32 bit")
-    return le_algorithm.ParamRange.make_int(
-        name, int(given.low), int(given.high), int(step)
-    )
+        return le_algorithm.ParamRange(name, low, high, step)
+    if any(n != int(n) or not -(2**31) <= n < 2**31 for n in (low, high, step)):
+        raise AnalyzerError(f"{label} takes whole numbers of 32 bit")
+    return le_algorithm.ParamRange.make_int(name, int(low), int(high), int(step))
 
 
-def _grid_size(kind: str, made: le_algorithm.ParamRange) -> int:
-    """Count the values a grid search takes from a range, as the library does."""
-    if kind == "bool":
-        return 2
-    return math.floor((made.max_val - made.min_val) / made.step) + 1
+def _grid(
+    ranges: list[le_algorithm.ParamRange], kinds: list[str]
+) -> list[list[_Parameters]]:
+    """Make every configuration of a grid search, within the bound.
+
+    :raises AnalyzerError: If there are more than 100,000.
+    """
+    size = 1.0
+    for made, kind in zip(ranges, kinds, strict=True):
+        if kind == "bool":
+            size *= 2
+            continue
+        # rounding must not lose the upper end, as 0.3 in steps of 0.1 from 0.1
+        if kind == "float":
+            made.max_val += made.step * 1e-9
+        steps = (made.max_val - made.min_val) / made.step
+        size *= math.floor(steps) + 1 if steps < _MAX_CONFIGS else steps
+    if size > _MAX_CONFIGS:
+        raise AnalyzerError(
+            f"the grid has more than {_MAX_CONFIGS} configurations: search fewer "
+            "values or at random"
+        )
+    return le_algorithm.GridSearchStrategy().generate(ranges)
 
 
 def _truth_rows(truth: object) -> NDArray[np.float64]:
@@ -208,7 +225,10 @@ def _truth_rows(truth: object) -> NDArray[np.float64]:
     :return: Rows x1, y1, x2, y2.
     :raises AnalyzerError: If they are no such rows, or there is none.
     """
-    rows = np.asarray(truth, dtype=np.float64)
+    try:
+        rows = np.asarray(truth, dtype=np.float64)
+    except (TypeError, ValueError) as error:  # ragged rows, or no numbers
+        raise AnalyzerError(f"truth lines are rows of numbers: {error}") from error
     if rows.ndim != 2 or rows.shape[1] != 4 or len(rows) == 0:
         raise AnalyzerError(f"truth lines are rows x1, y1, x2, y2, not {rows.shape}")
     if not np.isfinite(rows).all():
@@ -227,11 +247,6 @@ def _segments(rows: NDArray[np.float64]) -> list[le_geometry.LineSegment_f64]:
 def _values(params: Sequence[_Parameters]) -> dict[str, _Value]:
     """Turn a configuration of ``le_algorithm`` into values by name."""
     return {str(p["name"]): p["value"] for p in params}  # type: ignore[misc]
-
-
-def _key(values: Mapping[str, _Value]) -> _Key:
-    """Give what tells configurations apart."""
-    return tuple(sorted(values.items()))
 
 
 def search_parameters(
@@ -294,11 +309,11 @@ def search_parameters(
                 f"{label} is one of {', '.join(offered)}, not {value!r}"
             )
     low, high = _THRESHOLDS
-    if not low <= threshold <= high:
+    if not low <= _finite("threshold", threshold) <= high:
         raise AnalyzerError(f"threshold is from {low:g} to {high:g}, not {threshold!r}")
-    if not 0 <= seed < 2**32:
+    if not _inside(seed, 2**32):
         raise AnalyzerError(f"seed is from 0 to 2^32 - 1, not {seed!r}")
-    if strategy == "random" and not 1 <= samples <= _MAX_CONFIGS:
+    if not _inside(samples, _MAX_CONFIGS + 1) or samples < 1:
         raise AnalyzerError(f"samples is from 1 to {_MAX_CONFIGS}, not {samples!r}")
 
     forks: list[Session] = []
@@ -324,62 +339,14 @@ def search_parameters(
     if not given:
         raise AnalyzerError("the search space is empty")
     ranges = []
-    size = 1
     for key, wanted in given.items():
         if key not in kinds:
             raise AnalyzerError(f"{name} has no parameter {key!r}")
         ranges.append(_param_range(key, kinds[key], wanted))
-        size *= _grid_size(kinds[key], ranges[-1])
     if strategy == "grid":
-        if size > _MAX_CONFIGS:
-            raise AnalyzerError(
-                f"the grid has {size} configurations, more than {_MAX_CONFIGS}: "
-                "search fewer values or at random"
-            )
-        explorer: le_algorithm.SearchStrategy = le_algorithm.GridSearchStrategy()
+        configs = _grid(ranges, [kinds[key] for key in given])
     else:
-        explorer = le_algorithm.RandomSearchStrategy(samples, seed)
-
-    # configurations to leave out of the result: refused or not run to the end
-    failed: set[_Key] = set()
-    interrupted: set[_Key] = set()
-    errors: list[str] = []
-
-    def stopped() -> bool:
-        return cancelled is not None and cancelled()
-
-    def detect(
-        src: NDArray[np.int32], params: list[_Parameters]
-    ) -> list[le_geometry.LineSegment_f64]:
-        # the optimizer only hands an image on, so each one is its index
-        index = int(src[0, 0])
-        values = _values(params)
-        key = _key(values)
-        if interrupted or stopped():
-            interrupted.add(key)
-            return []
-        fork = forks[index]
-        try:
-            if _BASELINE not in values:
-                fork.set_parameters(values)
-            lines = fork.detect()
-            if len(lines) * len(truths[index]) > _MAX_PAIRS:
-                raise AnalyzerError(
-                    f"{len(lines)} lines are too many to measure against "
-                    f"{len(truths[index])} truth lines"
-                )
-        except AnalyzerError as error:
-            failed.add(key)
-            errors.append(str(error))
-            return []
-        return _segments(lines)
-
-    def report(step: int, total: int, best: float) -> bool:
-        if interrupted:
-            return False
-        if progress is not None:
-            progress(step, total, best)
-        return not stopped()
+        configs = le_algorithm.RandomSearchStrategy(samples, seed).generate(ranges)
 
     optimizer = le_algorithm.ParamOptimizer(_METRICS[metric], threshold)
     optimizer.measure = _MEASURES[measure]
@@ -388,55 +355,93 @@ def search_parameters(
         for i, truth in enumerate(truths)
     ]
     indices = [(str(i), np.full((1, 1), i, np.int32)) for i in range(len(forks))]
+    stop = False
 
-    def trials_of(result: le_algorithm.SearchResult) -> list[Trial]:
-        trials = []
-        for entry in result.all_results:
-            values = _values(entry.params)
-            if _key(values) in failed or _key(values) in interrupted:
-                continue
-            trials.append(
-                Trial(
-                    values=values,
-                    score=entry.score,
-                    precision=entry.accuracy.precision,
-                    recall=entry.accuracy.recall,
-                    f1=entry.accuracy.f1,
-                    lines=entry.mean_detections,
-                )
-            )
-        return trials
+    def stopped() -> bool:
+        nonlocal stop
+        stop = stop or (cancelled is not None and cancelled())
+        return stop
+
+    def score(values: Mapping[str, _Value]) -> tuple[Trial | None, str | None]:
+        """Run one configuration on every image, the library scoring it.
+
+        :return: The trial, ``None`` if it was cancelled or refused, and the
+            reason of a refusal.
+        """
+        refused: list[str] = []
+
+        def detect(
+            src: NDArray[np.int32], _: list[_Parameters]
+        ) -> list[le_geometry.LineSegment_f64]:
+            # the optimizer only hands an image on, so each one is its index
+            index = int(src[0, 0])
+            if refused or stopped():
+                return []
+            fork = forks[index]
+            try:
+                fork.set_parameters(values)
+                lines = fork.detect()
+                if len(lines) * len(truths[index]) > _MAX_PAIRS:
+                    raise AnalyzerError(
+                        f"{len(lines)} lines are too many to measure against "
+                        f"{len(truths[index])} truth lines"
+                    )
+            except AnalyzerError as error:
+                refused.append(str(error))
+                return []
+            return _segments(lines)
+
+        # one configuration at a time, so that each result is known by its own
+        once = [le_algorithm.ParamRange.make_int(_ONCE, 0, 0, 1)]
+        entry = optimizer.optimize(
+            le_algorithm.GridSearchStrategy(), once, indices, entries, detect
+        ).all_results[0]
+        if stop or refused:
+            return None, None if stop else refused[0]
+        trial = Trial(
+            values=dict(values),
+            score=entry.score,
+            precision=entry.accuracy.precision,
+            recall=entry.accuracy.recall,
+            f1=entry.accuracy.f1,
+            lines=entry.mean_detections,
+        )
+        return trial, None
 
     # before the search changes the values of the forks
-    own = trials_of(
-        optimizer.optimize(
-            le_algorithm.GridSearchStrategy(),
-            [le_algorithm.ParamRange.make_int(_BASELINE, 0, 0, 1)],
-            indices,
-            entries,
-            detect,
-        )
-    )
-    baseline = None
-    if own:
-        current = {p.name: p.value for p in forks[0].parameters()}
+    baseline, _ = score({})
+    if baseline is not None:
         # text cannot be searched, so no value of a searched parameter is one
+        current = {p.name: p.value for p in forks[0].parameters()}
         searched = {key: current[key] for key in given}
-        baseline = replace(own[0], values=searched)  # type: ignore[arg-type]
-    failed.clear()
-    errors.clear()
+        baseline = replace(baseline, values=searched)  # type: ignore[arg-type]
 
-    result = optimizer.optimize(
-        explorer, ranges, indices, entries, detect, progress=report
-    )
-    trials = trials_of(result)
-    total = result.total_configs
+    trials: list[Trial] = []
+    failed = 0
+    first_error = None
+    best = 0.0
+    for done, config in enumerate(configs, start=1):
+        if stopped():
+            break
+        trial, error = score(_values(config))
+        if trial is not None:
+            trials.append(trial)
+            best = max(best, trial.score)
+        elif error is not None:
+            failed += 1
+            first_error = first_error or error
+        else:  # cancelled on the way
+            break
+        if progress is not None:
+            progress(done, len(configs), best)
+
+    trials.sort(key=lambda trial: trial.score, reverse=True)
     return SearchOutcome(
         detector=name,
         baseline=baseline,
         trials=tuple(trials),
-        total=total,
-        failed=len(failed),
-        cancelled=bool(interrupted) or len(result.all_results) < total,
-        error=errors[0] if errors else None,
+        total=len(configs),
+        failed=failed,
+        cancelled=len(trials) + failed < len(configs),
+        error=first_error,
     )

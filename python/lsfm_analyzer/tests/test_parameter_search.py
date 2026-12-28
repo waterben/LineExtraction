@@ -174,9 +174,9 @@ def test_a_configuration_cancelled_halfway_is_left_out() -> None:
 
     def cancelled() -> bool:
         asked.append(1)
-        # after the two images of the baseline, the first configuration's two and
-        # its report: in the second image of the second configuration
-        return len(asked) > 6
+        # after the baseline's two images, then before each configuration and
+        # its two images: in the second image of the second configuration
+        return len(asked) > 7
 
     found = search_parameters(
         session,
@@ -189,6 +189,65 @@ def test_a_configuration_cancelled_halfway_is_left_out() -> None:
     assert found.cancelled
     assert [trial.values for trial in found.trials] == [{"edge_min_pixels": 10}]
     assert found.trials[0].recall == pytest.approx(1.0)
+
+
+def test_cancelling_keeps_every_finished_configuration_of_equal_values() -> None:
+    session = session_with_truth()
+    done: list[int] = []
+    asked: list[int] = []
+
+    def cancelled() -> bool:
+        if len(done) == 3:  # inside the fourth, which has the values of all
+            asked.append(1)
+        return len(asked) > 2
+
+    found = search_parameters(
+        session,
+        {"edge_min_pixels": Range(10, 10)},
+        samples=20,
+        images=[(square(), TRUTH), (square(120), TRUTH)],
+        progress=lambda count, total, best: done.append(count),
+        cancelled=cancelled,
+    )
+
+    assert found.cancelled and len(found.trials) == 3
+
+
+def test_every_refused_configuration_is_counted() -> None:
+    found = search_parameters(
+        session_with_truth(), {"edge_min_pixels": Range(-3, 3)}, samples=40
+    )
+
+    assert found.failed > 7  # more than the refused values there are
+    assert len(found.trials) + found.failed == found.total == 40
+    assert not found.cancelled
+
+
+def test_the_reported_best_is_that_of_a_configuration_in_the_result() -> None:
+    seen: list[float] = []
+    color = np.stack([square()] * 3, axis=-1)
+
+    found = search_parameters(
+        Session("LsdEL RCMG"),
+        {"edge_min_pixels": Range(10, 10)},
+        samples=3,
+        images=[(color, TRUTH), (square(), TRUTH)],
+        progress=lambda count, total, best: seen.append(best),
+    )
+
+    assert found.best is None and found.failed == 3
+    assert seen == [0.0, 0.0, 0.0]
+
+
+def test_a_grid_reaches_the_upper_end_of_a_range() -> None:
+    found = search_parameters(
+        session_with_truth(),
+        {"split_error_distance": Range(0.1, 0.3, 0.1)},
+        strategy="grid",
+    )
+
+    tried = sorted(trial.values["split_error_distance"] for trial in found.trials)
+    assert tried == pytest.approx([0.1, 0.2, 0.3])
 
 
 def test_a_refused_configuration_is_counted_and_left_out() -> None:
@@ -242,6 +301,12 @@ def test_the_default_spaces_fit_their_detectors(detector: str) -> None:
         (MIN_PIXELS, {"images": []}),
         (MIN_PIXELS, {"images": [(np.zeros((8, 8), np.uint8), np.zeros((0, 4)))]}),
         ({"nms_th_low": Range(0, 1, 1e-6)}, {"strategy": "grid"}),
+        ({"nms_th_low": Range(0, 1, 1e-320)}, {"strategy": "grid"}),
+        ({"nms_th_low": Range(-1e308, 1e308, 1.0)}, {}),
+        ({"nms_th_low": Range("0", 1)}, {}),  # type: ignore[arg-type]
+        (MIN_PIXELS, {"samples": 2.5}),
+        (MIN_PIXELS, {"seed": -1}),
+        (MIN_PIXELS, {"images": [(np.zeros((8, 8), np.uint8), [[0, 0, 1, 1], [0]])]}),
     ],
 )
 def test_bad_arguments_are_refused(
