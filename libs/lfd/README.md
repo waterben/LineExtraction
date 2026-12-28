@@ -76,6 +76,9 @@ The `lfd` library provides a unified framework for:
 - Matches the segments of two [line graphs](../lsd/README.md) by an appearance
   descriptor such as LBD and by the segments around each segment
 - Holds up where many segments look alike
+- Takes matched points of the two images, from any point matcher, as fixed
+  neighbors: on photos of scenes with depth the average precision then rises from
+  0.48 to 0.63 ([points](../../evaluation/python/reports/line_graph_report.md#points-from-a-point-matcher))
 - Matches the junctions of the two graphs whose segments are matched
 - Needs a similar scale and a moderately different view in the two images
 - On photos the average precision rises from 0.37 with LBD alone to 0.63 for flat
@@ -359,6 +362,20 @@ const lsfm::LineGraphMatches<float> matches =
 // matches.lines: indices into a.segments and b.segments, best first
 // matches.nodes: node indices of a.graph and b.graph
 ```
+
+With matched points of the two images, from a point matcher:
+
+```cpp
+// (point in a, point in b), pixel centers at whole numbers, as the segments
+const lsfm::LineGraphMatcher<float>::PointMatchVector points = match_points(img_a, img_b);
+const auto with_points = matcher.match(a.segments, a.graph, a.lbd, b.segments, b.graph, b.lbd, points);
+```
+
+A segment pair gains support from each point beside the segment in the first
+image whose partner lies at the same place beside the other segment. The points
+also add candidates that the descriptors alone would leave out. A wrong point
+rarely supports anything, so the points need no filtering. `point_weight = 0`
+turns them off.
 
 Segments shorter than `min_length` (15 pixels) are not matched. The distance
 thresholds of `LineGraphMatcherOptions` fit appearance rows of unit length, as
