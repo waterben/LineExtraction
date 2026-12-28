@@ -102,9 +102,9 @@ another branch cannot cancel a manual run on `main`.
 
 ## The front end's checks
 
-The front end of `lsfm_analyzer` is one TypeScript file,
-`python/lsfm_analyzer/web/viewer.ts`, and the module esbuild makes of it is
-committed under `python/lsfm_analyzer/static/`. `make web` builds it through
+The front end of `lsfm_analyzer` is TypeScript under
+`python/lsfm_analyzer/web/`, entered at `viewer.ts`, and the one module esbuild
+makes of it is committed under `python/lsfm_analyzer/static/`. `make web` builds it through
 Bazel (`//python/lsfm_analyzer:viewer_bundle`), with the esbuild `MODULE.bazel`
 pins for Linux and macOS, and copies it there.
 

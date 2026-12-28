@@ -26,7 +26,10 @@ To repeat a figure of the thesis exactly, use that release.
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
   its own, compares detectors and searches their settings on marked photos
   ([its README](../python/lsfm_analyzer/README.md),
-  [147](https://github.com/waterben/LineExtraction/pull/147)).
+  [147](https://github.com/waterben/LineExtraction/pull/147)). Its lines and 3D quality
+  surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
+  in a page or a notebook
+  ([157](https://github.com/waterben/LineExtraction/pull/157)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),

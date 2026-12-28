@@ -53,7 +53,10 @@ py_library(
 # The notebook widget, apart from the core, which needs no notebook.
 py_library(
     name = "widget",
-    srcs = ["widget.py"],
+    srcs = [
+        "views.py",
+        "widget.py",
+    ],
     data = glob(
         ["static/**"],
         allow_empty = True,
@@ -227,6 +230,19 @@ py_test(
         "@pip//pillow",
         "@pip//pytest",
         "@pip//tornado",
+    ],
+)
+
+py_test(
+    name = "test_views",
+    srcs = ["tests/test_views.py"],
+    main = "tests/test_views.py",
+    deps = [
+        ":lsfm_analyzer",
+        ":widget",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
     ],
 )
 

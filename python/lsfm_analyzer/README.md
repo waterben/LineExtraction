@@ -17,6 +17,9 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
+Single parts of the front end, the lines and the quality surface, can also be
+used [on their own](#views-on-their-own), in a page or a notebook.
+
 A script uses the [session](#usage) directly, and can let the page or a
 notebook follow it: the [live view](#live-view-of-a-script).
 
@@ -1341,7 +1344,10 @@ What the page does, and that the shipped script is what the source builds to,
 is specified in
 [the viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
-The page's source is `web/viewer.ts`. The committed `static/viewer.js`, which
+The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
+page itself there, the elements of the [views](#views-on-their-own) in
+`elements.ts`, and what both draw with in the other modules. The committed
+`static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
 for Linux and macOS. From the repository root:
@@ -1460,6 +1466,79 @@ Chromium asks its user for permission to reach the loopback address, and blocks
 both the script and the socket until it is granted (seen in Chromium 159; the
 browser's permission is `local-network-access`). The server has nothing to send
 for this.
+
+## Views on their own
+
+The lines and the quality surface can be put into an application's own page or
+into a notebook without the rest of [the page](#the-page). What they show and
+share is specified in
+[the views spec](../../openspec/specs/analyzer-views/spec.md).
+
+### In a page
+
+```html
+<script type="module" src="http://127.0.0.1:8765/viewer.js"></script>
+<lsfm-session url="ws://127.0.0.1:8765/ws?token=TOKEN">
+  <lsfm-lines></lsfm-lines>
+  <lsfm-surface></lsfm-surface>
+</lsfm-session>
+```
+
+The views inside one `lsfm-session` share its connection, so one session, and
+the selected line: what is clicked in `lsfm-lines` is what `lsfm-surface` shows.
+They detect once between them, and on a [live view](#live-view-of-a-script) they
+follow a script without detecting on their own. The server has to be told the
+page's origin, as for the [HTML element](#html-element).
+
+| Element | Shows | Attributes and properties |
+| --- | --- | --- |
+| `lsfm-session` | nothing of its own | `url`; `load(file)`, `detect()`, `request(header, buffers)`, `select(line)`, `selected`, `lines` |
+| `lsfm-lines` | the image or a layer with the lines, which are selected and dragged; an image is dropped on it or chosen | `layer`, `arrows`, `data` |
+| `lsfm-surface` | the quality surface of the selected line, turned with the mouse | `data` |
+
+`lsfm-session` sends the events `lsfm-detect` and `lsfm-select` as the
+[HTML element](#html-element) does. `request` sends one of the
+[requests](#requests) and then reads what it has changed; a change that drops
+the lines, such as of the detector, is followed by `detect()`.
+
+A view also shows numbers of yours and needs no server then. Set its `data`:
+
+```js
+view.data = { image: { pixels, width, height }, lines }; // lsfm-lines
+surface.data = { values, shift: 1, rotation: 1 };       // lsfm-surface
+```
+
+`pixels` is a `Uint8Array` of gray values, `lines` six numbers per line (`x1,
+y1, x2, y2, normal_x, normal_y`) and `values` a square grid, rows of rotations
+and columns of shifts from minus to plus the ranges. `value`, `bestShift`,
+`bestRotation` and `bestValue` add the two marks to a surface.
+
+### In a notebook
+
+```python
+import ipywidgets
+from lsfm_analyzer.views import LineView, SurfaceView
+
+lines = LineView(widget.session)  # or any Session with an image
+surface = SurfaceView(widget.session, follow=lines)
+ipywidgets.HBox([lines, surface])
+
+lines.selected = 3  # the surface shows line 3 as well
+LineView(image, segments)  # an image and lines of your own, without a session
+SurfaceView(session.quality_surface(3, shift=2), shift=2)
+```
+
+A view of a session detects once where the session has an image and no lines,
+and follows it as the [notebook widget](#notebook-widget) does. `follow` links
+the selected line and the shown layer with those of another view of the same
+session. A `LineView` takes `layer`, `arrows` and `height`, and a `SurfaceView`
+`height`; both have `selected`.
+
+### A lost graphics context
+
+A browser gives out only so many WebGL contexts, so a page or a notebook with
+many line views loses some. A view that lost its context takes a new one with
+what it showed once it is in sight or the pointer enters it.
 
 ## Limits
 
