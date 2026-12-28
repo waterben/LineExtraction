@@ -2538,6 +2538,15 @@ def _offer(monkeypatch: pytest.MonkeyPatch, *tools: type[Tool]) -> None:
     monkeypatch.setattr(Session, "__init__", with_tools)
 
 
+class Inherited(Tool):
+    """Show nothing, under a name every object of a script knows."""
+
+    name = "constructor"
+
+    def run(self, view: ToolView) -> None:
+        return None
+
+
 def _run_on_page(page: Page, monkeypatch: pytest.MonkeyPatch, name: str) -> Locator:
     """Open the page with both tools, detect and run the one of this name."""
     _offer(monkeypatch, Report, Chosen)
@@ -2548,6 +2557,21 @@ def _run_on_page(page: Page, monkeypatch: pytest.MonkeyPatch, name: str) -> Loca
     _part(tool, "run").click()
     _settled(page)
     return tool
+
+
+class TestToolWithoutGuide:
+    def test_any_name_gets_a_form_without_a_guide(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _offer(monkeypatch, Inherited)
+        page.reload()
+        _load(page)
+
+        _part(page, "tab-tools").click()
+
+        tool = _tool(page, "constructor")
+        expect(_part(tool, "run")).to_be_enabled()
+        expect(tool.locator("button.guide")).to_have_count(0)
 
 
 class TestResults:

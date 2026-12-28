@@ -104,7 +104,7 @@ export function fillTool(
   description.className = "description";
   description.textContent = tool.description;
   box.append(title, description);
-  const guide = TOOL_GUIDES[tool.name];
+  const guide = TOOL_GUIDES.get(tool.name);
   if (guide !== undefined) {
     description.insertAdjacentHTML("beforeend", ` ${guideButton(guide)}`);
   }

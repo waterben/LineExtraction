@@ -39,12 +39,15 @@ const GUIDES = {
 
 export type GuideName = keyof typeof GUIDES;
 
-/** The guides of the built-in tools, by the tool's name. */
-export const TOOL_GUIDES: Readonly<Record<string, GuideName>> = {
-  "Optimize position": "optimize-position",
-  "Join broken lines": "join-lines",
-  "Filter by significance": "significance",
-};
+/**
+ * The guides of the built-in tools, by the tool's name. A map, as an added tool
+ * can have any name, such as `constructor`.
+ */
+export const TOOL_GUIDES: ReadonlyMap<string, GuideName> = new Map([
+  ["Optimize position", "optimize-position"],
+  ["Join broken lines", "join-lines"],
+  ["Filter by significance", "significance"],
+]);
 
 /**
  * The markup of a button that opens a guide. A page can style or hide it as

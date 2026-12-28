@@ -1519,11 +1519,11 @@ var GUIDES = {
   scores: [scores_default, "Ground truth, precision, recall and F1"],
   inspector: [inspector_default, "Which lines are wrong, and why"]
 };
-var TOOL_GUIDES = {
-  "Optimize position": "optimize-position",
-  "Join broken lines": "join-lines",
-  "Filter by significance": "significance"
-};
+var TOOL_GUIDES = /* @__PURE__ */ new Map([
+  ["Optimize position", "optimize-position"],
+  ["Join broken lines", "join-lines"],
+  ["Filter by significance", "significance"]
+]);
 function guideButton(name, corner = false) {
   const title = titleOf(GUIDES[name][0]);
   return `<button type="button" class="guide${corner ? " corner" : ""}" part="guide" data-guide="${name}" data-testid="guide-${name}" aria-label="Guide: ${title}" title="Guide: ${title}">?</button>`;
@@ -5467,7 +5467,7 @@ function fillTool(box, tool, heading, run) {
   description.className = "description";
   description.textContent = tool.description;
   box.append(title, description);
-  const guide = TOOL_GUIDES[tool.name];
+  const guide = TOOL_GUIDES.get(tool.name);
   if (guide !== void 0) {
     description.insertAdjacentHTML("beforeend", ` ${guideButton(guide)}`);
   }
