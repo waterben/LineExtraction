@@ -556,7 +556,8 @@ layer:
   the nearest one inside.
 - **Across** the line: the mean over the offsets, the deviation around it, and
   in red the cross-section, the values at one position.
-- **Along** the line: its own values, at offset 0, with the position marked.
+- **Along** the line: its own values, at offset 0, with the position marked. A
+  line with more than 10,000 samples is shown by 10,000, spaced evenly.
 - **Position.** The slider under the plots chooses it, as a share of the line's
   length from its first end point, so that it stays when another line is
   selected. Beside the slider is the value of the line there, and a red line

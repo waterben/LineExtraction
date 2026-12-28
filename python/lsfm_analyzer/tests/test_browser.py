@@ -2053,6 +2053,26 @@ def _full(page: Page, line: int = 3) -> Session:
 
 
 class TestFullProfile:
+    def test_a_very_long_line_is_sampled_at_ten_thousand_places(
+        self, page: Page
+    ) -> None:
+        # 12,000 pixels at a tenth of a pixel would be a request past 1 MiB
+        pixels = np.zeros((64, 12000), dtype=np.uint8)
+        pixels[32:] = 200
+        session = _session(pixels)
+        row = session.detect()[0]
+        _load(page, pixels)
+        _part(page, "full").check()
+        _set(page, "profile-step", "0.1")
+
+        _row(page, 0).click()
+
+        positions = np.linspace(0.0, _length(row), 10_000)
+        sampled = session.line_samples(0, positions, [0.0])
+        _shows(page, "along", "data-values", sampled[0])
+        _settled(page)
+        expect(_part(page, "error")).to_have_text("")
+
     def test_it_is_folded_until_asked_for(self, page: Page) -> None:
         sent = _sent_frames(page)
         _load(page)

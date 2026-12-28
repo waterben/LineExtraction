@@ -806,6 +806,8 @@ class Table {
         });
     }
 }
+/** The most positions the values along a line are asked for at. */
+const MAX_ALONG = 10_000;
 /** A number of three digits, without an exponent where it is short. */
 function short(value) {
     return String(Number(value.toPrecision(3)));
@@ -2752,6 +2754,9 @@ class Viewer {
         const { step } = this.profileValues;
         const full = this.full.checked;
         const length = this.selectedLength();
+        // a request names each position, so a very long line gets fewer of them
+        const count = Math.floor(length / step + 1e-9) + 1;
+        const spaced = count > MAX_ALONG ? length / (MAX_ALONG - 1) : step;
         this.countFetching(1);
         try {
             const [across, along] = await Promise.all([
@@ -2760,7 +2765,7 @@ class Viewer {
                     ? this.ask({
                         op: "line_samples",
                         ...sampled,
-                        positions: Array.from({ length: Math.floor(length / step + 1e-9) + 1 }, (_, at) => at * step),
+                        positions: Array.from({ length: Math.min(count, MAX_ALONG) }, (_, at) => at * spaced),
                         offsets: [0],
                     })
                     : null,
@@ -2776,7 +2781,7 @@ class Viewer {
                 offsets,
                 mean,
                 deviation,
-                along: values && { values, step, length },
+                along: values && { values, step: spaced, length },
             };
             this.find("caption").textContent = `Line ${line} across ${layer}: mean and deviation`;
             Object.assign(this.profile.dataset, {

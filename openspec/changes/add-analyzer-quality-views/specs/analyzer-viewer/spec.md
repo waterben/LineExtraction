@@ -40,7 +40,13 @@ The front end SHALL draw the mean and deviation across the selected line, the
 cross-section at a chosen position, and the values along the line, of the shown
 image or layer, with values for the range, the offsets per pixel, the sample
 distance and the interpolation. It SHALL state the value at the chosen position
-on the line, and SHALL mark that position in the image.
+on the line, and SHALL mark that position in the image. A line of any length
+SHALL be sampled along at no more than 10,000 positions, spaced evenly.
+
+#### Scenario: A very long line
+- **WHEN** a line has more than 10,000 sample distances
+- **THEN** its values along are shown at 10,000 positions and the page stays
+  connected
 
 #### Scenario: A position is chosen
 - **WHEN** a person moves the position along the line
