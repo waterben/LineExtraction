@@ -1,0 +1,389 @@
+/**
+ * The views on their own as a page and a notebook use them: the elements
+ * `<lsfm-session>`, `<lsfm-lines>` and `<lsfm-surface>`, and the rendering of
+ * a widget that shows one view.
+ *
+ * The views inside one `<lsfm-session url="ws://.../ws?token=...">` share its
+ * session and view state. A view also takes numbers in its `data` property,
+ * and needs no session then. The session element sends the events
+ * `lsfm-detect`, with the `count` of lines, and `lsfm-select`, with the line's
+ * `index` and its numbers as `line`, or the index -1 alone.
+ */
+
+import type { Gray } from "./canvas";
+import { SessionLink, type LinkListener } from "./link";
+import {
+  LinesPart,
+  SurfacePart,
+  type LinesData,
+  type Part,
+  type SurfaceData,
+} from "./parts";
+import {
+  bytesOf,
+  webSocketTransport,
+  widgetTransport,
+  type Binary,
+  type ClosableTransport,
+  type Header,
+  type Model,
+  type Reply,
+} from "./transport";
+
+/** Send an event that leaves shadow roots. */
+function emit(from: HTMLElement, name: string, detail: object): void {
+  from.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+}
+
+/** Tell a page of a link's detections and selections by events. */
+function told(element: HTMLElement): LinkListener {
+  return {
+    detected: (count) => emit(element, "lsfm-detect", { count }),
+    selected: (index, line) =>
+      emit(element, "lsfm-select", index < 0 ? { index } : { index, line }),
+  };
+}
+
+/** Make a property that was set before the element was defined its own. */
+function upgrade(element: HTMLElement, name: string): void {
+  if (Object.prototype.hasOwnProperty.call(element, name)) {
+    const early = (element as unknown as Record<string, unknown>)[name];
+    delete (element as unknown as Record<string, unknown>)[name];
+    (element as unknown as Record<string, unknown>)[name] = early;
+  }
+}
+
+/** Define the elements, `<lsfm-session>` first so that views find it upgraded. */
+export function registerElements(): void {
+  if (typeof customElements === "undefined" || customElements.get("lsfm-session")) {
+    return;
+  }
+
+  class SessionElement extends HTMLElement {
+    static readonly observedAttributes = ["url"];
+    #url: string | null = null;
+    private link: SessionLink | null = null;
+    private transport: ClosableTransport | null = null;
+    private readonly watchers = new Set<(link: SessionLink | null) => void>();
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        "<style>:host { display: contents; }</style><slot></slot>";
+    }
+
+    get url(): string | null {
+      return this.getAttribute("url");
+    }
+
+    set url(value: string | null) {
+      if (value === null) {
+        this.removeAttribute("url");
+      } else {
+        this.setAttribute("url", value);
+      }
+    }
+
+    /** The selected line, -1 for none. */
+    get selected(): number {
+      return this.link?.selected ?? -1;
+    }
+
+    /** The lines, six numbers each: x1, y1, x2, y2 and the normal. */
+    get lines(): Float64Array {
+      return this.link?.lines.slice() ?? new Float64Array();
+    }
+
+    /** Load an image file or its bytes, and detect. */
+    async load(data: Blob | ArrayBuffer): Promise<void> {
+      const bytes = data instanceof Blob ? await data.arrayBuffer() : data;
+      await this.bound().load(bytes);
+    }
+
+    detect(): Promise<void> {
+      return this.bound().detect();
+    }
+
+    /**
+     * Send a request to the session and read what it has changed. A change that
+     * drops the lines is followed by `detect()`.
+     */
+    async request(header: Header, buffers?: readonly ArrayBuffer[]): Promise<Reply> {
+      const link = this.bound();
+      try {
+        return await link.ask(header, buffers);
+      } finally {
+        link.sync(false);
+      }
+    }
+
+    /** Select a line, or none with -1. */
+    select(line: number): void {
+      this.link?.select(line, false);
+    }
+
+    /** Call `watcher` with the link now and whenever it is another one. */
+    watch(watcher: (link: SessionLink | null) => void): () => void {
+      this.watchers.add(watcher);
+      watcher(this.link);
+      return () => this.watchers.delete(watcher);
+    }
+
+    connectedCallback(): void {
+      upgrade(this, "url");
+      this.update();
+    }
+
+    disconnectedCallback(): void {
+      this.update();
+    }
+
+    attributeChangedCallback(): void {
+      this.update();
+    }
+
+    private bound(): SessionLink {
+      if (this.link === null) {
+        throw new Error("the lsfm-session element has no url");
+      }
+      return this.link;
+    }
+
+    /** Connect to the server at the element's address, if it is in a page. */
+    private update(): void {
+      const url = this.isConnected ? this.getAttribute("url") : null;
+      if (url === this.#url) {
+        return;
+      }
+      this.#url = url;
+      this.transport?.close();
+      this.transport = null;
+      this.link = null;
+      if (url !== null) {
+        try {
+          this.transport = webSocketTransport(url);
+        } catch (error) {
+          this.transport = {
+            request: () => Promise.reject(error),
+            close: () => {},
+          };
+        }
+        this.link = new SessionLink(this.transport);
+        this.link.listener = told(this);
+      }
+      for (const watcher of this.watchers) {
+        watcher(this.link);
+      }
+    }
+  }
+
+  /**
+   * An element that shows one view: of the session around it, or of the numbers
+   * in its `data` property.
+   */
+  abstract class ViewElement<P extends Part, D> extends HTMLElement {
+    protected view: P | null = null;
+    #data: D | null = null;
+    private stop: () => void = () => {};
+
+    protected abstract make(): P;
+    /** Hand the numbers in `data` to the view, or with null take them back. */
+    protected abstract give(part: P, data: D | null): void;
+
+    get data(): D | null {
+      return this.#data;
+    }
+
+    set data(value: D | null) {
+      this.#data = value;
+      if (this.view !== null) {
+        this.connect();
+      }
+    }
+
+    connectedCallback(): void {
+      upgrade(this, "data");
+      this.view ??= this.make();
+      this.connect();
+    }
+
+    disconnectedCallback(): void {
+      // an element that was only moved is connected again and keeps its view
+      if (!this.isConnected) {
+        this.stop();
+        this.stop = () => {};
+        this.view?.dispose();
+        this.view = null;
+      }
+    }
+
+    /** Bind the view to the data, or to the session around the element. */
+    protected connect(): void {
+      const part = this.view!;
+      this.stop();
+      this.stop = () => {};
+      if (this.#data !== null) {
+        this.give(part, this.#data);
+        return;
+      }
+      this.give(part, null);
+      const session = this.closest<HTMLElement & SessionElement>("lsfm-session");
+      if (session !== null) {
+        this.stop = session.watch((link) => this.bound(part, link));
+      }
+    }
+
+    protected bound(part: P, link: SessionLink | null): void {
+      part.bind(link);
+    }
+  }
+
+  class LinesElement extends ViewElement<LinesPart, LinesData> {
+    static readonly observedAttributes = ["layer", "arrows"];
+
+    protected make(): LinesPart {
+      return new LinesPart(this);
+    }
+
+    protected give(part: LinesPart, data: LinesData | null): void {
+      if (data !== null) {
+        const local = new SessionLink(null);
+        local.listener = told(this);
+        local.give(data.image, Float64Array.from(data.lines));
+        part.bind(local);
+      } else if (part.local) {
+        part.bind(null);
+      }
+      part.drawArrows(this.hasAttribute("arrows"));
+    }
+
+    protected override bound(part: LinesPart, link: SessionLink | null): void {
+      part.bind(link);
+      this.apply();
+    }
+
+    attributeChangedCallback(): void {
+      this.apply();
+    }
+
+    private apply(): void {
+      this.view?.drawArrows(this.hasAttribute("arrows"));
+      this.view?.show(this.getAttribute("layer") ?? "image");
+    }
+  }
+
+  class SurfaceElement extends ViewElement<SurfacePart, SurfaceData> {
+    protected make(): SurfacePart {
+      return new SurfacePart(this);
+    }
+
+    protected give(part: SurfacePart, data: SurfaceData | null): void {
+      part.give(data);
+      if (data !== null) {
+        part.bind(null);
+      }
+    }
+  }
+
+  customElements.define("lsfm-session", SessionElement);
+  customElements.define("lsfm-lines", LinesElement);
+  customElements.define("lsfm-surface", SurfaceElement);
+}
+
+/** A value of a widget that holds bytes, as floats. */
+function floats(buffer: Binary): Float64Array {
+  return new Float64Array(bytesOf(buffer));
+}
+
+/**
+ * Show one view of a widget: of its session in the kernel, or of the numbers it
+ * holds.
+ *
+ * @returns What removes the view again.
+ */
+export function renderPart({ model, el }: { model: Model; el: HTMLElement }): () => void {
+  const box = document.createElement("div");
+  box.style.height = `${Number(model.get("height"))}px`;
+  el.append(box);
+  const part: Part =
+    model.get("_part") === "surface" ? new SurfacePart(box) : new LinesPart(box);
+  const given = () => (model.get("data") ?? {}) as Record<string, unknown>;
+  const remove: (() => void)[] = [() => box.remove(), () => part.dispose()];
+
+  if (Object.keys(given()).length > 0) {
+    const give = () => {
+      const data = given();
+      if (part instanceof SurfacePart) {
+        part.give({ ...(data as unknown as SurfaceData), values: floats(data.values as Binary) });
+        return;
+      }
+      const link = new SessionLink(null);
+      link.listener = { selected: (line) => select(line) };
+      const image = data.image as { pixels: Binary; width: number; height: number };
+      const gray: Gray = {
+        pixels: new Uint8Array(bytesOf(image.pixels)),
+        width: image.width,
+        height: image.height,
+      };
+      link.give(gray, floats(data.lines as Binary));
+      link.select(Number(model.get("selected")), false);
+      (part as LinesPart).bind(link);
+      current = link;
+    };
+    let current: SessionLink | null = null;
+    const select = (line: number) => {
+      model.set("selected", line);
+      model.save_changes();
+    };
+    const follow = () => current?.select(Number(model.get("selected")), false);
+    give();
+    model.on("change:data", give);
+    model.on("change:selected", follow);
+    remove.push(
+      () => model.off("change:data", give),
+      () => model.off("change:selected", follow),
+    );
+  } else {
+    const transport = widgetTransport(model);
+    const link = new SessionLink(transport);
+    link.listener = {
+      selected: (line) => {
+        model.set("selected", line);
+        model.save_changes();
+      },
+    };
+    // the lines are read after the widget's selection is known
+    link.subscribe((what) => {
+      if (what === "lines") {
+        link.select(Number(model.get("selected")), false);
+      }
+    });
+    link.show(String(model.get("layer")));
+    const follow = () => link.select(Number(model.get("selected")), false);
+    const layer = () => link.show(String(model.get("layer")));
+    const reload = (content: Header) => {
+      if (content.refresh === true) {
+        link.sync(false);
+      } else if ("changed" in content && !transport.sent(content.changed)) {
+        link.sync(content.edited === true);
+      }
+    };
+    model.on("change:selected", follow);
+    model.on("change:layer", layer);
+    model.on("msg:custom", reload);
+    part.bind(link);
+    if (part instanceof LinesPart) {
+      const arrows = () => part.drawArrows(model.get("arrows") === true);
+      model.on("change:arrows", arrows);
+      arrows();
+      remove.push(() => model.off("change:arrows", arrows));
+    }
+    remove.push(
+      () => model.off("change:selected", follow),
+      () => model.off("change:layer", layer),
+      () => model.off("msg:custom", reload),
+      () => transport.close(),
+    );
+  }
+  return () => remove.reverse().forEach((step) => step());
+}

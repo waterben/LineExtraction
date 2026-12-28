@@ -35,6 +35,7 @@ _PACKAGE = {
     "static/index.html",
     "static/viewer.js",
     "tools.py",
+    "views.py",
     "widget.py",
 }
 

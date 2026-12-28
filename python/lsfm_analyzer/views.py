@@ -1,0 +1,291 @@
+"""The views of the Line Analyzer on their own, as notebook widgets.
+
+A view shows a session in the kernel, or numbers it is handed and then needs
+none. Views of one session follow it; ``follow`` links a view's selected line to
+another's.
+
+Usage::
+
+    from lsfm_analyzer import Session
+    from lsfm_analyzer.views import LineView, SurfaceView
+
+    session = Session("LsdEL")
+    session.load_image(Path("resources/windmill.jpg").read_bytes())
+
+    lines = LineView(session)
+    surface = SurfaceView(session, follow=lines)  # the line selected there
+    ipywidgets.HBox([lines, surface])
+
+    LineView(image, segments)  # your own picture and lines, without a session
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import traitlets
+from numpy.typing import ArrayLike, NDArray
+
+from lsfm_analyzer.session import AnalyzerError, QualitySurface, Session
+from lsfm_analyzer.widget import SessionWidget, picture_of
+
+__all__ = ["LineView", "SurfaceView"]
+
+
+class _View(SessionWidget):
+    """One view on its own, of a session or of numbers.
+
+    :ivar height: The height of the view in CSS pixels.
+    """
+
+    #: Which view the front end shows.
+    _part = traitlets.Unicode().tag(sync=True)
+    #: The layer shown, "image" or the name of one of the detector's.
+    layer = traitlets.Unicode("image").tag(sync=True)
+    height = traitlets.Int().tag(sync=True)
+    #: The numbers of a view without a session.
+    data = traitlets.Dict().tag(sync=True)
+
+    def __init__(
+        self,
+        part: str,
+        session: Session | None,
+        *,
+        follow: _View | None,
+        layer: str,
+        height: int,
+        data: dict[str, Any] | None = None,
+    ) -> None:
+        if follow is not None:
+            if session is None or follow.session_or_none is not session:
+                raise ValueError("follow takes a view of the same session")
+        if session is not None:
+            self._open(session)
+        super().__init__(_part=part, layer=layer, height=height, data=data or {})
+        self._shown = session
+        self._links: list[traitlets.link] = []
+        if session is not None:
+            self._serve(session)
+        if follow is not None:
+            for name in ("selected", "layer"):
+                self._links.append(traitlets.link((follow, name), (self, name)))
+
+    @staticmethod
+    def _open(session: Session) -> None:
+        """Detect where a session has an image and no lines, once for all views."""
+        with contextlib.suppress(AnalyzerError):  # no image, or it is refused
+            _ = session.prepared_image
+            if session.lines is None:
+                session.detect()
+
+    @property
+    def session_or_none(self) -> Session | None:
+        """The session the view shows, ``None`` for a view of numbers."""
+        return self._shown
+
+    @property
+    def session(self) -> Session:
+        """The session the view shows and changes.
+
+        :raises ValueError: For a view of numbers.
+        """
+        if self._shown is None:
+            raise ValueError("this view has no session")
+        return self._shown
+
+    def close(self) -> None:
+        """Close the view and its links; the session stays as it is."""
+        for link in getattr(self, "_links", []):
+            link.unlink()
+        super().close()
+
+    def refresh(self) -> None:
+        """Let the view read its session anew and drop the selection."""
+        if self._shown is not None:
+            super().refresh()
+
+    def _still(self) -> str | None:
+        return None
+
+
+class LineView(_View):
+    """An image or a layer with its lines, which a person selects and drags.
+
+    Of a session, a drag is a step that ``undo`` takes back, and :attr:`lines`
+    are the session's. Of numbers, :attr:`lines` can be set and a drag does
+    nothing.
+
+    :ivar arrows: Whether gradient arrows are drawn over the image.
+    """
+
+    arrows = traitlets.Bool(False).tag(sync=True)
+
+    def __init__(
+        self,
+        source: Session
+        | str
+        | os.PathLike[str]
+        | bytes
+        | bytearray
+        | memoryview
+        | NDArray[np.uint8],
+        lines: ArrayLike | None = None,
+        *,
+        follow: _View | None = None,
+        layer: str = "image",
+        arrows: bool = False,
+        height: int = 480,
+    ) -> None:
+        """Make the view.
+
+        :param source: A session, or an image as :meth:`Session.load_image`
+            takes it (a path too), shown as it is with ``lines``.
+        :param lines: The lines to show over an image: ``(n, 6)`` rows of x1,
+            y1, x2, y2 and a normal, or ``(n, 4)``, whose normals are those of
+            the direction. Not with a session.
+        :param follow: A view of the same session, whose selected line and layer
+            this one shows.
+        :param layer: The layer to show, of a session.
+        :param arrows: Draw gradient arrows, of a session.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If lines come with a session, or an image without
+            lines, or ``follow`` is of another session.
+        :raises AnalyzerError: If the image is refused.
+        """
+        if isinstance(source, Session):
+            if lines is not None:
+                raise ValueError("a session has its own lines")
+            session: Session | None = source
+            data = None
+        else:
+            if lines is None:
+                raise ValueError("an image comes with its lines")
+            session = None
+            data = _picture_data(_gray(source), lines)
+        super().__init__(
+            "lines", session, follow=follow, layer=layer, height=height, data=data
+        )
+        self.arrows = arrows
+
+    @property
+    def lines(self) -> NDArray[np.float64] | None:
+        """The lines shown, ``(n, 6)``; set them for a view of numbers."""
+        if self.session_or_none is not None:
+            return super().lines
+        return np.frombuffer(self.data["lines"], dtype="<f8").reshape(-1, 6).copy()
+
+    @lines.setter
+    def lines(self, value: ArrayLike) -> None:
+        if self.session_or_none is not None:
+            raise ValueError("a session has its own lines")
+        self.selected = -1
+        self.data = {**self.data, "lines": _rows(value).tobytes()}
+
+    def _still(self) -> str | None:
+        if self.session_or_none is None:
+            image = self.data["image"]
+            pixels = np.frombuffer(image["pixels"], dtype=np.uint8)
+            shape = (image["height"], image["width"])
+            return picture_of(pixels.reshape(shape), self.lines)
+        return SessionWidget._still(self)
+
+
+class SurfaceView(_View):
+    """The quality surface of the selected line, which a person turns."""
+
+    def __init__(
+        self,
+        source: Session | QualitySurface | ArrayLike,
+        *,
+        follow: _View | None = None,
+        shift: float = 1.0,
+        rotation: float = 1.0,
+        height: int = 320,
+    ) -> None:
+        """Make the view.
+
+        :param source: A session, whose selected line the surface is of, or a
+            surface: a :class:`QualitySurface` or a square grid of values, rows
+            of rotations and columns of shifts.
+        :param follow: A view of the same session, whose selected line this one
+            shows.
+        :param shift: The shifts of a surface's grid run from minus to plus
+            this, in pixels. A session's view has its own control.
+        :param rotation: The same for the rotations, in degrees.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If ``follow`` is of another session, or the grid is
+            not square.
+        """
+        data: dict[str, Any] | None = None
+        session: Session | None = None
+        if isinstance(source, Session):
+            session = source
+        else:
+            data = _surface_data(source, shift, rotation)
+        super().__init__(
+            "surface", session, follow=follow, layer="image", height=height, data=data
+        )
+
+
+def _gray(
+    source: str | os.PathLike[str] | bytes | bytearray | memoryview | NDArray[np.uint8],
+) -> NDArray[np.uint8]:
+    """The gray values of an image, as a session reads it."""
+    session = Session()
+    if isinstance(source, (str, os.PathLike)):
+        source = Path(source).read_bytes()
+    session.load_image(source)
+    return session.image
+
+
+def _rows(lines: ArrayLike) -> NDArray[np.float64]:
+    """Lines as ``(n, 6)`` rows, the normals added where the rows lack them."""
+    rows = np.asarray(lines, dtype=np.float64)
+    if rows.size == 0:
+        return np.zeros((0, 6))
+    if rows.ndim != 2 or rows.shape[1] not in (4, 6):
+        raise ValueError(f"lines are (n, 4) or (n, 6), not {rows.shape}")
+    if rows.shape[1] == 6:
+        return np.ascontiguousarray(rows)
+    across = np.column_stack([rows[:, 1] - rows[:, 3], rows[:, 2] - rows[:, 0]])
+    length = np.hypot(across[:, 0], across[:, 1])
+    normals = across / np.where(length == 0, 1.0, length)[:, None]
+    return np.column_stack([rows, normals])
+
+
+def _picture_data(image: NDArray[np.uint8], lines: ArrayLike) -> dict[str, Any]:
+    """An image and lines as the front end takes them."""
+    height, width = image.shape
+    return {
+        "image": {"pixels": image.tobytes(), "width": width, "height": height},
+        "lines": _rows(lines).astype("<f8").tobytes(),
+    }
+
+
+def _surface_data(
+    source: QualitySurface | ArrayLike, shift: float, rotation: float
+) -> dict[str, Any]:
+    """A surface's grid and marks as the front end takes them."""
+    surface = source if isinstance(source, QualitySurface) else None
+    values = np.asarray(
+        surface.values if surface is not None else source, dtype=np.float64
+    )
+    if values.ndim != 2 or values.shape[0] != values.shape[1] or len(values) < 2:
+        raise ValueError(f"a surface is a square grid, not {values.shape}")
+    data: dict[str, Any] = {
+        "values": values.astype("<f8").tobytes(),
+        "shift": float(shift),
+        "rotation": float(rotation),
+    }
+    if surface is not None:
+        data.update(
+            value=surface.value,
+            bestShift=surface.best_shift,
+            bestRotation=surface.best_rotation,
+            bestValue=surface.best_value,
+        )
+    return data

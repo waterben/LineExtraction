@@ -45,7 +45,8 @@ from lsfm_analyzer import (
     ToolView,
     server,
 )
-from lsfm_analyzer.widget import AnalyzerWidget
+from lsfm_analyzer.views import LineView
+from lsfm_analyzer.widget import AnalyzerWidget, SessionWidget
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
 
 _ROOT = Path(__file__).parents[3]
@@ -2293,10 +2294,10 @@ class TestOptimize:
 # What a notebook's front end gives the widget's script: the model that all
 # views of one widget share. Its messages go to the real widget in Python.
 _NOTEBOOK = """
-async ({ source, selected }) => {
+async ({ source, selected, more }) => {
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   const widget = (await import(url)).default;
-  const state = { selected };
+  const state = { selected, ...more };
   const changed = new Set();
   const listeners = new Map();
   const of = (name) => listeners.get(name) ?? listeners.set(name, new Set()).get(name);
@@ -3098,16 +3099,27 @@ class _OneAtATime:
 class _Notebook:
     """A page on which views of one widget talk to it, as in a notebook."""
 
-    def __init__(self, page: Page, widget: AnalyzerWidget) -> None:
+    def __init__(
+        self, page: Page, widget: SessionWidget, more: tuple[str, ...] = ()
+    ) -> None:
         self.page = page
         self.widget = widget
+        #: Whether the widget shows one view and not the whole page.
+        self.part = "_part" in more
         #: The id of every request the views have sent.
         self.ids: list[str] = []
         self._outbox: list[dict[str, Any]] = []
         widget.comm.send = self._sent
         page.set_content('<div id="a"></div><div id="b"></div>')
         page.expose_function("kernel", self._receive)
-        page.evaluate(_NOTEBOOK, {"source": widget._esm, "selected": widget.selected})
+        page.evaluate(
+            _NOTEBOOK,
+            {
+                "source": widget._esm,
+                "selected": widget.selected,
+                "more": {name: getattr(widget, name) for name in more},
+            },
+        )
 
     def _sent(
         self, data: Any = None, metadata: Any = None, buffers: Any = None
@@ -3132,7 +3144,10 @@ class _Notebook:
         """Display a view and return the element it is in."""
         self.page.evaluate("name => window.show(name)", name)
         view = self.page.locator(f"#{name}")
-        _settled(view)
+        if self.part:
+            expect(view.locator("[data-busy]")).to_have_attribute("data-busy", "false")
+        else:
+            _settled(view)
         return view
 
     def flush(self) -> None:
@@ -4795,3 +4810,225 @@ class TestLiveView:
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+#: A page of another application that puts the views on their own together.
+_PARTS_PAGE = """<!doctype html>
+<meta charset="utf-8">
+<title>A page of views</title>
+<link rel="icon" href="data:,">
+<script>
+  window.heard = [];
+  for (const name of ["lsfm-detect", "lsfm-select"]) {
+    document.addEventListener(name, (event) => window.heard.push([name, event.detail]));
+  }
+</script>
+<script type="module" src="{script}"></script>
+<style>lsfm-lines { width: 500px; } lsfm-surface { width: 500px; }</style>
+<lsfm-session url="{address}">
+  <lsfm-lines></lsfm-lines>
+  <lsfm-surface></lsfm-surface>
+</lsfm-session>
+"""
+
+
+@contextmanager
+def _parts_page(
+    browser: Browser, session: Session | None = None
+) -> Iterator[tuple[Page, list[str]]]:
+    """The page of views against a server, and what its pages send.
+
+    It has to get through without an error.
+    """
+    with _site() as (origin, pages):
+        with server.BackgroundServer(
+            port=0, allowed_origins=[origin], session=session
+        ) as analyzer:
+            page_text = _PARTS_PAGE.replace("{script}", f"{analyzer.url}viewer.js")
+            pages["/"] = page_text.replace("{address}", _address(analyzer)).encode()
+            context = browser.new_context(viewport={"width": 1200, "height": 900})
+            page = context.new_page()
+            page.set_default_timeout(15_000)
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on(
+                "console",
+                lambda message: (
+                    errors.append(message.text) if message.type == "error" else None
+                ),
+            )
+            sent: list[str] = []
+            page.on(
+                "websocket",
+                lambda socket: socket.on(
+                    "framesent", lambda frame: sent.append(str(frame))
+                ),
+            )
+            page.goto(origin)
+            yield page, sent
+            context.close()
+            assert errors == []
+
+
+def _lines_view(page: _Holder, lines: int) -> None:
+    """Wait until the view of lines draws this many."""
+    expect(page.locator('lsfm-lines [data-testid="canvas"]')).to_have_attribute(
+        "data-count", str(lines)
+    )
+
+
+class TestParts:
+    def test_views_of_one_session_detect_once_and_follow_the_selection(
+        self, browser: Browser
+    ) -> None:
+        session = _session()
+        lines = session.detect()
+        with _parts_page(browser) as (page, sent):
+            page.locator('lsfm-lines [data-testid="file"]').set_input_files(
+                {"name": "a.png", "mimeType": "image/png", "buffer": _png(_pixels())}
+            )
+            _lines_view(page, len(lines))
+            canvas = page.locator('lsfm-lines [data-testid="canvas"]')
+            expect(page.locator('lsfm-lines [data-testid="choose"]')).to_be_hidden()
+            expect(
+                page.locator('lsfm-surface [data-testid="surface-caption"]')
+            ).to_contain_text("Select a line")
+
+            page.mouse.click(*_middle(page, lines[3]))
+
+            expect(canvas).to_have_attribute("data-selected", "3")
+            _surface_of(page, session, 3)
+            assert _asked(sent, "detect") == 1
+            assert _heard(page, "lsfm-detect") == [{"count": len(lines)}]
+            assert _heard(page, "lsfm-select") == [
+                {"index": 3, "line": pytest.approx(lines[3].tolist())}
+            ]
+
+    def test_a_script_shows_in_the_views_of_a_live_session(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, sent):
+            _lines_view(page, len(lines))
+            page.mouse.click(*_middle(page, lines[3]))
+            _surface_of(page, script, 3)
+
+            script.move_line(3, shift=1.0)
+
+            _surface_of(page, script, 3)
+            _wait_for(
+                page,
+                lambda: (
+                    _heard(page, "lsfm-select")[-1]["line"]
+                    == pytest.approx(_lines_of(script)[3].tolist())
+                ),
+            )
+            script.set_parameters({"edge_min_pixels": 40})
+            _lines_view(page, 0)
+            expect(page.locator('lsfm-lines [data-testid="canvas"]')).to_have_attribute(
+                "data-selected", "-1"
+            )
+            # following never detects
+            assert _asked(sent, "detect") == 0
+
+    def test_a_dragged_line_is_a_step_of_the_session(self, browser: Browser) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, _):
+            _lines_view(page, len(lines))
+            start = _middle(page, lines[3])
+            page.mouse.click(*start)
+            expect(page.locator('lsfm-lines [data-testid="canvas"]')).to_have_attribute(
+                "data-selected", "3"
+            )
+
+            page.mouse.move(*start)
+            page.mouse.down()
+            page.mouse.move(start[0] + 30, start[1] + 10, steps=4)
+            page.mouse.up()
+
+            _wait_for(page, lambda: bool(script.steps))
+            assert not np.allclose(_lines_of(script)[3], lines[3])
+
+    def test_numbers_are_shown_without_a_session(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        lines = session.detect()
+        surface = session.quality_surface(0)
+        # what the page itself has asked for
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        _settled(page)
+        before = len(sent)
+        page.evaluate(
+            """([pixels, lines, values, shift]) => {
+                const view = document.createElement("lsfm-lines");
+                view.style.width = "400px";
+                view.data = {
+                    image: { pixels: Uint8Array.from(pixels), width: 320, height: 240 },
+                    lines,
+                };
+                const surface = document.createElement("lsfm-surface");
+                surface.style.width = "400px";
+                surface.data = { values, shift, rotation: 1 };
+                document.body.replaceChildren(view, surface);
+            }""",
+            [
+                _pixels().ravel().tolist(),
+                lines.ravel().tolist(),
+                surface.values.ravel().tolist(),
+                1,
+            ],
+        )
+
+        _lines_view(page, len(lines))
+        expect(page.locator('lsfm-surface [data-testid="surface"]')).to_have_attribute(
+            "data-grid", re.compile("^41,")
+        )
+        expect(
+            page.locator('lsfm-surface [data-testid="surface-values"]')
+        ).to_be_hidden()
+        _wait_for(
+            page,
+            lambda: _line_pixels(_shot(page.locator("lsfm-lines"), "canvas")) > 100,
+        )
+        assert len(sent) == before
+
+    def test_a_lost_context_is_made_again_with_the_lines(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, _):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) > 100)
+            shown = _line_pixels(_shot(view, "canvas"))
+            lost = view.locator('[data-testid="canvas"]').element_handle()
+
+            lost.evaluate(
+                "canvas => canvas.getContext('webgl2')"
+                ".getExtension('WEBGL_lose_context').loseContext()"
+            )
+
+            _wait_for(page, lambda: not lost.evaluate("canvas => canvas.isConnected"))
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
+            expect(view.locator('[data-testid="canvas"]')).to_have_attribute(
+                "data-count", str(len(lines))
+            )
+
+    def test_widget_views_show_the_kernels_session(self, page: Page) -> None:
+        session = _session()
+        view = LineView(session)
+        notebook = _Notebook(
+            page, view, more=("_part", "layer", "arrows", "height", "data")
+        )
+
+        shown = notebook.show()
+
+        canvas = shown.locator('[data-testid="canvas"]')
+        assert view.lines is not None
+        expect(canvas).to_have_attribute("data-count", str(len(view.lines)))
+        view.selected = 2
+        notebook.flush()
+        expect(canvas).to_have_attribute("data-selected", "2")

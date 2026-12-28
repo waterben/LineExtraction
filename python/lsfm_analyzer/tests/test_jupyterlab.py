@@ -51,6 +51,17 @@ print("changed", len(widget.session.detect()))""",
     """\
 widget.session.move_line(0, shift=3.0)
 print("moved", widget.session.lines[0, :2].round(1).tolist())""",
+    """\
+import ipywidgets
+from lsfm_analyzer.views import LineView, SurfaceView
+
+lines = LineView(widget.session, height=300)
+surface = SurfaceView(widget.session, follow=lines)
+print("parts", len(lines.lines))
+ipywidgets.HBox([lines, surface])""",
+    """\
+lines.selected = 1
+print("followed", surface.selected)""",
 )
 
 
@@ -208,6 +219,22 @@ def test_the_widget_follows_python(page: Page) -> None:
     row = page.locator('[data-testid="row"][data-line="0"] span')
     expect(row.nth(1)).to_have_text(f"{start[0]:.1f}")
     expect(row.nth(2)).to_have_text(f"{start[1]:.1f}")
+
+
+def test_views_on_their_own_follow_each_other(page: Page) -> None:
+    expect(page.locator(".jp-CodeCell").first).to_be_visible()
+    _wait_for_the_kernel(page)
+    _run(page, 0, "shown")
+    count = _run(page, 3, "parts").inner_text().split()[1]
+    cell = page.locator(".jp-CodeCell").nth(3)
+    canvas = cell.locator('[data-testid="canvas"]')
+    expect(canvas).to_have_attribute("data-count", count)
+
+    _run(page, 4, "followed")
+
+    expect(canvas).to_have_attribute("data-selected", "1")
+    surface = cell.locator('[data-testid="surface"]')
+    expect(surface).to_have_attribute("data-line", "1")
 
 
 if __name__ == "__main__":

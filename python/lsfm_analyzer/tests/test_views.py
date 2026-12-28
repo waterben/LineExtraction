@@ -1,0 +1,190 @@
+"""Tests of the views on their own, without a browser.
+
+The messages of a view's front end are handed to the widget the way a kernel
+hands them on, and what it sends is collected from its comm.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import sys
+from typing import Any
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+from PIL import Image
+
+from lsfm_analyzer import Session
+from lsfm_analyzer.views import LineView, SurfaceView
+
+
+def _pixels() -> NDArray[np.uint8]:
+    """A gray image with two rectangles, so that there are lines to find."""
+    pixels = np.full((240, 320), 40, dtype=np.uint8)
+    pixels[30:150, 40:160] = 200
+    pixels[60:120, 200:280] = 130
+    return pixels
+
+
+def _session() -> Session:
+    session = Session()
+    session.load_image(_pixels())
+    return session
+
+
+def _rows(view: LineView) -> list[list[float]]:
+    assert view.lines is not None
+    rows: list[list[float]] = view.lines.tolist()
+    return rows
+
+
+def _ask(view: LineView, header: dict[str, Any]) -> dict[str, Any]:
+    """Send a request of a view's front end and return the answer's header."""
+    sent: list[Any] = []
+    view.comm.send = lambda data=None, metadata=None, buffers=None: sent.append(data)
+    view._handle_msg(
+        {"content": {"data": {"method": "custom", "content": header}}, "buffers": []}
+    )
+    (answer,) = [
+        d["content"]
+        for d in sent
+        if d["method"] == "custom" and "status" in d["content"]
+    ]
+    result: dict[str, Any] = answer
+    return result
+
+
+class TestSessionViews:
+    def test_views_of_a_session_detect_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = _session()
+        detections: list[None] = []
+        detect = Session.detect
+
+        def counted(self: Session) -> Any:
+            detections.append(None)
+            return detect(self)
+
+        monkeypatch.setattr(Session, "detect", counted)
+
+        lines = LineView(session)
+        SurfaceView(session, follow=lines)
+
+        assert len(detections) == 1
+        assert lines.session is session
+        found = lines.lines
+        assert found is not None and len(found) > 0
+
+    def test_a_view_answers_its_front_end(self) -> None:
+        view = LineView(_session())
+
+        header = _ask(view, {"op": "lines", "id": "a:1"})
+
+        assert header["status"] == "ok" and header["lines"] == len(_rows(view))
+
+    def test_a_follower_shows_the_line_selected_in_the_other(self) -> None:
+        session = _session()
+        lines = LineView(session, layer="mag")
+        surface = SurfaceView(session, follow=lines)
+        assert surface.layer == "mag"
+
+        lines.selected = 2
+        assert surface.selected == 2
+        surface.selected = 3
+        assert lines.selected == 3
+
+        session.set_parameters({"edge_min_pixels": 40})  # drops the lines
+        assert (lines.selected, surface.selected) == (-1, -1)
+
+        surface.close()
+        lines.selected = 1
+        assert surface.selected == -1
+
+    def test_follow_takes_a_view_of_the_same_session(self) -> None:
+        lines = LineView(_session())
+
+        with pytest.raises(ValueError, match="same session"):
+            SurfaceView(_session(), follow=lines)
+        with pytest.raises(ValueError, match="same session"):
+            SurfaceView(np.zeros((3, 3)), follow=lines)
+
+    def test_a_session_has_its_own_lines(self) -> None:
+        with pytest.raises(ValueError, match="own lines"):
+            LineView(_session(), np.zeros((1, 4)))
+        view = LineView(_session())
+        with pytest.raises(ValueError, match="own lines"):
+            view.lines = np.zeros((1, 4))
+
+    def test_a_saved_output_holds_a_picture(self) -> None:
+        bundle = LineView(_session())._repr_mimebundle_()
+        assert bundle is not None
+        picture = Image.open(io.BytesIO(base64.b64decode(bundle[0]["image/png"])))
+        assert picture.size == (320, 240)
+
+
+class TestViewsOfNumbers:
+    def test_lines_get_the_normal_of_their_direction(self) -> None:
+        view = LineView(_pixels(), [[10.0, 20.0, 110.0, 20.0]])
+
+        assert _rows(view) == [[10.0, 20.0, 110.0, 20.0, 0.0, 1.0]]
+        assert (view.data["image"]["width"], view.data["image"]["height"]) == (
+            320,
+            240,
+        )
+        assert view.data["image"]["pixels"] == _pixels().tobytes()
+
+    def test_lines_can_be_set(self) -> None:
+        view = LineView(_pixels(), np.zeros((0, 4)))
+        view.selected = 0
+
+        view.lines = [[0.0, 0.0, 0.0, 5.0, -1.0, 0.0]]
+
+        assert view.selected == -1
+        assert _rows(view) == [[0.0, 0.0, 0.0, 5.0, -1.0, 0.0]]
+
+    def test_the_picture_is_of_the_given_lines(self) -> None:
+        bundle = LineView(_pixels(), [[10, 10, 100, 10]])._repr_mimebundle_()
+        assert bundle is not None and "image/png" in bundle[0]
+
+    @pytest.mark.parametrize("lines", [np.zeros((2, 3)), np.zeros(4)])
+    def test_other_lines_are_refused(self, lines: NDArray[np.float64]) -> None:
+        with pytest.raises(ValueError, match="lines are"):
+            LineView(_pixels(), lines)
+
+    def test_an_image_comes_with_its_lines(self) -> None:
+        with pytest.raises(ValueError, match="with its lines"):
+            LineView(_pixels())
+
+    def test_there_is_no_session(self) -> None:
+        view = LineView(_pixels(), np.zeros((0, 4)))
+        with pytest.raises(ValueError, match="no session"):
+            _ = view.session
+
+    def test_a_surface_takes_the_grid_and_its_marks(self) -> None:
+        session = _session()
+        session.detect()
+        surface = session.quality_surface(0, shift=2, samples=5)
+
+        view = SurfaceView(surface, shift=2)
+
+        values = np.frombuffer(view.data["values"], dtype="<f8").reshape(5, 5)
+        assert values.tolist() == surface.values.tolist()
+        assert (view.data["shift"], view.data["rotation"]) == (2.0, 1.0)
+        assert view.data["value"] == surface.value
+        assert view.data["bestShift"] == surface.best_shift
+
+    def test_a_surface_of_an_array_has_no_marks(self) -> None:
+        view = SurfaceView(np.arange(9.0).reshape(3, 3))
+        assert set(view.data) == {"values", "shift", "rotation"}
+
+    @pytest.mark.parametrize("values", [np.zeros((2, 3)), np.zeros(4), [[1.0]]])
+    def test_a_grid_that_is_not_square_is_refused(self, values: Any) -> None:
+        with pytest.raises(ValueError, match="square"):
+            SurfaceView(values)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))
