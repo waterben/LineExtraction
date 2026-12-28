@@ -430,7 +430,9 @@ class TestTune:
 
         _set(page, "param-edge_min_pixels", "1")
 
-        expect(_part(page, "error")).to_contain_text("refuses edge_min_pixels 1")
+        expect(_part(page, "error")).to_have_text(
+            "LsdCC: edge_min_pixels must be at least 2, not 1"
+        )
         expect(_part(page, "param-edge_min_pixels")).to_have_value("10")
 
         _set(page, "scale", "100")

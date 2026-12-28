@@ -6,6 +6,7 @@ import copy
 import io
 import math
 import os
+import re
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -75,6 +76,26 @@ _MOVE_KEYS = ("shift", "rotate", "start", "end")
 
 #: The tools every session offers, which no added one replaces.
 _BUILT_IN: tuple[type[Tool], ...] = (FlipNormals, FlipDirection)
+
+
+#: How OpenCV writes an error: its version and source file, the line, the error
+#: class, the text and the C++ function. The text alone is meant for a person.
+_OPENCV_ERROR = re.compile(
+    r"OpenCV\([^)]*\) .*?: error: \(-?\d+:[^)]*\) (.*?) in function '[^']*'\s*",
+    re.DOTALL,
+)
+
+
+def _reason(error: Exception) -> str:
+    """Get what an error of a detector says, without OpenCV's wrapping.
+
+    :param error: The error.
+    :return: The text alone, or the whole message of an error that OpenCV did
+        not write.
+    """
+    message = str(error)
+    wrapped = _OPENCV_ERROR.fullmatch(message)
+    return message if wrapped is None else wrapped[1]
 
 
 class AnalyzerError(Exception):
@@ -670,9 +691,13 @@ class Session:
             try:
                 _set(trial, name, new)
             except Exception as error:  # OpenCV's errors arrive as several types
-                raise AnalyzerError(
-                    f"{self._detector} refuses {name} {new!r}: {error}"
-                ) from error
+                reason = _reason(error)
+                # the detectors' own range checks name the parameter and value
+                if reason.startswith(f"{name} must "):
+                    message = f"{self._detector}: {reason}"
+                else:
+                    message = f"{self._detector} refuses {name} {new!r}: {reason}"
+                raise AnalyzerError(message) from error
         for name, new in changed.items():
             _set(detector, name, new)
         self._drop_lines()
@@ -713,7 +738,7 @@ class Session:
         try:
             detector.detect(image)
         except Exception as error:  # OpenCV's errors arrive as several types
-            raise AnalyzerError(f"{self._detector} failed: {error}") from error
+            raise AnalyzerError(f"{self._detector} failed: {_reason(error)}") from error
         self._lines = np.array(detector.line_segments_array(), dtype=np.float64)
         return self._lines.copy()
 
@@ -1148,7 +1173,7 @@ class Session:
         try:
             data = self._instances[self._detector].image_data_by_name(name)
         except Exception as error:  # OpenCV's errors arrive as several types
-            raise AnalyzerError(f"layer {name} failed: {error}") from error
+            raise AnalyzerError(f"layer {name} failed: {_reason(error)}") from error
         if data.shape != self._loaded().shape:
             raise AnalyzerError(
                 f"{self._detector} gives layer {name} with shape {data.shape}, "
