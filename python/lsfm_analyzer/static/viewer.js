@@ -42,7 +42,13 @@ function nearestLine(lines, x, y, reach) {
 var GRID_SPACING = 50;
 var PICK_DISTANCE = 6;
 var GRAB_DISTANCE = 8;
+var COLOR_MAPS = ["auto", "gray", "jet", "hot", "cold", "hues"];
 var DISPLAY = {
+  image: true,
+  colors: false,
+  smooth: false,
+  map: "auto",
+  arrowColor: "#00e659",
   lines: true,
   normals: false,
   marks: false,
@@ -62,14 +68,30 @@ void main() {
 var IMAGE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D pixels;
-uniform bool colored;
+// a number of COLOR_MAPS, or 0 for the texture's own colors
+uniform int map;
 in vec2 uv;
 out vec4 color;
+vec3 ramp(float v) {
+  return clamp(3.0 * v - vec3(0.0, 1.0, 2.0), 0.0, 1.0);
+}
 void main() {
-  float v = texture(pixels, uv).r;
-  color = colored
-    ? vec4(clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0), 1.0)
-    : vec4(vec3(v), 1.0);
+  vec3 own = texture(pixels, uv).rgb;
+  float v = own.r;
+  vec3 shown = own;
+  if (map == 1) {
+    shown = vec3(v);
+  } else if (map == 2) {
+    shown = clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0);
+  } else if (map == 3) {
+    shown = ramp(v);
+  } else if (map == 4) {
+    shown = ramp(v).bgr;
+  } else if (map == 5) {
+    // round the circle of hues, for a layer of angles
+    shown = clamp(abs(mod(6.0 * v + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  }
+  color = vec4(shown, 1.0);
 }`;
 var LINE_VERTEX = `#version 300 es
 uniform vec3 view;
@@ -149,6 +171,7 @@ void main() {
   color = ink;
 }`;
 var MAX_SCALE = 64;
+var ZOOM_MARGIN = 8;
 function gridStep(scale) {
   for (let power = 1; ; power *= 10) {
     for (const digit of [1, 2, 5]) {
@@ -184,7 +207,11 @@ var Canvas = class {
   another = false;
   width = 0;
   height = 0;
-  colored = false;
+  /** Whether the image shown is a layer, which "auto" draws in colors. */
+  layer = false;
+  /** The image in its colors, drawn for the image where that is asked for. */
+  colors = null;
+  colorTexture;
   count = 0;
   scheduled = false;
   selected = -1;
@@ -274,6 +301,7 @@ var Canvas = class {
     this.lineProgram = this.program(LINE_VERTEX, LINE_FRAGMENT);
     this.markProgram = this.program(MARK_VERTEX, LINE_FRAGMENT);
     this.texture = gl.createTexture();
+    this.colorTexture = gl.createTexture();
     this.segments = gl.createBuffer();
     this.noLayout = gl.createVertexArray();
     this.lineLayout = gl.createVertexArray();
@@ -413,6 +441,7 @@ var Canvas = class {
     if (image !== null) {
       this.setImage(image, this.element.dataset.shown ?? "image");
     }
+    this.setColors(this.colors);
     this.setLines(Float64Array.from(lines));
     this.setBefore(this.beforeEnds);
     this.setArrows(this.arrowEnds);
@@ -454,42 +483,64 @@ var Canvas = class {
       return;
     }
     this.image = image;
-    const gl = this.gl;
-    let { pixels, width, height } = image;
-    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    const step = Math.ceil(Math.max(width, height) / limit);
-    if (step > 1) {
-      const thinned = new Uint8Array(Math.ceil(width / step) * Math.ceil(height / step));
-      let next = 0;
-      for (let y = 0; y < height; y += step) {
-        for (let x = 0; x < width; x += step) {
-          thinned[next++] = pixels[y * width + x];
-        }
-      }
-      pixels = thinned;
-    }
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.R8,
-      Math.ceil(width / step),
-      Math.ceil(height / step),
-      0,
-      gl.RED,
-      gl.UNSIGNED_BYTE,
-      pixels
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.colored = name !== "image";
+    const { width, height } = image;
+    this.upload(this.texture, image.pixels, width, height, 1);
+    this.layer = name !== "image";
     if (this.another || width !== this.width || height !== this.height) {
       this.another = false;
       this.width = width;
       this.height = height;
       this.fit();
     }
+  }
+  /**
+   * Hand over the image in its colors, or with null none. It is drawn in the
+   * image's place where `colors` of the display asks for it.
+   */
+  setColors(colors) {
+    this.colors = colors;
+    if (colors === null) {
+      delete this.element.dataset.colored;
+    } else {
+      this.upload(this.colorTexture, colors.pixels, colors.width, colors.height, 3);
+      this.element.dataset.colored = "true";
+    }
+    this.redraw();
+  }
+  /** Fill a texture, thinned out where it is larger than a texture can be. */
+  upload(texture, pixels, width, height, channels) {
+    const gl = this.gl;
+    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const step = Math.ceil(Math.max(width, height) / limit);
+    if (step > 1) {
+      const thinned = new Uint8Array(
+        channels * Math.ceil(width / step) * Math.ceil(height / step)
+      );
+      let next = 0;
+      for (let y = 0; y < height; y += step) {
+        for (let x = 0; x < width; x += step) {
+          for (let channel = 0; channel < channels; channel++) {
+            thinned[next++] = pixels[channels * (y * width + x) + channel];
+          }
+        }
+      }
+      pixels = thinned;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      channels === 1 ? gl.R8 : gl.RGB8,
+      Math.ceil(width / step),
+      Math.ceil(height / step),
+      0,
+      channels === 1 ? gl.RED : gl.RGB,
+      gl.UNSIGNED_BYTE,
+      pixels
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
   /** Give the graphics context back, of which a browser has only so many. */
   dispose() {
@@ -772,6 +823,25 @@ var Canvas = class {
       });
     }
   }
+  /** Zoom to a line, x1, y1, x2, y2, with a margin around it. */
+  zoomTo(ends) {
+    const { clientWidth, clientHeight } = this.element;
+    if (this.width === 0 || clientWidth === 0 || clientHeight === 0) {
+      return;
+    }
+    const [x1, y1, x2, y2] = [ends[0], ends[1], ends[2], ends[3]];
+    const scale = Math.min(
+      MAX_SCALE,
+      clientWidth / (Math.abs(x2 - x1) + 2 * ZOOM_MARGIN),
+      clientHeight / (Math.abs(y2 - y1) + 2 * ZOOM_MARGIN)
+    );
+    this.fitted = false;
+    this.setView({
+      scale,
+      left: clientWidth / 2 - ((x1 + x2) / 2 + 0.5) * scale,
+      top: clientHeight / 2 - ((y1 + y2) / 2 + 0.5) * scale
+    });
+  }
   /** Fit the whole image into the canvas. */
   fit() {
     this.fitted = true;
@@ -1013,9 +1083,13 @@ var Canvas = class {
       return;
     }
     const uniform = (program, name) => gl.getUniformLocation(program, name);
+    const colored = this.display.colors && !this.layer && this.colors?.width === this.width && this.colors.height === this.height;
+    const map = this.display.map === "auto" && this.layer ? "jet" : this.display.map;
     gl.useProgram(this.imageProgram);
     gl.bindVertexArray(this.noLayout);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.bindTexture(gl.TEXTURE_2D, colored ? this.colorTexture : this.texture);
+    const filter = this.display.smooth ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.uniform4f(
       uniform(this.imageProgram, "rect"),
       left,
@@ -1024,19 +1098,24 @@ var Canvas = class {
       this.height * scale
     );
     gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
-    gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform1i(
+      uniform(this.imageProgram, "map"),
+      colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map))
+    );
+    if (this.display.image) {
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     this.drawGrid(scale, left, top, ratio);
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);
       gl.bindVertexArray(this.arrowLayout);
       gl.uniform3f(uniform(this.arrowProgram, "view"), scale, left, top);
       gl.uniform2f(uniform(this.arrowProgram, "canvas"), width, height);
-      gl.uniform4f(uniform(this.arrowProgram, "ink"), 0, 0.9, 0.35, 1);
+      gl.uniform4f(uniform(this.arrowProgram, "ink"), ...inkOf(this.display.arrowColor), 1);
       gl.drawArraysInstanced(gl.LINES, 0, 6, this.arrowCount);
     }
     const { lines, normals, marks, color, length } = this.display;
-    const ink = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+    const ink = inkOf(color);
     const [red, green, blue] = ink;
     gl.useProgram(this.lineProgram);
     gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
@@ -1093,6 +1172,12 @@ var Canvas = class {
     }
   }
 };
+function inkOf(color) {
+  const [red, green, blue] = [1, 3, 5].map(
+    (at) => parseInt(color.slice(at, at + 2), 16) / 255
+  );
+  return [red, green, blue];
+}
 function elsewhereRow(elsewhere, own) {
   const [x1, y1, x2, y2] = elsewhere;
   let [, , , , normalX, normalY] = elsewhere;
@@ -1219,6 +1304,7 @@ var PROPERTIES = {
   edge_density: "edge density",
   dynamic_range: "dynamic range"
 };
+var SCALINGS = ["nearest", "linear", "cubic", "area", "lanczos"];
 var PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 };
 function buildSliderRows(list, changed) {
   for (const name of SLIDER_NAMES) {
@@ -1340,6 +1426,31 @@ var Latest = class {
 
 // python/lsfm_analyzer/web/table.ts
 var ROW_HEIGHT = 20;
+var COLUMNS = {
+  ends: {
+    titles: ["x1", "y1", "x2", "y2", "length", "angle"],
+    cells: ([x1, y1, x2, y2]) => [
+      x1,
+      y1,
+      x2,
+      y2,
+      Math.hypot(x2 - x1, y2 - y1),
+      Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
+    ].map((value) => value.toFixed(1))
+  },
+  geometry: {
+    titles: ["distance", "nx", "ny", "cx", "cy", "length"],
+    // the distance of the line from the origin, along its normal
+    cells: ([x1, y1, x2, y2, nx, ny]) => [
+      (nx * x1 + ny * y1).toFixed(1),
+      nx.toFixed(3),
+      ny.toFixed(3),
+      ((x1 + x2) / 2).toFixed(1),
+      ((y1 + y2) / 2).toFixed(1),
+      Math.hypot(x2 - x1, y2 - y1).toFixed(1)
+    ]
+  }
+};
 var Table = class {
   constructor(element) {
     this.element = element;
@@ -1358,6 +1469,7 @@ var Table = class {
   element;
   lines = new Float64Array();
   selected = -1;
+  columns = "ends";
   rows = [];
   space;
   /** Called with the line of a clicked row. */
@@ -1368,6 +1480,14 @@ var Table = class {
     this.lines = lines;
     this.selected = -1;
     this.space.style.height = `${lines.length / 6 * ROW_HEIGHT}px`;
+    this.render();
+  }
+  /** State other columns, under the titles of `head`. */
+  setColumns(columns, head) {
+    this.columns = columns;
+    COLUMNS[columns].titles.forEach((title, at) => {
+      head.children[at + 1].textContent = title;
+    });
     this.render();
   }
   /** Mark a line's row, or none with -1. */
@@ -1405,21 +1525,15 @@ var Table = class {
     }
     this.rows.forEach((row, place2) => {
       const line = first + place2;
-      const [x1, y1, x2, y2] = this.lines.subarray(6 * line, 6 * line + 4);
-      const values = [
-        x1,
-        y1,
-        x2,
-        y2,
-        Math.hypot(x2 - x1, y2 - y1),
-        Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
-      ];
+      const values = COLUMNS[this.columns].cells(
+        this.lines.subarray(6 * line, 6 * line + 6)
+      );
       row.dataset.line = String(line);
       row.style.top = `${line * ROW_HEIGHT}px`;
       row.setAttribute("aria-selected", String(line === this.selected));
       row.children[0].textContent = String(line);
       values.forEach((value, index) => {
-        row.children[index + 1].textContent = value.toFixed(1);
+        row.children[index + 1].textContent = value;
       });
     });
   }
@@ -1510,7 +1624,7 @@ var Rows = class {
     });
   }
 };
-var TABLE_HEAD_HTML = `      <div class="head">
+var TABLE_HEAD_HTML = `      <div class="head" data-testid="table-head">
         <span>#</span><span>x1</span><span>y1</span><span>x2</span><span>y2</span>
         <span>length</span><span>angle</span>
       </div>
@@ -2870,7 +2984,7 @@ var SessionLink = class {
 var PROFILE = { range: 5, per: 1, step: 1, interpolation: "bilinear" };
 var PROFILE_BOUNDS = { range: [1, 50], per: [1, 40], step: [0.1, 1e3] };
 var MAX_ALONG = 1e4;
-function plotFrame(element, values) {
+function plotFrame(element, values, held = null) {
   const ratio = window.devicePixelRatio;
   const width = element.clientWidth;
   const height = element.clientHeight;
@@ -2885,6 +2999,9 @@ function plotFrame(element, values) {
       lowest = Math.min(lowest, value);
       highest = Math.max(highest, value);
     }
+  }
+  if (held !== null) {
+    [lowest, highest] = held;
   }
   if (lowest > highest || width === 0) {
     return null;
@@ -2902,7 +3019,7 @@ function plotFrame(element, values) {
   context.fillText(short(highest), left - 4, 16);
   context.fillText(short(lowest), left - 4, bottom);
   context.textAlign = "center";
-  return { context, left, right, bottom, height, y };
+  return { context, left, right, bottom, height, y, bounds: [lowest, highest] };
 }
 function curve(context, values, x, y, color) {
   context.strokeStyle = color;
@@ -2917,18 +3034,18 @@ function curve(context, values, x, y, color) {
   });
   context.stroke();
 }
-function drawProfile(element, plot, cross) {
+function drawProfile(element, plot, cross, shown, held) {
   const { offsets, mean, deviation } = plot ?? {
     offsets: [],
     mean: new Float64Array(),
     deviation: new Float64Array()
   };
-  const around = [-1, 1].flatMap(
+  const around = shown ? [-1, 1].flatMap(
     (side) => Array.from(mean, (value, index) => value + side * deviation[index])
-  );
-  const frame = plotFrame(element, [...around, ...cross ?? []]);
+  ) : Array.from(mean);
+  const frame = plotFrame(element, [...around, ...cross ?? []], held);
   if (frame === null) {
-    return;
+    return null;
   }
   const { context, left, right, bottom, height, y } = frame;
   const first = offsets[0];
@@ -2947,8 +3064,12 @@ function drawProfile(element, plot, cross) {
   for (const offset of ticks2) {
     context.fillText(String(offset), at(offset), height - 4);
   }
+  context.save();
+  context.beginPath();
+  context.rect(left, 8, right - left, bottom - 8);
+  context.clip();
   context.fillStyle = "rgba(0, 102, 204, 0.18)";
-  for (let index = 0; index + 1 < mean.length; index++) {
+  for (let index = 0; shown && index + 1 < mean.length; index++) {
     if (!Number.isFinite(mean[index]) || !Number.isFinite(mean[index + 1])) {
       continue;
     }
@@ -2963,6 +3084,8 @@ function drawProfile(element, plot, cross) {
   if (cross !== null) {
     curve(context, cross, x, y, "#d01c1c");
   }
+  context.restore();
+  return [...frame.bounds];
 }
 function drawAlong(element, along, share) {
   const frame = plotFrame(element, along?.values ?? []);
@@ -3017,6 +3140,10 @@ var ProfileView = class {
   along;
   full;
   values = { ...PROFILE };
+  /** How the plot across a line is drawn. */
+  look = { deviation: true, autofit: true };
+  /** The values the axis across a line spans, kept while it does not fit. */
+  bounds = null;
   /** The position of the cross-section, as a share of the line's length. */
   share = 0.5;
   plot = null;
@@ -3196,7 +3323,16 @@ var ProfileView = class {
   draw() {
     const plot = this.plot;
     const cross = plot !== null && this.cross?.line === plot.line && this.cross.values.length === plot.offsets.length ? this.cross : null;
-    drawProfile(this.canvas, plot, cross?.values ?? null);
+    const { deviation, autofit } = this.look;
+    const held = autofit ? null : this.bounds;
+    const drawn = drawProfile(this.canvas, plot, cross?.values ?? null, deviation, held);
+    this.bounds = drawn ?? this.bounds;
+    this.canvas.dataset.deviation = String(deviation);
+    if (drawn === null) {
+      delete this.canvas.dataset.bounds;
+    } else {
+      this.canvas.dataset.bounds = drawn.join();
+    }
     drawAlong(this.along, plot?.along ?? null, this.share);
     const stated2 = this.find("value-at");
     if (cross === null) {
@@ -3324,6 +3460,25 @@ var ProfileView = class {
       this.values.interpolation = interpolation.value;
       void this.show();
     });
+    const fit = document.createElement("button");
+    fit.type = "button";
+    fit.textContent = "Fit";
+    fit.dataset.testid = "profile-fit";
+    fit.disabled = true;
+    fit.addEventListener("click", () => {
+      this.bounds = null;
+      this.draw();
+    });
+    for (const name of ["deviation", "autofit"]) {
+      const label = name === "autofit" ? "auto fit" : name;
+      const input = control(box, `profile-${name}`, label, "checkbox", (value) => {
+        this.look = { ...this.look, [name]: value === true };
+        fit.disabled = this.look.autofit;
+        this.draw();
+      });
+      show(input, this.look[name]);
+    }
+    box.append(fit);
     this.full.addEventListener("change", () => this.setFull(this.full.checked));
     const position = this.find("position");
     position.addEventListener("input", () => {
@@ -3335,7 +3490,23 @@ var ProfileView = class {
 };
 
 // python/lsfm_analyzer/web/surface.ts
-var SURFACE = { shift: 1, rotation: 1, samples: 41, interpolation: "bilinear" };
+var SURFACE = {
+  shift: 1,
+  rotation: 1,
+  samples: 41,
+  interpolation: "bilinear",
+  source: "sobel",
+  step: 1,
+  count: false,
+  fast: false
+};
+var SOURCES = ["sobel", "mag"];
+var STYLES = ["filled mesh", "filled", "wireframe", "hidden line", "points"];
+var FRAMES = ["frame", "box", "none"];
+var SIDES = {
+  shift: { azimuth: 0, elevation: 0 },
+  rotation: { azimuth: -90, elevation: 0 }
+};
 var FIRST_SIGHT = { azimuth: -35, elevation: 30 };
 var TURN = 0.5;
 var SURFACE_HEIGHT = 1.2;
@@ -3345,7 +3516,7 @@ function colorOf(share) {
   );
   return `rgb(${red}, ${green}, ${blue})`;
 }
-function drawSurface(element, surface, azimuth, elevation) {
+function drawSurface(element, surface, azimuth, elevation, look) {
   const ratio = window.devicePixelRatio;
   const width = element.clientWidth;
   const height = element.clientHeight;
@@ -3400,11 +3571,23 @@ function drawSurface(element, surface, azimuth, elevation) {
     [1, 1],
     [-1, 1]
   ];
-  path(
-    corners.map(([x, y]) => project(x, y, floor)),
-    true
-  );
-  context.stroke();
+  const ring = (z) => {
+    path(
+      corners.map(([x, y]) => project(x, y, z)),
+      true
+    );
+    context.stroke();
+  };
+  if (look.frame !== "none") {
+    ring(floor);
+  }
+  if (look.frame === "box") {
+    ring(-floor);
+    for (const [x, y] of corners) {
+      path([project(x, y, floor), project(x, y, -floor)], false);
+      context.stroke();
+    }
+  }
   const places = [];
   const along = (index) => 2 * index / (samples - 1) - 1;
   values.forEach((value, index) => {
@@ -3429,7 +3612,8 @@ function drawSurface(element, surface, azimuth, elevation) {
   cells.sort((one, other) => one.near - other.near);
   context.lineJoin = "round";
   context.lineWidth = samples > 61 ? 0.25 : 0.6;
-  context.strokeStyle = "rgba(0, 0, 0, 0.45)";
+  const mesh = "rgba(0, 0, 0, 0.45)";
+  const { style } = look;
   for (const { first, share } of cells) {
     path(
       [
@@ -3440,15 +3624,32 @@ function drawSurface(element, surface, azimuth, elevation) {
       ],
       true
     );
-    context.fillStyle = colorOf(share);
-    context.fill();
+    if (style === "points") {
+      continue;
+    }
+    if (style !== "wireframe") {
+      context.fillStyle = style === "hidden line" ? "#fff" : colorOf(share);
+      context.fill();
+    }
+    context.strokeStyle = style === "filled mesh" ? mesh : style === "filled" || style === "wireframe" ? colorOf(share) : "#333";
     context.stroke();
+  }
+  if (style === "points") {
+    values.forEach((value, index) => {
+      const [x, y] = places[index];
+      context.fillStyle = colorOf((value - least) / range);
+      context.fillRect(x - 1.5, y - 1.5, 3, 3);
+    });
   }
   const front = cos >= 0 ? -1 : 1;
   const side = sin >= 0 ? -1 : 1;
   const [leftX, leftY] = corners.reduce(
     (one, other) => project(...other, floor)[0] < project(...one, floor)[0] ? other : one
   );
+  if (look.frame === "none") {
+    drawMarks();
+    return;
+  }
   context.lineWidth = 1;
   context.strokeStyle = "#555";
   context.fillStyle = "#333";
@@ -3478,7 +3679,8 @@ function drawSurface(element, surface, azimuth, elevation) {
   context.fillText(short(least), foot[0] - 4, foot[1] - 1);
   context.textBaseline = "middle";
   context.fillText(short(top), head[0] - 4, head[1]);
-  const mark = (x, y, value, color) => {
+  drawMarks();
+  function mark(x, y, value, color) {
     if (![x, y, value].every(Number.isFinite)) {
       return;
     }
@@ -3495,14 +3697,16 @@ function drawSurface(element, surface, azimuth, elevation) {
     context.lineWidth = 1.5;
     context.stroke();
     context.lineWidth = 1;
-  };
-  mark(0, 0, surface.value, "#fff");
-  mark(
-    surface.bestShift / shift,
-    surface.bestRotation / rotation,
-    surface.bestValue,
-    "#ff00ff"
-  );
+  }
+  function drawMarks() {
+    mark(0, 0, surface.value, "#fff");
+    mark(
+      surface.bestShift / shift,
+      surface.bestRotation / rotation,
+      surface.bestValue,
+      "#ff00ff"
+    );
+  }
 }
 var SURFACE_HTML = `
   <figcaption data-testid="surface-caption"></figcaption>
@@ -3512,6 +3716,10 @@ var SURFACE_HTML = `
     <span><span class="dot"></span><span data-testid="surface-current"></span></span>
     <span><span class="dot best"></span><span data-testid="surface-best"></span></span>
     <span data-testid="surface-range"></span>
+    <label>plot <select data-testid="surface-style"></select></label>
+    <label>axes <select data-testid="surface-frame"></select></label>
+    <button type="button" data-testid="surface-side-shift">Shift side</button>
+    <button type="button" data-testid="surface-side-rotation">Rotation side</button>
     <button type="button" data-testid="surface-reset">Reset view</button>
   </div>
 `;
@@ -3519,6 +3727,8 @@ var SURFACE_STYLE = `
   figure canvas.surface { cursor: grab; }
   .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
   .marks { padding: 2px 8px 4px; font-variant-numeric: tabular-nums; }
+  .marks label { display: flex; gap: 4px; align-items: center; }
+  .marks select { margin: 0; font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
   .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
   .dot.best { background: #ff00ff; }
@@ -3542,6 +3752,7 @@ var SurfaceView = class {
   drawn = null;
   surfaces;
   sight = { ...FIRST_SIGHT };
+  look = { style: "filled mesh", frame: "frame" };
   canvas;
   /** Whether the surface is to be drawn before the next frame. */
   turning = false;
@@ -3581,14 +3792,20 @@ var SurfaceView = class {
           return null;
         }
         const values = this.values;
-        const header = { op: "surface", line, ...values };
+        const { source, step, count, ...rest } = values;
+        const header = { op: "surface", line, ...rest };
+        header[count ? "points" : "step"] = step;
+        if (source !== "sobel") {
+          header.layer = source;
+        }
         const move = host.move();
         if (move !== null) {
           header.move = { ...move };
         }
         const row = Array.from(host.lines().subarray(6 * line, 6 * line + 6));
-        const key = JSON.stringify([host.version(), row, header]);
-        const basis = JSON.stringify([host.version(), line, row, header.move]);
+        const found = header.layer === void 0 ? 0 : host.generation();
+        const key = JSON.stringify([host.version(), found, row, header]);
+        const basis = JSON.stringify([host.version(), found, line, row, header.move]);
         return { header, key, basis, line, values };
       },
       ask: (header) => host.ask(header),
@@ -3666,7 +3883,8 @@ var SurfaceView = class {
     const { azimuth, elevation } = this.sight;
     this.canvas.dataset.view = `${azimuth},${elevation}`;
     const data = this.given ?? this.drawn?.data ?? null;
-    drawSurface(this.canvas, data, azimuth, elevation);
+    Object.assign(this.canvas.dataset, this.look);
+    drawSurface(this.canvas, data, azimuth, elevation, this.look);
   }
   showValues() {
     for (const [name, value] of Object.entries(this.values)) {
@@ -3676,16 +3894,57 @@ var SurfaceView = class {
   /** Add the controls of the values, and let the mouse turn the surface. */
   build() {
     const box = this.find("surface-values");
-    const labels = { shift: "shift (px)", rotation: "rotation (°)", samples: "samples" };
+    const labels = {
+      shift: "shift (px)",
+      rotation: "rotation (°)",
+      samples: "samples",
+      step: "line step",
+      count: "step is a count",
+      fast: "fast"
+    };
     const entered = (name, value) => {
       this.values = { ...this.values, [name]: value };
       this.showValues();
       this.host.clearError();
       this.show();
     };
-    for (const name of ["shift", "rotation", "samples"]) {
+    for (const name of ["shift", "rotation", "samples", "step"]) {
       control(box, `surface-${name}`, labels[name], "number", (value) => {
         entered(name, value);
+      });
+    }
+    for (const name of ["count", "fast"]) {
+      control(box, `surface-${name}`, labels[name], "checkbox", (value) => {
+        entered(name, value);
+      });
+    }
+    const select = (name, choices, chosen) => {
+      const element = this.find(name);
+      element.append(...choices.map((each) => new Option(each)));
+      element.value = chosen;
+      return element;
+    };
+    const source = document.createElement("select");
+    source.dataset.testid = "surface-source";
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("source", source);
+    box.append(sourceLabel);
+    select("surface-source", SOURCES, this.values.source);
+    source.addEventListener("change", () => entered("source", source.value));
+    for (const [name, choices] of [
+      ["style", STYLES],
+      ["frame", FRAMES]
+    ]) {
+      const element = select(`surface-${name}`, choices, this.look[name]);
+      element.addEventListener("change", () => {
+        this.look = { ...this.look, [name]: element.value };
+        this.draw();
+      });
+    }
+    for (const side of ["shift", "rotation"]) {
+      this.find(`surface-side-${side}`).addEventListener("click", () => {
+        this.sight = { ...SIDES[side] };
+        this.draw();
       });
     }
     const interpolation = choice(box, "surface-interpolation", "interpolation");
@@ -4668,6 +4927,7 @@ var SurfacePart = class extends Part {
       lines: () => this.link?.lines ?? new Float64Array(),
       move: () => null,
       version: () => this.link?.version ?? 0,
+      generation: () => this.link?.generation ?? 0,
       open: () => this.link?.live ?? false,
       busy: () => this.link?.busy() ?? false,
       moveRefused: () => false,
@@ -7281,10 +7541,65 @@ function renderPart({ model, el }) {
   return () => remove.reverse().forEach((step) => step());
 }
 
+// python/lsfm_analyzer/web/help.ts
+var HELP = [
+  [
+    "Image",
+    "Choose a file, drop one onto the page or load an example. The wheel zooms about the pointer, dragging pans."
+  ],
+  [
+    "Detect",
+    "The preprocessing of the image, the detector and its parameters. A preset or the profile's sliders set several at once; Reset parameters goes back to the detector's own values."
+  ],
+  [
+    "Display",
+    "What is drawn: the image in color or through a color map, the lines with their normals and marks, a grid. Fit image and Zoom to line move the view."
+  ],
+  ["Arrows", "Arrows of the image gradient, one per block of cell pixels."],
+  [
+    "Profile",
+    "The mean and deviation across the selected line, and in full the values along it and at one position."
+  ],
+  [
+    "Surface",
+    "The mean gradient of the selected line over shifts and rotations, with where it is and where Optimize position would move it."
+  ],
+  [
+    "Lines",
+    "Move the selected line by the sliders or in the image, keep or reset it, and run Optimize position, Join broken lines and Filter by significance."
+  ],
+  ["Tools", "The tools that are added to the session, each with its own values."],
+  [
+    "Evaluate",
+    "Ground truth from a file or an example, scores of the lines against it and the lines matching each truth line."
+  ]
+];
+var HELP_HTML = `    <details data-testid="help">
+      <summary data-testid="help-summary">Help</summary>
+      <dl class="help">${HELP.map(([term, text]) => `<dt>${term}</dt><dd>${text}</dd>`).join(
+  ""
+)}</dl>
+    </details>
+`;
+var HELP_STYLE = `
+  .help { margin: 0; padding: 0 8px 4px; color: #555; }
+  .help dt { font-weight: 600; color: #222; }
+  .help dd { margin: 0 0 4px; }
+`;
+
 // python/lsfm_analyzer/web/viewer.ts
 var FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
 var REPLACING = ["run_tool", "undo", "repeat_steps"];
 var NORMAL_BOUNDS = [1, 99];
+var SWITCHES = [
+  "image",
+  "colors",
+  "smooth",
+  "lines",
+  "normals",
+  "marks",
+  "grid"
+];
 var MOVES = {
   shift: { label: "shift (px)", reach: 2 },
   rotate: { label: "rotate (°)", reach: 5 },
@@ -7420,6 +7735,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
+${HELP_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
@@ -7453,6 +7769,9 @@ ${SURFACE_HTML}      </div>
   </div>
   <div class="controls">
     <input type="file" accept="image/*" aria-label="Image" data-testid="file">
+    <label data-testid="example-label" hidden>
+      example <select data-testid="example"></select>
+    </label>
     <div data-testid="status" data-busy="false" data-generation="0">
       Choose an image or drop one here.
     </div>
@@ -7465,6 +7784,13 @@ ${SURFACE_HTML}      </div>
     <details data-testid="display">
       <summary data-testid="display-summary">Display</summary>
       <div class="switches">
+        <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-colors"> in color
+        </label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-smooth"> smooth
+        </label>
         <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
         <label class="check">
           <input type="checkbox" data-testid="show-normals"> normals
@@ -7472,10 +7798,15 @@ ${SURFACE_HTML}      </div>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
       </div>
+      <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
       <div data-testid="display-values"></div>
+      <div class="buttons">
+        <button type="button" data-testid="fit-image">Fit image</button>
+        <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
+      </div>
     </details>
-    <div class="pointer" data-testid="pointer"></div>
+${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
         aria-selected="true" data-testid="tab-detect">Detect</button>
@@ -7494,6 +7825,7 @@ ${SURFACE_HTML}      </div>
         <legend>Detector</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
+        <button type="button" data-testid="reset-parameters">Reset parameters</button>
         <details data-testid="tune">
           <summary data-testid="tune-summary">Profile</summary>
           <fieldset class="plain" data-testid="tune-controls">
@@ -7511,6 +7843,7 @@ ${SURFACE_HTML}      </div>
     </div>
     <div class="panel" role="tabpanel" id="panel-lines" aria-labelledby="tab-lines"
       data-testid="panel-lines" hidden>
+      <label>table columns <select data-testid="columns"></select></label>
       <p class="hint" data-testid="lines-hint">
         Select a line in the image or the table to change it.
       </p>
@@ -7611,6 +7944,7 @@ var Viewer = class {
       lines: () => this.lines,
       move: () => this.move !== null && this.move.line === this.selected ? this.move.values : null,
       version: () => this.version,
+      generation: () => this.generation,
       open: () => this.surfaceOpen(),
       busy: () => this.busy(),
       moveRefused: () => this.moveRefused(),
@@ -7673,6 +8007,33 @@ var Viewer = class {
       });
       input.step = String(step);
     }
+    const scaling = document.createElement("select");
+    scaling.dataset.testid = "interpolation";
+    scaling.append(...SCALINGS.map((name) => new Option(name)));
+    scaling.addEventListener("change", () => {
+      void this.setPreprocessing("interpolation", scaling.value);
+    });
+    const scalingLabel = document.createElement("label");
+    scalingLabel.append("scaling", scaling);
+    preprocessing.append(scalingLabel);
+    const example = this.find("example");
+    example.addEventListener("change", () => {
+      const name = example.value;
+      example.value = "";
+      if (name !== "") {
+        void this.loadExample(name);
+      }
+    });
+    this.find("reset-parameters").addEventListener("click", () => {
+      void this.resetParameters();
+    });
+    const columns = this.find("columns");
+    columns.append(
+      ...Object.keys(COLUMNS).map((name) => new Option(name))
+    );
+    columns.addEventListener("change", () => {
+      this.table.setColumns(columns.value, this.find("table-head"));
+    });
     const file = this.find("file");
     file.addEventListener("change", () => {
       const chosen = file.files?.[0];
@@ -7725,7 +8086,12 @@ var Viewer = class {
   pending = 0;
   generation = 0;
   parameters = [];
-  preprocessing = { scale: 1, noise: 0, blur: 0 };
+  preprocessing = {
+    scale: 1,
+    noise: 0,
+    blur: 0,
+    interpolation: "linear"
+  };
   /** The names the parameter controls were built for. */
   built = "";
   detector;
@@ -7745,6 +8111,9 @@ var Viewer = class {
   /** Whether the session holds the lines of the last detection. */
   detected = false;
   prepared = null;
+  /** Whether the image has colors, and whether they are on the canvas. */
+  colored = false;
+  colorsShown = -1;
   hover = null;
   reading = false;
   /** The move of the selected line that is not kept yet. */
@@ -7799,7 +8168,17 @@ var Viewer = class {
   async read(how) {
     this.evaluation.outdate();
     const requests = async () => {
-      const [detector, preprocessing, parameters, layers, tools, picture, found, kept] = await Promise.all([
+      const [
+        detector,
+        preprocessing,
+        parameters,
+        layers,
+        tools,
+        picture,
+        found,
+        kept,
+        examples
+      ] = await Promise.all([
         this.ask({ op: "detector" }),
         this.ask({ op: "preprocessing" }),
         this.ask({ op: "parameters" }),
@@ -7808,10 +8187,13 @@ var Viewer = class {
         // refused where no image is loaded, which is no error here
         this.transport.request({ op: "prepared_image" }),
         this.ask({ op: "lines" }),
-        this.ask({ op: "tool_results" })
+        this.ask({ op: "tool_results" }),
+        this.ask({ op: "examples" })
       ]);
+      this.offerExamples(examples.header.examples);
       if (picture.header.status === "ok") {
         this.hasImage = true;
+        this.colored = picture.header.colored === true;
         const prepared = grayOf(picture, 0);
         if (this.imageStale || !sameGray(this.prepared, prepared)) {
           this.imageChanged();
@@ -7819,6 +8201,10 @@ var Viewer = class {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers);
       this.showTools(tools.header.tools);
@@ -7951,6 +8337,7 @@ var Viewer = class {
     const held = this.switching > 0;
     this.preset.disabled = held || !this.presetOffered;
     this.find("parameters").disabled = held;
+    this.find("reset-parameters").disabled = held;
     this.find("tune-controls").disabled = held || !this.profileOffered;
   }
   /** Add the sliders of the detector's profile and wire its buttons. */
@@ -8045,6 +8432,14 @@ var Viewer = class {
       }
     });
   }
+  async resetParameters() {
+    this.dropMove();
+    this.preset.value = "";
+    await this.change(async () => {
+      const reply = await this.ask({ op: "reset_parameters" });
+      this.parameters = reply.header.parameters;
+    });
+  }
   async setParameter(name, value) {
     this.dropMove();
     this.preset.value = "";
@@ -8080,6 +8475,7 @@ var Viewer = class {
     for (const name of Object.keys(PREPROCESSING)) {
       show(this.find(name), this.preprocessing[name]);
     }
+    show(this.find("interpolation"), this.preprocessing.interpolation);
     this.built = showParameters(
       this.find("parameters"),
       this.parameters,
@@ -8123,12 +8519,36 @@ var Viewer = class {
     this.dropMove();
     await this.change(async () => {
       await this.ask({ op: "load_image" }, [await file.arrayBuffer()]);
-      this.hasImage = true;
-      this.canvas.loaded();
-      this.imageStale = true;
-      this.drawn = "";
-      this.imageChanged();
+      this.showLoaded();
     });
+  }
+  /** Load an example image, and the ground truth it comes with. */
+  async loadExample(name) {
+    this.dropMove();
+    await this.change(async () => {
+      await this.ask({ op: "load_example", name });
+      this.evaluation.outdate();
+      this.showLoaded();
+    });
+  }
+  /** Take over that the session holds another image. */
+  showLoaded() {
+    this.hasImage = true;
+    this.canvas.loaded();
+    this.imageStale = true;
+    this.drawn = "";
+    this.imageChanged();
+  }
+  /** Offer the examples there are, those with ground truth marked so. */
+  offerExamples(examples) {
+    const select = this.find("example");
+    select.replaceChildren(
+      new Option("choose an example", ""),
+      ...examples.map(
+        ({ name, truth }) => new Option(truth ? `${name} (with ground truth)` : name, name)
+      )
+    );
+    this.find("example-label").hidden = examples.length === 0;
   }
   /**
    * Change the session, then detect with what has become of it.
@@ -8172,6 +8592,7 @@ var Viewer = class {
     }
     this.showBusy();
     void this.showPicture();
+    void this.showColors();
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
@@ -8359,11 +8780,26 @@ var Viewer = class {
       this.display = { ...this.display, ...change };
       this.canvas.show(this.display);
     };
-    for (const name of ["lines", "normals", "marks", "grid"]) {
+    for (const name of SWITCHES) {
       const input = this.find(`show-${name}`);
       input.checked = this.display[name];
-      input.addEventListener("change", () => choose({ [name]: input.checked }));
+      input.addEventListener("change", () => {
+        choose({ [name]: input.checked });
+        if (name === "colors") {
+          void this.showColors();
+        }
+      });
     }
+    const map = this.find("color-map");
+    map.append(...COLOR_MAPS.map((name) => new Option(name)));
+    map.value = this.display.map;
+    map.addEventListener("change", () => choose({ map: map.value }));
+    this.find("fit-image").addEventListener("click", () => this.canvas.fit());
+    this.find("zoom-line").addEventListener("click", () => {
+      if (this.selected >= 0) {
+        this.canvas.zoomTo(this.shownEnds());
+      }
+    });
     const color = this.find("line-color");
     color.value = this.display.color;
     color.addEventListener("input", () => choose({ color: color.value }));
@@ -8589,6 +9025,7 @@ var Viewer = class {
   /** Enable what can change lines now. */
   showEditing() {
     const editable = this.editable();
+    this.find("zoom-line").disabled = this.selected < 0;
     this.find("lines-hint").hidden = this.selected >= 0;
     this.find("move-legend").textContent = this.selected < 0 ? "Selected line" : `Line ${this.selected}`;
     this.find("move").disabled = !editable;
@@ -8783,10 +9220,39 @@ var Viewer = class {
     this.arrowsShown = null;
     this.arrows.forget();
     this.canvas.setArrows(null);
+    this.colorsShown = -1;
+    this.canvas.setColors(null);
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+  }
+  /**
+   * Bring the image's colors to the canvas where they are asked for. While a
+   * change or a detection is unanswered, what follows it does so.
+   */
+  async showColors() {
+    const version = this.version;
+    const wanted = this.display.colors && this.hasImage && this.colored;
+    this.find("show-colors").disabled = this.hasImage && !this.colored;
+    if (!wanted || this.busy() || this.colorsShown === version) {
+      return;
+    }
+    this.colorsShown = version;
+    this.countFetching(1);
+    try {
+      const reply = await this.ask({ op: "color_image" });
+      if (this.version === version) {
+        this.canvas.setColors(grayOf(reply, 0));
+      }
+    } catch (error) {
+      this.colorsShown = -1;
+      if (!this.busy()) {
+        this.report(error, true);
+      }
+    } finally {
+      this.countFetching(-1);
+    }
   }
   /** Add the switch of the gradient arrows and the controls of their values. */
   buildArrows() {
@@ -8801,6 +9267,17 @@ var Viewer = class {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
     control(box, "arrow-scaled", "scaled", "checkbox", entered("scaled"));
+    const color = document.createElement("input");
+    color.type = "color";
+    color.dataset.testid = "arrow-color";
+    color.value = this.display.arrowColor;
+    color.addEventListener("input", () => {
+      this.display = { ...this.display, arrowColor: color.value };
+      this.canvas.show(this.display);
+    });
+    const colorLabel = document.createElement("label");
+    colorLabel.append("color", color);
+    box.append(colorLabel);
     this.showArrowValues();
     const switched = this.find("arrows");
     switched.addEventListener("change", () => {
@@ -8879,7 +9356,9 @@ var Viewer = class {
   async preparedImage() {
     this.imageStale = false;
     try {
-      this.prepared = grayOf(await this.ask({ op: "prepared_image" }), 0);
+      const reply = await this.ask({ op: "prepared_image" });
+      this.colored = reply.header.colored === true;
+      this.prepared = grayOf(reply, 0);
     } catch (error) {
       this.imageStale = true;
       throw error;
@@ -8901,6 +9380,7 @@ var Viewer = class {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors();
         }
         image = this.prepared;
       } else {

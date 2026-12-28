@@ -10,8 +10,10 @@
 
 import {
   ARROWS,
+  COLOR_MAPS,
   Canvas,
   DISPLAY,
+  type ColorMap,
   type Display,
   type Gray,
   PICK_DISTANCE,
@@ -23,6 +25,7 @@ import { VALUES_STYLE, control, save, show } from "./controls";
 import {
   FIRST_SLIDERS,
   PREPROCESSING,
+  SCALINGS,
   type Parameter,
   type Preprocessing,
   type Sliders,
@@ -39,7 +42,8 @@ import { Latest, type Wanted } from "./latest";
 import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
 import { MarksLayer, RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
-import { TABLE_HEAD_HTML, TABLE_STYLE, Table } from "./table";
+import { HELP_HTML, HELP_STYLE } from "./help";
+import { COLUMNS, TABLE_HEAD_HTML, TABLE_STYLE, Table, type Columns } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
 import {
   type ClosableTransport,
@@ -107,6 +111,17 @@ const REPLACING = ["run_tool", "undo", "repeat_steps"];
 
 /** The least and the most of the normals' length. */
 const NORMAL_BOUNDS = [1, 99] as const;
+
+/** The choices of the display that are ticked or not. */
+const SWITCHES = [
+  "image",
+  "colors",
+  "smooth",
+  "lines",
+  "normals",
+  "marks",
+  "grid",
+] as const;
 
 /** The values of a move, with what each slider reaches in either direction. */
 const MOVES = {
@@ -258,6 +273,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
+${HELP_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
@@ -291,6 +307,9 @@ ${SURFACE_HTML}      </div>
   </div>
   <div class="controls">
     <input type="file" accept="image/*" aria-label="Image" data-testid="file">
+    <label data-testid="example-label" hidden>
+      example <select data-testid="example"></select>
+    </label>
     <div data-testid="status" data-busy="false" data-generation="0">
       Choose an image or drop one here.
     </div>
@@ -303,6 +322,13 @@ ${SURFACE_HTML}      </div>
     <details data-testid="display">
       <summary data-testid="display-summary">Display</summary>
       <div class="switches">
+        <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-colors"> in color
+        </label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-smooth"> smooth
+        </label>
         <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
         <label class="check">
           <input type="checkbox" data-testid="show-normals"> normals
@@ -310,10 +336,15 @@ ${SURFACE_HTML}      </div>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
       </div>
+      <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
       <div data-testid="display-values"></div>
+      <div class="buttons">
+        <button type="button" data-testid="fit-image">Fit image</button>
+        <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
+      </div>
     </details>
-    <div class="pointer" data-testid="pointer"></div>
+${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
         aria-selected="true" data-testid="tab-detect">Detect</button>
@@ -332,6 +363,7 @@ ${SURFACE_HTML}      </div>
         <legend>Detector</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
+        <button type="button" data-testid="reset-parameters">Reset parameters</button>
         <details data-testid="tune">
           <summary data-testid="tune-summary">Profile</summary>
           <fieldset class="plain" data-testid="tune-controls">
@@ -349,6 +381,7 @@ ${SURFACE_HTML}      </div>
     </div>
     <div class="panel" role="tabpanel" id="panel-lines" aria-labelledby="tab-lines"
       data-testid="panel-lines" hidden>
+      <label>table columns <select data-testid="columns"></select></label>
       <p class="hint" data-testid="lines-hint">
         Select a line in the image or the table to change it.
       </p>
@@ -436,7 +469,12 @@ class Viewer {
   private pending = 0;
   private generation = 0;
   private parameters: Parameter[] = [];
-  private preprocessing: Preprocessing = { scale: 1, noise: 0, blur: 0 };
+  private preprocessing: Preprocessing = {
+    scale: 1,
+    noise: 0,
+    blur: 0,
+    interpolation: "linear",
+  };
   /** The names the parameter controls were built for. */
   private built = "";
   private readonly detector: HTMLSelectElement;
@@ -456,6 +494,9 @@ class Viewer {
   /** Whether the session holds the lines of the last detection. */
   private detected = false;
   private prepared: Gray | null = null;
+  /** Whether the image has colors, and whether they are on the canvas. */
+  private colored = false;
+  private colorsShown = -1;
   private hover: { x: number; y: number } | null = null;
   private reading = false;
   /** The move of the selected line that is not kept yet. */
@@ -548,6 +589,7 @@ class Viewer {
       move: () =>
         this.move !== null && this.move.line === this.selected ? this.move.values : null,
       version: () => this.version,
+      generation: () => this.generation,
       open: () => this.surfaceOpen(),
       busy: () => this.busy(),
       moveRefused: () => this.moveRefused(),
@@ -611,6 +653,33 @@ class Viewer {
       });
       input.step = String(step);
     }
+    const scaling = document.createElement("select");
+    scaling.dataset.testid = "interpolation";
+    scaling.append(...SCALINGS.map((name) => new Option(name)));
+    scaling.addEventListener("change", () => {
+      void this.setPreprocessing("interpolation", scaling.value);
+    });
+    const scalingLabel = document.createElement("label");
+    scalingLabel.append("scaling", scaling);
+    preprocessing.append(scalingLabel);
+    const example = this.find<HTMLSelectElement>("example");
+    example.addEventListener("change", () => {
+      const name = example.value;
+      example.value = ""; // the same one can be chosen again
+      if (name !== "") {
+        void this.loadExample(name);
+      }
+    });
+    this.find("reset-parameters").addEventListener("click", () => {
+      void this.resetParameters();
+    });
+    const columns = this.find<HTMLSelectElement>("columns");
+    columns.append(
+      ...(Object.keys(COLUMNS) as Columns[]).map((name) => new Option(name)),
+    );
+    columns.addEventListener("change", () => {
+      this.table.setColumns(columns.value as Columns, this.find("table-head"));
+    });
 
     const file = this.find<HTMLInputElement>("file");
     file.addEventListener("change", () => {
@@ -644,7 +713,17 @@ class Viewer {
   private async read(how: "show" | "sync" | "edited"): Promise<void> {
     this.evaluation.outdate(); // another host of the session may have changed it
     const requests = async () => {
-      const [detector, preprocessing, parameters, layers, tools, picture, found, kept] =
+      const [
+        detector,
+        preprocessing,
+        parameters,
+        layers,
+        tools,
+        picture,
+        found,
+        kept,
+        examples,
+      ] =
         await Promise.all([
           this.ask({ op: "detector" }),
           this.ask({ op: "preprocessing" }),
@@ -655,9 +734,12 @@ class Viewer {
           this.transport.request({ op: "prepared_image" }),
           this.ask({ op: "lines" }),
           this.ask({ op: "tool_results" }),
+          this.ask({ op: "examples" }),
         ]);
+      this.offerExamples(examples.header.examples as { name: string; truth: boolean }[]);
       if (picture.header.status === "ok") {
         this.hasImage = true;
+        this.colored = picture.header.colored === true;
         const prepared = grayOf(picture, 0);
         // where the image is not shown, the one held can be older than what the
         // arrows were computed from
@@ -667,6 +749,11 @@ class Viewer {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        // the colors can differ where the gray values do not
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers as Layer[]);
       this.showTools(tools.header.tools as ToolInfo[]);
@@ -816,6 +903,7 @@ class Viewer {
     const held = this.switching > 0;
     this.preset.disabled = held || !this.presetOffered;
     this.find<HTMLFieldSetElement>("parameters").disabled = held;
+    this.find<HTMLButtonElement>("reset-parameters").disabled = held;
     this.find<HTMLFieldSetElement>("tune-controls").disabled =
       held || !this.profileOffered;
   }
@@ -920,6 +1008,15 @@ class Viewer {
     });
   }
 
+  private async resetParameters(): Promise<void> {
+    this.dropMove();
+    this.preset.value = "";
+    await this.change(async () => {
+      const reply = await this.ask({ op: "reset_parameters" });
+      this.parameters = reply.header.parameters as Parameter[];
+    });
+  }
+
   private async setParameter(name: string, value: unknown): Promise<void> {
     this.dropMove();
     this.preset.value = "";
@@ -958,6 +1055,7 @@ class Viewer {
     for (const name of Object.keys(PREPROCESSING) as (keyof Preprocessing)[]) {
       show(this.find(name), this.preprocessing[name]);
     }
+    show(this.find("interpolation"), this.preprocessing.interpolation);
     this.built = showParameters(
       this.find("parameters"),
       this.parameters,
@@ -1006,12 +1104,40 @@ class Viewer {
     this.dropMove();
     await this.change(async () => {
       await this.ask({ op: "load_image" }, [await file.arrayBuffer()]);
-      this.hasImage = true;
-      this.canvas.loaded();
-      this.imageStale = true;
-      this.drawn = "";
-      this.imageChanged();
+      this.showLoaded();
     });
+  }
+
+  /** Load an example image, and the ground truth it comes with. */
+  private async loadExample(name: string): Promise<void> {
+    this.dropMove();
+    await this.change(async () => {
+      await this.ask({ op: "load_example", name });
+      this.evaluation.outdate(); // an example can come with ground truth
+      this.showLoaded();
+    });
+  }
+
+  /** Take over that the session holds another image. */
+  private showLoaded(): void {
+    this.hasImage = true;
+    this.canvas.loaded();
+    this.imageStale = true;
+    this.drawn = "";
+    this.imageChanged();
+  }
+
+  /** Offer the examples there are, those with ground truth marked so. */
+  private offerExamples(examples: { name: string; truth: boolean }[]): void {
+    const select = this.find<HTMLSelectElement>("example");
+    select.replaceChildren(
+      new Option("choose an example", ""),
+      ...examples.map(
+        ({ name, truth }) =>
+          new Option(truth ? `${name} (with ground truth)` : name, name),
+      ),
+    );
+    this.find("example-label").hidden = examples.length === 0;
   }
 
   /**
@@ -1060,6 +1186,7 @@ class Viewer {
     }
     this.showBusy();
     void this.showPicture();
+    void this.showColors();
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
@@ -1267,11 +1394,26 @@ class Viewer {
       this.display = { ...this.display, ...change };
       this.canvas.show(this.display);
     };
-    for (const name of ["lines", "normals", "marks", "grid"] as const) {
+    for (const name of SWITCHES) {
       const input = this.find<HTMLInputElement>(`show-${name}`);
       input.checked = this.display[name];
-      input.addEventListener("change", () => choose({ [name]: input.checked }));
+      input.addEventListener("change", () => {
+        choose({ [name]: input.checked });
+        if (name === "colors") {
+          void this.showColors();
+        }
+      });
     }
+    const map = this.find<HTMLSelectElement>("color-map");
+    map.append(...COLOR_MAPS.map((name) => new Option(name)));
+    map.value = this.display.map;
+    map.addEventListener("change", () => choose({ map: map.value as ColorMap }));
+    this.find("fit-image").addEventListener("click", () => this.canvas.fit());
+    this.find("zoom-line").addEventListener("click", () => {
+      if (this.selected >= 0) {
+        this.canvas.zoomTo(this.shownEnds());
+      }
+    });
     const color = this.find<HTMLInputElement>("line-color");
     color.value = this.display.color;
     color.addEventListener("input", () => choose({ color: color.value }));
@@ -1517,6 +1659,7 @@ class Viewer {
   /** Enable what can change lines now. */
   private showEditing(): void {
     const editable = this.editable();
+    this.find<HTMLButtonElement>("zoom-line").disabled = this.selected < 0;
     this.find("lines-hint").hidden = this.selected >= 0;
     this.find("move-legend").textContent =
       this.selected < 0 ? "Selected line" : `Line ${this.selected}`;
@@ -1730,10 +1873,40 @@ class Viewer {
     this.arrowsShown = null;
     this.arrows.forget();
     this.canvas.setArrows(null);
+    this.colorsShown = -1;
+    this.canvas.setColors(null);
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+  }
+
+  /**
+   * Bring the image's colors to the canvas where they are asked for. While a
+   * change or a detection is unanswered, what follows it does so.
+   */
+  private async showColors(): Promise<void> {
+    const version = this.version;
+    const wanted = this.display.colors && this.hasImage && this.colored;
+    this.find<HTMLInputElement>("show-colors").disabled = this.hasImage && !this.colored;
+    if (!wanted || this.busy() || this.colorsShown === version) {
+      return;
+    }
+    this.colorsShown = version;
+    this.countFetching(1);
+    try {
+      const reply = await this.ask({ op: "color_image" });
+      if (this.version === version) {
+        this.canvas.setColors(grayOf(reply, 0));
+      }
+    } catch (error) {
+      this.colorsShown = -1;
+      if (!this.busy()) {
+        this.report(error, true);
+      }
+    } finally {
+      this.countFetching(-1);
+    }
   }
 
   /** Add the switch of the gradient arrows and the controls of their values. */
@@ -1749,6 +1922,18 @@ class Viewer {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
     control(box, "arrow-scaled", "scaled", "checkbox", entered("scaled"));
+    // how the arrows are drawn, which asks the session for nothing
+    const color = document.createElement("input");
+    color.type = "color";
+    color.dataset.testid = "arrow-color";
+    color.value = this.display.arrowColor;
+    color.addEventListener("input", () => {
+      this.display = { ...this.display, arrowColor: color.value };
+      this.canvas.show(this.display);
+    });
+    const colorLabel = document.createElement("label");
+    colorLabel.append("color", color);
+    box.append(colorLabel);
     this.showArrowValues();
     const switched = this.find<HTMLInputElement>("arrows");
     switched.addEventListener("change", () => {
@@ -1834,7 +2019,9 @@ class Viewer {
   private async preparedImage(): Promise<void> {
     this.imageStale = false; // a change from now on makes it stale again
     try {
-      this.prepared = grayOf(await this.ask({ op: "prepared_image" }), 0);
+      const reply = await this.ask({ op: "prepared_image" });
+      this.colored = reply.header.colored === true;
+      this.prepared = grayOf(reply, 0);
     } catch (error) {
       this.imageStale = true;
       throw error;
@@ -1858,6 +2045,7 @@ class Viewer {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors(); // only now is it known whether it has any
         }
         image = this.prepared!;
       } else {

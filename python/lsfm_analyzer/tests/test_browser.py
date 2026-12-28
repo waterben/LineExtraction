@@ -1179,6 +1179,278 @@ def _expect_selected(page: Page, line: int, session: Session, layer: str) -> Non
     assert len(np.unique(_shot(page, "profile").reshape(-1, 3), axis=0)) > 2
 
 
+def _reds(shown: NDArray[np.int16]) -> int:
+    """Count the pixels that are red, as the colored image's blocks are."""
+    return int((np.abs(shown - (220, 30, 30)) <= 20).all(axis=-1).sum())
+
+
+def _red_block() -> NDArray[np.uint8]:
+    """The image with its large rectangle red."""
+    pixels = np.dstack([_pixels()] * 3)
+    pixels[30:200, 40:180] = (220, 30, 30)
+    return pixels
+
+
+def _grays(shown: NDArray[np.int16], value: int) -> int:
+    """Count the pixels of one gray value."""
+    return int((np.abs(shown - value) <= 2).all(axis=-1).sum())
+
+
+class TestImageDisplay:
+    def test_the_image_is_shown_in_color_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page, _red_block())
+        _open_display(page)
+        expect(_part(page, "show-colors")).not_to_be_checked()
+        assert _reds(_canvas(page)) == 0
+        assert _asked(sent, "color_image") == 0
+
+        _part(page, "show-colors").check()
+
+        expect(_part(page, "canvas")).to_have_attribute("data-colored", "true")
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+        assert _asked(sent, "color_image") == 1
+
+        _part(page, "show-colors").uncheck()
+
+        _wait_for(page, lambda: _reds(_canvas(page)) == 0)
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+        assert _asked(sent, "color_image") == 1
+
+        _set(page, "blur", "1")
+
+        _wait_for(page, lambda: _asked(sent, "color_image") == 2)
+        _settled(page)
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+    def test_a_gray_image_has_no_colors_to_choose(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+
+        expect(_part(page, "show-colors")).to_be_disabled()
+
+        _load(page, _red_block())
+        expect(_part(page, "show-colors")).to_be_enabled()
+
+    def test_a_color_image_loaded_under_a_layer_can_be_shown(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        _load(page, _red_block())
+
+        _part(page, "layer").select_option("image")
+
+        expect(_part(page, "show-colors")).to_be_enabled()
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+    def test_a_script_replaces_the_colors_of_the_same_grays(self, live: _Live) -> None:
+        green = _red_block()
+        green[(green == (220, 30, 30)).all(axis=-1)] = (30, 127, 30)
+        live.session.load_image(_png(_red_block()))
+        grays = live.session.prepared_image.copy()
+        page, _ = live.open()
+        _open_display(page)
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+        live.session.load_image(_png(green))
+
+        assert np.array_equal(live.session.prepared_image, grays)
+        _wait_for(page, lambda: _reds(_canvas(page)) == 0)
+
+    def test_a_color_map_draws_the_image_and_a_layer(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _open_display(page)
+        _settled(page)
+        assert _grays(_canvas(page), 200) > 1000
+        sent.clear()
+
+        _part(page, "color-map").select_option("jet")
+
+        assert _grays(_canvas(page), 200) == 0
+        assert sent == []
+        _part(page, "color-map").select_option("auto")
+        assert _grays(_canvas(page), 200) > 1000
+
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        jet = _canvas(page)
+        _part(page, "color-map").select_option("gray")
+
+        gray = _canvas(page)
+        assert not np.array_equal(jet, gray)
+        # in gray, red, green and blue of the layer are one value
+        assert int((jet[..., 2] - jet[..., 0] > 100).sum()) > 1000
+        assert int((gray[..., 2] - gray[..., 0] > 100).sum()) == 0
+
+    def test_the_image_is_hidden_and_the_lines_stay(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+
+        _part(page, "show-image").uncheck()
+
+        shown = _canvas(page)
+        assert _grays(shown, 200) == 0
+        assert _line_pixels(shown) > 100
+
+    def test_the_image_is_smoothed_on_request(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-lines").uncheck()
+        _zoomed(page, 40, 100, times=4)
+
+        def between(shown: NDArray[np.int16]) -> int:
+            """Pixels between the two gray values of the edge."""
+            red, blue = shown[..., 0], shown[..., 2]
+            return int(((red > 70) & (red < 170) & (np.abs(red - blue) <= 2)).sum())
+
+        assert between(_canvas(page)) == 0
+
+        _part(page, "show-smooth").check()
+
+        assert between(_canvas(page)) > 1000
+
+    def test_the_view_fits_and_zooms_to_the_selected_line(self, page: Page) -> None:
+        lines = _session().detect()
+        _load(page)
+        _open_display(page)
+        fitted = _view(page)
+        expect(_part(page, "zoom-line")).to_be_disabled()
+        page.mouse.click(*_middle(page, lines[3]))
+        _settled(page)
+
+        _part(page, "zoom-line").click()
+
+        _wait_for(page, lambda: _view(page)[0] > 1.5 * fitted[0])
+        box = _part(page, "canvas").bounding_box()
+        assert box is not None
+        at = _middle(page, lines[3])
+        assert at == pytest.approx(
+            (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2), abs=1
+        )
+        for x, y in (lines[3][:2], lines[3][2:4]):
+            column, row = _at(page, x, y)
+            assert box["x"] <= column <= box["x"] + box["width"]
+            assert box["y"] <= row <= box["y"] + box["height"]
+
+        _part(page, "fit-image").click()
+
+        _wait_for(page, lambda: _view(page) == pytest.approx(fitted))
+
+    def test_the_arrows_take_the_chosen_color(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+        sent.clear()
+        red = (255, 0, 0)
+        assert _colored_like(_canvas(page), red) == 0
+
+        _part(page, "arrow-color").fill("#ff0000")
+
+        shown = _canvas(page)
+        assert _colored_like(shown, red) > 100
+        assert _arrow_pixels(shown) == 0
+        assert sent == []
+
+
+class TestImages:
+    def test_an_example_is_loaded_with_its_ground_truth(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        example = _part(page, "example")
+        expect(example).to_be_visible()
+        expect(example.locator("option")).to_contain_text(["choose an example"])
+        session = Session()
+        session.load_example("easy")
+
+        example.select_option("easy")
+
+        expect(_part(page, "status")).to_have_attribute("data-count", "6")
+        _settled(page)
+        assert _asked(sent, "load_example") == 1
+        expect(example).to_have_value("")
+        _part(page, "tab-evaluate").click()
+        _part(page, "evaluate").click()
+        expect(_part(page, "panel-evaluate")).to_contain_text("1.000")
+
+    def test_an_example_without_ground_truth_is_loaded(self, page: Page) -> None:
+        _part(page, "example").select_option("windmill")
+
+        _wait_for(
+            page, lambda: _part(page, "status").get_attribute("data-count") != "0"
+        )
+        _settled(page)
+        _part(page, "tab-evaluate").click()
+        expect(_part(page, "evaluate")).to_be_disabled()
+
+    def test_another_scaling_detects_on_another_image(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _set(page, "scale", "1.5")
+        _settled(page)
+        session.set_preprocessing(scale=1.5)
+        linear = len(session.detect())
+        session.set_preprocessing(interpolation="nearest")
+        nearest = len(session.detect())
+        _count(page, linear)
+        expect(_part(page, "interpolation")).to_have_value("linear")
+
+        _part(page, "interpolation").select_option("nearest")
+
+        _count(page, nearest)
+        assert _requests(sent, "set_preprocessing")[-1]["interpolation"] == "nearest"
+
+
+class TestParameterReset:
+    def test_the_parameters_go_back(self, page: Page) -> None:
+        _load(page)
+        parameter = _part(page, "param-edge_min_pixels")
+        first = parameter.input_value()
+        _set(page, "param-edge_min_pixels", "30")
+        _settled(page)
+
+        _part(page, "reset-parameters").click()
+
+        expect(parameter).to_have_value(first)
+
+
+class TestColumns:
+    def test_the_table_states_the_geometry_on_request(self, page: Page) -> None:
+        lines = _session().detect()
+        _edit(page)
+        head = _part(page, "table-head")
+        expect(head).to_contain_text("angle")
+
+        _part(page, "columns").select_option("geometry")
+
+        expect(head).to_contain_text("distance")
+        x1, y1, x2, y2, nx, ny = lines[0]
+        cells = _row(page, 0).locator("span")
+        expect(cells.nth(1)).to_have_text(f"{nx * x1 + ny * y1:.1f}")
+        expect(cells.nth(2)).to_have_text(f"{nx:.3f}")
+        expect(cells.nth(4)).to_have_text(f"{(x1 + x2) / 2:.1f}")
+
+        _part(page, "columns").select_option("ends")
+
+        expect(cells.nth(1)).to_have_text(f"{x1:.1f}")
+
+
+class TestHelp:
+    def test_it_is_closed_until_asked_for(self, page: Page) -> None:
+        text = page.get_by_text("The mean gradient of the selected line")
+        expect(text).to_be_hidden()
+
+        _part(page, "help-summary").click()
+
+        expect(text).to_be_visible()
+
+
 class TestInspect:
     def test_a_layer_is_shown_and_read_under_the_pointer(self, page: Page) -> None:
         pixels = _textured()
@@ -2874,6 +3146,45 @@ def _full(page: Page, line: int = 3) -> Session:
     return session
 
 
+def _bounds(page: _Holder) -> list[float]:
+    return _numbers(page, "profile", "data-bounds")
+
+
+class TestProfilePlot:
+    def test_the_deviation_is_hidden_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _full(page)
+        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+        _settled(page)
+        sent.clear()
+        with_band = _shot(page, "profile")
+        wide = _bounds(page)
+
+        _part(page, "profile-deviation").uncheck()
+
+        expect(_part(page, "profile")).to_have_attribute("data-deviation", "false")
+        assert (_shot(page, "profile") != with_band).any()
+        narrow = _bounds(page)
+        assert narrow[1] - narrow[0] < wide[1] - wide[0]
+        assert sent == []
+
+    def test_the_axis_is_held_while_it_does_not_fit(self, page: Page) -> None:
+        _full(page)
+        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+        _settled(page)
+        fitted = _bounds(page)
+        expect(_part(page, "profile-fit")).to_be_disabled()
+
+        _part(page, "profile-autofit").uncheck()
+        _part(page, "profile-deviation").uncheck()
+
+        assert _bounds(page) == fitted
+        _part(page, "profile-fit").click()
+        assert _bounds(page) != fitted
+        _part(page, "profile-autofit").check()
+        expect(_part(page, "profile-fit")).to_be_disabled()
+
+
 class TestFullProfile:
     def test_a_very_long_line_is_sampled_at_ten_thousand_places(
         self, page: Page
@@ -3139,6 +3450,48 @@ class TestSurface:
         expect(_part(page, "surface-range")).to_contain_text("values ")
         _settled(page)
         assert _colors(_shot(page, "surface")) > 50
+
+    def test_the_source_and_the_samples_are_asked_with(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        expect(_part(page, "surface-source")).to_have_value("sobel")
+
+        _part(page, "surface-source").select_option("mag")
+        _surface_of(page, session, 3, layer="mag")
+        _part(page, "surface-count").check()
+        _set(page, "surface-step", "7")
+        _part(page, "surface-fast").check()
+
+        _surface_of(page, session, 3, layer="mag", points=7, fast=True)
+        asked = _requests(sent, "surface")[-1]
+        assert (asked["layer"], asked["points"], asked["fast"]) == ("mag", 7, True)
+        assert "step" not in asked
+
+    def test_another_style_is_drawn_without_asking(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        _settled(page)
+        surface = _part(page, "surface")
+        expect(surface).to_have_attribute("data-style", "filled mesh")
+        sent.clear()
+        first = _shot(page, "surface")
+
+        for name in ("filled", "wireframe", "hidden line", "points"):
+            _part(page, "surface-style").select_option(name)
+            expect(surface).to_have_attribute("data-style", name)
+            assert (_shot(page, "surface") != first).any()
+        _part(page, "surface-style").select_option("filled mesh")
+        for name in ("box", "none"):
+            _part(page, "surface-frame").select_option(name)
+            expect(surface).to_have_attribute("data-frame", name)
+            assert (_shot(page, "surface") != first).any()
+        for side, view in (("shift", "0,0"), ("rotation", "-90,0")):
+            _part(page, f"surface-side-{side}").click()
+            expect(surface).to_have_attribute("data-view", view)
+
+        assert sent == []
 
     def test_it_is_turned_and_reset(self, page: Page) -> None:
         sent = _sent_frames(page)

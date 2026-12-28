@@ -171,11 +171,53 @@ class TestRequests:
     def test_preprocessing_is_read_and_set(self) -> None:
         handler, session = loaded()
         reply, _ = ask(handler, {"op": "set_preprocessing", "blur": 1.5})
-        assert reply["preprocessing"] == {"scale": 1.0, "noise": 0.0, "blur": 1.5}
+        assert reply["preprocessing"] == {
+            "scale": 1.0,
+            "noise": 0.0,
+            "blur": 1.5,
+            "interpolation": "linear",
+        }
+        reply, _ = ask(handler, {"op": "set_preprocessing", "interpolation": "lanczos"})
+        assert reply["preprocessing"]["interpolation"] == "lanczos"
         reply, _ = ask(handler, {"op": "preprocessing"})
         assert reply["preprocessing"]["blur"] == 1.5
         _, arrays = ask(handler, {"op": "prepared_image"})
         np.testing.assert_array_equal(arrays["prepared_image"], session.prepared_image)
+
+    def test_the_colors_of_an_image_are_read(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "prepared_image"})
+        assert reply["colored"] is False
+        reply, _ = answer(handler, {"op": "color_image"})
+        assert reply["status"] == "error"
+        assert "has no colors" in reply["error"]
+        colors = np.zeros((4, 5, 3), dtype=np.uint8)
+        colors[..., 0] = 255
+        description = {"dtype": "uint8", "shape": [4, 5, 3]}
+        ask(handler, {"op": "load_image", "array": description}, [colors.tobytes()])
+        reply, _ = ask(handler, {"op": "prepared_image"})
+        assert reply["colored"] is True
+        _, arrays = ask(handler, {"op": "color_image"})
+        np.testing.assert_array_equal(arrays["color_image"], colors)
+
+    def test_an_example_is_listed_and_loaded(self) -> None:
+        handler = RequestHandler(Session())
+        reply, _ = ask(handler, {"op": "examples"})
+        assert {"name": "easy", "truth": True} in reply["examples"]
+        assert {"name": "windmill", "truth": False} in reply["examples"]
+        ask(handler, {"op": "load_example", "name": "easy"})
+        reply, _ = ask(handler, {"op": "ground_truth"})
+        assert reply["truth_count"] == 6
+        reply, _ = answer(handler, {"op": "load_example", "name": "../windmill.jpg"})
+        assert reply["status"] == "error"
+        assert "no example" in reply["error"]
+
+    def test_the_parameters_are_reset(self) -> None:
+        handler, session = loaded()
+        fresh, _ = ask(handler, {"op": "parameters"})
+        ask(handler, {"op": "set_parameters", "values": {"edge_min_pixels": 30}})
+        reply, _ = ask(handler, {"op": "reset_parameters"})
+        assert reply["parameters"] == fresh["parameters"]
 
     def test_the_detector_is_read_and_chosen(self) -> None:
         handler, session = loaded()
@@ -346,6 +388,11 @@ class TestRequests:
             arrays["values"], session.quality_surface(0).values
         )
         assert arrays["values"].shape == (41, 41)
+        values = {"samples": 5, "layer": "mag", "points": 9, "fast": True}
+        _, arrays = ask(handler, {"op": "surface", "line": 0, **values})
+        np.testing.assert_array_equal(
+            arrays["values"], session.quality_surface(0, **values).values
+        )
 
     def test_arrows_are_answered(self) -> None:
         handler, session = loaded()

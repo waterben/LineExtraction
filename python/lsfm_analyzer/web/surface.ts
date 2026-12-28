@@ -7,8 +7,39 @@ import { choice, control, short, show } from "./controls";
 import { Latest, type Wanted } from "./latest";
 import type { Header, Reply } from "./transport";
 
-/** The values of the quality surface, as the page starts with them. */
-const SURFACE = { shift: 1, rotation: 1, samples: 41, interpolation: "bilinear" };
+/**
+ * The values of the quality surface, as the page starts with them: `source` is
+ * what its values are read from, and `count` tells that `step` is a number of
+ * samples along the line, not their distance in pixels.
+ */
+const SURFACE = {
+  shift: 1,
+  rotation: 1,
+  samples: 41,
+  interpolation: "bilinear",
+  source: "sobel",
+  step: 1,
+  count: false,
+  fast: false,
+};
+
+/** The sources of the surface's values: the Sobel magnitude or a layer. */
+const SOURCES = ["sobel", "mag"];
+
+/** How the surface is drawn, and what is drawn around it. */
+const STYLES = ["filled mesh", "filled", "wireframe", "hidden line", "points"] as const;
+const FRAMES = ["frame", "box", "none"] as const;
+
+interface Look {
+  style: (typeof STYLES)[number];
+  frame: (typeof FRAMES)[number];
+}
+
+/** The views from a side, along the rotations and along the shifts. */
+const SIDES = {
+  shift: { azimuth: 0, elevation: 0 },
+  rotation: { azimuth: -90, elevation: 0 },
+};
 
 type SurfaceValues = typeof SURFACE;
 
@@ -57,12 +88,14 @@ type Place = [x: number, y: number, near: number];
  * @param surface - What to draw, or null to clear.
  * @param azimuth - Degrees about the upright axis.
  * @param elevation - Degrees from the side, 0, to the top, 90.
+ * @param look - How the surface and what surrounds it are drawn.
  */
 function drawSurface(
   element: HTMLCanvasElement,
   surface: Surface | null,
   azimuth: number,
   elevation: number,
+  look: Look,
 ): void {
   const ratio = window.devicePixelRatio;
   const width = element.clientWidth;
@@ -125,11 +158,23 @@ function drawSurface(
     [1, 1],
     [-1, 1],
   ];
-  path(
-    corners.map(([x, y]) => project(x, y, floor)),
-    true,
-  );
-  context.stroke();
+  const ring = (z: number) => {
+    path(
+      corners.map(([x, y]) => project(x, y, z)),
+      true,
+    );
+    context.stroke();
+  };
+  if (look.frame !== "none") {
+    ring(floor);
+  }
+  if (look.frame === "box") {
+    ring(-floor);
+    for (const [x, y] of corners) {
+      path([project(x, y, floor), project(x, y, -floor)], false);
+      context.stroke();
+    }
+  }
 
   const places: Place[] = [];
   const along = (index: number) => (2 * index) / (samples - 1) - 1;
@@ -155,7 +200,8 @@ function drawSurface(
   cells.sort((one, other) => one.near - other.near);
   context.lineJoin = "round";
   context.lineWidth = samples > 61 ? 0.25 : 0.6;
-  context.strokeStyle = "rgba(0, 0, 0, 0.45)";
+  const mesh = "rgba(0, 0, 0, 0.45)";
+  const { style } = look;
   for (const { first, share } of cells) {
     path(
       [
@@ -166,9 +212,29 @@ function drawSurface(
       ],
       true,
     );
-    context.fillStyle = colorOf(share);
-    context.fill();
+    if (style === "points") {
+      continue;
+    }
+    if (style !== "wireframe") {
+      // a hidden line's cells are filled with the background, to hide the far
+      context.fillStyle = style === "hidden line" ? "#fff" : colorOf(share);
+      context.fill();
+    }
+    // a filled cell is stroked in its own color, to close the seams
+    context.strokeStyle =
+      style === "filled mesh"
+        ? mesh
+        : style === "filled" || style === "wireframe"
+          ? colorOf(share)
+          : "#333";
     context.stroke();
+  }
+  if (style === "points") {
+    values.forEach((value, index) => {
+      const [x, y] = places[index];
+      context.fillStyle = colorOf((value - least) / range);
+      context.fillRect(x - 1.5, y - 1.5, 3, 3);
+    });
   }
 
   // the axes are the edges of the floor that are nearest, and the upright one
@@ -178,6 +244,10 @@ function drawSurface(
   const [leftX, leftY] = corners.reduce((one, other) =>
     project(...other, floor)[0] < project(...one, floor)[0] ? other : one,
   );
+  if (look.frame === "none") {
+    drawMarks();
+    return;
+  }
   context.lineWidth = 1;
   context.strokeStyle = "#555";
   context.fillStyle = "#333";
@@ -216,7 +286,9 @@ function drawSurface(
   context.textBaseline = "middle";
   context.fillText(short(top), head[0] - 4, head[1]);
 
-  const mark = (x: number, y: number, value: number, color: string) => {
+  drawMarks();
+
+  function mark(x: number, y: number, value: number, color: string): void {
     if (![x, y, value].every(Number.isFinite)) {
       return;
     }
@@ -233,14 +305,18 @@ function drawSurface(
     context.lineWidth = 1.5;
     context.stroke();
     context.lineWidth = 1;
-  };
-  mark(0, 0, surface.value, "#fff");
-  mark(
-    surface.bestShift / shift,
-    surface.bestRotation / rotation,
-    surface.bestValue,
-    "#ff00ff",
-  );
+  }
+
+  /** The marks of the line's and of the best position. */
+  function drawMarks(): void {
+    mark(0, 0, surface!.value, "#fff");
+    mark(
+      surface!.bestShift / shift,
+      surface!.bestRotation / rotation,
+      surface!.bestValue,
+      "#ff00ff",
+    );
+  }
 }
 
 /** A request of a quality surface. */
@@ -260,6 +336,10 @@ export const SURFACE_HTML = `
     <span><span class="dot"></span><span data-testid="surface-current"></span></span>
     <span><span class="dot best"></span><span data-testid="surface-best"></span></span>
     <span data-testid="surface-range"></span>
+    <label>plot <select data-testid="surface-style"></select></label>
+    <label>axes <select data-testid="surface-frame"></select></label>
+    <button type="button" data-testid="surface-side-shift">Shift side</button>
+    <button type="button" data-testid="surface-side-rotation">Rotation side</button>
     <button type="button" data-testid="surface-reset">Reset view</button>
   </div>
 `;
@@ -269,6 +349,8 @@ export const SURFACE_STYLE = `
   figure canvas.surface { cursor: grab; }
   .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
   .marks { padding: 2px 8px 4px; font-variant-numeric: tabular-nums; }
+  .marks label { display: flex; gap: 4px; align-items: center; }
+  .marks select { margin: 0; font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
   .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
   .dot.best { background: #ff00ff; }
@@ -286,6 +368,8 @@ export interface SurfaceHost {
   move(): Record<string, number> | null;
   /** Counts the images, to tell what belongs to which. */
   version(): number;
+  /** Counts the detections, whose layers a surface can be read from. */
+  generation(): number;
   /** Whether the view is shown; a hidden one asks for nothing. */
   open(): boolean;
   /** Whether a change or a detection is under way, which drops the lines. */
@@ -305,6 +389,7 @@ export class SurfaceView {
   private drawn: (SurfaceWanted & { data: Surface }) | null = null;
   private readonly surfaces: Latest<SurfaceWanted>;
   private sight = { ...FIRST_SIGHT };
+  private look: Look = { style: "filled mesh", frame: "frame" };
   private readonly canvas: HTMLCanvasElement;
   /** Whether the surface is to be drawn before the next frame. */
   private turning = false;
@@ -366,14 +451,21 @@ export class SurfaceView {
           return null;
         }
         const values = this.values;
-        const header: Header = { op: "surface", line, ...values };
+        const { source, step, count, ...rest } = values;
+        const header: Header = { op: "surface", line, ...rest };
+        header[count ? "points" : "step"] = step;
+        if (source !== "sobel") {
+          header.layer = source;
+        }
         const move = host.move();
         if (move !== null) {
           header.move = { ...move };
         }
         const row = Array.from(host.lines().subarray(6 * line, 6 * line + 6));
-        const key = JSON.stringify([host.version(), row, header]);
-        const basis = JSON.stringify([host.version(), line, row, header.move]);
+        // a layer is another one after another detection
+        const found = header.layer === undefined ? 0 : host.generation();
+        const key = JSON.stringify([host.version(), found, row, header]);
+        const basis = JSON.stringify([host.version(), found, line, row, header.move]);
         return { header, key, basis, line, values };
       },
       ask: (header) => host.ask(header),
@@ -462,7 +554,8 @@ export class SurfaceView {
     const { azimuth, elevation } = this.sight;
     this.canvas.dataset.view = `${azimuth},${elevation}`;
     const data = this.given ?? this.drawn?.data ?? null;
-    drawSurface(this.canvas, data, azimuth, elevation);
+    Object.assign(this.canvas.dataset, this.look);
+    drawSurface(this.canvas, data, azimuth, elevation, this.look);
   }
 
   private showValues(): void {
@@ -474,16 +567,57 @@ export class SurfaceView {
   /** Add the controls of the values, and let the mouse turn the surface. */
   private build(): void {
     const box = this.find("surface-values");
-    const labels = { shift: "shift (px)", rotation: "rotation (\u00b0)", samples: "samples" };
+    const labels = {
+      shift: "shift (px)",
+      rotation: "rotation (\u00b0)",
+      samples: "samples",
+      step: "line step",
+      count: "step is a count",
+      fast: "fast",
+    };
     const entered = (name: keyof SurfaceValues, value: unknown) => {
       this.values = { ...this.values, [name]: value };
       this.showValues();
       this.host.clearError();
       this.show();
     };
-    for (const name of ["shift", "rotation", "samples"] as const) {
+    for (const name of ["shift", "rotation", "samples", "step"] as const) {
       control(box, `surface-${name}`, labels[name], "number", (value) => {
         entered(name, value);
+      });
+    }
+    for (const name of ["count", "fast"] as const) {
+      control(box, `surface-${name}`, labels[name], "checkbox", (value) => {
+        entered(name, value);
+      });
+    }
+    const select = (name: string, choices: readonly string[], chosen: string) => {
+      const element = this.find<HTMLSelectElement>(name);
+      element.append(...choices.map((each) => new Option(each)));
+      element.value = chosen;
+      return element;
+    };
+    const source = document.createElement("select");
+    source.dataset.testid = "surface-source";
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("source", source);
+    box.append(sourceLabel);
+    select("surface-source", SOURCES, this.values.source);
+    source.addEventListener("change", () => entered("source", source.value));
+    for (const [name, choices] of [
+      ["style", STYLES],
+      ["frame", FRAMES],
+    ] as const) {
+      const element = select(`surface-${name}`, choices, this.look[name]);
+      element.addEventListener("change", () => {
+        this.look = { ...this.look, [name]: element.value };
+        this.draw();
+      });
+    }
+    for (const side of ["shift", "rotation"] as const) {
+      this.find(`surface-side-${side}`).addEventListener("click", () => {
+        this.sight = { ...SIDES[side] };
+        this.draw();
       });
     }
     const interpolation = choice(box, "surface-interpolation", "interpolation");

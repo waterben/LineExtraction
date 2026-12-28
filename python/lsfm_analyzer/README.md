@@ -38,8 +38,9 @@ pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
 lsfm-analyzer   # starts the web server and opens its page
 ```
 
-The installed package has the parameter presets inside; JupyterLab for the widget
-is not among its requirements.
+The installed package has the parameter presets and the two
+[examples](#examples) with ground truth inside; JupyterLab for the widget is not
+among its requirements.
 
 ## Usage
 
@@ -69,7 +70,21 @@ lines = session.detect()  # (n, 6): x1, y1, x2, y2, normal_x, normal_y
 shown = session.layer_image("mag")  # 8 bit, shown.lowest to shown.highest
 value = session.layer_value("mag", 10, 20)  # the exact value at x, y
 mean, deviation = session.profile(0, [-2, 0, 2], layer="mag")
+session.reset_parameters()  # back to a new detector's values
 ```
+
+A scaled image is resampled as `interpolation` says: `linear`, the default,
+`nearest`, `cubic`, `area` or `lanczos`, set by
+`session.set_preprocessing(scale=2.0, interpolation="cubic")`.
+
+### Examples
+
+`session.load_example(name)` loads one of the example images,
+`lsfm_analyzer.examples.available()` lists them: `easy` and `hard`, two synthetic
+images that come with the ground truth of their lines, and in a checkout the
+photos and drawings of [`resources`](../../resources/README.md): `windmill`,
+`office`, `circle` and `step line`. Without ground truth of its own, the ground
+truth there is stays.
 
 The lines of a detection can be changed:
 
@@ -98,9 +113,12 @@ Shift and rotation mean what they do for a move, and `move=` samples around
 where a move would put the line. `shift` is above 0 and at most 20 pixels,
 `rotation` above 0 and at most 45 degrees, `samples` an odd number from 3 to
 101, and `interpolation` one of `nearest`, `nearest_round`, `bilinear` (the
-default) and `bicubic`. The best position is the one `Optimize position` with
-the same values would move the line to; a value of the grid can be higher. No
-line changes.
+default) and `bicubic`. `layer` takes the values of a detector's layer, such as
+`mag`, in place of the linear Sobel magnitude. Along a line, one sample is read
+every `step` pixels, 1 by default, or `points` samples from end to end, and
+`fast` samples at whole pixels. The best position is the one `Optimize position`
+with the same values and its default stop settings would move the line to; a
+value of the grid can be higher. No line changes.
 
 The gradient of the prepared image can be had as arrows, without a detection:
 
@@ -371,6 +389,9 @@ without colors, a gray array or a file of gray values, it raises
 `AnalyzerError`. The colors get their own noise, drawn when such a detector
 first needs it and kept until the image, the scale or the noise changes.
 `prepared_image` is the gray image whatever the detector.
+`session.has_colors` tells whether the loaded image has colors, and
+`session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
+blur applied.
 
 ## Comparing detectors
 
@@ -690,7 +711,8 @@ not stay for the next one.
 
 `run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
 `selected`, the row of the selected line or `None`; `layers`, the names of the
-detector's layers; and `layer(name)`. Every array is a copy. It returns `None`
+detector's layers; `layer(name)`; and `parameters`, the values of the detector's
+parameters by name. Every array is a copy. It returns `None`
 to change and show nothing, a [result to show](#what-a-tool-shows),
 `Lines(array)`, or a list of these with `Lines` once at most. `Lines` takes an
 array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
@@ -777,6 +799,10 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | `Optimize position` | `shift` (1), `rotation` (1) | how far a line may move, in pixels and degrees either way |
 | | `interpolation` (`bilinear`) | `nearest`, `nearest_round`, `bilinear` or `bicubic`; the nearest ones seldom move a line |
 | | `selected_only` (false) | the selected line alone; without one the run is refused |
+| | `source` (`sobel`) | the linear Sobel magnitude, or `mag`, the detector's layer |
+| | `auto_rotation` (false) | turn by at most `atan(1 / floor(k / 2))` degrees for the detector's `grad_kernel_size` `k`, in place of `rotation`; refused for a detector without one |
+| | `step` (1), `points` (0), `fast` (false) | pixels between two samples along a line, or `points` samples in its place; `fast` reads at whole pixels |
+| | `stop` (`delta`), `stop_delta` (1e-7), `max_iterations` (0) | stop where the value or the `gradient` changes less than `stop_delta`, after `max_iterations` at most, 0 for the library's limit |
 | `Join broken lines` | `max_dist` (20) | the largest distance between two ends, in pixels |
 | | `angle_error` (5), `distance_error` (3) | the largest angle in degrees, and distance beside each other in pixels |
 | | `parallel_error` (10) | the largest gap along the lines without the gradient, in pixels |
@@ -789,8 +815,9 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | | `tau` (22.5), `p` (0.125) | for `orientation`: the angle tolerance in degrees, and the chance of agreeing |
 
 `Optimize position` and a join read the linear Sobel magnitude of the prepared
-image, so that both mean the same with every detector: the layer `mag` of the
-detectors here holds the squared magnitude. The filter's `contrast` reads the
+image, so that both mean the same with every detector: the layer `mag` of most
+detectors here holds the squared magnitude. `Optimize position` reads that layer
+instead on request. The filter's `contrast` reads the
 detector's layer `qmag`, `nmag` or `mag`, the first it has, else that Sobel
 magnitude; it judges by the order of the values, which squaring keeps. The significance of a line depends on all the lines
 there are. `orientation` counts the better of a line's two sides, as the side a
@@ -888,14 +915,18 @@ profiles can hold NaN.
 | `op` | Fields (optional in brackets) | Answer |
 | --- | --- | --- |
 | `load_image` | [`array`]; one buffer | |
+| `examples` | | `examples`: `name`, `truth` (whether it has ground truth) each |
+| `load_example` | `name` | |
 | `image` | | array `image` |
-| `prepared_image` | | array `prepared_image` |
-| `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
-| `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
+| `prepared_image` | | `colored` (whether the image has colors), array `prepared_image` |
+| `color_image` | | array `color_image`, `(h, w, 3)` in RGB |
+| `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur`, `interpolation` |
+| `set_preprocessing` | [`scale`], [`noise`], [`blur`], [`interpolation`] | `preprocessing` |
 | `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
 | `set_detector` | `detector` | `detector`, `presets`, `profile`, `color` |
 | `parameters` | | `parameters`: `name`, `type`, `value`, `description` each |
 | `set_parameters` | `values`, a dict by name | `parameters` |
+| `reset_parameters` | | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
 | `suggest_profile` | | `contrast`, `noise_level`, `edge_density`, `dynamic_range`, `detail`, `gap_tolerance`, `min_length`, `precision`, `contrast_factor`, `noise_factor` |
 | `apply_profile` | [`detail`], [`gap_tolerance`], [`min_length`], [`precision`], [`contrast_factor`], [`noise_factor`] | `parameters` |
@@ -908,7 +939,7 @@ profiles can hold NaN.
 | `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
 | `csv` | | array `text`, the CSV of the lines in UTF-8 |
 | `latex` | four buffers, `float64`: `before_values` (k, 5), `before_lines` (k, 6), `after_values`, `after_lines` | array `text`, the tables in UTF-8 |
-| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
+| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`], [`layer`], [`step`], [`points`], [`fast`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
 | `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
 | `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
@@ -1191,12 +1222,17 @@ What the page shows and does is specified in
 
 The page at the server's address is one view on one session:
 
-- **Load** an image with the file button, or drop it onto the page. It is shown
-  fitted; the wheel zooms about the pointer and dragging pans.
+- **Load** an image with the file button, drop it onto the page, or choose one of
+  the [examples](#examples) under `example`; `easy` and `hard` bring their
+  ground truth for the tab `Evaluate`. It is shown fitted; the wheel zooms about
+  the pointer and dragging pans.
+- **Help**, a section that is closed at first, states what each part does.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
   preset and each of the detector's parameters, whose tooltips say what they do.
   `detector` offers every [detector](#detectors) of the session, the added ones
-  too. `preset` is disabled for a detector without presets, and `LsdEL RCMG`
+  too. **Reset parameters** goes back to the detector's own values. `scaling`
+  chooses how a scaled image is resampled. `preset` is disabled for a detector
+  without presets, and `LsdEL RCMG`
   reports that it needs a color image where the image has no colors. Every change
   detects again, as **Detect** does. One detection runs at a time: what is changed
   meanwhile is detected together, once, with the latest values. A value the core
@@ -1214,23 +1250,17 @@ The page at the server's address is one view on one session:
   profile has the controls disabled.
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
-  highest. The pointer reads the pixel's position and value.
+  highest, unless [`colors`](#display) chooses another map. The pointer reads
+  the pixel's position and value.
 - **Arrows** of the gradient are drawn in green over the image and under the
   lines while `arrows` beside `shown` is ticked, with the values `cell`,
   `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
-  with the image fitted, where a session's default is 1.
-- **Display**, a section that is closed at first, chooses how the lines are
-  drawn: `line color`, orange at first, for lines, normals and marks; `lines`,
-  which hides them, and a hidden line cannot be picked or dragged in the image;
-  `normals`, each from its line's middle, `normal length` image pixels long, 10
-  at first, from 1 to 99; and `marks`, a square at each line's start and an
-  arrowhead at its end. The selected line keeps its own color, and the lines of
-  `Show before` their cyan. `grid`, off at first, draws lines at round image
-  coordinates over the image and under the arrows and lines, 1, 2 or 5 times a
-  power of ten image pixels apart and at least 50 screen pixels, so that zooming
-  in makes them finer. The choices detect nothing and are not stored.
+  with the image fitted, where a session's default is 1. `color` draws them in
+  another color.
+- [**Display**](#display), a section that is closed at first, chooses how the
+  image and the lines are drawn.
 - **Inspect** a line: click it in the image or in the table below. It is marked
   in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
   deviation of the shown image or layer along the line shifted by -5 to 5
@@ -1249,6 +1279,36 @@ higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
 
+### Display
+
+The choices of the section `Display` change what is drawn and nothing else:
+none of them detects, and none is stored.
+
+- **Image.** `image`, ticked at first, shows the image or the layer; without it
+  the lines, arrows and grid stand on the dark background. `in color` draws the
+  image of a color file or array in its colors, with the preprocessing applied;
+  it is disabled for an image without colors. A detector reads them or not as
+  before. `smooth` blends neighboring pixels where the image is zoomed in,
+  where else each pixel is a square of one value.
+- **Colors.** `colors` draws the image or the layer through a color map: `auto`,
+  the image gray and a layer in `jet`; `gray`; `jet`, blue to red; `hot`, black
+  over red and yellow to white; `cold`, black over blue and cyan to white; and
+  `hues`, round the circle of hues, for a layer of angles such as `dir`. An
+  image drawn `in color` keeps its colors.
+- **Lines.** `line color`, orange at first, for lines, normals and marks;
+  `lines`, which hides them, and a hidden line cannot be picked or dragged in
+  the image; `normals`, each from its line's middle, `normal length` image
+  pixels long, 10 at first, from 1 to 99; and `marks`, a square at each line's
+  start and an arrowhead at its end. The selected line keeps its own color, and
+  the lines of `Show before` their cyan.
+- **Grid.** `grid`, off at first, draws lines at round image coordinates over
+  the image and under the arrows and lines, 1, 2 or 5 times a power of ten
+  image pixels apart and at least 50 screen pixels, so that zooming in makes
+  them finer.
+- **View.** **Fit image** shows the whole image again, and **Zoom to line**
+  brings the selected line into the middle, as large as it fits with a margin
+  of 8 image pixels, at most 64 screen pixels per image pixel.
+
 ### The profile of a line
 
 Ticking `full` above the profile makes room for all of it, of the shown image or
@@ -1259,6 +1319,9 @@ layer:
   samples along the line, 1, at least 0.1; and the interpolation, `bilinear`.
   They apply to the folded profile too, and a value outside its range is set to
   the nearest one inside.
+- **Plot.** `deviation`, ticked at first, draws it around the mean. `auto fit`,
+  ticked at first, scales the plot across the line to what it draws; unticked,
+  the axis stays as it was, to compare lines, until **Fit**.
 - **Across** the line: the mean over the offsets, the deviation around it, and
   in red the cross-section, the values at one position.
 - **Along** the line: its own values, at offset 0, with the position marked. A
@@ -1278,7 +1341,14 @@ grid of shifts and rotations, as filled and meshed cells colored from blue to
 red by their height.
 
 - **Values.** `shift (px)` and `rotation`, the range to either side, 1 and 1;
-  `samples` on each, 41; and the interpolation, `bilinear`.
+  `samples` on each, 41; `line step`, the pixels between two samples along the
+  line, 1, or with `step is a count` the number of them; `fast`; the
+  interpolation, `bilinear`; and the `source`, `sobel` or the detector's layer
+  `mag`.
+- **Drawing.** `plot` draws the surface as `filled mesh`, `filled`, `wireframe`,
+  `hidden line` or `points`, and `axes` as the `frame` of the floor with the
+  upright axis, a `box` or `none`. **Shift side** and **Rotation side** look at
+  it from the side, along the rotations and along the shifts.
 - **Marks.** A white dot is the line as it is, a magenta one the position
   `Optimize position` with the same values would move it to. Both are written
   below, with the least and the largest value of the grid.
@@ -1291,6 +1361,11 @@ asked for only while it is shown, one request at a time, as the profile is not
 while the surface is.
 
 ### Changing lines
+
+`table columns`, at the top of the tab `Lines`, states for each line of the
+table its `ends` (`x1`, `y1`, `x2`, `y2`, length and angle) or its `geometry`
+(the distance from the origin along the normal, the normal `nx`, `ny`, the center
+`cx`, `cy` and the length).
 
 The tab `Lines` changes the selected line by a shift along its normal, a
 rotation and a move of either end, as [a session does](#usage). Each has a

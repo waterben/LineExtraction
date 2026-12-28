@@ -257,3 +257,91 @@ it, and SHALL show what it refuses beside its controls.
 #### Scenario: It is stopped
 - **WHEN** a person stops it and selects another line
 - **THEN** it shows nothing
+
+### Requirement: How the image is drawn is chosen
+The front end SHALL let a person hide the image, smooth it, draw it in its colors where it has any, draw it or a layer through a color map, and choose the color of the gradient arrows. These choices SHALL NOT start a detection.
+
+#### Scenario: An image in color
+- **WHEN** a person ticks `in color` on an image with colors
+- **THEN** the image is drawn in its colors, with the preprocessing applied
+
+#### Scenario: An image without colors
+- **WHEN** the image has no colors
+- **THEN** `in color` is disabled
+
+#### Scenario: A color map
+- **WHEN** a person chooses a color map
+- **THEN** the image or the shown layer is drawn through it, and nothing is asked of the session
+
+#### Scenario: The image is hidden
+- **WHEN** a person unticks `image`
+- **THEN** the lines stay, on the background
+
+#### Scenario: The image is smoothed
+- **WHEN** a person ticks `smooth` while zoomed in
+- **THEN** neighboring pixels blend
+
+#### Scenario: Another arrow color
+- **WHEN** a person chooses another arrow color
+- **THEN** the arrows are drawn in it
+
+### Requirement: The view goes to the image or a line
+The front end SHALL bring on request the whole image or the selected line into the view.
+
+#### Scenario: To a line and back
+- **WHEN** a person selects a line, zooms to it and then fits the image
+- **THEN** the line is in the middle of the view, and afterwards the image is fitted again
+
+### Requirement: The quality surface is computed and drawn as chosen
+The front end SHALL let a person choose the surface's source, how it samples along a line, how it is drawn and what is drawn around it, and look at it from either side. Choices of drawing and of view SHALL NOT ask the session for anything.
+
+#### Scenario: Another source and sampling
+- **WHEN** a person chooses the detector's layer and a number of samples
+- **THEN** the surface is that of the layer with that many samples along the line
+
+#### Scenario: Another style
+- **WHEN** a person chooses another style, frame or side
+- **THEN** the surface is drawn so, and nothing is asked
+
+### Requirement: The profile plot is drawn as chosen
+The front end SHALL let a person hide the deviation of the profile across a line and hold its axis until it is fitted again.
+
+#### Scenario: The deviation is hidden
+- **WHEN** a person unticks `deviation`
+- **THEN** the mean is drawn without it
+
+#### Scenario: The axis is held
+- **WHEN** a person unticks `auto fit`
+- **THEN** the axis stays until **Fit** or `auto fit`
+
+### Requirement: Examples are loaded
+The front end SHALL offer the example images by name and load a chosen one, with its ground truth where it has one. It SHALL NOT send a path.
+
+#### Scenario: An example with ground truth
+- **WHEN** a person chooses such an example
+- **THEN** its image is detected and its ground truth is there to evaluate against
+
+### Requirement: Scaling is chosen and parameters are reset
+The front end SHALL let a person choose how a scaled image is resampled and set the detector's parameters back to those of a new detector.
+
+#### Scenario: Another scaling
+- **WHEN** a person chooses another interpolation of a scaled image
+- **THEN** the image is prepared with it and detected again
+
+#### Scenario: Parameters are reset
+- **WHEN** a person resets the parameters after changing one
+- **THEN** each control states the detector's own value
+
+### Requirement: The table states a line's geometry
+The front end SHALL let a person have the line table state each line's distance from the origin, normal and center in place of its ends.
+
+#### Scenario: Geometry
+- **WHEN** a person chooses the geometry columns
+- **THEN** each row states distance, normal, center and length
+
+### Requirement: The page explains its parts
+The front end SHALL offer a help section that states what each part of the page does.
+
+#### Scenario: Help is opened
+- **WHEN** a person opens the help
+- **THEN** each part is described

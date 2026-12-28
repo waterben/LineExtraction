@@ -9,6 +9,7 @@ py_library(
     srcs = [
         "__init__.py",
         "comparison.py",
+        "examples.py",
         "export.py",
         "installed.py",
         "pair.py",
@@ -20,8 +21,16 @@ py_library(
     ],
     data = [
         "py.typed",
+        "//resources:circle",
+        "//resources:office",
         "//resources:presets",
         "//resources:search_spaces",
+        "//resources:step_line",
+        "//resources:synthetic_challenge",
+        "//resources:synthetic_challenge_gt",
+        "//resources:synthetic_simple",
+        "//resources:synthetic_simple_gt",
+        "//resources:windmill",
     ],
     imports = [".."],
     deps = [
@@ -110,9 +119,29 @@ filegroup(
         "static/index.html",
         "static/pair.html",
         "static/viewer.js",
+        ":packaged_examples",
         ":packaged_presets",
         ":packaged_search_spaces",
     ],
+)
+
+# The examples with ground truth, which are the project's own drawings; the
+# photos among the examples stay in the repository.
+genrule(
+    name = "packaged_examples",
+    srcs = [
+        "//resources:synthetic_challenge",
+        "//resources:synthetic_challenge_gt",
+        "//resources:synthetic_simple",
+        "//resources:synthetic_simple_gt",
+    ],
+    outs = [
+        "examples/synthetic_challenge.png",
+        "examples/synthetic_challenge_gt.csv",
+        "examples/synthetic_simple.png",
+        "examples/synthetic_simple_gt.csv",
+    ],
+    cmd = "cp $(SRCS) $(RULEDIR)/examples/",
 )
 
 genrule(
