@@ -5404,6 +5404,10 @@ var Viewer = class {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers);
       this.showTools(tools.header.tools);
@@ -6559,6 +6563,7 @@ var Viewer = class {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors();
         }
         image = this.prepared;
       } else {
