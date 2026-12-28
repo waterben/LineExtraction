@@ -8,6 +8,8 @@
  * registry to take it.
  */
 
+import { Compare, type Part } from "./compare";
+
 /** The header of a request or of an answer. */
 export type Header = Record<string, unknown>;
 
@@ -550,6 +552,15 @@ class Canvas {
   private readonly partnerLayout: WebGLVertexArrayObject;
   private partnerCount = 0;
   private alone = false;
+  /** What other parts of the view draw over the lines, by their names. */
+  private readonly extras = new Map<
+    string,
+    (Omit<Part, "ends"> & {
+      layout: WebGLVertexArrayObject;
+      buffer: WebGLBuffer;
+      count: number;
+    })[]
+  >();
   private press: {
     x: number;
     y: number;
@@ -746,6 +757,35 @@ class Canvas {
       this.height = height;
       this.fit();
     }
+  }
+
+  /** Draw segments over the lines under a name, or with null take them away. */
+  setExtra(name: string, parts: Part[] | null): void {
+    const gl = this.gl;
+    for (const { layout, buffer } of this.extras.get(name) ?? []) {
+      gl.deleteVertexArray(layout);
+      gl.deleteBuffer(buffer);
+    }
+    const made = (parts ?? []).map(({ ends, ink, halfWidth }) => {
+      const layout = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(layout);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+      gl.vertexAttribDivisor(0, 1);
+      return { layout, buffer, count: ends.length / 4, ink, halfWidth };
+    });
+    const key = `extra${name[0].toUpperCase()}${name.slice(1)}`;
+    if (made.length === 0) {
+      this.extras.delete(name);
+      delete this.element.dataset[key];
+    } else {
+      this.extras.set(name, made);
+      this.element.dataset[key] = String(made.reduce((sum, { count }) => sum + count, 0));
+    }
+    this.redraw();
   }
 
   /** Give the graphics context back, of which a browser has only so many. */
@@ -1396,6 +1436,9 @@ class Canvas {
         gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 1, 1, 1);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
       }
+    }
+    for (const part of [...this.extras.values()].flat()) {
+      this.drawEnds(part.layout, part.count, part.ink, part.halfWidth);
     }
     if (this.crossShown) {
       gl.bindVertexArray(this.crossLayout);
@@ -2670,6 +2713,7 @@ class Viewer {
   private arrowsShown: { key: string; values: ArrowValues } | null = null;
   private readonly arrows: Latest<Wanted & { values: ArrowValues }>;
   private readonly evaluation: Evaluation;
+  private readonly comparing: Compare;
 
   constructor(
     private readonly root: ShadowRoot,
@@ -2722,6 +2766,14 @@ class Viewer {
     this.buildArrows();
     this.buildProfile();
     this.buildSurface();
+    this.comparing = new Compare({
+      root,
+      ask: (header) => this.ask(header),
+      apply: (requests) => this.applySettings(requests),
+      draw: (name, parts) => this.canvas.setExtra(name, parts),
+      // the graph is of the lines as the session holds them
+      settled: () => this.changeable() && this.editing === 0,
+    });
     this.buildTabs();
     this.buildMove();
     this.buildActions();
@@ -2893,7 +2945,27 @@ class Viewer {
 
   dispose(): void {
     this.listener = {};
+    this.comparing.dispose();
     this.canvas.dispose();
+  }
+
+  /** Change the settings as the tab `Compare` asks, then show them anew. */
+  private async applySettings(requests: Header[]): Promise<void> {
+    this.dropMove();
+    this.preset.value = "";
+    let failure: unknown;
+    try {
+      for (const request of requests) {
+        await this.ask(request);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    // reads the settings and detects where the change has dropped the lines
+    await this.read("show");
+    if (failure !== undefined) {
+      this.report(failure, false);
+    }
   }
 
   private async setDetector(): Promise<void> {
@@ -3146,6 +3218,8 @@ class Viewer {
     for (const { name, value } of this.parameters) {
       show(this.find(`param-${name}`), value);
     }
+    const detectors = [...this.detector.options].map((option) => option.value);
+    this.comparing.offer(detectors, this.detector.value, this.parameters);
   }
 
   private find<T extends HTMLElement>(name: string): T {
@@ -3245,6 +3319,7 @@ class Viewer {
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
+    this.comparing.update();
   }
 
   private busy(): boolean {
@@ -3325,6 +3400,9 @@ class Viewer {
     this.hideScript();
     this.selected = -1;
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     this.showEditing();
     if (dropped) {
       this.listener.dropped?.(stale);
@@ -3362,6 +3440,9 @@ class Viewer {
     this.canvas.place(this.preview);
     this.table.select(this.selected);
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
       this.listener.moved?.(line, Array.from(values));
@@ -3402,6 +3483,7 @@ class Viewer {
       this.replacing -= replaces;
       this.showBusy();
       this.evaluation.update();
+      this.comparing.update();
     }
   }
 
@@ -3508,6 +3590,7 @@ class Viewer {
         }
         if (chosen.id.startsWith("tab-")) {
           this.evaluation.open(chosen.id === "tab-evaluate");
+          this.comparing.open(chosen.id === "tab-compare");
         }
         if (chosen.id.startsWith("show-")) {
           this.find("full-switch").hidden = this.surfaceOpen();
@@ -3922,6 +4005,7 @@ class Viewer {
     this.analysis.forget();
     this.showAnalysis(null);
     this.clearSurface();
+    this.comparing.imageChanged();
   }
 
   /** Add the switch of the gradient arrows and the controls of their values. */

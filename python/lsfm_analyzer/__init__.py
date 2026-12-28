@@ -23,6 +23,7 @@ Usage::
     session.load_ground_truth(csv_file_bytes)  # to measure the lines against
     scores = session.evaluate()  # precision, recall, and each line's partner
     found = session.match_ground_truth()  # found.pairs and found.values
+    graph = session.line_graph()  # which lines are connected, and where
     entries = compare(session, ["LsdCC", "LsdEL"])  # several detectors
     best = search_parameters(session, samples=200)  # against the ground truth
     best.apply(session)
@@ -58,6 +59,7 @@ from lsfm_analyzer.session import (
     Evaluation,
     Layer,
     LayerImage,
+    LineGraph,
     Matches,
     Parameter,
     Preprocessing,
@@ -91,6 +93,7 @@ __all__ = [
     "Integer",
     "Layer",
     "LayerImage",
+    "LineGraph",
     "Lines",
     "Marks",
     "Matches",

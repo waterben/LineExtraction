@@ -163,6 +163,13 @@ _MIN_LENGTH = 1e-9
 #: The values of a move, in the order they apply.
 _MOVE_KEYS = ("shift", "rotate", "start", "end")
 
+#: The layer of the edge segments, which a detector that links edge pixels
+#: offers besides its image layers.
+_EDGE_SEGMENTS = "edge_segments"
+
+#: How many levels of the display range tell neighboring edge segments apart.
+_SEGMENT_LEVELS = 6
+
 #: The tools every session offers, which no added one replaces.
 _BUILT_IN: tuple[type[Tool], ...] = (
     FlipNormals,
@@ -805,6 +812,24 @@ def _literal(value: float | int | bool | str) -> str:
     return repr(value)
 
 
+@dataclass(frozen=True, eq=False)
+class LineGraph:
+    """Which lines are connected, as :meth:`Session.line_graph` gives it.
+
+    :param positions: (n, 2) float64, the image position of each node.
+    :param types: The type of each node, a name of ``le_lsd.LineNodeType``:
+        ``"Endpoint"`` where one line ends and meets no other, ``"Bend"`` and
+        ``"Corner"`` where two pieces of one edge meet, and ``"L"``, ``"T"``,
+        ``"Y"``, ``"X"`` or ``"Multi"`` where different edges do.
+    :param links: (k, 4) float64, one row per line at a node: the node's
+        position, then the point of the line that belongs to it.
+    """
+
+    positions: NDArray[np.float64]
+    types: tuple[str, ...]
+    links: NDArray[np.float64]
+
+
 class Session:
     """One open analyzer.
 
@@ -999,6 +1024,15 @@ class Session:
         :raises AnalyzerError: If no image is loaded.
         """
         return self._loaded().copy()
+
+    @_locked
+    def _image_key(self) -> object:
+        """Give what stands for the prepared image, ``None`` without one.
+
+        It is another object once the image or its preprocessing has changed, so
+        a job can tell whether its results are still of the image shown.
+        """
+        return self._prepared
 
     @property
     @_locked
@@ -2377,10 +2411,67 @@ class Session:
 
     def _listed_layers(self) -> list[Layer]:
         detector = self._instances[self._detector]
-        return [
+        layers = [
             Layer(entry.name, entry.description)
             for entry in detector.image_data_descriptor()
         ]
+        own = any(layer.name == _EDGE_SEGMENTS for layer in layers)
+        if hasattr(detector, "segment_map") and not own:
+            layers.append(
+                Layer(
+                    _EDGE_SEGMENTS,
+                    "The edge segments the lines were fitted to: at each pixel "
+                    "the segment's index, -1 outside every segment.",
+                )
+            )
+        return layers
+
+    @_locked
+    def line_graph(self) -> LineGraph:
+        """Find which of the lines are connected.
+
+        ``le_lsd.LineGraphBuilder`` builds the graph with its default settings:
+        from the detector's last detection, or, once steps have changed the
+        lines, from the lines themselves and the gradient of the prepared image.
+
+        :return: The graph of :attr:`lines`.
+        :raises AnalyzerError: If there are no lines, or the builder fails.
+        """
+        if self._lines is None:
+            raise AnalyzerError("there is no line graph before a detect()")
+        builder = le_lsd.LineGraphBuilder_f64()
+        try:
+            if self._steps:
+                gradient = self._sobel()
+                graph = builder.build(
+                    [segment_of(row)[0] for row in self._lines],
+                    gradient.gx(),
+                    gradient.gy(),
+                )
+            else:
+                graph = builder.build(self._instances[self._detector])
+        except Exception as error:  # OpenCV's errors arrive as several types
+            raise AnalyzerError(f"the line graph failed: {_reason(error)}") from error
+        kinds = {int(v): k for k, v in le_lsd.LineNodeType.__members__.items()}
+        positions = np.array(graph.node_positions, dtype=np.float64).reshape(-1, 2)
+        types = tuple(kinds[int(value)] for value in graph.node_types)
+        # edge i of the graph is line i, which it may run the other way round
+        offsets = np.asarray(graph.node_offsets, dtype=np.int64)
+        nodes = np.repeat(np.arange(len(types)), np.diff(offsets))
+        line = np.asarray(graph.incidence_lines, dtype=np.int64)
+        along = np.asarray(graph.incidence_positions, dtype=np.float64)
+        reversed_ = np.asarray(graph.edge_reversed, dtype=bool)[line]
+        ends = self._lines[line, :4]
+        start = np.where(reversed_[:, None], ends[:, 2:], ends[:, :2])
+        way = np.where(reversed_[:, None], ends[:, :2], ends[:, 2:]) - start
+        length = np.hypot(way[:, 0], way[:, 1])
+        share = np.divide(along, length, out=np.zeros_like(along), where=length > 0)
+        points = start + np.clip(share, 0.0, 1.0)[:, None] * way
+        return LineGraph(
+            positions=positions,
+            types=types,
+            links=np.hstack([positions[nodes], points]),
+        )
 
     @_locked
     def layer_image(self, name: str) -> LayerImage:
@@ -2394,7 +2485,14 @@ class Session:
         :raises AnalyzerError: If the detector has no such layer, there are no
             lines, or the detector does not give the layer as an image.
         """
-        pixels, lowest, highest = le_imgproc.to_display(self._layer(name))
+        layer = self._layer(name)
+        if name == _EDGE_SEGMENTS:
+            # a few levels in turn, so that neighbors in the list differ
+            index = layer.astype(np.int64)
+            levels = 64 + 32 * (index % _SEGMENT_LEVELS)
+            pixels = np.where(index < 0, 0, levels).astype(np.uint8)
+            return LayerImage(pixels, -1.0, float(index.max()))
+        pixels, lowest, highest = le_imgproc.to_display(layer)
         return LayerImage(pixels, lowest, highest)
 
     @_locked
@@ -2536,8 +2634,12 @@ class Session:
         # preprocessing, detector or set of parameters
         if self._lines is None:
             raise AnalyzerError(f"there is no layer {name} before a detect()")
+        detector = self._instances[self._detector]
         try:
-            data = self._instances[self._detector].image_data_by_name(name)
+            if name == _EDGE_SEGMENTS and hasattr(detector, "segment_map"):
+                data = detector.segment_map()
+            else:
+                data = detector.image_data_by_name(name)
         except Exception as error:  # OpenCV's errors arrive as several types
             raise AnalyzerError(f"layer {name} failed: {_reason(error)}") from error
         if data.shape != self._loaded().shape:

@@ -1,3 +1,672 @@
+// python/lsfm_analyzer/web/compare.ts
+var INKS = [
+  [0, 0.85, 1],
+  [1, 0.2, 0.9],
+  [0.2, 0.9, 0.3],
+  [0.65, 0.35, 1],
+  [0.35, 0.5, 1],
+  [1, 0.3, 0.3]
+];
+var CHAIN_INK = [1, 1, 1];
+var JUNCTION_INK = [1, 0.1, 0.9];
+var CHAIN_NODES = ["Bend", "Corner"];
+var POLL = 250;
+var STYLE = `
+<style>
+  .app.comparing { grid-template-columns: minmax(0, 1fr) 420px; }
+  .compare .detectors { max-height: 120px; overflow: auto; }
+  .compare .detectors { display: grid; grid-template-columns: 1fr 1fr; }
+  .controls .compare .detectors label, .controls .compare table label {
+    justify-content: flex-start; margin: 0;
+  }
+  .controls .compare input[type="checkbox"] { margin: 0; }
+  .compare progress { width: 100%; }
+  .compare .scroll { max-height: 220px; overflow: auto; }
+  .compare table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  .compare table { font-variant-numeric: tabular-nums; }
+  .compare th, .compare td { padding: 1px 3px; text-align: right; }
+  .compare th:first-child, .compare td:first-child { text-align: left; }
+  .compare th { border-bottom: 1px solid #ddd; }
+  .compare td.text { text-align: left; overflow-wrap: anywhere; }
+  .controls .compare table input[type="number"] { width: 56px; }
+  .compare table button { font: inherit; }
+  .compare .swatch { display: inline-block; width: 10px; margin: 0 3px; }
+  .graph-legend i { display: inline-block; width: 8px; height: 8px; }
+  .graph-legend i { border: 1px solid #222; margin: 0 4px 0 8px; }
+</style>
+`;
+var PANEL = `
+<fieldset>
+  <legend>Detectors</legend>
+  <div class="detectors" data-testid="compare-detectors"></div>
+  <div class="buttons">
+    <button type="button" data-testid="compare-all">All</button>
+    <button type="button" data-testid="compare-none">None</button>
+  </div>
+  <label>preset
+    <select data-testid="compare-preset">
+      <option value="">current values</option>
+      <option>fast</option>
+      <option>balanced</option>
+      <option>accurate</option>
+    </select>
+  </label>
+  <label>runs, the fastest counts
+    <input type="number" min="1" max="100" value="1" data-testid="compare-repeats">
+  </label>
+  <div class="buttons">
+    <button type="button" data-testid="compare-start">Compare</button>
+    <button type="button" data-testid="compare-cancel" disabled>Cancel</button>
+  </div>
+</fieldset>
+<progress data-testid="compare-progress" hidden></progress>
+<div data-testid="compare-status"></div>
+<div class="error" role="alert" data-testid="compare-error"></div>
+<div class="scroll">
+  <table data-testid="compare-results" hidden></table>
+</div>
+<p class="hint">
+  F1 counts whole lines, cov. F1 the length they cover. Both need ground truth,
+  which the Evaluate tab loads.
+</p>
+<fieldset>
+  <legend>Parameter search</legend>
+  <div>detector <b data-testid="search-detector"></b></div>
+  <div class="scroll">
+    <table data-testid="search-space"></table>
+  </div>
+  <label>strategy
+    <select data-testid="search-strategy">
+      <option>random</option>
+      <option>grid</option>
+    </select>
+  </label>
+  <label>configurations, at random
+    <input type="number" min="1" max="100000" value="100" data-testid="search-samples">
+  </label>
+  <label>seed, 0 for a new one
+    <input type="number" min="0" value="42" data-testid="search-seed">
+  </label>
+  <label>best by
+    <select data-testid="search-metric">
+      <option>f1</option>
+      <option>precision</option>
+      <option>recall</option>
+    </select>
+  </label>
+  <label>measure
+    <select data-testid="search-measure">
+      <option value="endpoints">end points of whole lines</option>
+      <option value="coverage">covered length</option>
+    </select>
+  </label>
+  <label>match threshold (px)
+    <input type="number" min="0.5" max="50" step="any" value="5"
+      data-testid="search-threshold">
+  </label>
+  <div class="buttons">
+    <button type="button" data-testid="search-start">Search</button>
+    <button type="button" data-testid="search-cancel" disabled>Cancel</button>
+  </div>
+</fieldset>
+<progress data-testid="search-progress" hidden></progress>
+<div data-testid="search-status"></div>
+<div class="error" role="alert" data-testid="search-error"></div>
+<div class="scroll">
+  <table data-testid="search-results" hidden></table>
+</div>
+`;
+function fixed(value, decimals) {
+  if (value === void 0) {
+    return "–";
+  }
+  return typeof value === "number" ? value.toFixed(decimals) : value;
+}
+function stated(value) {
+  return typeof value === "number" && !Number.isInteger(value) ? String(Number(value.toPrecision(4))) : String(value);
+}
+function cell(row, content) {
+  const made = row.insertCell();
+  made.append(content);
+  return made;
+}
+function head(table, names) {
+  const row = table.createTHead().insertRow();
+  for (const name of names) {
+    const made = document.createElement("th");
+    made.textContent = name;
+    row.append(made);
+  }
+}
+var Compare = class {
+  constructor(host) {
+    this.host = host;
+    const { root } = host;
+    root.append(document.createRange().createContextualFragment(STYLE));
+    const tabs = root.querySelector('[role="tablist"][aria-label="What to do"]');
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.id = "tab-compare";
+    tab.role = "tab";
+    tab.textContent = "Compare";
+    tab.dataset.testid = "tab-compare";
+    tab.setAttribute("aria-controls", "panel-compare");
+    tab.setAttribute("aria-selected", "false");
+    tab.tabIndex = -1;
+    tabs.append(tab);
+    this.panel = document.createElement("div");
+    this.panel.className = "panel compare";
+    this.panel.role = "tabpanel";
+    this.panel.id = "panel-compare";
+    this.panel.setAttribute("aria-labelledby", "tab-compare");
+    this.panel.dataset.testid = "panel-compare";
+    this.panel.hidden = true;
+    this.panel.innerHTML = PANEL;
+    root.querySelector(".controls").append(this.panel);
+    const display = root.querySelector('[data-testid="display"]');
+    const label = document.createElement("label");
+    label.className = "check";
+    this.graph = document.createElement("input");
+    this.graph.type = "checkbox";
+    this.graph.dataset.testid = "show-graph";
+    label.append(this.graph, " line graph");
+    display.querySelector(".switches").append(label);
+    this.legend = document.createElement("div");
+    this.legend.className = "graph-legend";
+    this.legend.dataset.testid = "graph-legend";
+    display.append(this.legend);
+    this.graph.addEventListener("change", () => {
+      this.graphed = -1;
+      this.update();
+    });
+    this.find("compare-all").addEventListener("click", () => this.tick(true));
+    this.find("compare-none").addEventListener("click", () => this.tick(false));
+    this.find("compare-start").addEventListener("click", () => void this.compare());
+    this.find("search-start").addEventListener("click", () => void this.search());
+    for (const name of ["compare-cancel", "search-cancel"]) {
+      this.find(name).addEventListener("click", () => void this.cancel());
+    }
+  }
+  host;
+  panel;
+  shown = false;
+  disposed = false;
+  detector = "";
+  parameters = [];
+  /** The detectors offered, as they were listed last. */
+  listed = "";
+  /** The detector the search space is of, "" while there is none. */
+  spaceOf = "";
+  ranged = [];
+  running = null;
+  entries = [];
+  lines = [];
+  /** The entries whose lines are drawn. */
+  drawn = /* @__PURE__ */ new Set();
+  /** Whether the comparison shown is of an image shown before. */
+  stale = false;
+  graph;
+  legend;
+  /** Counts the times the lines have become others. */
+  stamp = 0;
+  /** The stamp the graph is drawn or asked for, -1 for none. */
+  graphed = -1;
+  /** The tab is opened or closed. */
+  open(shown) {
+    this.shown = shown;
+    this.host.root.querySelector(".app").classList.toggle("comparing", shown);
+    if (shown) {
+      void this.showSpace();
+    }
+  }
+  /** The detectors of the session, the chosen one and its parameters. */
+  offer(detectors, chosen, parameters) {
+    const names = JSON.stringify(detectors);
+    if (names !== this.listed) {
+      this.listed = names;
+      this.find("compare-detectors").replaceChildren(
+        ...detectors.map((name) => {
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.value = name;
+          box.checked = !name.includes(" ");
+          const label = document.createElement("label");
+          label.className = "check";
+          label.append(box, name);
+          return label;
+        })
+      );
+    }
+    this.detector = chosen;
+    this.parameters = parameters;
+    this.find("search-detector").textContent = chosen;
+    if (this.shown) {
+      void this.showSpace();
+    }
+  }
+  /** The lines shown are other ones, or about to be. */
+  follow() {
+    this.stamp += 1;
+    this.host.draw("graph", null);
+    this.legend.textContent = "";
+  }
+  /** Nothing that changes the lines is unanswered: draw what waited for that. */
+  update() {
+    if (!this.graph.checked) {
+      this.graphed = -1;
+      this.host.draw("graph", null);
+      this.legend.textContent = "";
+    } else if (this.graphed !== this.stamp && this.host.settled()) {
+      this.graphed = this.stamp;
+      void this.showGraph(this.stamp);
+    }
+  }
+  /** The image shown is another one, which what was compared does not fit. */
+  imageChanged() {
+    this.follow();
+    if (this.entries.length > 0 || this.running !== null) {
+      this.outdate();
+    }
+  }
+  dispose() {
+    this.disposed = true;
+    if (this.running !== null && !this.running.ended) {
+      this.host.ask({ op: "cancel_job" }).catch(() => {
+      });
+    }
+  }
+  find(name) {
+    return this.host.root.querySelector(`[data-testid="${name}"]`);
+  }
+  report(kind, error) {
+    this.find(`${kind}-error`).textContent = error instanceof Error ? error.message : String(error);
+  }
+  async showGraph(stamp) {
+    let reply;
+    try {
+      reply = await this.host.ask({ op: "line_graph" });
+    } catch (error) {
+      if (stamp === this.stamp) {
+        this.legend.textContent = error instanceof Error ? error.message : String(error);
+      }
+      return;
+    }
+    if (stamp !== this.stamp || !this.graph.checked) {
+      return;
+    }
+    const types = reply.header.types;
+    const positions = new Float64Array(reply.buffers[0]);
+    const links = new Float64Array(reply.buffers[1]);
+    const chain = [];
+    const junctions = [];
+    types.forEach((type, node) => {
+      if (type !== "Endpoint") {
+        const [x, y] = [positions[2 * node], positions[2 * node + 1]];
+        (CHAIN_NODES.includes(type) ? chain : junctions).push(x, y, x, y);
+      }
+    });
+    this.host.draw("graph", [
+      { ends: new Float32Array(links), ink: JUNCTION_INK, halfWidth: 0.75 },
+      { ends: new Float32Array(chain), ink: CHAIN_INK, halfWidth: 3 },
+      { ends: new Float32Array(junctions), ink: JUNCTION_INK, halfWidth: 4 }
+    ]);
+    const swatch = (color, text) => {
+      const mark = document.createElement("i");
+      mark.style.background = color;
+      return [mark, text];
+    };
+    this.legend.replaceChildren(
+      ...swatch("#fff", `${chain.length / 4} on one edge`),
+      ...swatch("#ff1ae6", `${junctions.length / 4} between edges`)
+    );
+  }
+  tick(on) {
+    for (const box of this.find("compare-detectors").querySelectorAll("input")) {
+      box.checked = on;
+    }
+  }
+  async compare() {
+    const boxes = this.find("compare-detectors").querySelectorAll("input");
+    const preset = this.find("compare-preset").value;
+    const candidates = [...boxes].filter((box) => box.checked).map((box) => ({ detector: box.value, preset: preset === "" ? null : preset }));
+    const repeats = Number(this.find("compare-repeats").value);
+    this.find("compare-error").textContent = "";
+    if (candidates.length === 0) {
+      this.report("compare", "Choose at least one detector.");
+      return;
+    }
+    await this.start("comparison", { op: "start_comparison", candidates, repeats });
+  }
+  async search() {
+    this.find("search-error").textContent = "";
+    const space = {};
+    for (const { parameter, on, inputs } of this.ranged) {
+      if (on.checked) {
+        const range = {};
+        for (const [end, input] of Object.entries(inputs)) {
+          if (input.value !== "") {
+            range[end] = Number(input.value);
+          }
+        }
+        space[parameter.name] = range;
+      }
+    }
+    if (Object.keys(space).length === 0) {
+      this.report("search", "Choose at least one parameter to search.");
+      return;
+    }
+    const value = (name) => this.find(`search-${name}`).value;
+    await this.start("search", {
+      op: "start_search",
+      space,
+      strategy: value("strategy"),
+      samples: Number(value("samples")),
+      seed: Number(value("seed")),
+      metric: value("metric"),
+      measure: value("measure"),
+      threshold: Number(value("threshold"))
+    });
+  }
+  async start(kind, request) {
+    const short2 = kind === "search" ? "search" : "compare";
+    this.holdStarts(true);
+    let reply;
+    try {
+      reply = await this.host.ask(request);
+    } catch (error) {
+      this.holdStarts(false);
+      this.report(short2, error);
+      return;
+    }
+    const job = {
+      id: reply.header.job,
+      kind,
+      total: reply.header.total,
+      ended: false
+    };
+    this.running = job;
+    if (kind === "comparison") {
+      this.entries = [];
+      this.lines = [];
+      this.drawn.clear();
+      this.stale = false;
+      this.showEntries();
+    } else {
+      this.find("search-results").hidden = true;
+    }
+    this.find(`${short2}-cancel`).disabled = false;
+    const progress = this.find(`${short2}-progress`);
+    progress.max = job.total;
+    progress.value = 0;
+    progress.hidden = false;
+    this.find(`${short2}-status`).textContent = `0 of ${job.total}`;
+    await this.poll(job);
+  }
+  /** Ask for the progress of a job until it has ended. */
+  async poll(job) {
+    const short2 = job.kind === "search" ? "search" : "compare";
+    const status = this.find(`${short2}-status`);
+    try {
+      while (!job.ended && !this.disposed) {
+        const reply = await this.host.ask({ op: "job", have: this.lines.length });
+        if (this.disposed) {
+          return;
+        }
+        if (reply.header.job !== job.id) {
+          status.textContent = "Another view has started something else.";
+          break;
+        }
+        job.ended = reply.header.state !== "running";
+        this.take(job, reply);
+        if (!job.ended) {
+          await new Promise((resolve) => setTimeout(resolve, POLL));
+        }
+      }
+    } catch (error) {
+      this.report(short2, error);
+    }
+    job.ended = true;
+    this.find(`${short2}-cancel`).disabled = true;
+    this.find(`${short2}-progress`).hidden = true;
+    this.holdStarts(false);
+  }
+  /** Show what an answer about a job holds. */
+  take(job, reply) {
+    const header = reply.header;
+    const short2 = job.kind === "search" ? "search" : "compare";
+    const done = header.done;
+    const state = String(header.state);
+    this.find(`${short2}-progress`).value = done;
+    let text = `${done} of ${job.total}`;
+    if (state !== "running") {
+      text = state === "cancelled" ? `Cancelled after ${text}.` : `Ran ${text}.`;
+    }
+    if (header.current_image === false) {
+      this.outdate();
+      text += " Of an image shown before.";
+    }
+    if (state === "failed") {
+      this.report(short2, header.failure);
+    }
+    if (job.kind === "comparison") {
+      const entries = header.entries;
+      const first = header.first;
+      reply.buffers.forEach((buffer, at) => {
+        const rows = new Float64Array(buffer);
+        const ends = new Float32Array(rows.length / 6 * 4);
+        for (let line = 0; line < rows.length / 6; line += 1) {
+          ends.set(rows.subarray(6 * line, 6 * line + 4), 4 * line);
+        }
+        this.lines[first + at] = ends;
+      });
+      if (entries.length !== this.entries.length) {
+        this.entries = entries;
+        this.showEntries();
+      }
+    } else {
+      const found = header.result;
+      if (state === "running") {
+        text += `, best ${fixed(header.best, 3)}`;
+      }
+      if (found !== null) {
+        if (found.failed > 0) {
+          text += ` ${found.failed} refused: ${found.refused}`;
+        }
+        this.showTrials(found);
+      }
+    }
+    this.find(`${short2}-status`).textContent = text;
+  }
+  async cancel() {
+    try {
+      await this.host.ask({ op: "cancel_job" });
+    } catch (error) {
+      this.report(this.running?.kind === "search" ? "search" : "compare", error);
+    }
+  }
+  /** One job runs at a time, so none can be started beside it. */
+  holdStarts(held) {
+    this.find("compare-start").disabled = held;
+    this.find("search-start").disabled = held;
+  }
+  outdate() {
+    if (!this.stale) {
+      this.stale = true;
+      this.drawn.clear();
+      this.showEntries();
+      if (this.entries.length > 0) {
+        this.find("compare-status").textContent = "Of an image shown before.";
+      }
+    }
+  }
+  showEntries() {
+    const table = this.find("compare-results");
+    table.hidden = this.entries.length === 0;
+    table.replaceChildren();
+    head(table, ["detector", "lines", "ms", "F1", "cov. F1", ""]);
+    const body = table.createTBody();
+    this.entries.forEach((entry, at) => {
+      const row = body.insertRow();
+      row.dataset.testid = `compare-entry-${at}`;
+      const name = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.disabled = this.stale || entry.error !== null;
+      box.checked = this.drawn.has(at);
+      box.title = "draw its lines";
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          this.drawn.add(at);
+        } else {
+          this.drawn.delete(at);
+        }
+        this.drawEntries();
+      });
+      const swatch = document.createElement("span");
+      swatch.className = "swatch";
+      const [red, green, blue] = INKS[at % INKS.length].map((share2) => 255 * share2);
+      swatch.style.background = `rgb(${red}, ${green}, ${blue})`;
+      name.append(box, swatch, entry.detector);
+      cell(row, name);
+      if (entry.error !== null) {
+        const failed = cell(row, entry.error);
+        failed.colSpan = 5;
+        failed.className = "text error";
+        return;
+      }
+      const length = fixed(entry.length, 0);
+      const share = (scores) => scores === null ? "no ground truth" : `precision ${fixed(scores.precision, 3)}, recall ${fixed(scores.recall, 3)}`;
+      row.title = `length ${length} px
+whole lines: ${share(entry.evaluation)}
+covered length: ${share(entry.coverage)}`;
+      cell(row, String(entry.count));
+      cell(row, fixed(1e3 * entry.seconds, 1));
+      cell(row, fixed(entry.evaluation?.f1, 3));
+      cell(row, fixed(entry.coverage?.f1, 3));
+      const use = document.createElement("button");
+      use.type = "button";
+      use.textContent = "Use";
+      use.title = "choose this detector and preset";
+      use.addEventListener("click", () => {
+        const requests = [{ op: "set_detector", detector: entry.detector }];
+        if (entry.preset !== null) {
+          requests.push({ op: "apply_preset", preset: entry.preset });
+        }
+        void this.host.apply(requests);
+      });
+      cell(row, use);
+    });
+    this.drawEntries();
+  }
+  drawEntries() {
+    const parts = [...this.drawn].map((at) => ({
+      ends: this.lines[at],
+      ink: INKS[at % INKS.length],
+      halfWidth: 1
+    }));
+    this.host.draw("comparison", parts.length === 0 ? null : parts);
+  }
+  showTrials(found) {
+    const table = this.find("search-results");
+    table.hidden = false;
+    table.replaceChildren();
+    head(table, ["values", "P", "R", "F1", "lines", ""]);
+    const body = table.createTBody();
+    const add = (trial, label, id) => {
+      const row = body.insertRow();
+      row.dataset.testid = id;
+      const values = Object.entries(trial.values).map(([name, value]) => `${name} ${stated(value)}`).join(", ");
+      cell(row, label + values).className = "text";
+      cell(row, fixed(trial.precision, 3));
+      cell(row, fixed(trial.recall, 3));
+      cell(row, fixed(trial.f1, 3));
+      cell(row, fixed(trial.lines, 0));
+      return row;
+    };
+    if (found.baseline !== null) {
+      cell(add(found.baseline, "current: ", "search-baseline"), "");
+    }
+    found.trials.forEach((trial, at) => {
+      const row = add(trial, "", `search-trial-${at}`);
+      const apply = document.createElement("button");
+      apply.type = "button";
+      apply.textContent = "Apply";
+      apply.addEventListener("click", () => {
+        void this.host.apply([
+          { op: "set_detector", detector: found.detector },
+          { op: "set_parameters", values: trial.values }
+        ]);
+      });
+      cell(row, apply);
+    });
+  }
+  /** List the chosen detector's parameters with their default ranges. */
+  async showSpace() {
+    const detector = this.detector;
+    if (detector === "" || detector === this.spaceOf) {
+      return;
+    }
+    this.spaceOf = detector;
+    const table = this.find("search-space");
+    table.replaceChildren();
+    this.ranged = [];
+    let reply;
+    let parameters;
+    try {
+      [reply, parameters] = await Promise.all([
+        this.host.ask({ op: "search_space" }),
+        this.host.ask({ op: "parameters" })
+      ]);
+    } catch (error) {
+      this.spaceOf = "";
+      this.report("search", error);
+      return;
+    }
+    if (reply.header.detector !== this.detector) {
+      this.spaceOf = "";
+      void this.showSpace();
+      return;
+    }
+    this.parameters = parameters.header.parameters;
+    const space = reply.header.space ?? {};
+    head(table, ["parameter", "low", "high", "step"]);
+    const body = table.createTBody();
+    this.ranged = [];
+    for (const parameter of this.parameters) {
+      const { name, type, value, description } = parameter;
+      if (type === "str") {
+        continue;
+      }
+      const row = body.insertRow();
+      row.title = description;
+      const on = document.createElement("input");
+      on.type = "checkbox";
+      on.checked = name in space;
+      on.dataset.testid = `search-on-${name}`;
+      const label = document.createElement("label");
+      label.append(on, ` ${name}`);
+      cell(row, label);
+      const inputs = {};
+      for (const end of ["low", "high", "step"]) {
+        if (type === "bool") {
+          cell(row, "");
+          continue;
+        }
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = type === "int" ? "1" : "any";
+        input.dataset.testid = `search-${end}-${name}`;
+        input.setAttribute("aria-label", `${end} of ${name}`);
+        const given = space[name]?.[end] ?? (end === "step" ? null : value);
+        input.value = given === null ? "" : String(given);
+        inputs[end] = input;
+        cell(row, input);
+      }
+      this.ranged.push({ parameter, on, inputs });
+    }
+  }
+};
+
 // python/lsfm_analyzer/web/viewer.ts
 var PROFILE_SLIDERS = {
   detail: { label: "detail", least: 0, most: 100, start: 50 },
@@ -383,6 +1052,8 @@ var Canvas = class {
   partnerLayout;
   partnerCount = 0;
   alone = false;
+  /** What other parts of the view draw over the lines, by their names. */
+  extras = /* @__PURE__ */ new Map();
   press = null;
   /**
    * Called with the image position of a click, the reach of a click and whether
@@ -468,6 +1139,34 @@ var Canvas = class {
       this.height = height;
       this.fit();
     }
+  }
+  /** Draw segments over the lines under a name, or with null take them away. */
+  setExtra(name, parts) {
+    const gl = this.gl;
+    for (const { layout, buffer } of this.extras.get(name) ?? []) {
+      gl.deleteVertexArray(layout);
+      gl.deleteBuffer(buffer);
+    }
+    const made = (parts ?? []).map(({ ends, ink, halfWidth }) => {
+      const layout = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(layout);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+      gl.vertexAttribDivisor(0, 1);
+      return { layout, buffer, count: ends.length / 4, ink, halfWidth };
+    });
+    const key = `extra${name[0].toUpperCase()}${name.slice(1)}`;
+    if (made.length === 0) {
+      this.extras.delete(name);
+      delete this.element.dataset[key];
+    } else {
+      this.extras.set(name, made);
+      this.element.dataset[key] = String(made.reduce((sum, { count }) => sum + count, 0));
+    }
+    this.redraw();
   }
   /** Give the graphics context back, of which a browser has only so many. */
   dispose() {
@@ -1055,6 +1754,9 @@ var Canvas = class {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
       }
     }
+    for (const part of [...this.extras.values()].flat()) {
+      this.drawEnds(part.layout, part.count, part.ink, part.halfWidth);
+    }
     if (this.crossShown) {
       gl.bindVertexArray(this.crossLayout);
       gl.uniform1f(uniform(this.lineProgram, "halfWidth"), ratio);
@@ -1132,7 +1834,7 @@ var Table = class {
       const row = document.createElement("div");
       row.className = "row";
       row.dataset.testid = "row";
-      for (let cell = 0; cell < 7; cell++) {
+      for (let cell2 = 0; cell2 < 7; cell2++) {
         row.append(document.createElement("span"));
       }
       this.rows.push(row);
@@ -1173,18 +1875,18 @@ var Rows = class {
     this.name = name;
     this.titles = titles;
     this.cells = cells;
-    const head = document.createElement("div");
-    head.className = "list-head";
+    const head2 = document.createElement("div");
+    head2.className = "list-head";
     for (const title of titles) {
-      const cell = document.createElement("span");
-      cell.textContent = title;
-      head.append(cell);
+      const cell2 = document.createElement("span");
+      cell2.textContent = title;
+      head2.append(cell2);
     }
     this.list.className = "list";
     this.space.className = "space";
     this.list.append(this.space);
     box.style.setProperty("--columns", String(titles.length));
-    box.append(head, this.list);
+    box.append(head2, this.list);
     this.list.addEventListener("scroll", () => this.render());
     this.list.addEventListener("click", (event) => {
       const row = event.target.closest("[data-row]");
@@ -1240,8 +1942,8 @@ var Rows = class {
       row.dataset.row = String(at);
       row.style.top = `${at * ROW_HEIGHT}px`;
       row.setAttribute("aria-selected", String(at === this.marked));
-      this.cells(at).forEach((text, cell) => {
-        row.children[cell].textContent = text;
+      this.cells(at).forEach((text, cell2) => {
+        row.children[cell2].textContent = text;
       });
     });
   }
@@ -1487,14 +2189,14 @@ function drawSurface(element, surface, azimuth, elevation) {
   axis((along2) => project(along2, front, floor), shift, "shift (px)", 24);
   axis((along2) => project(side, along2, floor), rotation, "rotation (°)", 36);
   const foot = project(leftX, leftY, floor);
-  const head = project(leftX, leftY, upright(top));
-  path([foot, head], false);
+  const head2 = project(leftX, leftY, upright(top));
+  path([foot, head2], false);
   context.stroke();
   context.textAlign = "right";
   context.textBaseline = "bottom";
   context.fillText(short(least), foot[0] - 4, foot[1] - 1);
   context.textBaseline = "middle";
-  context.fillText(short(top), head[0] - 4, head[1]);
+  context.fillText(short(top), head2[0] - 4, head2[1]);
   const mark = (x, y, value, color) => {
     if (![x, y, value].every(Number.isFinite)) {
       return;
@@ -2068,6 +2770,14 @@ var Viewer = class {
     this.buildArrows();
     this.buildProfile();
     this.buildSurface();
+    this.comparing = new Compare({
+      root,
+      ask: (header) => this.ask(header),
+      apply: (requests) => this.applySettings(requests),
+      draw: (name, parts) => this.canvas.setExtra(name, parts),
+      // the graph is of the lines as the session holds them
+      settled: () => this.changeable() && this.editing === 0
+    });
     this.buildTabs();
     this.buildMove();
     this.buildActions();
@@ -2220,6 +2930,7 @@ var Viewer = class {
   arrowsShown = null;
   arrows;
   evaluation;
+  comparing;
   /**
    * Read what a session offers and what it is set to, and the image it holds if
    * it holds one.
@@ -2331,7 +3042,25 @@ var Viewer = class {
   }
   dispose() {
     this.listener = {};
+    this.comparing.dispose();
     this.canvas.dispose();
+  }
+  /** Change the settings as the tab `Compare` asks, then show them anew. */
+  async applySettings(requests) {
+    this.dropMove();
+    this.preset.value = "";
+    let failure;
+    try {
+      for (const request of requests) {
+        await this.ask(request);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    await this.read("show");
+    if (failure !== void 0) {
+      this.report(failure, false);
+    }
   }
   async setDetector() {
     this.dropMove();
@@ -2399,14 +3128,14 @@ var Viewer = class {
       slider.step = "any";
       slider.dataset.testid = `tune-${name}`;
       slider.setAttribute("aria-label", label);
-      const stated = document.createElement("output");
-      stated.dataset.testid = `tune-${name}-value`;
+      const stated2 = document.createElement("output");
+      stated2.dataset.testid = `tune-${name}-value`;
       slider.addEventListener("input", () => {
         const fine = most > 10 ? 1 : 100;
         this.sliders[name] = Math.round(Number(slider.value) * fine) / fine;
         this.showSliders();
       });
-      row.append(text, slider, stated);
+      row.append(text, slider, stated2);
       list.append(row);
     }
     this.showSliders();
@@ -2563,6 +3292,8 @@ var Viewer = class {
     for (const { name, value } of this.parameters) {
       show(this.find(`param-${name}`), value);
     }
+    const detectors = [...this.detector.options].map((option) => option.value);
+    this.comparing.offer(detectors, this.detector.value, this.parameters);
   }
   find(name) {
     return this.root.querySelector(`[data-testid="${name}"]`);
@@ -2652,6 +3383,7 @@ var Viewer = class {
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
+    this.comparing.update();
   }
   busy() {
     return this.detecting || this.pending > 0 || this.wanted;
@@ -2722,6 +3454,9 @@ var Viewer = class {
     this.hideScript();
     this.selected = -1;
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     this.showEditing();
     if (dropped) {
       this.listener.dropped?.(stale);
@@ -2758,6 +3493,9 @@ var Viewer = class {
     this.canvas.place(this.preview);
     this.table.select(this.selected);
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
       this.listener.moved?.(line, Array.from(values));
@@ -2796,6 +3534,7 @@ var Viewer = class {
       this.replacing -= replaces;
       this.showBusy();
       this.evaluation.update();
+      this.comparing.update();
     }
   }
   /** Read the lines again after a change that an error has cut short. */
@@ -2889,6 +3628,7 @@ var Viewer = class {
         }
         if (chosen.id.startsWith("tab-")) {
           this.evaluation.open(chosen.id === "tab-evaluate");
+          this.comparing.open(chosen.id === "tab-compare");
         }
         if (chosen.id.startsWith("show-")) {
           this.find("full-switch").hidden = this.surfaceOpen();
@@ -3272,6 +4012,7 @@ var Viewer = class {
     this.analysis.forget();
     this.showAnalysis(null);
     this.clearSurface();
+    this.comparing.imageChanged();
   }
   /** Add the switch of the gradient arrows and the controls of their values. */
   buildArrows() {
@@ -3544,16 +4285,16 @@ var Viewer = class {
     const cross = plot !== null && this.cross?.line === plot.line && this.cross.values.length === plot.offsets.length ? this.cross : null;
     drawProfile(this.profile, plot, cross?.values ?? null);
     drawAlong(this.along, plot?.along ?? null, this.share);
-    const stated = this.find("value-at");
+    const stated2 = this.find("value-at");
     if (cross === null) {
-      stated.textContent = "";
+      stated2.textContent = "";
       delete this.profile.dataset.cross;
-      delete stated.dataset.value;
+      delete stated2.dataset.value;
       return;
     }
     const value = cross.values[(cross.values.length - 1) / 2];
-    stated.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
-    stated.dataset.value = String(value);
+    stated2.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
+    stated2.dataset.value = String(value);
     this.profile.dataset.cross = cross.values.join();
   }
   /** The offsets of the profile, the same number to either side. */
@@ -4200,7 +4941,7 @@ var Evaluation = class {
     }
     find("match").addEventListener("click", () => this.match());
     find("alone").addEventListener("change", () => this.draw());
-    const fixed = (values, digits) => Array.from(values, (value) => value.toFixed(digits));
+    const fixed2 = (values, digits) => Array.from(values, (value) => value.toFixed(digits));
     this.truthList = new Rows(
       find("truth-list"),
       "truth-row",
@@ -4211,7 +4952,7 @@ var Evaluation = class {
         const [from, to] = this.range(at);
         const count = this.matches === null ? "–" : String(to - from);
         const length = Math.hypot(x2 - x1, y2 - y1);
-        return [String(at), ...fixed([x1, y1, x2, y2, length, angle], 1), count];
+        return [String(at), ...fixed2([x1, y1, x2, y2, length, angle], 1), count];
       },
       (at) => {
         this.choose(at);
@@ -4227,7 +4968,7 @@ var Evaluation = class {
         const match = this.range(this.chosen)[0] + at;
         const { pairs, values } = this.matches;
         const line = String(pairs[2 * match + 1]);
-        return [line, ...fixed(values.subarray(5 * match, 5 * match + 5), 2)];
+        return [line, ...fixed2(values.subarray(5 * match, 5 * match + 5), 2)];
       },
       (at) => {
         const match = this.range(this.chosen)[0] + at;
@@ -4279,8 +5020,8 @@ var Evaluation = class {
       [...titles, "gain %"],
       (at) => {
         const gain = this.gains()?.[at];
-        const stated = gain === void 0 ? "" : Number.isFinite(gain) ? gain.toFixed(1) : "–";
-        return [...cells(this.matches, at), stated];
+        const stated2 = gain === void 0 ? "" : Number.isFinite(gain) ? gain.toFixed(1) : "–";
+        return [...cells(this.matches, at), stated2];
       },
       (at) => {
         const [truth, line] = this.matches.pairs.subarray(2 * at, 2 * at + 2);
