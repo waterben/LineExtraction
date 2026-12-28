@@ -1,13 +1,16 @@
-"""Time a detection and the quality views through the request interface.
+"""Time a detection, the quality views and the image analysis.
 
-The bare time is ``detect`` of an ``le_lsd`` detector. The other is one
-``detect`` request that answers with the lines and one layer, its header
-written as JSON. Both run in turns on the same image of 2 megapixels, and the
-medians are compared. The target is an answer that takes at most a fifth longer.
+All are timed through the request interface. The bare time is ``detect`` of an
+``le_lsd`` detector. The other is one ``detect`` request that answers with the
+lines and one layer, its header written as JSON. Both run in turns on the same
+image of 2 megapixels, and the medians are compared, for every built-in
+detector. The target is an answer that takes at most a fifth longer. A detector
+that reads color gets the image with three equal channels.
 
-The quality views have no target: an ``arrows`` request and a ``surface``
-request with 41 and with 101 samples, of the longest line, are timed too, each
-for the first time, which computes the Sobel gradient, and with it kept.
+The quality views and the image analysis have no target: an ``arrows`` request
+and a ``surface`` request with 41 and with 101 samples, of the longest line, are
+timed too, each for the first time, which computes the Sobel gradient, and with
+it kept, and a ``suggest_profile`` request.
 
     bazel run --config=release //python/lsfm_analyzer:benchmark
 """
@@ -55,6 +58,19 @@ def drawn_image() -> NDArray[np.uint8]:
     return np.clip(np.rint(noisy), 0, 255).astype(np.uint8)
 
 
+def _bare(name: str) -> le_lsd.LsdBase_f64:
+    """Make the ``le_lsd`` detector behind a built-in detector's name.
+
+    :param name: One of :data:`lsfm_analyzer.DETECTORS`, such as
+        ``"LsdEL SQ Odd"`` for ``LsdELSqOdd_f64``.
+    :return: A new detector.
+    """
+    first, *words = name.split()
+    spelled = first + "".join(word.capitalize() for word in words)
+    detector: le_lsd.LsdBase_f64 = getattr(le_lsd, f"{spelled}_f64")()
+    return detector
+
+
 def _milliseconds(run: Callable[[], object]) -> float:
     start = time.perf_counter()
     run()
@@ -73,8 +89,11 @@ def measure(
         detection and of the request.
     :raises RuntimeError: If a request is not answered with ``ok``.
     """
-    bare_detector = getattr(le_lsd, f"{name}_f64")()
-    handler = RequestHandler(Session(name))
+    bare_detector = _bare(name)
+    session = Session(name)
+    if session.reads_color:
+        image = np.dstack([image] * 3)
+    handler = RequestHandler(session)
     header, _ = handler.handle(
         {
             "op": "load_image",
@@ -126,7 +145,7 @@ def _answered(handler: RequestHandler, header: dict[str, object]) -> int:
 def measure_views(
     image: NDArray[np.uint8], repeats: int
 ) -> list[tuple[str, float, float, int]]:
-    """Time the requests of the quality views.
+    """Time the requests of the quality views and of the image analysis.
 
     :param image: The gray image.
     :param repeats: How many times each request runs with the gradient kept.
@@ -144,6 +163,7 @@ def measure_views(
         ("arrows", {"op": "arrows"}),
         (f"surface 41, line of {length:.0f} px", {**surface, "samples": 41}),
         (f"surface 101, line of {length:.0f} px", {**surface, "samples": 101}),
+        ("suggest_profile", {"op": "suggest_profile"}),
     ]
     handler = RequestHandler(session)
     measured = []
@@ -161,7 +181,7 @@ def measure_views(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Measure every detector and the quality views and write two tables.
+    """Measure the detectors and the other requests and write two tables.
 
     :param argv: The command line without the program, ``None`` for the
         process's own.
@@ -175,13 +195,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     image = drawn_image()
     sys.stdout.write(
         f"{SIZE[0]} x {SIZE[1]} pixels, layer {LAYER}, median of {args.repeats}\n"
-        f"{'detector':<10} {'lines':>6} {'bare ms':>8} {'request ms':>10} "
+        f"{'detector':<17} {'lines':>6} {'bare ms':>8} {'request ms':>10} "
         f"{'ratio':>6}\n"
     )
     for name in DETECTORS:
         lines, bare, request = measure(name, image, args.repeats)
         sys.stdout.write(
-            f"{name:<10} {lines:>6} {bare:>8.1f} {request:>10.1f} "
+            f"{name:<17} {lines:>6} {bare:>8.1f} {request:>10.1f} "
             f"{request / bare:>6.2f}\n"
         )
     sys.stdout.write(

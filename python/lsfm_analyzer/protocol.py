@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from lsfm_analyzer.session import DETECTORS, PRESETS, AnalyzerError, Session
+from lsfm_analyzer.session import AnalyzerError, Session
 
 _LOG = logging.getLogger(__name__)
 
@@ -88,16 +88,25 @@ def _number(value: object) -> object:
     return "Infinity" if value > 0 else "-Infinity"
 
 
+def _chosen(session: Session) -> dict[str, Any]:
+    """Describe the chosen detector: its name and what it offers."""
+    return {
+        "detector": session.detector,
+        "presets": session.presets,
+        "profile": session.has_profile,
+        "color": session.reads_color,
+    }
+
+
 def _detector(session: Session, *_: object) -> _Result:
-    fields = {"detector": session.detector}
-    return {**fields, "detectors": list(DETECTORS), "presets": list(PRESETS)}, []
+    return {**_chosen(session), "detectors": session.detectors}, []
 
 
 def _set_detector(
     session: Session, header: dict[str, Any], _: list[memoryview]
 ) -> _Result:
     session.set_detector(header["detector"])
-    return {"detector": session.detector}, []
+    return _chosen(session), []
 
 
 def _image_shape(description: object, size: int) -> tuple[int, ...]:
@@ -178,6 +187,29 @@ def _apply_preset(
     session: Session, header: dict[str, Any], _: list[memoryview]
 ) -> _Result:
     session.apply_preset(header["preset"])
+    return _parameters(session)
+
+
+def _suggest_profile(session: Session, *_: object) -> _Result:
+    return asdict(session.suggest_profile()), []
+
+
+#: The fields of a request that applies a profile.
+_PROFILE_VALUES = (
+    "detail",
+    "gap_tolerance",
+    "min_length",
+    "precision",
+    "contrast_factor",
+    "noise_factor",
+)
+
+
+def _apply_profile(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    values = {name: header[name] for name in _PROFILE_VALUES if name in header}
+    session.apply_profile(**values)
     return _parameters(session)
 
 
@@ -364,6 +396,8 @@ _OPERATIONS = {
     "parameters": _Operation(_parameters),
     "set_parameters": _Operation(_set_parameters, ("values",)),
     "apply_preset": _Operation(_apply_preset, ("preset",)),
+    "suggest_profile": _Operation(_suggest_profile),
+    "apply_profile": _Operation(_apply_profile, optional=_PROFILE_VALUES),
     "detect": _Operation(_detect, optional=("layers",), check=_check_layer_names),
     "lines": _Operation(_lines),
     "layers": _Operation(_layers),

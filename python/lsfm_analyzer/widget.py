@@ -56,6 +56,7 @@ _CHANGES = (
     "set_detector",
     "set_parameters",
     "apply_preset",
+    "apply_profile",
 )
 
 #: The operations that change lines, which a view's selection stays through as

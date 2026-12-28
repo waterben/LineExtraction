@@ -36,26 +36,31 @@ Covers: Every line of a detection arrives in one array; Parameters are described
 Depends: WP-001
 Covers: A session needs no web framework; An image is loaded and prepared; Every line of a detection arrives in one array; Parameters are described and set; Detectors are added to a session; A color detector reads the color image; A profile sets the parameters of a detector; The web server offers installed detectors
 
-- [ ] 2.1 Offer the built-in detectors and take added ones
+- [x] 2.1 Offer the built-in detectors and take added ones
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- new tests fail today because the session has 7 detectors and no `add_detector`
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.2 Add the detectors of installed packages in the web server
+  - Outcome: `add_detector` calls the factory at once and refuses one that fails or gives no `le_lsd.LsdBase_f64`; a factory gives a new detector on every call. `test_tools.py` and `BUILD.bazel` changed beside the listed files: tests over all detectors leave out `LsdEL RCMG` until it reads color, and allow for the faint lines some filters find. All 6 targets pass.
+- [x] 2.2 Add the detectors of installed packages in the web server
   - Test: `python/lsfm_analyzer/tests/test_server.py` -- new tests fail today because the server reads tool entry points only
   - Change: `python/lsfm_analyzer/server.py`, `python/lsfm_analyzer/tests/test_server.py`, `python/lsfm_analyzer/README.md`, `docs/adr/0103-analyzer-detectors.md`, `docs/adr/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:test_server`, `python3 -m tools.ci.targets run adr-check`
-- [ ] 2.3 Detect on color with `LsdEL RCMG`
+  - Outcome: declared detectors are added after the built-in ones in the order of their names, so the list does not depend on the order packages are found in; one under a built-in name is logged and left out like a broken one.
+- [x] 2.3 Detect on color with `LsdEL RCMG`
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- new tests fail today because the session drops the colors
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.4 Suggest and apply a detector profile
+  - Outcome: a file of any Pillow mode but `1`, `L`, `LA` and `La` has colors, a palette image with a gray palette too, and an array of three channels has them whatever their values; the alpha channel is dropped. The tests over all detectors of `test_tools.py` run `LsdEL RCMG` on a color image again. All 6 targets pass.
+- [x] 2.4 Suggest and apply a detector profile
   - Test: `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py` -- new tests fail today because neither exists; one applies the corner values to every detector with a profile
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.5 Time every built-in detector and the image analysis
+  - Outcome: all 16 corners of the sliders with both factor extremes are taken by every detector with a profile. A variant is carried over and keeps its kernel where the name starts with `LsdEL` and a space, an added one too. `widget.py` and `test_widget.py` changed beside the listed files: without `apply_profile` among the changing operations, a second view would keep stale parameters. All 6 targets pass.
+- [x] 2.5 Time every built-in detector and the image analysis
   - Test: none -- the benchmark reports times and judges none
   - Change: `python/lsfm_analyzer/benchmark.py`, `python/lsfm_analyzer/BUILD.bazel`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel run --config=release //python/lsfm_analyzer:benchmark`
+  - Outcome: at 2 megapixels on four cores a request adds at most 14 percent to the bare detection of every one of the 24 detectors, so all meet the target of a fifth. Bare detections take from 50 ms (`LsdES`) to 1.44 s (`LsdEL PCSQ`), a `suggest_profile` request 123 ms. `BUILD.bazel` needed no change.
 
 ## 3. WP-003 The page shows them
 

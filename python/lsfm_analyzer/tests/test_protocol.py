@@ -14,6 +14,7 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
+import le_lsd
 from lsfm_analyzer import (
     DETECTORS,
     PRESETS,
@@ -179,8 +180,73 @@ class TestRequests:
         assert reply["detector"] == "LsdCC"
         assert reply["detectors"] == list(DETECTORS)
         assert reply["presets"] == list(PRESETS)
+        assert reply["profile"] is True
+        assert reply["color"] is False
         reply, _ = ask(handler, {"op": "set_detector", "detector": "LsdEL"})
         assert reply["detector"] == session.detector == "LsdEL"
+        assert (reply["presets"], reply["profile"]) == (list(PRESETS), True)
+        reply, _ = ask(handler, {"op": "set_detector", "detector": "LsdHough"})
+        assert (reply["presets"], reply["profile"]) == ([], False)
+        reply, _ = ask(handler, {"op": "detector"})
+        assert (reply["presets"], reply["profile"]) == ([], False)
+        reply, _ = ask(handler, {"op": "set_detector", "detector": "LsdEL RCMG"})
+        assert reply["color"] is True
+
+    def test_a_color_image_is_detected_on_in_color(self) -> None:
+        handler = RequestHandler(Session("LsdEL RCMG"))
+        colors = np.dstack([square_image()] * 3)
+        description = {"dtype": "uint8", "shape": list(colors.shape)}
+        ask(handler, {"op": "load_image", "array": description}, [colors.tobytes()])
+        reply, _ = ask(handler, {"op": "detect"})
+        assert reply["lines"] >= 4
+        ask(handler, {"op": "load_image"}, [png(square_image())])
+        reply, _ = answer(handler, {"op": "detect"})
+        assert reply["status"] == "error"
+        assert "needs a color image" in reply["error"]
+
+    def test_an_added_detector_is_listed_and_chosen(self) -> None:
+        handler, session = loaded()
+        session.add_detector("Mine", le_lsd.LsdCC_f64)
+        reply, _ = ask(handler, {"op": "detector"})
+        assert reply["detectors"] == [*DETECTORS, "Mine"]
+        ask(handler, {"op": "set_detector", "detector": "Mine"})
+        reply, _ = ask(handler, {"op": "detect"})
+        assert reply["lines"] >= 4
+
+    def test_no_request_adds_a_detector(self) -> None:
+        handler, _ = loaded()
+        reply, _ = answer(handler, {"op": "add_detector", "name": "Mine"})
+        assert (reply["status"], "unknown op" in reply["error"]) == ("error", True)
+
+    def test_a_profile_is_suggested_and_applied(self) -> None:
+        handler, session = loaded()
+        reply, arrays = ask(handler, {"op": "suggest_profile"})
+        suggested = session.suggest_profile()
+        for name, value in vars(suggested).items():
+            assert reply[name] == value
+        assert not arrays
+        reply, _ = ask(handler, {"op": "apply_profile", "detail": 90, "precision": 0})
+        expected = Session()
+        expected.apply_profile(detail=90, precision=0)
+        values = {p["name"]: p["value"] for p in reply["parameters"]}
+        assert values == {p.name: p.value for p in expected.parameters()}
+
+    @pytest.mark.parametrize(
+        ("header", "message"),
+        [
+            ({"op": "apply_profile", "detail": None}, "detail"),
+            ({"op": "apply_profile", "noise_factor": 3}, "noise_factor"),
+            ({"op": "apply_profile", "details": 3}, "no field 'details'"),
+            ({"op": "suggest_profile"}, "no image"),
+        ],
+    )
+    def test_a_faulty_profile_request_is_answered(
+        self, header: dict[str, Any], message: str
+    ) -> None:
+        handler = RequestHandler(Session())
+        reply, _ = answer(handler, header)
+        assert reply["status"] == "error"
+        assert message in reply["error"]
 
     def test_parameters_are_listed_and_set(self) -> None:
         handler, session = loaded()
