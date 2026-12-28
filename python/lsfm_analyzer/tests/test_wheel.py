@@ -25,6 +25,7 @@ _PACKAGE = {
     "export.py",
     "installed.py",
     "jobs.py",
+    "pair.py",
     "parameter_search.py",
     "presets/lsd_presets.json",
     "presets/lsd_search_spaces.json",

@@ -27,6 +27,8 @@ Usage::
     entries = compare(session, ["LsdCC", "LsdEL"])  # several detectors
     best = search_parameters(session, samples=200)  # against the ground truth
     best.apply(session)
+    pair = Pair()  # two pictures of one scene, pair.left and pair.right
+    pair.match()  # once both have lines; reconstruct() gives 3D lines
 
 A front end asks the same through :class:`RequestHandler`, a header and binary
 buffers in and out.
@@ -42,6 +44,15 @@ from lsfm_analyzer.comparison import (
     coverage,
 )
 from lsfm_analyzer.installed import add_installed_tools
+from lsfm_analyzer.pair import (
+    MATCHERS,
+    Calibration,
+    LineMatches,
+    Lines3D,
+    MatcherInfo,
+    Pair,
+    PairChange,
+)
 from lsfm_analyzer.parameter_search import (
     Range,
     SearchOutcome,
@@ -81,8 +92,10 @@ from lsfm_analyzer.tools import (
 
 __all__ = [
     "DETECTORS",
+    "MATCHERS",
     "PRESETS",
     "AnalyzerError",
+    "Calibration",
     "Candidate",
     "Change",
     "Choice",
@@ -94,10 +107,15 @@ __all__ = [
     "Layer",
     "LayerImage",
     "LineGraph",
+    "LineMatches",
     "Lines",
+    "Lines3D",
+    "MatcherInfo",
     "Marks",
     "Matches",
     "Number",
+    "Pair",
+    "PairChange",
     "Parameter",
     "Picture",
     "Plot",

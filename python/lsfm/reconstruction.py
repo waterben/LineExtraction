@@ -272,12 +272,13 @@ def reconstruct_lines_stereo(
         rot_filter.train(segs_l, segs_r)
 
     pairs: list[tuple[int, int]] = []
-    for i, m in enumerate(best):
+    # a left line without a candidate has no entry, so a match names its line
+    for m in best:
         if np.isnan(m.distance):
             continue
-        if rot_filter is not None and rot_filter.filter(i, m.match_idx):
+        if rot_filter is not None and rot_filter.filter(m.query_idx, m.match_idx):
             continue
-        pairs.append((i, m.match_idx))
+        pairs.append((m.query_idx, m.match_idx))
 
     timings["matching"] = time.perf_counter() - t0
 
