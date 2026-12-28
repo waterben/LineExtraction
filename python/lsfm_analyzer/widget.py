@@ -38,6 +38,7 @@ from PIL import Image
 import le_geometry
 import le_imgproc
 
+from lsfm_analyzer.installed import add_installed_tools
 from lsfm_analyzer.protocol import RequestHandler
 from lsfm_analyzer.session import AnalyzerError, Change, Session
 
@@ -124,6 +125,7 @@ class AnalyzerWidget(anywidget.AnyWidget):
             raise ValueError("give a detector or a session, not both")
         if session is None:
             session = Session() if detector is None else Session(detector)
+        add_installed_tools(session)
         if image is not None:
             if isinstance(image, (str, os.PathLike)):
                 image = Path(image).read_bytes()

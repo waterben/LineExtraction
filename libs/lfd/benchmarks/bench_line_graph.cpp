@@ -92,6 +92,21 @@ void BM_LineGraphMatchPrepared(benchmark::State& state) {
     benchmark::DoNotOptimize(matcher.match(first, second));
 }
 
+/// Matches two prepared images with 1000 points both show, the first end points of their segments among them.
+void BM_LineGraphMatchPoints(benchmark::State& state) {
+  const std::vector<Image> images = imagePair(static_cast<std::size_t>(state.range(0)));
+  const Image &a = images[0], &b = images[1];
+  cv::setNumThreads(static_cast<int>(state.range(1)));
+  const lsfm::LineGraphMatcher<float> matcher;
+  const auto first = matcher.prepare(a.segments, a.graph, a.rows);
+  const auto second = matcher.prepare(b.segments, b.graph, b.rows);
+  lsfm::LineGraphMatcher<float>::PointMatchVector points;
+  for (std::size_t i = 0; points.size() != 1000; i = (i + 1) % a.segments.size())
+    points.emplace_back(a.segments[i].startPoint(), b.segments[i].startPoint());
+  for (auto _ : state)  // NOLINT(clang-analyzer-deadcode.DeadStores)
+    benchmark::DoNotOptimize(matcher.match(first, second, points));
+}
+
 /// The numbers of segments and threads of all benchmarks.
 void sizes(benchmark::internal::Benchmark* benchmark) {
   benchmark->ArgNames({"segments", "threads"})->ArgsProduct({{100, 750, 1500}, {1, 4}});
@@ -102,5 +117,6 @@ void sizes(benchmark::internal::Benchmark* benchmark) {
 BENCHMARK(BM_LineGraphMatch)->Apply(sizes);
 BENCHMARK(BM_LineGraphPrepare)->Apply(sizes);
 BENCHMARK(BM_LineGraphMatchPrepared)->Apply(sizes);
+BENCHMARK(BM_LineGraphMatchPoints)->Apply(sizes);
 
 }  // namespace

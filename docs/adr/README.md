@@ -35,7 +35,8 @@ pull request description, not an ADR.
 | --- | --- | --- |
 | [0100](0100-analyzer-request-interface.md) | Every front end of the analyzer talks to it in headers and buffers | Accepted; extended by ADR 0104 |
 | [0101](0101-analyzer-front-end.md) | The analyzer's front end is one script in a wheel of its own, with two hosts | Accepted; superseded in part by [ADR 0105](0105-analyzer-front-end-bundle.md) |
-| [0102](0102-analyzer-tools.md) | A tool of the analyzer returns data and never draws | Accepted |
+| [0102](0102-analyzer-tools.md) | A tool of the analyzer returns data and never draws | Accepted; extended by ADR 0106 |
 | [0103](0103-analyzer-detectors.md) | Contrib detectors reach the analyzer by entry points, never by import | Accepted |
 | [0104](0104-analyzer-live-view.md) | The analyzer's front ends follow a session that reports its changes | Accepted |
 | [0105](0105-analyzer-front-end-bundle.md) | The analyzer's page is bundled by a pinned esbuild | Accepted |
+| [0106](0106-analyzer-tool-results.md) | A tool of the analyzer shows results as data of fixed kinds | Accepted |

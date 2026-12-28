@@ -31,6 +31,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from lsfm_analyzer.export import comparison_latex
+from lsfm_analyzer.results import Marks, Picture, Plot, Table, ToolResult
 from lsfm_analyzer.session import AnalyzerError, Session
 
 _LOG = logging.getLogger(__name__)
@@ -433,11 +434,74 @@ def _tools(session: Session, *_: object) -> _Result:
     return {"tools": [asdict(info) for info in session.tools()]}, []
 
 
+def _describe_result(
+    result: ToolResult, prefix: str
+) -> tuple[dict[str, Any], list[_Array]]:
+    """Describe what a tool shows, its numbers as arrays named from ``prefix``."""
+    described: dict[str, Any] = {"type": result.kind, "title": result.title}
+    arrays: list[_Array] = []
+
+    def array(part: str, values: NDArray[np.generic]) -> str:
+        arrays.append(_Array(f"{prefix}.{part}", values))
+        return arrays[-1].name
+
+    if isinstance(result, Table):
+        described["columns"] = [
+            {"name": name, "texts": column}
+            if isinstance(column, list)
+            else {"name": name, "array": array(f"c{index}", column)}
+            for index, (name, column) in enumerate(result.columns.items())
+        ]
+    elif isinstance(result, Plot):
+        described.update(x_label=result.x_label, y_label=result.y_label)
+        described["series"] = [
+            {
+                "name": series.name,
+                "style": series.style,
+                "x": array(f"s{index}.x", series.x),
+                "y": array(f"s{index}.y", series.y),
+            }
+            for index, series in enumerate(result.series)
+        ]
+    elif isinstance(result, Picture):
+        described["array"] = array("pixels", result.pixels)
+    elif isinstance(result, Marks):
+        described.update(
+            color=result.color,
+            points=array("points", result.points),
+            segments=array("segments", result.segments),
+            labels=[{"x": x, "y": y, "text": text} for x, y, text in result.labels],
+        )
+    return described, arrays
+
+
+def _describe_results(
+    results: tuple[ToolResult, ...], prefix: str
+) -> tuple[list[dict[str, Any]], list[_Array]]:
+    described, arrays = [], []
+    for index, result in enumerate(results):
+        one, more = _describe_result(result, f"{prefix}{index}")
+        described.append(one)
+        arrays += more
+    return described, arrays
+
+
 def _run_tool(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
-    session.run_tool(
+    results = session.run_tool(
         header["name"], header.get("values"), selected=header.get("selected")
     )
-    return _lines(session)
+    fields, arrays = _lines(session)
+    described, more = _describe_results(results, "result")
+    return {**fields, "results": described}, arrays + more
+
+
+def _tool_results(session: Session, *_: object) -> _Result:
+    listed, arrays = [], []
+    for index, (name, results) in enumerate(session.tool_results.items()):
+        described, more = _describe_results(results, f"tool{index}.result")
+        listed.append({"tool": name, "results": described})
+        arrays += more
+    return {"tool_results": listed}, arrays
 
 
 def _layer_image(
@@ -535,6 +599,7 @@ _OPERATIONS = {
     "script": _Operation(_script),
     "tools": _Operation(_tools),
     "run_tool": _Operation(_run_tool, ("name",), ("values", "selected")),
+    "tool_results": _Operation(_tool_results),
     "load_ground_truth": _Operation(
         _load_ground_truth, optional=("normalized",), buffers=1
     ),

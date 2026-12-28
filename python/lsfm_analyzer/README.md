@@ -195,8 +195,8 @@ stop()
 ```
 
 `change.parts` holds what changed: `image`, `settings` (preprocessing, detector
-and parameters), `detection`, `lines` (a step, an undo or a repetition), `truth`
-and `tools`. `change.keeps_selection` says that a view may keep a selected line:
+and parameters), `detection`, `lines` (a step, an undo or a repetition), `truth`,
+`tools` and `results` (what [the tools show](#what-a-tool-shows)). `change.keeps_selection` says that a view may keep a selected line:
 the lines are the same, or were changed in place with their number kept. A call
 that changes nothing reports nothing. A listener runs in the thread that made
 the change, while that thread holds the lock, so it has to be quick; what it
@@ -397,11 +397,12 @@ without a profile (`has_profile`).
 
 ## Tools
 
-What a tool may do and how it is added is specified in
+What a tool may do, show and follow is specified in
 [the analyzer tools spec](../../openspec/specs/analyzer-tools/spec.md).
 
-A tool is a Python class that reads the lines of a session and returns new ones.
-The session makes a run one step, which `undo` takes back. A tool returns data
+A tool is a Python class that reads the lines of a session and returns new ones,
+[something to show](#what-a-tool-shows), or both. The session makes new lines of
+a run one step, which `undo` takes back. A tool returns data
 and never draws: a front end builds its controls from the values it declares.
 This one keeps the lines longer than a value:
 
@@ -451,16 +452,71 @@ not stay for the next one.
 
 `run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
 `selected`, the row of the selected line or `None`; `layers`, the names of the
-detector's layers; and `layer(name)`. Every array is a copy. It returns `None` to change nothing, or `Lines(array)` with an
+detector's layers; and `layer(name)`. Every array is a copy. It returns `None`
+to change and show nothing, a [result to show](#what-a-tool-shows),
+`Lines(array)`, or a list of these with `Lines` once at most. `Lines` takes an
 array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
 brought to length 1, or `(n, 4)`, the end points alone. A line of end points
 runs from the first point to the second and gets the library's normal for them,
 `(-dy, dx)` divided by its length. All numbers are finite, and no normal and no
 line of end points has length 0.
 
-`run_tool(name, values=None, *, selected=None)` raises `AnalyzerError` naming
-the tool, and leaves the lines, if a value is of the wrong kind or range, the
-tool fails or it returns something else.
+`run_tool(name, values=None, *, selected=None)` returns what the run shows
+besides lines. It raises `AnalyzerError` naming the tool, and leaves lines and
+results, if a value is of the wrong kind or range, the tool fails, or it returns
+something else or too much.
+
+### What a tool shows
+
+A tool shows data, which a front end draws; the page does not draw it yet, a
+script and the [requests](#requests) have it.
+
+```python
+import numpy as np
+
+from lsfm_analyzer import Plot, Series, Table, Tool, ToolView
+
+
+class Lengths(Tool):
+    """List the length of every line."""
+
+    name = "Line lengths"
+
+    def run(self, view: ToolView) -> list[Table | Plot]:
+        lines = view.lines
+        lengths = np.hypot(*(lines[:, 2:4] - lines[:, :2]).T)
+        rows = np.arange(len(lines))
+        return [
+            Table({"line": rows, "length": lengths}, title="Lengths"),
+            Plot(Series(rows, lengths, style="bars"), x_label="line", y_label="px"),
+        ]
+
+
+session.add_tool(Lengths)
+table, plot = session.run_tool("Line lengths")
+session.tool_results  # {"Line lengths": (table, plot)}
+```
+
+| Result | Holds | At most |
+| --- | --- | --- |
+| `Table(columns, title="")` | named columns of one length, each numbers or texts | 32 columns, 50,000 rows, 1,000,000 characters of text |
+| `Plot(series, title="", x_label="", y_label="")` | one `Series(x, y, name="", style="line")` or a list; `style` is `line`, `points` or `bars`, a NaN leaves a gap | 16 series, 100,000 points |
+| `Picture(pixels, title="")` | 8-bit gray values `(h, w)` or RGB `(h, w, 3)` | 16 MiB |
+| `Marks(points=None, segments=None, labels=(), color=None, title="")` | `(n, 2)` points, `(n, 4)` segments and `(x, y, text)` labels on the image, `color` as `#rrggbb` | 100,000 points and segments, 1,000 labels |
+
+A title, a name and a label have at most 200 characters. One run returns at most
+8 results of at most 32 MiB together. Positions are pixels of the prepared
+image, as those of the lines.
+
+`session.tool_results` keeps each tool's latest results, by tool name. A run of
+a tool without results removes its own, and whatever changes or drops the lines
+removes those of the other tools: they were made of other lines. A run that
+shows something raises the session's revision with `results`.
+
+A tool whose class sets `follows = True` shows something about the selected
+line: a front end runs it again when the selection or the lines change. It
+returns no `Lines`, and the session does not keep what it shows, as that belongs
+to the selection of whoever ran it.
 
 ### Built-in tools
 
@@ -508,8 +564,10 @@ kept stay in their order.
 
 ### Tools of installed packages
 
-The [web server](#web-server) adds to each session the tools that installed
-packages declare as entry points of the group `lsfm_analyzer.tools`. A
+The [web server](#web-server) and the [notebook widget](#notebook-widget) add to
+the session they show the tools that installed packages declare as entry points
+of the group `lsfm_analyzer.tools`; a script adds them with
+`add_installed_tools(session)`. A
 package's `pyproject.toml` names the class:
 
 ```toml
@@ -518,8 +576,8 @@ longer = "my_package.tools:Longer"
 ```
 
 A tool that cannot be loaded or added is logged with its entry point's name and
-left out. No request adds a tool or carries code to run. A session of a script
-or a notebook takes tools from `add_tool` alone.
+left out. A tool the session was given under the same name stays. No request adds
+a tool or carries code to run.
 
 ### Detectors of installed packages
 
@@ -622,8 +680,9 @@ profiles can hold NaN.
 | `repeat_steps` | | as `lines` |
 | `steps` | | `steps`, the names of the steps, the oldest first; `repeatable`, those of the steps to repeat |
 | `script` | | `script`, the Python source |
-| `tools` | | `tools`: `name`, `tab`, `description`, `parameters` each |
-| `run_tool` | `name`, [`values`], [`selected`] | as `lines` |
+| `tools` | | `tools`: `name`, `tab`, `description`, `parameters`, `follows` each |
+| `run_tool` | `name`, [`values`], [`selected`] | as `lines`, and `results`, what the run shows: see [below](#results-in-answers) |
+| `tool_results` | | `tool_results`: `tool` and `results` each, what the session keeps |
 | `load_ground_truth` | [`normalized`], a dict or null; one buffer | as `ground_truth` |
 | `ground_truth` | | `images`, the names; `image`, the chosen one or null; `truth_count`, its lines or null; array `truth` of shape `(n, 4)`, `float64`: `x1`, `y1`, `x2`, `y2`, unless null |
 | `select_ground_truth` | `name` | as `ground_truth` |
@@ -644,6 +703,18 @@ the steps before it have changed the lines: ask for `lines` again.
 the points or the surface are then sampled where that move would put the line. The `shift`
 of `surface` itself is the range of the shifts, not a move; see
 [Usage](#usage) for its values.
+
+#### Results in answers
+
+Each entry of `results` has `type` (`table`, `plot`, `picture` or `marks`) and
+`title`. Its numbers are in the answer's arrays, which the entry names:
+
+| `type` | Further fields |
+| --- | --- |
+| `table` | `columns`: each `name` with `texts`, a list, or `array`, the name of a `float64` array |
+| `plot` | `x_label`, `y_label`, `series`: `name`, `style`, and `x` and `y`, names of `float64` arrays |
+| `picture` | `array`, the name of a `uint8` array `(h, w)` or `(h, w, 3)` |
+| `marks` | `color` or null, `points` and `segments`, names of `float64` arrays `(n, 2)` and `(n, 4)`, and `labels`: `x`, `y`, `text` each |
 
 Each of a tool's `parameters` has `name`, `type` (`"float"`, `"int"`, `"bool"`
 or `"str"`), `default`, `description`, `minimum`, `maximum` and `choices`, the
@@ -982,9 +1053,10 @@ the steps, with a button that copies it. A change of the lines closes it.
 The tab `Tools` shows each added [tool](#tools) with its description, a control
 for each of its values and a button **Run**. A run is a step like any other; a
 value the tool refuses or a failure is reported, and the lines stay. A notebook
-adds a tool with `widget.session.add_tool()`, the web
-server those of [installed packages](#tools-of-installed-packages). The
-built-in tools are in the tab `Lines`.
+adds a tool with `widget.session.add_tool()`; the web
+server and the widget add those of [installed
+packages](#tools-of-installed-packages). The built-in tools are in the tab
+`Lines`. The page does not draw [what a tool shows](#what-a-tool-shows) yet.
 
 ### Evaluating against ground truth
 
@@ -1110,8 +1182,9 @@ session anew, drop the selection and detect where there are no lines.
 
 `AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
 file's path, the content of an image file or an 8-bit array, and detects it at
-once. Instead of a detector's name it takes a `Session`, which it leaves as it
-is. `selected` is a synced `traitlets` attribute, which can be observed and set;
+once. Instead of a detector's name it takes a `Session`. The widget adds the
+[installed tools](#tools-of-installed-packages) to the session it shows and
+changes nothing else of a given one. `selected` is a synced `traitlets` attribute, which can be observed and set;
 it is -1 again once the lines are others. It stays through a `move_line`,
 `set_line`, `undo` or `run_tool`, from a view or from Python, that keeps the
 number of lines.

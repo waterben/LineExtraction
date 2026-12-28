@@ -1,7 +1,8 @@
 """Tools that work on the lines of a session.
 
 A tool is a Python class. It reads a view of the session and returns new lines,
-which the session makes one step of. It never draws: a front end builds its
+which the session makes one step of, or a table, a plot, a picture or marks to
+show (:mod:`lsfm_analyzer.results`). It never draws: a front end builds its
 controls from the descriptions of its values. The module needs ``numpy`` and
 the ``le_algorithm``, ``le_geometry`` and ``le_imgproc`` bindings.
 
@@ -40,6 +41,14 @@ import le_algorithm
 import le_geometry
 import le_imgproc
 
+from lsfm_analyzer.results import ToolResult
+
+#: The most results besides lines that one run of a tool returns.
+MAX_RESULTS = 8
+
+#: The most bytes all results of one run have together.
+MAX_RESULT_BYTES = 32 * 1024 * 1024
+
 #: A line or a normal of at most this length has no direction.
 _MIN_LENGTH = 1e-9
 
@@ -50,7 +59,7 @@ _UNIT_TOLERANCE = 1e-12
 _SLANT_TOLERANCE = 1e-6
 
 #: The attributes of a tool that no value may take the name of.
-_RESERVED = ("name", "tab", "description", "run")
+_RESERVED = ("name", "tab", "description", "follows", "run")
 
 #: A detector's layers of the gradient magnitude, the one to take first.
 _MAGNITUDES = ("qmag", "nmag", "mag")
@@ -379,6 +388,43 @@ class Lines:
         return self._lines.copy()
 
 
+#: What a run of a tool returns.
+ToolReturn = Lines | ToolResult | Sequence[Lines | ToolResult] | None
+
+
+def split(returned: object) -> tuple[Lines | None, tuple[ToolResult, ...]]:
+    """Part what a tool returned into its lines and its other results.
+
+    :param returned: What :meth:`Tool.run` gave.
+    :return: The lines, ``None`` for none, and the other results in their order.
+    :raises TypeError: If something else is returned.
+    :raises ValueError: If it holds lines twice, too many results or too many
+        bytes.
+    """
+    if returned is None:
+        return None, ()
+    listed = returned if isinstance(returned, (list, tuple)) else [returned]
+    lines: Lines | None = None
+    results: list[ToolResult] = []
+    for one in listed:
+        if isinstance(one, Lines):
+            if lines is not None:
+                raise ValueError("a tool returns Lines once")
+            lines = one
+        elif isinstance(one, ToolResult):
+            results.append(one)
+        else:
+            raise TypeError(
+                "a tool returns Lines, Table, Plot, Picture, Marks, a list of "
+                f"them or None, not {type(one).__name__}"
+            )
+    if len(results) > MAX_RESULTS:
+        raise ValueError(f"a tool returns at most {MAX_RESULTS} results")
+    if sum(result.nbytes for result in results) > MAX_RESULT_BYTES:
+        raise ValueError(f"results have at most {MAX_RESULT_BYTES} bytes together")
+    return lines, tuple(results)
+
+
 class Tool(abc.ABC):
     """The base class of a tool.
 
@@ -395,15 +441,21 @@ class Tool(abc.ABC):
     tab: ClassVar[str] = "tools"
     #: What it does; the class's docstring if empty.
     description: str = ""
+    #: Whether a front end runs it again when the selected line or the lines
+    #: change. A following tool only shows things: it returns no lines.
+    follows: ClassVar[bool] = False
 
     @abc.abstractmethod
-    def run(self, view: ToolView) -> Lines | None:
-        """Work on the lines.
+    def run(self, view: ToolView) -> ToolReturn:
+        """Work on the lines, or show something about them.
 
         ``self.<name>`` of a declared value gives the value of this run.
 
         :param view: What the session shows the tool.
-        :return: The new lines, ``None`` to change nothing.
+        :return: The new :class:`Lines`, a :class:`~lsfm_analyzer.Table`,
+            :class:`~lsfm_analyzer.Plot`, :class:`~lsfm_analyzer.Picture` or
+            :class:`~lsfm_analyzer.Marks`, a list of these, or ``None`` to
+            change and show nothing.
         """
 
 
@@ -709,12 +761,15 @@ class ToolInfo:
     :param tab: The tab of a front end that holds its controls.
     :param description: What it does.
     :param parameters: Its values, in the order they are declared.
+    :param follows: Whether it is run again when the selected line or the lines
+        change, see :attr:`Tool.follows`.
     """
 
     name: str
     tab: str
     description: str
     parameters: list[ToolParameter]
+    follows: bool = False
 
 
 def declared(tool: type[Tool]) -> dict[str, Value[Any]]:
@@ -753,4 +808,4 @@ def describe(tool: Tool) -> ToolInfo:
         for name, value in declared(kind).items()
     ]
     description = tool.description or inspect.cleandoc(kind.__doc__ or "")
-    return ToolInfo(tool.name, tool.tab, description, parameters)
+    return ToolInfo(tool.name, tool.tab, description, parameters, bool(kind.follows))
