@@ -205,6 +205,7 @@ test = [
   "models-check",
   "project-check",
   "adr-check",
+  "docs-pages-check",
   "architecture-check",
   "proposals-check",
   "skill-refs-check",

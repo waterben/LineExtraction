@@ -15,7 +15,7 @@ Usage::
         --train $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \\
         --test $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv
 
-Output: the Markdown tables of ``reports/parameter_search_report.md``.
+Output: the Markdown tables of ``docs/results/parameter-search.md``.
 """
 
 from __future__ import annotations

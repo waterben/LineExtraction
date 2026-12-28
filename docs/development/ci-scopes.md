@@ -37,8 +37,8 @@ gate, the make targets that check them:
 An area is listed only when its module is selected. Every narrowed run
 keeps the adapter check, the linters with no stack -- `lint-shell`,
 `lint-yaml`, `lint-actions`, `lint-spell` -- the quick contract checks,
-`models-check`, `project-check`, `adr-check`, `architecture-check`, `proposals-check` and
-`skill-refs-check`, `hollow-tests-check`, `consent-check`,
+`models-check`, `project-check`, `adr-check`, `docs-pages-check`, `architecture-check`,
+`proposals-check` and `skill-refs-check`, `hollow-tests-check`, `consent-check`,
 and the Python suites, `test-py`. Those suites test the repository's own
 tooling, and the tooling reads the tree: the skills, the registries, the
 schemas and the documents, and in the template the scaffold's tests render

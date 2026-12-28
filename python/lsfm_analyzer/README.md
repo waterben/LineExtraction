@@ -390,7 +390,7 @@ joins two pieces of one edge, and `L`, `T`, `Y`, `X` and `Multi` are junctions
 of different edges. After a detection the graph is built from the detector's own
 data; once steps have changed the lines, from the lines and the gradient of the
 prepared image. The library's [line graph
-report](../../evaluation/python/reports/line_graph_report.md) says how good the
+report](../../docs/results/line-graph.md) says how good the
 junctions are.
 
 ## Comparing detectors
@@ -497,7 +497,7 @@ a kind of image, give several of them in `images`.
 On York Urban a search of 500 sets beats the "balanced" presets in F1 by 0.03
 to 0.08 when the number of lines does not matter, and not at all with at most
 400 lines per photo: see the
-[parameter search report](../../evaluation/python/reports/parameter_search_report.md).
+[parameter search report](../../docs/results/parameter-search.md).
 
 A search reads the session when it starts and then runs without
 `session.lock`, so a live view keeps answering.
@@ -607,8 +607,8 @@ something else or too much.
 
 ### What a tool shows
 
-A tool shows data, which a front end draws; the page does not draw it yet, a
-script and the [requests](#requests) have it.
+A tool shows data, which a front end draws: [the page does](#running-tools), and
+a script and the [requests](#requests) have it too.
 
 ```python
 import numpy as np
@@ -1234,7 +1234,19 @@ value the tool refuses or a failure is reported, and the lines stay. A notebook
 adds a tool with `widget.session.add_tool()`; the web
 server and the widget add those of [installed
 packages](#tools-of-installed-packages). The built-in tools are in the tab
-`Lines`. The page does not draw [what a tool shows](#what-a-tool-shows) yet.
+`Lines`.
+
+[What a tool shows](#what-a-tool-shows) is drawn with its controls: a table,
+which builds only the rows in view, a plot with its axes and a picture. Marks
+are drawn over the image. They stay while the session keeps them, so new lines
+take them away, and a run from Python reaches an open view too. More than 5,000
+marks are moved with the image while it is panned or zoomed and drawn anew once
+it rests.
+
+A tool that [follows the selection](#what-a-tool-shows) is run again after
+**Run** whenever the selection or the lines change, with the values it was run
+with, until **Stop**. What it refuses, such as that no line is selected, stands
+beside its controls.
 
 ### Evaluating against ground truth
 
@@ -1543,6 +1555,20 @@ four cores:
 
 The application's times are from 2026-12-25, built optimized on the same kind of
 machine; the two were not run side by side.
+
+[What a tool shows](#what-a-tool-shows) at its largest, from a click on **Run**
+to the drawing, the median of three runs on the same kind of machine with
+`resources/windmill.jpg` (2026-12-28). The tool itself does next to nothing:
+
+| Result | Page |
+| --- | --- |
+| A table of 50,000 rows and 4 columns | 40 ms |
+| A plot of one line series of 100,000 points | 0.2 s |
+| A picture of 4096 x 4096 gray values | 0.4 s |
+| Marks of 100,000 segments | 0.3 s |
+
+With those 100,000 segments, panning stays at one frame in 17 ms and draws them
+anew, in about 0.2 s, once the view rests.
 
 ## Tests
 

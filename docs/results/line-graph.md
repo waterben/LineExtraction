@@ -1,11 +1,17 @@
+---
+question: Does the line graph find the junctions of a photo, and does it help to match lines between two views?
+answer: It finds about half of the annotated junctions. Matching by it raises the average precision over LBD alone from 0.37 to 0.63 on flat scenes and from 0.25 to 0.48 on scenes with depth, and there to 0.63 with matched points.
+measured: 2026-12-28
+machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
+data: Wireframe, York Urban, HPatches, ETH3D and a rendered church
+program: evaluation/python/tools/line_graph_benchmark.py
+---
 # Line Graph Report
 
-**Date:** 2026-12-28
-
-How well does `LineGraph` (see [libs/lsd](../../../libs/lsd/README.md)) do on
+How well does `LineGraph` (see [libs/lsd](../../libs/lsd/README.md)) do on
 photos and on rendered scenes? The first part scores its junctions, the second
 the matching of two graphs by `LineGraphMatcher` (see
-[libs/lfd](../../../libs/lfd/README.md)).
+[libs/lfd](../../libs/lfd/README.md)).
 
 ## Junctions
 
@@ -88,7 +94,7 @@ at least a given length:
   precision says little: the textures of the walls and roofs draw many small
   corners of their own, which are not in the list. Precision on rendered
   shapes without texture is given in
-  [libs/lsd](../../../libs/lsd/README.md#3-line-graph).
+  [libs/lsd](../../libs/lsd/README.md#3-line-graph).
 - No published figure uses the same junctions, so these numbers are not
   compared with other methods.
 
