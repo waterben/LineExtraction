@@ -5859,6 +5859,30 @@ class TestParts:
 
         expect(button).to_be_hidden()
 
+    def test_a_part_that_is_removed_closes_its_guide(self, page: Page) -> None:
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        page.evaluate("""() => {
+                window.keydown = new Set();
+                const add = document.addEventListener.bind(document);
+                const remove = document.removeEventListener.bind(document);
+                document.addEventListener = (type, listener, options) => {
+                    if (type === "keydown") window.keydown.add(listener);
+                    add(type, listener, options);
+                };
+                document.removeEventListener = (type, listener, options) => {
+                    window.keydown.delete(listener);
+                    remove(type, listener, options);
+                };
+                const part = document.createElement("lsfm-detector");
+                document.body.replaceChildren(part);
+            }""")
+        page.locator('lsfm-detector [data-testid="guide-detector"]').click()
+        assert page.evaluate("window.keydown.size") == 1
+
+        page.evaluate("document.body.replaceChildren()")
+
+        _wait_for(page, lambda: page.evaluate("window.keydown.size") == 0)
+
     def test_a_profile_of_numbers_is_drawn_without_a_session(self, page: Page) -> None:
         sent = _sent_frames(page)
         expect(_part(page, "status")).to_contain_text("Choose an image")

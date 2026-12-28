@@ -1636,6 +1636,11 @@ function installGuides(root) {
     }
   });
 }
+function closeGuide(root) {
+  if (openPanel !== null && openPanel.parentNode === root) {
+    closeOpen();
+  }
+}
 function show2(panel, name) {
   const [source] = GUIDES[name];
   panel.dataset.of = name;
@@ -5030,6 +5035,7 @@ var Part = class {
   }
   /** Stop showing and give back what the browser holds for the view. */
   dispose() {
+    closeGuide(this.root);
     this.bind(null);
   }
   find(name) {
@@ -8440,7 +8446,10 @@ function mount(element, transport, listener = {}) {
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
     select: (line) => viewer?.choose(line),
-    dispose: () => viewer?.dispose()
+    dispose: () => {
+      closeGuide(root);
+      viewer?.dispose();
+    }
   };
 }
 var HEIGHT = "640px";

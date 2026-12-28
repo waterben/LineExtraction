@@ -7,7 +7,7 @@
 import { ARROWS, Canvas, PICK_DISTANCE, type Gray } from "./canvas";
 import { VALUES_STYLE } from "./controls";
 import { distanceSquared, nearestLine } from "./geometry";
-import { GUIDE_STYLE, installGuides } from "./guides";
+import { GUIDE_STYLE, closeGuide, installGuides } from "./guides";
 import { SessionLink, type Changed } from "./link";
 import {
   PROFILE_HTML,
@@ -142,6 +142,7 @@ export abstract class Part {
 
   /** Stop showing and give back what the browser holds for the view. */
   dispose(): void {
+    closeGuide(this.root);
     this.bind(null);
   }
 

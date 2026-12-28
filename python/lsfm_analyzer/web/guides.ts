@@ -182,6 +182,16 @@ export function installGuides(root: ShadowRoot): void {
   });
 }
 
+/**
+ * Close the panel where it is in this shadow root. Who takes a front end out of
+ * the page calls this: the panel listens to the document until it is closed.
+ */
+export function closeGuide(root: ShadowRoot): void {
+  if (openPanel !== null && openPanel.parentNode === root) {
+    closeOpen!();
+  }
+}
+
 /** Show a guide in the panel. */
 function show(panel: HTMLElement, name: GuideName): void {
   const [source] = GUIDES[name];

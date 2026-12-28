@@ -42,7 +42,13 @@ import { Latest, type Wanted } from "./latest";
 import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
 import { MarksLayer, RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
-import { GUIDE_STYLE, guideButton, HELP_HTML, installGuides } from "./guides";
+import {
+  closeGuide,
+  GUIDE_STYLE,
+  guideButton,
+  HELP_HTML,
+  installGuides,
+} from "./guides";
 import { COLUMNS, TABLE_HEAD_HTML, TABLE_STYLE, Table, type Columns } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
 import {
@@ -2202,7 +2208,10 @@ export function mount(
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
     select: (line) => viewer?.choose(line),
-    dispose: () => viewer?.dispose(),
+    dispose: () => {
+      closeGuide(root);
+      viewer?.dispose();
+    },
   };
 }
 
