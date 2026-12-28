@@ -166,6 +166,7 @@ py_binary(
     main = "benchmark.py",
     deps = [
         ":lsfm_analyzer",
+        "//libs/algorithm/python:le_algorithm_py",
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
