@@ -5,10 +5,11 @@
 Depends: none
 Covers: Matched points support segment pairs; Matched points add candidates; Matching without points is unchanged; Points are accepted from Python
 
-- [ ] 1.1 Let matched points support segment pairs and add candidates, in C++ and Python
+- [x] 1.1 Let matched points support segment pairs and add candidates, in C++ and Python
   - Test: `libs/lfd/tests/test_line_graph_matcher.cpp`, `libs/lfd/python/tests/test_le_lfd.py` -- fail today because `match` takes no points
   - Change: `libs/lfd/include/lfd/LineGraphMatcher.hpp`, `libs/lfd/python/src/line_graph_matcher_binding.cpp`, `libs/lfd/python/tests/test_le_lfd.py`, `libs/lfd/tests/test_line_graph_matcher.cpp`, `libs/lfd/benchmarks/bench_line_graph.cpp`, `libs/lfd/README.md`, `libs/lfd/python/README.md`, `openspec/config.yaml`
   - Validate: `bazel test //libs/lfd/...`
+  - Outcome: `match` and `match_views` take points; four options; without points the matches of the benchmark are the ones from before. A review found that the header no longer compiled for `cv::Point_` segments, that the documented distance left out the points and that no test showed a far point adding nothing; all three are fixed. `bazel test //libs/lfd/...` passed, and `clang-format` and `clang-tidy` on the changed files. `bench_line_graph` with 750 segments and 1000 points: 47 ms against 31 ms on four threads
 
 ## 2. WP-002 The benchmark measures the gain
 

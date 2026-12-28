@@ -306,6 +306,22 @@ matches = matcher.match_views(views[0], views[1])
 A view belongs to the settings it was prepared with; a matcher with others raises
 `ValueError`.
 
+Points that both images show, such as the matches of a point matcher, help where
+segments look alike:
+
+```python
+# (N, 2) float arrays: point i of the first image is point i of the second.
+matches = matcher.match(
+    seg_a, graph_a, lbd_a, seg_b, graph_b, lbd_b, points_a, points_b
+)
+matches = matcher.match_views(views[0], views[1], points_a, points_b)
+```
+
+Each segment is judged by the `point_neighbors` points nearest to it, which must
+lie at the same place as seen from the segment and from its candidate. The points
+also propose `point_candidates` segments beside those that look alike. Points may
+be wrong; a wrong one rarely fits.
+
 `LineGraphDescriptor().compute(segments, graph)` returns the graph descriptor
 alone as a `(N, size())` float32 array. `LineGraphDescriptorOptions` sets its
 radius, rings and bins, and `LineGraphMatcherOptions.context` holds those the
