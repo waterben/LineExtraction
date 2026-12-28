@@ -35,6 +35,26 @@ image to the segments on the device. It is `LsdChains` in `libs/gpu`.
 - **Sobel kernels of 9 taps and more.** `LsdChains` refuses them, since the device
   can round their derivatives differently from the CPU.
 
+## Documentation and results on the GPU
+
+The library README, the specs and `evaluation/performance/README.md` cover the GPU
+code. These gaps are left:
+
+- **Two decision records with the number 0100.** `main` has its own ADR 0100 and
+  further records after it. When `main` is merged, give
+  [the one on the line detector](../adr/0100-link-edge-pixels-in-parallel.md) the next
+  free number, in its title, its file name and every link to it.
+- **York Urban scores with the older annotation.** The scores of the GPU detector count
+  only the lines along the three main directions of a scene, so they cannot be compared
+  with the detector scores on `main`, which use the annotation of every line. When
+  `main` is merged, score again with that one.
+- **Pages for the GPU in `docs/concepts` and `docs/results`.** `main` gets these two
+  folders, with a page per idea and a report per question. When it is merged, split
+  the measurements of `evaluation/performance/README.md` into reports there, one per
+  topic.
+- **The frequency filters on ETH3D.** The benchmark `GPU Frequency` has not run on
+  these images, since they were not on the machine that measured the rest.
+
 ## Detectors
 
 - **`DetectorProfile` is far from the tuned presets.** The "balanced" presets

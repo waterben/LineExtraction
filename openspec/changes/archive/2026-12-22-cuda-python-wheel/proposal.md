@@ -28,7 +28,7 @@ fails to import on a machine that has no CUDA toolkit on its library path.
 
 Non-goals:
 
-- No streaming API, and no change to LineRecon.
+- No streaming API, and no change to other repositories.
 - No CUDA 13 wheel, no Windows wheel and no aarch64 CUDA wheel. A build with
   another toolkit than the pinned one carries that toolkit's suffix, requires no
   NVIDIA package and needs the toolkit's libraries on the machine.
