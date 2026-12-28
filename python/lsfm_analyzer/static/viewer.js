@@ -4243,7 +4243,8 @@ class Evaluation {
         if (this.chosen < 0) {
             return [];
         }
-        if (this.matches !== null) {
+        // the partners the colors and the legend speak of
+        if (this.matches !== null && this.last === "matches") {
             const [from, to] = this.range(this.chosen);
             return Array.from({ length: to - from }, (_, at) => this.matches.pairs[2 * (from + at) + 1]);
         }

@@ -3644,6 +3644,24 @@ class TestInspectTruth:
         expect(_part(page, "match-row")).to_have_count(0)
         _unmarked_matches(page)
 
+    def test_scores_shown_after_matches_highlight_their_partner(
+        self, page: Page
+    ) -> None:
+        session = _matched(page)
+        _part(page, "check-distance").uncheck()
+        _part(page, "check-error").uncheck()
+        loose = session.match_ground_truth(distance=None, error=None)
+        expect(_part(page, "match-count")).to_have_text(f"{len(loose.pairs)} matches")
+        partner = int(session.evaluate().truth_line[1])
+        assert [int(line) for of, line in loose.pairs if of == 1] != [partner]
+
+        _part(page, "evaluate").click()
+        expect(_part(page, "canvas")).to_have_attribute("data-colors", "scores")
+        _truth_row(page, 1).click()
+
+        highlight = f"1:{partner}"
+        expect(_part(page, "canvas")).to_have_attribute("data-highlight", highlight)
+
     def test_the_highlighted_lines_alone(self, page: Page) -> None:
         _matched(page)
         _truth_row(page, 0).click()

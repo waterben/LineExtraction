@@ -903,7 +903,8 @@ the image, marks it in a white rim, draws the lines that match it wider and
 lists them with their error value, angle difference, length difference and end
 distances; a click on such a row selects the line. `highlighted only` draws the
 chosen truth line and its lines alone, with the selected line, and a click hits
-nothing else. A truth line that was missed has an empty list.
+nothing else. A truth line that was missed has an empty list. While the colors
+show the scores, the wider line is the truth line's one partner in them.
 
 **Truth line and line.** With a truth line chosen and a line selected, matched
 or not, the values of [`compare_to_truth`](#matches) are stated, the distances
