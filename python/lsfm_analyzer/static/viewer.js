@@ -11,6 +11,8 @@
 const PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 };
 /** The tools that have a button of their own among the lines' controls. */
 const FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
+/** The operations whose answer can hold other lines than those shown. */
+const REPLACING = ["run_tool", "undo", "repeat_steps"];
 /** The sideways offsets of a line's profile, in pixels. */
 const OFFSETS = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
 /** How near to a line a click has to be to select it, in screen pixels. */
@@ -168,6 +170,10 @@ class Canvas {
     moved = null;
     handles;
     handleLayout;
+    /** The lines as they were before the last step, where they are shown. */
+    before;
+    beforeLayout;
+    beforeCount = 0;
     press = null;
     /**
      * Called with the image position of a click, the reach of a click and whether
@@ -210,6 +216,13 @@ class Canvas {
         this.handleLayout = gl.createVertexArray();
         gl.bindVertexArray(this.handleLayout);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.handles);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+        gl.vertexAttribDivisor(0, 1);
+        this.before = gl.createBuffer();
+        this.beforeLayout = gl.createVertexArray();
+        gl.bindVertexArray(this.beforeLayout);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.before);
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
         gl.vertexAttribDivisor(0, 1);
@@ -299,6 +312,25 @@ class Canvas {
         this.selected = -1;
         this.moved = null;
         this.update();
+    }
+    /**
+     * Show the lines as they were before, under the current ones.
+     *
+     * @param ends - x1, y1, x2, y2 of each line, or null to show none.
+     */
+    setBefore(ends) {
+        if (ends === null) {
+            this.beforeCount = 0;
+            delete this.element.dataset.before;
+        }
+        else {
+            const gl = this.gl;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.before);
+            gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
+            this.beforeCount = ends.length / 4;
+            this.element.dataset.before = String(this.beforeCount);
+        }
+        this.redraw();
     }
     /** Mark a line, or none with -1. */
     select(line) {
@@ -553,12 +585,18 @@ class Canvas {
         gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
         gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.useProgram(this.lineProgram);
+        gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
+        gl.uniform2f(uniform(this.lineProgram, "canvas"), width, height);
+        gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 0.75 * ratio);
+        // first and as wide, so that a line that has not changed covers its own
+        if (this.beforeCount > 0) {
+            gl.bindVertexArray(this.beforeLayout);
+            gl.uniform4f(uniform(this.lineProgram, "ink"), 0, 0.8, 1, 1);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.beforeCount);
+        }
         if (this.count > 0) {
-            gl.useProgram(this.lineProgram);
             gl.bindVertexArray(this.lineLayout);
-            gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
-            gl.uniform2f(uniform(this.lineProgram, "canvas"), width, height);
-            gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 0.75 * ratio);
             gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 0.69, 0, 1);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
             if (this.selected >= 0) {
@@ -874,7 +912,13 @@ const PAGE = `
   }
   .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
   .tools fieldset { margin: 0 0 8px; min-width: 0; }
-  .controls .tools input[type="checkbox"] { margin: 0; }
+  details { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; margin: 0 0 4px; }
+  summary { cursor: pointer; }
+  .controls .tools input[type="checkbox"],
+  .controls .line-tools input[type="checkbox"] { margin: 0; }
+  .controls label.check { justify-content: flex-start; gap: 6px; }
+  .controls label.check input { margin: 0; }
+  .swatch { width: 14px; height: 3px; background: #00ccff; }
 </style>
 <div class="app">
   <div class="stage"><canvas data-testid="canvas"></canvas></div>
@@ -934,11 +978,21 @@ const PAGE = `
         <button type="button" data-testid="flip-normals">Flip normals</button>
         <button type="button" data-testid="flip-direction">Flip direction</button>
       </div>
+      <div class="line-tools" data-testid="line-tools"></div>
       <fieldset>
         <legend>Steps</legend>
         <ol class="steps" data-testid="steps"></ol>
-        <div class="buttons"><button type="button" data-testid="undo">Undo</button></div>
-        <p class="hint">A new detection discards the steps.</p>
+        <div class="buttons">
+          <button type="button" data-testid="undo">Undo</button>
+          <button type="button" data-testid="repeat" hidden></button>
+        </div>
+        <label class="check">
+          <input type="checkbox" data-testid="show-before">
+          Show before <span class="swatch"></span>
+        </label>
+        <p class="hint">
+          A new detection discards the steps. The tool steps can then be repeated.
+        </p>
       </fieldset>
       <div class="buttons">
         <button type="button" data-testid="csv">Save CSV</button>
@@ -1022,12 +1076,17 @@ class Viewer {
     /** Changes of lines that are not answered yet. */
     editing = 0;
     /**
-     * Runs of tools and undos among them: what they answer can be other lines, so
-     * until then nothing may name a line by the number it has on the screen.
+     * Runs and repetitions of tools and undos among them: what they answer can be
+     * other lines, so until then nothing may name a line by the number it has on
+     * the screen.
      */
     replacing = 0;
     /** The names of the session's steps, the oldest first. */
     steps = [];
+    /** The names of the tool steps the session can run again. */
+    repeatable = [];
+    /** Counts the earlier lines asked for, so that a late answer is dropped. */
+    earlier = 0;
     /** The controls of each tool that is shown, and what they were built from. */
     tools = new Map();
     constructor(root, transport, listener) {
@@ -1145,7 +1204,7 @@ class Viewer {
     /** Show the lines the session holds, of an answer to `lines`. */
     showFound(found, edited) {
         this.detected = found.header.lines !== null;
-        this.showSteps(found.header.steps);
+        this.showHistory(found.header);
         // a layer is fetched once nothing is unanswered
         if (this.shown === "image" || !this.detected) {
             this.canvas.setImage(this.prepared, "image");
@@ -1406,9 +1465,11 @@ class Viewer {
         const name = this.shown;
         const layers = name === "image" ? [] : [name];
         const picture = name === "image" && this.imageStale ? this.preparedImage() : null;
-        const [image, detection] = await Promise.allSettled([
+        const [image, detection, history] = await Promise.allSettled([
             picture,
             this.ask({ op: "detect", layers }),
+            // what a detection answers does not say which steps can be repeated
+            this.ask({ op: "steps" }),
         ]);
         this.detected = detection.status === "fulfilled";
         if (this.detected && this.errorPasses) {
@@ -1428,7 +1489,10 @@ class Viewer {
         else {
             this.drawn = "";
         }
-        this.showSteps([]); // a detection starts over
+        // a detection starts over
+        this.showHistory(history.status === "fulfilled"
+            ? history.value.header
+            : { steps: [], repeatable: [] });
         this.showLines(lines);
         const time = Math.round(performance.now() - started);
         this.showCount(this.detected ? ` in ${time} ms` : "Detection failed.");
@@ -1462,6 +1526,7 @@ class Viewer {
         if (dropped) {
             this.listener.dropped?.(stale);
         }
+        void this.showBefore();
         void this.showProfile();
         void this.readPointer();
         this.canvas.draw();
@@ -1496,13 +1561,14 @@ class Viewer {
             this.listener.moved?.(line, Array.from(values));
         }
         this.showEditing();
+        void this.showBefore();
         void this.showProfile();
         void this.readPointer();
         this.canvas.draw();
     }
     /** Change lines in the session and show what has become of them. */
     async edit(header) {
-        const replaces = header.op === "run_tool" || header.op === "undo" ? 1 : 0;
+        const replaces = REPLACING.includes(String(header.op)) ? 1 : 0;
         this.editing += 1;
         this.replacing += replaces;
         this.error.textContent = "";
@@ -1510,7 +1576,7 @@ class Viewer {
         try {
             const reply = await this.ask(header);
             const count = this.lines.length;
-            this.showSteps(reply.header.steps);
+            this.showHistory(reply.header);
             this.showEdited(new Float64Array(reply.buffers[0]));
             if (this.lines.length !== count) {
                 this.showCount("");
@@ -1520,12 +1586,25 @@ class Viewer {
             this.preview = null;
             this.canvas.place(null);
             void this.showProfile();
+            if (header.op === "repeat_steps") {
+                // the steps made before the one that failed have changed the lines
+                await this.showAnew();
+            }
             this.report(error, false);
         }
         finally {
             this.editing -= 1;
             this.replacing -= replaces;
             this.showBusy();
+        }
+    }
+    /** Read the lines again after a change that an error has cut short. */
+    async showAnew() {
+        try {
+            this.showFound(await this.ask({ op: "lines" }), true);
+        }
+        catch {
+            // the error that cut the change short is the one to report
         }
     }
     /** Whether lines can be changed now: not while they are being replaced. */
@@ -1758,7 +1837,11 @@ class Viewer {
         this.find("script").disabled = !this.hasImage || this.busy();
         this.find("undo").disabled =
             !changeable || (this.steps.length === 0 && this.move === null);
-        for (const run of this.root.querySelectorAll(".tools button")) {
+        const repeat = this.find("repeat");
+        repeat.hidden = !this.detected || this.repeatable.length === 0;
+        repeat.disabled = !changeable;
+        const runs = this.root.querySelectorAll(".tools button, .line-tools button");
+        for (const run of runs) {
             run.disabled = !changeable;
         }
     }
@@ -1779,12 +1862,28 @@ class Viewer {
             }
             void this.edit({ op: "undo" });
         });
+        this.find("repeat").addEventListener("click", () => {
+            this.keep();
+            void this.edit({ op: "repeat_steps" });
+        });
+        this.find("show-before").addEventListener("change", () => void this.showBefore());
         this.find("csv").addEventListener("click", () => saveCsv(this.lines));
         this.find("script").addEventListener("click", () => void this.showScript());
         this.find("copy").addEventListener("click", () => void this.copyScript());
     }
-    showSteps(steps) {
+    /**
+     * List the steps and offer to repeat, as an answer about the lines states.
+     *
+     * @param header - Holds `steps` and `repeatable`.
+     */
+    showHistory(header) {
+        const steps = header.steps;
         this.steps = steps;
+        this.repeatable = header.repeatable;
+        const count = this.repeatable.length;
+        const repeat = this.find("repeat");
+        repeat.textContent = `Repeat ${count} ${count === 1 ? "step" : "steps"}`;
+        repeat.title = this.repeatable.join(", ");
         const list = this.find("steps");
         list.replaceChildren(...steps.map((name) => {
             const item = document.createElement("li");
@@ -1792,6 +1891,40 @@ class Viewer {
             return item;
         }));
         list.scrollTop = list.scrollHeight;
+    }
+    /**
+     * Draw the lines as they were before the last step, while a person asks for
+     * them and there is a step.
+     */
+    async showBefore() {
+        const asked = ++this.earlier;
+        const wanted = this.find("show-before").checked;
+        if (!wanted || !this.detected || this.steps.length === 0) {
+            this.canvas.setBefore(null);
+            return;
+        }
+        this.fetching += 1;
+        this.showBusy();
+        try {
+            const reply = await this.ask({ op: "before" });
+            if (asked === this.earlier) {
+                this.canvas.setBefore(reply.header.lines === null
+                    ? null
+                    : endsOf(new Float64Array(reply.buffers[0])));
+            }
+        }
+        catch (error) {
+            if (asked === this.earlier) {
+                this.canvas.setBefore(null);
+                if (!this.busy()) {
+                    this.report(error, true);
+                }
+            }
+        }
+        finally {
+            this.fetching -= 1;
+            this.showBusy();
+        }
     }
     async showScript() {
         this.editing += 1; // busy until the script is there
@@ -1828,8 +1961,9 @@ class Viewer {
         this.find("copy").textContent = done;
     }
     /**
-     * Show the controls of the tools. Those of a tool that is as it was stay, and
-     * a value a person has entered is taken over into new ones.
+     * Show the controls of the tools, those of the tab `lines` beside the lines.
+     * Those of a tool that is as it was stay, and a value a person has entered is
+     * taken over into new ones.
      */
     showTools(tools) {
         const flips = Object.values(FLIPS);
@@ -1847,27 +1981,28 @@ class Viewer {
             }
             return [tool.name, { built, box }];
         }));
-        this.find("no-tools").hidden = offered.length > 0;
-        const list = this.find("tools");
         const boxes = [...this.tools.values()].map(({ box }) => box);
-        // moving an element takes the focus out of it
-        if (boxes.length !== list.children.length ||
-            boxes.some((box, at) => box !== list.children[at])) {
-            list.replaceChildren(...boxes);
-        }
+        const others = boxes.filter((box) => !(box instanceof HTMLDetailsElement));
+        this.find("no-tools").hidden = others.length > 0;
+        place(this.find("tools"), others);
+        place(this.find("line-tools"), boxes.filter((box) => box instanceof HTMLDetailsElement));
         this.showEditing();
     }
-    /** The controls of one tool: one per value and a button that runs it. */
+    /**
+     * The controls of one tool: one per value and a button that runs it. Beside
+     * the lines they open on request, so that the tab stays short.
+     */
     buildTool(tool) {
-        const box = document.createElement("fieldset");
-        box.dataset.testid = "tool";
+        const folded = tool.tab === "lines";
+        const box = document.createElement(folded ? "details" : "fieldset");
+        box.dataset.testid = folded ? "line-tool" : "tool";
         box.dataset.tool = tool.name;
-        const legend = document.createElement("legend");
-        legend.textContent = tool.name;
+        const title = document.createElement(folded ? "summary" : "legend");
+        title.textContent = tool.name;
         const description = document.createElement("p");
         description.className = "description";
         description.textContent = tool.description;
-        box.append(legend, description);
+        box.append(title, description);
         const inputs = tool.parameters.map((value) => {
             const input = valueControl(value);
             const label = document.createElement("label");
@@ -2085,6 +2220,14 @@ class Viewer {
         this.pointer.textContent =
             read === null ? "" : `x ${read.x}  y ${read.y}  ${read.name} ${read.value}`;
         this.pointer.dataset.value = read === null ? "" : String(read.value);
+    }
+}
+/** Let a list hold these boxes, in their order. */
+function place(list, boxes) {
+    // moving an element takes the focus out of it
+    if (boxes.length !== list.children.length ||
+        boxes.some((box, at) => box !== list.children[at])) {
+        list.replaceChildren(...boxes);
     }
 }
 /** The control of a tool's value, which starts at its default. */

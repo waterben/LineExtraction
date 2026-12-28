@@ -293,6 +293,44 @@ class TestRequests:
         assert (reply["lines"], reply["steps"]) == (count, [])
         np.testing.assert_array_equal(arrays["lines"], detected["lines"])
 
+    def test_the_lines_before_the_last_step_are_answered(self) -> None:
+        handler, session = loaded()
+        reply, arrays = ask(handler, {"op": "before"})
+        assert (reply["lines"], arrays) == (None, {})
+        _, detected = ask(handler, {"op": "detect"})
+        reply, arrays = ask(handler, {"op": "before"})
+        assert (reply["lines"], arrays) == (None, {})
+
+        ask(handler, {"op": "move_line", "line": 0, "shift": 2.0})
+        reply, arrays = ask(handler, {"op": "before", "id": 7})
+        assert (reply["lines"], reply["id"]) == (len(detected["lines"]), 7)
+        np.testing.assert_array_equal(arrays["lines"], detected["lines"])
+        assert session.steps == ["Move line 0"]
+
+    def test_tool_steps_are_repeated(self) -> None:
+        handler, session = loaded()
+        session.add_tool(Keep)
+        reply, _ = ask(handler, {"op": "lines"})
+        assert reply["repeatable"] == []
+        ask(handler, {"op": "detect"})
+        reply, _ = ask(handler, {"op": "run_tool", "name": "Keep"})
+        assert reply["repeatable"] == []
+        _, detected = ask(handler, {"op": "detect"})
+        for op in ("lines", "steps"):
+            reply, _ = ask(handler, {"op": op})
+            assert (reply["steps"], reply["repeatable"]) == ([], ["Keep"])
+
+        reply, arrays = ask(handler, {"op": "repeat_steps"})
+
+        assert (reply["lines"], reply["steps"]) == (2, ["Keep"])
+        assert reply["repeatable"] == []
+        np.testing.assert_array_equal(arrays["lines"], detected["lines"][:2])
+        np.testing.assert_array_equal(arrays["lines"], session.lines)
+        refused, _ = answer(handler, {"op": "repeat_steps"})
+        assert "no tool step to repeat" in refused["error"]
+        reply, _ = ask(handler, {"op": "undo"})
+        assert reply["repeatable"] == ["Keep"]
+
     def test_the_tools_are_listed(self) -> None:
         handler, session = loaded()
         session.add_tool(Keep)
@@ -301,10 +339,13 @@ class TestRequests:
         assert [entry["name"] for entry in reply["tools"]] == [
             "Flip normals",
             "Flip direction",
+            "Optimize position",
+            "Join broken lines",
+            "Filter by significance",
             "Keep",
         ]
         assert reply["tools"][0]["tab"] == "lines"
-        assert reply["tools"][2] == {
+        assert reply["tools"][-1] == {
             "name": "Keep",
             "tab": "tools",
             "description": "Keep the first lines.",
@@ -477,6 +518,9 @@ class TestRequests:
             ({"op": "undo", "line": 0}, [], "no field 'line'"),
             ({"op": "tools", "name": "x"}, [], "no field 'name'"),
             ({"op": "run_tool"}, [], "needs the field name"),
+            ({"op": "before", "line": 1}, [], "no field 'line'"),
+            ({"op": "repeat_steps", "name": "Keep"}, [], "no field 'name'"),
+            ({"op": "repeat_steps"}, [], "no tool step to repeat"),
             ({"op": "run_tool", "name": "Draw"}, [], "unknown tool 'Draw'"),
             ({"op": "run_tool", "name": ["Flip normals"]}, [], "unknown tool"),
             ({"op": "run_tool", "name": "Flip normals", "code": "1"}, [], "no field"),

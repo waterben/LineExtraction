@@ -17,7 +17,7 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm_analyzer import AnalyzerError, Session
+from lsfm_analyzer import AnalyzerError, Session, Tool, ToolView
 from lsfm_analyzer.widget import AnalyzerWidget
 
 
@@ -211,6 +211,88 @@ class TestSelected:
         assert not np.array_equal(widget.lines[3], before[3])
         # the other views are told, and that they may keep their selection
         assert kernel.answers()[-1][0] == {"changed": "a:1", "edited": True}
+
+    def test_it_stays_through_repeated_steps(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.run_tool("Flip direction")
+        widget.session.detect()
+        before = widget.lines
+        assert before is not None
+        kernel.set("selected", 3)
+
+        header, _ = kernel.ask({"op": "repeat_steps", "id": "a:1"})
+
+        assert header["status"] == "ok"
+        assert widget.selected == 3
+        assert widget.lines is not None
+        assert not np.array_equal(widget.lines[3], before[3])
+        assert kernel.answers()[-1][0] == {"changed": "a:1", "edited": True}
+
+    def test_views_are_told_of_steps_that_change_no_line(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.run_tool("Flip direction")
+        widget.session.run_tool("Flip direction")
+        widget.session.detect()
+
+        class Nothing(Tool):
+            name = "Flip direction"
+
+            def run(self, view: ToolView) -> None:
+                return None
+
+        # a tool in the place of the built-in ones, so that no line changes
+        widget.session._tools["Flip direction"] = Nothing()
+        kernel.set("selected", 3)
+
+        for number, op in enumerate(["repeat_steps", "undo"]):
+            kernel.ask({"op": op, "id": f"a:{number}"})
+
+            assert widget.selected == 3
+            told = {"changed": f"a:{number}", "edited": True}
+            assert kernel.answers()[-1][0] == told
+
+    def test_views_are_told_of_steps_a_detection_drops(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.run_tool("Flip direction")
+        widget.session.run_tool("Flip direction")
+        lines = widget.lines
+        kernel.set("selected", 3)
+
+        kernel.ask({"op": "detect", "id": "a:1"})
+
+        np.testing.assert_array_equal(widget.lines, lines)
+        assert widget.selected == 3
+        assert kernel.answers()[-1][0] == {"changed": "a:1", "edited": True}
+        # a second one drops nothing
+        told = len(kernel.answers())
+        kernel.ask({"op": "detect", "id": "a:2"})
+        assert len(kernel.answers()) == told + 1
+
+    def test_views_are_told_of_what_there_is_to_repeat(self) -> None:
+        class Fails(Tool):
+            name = "Flip direction"
+
+            def run(self, view: ToolView) -> None:
+                raise RuntimeError("out of order")
+
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.session.run_tool("Flip direction")
+        widget.session.run_tool("Flip direction")
+        widget.session.detect()
+        widget.session._tools["Flip direction"] = Fails()
+        kernel.set("selected", 3)
+
+        # no step and no line changes, only what is offered
+        for number, op in enumerate(["repeat_steps", "detect"]):
+            kernel.ask({"op": op, "id": f"a:{number}"})
+
+            assert widget.selected == 3
+            told = {"changed": f"a:{number}", "edited": True}
+            assert kernel.answers()[-1][0] == told
 
     def test_a_detection_after_an_edit_drops_it(self) -> None:
         widget = AnalyzerWidget(_pixels())

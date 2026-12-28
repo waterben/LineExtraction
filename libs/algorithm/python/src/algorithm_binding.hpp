@@ -53,6 +53,10 @@ void bind_precision_optimize(pybind11::module_& m);
 /// @brief Bind PresetStore class for loading optimized detector presets.
 void bind_preset_store(pybind11::module_& m);
 
+/// @brief Bind the line significance functions line_nfa_contrast and line_nfa_orientation.
+/// @param m pybind11 module.
+void bind_line_nfa(pybind11::module_& m);
+
 /// @brief Bind LineContinuityOptimizer class.
 /// @param m pybind11 module.
 /// @param suffix Type suffix (empty for double, "_f32" for float).

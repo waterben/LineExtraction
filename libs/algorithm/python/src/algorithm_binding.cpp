@@ -2,7 +2,8 @@
 /// @brief pybind11 bindings for the algorithm library.
 ///
 /// Binds LineMerge, LineConnect, AccuracyMeasure, GroundTruthLoader,
-/// search strategies, ParamOptimizer, and PrecisionOptimize to Python.
+/// search strategies, ParamOptimizer, PrecisionOptimize and the line
+/// significance to Python.
 
 #include "algorithm_binding.hpp"
 
@@ -13,6 +14,7 @@
 #include <algorithm/line_connect.hpp>
 #include <algorithm/line_continuity.hpp>
 #include <algorithm/line_merge.hpp>
+#include <algorithm/line_nfa.hpp>
 #include <algorithm/param_search.hpp>
 #include <algorithm/precision_optimize.hpp>
 #include <algorithm/preset_store.hpp>
@@ -887,6 +889,50 @@ void bind_preset_store(py::module_& m) {
         os << ">";
         return os.str();
       });
+}
+
+// ============================================================================
+// Line significance binding
+// ============================================================================
+
+void bind_line_nfa(py::module_& m) {
+  using LST = LineSegment<double, Vec2>;
+
+  m.def(
+      "line_nfa_contrast",
+      [](const std::vector<LST>& lines, const cv::Mat& magnitude) { return line_nfa_contrast(lines, magnitude); },
+      py::arg("lines"), py::arg("magnitude"), py::call_guard<py::gil_scoped_release>(),
+      "Significance of each line by the smallest gradient magnitude along it.\n\n"
+      "Args:\n"
+      "    lines: List of LineSegment_f64.\n"
+      "    magnitude: Gradient magnitude, one channel of uint8, int16, int32,\n"
+      "        float32 or float64.\n\n"
+      "Returns:\n"
+      "    -log10(NFA) per line, higher is more significant; -1 for a line of\n"
+      "    fewer than two pixels. The values depend on all the lines given.\n\n"
+      "Raises:\n"
+      "    ValueError: If the image or a line is not usable.");
+
+  m.def(
+      "line_nfa_orientation",
+      [](const std::vector<LST>& lines, const cv::Mat& gx, const cv::Mat& gy, double tau, double p) {
+        return line_nfa_orientation(lines, gx, gy, tau, p);
+      },
+      py::arg("lines"), py::arg("gx"), py::arg("gy"), py::arg("tau") = 22.5, py::arg("p") = 0.125,
+      py::call_guard<py::gil_scoped_release>(),
+      "Significance of each line by how many gradients agree with its normal.\n\n"
+      "Args:\n"
+      "    lines: List of LineSegment_f64.\n"
+      "    gx: Gradient in x, one channel of uint8, int16, int32, float32 or\n"
+      "        float64.\n"
+      "    gy: Gradient in y, of the size of gx.\n"
+      "    tau: Angle tolerance in degrees.\n"
+      "    p: Probability that a pixel is aligned by chance.\n\n"
+      "Returns:\n"
+      "    -log10(NFA) per line, higher is more significant; -1 for a line of\n"
+      "    fewer than two pixels.\n\n"
+      "Raises:\n"
+      "    ValueError: If an image, a parameter or a line is not usable.");
 }
 
 // ============================================================================

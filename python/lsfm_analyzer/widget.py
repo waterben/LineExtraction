@@ -60,7 +60,7 @@ _CHANGES = (
 
 #: The operations that change lines, which a view's selection stays through as
 #: long as the number of lines does.
-_EDITS = ("move_line", "set_line", "undo", "run_tool")
+_EDITS = ("move_line", "set_line", "undo", "run_tool", "repeat_steps")
 
 
 def _same(
@@ -114,7 +114,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
 
     #: The index of the line selected in a view, among :attr:`lines`; -1 for
     #: none. It is -1 again once the lines are others, but stays through a move,
-    #: a set, an undo or a tool run of a view that keeps their number.
+    #: a set, an undo, a tool run or a repeat of the steps of a view that keeps
+    #: their number.
     selected = traitlets.Int(-1).tag(sync=True)
 
     def __init__(
@@ -179,18 +180,24 @@ class AnalyzerWidget(anywidget.AnyWidget):
         """Answer the request of a view, in the order the requests arrive.
 
         Where the request has changed the session, every view is told so, with
-        the request's id and whether it was an edit that keeps the number of
-        lines, and all but the one that sent it read it anew.
+        the request's id and whether it may keep its selection -- an edit that
+        keeps the number of lines, or a detection that finds the same ones and
+        drops their steps -- and all but the one that sent it read it anew.
 
         :param content: The request's header.
         :param buffers: The request's buffers.
         """
         try:
             before = self._session.lines
+            history = self._session.steps, self._session.repeatable
             header, answered = self._requests.handle(content, buffers or [])
             after = self._session.lines
-            changed = not _same(before, after)
             asked = content.get("op") if isinstance(content, dict) else None
+            other = history != (self._session.steps, self._session.repeatable)
+            # a repeated step, and the undo of one, may change no line
+            changed = not _same(before, after) or (asked in _EDITS and other)
+            # a detection may find the same lines and drop their steps
+            dropped = asked == "detect" and other and not changed
             edited = (
                 asked in _EDITS
                 and before is not None
@@ -200,9 +207,11 @@ class AnalyzerWidget(anywidget.AnyWidget):
             if changed and not edited:
                 self.selected = -1
             self.send(header, answered)
-            if changed or (header["status"] == "ok" and asked in _CHANGES):
+            ok = header["status"] == "ok"
+            if changed or dropped or (ok and asked in _CHANGES):
                 told = {"changed": header.get("id")}
-                self.send({**told, "edited": True} if changed and edited else told)
+                kept = dropped or (changed and edited)
+                self.send({**told, "edited": True} if kept else told)
         except Exception as error:  # a view waits for an answer, whatever
             _LOG.exception("a request failed")
             given = content.get("id") if isinstance(content, dict) else None

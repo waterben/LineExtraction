@@ -18,6 +18,7 @@ The `algorithm` library sits on top of the detection modules (`lsd`, `lfd`,
 | **LineConnect** | `line_connect.hpp` | Connect nearby segments via gradient evidence (legacy) |
 | **AccuracyMeasure** | `accuracy_measure.hpp` | Precision, recall, F1, and sAP metrics |
 | **CoverageMeasure** | `accuracy_measure.hpp` | Precision, recall and F1 by the length that lines share |
+| **line_nfa_contrast / line_nfa_orientation** | `line_nfa.hpp` | Significance of each line as -log10 of its number of false alarms |
 | **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format |
 | **ParamOptimizer** | `param_search.hpp` | Automated parameter search (grid + random) |
 | **PrecisionOptimize** | `precision_optimize.hpp` | Sub-pixel line refinement (L-BFGS-B) |
@@ -38,6 +39,9 @@ ValueManager (from libs/utility)
 AccuracyMeasure<FT>           — detection quality metrics
 CoverageMeasure<FT>           — the same by shared length, for complete ground truth
 GroundTruthLoader             — CSV I/O for ground truth segments
+
+line_nfa_contrast             — significance by the weakest gradient on a line
+line_nfa_orientation          — significance by the gradients that agree with its normal
 
 SearchStrategy (abstract)
   ├── GridSearchStrategy      — exhaustive Cartesian product
@@ -63,6 +67,7 @@ mechanism `ParamOptimizer` uses to inject configurations during search.
 | Dependency | Usage |
 |------------|-------|
 | `libs/geometry` | `LineSegment`, `Line`, `Vec2`, point helpers |
+| `libs/edge` | `NfaBinom`'s binomial tail (line significance) |
 | `libs/imgproc` | Interpolation and mean helpers (PrecisionOptimize) |
 | `libs/utility` | `Value`, `ValueManager` |
 | `libs/eval` | Performance task infrastructure |
@@ -90,7 +95,7 @@ Two variants share the same class and geometric constraint checks:
 
 **Variant 1 — geometry-only** (`optimize(input, output)`):
 Merges pairs that pass all four checks (angle, endpoint distance,
-perpendicular distance, parallel gap). Identical behavior to `LineMerge`.
+perpendicular distance, parallel gap). Joins what `LineMerge` joins.
 
 **Variant 2 — gradient-assisted** (`optimize(input, output, magnitude)`):
 Same loop, but adds a second acceptance path: when a pair passes the
@@ -99,6 +104,21 @@ parallel gap exceeds `parallel_error`, the pair can still be merged if
 gradient evidence along the connecting path meets `threshold`. This
 allows bridging larger gaps without giving up the geometric safeguards
 that prevent the aggressive false connections of standalone `LineConnect`.
+
+#### Joined Lines
+
+A joined line's normal points to the side of the first line's normal (a dot
+product of 0 or more), so the gradient side of a detected line survives joining.
+`LineMerge` takes it from the order of the end points instead.
+
+#### Candidate Search
+
+The result is that of comparing every pair of lines in their order. Only lines
+with end points within `max_dist` of each other can join, so a grid over the end
+points, built once per pass, leaves the others out: 10,000 short lines scattered
+over 1000 x 1000 pixels take 0.25 s instead of 8 s with every pair compared (an
+optimized build). A `max_dist` as large as the lines' extent compares every pair
+again.
 
 #### Decision Flow
 
@@ -319,6 +339,44 @@ std::cout << result.precision << " " << result.recall << " " << result.f1 << "\n
 ```
 
 `ParamOptimizer::set_measure(OptimMeasure::COVERAGE)` makes a parameter search use it.
+
+### Line significance (NFA)
+
+Two functions give every line segment the value -log10(NFA), the number of
+false alarms being how often a line at least that good would turn up by chance.
+Higher is more significant; 0 means one false alarm is expected. Both rasterize
+a line with `cv::LineIterator` between its end points, rounded and clamped to the
+image, and give -1 for a line of fewer than two pixels.
+
+| Function | Needs | Value |
+|----------|-------|-------|
+| `line_nfa_contrast(lines, magnitude)` | Gradient magnitude | -log10(Nl * H(u)^l) |
+| `line_nfa_orientation(lines, gx, gy, tau=22.5, p=0.125)` | Gradient components | -log10(NT * B(n, k, p)) |
+
+- **Contrast:** u is the smallest magnitude along the l pixels of the line, H(u)
+  the share of pixels of at least u among the non-zero ones, and Nl the sum of
+  n * (n - 1) / 2 over all lines given, so a value depends on the whole set. An
+  image without a non-zero pixel gives -1.
+- **Orientation:** k of the n pixels have a gradient within `tau` degrees of the
+  line's gradient angle, so the side of the normal counts; a pixel without a
+  gradient is not aligned. B is the binomial tail, NT = (width * height)^2.
+
+Images have one channel of 8U, 16S, 32S, 32F or 64F values. An empty image,
+sizes that differ, a value or line end that is not finite, `tau` of 0 or less and
+`p` outside (0, 1) throw `std::invalid_argument` (`ValueError` in Python). The
+logarithms are taken term by term, so long lines and large sets stay finite.
+
+```cpp
+#include <algorithm/line_nfa.hpp>
+
+std::vector<double> contrast = lsfm::line_nfa_contrast(segments, magnitude);
+std::vector<double> orientation = lsfm::line_nfa_orientation(segments, gx, gy);
+```
+
+```python
+values = alg.line_nfa_contrast(lines, magnitude)  # lines: LineSegment_f64
+kept = [line for line, value in zip(lines, values) if value >= 0]
+```
 
 ### GroundTruthLoader
 

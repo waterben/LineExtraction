@@ -8,6 +8,7 @@ Provides general-purpose algorithm tools:
 - GroundTruthLoader: Load ground truth annotations (CSV format)
 - ParamOptimizer: Parameter search framework (Grid + Random search)
 - PrecisionOptimize: Headless line precision optimization wrapper
+- LineNfa: Significance of line segments (number of false alarms)
 - ImageAnalyzer: Image property analysis (contrast, noise, edges, dynamic range)
 - DetectorProfile: Intuitive high-level parameter profiles for LSD detectors
 """
@@ -19,6 +20,7 @@ package(default_visibility = ["//visibility:public"])
 project_cc_library(
     name = "lib_algorithm",
     deps = [
+        "//libs/edge:lib_edge",
         "//libs/eval:lib_eval",
         "//libs/geometry:lib_geometry",
         "//libs/imgproc:lib_imgproc",
@@ -33,10 +35,23 @@ project_cc_tests(
     srcs = glob(
         ["tests/**/test_*.cpp"],
         exclude = [
+            "tests/test_line_continuity.cpp",
             "tests/test_line_optimizer.cpp",
             "tests/test_lsd_presets.cpp",
         ],
     ),
+    deps = [
+        ":lib_algorithm",
+        "@opencv//:core",
+        "@opencv//:imgproc",
+    ],
+)
+
+# Compares every pair of ten thousand lines, too long for a small test in a
+# build without optimization or with a sanitizer.
+project_cc_tests(
+    size = "medium",
+    srcs = ["tests/test_line_continuity.cpp"],
     deps = [
         ":lib_algorithm",
         "@opencv//:core",
