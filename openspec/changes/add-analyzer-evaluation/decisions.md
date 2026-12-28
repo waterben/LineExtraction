@@ -1,0 +1,28 @@
+# Decisions
+
+No person was available while the change was proposed and refined. Each entry
+is the most conservative option taken instead of asking.
+
+## D-001 -- 2026-12-28 -- proposal -- open
+What: the moved matching compares orientations: the angle between two lines is at most 90 degrees, whatever their directions. The application's scores change with it where it refused such a pair.
+Why: the inspector's angle test counts two nearly equal lines as almost 180 degrees apart where their angles have different signs near 0, and refused horizontal truth lines that lay under detections. The other option was to move it as it is and put the fix on the backlog.
+
+## D-002 -- 2026-12-28 -- proposal -- open
+What: schema `lean`, although the change puts behavior under characterization, which the project's rule would plan on `strict`.
+Why: the request names the schema.
+
+## D-003 -- 2026-12-28 -- proposal -- open
+What: ground truth cannot be edited, the `Easy` and `Hard` examples are not bundled, and `CoverageMeasure` is not shown.
+Why: the inspector edits nothing, the example ground truth is not committed and fixtures in a wheel were not asked for, and neither tool of the application shows coverage.
+
+## D-004 -- 2026-12-28 -- proposal -- open
+What: a ground truth file is refused whole on any bad line, a zero-length segment included, and past 32 MiB, 100,000 images, 1,000,000 segments or 20,000 per image. Evaluation refuses more than 20,000,000 pairs of lines, and matching more than 1,000,000 matches.
+Why: client files are untrusted. The application skips bad CSV lines and bounds nothing, so a file it reads may be refused.
+
+## D-005 -- 2026-12-28 -- proposal -- open
+What: the application keeps its two file loaders, and `load_csv` stays as it is. Only the matching and the conversion of normalized coordinates are shared.
+Why: what "moves into the library" covers. A shared strict reader would change which files the application and the evaluation tools accept.
+
+## D-006 -- 2026-12-28 -- proposal -- open
+What: ground truth stays when the image changes, and a file with several images waits for a name.
+Why: what the application's code does, though its README also speaks of a match by file name.
