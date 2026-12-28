@@ -243,8 +243,8 @@ Presets are available for the following 9 detectors and for the variants of LSD 
 The search tried 500 parameter sets per detector and 501 more near the best of
 them on 51 photos. The scores are the precision for Fast, the F1 for Balanced and
 the recall for Accurate, by the length of the lines, on the 51 other photos of York
-Urban. `evaluation/python/results.md` explains them and gives all scores and the
-number of lines per preset.
+Urban. The [detector scores](../../docs/results/detector-scores.md) explain them and
+give all scores and the number of lines per preset.
 
 The 15 variants of LSD EL differ in what finds the edges, and every gradient,
 quadrature filter and phase congruency has a magnitude of its own. Each variant

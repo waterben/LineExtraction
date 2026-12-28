@@ -46,7 +46,7 @@ Non-goals:
 - `libs/geometry/`: `StereoPlane` segments no longer refuse level image lines, a
   float warning in `plane.hpp`, the binding `points_from_pixels`, tests,
   READMEs
-- `evaluation/python/`: `tools/stereo_lines_report.py`, its report,
+- `evaluation/python/`: `tools/stereo_lines_report.py`, its report under `docs/results/`, a concept page,
   `BUILD.bazel`, `README.md`
 - `docs/adr/`: a record that a pair is two sessions
 - No new dependency. Everything new is MIT and reaches no contrib code. No data

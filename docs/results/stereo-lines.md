@@ -1,9 +1,15 @@
+---
+question: How well are the lines of a rectified pair matched, and how accurate are the 3D lines made of the matches?
+answer: The stereo matcher gets 91 % of its matches right and finds 77 % of the findable lines, with a median depth error of 0.60 %. The defaults were chosen on the same scenes.
+measured: 2026-12-28
+machine: 4 cores, built with -c opt
+data: The 15 training scenes of the Middlebury Stereo Evaluation v3 at quarter size
+program: evaluation/python/tools/stereo_lines_report.py
+---
 # Stereo Line Matching and 3D Lines Report
 
-**Date:** 2026-12-28
-
 How well do the matchers of
-[`lsfm_analyzer.Pair`](../../../python/lsfm_analyzer/README.md#two-pictures-matching-and-3d-lines)
+[`lsfm_analyzer.Pair`](../../python/lsfm_analyzer/README.md#two-pictures-matching-and-3d-lines)
 match the lines of a rectified pair, and how accurate are the 3D lines made of
 the matches?
 
@@ -12,7 +18,7 @@ the matches?
 The 15 training scenes of the Middlebury Stereo Evaluation v3 at quarter size,
 against its ground truth disparity, with the detector defaults and the matcher
 defaults. The data is not part of the repository (see
-[LICENSES.md](../../../docs/LICENSES.md); D. Scharstein et al., "High-resolution
+[LICENSES.md](../LICENSES.md); D. Scharstein et al., "High-resolution
 stereo datasets with subpixel-accurate ground truth", GCPR 2014).
 
 - A match is **correct** if the left line, moved by the disparity, lies within
@@ -24,7 +30,7 @@ stereo datasets with subpixel-accurate ground truth", GCPR 2014).
   the latter.
 
 The tool is
-[`stereo_lines_report.py`](../tools/stereo_lines_report.py). Times are per
+[`stereo_lines_report.py`](../../evaluation/python/tools/stereo_lines_report.py). Times are per
 scene for matching and 3D lines together, without detection, from an optimized
 build (`-c opt`) on 4 cores.
 
@@ -48,13 +54,15 @@ Detector `LsdEL`:
 | `graph` | 554 | 76 % | 79 % | 425 | 0.83 % | 69 % | 0.10 |
 | `stereo` | 445 | 87 % | 73 % | 356 | 0.71 % | 76 % | 0.07 |
 
+## Reading
+
 `stereo` is the most often correct on these rectified pairs, `graph` finds the
 most lines, `pairwise` is correct more often than `lbd` and finds fewer.
 
 **The defaults were chosen on these same scenes**, so the numbers are a little
 optimistic for other data. No held-out stereo set was measured.
 
-## The defaults
+### The defaults
 
 Varied one at a time with `LsdCC`, before the final defaults were set; correct
 and found:
@@ -83,7 +91,7 @@ defaults):
 | 10° | 285 | 0.52 % | 83 % |
 | 20° | 232 | 0.45 % | 86 % |
 
-## The stereo helper of `lsfm`
+### The stereo helper of `lsfm`
 
 `lsfm.reconstruction.reconstruct_lines_stereo` took a match's left line from
 its position in the list of matches, which has no entry for a line without a
@@ -96,3 +104,15 @@ the same 15 scenes, per scene:
 | With the line taken from the match | 239 | 76 % | 186 |
 
 The helper is fixed, and a test covers it.
+
+## How to reproduce
+
+```bash
+./tools/scripts/setup_mdb_dataset.sh --resolution Q
+# and unpack MiddEval3-GT0-Q.zip from the same place to a folder of its own
+bazel run -c opt //evaluation/python:stereo_lines_report -- \
+    --data $PWD/resources/datasets/MDB/MiddEval3-Q \
+    --truth <that folder>/MiddEval3/trainingQ
+```
+
+Add `--detector LsdEL` for the second table.

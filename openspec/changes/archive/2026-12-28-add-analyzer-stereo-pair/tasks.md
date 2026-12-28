@@ -35,5 +35,5 @@ Covers: A pair holds a session for each picture
 
 - [x] 3.1 Score the matchers and 3D lines on Middlebury and document the pair
   - Test: none -- a report tool over data that is not in the repository
-  - Change: `evaluation/python/tools/stereo_lines_report.py`, `evaluation/python/reports/stereo_lines_report.md`, `evaluation/python/BUILD.bazel`, `evaluation/python/README.md`, `python/lsfm_analyzer/README.md`, `docs/adr/0108-analyzer-stereo-pair.md`, `docs/adr/README.md`
+  - Change: `evaluation/python/tools/stereo_lines_report.py`, `docs/results/stereo-lines.md`, `docs/concepts/stereo-lines.md`, `evaluation/python/BUILD.bazel`, `evaluation/python/README.md`, `python/lsfm_analyzer/README.md`, `docs/adr/0108-analyzer-stereo-pair.md`, `docs/adr/README.md`
   - Validate: `bazel build -c opt //evaluation/python:stereo_lines_report`

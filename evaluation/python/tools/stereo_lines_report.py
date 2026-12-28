@@ -13,8 +13,7 @@ Usage::
         --data $PWD/resources/datasets/MDB/MiddEval3-Q \\
         --truth <folder with scene/disp0GT.pfm>
 
-The numbers of ``evaluation/python/reports/stereo_lines_report.md`` come from
-this tool.
+The numbers of ``docs/results/stereo-lines.md`` come from this tool.
 """
 
 from __future__ import annotations

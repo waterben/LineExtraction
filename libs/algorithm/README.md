@@ -26,7 +26,8 @@ The `algorithm` library sits on top of the detection modules (`lsd`, `lfd`,
 | **ImageAnalyzer** | `image_analyzer.hpp` | Image property analysis (contrast, noise, edges) |
 | **DetectorProfile** | `detector_profile.hpp` | Intuitive high-level parameter profiles for LSD detectors |
 
-All code resides in the `lsfm` namespace.
+All code resides in the `lsfm` namespace. How the presets, the sliders and the coverage
+score work: [detector presets](../../docs/concepts/detector-presets.md).
 
 ## Architecture
 

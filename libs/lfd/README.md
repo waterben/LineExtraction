@@ -4,6 +4,9 @@ Comprehensive feature descriptor and matching library for line and point feature
 
 ## Overview
 
+How the descriptors and the graph matching work: [line descriptors](../../docs/concepts/line-descriptors.md)
+and [line graph](../../docs/concepts/line-graph.md).
+
 The `lfd` library provides a unified framework for:
 
 - **Line feature descriptors**: LBD (Line Band Descriptor), LR (Left-Right), generic descriptors
@@ -78,11 +81,11 @@ The `lfd` library provides a unified framework for:
 - Holds up where many segments look alike
 - Takes matched points of the two images, from any point matcher, as fixed
   neighbors: on photos of scenes with depth the average precision then rises from
-  0.48 to 0.63 ([points](../../evaluation/python/reports/line_graph_report.md#points-from-a-point-matcher))
+  0.48 to 0.63 ([points](../../docs/results/line-graph.md#points-from-a-point-matcher))
 - Matches the junctions of the two graphs whose segments are matched
 - Needs a similar scale and a moderately different view in the two images
 - On photos the average precision rises from 0.37 with LBD alone to 0.63 for flat
-  scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../evaluation/python/reports/line_graph_report.md#matching))
+  scenes and from 0.25 to 0.48 for scenes with depth ([line graph report](../../docs/results/line-graph.md#matching))
 
 **Line Matching** (`lineMatching.hpp`), free functions around OpenCV's binary LBD descriptor:
 
