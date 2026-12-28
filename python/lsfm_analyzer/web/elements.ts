@@ -2,14 +2,17 @@
  * The parts on their own as a page and a notebook use them: the elements
  * `<lsfm-session>`, the views `<lsfm-lines>`, `<lsfm-surface>` and
  * `<lsfm-profile>`, the panels `<lsfm-table>`, `<lsfm-detector>`,
- * `<lsfm-tools>` and `<lsfm-evaluation>`, and the rendering of a widget that
+ * `<lsfm-tools>` and `<lsfm-evaluation>`, the views of two pictures
+ * `<lsfm-matches>` and `<lsfm-lines3d>`, and the rendering of a widget that
  * shows one part.
  *
  * The views inside one `<lsfm-session url="ws://.../ws?token=...">` share its
  * session and view state. A view also takes numbers in its `data` property,
- * and needs no session then. The session element sends the events
- * `lsfm-detect`, with the `count` of lines, and `lsfm-select`, with the line's
- * `index` and its numbers as `line`, or the index -1 alone.
+ * and needs no session then. A view with `side="left"` or `side="right"` shows
+ * that picture of the session's pair, which the views of two pictures show
+ * both of. The session element sends the events `lsfm-detect`, with the
+ * `count` of lines, and `lsfm-select`, with the line's `index` and its numbers
+ * as `line`, or the index -1 alone; those of a pair's picture add its `side`.
  */
 
 import type { Gray, Overlay } from "./canvas";
@@ -23,6 +26,8 @@ import {
   type SurfaceData,
 } from "./parts";
 import { DetectorPart, EvaluationPart, TablePart, ToolsPart } from "./panels";
+import { Lines3DPart, MatchesPart, type PairPart } from "./pairparts";
+import { PairLink, SIDES, type Side } from "./pairlink";
 import type { ProfileData } from "./profile";
 import {
   bytesOf,
@@ -42,12 +47,19 @@ function emit(from: HTMLElement, name: string, detail: object): void {
 }
 
 /** Tell a page of a link's detections and selections by events. */
-function told(element: HTMLElement): LinkListener {
+function told(element: HTMLElement, side?: Side): LinkListener {
+  const named = side === undefined ? {} : { side };
   return {
-    detected: (count) => emit(element, "lsfm-detect", { count }),
+    detected: (count) => emit(element, "lsfm-detect", { count, ...named }),
     selected: (index, line) =>
-      emit(element, "lsfm-select", index < 0 ? { index } : { index, line }),
+      emit(element, "lsfm-select", index < 0 ? { index, ...named } : { index, line, ...named }),
   };
+}
+
+/** The picture of a pair an element's `side` names, or none. */
+function sideOf(element: Element): Side | undefined {
+  const named = element.getAttribute("side");
+  return SIDES.find((side) => side === named);
 }
 
 /** Make a property that was set before the element was defined its own. */
@@ -70,7 +82,12 @@ export function registerElements(): void {
     #url: string | null = null;
     private link: SessionLink | null = null;
     private transport: ClosableTransport | null = null;
-    private readonly watchers = new Set<(link: SessionLink | null) => void>();
+    private both: PairLink | null = null;
+    private readonly watchers = new Map<
+      (link: SessionLink | null) => void,
+      Side | undefined
+    >();
+    private readonly pairWatchers = new Set<(link: PairLink | null) => void>();
 
     constructor() {
       super();
@@ -100,10 +117,29 @@ export function registerElements(): void {
       return this.link?.lines.slice() ?? new Float64Array();
     }
 
-    /** Load an image file or its bytes, and detect. */
-    async load(data: Blob | ArrayBuffer): Promise<void> {
+    /**
+     * The link of the session's pair of pictures, null without a url. It is
+     * made at the first call.
+     */
+    get pair(): PairLink | null {
+      if (this.both === null && this.transport !== null) {
+        this.both = new PairLink(this.transport);
+        for (const side of SIDES) {
+          this.both.side(side).listener = told(this, side);
+        }
+      }
+      return this.both;
+    }
+
+    /** Load an image file or its bytes, of a `side` of the pair, and detect. */
+    async load(data: Blob | ArrayBuffer, side?: Side): Promise<void> {
       const bytes = data instanceof Blob ? await data.arrayBuffer() : data;
-      await this.bound().load(bytes);
+      if (side === undefined) {
+        await this.bound().load(bytes);
+      } else {
+        this.bound();
+        await this.pair!.load(side, bytes);
+      }
     }
 
     detect(): Promise<void> {
@@ -119,7 +155,11 @@ export function registerElements(): void {
       try {
         return await link.ask(header, buffers);
       } finally {
-        link.sync(false);
+        if (header.side === undefined && this.both === null) {
+          link.sync(false);
+        } else {
+          this.pair!.sync();
+        }
       }
     }
 
@@ -128,11 +168,25 @@ export function registerElements(): void {
       this.link?.select(line, false);
     }
 
-    /** Call `watcher` with the link now and whenever it is another one. */
-    watch(watcher: (link: SessionLink | null) => void): () => void {
-      this.watchers.add(watcher);
-      watcher(this.link);
+    /**
+     * Call `watcher` with the link, of a `side` of the pair, now and whenever
+     * it is another one.
+     */
+    watch(watcher: (link: SessionLink | null) => void, side?: Side): () => void {
+      this.watchers.set(watcher, side);
+      watcher(this.linkOf(side));
       return () => this.watchers.delete(watcher);
+    }
+
+    /** The same for the link of the pair. */
+    watchPair(watcher: (link: PairLink | null) => void): () => void {
+      this.pairWatchers.add(watcher);
+      watcher(this.pair);
+      return () => this.pairWatchers.delete(watcher);
+    }
+
+    private linkOf(side: Side | undefined): SessionLink | null {
+      return side === undefined ? this.link : (this.pair?.side(side) ?? null);
     }
 
     connectedCallback(): void {
@@ -165,6 +219,7 @@ export function registerElements(): void {
       this.transport?.close();
       this.transport = null;
       this.link = null;
+      this.both = null;
       if (url !== null) {
         try {
           this.transport = webSocketTransport(url);
@@ -177,8 +232,11 @@ export function registerElements(): void {
         this.link = new SessionLink(this.transport);
         this.link.listener = told(this);
       }
-      for (const watcher of this.watchers) {
-        watcher(this.link);
+      for (const [watcher, side] of this.watchers) {
+        watcher(this.linkOf(side));
+      }
+      for (const watcher of this.pairWatchers) {
+        watcher(this.pair);
       }
     }
   }
@@ -235,12 +293,49 @@ export function registerElements(): void {
       this.give(part, null);
       const session = this.closest<HTMLElement & SessionElement>("lsfm-session");
       if (session !== null) {
-        this.stop = session.watch((link) => this.bound(part, link));
+        this.stop = session.watch((link) => this.bound(part, link), sideOf(this));
       }
     }
 
     protected bound(part: P, link: SessionLink | null): void {
       part.bind(link);
+    }
+  }
+
+  /** An element that shows one view of the two pictures of a pair. */
+  abstract class PairElement<P extends PairPart> extends HTMLElement {
+    private view: P | null = null;
+    private stop: () => void = () => {};
+
+    protected abstract make(): P;
+
+    connectedCallback(): void {
+      this.view ??= this.make();
+      this.stop();
+      const part = this.view;
+      const session = this.closest<HTMLElement & SessionElement>("lsfm-session");
+      this.stop = session?.watchPair((link) => part.bind(link)) ?? (() => {});
+    }
+
+    disconnectedCallback(): void {
+      if (!this.isConnected) {
+        this.stop();
+        this.stop = () => {};
+        this.view?.dispose();
+        this.view = null;
+      }
+    }
+  }
+
+  class MatchesElement extends PairElement<MatchesPart> {
+    protected make(): MatchesPart {
+      return new MatchesPart(this);
+    }
+  }
+
+  class Lines3DElement extends PairElement<Lines3DPart> {
+    protected make(): Lines3DPart {
+      return new Lines3DPart(this);
     }
   }
 
@@ -375,6 +470,8 @@ export function registerElements(): void {
   customElements.define("lsfm-detector", DetectorElement);
   customElements.define("lsfm-tools", ToolsElement);
   customElements.define("lsfm-evaluation", EvaluationElement);
+  customElements.define("lsfm-matches", MatchesElement);
+  customElements.define("lsfm-lines3d", Lines3DElement);
 }
 
 /** The names of tools that are written with commas between them. */
@@ -460,6 +557,55 @@ function linkFull(model: Model, part: ProfilePart): () => void {
   return () => model.off("change:full", full);
 }
 
+/** Show one view of the pair of a widget, whose selection is the widget's. */
+function renderPair(
+  model: Model,
+  box: HTMLElement,
+  name: "matches" | "lines3d",
+): () => void {
+  const part = name === "matches" ? new MatchesPart(box) : new Lines3DPart(box);
+  const transport = widgetTransport(model);
+  const link = new PairLink(transport);
+  const traits = { left: "selected", right: "selected_right" } as const;
+  const remove: (() => void)[] = [() => box.remove(), () => part.dispose()];
+  for (const side of SIDES) {
+    const trait = traits[side];
+    link.side(side).listener = {
+      selected: (line) => {
+        model.set(trait, line);
+        model.save_changes();
+      },
+    };
+    const follow = () => link.side(side).select(Number(model.get(trait)), false);
+    model.on(`change:${trait}`, follow);
+    remove.push(() => model.off(`change:${trait}`, follow));
+    // the lines are read after the widget's selection is known
+    link.side(side).subscribe((what) => {
+      if (what === "lines") {
+        follow();
+      }
+    });
+  }
+  const reload = (content: Header) => {
+    if (content.refresh === true) {
+      link.sync();
+    } else if ("changed" in content && !transport.sent(content.changed)) {
+      if (content.pair === true) {
+        link.readSoon();
+      } else {
+        link.side(content.side as Side).sync(content.edited === true);
+      }
+    }
+  };
+  model.on("msg:custom", reload);
+  remove.push(
+    () => model.off("msg:custom", reload),
+    () => transport.close(),
+  );
+  part.bind(link);
+  return () => remove.reverse().forEach((step) => step());
+}
+
 /**
  * Show one view of a widget: of its session in the kernel, or of the numbers it
  * holds.
@@ -470,6 +616,10 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
   const box = document.createElement("div");
   box.style.height = `${Number(model.get("height"))}px`;
   el.append(box);
+  const name = model.get("_part");
+  if (name === "matches" || name === "lines3d") {
+    return renderPair(model, box, name);
+  }
   const kinds = {
     lines: LinesPart,
     surface: SurfacePart,

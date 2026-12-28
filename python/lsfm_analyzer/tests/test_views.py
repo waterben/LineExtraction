@@ -16,12 +16,14 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm_analyzer import Session
+from lsfm_analyzer import Pair, Session
 from lsfm_analyzer.views import (
     DetectorPanel,
     EvaluationView,
+    Lines3DView,
     LineTable,
     LineView,
+    MatchesView,
     ProfileView,
     SurfaceView,
     ToolPanel,
@@ -235,6 +237,97 @@ class TestProfileViews:
 
         assert lines.mark == [1.0, 2.0, 3.0, 4.0]
         assert profile.selected == 1
+
+
+def _pair() -> Pair:
+    """A pair whose right picture is the left one, moved to the left."""
+    pair = Pair("LsdCC")
+    pair.left.load_image(_pixels())
+    pair.right.load_image(np.roll(_pixels(), -8, axis=1))
+    return pair
+
+
+def _sent_by(view: MatchesView | Lines3DView) -> list[dict[str, Any]]:
+    """Collect the messages of a view's own that it sends from now on."""
+    sent: list[dict[str, Any]] = []
+
+    def send(data: Any = None, metadata: Any = None, buffers: Any = None) -> None:
+        if data["method"] == "custom":
+            sent.append(data["content"])
+
+    view.comm.send = send
+    return sent
+
+
+def _request(view: MatchesView | Lines3DView, header: dict[str, Any]) -> None:
+    view._handle_msg(
+        {"content": {"data": {"method": "custom", "content": header}}, "buffers": []}
+    )
+
+
+class TestPairViews:
+    def test_they_detect_in_both_pictures_and_share_the_selection(self) -> None:
+        pair = _pair()
+
+        matches = MatchesView(pair)
+        space = Lines3DView(pair, follow=matches)
+
+        assert matches.pair is space.pair is pair
+        assert pair.left.lines is not None and pair.right.lines is not None
+        matches.selected, matches.selected_right = 2, 1
+        assert (space.selected, space.selected_right) == (2, 1)
+        space.close()
+        matches.selected_right = 0
+        assert space.selected_right == 1
+
+    def test_a_request_of_one_view_reaches_the_pair_and_the_others(self) -> None:
+        pair = _pair()
+        matches = MatchesView(pair)
+        space = Lines3DView(pair, follow=matches)
+        asked, heard = _sent_by(matches), _sent_by(space)
+
+        _request(matches, {"op": "match", "id": "a:1"})
+
+        assert pair.matches is not None
+        (answer, notice) = asked
+        assert (answer["id"], answer["status"]) == ("a:1", "ok")
+        # the asking view knows its notice by the id, after its answer
+        assert notice == {"changed": "a:1", "pair": True}
+        assert heard == [{"changed": None, "pair": True}]
+
+    def test_a_change_of_a_picture_drops_the_selection_of_that_side(self) -> None:
+        pair = _pair()
+        view = MatchesView(pair)
+        view.selected, view.selected_right = 1, 2
+        sent = _sent_by(view)
+
+        pair.right.move_line(0, shift=1.0)
+        assert (view.selected, view.selected_right) == (1, 2)
+        assert sent == [{"changed": None, "edited": True, "side": "right"}]
+
+        pair.right.detect()
+        pair.right.set_parameters({"edge_min_pixels": 40})
+        assert (view.selected, view.selected_right) == (1, -1)
+        assert sent[-1] == {"changed": None, "side": "right"}
+
+    def test_a_closed_view_hears_the_pair_no_more(self) -> None:
+        pair = _pair()
+        view = MatchesView(pair)
+        sent = _sent_by(view)
+
+        view.close()
+        sent.clear()
+        pair.right.move_line(0, shift=1.0)
+        pair.match()
+
+        assert sent == []
+
+    def test_they_take_a_pair_and_follow_only_views_of_it(self) -> None:
+        with pytest.raises(ValueError, match="shows a Pair"):
+            MatchesView(Session())  # type: ignore[arg-type]
+        first = MatchesView(_pair())
+        with pytest.raises(ValueError, match="same pair"):
+            Lines3DView(_pair(), follow=first)
 
 
 if __name__ == "__main__":
