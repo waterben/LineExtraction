@@ -4677,6 +4677,17 @@ class TestLiveView:
         expect(_steps(page)).to_have_text(["Move line 3"])
         assert _asked(sent, "detect") == 0
 
+    def test_a_tool_run_from_python_is_shown(self, live: _Live) -> None:
+        page, sent = live.open()
+        _count(page, len(_lines_of(live.session)))
+        _part(page, "tab-lines").click()
+
+        live.session.run_tool("Flip direction")
+
+        expect(_steps(page)).to_have_text(["Flip direction"])
+        _expect_ends(page, 3, _lines_of(live.session)[3])
+        assert _asked(sent, "run_tool") == 0
+
     def test_another_image_and_detection_are_followed(self, live: _Live) -> None:
         page, sent = live.open()
         _count(page, len(_lines_of(live.session)))
