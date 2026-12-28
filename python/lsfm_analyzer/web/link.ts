@@ -52,8 +52,8 @@ export class SessionLink {
   private pictures: { key: string; image: Promise<Gray> } | null = null;
   /** Whether a change that is told of is being read. */
   private syncing = false;
-  /** Whether such a read is due, and if so whether it keeps the selection. */
-  private due: boolean | null = null;
+  /** The read that is due: whether it keeps the selection, and detects. */
+  private due: { edited: boolean; detects: boolean } | null = null;
   /** The read a view asks for when it first binds. */
   private opened: Promise<void> | null = null;
 
@@ -115,9 +115,18 @@ export class SessionLink {
     return this.opened;
   }
 
-  /** Read the session anew, which something else has changed. */
-  sync(edited: boolean): void {
-    this.due = edited && (this.due ?? true);
+  /**
+   * Read the session anew, which something else has changed.
+   *
+   * @param edited - Whether the selection stays while the number of lines does.
+   * @param detects - Whether to detect where there is an image and no lines,
+   *   which the kernel's refresh asks for.
+   */
+  sync(edited: boolean, detects = false): void {
+    this.due = {
+      edited: edited && (this.due?.edited ?? true),
+      detects: detects || (this.due?.detects ?? false),
+    };
     if (!this.syncing) {
       void this.follow();
     }
@@ -233,10 +242,10 @@ export class SessionLink {
     this.syncing = true;
     this.tell("status");
     while (this.due !== null) {
-      const edited = this.due;
+      const { edited, detects } = this.due;
       this.due = null;
-      // a view that follows never detects
-      await this.run(() => this.read(edited, false));
+      // a view that only follows never detects
+      await this.run(() => this.read(edited, detects));
     }
     this.syncing = false;
     this.tell("status");
