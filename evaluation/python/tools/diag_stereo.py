@@ -75,9 +75,10 @@ def main() -> None:
     rf.train(segs_l, segs_r)
 
     pairs = []
-    for i, m in enumerate(best_sf):
+    for m in best_sf:
         if np.isnan(m.distance):
             continue
+        i = m.query_idx
         if rf.filter(i, m.match_idx):
             continue
         pairs.append((i, m.match_idx))

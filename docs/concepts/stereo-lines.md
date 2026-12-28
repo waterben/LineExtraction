@@ -4,9 +4,11 @@ code:
   - python/lsfm_analyzer/pair.py
   - python/lsfm/reconstruction.py
   - libs/geometry/include/geometry/stereo.hpp
+  - libs/geometry/include/geometry/stereocv.hpp
 thesis: changed
 reports:
   - stereo-lines
+  - reconstruction-benchmark
 not_measured: Pairs that are not rectified have tests with known lines, but no scores on photos.
 ---
 # Matching lines of two pictures and 3D lines
