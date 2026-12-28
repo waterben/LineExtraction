@@ -17,6 +17,8 @@ Usage::
     session.set_line(1, 10.0, 10.0, 90.0, 12.0)
     session.undo()
     session.run_tool("Flip normals")  # a Tool, built in or added with add_tool
+    add_installed_tools(session)  # those of installed packages
+    session.tool_results  # tables, plots, pictures and marks the tools show
     print(session.script())  # Python that repeats the session
     session.load_ground_truth(csv_file_bytes)  # to measure the lines against
     scores = session.evaluate()  # precision, recall, and each line's partner
@@ -28,7 +30,9 @@ buffers in and out.
 
 from __future__ import annotations
 
+from lsfm_analyzer.installed import add_installed_tools
 from lsfm_analyzer.protocol import RequestHandler
+from lsfm_analyzer.results import Marks, Picture, Plot, Series, Table, ToolResult
 from lsfm_analyzer.session import (
     DETECTORS,
     PRESETS,
@@ -68,16 +72,23 @@ __all__ = [
     "Layer",
     "LayerImage",
     "Lines",
+    "Marks",
     "Matches",
     "Number",
     "Parameter",
+    "Picture",
+    "Plot",
     "Preprocessing",
     "ProfileSuggestion",
     "QualitySurface",
     "RequestHandler",
+    "Series",
     "Session",
+    "Table",
     "Tool",
     "ToolInfo",
     "ToolParameter",
+    "ToolResult",
     "ToolView",
+    "add_installed_tools",
 ]
