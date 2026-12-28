@@ -1,9 +1,15 @@
+---
+question: What does a parameter search gain over a detector's "balanced" preset, and how many parameter sets does it need?
+answer: Its F1 is 0.03 to 0.08 higher when the number of lines does not matter, and not higher with at most 400 lines per photo. For six of seven detectors 200 sets come within 0.01 of the score of 500.
+measured: 2026-12-28
+machine: 4 cores of an Intel Xeon at 2.3 GHz, built with -c opt
+data: York Urban with every line marked (51 photos to search on, 51 to score)
+program: evaluation/python/tools/parameter_search_report.py
+---
 # Detector Comparison and Parameter Search Report
 
-**Date:** 2026-12-28
-
 What does `lsfm_analyzer.search_parameters`
-(see [the analyzer](../../../python/lsfm_analyzer/README.md#parameter-search))
+(see [the analyzer](../../python/lsfm_analyzer/README.md#parameter-search))
 gain over a detector's "balanced" preset, and how many parameter sets does it
 need? `lsfm_analyzer.compare` scores the results.
 
@@ -11,8 +17,8 @@ need? `lsfm_analyzer.compare` scores the results.
 
 The seven MIT detectors of `le_lsd` that have presets, on the York Urban photos
 with every line marked (`york_urban_lines` in
-[resources/README.md](../../../resources/README.md)). The scores are by shared
-length, as [results.md](../results.md#what-the-scores-count) describes: 2 px and
+[resources/README.md](../../resources/README.md)). The scores are by shared
+length, as [Detector Scores](detector-scores.md#what-the-scores-count) describes: 2 px and
 10°, each the mean over the photos.
 
 1. **Search** on the 51 photos of the training half: 500 random sets of the
@@ -31,7 +37,9 @@ detections, without the preprocessing. One optimized build (`-c opt`) on 4 cores
 of an Intel Xeon at 2.3 GHz. Four searches ran side by side, one per core, so a
 search alone may be faster than its time below.
 
-## Results on the test photos
+## Results
+
+### On the test photos
 
 | Detector | Set | P | R | F1 | Lines per photo | ms per photo |
 |:---------|:----|--:|--:|---:|----------------:|-------------:|
@@ -58,10 +66,10 @@ search alone may be faster than its time below.
 | LsdHoughP | search, up to 400 lines | 0.493 | 0.373 | 0.398 | 243 | 21.5 |
 
 The balanced rows give the same precision, recall, F1 and line counts as
-[results.md](../results.md), which another tool computes. Its times are higher,
+[Detector Scores](detector-scores.md), which another tool computes. Its times are higher,
 since it takes them differently and on another machine.
 
-## Samples needed
+### Samples needed
 
 The best F1 on the training photos after the first sets of the same search:
 
@@ -86,7 +94,7 @@ The best F1 on the training photos after the first sets of the same search:
    search (500 random sets and 501 near the best of them), so they are the
    better start where the number of lines matters.
 3. **It also beats the F1 of the "accurate" preset, with fewer lines.** *search*
-   is 0.004 to 0.027 above the "accurate" F1 of results.md for all seven, with
+   is 0.004 to 0.027 above the "accurate" F1 of those scores for all seven, with
    less than half as many lines for four of them. "accurate" was chosen for
    recall, not F1, so it finds more of the marked length.
 4. **200 sets are within 0.01 of the 500-set score for six detectors.**
@@ -96,7 +104,7 @@ The best F1 on the training photos after the first sets of the same search:
    most 5 % above that of "balanced", and often below it. What uses the lines
    afterwards has more of them to handle.
 
-## Reproduce
+## How to reproduce
 
 ```bash
 ./tools/scripts/setup_york_urban_lines.sh

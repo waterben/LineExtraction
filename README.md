@@ -320,6 +320,10 @@ All dependencies are automatically managed by both build systems:
 
 | Document | Description |
 |----------|-------------|
+| [`docs/README.md`](docs/README.md) | **Start here:** where to find what, and how to add to it |
+| [`docs/concepts/`](docs/concepts/README.md) | How the algorithms work, one page per idea |
+| [`docs/results/`](docs/results/README.md) | What was measured, one report per question |
+| [`docs/since-the-thesis.md`](docs/since-the-thesis.md) | What is new or different since the thesis this library comes from |
 | [`docs/BAZEL.md`](docs/BAZEL.md) | Bazel build system, feature flags, targets |
 | [`docs/development/local-setup.md`](docs/development/local-setup.md) | Toolchain, dev container and native setup |
 | [`docs/WSL.md`](docs/WSL.md) | Windows Subsystem for Linux setup |
