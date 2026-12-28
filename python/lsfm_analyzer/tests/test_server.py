@@ -23,6 +23,7 @@ from urllib.request import url2pathname
 import numpy as np
 import pytest
 from lsfm_analyzer import (
+    DETECTORS,
     Lines,
     RequestHandler,
     Session,
@@ -669,13 +670,17 @@ class Installed(Tool):
         return Lines(view.lines[:1])
 
 
-def declaring(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
-    """Declare entry points of tools, as installed packages do.
+def declaring(
+    monkeypatch: pytest.MonkeyPatch,
+    group: str = "lsfm_analyzer.tools",
+    **values: str,
+) -> None:
+    """Declare entry points, as installed packages do.
 
     :param monkeypatch: Restores the real ones afterwards.
+    :param group: The group of the entry points.
     :param values: The object of each entry point by its name.
     """
-    group = "lsfm_analyzer.tools"
     found = [EntryPoint(name, value, group) for name, value in values.items()]
 
     def entry_points(*, group: str) -> list[EntryPoint]:
@@ -737,6 +742,66 @@ class TestInstalledTools:
         for name in ("missing", "absent", "no_tool"):
             assert f"cannot add the tool {name!r}" in caplog.text
         assert "cannot add the tool 'good'" not in caplog.text
+        assert running.token not in caplog.text
+
+
+class TestInstalledDetectors:
+    GROUP = "lsfm_analyzer.detectors"
+
+    def test_every_session_has_the_declared_detectors(
+        self, monkeypatch: pytest.MonkeyPatch, running: server.BackgroundServer
+    ) -> None:
+        declaring(
+            monkeypatch,
+            self.GROUP,
+            **{"Second one": "le_lsd:LsdCC_f64", "First": "le_lsd:LsdBurns_f64"},
+        )
+
+        async def steps() -> None:
+            for _ in range(2):
+                connection = await connect(running)
+                header, _ = await ask(connection, {"op": "detector"})
+                # by name, whatever order the packages are found in
+                added = header["detectors"][len(DETECTORS) :]
+                assert added == ["First", "Second one"]
+                await ask(connection, {"op": "load_image"}, (png_bytes(),))
+                header, _ = await ask(
+                    connection, {"op": "set_detector", "detector": "Second one"}
+                )
+                assert header["status"] == "ok"
+                header, _ = await ask(connection, {"op": "detect"})
+                assert header["status"] == "ok" and header["lines"] > 0
+                connection.close()
+
+        run(steps())
+
+    def test_a_detector_that_cannot_be_added_is_logged_and_skipped(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        running: server.BackgroundServer,
+    ) -> None:
+        declaring(
+            monkeypatch,
+            self.GROUP,
+            missing="no_such_module_of_detectors:Detector",
+            absent=f"{__name__}:Absent",
+            no_detector=f"{__name__}:png_bytes",
+            LsdCC="le_lsd:LsdBurns_f64",
+            good="le_lsd:LsdCC_f64",
+        )
+
+        async def steps() -> None:
+            connection = await connect(running)
+            header, _ = await ask(connection, {"op": "detector"})
+            assert header["detectors"] == [*DETECTORS, "good"]
+            connection.close()
+
+        with caplog.at_level(logging.WARNING):
+            run(steps())
+        for name in ("missing", "absent", "no_detector", "LsdCC"):
+            assert f"cannot add the detector {name!r}" in caplog.text
+        assert "cannot add the detector 'good'" not in caplog.text
         assert running.token not in caplog.text
 
 

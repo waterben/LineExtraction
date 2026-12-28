@@ -126,6 +126,7 @@ py_test(
     main = "tests/test_protocol.py",
     deps = [
         ":lsfm_analyzer",
+        "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",

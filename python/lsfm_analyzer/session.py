@@ -46,10 +46,32 @@ _FACTORIES: dict[str, Callable[[], le_lsd.LsdBase_f64]] = {
     "LsdEP": le_lsd.LsdEP_f64,
     "LsdFBW": le_lsd.LsdFBW_f64,
     "LsdHoughP": le_lsd.LsdHoughP_f64,
+    "LsdED": le_lsd.LsdED_f64,
+    "LsdES": le_lsd.LsdES_f64,
+    "LsdHough": le_lsd.LsdHough_f64,
+    # LsdEL with other edge sources, spelled as the preset file spells them
+    "LsdEL QFSt Odd": le_lsd.LsdELQfstOdd_f64,
+    "LsdEL SQ Odd": le_lsd.LsdELSqOdd_f64,
+    "LsdEL SQF Odd": le_lsd.LsdELSqfOdd_f64,
+    "LsdEL SQLGF Odd": le_lsd.LsdELSqlgfOdd_f64,
+    "LsdEL QFSt Even": le_lsd.LsdELQfstEven_f64,
+    "LsdEL SQ Even": le_lsd.LsdELSqEven_f64,
+    "LsdEL SQF Even": le_lsd.LsdELSqfEven_f64,
+    "LsdEL SQLGF Even": le_lsd.LsdELSqlgfEven_f64,
+    "LsdEL PCLG": le_lsd.LsdELPclg_f64,
+    "LsdEL PCSQ": le_lsd.LsdELPcsq_f64,
+    "LsdEL PCLSq": le_lsd.LsdELPclsq_f64,
+    "LsdEL PCLSqf": le_lsd.LsdELPclsqf_f64,
+    "LsdEL RMG": le_lsd.LsdELRmg_f64,
+    "LsdEL RCMG": le_lsd.LsdELRcmg_f64,
 }
 
-#: The names of the detectors a session offers, all in double precision.
+#: The names of the built-in detectors, all in double precision. A session can
+#: be given further ones with :meth:`Session.add_detector`.
 DETECTORS = tuple(_FACTORIES)
+
+#: The detectors that read the colors of the image, not its gray values.
+_COLOR_DETECTORS = frozenset({"LsdEL RCMG"})
 
 #: The names of the parameter presets a session applies.
 PRESETS = ("fast", "balanced", "accurate")
@@ -60,8 +82,19 @@ _PRESET_FILE = Path(__file__).with_name("presets") / "lsd_presets.json"
 if not _PRESET_FILE.is_file():
     _PRESET_FILE = Path(__file__).parents[2] / "resources/presets/lsd_presets.json"
 
-# the ranges of the Line Analyzer application's controls, each with "off"
-_RANGES = {"scale": (0.01, 10.0), "noise": (0.0, 200.0), "blur": (0.0, 10.0)}
+# the ranges of the Line Analyzer application's controls: of preprocessing, each
+# with "off", and of a detector's profile
+_RANGES = {
+    "scale": (0.01, 10.0),
+    "noise": (0.0, 200.0),
+    "blur": (0.0, 10.0),
+    "detail": (0.0, 100.0),
+    "gap_tolerance": (0.0, 100.0),
+    "min_length": (0.0, 100.0),
+    "precision": (0.0, 100.0),
+    "contrast_factor": (0.1, 2.0),
+    "noise_factor": (0.5, 2.0),
+}
 
 #: The raster formats an image file may have. Pillow knows more, and some of
 #: them start external programs, which uploaded bytes must not reach.
@@ -69,6 +102,9 @@ _FILE_FORMATS = ("BMP", "GIF", "JPEG", "PNG", "PPM", "TIFF", "WEBP")
 
 #: Pillow's modes with more than 8 bits, which converting to 8 bit would clip.
 _WIDE_MODES = ("I", "F")
+
+#: Pillow's modes whose images have no colors.
+_GRAY_MODES = ("1", "L", "LA", "La")
 
 #: How many of the last steps a session can undo.
 _UNDO_STEPS = 50
@@ -151,6 +187,37 @@ class Preprocessing:
     scale: float = 1.0
     noise: float = 0.0
     blur: float = 0.0
+
+
+@dataclass(frozen=True)
+class ProfileSuggestion:
+    """What an image is like, and the profile values it suggests.
+
+    The first four describe the image, each from 0 to 1. The others are the
+    values :meth:`Session.apply_profile` takes.
+
+    :param contrast: Spread of the gray values.
+    :param noise_level: Estimate of the noise.
+    :param edge_density: Share of pixels with a strong gradient.
+    :param dynamic_range: Spread from the 5th to the 95th percentile.
+    :param detail: 0 to 100.
+    :param gap_tolerance: 0 to 100.
+    :param min_length: 0 to 100.
+    :param precision: 0 to 100.
+    :param contrast_factor: 0.1 to 2, below 1 for a faint image.
+    :param noise_factor: 0.5 to 2, above 1 for a noisy image.
+    """
+
+    contrast: float
+    noise_level: float
+    edge_density: float
+    dynamic_range: float
+    detail: float
+    gap_tolerance: float
+    min_length: float
+    precision: float
+    contrast_factor: float
+    noise_factor: float
 
 
 @dataclass(frozen=True)
@@ -288,20 +355,24 @@ def _set(
         detector.set_string(name, value)
 
 
-def _decode(data: bytes) -> NDArray[np.uint8]:
-    """Decode the bytes of an image file into gray values.
+def _decode(data: bytes) -> tuple[NDArray[np.uint8], NDArray[np.uint8] | None]:
+    """Decode the bytes of an image file into gray values and colors.
 
     Pillow's limit against decompression bombs applies.
 
     :param data: The content of an image file.
-    :return: The gray values.
+    :return: The gray values, and the RGB values of a color image, else
+        ``None``.
     :raises AnalyzerError: If the bytes are no image of 8 bit per channel.
     """
     try:
         with Image.open(io.BytesIO(data), formats=_FILE_FORMATS) as image:
             if image.mode.split(";")[0] in _WIDE_MODES:
                 raise AnalyzerError(f"the image has more than 8 bit ({image.mode})")
-            return np.array(image.convert("L"), dtype=np.uint8)
+            gray = np.array(image.convert("L"), dtype=np.uint8)
+            if image.mode in _GRAY_MODES:
+                return gray, None
+            return gray, np.array(image.convert("RGB"), dtype=np.uint8)
     except AnalyzerError:
         raise
     except Exception as error:  # Pillow's decoders raise many unrelated types
@@ -309,7 +380,7 @@ def _decode(data: bytes) -> NDArray[np.uint8]:
 
 
 def _checked(name: str, value: object) -> float:
-    """Check one preprocessing setting.
+    """Check one preprocessing setting or value of a profile.
 
     :param name: The setting's name.
     :param value: Its value.
@@ -332,7 +403,7 @@ def _scaled_noisy(
 
     Pillow's pixel limit holds for the resized image too.
 
-    :param image: Gray values.
+    :param image: Gray values or RGB.
     :param settings: The scale and the noise to apply.
     :return: The result, the input itself if there is nothing to do.
     :raises AnalyzerError: If the scale leaves no pixel or too many.
@@ -356,7 +427,7 @@ def _scaled_noisy(
 def _blurred(image: NDArray[np.uint8], sigma: float) -> NDArray[np.uint8]:
     """Blur an image with a Gaussian.
 
-    :param image: Gray values.
+    :param image: Gray values or RGB.
     :param sigma: The Gaussian's sigma, a float: an int would be read as the
         kernel size.
     :return: The result, the input itself for a sigma of 0.
@@ -603,9 +674,16 @@ class Session:
         self._noisy: NDArray[np.uint8] | None = None
         self._prepared: NDArray[np.uint8] | None = None
         self._preprocessing = Preprocessing()
+        # the same three for a color image's colors, the latter two made once a
+        # color detector needs them
+        self._color: NDArray[np.uint8] | None = None
+        self._noisy_color: NDArray[np.uint8] | None = None
+        self._prepared_color: NDArray[np.uint8] | None = None
         # the Sobel gradient of the prepared image, once something asked for it
         self._gradient: le_imgproc.SobelGradient | None = None
-        # one instance per detector that was chosen, made on first use
+        # by name, the built-in detectors first, then as they were added
+        self._factories = dict(_FACTORIES)
+        # one instance per detector that was chosen or added
         self._instances: dict[str, le_lsd.LsdBase_f64] = {}
         self._lines: NDArray[np.float64] | None = None
         # the steps since the detection, and the lines the last of them replaced
@@ -625,6 +703,7 @@ class Session:
     ) -> None:
         """Load an image, turn it into gray values and prepare it.
 
+        The colors of a color image are kept for the detectors that read color.
         A file's EXIF orientation is not applied, so a phone photo may appear
         rotated.
 
@@ -634,9 +713,10 @@ class Session:
             does not fit it; the session then keeps the image it had.
         """
         if isinstance(image, (bytes, bytearray, memoryview)):
-            gray = _decode(bytes(image))
+            gray, color = _decode(bytes(image))
         elif isinstance(image, np.ndarray):
             gray = _gray(image)
+            color = np.array(image, np.uint8, order="C") if image.ndim == 3 else None
         else:
             raise AnalyzerError(
                 f"an image is an array or bytes, not {type(image).__name__}"
@@ -644,6 +724,7 @@ class Session:
         noisy = _scaled_noisy(gray, self._preprocessing)
         prepared = _blurred(noisy, self._preprocessing.blur)
         self._image, self._noisy, self._prepared = gray, noisy, prepared
+        self._color, self._noisy_color, self._prepared_color = color, None, None
         self._gradient = None
         self._drop_lines()
         self._repeatable = []
@@ -660,7 +741,10 @@ class Session:
 
     @property
     def prepared_image(self) -> NDArray[np.uint8]:
-        """The image a detection reads: scaled, with noise and blurred.
+        """The gray image scaled, with noise and blurred, which detection reads.
+
+        A detector that :attr:`reads_color` reads the colors instead, with the
+        same settings applied.
 
         :raises AnalyzerError: If no image is loaded.
         """
@@ -682,7 +766,8 @@ class Session:
 
         The image is prepared from the loaded one anew. The noise is drawn anew
         for a change of scale or noise and for another image, and cannot be
-        seeded. It stays while only the blur changes.
+        seeded. It stays while only the blur changes. A color image's colors
+        get their own noise.
 
         :param scale: See :class:`Preprocessing`; ``None`` keeps the value.
         :param noise: As above.
@@ -704,10 +789,14 @@ class Session:
             return
         if self._image is not None:
             noisy = self._noisy
-            if noisy is None or (new.scale, new.noise) != (old.scale, old.noise):
+            redrawn = (new.scale, new.noise) != (old.scale, old.noise)
+            if noisy is None or redrawn:
                 noisy = _scaled_noisy(self._image, new)
             self._prepared = _blurred(noisy, new.blur)
             self._noisy = noisy
+            if redrawn:
+                self._noisy_color = None
+            self._prepared_color = None
             self._gradient = None
             self._drop_lines()
         self._preprocessing = new
@@ -716,6 +805,20 @@ class Session:
         if self._prepared is None:
             raise AnalyzerError("no image is loaded")
         return self._prepared
+
+    def _colored(self) -> NDArray[np.uint8]:
+        """Give the colors of the image with the preprocessing applied.
+
+        :return: RGB values, computed once for an image and its settings.
+        :raises AnalyzerError: If the loaded image has no colors.
+        """
+        if self._color is None:
+            raise AnalyzerError(f"{self._detector} needs a color image")
+        if self._prepared_color is None:
+            if self._noisy_color is None:
+                self._noisy_color = _scaled_noisy(self._color, self._preprocessing)
+            self._prepared_color = _blurred(self._noisy_color, self._preprocessing.blur)
+        return self._prepared_color
 
     def _sobel(self) -> le_imgproc.SobelGradient:
         """Give the Sobel gradient of the prepared image.
@@ -735,20 +838,101 @@ class Session:
         """The name of the chosen detector."""
         return self._detector
 
+    @property
+    def reads_color(self) -> bool:
+        """Whether the chosen detector reads the colors of the image."""
+        return self._detector in _COLOR_DETECTORS
+
+    @property
+    def detectors(self) -> list[str]:
+        """The names of the detectors to choose from, the built-in ones first."""
+        return list(self._factories)
+
+    @property
+    def presets(self) -> list[str]:
+        """The presets of the chosen detector, among :data:`PRESETS`.
+
+        Empty where the preset file has none for it or cannot be read.
+        """
+        try:
+            store = le_algorithm.PresetStore(str(self._preset_file))
+        except Exception:  # the store raises several types
+            return []
+        return [name for name in PRESETS if store.has_by_name(self._detector, name)]
+
+    @property
+    def has_profile(self) -> bool:
+        """Whether the chosen detector has a profile.
+
+        It has one where the part of its name before a space is a detector the
+        profiles of ``le_algorithm`` know.
+        """
+        known = le_algorithm.DetectorProfile.supported_detectors()
+        return self._detector.split(" ")[0] in known
+
+    def add_detector(
+        self, name: str, factory: Callable[[], le_lsd.LsdBase_f64]
+    ) -> None:
+        """Offer a further detector; it replaces an added one of the same name.
+
+        Where the preset file and the profiles know the name, the detector has
+        their presets and profile. Replacing the chosen one drops the lines.
+
+        :param name: The name to choose it by.
+        :param factory: Gives a new detector, a ``le_lsd.LsdBase_f64``, on
+            every call, as the detector's class does.
+        :raises AnalyzerError: If the name is no text or a built-in detector's,
+            or the factory fails or gives something else; the detectors then
+            stay.
+        """
+        text: object = name  # a caller without type checks may give anything
+        if not isinstance(text, str) or not text.strip():
+            raise AnalyzerError(f"a detector's name is a text, not {name!r}")
+        if name in _FACTORIES:
+            raise AnalyzerError(f"the detector {name!r} is built in and stays")
+        detector = self._made(name, factory)
+        self._factories[name] = factory
+        self._instances[name] = detector
+        if name == self._detector:
+            self._drop_lines()
+
+    def _made(
+        self, name: str, factory: Callable[[], le_lsd.LsdBase_f64]
+    ) -> le_lsd.LsdBase_f64:
+        """Make a detector.
+
+        :param name: The detector's name.
+        :param factory: What makes it.
+        :return: The detector.
+        :raises AnalyzerError: If the factory fails or gives something else.
+        """
+        try:
+            detector = factory()
+        except Exception as error:  # a package's own code, whatever it raises
+            raise AnalyzerError(
+                f"the detector {name} cannot be made: {error}"
+            ) from error
+        if not isinstance(detector, le_lsd.LsdBase_f64):
+            raise AnalyzerError(
+                f"the detector {name} is a le_lsd.LsdBase_f64, not a "
+                f"{type(detector).__name__}"
+            )
+        return detector
+
     def set_detector(self, name: str) -> None:
         """Choose the detector; another one drops the lines.
 
-        :param name: One of :data:`DETECTORS`.
+        :param name: One of :attr:`detectors`.
         :raises AnalyzerError: If the detector is not offered.
         """
-        # the tuple compares, so a name that cannot be hashed is refused too
-        if name not in DETECTORS:
-            offered = ", ".join(DETECTORS)
+        # the list compares, so a name that cannot be hashed is refused too
+        if name not in self.detectors:
+            offered = ", ".join(self.detectors)
             raise AnalyzerError(f"unknown detector {name!r}, one of {offered}")
         if name == self._detector:
             return
         if name not in self._instances:
-            self._instances[name] = _FACTORIES[name]()
+            self._instances[name] = self._made(name, self._factories[name])
         self._detector = name
         self._drop_lines()
 
@@ -794,7 +978,7 @@ class Session:
             return
         # a detector of its own takes the values first, so that a refused one
         # leaves none of the others set
-        trial = _FACTORIES[self._detector]()
+        trial = self._made(self._detector, self._factories[self._detector])
         for name, new in changed.items():
             try:
                 _set(trial, name, new)
@@ -833,14 +1017,111 @@ class Session:
             ) from error
         self.set_parameters({entry["name"]: entry["value"] for entry in entries})
 
+    def suggest_profile(self) -> ProfileSuggestion:
+        """Look at the prepared gray image and suggest a profile for it.
+
+        :return: The image's properties and the values ``le_algorithm``'s
+            analyzer suggests for them.
+        :raises AnalyzerError: If no image is loaded or it cannot be analyzed.
+        """
+        image = self._loaded()
+        try:
+            found = le_algorithm.ImageAnalyzer.analyze(image)
+            hints = found.suggest_profile()
+        except Exception as error:  # OpenCV's errors arrive as several types
+            raise AnalyzerError(f"the image cannot be analyzed: {error}") from error
+        return ProfileSuggestion(
+            contrast=found.contrast,
+            noise_level=found.noise_level,
+            edge_density=found.edge_density,
+            dynamic_range=found.dynamic_range,
+            detail=hints.detail,
+            gap_tolerance=hints.gap_tolerance,
+            min_length=hints.min_length,
+            precision=hints.precision,
+            contrast_factor=hints.contrast_factor,
+            noise_factor=hints.noise_factor,
+        )
+
+    def apply_profile(
+        self,
+        *,
+        detail: float = 50.0,
+        gap_tolerance: float = 50.0,
+        min_length: float = 50.0,
+        precision: float = 50.0,
+        contrast_factor: float = 1.0,
+        noise_factor: float = 1.0,
+    ) -> None:
+        """Set the parameters a profile of the chosen detector gives.
+
+        The profile is that of ``le_algorithm.DetectorProfile``. All values in
+        the middle and factors of 1 give the detector's ``balanced`` preset.
+        The other parameters keep their values. A change drops the lines.
+
+        For an ``LsdEL`` variant the values are carried over to its own
+        ``balanced`` preset, and ``grad_kernel_size`` stays.
+
+        :param detail: 0 to 100; more gives lower thresholds and more lines.
+        :param gap_tolerance: 0 to 100; more bridges larger gaps.
+        :param min_length: 0 to 100; more drops short edges.
+        :param precision: 0 to 100; more follows the edges more closely.
+        :param contrast_factor: 0.1 to 2, a factor on the thresholds.
+        :param noise_factor: 0.5 to 2, a factor on the thresholds.
+        :raises AnalyzerError: If a value is no number in its range, the
+            detector has no profile, the preset file a variant needs cannot be
+            read, or the detector refuses a value; all parameters then stay.
+        """
+        given = {
+            "detail": detail,
+            "gap_tolerance": gap_tolerance,
+            "min_length": min_length,
+            "precision": precision,
+            "contrast_factor": contrast_factor,
+            "noise_factor": noise_factor,
+        }
+        values = {name: _checked(name, value) for name, value in given.items()}
+        if not self.has_profile:
+            raise AnalyzerError(f"{self._detector} has no profile")
+        base = self._detector.split(" ")[0]
+        profile = le_algorithm.DetectorProfile(
+            values["detail"],
+            values["gap_tolerance"],
+            values["min_length"],
+            values["precision"],
+        )
+        profile.contrast_factor = values["contrast_factor"]
+        profile.noise_factor = values["noise_factor"]
+        entries = profile.to_params_by_name(base)
+        if base == "LsdEL" and self._detector != base:
+            try:
+                store = le_algorithm.PresetStore(str(self._preset_file))
+                entries = store.carry_over(entries, base, self._detector)
+            except Exception as error:  # the store raises several types
+                raise AnalyzerError(
+                    f"no profile of {self._detector} with {self._preset_file}: {error}"
+                ) from error
+            # the profile means the Sobel kernel, not a variant's filter
+            entries = [e for e in entries if e["name"] != "grad_kernel_size"]
+        known = self._instances[self._detector].values()
+        self.set_parameters(
+            {e["name"]: e["value"] for e in entries if e["name"] in known}
+        )
+
     def detect(self) -> NDArray[np.float64]:
         """Detect the line segments of the prepared image.
 
+        A detector that :attr:`reads_color` gets the colors of the image, with
+        the preprocessing applied.
+
         :return: A new array of shape (n, 6): x1, y1, x2, y2, normal_x and
             normal_y per line.
-        :raises AnalyzerError: If no image is loaded or the detector fails.
+        :raises AnalyzerError: If no image is loaded, the detector reads color
+            and the image has none, or the detector fails.
         """
         image = self._loaded()
+        if self.reads_color:
+            image = self._colored()
         detector = self._instances[self._detector]
         self._drop_lines()
         try:
@@ -1325,8 +1606,8 @@ class Session:
         It chooses the detector, loads the image from a path the reader fills
         in, sets the preprocessing and the parameters that differ from a new
         detector's, detects and repeats the steps. A comment says where it cannot
-        repeat them exactly: for added noise, and for an added tool, which the
-        reader has to add.
+        repeat them exactly: for added noise, and for an added detector or tool,
+        which the reader has to add.
 
         :return: The Python source.
         """
@@ -1338,9 +1619,17 @@ class Session:
             "",
             'IMAGE = "path/to/image"  # fill in the image file of the session',
             "",
-            f"session = Session({self._detector!r})",
-            "session.load_image(Path(IMAGE).read_bytes())",
         ]
+        if self._detector in _FACTORIES:
+            source.append(f"session = Session({self._detector!r})")
+        else:
+            source += [
+                "session = Session()",
+                f"# The script does not add the detector {self._detector!r}: add it "
+                "with session.add_detector() before the next line.",
+                f"session.set_detector({self._detector!r})",
+            ]
+        source.append("session.load_image(Path(IMAGE).read_bytes())")
         unset = asdict(Preprocessing())
         settings = ", ".join(
             f"{name}={value!r}"
@@ -1354,7 +1643,8 @@ class Session:
                 "# The added noise is random: the lines differ from the session's, "
                 "and a step may change another line."
             )
-        defaults = _FACTORIES[self._detector]().values()
+        factory = self._factories[self._detector]
+        defaults = self._made(self._detector, factory).values()
         current = self._instances[self._detector].values()
         values = [
             f"        {name!r}: {_literal(value.value)},"

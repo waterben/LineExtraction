@@ -161,6 +161,8 @@ class TestViews:
         assert told({"op": "load_image", "id": "a:7"}, image) == ["a:7"]
         other = {"op": "set_detector", "detector": "LsdEL", "id": "a:8"}
         assert told(other) == ["a:8"]
+        # without lines too, so that other views read the parameters anew
+        assert told({"op": "apply_profile", "detail": 90, "id": "a:9"}) == ["a:9"]
 
 
 class TestSelected:

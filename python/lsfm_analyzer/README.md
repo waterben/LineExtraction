@@ -170,6 +170,80 @@ A faulty call raises `AnalyzerError` and leaves the session as it was, except
 that a detection which fails inside the detector leaves no lines. Every array the
 session hands out is a copy of its own.
 
+## Detectors
+
+`DETECTORS` names the built-in detectors, those of `le_lsd` in double precision:
+
+- `LsdBurns`, `LsdCC`, `LsdCP`, `LsdEL`, `LsdEP`, `LsdFBW`, `LsdHoughP`;
+- `LsdED`, `LsdES` and `LsdHough`;
+- `LsdEL` with other edges than the Sobel gradient's: `LsdEL QFSt Odd`,
+  `LsdEL SQ Odd`, `LsdEL SQF Odd`, `LsdEL SQLGF Odd`, the same four ending in
+  `Even`, `LsdEL PCLG`, `LsdEL PCSQ`, `LsdEL PCLSq`, `LsdEL PCLSqf`,
+  `LsdEL RMG` and `LsdEL RCMG`.
+
+A session can be given further ones:
+
+```python
+import le_lsd
+from lsfm_analyzer import Session
+
+session = Session()
+session.add_detector("My detector", le_lsd.LsdCC_f64)
+session.detectors  # the built-in names, then "My detector"
+session.set_detector("My detector")
+session.presets  # [], or those of "fast", "balanced", "accurate" it has
+session.has_profile  # False
+```
+
+`add_detector(name, factory)` takes a callable that gives a new
+`le_lsd.LsdBase_f64` on every call, such as a detector's class. A built-in name
+is refused, and a name added before is replaced. `presets` lists the presets the
+preset file has for the chosen detector under its name: `LsdED`, `LsdES` and
+`LsdHough` have none. A detector has a profile where the part of its name before
+a space is one the profiles of `le_algorithm` know.
+
+The script of an added detector says where it has to be added.
+
+### Color
+
+`LsdEL RCMG` reads the colors of the image, every other detector its gray values,
+and so do the layers of the input, the tools and the profiles.
+`session.reads_color` tells whether the chosen detector reads color. It detects
+on the colors of an RGB array or a color image file, with scale, noise and blur
+applied to them as to the gray image; an alpha channel is dropped. On an image
+without colors, a gray array or a file of gray values, it raises
+`AnalyzerError`. The colors get their own noise, drawn when such a detector
+first needs it and kept until the image, the scale or the noise changes.
+`prepared_image` is the gray image whatever the detector.
+
+## Profiles
+
+A profile sets a detector's main parameters from four values of 0 to 100,
+`detail`, `gap_tolerance`, `min_length` and `precision`, and two factors on the
+thresholds, `contrast_factor` (0.1 to 2) and `noise_factor` (0.5 to 2). It is
+`le_algorithm.DetectorProfile`'s, and the image can suggest one:
+
+```python
+found = session.suggest_profile()  # of the prepared gray image
+found.contrast, found.noise_level, found.edge_density, found.dynamic_range
+session.apply_profile(
+    detail=found.detail,
+    gap_tolerance=found.gap_tolerance,
+    min_length=found.min_length,
+    precision=found.precision,
+    contrast_factor=found.contrast_factor,
+    noise_factor=found.noise_factor,
+)
+session.apply_profile()  # all in the middle: the "balanced" preset
+```
+
+A value not given is in the middle, a factor 1. `apply_profile` sets the
+parameters the detector has and drops the lines; the others keep their values.
+For an `LsdEL` variant the values are carried over to its own `balanced` preset,
+with `le_algorithm.PresetStore.carry_over`, and `grad_kernel_size`, the size of
+its filter, stays. A value outside its range is refused, and so is a detector
+without a profile (`has_profile`).
+
 ## Tools
 
 A tool is a Python class that reads the lines of a session and returns new ones.
@@ -294,6 +368,22 @@ A tool that cannot be loaded or added is logged with its entry point's name and
 left out. No request adds a tool or carries code to run. A session of a script
 or a notebook takes tools from `add_tool` alone.
 
+### Detectors of installed packages
+
+The web server adds [detectors](#detectors) the same way, from the entry points
+of the group `lsfm_analyzer.detectors`. The entry point's name is the name to
+choose the detector by, and its object is what `add_detector` takes:
+
+```toml
+[project.entry-points."lsfm_analyzer.detectors"]
+"My detector" = "my_package.detectors:MyDetector"
+```
+
+They follow the built-in ones in the order of their names. One that cannot be
+loaded or added, such as one under a built-in name, is logged and left out. No
+request adds a detector. A session of a script or a notebook takes detectors
+from `add_detector` alone.
+
 ## Requests
 
 A host that cannot call Python objects, such as a notebook widget or a
@@ -341,11 +431,13 @@ profiles can hold NaN.
 | `prepared_image` | | array `prepared_image` |
 | `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
 | `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
-| `detector` | | `detector`, `detectors`, `presets` |
-| `set_detector` | `detector` | `detector` |
+| `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
+| `set_detector` | `detector` | `detector`, `presets`, `profile`, `color` |
 | `parameters` | | `parameters`: `name`, `type`, `value`, `description` each |
 | `set_parameters` | `values`, a dict by name | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
+| `suggest_profile` | | `contrast`, `noise_level`, `edge_density`, `dynamic_range`, `detail`, `gap_tolerance`, `min_length`, `precision`, `contrast_factor`, `noise_factor` |
+| `apply_profile` | [`detail`], [`gap_tolerance`], [`min_length`], [`precision`], [`contrast_factor`], [`noise_factor`] | `parameters` |
 | `detect` | [`layers`], a list of layer names | `lines`, the count; array `lines`, then one per layer |
 | `lines` | | `lines`, the count or null; `steps`, `repeatable`; array `lines` if there are any |
 | `layers` | | `layers`: `name`, `description` each |
@@ -386,7 +478,7 @@ and `selected` the row of the selected line, null or -1 for none.
 - raw pixels, with `"array": {"dtype": "uint8", "shape": [h, w]}` for gray
   values or `[h, w, 3]` for color in **RGB** order.
 
-A color image becomes gray.
+A color image becomes gray, and keeps its colors for [`LsdEL RCMG`](#color).
 
 The `lines` array has the shape `(n, 6)`: `x1`, `y1`, `x2`, `y2`, `normal_x`,
 `normal_y` in pixels of the prepared image. A front end that shows a layer
@@ -749,8 +841,8 @@ for this.
   `LsdHoughP` may fit one image and not another, so its detection can fail.
 - A file's EXIF orientation is not applied.
 - Added noise cannot be seeded.
-- The detectors are those of `le_lsd`; the ones of `lsfm-contrib` are not
-  offered.
+- The built-in detectors are those of `le_lsd`; the ones of `lsfm-contrib` are
+  not offered.
 - Gradient arrows are refused where `cell` would cut the image into more than
   ten million blocks, from about 10 megapixels at a cell of 1.
 - `line_samples` gives at most ten million values. A profile takes at most ten
@@ -773,17 +865,23 @@ detection. The benchmark measures it for `mag`, comparing `detect` of the
 bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
-`mag` meets the target. The `dir` layer of `LsdEL` and `LsdEP` does not.
+`mag` meets the target with every built-in detector; `LsdEL RCMG` gets the
+image with three equal channels. The `dir` layer of `LsdEL` and `LsdEP` does
+not. The bare detections of the benchmark's image take, on four cores, from
+about 50 ms (`LsdES`) to 1.4 s (`LsdEL PCSQ`): the variants with quadrature
+filters 0.2 to 0.6 s, those with phase congruency 0.7 to 1.4 s, and `LsdHough`
+about 1 s.
 
 The benchmark also times the requests of the gradient arrows and the quality
 surface, the first one, which computes the Sobel gradient, and with the gradient
-kept. At 2 megapixels, on four cores:
+kept, and of the image analysis. At 2 megapixels, on four cores:
 
 | Request | First | Gradient kept | Answer |
 | --- | --- | --- | --- |
 | `arrows` with the defaults | 88 ms | 84 ms | 13 MB, 830,000 arrows |
 | `surface`, 41 samples, a line of 186 px | 7 ms | 1 ms | 13 kB |
 | `surface`, 101 samples, the same line | 9 ms | 4 ms | 82 kB |
+| `suggest_profile` | 124 ms | 123 ms | no array |
 
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
