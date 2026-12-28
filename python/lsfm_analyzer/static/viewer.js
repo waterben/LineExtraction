@@ -70,7 +70,13 @@ var Notice = class {
 var GRID_SPACING = 50;
 var PICK_DISTANCE = 6;
 var GRAB_DISTANCE = 8;
+var COLOR_MAPS = ["auto", "gray", "jet", "hot", "cold", "hues"];
 var DISPLAY = {
+  image: true,
+  colors: false,
+  smooth: false,
+  map: "auto",
+  arrowColor: "#00e659",
   lines: true,
   normals: false,
   marks: false,
@@ -90,14 +96,30 @@ void main() {
 var IMAGE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D pixels;
-uniform bool colored;
+// a number of COLOR_MAPS, or 0 for the texture's own colors
+uniform int map;
 in vec2 uv;
 out vec4 color;
+vec3 ramp(float v) {
+  return clamp(3.0 * v - vec3(0.0, 1.0, 2.0), 0.0, 1.0);
+}
 void main() {
-  float v = texture(pixels, uv).r;
-  color = colored
-    ? vec4(clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0), 1.0)
-    : vec4(vec3(v), 1.0);
+  vec3 own = texture(pixels, uv).rgb;
+  float v = own.r;
+  vec3 shown = own;
+  if (map == 1) {
+    shown = vec3(v);
+  } else if (map == 2) {
+    shown = clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0);
+  } else if (map == 3) {
+    shown = ramp(v);
+  } else if (map == 4) {
+    shown = ramp(v).bgr;
+  } else if (map == 5) {
+    // round the circle of hues, for a layer of angles
+    shown = clamp(abs(mod(6.0 * v + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  }
+  color = vec4(shown, 1.0);
 }`;
 var LINE_VERTEX = `#version 300 es
 uniform vec3 view;
@@ -177,6 +199,7 @@ void main() {
   color = ink;
 }`;
 var MAX_SCALE = 64;
+var ZOOM_MARGIN = 8;
 function gridStep(scale) {
   for (let power = 1; ; power *= 10) {
     for (const digit of [1, 2, 5]) {
@@ -217,7 +240,11 @@ var Canvas = class {
   another = false;
   width = 0;
   height = 0;
-  colored = false;
+  /** Whether the image shown is a layer, which "auto" draws in colors. */
+  layer = false;
+  /** The image in its colors, drawn for the image where that is asked for. */
+  colors = null;
+  colorTexture;
   count = 0;
   scheduled = false;
   selected = -1;
@@ -309,6 +336,7 @@ var Canvas = class {
     this.lineProgram = this.program(LINE_VERTEX, LINE_FRAGMENT);
     this.markProgram = this.program(MARK_VERTEX, LINE_FRAGMENT);
     this.texture = gl.createTexture();
+    this.colorTexture = gl.createTexture();
     this.segments = gl.createBuffer();
     this.noLayout = gl.createVertexArray();
     this.lineLayout = gl.createVertexArray();
@@ -460,6 +488,7 @@ var Canvas = class {
     if (image !== null) {
       this.setImage(image, this.element.dataset.shown ?? "image");
     }
+    this.setColors(this.colors);
     this.setLines(Float64Array.from(lines));
     this.setBefore(this.beforeEnds);
     this.setArrows(this.arrowEnds);
@@ -501,42 +530,64 @@ var Canvas = class {
       return;
     }
     this.image = image;
-    const gl = this.gl;
-    let { pixels, width, height } = image;
-    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    const step = Math.ceil(Math.max(width, height) / limit);
-    if (step > 1) {
-      const thinned = new Uint8Array(Math.ceil(width / step) * Math.ceil(height / step));
-      let next = 0;
-      for (let y = 0; y < height; y += step) {
-        for (let x = 0; x < width; x += step) {
-          thinned[next++] = pixels[y * width + x];
-        }
-      }
-      pixels = thinned;
-    }
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.R8,
-      Math.ceil(width / step),
-      Math.ceil(height / step),
-      0,
-      gl.RED,
-      gl.UNSIGNED_BYTE,
-      pixels
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.colored = name !== "image";
+    const { width, height } = image;
+    this.upload(this.texture, image.pixels, width, height, 1);
+    this.layer = name !== "image";
     if (this.another || width !== this.width || height !== this.height) {
       this.another = false;
       this.width = width;
       this.height = height;
       this.fit();
     }
+  }
+  /**
+   * Hand over the image in its colors, or with null none. It is drawn in the
+   * image's place where `colors` of the display asks for it.
+   */
+  setColors(colors) {
+    this.colors = colors;
+    if (colors === null) {
+      delete this.element.dataset.colored;
+    } else {
+      this.upload(this.colorTexture, colors.pixels, colors.width, colors.height, 3);
+      this.element.dataset.colored = "true";
+    }
+    this.redraw();
+  }
+  /** Fill a texture, thinned out where it is larger than a texture can be. */
+  upload(texture, pixels, width, height, channels) {
+    const gl = this.gl;
+    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const step = Math.ceil(Math.max(width, height) / limit);
+    if (step > 1) {
+      const thinned = new Uint8Array(
+        channels * Math.ceil(width / step) * Math.ceil(height / step)
+      );
+      let next = 0;
+      for (let y = 0; y < height; y += step) {
+        for (let x = 0; x < width; x += step) {
+          for (let channel = 0; channel < channels; channel++) {
+            thinned[next++] = pixels[channels * (y * width + x) + channel];
+          }
+        }
+      }
+      pixels = thinned;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      channels === 1 ? gl.R8 : gl.RGB8,
+      Math.ceil(width / step),
+      Math.ceil(height / step),
+      0,
+      channels === 1 ? gl.RED : gl.RGB,
+      gl.UNSIGNED_BYTE,
+      pixels
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
   /** Give the graphics context back, of which a browser has only so many. */
   dispose() {
@@ -820,6 +871,25 @@ var Canvas = class {
       });
     }
   }
+  /** Zoom to a line, x1, y1, x2, y2, with a margin around it. */
+  zoomTo(ends) {
+    const { clientWidth, clientHeight } = this.element;
+    if (this.width === 0 || clientWidth === 0 || clientHeight === 0) {
+      return;
+    }
+    const [x1, y1, x2, y2] = [ends[0], ends[1], ends[2], ends[3]];
+    const scale = Math.min(
+      MAX_SCALE,
+      clientWidth / (Math.abs(x2 - x1) + 2 * ZOOM_MARGIN),
+      clientHeight / (Math.abs(y2 - y1) + 2 * ZOOM_MARGIN)
+    );
+    this.fitted = false;
+    this.setView({
+      scale,
+      left: clientWidth / 2 - ((x1 + x2) / 2 + 0.5) * scale,
+      top: clientHeight / 2 - ((y1 + y2) / 2 + 0.5) * scale
+    });
+  }
   /** Fit the whole image into the canvas. */
   fit() {
     this.fitted = true;
@@ -1061,9 +1131,13 @@ var Canvas = class {
       return;
     }
     const uniform = (program, name) => gl.getUniformLocation(program, name);
+    const colored = this.display.colors && !this.layer && this.colors?.width === this.width && this.colors.height === this.height;
+    const map = this.display.map === "auto" && this.layer ? "jet" : this.display.map;
     gl.useProgram(this.imageProgram);
     gl.bindVertexArray(this.noLayout);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.bindTexture(gl.TEXTURE_2D, colored ? this.colorTexture : this.texture);
+    const filter = this.display.smooth ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.uniform4f(
       uniform(this.imageProgram, "rect"),
       left,
@@ -1072,19 +1146,24 @@ var Canvas = class {
       this.height * scale
     );
     gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
-    gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform1i(
+      uniform(this.imageProgram, "map"),
+      colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map))
+    );
+    if (this.display.image) {
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     this.drawGrid(scale, left, top, ratio);
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);
       gl.bindVertexArray(this.arrowLayout);
       gl.uniform3f(uniform(this.arrowProgram, "view"), scale, left, top);
       gl.uniform2f(uniform(this.arrowProgram, "canvas"), width, height);
-      gl.uniform4f(uniform(this.arrowProgram, "ink"), 0, 0.9, 0.35, 1);
+      gl.uniform4f(uniform(this.arrowProgram, "ink"), ...inkOf(this.display.arrowColor), 1);
       gl.drawArraysInstanced(gl.LINES, 0, 6, this.arrowCount);
     }
     const { lines, normals, marks, color, length } = this.display;
-    const ink = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+    const ink = inkOf(color);
     const [red, green, blue] = ink;
     gl.useProgram(this.lineProgram);
     gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
@@ -1141,6 +1220,12 @@ var Canvas = class {
     }
   }
 };
+function inkOf(color) {
+  const [red, green, blue] = [1, 3, 5].map(
+    (at) => parseInt(color.slice(at, at + 2), 16) / 255
+  );
+  return [red, green, blue];
+}
 function elsewhereRow(elsewhere, own) {
   const [x1, y1, x2, y2] = elsewhere;
   let [, , , , normalX, normalY] = elsewhere;
@@ -1654,13 +1739,12 @@ function webSocketTransport(url) {
   });
   opened.catch(() => {
   });
-  let followed = () => {
-  };
+  const followers = [];
   socket.onmessage = (event) => {
     if (typeof event.data === "string") {
       const header = JSON.parse(event.data);
       if (header.changed !== void 0 && header.id === void 0) {
-        followed(header.edited === true);
+        followers.forEach((changed) => changed(header));
         return;
       }
       arriving = { header, buffers: [] };
@@ -1680,7 +1764,7 @@ function webSocketTransport(url) {
   return {
     close: () => socket.close(),
     follow: (changed) => {
-      followed = changed;
+      followers.push(changed);
     },
     async request(header, buffers = []) {
       await opened;
@@ -1698,6 +1782,9 @@ function webSocketTransport(url) {
       return answered;
     }
   };
+}
+function ownNotice(notice) {
+  return notice.pair !== true && notice.side !== "right";
 }
 function bytesOf(buffer) {
   if (!ArrayBuffer.isView(buffer)) {
@@ -2635,7 +2722,11 @@ var SessionLink = class {
    */
   constructor(transport) {
     this.transport = transport;
-    transport?.follow?.((edited) => this.sync(edited));
+    transport?.follow?.((notice) => {
+      if (ownNotice(notice) && (this.views.size > 0 || this.opened !== null)) {
+        this.sync(notice.edited === true);
+      }
+    });
   }
   transport;
   /** The lines, six numbers each. */
@@ -5573,15 +5664,1256 @@ var EvaluationPart = class extends Part {
   }
 };
 
+// python/lsfm_analyzer/web/pairlink.ts
+var SIDES = ["left", "right"];
+function otherSide(side) {
+  return side === "left" ? "right" : "left";
+}
+function sideTransport(base, side) {
+  return {
+    request: (header, buffers) => base.request({ ...header, side }, buffers),
+    follow: (changed) => base.follow?.((notice) => {
+      if (notice.side === side) {
+        changed({ ...notice, side: void 0 });
+      }
+    })
+  };
+}
+var PairLink = class {
+  /** @param transport - Reaches the pair, or null for views without one. */
+  constructor(transport) {
+    this.transport = transport;
+    this.left = new SessionLink(transport && sideTransport(transport, "left"));
+    this.right = new SessionLink(transport && sideTransport(transport, "right"));
+    for (const side of SIDES) {
+      this.side(side).subscribe((what) => this.sideChanged(what));
+    }
+    transport?.follow?.((notice) => {
+      if (notice.pair === true) {
+        this.readSoon();
+      }
+    });
+  }
+  transport;
+  left;
+  right;
+  /** The matches, a left and a right line each. */
+  pairs = new Int32Array();
+  /** The descriptor distance of each match, NaN for one set by hand. */
+  distances = new Float64Array();
+  /** The matcher that made the matches, or null where there are none. */
+  matcher = null;
+  /** The 3D lines, six numbers each. */
+  segments = new Float64Array();
+  /** The match each 3D line was made of. */
+  segmentMatches = new Int32Array();
+  /** Whether there are 3D lines, even none. */
+  reconstructed = false;
+  /** Why a match has no 3D line, by the match. */
+  skipped = /* @__PURE__ */ new Map();
+  calibration = null;
+  /** Width and height of the left picture as loaded, before any scaling. */
+  size = null;
+  matchers = [];
+  error = "";
+  partners = {
+    left: /* @__PURE__ */ new Map(),
+    right: /* @__PURE__ */ new Map()
+  };
+  views = /* @__PURE__ */ new Set();
+  pending = 0;
+  queue = Promise.resolve();
+  opened = null;
+  readDue = false;
+  get live() {
+    return this.transport !== null;
+  }
+  side(side) {
+    return side === "left" ? this.left : this.right;
+  }
+  subscribe(view) {
+    this.views.add(view);
+    return () => this.views.delete(view);
+  }
+  busy() {
+    return this.pending > 0 || this.readDue || this.left.busy() || this.right.busy();
+  }
+  /** What went wrong last, of the pair or of a picture. */
+  problem() {
+    if (this.error !== "") {
+      return this.error;
+    }
+    for (const side of SIDES) {
+      const error = this.side(side).error;
+      if (error !== "") {
+        return `${side} picture: ${error}`;
+      }
+    }
+    return "";
+  }
+  /** Read both pictures for the first view, and detect where one lacks lines. */
+  open() {
+    this.opened ??= (async () => {
+      await Promise.all([this.left.open(), this.right.open()]);
+      await this.queued(() => this.read());
+    })();
+    return this.opened;
+  }
+  /** Read the two pictures and what lies between them anew. */
+  sync() {
+    this.left.sync(true, true);
+    this.right.sync(true, true);
+    this.readSoon();
+  }
+  load(side, data) {
+    return this.side(side).load(data);
+  }
+  match(matcher, values) {
+    return this.act({ op: "match", matcher, values });
+  }
+  join(left, right) {
+    return this.act({ op: "set_matches", add: [left, right] });
+  }
+  unjoin(left) {
+    return this.act({ op: "set_matches", remove: left });
+  }
+  calibrate(header) {
+    return this.act({ op: "set_calibration", ...header });
+  }
+  reconstruct() {
+    return this.act({ op: "reconstruct" });
+  }
+  /** The content of a file the session writes, or null where it refuses. */
+  async export(what) {
+    let text = null;
+    await this.queued(async () => {
+      text = textOf(await this.ask({ op: "export", what }));
+    });
+    return text;
+  }
+  /** The line of the other picture that `line` is matched with, or -1. */
+  partner(side, line) {
+    return this.partners[side].get(line) ?? -1;
+  }
+  /** The row of the match of a left line, or -1. */
+  matchRow(left) {
+    for (let row = 0; 2 * row < this.pairs.length; row++) {
+      if (this.pairs[2 * row] === left) {
+        return row;
+      }
+    }
+    return -1;
+  }
+  /**
+   * Take what a person has clicked in one picture: the line with its partner,
+   * or with `alone` the line only, which keeps the other picture's selection so
+   * that the two can be joined.
+   */
+  choose(side, line, alone = false) {
+    const link = this.side(side);
+    const other = this.side(otherSide(side));
+    link.select(line, true);
+    if (alone) {
+      return;
+    }
+    const partner = this.partner(side, line);
+    if (partner >= 0) {
+      other.select(partner, true);
+      return;
+    }
+    const kept = line >= 0 && other.selected >= 0 && this.partner(otherSide(side), other.selected) < 0;
+    if (!kept) {
+      other.select(-1, true);
+    }
+  }
+  async ask(header) {
+    if (this.transport === null) {
+      throw new Error("these views have no session");
+    }
+    const reply = await this.transport.request(header);
+    if (reply.header.status === "error") {
+      throw new Error(String(reply.header.error));
+    }
+    return reply;
+  }
+  act(header) {
+    return this.queued(async () => this.take(await this.ask(header)));
+  }
+  async read() {
+    this.take(await this.ask({ op: "matches" }));
+  }
+  take(reply) {
+    const { header, buffers } = reply;
+    const arrays = header.arrays;
+    const at = (name) => arrays.findIndex((one) => one.name === name);
+    const found = (name) => at(name) < 0 ? null : buffers[at(name)];
+    this.pairs = new Int32Array(found("pairs") ?? new ArrayBuffer(0));
+    this.distances = new Float64Array(found("distances") ?? new ArrayBuffer(0));
+    this.matcher = header.matcher;
+    this.reconstructed = found("segments") !== null;
+    this.segments = new Float64Array(found("segments") ?? new ArrayBuffer(0));
+    this.segmentMatches = new Int32Array(found("segment_matches") ?? new ArrayBuffer(0));
+    this.skipped = new Map(header.skipped);
+    this.calibration = header.calibration;
+    this.size = header.size;
+    this.matchers = header.matchers;
+    this.partners.left.clear();
+    this.partners.right.clear();
+    for (let at2 = 0; at2 < this.pairs.length; at2 += 2) {
+      this.partners.left.set(this.pairs[at2], this.pairs[at2 + 1]);
+      this.partners.right.set(this.pairs[at2 + 1], this.pairs[at2]);
+    }
+    this.tell("state");
+  }
+  sideChanged(what) {
+    if (what === "lines") {
+      this.tell("lines");
+      this.readSoon();
+    } else if (what === "image" || what === "selected" || what === "status") {
+      this.tell(what);
+    }
+  }
+  /** Read what lies between the pictures anew, once a view has read it. */
+  readSoon() {
+    if (this.readDue || this.opened === null || !this.live) {
+      return;
+    }
+    this.readDue = true;
+    void this.queued(() => {
+      this.readDue = false;
+      return this.read();
+    });
+  }
+  tell(what) {
+    for (const view of this.views) {
+      view(what);
+    }
+  }
+  /** Run `work` after the work before it, busy until then, and report. */
+  queued(work) {
+    this.pending += 1;
+    this.tell("status");
+    const done = this.queue.then(async () => {
+      this.error = "";
+      try {
+        await work();
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : String(error);
+      }
+    });
+    this.queue = done.then(() => {
+      this.pending -= 1;
+      this.tell("status");
+    });
+    return this.queue;
+  }
+};
+
+// python/lsfm_analyzer/web/pairparts.ts
+var REACH = 6;
+var CLICK = 4;
+var PAIR_STYLE = `
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid #ddd;
+  }
+  .toolbar label { display: flex; gap: 4px; align-items: center; }
+  .toolbar input[type="number"] { width: 72px; }
+  .toolbar input[type="checkbox"] { margin: 0; }
+  .toolbar input[type="file"] { max-width: 190px; font-size: 11px; }
+  details { position: relative; }
+  summary { cursor: pointer; }
+  .values {
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    left: 0;
+    display: grid;
+    gap: 3px;
+    min-width: 230px;
+    padding: 8px;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+  .values label { justify-content: space-between; }
+  .stage { position: relative; flex: 1; min-height: 0; background: #222; }
+  .stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .status { padding: 2px 8px; font-variant-numeric: tabular-nums; }
+  .hint { padding: 0 8px 4px; color: #666; font-size: 12px; }
+`;
+var PairPart = class {
+  root;
+  link = null;
+  stop = () => {
+  };
+  frame = 0;
+  constructor(element, style, html) {
+    this.root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
+    this.root.innerHTML = `<style>${PART_STYLE}${PAIR_STYLE}${style}</style>
+      <div class="part">${html}<div class="error" role="alert" data-testid="error"></div></div>`;
+  }
+  bind(link) {
+    if (link === this.link) {
+      return;
+    }
+    this.stop();
+    this.link = link;
+    this.stop = link?.subscribe((what) => this.changed(what)) ?? (() => {
+    });
+    this.changed("state");
+    this.changed("status");
+    if (link?.live) {
+      void link.open();
+    }
+  }
+  dispose() {
+    this.bind(null);
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+  find(name) {
+    return this.root.querySelector(`[data-testid="${name}"]`);
+  }
+  showStatus() {
+    this.find("error").textContent = this.link?.problem() ?? "";
+    this.root.host.setAttribute("data-busy", String(this.link?.busy() ?? false));
+  }
+  /** Draw once, however many changes are told one after the other. */
+  redraw() {
+    if (this.frame === 0) {
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.draw();
+      });
+    }
+  }
+};
+function prepare(canvas) {
+  const ratio = window.devicePixelRatio;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  const context = canvas.getContext("2d");
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+  return { context, width, height };
+}
+function follow(canvas, handlers) {
+  let press = null;
+  const at = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const [x, y] = at(event);
+    press = { x, y, lastX: x, lastY: y, moved: false };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    const [x, y] = at(event);
+    if (press === null) {
+      handlers.move(x, y);
+      return;
+    }
+    press.moved ||= Math.hypot(x - press.x, y - press.y) > CLICK;
+    if (press.moved) {
+      handlers.drag(press.x, press.y, x - press.lastX, y - press.lastY, event);
+    }
+    press.lastX = x;
+    press.lastY = y;
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    if (press !== null && !press.moved) {
+      handlers.click(...at(event), event);
+    }
+    press = null;
+  });
+  canvas.addEventListener("pointercancel", () => press = null);
+  canvas.addEventListener("pointerleave", () => handlers.leave());
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      handlers.wheel(...at(event), Math.exp(-event.deltaY * 15e-4));
+    },
+    { passive: false }
+  );
+}
+function joined(link, left, right) {
+  return right >= 0 && link.partner("left", left) === right;
+}
+function written(value) {
+  return Math.abs(value) >= 100 ? value.toFixed(0) : value.toPrecision(3);
+}
+function matchColor(line, alpha = 1) {
+  return `hsla(${Math.round(line * 137.508 % 360)}, 90%, 60%, ${alpha})`;
+}
+var bitmaps = /* @__PURE__ */ new WeakMap();
+function bitmapOf(image) {
+  let bitmap = bitmaps.get(image);
+  if (bitmap === void 0) {
+    bitmap = document.createElement("canvas");
+    bitmap.width = image.width;
+    bitmap.height = image.height;
+    const context = bitmap.getContext("2d");
+    const data = context.createImageData(image.width, image.height);
+    const rgba = new Uint32Array(data.data.buffer);
+    for (let at = 0; at < rgba.length; at++) {
+      rgba[at] = 4278190080 | image.pixels[at] * 65793;
+    }
+    context.putImageData(data, 0, 0);
+    bitmaps.set(image, bitmap);
+  }
+  return bitmap;
+}
+var GAP = 12;
+var MATCHES_STYLE = `
+  :host { height: 520px; }
+  .choose {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: calc(50% - ${GAP / 2}px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    color: #eee;
+    text-align: center;
+  }
+  .choose.right { right: 0; }
+`;
+var MATCHES_HTML = `
+  <div class="toolbar">
+    <label>matcher <select data-testid="matcher"></select></label>
+    <details data-testid="matcher-values">
+      <summary>Values</summary>
+      <div class="values" data-testid="values"></div>
+    </details>
+    <button type="button" data-testid="match">Match</button>
+    <button type="button" data-testid="join">Join the two lines</button>
+    <button type="button" data-testid="remove">Remove match</button>
+    <label><input type="checkbox" data-testid="links" checked> all links</label>
+    <button type="button" data-testid="matches-csv">Save CSV</button>
+    <button type="button" data-testid="fit">Fit</button>
+    <label>left <input type="file" accept="image/*" data-testid="file-left"></label>
+    <label>right <input type="file" accept="image/*" data-testid="file-right"></label>
+  </div>
+  <div class="stage" data-testid="stage">
+    <canvas data-testid="pictures"></canvas>
+    <label class="choose left" data-testid="choose-left">
+      Choose the left picture or drop it here.
+      <input type="file" accept="image/*" aria-label="Left picture"
+        data-testid="drop-left">
+    </label>
+    <label class="choose right" data-testid="choose-right">
+      Choose the right picture or drop it here.
+      <input type="file" accept="image/*" aria-label="Right picture"
+        data-testid="drop-right">
+    </label>
+  </div>
+  <div class="status" data-testid="count"></div>
+  <div class="hint">
+    Click a line to select it and its partner. To join two lines, click one in each
+    picture, with Shift if the second has a match. Wheel zooms, drag pans.
+  </div>
+`;
+var MatchesPart = class extends PairPart {
+  canvas;
+  view = { zoom: 1, dx: 0, dy: 0 };
+  /** The sizes of the pictures the view was fitted to. */
+  sizes = "";
+  hover = null;
+  built = "";
+  /** The values a person has chosen for each matcher. */
+  chosen = /* @__PURE__ */ new Map();
+  constructor(element) {
+    super(element, MATCHES_STYLE, MATCHES_HTML);
+    this.canvas = this.find("pictures");
+    new ResizeObserver(() => this.redraw()).observe(this.canvas);
+    follow(this.canvas, {
+      drag: (_x, _y, dx, dy) => this.pan(dx, dy),
+      click: (x, y, event) => this.click(x, y, event.shiftKey),
+      move: (x, y) => this.point(this.hit(x, y)),
+      leave: () => this.point(null),
+      wheel: (x, y, factor) => this.zoom(x, y, factor)
+    });
+    this.find("matcher").addEventListener("change", () => this.showValues());
+    this.find("match").addEventListener("click", () => {
+      const matcher = this.find("matcher").value;
+      void this.link?.match(matcher, this.chosen.get(matcher) ?? {});
+    });
+    this.find("join").addEventListener("click", () => {
+      const link = this.link;
+      if (link !== null) {
+        void link.join(link.left.selected, link.right.selected);
+      }
+    });
+    this.find("remove").addEventListener("click", () => {
+      void this.link?.unjoin(this.link.left.selected);
+    });
+    this.find("links").addEventListener("change", () => this.redraw());
+    this.find("fit").addEventListener("click", () => {
+      this.view = { zoom: 1, dx: 0, dy: 0 };
+      this.redraw();
+    });
+    this.find("matches-csv").addEventListener("click", async () => {
+      const text = await this.link?.export("matches_csv");
+      if (typeof text === "string") {
+        save("matches.csv", text, "text/csv");
+      }
+    });
+    for (const side of SIDES) {
+      for (const name of [`file-${side}`, `drop-${side}`]) {
+        const input = this.find(name);
+        input.addEventListener("change", () => {
+          const file = input.files?.[0];
+          input.value = "";
+          void this.load(side, file);
+        });
+      }
+    }
+    const stage = this.find("stage");
+    stage.addEventListener("dragover", (event) => event.preventDefault());
+    stage.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const box = stage.getBoundingClientRect();
+      const side = event.clientX - box.left < box.width / 2 ? "left" : "right";
+      void this.load(side, event.dataTransfer?.files[0]);
+    });
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.built = "";
+      this.sizes = "";
+      this.hover = null;
+    }
+    super.bind(link);
+  }
+  changed(what) {
+    if (what === "status") {
+      this.showStatus();
+    } else if (what === "state") {
+      this.showMatchers();
+    } else if (what === "lines") {
+      this.hover = null;
+    }
+    this.showControls();
+    this.redraw();
+  }
+  async load(side, file) {
+    if (file !== void 0 && this.link?.live) {
+      await this.link.load(side, await file.arrayBuffer());
+    }
+  }
+  /** Offer the matchers, once their names are known. */
+  showMatchers() {
+    const matchers = this.link?.matchers ?? [];
+    const key = matchers.map((one) => one.name).join();
+    if (key === this.built) {
+      return;
+    }
+    this.built = key;
+    const select = this.find("matcher");
+    const before = select.value;
+    select.replaceChildren(...matchers.map((one) => new Option(one.name)));
+    if (matchers.some((one) => one.name === before)) {
+      select.value = before;
+    }
+    this.showValues();
+  }
+  showValues() {
+    const select = this.find("matcher");
+    const matcher = this.link?.matchers.find((one) => one.name === select.value);
+    const list = this.find("values");
+    if (matcher === void 0) {
+      list.replaceChildren();
+      return;
+    }
+    select.title = matcher.description;
+    const chosen = this.chosen.get(matcher.name) ?? {};
+    this.chosen.set(matcher.name, chosen);
+    list.replaceChildren(
+      ...matcher.parameters.map((value) => {
+        const input = valueControl({
+          ...value,
+          default: chosen[value.name] ?? value.default
+        });
+        input.addEventListener("change", () => {
+          if (input instanceof HTMLInputElement && input.type === "checkbox") {
+            chosen[value.name] = input.checked;
+          } else if (input.value === "") {
+            delete chosen[value.name];
+          } else {
+            chosen[value.name] = Number(input.value);
+          }
+        });
+        const label = document.createElement("label");
+        label.title = value.description;
+        label.append(value.name.replaceAll("_", " "), input);
+        return label;
+      })
+    );
+  }
+  showControls() {
+    const link = this.link;
+    const busy = link?.busy() ?? true;
+    const lines = (side) => (link?.side(side).lines.length ?? 0) / 6;
+    const left = link?.left.selected ?? -1;
+    const right = link?.right.selected ?? -1;
+    const matched = link !== null && joined(link, left, right);
+    this.find("match").disabled = busy || !link?.live || lines("left") === 0 || lines("right") === 0;
+    this.find("join").disabled = busy || left < 0 || right < 0 || matched;
+    this.find("remove").disabled = busy || !matched;
+    this.find("matches-csv").disabled = busy || link?.matcher === null || link === null;
+    for (const side of SIDES) {
+      this.find(`choose-${side}`).hidden = (link?.side(side).image ?? null) !== null || !(link?.live ?? false);
+    }
+    this.find("count").textContent = this.describe();
+  }
+  describe() {
+    const link = this.link;
+    if (link === null) {
+      return "";
+    }
+    const lines = SIDES.map((side) => `${side} ${link.side(side).lines.length / 6} lines`);
+    const matches = link.matcher === null ? "not matched" : `${link.pairs.length / 2} matches`;
+    const left = link.left.selected;
+    const right = link.right.selected;
+    let chosen = "";
+    if (left >= 0 || right >= 0) {
+      const name = (line) => line < 0 ? "none" : String(line);
+      chosen = ` · selected left ${name(left)}, right ${name(right)}`;
+      const row = left < 0 ? -1 : link.matchRow(left);
+      if (row >= 0 && joined(link, left, right)) {
+        const distance = link.distances[row];
+        chosen += Number.isNaN(distance) ? ", matched by hand" : `, distance ${distance.toFixed(3)}`;
+      }
+    }
+    return `${matches} · ${lines.join(", ")}${chosen}`;
+  }
+  panes(width, height) {
+    const half = (width - GAP) / 2;
+    const pane = (side) => {
+      const image = this.link?.side(side).image ?? null;
+      if (image === null || half <= 0 || height <= 0) {
+        return null;
+      }
+      const s = Math.min(half / image.width, height / image.height) * this.view.zoom;
+      const left = side === "left" ? 0 : half + GAP;
+      return {
+        left,
+        width: half,
+        height,
+        s,
+        ox: left + half / 2 - (image.width / 2 + this.view.dx * image.width - 0.5) * s,
+        oy: height / 2 - (image.height / 2 + this.view.dy * image.height - 0.5) * s
+      };
+    };
+    return { left: pane("left"), right: pane("right") };
+  }
+  /** The pane at a place of the canvas, and its side. */
+  paneAt(x, y) {
+    const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
+    for (const side of SIDES) {
+      const pane = panes[side];
+      if (pane !== null && x >= pane.left && x <= pane.left + pane.width && y >= 0) {
+        return { side, pane };
+      }
+    }
+    return null;
+  }
+  hit(x, y) {
+    const found = this.paneAt(x, y);
+    if (found === null || this.link === null) {
+      return null;
+    }
+    const { side, pane } = found;
+    const line = nearestLine(
+      this.link.side(side).lines,
+      (x - pane.ox) / pane.s,
+      (y - pane.oy) / pane.s,
+      REACH / pane.s
+    );
+    return { side, line };
+  }
+  point(hit) {
+    const next = hit !== null && hit.line >= 0 ? hit : null;
+    if (next?.side !== this.hover?.side || next?.line !== this.hover?.line) {
+      this.hover = next;
+      this.redraw();
+    }
+  }
+  click(x, y, shift) {
+    const hit = this.hit(x, y);
+    if (hit !== null && (hit.line >= 0 || !shift)) {
+      this.link.choose(hit.side, hit.line, shift);
+    }
+  }
+  pan(dx, dy) {
+    const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
+    for (const side of SIDES) {
+      const pane = panes[side];
+      const image = this.link?.side(side).image;
+      if (pane !== null && image) {
+        this.view.dx -= dx / (pane.s * image.width);
+        this.view.dy -= dy / (pane.s * image.height);
+        break;
+      }
+    }
+    this.redraw();
+  }
+  /** Zoom about the point under the pointer, in both pictures alike. */
+  zoom(x, y, factor) {
+    const found = this.paneAt(x, y);
+    const image = found && this.link?.side(found.side).image;
+    if (!found || !image) {
+      return;
+    }
+    const { pane } = found;
+    const zoom = Math.min(40, Math.max(0.5, this.view.zoom * factor));
+    const s = pane.s / this.view.zoom * zoom;
+    const across = x - pane.left - pane.width / 2;
+    const down = y - pane.height / 2;
+    this.view.dx += (across / pane.s - across / s) / image.width;
+    this.view.dy += (down / pane.s - down / s) / image.height;
+    this.view.zoom = zoom;
+    this.redraw();
+  }
+  /** The lines that are drawn over the others: the selected and hovered ones. */
+  highlighted() {
+    const found = { left: /* @__PURE__ */ new Set(), right: /* @__PURE__ */ new Set() };
+    const link = this.link;
+    if (link === null) {
+      return found;
+    }
+    const add = (side, line) => {
+      if (line < 0 || 6 * line >= link.side(side).lines.length) {
+        return;
+      }
+      found[side].add(line);
+      const partner = link.partner(side, line);
+      if (partner >= 0) {
+        found[side === "left" ? "right" : "left"].add(partner);
+      }
+    };
+    for (const side of SIDES) {
+      add(side, link.side(side).selected);
+    }
+    if (this.hover !== null) {
+      add(this.hover.side, this.hover.line);
+    }
+    return found;
+  }
+  draw() {
+    const { context, width, height } = prepare(this.canvas);
+    const link = this.link;
+    if (link === null) {
+      return;
+    }
+    const sizes = SIDES.map((side) => {
+      const image = link.side(side).image;
+      return image === null ? "" : `${image.width}x${image.height}`;
+    }).join();
+    if (sizes !== this.sizes) {
+      this.sizes = sizes;
+      this.view = { zoom: 1, dx: 0, dy: 0 };
+    }
+    const panes = this.panes(width, height);
+    const marked = this.highlighted();
+    let drawn = 0;
+    for (const side of SIDES) {
+      const pane = panes[side];
+      const image = link.side(side).image;
+      if (pane === null || image === null) {
+        continue;
+      }
+      context.save();
+      context.beginPath();
+      context.rect(pane.left, 0, pane.width, pane.height);
+      context.clip();
+      context.imageSmoothingEnabled = pane.s < 4;
+      context.drawImage(
+        bitmapOf(image),
+        pane.ox - pane.s / 2,
+        pane.oy - pane.s / 2,
+        image.width * pane.s,
+        image.height * pane.s
+      );
+      drawn += this.drawLines(context, pane, side, marked[side]);
+      context.restore();
+    }
+    const links = this.drawLinks(context, panes, marked);
+    this.canvas.dataset.lines = String(drawn);
+    this.canvas.dataset.links = String(links);
+    this.canvas.dataset.selected = `${link.left.selected}:${link.right.selected}`;
+  }
+  drawLines(context, pane, side, marked) {
+    const link = this.link;
+    const lines = link.side(side).lines;
+    const stroke = (line, color, width) => {
+      const at = 6 * line;
+      context.strokeStyle = color;
+      context.lineWidth = width;
+      context.beginPath();
+      context.moveTo(pane.ox + pane.s * lines[at], pane.oy + pane.s * lines[at + 1]);
+      context.lineTo(pane.ox + pane.s * lines[at + 2], pane.oy + pane.s * lines[at + 3]);
+      context.stroke();
+    };
+    const colorFor = (line) => {
+      const left = side === "left" ? line : link.partner("right", line);
+      return link.partner(side, line) < 0 ? null : matchColor(left);
+    };
+    context.lineCap = "round";
+    const count = lines.length / 6;
+    for (let line = 0; line < count; line++) {
+      if (!marked.has(line)) {
+        const color = colorFor(line);
+        stroke(line, color ?? "rgba(190, 190, 190, 0.45)", color === null ? 0.8 : 1.8);
+      }
+    }
+    for (const line of marked) {
+      stroke(line, "#fff", 5);
+      stroke(line, colorFor(line) ?? "#ffb000", 2.5);
+    }
+    return count;
+  }
+  /** Join the middles of matched lines across the two pictures. */
+  drawLinks(context, panes, marked) {
+    const link = this.link;
+    const { left, right } = panes;
+    if (left === null || right === null) {
+      return 0;
+    }
+    const all = this.find("links").checked;
+    const middle = (pane, lines, line) => {
+      const at = 6 * line;
+      const x = pane.ox + pane.s * (lines[at] + lines[at + 2]) / 2;
+      const y = pane.oy + pane.s * (lines[at + 1] + lines[at + 3]) / 2;
+      const inside = x >= pane.left && x <= pane.left + pane.width && y >= 0 && y <= pane.height;
+      return inside ? [x, y] : null;
+    };
+    let drawn = 0;
+    const join = (one, other, width, alpha) => {
+      if (6 * one >= link.left.lines.length || 6 * other >= link.right.lines.length) {
+        return;
+      }
+      const from = middle(left, link.left.lines, one);
+      const to = middle(right, link.right.lines, other);
+      if (from !== null && to !== null) {
+        context.strokeStyle = matchColor(one, alpha);
+        context.lineWidth = width;
+        context.beginPath();
+        context.moveTo(...from);
+        context.lineTo(...to);
+        context.stroke();
+        drawn += 1;
+      }
+    };
+    const faint = Math.min(0.5, Math.max(0.16, 60 / (link.pairs.length / 2 || 1)));
+    const highlighted = [];
+    for (let at = 0; at < link.pairs.length; at += 2) {
+      const [one, other] = [link.pairs[at], link.pairs[at + 1]];
+      if (marked.left.has(one)) {
+        highlighted.push([one, other]);
+      } else if (all) {
+        join(one, other, 0.8, faint);
+      }
+    }
+    for (const [one, other] of highlighted) {
+      join(one, other, 2.5, 1);
+    }
+    return drawn;
+  }
+};
+var LINES3D_STYLE = `
+  :host { height: 480px; }
+  .stage canvas { cursor: grab; }
+`;
+var LINES3D_HTML = `
+  <div class="toolbar">
+    <details data-testid="calibration">
+      <summary>Calibration</summary>
+      <div class="values">
+        <label>focal length (px) <input type="number" data-testid="focal"></label>
+        <label>center x <input type="number" data-testid="cx"></label>
+        <label>center y <input type="number" data-testid="cy"></label>
+        <label>center x right <input type="number" data-testid="cx-right"></label>
+        <label>baseline <input type="number" data-testid="baseline"></label>
+        <button type="button" data-testid="calibrate">Use for a rectified pair</button>
+        <label>or a calib.txt <input type="file" accept=".txt" data-testid="calib"></label>
+        <button type="button" data-testid="forget">Remove calibration</button>
+      </div>
+    </details>
+    <button type="button" data-testid="reconstruct">Reconstruct</button>
+    <label>color
+      <select data-testid="color">
+        <option value="depth">depth</option>
+        <option value="distance">match distance</option>
+      </select>
+    </label>
+    <button type="button" data-testid="front">Front view</button>
+    <button type="button" data-testid="obj">Save OBJ</button>
+    <button type="button" data-testid="csv3d">Save CSV</button>
+  </div>
+  <div class="stage"><canvas data-testid="space"></canvas></div>
+  <div class="status" data-testid="count"></div>
+  <div class="hint">Drag turns, Shift-drag moves, wheel zooms; a click selects a line.</div>
+`;
+var FIRST_SIGHT2 = { azimuth: -25, elevation: 15, zoom: 1, x: 0, y: 0 };
+var Lines3DPart = class extends PairPart {
+  canvas;
+  sight = { ...FIRST_SIGHT2 };
+  /** The calibration the fields were last filled from. */
+  filled = "";
+  /** Each line's two ends on the canvas as last drawn. */
+  shown = [];
+  constructor(element) {
+    super(element, LINES3D_STYLE, LINES3D_HTML);
+    this.canvas = this.find("space");
+    new ResizeObserver(() => this.redraw()).observe(this.canvas);
+    follow(this.canvas, {
+      drag: (_x, _y, dx, dy, event) => {
+        if (event.shiftKey) {
+          this.sight.x += dx;
+          this.sight.y += dy;
+        } else {
+          this.sight.azimuth += dx * 0.4;
+          this.sight.elevation = Math.min(
+            89,
+            Math.max(-89, this.sight.elevation + dy * 0.4)
+          );
+        }
+        this.redraw();
+      },
+      click: (x, y) => this.click(x, y),
+      move: () => {
+      },
+      leave: () => {
+      },
+      wheel: (x, y, factor) => {
+        const zoom = Math.min(60, Math.max(0.2, this.sight.zoom * factor));
+        const grown = zoom / this.sight.zoom;
+        const across = x - this.canvas.clientWidth / 2 - this.sight.x;
+        const down = y - this.canvas.clientHeight / 2 - this.sight.y;
+        this.sight.x -= across * (grown - 1);
+        this.sight.y -= down * (grown - 1);
+        this.sight.zoom = zoom;
+        this.redraw();
+      }
+    });
+    this.find("front").addEventListener("click", () => {
+      this.sight = { ...FIRST_SIGHT2, azimuth: 0, elevation: 0 };
+      this.redraw();
+    });
+    this.find("color").addEventListener("change", () => this.redraw());
+    this.find("reconstruct").addEventListener("click", () => {
+      void this.link?.reconstruct();
+    });
+    this.find("calibrate").addEventListener("click", () => this.calibrate());
+    this.find("forget").addEventListener("click", () => {
+      void this.link?.calibrate({ clear: true });
+    });
+    const calib = this.find("calib");
+    calib.addEventListener("change", async () => {
+      const file = calib.files?.[0];
+      calib.value = "";
+      if (file !== void 0) {
+        await this.link?.calibrate({ middlebury: await file.text() });
+      }
+    });
+    for (const [name, what, file] of [
+      ["obj", "lines3d_obj", "lines3d.obj"],
+      ["csv3d", "lines3d_csv", "lines3d.csv"]
+    ]) {
+      this.find(name).addEventListener("click", async () => {
+        const text = await this.link?.export(what);
+        if (typeof text === "string") {
+          save(file, text, "text/plain");
+        }
+      });
+    }
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.filled = "";
+    }
+    super.bind(link);
+  }
+  changed(what) {
+    if (what === "status") {
+      this.showStatus();
+    } else if (what === "state") {
+      this.fill();
+    }
+    this.showControls();
+    this.redraw();
+  }
+  field(name) {
+    return this.find(name);
+  }
+  /**
+   * Show the calibration in use, or else the middle of the left picture, both
+   * in the pixels of the loaded picture, whatever its preprocessing scale.
+   */
+  fill() {
+    const link = this.link;
+    const calibration = link?.calibration ?? null;
+    const size = link?.size ?? null;
+    const key = JSON.stringify([calibration, size]);
+    if (key === this.filled) {
+      return;
+    }
+    this.filled = key;
+    const set = (name, value) => {
+      this.field(name).value = value === void 0 ? "" : String(value);
+    };
+    if (calibration !== null) {
+      set("focal", calibration.focal[0]);
+      set("cx", calibration.center[0]);
+      set("cy", calibration.center[1]);
+      set("cx-right", calibration.center_right[0]);
+      set("baseline", calibration.baseline);
+      this.sight = { ...FIRST_SIGHT2 };
+    } else if (size !== null && this.field("focal").value === "") {
+      set("cx", (size[0] - 1) / 2);
+      set("cy", (size[1] - 1) / 2);
+    }
+  }
+  calibrate() {
+    const value = (name) => this.field(name).value === "" ? null : Number(this.field(name).value);
+    const [focal, cx, cy, baseline, right] = [
+      "focal",
+      "cx",
+      "cy",
+      "baseline",
+      "cx-right"
+    ].map(value);
+    if (focal === null || cx === null || cy === null || baseline === null) {
+      this.find("error").textContent = "the calibration needs a focal length, a center and a baseline";
+      return;
+    }
+    const size = this.link?.size;
+    void this.link?.calibrate({
+      rectified: {
+        focal,
+        cx,
+        cy,
+        baseline,
+        ...right === null ? {} : { cx_right: right },
+        ...size ? { width: size[0], height: size[1] } : {}
+      }
+    });
+  }
+  showControls() {
+    const link = this.link;
+    const busy = link?.busy() ?? true;
+    const off = busy || !link?.live;
+    this.find("reconstruct").disabled = off || link?.matcher === null || link?.calibration === null;
+    for (const name of ["calibrate", "forget"]) {
+      this.find(name).disabled = off;
+    }
+    for (const name of ["obj", "csv3d"]) {
+      this.find(name).disabled = busy || !link?.reconstructed;
+    }
+    this.find("count").textContent = this.describe();
+  }
+  describe() {
+    const link = this.link;
+    if (link === null) {
+      return "";
+    }
+    if (link.calibration === null) {
+      return "No calibration: give one to compute 3D lines.";
+    }
+    if (!link.reconstructed) {
+      return link.matcher === null ? "No matches yet: match the lines first." : "Ready to reconstruct.";
+    }
+    const reasons = [...link.skipped.values()];
+    const count = (reason) => reasons.filter((one) => one === reason).length;
+    const without = reasons.length === 0 ? "" : `, ${reasons.length} without (${count("epipolar")} along the epipolar line, ${count("behind")} behind a camera)`;
+    const row = link.left.selected < 0 ? -1 : link.matchRow(link.left.selected);
+    const chosen = link.segmentMatches.indexOf(row);
+    let selected = "";
+    if (row >= 0 && chosen >= 0) {
+      const z = (end) => written(link.segments[6 * chosen + end]);
+      selected = ` · selected: depth ${z(2)} to ${z(5)}`;
+    } else if (row >= 0) {
+      const why = link.skipped.get(row);
+      selected = why === void 0 ? "" : ` · selected has no 3D line: ${why}`;
+    }
+    return `${link.segments.length / 6} 3D lines${without}${selected}`;
+  }
+  click(x, y) {
+    const link = this.link;
+    if (link === null) {
+      return;
+    }
+    let best = -1;
+    let nearest = REACH;
+    this.shown.forEach(([from, to], at) => {
+      const alongX = to[0] - from[0];
+      const alongY = to[1] - from[1];
+      const size = alongX * alongX + alongY * alongY;
+      const share = size > 0 ? Math.min(1, Math.max(0, ((x - from[0]) * alongX + (y - from[1]) * alongY) / size)) : 0;
+      const away = Math.hypot(from[0] + share * alongX - x, from[1] + share * alongY - y);
+      if (away <= nearest) {
+        best = at;
+        nearest = away;
+      }
+    });
+    if (best < 0) {
+      link.choose("left", -1);
+      return;
+    }
+    const row = link.segmentMatches[best];
+    link.choose("left", link.pairs[2 * row]);
+  }
+  draw() {
+    const { context, width, height } = prepare(this.canvas);
+    const link = this.link;
+    this.shown = [];
+    this.canvas.dataset.lines = String(link ? link.segments.length / 6 : 0);
+    if (link === null || link.segments.length === 0 || width === 0 || height === 0) {
+      return;
+    }
+    const segments = link.segments;
+    const count = segments.length / 6;
+    const middles = [0, 1, 2].map(
+      (axis) => Array.from(
+        { length: count },
+        (_, at) => (segments[6 * at + axis] + segments[6 * at + 3 + axis]) / 2
+      )
+    );
+    const sorted = (values) => [...values].sort((one, other) => one - other);
+    const quantile = (values, share) => values[Math.min(values.length - 1, Math.floor(share * values.length))];
+    const center = middles.map((values) => quantile(sorted(values), 0.5));
+    const away = sorted(
+      middles[0].map(
+        (_, at) => Math.hypot(...middles.map((values, axis) => values[at] - center[axis]))
+      )
+    );
+    const radius = quantile(away, 0.9) || away[away.length - 1] || 1;
+    const depths = sorted(middles[2]);
+    const [near, far] = [quantile(depths, 0.02), quantile(depths, 0.98)];
+    const turn = this.sight.azimuth * Math.PI / 180;
+    const tilt = this.sight.elevation * Math.PI / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const [flat, steep] = [Math.cos(tilt), Math.sin(tilt)];
+    const scale = Math.min(width, height) / 1.6 / radius * this.sight.zoom;
+    const project = (x, y, z) => {
+      const [dx, dy, dz] = [x - center[0], y - center[1], z - center[2]];
+      const across = dx * cos + dz * sin;
+      const deep = -dx * sin + dz * cos;
+      const down = dy * flat + deep * steep;
+      const forward = -dy * steep + deep * flat;
+      return [
+        width / 2 + this.sight.x + scale * across,
+        height / 2 + this.sight.y + scale * down,
+        forward
+      ];
+    };
+    const byDistance = this.find("color").value === "distance";
+    let worst = 0;
+    for (const distance of link.distances) {
+      worst = Math.max(worst, Number.isNaN(distance) ? 0 : distance);
+    }
+    const color = (at) => {
+      const row = link.segmentMatches[at];
+      if (byDistance) {
+        const distance = link.distances[row];
+        return Number.isNaN(distance) ? "#ddd" : colorOf(distance / (worst || 1));
+      }
+      const share = (middles[2][at] - near) / (far - near || 1);
+      return colorOf(1 - Math.min(1, Math.max(0, share)));
+    };
+    this.drawCameras(context, link, project);
+    const ends = [];
+    for (let at = 0; at < count; at++) {
+      const point = (end) => project(segments[end], segments[end + 1], segments[end + 2]);
+      ends.push([point(6 * at), point(6 * at + 3)]);
+    }
+    this.shown = ends;
+    const chosen = link.left.selected < 0 ? -1 : link.matchRow(link.left.selected);
+    const order = ends.map((_, at) => at).sort(
+      (one, other) => (
+        // the far ones first, the chosen one last
+        Number(link.segmentMatches[one] === chosen) - Number(link.segmentMatches[other] === chosen) || ends[other][0][2] + ends[other][1][2] - ends[one][0][2] - ends[one][1][2]
+      )
+    );
+    context.lineCap = "round";
+    const stroke = (at, ink, thick) => {
+      context.strokeStyle = ink;
+      context.lineWidth = thick;
+      context.beginPath();
+      context.moveTo(ends[at][0][0], ends[at][0][1]);
+      context.lineTo(ends[at][1][0], ends[at][1][1]);
+      context.stroke();
+    };
+    let selected = -1;
+    for (const at of order) {
+      if (link.segmentMatches[at] === chosen) {
+        stroke(at, "#fff", 6);
+        selected = at;
+      }
+      stroke(at, color(at), 2);
+    }
+    this.canvas.dataset.selected = String(selected);
+    context.fillStyle = "#ddd";
+    context.font = "11px system-ui, sans-serif";
+    const scaleText = byDistance ? `distance 0 (blue) to ${worst.toPrecision(2)} (red)` : `depth ${written(near)} (red) to ${written(far)} (blue)`;
+    context.fillText(scaleText, 8, height - 8);
+  }
+  /** Mark where the two cameras stand and the way they look. */
+  drawCameras(context, link, project) {
+    link.calibration?.origins.forEach(([x, y, z], index) => {
+      const at = project(x, y, z);
+      context.fillStyle = "#ddd";
+      context.strokeStyle = "#ddd";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(at[0], at[1], 4, 0, 2 * Math.PI);
+      context.fill();
+      context.font = "11px system-ui, sans-serif";
+      context.fillText(index === 0 ? "L" : "R", at[0] + 6, at[1] - 6);
+    });
+  }
+};
+
 // python/lsfm_analyzer/web/elements.ts
 function emit(from, name, detail) {
   from.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
 }
-function told(element) {
+function told(element, side) {
+  const named = side === void 0 ? {} : { side };
   return {
-    detected: (count) => emit(element, "lsfm-detect", { count }),
-    selected: (index, line) => emit(element, "lsfm-select", index < 0 ? { index } : { index, line })
+    detected: (count) => emit(element, "lsfm-detect", { count, ...named }),
+    selected: (index, line) => emit(element, "lsfm-select", index < 0 ? { index, ...named } : { index, line, ...named })
   };
+}
+function sideOf(element) {
+  const named = element.getAttribute("side");
+  return SIDES.find((side) => side === named);
 }
 function upgrade(element, name) {
   if (Object.prototype.hasOwnProperty.call(element, name)) {
@@ -5599,7 +6931,9 @@ function registerElements() {
     #url = null;
     link = null;
     transport = null;
-    watchers = /* @__PURE__ */ new Set();
+    both = null;
+    watchers = /* @__PURE__ */ new Map();
+    pairWatchers = /* @__PURE__ */ new Set();
     constructor() {
       super();
       this.attachShadow({ mode: "open" }).innerHTML = "<style>:host { display: contents; }</style><slot></slot>";
@@ -5622,10 +6956,28 @@ function registerElements() {
     get lines() {
       return this.link?.lines.slice() ?? new Float64Array();
     }
-    /** Load an image file or its bytes, and detect. */
-    async load(data) {
+    /**
+     * The link of the session's pair of pictures, null without a url. It is
+     * made at the first call.
+     */
+    get pair() {
+      if (this.both === null && this.transport !== null) {
+        this.both = new PairLink(this.transport);
+        for (const side of SIDES) {
+          this.both.side(side).listener = told(this, side);
+        }
+      }
+      return this.both;
+    }
+    /** Load an image file or its bytes, of a `side` of the pair, and detect. */
+    async load(data, side) {
       const bytes = data instanceof Blob ? await data.arrayBuffer() : data;
-      await this.bound().load(bytes);
+      if (side === void 0) {
+        await this.bound().load(bytes);
+      } else {
+        this.bound();
+        await this.pair.load(side, bytes);
+      }
     }
     detect() {
       return this.bound().detect();
@@ -5639,18 +6991,34 @@ function registerElements() {
       try {
         return await link.ask(header, buffers);
       } finally {
-        link.sync(false);
+        if (header.side === void 0 && this.both === null) {
+          link.sync(false);
+        } else {
+          this.pair.sync();
+        }
       }
     }
     /** Select a line, or none with -1. */
     select(line) {
       this.link?.select(line, false);
     }
-    /** Call `watcher` with the link now and whenever it is another one. */
-    watch(watcher) {
-      this.watchers.add(watcher);
-      watcher(this.link);
+    /**
+     * Call `watcher` with the link, of a `side` of the pair, now and whenever
+     * it is another one.
+     */
+    watch(watcher, side) {
+      this.watchers.set(watcher, side);
+      watcher(this.linkOf(side));
       return () => this.watchers.delete(watcher);
+    }
+    /** The same for the link of the pair. */
+    watchPair(watcher) {
+      this.pairWatchers.add(watcher);
+      watcher(this.pair);
+      return () => this.pairWatchers.delete(watcher);
+    }
+    linkOf(side) {
+      return side === void 0 ? this.link : this.pair?.side(side) ?? null;
     }
     connectedCallback() {
       upgrade(this, "url");
@@ -5678,6 +7046,7 @@ function registerElements() {
       this.transport?.close();
       this.transport = null;
       this.link = null;
+      this.both = null;
       if (url !== null) {
         try {
           this.transport = webSocketTransport(url);
@@ -5691,8 +7060,11 @@ function registerElements() {
         this.link = new SessionLink(this.transport);
         this.link.listener = told(this);
       }
-      for (const watcher of this.watchers) {
-        watcher(this.link);
+      for (const [watcher, side] of this.watchers) {
+        watcher(this.linkOf(side));
+      }
+      for (const watcher of this.pairWatchers) {
+        watcher(this.pair);
       }
     }
   }
@@ -5737,11 +7109,43 @@ function registerElements() {
       this.give(part, null);
       const session = this.closest("lsfm-session");
       if (session !== null) {
-        this.stop = session.watch((link) => this.bound(part, link));
+        this.stop = session.watch((link) => this.bound(part, link), sideOf(this));
       }
     }
     bound(part, link) {
       part.bind(link);
+    }
+  }
+  class PairElement extends HTMLElement {
+    view = null;
+    stop = () => {
+    };
+    connectedCallback() {
+      this.view ??= this.make();
+      this.stop();
+      const part = this.view;
+      const session = this.closest("lsfm-session");
+      this.stop = session?.watchPair((link) => part.bind(link)) ?? (() => {
+      });
+    }
+    disconnectedCallback() {
+      if (!this.isConnected) {
+        this.stop();
+        this.stop = () => {
+        };
+        this.view?.dispose();
+        this.view = null;
+      }
+    }
+  }
+  class MatchesElement extends PairElement {
+    make() {
+      return new MatchesPart(this);
+    }
+  }
+  class Lines3DElement extends PairElement {
+    make() {
+      return new Lines3DPart(this);
     }
   }
   class LinesElement extends ViewElement {
@@ -5853,6 +7257,8 @@ function registerElements() {
   customElements.define("lsfm-detector", DetectorElement);
   customElements.define("lsfm-tools", ToolsElement);
   customElements.define("lsfm-evaluation", EvaluationElement);
+  customElements.define("lsfm-matches", MatchesElement);
+  customElements.define("lsfm-lines3d", Lines3DElement);
 }
 function toolNames(text) {
   return text.split(",").map((name) => name.trim()).filter((name) => name !== "");
@@ -5917,10 +7323,56 @@ function linkFull(model, part) {
   full();
   return () => model.off("change:full", full);
 }
+function renderPair(model, box, name) {
+  const part = name === "matches" ? new MatchesPart(box) : new Lines3DPart(box);
+  const transport = widgetTransport(model);
+  const link = new PairLink(transport);
+  const traits = { left: "selected", right: "selected_right" };
+  const remove = [() => box.remove(), () => part.dispose()];
+  for (const side of SIDES) {
+    const trait = traits[side];
+    link.side(side).listener = {
+      selected: (line) => {
+        model.set(trait, line);
+        model.save_changes();
+      }
+    };
+    const follow2 = () => link.side(side).select(Number(model.get(trait)), false);
+    model.on(`change:${trait}`, follow2);
+    remove.push(() => model.off(`change:${trait}`, follow2));
+    link.side(side).subscribe((what) => {
+      if (what === "lines") {
+        follow2();
+      }
+    });
+  }
+  const reload = (content) => {
+    if (content.refresh === true) {
+      link.sync();
+    } else if ("changed" in content && !transport.sent(content.changed)) {
+      if (content.pair === true) {
+        link.readSoon();
+      } else {
+        link.side(content.side).sync(content.edited === true);
+      }
+    }
+  };
+  model.on("msg:custom", reload);
+  remove.push(
+    () => model.off("msg:custom", reload),
+    () => transport.close()
+  );
+  part.bind(link);
+  return () => remove.reverse().forEach((step) => step());
+}
 function renderPart({ model, el }) {
   const box = document.createElement("div");
   box.style.height = `${Number(model.get("height"))}px`;
   el.append(box);
+  const name = model.get("_part");
+  if (name === "matches" || name === "lines3d") {
+    return renderPair(model, box, name);
+  }
   const kinds = {
     lines: LinesPart,
     surface: SurfacePart,
@@ -5962,16 +7414,16 @@ function renderPart({ model, el }) {
       model.set("selected", line);
       model.save_changes();
     };
-    const follow = () => current?.select(Number(model.get("selected")), false);
+    const follow2 = () => current?.select(Number(model.get("selected")), false);
     give();
     if (part instanceof ProfilePart) {
       remove.push(linkFull(model, part));
     }
     model.on("change:data", give);
-    model.on("change:selected", follow);
+    model.on("change:selected", follow2);
     remove.push(
       () => model.off("change:data", give),
-      () => model.off("change:selected", follow)
+      () => model.off("change:selected", follow2)
     );
   } else {
     const transport = widgetTransport(model);
@@ -5995,7 +7447,7 @@ function renderPart({ model, el }) {
       }
     });
     link.show(String(model.get("layer")));
-    const follow = () => link.select(Number(model.get("selected")), false);
+    const follow2 = () => link.select(Number(model.get("selected")), false);
     const layer = () => link.show(String(model.get("layer")));
     const reload = (content) => {
       if (content.refresh === true) {
@@ -6004,7 +7456,7 @@ function renderPart({ model, el }) {
         link.sync(content.edited === true);
       }
     };
-    model.on("change:selected", follow);
+    model.on("change:selected", follow2);
     model.on("change:layer", layer);
     model.on("msg:custom", reload);
     if (part instanceof ToolsPart) {
@@ -6049,7 +7501,7 @@ function renderPart({ model, el }) {
       remove.push(() => model.off("change:arrows", arrows));
     }
     remove.push(
-      () => model.off("change:selected", follow),
+      () => model.off("change:selected", follow2),
       () => model.off("change:layer", layer),
       () => model.off("msg:custom", reload),
       () => transport.close()
@@ -6062,6 +7514,15 @@ function renderPart({ model, el }) {
 var FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
 var REPLACING = ["run_tool", "undo", "repeat_steps"];
 var NORMAL_BOUNDS = [1, 99];
+var SWITCHES = [
+  "image",
+  "colors",
+  "smooth",
+  "lines",
+  "normals",
+  "marks",
+  "grid"
+];
 var MOVES = {
   shift: { label: "shift (px)", reach: 2 },
   rotate: { label: "rotate (°)", reach: 5 },
@@ -6242,6 +7703,13 @@ ${SURFACE_HTML}      </div>
     <details data-testid="display">
       <summary data-testid="display-summary">Display</summary>
       <div class="switches">
+        <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-colors"> in color
+        </label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-smooth"> smooth
+        </label>
         <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
         <label class="check">
           <input type="checkbox" data-testid="show-normals"> normals
@@ -6249,8 +7717,13 @@ ${SURFACE_HTML}      </div>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
       </div>
+      <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
       <div data-testid="display-values"></div>
+      <div class="buttons">
+        <button type="button" data-testid="fit-image">Fit image</button>
+        <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
+      </div>
     </details>
     <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
@@ -6522,6 +7995,9 @@ var Viewer = class {
   /** Whether the session holds the lines of the last detection. */
   detected = false;
   prepared = null;
+  /** Whether the image has colors, and whether they are on the canvas. */
+  colored = false;
+  colorsShown = -1;
   hover = null;
   reading = false;
   /** The move of the selected line that is not kept yet. */
@@ -6589,6 +8065,7 @@ var Viewer = class {
       ]);
       if (picture.header.status === "ok") {
         this.hasImage = true;
+        this.colored = picture.header.colored === true;
         const prepared = grayOf(picture, 0);
         if (this.imageStale || !sameGray(this.prepared, prepared)) {
           this.imageChanged();
@@ -6596,6 +8073,10 @@ var Viewer = class {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers);
       this.showTools(tools.header.tools);
@@ -6949,6 +8430,7 @@ var Viewer = class {
     }
     this.showBusy();
     void this.showPicture();
+    void this.showColors();
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
@@ -7136,11 +8618,26 @@ var Viewer = class {
       this.display = { ...this.display, ...change };
       this.canvas.show(this.display);
     };
-    for (const name of ["lines", "normals", "marks", "grid"]) {
+    for (const name of SWITCHES) {
       const input = this.find(`show-${name}`);
       input.checked = this.display[name];
-      input.addEventListener("change", () => choose({ [name]: input.checked }));
+      input.addEventListener("change", () => {
+        choose({ [name]: input.checked });
+        if (name === "colors") {
+          void this.showColors();
+        }
+      });
     }
+    const map = this.find("color-map");
+    map.append(...COLOR_MAPS.map((name) => new Option(name)));
+    map.value = this.display.map;
+    map.addEventListener("change", () => choose({ map: map.value }));
+    this.find("fit-image").addEventListener("click", () => this.canvas.fit());
+    this.find("zoom-line").addEventListener("click", () => {
+      if (this.selected >= 0) {
+        this.canvas.zoomTo(this.shownEnds());
+      }
+    });
     const color = this.find("line-color");
     color.value = this.display.color;
     color.addEventListener("input", () => choose({ color: color.value }));
@@ -7366,6 +8863,7 @@ var Viewer = class {
   /** Enable what can change lines now. */
   showEditing() {
     const editable = this.editable();
+    this.find("zoom-line").disabled = this.selected < 0;
     this.find("lines-hint").hidden = this.selected >= 0;
     this.find("move-legend").textContent = this.selected < 0 ? "Selected line" : `Line ${this.selected}`;
     this.find("move").disabled = !editable;
@@ -7560,10 +9058,39 @@ var Viewer = class {
     this.arrowsShown = null;
     this.arrows.forget();
     this.canvas.setArrows(null);
+    this.colorsShown = -1;
+    this.canvas.setColors(null);
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+  }
+  /**
+   * Bring the image's colors to the canvas where they are asked for. While a
+   * change or a detection is unanswered, what follows it does so.
+   */
+  async showColors() {
+    const version = this.version;
+    const wanted = this.display.colors && this.hasImage && this.colored;
+    this.find("show-colors").disabled = this.hasImage && !this.colored;
+    if (!wanted || this.busy() || this.colorsShown === version) {
+      return;
+    }
+    this.colorsShown = version;
+    this.countFetching(1);
+    try {
+      const reply = await this.ask({ op: "color_image" });
+      if (this.version === version) {
+        this.canvas.setColors(grayOf(reply, 0));
+      }
+    } catch (error) {
+      this.colorsShown = -1;
+      if (!this.busy()) {
+        this.report(error, true);
+      }
+    } finally {
+      this.countFetching(-1);
+    }
   }
   /** Add the switch of the gradient arrows and the controls of their values. */
   buildArrows() {
@@ -7578,6 +9105,17 @@ var Viewer = class {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
     control(box, "arrow-scaled", "scaled", "checkbox", entered("scaled"));
+    const color = document.createElement("input");
+    color.type = "color";
+    color.dataset.testid = "arrow-color";
+    color.value = this.display.arrowColor;
+    color.addEventListener("input", () => {
+      this.display = { ...this.display, arrowColor: color.value };
+      this.canvas.show(this.display);
+    });
+    const colorLabel = document.createElement("label");
+    colorLabel.append("color", color);
+    box.append(colorLabel);
     this.showArrowValues();
     const switched = this.find("arrows");
     switched.addEventListener("change", () => {
@@ -7656,7 +9194,9 @@ var Viewer = class {
   async preparedImage() {
     this.imageStale = false;
     try {
-      this.prepared = grayOf(await this.ask({ op: "prepared_image" }), 0);
+      const reply = await this.ask({ op: "prepared_image" });
+      this.colored = reply.header.colored === true;
+      this.prepared = grayOf(reply, 0);
     } catch (error) {
       this.imageStale = true;
       throw error;
@@ -7678,6 +9218,7 @@ var Viewer = class {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors();
         }
         image = this.prepared;
       } else {
@@ -7802,7 +9343,11 @@ function mount(element, transport, listener = {}) {
   } catch (error) {
     root.querySelector('[data-testid="error"]').textContent = String(error);
   }
-  transport.follow?.((edited) => viewer?.sync(edited));
+  transport.follow?.((notice) => {
+    if (ownNotice(notice)) {
+      viewer?.sync(notice.edited === true);
+    }
+  });
   return {
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
@@ -7835,7 +9380,7 @@ function render({ model, el }) {
     model.set("selected", line);
     model.save_changes();
   };
-  const follow = () => view.select(Number(model.get("selected")));
+  const follow2 = () => view.select(Number(model.get("selected")));
   const reload = (content) => {
     if (content.refresh === true) {
       view.reload();
@@ -7843,10 +9388,10 @@ function render({ model, el }) {
       view.sync(content.edited === true);
     }
   };
-  model.on("change:selected", follow);
+  model.on("change:selected", follow2);
   model.on("msg:custom", reload);
   return () => {
-    model.off("change:selected", follow);
+    model.off("change:selected", follow2);
     model.off("msg:custom", reload);
     transport.close();
     view.dispose();

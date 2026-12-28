@@ -6,6 +6,7 @@ import io
 import json
 import sys
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -21,6 +22,7 @@ from lsfm_analyzer import (
     PRESETS,
     Lines,
     Number,
+    Pair,
     RequestHandler,
     Session,
     Tool,
@@ -174,6 +176,22 @@ class TestRequests:
         assert reply["preprocessing"]["blur"] == 1.5
         _, arrays = ask(handler, {"op": "prepared_image"})
         np.testing.assert_array_equal(arrays["prepared_image"], session.prepared_image)
+
+    def test_the_colors_of_an_image_are_read(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "prepared_image"})
+        assert reply["colored"] is False
+        reply, _ = answer(handler, {"op": "color_image"})
+        assert reply["status"] == "error"
+        assert "has no colors" in reply["error"]
+        colors = np.zeros((4, 5, 3), dtype=np.uint8)
+        colors[..., 0] = 255
+        description = {"dtype": "uint8", "shape": [4, 5, 3]}
+        ask(handler, {"op": "load_image", "array": description}, [colors.tobytes()])
+        reply, _ = ask(handler, {"op": "prepared_image"})
+        assert reply["colored"] is True
+        _, arrays = ask(handler, {"op": "color_image"})
+        np.testing.assert_array_equal(arrays["color_image"], colors)
 
     def test_the_detector_is_read_and_chosen(self) -> None:
         handler, session = loaded()
@@ -1150,6 +1168,229 @@ class TestSharedSessions:
             assert asking.is_alive()
         asking.join(10)
         assert replies[0]["status"] == "ok"
+
+
+def shifted_image(shift: int) -> NDArray[np.uint8]:
+    """Draw three rectangles of different shapes, ``shift`` pixels to the left."""
+    image = np.zeros((200, 320), dtype=np.uint8)
+    for left, top, width, height, gray in (
+        (60, 30, 90, 60, 220),
+        (190, 50, 50, 110, 160),
+        (80, 120, 70, 40, 100),
+    ):
+        image[top : top + height, left - shift : left - shift + width] = gray
+    return image
+
+
+#: The calibration of a pair of :func:`shifted_image` with a shift of 16.
+RECTIFIED = {"focal": 400.0, "cx": 160.0, "cy": 100.0, "baseline": 1.0}
+
+
+def paired() -> tuple[RequestHandler, Pair]:
+    """Make a handler whose pair holds two pictures with their lines.
+
+    :return: The handler and its pair.
+    """
+    pair = Pair("LsdCC")
+    handler = RequestHandler(pair.left, pair)
+    for side, shift in (("left", 0), ("right", 16)):
+        image = png(shifted_image(shift))
+        ask(handler, {"op": "load_image", "side": side}, [image])
+        ask(handler, {"op": "detect", "side": side})
+    return handler, pair
+
+
+class TestPairRequests:
+    """Both pictures of a pair and what lies between them, as requests."""
+
+    def test_a_side_names_the_picture_of_a_request(self) -> None:
+        handler, pair = paired()
+
+        _, left = ask(handler, {"op": "lines", "side": "left"})
+        _, right = ask(handler, {"op": "lines", "side": "right"})
+        _, default = ask(handler, {"op": "lines"})
+
+        assert pair.left.lines is not None and pair.right.lines is not None
+        np.testing.assert_array_equal(left["lines"], pair.left.lines)
+        np.testing.assert_array_equal(right["lines"], pair.right.lines)
+        # without a side, the handler's session, the left picture
+        np.testing.assert_array_equal(default["lines"], left["lines"])
+
+    def test_the_pictures_are_matched_and_reconstructed(self) -> None:
+        handler, pair = paired()
+        header, arrays = ask(handler, {"op": "matches"})
+        assert (header["matcher"], header["matches"], header["lines3d"]) == (
+            None,
+            None,
+            None,
+        )
+        assert header["calibration"] is None and arrays == {}
+        assert header["size"] == [320, 200]
+        assert [m["name"] for m in header["matchers"]] == [
+            m.name for m in pair.matchers()
+        ]
+
+        header, arrays = ask(
+            handler,
+            {"op": "match", "matcher": "stereo", "values": {"max_disparity": 40}},
+        )
+        assert header["matcher"] == "stereo"
+        assert header["matches"] == len(arrays["pairs"]) >= 4
+        assert len(arrays["distances"]) == len(arrays["pairs"])
+
+        header, _ = ask(handler, {"op": "set_calibration", "rectified": RECTIFIED})
+        assert header["calibration"]["focal"] == [400.0, 400.0]
+        assert header["calibration"]["baseline"] == 1.0
+        assert len(header["calibration"]["origins"]) == 2
+
+        header, arrays = ask(handler, {"op": "reconstruct"})
+        assert header["lines3d"] == len(arrays["segments"]) > 0
+        assert len(arrays["segment_matches"]) == header["lines3d"]
+        # a match has a 3D line or a reason why it has none
+        assert header["lines3d"] + len(header["skipped"]) == header["matches"]
+        # the depth of the pictures: focal length times baseline by the shift
+        np.testing.assert_allclose(np.median(arrays["segments"][:, 2]), 25, rtol=0.05)
+
+        for what, start in (
+            ("matches_csv", "left,right"),
+            ("lines3d_csv", "left,right"),
+            ("lines3d_obj", "v "),
+        ):
+            _, text = ask(handler, {"op": "export", "what": what})
+            assert text_of(text).startswith(start), what
+
+    def test_a_match_is_set_and_removed_by_hand(self) -> None:
+        handler, pair = paired()
+        _, arrays = ask(handler, {"op": "match"})
+        left, right = (int(value) for value in arrays["pairs"][0])
+
+        header, arrays = ask(handler, {"op": "set_matches", "remove": left})
+        assert left not in arrays["pairs"][:, 0]
+
+        header, arrays = ask(handler, {"op": "set_matches", "add": [left, right]})
+        assert [left, right] in arrays["pairs"].tolist()
+
+        header, arrays = ask(handler, {"op": "set_matches", "pairs": [[0, 1]]})
+        assert (header["matches"], arrays["pairs"].tolist()) == (1, [[0, 1]])
+
+    def test_a_calibration_is_read_from_a_calib_file_and_removed(self) -> None:
+        handler, _ = paired()
+        text = (
+            "cam0=[400 0 160; 0 400 100; 0 0 1]\n"
+            "cam1=[400 0 170; 0 400 100; 0 0 1]\n"
+            "doffs=10\nbaseline=2\nwidth=320\nheight=200\n"
+        )
+
+        header, _ = ask(handler, {"op": "set_calibration", "middlebury": text})
+        assert header["calibration"]["center_right"] == [170.0, 100.0]
+        header, _ = ask(handler, {"op": "set_calibration", "clear": True})
+        assert header["calibration"] is None
+
+    @pytest.mark.parametrize(
+        ("request_header", "message"),
+        [
+            ({"op": "lines", "side": "middle"}, "side is left or right"),
+            ({"op": "matches", "side": "left"}, "no field 'side'"),
+            ({"op": "match", "matcher": "sift"}, "unknown matcher"),
+            ({"op": "match", "values": [1]}, "values is a dict"),
+            ({"op": "match", "values": {"matcher": "lbd"}}, "values is a dict"),
+            ({"op": "set_matches"}, "takes one of"),
+            ({"op": "set_matches", "add": [1]}, "add is"),
+            ({"op": "set_matches", "remove": 1.5}, "whole number"),
+            ({"op": "set_matches", "pairs": [[0], [0, 1]]}, "pairs"),
+            ({"op": "set_calibration", "rectified": {"focal": 1}}, "holds"),
+            ({"op": "set_calibration", "middlebury": 3}, "calib.txt"),
+            ({"op": "reconstruct"}, "calibration"),
+            ({"op": "export"}, "needs the field what"),
+            ({"op": "export", "what": "lines"}, "what is one of"),
+        ],
+    )
+    def test_a_faulty_request_on_a_pair_is_refused(
+        self, request_header: dict[str, Any], message: str
+    ) -> None:
+        handler, _ = paired()
+        ask(handler, {"op": "match"})
+
+        reply, data = answer(handler, request_header)
+
+        assert reply["status"] == "error" and data == []
+        assert message in reply["error"]
+
+    @pytest.mark.parametrize(
+        "request_header",
+        [{"op": "matches"}, {"op": "lines", "side": "right"}],
+    )
+    def test_a_session_without_a_pair_refuses_what_needs_one(
+        self, request_header: dict[str, Any]
+    ) -> None:
+        handler, _ = loaded()
+
+        reply, _data = answer(handler, request_header)
+
+        assert reply["status"] == "error"
+        assert "no pair" in reply["error"]
+
+    def test_the_pair_is_made_when_it_is_first_asked_for(self) -> None:
+        made: list[Pair] = []
+
+        def make() -> Pair:
+            made.append(Pair())
+            return made[-1]
+
+        handler = RequestHandler(Session(), make)
+        ask(handler, {"op": "lines"})
+        assert made == []
+        ask(handler, {"op": "matches"})
+        ask(handler, {"op": "lines", "side": "right"})
+        assert len(made) == 1
+
+    def test_a_detection_replaces_only_one_of_its_picture(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handler, pair = paired()
+        running, release = threading.Event(), threading.Event()
+        detect = Session.detect
+
+        def held(session: Session) -> Any:
+            running.set()
+            assert release.wait(_TIMEOUT)
+            return detect(session)
+
+        monkeypatch.setattr(Session, "detect", held)
+        statuses: dict[str, str] = {}
+
+        def send(name: str, side: str) -> threading.Thread:
+            queued = len(handler._turns._waiting)
+            thread = threading.Thread(
+                target=lambda: statuses.update(
+                    {name: handler.handle({"op": "detect", "side": side})[0]["status"]}
+                ),
+                daemon=True,
+            )
+            thread.start()
+            deadline = time.monotonic() + _TIMEOUT
+            while len(handler._turns._waiting) == queued:
+                assert time.monotonic() < deadline
+                time.sleep(0.001)
+            return thread
+
+        threads = [send("first", "left")]
+        assert running.wait(_TIMEOUT)
+        threads += [
+            send("left", "left"),
+            send("right", "right"),
+            send("newer", "left"),
+        ]
+        release.set()
+        for thread in threads:
+            thread.join(_TIMEOUT)
+
+        assert statuses == {
+            "first": "ok",
+            "left": "superseded",
+            "right": "ok",
+            "newer": "ok",
+        }
 
 
 if __name__ == "__main__":

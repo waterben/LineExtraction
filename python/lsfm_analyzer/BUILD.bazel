@@ -109,6 +109,7 @@ filegroup(
     srcs = [
         "py.typed",
         "static/index.html",
+        "static/pair.html",
         "static/viewer.js",
         ":packaged_presets",
         ":packaged_search_spaces",

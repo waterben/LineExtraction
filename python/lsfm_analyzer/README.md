@@ -371,6 +371,9 @@ without colors, a gray array or a file of gray values, it raises
 `AnalyzerError`. The colors get their own noise, drawn when such a detector
 first needs it and kept until the image, the scale or the noise changes.
 `prepared_image` is the gray image whatever the detector.
+`session.has_colors` tells whether the loaded image has colors, and
+`session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
+blur applied.
 
 ## Comparing detectors
 
@@ -445,8 +448,39 @@ lines3d.skipped  # {match: "epipolar" or "behind"}
 pair.matches_csv(), pair.lines3d_csv(), pair.lines3d_obj()  # text
 ```
 
-There are no requests and no page views for a pair yet, so the web server and
-the widget show one picture only.
+### In the browser
+
+The [web server](#web-server) has a second page for a pair, `/pair`, which the
+two links at the top of each page switch to. Hand the server a script's pair and
+its page opens on it:
+
+```python
+from lsfm_analyzer.server import show
+
+show(pair=pair)  # look, match and edit in the browser; Ctrl+C to go on
+print(pair.matches)  # what was done on the page is here
+```
+
+The page shows the two pictures side by side with their matched lines, the 3D
+lines below, and the settings of each picture's detector:
+
+- **Pictures.** Choose or drop one picture per half. Both zoom and pan together.
+  A click selects a line and its partner, and the links of the matches can be
+  hidden.
+- **Matching.** **Match** runs the chosen matcher with the values under
+  **Values**. **Remove match** ends the selected one. To join two lines, click
+  one in each picture, with Shift if the second has a match, and press
+  **Join the two lines**.
+- **Calibration and 3D lines.** Under **Calibration**, enter the values of a
+  rectified pair or choose a Middlebury `calib.txt`, then **Reconstruct**. A
+  drag turns the 3D lines, Shift-drag moves them and the wheel zooms; a click
+  selects the match of a line. They are colored by depth or by the match's
+  descriptor distance. **L** and **R** mark the two cameras.
+- **Export.** The matches as CSV, the 3D lines as CSV or OBJ.
+
+The parts can be used on their own, in a [page](#in-a-page) as `lsfm-matches`
+and `lsfm-lines3d`, and in a [notebook](#in-a-notebook) as `MatchesView` and
+`Lines3DView`.
 
 ### Matchers
 
@@ -455,7 +489,7 @@ the widget show one picture only.
 | `lbd` (default) | LBD descriptors, each line the other's best, after a common rotation | `max_distance` 0.6, `ratio` 0.95, `rotation` |
 | `pairwise` | The largest group of candidates whose lines lie to each other alike ([`PairwiseLineMatcher`](../../libs/lfd/README.md)) | `neighbors` 2, `rotation` |
 | `graph` | LBD of each line and of its neighborhood (`LineGraphMatcher`) | none |
-| `stereo` | Rectified pairs only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
+| `stereo` | Rectified pairs at one preprocessing scale only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
 
 `pair.matchers()` lists them with their values, ranges and descriptions. Lines
 shorter than `min_length` pixels are not matched. Each line is in one match at
@@ -858,7 +892,8 @@ profiles can hold NaN.
 | --- | --- | --- |
 | `load_image` | [`array`]; one buffer | |
 | `image` | | array `image` |
-| `prepared_image` | | array `prepared_image` |
+| `prepared_image` | | `colored` (whether the image has colors), array `prepared_image` |
+| `color_image` | | array `color_image`, `(h, w, 3)` in RGB |
 | `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
 | `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
 | `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
@@ -910,6 +945,35 @@ the steps before it have changed the lines: ask for `lines` again.
 the points or the surface are then sampled where that move would put the line. The `shift`
 of `surface` itself is the range of the shifts, not a move; see
 [Usage](#usage) for its values.
+
+### Requests of a pair
+
+A handler made with a [pair](#two-pictures-matching-and-3d-lines),
+`RequestHandler(pair.left, pair)`, takes a `side`, `"left"` or `"right"`, in
+every operation above; without one, the operation acts on the handler's session.
+A newer `detect` replaces a waiting one of the same side only. These operations
+act on both pictures and take no `side`:
+
+| `op` | Fields (optional in brackets) | Answer |
+| --- | --- | --- |
+| `matches` | | see below |
+| `match` | [`matcher`], `lbd` by default; [`values`], a dict of the matcher's [values](#matchers) | as `matches` |
+| `set_matches` | one of `pairs`, a list of `[left, right]`; `add`, one `[left, right]`; `remove`, a left line | as `matches` |
+| `set_calibration` | one of `rectified`, a dict with `focal`, `cx`, `cy`, `baseline` and optionally `cx_right`, `fy`, `width`, `height`; `middlebury`, the text of a `calib.txt`; `clear` | as `matches` |
+| `reconstruct` | [`min_angle`] | as `matches` |
+| `export` | `what`: `matches_csv`, `lines3d_csv` or `lines3d_obj` | array `text`, the file in UTF-8 |
+
+`matches` answers with what lies between the pictures: `matcher`, its name or
+null; `matches`, their count or null; `lines3d`, the count of 3D lines or null;
+`size`, the `[width, height]` of the left picture as loaded, whatever its
+preprocessing scale, or null;
+`skipped`, a list of `[match, reason]`; `calibration`, null or `rectified`,
+`focal`, `center`, `center_right`, `baseline`, `width`, `height` and `origins`,
+where the two cameras stand; and `matchers`, each with its `name`,
+`description` and `parameters`. Where there are matches, the arrays `pairs`
+`(k, 2)`, `int32`, and `distances` `(k,)`, `float64`, come along, and where
+there are 3D lines, `segments` `(n, 6)`, `float64`, and `segment_matches`
+`(n,)`, `int32`, the match of each.
 
 #### Results in answers
 
@@ -991,8 +1055,8 @@ cannot, needs the printed address instead.
 | `--allow-origin ORIGIN` | Let pages of this origin connect too, such as `http://localhost:8000`; may be repeated. |
 | `--no-browser` | Only print the address. |
 
-`/` and `/viewer.js` are the files of these names in `static/`, and 404 where
-there is none. Pages of an allowed origin may load `viewer.js`.
+`/`, `/pair` and `/viewer.js` are the files `index.html`, `pair.html` and
+`viewer.js` in `static/`, and 404 where there is none. Pages of an allowed origin may load `viewer.js`.
 
 From Python, such as a test or a notebook, the server runs in a thread of its
 own:
@@ -1054,6 +1118,11 @@ server.stop()
   detectors to the session under names it does not have.
 - Whoever has the token works on the script's session, and reads its image.
 
+A pair is followed the same way: `show(pair=pair)` or
+`BackgroundServer(pair=pair)`, whose `page_url` is that of the pair's page. A
+server takes a session or a pair, not both. With a pair, a request without a
+`side` acts on the left picture, so the page of one picture at `/` shows that.
+
 ### Who gets in
 
 - The server listens on `127.0.0.1` only.
@@ -1074,7 +1143,9 @@ Anyone who has the token can use the server until it stops.
 ### Requests over the socket
 
 Each connection has a `RequestHandler` of its own, and a session of its own or
-the one the server was [handed](#live-view-of-a-script).
+the one the server was [handed](#live-view-of-a-script). It has a pair of its
+own too once it sends a [request of a pair](#requests-of-a-pair), apart from that
+session, or the one the server was handed.
 
 A request is a text message
 
@@ -1103,7 +1174,9 @@ when something else has changed the session, between answers:
 
 It has no `id`. `changed` is the session's revision, and `edited` says that a
 selected line can be kept. The connection whose request made the change is not
-told.
+told. With a handed pair, the notice of a picture's change names its `side`, and
+one with `"pair": true` says that the matches, the calibration or the 3D lines
+have changed.
 
 A faulty header is answered with `"status": "error"`. A message that does not
 fit the framing closes the connection:
@@ -1145,23 +1218,17 @@ The page at the server's address is one view on one session:
   profile has the controls disabled.
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
-  highest. The pointer reads the pixel's position and value.
+  highest, unless [`colors`](#display) chooses another map. The pointer reads
+  the pixel's position and value.
 - **Arrows** of the gradient are drawn in green over the image and under the
   lines while `arrows` beside `shown` is ticked, with the values `cell`,
   `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
-  with the image fitted, where a session's default is 1.
-- **Display**, a section that is closed at first, chooses how the lines are
-  drawn: `line color`, orange at first, for lines, normals and marks; `lines`,
-  which hides them, and a hidden line cannot be picked or dragged in the image;
-  `normals`, each from its line's middle, `normal length` image pixels long, 10
-  at first, from 1 to 99; and `marks`, a square at each line's start and an
-  arrowhead at its end. The selected line keeps its own color, and the lines of
-  `Show before` their cyan. `grid`, off at first, draws lines at round image
-  coordinates over the image and under the arrows and lines, 1, 2 or 5 times a
-  power of ten image pixels apart and at least 50 screen pixels, so that zooming
-  in makes them finer. The choices detect nothing and are not stored.
+  with the image fitted, where a session's default is 1. `color` draws them in
+  another color.
+- [**Display**](#display), a section that is closed at first, chooses how the
+  image and the lines are drawn.
 - **Inspect** a line: click it in the image or in the table below. It is marked
   in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
   deviation of the shown image or layer along the line shifted by -5 to 5
@@ -1180,6 +1247,36 @@ Chromium, Firefox and WebKit. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
+
+### Display
+
+The choices of the section `Display` change what is drawn and nothing else:
+none of them detects, and none is stored.
+
+- **Image.** `image`, ticked at first, shows the image or the layer; without it
+  the lines, arrows and grid stand on the dark background. `in color` draws the
+  image of a color file or array in its colors, with the preprocessing applied;
+  it is disabled for an image without colors. A detector reads them or not as
+  before. `smooth` blends neighboring pixels where the image is zoomed in,
+  where else each pixel is a square of one value.
+- **Colors.** `colors` draws the image or the layer through a color map: `auto`,
+  the image gray and a layer in `jet`; `gray`; `jet`, blue to red; `hot`, black
+  over red and yellow to white; `cold`, black over blue and cyan to white; and
+  `hues`, round the circle of hues, for a layer of angles such as `dir`. An
+  image drawn `in color` keeps its colors.
+- **Lines.** `line color`, orange at first, for lines, normals and marks;
+  `lines`, which hides them, and a hidden line cannot be picked or dragged in
+  the image; `normals`, each from its line's middle, `normal length` image
+  pixels long, 10 at first, from 1 to 99; and `marks`, a square at each line's
+  start and an arrowhead at its end. The selected line keeps its own color, and
+  the lines of `Show before` their cyan.
+- **Grid.** `grid`, off at first, draws lines at round image coordinates over
+  the image and under the arrows and lines, 1, 2 or 5 times a power of ten
+  image pixels apart and at least 50 screen pixels, so that zooming in makes
+  them finer.
+- **View.** **Fit image** shows the whole image again, and **Zoom to line**
+  brings the selected line into the middle, as large as it fits with a margin
+  of 8 image pixels, at most 64 screen pixels per image pixel.
 
 ### The profile of a line
 
@@ -1496,7 +1593,8 @@ Safari were not tried from a public page either.
 The parts of [the page](#the-page) can be put one by one into an application's
 own page or into a notebook. A view shows the lines, the quality surface or the
 profile; a panel is the line table, the detector's settings, the tools or the
-evaluation. What they show and share is specified in
+evaluation. Two views show a [pair](#two-pictures-matching-and-3d-lines) of
+pictures. What they show and share is specified in
 [the views spec](../../openspec/specs/analyzer-views/spec.md). The
 [example web app](../../examples/web_app/README.md) is a page made of them, and
 the
@@ -1534,6 +1632,24 @@ page's origin, as for the [HTML element](#html-element).
 | `lsfm-detector` | **Detect**, the preprocessing, the detector with its preset, [profile](#profiles) and parameters | |
 | `lsfm-tools` | the forms of the [tools](#tools), with **Undo** | `tools` |
 | `lsfm-evaluation` | the [ground truth](#ground-truth), the scores and the inspector | |
+| `lsfm-matches` | the two pictures of the session's [pair](#in-the-browser) with their matched lines, with matching and editing | |
+| `lsfm-lines3d` | the 3D lines of the matches, with the calibration and the export | |
+
+In a `lsfm-session` with `lsfm-matches` or `lsfm-lines3d`, an element above takes
+`side="left"` or `side="right"` and then shows or changes that picture of the
+pair, sharing its selected line; `load(file, side)` loads a picture into a side.
+Without `side`, it works on the session's one picture, which is the pair's left
+one only where the server was [handed a pair](#live-view-of-a-script). The
+[pair's page](../../python/lsfm_analyzer/static/pair.html) is such a page:
+
+```html
+<lsfm-session url="ws://127.0.0.1:8765/ws?token=TOKEN">
+  <lsfm-matches></lsfm-matches>
+  <lsfm-lines3d></lsfm-lines3d>
+  <lsfm-detector side="left"></lsfm-detector>
+  <lsfm-detector side="right"></lsfm-detector>
+</lsfm-session>
+```
 
 `lsfm-tools` shows [what a tool shows](#what-a-tool-shows) under its form:
 tables, plots and pictures, and a tool that follows the selection runs again in
@@ -1592,6 +1708,20 @@ mean, deviation = session.profile(3, offsets)
 ProfileView(mean, offsets=offsets, deviation=deviation)
 LineTable(segments)  # your own lines as a table
 ```
+
+The views of a pair take a `Pair` instead of a session:
+
+```python
+from lsfm_analyzer.views import Lines3DView, MatchesView
+
+matches = MatchesView(pair)  # detects where a picture has no lines
+space = Lines3DView(pair, follow=matches)
+ipywidgets.VBox([matches, space])
+matches.selected, matches.selected_right  # the selected lines, -1 for none
+```
+
+`follow` links the selected lines of two views of the same pair. A view takes
+`height`, and what it does is in `pair` for the script to read.
 
 A part of a session detects once where the session has an image and no lines,
 and follows it as the [notebook widget](#notebook-widget) does. `follow` links

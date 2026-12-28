@@ -1,7 +1,8 @@
 """The parts of the Line Analyzer on their own, as notebook widgets.
 
 A view shows a session in the kernel, or numbers it is handed and then needs
-none; a panel changes a session. Parts of one session follow it; ``follow`` links
+none; a panel changes a session. :class:`MatchesView` and :class:`Lines3DView`
+show a :class:`~lsfm_analyzer.Pair` of pictures. Parts of one session follow it; ``follow`` links
 a part's selected line to another's, marks in the lines where a profile's
 cross-section lies and draws in them what an evaluation or a tool shows.
 
@@ -22,6 +23,9 @@ Usage::
 
     ToolPanel(session, tools=["Optimize position"], follow=lines)  # one tool alone
     EvaluationView(session, follow=lines)  # ground truth, drawn in the lines
+
+    matches = MatchesView(pair)  # a Pair: its two pictures and their matches
+    Lines3DView(pair, follow=matches)  # the 3D lines, with the same selection
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ import traitlets
 from numpy.typing import ArrayLike, NDArray
 
 from lsfm_analyzer.installed import add_installed_tools
+from lsfm_analyzer.pair import Pair
 from lsfm_analyzer.session import AnalyzerError, QualitySurface, Session
 from lsfm_analyzer.widget import SessionWidget, picture_of
 
@@ -45,6 +50,8 @@ __all__ = [
     "EvaluationView",
     "LineTable",
     "LineView",
+    "Lines3DView",
+    "MatchesView",
     "ProfileView",
     "SurfaceView",
     "ToolPanel",
@@ -451,6 +458,95 @@ class EvaluationView(_Panel):
         :raises ValueError: If ``follow`` is of another session.
         """
         super().__init__("evaluation", session, follow=follow, height=height)
+
+
+class _PairView(SessionWidget):
+    """A view of both pictures of a pair and of what lies between them.
+
+    :ivar selected: The selected line of the left picture, -1 for none.
+    :ivar selected_right: That of the right picture, -1 for none.
+    :ivar height: The height of the view in CSS pixels.
+    """
+
+    _part = traitlets.Unicode().tag(sync=True)
+    selected_right = traitlets.Int(-1).tag(sync=True)
+    height = traitlets.Int().tag(sync=True)
+
+    def __init__(
+        self, part: str, pair: Pair, *, follow: _PairView | None, height: int
+    ) -> None:
+        if not isinstance(pair, Pair):
+            raise ValueError(f"this view shows a Pair, not {type(pair).__name__}")
+        if follow is not None and follow.pair is not pair:
+            raise ValueError("follow takes a view of the same pair")
+        for session in (pair.left, pair.right):
+            _View._open(session)
+        super().__init__(_part=part, height=height)
+        self._shown = pair
+        self._links: list[traitlets.link] = []
+        self._serve(pair.left, pair)
+        if follow is not None:
+            for name in ("selected", "selected_right"):
+                self._links.append(traitlets.link((follow, name), (self, name)))
+
+    @property
+    def pair(self) -> Pair:
+        """The pair the view shows and changes."""
+        return self._shown
+
+    def close(self) -> None:
+        """Close the view and its links; the pair stays as it is."""
+        for link in getattr(self, "_links", []):
+            link.unlink()
+        super().close()
+
+    def _drop_selection(self, side: str | None) -> None:
+        if side == "right":
+            self.selected_right = -1
+        else:
+            self.selected = -1
+
+
+class MatchesView(_PairView):
+    """The two pictures side by side with their matched lines.
+
+    A person selects a line and sees its partner, matches, joins two lines or
+    removes a match, and loads a picture into either side.
+    """
+
+    def __init__(
+        self, pair: Pair, *, follow: _PairView | None = None, height: int = 520
+    ) -> None:
+        """Make the view.
+
+        :param pair: The pair to show and change.
+        :param follow: A view of the same pair, whose selected lines this one
+            shows.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If it is no pair, or ``follow`` is of another one.
+        """
+        super().__init__("matches", pair, follow=follow, height=height)
+
+
+class Lines3DView(_PairView):
+    """The 3D lines of a pair's matches, which a person turns and zooms.
+
+    The calibration is set here too, and a selected 3D line is the selected
+    match.
+    """
+
+    def __init__(
+        self, pair: Pair, *, follow: _PairView | None = None, height: int = 480
+    ) -> None:
+        """Make the view.
+
+        :param pair: The pair to show and change.
+        :param follow: A view of the same pair, whose selected lines this one
+            shows.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If it is no pair, or ``follow`` is of another one.
+        """
+        super().__init__("lines3d", pair, follow=follow, height=height)
 
 
 def _gray(

@@ -15,6 +15,9 @@ export interface Gray {
   height: number;
 }
 
+/** A color image of 8 bit, red, green and blue of each pixel. */
+export type Rgb = Gray;
+
 /** Where the image lies on the canvas, in CSS pixels. */
 interface View {
   /** Screen pixels per image pixel. */
@@ -41,10 +44,23 @@ interface Grab {
 }
 
 /**
- * How the lines and what goes with them are drawn, as the page starts with it.
- * The normals' length is in image pixels.
+ * The color maps a layer or the image can be drawn with, by the number the
+ * shader knows each as. "auto" draws the image gray and a layer in "jet".
+ */
+export const COLOR_MAPS = ["auto", "gray", "jet", "hot", "cold", "hues"] as const;
+
+export type ColorMap = (typeof COLOR_MAPS)[number];
+
+/**
+ * How the image, the lines and what goes with them are drawn, as the page starts
+ * with it. The normals' length is in image pixels.
  */
 export const DISPLAY = {
+  image: true,
+  colors: false,
+  smooth: false,
+  map: "auto" as ColorMap,
+  arrowColor: "#00e659",
   lines: true,
   normals: false,
   marks: false,
@@ -68,14 +84,30 @@ void main() {
 const IMAGE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D pixels;
-uniform bool colored;
+// a number of COLOR_MAPS, or 0 for the texture's own colors
+uniform int map;
 in vec2 uv;
 out vec4 color;
+vec3 ramp(float v) {
+  return clamp(3.0 * v - vec3(0.0, 1.0, 2.0), 0.0, 1.0);
+}
 void main() {
-  float v = texture(pixels, uv).r;
-  color = colored
-    ? vec4(clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0), 1.0)
-    : vec4(vec3(v), 1.0);
+  vec3 own = texture(pixels, uv).rgb;
+  float v = own.r;
+  vec3 shown = own;
+  if (map == 1) {
+    shown = vec3(v);
+  } else if (map == 2) {
+    shown = clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0);
+  } else if (map == 3) {
+    shown = ramp(v);
+  } else if (map == 4) {
+    shown = ramp(v).bgr;
+  } else if (map == 5) {
+    // round the circle of hues, for a layer of angles
+    shown = clamp(abs(mod(6.0 * v + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  }
+  color = vec4(shown, 1.0);
 }`;
 
 // a quad of constant width on the screen along each line; pixel (x, y) of the
@@ -168,6 +200,9 @@ void main() {
 /** The most one can zoom in, in screen pixels per image pixel. */
 const MAX_SCALE = 64;
 
+/** The image pixels left around a line that is zoomed to. */
+const ZOOM_MARGIN = 8;
+
 /**
  * The distance of the grid's lines in image pixels: the least 1, 2 or 5 times a
  * power of ten that is wide enough on the screen.
@@ -229,7 +264,11 @@ export class Canvas {
   private another = false;
   private width = 0;
   private height = 0;
-  private colored = false;
+  /** Whether the image shown is a layer, which "auto" draws in colors. */
+  private layer = false;
+  /** The image in its colors, drawn for the image where that is asked for. */
+  private colors: Rgb | null = null;
+  private colorTexture!: WebGLTexture;
   private count = 0;
   private scheduled = false;
   private selected = -1;
@@ -346,6 +385,7 @@ export class Canvas {
     this.lineProgram = this.program(LINE_VERTEX, LINE_FRAGMENT);
     this.markProgram = this.program(MARK_VERTEX, LINE_FRAGMENT);
     this.texture = gl.createTexture();
+    this.colorTexture = gl.createTexture();
     this.segments = gl.createBuffer();
     this.noLayout = gl.createVertexArray();
     this.lineLayout = gl.createVertexArray();
@@ -505,6 +545,7 @@ export class Canvas {
     if (image !== null) {
       this.setImage(image, this.element.dataset.shown ?? "image");
     }
+    this.setColors(this.colors);
     this.setLines(Float64Array.from(lines));
     this.setBefore(this.beforeEnds);
     this.setArrows(this.arrowEnds);
@@ -548,43 +589,72 @@ export class Canvas {
       return; // it is there already
     }
     this.image = image;
-    const gl = this.gl;
-    let { pixels, width, height } = image;
-    // a texture has a largest size, so a larger image is shown thinned out
-    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
-    const step = Math.ceil(Math.max(width, height) / limit);
-    if (step > 1) {
-      const thinned = new Uint8Array(Math.ceil(width / step) * Math.ceil(height / step));
-      let next = 0;
-      for (let y = 0; y < height; y += step) {
-        for (let x = 0; x < width; x += step) {
-          thinned[next++] = pixels[y * width + x];
-        }
-      }
-      pixels = thinned;
-    }
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.R8,
-      Math.ceil(width / step),
-      Math.ceil(height / step),
-      0,
-      gl.RED,
-      gl.UNSIGNED_BYTE,
-      pixels,
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.colored = name !== "image";
+    const { width, height } = image;
+    this.upload(this.texture, image.pixels, width, height, 1);
+    this.layer = name !== "image";
     if (this.another || width !== this.width || height !== this.height) {
       this.another = false;
       this.width = width;
       this.height = height;
       this.fit();
     }
+  }
+
+  /**
+   * Hand over the image in its colors, or with null none. It is drawn in the
+   * image's place where `colors` of the display asks for it.
+   */
+  setColors(colors: Rgb | null): void {
+    this.colors = colors;
+    if (colors === null) {
+      delete this.element.dataset.colored;
+    } else {
+      this.upload(this.colorTexture, colors.pixels, colors.width, colors.height, 3);
+      this.element.dataset.colored = "true";
+    }
+    this.redraw();
+  }
+
+  /** Fill a texture, thinned out where it is larger than a texture can be. */
+  private upload(
+    texture: WebGLTexture,
+    pixels: Uint8Array,
+    width: number,
+    height: number,
+    channels: 1 | 3,
+  ): void {
+    const gl = this.gl;
+    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    const step = Math.ceil(Math.max(width, height) / limit);
+    if (step > 1) {
+      const thinned = new Uint8Array(
+        channels * Math.ceil(width / step) * Math.ceil(height / step),
+      );
+      let next = 0;
+      for (let y = 0; y < height; y += step) {
+        for (let x = 0; x < width; x += step) {
+          for (let channel = 0; channel < channels; channel++) {
+            thinned[next++] = pixels[channels * (y * width + x) + channel];
+          }
+        }
+      }
+      pixels = thinned;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      channels === 1 ? gl.R8 : gl.RGB8,
+      Math.ceil(width / step),
+      Math.ceil(height / step),
+      0,
+      channels === 1 ? gl.RED : gl.RGB,
+      gl.UNSIGNED_BYTE,
+      pixels,
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
   /** Give the graphics context back, of which a browser has only so many. */
@@ -904,6 +974,26 @@ export class Canvas {
     }
   }
 
+  /** Zoom to a line, x1, y1, x2, y2, with a margin around it. */
+  zoomTo(ends: ArrayLike<number>): void {
+    const { clientWidth, clientHeight } = this.element;
+    if (this.width === 0 || clientWidth === 0 || clientHeight === 0) {
+      return;
+    }
+    const [x1, y1, x2, y2] = [ends[0], ends[1], ends[2], ends[3]];
+    const scale = Math.min(
+      MAX_SCALE,
+      clientWidth / (Math.abs(x2 - x1) + 2 * ZOOM_MARGIN),
+      clientHeight / (Math.abs(y2 - y1) + 2 * ZOOM_MARGIN),
+    );
+    this.fitted = false;
+    this.setView({
+      scale,
+      left: clientWidth / 2 - ((x1 + x2) / 2 + 0.5) * scale,
+      top: clientHeight / 2 - ((y1 + y2) / 2 + 0.5) * scale,
+    });
+  }
+
   /** Fit the whole image into the canvas. */
   fit(): void {
     this.fitted = true;
@@ -1166,9 +1256,17 @@ export class Canvas {
     const uniform = (program: WebGLProgram, name: string) =>
       gl.getUniformLocation(program, name);
 
+    const colored =
+      this.display.colors &&
+      !this.layer &&
+      this.colors?.width === this.width &&
+      this.colors.height === this.height;
+    const map = this.display.map === "auto" && this.layer ? "jet" : this.display.map;
     gl.useProgram(this.imageProgram);
     gl.bindVertexArray(this.noLayout);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.bindTexture(gl.TEXTURE_2D, colored ? this.colorTexture : this.texture);
+    const filter = this.display.smooth ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.uniform4f(
       uniform(this.imageProgram, "rect"),
       left,
@@ -1177,8 +1275,13 @@ export class Canvas {
       this.height * scale,
     );
     gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
-    gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform1i(
+      uniform(this.imageProgram, "map"),
+      colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map)),
+    );
+    if (this.display.image) {
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     this.drawGrid(scale, left, top, ratio);
 
     if (this.arrowCount > 0) {
@@ -1186,12 +1289,12 @@ export class Canvas {
       gl.bindVertexArray(this.arrowLayout);
       gl.uniform3f(uniform(this.arrowProgram, "view"), scale, left, top);
       gl.uniform2f(uniform(this.arrowProgram, "canvas"), width, height);
-      gl.uniform4f(uniform(this.arrowProgram, "ink"), 0, 0.9, 0.35, 1);
+      gl.uniform4f(uniform(this.arrowProgram, "ink"), ...inkOf(this.display.arrowColor), 1);
       gl.drawArraysInstanced(gl.LINES, 0, 6, this.arrowCount);
     }
 
     const { lines, normals, marks, color, length } = this.display;
-    const ink = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+    const ink = inkOf(color);
     const [red, green, blue] = ink;
     gl.useProgram(this.lineProgram);
     gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
@@ -1252,6 +1355,14 @@ export class Canvas {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
   }
+}
+
+/** A color "#rrggbb" as red, green and blue from 0 to 1. */
+function inkOf(color: string): [number, number, number] {
+  const [red, green, blue] = [1, 3, 5].map(
+    (at) => parseInt(color.slice(at, at + 2), 16) / 255,
+  );
+  return [red, green, blue];
 }
 
 /**

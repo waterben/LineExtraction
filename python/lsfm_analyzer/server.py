@@ -2,8 +2,9 @@
 
 It serves the front end from ``static/`` and carries the requests of
 :class:`~lsfm_analyzer.RequestHandler` over a WebSocket. Every connection has a
-session of its own, unless the server is handed one: then all of them work on
-it and follow its changes, a live view of the script that holds it. A session
+session of its own, and a :class:`~lsfm_analyzer.Pair` once it asks for two
+pictures, unless the server is handed a session or a pair: then all of them work
+on it and follow its changes, a live view of the script that holds it. A session
 gets the tools and detectors that installed packages declare as entry points of
 the groups ``lsfm_analyzer.tools`` and ``lsfm_analyzer.detectors``. It listens on
 the loopback address only and lets a WebSocket in with its token alone. The token
@@ -26,6 +27,9 @@ and to look at a script's session, until Ctrl+C::
     from lsfm_analyzer.server import show
 
     show(session)
+
+Two pictures to match are at ``/pair``; a script hands its pair with
+``show(pair=pair)``.
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ from tornado import netutil, web, websocket
 from tornado.httpserver import HTTPServer
 
 from lsfm_analyzer.installed import add_installed_tools
+from lsfm_analyzer.pair import Pair, PairChange
 from lsfm_analyzer.protocol import RequestHandler
 from lsfm_analyzer.session import DETECTORS, Change, Session
 
@@ -105,6 +110,20 @@ def _add_installed_detectors(session: Session) -> None:
             _LOG.warning("cannot add the detector %r", entry.name, exc_info=True)
 
 
+def _fitted(session: Session) -> None:
+    """Add the tools and detectors of installed packages to a session."""
+    add_installed_tools(session)
+    _add_installed_detectors(session)
+
+
+def _new_pair() -> Pair:
+    """Make the pair of a connection, its sides fitted like its session."""
+    pair = Pair()
+    _fitted(pair.left)
+    _fitted(pair.right)
+    return pair
+
+
 def _authorities(port: int) -> frozenset[str]:
     """List the ``host:port`` texts that name this server."""
     named = {f"{name}:{port}" for name in _LOOPBACK}
@@ -147,6 +166,7 @@ class _Shared:
     :param hosts: The ``Host`` headers taken.
     :param origins: The origins taken, the server's own among them.
     :param session: The session of every connection, ``None`` for one each.
+    :param pair: The pair of every connection, ``None`` for one each.
     :param sockets: The WebSockets that are open.
     :param busy: The requests that run.
     :param asking: Holds, in a thread that answers a request, the socket the
@@ -157,6 +177,7 @@ class _Shared:
     hosts: frozenset[str]
     origins: frozenset[str]
     session: Session | None = None
+    pair: Pair | None = None
     sockets: set[_Socket] = field(default_factory=set)
     busy: set[asyncio.Future[Any]] = field(default_factory=set)
     asking: threading.local = field(default_factory=threading.local)
@@ -304,11 +325,10 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
         session = self.shared.session
         if session is None:
             session = Session()
-            add_installed_tools(session)
-            _add_installed_detectors(session)
+            _fitted(session)
         # a handler of its own, so that no other connection's detection
         # supersedes one of this; the session's lock orders the requests
-        self._requests = RequestHandler(session)
+        self._requests = RequestHandler(session, self.shared.pair or _new_pair)
         self._request: _Request | None = None
         self._broken = False
         self.shared.sockets.add(self)
@@ -402,13 +422,19 @@ def _application(shared: _Shared, static_dir: Path) -> web.Application:
         "content_type": "text/html; charset=utf-8",
         "shared_across": False,
     }
+    pair_page = {**page, "path": static_dir / "pair.html"}
     script = {
         "path": static_dir / "viewer.js",
         "content_type": "text/javascript; charset=utf-8",
         "shared_across": True,
     }
     return web.Application(
-        [(r"/", _File, page), (r"/viewer\.js", _File, script), (r"/ws", _Socket)],
+        [
+            (r"/", _File, page),
+            (r"/pair", _File, pair_page),
+            (r"/viewer\.js", _File, script),
+            (r"/ws", _Socket),
+        ],
         default_handler_class=_Missing,
         log_function=_log_status,
         websocket_max_message_size=_MAX_REQUEST,
@@ -426,11 +452,11 @@ class BackgroundServer:
     :ivar token: What a WebSocket has to state, as ``/ws?token=...``.
     :ivar url: The address of the page, without the token.
     :ivar page_url: The address that hands the page the token, in the fragment,
-        which a browser does not send.
+        which a browser does not send. With a pair, that of its page.
 
-    Without a session of its own to serve, every connection has its own. With
-    one, the pages are a live view of it: they work on it, and each is told of
-    what the others and the script change.
+    Without a session or pair of its own to serve, every connection has its own.
+    With one, the pages are a live view of it: they work on it, and each is told
+    of what the others and the script change.
     """
 
     def __init__(
@@ -440,6 +466,7 @@ class BackgroundServer:
         *,
         static_dir: Path = _STATIC,
         session: Session | None = None,
+        pair: Pair | None = None,
     ) -> None:
         """Listen on the loopback address and serve in a new thread.
 
@@ -450,34 +477,55 @@ class BackgroundServer:
         :param session: A session for every connection to work on and follow,
             ``None`` for one each. Whoever has the token works on it then. The
             installed tools and detectors are added under names it lacks.
-        :raises ValueError: If an origin is no origin, or the port no port.
+        :param pair: A pair for every connection to work on and follow, as
+            ``session``; the requests without a side act on its left picture.
+        :raises ValueError: If an origin is no origin, the port no port, or
+            both a session and a pair are given.
         :raises OSError: If the port cannot be listened on.
         """
         if not 0 <= port <= 65535:  # a larger one would wrap around
             raise ValueError("a port is a number from 0 to 65535")
+        if session is not None and pair is not None:
+            raise ValueError("serve a session or a pair, not both")
         allowed = [_origin(origin) for origin in allowed_origins]
         sockets = netutil.bind_sockets(port, _ADDRESS, socket.AF_INET)
         self.port: int = sockets[0].getsockname()[1]
         self.token = secrets.token_urlsafe(32)
         self.url = f"http://{_ADDRESS}:{self.port}/"
-        self.page_url = f"{self.url}#token={self.token}"
+        page = "" if pair is None else "pair"
+        self.page_url = f"{self.url}{page}#token={self.token}"
         hosts = _authorities(self.port)
         # nothing listens on [::1], so no page of this server comes from there
         own = {f"http://{host}" for host in hosts if not host.startswith("[")}
         shared = _Shared(
-            self.token.encode(), hosts, frozenset(own.union(allowed)), session
+            self.token.encode(),
+            hosts,
+            frozenset(own.union(allowed)),
+            session if pair is None else pair.left,
+            pair,
         )
         self._loop = asyncio.new_event_loop()
         self._stopping = asyncio.Event()
         # waited on instead of the thread: Python 3.12 takes a thread whose
         # join Ctrl+C interrupts for one that has ended
         self._stopped = threading.Event()
-        self._unsubscribe: Callable[[], None] = lambda: None
+        self._unsubscribe: list[Callable[[], None]] = []
         if session is not None:
-            add_installed_tools(session)
-            _add_installed_detectors(session)
-            self._unsubscribe = session.subscribe(
-                functools.partial(self._changed, shared)
+            _fitted(session)
+            self._unsubscribe.append(
+                session.subscribe(functools.partial(self._changed, shared, {}))
+            )
+        if pair is not None:
+            for side in ("left", "right"):
+                one: Session = getattr(pair, side)
+                _fitted(one)
+                self._unsubscribe.append(
+                    one.subscribe(
+                        functools.partial(self._changed, shared, {"side": side})
+                    )
+                )
+            self._unsubscribe.append(
+                pair.subscribe(functools.partial(self._pair_changed, shared))
             )
         threading.Thread(
             target=self._run,
@@ -486,18 +534,33 @@ class BackgroundServer:
             daemon=True,
         ).start()
 
-    def _changed(self, shared: _Shared, change: Change) -> None:
+    def _changed(self, shared: _Shared, of: dict[str, str], change: Change) -> None:
         """Tell the connections of a change, but the one whose request made it.
 
-        Runs in the thread that changed the session.
+        Runs in the thread that changed the session. ``of`` names the side of a
+        pair whose session it is.
         """
         # what a listener changes during a request is news to the asking tab too
         asking = getattr(shared.asking, "socket", None)
         if change.from_listener:
             asking = None
-        notice = json.dumps(
-            {"changed": change.revision, "edited": change.keeps_selection, "arrays": []}
-        )
+        notice = {"changed": change.revision, "edited": change.keeps_selection}
+        self._tell(shared, {**notice, **of}, asking)
+
+    def _pair_changed(self, shared: _Shared, change: PairChange) -> None:
+        """Tell the connections of a change between the two pictures.
+
+        A change of a picture alone is told of by its session.
+        """
+        if change.parts <= {"left", "right"}:
+            return
+        notice = {"changed": change.revision, "edited": True, "pair": True}
+        self._tell(shared, notice, getattr(shared.asking, "socket", None))
+
+    def _tell(
+        self, shared: _Shared, fields: dict[str, Any], asking: _Socket | None
+    ) -> None:
+        notice = json.dumps({**fields, "arrays": []})
 
         def tell() -> None:
             for client in list(shared.sockets):
@@ -547,7 +610,8 @@ class BackgroundServer:
         Do not hold the served session's lock while you call it: a request that
         waits for the lock would never end.
         """
-        self._unsubscribe()
+        for unsubscribe in self._unsubscribe:
+            unsubscribe()
         with contextlib.suppress(RuntimeError):  # the loop is closed: stopped
             self._loop.call_soon_threadsafe(self._stopping.set)
         self._stopped.wait()
@@ -604,8 +668,9 @@ def show(
     port: int = _PORT,
     allowed_origins: Iterable[str] = (),
     open_browser: bool = True,
+    pair: Pair | None = None,
 ) -> None:
-    """Show a session in the browser and wait until Ctrl+C.
+    """Show a session or a pair in the browser and wait until Ctrl+C.
 
     A script's way to look at what it has done and to work on it by hand: what
     is done on the page is in the session when this returns. In a notebook,
@@ -616,10 +681,11 @@ def show(
     :param allowed_origins: As for :class:`BackgroundServer`.
     :param open_browser: Whether to open the page, whose address is printed
         either way.
+    :param pair: A pair to show on its page instead of a session.
     :raises ValueError: As :class:`BackgroundServer`.
     :raises OSError: As :class:`BackgroundServer`.
     """
-    background = BackgroundServer(port, allowed_origins, session=session)
+    background = BackgroundServer(port, allowed_origins, session=session, pair=pair)
     _serve_until_interrupted(background, open_browser)
 
 
