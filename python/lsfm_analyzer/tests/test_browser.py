@@ -5319,6 +5319,66 @@ class TestParts:
                 "data-count", str(len(lines))
             )
 
+    def test_a_context_the_browser_does_not_give_back_is_said(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, _):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) > 100)
+            shown = _line_pixels(_shot(view, "canvas"))
+            notice = view.locator('[data-testid="drawing-notice"]')
+            expect(notice).to_have_count(0)
+
+            # as a browser does that has no context left to give
+            view.locator('[data-testid="canvas"]').evaluate(
+                "canvas => {"
+                " const lose = canvas.getContext('webgl2')"
+                "   .getExtension('WEBGL_lose_context');"
+                " const get = HTMLCanvasElement.prototype.getContext;"
+                " window.giveContexts = () => {"
+                "   HTMLCanvasElement.prototype.getContext = get; };"
+                " HTMLCanvasElement.prototype.getContext = function (kind, ...more) {"
+                "   return kind === 'webgl2' ? null : get.call(this, kind, ...more); };"
+                " lose.loseContext(); }"
+            )
+
+            expect(notice).to_contain_text("gives this view no drawing context")
+            page.evaluate("() => window.giveContexts()")
+            view.hover()
+            expect(notice).to_have_count(0)
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
+
+    def test_a_context_lost_twice_in_a_row_says_how_to_get_it_back(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, _):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) > 100)
+            shown = _line_pixels(_shot(view, "canvas"))
+            notice = view.locator('[data-testid="drawing-notice"]')
+            lose = (
+                "canvas => canvas.getContext('webgl2')"
+                ".getExtension('WEBGL_lose_context').loseContext()"
+            )
+            first = view.locator('[data-testid="canvas"]').element_handle()
+            first.evaluate(lose)
+            _wait_for(page, lambda: not first.evaluate("canvas => canvas.isConnected"))
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
+
+            # within ten seconds, so that nothing but a person asks for another
+            view.locator('[data-testid="canvas"]').evaluate(lose)
+
+            expect(notice).to_contain_text("taken this view's drawing context away")
+            view.hover()
+            expect(notice).to_have_count(0)
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
+
     def test_widget_views_show_the_kernels_session(self, page: Page) -> None:
         session = _session()
         view = LineView(session)

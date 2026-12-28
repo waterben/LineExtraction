@@ -38,6 +38,34 @@ function nearestLine(lines, x, y, reach) {
   return best;
 }
 
+// python/lsfm_analyzer/web/notice.ts
+var DRAWING = {
+  lost: "The browser has taken this view's drawing context away. Point at the view to draw it again.",
+  refused: "The browser gives this view no drawing context. Close other views or reload the page, then point at the view.",
+  unsupported: "This browser offers no WebGL2, which this view needs."
+};
+var Notice = class {
+  box = null;
+  /** Say `text` over `canvas`, in the element that holds it. */
+  show(canvas, text) {
+    const holder = canvas.parentElement;
+    if (holder === null) {
+      return;
+    }
+    if (this.box === null) {
+      this.box = document.createElement("div");
+      this.box.dataset.testid = "drawing-notice";
+      this.box.setAttribute("role", "status");
+      this.box.style.cssText = "position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; background: #222; color: #eee; pointer-events: none;";
+    }
+    this.box.textContent = text;
+    holder.append(this.box);
+  }
+  hide() {
+    this.box?.remove();
+  }
+};
+
 // python/lsfm_analyzer/web/canvas.ts
 var GRID_SPACING = 50;
 var PICK_DISTANCE = 6;
@@ -166,7 +194,12 @@ var ARROWS = { cell: 8, threshold: 10, scaled: true };
 var Canvas = class {
   constructor(element) {
     this.element = element;
-    this.initialize();
+    try {
+      this.initialize();
+    } catch (error) {
+      this.notice.show(element, DRAWING.unsupported);
+      throw error;
+    }
     this.watch();
   }
   element;
@@ -249,6 +282,8 @@ var Canvas = class {
   drawn = () => {
   };
   disposed = false;
+  /** Says why nothing is drawn, while there is no context to draw with. */
+  notice = new Notice();
   /** When the last lost context was replaced by a new element. */
   replaced = -Infinity;
   /** What is on the canvas besides what the fields above hold, to be drawn anew. */
@@ -369,7 +404,12 @@ var Canvas = class {
       event.preventDefault();
       this.scheduled = false;
       element.dataset.lost = "true";
-      setTimeout(() => this.recover(false), 500);
+      setTimeout(() => {
+        this.recover(false);
+        if (!this.disposed && element === this.element && this.gl.isContextLost()) {
+          this.notice.show(this.element, DRAWING.lost);
+        }
+      }, 500);
     });
     element.addEventListener("webglcontextrestored", () => {
       if (element === this.element && !this.disposed) {
@@ -400,13 +440,20 @@ var Canvas = class {
     this.element.replaceWith(fresh);
     this.element = fresh;
     this.press = null;
-    this.initialize();
     this.watch();
+    try {
+      this.initialize();
+    } catch {
+      this.element.dataset.lost = "true";
+      this.notice.show(this.element, DRAWING.refused);
+      return;
+    }
     this.restoreContent();
   }
   /** Hand a new context what was on the canvas. */
   restoreContent() {
     delete this.element.dataset.lost;
+    this.notice.hide();
     const { image, lines, selected, moved } = this;
     const view = this.view;
     this.image = null;
@@ -494,6 +541,7 @@ var Canvas = class {
   /** Give the graphics context back, of which a browser has only so many. */
   dispose() {
     this.disposed = true;
+    this.notice.hide();
     this.sizes.disconnect();
     this.sights.disconnect();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
