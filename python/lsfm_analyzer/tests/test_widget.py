@@ -124,10 +124,10 @@ class TestRequests:
         widget = AnalyzerWidget(_pixels())
         kernel = Kernel(widget)
 
-        def broken(session: Session) -> None:
+        def broken(*_: object) -> None:
             raise RuntimeError("it broke")
 
-        monkeypatch.setattr(Session, "lines", property(broken))
+        monkeypatch.setattr(widget._requests, "handle", broken)
         header, _ = kernel.ask({"op": "layers", "id": "a:1"})
 
         assert (header["id"], header["status"]) == ("a:1", "error")
@@ -356,7 +356,64 @@ class TestSelected:
         widget.refresh()
 
         assert widget.selected == -1
-        assert [header for header, _ in kernel.answers()] == [{"refresh": True}]
+        told = [header for header, _ in kernel.answers()]
+        assert told == [{"changed": None}, {"refresh": True}]
+
+
+class TestFollowing:
+    """The views hear of what Python changes, without a refresh."""
+
+    def test_a_change_from_python_is_told(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        kernel.set("selected", 3)
+
+        widget.session.move_line(3, shift=2.0)
+
+        assert widget.selected == 3
+        assert [header for header, _ in kernel.answers()] == [
+            {"changed": None, "edited": True}
+        ]
+
+    def test_other_lines_from_python_drop_the_selection(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        kernel.set("selected", 3)
+
+        widget.session.load_image(_pixels(200, 260))
+
+        assert widget.selected == -1
+        assert [header for header, _ in kernel.answers()] == [{"changed": None}]
+
+    def test_what_changes_nothing_is_not_told(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+
+        widget.session.detect()
+        widget.session.set_detector(widget.session.detector)
+
+        assert kernel.answers() == []
+
+    def test_every_widget_on_one_session_hears_of_a_view(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        other = AnalyzerWidget(session=widget.session)
+        kernel, second = Kernel(widget), Kernel(other)
+
+        kernel.ask({"op": "move_line", "line": 0, "shift": 2.0, "id": "a:1"})
+
+        assert kernel.answers()[-1][0] == {"changed": "a:1", "edited": True}
+        assert [header for header, _ in second.answers()] == [
+            {"changed": None, "edited": True}
+        ]
+
+    def test_a_closed_widget_hears_nothing(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        widget.close()
+
+        widget.session.load_image(_pixels(200, 260))
+
+        assert kernel.answers() == []
 
 
 class TestConstructed:
