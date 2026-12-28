@@ -1,5 +1,9 @@
 # Review
 
+## 2026-12-28 -- fresh-context reviewer (task loop) -- 916f3d2.. -- WP-003 The page shows them
+
+No finding.
+
 ## 2026-12-27 -- fresh-context reviewer (task loop) -- a30bea6.. -- WP-002 The session and the server offer them
 
 - fix: two packages declaring one detector name replaced each other in the

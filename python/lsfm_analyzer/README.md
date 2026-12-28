@@ -605,12 +605,24 @@ The page at the server's address is one view on one session:
 - **Load** an image with the file button, or drop it onto the page. It is shown
   fitted; the wheel zooms about the pointer and dragging pans.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
-  preset and each of the detector's parameters, whose tooltips say what they do. Every change detects
-  again, as **Detect** does. One detection runs at a time: what is changed
+  preset and each of the detector's parameters, whose tooltips say what they do.
+  `detector` offers every [detector](#detectors) of the session, the added ones
+  too. `preset` is disabled for a detector without presets, and `LsdEL RCMG`
+  reports that it needs a color image where the image has no colors. Every change
+  detects again, as **Detect** does. One detection runs at a time: what is changed
   meanwhile is detected together, once, with the latest values. A value the core
   refuses is reported, and its control shows the value still in use. While a
   detection runs, the button reads **Detecting...**; one that fails says so in
   place of the line count.
+- **Profile**, a section under `preset` that is closed at first, tunes the
+  detector with the sliders of [its profile](#profiles): `detail`,
+  `gap tolerance`, `min length` and `precision`, 0 to 100, and the `contrast
+  factor`, 0.1 to 2, and `noise factor`, 0.5 to 2. **Auto from image** sets them
+  to what suits the prepared image, **Reset** back to 50 and 1, and **Apply**
+  sets the detector's parameters and detects again; until then no parameter
+  changes. While the section is open, the image's contrast, noise, edge density
+  and dynamic range are stated below, each from 0 to 1. A detector without a
+  profile has the controls disabled.
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
   highest. The pointer reads the pixel's position and value.
@@ -620,6 +632,16 @@ The page at the server's address is one view on one session:
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
   with the image fitted, where a session's default is 1.
+- **Display**, a section that is closed at first, chooses how the lines are
+  drawn: `line color`, orange at first, for lines, normals and marks; `lines`,
+  which hides them, and a hidden line cannot be picked or dragged in the image;
+  `normals`, each from its line's middle, `normal length` image pixels long, 10
+  at first, from 1 to 99; and `marks`, a square at each line's start and an
+  arrowhead at its end. The selected line keeps its own color, and the lines of
+  `Show before` their cyan. `grid`, off at first, draws lines at round image
+  coordinates over the image and under the arrows and lines, 1, 2 or 5 times a
+  power of ten image pixels apart and at least 50 screen pixels, so that zooming
+  in makes them finer. The choices detect nothing and are not stored.
 - **Inspect** a line: click it in the image or in the table below. It is marked
   in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
   deviation of the shown image or layer along the line shifted by -5 to 5

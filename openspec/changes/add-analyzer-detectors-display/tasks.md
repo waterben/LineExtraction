@@ -67,22 +67,26 @@ Covers: A session needs no web framework; An image is loaded and prepared; Every
 Depends: WP-002
 Covers: Every detector of the session can be chosen; A detector is tuned with profile sliders; How lines are drawn is chosen; A grid can be drawn over the image
 
-- [ ] 3.1 Choose every detector on the page, with presets only where there are some
+- [x] 3.1 Choose every detector on the page, with presets only where there are some
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the preset control stays enabled for a detector without presets
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.2 Tune a detector with the profile sliders
+  - Outcome: the list already held the session's detectors; the presets now follow the answer of `set_detector` and the control is disabled where there are none. `LsdEL RCMG` on a gray image shows the session's own message. The parameter controls are built anew where only the descriptions differ, so no tooltip stays from another detector.
+- [x] 3.2 Tune a detector with the profile sliders
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no profile controls
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.3 Choose the line color, hide lines and show normals and end marks
+  - Outcome: the section `Profile` lies in the detector's group under `preset`. `suggest_profile` is asked once per prepared image while the section is open, and `Auto from image` takes the answer held, so the button waits for it; a failed one is asked again for another image, or when the section is opened anew. `Reset` puts the sliders back and changes no parameter, as the application's does.
+- [x] 3.3 Choose the line color, hide lines and show normals and end marks
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has none of these controls
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.4 Draw a grid over the image on request
+  - Outcome: the choices are in a section `Display` under `shown`, closed at first. The lines' buffer holds each normal, so normals and marks are instanced draw calls and a new length or color rebuilds nothing. A previewed move draws the normal the session answers, a dragged line the perpendicular on the side the old one was. The selected line keeps its magenta. Hidden lines, the selected one included, are not drawn; the lines of `Show before` stay, in cyan.
+- [x] 3.4 Draw a grid over the image on request
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page has no grid
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+  - Outcome: the switch is in the section `Display`. The grid's coordinates are those of the line table, whole pixels at their middles, and only the lines in view are built, at most a few dozen. It is blended, so the image shows through. The 140 browser tests pass.
 
 ## 4. WP-004 lsfm-contrib brings its detectors
 
