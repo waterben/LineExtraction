@@ -1,7 +1,7 @@
 /**
  * The views on their own as a page and a notebook use them: the elements
- * `<lsfm-session>`, `<lsfm-lines>` and `<lsfm-surface>`, and the rendering of
- * a widget that shows one view.
+ * `<lsfm-session>`, `<lsfm-lines>`, `<lsfm-surface>` and `<lsfm-profile>`, and
+ * the rendering of a widget that shows one view.
  *
  * The views inside one `<lsfm-session url="ws://.../ws?token=...">` share its
  * session and view state. A view also takes numbers in its `data` property,
@@ -14,11 +14,13 @@ import type { Gray } from "./canvas";
 import { SessionLink, type LinkListener } from "./link";
 import {
   LinesPart,
+  ProfilePart,
   SurfacePart,
   type LinesData,
   type Part,
   type SurfaceData,
 } from "./parts";
+import type { ProfileData } from "./profile";
 import {
   bytesOf,
   webSocketTransport,
@@ -285,14 +287,54 @@ export function registerElements(): void {
     }
   }
 
+  class ProfileElement extends ViewElement<ProfilePart, ProfileData> {
+    static readonly observedAttributes = ["full"];
+
+    protected make(): ProfilePart {
+      return new ProfilePart(this);
+    }
+
+    protected give(part: ProfilePart, data: ProfileData | null): void {
+      if (data !== null) {
+        part.bind(null);
+      }
+      part.drawFull(this.hasAttribute("full"));
+      part.give(data);
+    }
+
+    attributeChangedCallback(): void {
+      this.view?.drawFull(this.hasAttribute("full"));
+    }
+  }
+
   customElements.define("lsfm-session", SessionElement);
   customElements.define("lsfm-lines", LinesElement);
   customElements.define("lsfm-surface", SurfaceElement);
+  customElements.define("lsfm-profile", ProfileElement);
 }
 
 /** A value of a widget that holds bytes, as floats. */
 function floats(buffer: Binary): Float64Array {
   return new Float64Array(bytesOf(buffer));
+}
+
+/** A profile of numbers as the widget holds them. */
+function asProfile(data: Record<string, unknown>): ProfileData {
+  const along = data.along as { values: Binary; step: number; length: number } | undefined;
+  return {
+    offsets: floats(data.offsets as Binary),
+    mean: floats(data.mean as Binary),
+    deviation: floats(data.deviation as Binary),
+    along: along && { ...along, values: floats(along.values) },
+  };
+}
+
+/** Keep a profile's view in full as the widget says; returns what stops that. */
+function linkFull(model: Model, part: ProfilePart): () => void {
+  const full = () => part.drawFull(model.get("full") === true);
+  model.on("change:full", full);
+  full();
+  return () => model.off("change:full", full);
 }
 
 /**
@@ -305,8 +347,8 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
   const box = document.createElement("div");
   box.style.height = `${Number(model.get("height"))}px`;
   el.append(box);
-  const part: Part =
-    model.get("_part") === "surface" ? new SurfacePart(box) : new LinesPart(box);
+  const kinds = { lines: LinesPart, surface: SurfacePart, profile: ProfilePart };
+  const part: Part = new kinds[model.get("_part") as keyof typeof kinds](box);
   const given = () => (model.get("data") ?? {}) as Record<string, unknown>;
   const remove: (() => void)[] = [() => box.remove(), () => part.dispose()];
 
@@ -315,6 +357,10 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
       const data = given();
       if (part instanceof SurfacePart) {
         part.give({ ...(data as unknown as SurfaceData), values: floats(data.values as Binary) });
+        return;
+      }
+      if (part instanceof ProfilePart) {
+        part.give(asProfile(data));
         return;
       }
       const link = new SessionLink(null);
@@ -337,6 +383,9 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
     };
     const follow = () => current?.select(Number(model.get("selected")), false);
     give();
+    if (part instanceof ProfilePart) {
+      remove.push(linkFull(model, part));
+    }
     model.on("change:data", give);
     model.on("change:selected", follow);
     remove.push(
@@ -356,6 +405,9 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
     link.subscribe((what) => {
       if (what === "lines") {
         link.select(Number(model.get("selected")), false);
+      } else if (what === "mark" && part instanceof ProfilePart) {
+        model.set("mark", link.mark ?? []);
+        model.save_changes();
       }
     });
     link.show(String(model.get("layer")));
@@ -372,7 +424,18 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
     model.on("change:layer", layer);
     model.on("msg:custom", reload);
     part.bind(link);
+    if (part instanceof ProfilePart) {
+      remove.push(linkFull(model, part));
+    }
     if (part instanceof LinesPart) {
+      // where the profile's view of another widget has its cross-section
+      const mark = () => {
+        const ends = (model.get("mark") ?? []) as number[];
+        link.setMark(ends.length === 4 ? ends : null);
+      };
+      model.on("change:mark", mark);
+      mark();
+      remove.push(() => model.off("change:mark", mark));
       const arrows = () => part.drawArrows(model.get("arrows") === true);
       model.on("change:arrows", arrows);
       arrows();

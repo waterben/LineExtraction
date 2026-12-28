@@ -17,7 +17,7 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from lsfm_analyzer import Session
-from lsfm_analyzer.views import LineView, SurfaceView
+from lsfm_analyzer.views import LineView, ProfileView, SurfaceView
 
 
 def _pixels() -> NDArray[np.uint8]:
@@ -184,6 +184,49 @@ class TestViewsOfNumbers:
     def test_a_grid_that_is_not_square_is_refused(self, values: Any) -> None:
         with pytest.raises(ValueError, match="square"):
             SurfaceView(values)
+
+    def test_a_profile_takes_its_values(self) -> None:
+        view = ProfileView([1.0, 3.0, 2.0])
+
+        def of(name: str) -> list[float]:
+            values: list[float] = np.frombuffer(view.data[name], dtype="<f8").tolist()
+            return values
+
+        assert of("mean") == [1.0, 3.0, 2.0]
+        assert of("offsets") == [-1.0, 0.0, 1.0]
+        assert of("deviation") == [0.0, 0.0, 0.0]
+        assert "along" not in view.data
+
+    def test_a_profile_takes_values_along_the_line(self) -> None:
+        view = ProfileView([1.0, 2.0], along=[4.0, 5.0, 6.0], full=True)
+
+        assert view.data["along"]["length"] == 2.0
+        assert view.full is True
+
+    def test_a_profile_of_other_lengths_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="one value per offset"):
+            ProfileView([1.0, 2.0], offsets=[0.0, 1.0, 2.0])
+
+    def test_offsets_that_do_not_increase_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="offsets increase"):
+            ProfileView([1.0, 2.0], offsets=[1.0, 0.0])
+
+
+class TestProfileViews:
+    def test_a_session_samples_its_own_profile(self) -> None:
+        with pytest.raises(ValueError, match="its own profile"):
+            ProfileView(_session(), offsets=[0.0, 1.0])
+
+    def test_the_cross_section_is_marked_in_a_followed_view(self) -> None:
+        session = _session()
+        lines = LineView(session)
+        profile = ProfileView(session, follow=lines, full=True)
+
+        profile.mark = [1.0, 2.0, 3.0, 4.0]
+        lines.selected = 1
+
+        assert lines.mark == [1.0, 2.0, 3.0, 4.0]
+        assert profile.selected == 1
 
 
 if __name__ == "__main__":

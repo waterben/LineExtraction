@@ -17,7 +17,8 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
-Single parts of the front end, the lines and the quality surface, can also be
+Single parts of the front end, the lines, the quality surface and the profile,
+can also be
 used [on their own](#views-on-their-own), in a page or a notebook.
 
 A script uses the [session](#usage) directly, and can let the page or a
@@ -1557,7 +1558,7 @@ for this.
 
 ## Views on their own
 
-The lines and the quality surface can be put into an application's own page or
+The lines, the quality surface and the profile can be put into an application's own page or
 into a notebook without the rest of [the page](#the-page). What they show and
 share is specified in
 [the views spec](../../openspec/specs/analyzer-views/spec.md).
@@ -1569,11 +1570,13 @@ share is specified in
 <lsfm-session url="ws://127.0.0.1:8765/ws?token=TOKEN">
   <lsfm-lines></lsfm-lines>
   <lsfm-surface></lsfm-surface>
+  <lsfm-profile full></lsfm-profile>
 </lsfm-session>
 ```
 
 The views inside one `lsfm-session` share its connection, so one session, and
-the selected line: what is clicked in `lsfm-lines` is what `lsfm-surface` shows.
+the selected line: what is clicked in `lsfm-lines` is what `lsfm-surface` and
+`lsfm-profile` show, and the profile's cross-section is marked in the lines.
 They detect once between them, and on a [live view](#live-view-of-a-script) they
 follow a script without detecting on their own. The server has to be told the
 page's origin, as for the [HTML element](#html-element).
@@ -1583,6 +1586,7 @@ page's origin, as for the [HTML element](#html-element).
 | `lsfm-session` | nothing of its own | `url`; `load(file)`, `detect()`, `request(header, buffers)`, `select(line)`, `selected`, `lines` |
 | `lsfm-lines` | the image or a layer with the lines, which are selected and dragged; an image is dropped on it or chosen | `layer`, `arrows`, `data` |
 | `lsfm-surface` | the quality surface of the selected line, turned with the mouse | `data` |
+| `lsfm-profile` | [the profile](#the-profile-of-a-line) across the selected line and, in full, along it | `full`, `data` |
 
 `lsfm-session` sends the events `lsfm-detect` and `lsfm-select` as the
 [HTML element](#html-element) does. `request` sends one of the
@@ -1594,33 +1598,40 @@ A view also shows numbers of yours and needs no server then. Set its `data`:
 ```js
 view.data = { image: { pixels, width, height }, lines }; // lsfm-lines
 surface.data = { values, shift: 1, rotation: 1 };       // lsfm-surface
+profile.data = { offsets, mean, deviation };            // lsfm-profile
 ```
 
 `pixels` is a `Uint8Array` of gray values, `lines` six numbers per line (`x1,
 y1, x2, y2, normal_x, normal_y`) and `values` a square grid, rows of rotations
 and columns of shifts from minus to plus the ranges. `value`, `bestShift`,
-`bestRotation` and `bestValue` add the two marks to a surface.
+`bestRotation` and `bestValue` add the two marks to a surface. A profile has
+increasing offsets, one mean and one deviation per offset, and takes values along the line as
+`along: { values, step, length }`, `step` pixels apart.
 
 ### In a notebook
 
 ```python
 import ipywidgets
-from lsfm_analyzer.views import LineView, SurfaceView
+from lsfm_analyzer.views import LineView, ProfileView, SurfaceView
 
 lines = LineView(widget.session)  # or any Session with an image
 surface = SurfaceView(widget.session, follow=lines)
-ipywidgets.HBox([lines, surface])
+profile = ProfileView(widget.session, follow=lines, full=True)
+ipywidgets.VBox([ipywidgets.HBox([lines, surface]), profile])
 
 lines.selected = 3  # the surface shows line 3 as well
 LineView(image, segments)  # an image and lines of your own, without a session
 SurfaceView(session.quality_surface(3, shift=2), shift=2)
+mean, deviation = session.profile(3, offsets)
+ProfileView(mean, offsets=offsets, deviation=deviation)
 ```
 
 A view of a session detects once where the session has an image and no lines,
 and follows it as the [notebook widget](#notebook-widget) does. `follow` links
-the selected line and the shown layer with those of another view of the same
-session. A `LineView` takes `layer`, `arrows` and `height`, and a `SurfaceView`
-`height`; both have `selected`.
+the selected line, the shown layer and the mark of a cross-section with those of
+another view of the same session. A `LineView` takes `layer`, `arrows` and
+`height`, a `SurfaceView` `height`, and a `ProfileView` `full` and `height`; all
+have `selected`.
 
 ### A lost graphics context
 
@@ -1737,6 +1748,17 @@ to the drawing, the median of three runs on the same kind of machine with
 
 With those 100,000 segments, panning stays at one frame in 17 ms and draws them
 anew, in about 0.2 s, once the view rests.
+
+From a click on a line in the table to its drawn plot, the median of 20 clicks
+under the same conditions, on 2026-12-28, before and after the page's source was
+split for the [views on their own](#views-on-their-own):
+
+| Image | Lines | Profile before / after | Surface before / after |
+| --- | --- | --- | --- |
+| `resources/windmill.jpg` | 834 | 18 / 17 ms | 25 / 22 ms |
+| The same, tiled 4 x 4 | 13,359 | 36 / 39 ms | 44 / 41 ms |
+
+The differences are within what two runs differ by.
 
 ## Tests
 

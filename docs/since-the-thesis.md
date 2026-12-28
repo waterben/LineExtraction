@@ -30,7 +30,8 @@ To repeat a figure of the thesis exactly, use that release.
   [158](https://github.com/waterben/LineExtraction/pull/158)). Its lines and 3D quality
   surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
   in a page or a notebook
-  ([157](https://github.com/waterben/LineExtraction/pull/157)).
+  ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile
+  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),

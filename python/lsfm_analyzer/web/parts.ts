@@ -1,6 +1,6 @@
 /**
- * The views of the analyzer on their own: the lines over the picture and the
- * quality surface of the selected one. Each is bound to the `SessionLink` that
+ * The views of the analyzer on their own: the lines over the picture, and the
+ * quality surface and the profile of the selected one. Each is bound to the `SessionLink` that
  * views of one session share, or is handed numbers.
  */
 
@@ -8,6 +8,12 @@ import { ARROWS, Canvas, PICK_DISTANCE, type Gray } from "./canvas";
 import { VALUES_STYLE } from "./controls";
 import { distanceSquared, nearestLine } from "./geometry";
 import { SessionLink, type Changed } from "./link";
+import {
+  PROFILE_HTML,
+  PROFILE_STYLE,
+  ProfileView,
+  type ProfileData,
+} from "./profile";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView, type Surface } from "./surface";
 
 /** The styles of every view on its own. */
@@ -57,6 +63,15 @@ const SURFACE_PART_STYLE = `
   :host { height: 320px; }
 `;
 
+const PROFILE_PART_STYLE = `
+  :host { height: 240px; }
+  :host([full]) { height: 420px; }
+  figure canvas { width: 100%; flex: 1 1 0; }
+  .full { display: flex; gap: 4px; align-items: center; padding: 0 8px; }
+  .full input { margin: 0; }
+  .position input { flex: 1; min-width: 0; margin: 0; }
+`;
+
 /** A surface as numbers, which `lsfm-surface` draws without a session. */
 export interface SurfaceData {
   /** Rows of rotations, columns of shifts, as many of each. */
@@ -98,7 +113,15 @@ export abstract class Part {
     this.stop();
     this.link = link;
     this.stop = link?.subscribe((what) => this.changed(what)) ?? (() => {});
-    for (const what of ["image", "lines", "layer", "selected", "status"] as const) {
+    for (const what of [
+      "image",
+      "lines",
+      "layer",
+      "selected",
+      "position",
+      "mark",
+      "status",
+    ] as const) {
       this.changed(what);
     }
     if (link?.live) {
@@ -210,7 +233,9 @@ export class LinesPart extends Part {
       this.find("canvas").dataset.count = String((link?.lines.length ?? 0) / 6);
       void this.showPicture();
     } else if (what === "selected") {
-      this.mark();
+      this.reveal();
+    } else if (what === "mark") {
+      this.canvas.setMark(link?.mark ?? null);
     } else if (what === "image" || what === "layer") {
       void this.showPicture();
       void this.showArrows();
@@ -281,7 +306,7 @@ export class LinesPart extends Part {
   }
 
   /** Mark the link's selected line, and bring it into view. */
-  private mark(): void {
+  private reveal(): void {
     const line = this.link?.selected ?? -1;
     this.canvas.select(line);
     if (line >= 0) {
@@ -407,4 +432,107 @@ function asSurface(data: SurfaceData): Surface {
     bestRotation: data.bestRotation ?? NaN,
     bestValue: data.bestValue ?? NaN,
   };
+}
+
+/**
+ * The profile of the selected line, in full with the values along it and a
+ * cross-section whose place the view of the lines marks.
+ */
+export class ProfilePart extends Part {
+  private readonly profile: ProfileView;
+  private fetching = 0;
+  private given: ProfileData | null = null;
+  /** Whether the profile is to be sampled anew once the changes are told. */
+  private due = false;
+
+  constructor(element: HTMLElement) {
+    super(
+      element,
+      PROFILE_PART_STYLE + VALUES_STYLE + PROFILE_STYLE,
+      `<figure>
+        <label class="full">
+          <input type="checkbox" data-testid="full"> full profile
+        </label>
+        ${PROFILE_HTML}</figure>`,
+    );
+    this.profile = new ProfileView((name) => this.find(name), {
+      ask: (header) => this.link!.ask(header),
+      selected: () => this.link?.selected ?? -1,
+      lines: () => this.link?.lines ?? new Float64Array(),
+      ends: () => {
+        const own = 6 * this.link!.selected;
+        return Array.from(this.link!.lines.subarray(own, own + 4));
+      },
+      layer: () => this.layer(),
+      move: () => null,
+      version: () => this.link?.version ?? 0,
+      generation: () => this.link?.generation ?? 0,
+      covered: () => false,
+      busy: () => this.link?.busy() ?? false,
+      moveRefused: () => false,
+      report: (error) => this.report(error),
+      countFetching: (change) => {
+        this.fetching += change;
+        this.showStatus();
+      },
+      mark: (ends) => this.link?.setMark(ends),
+      placed: (share) => this.link?.place(share),
+    });
+  }
+
+  override bind(link: SessionLink | null): void {
+    if (link !== this.link) {
+      this.link?.setMark(null);
+    }
+    super.bind(link);
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.profile.dispose();
+  }
+
+  /** Show the values along the line and the cross-section too, or stop. */
+  drawFull(wanted: boolean): void {
+    if (wanted !== this.profile.inFull) {
+      this.profile.setFull(wanted);
+    }
+  }
+
+  /** Draw a profile that is handed over, which no session samples. */
+  give(data: ProfileData | null): void {
+    this.given = data;
+    this.profile.give(data);
+  }
+
+  protected override showStatus(): void {
+    super.showStatus();
+    if (this.fetching > 0 || this.due) {
+      this.root.host.setAttribute("data-busy", "true");
+    }
+  }
+
+  protected changed(what: Changed): void {
+    if (what === "status") {
+      this.showStatus();
+    } else if (what === "position") {
+      this.profile.place(this.link?.position ?? 0.5);
+    } else if (what !== "mark" && this.given === null && !this.due) {
+      // one request for the changes that are told one after the other
+      this.due = true;
+      queueMicrotask(() => {
+        this.due = false;
+        void this.profile.show();
+        this.showStatus();
+      });
+    }
+  }
+
+  private layer(): string {
+    const link = this.link;
+    if (link === null || link.image === null) {
+      return "";
+    }
+    return link.detected ? link.layer : "image";
+  }
 }
