@@ -80,6 +80,22 @@ DETECTORS = tuple(_FACTORIES)
 #: The detectors that read the colors of the image, not its gray values.
 _COLOR_DETECTORS = frozenset({"LsdEL RCMG"})
 
+#: The detectors whose layer "dir" is atan2 of their layers "gy" and "gx" of
+#: int16, which a display needs no float64 direction for. Subclasses and
+#: detectors of the caller's own are not among them.
+_GRADIENT_DIRECTION = frozenset(
+    {
+        le_lsd.LsdEL_f64,
+        le_lsd.LsdEP_f64,
+        le_lsd.LsdHoughP_f64,
+        le_lsd.LsdED_f64,
+        le_lsd.LsdES_f64,
+        le_lsd.LsdHough_f64,
+        le_lsd.LsdELRmg_f64,
+        le_lsd.LsdELRcmg_f64,
+    }
+)
+
 #: The names of the parameter presets a session applies.
 PRESETS = ("fast", "balanced", "accurate")
 
@@ -2394,7 +2410,13 @@ class Session:
         :raises AnalyzerError: If the detector has no such layer, there are no
             lines, or the detector does not give the layer as an image.
         """
-        pixels, lowest, highest = le_imgproc.to_display(self._layer(name))
+        if name == "dir" and type(self._instances[self._detector]) in _GRADIENT_DIRECTION:
+            # the same pixels as below, without the float64 direction in between
+            pixels, lowest, highest = le_imgproc.direction_to_display(
+                self._layer("gx"), self._layer("gy")
+            )
+        else:
+            pixels, lowest, highest = le_imgproc.to_display(self._layer(name))
         return LayerImage(pixels, lowest, highest)
 
     @_locked

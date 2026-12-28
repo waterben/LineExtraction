@@ -50,6 +50,9 @@ SIZE = (1632, 1224)
 #: The layer a request asks for, which every detector has.
 LAYER = "mag"
 
+#: The detectors whose direction layer is measured too.
+DIRECTION_DETECTORS = ("LsdEL", "LsdEP", "LsdHoughP")
+
 #: The lines and the truth lines an evaluation is timed with.
 EVALUATED = (10_000, 1_000)
 
@@ -94,13 +97,14 @@ def _milliseconds(run: Callable[[], object]) -> float:
 
 
 def measure(
-    name: str, image: NDArray[np.uint8], repeats: int
+    name: str, image: NDArray[np.uint8], repeats: int, layer: str = LAYER
 ) -> tuple[int, float, float]:
     """Time both ways of one detector.
 
     :param name: One of :data:`lsfm_analyzer.DETECTORS`.
     :param image: The gray image.
     :param repeats: How many times each way runs.
+    :param layer: The layer the request asks for with the lines.
     :return: The number of lines, and the median milliseconds of the bare
         detection and of the request.
     :raises RuntimeError: If a request is not answered with ``ok``.
@@ -123,7 +127,7 @@ def measure(
 
     def request() -> None:
         nonlocal count
-        reply, _ = handler.handle({"op": "detect", "layers": [LAYER]})
+        reply, _ = handler.handle({"op": "detect", "layers": [layer]})
         json.dumps(reply, allow_nan=False)
         if reply["status"] != "ok":
             raise RuntimeError(reply["error"])
@@ -292,6 +296,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stdout.write(
             f"{name:<17} {lines:>6} {bare:>8.1f} {request:>10.1f} "
             f"{request / bare:>6.2f}\n"
+        )
+    sys.stdout.write(
+        f"\n{'detector, layer dir':<20} {'bare ms':>8} {'request ms':>10} "
+        f"{'ratio':>6}\n"
+    )
+    for name in DIRECTION_DETECTORS:
+        _, bare, request = measure(name, image, args.repeats, "dir")
+        sys.stdout.write(
+            f"{name:<20} {bare:>8.1f} {request:>10.1f} {request / bare:>6.2f}\n"
         )
     sys.stdout.write(
         f"\n{'request':<30} {'first ms':>8} {'median ms':>9} {'bytes':>9}\n"
