@@ -197,7 +197,8 @@ has OpenCL off.
 
 The tables of calibration runs over image sizes repeat samples of the files in
 [calibration/](calibration/); `tools/quality/tests/test_calibration_tables.py` fails when
-a cell is no recorded sample.
+a cell is no recorded sample, or when a table of the sizes from which the GPU wins differs
+from its file.
 
 ### oxygen: GTX 1060, CUDA 12.6
 
@@ -951,6 +952,167 @@ one thread.
 | 4000 | 16000000 | 2634 ms | 6.22 ms |
 
 The GPU is faster at every size measured, as on the GTX 1060.
+
+### ZBook: the descriptors and the line filters
+
+The RTX A3000 above with CUDA 13.0.88 (driver 580.196.07, a native `sm_86` build,
+`-c opt`, on mains power, "balanced" platform profile, powersave CPU governor),
+measured on 2026-12-28 with no other process on the card. The set-up of each
+benchmark is oxygen's, with the CPU path on one thread. The card's memory clock was
+5501 MHz in every run. Earlier that day it stayed at 810 MHz under load, with a
+power limit of 35 W instead of 80 W, until a restart, and the line stream took 4 to
+9 times as long: check `nvidia-smi --query-gpu=pstate,clocks.mem --format=csv` under
+load before quoting times from this machine. All tests of `//libs/gpu`,
+`//libs/gpu/python:test_le_gpu` and the CUDA tests of this folder pass with
+`LSFM_REQUIRE_CUDA_DEVICE=1`; only cases that need a machine without a device are
+skipped.
+
+`bench_lbd` (the LBD descriptor, 9 bands of 7 rows), medians of 3 repetitions:
+
+| Lines | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|
+| 1000 | 151 ms | 1.46 ms | 103 |
+| 4000 | 664 ms | 3.76 ms | 177 |
+| 10000 | 1538 ms | 7.71 ms | 199 |
+
+`bench_lr_descriptor` (the left-right descriptor), medians of 3 repetitions:
+
+| Lines | CPU | GPU | CPU time / GPU time |
+|---|---|---|---|
+| 1000 | 9.14 ms | 1.36 ms | 6.7 |
+| 4000 | 34.8 ms | 1.93 ms | 18 |
+| 10000 | 87.6 ms | 3.40 ms | 26 |
+
+`bench_line_filter`, medians of 3 repetitions:
+
+| Filter | Lines per side | Pairs kept | CPU | GPU |
+|---|---|---|---|---|
+| Stereo | 300 | 836 | 0.058 ms | 0.061 ms |
+| Stereo | 1000 | 8983 | 0.933 ms | 0.197 ms |
+| Stereo | 2000 | 35530 | 3.72 ms | 0.417 ms |
+| Stereo | 4000 | 142469 | 14.8 ms | 1.32 ms |
+| Stereo | 10000 | 892645 | 96.9 ms | 6.40 ms |
+| Motion | 300 | 128 | 0.386 ms | 0.143 ms |
+| Motion | 1000 | 1599 | 1.89 ms | 0.496 ms |
+| Motion | 2000 | 6409 | 5.12 ms | 1.57 ms |
+| Motion | 4000 | 25332 | 15.7 ms | 4.41 ms |
+| Motion | 10000 | 159585 | 78.0 ms | 19.9 ms |
+
+### ZBook: the calibration of all switched operations
+
+One `lsfm_gpu_calibrate` run in the same build, medians of 9 repetitions, is in
+[zbook-a3000-all.json](calibration/zbook-a3000-all.json). The smallest size at
+which the GPU wins, from this one run:
+
+| Operation | The GPU wins from |
+|---|---|
+| `edges.scharr.3` | 19200 pixels |
+| `edges.sobel.3` | 19200 pixels |
+| `edges.sobel.3.laplace.3` | 19200 pixels |
+| `filter.motion` | 2500 line pairs |
+| `filter.stereo` | 62500 line pairs |
+| `frequency.pc_lgf.4` | 19200 pixels |
+| `frequency.pc_sqf.4` | 19200 pixels |
+| `frequency.quadrature_lgf.1` | 19200 pixels |
+| `gradient.gaussian.7` | 19200 pixels |
+| `gradient.scharr.3` | 19200 pixels |
+| `gradient.sobel.3` | 19200 pixels |
+| `gradient.sobel.7` | 19200 pixels |
+| `lbd.9x7` | 286272 sampled pixels |
+| `lr.grad_img` | 40516 sampled positions |
+| `lsd.chains` | 76800 pixels |
+| `match.l2.72` | 2500 descriptor pairs |
+| `match.motion` | 62500 line pairs |
+| `match.stereo` | 62500 line pairs |
+
+The edge sources of the run, CPU / GPU in ms, the CPU on one thread:
+
+| Pixels | edges.sobel.3 | edges.scharr.3 | edges.sobel.3.laplace.3 |
+|---|---|---|---|
+| 19200 | 0.35 / 0.10 | 0.33 / 0.09 | 0.34 / 0.17 |
+| 76800 | 1.24 / 0.16 | 1.35 / 0.16 | 1.16 / 0.25 |
+| 153600 | 2.45 / 0.26 | 2.60 / 0.26 | 2.23 / 0.43 |
+| 307200 | 5.10 / 0.44 | 5.19 / 0.46 | 5.12 / 0.65 |
+| 786432 | 12.87 / 1.09 | 14.34 / 1.03 | 12.21 / 1.44 |
+| 921600 | 15.41 / 1.20 | 16.67 / 1.18 | 15.17 / 1.64 |
+| 2073600 | 36.00 / 2.53 | 38.05 / 2.51 | 35.80 / 3.58 |
+| 3686400 | 64.87 / 4.19 | 70.18 / 4.13 | 63.82 / 6.31 |
+| 8294400 | 147.06 / 10.28 | 155.99 / 10.20 | 145.54 / 14.52 |
+
+### ZBook: the line detectors
+
+`GPU Lsd` and `GPU Lsd Chains` in the same build, 10 runs per image, no calibration
+file loaded, in ms, on 100007, 100039, 100099, 10081 and 101027 of BSDS500
+(0.15 MP) and the two synthetic frames. The BSDS500 column is the average of the
+five images' means and of their standard deviations. ETH3D was not measured here.
+
+`GPU Lsd`:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Lsd EL CPU ST | 3.89 ± 0.37 | 60.62 ± 5.29 | 234.6 ± 3.0 |
+| Lsd EL CPU MT | 2.69 ± 0.10 | 37.45 ± 0.84 | 126.3 ± 5.0 |
+| Lsd EL Switched CPU | 3.99 ± 0.31 | 59.33 ± 0.70 | 231.2 ± 2.5 |
+| Lsd EL Switched Cuda | 2.36 ± 0.39 | 31.07 ± 0.93 | 113.7 ± 1.9 |
+| Lsd EL Switched Auto | 2.26 ± 0.32 | 31.78 ± 0.53 | 115.0 ± 2.5 |
+| Lsd EP CPU ST | 4.33 ± 0.29 | 69.57 ± 2.06 | 273.1 ± 2.5 |
+| Lsd EP CPU MT | 3.40 ± 0.18 | 47.04 ± 0.84 | 162.5 ± 4.7 |
+| Lsd EP Switched CPU | 4.13 ± 0.35 | 70.87 ± 4.15 | 265.8 ± 4.4 |
+| Lsd EP Switched Cuda | 2.59 ± 0.35 | 41.42 ± 0.82 | 152.1 ± 4.0 |
+| Lsd EP Switched Auto | 2.77 ± 0.40 | 41.73 ± 1.35 | 151.4 ± 3.2 |
+| Lsd HoughP CPU ST | 28.44 ± 1.20 | 417.59 ± 10.65 | 1732.0 ± 33.6 |
+| Lsd HoughP CPU MT | 27.45 ± 1.11 | 383.62 ± 6.92 | 1622.1 ± 10.4 |
+| Lsd HoughP Switched CPU | 28.47 ± 0.91 | 413.93 ± 12.02 | 1729.4 ± 28.8 |
+| Lsd HoughP Switched Cuda | 26.58 ± 1.01 | 368.62 ± 4.30 | 1568.7 ± 20.4 |
+| Lsd HoughP Switched Auto | 26.27 ± 1.06 | 375.25 ± 6.32 | 1563.4 ± 9.0 |
+| Lsd Hough CPU ST | 77.98 ± 2.53 | 1124.72 ± 15.94 | 4439.1 ± 34.9 |
+| Lsd Hough CPU MT | 76.04 ± 2.53 | 1049.24 ± 6.78 | 4123.7 ± 45.6 |
+| Lsd Hough Switched CPU | 78.34 ± 1.98 | 1111.99 ± 5.50 | 4438.6 ± 44.4 |
+| Lsd Hough Switched Cuda | 76.38 ± 2.17 | 1086.58 ± 7.87 | 4300.7 ± 18.7 |
+| Lsd Hough Switched Auto | 75.81 ± 1.79 | 1087.53 ± 5.24 | 4310.3 ± 12.6 |
+
+`GPU Lsd Chains`:
+
+| Task | BSDS500 | 1920x1080 | 3840x2160 |
+|---|---|---|---|
+| Lsd CC CPU ST | 4.39 ± 0.33 | 70.02 ± 3.27 | 299.7 ± 1.5 |
+| Lsd Chains CPU ST | 5.38 ± 0.44 | 84.22 ± 0.75 | 362.2 ± 14.7 |
+| Lsd Chains CPU MT | 3.87 ± 0.16 | 44.56 ± 2.41 | 194.8 ± 2.9 |
+| Lsd Chains Cuda | 0.75 ± 0.03 | 2.61 ± 0.07 | 7.3 ± 0.2 |
+| Lsd Chains Auto | 0.74 ± 0.02 | 2.55 ± 0.10 | 7.3 ± 0.2 |
+
+`compare_line_chains --time 50`, medians of 50 calls with the default parameters, in
+ms. `LsdCC` runs on one thread; the stages are those of the device:
+
+| Frame | Segments | `LsdCC` | chains, CPU, all threads | chains, CPU, one thread | chains, GPU | edges | link | split | fit | download |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1920x1080 | 1678 | 56.10 | 48.77 | 84.31 | 2.58 | 0.75 | 1.42 | 0.27 | 0.06 | 0.11 |
+| 3840x2160 | 5367 | 231.34 | 186.98 | 341.43 | 7.57 | 2.69 | 3.99 | 0.31 | 0.13 | 0.39 |
+
+The same run with a gap search of 3 pixels and the corner rule:
+
+| Frame | CPU, all threads | CPU, gaps and corners | GPU | GPU, gaps and corners |
+|---|---|---|---|---|
+| 1920x1080 | 48.77 | 58.69 | 2.58 | 2.77 |
+| 3840x2160 | 186.98 | 222.50 | 7.57 | 8.39 |
+
+### ZBook: line segments at a camera's rate
+
+`measure_line_stream --mode cuda --fps 30 --frames 600` in the same build, set up as
+on oxygen. Milliseconds from the call of `push` to the segments or, with
+descriptors (`--descriptors 9x7`), to the LBD descriptor of each segment; runs with
+and without them in turn. The lowest and the highest value of three runs:
+
+| Image | Descriptors | Median | 95th percentile | 99th percentile | Largest | Median of `push` | Dropped |
+|---|---|---|---|---|---|---|---|
+| 1920x1080 | none | 3.10 - 3.12 | 3.33 - 3.34 | 3.41 - 3.42 | 3.47 - 4.71 | 0.45 - 0.48 | 0 |
+| 1920x1080 | 9x7 | 4.41 - 4.43 | 4.69 - 4.73 | 4.91 - 4.99 | 5.42 - 5.92 | 0.45 - 0.46 | 0 |
+| 3840x2160 | none | 9.14 - 11.04 | 9.42 - 11.28 | 9.55 - 11.42 | 9.76 - 11.95 | 0.98 - 1.76 | 0 |
+| 3840x2160 | 9x7 | 13.11 - 16.15 | 13.55 - 16.43 | 13.85 - 16.74 | 15.06 - 18.37 | 0.99 - 1.79 | 0 |
+
+- At 1920x1080 the segments, with or without their descriptors, stay within the 20 ms
+  of the line detection for 95 of 100 frames, and at 3840x2160 too.
+- The card ran at about 1485 MHz in these runs.
 
 ### Where the GPU is ahead of the multi-threaded CPU
 

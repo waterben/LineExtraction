@@ -73,3 +73,31 @@ def test_every_calibration_cell_is_a_recorded_sample() -> None:
         )
 
     assert [cell for cell in table if not is_recorded(cell)] == []
+
+
+def crossover_tables(readme: str) -> Iterator[tuple[str, dict[str, int]]]:
+    """Yield the calibration file linked before each crossover table, and its rows."""
+    path, rows = "", dict[str, int]()
+    in_table = False
+    for line in [*readme.splitlines(), ""]:
+        if link := re.search(r"\]\(calibration/([\w.-]+\.json)\)", line):
+            path = link[1]
+        if line.startswith("| Operation | The GPU wins from |"):
+            in_table, rows = True, {}
+        elif in_table and not line.startswith("|"):
+            in_table = False
+            yield path, rows
+        elif in_table and (row := re.match(r"\| `([^`]+)` \| (\d+) ", line)):
+            assert row[1] not in rows, f"{row[1]} has two rows"
+            rows[row[1]] = int(row[2])
+
+
+def test_every_crossover_table_states_its_file() -> None:
+    tables = list(crossover_tables((BENCHMARKS / "README.md").read_text("utf-8")))
+    assert tables
+    for path, rows in tables:
+        entries = json.loads((BENCHMARKS / "calibration" / path).read_text("utf-8"))
+        assert rows == {
+            operation: entry["min_pixels"]
+            for operation, entry in entries["operations"].items()
+        }, path
