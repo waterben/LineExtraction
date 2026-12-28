@@ -413,6 +413,11 @@ detectors of other names have none, so their space has to be given.
 A search for the best scores on one image fits that image. To find settings for
 a kind of image, give several of them in `images`.
 
+On York Urban a search of 500 sets beats the "balanced" presets in F1 by 0.03
+to 0.08 when the number of lines does not matter, and not at all with at most
+400 lines per photo: see the
+[parameter search report](../../evaluation/python/reports/parameter_search_report.md).
+
 The spec
 [`analyzer-parameter-search`](../../openspec/specs/analyzer-parameter-search/spec.md)
 states what this promises.

@@ -204,6 +204,25 @@ py_binary(
     ],
 )
 
+# Scores of the line analyzer's parameter search and detector comparison
+# Usage:
+#   bazel run -c opt //evaluation/python:parameter_search_report -- --jobs 4 \
+#       --image-dir $PWD/resources/datasets/YorkUrban/images --train ... --test ...
+py_binary(
+    name = "parameter_search_report",
+    srcs = ["tools/parameter_search_report.py"],
+    data = [
+        "//resources/datasets:ground_truth",
+        "//resources/datasets:york_urban",
+    ],
+    main = "tools/parameter_search_report.py",
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+    ],
+)
+
 # 3D line reconstruction benchmark — stereo triangulation evaluation on MDB
 # Usage:
 #   bazel run //evaluation/python:reconstruction_benchmark
