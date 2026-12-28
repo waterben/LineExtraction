@@ -196,7 +196,9 @@ The `StereoResult` holds:
 For a Middlebury pair, `TestImages.stereo_pair` and `stereo_camera_pair` below
 give the image paths and the cameras. The notebook
 [`demo_stereo_reconstruction`](../../examples/notebooks/demo_stereo_reconstruction.ipynb)
-shows the steps one by one.
+shows the steps one by one. How lines of two pictures become 3D lines, and where
+that fails, is in
+[Matching lines of two pictures and 3D lines](../../docs/concepts/stereo-lines.md).
 
 ## `lsfm.data`
 

@@ -249,7 +249,7 @@ the expected movement drops many wrong matches.
 
 ### Class Hierarchy
 
-The descriptor creators, the matchers and the filters, as the headers define them.
+The descriptor creators, and the matchers and filters for lines, as the headers define them.
 Most of them also derive from `OptionManager`.
 
 ```

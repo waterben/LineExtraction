@@ -1,3 +1,50 @@
+## 2026-12-28 -- openspec-verify -- 7a7aff6961e63dd7712a7704c8613c80d4e96110 -- no CRITICAL, 1 WARNING, 4 SUGGESTION
+
+Mode `first`: no earlier pass, everything checked. Base `origin/main` c651288.
+
+- WARNING: `examples/lsd/src/lsd.cpp` and `libs/lsd/include/lsd/lsd_fbw.hpp` were
+  converted from CRLF to LF by 7e23171. `git diff --ignore-space-at-eol` leaves one
+  to three changed lines in each; the plain diff rewrites all 142 and 583 lines, hides
+  the edits and moves the blame. 141 other tracked files keep CRLF, so it is no
+  repository-wide cleanup. Restore the CRLF endings and keep the edits.
+- SUGGESTION: `python/lsfm/README.md:148` describes the stereo reconstruction without
+  a link to `docs/concepts/stereo-lines.md`, which the merge brought in and which
+  has its method, limits and measured result. Link it.
+- SUGGESTION: `docs/internal/backlog.md:66` still asks for a concept page "3D line
+  reconstruction". The merged `docs/concepts/stereo-lines.md` covers it for two
+  pictures. Narrow the item to several views, or remove it.
+- SUGGESTION: `libs/lfd/README.md:252` presents its hierarchy as what the headers
+  define, but leaves out the point matchers and filters (`StereoPointMatcher`,
+  `MotionPointMatcher`, `StereoPointFilter`, `MotionPointFilter`). Add them, or say
+  that the tree shows the line classes.
+- SUGGESTION: `python/lsfm/data.py:658` still says "both build systems" in a comment,
+  the wording this change removes from the main README. Say Bazel alone.
+
+Completeness: all eleven tasks are ticked, with an `Outcome:` and no `Deferred:` line.
+Correctness: no spec deltas; the one named test exists and passes. Coherence: the
+branch follows the proposal's decisions. The documents the lister shows unchanged
+were searched for the changed names and claims, not each read in full; none of the
+matches describes the old behavior. The merge resolution keeps both sides of
+`libs/geometry/README.md`, and the paragraph on `parse_middlebury_calibration`
+matches the function. No `decisions.md`.
+
+Rerun on this commit, all passing: `openspec validate --strict`, `task-format-check`,
+`docs-pages-check`, `proposals-check`, `lint`, `format-check-cpp`, `format-check-py`,
+`format-check-notebooks`, `typecheck-py`; `bazel test` of `libs/geometry`, `libs/lsd`,
+`libs/lfd`, `libs/imgproc/python`, `python/lsfm` and `python/lsfm/synthetic`, 61 of 61;
+the build of `examples/lsd`; the notebook `demo_whats_new.ipynb`; the five Python
+examples of `python/lsfm/README.md`, the contour and color gradient examples, and the
+`MultiviewStereo` example through its Python binding.
+
+Not rerun: the C++ README examples, whose recorded results are accepted, and
+`tutorial_2_pipelines.ipynb`, where one heading changed. The branch touches files
+outside the tasks' `Change:` lines, which is a cause for `make check`; the focused
+checks above cover those files instead, since the edits are comments, docstrings and
+documentation. Left to CI: the full `make check`, with `typecheck-cpp`, the full
+`doc-check-cpp`, the contract tests of `test` and the remaining Bazel targets.
+
+Resolved after the pass: the warning (CRLF endings restored) and the four suggestions.
+
 ## 2026-12-28 -- fresh-context reviewer (task loop) -- 1e2537e.. -- WP-004 Show what is new in notebooks
 
 1. Medium, fix: the README says `ColorSobelGradient.process` releases the

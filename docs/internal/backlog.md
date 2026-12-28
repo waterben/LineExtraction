@@ -63,7 +63,8 @@ Each page brings its report, or the reason why there is none yet.
 - **Joining lines and testing them against chance:** `LineMerge`, `LineConnect`,
   `LineContinuityOptimizer` and the NFA filter.
 - **Color gradients:** the color morphological gradient and `ColorSobelDerivative`.
-- **3D line reconstruction.**
+- **3D line reconstruction from several views** (`MultiviewStereo`). Two pictures
+  have [their page](../concepts/stereo-lines.md).
 
 ### Results that stand in pull requests alone
 
