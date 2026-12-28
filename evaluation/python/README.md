@@ -12,6 +12,7 @@ All tools are in [tools/](tools/).
 |--------|-------------|
 | [optimize_presets.py](tools/optimize_presets.py) | Optimize LSD detector parameters over image databases to generate Fast/Balanced/Accurate presets |
 | [detector_statistics.py](tools/detector_statistics.py) | Compute detection statistics for LSD detectors across benchmark datasets |
+| [parameter_search_report.py](tools/parameter_search_report.py) | Compare the line analyzer's parameter search with the "balanced" presets on York Urban |
 | [lbd_benchmark.py](tools/lbd_benchmark.py) | Benchmark LBD descriptor matching accuracy + runtime across HPatches sequences |
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
 | [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |
@@ -67,6 +68,12 @@ bazel run -c opt //evaluation/python:optimize_presets -- \
 Every detector tries `--samples` random parameter sets of its whole search space,
 and then as many again near the best three. The presets are chosen among all of
 them. `--jobs` shares the images between processes without changing the result.
+
+The search spaces are in
+[`lsd_search_spaces.json`](../../resources/presets/lsd_search_spaces.json): per
+detector the parameters with their type, ends and step. The parameter search of
+[`lsfm_analyzer`](../../python/lsfm_analyzer/README.md#parameter-search) reads
+the same file.
 
 The variants (`"LsdEL SUSAN"`, `"LsdEL PCLG"`, ...) differ from `LsdEL` only in what
 finds the edges, but every gradient, quadrature filter and phase congruency has a

@@ -82,7 +82,7 @@ def test_a_color_variant_is_refined_on_gray_values(
 
 
 #: The variants both modules offer: all of el_variants but SUSAN.
-SHARED_VARIANTS = [cls_name for _, cls_name, _ in op.EL_VARIANTS if cls_name != "Susan"]
+SHARED_VARIANTS = [cls_name for _, cls_name in op.EL_VARIANTS if cls_name != "Susan"]
 
 
 def shapes() -> np.ndarray:

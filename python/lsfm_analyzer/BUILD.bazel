@@ -8,8 +8,10 @@ py_library(
     name = "lsfm_analyzer",
     srcs = [
         "__init__.py",
+        "comparison.py",
         "export.py",
         "installed.py",
+        "parameter_search.py",
         "protocol.py",
         "results.py",
         "session.py",
@@ -18,6 +20,7 @@ py_library(
     data = [
         "py.typed",
         "//resources:presets",
+        "//resources:search_spaces",
     ],
     imports = [".."],
     deps = [
@@ -63,6 +66,35 @@ py_library(
     ],
 )
 
+# The page as one module, from its TypeScript source. The committed
+# static/viewer.js is a copy of it, so that neither the server nor a build of
+# the wheel depends on it; `web` in .agents/project.toml writes the copy and
+# `web-check` fails where it differs. --preserve-symlinks keeps the paths in
+# the output those of the workspace, not of where Bazel's sandbox links to.
+genrule(
+    name = "viewer_bundle",
+    srcs = ["web/tsconfig.json"] + glob(["web/**/*.ts"]),
+    outs = ["bundle/viewer.js"],
+    cmd = " ".join([
+        "$(execpath //tools/bazel/esbuild)",
+        "$(execpath web/viewer.ts)",
+        "--bundle",
+        "--format=esm",
+        "--target=es2022",
+        "--charset=utf8",
+        "--preserve-symlinks",
+        "--tsconfig=$(execpath web/tsconfig.json)",
+        "--log-level=warning",
+        "--outfile=$@",
+    ]),
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    tools = ["//tools/bazel/esbuild"],
+)
+
 # The lsfm-analyzer wheel holds the modules above and these files, the presets
 # as a copy inside the package (//python:lsfm_analyzer_wheel).
 filegroup(
@@ -72,6 +104,7 @@ filegroup(
         "static/index.html",
         "static/viewer.js",
         ":packaged_presets",
+        ":packaged_search_spaces",
     ],
 )
 
@@ -79,6 +112,13 @@ genrule(
     name = "packaged_presets",
     srcs = ["//resources:presets"],
     outs = ["presets/lsd_presets.json"],
+    cmd = "cp $< $@",
+)
+
+genrule(
+    name = "packaged_search_spaces",
+    srcs = ["//resources:search_spaces"],
+    outs = ["presets/lsd_search_spaces.json"],
     cmd = "cp $< $@",
 )
 
@@ -198,5 +238,28 @@ py_binary(
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
+    ],
+)
+
+py_test(
+    name = "test_comparison",
+    srcs = ["tests/test_comparison.py"],
+    main = "tests/test_comparison.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_parameter_search",
+    srcs = ["tests/test_parameter_search.py"],
+    main = "tests/test_parameter_search.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pytest",
     ],
 )

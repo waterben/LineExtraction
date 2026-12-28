@@ -24,7 +24,9 @@ To repeat a figure of the thesis exactly, use that release.
 - **Color gradient:** `ColorSobelDerivative` finds edges between two colors of the same
   brightness ([101](https://github.com/waterben/LineExtraction/pull/101)).
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
-  its own ([its README](../python/lsfm_analyzer/README.md)).
+  its own, compares detectors and searches their settings on marked photos
+  ([its README](../python/lsfm_analyzer/README.md),
+  [147](https://github.com/waterben/LineExtraction/pull/147)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),
