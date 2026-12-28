@@ -1036,13 +1036,14 @@ of the ground truth, escaped for LaTeX.
 ### Working on the page
 
 The page's source is `web/viewer.ts`. The committed `static/viewer.js`, which
-the server serves, is what `tsc` makes of it, so that neither the server nor a
-build needs Node. From the repository root:
+the server serves, is what esbuild makes of it, so that neither the server nor a
+build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
+for Linux and macOS. From the repository root:
 
 ```bash
-python3 -m tools.ci.targets run setup-deps    # installs the pinned compiler
-python3 -m tools.ci.targets run web           # compiles
-python3 -m tools.ci.targets run web-check     # fails where static/ is not current
+python3 -m tools.ci.targets run setup-deps    # installs the pinned type checker
+python3 -m tools.ci.targets run web           # bundles into static/
+python3 -m tools.ci.targets run web-check     # checks types and that static/ is current
 python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
 ```
 
