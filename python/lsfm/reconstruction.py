@@ -22,7 +22,7 @@ Usage::
     cam_l, cam_r = ds.stereo_camera_pair("Adirondack")
 
     result = reconstruct_lines_stereo(img_l, img_r, cam_l, cam_r)
-    print(f"Reconstructed {result['n_lines_3d']} 3D lines")
+    print(f"Reconstructed {result.n_lines_3d} 3D lines")
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class StereoConfig:
     :type use_stereo_filter: bool
     :param use_rotation_filter: Use global rotation consistency filter.
     :type use_rotation_filter: bool
-    :param stereo_max_distance: ``StereoLineFilter`` max y-distance (px).
+    :param stereo_max_distance: ``StereoLineFilter`` max x disparity (px).
     :type stereo_max_distance: float
     :param stereo_angle_threshold: ``StereoLineFilter`` max angle (deg).
     :type stereo_angle_threshold: float
@@ -138,7 +138,8 @@ class StereoResult:
     :type segments_right: list
     :param matches: Index pairs ``(left_idx, right_idx)``.
     :type matches: numpy.ndarray
-    :param reproj_errors: Per-segment reprojection error.
+    :param reproj_errors: Reprojection error per match, before lines are dropped
+        or merged.
     :type reproj_errors: numpy.ndarray
     :param n_lines_3d: Number of 3D lines after filtering.
     :type n_lines_3d: int

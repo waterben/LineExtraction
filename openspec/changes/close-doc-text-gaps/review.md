@@ -1,3 +1,16 @@
+## 2026-12-28 -- fresh-context reviewer (task loop) -- 7e23171.. -- WP-003 Document the Python package lsfm
+
+Three `fix` findings in `python/lsfm/README.md` and no `decide` finding. All are
+fixed in this commit.
+
+1. It did not say that the default triangulation needs a rectified pair.
+2. It did not say that `TestImages` does not find the BSDS500 Bazel downloads.
+3. It did not say that `split` is needed for BSDS500 in subdirectories.
+
+Also corrected, outside the task's `Change:` list: three docstring statements in
+`python/lsfm/reconstruction.py` that contradicted the new README. The code
+defects the implementer and the reviewer found are on the backlog.
+
 ## 2026-12-28 -- fresh-context reviewer (task loop) -- cc804a8.. -- WP-002 Describe the classes and detectors that had no description
 
 `fix` findings and no `decide` finding. All are fixed in this commit, or put on

@@ -68,6 +68,14 @@ values before and after. Figures come from data anyone can get.
   change nothing with their default estimator, `PixelEstimator`, though the header
   comments and `libs/lsd/python/README.md` say they refine the points.
 
+- **`python/lsfm` says or does other than it should.** `ratio_threshold` of
+  `reconstruct_lines_stereo` is validated and not used; its line merge returns
+  single-precision segments among double-precision ones, which
+  `project_line_segments` rejects; `TestImages` looks for BSDS500 in runfiles under
+  a name Bazel does not give it, and in manifest-only mode knows no `_main/` path.
+  The docstrings of `evaluate_reconstruction` and `show_images` and the differing
+  defaults of `render_textured` and `render_all_textured_views` mislead.
+
 ### Concept pages
 
 Each page brings its report, or the reason why there is none yet.

@@ -44,10 +44,11 @@ Depends: WP-001
 
 Depends: none
 
-- [ ] 3.1 python/lsfm has a README for its reconstruction, synthetic scenes, test data and notebook helpers
+- [x] 3.1 python/lsfm has a README for its reconstruction, synthetic scenes, test data and notebook helpers
   - Test: none -- prose; each example is run once outside the tree
   - Change: `python/lsfm/README.md`, `README.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+  - Outcome: `python3 -m tools.ci.targets run <t>` passed for `docs-pages-check`, `lint-spell`, `lint` and `proposals-check`. The five `python` blocks were extracted from the README and run with `uv run python` from a scratch directory outside the tree (exit 0), with `resources/` and the checkout markers linked there for the data and notebook blocks; the import and synthetic/reconstruction blocks also ran against the built `lsfm` wheel in a fresh environment (exit 0). The wheel's file list includes `lsfm/synthetic/` and `lsfm/notebook.py`. `bazel test //python/lsfm:all //python/lsfm/synthetic:all` passed, 13 of 13.
 
 ## 4. WP-004 Show what is new in notebooks
 

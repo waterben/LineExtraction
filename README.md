@@ -209,6 +209,10 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
 
+The Python package [`lsfm`](python/lsfm/README.md) in `python/lsfm/` re-exports
+these modules and adds stereo line reconstruction, synthetic scenes with ground
+truth, test image paths and notebook helpers.
+
 ```python
 import numpy as np
 import le_lsd
