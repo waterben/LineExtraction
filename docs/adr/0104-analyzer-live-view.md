@@ -30,7 +30,8 @@ from that report alone. A web server shares a session only when the code that
 starts it hands one over; no request and no command-line option does. It then
 sends every connection but the one that made a change a header without `id` and
 without buffers. A view that follows reads the session and never changes it on
-its own.
+its own. The behavior is specified in
+[the live view spec](../../openspec/specs/analyzer-live-view/spec.md).
 
 ## Consequences
 
