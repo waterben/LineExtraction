@@ -10,6 +10,7 @@
 #include <algorithm/accuracy_measure.hpp>
 #include <algorithm/detector_profile.hpp>
 #include <algorithm/ground_truth.hpp>
+#include <algorithm/ground_truth_match.hpp>
 #include <algorithm/image_analyzer.hpp>
 #include <algorithm/line_connect.hpp>
 #include <algorithm/line_continuity.hpp>
@@ -21,11 +22,19 @@
 #include <algorithm/search_strategy.hpp>
 #include <cvnp/cvnp.h>
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace py = pybind11;
@@ -84,6 +93,96 @@ static ParamConfig param_config_from_python(const std::vector<py::dict>& params)
       throw py::type_error("the value of " + name + " is no bool, int, float or str");
   }
   return config;
+}
+
+// ============================================================================
+// Helpers: line segments on NumPy arrays
+// ============================================================================
+
+/// @brief A NumPy array of doubles in row order; other numbers are converted.
+using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
+/// @brief Check the shape (n, columns) of an array and that its values are finite.
+static void check_rows(const DoubleArray& rows, py::ssize_t columns, const char* name) {
+  if (rows.ndim() != 2 || rows.shape(1) != columns) {
+    throw py::value_error(std::string(name) + " must have the shape (n, " + std::to_string(columns) + ")");
+  }
+  if (rows.shape(0) > std::numeric_limits<std::int32_t>::max()) {
+    throw py::value_error(std::string(name) + " has too many rows");
+  }
+  const double* values = rows.data();
+  for (py::ssize_t i = 0; i < rows.size(); ++i) {
+    if (!std::isfinite(values[i])) throw py::value_error(std::string(name) + " holds a value that is not finite");
+  }
+}
+
+/// @brief A ground truth line from x1, y1, x2, y2.
+static LineSegment2d truth_segment(const double* row) {
+  if (std::hypot(row[2] - row[0], row[3] - row[1]) < std::numeric_limits<double>::epsilon()) {
+    throw py::value_error("a ground truth line has no length");
+  }
+  return LineSegment2d(cv::Point2d(row[0], row[1]), cv::Point2d(row[2], row[3]));
+}
+
+/// @brief A detected line from x1, y1, x2, y2, normal_x, normal_y; the normal gives its angle.
+static LineSegment2d line_segment(const double* row) {
+  const double norm = std::hypot(row[4], row[5]);
+  if (!(norm > 1e-9) || !std::isfinite(norm)) throw py::value_error("a line has no normal");
+  return LineSegment2d(row[4] / norm, row[5] / norm, row[0], row[1], row[0], row[1], row[2], row[3]);
+}
+
+/// @brief Ground truth lines from an (n, 4) array.
+static std::vector<LineSegment2d> truth_segments(const DoubleArray& rows) {
+  check_rows(rows, 4, "truth");
+  std::vector<LineSegment2d> result;
+  result.reserve(static_cast<std::size_t>(rows.shape(0)));
+  for (py::ssize_t i = 0; i < rows.shape(0); ++i) result.push_back(truth_segment(rows.data() + 4 * i));
+  return result;
+}
+
+/// @brief Detected lines from an (m, 6) array.
+static std::vector<LineSegment2d> line_segments(const DoubleArray& rows) {
+  check_rows(rows, 6, "lines");
+  std::vector<LineSegment2d> result;
+  result.reserve(static_cast<std::size_t>(rows.shape(0)));
+  for (py::ssize_t i = 0; i < rows.shape(0); ++i) result.push_back(line_segment(rows.data() + 6 * i));
+  return result;
+}
+
+/// @brief Detected lines of an (m, 6) array in the precision of a measure.
+template <class FT>
+static std::vector<LineSegment<FT, Vec2>> measured_lines(const DoubleArray& rows) {
+  const auto lines = line_segments(rows);
+  return std::vector<LineSegment<FT, Vec2>>(lines.begin(), lines.end());
+}
+
+/// @brief Ground truth lines of an (n, 4) array in the precision of a measure.
+template <class FT>
+static std::vector<LineSegment<FT, Vec2>> measured_truth(const DoubleArray& rows) {
+  const auto truth = truth_segments(rows);
+  return std::vector<LineSegment<FT, Vec2>>(truth.begin(), truth.end());
+}
+
+/// @brief Index pairs as a (k, 2) int32 array.
+static py::array_t<std::int32_t> index_pairs(const std::vector<std::pair<std::size_t, std::size_t>>& pairs) {
+  py::array_t<std::int32_t> result({static_cast<py::ssize_t>(pairs.size()), py::ssize_t{2}});
+  auto rows = result.mutable_unchecked<2>();
+  py::ssize_t row = 0;
+  for (const auto& [first, second] : pairs) {
+    rows(row, 0) = static_cast<std::int32_t>(first);
+    rows(row, 1) = static_cast<std::int32_t>(second);
+    ++row;
+  }
+  return result;
+}
+
+/// @brief Write error, angle_diff, length_diff, dist_start and dist_end of a comparison.
+static void write_values(const GroundTruthComparison& values, double* row) {
+  row[0] = values.error;
+  row[1] = values.angle_diff;
+  row[2] = values.length_diff;
+  row[3] = values.dist_start;
+  row[4] = values.dist_end;
 }
 
 // ============================================================================
@@ -175,13 +274,13 @@ void bind_accuracy_measure(py::module_& m, const std::string& suffix) {
   using LST = LineSegment<FT, Vec2>;
   const std::string cls = "AccuracyMeasure" + suffix;
 
-  py::class_<AM>(m, cls.c_str(),
-                 ("Accuracy metrics for line segment detection" + suffix +
-                  ".\n\n"
-                  "Matches detected segments to ground truth using endpoint\n"
-                  "distance and computes precision, recall, F1, and sAP.")
-                     .c_str())
-      .def(py::init<double>(), py::arg("threshold") = 5.0, "Construct with matching threshold in pixels.")
+  py::class_<AM> accuracy(m, cls.c_str(),
+                          ("Accuracy metrics for line segment detection" + suffix +
+                           ".\n\n"
+                           "Matches detected segments to ground truth using endpoint\n"
+                           "distance and computes precision, recall, F1, and sAP.")
+                              .c_str());
+  accuracy.def(py::init<double>(), py::arg("threshold") = 5.0, "Construct with matching threshold in pixels.")
       .def_property("threshold", &AM::threshold, &AM::set_threshold, "Matching threshold in pixels.")
       .def(
           "evaluate",
@@ -200,6 +299,51 @@ void bind_accuracy_measure(py::module_& m, const std::string& suffix) {
           "Compute structural AP averaging F1 across thresholds.")
       .def("__repr__",
            [cls](const AM& self) { return "<" + cls + "(threshold=" + std::to_string(self.threshold()) + ")>"; });
+
+  // The array methods take the double precision of the analyzer's rows.
+  if constexpr (std::is_same_v<FT, double>) {
+    accuracy
+        .def(
+            "match_rows",
+            [](const AM& self, const DoubleArray& lines, const DoubleArray& truth) {
+              const auto detected = measured_lines<FT>(lines);
+              const auto ground_truth = measured_truth<FT>(truth);
+              std::vector<std::pair<std::size_t, std::size_t>> pairs;
+              {
+                py::gil_scoped_release release;
+                pairs = self.match(detected, ground_truth);
+              }
+              return index_pairs(pairs);
+            },
+            py::arg("lines"), py::arg("truth"),
+            "Name the pairs evaluate_rows counts.\n\n"
+            "Args:\n"
+            "    lines: (m, 6) rows x1, y1, x2, y2, normal_x, normal_y.\n"
+            "    truth: (n, 4) rows x1, y1, x2, y2.\n\n"
+            "Returns:\n"
+            "    (k, 2) int32 array of line and truth indices, the nearest pair first.")
+        .def(
+            "evaluate_rows",
+            [](const AM& self, const DoubleArray& lines, const DoubleArray& truth) {
+              const auto detected = measured_lines<FT>(lines);
+              const auto ground_truth = measured_truth<FT>(truth);
+              py::gil_scoped_release release;
+              return self.evaluate(detected, ground_truth);
+            },
+            py::arg("lines"), py::arg("truth"), "evaluate on (m, 6) line rows and (n, 4) truth rows.")
+        .def(
+            "structural_ap_rows",
+            [](const AM& self, const DoubleArray& lines, const DoubleArray& truth,
+               const std::vector<double>& thresholds) {
+              const auto detected = measured_lines<FT>(lines);
+              const auto ground_truth = measured_truth<FT>(truth);
+              py::gil_scoped_release release;
+              return self.structural_ap(detected, ground_truth, thresholds);
+            },
+            py::arg("lines"), py::arg("truth"), py::arg("thresholds") = std::vector<double>{5, 10, 15},
+            "structural_ap on (m, 6) line rows and (n, 4) truth rows.");
+    m.attr("AccuracyMeasure_f64") = accuracy;
+  }
 
   using CM = CoverageMeasure<FT>;
   const std::string coverage_cls = "CoverageMeasure" + suffix;
@@ -248,6 +392,133 @@ void bind_ground_truth(py::module_& m) {
                   "Save ground truth entries to CSV file.")
       .def_static("make_entry", &GroundTruthLoader::make_entry, py::arg("image_name"), py::arg("segments"),
                   "Create a GroundTruthEntry from image name and segments.");
+
+  py::class_<NormalizedGroundTruth>(m, "NormalizedGroundTruth",
+                                    "How normalized ground truth coordinates map onto an image.")
+      .def(py::init([](double image_width, double image_height, double reduced_scale, double offset) {
+             return NormalizedGroundTruth{image_width, image_height, reduced_scale, offset};
+           }),
+           py::arg("image_width") = 16384.0, py::arg("image_height") = 16384.0, py::arg("reduced_scale") = 16.0,
+           py::arg("offset") = 0.5)
+      .def_readwrite("image_width", &NormalizedGroundTruth::image_width, "Width of the large image.")
+      .def_readwrite("image_height", &NormalizedGroundTruth::image_height, "Height of the large image.")
+      .def_readwrite("reduced_scale", &NormalizedGroundTruth::reduced_scale, "Reduction factor, above 0.")
+      .def_readwrite("offset", &NormalizedGroundTruth::offset, "Shift in pixels of the large image.");
+
+  m.def(
+      "parse_ground_truth",
+      [](const py::object& data, const std::optional<NormalizedGroundTruth>& normalized, int rows) {
+        // Only immutable objects, so the text stays in place while other threads run.
+        const char* bytes = nullptr;
+        py::ssize_t size = 0;
+        if (py::isinstance<py::bytes>(data)) {
+          char* buffer = nullptr;
+          if (PyBytes_AsStringAndSize(data.ptr(), &buffer, &size) != 0) throw py::error_already_set();
+          bytes = buffer;
+        } else if (py::isinstance<py::str>(data)) {
+          bytes = PyUnicode_AsUTF8AndSize(data.ptr(), &size);
+          if (bytes == nullptr) throw py::error_already_set();
+        } else {
+          throw py::type_error("data must be bytes or str");
+        }
+        const std::string_view text(bytes, static_cast<std::size_t>(size));
+        std::vector<GroundTruthEntry> entries;
+        {
+          py::gil_scoped_release release;
+          entries = normalized ? GroundTruthLoader::parse(text, *normalized, rows) : GroundTruthLoader::parse(text);
+        }
+
+        py::dict result;
+        for (const auto& entry : entries) {
+          py::array_t<double> lines({static_cast<py::ssize_t>(entry.segments.size()), py::ssize_t{4}});
+          double* row = lines.mutable_data();
+          for (const auto& segment : entry.segments) {
+            const auto start = segment.startPoint();
+            const auto end = segment.endPoint();
+            row[0] = getX(start);
+            row[1] = getY(start);
+            row[2] = getX(end);
+            row[3] = getY(end);
+            row += 4;
+          }
+          result[py::str(entry.image_name)] = std::move(lines);
+        }
+        return result;
+      },
+      py::arg("data"), py::arg("normalized") = py::none(), py::arg("rows") = 0,
+      "Read ground truth text strictly and within bounds.\n\n"
+      "Args:\n"
+      "    data: The whole file as bytes or str, never a path.\n"
+      "    normalized: NormalizedGroundTruth for normalized coordinates, else None.\n"
+      "    rows: Height of the image, needed with normalized.\n\n"
+      "Returns:\n"
+      "    Dict of image name to an (n, 4) array x1, y1, x2, y2, in order of\n"
+      "    appearance; a file without names has the name ''.\n\n"
+      "Raises:\n"
+      "    ValueError: With the line number, if the file is refused.");
+
+  m.def(
+      "match_ground_truth",
+      [](const DoubleArray& truth, const DoubleArray& lines, std::optional<double> max_distance,
+         std::optional<double> max_angle, std::optional<double> max_error, std::optional<std::size_t> max_matches) {
+        const auto ground_truth = truth_segments(truth);
+        const auto detected = line_segments(lines);
+        const GroundTruthCriteria criteria{max_distance, max_angle, max_error};
+        std::vector<GroundTruthMatch> matches;
+        {
+          py::gil_scoped_release release;
+          matches = match_ground_truth(ground_truth, detected, criteria,
+                                       max_matches.value_or(std::numeric_limits<std::size_t>::max()));
+        }
+
+        const auto count = static_cast<py::ssize_t>(matches.size());
+        py::array_t<std::int32_t> pairs({count, py::ssize_t{2}});
+        py::array_t<double> values({count, py::ssize_t{5}});
+        std::int32_t* pair = pairs.mutable_data();
+        double* value = values.mutable_data();
+        for (const auto& match : matches) {
+          pair[0] = static_cast<std::int32_t>(match.truth);
+          pair[1] = static_cast<std::int32_t>(match.line);
+          write_values(match.values, value);
+          pair += 2;
+          value += 5;
+        }
+        return py::make_tuple(pairs, values);
+      },
+      py::arg("truth"), py::arg("lines"), py::arg("max_distance") = 1.5, py::arg("max_angle") = 4.0,
+      py::arg("max_error") = 1.0, py::arg("max_matches") = py::none(),
+      "Find for every ground truth line all lines that pass the set checks.\n\n"
+      "Args:\n"
+      "    truth: (n, 4) rows x1, y1, x2, y2.\n"
+      "    lines: (m, 6) rows x1, y1, x2, y2, normal_x, normal_y.\n"
+      "    max_distance, max_angle, max_error: Checks in pixels, degrees and\n"
+      "        pixels; None leaves one out.\n"
+      "    max_matches: Largest number of matches.\n\n"
+      "Returns:\n"
+      "    (pairs, values): (k, 2) int32 truth and line indices, and (k, 5)\n"
+      "    float64 error, angle_diff, length_diff, dist_start, dist_end.\n\n"
+      "Raises:\n"
+      "    ValueError: For a bad array or more than max_matches matches.");
+
+  m.def(
+      "compare_to_truth",
+      [](const DoubleArray& truth, const DoubleArray& line) {
+        if (truth.ndim() != 1 || truth.size() != 4 || line.ndim() != 1 || line.size() != 6) {
+          throw py::value_error("truth must hold 4 values and line 6");
+        }
+        for (const auto* values : {&truth, &line}) {
+          for (py::ssize_t i = 0; i < values->size(); ++i) {
+            if (!std::isfinite(values->data()[i])) throw py::value_error("a value is not finite");
+          }
+        }
+        py::array_t<double> result(py::ssize_t{5});
+        write_values(compare_to_truth(truth_segment(truth.data()), line_segment(line.data())), result.mutable_data());
+        return result;
+      },
+      py::arg("truth"), py::arg("line"),
+      "Compare one line (6 values) with one ground truth line (4 values).\n\n"
+      "Returns:\n"
+      "    error, angle_diff, length_diff and the signed dist_start and dist_end.");
 }
 
 // ============================================================================

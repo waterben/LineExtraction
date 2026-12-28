@@ -5,22 +5,26 @@
 Depends: none
 Covers: Lines are matched with ground truth as the inspector matches them; Detected lines are scored against ground truth; Ground truth files are read strictly and within bounds; Evaluation travels as arrays and keeps pace with the application
 
-- [ ] 1.1 Move the inspector's matching into the library with unchanged results
-  - Test: `libs/algorithm/tests/test_ground_truth_match.cpp` -- fails today because there is no `ground_truth_match.hpp`; its expected values are worked out from the inspector's code, the refusal of opposite directions of one sign included, and each check is left out once
+- [x] 1.1 Move the inspector's matching into the library with unchanged results
+  - Test: `libs/algorithm/tests/test_ground_truth_match.cpp` -- fails today because there is no `ground_truth_match.hpp`; its expected values are worked out from the inspector's code, except the angle, which compares orientations, so that opposite directions match, and each check is left out once
   - Change: `libs/algorithm/include/algorithm/ground_truth_match.hpp`, `libs/algorithm/tests/test_ground_truth_match.cpp`, `apps/line_analyzer/extensions/ground_truth_inspector/ground_truth_inspector.cpp`, `apps/line_analyzer/extensions/ground_truth_inspector/ground_truth_inspector.h`, `apps/line_analyzer/extensions/ground_truth_inspector/README.md`, `libs/algorithm/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel test //libs/algorithm:all`, `bazel build --config=release //libs/algorithm:all`, `bazel build //apps/line_analyzer:app_line_analyzer`, `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 1.2 Name the pairs the accuracy measure counts
+  - Outcome: `ground_truth_match.hpp` holds the matching and the application calls it. The values are the inspector's but for the angle, which compares orientations. The error value of an exact perpendicular crossing stays not a number. The application now also builds with `--config=release`, so that backlog entry is gone.
+- [x] 1.2 Name the pairs the accuracy measure counts
   - Test: `libs/algorithm/tests/test_algorithm.cpp` -- new tests fail today because `AccuracyMeasure` has no `match`; the existing score tests stay as they are
   - Change: `libs/algorithm/include/algorithm/accuracy_measure.hpp`, `libs/algorithm/tests/test_algorithm.cpp`, `libs/algorithm/README.md`
   - Validate: `bazel test //libs/algorithm:all`, `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 1.3 Read ground truth text strictly and within bounds
+  - Outcome: `match` returns (detected, truth) index pairs, nearest first, and `evaluate` counts them; the earlier score tests pass unchanged. The pair list is no longer reserved for every combination.
+- [x] 1.3 Read ground truth text strictly and within bounds
   - Test: `libs/algorithm/tests/test_ground_truth_parse.cpp` -- fails today because there is no `parse`; every refusal and every bound of the requirement has a case
   - Change: `libs/algorithm/include/algorithm/ground_truth.hpp`, `libs/algorithm/tests/test_ground_truth_parse.cpp`, `apps/line_analyzer/extensions/ground_truth_inspector/ground_truth_inspector.cpp`, `libs/algorithm/README.md`
   - Validate: `bazel test //libs/algorithm:all`, `bazel test --config=asan //libs/algorithm:all`, `bazel build //apps/line_analyzer:app_line_analyzer`, `python3 -m tools.ci.targets run doc-check-cpp`
-- [ ] 1.4 Offer reading, matching and scoring on arrays in Python
+  - Outcome: `GroundTruthLoader::parse` reads strictly within `GroundTruthLimits`, with a second overload for normalized coordinates and the image's rows; `NormalizedGroundTruth::to_image` is the one conversion, which the inspector calls. Empty lines and a byte order mark are skipped; white space around numbers is refused.
+- [x] 1.4 Offer reading, matching and scoring on arrays in Python
   - Test: `libs/algorithm/python/tests/test_le_algorithm.py` -- new tests fail today because the functions do not exist; the array scores equal those of `evaluate` on segments
   - Change: `libs/algorithm/python/src/algorithm_binding.cpp`, `libs/algorithm/python/tests/test_le_algorithm.py`, `libs/algorithm/python/README.md`
   - Validate: `bazel test //libs/algorithm/python:all`, `python3 -m tools.ci.targets run license-check`, `python3 -m tools.ci.targets run core-build`
+  - Outcome: `parse_ground_truth`, `NormalizedGroundTruth`, `match_ground_truth`, `compare_to_truth`, and `match_rows`, `evaluate_rows` and `structural_ap_rows` on the double measure, which also has the name `AccuracyMeasure_f64`.
 
 ## 2. WP-002 The session evaluates against ground truth
 

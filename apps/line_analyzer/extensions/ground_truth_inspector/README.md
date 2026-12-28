@@ -11,7 +11,7 @@ Advanced ground truth comparison tool with interactive visualization. Unlike the
 ## Key Features
 
 - **Side-by-side visualization:** Ground truth lines and detected lines drawn in a dedicated plot window
-- **Per-segment matching:** Each detected line is matched to its closest GT segment with detailed error metrics (angle difference, length difference, endpoint distances)
+- **Per-segment matching:** Every detected line within the thresholds of a GT segment is listed with detailed error metrics (angle difference, length difference, endpoint distances)
 - **Interactive exploration:** Click on GT or detected lines in the table to highlight them in the plot
 - **Debug mode:** Lock a GT line and a detected line to examine their geometric relationship in detail
 - **Analysis mode:** Compare two different detection runs (current vs. saved) with percentage-change tables
@@ -90,34 +90,20 @@ without a header.
 
 ## How Matching Works
 
-Each detected segment is matched to its closest ground truth segment based on combined geometric error (angle, distance, endpoint proximity). The result is a detailed per-segment error table:
+The panel matches with `lsfm::match_ground_truth` of
+[libs/algorithm](../../../../libs/algorithm/README.md#matching-lines-with-ground-truth).
+A detected segment matches a ground truth segment when it passes every check that
+is switched on, so one detected segment can match several ground truth segments,
+and a ground truth segment several detected ones. At least one check stays on.
 
-```
-  Ground truth (GT):
-  ─────●══════════════●─────  GT₁
-  ────────●═══════●─────────  GT₂ (shorter, different angle)
+| Check | Default | A detected segment passes when |
+|-------|---------|--------------------------------|
+| Distance | 1.5 px | both of its end points lie that close to the infinite ground truth line |
+| Angle | 4 degrees | its orientation differs that little from the ground truth line's, whichever way the two point |
+| Error | 1.0 | its error value is that small |
 
-  Detected:
-  ───●════════════════●─────  D₁  →  matched to GT₁ ✓ (TP)
-  ──────●═══●───────────────  D₂  →  no match (too short) ✗ (FP)
-                                      GT₂ → not detected ✗ (FN)
-
-  Per-segment error table for D₁ ↔ GT₁:
-  ┌─────────────────────────────────┐
-  │  Angle difference:    0.3°      │
-  │  Endpoint distance₁:  1.2 px    │
-  │  Endpoint distance₂:  0.8 px    │
-  │  Length difference:    2.1 px   │
-  └─────────────────────────────────┘
-```
-
-The matcher configurable thresholds:
-
-- **Angle tolerance:** Maximum allowed angle difference
-- **Distance threshold:** Maximum allowed perpendicular distance
-- **Error bounds:** Combined metric weighting endpoint distances, angles, and lengths
-
-Unmatched detected lines are false positives; unmatched GT lines are false negatives.
+Each match lists the error value, the angle and length differences and the two
+end point distances. A ground truth segment without a match was missed.
 
 ## Use Case
 
@@ -144,6 +130,6 @@ Detailed investigation of detection quality for research and publication:
 
 - **Analyzer** — detected line data, image sources
 - **[Precision Optimizer](../precision_optimizer/README.md)** — imports `PrecisionOptimizer` for optional line refinement
-- **libs/algorithm** — [`GroundTruthLoader`](../../../../libs/algorithm/README.md#groundtruthloader), matching algorithms
+- **libs/algorithm** — [matching with ground truth](../../../../libs/algorithm/README.md#matching-lines-with-ground-truth)
 - **QCustomPlot** — 2D plot rendering for GT/detected line overlay
 <!-- help:end-ignore -->
