@@ -1,3 +1,32 @@
+## 2026-12-28 -- openspec-verify -- 38c915d6c41ab050543b366088f3959dfcea8464 -- no CRITICAL, no WARNING, no SUGGESTION
+
+Mode `delta`: one earlier pass, on 7a7aff6. Checked the seven files 38c915d changes,
+every task and the affected documents. Base `origin/main` c651288, fetched again.
+
+The earlier findings, each checked again and dropped:
+
+- WARNING, line endings: `examples/lsd/src/lsd.cpp` and `libs/lsd/include/lsd/lsd_fbw.hpp`
+  have CRLF on every line again. Against `origin/main` only the intended edits are left.
+- SUGGESTION, stereo link: `python/lsfm/README.md` links to `docs/concepts/stereo-lines.md`,
+  which exists and covers what the link says.
+- SUGGESTION, backlog: the item asks for several views (`MultiviewStereo`) only.
+- SUGGESTION, hierarchy: `libs/lfd/README.md` says that it shows the matchers and filters
+  for lines. The tree has all of those the headers define.
+- SUGGESTION, comment: `python/lsfm/data.py` no longer speaks of two build systems.
+
+Completeness: all eleven tasks are ticked, with no `Deferred:` line. Coherence: the lister
+against `origin/main` shows 33 unchanged documents. They were searched for the changed
+names and claims, and those nearest to the change were read, not all 33 in full; none
+found describes the old behavior. Every document of the Impact list is changed. No
+`decisions.md`.
+
+Rerun on this commit, passing: `openspec validate --strict`, `task-format-check`,
+`docs-pages-check`. Accepted as reported for this content, not rerun: `bazel test` of
+`//libs/lsd:all` and `//python/lsfm:all` (15 of 15), the build of `//examples/lsd`, `lint`,
+`format-check-py`, `format-check-cpp`. Since the first pass, code files changed in line
+endings and one comment only, so its other results stand. Left to CI: the full
+`make check`, with what the first pass names.
+
 ## 2026-12-28 -- openspec-verify -- 7a7aff6961e63dd7712a7704c8613c80d4e96110 -- no CRITICAL, 1 WARNING, 4 SUGGESTION
 
 Mode `first`: no earlier pass, everything checked. Base `origin/main` c651288.
