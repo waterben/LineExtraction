@@ -235,6 +235,10 @@ lsfm::StereoPlaned sp(cam_left, cam_right);
 auto line3d = sp.triangulate(seg_left, seg_right);
 ```
 
+`StereoPlane` cuts the two viewing planes of a line, so it works for any two
+poses. It returns an empty segment only where the planes do not cut: which
+image lines leave the depth open depends on where the cameras are.
+
 ## Visualization
 
 The `draw.hpp` header provides rich OpenCV-based drawing utilities:
