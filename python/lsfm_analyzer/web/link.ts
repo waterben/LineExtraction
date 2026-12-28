@@ -5,12 +5,33 @@
  * numbers that are handed to it and has none.
  */
 
-import { grayOf, sameGray, type Gray } from "./canvas";
+import { grayOf, sameGray, type Gray, type Overlay } from "./canvas";
 import { sameNumbers, sameRow } from "./geometry";
 import type { Header, Reply, Transport } from "./transport";
 
 /** What of the shared data or view state has changed. */
-export type Changed = "image" | "lines" | "selected" | "layer" | "position" | "mark" | "status";
+export type Changed =
+  | "image"
+  | "lines"
+  | "selected"
+  | "layer"
+  | "position"
+  | "mark"
+  | "overlay"
+  | "reveal"
+  | "status";
+
+/** What a view that draws over the picture offers to the view of the lines. */
+export interface Picker {
+  /** The lines that a click can hit, those that are drawn. */
+  pickable(lines: Float64Array): Float64Array;
+  /**
+   * Choose what a click at x, y hits, no farther than `nearest`.
+   *
+   * @returns Whether it chose something.
+   */
+  pick(x: number, y: number, reach: number, nearest: number): boolean;
+}
 
 /** What the host of the views is told, as a page's events carry it. */
 export interface LinkListener {
@@ -44,10 +65,21 @@ export class SessionLink {
   position = 0.5;
   /** Where the cross-section lies in the image, as the profile's view has it. */
   mark: number[] | null = null;
+  /** The names of the session's steps, the oldest first. */
+  steps: string[] = [];
+  /** What a view draws over the picture, such as ground truth; null for none. */
+  overlay: Overlay | null = null;
+  /** What the colors of the lines come from, or null where they have none. */
+  coloredBy: string | null = null;
+  /** The point that a view has asked to be brought into view. */
+  revealed: [number, number] = [0, 0];
+  picker: Picker | null = null;
   /** The message of the request that has failed, or "". */
   error = "";
   listener: LinkListener = {};
   private pending = 0;
+  /** The changes that wait for one another, so that each reads the last one. */
+  private queue: Promise<void> = Promise.resolve();
   private readonly views = new Set<(what: Changed) => void>();
   private pictures: { key: string; image: Promise<Gray> } | null = null;
   /** Whether a change that is told of is being read. */
@@ -132,7 +164,57 @@ export class SessionLink {
   }
 
   detect(): Promise<void> {
-    return this.run(() => this.detectNow());
+    return this.queued(() => this.detectNow());
+  }
+
+  /**
+   * Send the requests that change the session's settings, one after the other,
+   * then read it and detect where the change has dropped the lines.
+   */
+  change(requests: Header[]): Promise<void> {
+    return this.queued(async () => {
+      try {
+        for (const header of requests) {
+          await this.ask(header);
+        }
+      } finally {
+        // the controls state what the session holds, after a refusal too
+        await this.read(false, true);
+      }
+    });
+  }
+
+  /** Send a request that changes lines, then read what has become of them. */
+  apply(header: Header): Promise<void> {
+    return this.queued(async () => {
+      try {
+        await this.ask(header);
+      } finally {
+        await this.read(true, false);
+      }
+    });
+  }
+
+  /** Draw something over the picture in every view of the lines. */
+  setOverlay(overlay: Overlay | null): void {
+    if (overlay !== null || this.overlay !== null) {
+      this.overlay = overlay;
+      this.tell("overlay");
+    }
+  }
+
+  /** State what the lines' colors come from, or with null that they have none. */
+  setColoredBy(from: string | null): void {
+    if (from !== this.coloredBy) {
+      this.coloredBy = from;
+      this.tell("overlay");
+    }
+  }
+
+  /** Ask every view of the lines to bring a point into view. */
+  reveal(x: number, y: number): void {
+    this.revealed = [x, y];
+    this.tell("reveal");
   }
 
   /** Set the end points of a line, as a step of the session. */
@@ -140,6 +222,7 @@ export class SessionLink {
     return this.run(async () => {
       const reply = await this.ask({ op: "set_line", line, endpoints: ends });
       this.take(new Float64Array(reply.buffers[0]), true);
+      this.steps = (reply.header.steps ?? []) as string[];
       this.tell("lines");
     });
   }
@@ -229,6 +312,18 @@ export class SessionLink {
     }
   }
 
+  /** Run `work` once the changes before it are done; busy until then. */
+  private queued(work: () => Promise<void>): Promise<void> {
+    this.pending += 1;
+    this.tell("status");
+    const done = this.queue.then(() => this.run(work));
+    this.queue = done.then(() => {
+      this.pending -= 1;
+      this.tell("status");
+    });
+    return this.queue;
+  }
+
   private async follow(): Promise<void> {
     this.syncing = true;
     this.tell("status");
@@ -267,6 +362,7 @@ export class SessionLink {
       }
     }
     this.generation += 1;
+    this.steps = (found.header.steps ?? []) as string[];
     this.take(
       found.header.lines === null ? null : new Float64Array(found.buffers[0]),
       edited,
@@ -281,7 +377,11 @@ export class SessionLink {
 
   private async detectNow(): Promise<void> {
     const reply = await this.ask({ op: "detect", layers: [] });
+    if (reply.header.status === "superseded") {
+      return; // a newer detection, of this view or another, takes its place
+    }
     this.generation += 1;
+    this.steps = [];
     this.take(new Float64Array(reply.buffers[0]), false);
     this.tell("lines");
     this.listener.detected?.(this.lines.length / 6);

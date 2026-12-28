@@ -1,8 +1,8 @@
 # analyzer-views Specification
 
 ## Purpose
-Single parts of the analyzer's front end show a session or numbers, in a page
-of one's own or in a notebook.
+Single parts of the analyzer's front end show and change a session or numbers,
+in a page of one's own or in a notebook.
 
 ## Requirements
 
@@ -83,3 +83,34 @@ session.
 #### Scenario: In a notebook
 - **WHEN** a `ProfileView` follows a `LineView` and the full profile is shown
 - **THEN** the mark of the cross-section is the same in both
+
+### Requirement: A panel changes the session
+The script of the front end SHALL define the elements `lsfm-table`,
+`lsfm-detector`, `lsfm-tools` and `lsfm-evaluation`, and `lsfm_analyzer.views`
+SHALL provide `LineTable`, `DetectorPanel`, `ToolPanel` and `EvaluationView`.
+They SHALL share the session and the selected line with the other parts. A
+change in the detector's panel SHALL detect again, a run of a tool SHALL be a
+step that can be taken back, and a tool panel SHALL show only the named tools
+and report a name the session has none of. The table SHALL also show lines that
+are handed to it, without a session.
+
+#### Scenario: One tool alone
+- **WHEN** a tool panel is made for one tool and the tool is run
+- **THEN** the panel shows only that tool, the step is in the session, and
+  `Undo` takes it back
+
+#### Scenario: A detector setting is changed
+- **WHEN** a parameter is set in the detector's panel
+- **THEN** the session has it, detects again, and the other parts show the lines
+
+#### Scenario: Evaluation is drawn in the lines
+- **WHEN** ground truth is loaded in the evaluation panel and evaluated
+- **THEN** the views of the lines that share its session draw the truth lines
+  and color their lines by the scores
+
+### Requirement: A part is used in an application of one's own
+The examples SHALL hold a web app and a notebook made of the parts.
+
+#### Scenario: The example web app
+- **WHEN** the example web app serves a session
+- **THEN** its page shows the lines, the panels and the surface of that session

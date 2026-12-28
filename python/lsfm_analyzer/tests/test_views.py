@@ -17,7 +17,15 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from lsfm_analyzer import Session
-from lsfm_analyzer.views import LineView, ProfileView, SurfaceView
+from lsfm_analyzer.views import (
+    DetectorPanel,
+    EvaluationView,
+    LineTable,
+    LineView,
+    ProfileView,
+    SurfaceView,
+    ToolPanel,
+)
 
 
 def _pixels() -> NDArray[np.uint8]:
@@ -227,3 +235,46 @@ class TestProfileViews:
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+class TestPanels:
+    def test_the_table_and_panels_follow_the_selection_of_the_lines(self) -> None:
+        session = _session()
+        lines = LineView(session)
+        table = LineTable(session, follow=lines)
+        tools = ToolPanel(session, follow=lines)
+
+        lines.selected = 1
+
+        assert table.selected == 1
+        assert tools.selected == 1
+
+    def test_a_panel_shows_only_the_tools_it_is_given(self) -> None:
+        panel = ToolPanel(_session(), tools=["Optimize position"])
+
+        assert panel.tools == ["Optimize position"]
+
+    def test_an_unknown_tool_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="no tool None such"):
+            ToolPanel(_session(), tools=["None such"])
+
+    def test_an_evaluation_shares_what_it_draws(self) -> None:
+        session = _session()
+        lines = LineView(session)
+        evaluation = EvaluationView(session, follow=lines)
+
+        evaluation.overlay = {"alone": False}
+
+        assert lines.overlay == {"alone": False}
+
+    def test_a_panel_works_on_a_session(self) -> None:
+        with pytest.raises(ValueError, match="session"):
+            DetectorPanel(np.zeros((2, 4)))  # type: ignore[arg-type]
+
+    def test_a_table_of_numbers_keeps_its_lines(self) -> None:
+        table = LineTable([[0.0, 0.0, 10.0, 0.0]])
+
+        assert table.lines is not None
+        assert table.lines.tolist() == [[0.0, 0.0, 10.0, 0.0, 0.0, 1.0]]
+        with pytest.raises(ValueError, match="session"):
+            _ = table.session

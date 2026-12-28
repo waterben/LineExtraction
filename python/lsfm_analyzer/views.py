@@ -1,8 +1,9 @@
-"""The views of the Line Analyzer on their own, as notebook widgets.
+"""The parts of the Line Analyzer on their own, as notebook widgets.
 
 A view shows a session in the kernel, or numbers it is handed and then needs
-none. Views of one session follow it; ``follow`` links a view's selected line to
-another's, and marks in the lines where a profile's cross-section lies.
+none; a panel changes a session. Parts of one session follow it; ``follow`` links
+a part's selected line to another's, marks in the lines where a profile's
+cross-section lies and draws in them what an evaluation shows.
 
 Usage::
 
@@ -18,12 +19,16 @@ Usage::
     ipywidgets.VBox([ipywidgets.HBox([lines, surface]), profile])
 
     LineView(image, segments)  # your own picture and lines, without a session
+
+    ToolPanel(session, tools=["Optimize position"], follow=lines)  # one tool alone
+    EvaluationView(session, follow=lines)  # ground truth, drawn in the lines
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -31,10 +36,19 @@ import numpy as np
 import traitlets
 from numpy.typing import ArrayLike, NDArray
 
+from lsfm_analyzer.installed import add_installed_tools
 from lsfm_analyzer.session import AnalyzerError, QualitySurface, Session
 from lsfm_analyzer.widget import SessionWidget, picture_of
 
-__all__ = ["LineView", "ProfileView", "SurfaceView"]
+__all__ = [
+    "DetectorPanel",
+    "EvaluationView",
+    "LineTable",
+    "LineView",
+    "ProfileView",
+    "SurfaceView",
+    "ToolPanel",
+]
 
 
 class _View(SessionWidget):
@@ -52,6 +66,8 @@ class _View(SessionWidget):
     data = traitlets.Dict().tag(sync=True)
     #: Where a profile's cross-section lies in the image, x1, y1, x2, y2.
     mark = traitlets.List(traitlets.Float()).tag(sync=True)
+    #: What an evaluation draws over the picture, as the front end holds it.
+    overlay = traitlets.Dict().tag(sync=True)
 
     def __init__(
         self,
@@ -74,7 +90,7 @@ class _View(SessionWidget):
         if session is not None:
             self._serve(session)
         if follow is not None:
-            for name in ("selected", "layer", "mark"):
+            for name in ("selected", "layer", "mark", "overlay"):
                 self._links.append(traitlets.link((follow, name), (self, name)))
 
     @staticmethod
@@ -115,7 +131,25 @@ class _View(SessionWidget):
         return None
 
 
-class LineView(_View):
+class _LinesView(_View):
+    """A part that shows lines, of a session or of numbers."""
+
+    @property
+    def lines(self) -> NDArray[np.float64] | None:
+        """The lines shown, ``(n, 6)``; set them for a view of numbers."""
+        if self.session_or_none is not None:
+            return super().lines
+        return np.frombuffer(self.data["lines"], dtype="<f8").reshape(-1, 6).copy()
+
+    @lines.setter
+    def lines(self, value: ArrayLike) -> None:
+        if self.session_or_none is not None:
+            raise ValueError("a session has its own lines")
+        self.selected = -1
+        self.data = {**self.data, "lines": _rows(value).tobytes()}
+
+
+class LineView(_LinesView):
     """An image or a layer with its lines, which a person selects and drags.
 
     Of a session, a drag is a step that ``undo`` takes back, and :attr:`lines`
@@ -173,20 +207,6 @@ class LineView(_View):
             "lines", session, follow=follow, layer=layer, height=height, data=data
         )
         self.arrows = arrows
-
-    @property
-    def lines(self) -> NDArray[np.float64] | None:
-        """The lines shown, ``(n, 6)``; set them for a view of numbers."""
-        if self.session_or_none is not None:
-            return super().lines
-        return np.frombuffer(self.data["lines"], dtype="<f8").reshape(-1, 6).copy()
-
-    @lines.setter
-    def lines(self, value: ArrayLike) -> None:
-        if self.session_or_none is not None:
-            raise ValueError("a session has its own lines")
-        self.selected = -1
-        self.data = {**self.data, "lines": _rows(value).tobytes()}
 
     def _still(self) -> str | None:
         if self.session_or_none is None:
@@ -287,6 +307,147 @@ class ProfileView(_View):
             data=data,
         )
         self.full = full
+
+
+class LineTable(_LinesView):
+    """The lines as a table, whose rows select them.
+
+    Of a session the table follows it; of numbers, :attr:`lines` can be set.
+    """
+
+    def __init__(
+        self,
+        source: Session | ArrayLike,
+        *,
+        follow: _View | None = None,
+        height: int = 300,
+    ) -> None:
+        """Make the table.
+
+        :param source: A session, or lines of your own: ``(n, 6)`` rows of x1,
+            y1, x2, y2 and a normal, or ``(n, 4)``.
+        :param follow: A part of the same session, whose selected line this one
+            shows.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If the lines are no rows of 4 or 6, or ``follow`` is
+            of another session.
+        """
+        data: dict[str, Any] | None = None
+        session: Session | None = None
+        if isinstance(source, Session):
+            session = source
+        else:
+            data = {"lines": _rows(source).astype("<f8").tobytes()}
+        super().__init__(
+            "table", session, follow=follow, layer="image", height=height, data=data
+        )
+
+
+class _Panel(_View):
+    """A panel, which changes a session and so takes no numbers."""
+
+    def __init__(
+        self,
+        part: str,
+        session: Session,
+        *,
+        follow: _View | None,
+        height: int,
+    ) -> None:
+        if not isinstance(session, Session):
+            raise ValueError("a panel works on a session")
+        super().__init__(
+            part, session, follow=follow, layer="image", height=height, data=None
+        )
+
+
+class DetectorPanel(_Panel):
+    """The preprocessing and the detector with its preset, profile and parameters.
+
+    A change detects again, and the other parts of the session show the lines.
+    """
+
+    def __init__(
+        self,
+        session: Session,
+        *,
+        follow: _View | None = None,
+        height: int = 560,
+    ) -> None:
+        """Make the panel.
+
+        :param session: The session to change.
+        :param follow: A part of the same session, whose selected line this one
+            shares.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If ``follow`` is of another session.
+        """
+        super().__init__("detector", session, follow=follow, height=height)
+
+
+class ToolPanel(_Panel):
+    """The forms of a session's tools, of all of them or of the named ones.
+
+    A run is a step that **Undo** takes back, and works on the selected line
+    where the tool asks for it. The tools that installed packages declare are
+    added to the session.
+    """
+
+    #: The names of the tools shown, all of them where empty.
+    tools = traitlets.List(traitlets.Unicode()).tag(sync=True)
+
+    def __init__(
+        self,
+        session: Session,
+        *,
+        tools: Sequence[str] | None = None,
+        follow: _View | None = None,
+        height: int = 360,
+    ) -> None:
+        """Make the panel.
+
+        :param session: The session to work on.
+        :param tools: The names of the tools to show, such as ``["Optimize
+            position"]``, by default all of them.
+        :param follow: A part of the same session, whose selected line the tools
+            work on.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If a name is no tool of the session, or ``follow``
+            is of another session.
+        """
+        add_installed_tools(session)
+        names = [] if tools is None else list(tools)
+        known = {info.name for info in session.tools()}
+        unknown = [name for name in names if name not in known]
+        if unknown:
+            raise ValueError(f"the session has no tool {', '.join(unknown)}")
+        super().__init__("tools", session, follow=follow, height=height)
+        self.tools = names
+
+
+class EvaluationView(_Panel):
+    """The ground truth of a session, the scores and the inspector.
+
+    The truth lines and the colors are drawn by the line views that follow this
+    one, or that this one follows. A truth line is chosen in the list.
+    """
+
+    def __init__(
+        self,
+        session: Session,
+        *,
+        follow: _View | None = None,
+        height: int = 560,
+    ) -> None:
+        """Make the view.
+
+        :param session: The session to evaluate.
+        :param follow: A part of the same session, such as the lines, which then
+            draw the ground truth.
+        :param height: The height in CSS pixels.
+        :raises ValueError: If ``follow`` is of another session.
+        """
+        super().__init__("evaluation", session, follow=follow, height=height)
 
 
 def _gray(

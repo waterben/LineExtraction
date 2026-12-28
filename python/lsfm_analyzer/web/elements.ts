@@ -1,7 +1,9 @@
 /**
- * The views on their own as a page and a notebook use them: the elements
- * `<lsfm-session>`, `<lsfm-lines>`, `<lsfm-surface>` and `<lsfm-profile>`, and
- * the rendering of a widget that shows one view.
+ * The parts on their own as a page and a notebook use them: the elements
+ * `<lsfm-session>`, the views `<lsfm-lines>`, `<lsfm-surface>` and
+ * `<lsfm-profile>`, the panels `<lsfm-table>`, `<lsfm-detector>`,
+ * `<lsfm-tools>` and `<lsfm-evaluation>`, and the rendering of a widget that
+ * shows one part.
  *
  * The views inside one `<lsfm-session url="ws://.../ws?token=...">` share its
  * session and view state. A view also takes numbers in its `data` property,
@@ -10,7 +12,7 @@
  * `index` and its numbers as `line`, or the index -1 alone.
  */
 
-import type { Gray } from "./canvas";
+import type { Gray, Overlay } from "./canvas";
 import { SessionLink, type LinkListener } from "./link";
 import {
   LinesPart,
@@ -20,6 +22,7 @@ import {
   type Part,
   type SurfaceData,
 } from "./parts";
+import { DetectorPart, EvaluationPart, TablePart, ToolsPart } from "./panels";
 import type { ProfileData } from "./profile";
 import {
   bytesOf,
@@ -307,10 +310,104 @@ export function registerElements(): void {
     }
   }
 
+  class TableElement extends ViewElement<TablePart, { lines: ArrayLike<number> }> {
+    protected make(): TablePart {
+      return new TablePart(this);
+    }
+
+    protected give(part: TablePart, data: { lines: ArrayLike<number> } | null): void {
+      if (data !== null) {
+        const local = new SessionLink(null);
+        local.listener = told(this);
+        local.give(null, Float64Array.from(data.lines));
+        part.bind(local);
+      } else if (part.local) {
+        part.bind(null);
+      }
+    }
+  }
+
+  /** A panel that changes a session, and so takes no numbers. */
+  abstract class PanelElement<P extends Part> extends ViewElement<P, never> {
+    protected give(): void {}
+  }
+
+  class DetectorElement extends PanelElement<DetectorPart> {
+    protected make(): DetectorPart {
+      return new DetectorPart(this);
+    }
+  }
+
+  class ToolsElement extends PanelElement<ToolsPart> {
+    static readonly observedAttributes = ["tools"];
+
+    protected make(): ToolsPart {
+      return new ToolsPart(this);
+    }
+
+    protected override bound(part: ToolsPart, link: SessionLink | null): void {
+      this.apply();
+      part.bind(link);
+    }
+
+    attributeChangedCallback(): void {
+      this.apply();
+    }
+
+    private apply(): void {
+      const named = this.getAttribute("tools");
+      this.view?.choose(named === null ? null : toolNames(named));
+    }
+  }
+
+  class EvaluationElement extends PanelElement<EvaluationPart> {
+    protected make(): EvaluationPart {
+      return new EvaluationPart(this);
+    }
+  }
+
   customElements.define("lsfm-session", SessionElement);
   customElements.define("lsfm-lines", LinesElement);
   customElements.define("lsfm-surface", SurfaceElement);
   customElements.define("lsfm-profile", ProfileElement);
+  customElements.define("lsfm-table", TableElement);
+  customElements.define("lsfm-detector", DetectorElement);
+  customElements.define("lsfm-tools", ToolsElement);
+  customElements.define("lsfm-evaluation", EvaluationElement);
+}
+
+/** The names of tools that are written with commas between them. */
+function toolNames(text: string): string[] {
+  return text
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+}
+
+/** An overlay as the widget holds it, or null for none. */
+function asOverlay(held: Record<string, unknown>): Overlay | null {
+  if (held.truth === undefined) {
+    return null;
+  }
+  const bytes = (value: unknown) =>
+    value === null ? null : new Uint8Array(bytesOf(value as Binary));
+  return {
+    truth: new Float32Array(bytesOf(held.truth as Binary)),
+    missed: bytes(held.missed),
+    unmatched: bytes(held.unmatched),
+    chosen: held.chosen as Overlay["chosen"],
+    alone: held.alone === true,
+  };
+}
+
+/** Tell a widget what an evaluation draws over the picture, for its followers. */
+function shareOverlay(model: Model, link: SessionLink): void {
+  const overlay = link.overlay;
+  model.set(
+    "overlay",
+    overlay === null ? {} : { ...overlay, coloredBy: link.coloredBy },
+  );
+  model.save_changes();
 }
 
 /** A value of a widget that holds bytes, as floats. */
@@ -347,7 +444,15 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
   const box = document.createElement("div");
   box.style.height = `${Number(model.get("height"))}px`;
   el.append(box);
-  const kinds = { lines: LinesPart, surface: SurfacePart, profile: ProfilePart };
+  const kinds = {
+    lines: LinesPart,
+    surface: SurfacePart,
+    profile: ProfilePart,
+    table: TablePart,
+    detector: DetectorPart,
+    tools: ToolsPart,
+    evaluation: EvaluationPart,
+  };
   const part: Part = new kinds[model.get("_part") as keyof typeof kinds](box);
   const given = () => (model.get("data") ?? {}) as Record<string, unknown>;
   const remove: (() => void)[] = [() => box.remove(), () => part.dispose()];
@@ -365,15 +470,20 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
       }
       const link = new SessionLink(null);
       link.listener = { selected: (line) => select(line) };
-      const image = data.image as { pixels: Binary; width: number; height: number };
-      const gray: Gray = {
-        pixels: new Uint8Array(bytesOf(image.pixels)),
-        width: image.width,
-        height: image.height,
-      };
+      const image = data.image as
+        | { pixels: Binary; width: number; height: number }
+        | undefined;
+      const gray: Gray | null =
+        image === undefined
+          ? null
+          : {
+              pixels: new Uint8Array(bytesOf(image.pixels)),
+              width: image.width,
+              height: image.height,
+            };
       link.give(gray, floats(data.lines as Binary));
       link.select(Number(model.get("selected")), false);
-      (part as LinesPart).bind(link);
+      (part as LinesPart | TablePart).bind(link);
       current = link;
     };
     let current: SessionLink | null = null;
@@ -408,6 +518,8 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
       } else if (what === "mark" && part instanceof ProfilePart) {
         model.set("mark", link.mark ?? []);
         model.save_changes();
+      } else if (what === "overlay" && part instanceof EvaluationPart) {
+        shareOverlay(model, link);
       }
     });
     link.show(String(model.get("layer")));
@@ -423,11 +535,29 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
     model.on("change:selected", follow);
     model.on("change:layer", layer);
     model.on("msg:custom", reload);
+    if (part instanceof ToolsPart) {
+      const chosen = () => {
+        const names = (model.get("tools") ?? []) as string[];
+        part.choose(names.length === 0 ? null : names);
+      };
+      model.on("change:tools", chosen);
+      chosen();
+      remove.push(() => model.off("change:tools", chosen));
+    }
     part.bind(link);
     if (part instanceof ProfilePart) {
       remove.push(linkFull(model, part));
     }
     if (part instanceof LinesPart) {
+      // what an evaluation in another widget draws over the picture
+      const overlay = () => {
+        const held = (model.get("overlay") ?? {}) as Record<string, unknown>;
+        link.setOverlay(asOverlay(held));
+        link.setColoredBy((held.coloredBy as string | null) ?? null);
+      };
+      model.on("change:overlay", overlay);
+      overlay();
+      remove.push(() => model.off("change:overlay", overlay));
       // where the profile's view of another widget has its cross-section
       const mark = () => {
         const ends = (model.get("mark") ?? []) as number[];

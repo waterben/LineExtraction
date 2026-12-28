@@ -17,7 +17,7 @@ import {
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView, type Surface } from "./surface";
 
 /** The styles of every view on its own. */
-const PART_STYLE = `
+export const PART_STYLE = `
   :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .part {
     display: flex;
@@ -120,6 +120,7 @@ export abstract class Part {
       "selected",
       "position",
       "mark",
+      "overlay",
       "status",
     ] as const) {
       this.changed(what);
@@ -127,6 +128,11 @@ export abstract class Part {
     if (link?.live) {
       void link.open();
     }
+  }
+
+  /** Whether the view shows numbers that were handed to it. */
+  get local(): boolean {
+    return this.link !== null && !this.link.live;
   }
 
   /** Stop showing and give back what the browser holds for the view. */
@@ -192,11 +198,6 @@ export class LinesPart extends Part {
     });
   }
 
-  /** Whether the view shows numbers that were handed to it. */
-  get local(): boolean {
-    return this.link !== null && !this.link.live;
-  }
-
   /** Show the prepared image, "image", or a layer, in every view of the link. */
   show(layer: string): void {
     this.link?.show(layer);
@@ -221,17 +222,28 @@ export class LinesPart extends Part {
       this.canvas.setLines(link?.lines ?? new Float64Array());
       this.canvas.select(link?.selected ?? -1);
       this.find("canvas").dataset.count = String((link?.lines.length ?? 0) / 6);
+      this.draw(); // the canvas has dropped what it knew of each line
       void this.showPicture();
     } else if (what === "selected") {
       this.reveal();
     } else if (what === "mark") {
       this.canvas.setMark(link?.mark ?? null);
+    } else if (what === "overlay") {
+      this.draw();
+    } else if (what === "reveal") {
+      this.canvas.reveal(...link!.revealed);
     } else if (what === "image" || what === "layer") {
       void this.showPicture();
       void this.showArrows();
     }
     const empty = (link?.image ?? null) === null;
     this.find("choose").hidden = !empty || !(link?.live ?? false);
+  }
+
+  /** Draw over the picture what another view of the link asks for. */
+  private draw(): void {
+    this.canvas.setOverlay(this.link?.overlay ?? null);
+    this.canvas.coloredBy(this.link?.coloredBy ?? null);
   }
 
   private async load(file: File | undefined): Promise<void> {
@@ -307,11 +319,17 @@ export class LinesPart extends Part {
     if (link === null) {
       return;
     }
-    const line = nearestLine(link.lines, x, y, reach);
+    const lines = link.picker?.pickable(link.lines) ?? link.lines;
+    const line = nearestLine(lines, x, y, reach);
+    const away = (index: number) =>
+      Math.sqrt(distanceSquared(lines, 6 * index, x, y));
+    // a truth line can be chosen too; where it alone is hit, the line stays
+    const nearest = line < 0 ? Infinity : away(line) + reach / 2;
+    if (link.picker?.pick(x, y, reach, nearest) && line < 0) {
+      return;
+    }
     // a click on the selected line, or on its handle, changes nothing
     if (grabbed) {
-      const away = (index: number) =>
-        Math.sqrt(distanceSquared(link.lines, 6 * index, x, y));
       if (line < 0 || away(link.selected) <= away(line) + reach / PICK_DISTANCE) {
         return;
       }
