@@ -47,6 +47,7 @@ import {
   type Model,
   type Reply,
   type Transport,
+  ownNotice,
   textOf,
   webSocketTransport,
   widgetTransport,
@@ -2005,7 +2006,11 @@ export function mount(
   } catch (error) {
     root.querySelector('[data-testid="error"]')!.textContent = String(error);
   }
-  transport.follow?.((edited) => viewer?.sync(edited));
+  transport.follow?.((notice) => {
+    if (ownNotice(notice)) {
+      viewer?.sync(notice.edited === true);
+    }
+  });
   return {
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
