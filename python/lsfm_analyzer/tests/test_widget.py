@@ -10,6 +10,7 @@ import base64
 import gc
 import io
 import sys
+from importlib.metadata import EntryPoint
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,14 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm_analyzer import AnalyzerError, Change, Session, Tool, ToolView
+from lsfm_analyzer import (
+    AnalyzerError,
+    Change,
+    Session,
+    Tool,
+    ToolView,
+    installed,
+)
 from lsfm_analyzer.widget import AnalyzerWidget
 
 
@@ -538,6 +546,28 @@ class TestPicture:
 
         assert shown is not None and shown.shape == (410, 1024, 3)
         assert _line_pixels(shown) > 100
+
+
+class _Installed(Tool):
+    """A tool an installed package declares."""
+
+    name = "Installed"
+
+    def run(self, view: ToolView) -> None:
+        return None
+
+
+class TestInstalledTools:
+    @pytest.mark.parametrize("given", [None, Session])
+    def test_a_widget_adds_them_to_the_session_it_shows(
+        self, monkeypatch: pytest.MonkeyPatch, given: type[Session] | None
+    ) -> None:
+        entry = EntryPoint("one", f"{__name__}:_Installed", installed.TOOL_GROUP)
+        monkeypatch.setattr(installed, "entry_points", lambda *, group: [entry])
+
+        widget = AnalyzerWidget(session=None if given is None else given())
+
+        assert widget.session.tools()[-1].name == "Installed"
 
 
 class TestScript:

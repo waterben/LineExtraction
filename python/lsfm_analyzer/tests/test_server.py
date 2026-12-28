@@ -30,6 +30,7 @@ from lsfm_analyzer import (
     Session,
     Tool,
     ToolView,
+    installed,
     server,
 )
 from PIL import Image
@@ -697,6 +698,7 @@ def declaring(
         return [entry for entry in found if entry.group == group]
 
     monkeypatch.setattr(server, "entry_points", entry_points)
+    monkeypatch.setattr(installed, "entry_points", entry_points)
 
 
 class TestInstalledTools:
@@ -761,7 +763,7 @@ class TestInstalledNames:
     ) -> None:
         declaring(monkeypatch, taken=f"{__name__}:NamedLikeABuiltIn")
         with caplog.at_level(logging.WARNING):
-            server._add_installed_tools(Session())
+            installed.add_installed_tools(Session())
         assert "cannot add the tool 'taken'" in caplog.text
 
 

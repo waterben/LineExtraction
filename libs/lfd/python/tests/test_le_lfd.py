@@ -718,6 +718,45 @@ class TestLineGraphMatcher:
         again = matcher.match(a, graph_a, frozen, b, graph_b, spread)
         np.testing.assert_array_equal(again.lines, matches.lines)
 
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_takes_points_both_images_show(self, suffix: str) -> None:
+        # the same group of segments twice, which only points tell apart
+        group = _random_end_points(30, 3)
+        end_points = np.concatenate([group, group + [600, 0, 600, 0]])
+        order = np.random.default_rng(4).permutation(len(end_points))
+        shift = np.array([7, -3, 7, -3])
+        a, graph_a = _view(end_points, suffix)
+        b, graph_b = _view(end_points[order] + shift, suffix)
+        rows = np.full((len(end_points), 8), np.sqrt(0.125))
+        points_a = (end_points[:, :2] + end_points[:, 2:]) / 2
+        points_b = points_a + shift[:2]
+
+        matcher = getattr(le_lfd, f"LineGraphMatcher{suffix}")()
+        images = (a, graph_a, rows, b, graph_b, rows)
+        matches = matcher.match(*images, points_a, points_b)
+        assert len(matches.lines) >= 58
+        np.testing.assert_array_equal(order[matches.lines[:, 1]], matches.lines[:, 0])
+        views = matcher.match_views(
+            matcher.prepare(a, graph_a, rows),
+            matcher.prepare(b, graph_b, rows),
+            points_a=points_a,
+            points_b=points_b,
+        )
+        np.testing.assert_array_equal(views.lines, matches.lines)
+
+        empty = np.empty((0, 2))
+        np.testing.assert_array_equal(
+            matcher.match(*images, empty, empty).lines, matcher.match(*images).lines
+        )
+        for bad in (
+            (points_a, None),
+            (points_a, points_b[:5]),
+            (points_a[:, :1], points_b[:, :1]),
+            (points_a.astype(np.int64), points_b),
+        ):
+            with pytest.raises(ValueError):
+                matcher.match(*images, *bad)
+
     def test_matches_junctions_of_a_shifted_image(self) -> None:
         views = []
         for shift in (0, 9):

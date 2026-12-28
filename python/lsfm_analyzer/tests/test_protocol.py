@@ -495,6 +495,7 @@ class TestRequests:
                     "choices": None,
                 }
             ],
+            "follows": False,
         }
 
     def test_a_tool_is_run(self) -> None:

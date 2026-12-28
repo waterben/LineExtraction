@@ -179,6 +179,25 @@ py_binary(
     ],
 )
 
+py_test(
+    name = "test_line_graph_points",
+    srcs = [
+        "tests/test_line_graph_points.py",
+        "tools/line_graph_benchmark.py",
+    ],
+    main = "tests/test_line_graph_points.py",
+    deps = [
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
 # Detector statistics — accuracy evaluation across datasets
 # Usage:
 #   bazel run //evaluation/python:detector_statistics -- \

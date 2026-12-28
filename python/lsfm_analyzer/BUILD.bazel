@@ -10,8 +10,10 @@ py_library(
         "__init__.py",
         "comparison.py",
         "export.py",
+        "installed.py",
         "parameter_search.py",
         "protocol.py",
+        "results.py",
         "session.py",
         "tools.py",
     ],
@@ -139,6 +141,19 @@ py_test(
     deps = [
         ":lsfm_analyzer",
         "//libs/geometry/python:le_geometry_py",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_tool_results",
+    srcs = ["tests/test_tool_results.py"],
+    # its limits are checked against the code
+    data = ["README.md"],
+    main = "tests/test_tool_results.py",
+    deps = [
+        ":lsfm_analyzer",
         "@pip//numpy",
         "@pip//pytest",
     ],

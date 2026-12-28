@@ -26,12 +26,12 @@ import le_imgproc
 import le_lsd
 
 from lsfm_analyzer.export import comparison_latex, lines_csv
+from lsfm_analyzer.results import ToolResult
 from lsfm_analyzer.tools import (
     FilterBySignificance,
     FlipDirection,
     FlipNormals,
     JoinBrokenLines,
-    Lines,
     OptimizePosition,
     Tool,
     ToolInfo,
@@ -40,6 +40,7 @@ from lsfm_analyzer.tools import (
     declared,
     describe,
     segment_of,
+    split,
 )
 
 _LOG = logging.getLogger(__name__)
@@ -207,8 +208,8 @@ class Change:
     :param revision: The session's :attr:`~Session.revision` after the call.
     :param parts: What changed, of ``"image"``, ``"settings"`` (preprocessing,
         detector and parameters), ``"detection"`` (a detection's lines),
-        ``"lines"`` (a step, an undo or a repetition), ``"truth"`` and
-        ``"tools"``.
+        ``"lines"`` (a step, an undo or a repetition), ``"truth"``,
+        ``"tools"`` and ``"results"`` (what the tools show).
     :param keeps_selection: Whether a view may keep a selected line: the lines
         are the same, or were changed in place with their number kept.
     :param from_listener: Whether a listener made the change while it was being
@@ -868,6 +869,8 @@ class Session:
         # lines of this detection
         self._repeatable: list[tuple[str, dict[str, object]]] = []
         self._repeated = False
+        # what the tools show of these lines, by tool name
+        self._results: dict[str, tuple[ToolResult, ...]] = {}
         # by name, the built-in ones first; a run works on a copy of a tool
         self._tools: dict[str, Tool] = {kind.name: kind() for kind in _BUILT_IN}
         # the ground truth lines by image name, and the chosen name
@@ -1513,8 +1516,15 @@ class Session:
             self._repeatable = [s.again for s in self._steps if s.again is not None]
         self._repeated = False
         self._lines = None
+        self._drop_results()
         self._steps.clear()
         self._replaced.clear()
+
+    def _drop_results(self) -> None:
+        """Forget what the tools show, as it was of other lines."""
+        if self._results:
+            self._touched.add("results")
+            self._results.clear()
 
     def _row(self, line: object) -> tuple[NDArray[np.float64], int]:
         """Find a line by its index.
@@ -2026,6 +2036,8 @@ class Session:
         if any(tool.name == kind.name for kind in _BUILT_IN):
             raise AnalyzerError(f"the tool {tool.name!r} is built in and stays")
         self._tools[tool.name] = tool
+        if self._results.pop(tool.name, None):
+            self._touched.add("results")
         self._touched.add("tools")
 
     @_locked
@@ -2040,19 +2052,35 @@ class Session:
         values: Mapping[str, object] | None = None,
         *,
         selected: int | np.integer[Any] | None = None,
-    ) -> None:
-        """Run a tool on the lines, as one step named after it.
+    ) -> tuple[ToolResult, ...]:
+        """Run a tool: new lines become one step named after it.
 
-        A tool that returns nothing, or the lines as they are, makes no step.
+        A tool that returns no lines, or the lines as they are, makes no step.
+        What it shows besides lines is returned and, unless the tool follows the
+        selection, kept in :attr:`tool_results`.
 
         :param name: The name of one of :meth:`tools`.
         :param values: Its values by name; the others keep their defaults.
         :param selected: The row of the selected line, ``None`` or -1 for none.
+        :return: The results of the run besides lines, in the tool's order.
         :raises AnalyzerError: If there is no such tool or no lines, a value or
-            the selected line is none, the tool fails or it returns neither
-            :class:`~lsfm_analyzer.Lines` nor ``None``; the lines then stay.
+            the selected line is none, the tool fails, returns something else or
+            too much, or returns lines although it follows the selection; the
+            lines and results then stay.
         """
-        self._run(name, values, selected)
+        return self._run(name, values, selected)
+
+    @property
+    @_locked
+    def tool_results(self) -> dict[str, tuple[ToolResult, ...]]:
+        """What the tools show of the lines, by tool name.
+
+        A tool's latest run sets its results, one without results removes them.
+        Whatever changes or drops the lines removes those of the other tools. A
+        tool that follows the selection has none here: what it shows belongs to
+        the line that whoever ran it had selected.
+        """
+        return dict(self._results)
 
     def _run(
         self,
@@ -2061,11 +2089,12 @@ class Session:
         selected: int | np.integer[Any] | None,
         *,
         repeated: bool = False,
-    ) -> None:
+    ) -> tuple[ToolResult, ...]:
         """Run a tool as :meth:`run_tool` does.
 
         :param repeated: Whether :meth:`repeat_steps` runs it, which makes a
             step even of a run that changes nothing.
+        :return: The results of the run besides lines.
         """
         # compared one by one, so a name that cannot be hashed is refused too
         tool = next((one for key, one in self._tools.items() if key == name), None)
@@ -2104,17 +2133,18 @@ class Session:
             )
             names = [layer.name for layer in self.layers()]
             view = ToolView(lines, self._loaded(), chosen, self._layer, names)
-            result = run.run(view)
-            if result is not None and not isinstance(result, Lines):
-                raise TypeError(
-                    f"a tool returns Lines or None, not {type(result).__name__}"
-                )
+            follows = type(tool).follows
+            result, results = split(run.run(view))
+            if result is not None and follows:
+                raise TypeError("a tool that follows the selection returns no Lines")
         except Exception as error:  # a tool's own code
             raise AnalyzerError(
                 f"{name} failed: {type(error).__name__}: {error}"
             ) from error
         if result is None and not repeated:
-            return
+            if not follows:
+                self._keep(name, results)
+            return results
         arguments = [repr(name)]
         if given:
             pairs = ", ".join(f"{k!r}: {_literal(v)}" for k, v in given.items())
@@ -2132,6 +2162,16 @@ class Session:
         again = None if named else (name, given)
         changed = lines if result is None else result.lines
         self._commit(changed, name, code, again, repeated=repeated)
+        if not follows:
+            self._keep(name, results)
+        return results
+
+    def _keep(self, name: str, results: tuple[ToolResult, ...]) -> None:
+        """Set what a tool shows of the lines, its latest run last."""
+        if self._results.pop(name, None) or results:
+            self._touched.add("results")
+        if results:
+            self._results[name] = results
 
     def _commit(
         self,
@@ -2155,8 +2195,11 @@ class Session:
         if self._lines is None:
             raise AnalyzerError("there are no lines before a detect()")
         changed = np.array(lines, dtype=np.float64)
-        if not repeated and np.array_equal(changed, self._lines, equal_nan=True):
+        same = _same_lines(changed, self._lines)
+        if same and not repeated:
             return
+        if not same:
+            self._drop_results()
         self._replaced.append(self._lines)
         self._steps.append(_Step(name, code, again, repeated))
         self._lines = changed
@@ -2173,7 +2216,10 @@ class Session:
             if self._steps:
                 raise AnalyzerError(f"only the last {_UNDO_STEPS} steps can be undone")
             raise AnalyzerError("there is no step to undo")
-        self._lines = self._replaced.pop()
+        previous = self._replaced.pop()
+        if not _same_lines(previous, self._lines):
+            self._drop_results()
+        self._lines = previous
         self._touched.add("lines")
         # with the last repeated step gone, they may be repeated again
         if self._steps.pop().repeated and not any(s.repeated for s in self._steps):
