@@ -371,6 +371,9 @@ without colors, a gray array or a file of gray values, it raises
 `AnalyzerError`. The colors get their own noise, drawn when such a detector
 first needs it and kept until the image, the scale or the noise changes.
 `prepared_image` is the gray image whatever the detector.
+`session.has_colors` tells whether the loaded image has colors, and
+`session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
+blur applied.
 
 ## Comparing detectors
 
@@ -858,7 +861,8 @@ profiles can hold NaN.
 | --- | --- | --- |
 | `load_image` | [`array`]; one buffer | |
 | `image` | | array `image` |
-| `prepared_image` | | array `prepared_image` |
+| `prepared_image` | | `colored` (whether the image has colors), array `prepared_image` |
+| `color_image` | | array `color_image`, `(h, w, 3)` in RGB |
 | `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
 | `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
 | `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
@@ -1145,23 +1149,17 @@ The page at the server's address is one view on one session:
   profile has the controls disabled.
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
-  highest. The pointer reads the pixel's position and value.
+  highest, unless [`colors`](#display) chooses another map. The pointer reads
+  the pixel's position and value.
 - **Arrows** of the gradient are drawn in green over the image and under the
   lines while `arrows` beside `shown` is ticked, with the values `cell`,
   `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
-  with the image fitted, where a session's default is 1.
-- **Display**, a section that is closed at first, chooses how the lines are
-  drawn: `line color`, orange at first, for lines, normals and marks; `lines`,
-  which hides them, and a hidden line cannot be picked or dragged in the image;
-  `normals`, each from its line's middle, `normal length` image pixels long, 10
-  at first, from 1 to 99; and `marks`, a square at each line's start and an
-  arrowhead at its end. The selected line keeps its own color, and the lines of
-  `Show before` their cyan. `grid`, off at first, draws lines at round image
-  coordinates over the image and under the arrows and lines, 1, 2 or 5 times a
-  power of ten image pixels apart and at least 50 screen pixels, so that zooming
-  in makes them finer. The choices detect nothing and are not stored.
+  with the image fitted, where a session's default is 1. `color` draws them in
+  another color.
+- [**Display**](#display), a section that is closed at first, chooses how the
+  image and the lines are drawn.
 - **Inspect** a line: click it in the image or in the table below. It is marked
   in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
   deviation of the shown image or layer along the line shifted by -5 to 5
@@ -1179,6 +1177,36 @@ to drawing its lines. The page needs a browser with WebGL2. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
+
+### Display
+
+The choices of the section `Display` change what is drawn and nothing else:
+none of them detects, and none is stored.
+
+- **Image.** `image`, ticked at first, shows the image or the layer; without it
+  the lines, arrows and grid stand on the dark background. `in color` draws the
+  image of a color file or array in its colors, with the preprocessing applied;
+  it is disabled for an image without colors. A detector reads them or not as
+  before. `smooth` blends neighboring pixels where the image is zoomed in,
+  where else each pixel is a square of one value.
+- **Colors.** `colors` draws the image or the layer through a color map: `auto`,
+  the image gray and a layer in `jet`; `gray`; `jet`, blue to red; `hot`, black
+  over red and yellow to white; `cold`, black over blue and cyan to white; and
+  `hues`, round the circle of hues, for a layer of angles such as `dir`. An
+  image drawn `in color` keeps its colors.
+- **Lines.** `line color`, orange at first, for lines, normals and marks;
+  `lines`, which hides them, and a hidden line cannot be picked or dragged in
+  the image; `normals`, each from its line's middle, `normal length` image
+  pixels long, 10 at first, from 1 to 99; and `marks`, a square at each line's
+  start and an arrowhead at its end. The selected line keeps its own color, and
+  the lines of `Show before` their cyan.
+- **Grid.** `grid`, off at first, draws lines at round image coordinates over
+  the image and under the arrows and lines, 1, 2 or 5 times a power of ten
+  image pixels apart and at least 50 screen pixels, so that zooming in makes
+  them finer.
+- **View.** **Fit image** shows the whole image again, and **Zoom to line**
+  brings the selected line into the middle, as large as it fits with a margin
+  of 8 image pixels, at most 64 screen pixels per image pixel.
 
 ### The profile of a line
 

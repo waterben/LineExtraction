@@ -10,8 +10,10 @@
 
 import {
   ARROWS,
+  COLOR_MAPS,
   Canvas,
   DISPLAY,
+  type ColorMap,
   type Display,
   type Gray,
   PICK_DISTANCE,
@@ -106,6 +108,17 @@ const REPLACING = ["run_tool", "undo", "repeat_steps"];
 
 /** The least and the most of the normals' length. */
 const NORMAL_BOUNDS = [1, 99] as const;
+
+/** The choices of the display that are ticked or not. */
+const SWITCHES = [
+  "image",
+  "colors",
+  "smooth",
+  "lines",
+  "normals",
+  "marks",
+  "grid",
+] as const;
 
 /** The values of a move, with what each slider reaches in either direction. */
 const MOVES = {
@@ -302,6 +315,13 @@ ${SURFACE_HTML}      </div>
     <details data-testid="display">
       <summary data-testid="display-summary">Display</summary>
       <div class="switches">
+        <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-colors"> in color
+        </label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-smooth"> smooth
+        </label>
         <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
         <label class="check">
           <input type="checkbox" data-testid="show-normals"> normals
@@ -309,8 +329,13 @@ ${SURFACE_HTML}      </div>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
       </div>
+      <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
       <div data-testid="display-values"></div>
+      <div class="buttons">
+        <button type="button" data-testid="fit-image">Fit image</button>
+        <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
+      </div>
     </details>
     <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
@@ -455,6 +480,9 @@ class Viewer {
   /** Whether the session holds the lines of the last detection. */
   private detected = false;
   private prepared: Gray | null = null;
+  /** Whether the image has colors, and whether they are on the canvas. */
+  private colored = false;
+  private colorsShown = -1;
   private hover: { x: number; y: number } | null = null;
   private reading = false;
   /** The move of the selected line that is not kept yet. */
@@ -657,6 +685,7 @@ class Viewer {
         ]);
       if (picture.header.status === "ok") {
         this.hasImage = true;
+        this.colored = picture.header.colored === true;
         const prepared = grayOf(picture, 0);
         // where the image is not shown, the one held can be older than what the
         // arrows were computed from
@@ -666,6 +695,11 @@ class Viewer {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        // the colors can differ where the gray values do not
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers as Layer[]);
       this.showTools(tools.header.tools as ToolInfo[]);
@@ -1059,6 +1093,7 @@ class Viewer {
     }
     this.showBusy();
     void this.showPicture();
+    void this.showColors();
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
@@ -1266,11 +1301,26 @@ class Viewer {
       this.display = { ...this.display, ...change };
       this.canvas.show(this.display);
     };
-    for (const name of ["lines", "normals", "marks", "grid"] as const) {
+    for (const name of SWITCHES) {
       const input = this.find<HTMLInputElement>(`show-${name}`);
       input.checked = this.display[name];
-      input.addEventListener("change", () => choose({ [name]: input.checked }));
+      input.addEventListener("change", () => {
+        choose({ [name]: input.checked });
+        if (name === "colors") {
+          void this.showColors();
+        }
+      });
     }
+    const map = this.find<HTMLSelectElement>("color-map");
+    map.append(...COLOR_MAPS.map((name) => new Option(name)));
+    map.value = this.display.map;
+    map.addEventListener("change", () => choose({ map: map.value as ColorMap }));
+    this.find("fit-image").addEventListener("click", () => this.canvas.fit());
+    this.find("zoom-line").addEventListener("click", () => {
+      if (this.selected >= 0) {
+        this.canvas.zoomTo(this.shownEnds());
+      }
+    });
     const color = this.find<HTMLInputElement>("line-color");
     color.value = this.display.color;
     color.addEventListener("input", () => choose({ color: color.value }));
@@ -1516,6 +1566,7 @@ class Viewer {
   /** Enable what can change lines now. */
   private showEditing(): void {
     const editable = this.editable();
+    this.find<HTMLButtonElement>("zoom-line").disabled = this.selected < 0;
     this.find("lines-hint").hidden = this.selected >= 0;
     this.find("move-legend").textContent =
       this.selected < 0 ? "Selected line" : `Line ${this.selected}`;
@@ -1729,10 +1780,40 @@ class Viewer {
     this.arrowsShown = null;
     this.arrows.forget();
     this.canvas.setArrows(null);
+    this.colorsShown = -1;
+    this.canvas.setColors(null);
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+  }
+
+  /**
+   * Bring the image's colors to the canvas where they are asked for. While a
+   * change or a detection is unanswered, what follows it does so.
+   */
+  private async showColors(): Promise<void> {
+    const version = this.version;
+    const wanted = this.display.colors && this.hasImage && this.colored;
+    this.find<HTMLInputElement>("show-colors").disabled = this.hasImage && !this.colored;
+    if (!wanted || this.busy() || this.colorsShown === version) {
+      return;
+    }
+    this.colorsShown = version;
+    this.countFetching(1);
+    try {
+      const reply = await this.ask({ op: "color_image" });
+      if (this.version === version) {
+        this.canvas.setColors(grayOf(reply, 0));
+      }
+    } catch (error) {
+      this.colorsShown = -1;
+      if (!this.busy()) {
+        this.report(error, true);
+      }
+    } finally {
+      this.countFetching(-1);
+    }
   }
 
   /** Add the switch of the gradient arrows and the controls of their values. */
@@ -1748,6 +1829,18 @@ class Viewer {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
     control(box, "arrow-scaled", "scaled", "checkbox", entered("scaled"));
+    // how the arrows are drawn, which asks the session for nothing
+    const color = document.createElement("input");
+    color.type = "color";
+    color.dataset.testid = "arrow-color";
+    color.value = this.display.arrowColor;
+    color.addEventListener("input", () => {
+      this.display = { ...this.display, arrowColor: color.value };
+      this.canvas.show(this.display);
+    });
+    const colorLabel = document.createElement("label");
+    colorLabel.append("color", color);
+    box.append(colorLabel);
     this.showArrowValues();
     const switched = this.find<HTMLInputElement>("arrows");
     switched.addEventListener("change", () => {
@@ -1833,7 +1926,9 @@ class Viewer {
   private async preparedImage(): Promise<void> {
     this.imageStale = false; // a change from now on makes it stale again
     try {
-      this.prepared = grayOf(await this.ask({ op: "prepared_image" }), 0);
+      const reply = await this.ask({ op: "prepared_image" });
+      this.colored = reply.header.colored === true;
+      this.prepared = grayOf(reply, 0);
     } catch (error) {
       this.imageStale = true;
       throw error;
@@ -1857,6 +1952,7 @@ class Viewer {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors(); // only now is it known whether it has any
         }
         image = this.prepared!;
       } else {

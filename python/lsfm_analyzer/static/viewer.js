@@ -42,7 +42,13 @@ function nearestLine(lines, x, y, reach) {
 var GRID_SPACING = 50;
 var PICK_DISTANCE = 6;
 var GRAB_DISTANCE = 8;
+var COLOR_MAPS = ["auto", "gray", "jet", "hot", "cold", "hues"];
 var DISPLAY = {
+  image: true,
+  colors: false,
+  smooth: false,
+  map: "auto",
+  arrowColor: "#00e659",
   lines: true,
   normals: false,
   marks: false,
@@ -62,14 +68,30 @@ void main() {
 var IMAGE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D pixels;
-uniform bool colored;
+// a number of COLOR_MAPS, or 0 for the texture's own colors
+uniform int map;
 in vec2 uv;
 out vec4 color;
+vec3 ramp(float v) {
+  return clamp(3.0 * v - vec3(0.0, 1.0, 2.0), 0.0, 1.0);
+}
 void main() {
-  float v = texture(pixels, uv).r;
-  color = colored
-    ? vec4(clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0), 1.0)
-    : vec4(vec3(v), 1.0);
+  vec3 own = texture(pixels, uv).rgb;
+  float v = own.r;
+  vec3 shown = own;
+  if (map == 1) {
+    shown = vec3(v);
+  } else if (map == 2) {
+    shown = clamp(1.5 - abs(4.0 * v - vec3(3.0, 2.0, 1.0)), 0.0, 1.0);
+  } else if (map == 3) {
+    shown = ramp(v);
+  } else if (map == 4) {
+    shown = ramp(v).bgr;
+  } else if (map == 5) {
+    // round the circle of hues, for a layer of angles
+    shown = clamp(abs(mod(6.0 * v + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  }
+  color = vec4(shown, 1.0);
 }`;
 var LINE_VERTEX = `#version 300 es
 uniform vec3 view;
@@ -149,6 +171,7 @@ void main() {
   color = ink;
 }`;
 var MAX_SCALE = 64;
+var ZOOM_MARGIN = 8;
 function gridStep(scale) {
   for (let power = 1; ; power *= 10) {
     for (const digit of [1, 2, 5]) {
@@ -184,7 +207,11 @@ var Canvas = class {
   another = false;
   width = 0;
   height = 0;
-  colored = false;
+  /** Whether the image shown is a layer, which "auto" draws in colors. */
+  layer = false;
+  /** The image in its colors, drawn for the image where that is asked for. */
+  colors = null;
+  colorTexture;
   count = 0;
   scheduled = false;
   selected = -1;
@@ -274,6 +301,7 @@ var Canvas = class {
     this.lineProgram = this.program(LINE_VERTEX, LINE_FRAGMENT);
     this.markProgram = this.program(MARK_VERTEX, LINE_FRAGMENT);
     this.texture = gl.createTexture();
+    this.colorTexture = gl.createTexture();
     this.segments = gl.createBuffer();
     this.noLayout = gl.createVertexArray();
     this.lineLayout = gl.createVertexArray();
@@ -413,6 +441,7 @@ var Canvas = class {
     if (image !== null) {
       this.setImage(image, this.element.dataset.shown ?? "image");
     }
+    this.setColors(this.colors);
     this.setLines(Float64Array.from(lines));
     this.setBefore(this.beforeEnds);
     this.setArrows(this.arrowEnds);
@@ -454,42 +483,64 @@ var Canvas = class {
       return;
     }
     this.image = image;
-    const gl = this.gl;
-    let { pixels, width, height } = image;
-    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    const step = Math.ceil(Math.max(width, height) / limit);
-    if (step > 1) {
-      const thinned = new Uint8Array(Math.ceil(width / step) * Math.ceil(height / step));
-      let next = 0;
-      for (let y = 0; y < height; y += step) {
-        for (let x = 0; x < width; x += step) {
-          thinned[next++] = pixels[y * width + x];
-        }
-      }
-      pixels = thinned;
-    }
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.R8,
-      Math.ceil(width / step),
-      Math.ceil(height / step),
-      0,
-      gl.RED,
-      gl.UNSIGNED_BYTE,
-      pixels
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.colored = name !== "image";
+    const { width, height } = image;
+    this.upload(this.texture, image.pixels, width, height, 1);
+    this.layer = name !== "image";
     if (this.another || width !== this.width || height !== this.height) {
       this.another = false;
       this.width = width;
       this.height = height;
       this.fit();
     }
+  }
+  /**
+   * Hand over the image in its colors, or with null none. It is drawn in the
+   * image's place where `colors` of the display asks for it.
+   */
+  setColors(colors) {
+    this.colors = colors;
+    if (colors === null) {
+      delete this.element.dataset.colored;
+    } else {
+      this.upload(this.colorTexture, colors.pixels, colors.width, colors.height, 3);
+      this.element.dataset.colored = "true";
+    }
+    this.redraw();
+  }
+  /** Fill a texture, thinned out where it is larger than a texture can be. */
+  upload(texture, pixels, width, height, channels) {
+    const gl = this.gl;
+    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const step = Math.ceil(Math.max(width, height) / limit);
+    if (step > 1) {
+      const thinned = new Uint8Array(
+        channels * Math.ceil(width / step) * Math.ceil(height / step)
+      );
+      let next = 0;
+      for (let y = 0; y < height; y += step) {
+        for (let x = 0; x < width; x += step) {
+          for (let channel = 0; channel < channels; channel++) {
+            thinned[next++] = pixels[channels * (y * width + x) + channel];
+          }
+        }
+      }
+      pixels = thinned;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      channels === 1 ? gl.R8 : gl.RGB8,
+      Math.ceil(width / step),
+      Math.ceil(height / step),
+      0,
+      channels === 1 ? gl.RED : gl.RGB,
+      gl.UNSIGNED_BYTE,
+      pixels
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
   /** Give the graphics context back, of which a browser has only so many. */
   dispose() {
@@ -772,6 +823,25 @@ var Canvas = class {
       });
     }
   }
+  /** Zoom to a line, x1, y1, x2, y2, with a margin around it. */
+  zoomTo(ends) {
+    const { clientWidth, clientHeight } = this.element;
+    if (this.width === 0 || clientWidth === 0 || clientHeight === 0) {
+      return;
+    }
+    const [x1, y1, x2, y2] = [ends[0], ends[1], ends[2], ends[3]];
+    const scale = Math.min(
+      MAX_SCALE,
+      clientWidth / (Math.abs(x2 - x1) + 2 * ZOOM_MARGIN),
+      clientHeight / (Math.abs(y2 - y1) + 2 * ZOOM_MARGIN)
+    );
+    this.fitted = false;
+    this.setView({
+      scale,
+      left: clientWidth / 2 - ((x1 + x2) / 2 + 0.5) * scale,
+      top: clientHeight / 2 - ((y1 + y2) / 2 + 0.5) * scale
+    });
+  }
   /** Fit the whole image into the canvas. */
   fit() {
     this.fitted = true;
@@ -1013,9 +1083,13 @@ var Canvas = class {
       return;
     }
     const uniform = (program, name) => gl.getUniformLocation(program, name);
+    const colored = this.display.colors && !this.layer && this.colors?.width === this.width && this.colors.height === this.height;
+    const map = this.display.map === "auto" && this.layer ? "jet" : this.display.map;
     gl.useProgram(this.imageProgram);
     gl.bindVertexArray(this.noLayout);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.bindTexture(gl.TEXTURE_2D, colored ? this.colorTexture : this.texture);
+    const filter = this.display.smooth ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.uniform4f(
       uniform(this.imageProgram, "rect"),
       left,
@@ -1024,19 +1098,24 @@ var Canvas = class {
       this.height * scale
     );
     gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
-    gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform1i(
+      uniform(this.imageProgram, "map"),
+      colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map))
+    );
+    if (this.display.image) {
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     this.drawGrid(scale, left, top, ratio);
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);
       gl.bindVertexArray(this.arrowLayout);
       gl.uniform3f(uniform(this.arrowProgram, "view"), scale, left, top);
       gl.uniform2f(uniform(this.arrowProgram, "canvas"), width, height);
-      gl.uniform4f(uniform(this.arrowProgram, "ink"), 0, 0.9, 0.35, 1);
+      gl.uniform4f(uniform(this.arrowProgram, "ink"), ...inkOf(this.display.arrowColor), 1);
       gl.drawArraysInstanced(gl.LINES, 0, 6, this.arrowCount);
     }
     const { lines, normals, marks, color, length } = this.display;
-    const ink = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+    const ink = inkOf(color);
     const [red, green, blue] = ink;
     gl.useProgram(this.lineProgram);
     gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
@@ -1093,6 +1172,12 @@ var Canvas = class {
     }
   }
 };
+function inkOf(color) {
+  const [red, green, blue] = [1, 3, 5].map(
+    (at) => parseInt(color.slice(at, at + 2), 16) / 255
+  );
+  return [red, green, blue];
+}
 function elsewhereRow(elsewhere, own) {
   const [x1, y1, x2, y2] = elsewhere;
   let [, , , , normalX, normalY] = elsewhere;
@@ -5935,6 +6020,15 @@ function renderPart({ model, el }) {
 var FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
 var REPLACING = ["run_tool", "undo", "repeat_steps"];
 var NORMAL_BOUNDS = [1, 99];
+var SWITCHES = [
+  "image",
+  "colors",
+  "smooth",
+  "lines",
+  "normals",
+  "marks",
+  "grid"
+];
 var MOVES = {
   shift: { label: "shift (px)", reach: 2 },
   rotate: { label: "rotate (°)", reach: 5 },
@@ -6115,6 +6209,13 @@ ${SURFACE_HTML}      </div>
     <details data-testid="display">
       <summary data-testid="display-summary">Display</summary>
       <div class="switches">
+        <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-colors"> in color
+        </label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-smooth"> smooth
+        </label>
         <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
         <label class="check">
           <input type="checkbox" data-testid="show-normals"> normals
@@ -6122,8 +6223,13 @@ ${SURFACE_HTML}      </div>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
       </div>
+      <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
       <div data-testid="display-values"></div>
+      <div class="buttons">
+        <button type="button" data-testid="fit-image">Fit image</button>
+        <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
+      </div>
     </details>
     <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
@@ -6395,6 +6501,9 @@ var Viewer = class {
   /** Whether the session holds the lines of the last detection. */
   detected = false;
   prepared = null;
+  /** Whether the image has colors, and whether they are on the canvas. */
+  colored = false;
+  colorsShown = -1;
   hover = null;
   reading = false;
   /** The move of the selected line that is not kept yet. */
@@ -6462,6 +6571,7 @@ var Viewer = class {
       ]);
       if (picture.header.status === "ok") {
         this.hasImage = true;
+        this.colored = picture.header.colored === true;
         const prepared = grayOf(picture, 0);
         if (this.imageStale || !sameGray(this.prepared, prepared)) {
           this.imageChanged();
@@ -6469,6 +6579,10 @@ var Viewer = class {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers);
       this.showTools(tools.header.tools);
@@ -6822,6 +6936,7 @@ var Viewer = class {
     }
     this.showBusy();
     void this.showPicture();
+    void this.showColors();
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
@@ -7009,11 +7124,26 @@ var Viewer = class {
       this.display = { ...this.display, ...change };
       this.canvas.show(this.display);
     };
-    for (const name of ["lines", "normals", "marks", "grid"]) {
+    for (const name of SWITCHES) {
       const input = this.find(`show-${name}`);
       input.checked = this.display[name];
-      input.addEventListener("change", () => choose({ [name]: input.checked }));
+      input.addEventListener("change", () => {
+        choose({ [name]: input.checked });
+        if (name === "colors") {
+          void this.showColors();
+        }
+      });
     }
+    const map = this.find("color-map");
+    map.append(...COLOR_MAPS.map((name) => new Option(name)));
+    map.value = this.display.map;
+    map.addEventListener("change", () => choose({ map: map.value }));
+    this.find("fit-image").addEventListener("click", () => this.canvas.fit());
+    this.find("zoom-line").addEventListener("click", () => {
+      if (this.selected >= 0) {
+        this.canvas.zoomTo(this.shownEnds());
+      }
+    });
     const color = this.find("line-color");
     color.value = this.display.color;
     color.addEventListener("input", () => choose({ color: color.value }));
@@ -7239,6 +7369,7 @@ var Viewer = class {
   /** Enable what can change lines now. */
   showEditing() {
     const editable = this.editable();
+    this.find("zoom-line").disabled = this.selected < 0;
     this.find("lines-hint").hidden = this.selected >= 0;
     this.find("move-legend").textContent = this.selected < 0 ? "Selected line" : `Line ${this.selected}`;
     this.find("move").disabled = !editable;
@@ -7433,10 +7564,39 @@ var Viewer = class {
     this.arrowsShown = null;
     this.arrows.forget();
     this.canvas.setArrows(null);
+    this.colorsShown = -1;
+    this.canvas.setColors(null);
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+  }
+  /**
+   * Bring the image's colors to the canvas where they are asked for. While a
+   * change or a detection is unanswered, what follows it does so.
+   */
+  async showColors() {
+    const version = this.version;
+    const wanted = this.display.colors && this.hasImage && this.colored;
+    this.find("show-colors").disabled = this.hasImage && !this.colored;
+    if (!wanted || this.busy() || this.colorsShown === version) {
+      return;
+    }
+    this.colorsShown = version;
+    this.countFetching(1);
+    try {
+      const reply = await this.ask({ op: "color_image" });
+      if (this.version === version) {
+        this.canvas.setColors(grayOf(reply, 0));
+      }
+    } catch (error) {
+      this.colorsShown = -1;
+      if (!this.busy()) {
+        this.report(error, true);
+      }
+    } finally {
+      this.countFetching(-1);
+    }
   }
   /** Add the switch of the gradient arrows and the controls of their values. */
   buildArrows() {
@@ -7451,6 +7611,17 @@ var Viewer = class {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
     control(box, "arrow-scaled", "scaled", "checkbox", entered("scaled"));
+    const color = document.createElement("input");
+    color.type = "color";
+    color.dataset.testid = "arrow-color";
+    color.value = this.display.arrowColor;
+    color.addEventListener("input", () => {
+      this.display = { ...this.display, arrowColor: color.value };
+      this.canvas.show(this.display);
+    });
+    const colorLabel = document.createElement("label");
+    colorLabel.append("color", color);
+    box.append(colorLabel);
     this.showArrowValues();
     const switched = this.find("arrows");
     switched.addEventListener("change", () => {
@@ -7529,7 +7700,9 @@ var Viewer = class {
   async preparedImage() {
     this.imageStale = false;
     try {
-      this.prepared = grayOf(await this.ask({ op: "prepared_image" }), 0);
+      const reply = await this.ask({ op: "prepared_image" });
+      this.colored = reply.header.colored === true;
+      this.prepared = grayOf(reply, 0);
     } catch (error) {
       this.imageStale = true;
       throw error;
@@ -7551,6 +7724,7 @@ var Viewer = class {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors();
         }
         image = this.prepared;
       } else {
