@@ -1,0 +1,60 @@
+# analyzer-views Specification
+
+## Purpose
+Single parts of the analyzer's front end show a session or numbers, in a page
+of one's own or in a notebook.
+
+## Requirements
+
+### Requirement: Views of one session share it
+The script of the front end SHALL define the elements `lsfm-session`,
+`lsfm-lines` and `lsfm-surface`. The views inside one `lsfm-session` SHALL use
+its one connection and session, SHALL detect once between them where the session
+has an image and no lines, and SHALL share the selected line. A view that is told
+of a change of the session SHALL read it and SHALL NOT detect or change anything
+on its own. A dragged line SHALL be a step of the session.
+
+#### Scenario: A line is selected in one view
+- **WHEN** a line is clicked in the view of the lines
+- **THEN** the surface view shows the surface of that line, the page hears
+  `lsfm-select`, and the session was asked to detect once
+
+#### Scenario: A script changes the session
+- **WHEN** a script moves the selected line of a session that the server holds
+- **THEN** both views show the moved line and the selection stays
+
+#### Scenario: The lines are dropped
+- **WHEN** a script changes a parameter
+- **THEN** the views show no lines and no selection, and no view detects
+
+### Requirement: A view takes numbers without a session
+A view SHALL show what its `data` property holds, an image and lines, or a
+square grid of a surface, and SHALL send no request for it.
+
+#### Scenario: A page hands over numbers
+- **WHEN** a page sets the `data` of a view of the lines and of a surface view
+  that are inside no `lsfm-session`
+- **THEN** the views draw them and nothing is sent to a server
+
+### Requirement: A notebook shows single views
+The package SHALL provide `LineView` and `SurfaceView` in
+`lsfm_analyzer.views`, each on a session or on numbers. A view made with
+`follow` SHALL show the selected line of the view it follows, and the other way
+around, and SHALL be refused for a view of another session.
+
+#### Scenario: A follower
+- **WHEN** a line is selected in a `LineView` and a `SurfaceView` follows it
+- **THEN** the surface view's selected line is the same
+
+#### Scenario: An image and lines of one's own
+- **WHEN** a `LineView` is made of an image and lines without a session
+- **THEN** it shows them, and a saved output has a picture of them
+
+### Requirement: A lost graphics context is made again
+A view of the lines that loses its graphics context SHALL show what it showed
+again in a new context once it is in sight or the pointer enters it, without a
+request to the session.
+
+#### Scenario: A browser takes a context away
+- **WHEN** the context of a view in sight is lost
+- **THEN** the view draws the image and the lines again
