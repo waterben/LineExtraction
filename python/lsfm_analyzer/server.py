@@ -2,9 +2,9 @@
 
 It serves the front end from ``static/`` and carries the requests of
 :class:`~lsfm_analyzer.RequestHandler` over a WebSocket. Every session gets the
-tools that installed packages declare as entry points of the group
-``lsfm_analyzer.tools``. It listens on the
-loopback address only and lets a WebSocket in with its token alone. The token
+tools and detectors that installed packages declare as entry points of the
+groups ``lsfm_analyzer.tools`` and ``lsfm_analyzer.detectors``. It listens on
+the loopback address only and lets a WebSocket in with its token alone. The token
 is part of a request's address, so nothing here logs an address. The package's
 README describes how requests travel.
 
@@ -55,6 +55,9 @@ _STATIC = Path(__file__).with_name("static")
 
 #: The entry points group by which an installed package declares tools.
 _TOOL_GROUP = "lsfm_analyzer.tools"
+#: The entry points group by which an installed package declares detectors, each
+#: under the name to choose it by.
+_DETECTOR_GROUP = "lsfm_analyzer.detectors"
 
 #: The names a request may call this machine by.
 _LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
@@ -81,6 +84,27 @@ def _add_installed_tools(session: Session) -> None:
             session.add_tool(entry.load())
         except Exception:  # a package's own code, whatever it raises
             _LOG.warning("cannot add the tool %r", entry.name, exc_info=True)
+
+
+def _add_installed_detectors(session: Session) -> None:
+    """Add the detectors that installed packages declare to a session.
+
+    They are added in the order of their names, whatever order the packages
+    are found in. One that cannot be loaded or added is logged and left out, as
+    is a name that another package already declared.
+
+    :param session: The session.
+    """
+    found = entry_points(group=_DETECTOR_GROUP)
+    added: set[str] = set()
+    for entry in sorted(found, key=lambda e: (e.name, e.value)):
+        try:
+            if entry.name in added:
+                raise ValueError(f"{entry.value}: the name is declared twice")
+            session.add_detector(entry.name, entry.load())
+            added.add(entry.name)
+        except Exception:  # a package's own code, whatever it raises
+            _LOG.warning("cannot add the detector %r", entry.name, exc_info=True)
 
 
 def _authorities(port: int) -> frozenset[str]:
@@ -276,6 +300,7 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
         self.set_nodelay(True)  # an answer is several small and large messages
         session = Session()
         _add_installed_tools(session)
+        _add_installed_detectors(session)
         self._requests = RequestHandler(session)
         self._request: _Request | None = None
         self._broken = False

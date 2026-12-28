@@ -8,9 +8,13 @@ This module provides a comprehensive collection of line segment detection
 algorithms with a unified interface:
 
 - **7 detector implementations** — CC, CP, Burns, FBW, EL, EP, HoughP
+- **17 more in double precision** — ED, ES, Hough and fourteen `LsdEL` variants
 - **2 more in `le_lsd_contrib`** — FGioi and EDLines wrap third-party code
   that is not MIT licensed (the AGPL-3.0 LSD, EDLines) and are in that
   separate module, `//libs/lsd/python:le_lsd_contrib`
+- **1 more in `le_lsd_susan`** — `LsdEL` with the SUSAN gradient, whose code is
+  for research use only, in a module of its own,
+  `//libs/lsd/python:le_lsd_susan`
 - **Unified API** — all detectors share `.detect()`, `.line_segments()`, `.lines()`
 - **Runtime tuning** — parameter access via `ValueManager` interface
 - **Auxiliary data** — gradient maps, edge maps, segment labels
@@ -65,6 +69,49 @@ for seg in segments:
 All detectors are available in double precision with a `_f64` suffix (e.g.,
 `LsdCC_f64`).
 
+These exist in double precision only, take no constructor arguments, and have
+their parameters set with `set_value` and its typed forms:
+
+| Class | Algorithm |
+|-------|-----------|
+| `LsdED_f64` | `LsdEL` with edges drawn from anchor pixels (Edge Drawing) |
+| `LsdES_f64` | `LsdEL` with edges linked by a simple search |
+| `LsdHough_f64` | Segments along the lines of the standard Hough transform |
+
+The fourteen `LsdEL` variants find the edges with something else than the
+Sobel gradient. They are the types of `lsd/lsd_el_variants.hpp`:
+
+| Class | Edges from |
+|-------|------------|
+| `LsdELQfstOdd_f64`, `LsdELSqOdd_f64`, `LsdELSqfOdd_f64`, `LsdELSqlgfOdd_f64` | extrema of the odd response of a quadrature filter |
+| `LsdELQfstEven_f64`, `LsdELSqEven_f64`, `LsdELSqfEven_f64`, `LsdELSqlgfEven_f64` | zero crossings of the even response |
+| `LsdELPclg_f64`, `LsdELPcsq_f64`, `LsdELPclsq_f64`, `LsdELPclsqf_f64` | phase congruency |
+| `LsdELRmg_f64` | morphological gradient |
+| `LsdELRcmg_f64` | morphological color gradient; takes three channels |
+
+One more variant has its edges from the SUSAN gradient. It is not MIT licensed
+(research use only, must not be sold), so it is in the module `le_lsd_susan`,
+which is not linked with the AGPL code of `le_lsd_contrib`:
+
+```python
+import le_lsd_susan
+
+det = le_lsd_susan.LsdELSusan_f64()  # an le_lsd.LsdBase_f64
+det.detect(img)  # uint8 grayscale image
+segments = det.line_segments()
+```
+
+Its `detect` refuses other arrays with `ValueError` and reads a copy of the
+array, like the seventeen above, but keeps the interpreter lock.
+
+The `detect` of all seventeen takes a non empty `uint8` array with one channel,
+three for `LsdELRcmg_f64`, and raises `ValueError` for any other. It reads a
+copy of the array and releases the interpreter lock.
+
+`LsdELRmg_f64` and `LsdELRcmg_f64` take a `grad_mask_size` up to 15.
+`LsdELRcmg_f64.detect` raises for a `grad_rejection` too high for a mask above 9;
+see the [imgproc README](../../imgproc/README.md#rcmg-color-gradient).
+
 ## Unified Detector API
 
 Every detector inherits from `LsdBase` and shares the same interface:
@@ -91,7 +138,8 @@ every thread its own detector, or coordinate the access yourself. Do not modify
 the image array while `detect` reads it.
 
 The detectors in `le_lsd_contrib` wrap third-party code that was not checked
-for shared state, so their `detect` keeps the global lock. Call it on the
+for shared state, so their `detect` keeps the global lock, and so does that of
+`le_lsd_susan.LsdELSusan_f64`. Call it on the
 detector itself: `le_lsd.LsdBase.detect(det, img)` goes through the binding of
 the base class, which releases the lock.
 
@@ -148,7 +196,7 @@ edge:
 
 | Method | Detectors | Label |
 |--------|-----------|-------|
-| `segment_map()` | `LsdEL`, `LsdEP` | index of the edge segment |
+| `segment_map()` | `LsdEL`, its variants (SUSAN's too), `LsdEP`, `LsdED_f64`, `LsdES_f64` | index of the edge segment |
 | `pattern_map()` | `LsdEP`, `LsdCP` | index of the pattern, a part of an edge |
 
 ```python
@@ -412,9 +460,11 @@ python/
 │   ├── line_graph_binding.cpp # Line graph, its options and constraints
 │   ├── lsd_binding.hpp        # Binding declarations
 │   ├── lsd_binding.cpp        # Detector + core type bindings
-│   └── module_le_lsd.cpp      # PYBIND11_MODULE entry
+│   ├── module_le_lsd.cpp      # PYBIND11_MODULE entry
+│   └── module_le_lsd_susan.cpp # le_lsd_susan entry, not MIT
 ├── tests/
-│   └── test_le_lsd.py         # Python integration tests
+│   ├── test_le_lsd.py         # Python integration tests
+│   └── test_le_lsd_susan.py   # Tests of le_lsd_susan
 ├── BUILD.bazel
 └── README.md
 ```

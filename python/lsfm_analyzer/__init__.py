@@ -9,6 +9,7 @@ Usage::
     session = Session()
     session.load_image(image_file_bytes)
     session.apply_preset("balanced")
+    session.apply_profile(detail=70)  # or the values suggest_profile() gives
     session.set_parameters({"edge_min_pixels": 20})
     lines = session.detect()  # (n, 6): x1, y1, x2, y2, normal_x, normal_y
     shown = session.layer_image("mag")  # 8 bit, shown.lowest to shown.highest
@@ -33,6 +34,7 @@ from lsfm_analyzer.session import (
     LayerImage,
     Parameter,
     Preprocessing,
+    ProfileSuggestion,
     QualitySurface,
     Session,
 )
@@ -61,6 +63,7 @@ __all__ = [
     "Number",
     "Parameter",
     "Preprocessing",
+    "ProfileSuggestion",
     "QualitySurface",
     "RequestHandler",
     "Session",

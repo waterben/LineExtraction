@@ -288,6 +288,33 @@ detector.gradientThreshold(0.01f);
 - Standard edge-based detection sufficient
 - Legacy compatibility important
 
+### LsdEL with other edge sources
+
+`lsd/lsd_el_variants.hpp` names `LsdEL` with other ways to find the edges than
+the Sobel gradient, as types of `ElVariants<FT>`:
+
+| Edge source | Types |
+|-------------|-------|
+| Quadrature filters, extrema of the odd response | `QfstOdd`, `SqOdd`, `SqfOdd`, `SqlgfOdd` |
+| Quadrature filters, zero crossings of the even response | `QfstEven`, `SqEven`, `SqfEven`, `SqlgfEven` |
+| Phase congruency | `Pclg`, `Pcsq`, `Pclsq`, `Pclsqf` |
+| Morphological color gradient | `Rmg` (gray image), `Rcmg` (three channels) |
+
+```cpp
+#include <lsd/lsd_el_variants.hpp>
+
+lsfm::ElVariants<double>::SqfEven detector;
+detector.detect(image);
+```
+
+The header defines `USE_PERIODIC_FFT`, so include it before any header of
+`imgproc` in the same translation unit.
+
+`lsd/lsd_el_susan.hpp` adds `ElSusanVariants<FT>::Susan`, `LsdEL` with the SUSAN
+gradient. That gradient is for research use only, so the header is in the target
+`//libs/lsd:lib_lsd_susan`, tagged `contrib`; `lib_lsd` does not link it. See
+[third-party/contrib/imgproc_external](../../third-party/contrib/imgproc_external/README.md).
+
 ### 3. Line Graph
 
 `LineGraphBuilder` (`lsd/line_graph.hpp`) turns the segments of a detector into

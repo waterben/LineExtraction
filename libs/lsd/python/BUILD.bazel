@@ -11,6 +11,7 @@ project_pybind_library(
         "src/contour_lines_binding.cpp",
         "src/line_graph_binding.cpp",
         "src/lsd_binding.cpp",
+        "src/lsd_variants_binding.cpp",
     ],
     hdrs = [
         "src/contour_lines_binding.hpp",
@@ -104,6 +105,40 @@ project_pybind_tests(
     deps = [
         ":le_lsd_contrib_py",
         ":le_lsd_py",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+# =============================================================================
+# le_lsd_susan: LsdEL with the SUSAN gradient, which is for research use only.
+# A module of its own, so that it is not linked with the AGPL code of
+# le_lsd_contrib; see third-party/contrib/imgproc_external/README.md.
+# =============================================================================
+
+project_pybind_module(
+    name = "le_lsd_susan",
+    srcs = ["src/module_le_lsd_susan.cpp"],
+    py_deps = [":le_lsd_py"],
+    stub_deps = [
+        ":le_lsd.so",
+        "//libs/imgproc/python:le_imgproc.so",
+        "//libs/edge/python:le_edge.so",
+        "//libs/geometry/python:le_geometry.so",
+    ],
+    tags = ["contrib"],
+    deps = [
+        ":lsd_python_pybind",
+        "//libs/lsd:lib_lsd_susan",
+    ],
+)
+
+project_pybind_tests(
+    srcs = ["tests/test_le_lsd_susan.py"],
+    tags = ["contrib"],
+    deps = [
+        ":le_lsd_py",
+        ":le_lsd_susan_py",
         "@pip//numpy",
         "@pip//pytest",
     ],

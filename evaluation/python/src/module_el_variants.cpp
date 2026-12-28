@@ -4,10 +4,9 @@
 /// Links the contrib gradients (SUSAN), so it is for evaluation only and in no wheel.
 
 #include <cvnp/cvnp.h>
+#include <lsd/lsd_el_susan.hpp>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
-
-#include <el_variants.hpp>
 
 namespace py = pybind11;
 
@@ -32,7 +31,7 @@ class KeptFilter : public FILTER {
   }
 };
 
-using Variants = lsfm::ElVariants<double, lsfm::Vec2, lsfm::Vec2i, KeptFilter>;
+using Variants = lsfm::ElSusanVariants<double, lsfm::Vec2, lsfm::Vec2i, KeptFilter>;
 
 template <class DET>
 void bind(py::module_& m, const char* name) {

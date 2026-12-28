@@ -731,6 +731,11 @@ print(store.detector_names())  # ["LsdCC", "LsdBurns", ...]
 print(store.has(alg.DetectorId.LSD_CC, "fast"))  # True
 score = store.score(alg.DetectorId.LSD_CC, "balanced")
 
+# Carry parameters over to a variant with another edge source: every number both
+# "balanced" presets name is multiplied by the ratio of the two
+params = alg.DetectorProfile(80, 50, 50, 50).to_params(alg.DetectorId.LSD_EL)
+params = store.carry_over(params, "LsdEL", "LsdEL SQ Odd")
+
 # Preset name constants
 alg.PresetStore.FAST       # "fast"
 alg.PresetStore.BALANCED   # "balanced"

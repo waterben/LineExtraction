@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -28,6 +29,7 @@ from lsfm_analyzer import (
     Layer,
     Lines,
     Preprocessing,
+    ProfileSuggestion,
     Session,
     Tool,
     ToolView,
@@ -64,6 +66,39 @@ def encoded(image: np.ndarray, file_format: str) -> bytes:
     buffer = io.BytesIO()
     Image.fromarray(image).save(buffer, format=file_format)
     return buffer.getvalue()
+
+
+#: The names of the parameter presets the preset file has no entry for.
+NO_PRESETS = ("LsdED", "LsdES", "LsdHough")
+
+#: The detectors with presets.
+TUNED = tuple(name for name in DETECTORS if name not in NO_PRESETS)
+
+#: The detectors whose filters ring: beside a square's sides they find further
+#: lines.
+RINGING = tuple(f"LsdEL {name}" for name in ("SQF Odd", "SQLGF Odd", "PCSQ", "PCLSqf"))
+
+
+def read_by(name: str, image: np.ndarray) -> np.ndarray:
+    """Give a gray image the form a detector reads.
+
+    :param name: The detector's name.
+    :param image: Gray values.
+    :return: The image, as three equal channels for the color detector.
+    """
+    return np.dstack([image] * 3) if name == "LsdEL RCMG" else image
+
+
+def bare(name: str) -> le_lsd.LsdBase_f64:
+    """Make the detector of the bindings that has a built-in detector's name.
+
+    :param name: One of the built-in names, such as ``"LsdEL SQ Odd"``.
+    :return: A new detector.
+    """
+    first, *words = name.split()
+    spelled = first + "".join(word.capitalize() for word in words)
+    detector: le_lsd.LsdBase_f64 = getattr(le_lsd, f"{spelled}_f64")()
+    return detector
 
 
 #: Image shapes as height and width, down to a single pixel.
@@ -181,6 +216,7 @@ class TestDetect:
     """A detection returns every line in one array."""
 
     def test_offered_detectors(self) -> None:
+        variants = ("QFSt", "SQ", "SQF", "SQLGF")
         assert DETECTORS == (
             "LsdBurns",
             "LsdCC",
@@ -189,31 +225,44 @@ class TestDetect:
             "LsdEP",
             "LsdFBW",
             "LsdHoughP",
+            "LsdED",
+            "LsdES",
+            "LsdHough",
+            *(f"LsdEL {name} Odd" for name in variants),
+            *(f"LsdEL {name} Even" for name in variants),
+            *(f"LsdEL {name}" for name in ("PCLG", "PCSQ", "PCLSq", "PCLSqf")),
+            "LsdEL RMG",
+            "LsdEL RCMG",
         )
+        assert Session().detectors == list(DETECTORS)
 
     @pytest.mark.parametrize("name", DETECTORS)
     def test_every_detector_returns_its_lines(self, name: str) -> None:
         session = Session()
         session.set_detector(name)
         assert session.detector == name
-        session.load_image(square_image())
+        session.load_image(np.dstack([square_image()] * 3))
         lines = session.detect()
         assert lines.ndim == 2
         assert lines.shape[1] == 6
         assert lines.shape[0] >= 4
         assert lines.dtype == np.float64
-        # x1, y1, x2, y2 lie on the square, the normal has unit length
-        assert (lines[:, :4] >= 25).all()
-        assert (lines[:, :4] <= 215).all()
+        # every side of the square has a line, and the normal unit length
+        middles = (lines[:, :2] + lines[:, 2:4]) / 2
+        for side in ([30, 120], [210, 120], [120, 30], [120, 210]):
+            assert (np.abs(middles - side).max(axis=1) < 5).any()
+        if name not in RINGING:
+            assert (lines[:, :4] >= 25).all()
+            assert (lines[:, :4] <= 215).all()
         np.testing.assert_allclose(np.hypot(lines[:, 4], lines[:, 5]), 1.0)
 
     @pytest.mark.parametrize("name", DETECTORS)
     def test_a_kept_array_is_not_changed(self, name: str) -> None:
         session = Session(name)
-        session.load_image(square_image())
+        session.load_image(read_by(name, square_image()))
         lines = session.detect()
         kept = lines.copy()
-        session.load_image(step_image())
+        session.load_image(read_by(name, step_image()))
         other = session.detect()
         assert other.shape != kept.shape or not np.array_equal(other, kept)
         np.testing.assert_array_equal(lines, kept)
@@ -263,7 +312,7 @@ class TestDetect:
         self, name: str, shape: tuple[int, int]
     ) -> None:
         session = Session(name)
-        session.load_image(np.full(shape, 90, dtype=np.uint8))
+        session.load_image(read_by(name, np.full(shape, 90, dtype=np.uint8)))
         assert session.detect().shape == (0, 6)
 
     @pytest.mark.parametrize("shape", SMALL_SHAPES)
@@ -272,7 +321,7 @@ class TestDetect:
         self, name: str, shape: tuple[int, int]
     ) -> None:
         session = Session(name)
-        session.load_image(noise_image(shape))
+        session.load_image(read_by(name, noise_image(shape)))
         assert session.detect().shape[1] == 6
 
     @pytest.mark.parametrize("name", DETECTORS)
@@ -281,7 +330,7 @@ class TestDetect:
         image = np.zeros((24, 40000), dtype=np.uint8)
         image[10:, 200:-200] = 200
         session = Session(name)
-        session.load_image(image)
+        session.load_image(read_by(name, image))
         assert len(session.detect()) > 0
 
     def test_a_small_first_image_does_not_change_later_results(self) -> None:
@@ -328,7 +377,7 @@ assert not [name for name in sys.modules if "contrib" in name]
         subprocess.run([sys.executable, "-c", script], env=environment, check=True)
 
 
-def loaded(image: np.ndarray, detector: str = "LsdCC") -> Session:
+def loaded(image: np.ndarray | bytes, detector: str = "LsdCC") -> Session:
     """Open a session on an image.
 
     :param image: The image to load.
@@ -500,10 +549,9 @@ def values_of(session: Session) -> dict[str, object]:
 
 
 #: A parameter and a value that leave no line of the square image.
-NO_LINES = {
-    name: ("edge_min_len", 1000.0) if name == "LsdHoughP" else ("edge_min_pixels", 1000)
-    for name in DETECTORS
-}
+NO_LINES: dict[str, tuple[str, float | int]] = {
+    name: ("edge_min_pixels", 1000) for name in DETECTORS
+} | {"LsdHoughP": ("edge_min_len", 1000.0), "LsdHough": ("hough_vote_th", 100000)}
 
 
 class TestParameters:
@@ -511,7 +559,7 @@ class TestParameters:
 
     @pytest.mark.parametrize("name", DETECTORS)
     def test_every_parameter_is_listed(self, name: str) -> None:
-        detector = getattr(le_lsd, f"{name}_f64")()
+        detector = bare(name)
         values, texts = detector.values(), detector.descriptions()
         listed = Session(name).parameters()
         assert [parameter.name for parameter in listed] == sorted(values)
@@ -524,7 +572,7 @@ class TestParameters:
 
     @pytest.mark.parametrize("name", DETECTORS)
     def test_a_set_value_is_listed_and_used(self, name: str) -> None:
-        session = loaded(square_image(), name)
+        session = loaded(read_by(name, square_image()), name)
         assert len(session.detect())
         parameter, value = NO_LINES[name]
         session.set_parameters({parameter: value})
@@ -641,6 +689,29 @@ def preset_file(directory: Path, params: dict[str, object]) -> Path:
     return path
 
 
+class TestColorRejection:
+    """A mask and a rejection that would not return together are refused."""
+
+    def test_the_pair_is_refused_when_it_is_set(self) -> None:
+        session = Session()
+        session.set_detector("LsdEL RCMG")
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match="grad_rejection"):
+            session.set_parameters({"grad_mask_size": 15, "grad_rejection": 100})
+        assert values_of(session) == before
+
+    def test_a_mask_is_refused_beside_the_rejection_already_set(self) -> None:
+        session = Session()
+        session.set_detector("LsdEL RCMG")
+        session.set_parameters({"grad_rejection": 100})
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match="grad_rejection"):
+            session.set_parameters({"grad_mask_size": 15})
+        assert values_of(session) == before
+        session.set_parameters({"grad_mask_size": 5})
+        assert values_of(session)["grad_mask_size"] == 5
+
+
 class TestPresets:
     """The fast, balanced and accurate presets are applied."""
 
@@ -648,7 +719,7 @@ class TestPresets:
         assert PRESETS == ("fast", "balanced", "accurate")
 
     @pytest.mark.parametrize("preset", ["fast", "balanced", "accurate"])
-    @pytest.mark.parametrize("name", DETECTORS)
+    @pytest.mark.parametrize("name", TUNED)
     def test_every_named_parameter_gets_the_presets_value(
         self, name: str, preset: str
     ) -> None:
@@ -657,14 +728,14 @@ class TestPresets:
         session.apply_preset(preset)
         assert values_of(session) == expected
 
-    @pytest.mark.parametrize("name", DETECTORS)
+    @pytest.mark.parametrize("name", TUNED)
     def test_the_next_detection_uses_the_preset(self, name: str) -> None:
-        image = noise_image((120, 160))
+        image = read_by(name, noise_image((120, 160)))
         session = loaded(image, name)
         session.detect()
         session.apply_preset("accurate")
         assert session.lines is None
-        detector = getattr(le_lsd, f"{name}_f64")()
+        detector = bare(name)
         for parameter, value in preset_values(name, "accurate").items():
             kind = detector.get_value(parameter).type_name
             getattr(detector, f"set_{kind}")(parameter, value)
@@ -733,6 +804,26 @@ assert values["edge_min_pixels"] == 42, values["edge_min_pixels"]
         session.apply_preset("fast")
         assert values_of(session)["edge_min_pixels"] == 42
         assert values_of(session)["nms_th_low"] == 1.0
+
+    def test_a_switch_of_the_file_sets_a_whole_number(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # as LsdEDLZ of lsfm-contrib takes its switch `validate` as 0 or 1
+        monkeypatch.setattr(
+            "lsfm_analyzer.session._INT_SWITCHES", frozenset({"edge_max_gap"})
+        )
+        session = Session(preset_file=preset_file(tmp_path, {"edge_max_gap": True}))
+        session.apply_preset("fast")
+        assert values_of(session)["edge_max_gap"] == 1
+        with pytest.raises(AnalyzerError, match="edge_max_gap"):
+            session.set_parameters({"edge_max_gap": False})
+
+    def test_a_switch_value_for_a_number_is_refused(self, tmp_path: Path) -> None:
+        session = Session(preset_file=preset_file(tmp_path, {"edge_max_gap": True}))
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match="edge_max_gap"):
+            session.apply_preset("fast")
+        assert values_of(session) == before
 
     @pytest.mark.parametrize(
         "faulty",
@@ -828,9 +919,411 @@ class TestRefusedValues:
         Session("LsdFBW").set_parameters({"edge_min_pixels": 0})
 
     @pytest.mark.parametrize("preset", PRESETS)
-    @pytest.mark.parametrize("name", DETECTORS)
+    @pytest.mark.parametrize("name", TUNED)
     def test_every_preset_is_taken(self, name: str, preset: str) -> None:
         Session(name).apply_preset(preset)
+
+    @pytest.mark.parametrize("name", DETECTORS)
+    def test_the_presets_of_a_detector_are_told(self, name: str) -> None:
+        offered = [] if name in NO_PRESETS else list(PRESETS)
+        assert Session(name).presets == offered
+        profiled = name not in NO_PRESETS
+        assert Session(name).has_profile is profiled
+
+    def test_a_preset_file_that_cannot_be_read_offers_none(
+        self, tmp_path: Path
+    ) -> None:
+        assert Session(preset_file=tmp_path / "none.json").presets == []
+
+    def test_phase_congruency_refuses_too_many_scales(self) -> None:
+        session = Session("LsdEL PCSQ")
+        before = session.parameters()
+        with pytest.raises(AnalyzerError, match="grad_numScales"):
+            session.set_parameters({"grad_numScales": 100000})
+        assert session.parameters() == before
+
+
+class TestAddedDetectors:
+    """A session takes further detectors."""
+
+    def test_an_added_detector_is_used(self) -> None:
+        session = Session()
+        session.add_detector("Mine", le_lsd.LsdBurns_f64)
+        assert session.detectors == [*DETECTORS, "Mine"]
+        session.load_image(square_image())
+        session.set_detector("Mine")
+        np.testing.assert_array_equal(
+            session.detect(), detected(square_image(), "LsdBurns").lines
+        )
+        assert [p.name for p in session.parameters()] == sorted(
+            le_lsd.LsdBurns_f64().values()
+        )
+        assert (session.presets, session.has_profile) == ([], False)
+        assert DETECTORS == tuple(Session().detectors)
+
+    def test_an_added_detector_keeps_its_parameters(self) -> None:
+        session = Session()
+        session.add_detector("Mine", le_lsd.LsdCC_f64)
+        session.set_detector("Mine")
+        session.set_parameters({"edge_min_pixels": 21})
+        session.set_detector("LsdCC")
+        assert values_of(session)["edge_min_pixels"] != 21
+        session.set_detector("Mine")
+        assert values_of(session)["edge_min_pixels"] == 21
+        with pytest.raises(AnalyzerError, match="split_error_distance"):
+            session.set_parameters(
+                {"edge_min_pixels": 22, "split_error_distance": -1.0}
+            )
+        assert values_of(session)["edge_min_pixels"] == 21
+
+    def test_a_name_the_presets_know_brings_presets_and_profile(self) -> None:
+        session = Session()
+        session.add_detector("LsdEL SUSAN", le_lsd.LsdEL_f64)
+        session.set_detector("LsdEL SUSAN")
+        assert session.presets == list(PRESETS)
+        assert session.has_profile
+        session.apply_preset("balanced")
+        expected = preset_values("LsdEL SUSAN", "balanced")
+        assert expected.items() <= values_of(session).items()
+
+    def test_adding_the_chosen_name_again_replaces_it(self) -> None:
+        session = Session()
+        session.add_detector("Mine", le_lsd.LsdCC_f64)
+        session.set_detector("Mine")
+        session.load_image(square_image())
+        session.detect()
+        session.add_detector("Mine", le_lsd.LsdBurns_f64)
+        assert session.lines is None
+        assert session.detectors == [*DETECTORS, "Mine"]
+        assert "edge_partitions" in values_of(session)
+
+    @pytest.mark.parametrize(
+        ("name", "factory", "message"),
+        [
+            ("LsdCC", le_lsd.LsdBurns_f64, "built in"),
+            ("LsdEL RCMG", le_lsd.LsdBurns_f64, "built in"),
+            ("", le_lsd.LsdBurns_f64, "name"),
+            (3, le_lsd.LsdBurns_f64, "name"),
+            ("Mine", le_lsd.LsdCC, "LsdBase_f64"),
+            ("Mine", lambda: None, "LsdBase_f64"),
+            ("Mine", "LsdCC", "cannot be made"),
+            ("Mine", lambda: 1 / 0, "cannot be made"),
+        ],
+    )
+    def test_a_refused_detector_changes_nothing(
+        self, name: Any, factory: Any, message: str
+    ) -> None:
+        session = detected(square_image())
+        with pytest.raises(AnalyzerError, match=message):
+            session.add_detector(name, factory)
+        assert session.detectors == list(DETECTORS)
+        assert session.lines is not None
+
+    def test_the_script_says_that_the_detector_has_to_be_added(
+        self, tmp_path: Path
+    ) -> None:
+        session = Session()
+        session.add_detector("Mine", le_lsd.LsdCC_f64)
+        session.set_detector("Mine")
+        session.set_parameters({"edge_min_pixels": 21})
+        source = session.script()
+        assert "session = Session()\n" in source
+        assert "add it with session.add_detector()" in source
+        assert "session.set_detector('Mine')" in source
+        assert "'edge_min_pixels': 21" in source
+        compile(source, "script", "exec")
+
+
+def isoluminant_image() -> np.ndarray:
+    """Draw two colors of one gray value that meet in a vertical edge.
+
+    :return: An RGB image of 180 rows and 240 columns.
+    """
+    image = np.zeros((180, 240, 3), dtype=np.uint8)
+    image[:, :120] = (200, 0, 0)
+    image[:, 120:] = (0, 102, 0)
+    return image
+
+
+def rcmg_lines(image: np.ndarray) -> np.ndarray:
+    """Detect with the color detector of the bindings.
+
+    :param image: An RGB image.
+    :return: Its lines.
+    """
+    detector = le_lsd.LsdELRcmg_f64()
+    detector.detect(np.ascontiguousarray(image).copy())
+    return np.array(detector.line_segments_array())
+
+
+class TestColor:
+    """A color detector reads the colors of the loaded image."""
+
+    def test_only_rcmg_reads_color(self) -> None:
+        for name in DETECTORS:
+            assert Session(name).reads_color is (name == "LsdEL RCMG")
+
+    @pytest.mark.parametrize("form", ["array", "file"])
+    def test_an_edge_between_colors_of_one_gray_value(self, form: str) -> None:
+        image = isoluminant_image()
+        given: Any = image if form == "array" else encoded(image, "PNG")
+        session = loaded(given, "LsdEL RCMG")
+        assert np.ptp(session.image) == 0
+        lines = session.detect()
+        assert len(lines) >= 1
+        np.testing.assert_allclose(lines[:, [0, 2]], 119.5, atol=1.0)
+        session.set_detector("LsdEL")
+        assert session.detect().shape == (0, 6)
+
+    def test_an_alpha_channel_is_dropped(self) -> None:
+        image = np.dstack([isoluminant_image(), np.full((180, 240), 7, np.uint8)])
+        session = loaded(encoded(image, "PNG"), "LsdEL RCMG")
+        assert len(session.detect()) >= 1
+
+    @pytest.mark.parametrize(
+        "image",
+        [
+            square_image(),
+            encoded(square_image(), "PNG"),
+            encoded(np.dstack([square_image()] * 2), "PNG"),
+            encoded(square_image() > 0, "PNG"),
+        ],
+        ids=["array", "gray", "gray and alpha", "black and white"],
+    )
+    def test_a_gray_image_is_refused(self, image: Any) -> None:
+        session = loaded(image, "LsdEL RCMG")
+        with pytest.raises(AnalyzerError, match="needs a color image"):
+            session.detect()
+        assert session.lines is None
+
+    def test_a_refused_detection_keeps_the_lines_of_nothing_else(self) -> None:
+        session = loaded(isoluminant_image(), "LsdEL RCMG")
+        session.detect()
+        session.load_image(square_image())
+        with pytest.raises(AnalyzerError, match="needs a color image"):
+            session.detect()
+
+    def test_the_colors_are_copied(self) -> None:
+        image = isoluminant_image()
+        session = loaded(image, "LsdEL RCMG")
+        image[:] = 0
+        assert len(session.detect()) >= 1
+
+    def test_scale_and_blur_apply_to_the_colors(self) -> None:
+        image = isoluminant_image()
+        session = loaded(image, "LsdEL RCMG")
+        session.set_preprocessing(scale=0.5, blur=1.0)
+        resize = le_imgproc.ResizeOperator(120, 90)
+        scaled = np.asarray(resize.apply_copy(image.copy()))
+        blur = le_imgproc.GaussianBlurOperator(1.0)
+        expected = rcmg_lines(np.asarray(blur.apply_copy(scaled)))
+        assert len(expected) >= 1
+        np.testing.assert_array_equal(session.detect(), expected)
+
+    def test_the_prepared_colors_are_kept_until_something_changes(self) -> None:
+        session = loaded(isoluminant_image(), "LsdEL RCMG")
+        session.set_preprocessing(noise=40.0)
+        session.detect()
+        first = session.layer_image("mag").pixels
+        # the noise drawn once stays for another detection and another detector
+        session.set_detector("LsdEL")
+        session.set_detector("LsdEL RCMG")
+        session.detect()
+        np.testing.assert_array_equal(session.layer_image("mag").pixels, first)
+        # and while only the blur changes, as for the gray image
+        session.set_preprocessing(blur=1.0)
+        session.set_preprocessing(blur=0.0)
+        session.detect()
+        np.testing.assert_array_equal(session.layer_image("mag").pixels, first)
+        session.set_preprocessing(noise=30.0)
+        session.detect()
+        assert not np.array_equal(session.layer_image("mag").pixels, first)
+        session.load_image(np.dstack([square_image()] * 3))
+        session.set_preprocessing(noise=0.0)
+        np.testing.assert_array_equal(
+            session.detect(), rcmg_lines(np.dstack([square_image()] * 3))
+        )
+
+    def test_the_script_repeats_the_lines_of_a_color_file(self, tmp_path: Path) -> None:
+        path = tmp_path / "colors.png"
+        path.write_bytes(encoded(isoluminant_image(), "PNG"))
+        session = loaded(path.read_bytes(), "LsdEL RCMG")
+        lines = session.detect()
+        repeated = run_script(session.script(), path)
+        np.testing.assert_array_equal(repeated.lines, lines)
+
+
+#: The built-in detectors that have a profile.
+PROFILED = tuple(name for name in DETECTORS if name not in NO_PRESETS)
+
+#: The values of a profile as they are by default.
+PROFILE = {
+    "detail": 50.0,
+    "gap_tolerance": 50.0,
+    "min_length": 50.0,
+    "precision": 50.0,
+    "contrast_factor": 1.0,
+    "noise_factor": 1.0,
+}
+
+
+def profile_of(name: str, **values: float) -> dict[str, object]:
+    """Ask the library's profile of a detector for its parameters.
+
+    :param name: The detector the profiles know.
+    :param values: Values of :data:`PROFILE` that differ.
+    :return: The value of each parameter.
+    """
+    given = PROFILE | values
+    profile = le_algorithm.DetectorProfile(
+        given["detail"],
+        given["gap_tolerance"],
+        given["min_length"],
+        given["precision"],
+    )
+    profile.contrast_factor = given["contrast_factor"]
+    profile.noise_factor = given["noise_factor"]
+    return {p["name"]: p["value"] for p in profile.to_params_by_name(name)}
+
+
+class TestProfiles:
+    """A profile is suggested by the image and sets a detector's parameters."""
+
+    def test_the_image_suggests_a_profile(self) -> None:
+        session = loaded(noise_image((120, 160)))
+        session.set_preprocessing(blur=1.0)
+        properties = le_algorithm.ImageAnalyzer.analyze(session.prepared_image)
+        hints = properties.suggest_profile()
+        suggested = session.suggest_profile()
+        assert suggested == ProfileSuggestion(
+            contrast=properties.contrast,
+            noise_level=properties.noise_level,
+            edge_density=properties.edge_density,
+            dynamic_range=properties.dynamic_range,
+            detail=hints.detail,
+            gap_tolerance=hints.gap_tolerance,
+            min_length=hints.min_length,
+            precision=hints.precision,
+            contrast_factor=hints.contrast_factor,
+            noise_factor=hints.noise_factor,
+        )
+        # what it suggests can be applied
+        session.apply_profile(**{name: getattr(suggested, name) for name in PROFILE})
+
+    def test_a_suggestion_needs_an_image(self) -> None:
+        with pytest.raises(AnalyzerError, match="no image"):
+            Session().suggest_profile()
+
+    @pytest.mark.parametrize("shape", SMALL_SHAPES)
+    def test_the_smallest_image_has_a_suggestion(self, shape: tuple[int, int]) -> None:
+        suggested = loaded(noise_image(shape)).suggest_profile()
+        assert all(np.isfinite(value) for value in vars(suggested).values())
+
+    def test_a_profile_sets_the_librarys_values(self) -> None:
+        session = detected(square_image())
+        before = values_of(session)
+        session.apply_profile(detail=80, noise_factor=2)
+        expected = profile_of("LsdCC", detail=80, noise_factor=2)
+        assert expected["nms_th_low"] != before["nms_th_low"]
+        assert values_of(session) == before | expected
+        assert session.lines is None
+
+    @pytest.mark.parametrize(
+        "name", [name for name in PROFILED if name.startswith("LsdEL ")]
+    )
+    def test_a_variant_keeps_its_preset_in_the_middle(self, name: str) -> None:
+        session = Session(name)
+        kernel = values_of(session).get("grad_kernel_size")
+        session.apply_profile()
+        values = values_of(session)
+        assert values.get("grad_kernel_size") == kernel
+        for parameter, value in preset_values(name, "balanced").items():
+            assert values[parameter] == pytest.approx(value, rel=1e-5)
+
+    def test_a_variant_carries_the_librarys_values_over(self) -> None:
+        session = Session("LsdEL QFSt Odd")
+        session.set_parameters({"grad_kernel_size": 7})
+        session.apply_profile(detail=90, precision=100)
+        params = le_algorithm.DetectorProfile(90, 50, 50, 100).to_params_by_name(
+            "LsdEL"
+        )
+        store = le_algorithm.PresetStore(str(PRESET_FILE))
+        carried = store.carry_over(params, "LsdEL", "LsdEL QFSt Odd")
+        values = values_of(session)
+        for parameter in carried:
+            name = parameter["name"]
+            if name == "grad_kernel_size":
+                assert values[name] == 7
+            elif name in values:
+                assert values[name] == parameter["value"]
+
+    def test_an_added_variant_is_carried_over_too(self) -> None:
+        session = Session()
+        session.add_detector("LsdEL SUSAN", le_lsd.LsdEL_f64)
+        session.set_detector("LsdEL SUSAN")
+        session.apply_profile()
+        for parameter, value in preset_values("LsdEL SUSAN", "balanced").items():
+            assert values_of(session)[parameter] == pytest.approx(value, rel=1e-5)
+
+    @pytest.mark.parametrize("name", PROFILED)
+    def test_the_corner_values_are_taken(self, name: str) -> None:
+        session = loaded(read_by(name, square_image()), name)
+        for corner in itertools.product((0, 100), (0, 100), (0, 100), (0, 100)):
+            for contrast, noise in ((0.1, 0.5), (2.0, 2.0)):
+                session.apply_profile(
+                    detail=corner[0],
+                    gap_tolerance=corner[1],
+                    min_length=corner[2],
+                    precision=corner[3],
+                    contrast_factor=contrast,
+                    noise_factor=noise,
+                )
+                assert session.detect().shape[1] == 6
+
+    @pytest.mark.parametrize("name", NO_PRESETS)
+    def test_a_detector_without_a_profile_is_refused(self, name: str) -> None:
+        session = Session(name)
+        before = session.parameters()
+        with pytest.raises(AnalyzerError, match="has no profile"):
+            session.apply_profile(detail=80)
+        assert session.parameters() == before
+
+    @pytest.mark.parametrize("name", PROFILE)
+    @pytest.mark.parametrize(
+        "value", [-1.0, 101, float("nan"), float("inf"), 10**400, "50", True, None]
+    )
+    def test_a_faulty_value_changes_nothing(self, name: str, value: object) -> None:
+        session = Session()
+        before = session.parameters()
+        with pytest.raises(AnalyzerError, match=name):
+            session.apply_profile(**{name: value})  # type: ignore[arg-type]
+        assert session.parameters() == before
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("contrast_factor", 0.09),
+            ("contrast_factor", 2.01),
+            ("noise_factor", 0.49),
+            ("noise_factor", 2.01),
+        ],
+    )
+    def test_a_factor_beside_its_range_is_refused(
+        self, name: str, value: float
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=name):
+            Session().apply_profile(**{name: value})
+
+    def test_an_unreadable_preset_file_stops_a_variant_alone(
+        self, tmp_path: Path
+    ) -> None:
+        session = Session(preset_file=tmp_path / "none.json")
+        session.apply_profile(detail=80)
+        session.set_detector("LsdEL RMG")
+        before = session.parameters()
+        with pytest.raises(AnalyzerError, match="none.json"):
+            session.apply_profile()
+        assert session.parameters() == before
 
 
 GRADIENT_LAYERS = ("gx", "gy", "mag")
@@ -846,7 +1339,10 @@ LAYERS = {
     "LsdEP": EDGE_LAYERS,
     "LsdFBW": (*GRADIENT_LAYERS, "th_dir"),
     "LsdHoughP": (*EDGE_LAYERS, "canny_map"),
-}
+    "LsdED": EDGE_LAYERS,
+    "LsdES": EDGE_LAYERS,
+    "LsdHough": (*EDGE_LAYERS, "canny_map"),
+} | {name: EDGE_LAYERS for name in DETECTORS if name.startswith("LsdEL ")}
 
 
 def detected(image: np.ndarray, detector: str = "LsdCC") -> Session:
@@ -869,8 +1365,8 @@ def layer_of(detector: str, image: np.ndarray, name: str) -> np.ndarray:
     :param name: The layer's name.
     :return: A copy of the layer.
     """
-    instance = getattr(le_lsd, f"{detector}_f64")()
-    instance.detect(image.copy())
+    instance = bare(detector)
+    instance.detect(read_by(detector, image).copy())
     return np.array(instance.image_data_by_name(name))
 
 
@@ -917,7 +1413,7 @@ class TestLayers:
     @pytest.mark.parametrize("name", DETECTORS)
     def test_every_layer_is_shown_and_read(self, name: str) -> None:
         # a scaled image, so that the layer's size is that of the prepared one
-        session = loaded(square_image()[:200], name)
+        session = loaded(read_by(name, square_image()[:200]), name)
         session.set_preprocessing(scale=0.5)
         session.detect()
         for layer in LAYERS[name]:
@@ -1618,6 +2114,7 @@ class TestWrittenScript:
 
     @pytest.mark.parametrize("name", DETECTORS)
     def test_defaults_are_not_written(self, name: str, image_file: Path) -> None:
+        image_file.write_bytes(encoded(read_by(name, square_image()), "PNG"))
         session = Session(name)
         session.load_image(image_file.read_bytes())
         lines = session.detect()
@@ -1691,9 +2188,11 @@ def direct_profile(
 class TestProfile:
     """The profile across a detected line is sampled."""
 
-    @pytest.mark.parametrize("name", DETECTORS)
+    @pytest.mark.parametrize(
+        "name", [name for name in DETECTORS if name not in RINGING]
+    )
     def test_the_sides_of_a_step_edge_are_its_gray_values(self, name: str) -> None:
-        session = loaded(step_image(), name)
+        session = loaded(read_by(name, step_image()), name)
         lines = session.detect()
         longest = int(np.hypot(*(lines[:, 2:4] - lines[:, :2]).T).argmax())
         mean, deviation = session.profile(longest, [-4.0, 4.0])
@@ -1716,7 +2215,7 @@ class TestProfile:
 
     @pytest.mark.parametrize("name", DETECTORS)
     def test_every_layer_is_sampled(self, name: str) -> None:
-        session = loaded(square_image(), name)
+        session = loaded(read_by(name, square_image()), name)
         lines = session.detect()
         last = len(lines) - 1
         offsets = [-1.5, 0.0, 3.0]

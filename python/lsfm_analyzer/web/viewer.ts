@@ -81,6 +81,38 @@ interface Parameter {
   description: string;
 }
 
+/**
+ * The values of a detector's profile: what each slider is called, what it
+ * reaches and where it starts.
+ */
+const PROFILE_SLIDERS = {
+  detail: { label: "detail", least: 0, most: 100, start: 50 },
+  gap_tolerance: { label: "gap tolerance", least: 0, most: 100, start: 50 },
+  min_length: { label: "min length", least: 0, most: 100, start: 50 },
+  precision: { label: "precision", least: 0, most: 100, start: 50 },
+  contrast_factor: { label: "contrast factor", least: 0.1, most: 2, start: 1 },
+  noise_factor: { label: "noise factor", least: 0.5, most: 2, start: 1 },
+} as const;
+
+type SliderName = keyof typeof PROFILE_SLIDERS;
+
+const SLIDER_NAMES = Object.keys(PROFILE_SLIDERS) as SliderName[];
+
+type Sliders = Record<SliderName, number>;
+
+/** The values of the profile's sliders, as the page starts with them. */
+const FIRST_SLIDERS = Object.fromEntries(
+  SLIDER_NAMES.map((name) => [name, PROFILE_SLIDERS[name].start]),
+) as Sliders;
+
+/** The properties of an image that are stated, each from 0 to 1. */
+const PROPERTIES = {
+  contrast: "contrast",
+  noise_level: "noise",
+  edge_density: "edge density",
+  dynamic_range: "dynamic range",
+} as const;
+
 /** The session's preprocessing values. */
 interface Preprocessing {
   scale: number;
@@ -131,6 +163,27 @@ type ProfileValues = typeof PROFILE;
  * sample distance in pixels, and the offsets per pixel.
  */
 const PROFILE_BOUNDS = { range: [1, 50], per: [1, 40], step: [0.1, 1000] } as const;
+
+/**
+ * How the lines and what goes with them are drawn, as the page starts with it.
+ * The normals' length is in image pixels.
+ */
+const DISPLAY = {
+  lines: true,
+  normals: false,
+  marks: false,
+  color: "#ffb000",
+  length: 10,
+  grid: false,
+};
+
+type Display = typeof DISPLAY;
+
+/** The least and the most of the normals' length. */
+const NORMAL_BOUNDS = [1, 99] as const;
+
+/** The least distance between two lines of the grid, in screen pixels. */
+const GRID_SPACING = 50;
 
 /** The values of the quality surface, as the page starts with them. */
 const SURFACE = { shift: 1, rotation: 1, samples: 41, interpolation: "bilinear" };
@@ -301,15 +354,50 @@ const LINE_VERTEX = `#version 300 es
 uniform vec3 view;
 uniform vec2 canvas;
 uniform float halfWidth;
+uniform float reach;
 layout(location = 0) in vec4 ends;
+layout(location = 1) in vec2 normal;
 void main() {
-  vec2 a = (ends.xy + 0.5) * view.x + view.yz;
-  vec2 b = (ends.zw + 0.5) * view.x + view.yz;
+  vec2 first = ends.xy;
+  vec2 second = ends.zw;
+  // with a reach, the line's normal of that length from its middle instead
+  if (reach > 0.0) {
+    first = (ends.xy + ends.zw) * 0.5;
+    second = first + reach * normal;
+  }
+  vec2 a = (first + 0.5) * view.x + view.yz;
+  vec2 b = (second + 0.5) * view.x + view.yz;
   float size = length(b - a);
   vec2 along = size > 0.0 ? (b - a) / size : vec2(1.0, 0.0);
   vec2 across = vec2(-along.y, along.x);
   vec2 p = (gl_VertexID >> 1) == 0 ? a - along * halfWidth : b + along * halfWidth;
   p += across * ((gl_VertexID & 1) == 0 ? -halfWidth : halfWidth);
+  p /= canvas;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`;
+
+// a square at the start of each line, or an arrowhead with its tip at the end,
+// both of a constant size on the screen
+const MARK_VERTEX = `#version 300 es
+uniform vec3 view;
+uniform vec2 canvas;
+uniform float size;
+uniform bool head;
+layout(location = 0) in vec4 ends;
+void main() {
+  vec2 a = (ends.xy + 0.5) * view.x + view.yz;
+  vec2 b = (ends.zw + 0.5) * view.x + view.yz;
+  vec2 p;
+  if (head) {
+    float far = length(b - a);
+    vec2 along = far > 0.0 ? (b - a) / far : vec2(1.0, 0.0);
+    vec2 across = vec2(-along.y, along.x);
+    p = gl_VertexID == 0
+      ? b
+      : b - along * 2.0 * size + across * (gl_VertexID == 1 ? size : -size);
+  } else {
+    p = a + size * (2.0 * vec2(gl_VertexID & 1, gl_VertexID >> 1) - 1.0);
+  }
   p /= canvas;
   gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
 }`;
@@ -344,6 +432,22 @@ void main() {
 /** The most one can zoom in, in screen pixels per image pixel. */
 const MAX_SCALE = 64;
 
+/**
+ * The distance of the grid's lines in image pixels: the least 1, 2 or 5 times a
+ * power of ten that is wide enough on the screen.
+ *
+ * @param scale - Screen pixels per image pixel, above 0.
+ */
+function gridStep(scale: number): number {
+  for (let power = 1; ; power *= 10) {
+    for (const digit of [1, 2, 5]) {
+      if (digit * power * scale >= GRID_SPACING) {
+        return digit * power;
+      }
+    }
+  }
+}
+
 /** The canvas: an image and the lines over it, with zoom and pan. */
 class Canvas {
   private readonly gl: WebGL2RenderingContext;
@@ -365,9 +469,13 @@ class Canvas {
   private scheduled = false;
   private selected = -1;
   private image: Gray | null = null;
+  private readonly markProgram: WebGLProgram;
+  private readonly grid: WebGLBuffer;
+  private readonly gridLayout: WebGLVertexArrayObject;
+  private display: Display = { ...DISPLAY };
   private readonly markLayout: WebGLVertexArrayObject;
-  /** The end points of the lines, as they are. */
-  private ends: Float32Array = new Float32Array();
+  /** The lines as they are: x1, y1, x2, y2 and the normal of each. */
+  private lines: Float32Array = new Float32Array();
   /** Where the selected line is drawn instead, or null. */
   private moved: readonly number[] | null = null;
   private readonly handles: WebGLBuffer;
@@ -418,6 +526,7 @@ class Canvas {
     this.gl = gl;
     this.imageProgram = this.program(IMAGE_VERTEX, IMAGE_FRAGMENT);
     this.lineProgram = this.program(LINE_VERTEX, LINE_FRAGMENT);
+    this.markProgram = this.program(MARK_VERTEX, LINE_FRAGMENT);
     this.texture = gl.createTexture();
     this.segments = gl.createBuffer();
     this.noLayout = gl.createVertexArray();
@@ -425,8 +534,11 @@ class Canvas {
     gl.bindVertexArray(this.lineLayout);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
     gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
+    gl.vertexAttribDivisor(1, 1);
     // the selected line once more, on top: one instance from its place
     this.markLayout = gl.createVertexArray();
     gl.bindVertexArray(this.markLayout);
@@ -452,6 +564,13 @@ class Canvas {
     this.arrowLayout = gl.createVertexArray();
     gl.bindVertexArray(this.arrowLayout);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.arrows);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribDivisor(0, 1);
+    this.grid = gl.createBuffer();
+    this.gridLayout = gl.createVertexArray();
+    gl.bindVertexArray(this.gridLayout);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.grid);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
     gl.vertexAttribDivisor(0, 1);
@@ -551,15 +670,15 @@ class Canvas {
    * Show other lines. None of them is marked then, and a drag goes on until
    * `select` marks another line than the dragged one.
    *
-   * @param ends - x1, y1, x2, y2 of each line.
+   * @param lines - x1, y1, x2, y2 and the normal of each line.
    */
-  setLines(ends: Float32Array): void {
+  setLines(lines: Float64Array): void {
     const gl = this.gl;
+    this.lines = new Float32Array(lines);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
     // a copy: the selected line's place in the buffer is written over
-    gl.bufferData(gl.ARRAY_BUFFER, ends, gl.DYNAMIC_DRAW);
-    this.ends = ends;
-    this.count = ends.length / 4;
+    gl.bufferData(gl.ARRAY_BUFFER, this.lines, gl.DYNAMIC_DRAW);
+    this.count = lines.length / 6;
     this.selected = -1;
     this.moved = null;
     this.update();
@@ -636,19 +755,29 @@ class Canvas {
     this.update();
   }
 
-  /** Draw the selected line at other end points, or with null where it is. */
-  place(ends: readonly number[] | null): void {
-    this.moved = ends;
+  /** Change how the lines are drawn. */
+  show(display: Display): void {
+    this.display = display;
+    this.redraw();
+  }
+
+  /**
+   * Draw the selected line elsewhere, or with null where it is.
+   *
+   * @param line - x1, y1, x2, y2 and, where known, the normal there.
+   */
+  place(line: readonly number[] | null): void {
+    this.moved = line;
     this.update();
   }
 
-  /** Put the selected line's end points back into the buffer. */
+  /** Put the selected line back into the buffer. */
   private restore(): void {
     if (this.selected >= 0 && this.selected < this.count) {
       const gl = this.gl;
-      const own = this.ends.subarray(4 * this.selected, 4 * this.selected + 4);
+      const own = this.lines.subarray(6 * this.selected, 6 * this.selected + 6);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 16 * this.selected, own);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 24 * this.selected, own);
     }
   }
 
@@ -658,13 +787,14 @@ class Canvas {
     delete this.element.dataset.moved;
     if (this.selected >= 0 && this.selected < this.count) {
       const gl = this.gl;
-      const own = this.ends.subarray(4 * this.selected, 4 * this.selected + 4);
-      const shown = elsewhere === null ? own : new Float32Array(elsewhere);
+      const own = this.lines.subarray(6 * this.selected, 6 * this.selected + 6);
+      let shown = own;
       if (elsewhere !== null) {
-        this.element.dataset.moved = elsewhere.join();
+        this.element.dataset.moved = elsewhere.slice(0, 4).join();
+        shown = elsewhereRow(elsewhere, own);
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 16 * this.selected, shown);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 24 * this.selected, shown);
       const [x1, y1, x2, y2] = shown;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.handles);
       gl.bufferData(
@@ -878,6 +1008,82 @@ class Canvas {
     }
   }
 
+  /** Mark the start and the end of every line. */
+  private drawMarks(
+    ink: number[],
+    scale: number,
+    left: number,
+    top: number,
+    ratio: number,
+  ): void {
+    const gl = this.gl;
+    const program = this.markProgram;
+    const uniform = (name: string) => gl.getUniformLocation(program, name);
+    const [red, green, blue] = ink;
+    gl.useProgram(program);
+    gl.uniform3f(uniform("view"), scale, left, top);
+    gl.uniform2f(uniform("canvas"), this.element.width, this.element.height);
+    gl.uniform4f(uniform("ink"), red, green, blue, 1);
+    gl.uniform1i(uniform("head"), 0);
+    gl.uniform1f(uniform("size"), 3 * ratio);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    gl.uniform1i(uniform("head"), 1);
+    gl.uniform1f(uniform("size"), 4 * ratio);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, this.count);
+    gl.useProgram(this.lineProgram);
+  }
+
+  /**
+   * Draw the grid at round image coordinates, over the image alone: lines 1, 2
+   * or 5 times a power of ten pixels apart, those in view.
+   */
+  private drawGrid(scale: number, left: number, top: number, ratio: number): void {
+    if (!this.display.grid) {
+      delete this.element.dataset.grid;
+      return;
+    }
+    const gl = this.gl;
+    const step = gridStep(this.view.scale);
+    this.element.dataset.grid = String(step);
+    const ends: number[] = [];
+    // the coordinates of an axis that have a line in view; pixel 0 has its
+    // middle half a pixel from the image's edge
+    const across = (
+      size: number,
+      start: number,
+      room: number,
+      add: (at: number) => void,
+    ) => {
+      const first = Math.max(0, Math.ceil((-start / scale - 0.5) / step));
+      const last = Math.min(size - 1, (room - start) / scale - 0.5);
+      for (let at = first * step; at <= last; at += step) {
+        add(at);
+      }
+    };
+    across(this.width, left, this.element.width, (x) =>
+      ends.push(x, -0.5, x, this.height - 0.5),
+    );
+    across(this.height, top, this.element.height, (y) =>
+      ends.push(-0.5, y, this.width - 0.5, y),
+    );
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.grid);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ends), gl.STREAM_DRAW);
+    const program = this.lineProgram;
+    const uniform = (name: string) => gl.getUniformLocation(program, name);
+    gl.useProgram(program);
+    gl.bindVertexArray(this.gridLayout);
+    gl.uniform3f(uniform("view"), scale, left, top);
+    gl.uniform2f(uniform("canvas"), this.element.width, this.element.height);
+    gl.uniform1f(uniform("halfWidth"), 0.5 * ratio);
+    gl.uniform1f(uniform("reach"), 0);
+    gl.uniform4f(uniform("ink"), 0.45, 0.75, 1, 0.7);
+    // lets the image through, and leaves the canvas opaque
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ends.length / 4);
+    gl.disable(gl.BLEND);
+  }
+
   /** Draw now. */
   draw(): void {
     this.scheduled = false;
@@ -909,6 +1115,7 @@ class Canvas {
     gl.uniform2f(uniform(this.imageProgram, "canvas"), width, height);
     gl.uniform1i(uniform(this.imageProgram, "colored"), this.colored ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.drawGrid(scale, left, top, ratio);
 
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);
@@ -919,24 +1126,36 @@ class Canvas {
       gl.drawArraysInstanced(gl.LINES, 0, 6, this.arrowCount);
     }
 
+    const { lines, normals, marks, color, length } = this.display;
+    const ink = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+    const [red, green, blue] = ink;
     gl.useProgram(this.lineProgram);
     gl.uniform3f(uniform(this.lineProgram, "view"), scale, left, top);
     gl.uniform2f(uniform(this.lineProgram, "canvas"), width, height);
     gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 0.75 * ratio);
+    gl.uniform1f(uniform(this.lineProgram, "reach"), 0);
     // first and as wide, so that a line that has not changed covers its own
     if (this.beforeCount > 0) {
       gl.bindVertexArray(this.beforeLayout);
       gl.uniform4f(uniform(this.lineProgram, "ink"), 0, 0.8, 1, 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.beforeCount);
     }
-    if (this.count > 0) {
+    if (lines && this.count > 0) {
       gl.bindVertexArray(this.lineLayout);
-      gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 0.69, 0, 1);
+      gl.uniform4f(uniform(this.lineProgram, "ink"), red, green, blue, 1);
+      if (normals) {
+        gl.uniform1f(uniform(this.lineProgram, "reach"), length);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+        gl.uniform1f(uniform(this.lineProgram, "reach"), 0);
+      }
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+      if (marks) {
+        this.drawMarks(ink, scale, left, top, ratio);
+      }
       if (this.selected >= 0) {
         gl.bindVertexArray(this.markLayout);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
-        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 16 * this.selected);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 24 * this.selected);
         gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 2 * ratio);
         gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 0, 1, 1);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
@@ -955,6 +1174,26 @@ class Canvas {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
   }
+}
+
+/**
+ * A line drawn elsewhere than it is, as a row for the lines' buffer. Without a
+ * normal of its own it takes the perpendicular on the side of the line's one.
+ *
+ * @param elsewhere - x1, y1, x2, y2 and, where known, the normal.
+ * @param own - The line as it is, with its normal.
+ */
+function elsewhereRow(elsewhere: readonly number[], own: Float32Array): Float32Array {
+  const [x1, y1, x2, y2] = elsewhere;
+  let [, , , , normalX, normalY] = elsewhere;
+  if (normalY === undefined) {
+    const far = Math.hypot(x2 - x1, y2 - y1) || 1;
+    [normalX, normalY] = [(y1 - y2) / far, (x2 - x1) / far];
+    if (normalX * own[4] + normalY * own[5] < 0) {
+      [normalX, normalY] = [-normalX, -normalY];
+    }
+  }
+  return new Float32Array([x1, y1, x2, y2, normalX, normalY]);
 }
 
 /** The line table, which has elements only for the rows in view. */
@@ -1694,6 +1933,21 @@ const PAGE = `
   .tabs button:focus-visible { outline: 2px solid #0066cc; outline-offset: -2px; }
   .panel > * { margin: 0 0 8px; }
   .hint { color: #555; }
+  .slider {
+    display: grid;
+    grid-template-columns: 13ch minmax(0, 1fr) 5ch;
+    align-items: center;
+    gap: 6px;
+    margin: 3px 0;
+  }
+  .slider input { width: 100%; min-width: 0; margin: 0; }
+  .slider output { text-align: right; font-variant-numeric: tabular-nums; }
+  .buttons.narrow { gap: 4px; }
+  .buttons.narrow button { padding-inline: 4px; }
+  .properties { display: grid; grid-template-columns: auto 1fr; }
+  .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .properties dt { color: #555; }
+  .properties dd { margin: 0; }
   .move {
     display: grid;
     grid-template-columns: 8ch minmax(0, 1fr) 62px;
@@ -1721,6 +1975,7 @@ const PAGE = `
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
+  .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
   .controls .view select { flex: 1; min-width: 0; }
@@ -1784,6 +2039,19 @@ const PAGE = `
       <label class="check"><input type="checkbox" data-testid="arrows"> arrows</label>
     </div>
     <fieldset data-testid="arrow-values" hidden><legend>Arrows</legend></fieldset>
+    <details data-testid="display">
+      <summary data-testid="display-summary">Display</summary>
+      <div class="switches">
+        <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-normals"> normals
+        </label>
+        <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
+        <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
+      </div>
+      <label>line color <input type="color" data-testid="line-color"></label>
+      <div data-testid="display-values"></div>
+    </details>
     <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
@@ -1801,6 +2069,18 @@ const PAGE = `
         <legend>Detector</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
+        <details data-testid="tune">
+          <summary data-testid="tune-summary">Profile</summary>
+          <fieldset class="plain" data-testid="tune-controls">
+            <div data-testid="tune-sliders"></div>
+            <div class="buttons narrow">
+              <button type="button" data-testid="tune-auto" disabled>Auto from image</button>
+              <button type="button" data-testid="tune-apply">Apply</button>
+              <button type="button" data-testid="tune-reset">Reset</button>
+            </div>
+          </fieldset>
+          <dl class="properties" data-testid="tune-properties"></dl>
+        </details>
         <fieldset class="plain" data-testid="parameters"></fieldset>
       </fieldset>
     </div>
@@ -1875,6 +2155,15 @@ class Viewer {
   private fetching = 0;
   /** Changes of the detector that are not answered yet. */
   private switching = 0;
+  /** Whether the chosen detector has presets. */
+  private presetOffered = false;
+  /** Whether the chosen detector has a profile. */
+  private profileOffered = false;
+  private sliders: Sliders = { ...FIRST_SLIDERS };
+  /** The values suggested for the image, while it is known what they are. */
+  private suggested: Sliders | null = null;
+  private readonly analysis: Latest<Wanted>;
+  private display: Display = { ...DISPLAY };
   /** Whether the next detection that succeeds outdates the error shown. */
   private errorPasses = false;
   /** Changes of the session that are not answered yet. */
@@ -1923,7 +2212,10 @@ class Viewer {
   private profiles = 0;
   /** The move of the selected line that is not kept yet. */
   private move: Move | null = null;
-  /** The end points the selected line is drawn at, where not at its own. */
+  /**
+   * Where the selected line is drawn, where not where it is: its end points and,
+   * of a previewed move, its normal there.
+   */
   private preview: number[] | null = null;
   /** Whether a preview is being asked for. */
   private previewing = false;
@@ -1976,12 +2268,17 @@ class Viewer {
     });
     this.table.clicked = (line) => this.select(line, "table");
     this.canvas.clicked = (x, y, reach, grabbed) => this.pick(x, y, reach, grabbed);
-    this.canvas.grabbable = () => (this.editable() ? this.shownEnds() : null);
+    // a line that is hidden is not to be dragged
+    this.canvas.grabbable = () =>
+      this.display.lines && this.editable() ? this.shownEnds() : null;
     this.canvas.dragStarted = () => this.keep();
     this.canvas.dragged = (line, ends) => this.setLine(line, ends);
     this.arrows = this.followArrows();
     this.crossSection = this.followCross();
     this.surfaces = this.followSurface();
+    this.analysis = this.followAnalysis();
+    this.buildSliders();
+    this.buildDisplay();
     this.buildArrows();
     this.buildProfile();
     this.buildSurface();
@@ -2067,11 +2364,7 @@ class Viewer {
       const names = detector.header.detectors as string[];
       this.detector.replaceChildren(...names.map((name) => new Option(name)));
       this.detector.value = String(detector.header.detector);
-      const presets = detector.header.presets as string[];
-      this.preset.replaceChildren(
-        new Option("choose a preset", ""),
-        ...presets.map((name) => new Option(name)),
-      );
+      this.offerChosen(detector.header);
       this.preprocessing = preprocessing.header.preprocessing as Preprocessing;
       this.parameters = parameters.header.parameters as Parameter[];
       if (!this.hasImage) {
@@ -2152,11 +2445,12 @@ class Viewer {
     this.holdControls();
     await this.change(async () => {
       try {
-        const [, parameters, layers] = await Promise.all([
+        const [chosen, parameters, layers] = await Promise.all([
           this.ask({ op: "set_detector", detector: name }),
           this.ask({ op: "parameters" }),
           this.ask({ op: "layers" }),
         ]);
+        this.offerChosen(chosen.header);
         this.offer(layers.header.layers as Layer[]);
         this.parameters = parameters.header.parameters as Parameter[];
       } finally {
@@ -2169,11 +2463,138 @@ class Viewer {
     });
   }
 
-  /** Disable what sets the detector's values while the detector changes. */
+  /**
+   * Offer what the chosen detector has, as an answer about the detector states.
+   *
+   * @param header - Holds `presets` and `profile`.
+   */
+  private offerChosen(header: Header): void {
+    const presets = header.presets as string[];
+    this.preset.replaceChildren(
+      new Option("choose a preset", ""),
+      ...presets.map((name) => new Option(name)),
+    );
+    this.presetOffered = presets.length > 0;
+    this.profileOffered = header.profile === true;
+    this.holdControls();
+  }
+
+  /**
+   * Disable what the detector lacks, and what sets its values while the
+   * detector changes.
+   */
   private holdControls(): void {
     const held = this.switching > 0;
-    this.preset.disabled = held;
+    this.preset.disabled = held || !this.presetOffered;
     this.find<HTMLFieldSetElement>("parameters").disabled = held;
+    this.find<HTMLFieldSetElement>("tune-controls").disabled =
+      held || !this.profileOffered;
+  }
+
+  /** Add the sliders of the detector's profile and wire its buttons. */
+  private buildSliders(): void {
+    const list = this.find("tune-sliders");
+    for (const name of SLIDER_NAMES) {
+      const { label, least, most } = PROFILE_SLIDERS[name];
+      const row = document.createElement("div");
+      row.className = "slider";
+      const text = document.createElement("span");
+      text.textContent = label;
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = String(least);
+      slider.max = String(most);
+      // a suggested value lies between the steps a person takes
+      slider.step = "any";
+      slider.dataset.testid = `tune-${name}`;
+      slider.setAttribute("aria-label", label);
+      const stated = document.createElement("output");
+      stated.dataset.testid = `tune-${name}-value`;
+      slider.addEventListener("input", () => {
+        // whole numbers, and hundredths for a factor
+        const fine = most > 10 ? 1 : 100;
+        this.sliders[name] = Math.round(Number(slider.value) * fine) / fine;
+        this.showSliders();
+      });
+      row.append(text, slider, stated);
+      list.append(row);
+    }
+    this.showSliders();
+    this.showAnalysis(null);
+    this.find("tune-auto").addEventListener("click", () => {
+      this.sliders = { ...(this.suggested ?? this.sliders) };
+      this.showSliders();
+    });
+    this.find("tune-reset").addEventListener("click", () => {
+      this.sliders = { ...FIRST_SLIDERS };
+      this.showSliders();
+    });
+    this.find("tune-apply").addEventListener("click", () => void this.applyProfile());
+    this.find("tune").addEventListener("toggle", () => this.showProperties());
+  }
+
+  private showSliders(): void {
+    for (const name of SLIDER_NAMES) {
+      const value = this.sliders[name];
+      this.find<HTMLInputElement>(`tune-${name}`).value = String(value);
+      this.find(`tune-${name}-value`).textContent = String(Number(value.toFixed(2)));
+    }
+  }
+
+  private async applyProfile(): Promise<void> {
+    this.dropMove();
+    this.preset.value = "";
+    await this.change(async () => {
+      const reply = await this.ask({ op: "apply_profile", ...this.sliders });
+      this.parameters = reply.header.parameters as Parameter[];
+    });
+  }
+
+  /**
+   * State the image's properties where the profile is open. While a change or a
+   * detection is unanswered, what follows it does so.
+   */
+  private showProperties(): void {
+    if (!this.busy() || !this.find<HTMLDetailsElement>("tune").open) {
+      void this.analysis.update();
+    }
+  }
+
+  private followAnalysis(): Latest<Wanted> {
+    return new Latest({
+      want: () => {
+        if (!this.find<HTMLDetailsElement>("tune").open || !this.hasImage) {
+          return null;
+        }
+        return { header: { op: "suggest_profile" }, key: String(this.version) };
+      },
+      ask: (header) => this.ask(header),
+      show: (reply) => this.showAnalysis(reply.header),
+      clear: () => this.showAnalysis(null),
+      fail: (error) => {
+        this.showAnalysis(null);
+        this.report(error, false);
+      },
+      busy: (change) => this.countFetching(change),
+    });
+  }
+
+  /** State the properties of an answer to `suggest_profile`, or none. */
+  private showAnalysis(found: Header | null): void {
+    this.suggested =
+      found &&
+      (Object.fromEntries(SLIDER_NAMES.map((name) => [name, found[name]])) as Sliders);
+    this.find<HTMLButtonElement>("tune-auto").disabled = found === null;
+    this.find("tune-properties").replaceChildren(
+      ...Object.entries(PROPERTIES).flatMap(([name, label]) => {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const value = document.createElement("dd");
+        value.dataset.testid = `property-${name}`;
+        value.textContent = found === null ? "\u2013" : Number(found[name]).toFixed(3);
+        return [term, value];
+      }),
+    );
   }
 
   /** Offer the image and the detector's layers to be shown. */
@@ -2245,7 +2666,9 @@ class Viewer {
     for (const name of Object.keys(PREPROCESSING) as (keyof Preprocessing)[]) {
       show(this.find(name), this.preprocessing[name]);
     }
-    const names = this.parameters.map((p) => `${p.name} ${p.type}`).join();
+    const names = JSON.stringify(
+      this.parameters.map((p) => [p.name, p.type, p.description]),
+    );
     const list = this.find("parameters");
     if (names !== this.built) {
       this.built = names;
@@ -2350,6 +2773,7 @@ class Viewer {
     this.showBusy();
     void this.showPicture();
     this.showArrows();
+    this.showProperties();
   }
 
   private busy(): boolean {
@@ -2425,7 +2849,7 @@ class Viewer {
     this.move = null;
     this.preview = null;
     this.showMove();
-    this.canvas.setLines(endsOf(lines));
+    this.canvas.setLines(lines);
     this.canvas.select(-1);
     this.table.setLines(lines);
     this.hideScript();
@@ -2452,7 +2876,7 @@ class Viewer {
     if (this.move === null) {
       this.preview = null;
     }
-    this.canvas.setLines(endsOf(lines));
+    this.canvas.setLines(lines);
     this.table.setLines(lines);
     this.hideScript(); // it repeats other lines
     if (line >= 0 && !kept) {
@@ -2532,10 +2956,36 @@ class Viewer {
     return this.preview ?? Array.from(this.lines.subarray(own, own + 4));
   }
 
+  /** Wire the choices of how the lines are drawn. */
+  private buildDisplay(): void {
+    const choose = (change: Partial<Display>) => {
+      this.display = { ...this.display, ...change };
+      this.canvas.show(this.display);
+    };
+    for (const name of ["lines", "normals", "marks", "grid"] as const) {
+      const input = this.find<HTMLInputElement>(`show-${name}`);
+      input.checked = this.display[name];
+      input.addEventListener("change", () => choose({ [name]: input.checked }));
+    }
+    const color = this.find<HTMLInputElement>("line-color");
+    color.value = this.display.color;
+    color.addEventListener("input", () => choose({ color: color.value }));
+    const [least, most] = NORMAL_BOUNDS;
+    const box = this.find("display-values");
+    const length = control(box, "normal-length", "normal length", "number", (value) => {
+      choose({ length: Math.min(most, Math.max(least, Number(value))) });
+      show(length, this.display.length);
+    });
+    length.min = String(least);
+    length.max = String(most);
+    show(length, this.display.length);
+  }
+
   /** Select what a click in the image hits. */
   private pick(x: number, y: number, reach: number, grabbed: boolean): void {
-    let lines = this.lines;
-    if (this.preview !== null) {
+    // nothing is hit where the lines are hidden
+    let lines = this.display.lines ? this.lines : new Float64Array();
+    if (this.preview !== null && this.display.lines) {
       lines = lines.slice();
       lines.set(this.preview, 6 * this.selected);
     }
@@ -2694,7 +3144,8 @@ class Viewer {
         continue; // it is kept or dropped meanwhile
       }
       if (preview.status === "fulfilled") {
-        this.preview = Array.from(new Float64Array(preview.value.buffers[0], 0, 4));
+        // the end points and the normal there
+        this.preview = Array.from(new Float64Array(preview.value.buffers[0]));
         this.canvas.place(this.preview);
         if (this.previewFailed) {
           this.previewFailed = false;
@@ -2984,6 +3435,8 @@ class Viewer {
     this.arrowsShown = null;
     this.arrows.forget();
     this.canvas.setArrows(null);
+    this.analysis.forget();
+    this.showAnalysis(null);
     this.clearSurface();
   }
 

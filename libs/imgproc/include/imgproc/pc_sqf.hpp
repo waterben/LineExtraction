@@ -22,6 +22,7 @@
 #include <imgproc/phase_congruency.hpp>
 #include <imgproc/quadratureS.hpp>
 #include <imgproc/quadratureSF.hpp>
+#include <utility/check.hpp>
 #include <utility/limit.hpp>
 #include <utility/matlab_helpers.hpp>
 
@@ -62,6 +63,15 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
   FT eps_;      ///< Small value to avoid division by zero.
   FT T_;        ///< Estimated noise threshold.
   int nscale_;  ///< Number of filter scales.
+
+  /// @brief Refuse a number of scales outside 1 to 16.
+  ///
+  /// Every scale costs a filter of the image's size, so a large number neither
+  /// returns nor fits into memory.
+  /// @param nscale Number of scales.
+  /// @return The value.
+  /// @throws cv::Exception If the value is outside.
+  static int checkScales(int nscale) { return checkBetween("grad_numScales", nscale, 1, 16); }
 
   using QuadratureSF<IT, FT, P>::imgf_;
 
@@ -185,7 +195,7 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
         nMethod_(static_cast<FT>(noiseMethod)),
         eps_(static_cast<FT>(0.0001)),
         T_(0),
-        nscale_(nscale) {
+        nscale_(checkScales(nscale)) {
     init();
   }
 
@@ -229,7 +239,7 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
         nMethod_(noiseMethod),
         eps_(static_cast<FT>(0.0001)),
         T_(0),
-        nscale_(nscale) {
+        nscale_(checkScales(nscale)) {
     init();
   }
 
@@ -288,11 +298,12 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
   }
 
   /// @brief Get or set number of filter scales.
-  /// @param ns Optional new value.
+  /// @param ns Optional new value, from 1 to 16.
   /// @return Current number of scales.
+  /// @throws cv::Exception If the new value is outside 1 to 16; the old one then stays.
   Value numScales(const Value& ns = Value::NAV()) {
     if (ns.type()) {
-      nscale_ = ns;
+      nscale_ = checkScales(ns.getInt());
       this->max_response();
     }
     return nscale_;

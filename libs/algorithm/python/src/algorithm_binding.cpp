@@ -62,6 +62,30 @@ static py::list param_config_to_python(const ParamConfig& config) {
   return result;
 }
 
+/// @brief Convert a Python list of {'name', 'value'} dicts to a C++ ParamConfig.
+/// @throws py::key_error If a dict lacks one of the two keys.
+/// @throws py::type_error If a value is no bool, int, float or str.
+static ParamConfig param_config_from_python(const std::vector<py::dict>& params) {
+  ParamConfig config;
+  config.reserve(params.size());
+  for (const auto& param : params) {
+    const auto name = param["name"].cast<std::string>();
+    const py::object value = param["value"];
+    // bool comes before int, because a Python bool is an int too
+    if (py::isinstance<py::bool_>(value))
+      config.emplace_back(name, Value(value.cast<bool>()));
+    else if (py::isinstance<py::int_>(value))
+      config.emplace_back(name, Value(value.cast<int>()));
+    else if (py::isinstance<py::float_>(value))
+      config.emplace_back(name, Value(value.cast<double>()));
+    else if (py::isinstance<py::str>(value))
+      config.emplace_back(name, Value(value.cast<std::string>()));
+    else
+      throw py::type_error("the value of " + name + " is no bool, int, float or str");
+  }
+  return config;
+}
+
 // ============================================================================
 // LineMerge binding
 // ============================================================================
@@ -928,6 +952,27 @@ void bind_preset_store(py::module_& m) {
       .def("has_by_name",
            static_cast<bool (PresetStore::*)(const std::string&, const std::string&) const>(&PresetStore::has),
            py::arg("detector_name"), py::arg("preset_name"), "Check if a preset exists by detector name string.")
+      .def(
+          "carry_over",
+          [](const PresetStore& self, const std::vector<py::dict>& params, const std::string& source,
+             const std::string& target) {
+            return param_config_to_python(self.carry_over(param_config_from_python(params), source, target));
+          },
+          py::arg("params"), py::arg("source"), py::arg("target"),
+          "Carry parameters over from a detector to a variant of it.\n\n"
+          "Every number both 'balanced' presets name is multiplied by the ratio\n"
+          "of the two, so the balanced parameters of source become those of target.\n\n"
+          "Args:\n"
+          "    params: List of {'name': str, 'value': ...} dicts for source, as\n"
+          "        DetectorProfile.to_params gives them.\n"
+          "    source: Name of the detector the parameters are for.\n"
+          "    target: Name of the variant.\n\n"
+          "Returns:\n"
+          "    A new list for target; equal to params if one of the two has no\n"
+          "    'balanced' preset.\n\n"
+          "Raises:\n"
+          "    KeyError: If a dict lacks 'name' or 'value'.\n"
+          "    TypeError: If a value is no bool, int, float or str.")
       // Enumeration
       .def("preset_names", &PresetStore::preset_names, "Get all preset profile names in the store.")
       .def("detector_names", &PresetStore::detector_names, "Get all detector names that have presets.")

@@ -32,6 +32,7 @@ FORBIDDEN: dict[str, str] = {
     "//third-party/contrib/...": "AGPL / all-rights-reserved / research-only / academic code",
     "//libs/lsd:lib_lsd_contrib": "wrapper around third-party/contrib/lsd_external",
     "//libs/imgproc:lib_imgproc_susan": "wrapper around SUSAN",
+    "//libs/lsd:lib_lsd_susan": "LsdEL with the SUSAN gradient",
     "//libs/imgproc:lib_imgproc_contrib": "wrapper around third-party/contrib",
     "//third-party/qplot/...": "QCustomPlot, GPL-3.0",
     "//third-party/qplot3d/...": "QwtPlot3D with GL2PS (LGPL option); GUI only",

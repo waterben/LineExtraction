@@ -251,6 +251,10 @@ cv::Mat energy = pc.energy();           // Local energy
 cv::Mat phase = pc.phase();             // Local phase
 ```
 
+`PCLgf` (`imgproc/pc_lgf.hpp`) and `PCSqf` (`imgproc/pc_sqf.hpp`) take 1 to 16
+scales, `grad_numScales`, and throw `cv::Exception` for any other number: every
+scale costs a filter of the image's size.
+
 ### Laplacian Operators
 
 Second-order derivative filters.
@@ -319,6 +323,11 @@ cv::Mat dir = rcmg.direction();
 The direction is that of the line through the two pixels, from left to right: it has no
 sign, because no color comes before another. All results are 0 in a margin of half the
 mask size, because the operator needs the whole mask inside the image.
+
+The mask is at most 15, and a larger one throws `cv::Exception`. On a color image
+every rejected pair is another search over all pairs of the mask, so `process` also
+throws for more than 4 rejected pairs at a mask of 15, 8 at 13 and 17 at 11. Up to a
+mask of 9, and on gray images, any number is taken.
 
 ### Image Pyramid
 

@@ -203,7 +203,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_edge` | `libs/edge` | [README](libs/edge/python/README.md) | Edge detection, NMS, edge segment extraction |
 | `le_geometry` | `libs/geometry` | [README](libs/geometry/python/README.md) | Line, LineSegment, Polygon, drawing, LineOptimizer |
 | `le_eval` | `libs/eval` | [README](libs/eval/python/README.md) | Performance benchmarking framework |
-| `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
+| `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | Line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
 
@@ -257,7 +257,7 @@ le_imgproc       le_geometry       le_eval
     │                 │                 │
     ▼                 ▼                 │
          le_lsd                         │
-    (9 LSD detectors)                   │
+    (LSD detectors)                     │
               │                         │
               ▼                         │
           le_lfd                        │
@@ -416,8 +416,9 @@ If you need to use this project in proprietary/commercial software:
      wrappers around contrib code are separate targets that only comparison
      tools, evaluation and tests use: `//libs/lsd:lib_lsd_contrib`
      (`LsdFGioi`, `LsdEDLZ`), `//libs/imgproc:lib_imgproc_contrib`
-     (`SusanGradient`, `PCMatlab`) and the Python modules
-     `le_lsd_contrib` and `le_imgproc_contrib`. They carry the Bazel tag
+     (`SusanGradient`, `PCMatlab`), `//libs/lsd:lib_lsd_susan` (the SUSAN
+     variant of `LsdEL`) and the Python modules `le_lsd_contrib`,
+     `le_imgproc_contrib` and `le_lsd_susan`. They carry the Bazel tag
      `contrib`, so `bazel build //... --build_tag_filters=-contrib` skips them
    - Build custom visualization (avoid QCustomPlot/Line Analyzer)
 

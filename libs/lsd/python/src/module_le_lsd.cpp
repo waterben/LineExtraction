@@ -41,7 +41,8 @@ PYBIND11_MODULE(le_lsd, m) {
       "LineExtraction line segment detection module.\n\n"
       "Provides Python bindings for line segment detector interfaces\n"
       "and concrete implementations including CC, CP, Burns, FBW,\n"
-      "EL, EP, and HoughP detectors. The FGioi and EDLines wrappers\n"
+      "EL, EP, and HoughP detectors, and ED, ES, Hough and the LsdEL\n"
+      "variants in double precision. The FGioi and EDLines wrappers\n"
       "around third-party code are in le_lsd_contrib.\n\n"
       "Multiple floating-point type presets are available:\n\n"
       "  - Default (float):   LsdCC, LsdBurns, LsdFBW, ...\n"
@@ -82,6 +83,10 @@ PYBIND11_MODULE(le_lsd, m) {
 
   // ---- Double preset: FT=double, suffix="_f64" ----
   lsfm::python::bind_lsd_preset<double>(m, "_f64");
+
+  // ---- Detectors in double precision only ----
+  lsfm::python::bind_lsd_further(m);
+  lsfm::python::bind_lsd_variants(m);
 
   // ---- Contour-to-line-segment utilities ----
   lsfm::python::bind_contour_lines(m);

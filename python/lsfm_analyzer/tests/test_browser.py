@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import le_lsd
 import numpy as np
 import pytest
 from numpy.typing import NDArray
@@ -552,6 +553,568 @@ class TestTune:
 
         expect(_part(page, "error")).to_contain_text("too large")
         expect(_part(page, "error")).to_contain_text("reload the page")
+
+
+def _colored() -> NDArray[np.uint8]:
+    """The image with rectangles that differ in color."""
+    pixels = _pixels()
+    return np.stack([pixels, pixels // 2, 255 - pixels], axis=-1)
+
+
+def _choose(page: Page, detector: str, session: Session) -> int:
+    """Choose a detector on the page and wait for the lines the session has.
+
+    :return: Their number.
+    """
+    session.set_detector(detector)
+    count = len(session.detect())
+    _part(page, "detector").select_option(detector)
+    _count(page, count)
+    _settled(page)
+    return count
+
+
+class TestDetectors:
+    def test_every_detector_of_the_session_is_offered(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def add(session: Session) -> None:
+            session.add_detector("My detector", le_lsd.LsdCP_f64)
+
+        monkeypatch.setattr(server, "_add_installed_detectors", add)
+        page.reload()
+        session = _session()
+        add(session)
+        _load(page)
+
+        offered = _part(page, "detector").locator("option").all_inner_texts()
+
+        assert offered == session.detectors
+        _choose(page, "My detector", session)
+
+    def test_presets_are_offered_only_where_there_are_some(self, page: Page) -> None:
+        session = _session()
+        _load(page)
+        preset = _part(page, "preset")
+        offered = preset.locator("option")
+
+        _choose(page, "LsdHough", session)
+
+        expect(preset).to_be_disabled()
+        expect(offered).to_have_count(1)
+
+        _choose(page, "LsdEL QFSt Odd", session)
+
+        expect(preset).to_be_enabled()
+        expect(offered).to_have_text(["choose a preset", *session.presets])
+        preset.select_option("accurate")
+        session.apply_preset("accurate")
+        _count(page, len(session.detect()))
+
+    def test_a_color_detector_asks_for_a_color_image(self, page: Page) -> None:
+        _load(page)
+
+        _part(page, "detector").select_option("LsdEL RCMG")
+
+        expect(_part(page, "error")).to_contain_text("needs a color image")
+        _settled(page)
+        expect(_part(page, "status")).to_have_text("Detection failed.")
+
+        _load(page, _colored())
+
+        session = _session(_colored())
+        session.set_detector("LsdEL RCMG")
+        count = len(session.detect())
+        assert count > 4
+        _count(page, count)
+        expect(_part(page, "error")).to_have_text("")
+
+
+#: The values of a profile, as the page starts with them.
+_PROFILE_VALUES = {
+    "detail": 50.0,
+    "gap_tolerance": 50.0,
+    "min_length": 50.0,
+    "precision": 50.0,
+    "contrast_factor": 1.0,
+    "noise_factor": 1.0,
+}
+
+#: The properties of an image that the page states.
+_PROPERTIES = ("contrast", "noise_level", "edge_density", "dynamic_range")
+
+
+def _sliders(page: _Holder) -> dict[str, float]:
+    """The values the profile's sliders are at."""
+    return {
+        name: float(_part(page, f"tune-{name}").input_value())
+        for name in _PROFILE_VALUES
+    }
+
+
+def _expect_properties(page: _Holder, session: Session) -> None:
+    """Wait until the page states the properties of the session's image."""
+    found = session.suggest_profile()
+    for name in _PROPERTIES:
+        expect(_part(page, f"property-{name}")).to_have_text(
+            f"{getattr(found, name):.3f}"
+        )
+
+
+def _expect_parameters(page: _Holder, session: Session) -> None:
+    for parameter in session.parameters():
+        control = _part(page, f"param-{parameter.name}")
+        if parameter.type in ("int", "float"):
+            expect(control).to_have_value(re.compile(r".+"))
+            assert float(control.input_value()) == pytest.approx(parameter.value)
+
+
+class TestProfile:
+    def test_a_closed_section_asks_for_nothing(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _set(page, "blur", "2")
+        _settled(page)
+
+        expect(_part(page, "tune-detail")).to_be_hidden()
+        assert _asked(sent, "suggest_profile") == 0
+
+    def test_an_open_section_states_the_image_once(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session(_textured())
+        _part(page, "tune-summary").click()
+        _settled(page)
+        assert _asked(sent, "suggest_profile") == 0  # there is no image yet
+
+        _load(page, _textured())
+
+        _expect_properties(page, session)
+        assert _asked(sent, "suggest_profile") == 1
+        # a parameter leaves the image as it is, a blur does not
+        _set(page, "param-edge_min_pixels", "30")
+        _settled(page)
+        assert _asked(sent, "suggest_profile") == 1
+        _set(page, "blur", "5")
+        session.set_preprocessing(blur=5)
+        _expect_properties(page, session)
+        assert _asked(sent, "suggest_profile") == 2
+
+    def test_auto_from_image_sets_the_sliders_alone(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session(_textured())
+        found = session.suggest_profile()
+        suggested = {name: getattr(found, name) for name in _PROFILE_VALUES}
+        assert suggested != pytest.approx(_PROFILE_VALUES)
+        _load(page, _textured())
+        _part(page, "tune-summary").click()
+        _expect_properties(page, session)
+        assert _sliders(page) == _PROFILE_VALUES
+        sent.clear()
+
+        _part(page, "tune-auto").click()
+
+        assert _sliders(page) == pytest.approx(suggested)
+        page.wait_for_timeout(100)
+        assert sent == []
+
+        _part(page, "tune-apply").click()
+
+        _settled(page)
+        assert _requests(sent, "apply_profile")[0]["detail"] == suggested["detail"]
+        session.apply_profile(**suggested)
+        _count(page, len(session.detect()))
+        _expect_parameters(page, session)
+
+    def test_a_profile_is_applied_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session(_textured())
+        first = len(session.detect())
+        _load(page, _textured())
+        _part(page, "tune-summary").click()
+        _expect_properties(page, session)
+        _settled(page)
+        sent.clear()
+
+        _part(page, "tune-detail").fill("95")
+        _part(page, "tune-min_length").fill("5")
+        _part(page, "tune-contrast_factor").fill("0.5")
+
+        expect(_part(page, "tune-detail-value")).to_have_text("95")
+        expect(_part(page, "tune-contrast_factor-value")).to_have_text("0.5")
+        page.wait_for_timeout(100)
+        assert sent == []
+
+        _part(page, "tune-apply").click()
+
+        session.apply_profile(detail=95, min_length=5, contrast_factor=0.5)
+        count = len(session.detect())
+        assert count != first
+        _count(page, count)
+        _settled(page)
+        _expect_parameters(page, session)
+
+    def test_reset_puts_the_sliders_back(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _part(page, "tune-summary").click()
+        _expect_properties(page, _session())
+        _part(page, "tune-precision").fill("5")
+        _part(page, "tune-noise_factor").fill("2")
+        _settled(page)
+        sent.clear()
+
+        _part(page, "tune-reset").click()
+
+        assert _sliders(page) == _PROFILE_VALUES
+        page.wait_for_timeout(100)
+        assert sent == []
+
+    def test_a_detector_without_a_profile_disables_it(self, page: Page) -> None:
+        session = _session()
+        _load(page)
+        _part(page, "tune-summary").click()
+        controls = ("tune-detail", "tune-noise_factor", "tune-apply", "tune-reset")
+
+        _choose(page, "LsdHough", session)
+
+        for name in (*controls, "tune-auto"):
+            expect(_part(page, name)).to_be_disabled()
+
+        _choose(page, "LsdEL", session)
+
+        for name in (*controls, "tune-auto"):
+            expect(_part(page, name)).to_be_enabled()
+
+    def test_a_failed_analysis_is_not_asked_for_again(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _hold(monkeypatch, "suggest_profile", fail_first="no analysis today").set()
+
+        _part(page, "tune-summary").click()
+
+        expect(_part(page, "error")).to_contain_text("no analysis today")
+        _set(page, "param-edge_min_pixels", "30")
+        _settled(page)
+        assert _asked(sent, "suggest_profile") == 1
+        expect(_part(page, "tune-auto")).to_be_disabled()
+
+        _set(page, "blur", "2")
+
+        session.set_preprocessing(blur=2)
+        _expect_properties(page, session)
+        expect(_part(page, "tune-auto")).to_be_enabled()
+        assert _asked(sent, "suggest_profile") == 2
+
+    def test_a_late_analysis_is_not_kept(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = _session(_textured())
+        _load(page, _textured())
+        release = _hold(monkeypatch, "suggest_profile")
+        _part(page, "tune-summary").click()
+        expect(_part(page, "status")).to_have_attribute("data-busy", "true")
+
+        _set(page, "blur", "8")
+        release.set()
+        _settled(page)
+
+        session.set_preprocessing(blur=8)
+        _expect_properties(page, session)
+
+
+def _colored_like(shot: NDArray[np.int16], color: tuple[int, int, int]) -> int:
+    """Count the pixels of a screenshot near a color."""
+    return int((np.abs(shot - np.array(color)) <= 60).all(axis=-1).sum())
+
+
+def _inked(
+    page: _Holder,
+    shot: NDArray[np.int16],
+    x: float,
+    y: float,
+    color: tuple[int, int, int] = (255, 176, 0),
+) -> bool:
+    """Whether a screenshot of the canvas has a color at a place in the window."""
+    box = _part(page, "canvas").bounding_box()
+    assert box is not None
+    column, row = int(x - box["x"]), int(y - box["y"])
+    return bool((np.abs(shot[row, column] - np.array(color)) <= 70).all())
+
+
+def _offset(
+    page: _Holder, at: tuple[float, float], along: float, across: float, way: Any
+) -> tuple[float, float]:
+    """A place beside a place in the window: screen pixels along and across a way."""
+    ux, uy = way / np.hypot(*way)
+    return at[0] + along * ux - across * uy, at[1] + along * uy + across * ux
+
+
+def _zoomed(page: Page, x: float = 250, y: float = 90, times: int = 2) -> None:
+    """Turn the wheel over a place of the image, by default its small rectangle."""
+    for _ in range(times):
+        before = str(_part(page, "canvas").get_attribute("data-view"))
+        page.mouse.move(*_at(page, x, y))
+        page.mouse.wheel(0, -300)
+        expect(_part(page, "canvas")).not_to_have_attribute("data-view", before)
+
+
+def _open_display(page: _Holder) -> None:
+    _part(page, "display-summary").click()
+
+
+class TestDisplay:
+    def test_the_page_starts_with_lines_alone(self, page: Page) -> None:
+        expect(_part(page, "show-lines")).to_be_hidden()
+
+        _open_display(page)
+
+        expect(_part(page, "show-lines")).to_be_checked()
+        expect(_part(page, "show-normals")).not_to_be_checked()
+        expect(_part(page, "show-marks")).not_to_be_checked()
+        expect(_part(page, "line-color")).to_have_value("#ffb000")
+        expect(_part(page, "normal-length")).to_have_value("10")
+
+    def test_hidden_lines_are_neither_drawn_nor_picked(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        lines = _session().detect()
+        _load(page)
+        _open_display(page)
+        page.mouse.click(*_middle(page, lines[3]))
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "3")
+        _settled(page)
+
+        _part(page, "show-lines").uncheck()
+
+        shown = _canvas(page)
+        assert _line_pixels(shown) == 0
+        # neither the selected line nor its handles
+        assert _colored_like(shown, (255, 0, 255)) == 0
+        page.mouse.click(*_middle(page, lines[3]))
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "-1")
+        page.mouse.click(*_middle(page, lines[5]))
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "-1")
+
+        _part(page, "show-lines").check()
+
+        assert _line_pixels(_canvas(page)) > 100
+        page.mouse.click(*_middle(page, lines[5]))
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "5")
+        assert _asked(sent, "detect") == 1
+
+    def test_a_hidden_line_is_not_dragged(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _edit(page)
+        line = _lines_of(session)[3]
+        _open_display(page)
+        _part(page, "show-lines").uncheck()
+        _settled(page)
+        view = _view(page)
+
+        _drag(page, _at(page, line[0], line[1]), (40, 30))
+
+        # the press pans the view instead
+        _wait_for(page, lambda: _view(page)[1] == pytest.approx(view[1] + 40))
+        assert _preview(page) == []
+        assert _asked(sent, "set_line") == 0
+
+    def test_the_lines_take_the_chosen_color(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _open_display(page)
+        green = (0, 255, 0)
+        assert _colored_like(_canvas(page), green) == 0
+        _settled(page)
+        sent.clear()
+
+        _part(page, "line-color").fill("#00ff00")
+
+        shown = _canvas(page)
+        assert _colored_like(shown, green) > 100
+        assert _line_pixels(shown) == 0
+        assert sent == []
+
+    def test_normals_and_marks_are_drawn_at_every_line(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        lines = _session().detect()
+        _load(page)
+        _zoomed(page)
+        scale = _view(page)[0]
+        # the left side of the small rectangle
+        middles = (lines[:, :2] + lines[:, 2:4]) / 2
+        line = lines[int(np.argmin(np.hypot(*(middles - (210, 90)).T)))]
+        start, end, normal = line[:2], line[2:4], line[4:6]
+        way = end - start
+        middle = (start + end) / 2
+        normal_at = _at(page, *(middle + 7 * normal))
+        square_at = _offset(page, _at(page, *start), 2, 2.5, way)
+        head_at = _offset(page, _at(page, *end), -6, 2, way)
+        places = (normal_at, square_at, head_at)
+        _open_display(page)
+        _settled(page)
+        sent.clear()
+        plain = _canvas(page)
+        assert [_inked(page, plain, *place) for place in places] == [False] * 3
+
+        _part(page, "show-normals").check()
+        _part(page, "show-marks").check()
+
+        shown = _canvas(page)
+        assert [_inked(page, shown, *place) for place in places] == [True] * 3
+        # the normal ends where its length says, and a longer one goes on
+        beyond = _at(page, *(middle + 14 * normal))
+        assert not _inked(page, shown, *beyond)
+        _set(page, "normal-length", "20")
+        assert _inked(page, _canvas(page), *beyond)
+        assert sent == []
+        assert scale > 4  # the places are far enough apart to tell
+
+    def test_a_length_outside_its_range_is_set_to_the_nearest(self, page: Page) -> None:
+        _open_display(page)
+
+        _set(page, "normal-length", "500")
+        expect(_part(page, "normal-length")).to_have_value("99")
+        _set(page, "normal-length", "0")
+        expect(_part(page, "normal-length")).to_have_value("1")
+
+    def test_the_normal_follows_a_line_being_moved(self, page: Page) -> None:
+        session = _edit(page)
+        moved = session.moved_line(3, shift=2, rotate=4)
+        middle = (moved[:2] + moved[2:4]) / 2
+        _open_display(page)
+        _part(page, "show-normals").check()
+
+        _part(page, "move-shift").fill("2")
+        _part(page, "move-rotate").fill("4")
+        _settled(page)
+
+        place = _at(page, *(middle + 7 * moved[4:6]))
+        assert _inked(page, _canvas(page), *place)
+
+    def test_the_choices_stay_for_new_lines(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-lines").uncheck()
+
+        _set(page, "param-edge_min_pixels", "30")
+        _settled(page)
+
+        assert _line_pixels(_canvas(page)) == 0
+
+    def test_many_lines_are_drawn_with_normals_and_marks(self, page: Page) -> None:
+        pixels = np.full((1100, 1200), 40, dtype=np.uint8)
+        for y in range(4, 1100 - 22, 22):
+            for x in range(4, 1200 - 22, 22):
+                pixels[y : y + 14, x : x + 14] = 200
+        _load(page, pixels)
+        _open_display(page)
+
+        _part(page, "show-normals").check()
+        _part(page, "show-marks").check()
+
+        assert _line_pixels(_canvas(page)) > 1000
+
+
+def _grid_step(page: _Holder) -> int:
+    """The least 1, 2 or 5 times a power of ten that is 50 screen pixels wide."""
+    scale = _view(page)[0]
+    steps = [digit * int(10**power) for power in range(6) for digit in (1, 2, 5)]
+    return next(step for step in steps if step * scale >= 50)
+
+
+def _grid_colored(page: _Holder, shot: NDArray[np.int16], x: float, y: float) -> bool:
+    """Whether the canvas is bluer than the gray image at an image position."""
+    box = _part(page, "canvas").bounding_box()
+    assert box is not None
+    at_x, at_y = _at(page, x, y)
+    column, row = int(at_x - box["x"]), int(at_y - box["y"])
+    around = shot[row - 1 : row + 2, column - 1 : column + 2]
+    return bool((around[..., 2] - around[..., 0] > 40).any())
+
+
+class TestGrid:
+    def test_the_grid_is_off_at_first_and_drawn_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _open_display(page)
+        expect(_part(page, "show-grid")).not_to_be_checked()
+        canvas = _part(page, "canvas")
+        assert canvas.get_attribute("data-grid") is None
+        plain = _canvas(page)
+        step = _grid_step(page)
+        assert step == 50
+        # places on a grid line, away from any line of the image
+        on = [(100, 10), (100, 225), (10, 100), (250, 50)]
+        off = [(75, 10), (125, 225), (10, 75), (275, 25)]
+        assert not any(_grid_colored(page, plain, *place) for place in on)
+        _settled(page)
+        sent.clear()
+
+        _part(page, "show-grid").check()
+
+        expect(canvas).to_have_attribute("data-grid", str(step))
+        shown = _canvas(page)
+        assert all(_grid_colored(page, shown, *place) for place in on)
+        assert not any(_grid_colored(page, shown, *place) for place in off)
+        assert sent == []
+
+        _part(page, "show-grid").uncheck()
+
+        expect(canvas).not_to_have_attribute("data-grid", re.compile(""))
+        assert not _grid_colored(page, _canvas(page), *on[0])
+
+    def test_the_grid_follows_the_zoom(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-grid").check()
+        canvas = _part(page, "canvas")
+        expect(canvas).to_have_attribute("data-grid", "50")
+
+        # about the middle of the image, which stays where it is
+        _zoomed(page, 160, 120, times=4)
+
+        step = _grid_step(page)
+        assert step < 50
+        expect(canvas).to_have_attribute("data-grid", str(step))
+        shown = _canvas(page)
+        x, y = step * round(160 / step), step * round(120 / step)
+        aside = 1.5 * step
+        assert _grid_colored(page, shown, x, y + aside)
+        assert _grid_colored(page, shown, x + aside, y)
+        assert not _grid_colored(page, shown, x + aside, y + aside)
+
+    def test_the_lines_and_arrows_lie_over_the_grid(self, page: Page) -> None:
+        lines = _session().detect()
+        _load(page)
+        _open_display(page)
+        _part(page, "show-grid").check()
+        expect(_part(page, "canvas")).to_have_attribute("data-grid", "50")
+        # the top of the large rectangle, where a line of the grid crosses it
+        middles = (lines[:, :2] + lines[:, 2:4]) / 2
+        top = lines[int(np.argmin(np.hypot(*(middles - (110, 30)).T)))]
+
+        shown = _canvas(page)
+
+        assert _inked(page, shown, *_at(page, 100, float(top[1])))
+
+    def test_the_grid_stays_over_the_image(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-grid").check()
+        expect(_part(page, "canvas")).to_have_attribute("data-grid", "50")
+        box = _part(page, "canvas").bounding_box()
+        assert box is not None
+        scale, left, top = _view(page)
+        shown = _canvas(page)
+
+        beside = shown[:, : int(left) - 1]
+        below = shown[int(top + _HEIGHT * scale) + 2 :]
+
+        assert beside.size + below.size > 0
+        for outside in (beside, below):
+            assert not (outside[..., 2] - outside[..., 0] > 40).any()
 
 
 _OFFSETS = list(range(-5, 6))
