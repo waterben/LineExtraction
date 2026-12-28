@@ -89,14 +89,20 @@ def _add_installed_tools(session: Session) -> None:
 def _add_installed_detectors(session: Session) -> None:
     """Add the detectors that installed packages declare to a session.
 
-    They are added in the order of their names. One that cannot be loaded or
-    added is logged and left out.
+    They are added in the order of their names, whatever order the packages
+    are found in. One that cannot be loaded or added is logged and left out, as
+    is a name that another package already declared.
 
     :param session: The session.
     """
-    for entry in sorted(entry_points(group=_DETECTOR_GROUP), key=lambda e: e.name):
+    found = entry_points(group=_DETECTOR_GROUP)
+    added: set[str] = set()
+    for entry in sorted(found, key=lambda e: (e.name, e.value)):
         try:
+            if entry.name in added:
+                raise ValueError(f"{entry.value}: the name is declared twice")
             session.add_detector(entry.name, entry.load())
+            added.add(entry.name)
         except Exception:  # a package's own code, whatever it raises
             _LOG.warning("cannot add the detector %r", entry.name, exc_info=True)
 
