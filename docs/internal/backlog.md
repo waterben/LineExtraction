@@ -90,8 +90,7 @@ another number format, and no work for a layer or a table row nobody looks at.
   `example_challenge.png` and their ground truth under `resources/datasets`,
   while the repository holds `synthetic_simple.png` and
   `synthetic_challenge.png`, and the Qt application's example buttons read the
-  generated files. The ground truth of the two images is committed as
-  `resources/*_gt.csv`, which the generator does not write.
+  generated files, not the committed images and their ground truth.
 - **One browser in the tests.** The browser tests run Chromium alone; Firefox and
   WebKit are untested.
 

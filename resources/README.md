@@ -49,7 +49,8 @@ resources/
 
 `synthetic_simple_gt.csv` and `synthetic_challenge_gt.csv` hold the edges of the
 polygons those two images are drawn from, the shapes of
-`tools/scripts/generate_example_gt.py`. The web
+`tools/scripts/generate_example_gt.py`, which writes the two files; a test fails
+where a file and its shapes differ. The web
 [Line Analyzer](../python/lsfm_analyzer/README.md) loads each with its image as the
 `easy` and `hard` example.
 
