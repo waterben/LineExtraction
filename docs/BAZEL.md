@@ -75,8 +75,9 @@ bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eva
 
 It needs a CUDA toolkit on the machine, which
 [rules_cuda](https://github.com/bazel-contrib/rules_cuda) finds through
-`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12
-is what it was tested with, on Linux; CUDA 13 no longer supports Pascal GPUs.
+`CUDA_PATH`, the `PATH` or `/usr/local/cuda`, and an NVIDIA driver to run. CUDA 12.6
+is what it was tested with, on Linux and, with MSVC, on Windows; CUDA 13 no
+longer supports Pascal GPUs.
 The flag is an alias of `@opencv//:with_cuda`, so OpenCV and the code calling it
 always agree. Everything that links OpenCV then also links the CUDA runtime
 libraries, the Python wheel included: build a wheel for other machines with the
@@ -85,6 +86,15 @@ flag off.
 A library that gets a GPU path compiles its own `.cu` files with rules_cuda's
 `cuda_library` and takes them, and the OpenCV modules, through
 `if_cuda_enabled` from `tools/bazel/features/features.bzl`.
+
+On Windows the CUDA build needs two settings, both in `.bazelrc`:
+`--features=-external_include_paths`, because rules_cuda's MSVC toolchain does
+not implement that feature and `nvcc` would otherwise never see the
+dependencies' include paths, and `--test_env=PATH`, so a test finds the CUDA
+toolkit's DLLs, which Bazel's fixed test `PATH` leaves out. Neither is limited
+to CUDA builds: every Windows build searches external headers as ordinary
+includes (the warnings of external sources stay silenced by `--per_file_copt`),
+and every Windows test receives the caller's whole `PATH`.
 
 ### Manual Configuration
 
