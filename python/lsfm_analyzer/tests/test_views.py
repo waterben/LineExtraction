@@ -215,6 +215,10 @@ class TestViewsOfNumbers:
         with pytest.raises(ValueError, match="one value per offset"):
             ProfileView([1.0, 2.0], offsets=[0.0, 1.0, 2.0])
 
+    def test_offsets_that_do_not_increase_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="offsets increase"):
+            ProfileView([1.0, 2.0], offsets=[1.0, 0.0])
+
 
 class TestProfileViews:
     def test_a_session_samples_its_own_profile(self) -> None:

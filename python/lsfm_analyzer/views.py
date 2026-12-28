@@ -279,7 +279,7 @@ class ProfileView(_View):
         :param source: A session, whose selected line the profile is of, or the
             mean of a profile, one value per offset.
         :param offsets: The sideways offsets of a profile's values in pixels,
-            by default one pixel apart around 0.
+            increasing, by default one pixel apart around 0.
         :param deviation: The standard deviations, by default none.
         :param along: Values along the line, one pixel apart.
         :param follow: A view of the same session, whose selected line this one
@@ -532,6 +532,8 @@ def _profile_data(
     for name, row in rows.items():
         if row.shape != values.shape:
             raise ValueError(f"{name} has one value per offset of the mean")
+    if not np.all(np.diff(rows["offsets"]) > 0):
+        raise ValueError("offsets increase from one value to the next")
     data: dict[str, Any] = {
         name: row.astype("<f8").tobytes() for name, row in rows.items()
     }

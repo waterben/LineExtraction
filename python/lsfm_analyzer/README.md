@@ -1437,7 +1437,7 @@ table.data = { lines };                                 // lsfm-table
 y1, x2, y2, normal_x, normal_y`) and `values` a square grid, rows of rotations
 and columns of shifts from minus to plus the ranges. `value`, `bestShift`,
 `bestRotation` and `bestValue` add the two marks to a surface. A profile has
-one mean and one deviation per offset, and takes values along the line as
+increasing offsets, one mean and one deviation per offset, and takes values along the line as
 `along: { values, step, length }`, `step` pixels apart.
 
 ### In a notebook

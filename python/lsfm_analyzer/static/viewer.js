@@ -2546,7 +2546,7 @@ var SessionLink = class {
   pictures = null;
   /** Whether a change that is told of is being read. */
   syncing = false;
-  /** Whether such a read is due, and if so whether it keeps the selection. */
+  /** The read that is due: whether it keeps the selection, and detects. */
   due = null;
   /** The read a view asks for when it first binds. */
   opened = null;
@@ -2594,9 +2594,18 @@ var SessionLink = class {
     this.opened ??= this.run(() => this.read(false, true));
     return this.opened;
   }
-  /** Read the session anew, which something else has changed. */
-  sync(edited) {
-    this.due = edited && (this.due ?? true);
+  /**
+   * Read the session anew, which something else has changed.
+   *
+   * @param edited - Whether the selection stays while the number of lines does.
+   * @param detects - Whether to detect where there is an image and no lines,
+   *   which the kernel's refresh asks for.
+   */
+  sync(edited, detects = false) {
+    this.due = {
+      edited: edited && (this.due?.edited ?? true),
+      detects: detects || (this.due?.detects ?? false)
+    };
     if (!this.syncing) {
       void this.follow();
     }
@@ -2756,9 +2765,9 @@ var SessionLink = class {
     this.syncing = true;
     this.tell("status");
     while (this.due !== null) {
-      const edited = this.due;
+      const { edited, detects } = this.due;
       this.due = null;
-      await this.run(() => this.read(edited, false));
+      await this.run(() => this.read(edited, detects));
     }
     this.syncing = false;
     this.tell("status");
@@ -2894,15 +2903,21 @@ function drawProfile(element, plot, cross) {
     return;
   }
   const { context, left, right, bottom, height, y } = frame;
-  const x = (index) => left + index * (right - left) / (mean.length - 1);
-  const middle = (mean.length - 1) / 2;
-  context.strokeStyle = "#ccc";
-  context.beginPath();
-  context.moveTo(x(middle), 8);
-  context.lineTo(x(middle), bottom);
-  context.stroke();
-  for (const index of [0, middle, mean.length - 1]) {
-    context.fillText(String(offsets[index]), x(index), height - 4);
+  const first = offsets[0];
+  const span = offsets[offsets.length - 1] - first || 1;
+  const at = (offset) => left + (offset - first) * (right - left) / span;
+  const x = (index) => at(offsets[index]);
+  const ticks = /* @__PURE__ */ new Set([first, offsets[offsets.length - 1]]);
+  if (first <= 0 && offsets[offsets.length - 1] >= 0) {
+    ticks.add(0);
+    context.strokeStyle = "#ccc";
+    context.beginPath();
+    context.moveTo(at(0), 8);
+    context.lineTo(at(0), bottom);
+    context.stroke();
+  }
+  for (const offset of ticks) {
+    context.fillText(String(offset), at(offset), height - 4);
   }
   context.fillStyle = "rgba(0, 102, 204, 0.18)";
   for (let index = 0; index + 1 < mean.length; index++) {
@@ -3116,6 +3131,9 @@ var ProfileView = class {
     const deviation = Float64Array.from(data.deviation);
     if (mean.length !== offsets.length || deviation.length !== offsets.length) {
       throw new Error("offsets, mean and deviation have one entry per offset");
+    }
+    if (offsets.some((offset, at) => at > 0 && !(offset > offsets[at - 1]))) {
+      throw new Error("offsets increase from one value to the next");
     }
     const along = data.along;
     this.plot = {
@@ -3835,6 +3853,14 @@ var LinesPart = class extends Part {
     this.arrows = wanted;
     void this.showArrows();
   }
+  bind(link) {
+    if (link !== this.link) {
+      this.drawn = "";
+      this.version = -1;
+      this.arrowsOf = "";
+    }
+    super.bind(link);
+  }
   dispose() {
     super.dispose();
     this.canvas.dispose();
@@ -3881,14 +3907,15 @@ var LinesPart = class extends Part {
     if (link === null) {
       return;
     }
-    const name = link.detected ? link.layer : "image";
-    const key = `${link.version}:${link.generation}:${name}`;
+    const wanted = () => `${link.version}:${link.generation}:${link.detected ? link.layer : "image"}`;
+    const key = wanted();
     if (this.drawn === key) {
       return;
     }
+    const name = link.detected ? link.layer : "image";
     try {
       const picture = await link.picture();
-      if (picture === null || this.link !== link) {
+      if (picture === null || this.link !== link || wanted() !== key) {
         return;
       }
       if (link.version !== this.version) {
@@ -3916,7 +3943,7 @@ var LinesPart = class extends Part {
     this.arrowsOf = key;
     try {
       const reply = await link.ask({ op: "arrows", ...ARROWS });
-      if (this.arrowsOf === key) {
+      if (this.link === link && this.arrowsOf === key) {
         this.canvas.setArrows(new Float32Array(reply.buffers[0]));
       }
     } catch (error) {
@@ -5101,7 +5128,7 @@ function renderPart({ model, el }) {
     const layer = () => link.show(String(model.get("layer")));
     const reload = (content) => {
       if (content.refresh === true) {
-        link.sync(false);
+        link.sync(false, true);
       } else if ("changed" in content && !transport.sent(content.changed)) {
         link.sync(content.edited === true);
       }
