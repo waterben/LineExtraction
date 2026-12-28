@@ -218,14 +218,15 @@ def compare(
         raise AnalyzerError(f"threshold is from {low:g} to {high:g}, not {threshold!r}")
     empty = np.empty((0, 4))
     coverage(empty, empty, max_distance=max_distance, max_angle=max_angle)
-    session.prepared_image  # an image is needed, whatever the candidates
-    truth = session.ground_truth
     forks: list[Session | str] = []
-    for candidate in chosen:
-        try:
-            forks.append(session.fork(candidate.detector))
-        except AnalyzerError as error:
-            forks.append(str(error))
+    with session.lock:  # one state of the session for every candidate
+        session.prepared_image  # an image is needed, whatever the candidates
+        truth = session.ground_truth
+        for candidate in chosen:
+            try:
+                forks.append(session.fork(candidate.detector))
+            except AnalyzerError as error:
+                forks.append(str(error))
 
     stop = False
 

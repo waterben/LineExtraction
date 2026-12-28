@@ -3644,6 +3644,24 @@ class TestInspectTruth:
         expect(_part(page, "match-row")).to_have_count(0)
         _unmarked_matches(page)
 
+    def test_scores_shown_after_matches_highlight_their_partner(
+        self, page: Page
+    ) -> None:
+        session = _matched(page)
+        _part(page, "check-distance").uncheck()
+        _part(page, "check-error").uncheck()
+        loose = session.match_ground_truth(distance=None, error=None)
+        expect(_part(page, "match-count")).to_have_text(f"{len(loose.pairs)} matches")
+        partner = int(session.evaluate().truth_line[1])
+        assert [int(line) for of, line in loose.pairs if of == 1] != [partner]
+
+        _part(page, "evaluate").click()
+        expect(_part(page, "canvas")).to_have_attribute("data-colors", "scores")
+        _truth_row(page, 1).click()
+
+        highlight = f"1:{partner}"
+        expect(_part(page, "canvas")).to_have_attribute("data-highlight", highlight)
+
     def test_the_highlighted_lines_alone(self, page: Page) -> None:
         _matched(page)
         _truth_row(page, 0).click()
@@ -4612,6 +4630,167 @@ class TestCompiled:
 
         assert edited.returncode != 0
         assert f"{static}/viewer.js" in edited.stderr
+
+
+class _Live:
+    """A script's session on a server, and pages that look at it."""
+
+    def __init__(
+        self, browser: Browser, server_: server.BackgroundServer, session: Session
+    ) -> None:
+        self.session = session
+        self.server = server_
+        self._context = browser.new_context(viewport={"width": 1200, "height": 800})
+        self.errors: list[str] = []
+
+    def open(self) -> tuple[Page, list[str]]:
+        """Open a page on the server.
+
+        :return: The page and what it sends.
+        """
+        page = self._context.new_page()
+        page.set_default_timeout(15_000)
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        sent: list[str] = []
+        page.on(
+            "websocket",
+            lambda socket: socket.on(
+                "framesent", lambda frame: sent.append(str(frame))
+            ),
+        )
+        page.goto(self.server.page_url)
+        return page, sent
+
+    def close(self) -> None:
+        self._context.close()
+
+
+@pytest.fixture
+def live(browser: Browser) -> Iterator[_Live]:
+    """A server that serves a script's session with lines."""
+    session = _session()
+    session.detect()
+    with server.BackgroundServer(port=0, session=session) as background:
+        looked = _Live(browser, background, session)
+        yield looked
+        looked.close()
+    assert looked.errors == []
+
+
+class TestLiveView:
+    """The page of a server that holds a script's session follows it."""
+
+    def test_it_shows_the_session_and_follows_a_move(self, live: _Live) -> None:
+        page, sent = live.open()
+        _count(page, len(_lines_of(live.session)))
+        _part(page, "tab-lines").click()
+        _row(page, 2).click()
+
+        live.session.move_line(3, shift=4.0)
+
+        _expect_ends(page, 3, _lines_of(live.session)[3])
+        _settled(page)
+        # the number of lines is kept, and with it the selection
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "2")
+        expect(_steps(page)).to_have_text(["Move line 3"])
+        assert _asked(sent, "detect") == 0
+
+    def test_a_tool_run_from_python_is_shown(self, live: _Live) -> None:
+        page, sent = live.open()
+        _count(page, len(_lines_of(live.session)))
+        _part(page, "tab-lines").click()
+
+        live.session.run_tool("Flip direction")
+
+        expect(_steps(page)).to_have_text(["Flip direction"])
+        _expect_ends(page, 3, _lines_of(live.session)[3])
+        assert _asked(sent, "run_tool") == 0
+
+    def test_another_image_and_detection_are_followed(self, live: _Live) -> None:
+        page, sent = live.open()
+        _count(page, len(_lines_of(live.session)))
+        fitted = _view(page)
+        pixels = np.tile(_pixels(), (2, 2))
+
+        live.session.load_image(pixels)
+        live.session.set_detector("LsdEL")
+        count = len(live.session.detect())
+
+        _count(page, count)
+        _settled(page)
+        expect(_part(page, "detector")).to_have_value("LsdEL")
+        assert _view(page) != pytest.approx(fitted)  # the larger image is fitted
+        assert _line_pixels(_canvas(page)) > 100
+        assert _asked(sent, "detect") == 0
+
+    def test_a_changed_parameter_is_shown_without_a_detection(
+        self, live: _Live
+    ) -> None:
+        page, sent = live.open()
+        _count(page, len(_lines_of(live.session)))
+        _part(page, "tab-detect").click()
+
+        live.session.set_parameters({"edge_min_pixels": 77})
+
+        expect(_part(page, "param-edge_min_pixels")).to_have_value("77")
+        expect(_part(page, "status")).to_contain_text("No lines yet.")
+        _settled(page)
+        assert live.session.lines is None
+        assert _asked(sent, "detect") == 0
+
+    def test_what_a_page_does_is_in_the_script_and_on_other_pages(
+        self, live: _Live
+    ) -> None:
+        first, _ = live.open()
+        second, _ = live.open()
+        count = len(_lines_of(live.session))
+        _count(first, count)
+        _count(second, count)
+        _part(second, "tab-lines").click()
+
+        _move(first, 3, 4.0)
+
+        _wait_for(first, lambda: live.session.steps == ["Move line 3"])
+        _expect_ends(second, 3, _lines_of(live.session)[3])
+
+        _part(first, "tab-detect").click()
+        _set(first, "param-edge_min_pixels", "77")
+
+        session = live.session
+        _wait_for(first, lambda: session.lines is not None and not session.steps)
+        values = {p.name: p.value for p in live.session.parameters()}
+        assert values["edge_min_pixels"] == 77
+        _count(second, len(_lines_of(live.session)))
+
+    def test_many_changes_at_once_are_read_once_more_not_each(
+        self, live: _Live
+    ) -> None:
+        page, sent = live.open()
+        _count(page, len(_lines_of(live.session)))
+        _settled(page)
+        before = _asked(sent, "lines")
+
+        with live.session.lock:
+            for _ in range(25):
+                live.session.move_line(3, shift=1.0)
+                live.session.move_line(3, shift=-1.0)
+            live.session.move_line(3, shift=4.0)
+
+        _expect_ends(page, 3, _lines_of(live.session)[3])
+        _settled(page)
+        page.wait_for_timeout(300)
+        assert 1 <= _asked(sent, "lines") - before <= 2
+
+    def test_the_page_saves_what_the_session_writes(self, live: _Live) -> None:
+        page, _ = live.open()
+        _count(page, len(_lines_of(live.session)))
+        _part(page, "tab-lines").click()
+        with page.expect_download() as download:
+            _part(page, "csv").click()
+
+        text = download.value.path().read_text(encoding="utf-8")
+
+        assert text == live.session.csv()
 
 
 if __name__ == "__main__":

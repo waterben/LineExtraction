@@ -9,6 +9,7 @@ py_library(
     srcs = [
         "__init__.py",
         "comparison.py",
+        "export.py",
         "parameter_search.py",
         "protocol.py",
         "session.py",
@@ -113,6 +114,18 @@ py_test(
         "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
         "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_export",
+    srcs = ["tests/test_export.py"],
+    main = "tests/test_export.py",
+    deps = [
+        ":lsfm_analyzer",
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",

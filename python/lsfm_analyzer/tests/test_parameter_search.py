@@ -332,5 +332,34 @@ def test_a_search_needs_ground_truth() -> None:
         search_parameters(session)
 
 
+def lock_is_free(session: Session) -> bool:
+    """Whether another thread gets the session's lock, as a live view does."""
+    taken: list[bool] = []
+
+    def take() -> None:
+        taken.append(session.lock.acquire(timeout=5))
+        if taken[0]:
+            session.lock.release()
+
+    thread = threading.Thread(target=take)
+    thread.start()
+    thread.join()
+    return taken[0]
+
+
+def test_the_session_is_free_while_a_search_runs() -> None:
+    session = session_with_truth()
+    free: list[bool] = []
+
+    search_parameters(
+        session,
+        MIN_PIXELS,
+        strategy="grid",
+        progress=lambda done, total, best: free.append(lock_is_free(session)),
+    )
+
+    assert free == [True, True]
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

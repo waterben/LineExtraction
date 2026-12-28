@@ -143,8 +143,9 @@ class SearchOutcome:
         """
         if self.best is None:
             raise AnalyzerError("the search found no configuration")
-        session.set_detector(self.detector)
-        session.set_parameters(self.best.values)
+        with session.lock:
+            session.set_detector(self.detector)
+            session.set_parameters(self.best.values)
 
 
 def search_space(detector: str) -> dict[str, Range]:
@@ -318,18 +319,20 @@ def search_parameters(
 
     forks: list[Session] = []
     truths: list[NDArray[np.float64]] = []
-    if images is None:
+    with session.lock:  # one state of the session, and free while the search runs
+        base = session.fork(name)
         chosen = session.ground_truth
+    if images is None:
         if chosen is None:
             raise AnalyzerError("there is no chosen ground truth to search against")
-        forks.append(session.fork(name))
+        forks.append(base)
         forks[0].prepared_image  # an image is needed
         truths.append(_truth_rows(chosen))
     else:
         if not images:
             raise AnalyzerError("images holds no pair of an image and truth lines")
         for image, truth in images:
-            fork = session.fork(name)
+            fork = base.fork()
             fork.load_image(image)
             forks.append(fork)
             truths.append(_truth_rows(truth))

@@ -8,10 +8,11 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
@@ -26,6 +27,7 @@ from lsfm_analyzer import (
     DETECTORS,
     PRESETS,
     AnalyzerError,
+    Change,
     Layer,
     Lines,
     Preprocessing,
@@ -3191,6 +3193,232 @@ class TestMatches:
     ) -> None:
         with pytest.raises(AnalyzerError, match=message):
             with_lines(self.LINES, TRUTH).compare_to_truth(truth, line)
+
+
+def _raise(*_: object) -> None:
+    raise RuntimeError("no")
+
+
+class _Keep(Tool):
+    """Drop the first line."""
+
+    name = "Keep"
+
+    def run(self, view: ToolView) -> Lines:
+        return Lines(view.lines[1:])
+
+
+class _ThreadedRead(Tool):
+    """Read a layer on another thread."""
+
+    name = "Read in a thread"
+    read: ClassVar[list[tuple[int, ...]]] = []
+
+    def run(self, view: ToolView) -> None:
+        reader = threading.Thread(
+            target=lambda: self.read.append(view.layer("mag").shape), daemon=True
+        )
+        reader.start()
+        reader.join(10)
+
+
+def heard(session: Session) -> list[Change]:
+    """Collect what a session reports from now on."""
+    changes: list[Change] = []
+    session.subscribe(changes.append)
+    return changes
+
+
+class TestChanges:
+    """A session says what each call has changed."""
+
+    def test_each_changing_call_is_reported_once(self) -> None:
+        session = Session()
+        changes = heard(session)
+        session.load_image(square_image())
+        session.set_preprocessing(blur=1.0)
+        session.set_detector("LsdEL")
+        session.apply_preset("fast")
+        session.detect()
+        session.move_line(0, shift=1.0)
+        session.undo()
+        session.load_ground_truth("10,10,20,20\n")
+        session.clear_ground_truth()
+        session.add_tool(_Keep)
+        session.run_tool("Keep")
+        assert [sorted(change.parts) for change in changes] == [
+            ["image"],
+            ["settings"],
+            ["settings"],
+            ["settings"],
+            ["detection"],
+            ["lines"],
+            ["lines"],
+            ["truth"],
+            ["truth"],
+            ["tools"],
+            ["lines"],
+        ]
+        revisions = [change.revision for change in changes]
+        assert revisions == sorted(set(revisions))
+        assert revisions[-1] == session.revision
+
+    def test_the_selection_is_kept_while_the_lines_are_the_same_ones(self) -> None:
+        session = detected(square_image())
+        changes = heard(session)
+        session.move_line(0, shift=1.0)
+        session.load_ground_truth("10,10,20,20\n")
+        session.detect()  # the step is dropped, and with it the moved line
+        session.detect()  # the same lines, and nothing to drop
+        session.set_preprocessing(blur=2.0)
+        assert [change.keeps_selection for change in changes] == [
+            True,
+            True,
+            False,
+            False,
+        ]
+
+    def test_a_call_that_changes_nothing_reports_nothing(self) -> None:
+        session = detected(square_image())
+        changes = heard(session)
+        revision = session.revision
+        session.set_detector("LsdCC")
+        values = {p.name: p.value for p in session.parameters()}
+        session.set_parameters({"edge_min_pixels": values["edge_min_pixels"]})
+        session.set_preprocessing()
+        session.detect()
+        session.clear_ground_truth()
+        _ = session.lines, session.image, session.layers()
+        with pytest.raises(AnalyzerError):
+            session.set_parameters({"nothing": 1})
+        assert changes == []
+        assert session.revision == revision
+
+    def test_a_detection_that_fails_reports_the_lost_lines(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = detected(square_image())
+        changes = heard(session)
+        monkeypatch.setattr(
+            type(session._instances["LsdCC"]), "detect", _raise, raising=False
+        )
+        with pytest.raises(AnalyzerError):
+            session.detect()
+        assert [sorted(change.parts) for change in changes] == [["detection"]]
+        assert session.lines is None
+
+    def test_a_listener_that_fails_is_logged_and_the_call_succeeds(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        session = Session()
+        session.subscribe(_raise)
+        changes = heard(session)
+        session.load_image(square_image())
+        assert len(changes) == 1
+        assert "a listener of the session failed" in caplog.text
+
+    def test_a_subscription_ends(self) -> None:
+        session = Session()
+        changes: list[Change] = []
+        unsubscribe = session.subscribe(changes.append)
+        unsubscribe()
+        unsubscribe()
+        session.load_image(square_image())
+        assert changes == []
+
+
+class TestListeners:
+    """What a listener does, and ends."""
+
+    def test_a_listeners_own_change_is_marked(self) -> None:
+        session = detected(square_image())
+        changes: list[Change] = []
+
+        def react(change: Change) -> None:
+            changes.append(change)
+            if not change.from_listener:
+                session.move_line(0, shift=0.5)
+
+        session.subscribe(react)
+        session.move_line(0, shift=0.5)
+        session.move_line(0, shift=0.5)
+        assert [c.from_listener for c in changes] == [False, True, False, True]
+
+    def test_ending_a_subscription_twice_keeps_the_other(self) -> None:
+        session = detected(square_image())
+        changes: list[Change] = []
+        end = session.subscribe(changes.append)
+        session.subscribe(changes.append)
+        end()
+        end()
+        session.move_line(0, shift=0.5)
+        assert len(changes) == 1
+
+
+class TestThreads:
+    """Calls of several threads run one after another."""
+
+    def test_the_lock_holds_the_session_over_several_calls(self) -> None:
+        session = detected(square_image())
+        seen: list[int] = []
+        other = threading.Thread(
+            target=lambda: seen.append(len(session.detect())), daemon=True
+        )
+        with session.lock:
+            session.set_parameters({"edge_min_pixels": 10000})
+            other.start()
+            other.join(0.2)
+            assert other.is_alive()
+            assert session.lines is None
+        other.join(10)
+        assert seen == [0]
+
+    def test_every_public_member_takes_the_lock(self) -> None:
+        unlocked = {"lock", "revision", "subscribe"}
+        public = {
+            name: member.fget if isinstance(member, property) else member
+            for name, member in vars(Session).items()
+            if not name.startswith("_") and name not in unlocked
+        }
+        assert "detect" in public
+        assert [n for n, f in public.items() if not hasattr(f, "__wrapped__")] == []
+
+    def test_a_tool_reads_a_layer_from_a_thread_of_its_own(self) -> None:
+        session = detected(square_image(), "LsdEL")
+        session.add_tool(_ThreadedRead)
+        _ThreadedRead.read.clear()
+        session.run_tool("Read in a thread")
+        assert _ThreadedRead.read == [square_image().shape]
+
+
+class TestExports:
+    """The session writes the files the front ends save."""
+
+    def test_the_csv_has_every_line_with_all_of_its_digits(self) -> None:
+        session = detected(square_image())
+        rows = session.csv().splitlines()
+        assert rows[0] == "x1,y1,x2,y2,normal_x,normal_y"
+        lines = session.lines
+        assert lines is not None
+        read = np.array([[float(v) for v in row.split(",")] for row in rows[1:]])
+        np.testing.assert_array_equal(read, lines)
+
+    def test_there_is_no_csv_without_lines(self) -> None:
+        with pytest.raises(AnalyzerError, match="before a detect"):
+            Session().csv()
+
+    def test_the_latex_holds_both_sets_of_matches(self) -> None:
+        session = detected(square_image())
+        lines = session.lines
+        assert lines is not None
+        truth = "".join(f"a_b.png,{','.join(map(str, row[:4]))}\n" for row in lines)
+        session.load_ground_truth(truth)
+        before = session.match_ground_truth()
+        np.testing.assert_array_equal(before.lines, lines[before.pairs[:, 1]])
+        session.move_line(0, shift=0.5)
+        text = session.latex(before, session.match_ground_truth())
+        assert text.count("\\begin{table}") == 3
+        assert "Previous Line Information: a\\_b.png" in text
 
 
 if __name__ == "__main__":

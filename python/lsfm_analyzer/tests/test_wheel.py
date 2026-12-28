@@ -22,6 +22,7 @@ if "LSFM_ANALYZER_WHEEL" not in os.environ:
 _PACKAGE = {
     "__init__.py",
     "comparison.py",
+    "export.py",
     "parameter_search.py",
     "presets/lsd_presets.json",
     "presets/lsd_search_spaces.json",
