@@ -59,17 +59,15 @@ and with which command, and shows the values before and after.
 The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
 Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
 one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
-code, unlike `apps/line_analyzer`, and it detects, tunes, inspects and changes
-lines, and runs tools. Each step below adds something the application does beyond
-that or closes a gap, and is one change and one pull request.
+code, unlike `apps/line_analyzer`, and it detects, tunes, inspects, changes and
+evaluates lines, and runs tools. Each step below adds something the application
+does beyond that or closes a gap, and is one change and one pull request.
 
 It has to be at least as fast as the Qt application from the click to the drawn
 result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Accuracy and the ground truth inspector.** Its matching lives in the Qt
-  window today and moves into `libs/algorithm` first.
 - **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
   `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
   detection. Lines and a layer should add at most a fifth to it, which `mag`
@@ -95,10 +93,6 @@ another number format, and no work for a layer or a table row nobody looks at.
   (`.agents/project.toml`) looks for `py_wheel` rules under the C++ roots alone,
   `libs`, while every wheel is in `//python`, so it finds none. A release is not
   affected: `tools/release/build.sh` searches `//python` too.
-- **The Line Analyzer does not build with `--config=release`.** GCC reports
-  `maybe-uninitialized` in `geometry/line.hpp`, reached from
-  `ground_truth_inspector.cpp`, and the application treats warnings as errors.
-  The documented `bazel run` builds it without optimization.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth

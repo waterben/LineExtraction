@@ -48,6 +48,10 @@ _PICTURE_SIDE = 1024
 #: The color of a line in the still picture, the front end's, as RGB.
 _INK = [255, 176, 0]
 
+#: The operations that change the ground truth, which leaves the lines as they
+#: are.
+_TRUTH_CHANGES = ("load_ground_truth", "select_ground_truth", "clear_ground_truth")
+
 #: The operations that change what a view shows, besides a detection that finds
 #: other lines.
 _CHANGES = (
@@ -57,6 +61,7 @@ _CHANGES = (
     "set_parameters",
     "apply_preset",
     "apply_profile",
+    *_TRUTH_CHANGES,
 )
 
 #: The operations that change lines, which a view's selection stays through as
@@ -182,8 +187,9 @@ class AnalyzerWidget(anywidget.AnyWidget):
 
         Where the request has changed the session, every view is told so, with
         the request's id and whether it may keep its selection -- an edit that
-        keeps the number of lines, or a detection that finds the same ones and
-        drops their steps -- and all but the one that sent it read it anew.
+        keeps the number of lines, a detection that finds the same ones and
+        drops their steps, or a change of the ground truth -- and all but the
+        one that sent it read it anew.
 
         :param content: The request's header.
         :param buffers: The request's buffers.
@@ -211,7 +217,7 @@ class AnalyzerWidget(anywidget.AnyWidget):
             ok = header["status"] == "ok"
             if changed or dropped or (ok and asked in _CHANGES):
                 told = {"changed": header.get("id")}
-                kept = dropped or (changed and edited)
+                kept = dropped or (changed and edited) or asked in _TRUTH_CHANGES
                 self.send({**told, "edited": True} if kept else told)
         except Exception as error:  # a view waits for an answer, whatever
             _LOG.exception("a request failed")

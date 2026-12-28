@@ -134,6 +134,22 @@ _MAX_PROFILE_SAMPLES = 100_000_000
 #: The parameters that are switches although a detector takes a whole number.
 _INT_SWITCHES = frozenset({"validate"})
 
+#: The most pairs of a truth line and a line one evaluation or matching reads.
+_MAX_PAIRS = 20_000_000
+
+#: The most matches with ground truth one request collects.
+_MAX_MATCHES = 1_000_000
+
+#: The most each check of a match with ground truth takes: pixels, degrees and
+#: pixels. Each starts at 0.
+_CHECK_RANGES = {"distance": 500_000.0, "angle": 180.0, "error": 500_000.0}
+
+#: The range of the threshold of an evaluation, in pixels.
+_THRESHOLDS = (0.5, 50.0)
+
+#: The values of the normalized coordinates of a ground truth file.
+_NORMALIZED_KEYS = ("image_width", "image_height", "reduced_scale", "offset")
+
 #: A line of at most this many pixels has no length.
 _MIN_LENGTH = 1e-9
 
@@ -287,6 +303,52 @@ class QualitySurface:
     best_shift: float
     best_rotation: float
     best_value: float
+
+
+@dataclass(frozen=True, eq=False)
+class Evaluation:
+    """The scores of the lines against the ground truth of the chosen image.
+
+    They are those of ``le_algorithm.AccuracyMeasure``, which pairs one line
+    with one truth line, by the mean distance of their end points.
+
+    :param precision: Share of the lines that have a partner.
+    :param recall: Share of the truth lines that have a partner.
+    :param f1: Harmonic mean of both.
+    :param sap: Mean F1 at the thresholds 5, 10 and 15 pixels.
+    :param true_positives: Number of pairs.
+    :param false_positives: Lines without a partner.
+    :param false_negatives: Truth lines without a partner.
+    :param truth_count: Number of truth lines.
+    :param line_truth: Int32, for each line its truth line or -1.
+    :param truth_line: Int32, for each truth line its line or -1.
+    """
+
+    precision: float
+    recall: float
+    f1: float
+    sap: float
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    truth_count: int
+    line_truth: NDArray[np.int32]
+    truth_line: NDArray[np.int32]
+
+
+@dataclass(frozen=True, eq=False)
+class Matches:
+    """Every line that passes the checks of a truth line, one match each.
+
+    :param pairs: Int32 (k, 2): the truth line and the line of each match, in
+        the order of the truth lines and for each in the order of the lines.
+    :param values: Float64 (k, 5): the error value, the angle difference in
+        degrees, the truth line's length minus the line's, and the distances of
+        the line's first and second end point to the infinite truth line.
+    """
+
+    pairs: NDArray[np.int32]
+    values: NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -633,6 +695,27 @@ def _moved(row: NDArray[np.float64], move: Mapping[str, float]) -> NDArray[np.fl
     return moved
 
 
+def _normalization(values: object) -> le_algorithm.NormalizedGroundTruth:
+    """Check how normalized ground truth coordinates map onto an image.
+
+    :param values: A ``le_algorithm.NormalizedGroundTruth``, or a mapping with
+        any of the keys ``image_width``, ``image_height``, ``reduced_scale``
+        and ``offset``.
+    :return: The mapping, with the library's values where none was given.
+    :raises AnalyzerError: If it is neither, or a value is no finite number.
+    """
+    if isinstance(values, le_algorithm.NormalizedGroundTruth):
+        return values
+    if not isinstance(values, Mapping):
+        raise AnalyzerError(f"normalized is a mapping, not {type(values).__name__}")
+    unknown = [key for key in values if key not in _NORMALIZED_KEYS]
+    if unknown:
+        offered = ", ".join(_NORMALIZED_KEYS)
+        raise AnalyzerError(f"normalized has no value {unknown[0]!r}, one of {offered}")
+    given = {key: _finite(key, value) for key, value in values.items()}
+    return le_algorithm.NormalizedGroundTruth(**given)
+
+
 def _literal(value: float | int | bool | str) -> str:
     """Write a parameter's value as Python code.
 
@@ -698,6 +781,9 @@ class Session:
         self._repeated = False
         # by name, the built-in ones first; a run works on a copy of a tool
         self._tools: dict[str, Tool] = {kind.name: kind() for kind in _BUILT_IN}
+        # the ground truth lines by image name, and the chosen name
+        self._truth: dict[str, NDArray[np.float64]] = {}
+        self._truth_image: str | None = None
         self._detector = ""
         self.set_detector(detector)
 
@@ -1427,6 +1513,240 @@ class Session:
             bool(scaled),
         )
         return np.array(arrows, dtype=np.float32).reshape(-1, 4)
+
+    def load_ground_truth(
+        self,
+        data: bytes | bytearray | memoryview | str,
+        normalized: le_algorithm.NormalizedGroundTruth
+        | Mapping[str, float]
+        | None = None,
+    ) -> None:
+        """Load a ground truth file; it replaces the one there was.
+
+        ``le_algorithm.parse_ground_truth`` reads it, strictly and within
+        bounds. A file of one image is chosen at once, one of several waits for
+        :meth:`select_ground_truth`. Ground truth stays when the image changes.
+
+        :param data: The content of the file, never its path.
+        :param normalized: For normalized coordinates, how they map onto an
+            image: a ``le_algorithm.NormalizedGroundTruth`` or a mapping of its
+            values, empty for the defaults. The rows of the prepared image, as
+            it is now, flip them.
+        :raises AnalyzerError: If the content is refused or holds no line, or a
+            normalized one is loaded without an image; the ground truth there
+            was then stays.
+        """
+        if isinstance(data, (bytearray, memoryview)):
+            data = bytes(data)
+        if not isinstance(data, (bytes, str)):
+            raise AnalyzerError(
+                f"ground truth is bytes or str, not {type(data).__name__}"
+            )
+        options = None if normalized is None else _normalization(normalized)
+        rows = 0 if options is None else self._loaded().shape[0]
+        try:
+            truth = le_algorithm.parse_ground_truth(data, options, rows)
+        except UnicodeError as error:  # a str with a lone surrogate
+            raise AnalyzerError("the ground truth is no UTF-8 text") from error
+        except ValueError as error:
+            raise AnalyzerError(str(error)) from error
+        if not truth:
+            raise AnalyzerError("the file holds no ground truth line")
+        self._truth = truth
+        self._truth_image = next(iter(truth)) if len(truth) == 1 else None
+
+    @property
+    def ground_truth_images(self) -> list[str]:
+        """The image names of the ground truth, in the order of the file.
+
+        A file without names has the one name ``""``. Empty without ground
+        truth.
+        """
+        return list(self._truth)
+
+    @property
+    def ground_truth_image(self) -> str | None:
+        """The chosen image name of the ground truth, ``None`` if none is."""
+        return self._truth_image
+
+    def select_ground_truth(self, name: str) -> None:
+        """Choose the image of the ground truth.
+
+        :param name: One of :attr:`ground_truth_images`.
+        :raises AnalyzerError: If there is no ground truth or no such image; the
+            choice then stays.
+        """
+        if not self._truth:
+            raise AnalyzerError("no ground truth is loaded")
+        # the list compares, so a name that cannot be hashed is refused too
+        if name not in list(self._truth):
+            raise AnalyzerError(f"the ground truth has no image {name!r}")
+        self._truth_image = name
+
+    @property
+    def ground_truth(self) -> NDArray[np.float64] | None:
+        """The ground truth lines of the chosen image, a new array (n, 4).
+
+        Each row is x1, y1, x2 and y2; ``None`` while no image is chosen.
+        """
+        if self._truth_image is None:
+            return None
+        return self._truth[self._truth_image].copy()
+
+    def clear_ground_truth(self) -> None:
+        """Forget the ground truth."""
+        self._truth = {}
+        self._truth_image = None
+
+    def _chosen_truth(self) -> NDArray[np.float64]:
+        """Give the ground truth lines of the chosen image.
+
+        :return: The lines, not to be written into.
+        :raises AnalyzerError: If none is loaded, or no image of it is chosen.
+        """
+        if not self._truth:
+            raise AnalyzerError("no ground truth is loaded")
+        if self._truth_image is None:
+            raise AnalyzerError(
+                f"choose one of the {len(self._truth)} images of the ground truth"
+            )
+        return self._truth[self._truth_image]
+
+    def _measured(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Give what a measurement compares: the truth lines and all lines.
+
+        :return: Both, not to be written into.
+        :raises AnalyzerError: If one of them is missing, or they make more
+            pairs than a measurement reads.
+        """
+        truth = self._chosen_truth()
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        if len(truth) * len(self._lines) > _MAX_PAIRS:
+            raise AnalyzerError(
+                f"{len(truth)} truth lines and {len(self._lines)} lines are more "
+                f"than {_MAX_PAIRS} pairs"
+            )
+        return truth, self._lines
+
+    def evaluate(self, threshold: float = 5.0) -> Evaluation:
+        """Score the lines against the ground truth of the chosen image.
+
+        :param threshold: The largest mean distance of the end points of a pair
+            in pixels, 0.5 to 50.
+        :return: The scores and each one's partner.
+        :raises AnalyzerError: If there is no ground truth, no chosen image or
+            no detection, the threshold is out of range, there are more than
+            20,000,000 pairs of a truth line and a line, or a line cannot be
+            measured.
+        """
+        low, high = _THRESHOLDS
+        number = _finite("threshold", threshold)
+        if not low <= number <= high:
+            raise AnalyzerError(
+                f"threshold is from {low:g} to {high:g}, not {threshold!r}"
+            )
+        truth, lines = self._measured()
+        try:
+            measure = le_algorithm.AccuracyMeasure_f64(number)
+            pairs = measure.match_rows(lines, truth)
+            scores = measure.evaluate_rows(lines, truth)
+            sap = measure.structural_ap_rows(lines, truth)
+        except ValueError as error:  # a line that is not finite
+            raise AnalyzerError(str(error)) from error
+        line_truth = np.full(len(lines), -1, dtype=np.int32)
+        truth_line = np.full(len(truth), -1, dtype=np.int32)
+        line_truth[pairs[:, 0]] = pairs[:, 1]
+        truth_line[pairs[:, 1]] = pairs[:, 0]
+        return Evaluation(
+            precision=scores.precision,
+            recall=scores.recall,
+            f1=scores.f1,
+            sap=sap,
+            true_positives=scores.true_positives,
+            false_positives=scores.false_positives,
+            false_negatives=scores.false_negatives,
+            truth_count=len(truth),
+            line_truth=line_truth,
+            truth_line=truth_line,
+        )
+
+    def match_ground_truth(
+        self,
+        distance: float | None = 1.5,
+        angle: float | None = 4.0,
+        error: float | None = 1.0,
+    ) -> Matches:
+        """Find for every truth line all lines that pass the checks.
+
+        ``le_algorithm.match_ground_truth`` does, as the application's Ground
+        Truth Inspector matches: a line can match several truth lines, and a
+        truth line several lines. ``None`` leaves a check out; one has to stay.
+
+        :param distance: The largest distance of both end points of a line to
+            the infinite truth line in pixels, 0 to 500,000.
+        :param angle: The largest angle between the orientations in degrees,
+            0 to 180.
+        :param error: The largest error value in pixels, 0 to 500,000.
+        :return: The matches.
+        :raises AnalyzerError: If there is no ground truth, no chosen image or
+            no detection, a check is out of range or none is set, there are
+            more than 20,000,000 pairs of a truth line and a line or more than
+            1,000,000 matches, or a line cannot be measured.
+        """
+        given = {"distance": distance, "angle": angle, "error": error}
+        checks: dict[str, float | None] = dict.fromkeys(given)
+        for name, value in given.items():
+            if value is None:
+                continue
+            number = _finite(name, value)
+            most = _CHECK_RANGES[name]
+            if not 0 <= number <= most:
+                raise AnalyzerError(f"{name} is from 0 to {most:g}, not {value!r}")
+            checks[name] = number
+        if all(value is None for value in checks.values()):
+            raise AnalyzerError("at least one of distance, angle and error is needed")
+        truth, lines = self._measured()
+        try:
+            pairs, values = le_algorithm.match_ground_truth(
+                truth,
+                lines,
+                max_distance=checks["distance"],
+                max_angle=checks["angle"],
+                max_error=checks["error"],
+                max_matches=_MAX_MATCHES,
+            )
+        except ValueError as fault:
+            # the library's two faults: the bound, and a line that is not finite
+            if "too many matches" in str(fault):
+                raise AnalyzerError(
+                    f"more than {_MAX_MATCHES} matches: tighten a check"
+                ) from fault
+            raise AnalyzerError(str(fault)) from fault
+        return Matches(pairs, values)
+
+    def compare_to_truth(
+        self, truth: int | np.integer[Any], line: int | np.integer[Any]
+    ) -> NDArray[np.float64]:
+        """Compare any truth line with any line, whether they match or not.
+
+        :param truth: The truth line's row in :attr:`ground_truth`.
+        :param line: The line's row in :attr:`lines`.
+        :return: A new float64 array (5,): the values of :class:`Matches`, but
+            the two distances are signed, positive on the side of the truth
+            line's normal. The error value is NaN for a line that crosses the
+            truth line so that both ends project onto the crossing point.
+        :raises AnalyzerError: If there is no ground truth, no chosen image or
+            no detection, one of the two is none, or cannot be measured.
+        """
+        rows = self._chosen_truth()
+        if not _inside(truth, len(rows)):
+            raise AnalyzerError(f"no truth line {truth!r} among the {len(rows)}")
+        lines, index = self._row(line)
+        try:
+            return le_algorithm.compare_to_truth(rows[int(truth)], lines[index])
+        except ValueError as fault:
+            raise AnalyzerError(str(fault)) from fault
 
     def add_tool(self, tool: Tool | type[Tool]) -> None:
         """Offer a tool; it replaces an added one of the same name.

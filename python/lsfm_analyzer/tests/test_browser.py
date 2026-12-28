@@ -38,6 +38,7 @@ from lsfm_analyzer import (
     Flag,
     Integer,
     Lines,
+    Matches,
     Number,
     Session,
     Tool,
@@ -3137,6 +3138,898 @@ class _Notebook:
     def flush(self) -> None:
         """Hand the views what Python has sent on its own."""
         self.page.evaluate("messages => window.fromKernel(messages)", self._take())
+
+
+def _truth_csv(rows: NDArray[np.float64], name: str = "image.png") -> bytes:
+    """A ground truth file of these segments, all of one image."""
+    lines = [",".join([name, *(repr(float(v)) for v in row[:4])]) for row in rows]
+    return "\n".join(["image_name,x1,y1,x2,y2", *lines, ""]).encode()
+
+
+def _shifted(lines: NDArray[np.float64], by: float) -> NDArray[np.float64]:
+    """End points of lines, each moved by this along its normal."""
+    return lines[:, :4] + by * np.tile(lines[:, 4:6], 2)
+
+
+#: A segment where the drawn image has no edge, so that no line matches it.
+_NOWHERE = np.array([5.0, 5.0, 35.0, 5.0])
+
+
+def _truth_rows(by: float = 0.5) -> NDArray[np.float64]:
+    """Three of the image's lines, moved off them, and one that no line is near."""
+    lines = _session().detect()
+    return np.vstack([_shifted(lines[:3], by), _NOWHERE])
+
+
+def _measured(data: bytes) -> Session:
+    """A session with the page's image, its lines and this ground truth."""
+    session = _session()
+    session.detect()
+    session.load_ground_truth(data)
+    return session
+
+
+def _evaluate_tab(page: _Holder) -> None:
+    _part(page, "tab-evaluate").click()
+    expect(_part(page, "panel-evaluate")).to_be_visible()
+
+
+def _upload_truth(page: _Holder, data: bytes, name: str = "truth.csv") -> None:
+    _part(page, "truth-file").set_input_files(
+        {"name": name, "mimeType": "text/csv", "buffer": data}
+    )
+
+
+def _with_truth(page: Page, data: bytes | None = None) -> Session:
+    """Load the image and ground truth and leave the tab Evaluate open.
+
+    :return: A session that holds the same.
+    """
+    data = _truth_csv(_truth_rows()) if data is None else data
+    session = _measured(data)
+    _load(page)
+    _evaluate_tab(page)
+    _upload_truth(page, data)
+    truth = session.ground_truth
+    assert truth is not None
+    expect(_part(page, "canvas")).to_have_attribute("data-truth", str(len(truth)))
+    _settled(page)
+    return session
+
+
+def _inked_truth(shot: NDArray[np.int16]) -> int:
+    """Count the pixels in the color of a ground truth line."""
+    return _colored_like(shot, (77, 163, 255))
+
+
+class TestGroundTruth:
+    def test_a_loaded_file_states_its_lines_and_draws_them(self, page: Page) -> None:
+        _load(page)
+        _evaluate_tab(page)
+        expect(_part(page, "canvas")).not_to_have_attribute(
+            "data-truth", re.compile("")
+        )
+
+        _upload_truth(page, _truth_csv(_truth_rows()))
+
+        expect(_part(page, "truth-count")).to_have_text("4 truth lines")
+        expect(_part(page, "canvas")).to_have_attribute("data-truth", "4")
+        _wait_for(page, lambda: _inked_truth(_canvas(page)) > 50)
+        # they are part of this tab
+        _part(page, "tab-detect").click()
+        expect(_part(page, "canvas")).not_to_have_attribute(
+            "data-truth", re.compile("")
+        )
+        assert _inked_truth(_canvas(page)) == 0
+
+    def test_a_file_of_several_images_waits_for_a_name(self, page: Page) -> None:
+        markup = "<img src=x onerror=alert(1)>"
+        rows = _truth_rows()
+        data = (
+            _truth_csv(rows[:2], "a.png") + _truth_csv(rows, markup).split(b"\n", 1)[1]
+        )
+        _load(page)
+        _evaluate_tab(page)
+
+        _upload_truth(page, data)
+
+        image = _part(page, "truth-image")
+        expect(image).to_have_value("")
+        expect(image.locator("option")).to_have_text(
+            ["choose an image", "a.png", markup]
+        )
+        expect(_part(page, "panel-evaluate").locator("img")).to_have_count(0)
+        expect(_part(page, "canvas")).not_to_have_attribute(
+            "data-truth", re.compile("")
+        )
+
+        image.select_option(label=markup)
+
+        expect(_part(page, "canvas")).to_have_attribute("data-truth", "4")
+        image.select_option(label="a.png")
+        expect(_part(page, "canvas")).to_have_attribute("data-truth", "2")
+
+    def test_a_refused_file_is_reported_and_keeps_the_one_there(
+        self, page: Page
+    ) -> None:
+        _with_truth(page)
+
+        _upload_truth(page, b"1,2,3,4\n5,6,seven,8\n")
+
+        expect(_part(page, "error")).to_contain_text("line 2")
+        _settled(page)
+        expect(_part(page, "truth-count")).to_have_text("4 truth lines")
+        expect(_part(page, "canvas")).to_have_attribute("data-truth", "4")
+
+    def test_clearing_takes_the_lines_away(self, page: Page) -> None:
+        _with_truth(page)
+
+        _part(page, "truth-clear").click()
+
+        expect(_part(page, "canvas")).not_to_have_attribute(
+            "data-truth", re.compile("")
+        )
+        expect(_part(page, "truth-count")).to_have_text("No ground truth is loaded.")
+        expect(_part(page, "truth-image")).to_be_hidden()
+        expect(_part(page, "truth-clear")).to_be_disabled()
+
+    def test_normalized_coordinates_are_sent_with_their_values(
+        self, page: Page
+    ) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _evaluate_tab(page)
+        expect(_part(page, "truth-reduced_scale")).to_be_hidden()
+        _part(page, "truth-normalized").check()
+        expect(_part(page, "truth-image_width")).to_have_value("16384")
+        _set(page, "truth-reduced_scale", "8")
+
+        _upload_truth(page, b"100,100,900,100\n")
+
+        expect(_part(page, "canvas")).to_have_attribute("data-truth", "1")
+        (request,) = _requests(sent, "load_ground_truth")
+        assert request["normalized"] == {
+            "image_width": 16384,
+            "image_height": 16384,
+            "reduced_scale": 8,
+            "offset": 0.5,
+        }
+
+    def test_nothing_is_asked_while_the_tab_is_closed(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        assert _asked(sent, "ground_truth") == 0
+
+        _evaluate_tab(page)
+
+        _wait_for(page, lambda: _asked(sent, "ground_truth") == 1)
+
+    def test_the_views_of_a_widget_show_the_same(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _evaluate_tab(first)
+        _evaluate_tab(second)
+
+        _upload_truth(first, _truth_csv(_truth_rows()))
+
+        expect(_part(second, "canvas")).to_have_attribute("data-truth", "4")
+        _part(second, "truth-clear").click()
+        expect(_part(first, "canvas")).not_to_have_attribute(
+            "data-truth", re.compile("")
+        )
+
+        widget.session.load_ground_truth(_truth_csv(_truth_rows()[:2]))
+        widget.refresh()
+        notebook.flush()
+
+        for view in (first, second):
+            expect(_part(view, "canvas")).to_have_attribute("data-truth", "2")
+
+
+_MATCHED = (47, 220, 90)
+_UNMATCHED = (255, 82, 82)
+_MISSED = (255, 240, 60)
+
+#: The scores the page states with three digits, and the counts it states.
+_SHARES = ("precision", "recall", "f1", "sap")
+_COUNTS = ("true_positives", "false_positives", "false_negatives", "truth_count")
+
+
+def _unmarked(page: _Holder) -> None:
+    """Wait until neither scores nor matches are shown."""
+    expect(_part(page, "scores")).to_be_hidden()
+    expect(_part(page, "legend")).to_be_hidden()
+    expect(_part(page, "canvas")).not_to_have_attribute("data-matched", re.compile(""))
+
+
+def _unmarked_matches(page: _Holder) -> None:
+    expect(_part(page, "canvas")).not_to_have_attribute("data-matched", re.compile(""))
+
+
+def _expect_scores(page: _Holder, session: Session, threshold: float = 5) -> None:
+    result = session.evaluate(threshold)
+    for name in _SHARES:
+        stated = f"{getattr(result, name):.3f}"
+        expect(_part(page, f"score-{name}")).to_have_text(stated)
+    for name in _COUNTS:
+        expect(_part(page, f"score-{name}")).to_have_text(str(getattr(result, name)))
+    paired = result.true_positives
+    expect(_part(page, "canvas")).to_have_attribute(
+        "data-matched", f"{paired},{paired}"
+    )
+
+
+def _evaluated(page: Page, data: bytes | None = None) -> Session:
+    session = _with_truth(page, data)
+    _part(page, "evaluate").click()
+    _expect_scores(page, session)
+    _settled(page)
+    return session
+
+
+def _flip(page: _Holder) -> None:
+    _part(page, "tab-lines").click()
+    _part(page, "flip-normals").click()
+
+
+def _move(page: _Holder, line: int, shift: float) -> None:
+    """Shift a line on the tab Lines and keep that."""
+    _part(page, "tab-lines").click()
+    _row(page, line).click()
+    _set(page, "move-shift-value", str(shift))
+    _part(page, "keep").click()
+    _settled(page)
+
+
+def _undo_a_flip(page: _Holder) -> None:
+    _part(page, "tab-lines").click()
+    _part(page, "undo").click()
+
+
+def _other_detection(page: _Holder) -> None:
+    _part(page, "tab-detect").click()
+    _set(page, "param-edge_min_pixels", "150")
+
+
+class TestScores:
+    def test_the_scores_are_shown_and_the_lines_colored(self, page: Page) -> None:
+        session = _with_truth(page)
+        _unmarked(page)
+
+        _part(page, "evaluate").click()
+
+        _expect_scores(page, session)
+        assert session.evaluate().true_positives == 3
+        legend = _part(page, "legend")
+        expect(legend).to_contain_text("one to one")
+        expect(legend).to_contain_text("5 px")
+        expect(_part(page, "canvas")).to_have_attribute("data-colors", "scores")
+        for color in (_MATCHED, _UNMATCHED, _MISSED):
+            _wait_for(page, lambda: _colored_like(_canvas(page), color) > 30)
+
+    def test_evaluate_needs_ground_truth(self, page: Page) -> None:
+        _load(page)
+        _evaluate_tab(page)
+        expect(_part(page, "evaluate")).to_be_disabled()
+
+        _upload_truth(page, _truth_csv(_truth_rows()))
+
+        expect(_part(page, "evaluate")).to_be_enabled()
+
+    def test_another_threshold_evaluates_again(self, page: Page) -> None:
+        session = _evaluated(page, _truth_csv(_truth_rows(by=2)))
+
+        _set(page, "threshold", "1")
+
+        _expect_scores(page, session, 1)
+        assert session.evaluate(1).true_positives == 0
+        expect(_part(page, "legend")).to_contain_text("1 px")
+
+    @pytest.mark.parametrize("change", [_flip, _other_detection])
+    def test_changed_lines_clear_the_scores(
+        self, page: Page, change: Callable[[Page], None]
+    ) -> None:
+        sent = _sent_frames(page)
+        _evaluated(page)
+
+        change(page)
+        _settled(page)
+        _evaluate_tab(page)
+
+        _unmarked(page)
+        assert _asked(sent, "evaluate") == 1
+
+    def test_a_move_and_an_undo_clear_the_scores(self, page: Page) -> None:
+        _evaluated(page)
+
+        _move(page, 0, 1)
+        _evaluate_tab(page)
+        _unmarked(page)
+
+        _part(page, "evaluate").click()
+        expect(_part(page, "scores")).to_be_visible()
+        _undo_a_flip(page)
+        _settled(page)
+        _evaluate_tab(page)
+        _unmarked(page)
+
+    def test_a_detection_of_the_same_lines_keeps_the_scores(self, page: Page) -> None:
+        session = _evaluated(page)
+
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+        _settled(page)
+        _evaluate_tab(page)
+
+        _expect_scores(page, session)
+
+    def test_another_ground_truth_clears_the_scores(self, page: Page) -> None:
+        _evaluated(page)
+
+        _upload_truth(page, _truth_csv(_truth_rows(by=1)))
+
+        _unmarked(page)
+
+    def test_a_change_in_another_view_clears_the_scores(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _evaluate_tab(first)
+        _upload_truth(first, _truth_csv(_truth_rows()))
+        _part(first, "evaluate").click()
+        expect(_part(first, "scores")).to_be_visible()
+
+        _flip(second)
+
+        _unmarked(first)
+
+    def test_a_late_answer_is_dropped(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        data = _truth_csv(_truth_rows(by=2))
+        session = _with_truth(page, data)
+        passes = _OneAtATime(monkeypatch, "evaluate")
+        sent = _sent_frames(page)
+        _load(page)
+        _evaluate_tab(page)
+        _upload_truth(page, data)
+        _part(page, "evaluate").click()
+        _wait_for(page, lambda: _asked(sent, "evaluate") == 1)
+
+        _set(page, "threshold", "1")
+        passes.release()
+        _wait_for(page, lambda: _asked(sent, "evaluate") == 2)
+        expect(_part(page, "scores")).to_be_hidden()
+        passes.release()
+
+        expect(_part(page, "score-precision")).to_have_text("0.000")
+        monkeypatch.undo()
+        _expect_scores(page, session, 1)
+
+    def test_a_refused_evaluation_is_not_asked_again(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refused(*_: object, **__: object) -> None:
+            raise AnalyzerError("no scores today")
+
+        monkeypatch.setattr(Session, "evaluate", refused)
+        sent = _sent_frames(page)
+        _load(page)
+        _evaluate_tab(page)
+        _upload_truth(page, _truth_csv(_truth_rows()))
+
+        _part(page, "evaluate").click()
+
+        expect(_part(page, "error")).to_have_text("no scores today")
+        _settled(page)
+        page.wait_for_timeout(300)
+        assert _asked(sent, "evaluate") == 1
+        _unmarked(page)
+
+
+def _listed(page: _Holder, name: str) -> list[list[str]]:
+    """The cells of the rows a list of the tab Evaluate shows."""
+    rows = _part(page, name).all()
+    return [row.locator("span").all_inner_texts() for row in rows]
+
+
+def _values(values: NDArray[np.float64], digits: int = 2) -> list[str]:
+    return [f"{value:.{digits}f}" for value in values]
+
+
+def _match_rows(session: Session, truth: int) -> list[list[str]]:
+    """What the list of a truth line's matches has to state."""
+    found = session.match_ground_truth()
+    return [
+        [str(line), *_values(values)]
+        for (of, line), values in zip(found.pairs, found.values, strict=True)
+        if of == truth
+    ]
+
+
+def _matched(page: Page, data: bytes | None = None) -> Session:
+    session = _with_truth(page, data)
+    _part(page, "match").click()
+    count = len(session.match_ground_truth().pairs)
+    expect(_part(page, "match-count")).to_have_text(f"{count} matches")
+    _settled(page)
+    return session
+
+
+def _expect_pair(page: _Holder, session: Session, truth: int, line: int) -> None:
+    caption = f"Truth line {truth} and line {line}"
+    expect(_part(page, "pair-caption")).to_have_text(caption)
+    values = _values(session.compare_to_truth(truth, line), 3)
+    for name, value in zip(
+        ("error", "angle", "length", "start", "end"), values, strict=True
+    ):
+        expect(_part(page, f"pair-{name}")).to_have_text(value)
+
+
+def _truth_row(page: _Holder, at: int) -> Any:
+    return _part(page, "truth-row").nth(at)
+
+
+class TestInspectTruth:
+    def test_a_chosen_truth_line_lists_its_matches(self, page: Page) -> None:
+        session = _matched(page)
+        expect(_part(page, "truth-row")).to_have_count(4)
+        expect(_part(page, "match-row")).to_have_count(0)
+
+        _truth_row(page, 1).click()
+
+        rows = _match_rows(session, 1)
+        assert rows
+        expect(_part(page, "matched-caption")).to_have_text("Matches of truth line 1")
+        _wait_for(page, lambda: _listed(page, "match-row") == rows)
+        expect(_truth_row(page, 1)).to_have_attribute("aria-selected", "true")
+        lines = ",".join(row[0] for row in rows)
+        expect(_part(page, "canvas")).to_have_attribute("data-highlight", f"1:{lines}")
+        legend = _part(page, "legend")
+        expect(legend).to_contain_text("inspector")
+        expect(legend).to_contain_text("distance 1.5 px")
+        expect(_part(page, "canvas")).to_have_attribute("data-colors", "matches")
+
+        # a row of the matches selects its line everywhere
+        _part(page, "match-row").first.click()
+
+        line = rows[0][0]
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", line)
+        _expect_pair(page, session, 1, int(line))
+
+    def test_a_missed_truth_line_is_compared_with_any_line(self, page: Page) -> None:
+        session = _matched(page)
+
+        page.mouse.click(*_at(page, 20, 5))
+
+        expect(_truth_row(page, 3)).to_have_attribute("aria-selected", "true")
+        expect(_part(page, "match-row")).to_have_count(0)
+        expect(_part(page, "pair-caption")).to_contain_text("Choose")
+
+        _row(page, 5).click()
+
+        _expect_pair(page, session, 3, 5)
+
+        # a click where there is nothing unchooses both
+        page.mouse.click(*_at(page, 100, 5))
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "-1")
+        expect(_part(page, "canvas")).not_to_have_attribute(
+            "data-highlight", re.compile("")
+        )
+        expect(_part(page, "pair")).to_be_hidden()
+
+    def test_a_click_where_both_lie_chooses_both(self, page: Page) -> None:
+        session = _matched(page)
+        line = session.lines
+        assert line is not None
+
+        page.mouse.click(*_middle(page, line[1]))
+
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "1")
+        expect(_truth_row(page, 1)).to_have_attribute("aria-selected", "true")
+        _expect_pair(page, session, 1, 1)
+
+    def test_a_changed_line_is_compared_anew(self, page: Page) -> None:
+        session = _matched(page)
+        _truth_row(page, 0).click()
+        _move(page, 0, 1)
+        _evaluate_tab(page)
+
+        session.move_line(0, shift=1)
+
+        _expect_pair(page, session, 0, 0)
+        # the matches were of the lines before
+        expect(_part(page, "match-count")).to_have_text("")
+        expect(_part(page, "match-row")).to_have_count(0)
+        _unmarked_matches(page)
+
+    def test_scores_shown_after_matches_highlight_their_partner(
+        self, page: Page
+    ) -> None:
+        session = _matched(page)
+        _part(page, "check-distance").uncheck()
+        _part(page, "check-error").uncheck()
+        loose = session.match_ground_truth(distance=None, error=None)
+        expect(_part(page, "match-count")).to_have_text(f"{len(loose.pairs)} matches")
+        partner = int(session.evaluate().truth_line[1])
+        assert [int(line) for of, line in loose.pairs if of == 1] != [partner]
+
+        _part(page, "evaluate").click()
+        expect(_part(page, "canvas")).to_have_attribute("data-colors", "scores")
+        _truth_row(page, 1).click()
+
+        highlight = f"1:{partner}"
+        expect(_part(page, "canvas")).to_have_attribute("data-highlight", highlight)
+
+    def test_the_highlighted_lines_alone(self, page: Page) -> None:
+        _matched(page)
+        _truth_row(page, 0).click()
+        expect(_part(page, "canvas")).to_have_attribute(
+            "data-highlight", re.compile("^0:")
+        )
+        _wait_for(page, lambda: _colored_like(_canvas(page), _UNMATCHED) > 30)
+
+        _part(page, "alone").check()
+
+        expect(_part(page, "canvas")).to_have_attribute("data-alone", "true")
+        _wait_for(page, lambda: _colored_like(_canvas(page), _UNMATCHED) == 0)
+        assert _colored_like(_canvas(page), _MATCHED) > 10
+        # what is not drawn is not hit: the missed truth line's place
+        page.mouse.click(*_at(page, 20, 5))
+        expect(_part(page, "canvas")).not_to_have_attribute(
+            "data-highlight", re.compile("")
+        )
+
+    def test_a_check_that_is_left_out_is_sent_as_null(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _evaluate_tab(page)
+        data = _truth_csv(_truth_rows(by=3))
+        session = _measured(data)
+        _upload_truth(page, data)
+        _part(page, "match").click()
+        expect(_part(page, "match-count")).to_have_text("0 matches")
+
+        _part(page, "check-distance").uncheck()
+
+        found = session.match_ground_truth(distance=None, error=None)
+        _part(page, "check-error").uncheck()
+        expect(_part(page, "match-count")).to_have_text(f"{len(found.pairs)} matches")
+        last = _requests(sent, "match_ground_truth")[-1]
+        assert (last["distance"], last["angle"], last["error"]) == (None, 4, None)
+        expect(_part(page, "match-distance")).to_be_disabled()
+
+    def test_a_refused_match_is_not_asked_again(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refused(*_: object, **__: object) -> None:
+            raise AnalyzerError("no matches today")
+
+        monkeypatch.setattr(Session, "match_ground_truth", refused)
+        sent = _sent_frames(page)
+        _load(page)
+        _evaluate_tab(page)
+        _upload_truth(page, _truth_csv(_truth_rows()))
+
+        _part(page, "match").click()
+
+        expect(_part(page, "error")).to_have_text("no matches today")
+        _settled(page)
+        page.wait_for_timeout(300)
+        assert _asked(sent, "match_ground_truth") == 1
+
+    def test_many_truth_lines_are_listed_as_far_as_in_view(self, page: Page) -> None:
+        _load(page)
+        _evaluate_tab(page)
+        rows = np.tile(_NOWHERE, (20_000, 1))
+
+        _upload_truth(page, _truth_csv(rows))
+
+        expect(_part(page, "truth-count")).to_have_text("20000 truth lines")
+        expect(_part(page, "truth-row")).not_to_have_count(0)
+        assert _part(page, "truth-row").count() < 20
+
+
+def _compared_rows(found: Matches) -> list[list[str]]:
+    """What a list of the comparison has to state of these matches."""
+    return [
+        [str(truth), str(line), *_values(values)]
+        for (truth, line), values in zip(found.pairs, found.values, strict=True)
+    ]
+
+
+def _gains(before: Matches, after: Matches) -> list[str]:
+    """The change of each error in percent, positive where it fell."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gains = (before.values[:, 0] - after.values[:, 0]) / before.values[:, 0] * 100
+    return [f"{gain:.1f}" if np.isfinite(gain) else "\u2013" for gain in gains]
+
+
+def _comparing(page: Page, data: bytes | None = None) -> tuple[Session, Matches]:
+    """Match the lines and keep what a change makes of them.
+
+    :return: A session with the same, and its matches.
+    """
+    session = _matched(page, data)
+    _part(page, "compare").check()
+    return session, session.match_ground_truth()
+
+
+def _numbers_of(row: str) -> list[float]:
+    """The numbers of a row of a LaTeX table, after its number."""
+    cells = row.split("\\\\")[0].split("&")[1:]
+    return [float(cell.strip().strip("$")) for cell in cells]
+
+
+def _latex(page: Page) -> tuple[str, str]:
+    """Save the comparison and read the file: its name and text."""
+    with page.expect_download() as download:
+        _part(page, "save-latex").click()
+    text = download.value.path().read_text(encoding="utf-8")
+    return download.value.suggested_filename, text
+
+
+class TestComparison:
+    def test_a_change_lists_the_old_and_the_new_matches(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session, before = _comparing(page)
+        expect(_part(page, "old-row")).to_have_count(0)
+        expect(_part(page, "save-latex")).to_be_disabled()
+
+        _move(page, 0, 0.3)
+        # nothing is matched while the tab is closed
+        assert _asked(sent, "match_ground_truth") == 1
+        _evaluate_tab(page)
+
+        session.move_line(0, shift=0.3)
+        after = session.match_ground_truth()
+        assert len(after.pairs) == len(before.pairs)
+        _wait_for(page, lambda: _listed(page, "old-row") == _compared_rows(before))
+        rows = [
+            [*row, gain]
+            for row, gain in zip(
+                _compared_rows(after), _gains(before, after), strict=True
+            )
+        ]
+        _wait_for(page, lambda: _listed(page, "new-row") == rows)
+        assert rows[0][-1] != "0.0"
+        assert _asked(sent, "match_ground_truth") == 2
+        expect(_part(page, "match-count")).to_have_text(f"{len(after.pairs)} matches")
+
+    def test_a_row_of_the_new_matches_chooses_its_lines(self, page: Page) -> None:
+        session, _ = _comparing(page)
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+        expect(_part(page, "new-row")).not_to_have_count(0)
+        session.move_line(0, shift=0.3)
+        truth, line = session.match_ground_truth().pairs[1]
+
+        _part(page, "new-row").nth(1).click()
+
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", str(line))
+        expect(_truth_row(page, truth)).to_have_attribute("aria-selected", "true")
+
+    def test_sets_of_different_size_give_no_percentage(self, page: Page) -> None:
+        session, before = _comparing(page)
+
+        _move(page, 0, 4)
+        _evaluate_tab(page)
+
+        session.move_line(0, shift=4)
+        after = session.match_ground_truth()
+        assert len(after.pairs) != len(before.pairs)
+        rows = [[*row, ""] for row in _compared_rows(after)]
+        _wait_for(page, lambda: _listed(page, "new-row") == rows)
+        expect(_part(page, "comparison-note")).to_contain_text("no percentage")
+        _, text = _latex(page)
+        assert text.count("\\begin{tabular}") == 2
+        assert "Percentage" not in text
+
+    def test_without_comparing_nothing_is_kept(self, page: Page) -> None:
+        _matched(page)
+        expect(_part(page, "comparison")).to_be_hidden()
+
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+        _part(page, "compare").check()
+
+        expect(_part(page, "old-row")).to_have_count(0)
+        expect(_part(page, "new-row")).to_have_count(0)
+
+    def test_other_ground_truth_drops_what_was_kept(self, page: Page) -> None:
+        _comparing(page)
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+        expect(_part(page, "old-row")).not_to_have_count(0)
+
+        _upload_truth(page, _truth_csv(_truth_rows(by=1)))
+
+        expect(_part(page, "old-row")).to_have_count(0)
+        expect(_part(page, "new-row")).to_have_count(0)
+        expect(_part(page, "save-latex")).to_be_disabled()
+
+    def test_a_change_in_another_view_is_compared_at_once(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        first, second = notebook.show("a"), notebook.show("b")
+        _evaluate_tab(first)
+        _upload_truth(first, _truth_csv(_truth_rows()))
+        _part(first, "match").click()
+        expect(_part(first, "match-count")).not_to_have_text("")
+        _part(first, "compare").check()
+
+        _flip(second)
+
+        expect(_part(first, "old-row")).not_to_have_count(0)
+        expect(_part(first, "new-row")).to_have_count(_part(first, "old-row").count())
+
+    def test_the_comparison_is_saved_as_latex_tables(self, page: Page) -> None:
+        image = "a_b%&#$^~\\input{x}<|>"
+        escaped = (
+            "a\\_b\\%\\&\\#\\$\\textasciicircum{}\\textasciitilde{}"
+            "\\textbackslash{}input\\{x\\}\\textless{}\\textbar{}\\textgreater{}"
+        )
+        session, before = _comparing(page, _truth_csv(_truth_rows(), image))
+        lines = _lines_of(session)
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+        expect(_part(page, "save-latex")).to_be_enabled()
+
+        name, text = _latex(page)
+
+        assert name == "analysis.txt"
+        assert "\\input" not in text
+        for caption in ("Previous Line", "Optimized Line"):
+            assert f"\\caption{{{caption} Information: {escaped}}}" in text
+        assert f"\\caption{{Percentage Variance: {escaped}}}" in text
+        tables = text.split("\\begin{table}")[1:]
+        assert len(tables) == 3
+        # the rows of the lines, not the titles or the caption
+        rows = [
+            [row for row in table.splitlines() if "\t&\t" in row] for table in tables
+        ]
+        assert [len(part) for part in rows] == [len(before.pairs)] * 3
+        x1, y1, x2, y2, normal_x, normal_y = lines[before.pairs[0, 1]]
+        assert _numbers_of(rows[0][0]) == pytest.approx(
+            [
+                np.degrees(np.arctan2(-normal_x, normal_y)),
+                np.hypot(x2 - x1, y2 - y1),
+                x1,
+                y1,
+                x2,
+                y2,
+                before.values[0, 0],
+            ],
+            rel=1e-5,
+        )
+        session.move_line(0, shift=0.3)
+        after = session.match_ground_truth()
+        old, new = before.values[0, 0], after.values[0, 0]
+        assert _numbers_of(rows[2][0]) == pytest.approx(
+            [old, new, (old - new) / old * 100], rel=1e-5
+        )
+
+    def test_a_failed_match_after_a_change_is_not_repeated(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refused(*_: object, **__: object) -> None:
+            raise AnalyzerError("no matches today")
+
+        sent = _sent_frames(page)
+        _comparing(page)
+        monkeypatch.setattr(Session, "match_ground_truth", refused)
+
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+
+        expect(_part(page, "error")).to_have_text("no matches today")
+        _settled(page)
+        page.wait_for_timeout(300)
+        assert _asked(sent, "match_ground_truth") == 2
+
+
+class TestMeasuringAgain:
+    @pytest.mark.parametrize("shown_before", [True, False])
+    def test_a_threshold_after_a_refused_one_evaluates(
+        self, page: Page, shown_before: bool
+    ) -> None:
+        session = _with_truth(page)
+        if shown_before:
+            _part(page, "evaluate").click()
+            _expect_scores(page, session)
+            _set(page, "threshold", "100")
+        else:
+            _set(page, "threshold", "100")
+            _part(page, "evaluate").click()
+        expect(_part(page, "error")).to_contain_text("threshold")
+        _unmarked(page)
+        _settled(page)
+
+        _set(page, "threshold", "4")
+
+        _expect_scores(page, session, 4)
+        expect(_part(page, "error")).to_have_text("")
+
+    def test_a_check_ticked_again_matches(self, page: Page) -> None:
+        session = _matched(page)
+        for name in ("distance", "angle", "error"):
+            _part(page, f"check-{name}").uncheck()
+        expect(_part(page, "error")).to_contain_text("at least one")
+        expect(_part(page, "match-count")).to_have_text("")
+        _settled(page)
+
+        _part(page, "check-distance").check()
+
+        found = session.match_ground_truth(angle=None, error=None)
+        expect(_part(page, "match-count")).to_have_text(f"{len(found.pairs)} matches")
+        expect(_part(page, "error")).to_have_text("")
+
+    def test_nothing_is_measured_again_for_other_lines(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _with_truth(page)
+        _set(page, "threshold", "100")
+        _part(page, "evaluate").click()
+        _part(page, "match").click()
+        expect(_part(page, "match-count")).not_to_have_text("")
+        _flip(page)
+        _settled(page)
+        _evaluate_tab(page)
+
+        _set(page, "threshold", "4")
+        _set(page, "match-distance", "2")
+
+        page.wait_for_timeout(300)
+        assert _asked(sent, "evaluate") == 1
+        assert _asked(sent, "match_ground_truth") == 1
+
+    def test_scrolling_the_comparison_does_not_work_out_its_changes_again(
+        self, page: Page
+    ) -> None:
+        count = 1000
+        rows = np.tile(_shifted(_session().detect()[:1], 0.5), (count, 1))
+        _matched(page, _truth_csv(rows))
+        _part(page, "compare").check()
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+        expect(_part(page, "new-row").first.locator("span").last).not_to_have_text("")
+        _settled(page)
+        # count the lists that are built with one element per match
+        page.evaluate(
+            """count => {
+              const from = Array.from;
+              window.built = 0;
+              Array.from = function (items, ...rest) {
+                window.built += items.length === count ? 1 : 0;
+                return from.call(this, items, ...rest);
+              };
+            }""",
+            count,
+        )
+
+        list_of_new = _part(page, "new-list").locator(".list")
+        list_of_new.evaluate("list => list.scrollTop = 500 * 20")
+
+        expect(_part(page, "new-list").locator('[data-row="500"]')).to_be_visible()
+        assert page.evaluate("window.built") == 0
+
+    def test_a_file_larger_than_is_read_is_refused_unsent(
+        self, page: Page, tmp_path: Path
+    ) -> None:
+        sent = _sent_frames(page)
+        _with_truth(page)
+        large = tmp_path / "large.csv"
+        with large.open("wb") as file:
+            file.truncate(32 * 1024 * 1024 + 1)
+
+        _part(page, "truth-file").set_input_files(large)
+
+        expect(_part(page, "error")).to_have_text(
+            "the ground truth file is larger than 32 MiB, the most that is read"
+        )
+        _settled(page)
+        assert _asked(sent, "load_ground_truth") == 1
+        expect(_part(page, "truth-count")).to_have_text("4 truth lines")
 
 
 class TestWidget:

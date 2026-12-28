@@ -164,6 +164,35 @@ class TestViews:
         # without lines too, so that other views read the parameters anew
         assert told({"op": "apply_profile", "detail": 90, "id": "a:9"}) == ["a:9"]
 
+    def test_they_are_told_of_ground_truth_and_keep_their_selection(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+        kernel.set("selected", 3)
+
+        def told(header: dict[str, Any], *buffers: bytes) -> list[object]:
+            before = len(kernel.answers())
+            kernel.custom(header, buffers)
+            return [a for a, _ in kernel.answers()[before:] if "changed" in a]
+
+        # the other views keep their selection: the lines are the same
+        load = {"op": "load_ground_truth", "id": "a:1"}
+        assert told(load, b"a,0,0,9,0\nb,0,5,9,5\n") == [
+            {"changed": "a:1", "edited": True}
+        ]
+        choose = {"op": "select_ground_truth", "name": "b", "id": "a:2"}
+        assert told(choose) == [{"changed": "a:2", "edited": True}]
+        assert widget.session.ground_truth_image == "b"
+        # what reads, and what is refused, change nothing
+        assert told({"op": "ground_truth", "id": "a:3"}) == []
+        assert told({"op": "evaluate", "id": "a:4"}) == []
+        assert told({"op": "match_ground_truth", "id": "a:5"}) == []
+        assert told({"op": "compare_to_truth", "truth": 0, "line": 0}) == []
+        assert told({"op": "load_ground_truth", "id": "a:6"}, b"nonsense") == []
+        clear = {"op": "clear_ground_truth", "id": "a:7"}
+        assert told(clear) == [{"changed": "a:7", "edited": True}]
+        assert widget.session.ground_truth is None
+        assert widget.selected == 3
+
 
 class TestSelected:
     def test_a_selection_of_a_view_is_seen_in_python(self) -> None:

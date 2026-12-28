@@ -375,114 +375,6 @@ void LineAnalyser2D::displaySelCLine(CLData* clTemp) {
 }
 
 /**
- * @brief   LineAnalyser2D::miscalculation
- *          Computes the error value
- *          (GTLine vs. Computed Line)
- * @param   gtline
- * @param   line
- * @return
- */
-double LineAnalyser2D::miscalculation(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line) {
-  double a = gtline.distance(line.startPoint());
-  double b = gtline.distance(line.endPoint());
-
-  if (a >= 0 && b >= 0) {
-    return (a + b) / 2;
-  }
-  if (a < 0 && b < 0) {
-    return fabs(a + b) / 2;
-  }
-
-  lsfm::Vec2<double> p1, p2, s;
-  lsfm::LineSegment2d temp;
-  double s1, s2;
-
-  p1 = gtline.normalLineDist(-a, line.startPoint());
-  p2 = gtline.normalLineDist(-b, line.endPoint());
-  gtline.intersection(line, s);
-  temp = lsfm::LineSegment2d(s, p2);
-  s2 = temp.length();
-  temp = lsfm::LineSegment2d(p1, s);
-  s1 = temp.length();
-
-  return (fabs(a) * s1 + fabs(b) * s2) / (2 * (s1 + s2));
-}
-
-/**
- * @brief   LineAnalyser2D::checkDistance
- *          Checks the distance of a line to start- and endpoint against a given threshold
- * @param   gtline      GTLine
- * @param   line        Start-Endpoint
- * @param   distance    Threshold
- * @return
- */
-bool LineAnalyser2D::checkDistance(const lsfm::LineSegment2d& gtline,
-                                   const lsfm::LineSegment2d& line,
-                                   double& distance) {
-  if (!this->ui->cb_check_distance->isChecked())
-    return true;
-  else
-    return fabs(gtline.distance(line.startPoint())) <= distance && fabs(gtline.distance(line.endPoint())) <= distance;
-}
-
-/**
- * @brief   LineAnalyser2D::anglediff
- *          Computes the angle difference from a gtline to a computed line
- * @param   gtline  GTLine
- * @param   line    Computed Line
- * @return
- */
-double LineAnalyser2D::anglediff(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line) {
-  if (gtline.angle() < 0 && line.angle() < 0) return fabs(gtline.angle() - line.angle()) * 180 / CV_PI;
-
-  if (gtline.angle() >= 0 && line.angle() >= 0) return fabs(gtline.angle() - line.angle()) * 180 / CV_PI;
-
-  if (gtline.angle() < 0 && line.angle() > 0) return fabs((CV_PI + gtline.angle()) - line.angle()) * 180 / CV_PI;
-
-  // gtline.angle() > 0 && line.angle() < 0, or one is exactly 0
-  return fabs(gtline.angle() - (CV_PI + line.angle())) * 180 / CV_PI;
-}
-
-/**
- * @brief   LineAnalyser2D::checkLineAngles
- *          Checks an angle against an given threshold
- * @param   gtline
- * @param   line
- * @param   angle
- * @return  true if computed angle <= threshold
- */
-bool LineAnalyser2D::checkLineAngles(const lsfm::LineSegment2d& gtline,
-                                     const lsfm::LineSegment2d& line,
-                                     double& angle) {
-  if (!this->ui->cb_check_angle->isChecked()) return true;
-
-  if (gtline.angle() < 0 && line.angle() < 0) return fabs(gtline.angle() - line.angle()) <= angle;
-
-  if (gtline.angle() >= 0 && line.angle() >= 0) return fabs(gtline.angle() - line.angle()) <= angle;
-
-  if (gtline.angle() < 0 && line.angle() > 0) return fabs((CV_PI + gtline.angle()) - line.angle()) <= angle;
-
-  // gtline.angle() > 0 && line.angle() < 0, or one is exactly 0
-  return fabs(gtline.angle() - (CV_PI + line.angle())) <= angle;
-}
-
-/**
- * @brief   LineAnalyser2D::checkMiscalculation
- * @param   gtline
- * @param   line
- * @param   error
- * @return
- */
-bool LineAnalyser2D::checkMiscalculation(const lsfm::LineSegment2d& gtline,
-                                         const lsfm::LineSegment2d& line,
-                                         double& error) {
-  if (!this->ui->cb_check_error_value->isChecked())
-    return true;
-  else
-    return fabs(miscalculation(gtline, line)) <= error;
-}
-
-/**
  * @brief   LineAnalyser2D::clearOtherLines
  *          Sets the visibility of all layers to invisible
  *          (Button function/signal "Clear All")
@@ -570,10 +462,8 @@ void LineAnalyser2D::loadGroundTruthDataFromFile(std::string file_path) {
   QStringList tempList;
   int posGT = 0;
 
-  double imgHeight = ao->getImageHeight();
-  double imgWidth = ao->getImageWidth();
-  double div = ao->getReducedScale();
-  double offset = ao->getOffset();
+  const lsfm::NormalizedGroundTruth normalized{ao->getImageWidth(), ao->getImageHeight(), ao->getReducedScale(),
+                                               ao->getOffset()};
 
   // loads gt data from .txt file
   // uniform or calculated
@@ -583,10 +473,8 @@ void LineAnalyser2D::loadGroundTruthDataFromFile(std::string file_path) {
     cv::Point2d p2(tempList[2].toDouble(nullptr), tempList[3].toDouble(nullptr));
 
     if (this->ui->cb_uniform_data->isChecked() && !srcImg->empty()) {
-      p1.x = ((imgWidth * p1.x) / div) - offset / div;
-      p1.y = srcImg->rows - ((imgHeight * p1.y) / div) - offset / div;
-      p2.x = ((imgWidth * p2.x) / div) - offset / div;
-      p2.y = srcImg->rows - ((imgHeight * p2.y) / div) - offset / div;
+      p1 = normalized.to_image(p1, srcImg->rows);
+      p2 = normalized.to_image(p2, srcImg->rows);
     }
 
     // add gt data to vector
@@ -691,13 +579,14 @@ void LineAnalyser2D::computeCorrectLines() {
       for_each(gtLines.begin(), gtLines.end(), [&](GTData& gtd) { gtd.clData.clear(); });
     }
 
-    // User Input
-    double distance = this->ui->dsb_distance_threshold->value();
-    double angle = this->ui->dsb_angle_threshold->value() * CV_PI / 180.0;
-    double error = this->ui->dsb_error_threshold->value();
+    // User Input; a check that is switched off stays unset.
+    lsfm::GroundTruthCriteria criteria{std::nullopt, std::nullopt, std::nullopt};
+    if (ui->cb_check_distance->isChecked()) criteria.max_distance = ui->dsb_distance_threshold->value();
+    if (ui->cb_check_angle->isChecked()) criteria.max_angle = ui->dsb_angle_threshold->value();
+    if (ui->cb_check_error_value->isChecked()) criteria.max_error = ui->dsb_error_threshold->value();
 
     // Calculate Lines with given Threshold
-    this->computeCorrectLinesHelper(angle, distance, error);
+    this->computeCorrectLinesHelper(criteria);
 
     // draw lines
     this->redrawItems();
@@ -716,31 +605,24 @@ void LineAnalyser2D::computeCorrectLines() {
  * @brief   LineAnalyser2D::computeCorrectLinesHelper
  *          (Helper Function)
  *          Computes the correct lines
- * @param   angle
- * @param   threshold
- * @param   error
+ * @param   criteria    Checks a line has to pass
  */
-void LineAnalyser2D::computeCorrectLinesHelper(double& angle, double& distance, double& error) {
-  for_each(gtLines.begin(), gtLines.end(), [&](GTData& gtl) {
-    int posCL = 0;
-    const lsfm::LineSegment2d& gtline = gtl.segment;
+void LineAnalyser2D::computeCorrectLinesHelper(const lsfm::GroundTruthCriteria& criteria) {
+  std::vector<lsfm::LineSegment2d> truth, detected;
+  truth.reserve(gtLines.size());
+  detected.reserve(lines->size());
+  for (const auto& gtl : gtLines) truth.push_back(gtl.segment);
+  for (const auto& tl : *lines) detected.emplace_back(tl.segment);
 
-    for_each(lines->begin(), lines->end(), [&](Line& tl) {
-      const lsfm::LineSegment2d& line = tl.segment;
+  for (const auto& match : lsfm::match_ground_truth(truth, detected, criteria)) {
+    GTData& gtl = gtLines.at(match.truth);
+    const auto& values = match.values;
+    CLData clData(detected[match.line], values.error, values.angle_diff, values.length_diff, values.dist_start,
+                  values.dist_end, gtl.posGT, static_cast<int>(gtl.clData.size()));
 
-      if (checkDistance(gtline, line, distance))
-        if (checkLineAngles(gtline, line, angle))
-          if (checkMiscalculation(gtline, line, error)) {
-            CLData clData(line, miscalculation(gtline, line), anglediff(gtline, line), gtline.length() - line.length(),
-                          fabs(gtline.distance(line.startPoint())), fabs(gtline.distance(line.endPoint())), gtl.posGT,
-                          posCL);
-
-            cLines.push_back(clData);
-            gtl.clData.push_back(clData);
-            ++posCL;
-          }
-    });
-  });
+    cLines.push_back(clData);
+    gtl.clData.push_back(clData);
+  }
 }
 
 /********************************************************* LOADING DATA INTO TABLE
@@ -1328,9 +1210,8 @@ void LineAnalyser2D::processDebugData() {
   this->ui->tw_debug_result_info->setRowCount(1);
   this->ui->tw_debug_result_info->blockSignals(true);
 
-  CLData tmp(*lockedOtherLine, miscalculation(*lockedGTLine, *lockedOtherLine),
-             anglediff(*lockedGTLine, *lockedOtherLine), lockedGTLine->length() - lockedOtherLine->length(),
-             lockedGTLine->distance(lockedOtherLine->startPoint()), lockedGTLine->distance(lockedOtherLine->endPoint()),
+  const auto values = lsfm::compare_to_truth(*lockedGTLine, *lockedOtherLine);
+  CLData tmp(*lockedOtherLine, values.error, values.angle_diff, values.length_diff, values.dist_start, values.dist_end,
              -1, -1);
 
   loadErrorInfo(tmp, ui->tw_debug_result_info, row, true);
