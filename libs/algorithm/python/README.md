@@ -185,6 +185,43 @@ print(f"sAP = {sap:.3f}")
 | `false_positives` | int | Detected segments without match |
 | `false_negatives` | int | Ground truth segments without match |
 
+### On NumPy Arrays
+
+`AccuracyMeasure` (also named `AccuracyMeasure_f64`) measures arrays directly,
+with no object per line. `lines` holds the analyzer's `(m, 6)` rows `x1, y1,
+x2, y2, normal_x, normal_y`, `truth` holds `(n, 4)` rows `x1, y1, x2, y2`.
+
+```python
+result = measure.evaluate_rows(lines, truth)        # AccuracyResult
+sap = measure.structural_ap_rows(lines, truth)      # thresholds 5, 10, 15
+pairs = measure.match_rows(lines, truth)            # (k, 2) int32: line, truth
+```
+
+The array functions release Python's lock while they compare. Values that are
+not finite, a ground truth line without length and a line row without a normal
+raise `ValueError`.
+
+## Matching with Ground Truth
+
+Unlike `AccuracyMeasure`, every line that passes the set checks matches, as in
+the Line Analyzer's GT Inspector
+([values and checks](../README.md#matching-lines-with-ground-truth)).
+
+```python
+# None leaves a check out; the defaults are 1.5 px, 4 degrees and an error of 1.
+pairs, values = alg.match_ground_truth(truth, lines, max_distance=1.5,
+                                       max_angle=4.0, max_error=1.0,
+                                       max_matches=None)
+# pairs:  (k, 2) int32    truth and line indices
+# values: (k, 5) float64  error, angle_diff, length_diff, dist_start, dist_end
+
+one = alg.compare_to_truth(truth[0], lines[0])      # (5,), distances signed
+```
+
+The angle of a line is that of its normal. `error` is not a number if both ends
+of a line project onto the point where it crosses the truth line. More than
+`max_matches` matches raise `ValueError`.
+
 ## CoverageMeasure
 
 Compares by length instead of by segment: precision is the share of the detected
@@ -225,6 +262,20 @@ img002.png,0,0,200,200
 ```
 
 Segments are automatically grouped by image name.
+
+### Text of Unknown Origin
+
+`parse_ground_truth` reads a whole file from `bytes` or `str`, never from a path,
+strictly and [within bounds](../README.md#text-of-unknown-origin). It returns a
+dict of image name to an `(n, 4)` array, in the order of first appearance; a file
+of `x1,y1,x2,y2` lines has the one name `""`.
+
+```python
+images = alg.parse_ground_truth(data)               # ValueError names the line
+options = alg.NormalizedGroundTruth(image_width=16384, image_height=16384,
+                                    reduced_scale=16, offset=0.5)
+images = alg.parse_ground_truth(data, normalized=options, rows=image.shape[0])
+```
 
 ### Usage
 

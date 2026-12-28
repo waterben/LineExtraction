@@ -18,8 +18,9 @@ The `algorithm` library sits on top of the detection modules (`lsd`, `lfd`,
 | **LineConnect** | `line_connect.hpp` | Connect nearby segments via gradient evidence (legacy) |
 | **AccuracyMeasure** | `accuracy_measure.hpp` | Precision, recall, F1, and sAP metrics |
 | **CoverageMeasure** | `accuracy_measure.hpp` | Precision, recall and F1 by the length that lines share |
+| **match_ground_truth** | `ground_truth_match.hpp` | Every line that matches a ground truth line, with its error values |
 | **line_nfa_contrast / line_nfa_orientation** | `line_nfa.hpp` | Significance of each line as -log10 of its number of false alarms |
-| **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format |
+| **GroundTruthLoader** | `ground_truth.hpp` | Load / save ground truth in CSV format, and read untrusted text strictly |
 | **ParamOptimizer** | `param_search.hpp` | Automated parameter search (grid + random) |
 | **PrecisionOptimize** | `precision_optimize.hpp` | Sub-pixel line refinement (L-BFGS-B) |
 | **ImageAnalyzer** | `image_analyzer.hpp` | Image property analysis (contrast, noise, edges) |
@@ -38,7 +39,8 @@ ValueManager (from libs/utility)
 
 AccuracyMeasure<FT>           — detection quality metrics
 CoverageMeasure<FT>           — the same by shared length, for complete ground truth
-GroundTruthLoader             — CSV I/O for ground truth segments
+match_ground_truth            — all lines within distance, angle and error of a truth line
+GroundTruthLoader             — CSV I/O for ground truth segments, strict parsing of text
 
 line_nfa_contrast             — significance by the weakest gradient on a line
 line_nfa_orientation          — significance by the gradients that agree with its normal
@@ -299,6 +301,14 @@ std::cout << "Precision: " << result.precision << "\n"
           << " FN=" << result.false_negatives  << "\n";
 ```
 
+**Matched pairs:** `match` names the pairs `evaluate` counts, one to one and
+the nearest first, as indices of a detected and a ground truth segment:
+
+```cpp
+for (const auto& [detection, truth] : measure.match(detected, ground_truth))
+  std::cout << detection << " -> " << truth << "\n";
+```
+
 **Structural AP (sAP):**
 
 ```cpp
@@ -339,6 +349,40 @@ std::cout << result.precision << " " << result.recall << " " << result.f1 << "\n
 ```
 
 `ParamOptimizer::set_measure(OptimMeasure::COVERAGE)` makes a parameter search use it.
+
+### Matching lines with ground truth
+
+`compare_to_truth(truth, line)` gives the values of one pair, and
+`match_ground_truth(truth, lines, criteria, max_matches)` all matches, ordered by
+truth line and then by line. The Line Analyzer's
+[GT Inspector](../../apps/line_analyzer/extensions/ground_truth_inspector/README.md)
+shows them. Unlike `AccuracyMeasure` it does not pair one to one: every line that
+passes the set checks matches.
+
+| Value | Meaning |
+|-------|---------|
+| `error` | Mean distance of the two end points to the infinite truth line; for a line that crosses it, the distances are weighted by the lengths of the two parts and halved. Not a number if both ends project onto the crossing point, as for a perpendicular line across the truth line; such a value fails the error check |
+| `angle_diff` | Angle between the two orientations in degrees, 0 to 90, whichever way the lines point |
+| `length_diff` | Length of the truth line minus length of the line |
+| `dist_start`, `dist_end` | Distance of the line's end points to the infinite truth line; signed by `compare_to_truth`, absolute in a match |
+
+| Criterion | Default | A line passes when |
+|-----------|---------|--------------------|
+| `max_distance` | 1.5 | both end distances are at most this (pixels) |
+| `max_angle` | 4 | `angle_diff` is at most this (degrees) |
+| `max_error` | 1 | `error` is at most this (pixels) |
+
+An unset criterion is left out. More than `max_matches` matches throw
+`std::length_error`.
+
+```cpp
+#include <algorithm/ground_truth_match.hpp>
+
+lsfm::GroundTruthCriteria criteria;  // 1.5 px, 4 degrees, error 1
+criteria.max_angle.reset();          // leave the angle out
+for (const auto& match : lsfm::match_ground_truth(ground_truth, detected, criteria))
+  std::cout << match.truth << " " << match.line << " " << match.values.error << "\n";
+```
 
 ### Line significance (NFA)
 
@@ -402,6 +446,51 @@ auto entry = lsfm::GroundTruthLoader::make_entry("test.png", segments);
 
 // Save
 lsfm::GroundTruthLoader::save_csv("output.csv", entries);
+```
+
+`load_csv` is for files of a trusted source: it skips what it cannot read.
+
+#### Text of Unknown Origin
+
+`parse(text, limits)` reads a whole file held in memory, such as an upload, and
+refuses all of it with `std::invalid_argument`, naming the line, at the first
+fault. The first line sets the format:
+
+| Fields | Header | Result |
+|--------|--------|--------|
+| `image_name,x1,y1,x2,y2` | that line, or none | one entry per image name, in the order of first appearance |
+| `x1,y1,x2,y2` | none | one entry with an empty name |
+
+Lines end with LF or CRLF; empty lines and a UTF-8 byte order mark are skipped.
+Refused are a missing or extra field, anything around a number (white space, a
+plus sign, quotes), a number that is not finite or out of range, a segment
+without length, a control character, and a name that is empty or not UTF-8.
+
+| Limit (`GroundTruthLimits`) | Default |
+|-----------------------------|---------|
+| `max_bytes` | 32 MiB |
+| `max_images` | 100,000 |
+| `max_segments` | 1,000,000 |
+| `max_segments_per_image` | 20,000 |
+| `max_line_bytes` | 1024 |
+| `max_name_bytes` | 255 |
+| `max_coordinate` | 1e7 |
+
+`parse(text, normalized, rows, limits)` reads normalized coordinates and maps
+them onto an image of `rows` rows, as the GT Inspector does:
+
+```
+x' = image_width * x / reduced_scale - offset / reduced_scale
+y' = rows - image_height * y / reduced_scale - offset / reduced_scale
+```
+
+`NormalizedGroundTruth` defaults to an `image_width` and `image_height` of 16384,
+a `reduced_scale` of 16 and an `offset` of 0.5. The mapped coordinates have to
+keep the limit as well.
+
+```cpp
+auto entries = lsfm::GroundTruthLoader::parse(text);
+auto mapped = lsfm::GroundTruthLoader::parse(text, lsfm::NormalizedGroundTruth{}, image.rows);
 ```
 
 ### ParamOptimizer

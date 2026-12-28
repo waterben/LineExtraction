@@ -280,6 +280,32 @@ TEST(AccuracyMeasureTest, StructuralAP) {
   EXPECT_DOUBLE_EQ(sap, 1.0);
 }
 
+TEST(AccuracyMeasureTest, MatchNamesThePairsNearestFirst) {
+  AccuracyMeasure<double> measure(5.0);
+  const std::vector<LineSegment2d> truth = {LineSegment2d(cv::Point2d(0, 0), cv::Point2d(10, 0)),
+                                            LineSegment2d(cv::Point2d(0, 50), cv::Point2d(10, 50))};
+  const std::vector<LineSegment2d> detected = {LineSegment2d(cv::Point2d(0, 100), cv::Point2d(10, 100)),
+                                               LineSegment2d(cv::Point2d(10, 52), cv::Point2d(0, 52)),
+                                               LineSegment2d(cv::Point2d(0, 1), cv::Point2d(10, 1))};
+
+  // Pairs of a detected and a truth index; the second detection runs backwards.
+  const std::vector<std::pair<std::size_t, std::size_t>> expected = {{2, 0}, {1, 1}};
+  EXPECT_EQ(measure.match(detected, truth), expected);
+  EXPECT_EQ(measure.evaluate(detected, truth).true_positives, 2);
+}
+
+TEST(AccuracyMeasureTest, MatchTakesEveryLineOnce) {
+  AccuracyMeasure<double> measure(5.0);
+  const std::vector<LineSegment2d> truth = {LineSegment2d(cv::Point2d(0, 0), cv::Point2d(10, 0)),
+                                            LineSegment2d(cv::Point2d(0, 2), cv::Point2d(10, 2))};
+  const std::vector<LineSegment2d> detected = {LineSegment2d(cv::Point2d(0, 1.5), cv::Point2d(10, 1.5))};
+
+  const std::vector<std::pair<std::size_t, std::size_t>> expected = {{0, 1}};
+  EXPECT_EQ(measure.match(detected, truth), expected);
+  EXPECT_TRUE(measure.match({}, truth).empty());
+  EXPECT_TRUE(measure.match(detected, {}).empty());
+}
+
 // =============================================================================
 // CoverageMeasure Tests
 // =============================================================================
