@@ -2,19 +2,20 @@
 
 A view shows a session in the kernel, or numbers it is handed and then needs
 none. Views of one session follow it; ``follow`` links a view's selected line to
-another's.
+another's, and marks in the lines where a profile's cross-section lies.
 
 Usage::
 
     from lsfm_analyzer import Session
-    from lsfm_analyzer.views import LineView, SurfaceView
+    from lsfm_analyzer.views import LineView, ProfileView, SurfaceView
 
     session = Session("LsdEL")
     session.load_image(Path("resources/windmill.jpg").read_bytes())
 
     lines = LineView(session)
     surface = SurfaceView(session, follow=lines)  # the line selected there
-    ipywidgets.HBox([lines, surface])
+    profile = ProfileView(session, follow=lines, full=True)
+    ipywidgets.VBox([ipywidgets.HBox([lines, surface]), profile])
 
     LineView(image, segments)  # your own picture and lines, without a session
 """
@@ -33,7 +34,7 @@ from numpy.typing import ArrayLike, NDArray
 from lsfm_analyzer.session import AnalyzerError, QualitySurface, Session
 from lsfm_analyzer.widget import SessionWidget, picture_of
 
-__all__ = ["LineView", "SurfaceView"]
+__all__ = ["LineView", "ProfileView", "SurfaceView"]
 
 
 class _View(SessionWidget):
@@ -49,6 +50,8 @@ class _View(SessionWidget):
     height = traitlets.Int().tag(sync=True)
     #: The numbers of a view without a session.
     data = traitlets.Dict().tag(sync=True)
+    #: Where a profile's cross-section lies in the image, x1, y1, x2, y2.
+    mark = traitlets.List(traitlets.Float()).tag(sync=True)
 
     def __init__(
         self,
@@ -71,7 +74,7 @@ class _View(SessionWidget):
         if session is not None:
             self._serve(session)
         if follow is not None:
-            for name in ("selected", "layer"):
+            for name in ("selected", "layer", "mark"):
                 self._links.append(traitlets.link((follow, name), (self, name)))
 
     @staticmethod
@@ -231,6 +234,61 @@ class SurfaceView(_View):
         )
 
 
+class ProfileView(_View):
+    """The profile across the selected line and, in full, the values along it.
+
+    :ivar full: Whether the values along the line and a cross-section at one
+        position of it are drawn too.
+    """
+
+    full = traitlets.Bool(False).tag(sync=True)
+
+    def __init__(
+        self,
+        source: Session | ArrayLike,
+        *,
+        offsets: ArrayLike | None = None,
+        deviation: ArrayLike | None = None,
+        along: ArrayLike | None = None,
+        follow: _View | None = None,
+        full: bool = False,
+        height: int | None = None,
+    ) -> None:
+        """Make the view.
+
+        :param source: A session, whose selected line the profile is of, or the
+            mean of a profile, one value per offset.
+        :param offsets: The sideways offsets of a profile's values in pixels,
+            by default one pixel apart around 0.
+        :param deviation: The standard deviations, by default none.
+        :param along: Values along the line, one pixel apart.
+        :param follow: A view of the same session, whose selected line this one
+            shows, and in whose lines the cross-section is marked.
+        :param full: Draw the values along the line too, of a session.
+        :param height: The height in CSS pixels, by default 240, and 420 with
+            the values along the line.
+        :raises ValueError: If numbers come with a session, their lengths
+            differ, or ``follow`` is of another session.
+        """
+        data: dict[str, Any] | None = None
+        session: Session | None = None
+        if isinstance(source, Session):
+            if not (offsets is None and deviation is None and along is None):
+                raise ValueError("a session samples its own profile")
+            session = source
+        else:
+            data = _profile_data(source, offsets, deviation, along)
+        super().__init__(
+            "profile",
+            session,
+            follow=follow,
+            layer="image",
+            height=height or (420 if full or along is not None else 240),
+            data=data,
+        )
+        self.full = full
+
+
 def _gray(
     source: str | os.PathLike[str] | bytes | bytearray | memoryview | NDArray[np.uint8],
 ) -> NDArray[np.uint8]:
@@ -288,4 +346,41 @@ def _surface_data(
             bestRotation=surface.best_rotation,
             bestValue=surface.best_value,
         )
+    return data
+
+
+def _profile_data(
+    mean: ArrayLike,
+    offsets: ArrayLike | None,
+    deviation: ArrayLike | None,
+    along: ArrayLike | None,
+) -> dict[str, Any]:
+    """A profile's numbers as the front end takes them."""
+    values = np.asarray(mean, dtype=np.float64)
+    if values.ndim != 1 or len(values) < 2:
+        raise ValueError(f"a mean is a row of at least 2 values, not {values.shape}")
+    rows = {
+        "mean": values,
+        "offsets": np.arange(len(values)) - (len(values) - 1) / 2
+        if offsets is None
+        else np.asarray(offsets, dtype=np.float64),
+        "deviation": np.zeros_like(values)
+        if deviation is None
+        else np.asarray(deviation, dtype=np.float64),
+    }
+    for name, row in rows.items():
+        if row.shape != values.shape:
+            raise ValueError(f"{name} has one value per offset of the mean")
+    data: dict[str, Any] = {
+        name: row.astype("<f8").tobytes() for name, row in rows.items()
+    }
+    if along is not None:
+        line = np.asarray(along, dtype=np.float64)
+        if line.ndim != 1 or len(line) < 2:
+            raise ValueError(f"along is a row of at least 2 values, not {line.shape}")
+        data["along"] = {
+            "values": line.astype("<f8").tobytes(),
+            "step": 1.0,
+            "length": float(len(line) - 1),
+        }
     return data

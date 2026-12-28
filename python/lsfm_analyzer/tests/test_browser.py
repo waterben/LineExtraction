@@ -45,7 +45,7 @@ from lsfm_analyzer import (
     ToolView,
     server,
 )
-from lsfm_analyzer.views import LineView
+from lsfm_analyzer.views import LineView, ProfileView
 from lsfm_analyzer.widget import AnalyzerWidget, SessionWidget
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
 
@@ -4824,10 +4824,11 @@ _PARTS_PAGE = """<!doctype html>
   }
 </script>
 <script type="module" src="{script}"></script>
-<style>lsfm-lines { width: 500px; } lsfm-surface { width: 500px; }</style>
+<style>lsfm-lines { width: 500px; } lsfm-surface, lsfm-profile { width: 500px; }</style>
 <lsfm-session url="{address}">
   <lsfm-lines></lsfm-lines>
   <lsfm-surface></lsfm-surface>
+  <lsfm-profile></lsfm-profile>
 </lsfm-session>
 """
 
@@ -5032,3 +5033,90 @@ class TestParts:
         view.selected = 2
         notebook.flush()
         expect(canvas).to_have_attribute("data-selected", "2")
+
+    def test_the_profile_follows_and_marks_its_cross_section(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, sent):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            canvas = view.locator('[data-testid="canvas"]')
+            plot = page.locator('lsfm-profile [data-testid="profile"]')
+            mean = script.profile(3, np.arange(-5.0, 6.0))[0]
+
+            page.mouse.click(*_middle(page, lines[3]))
+
+            expect(plot).to_have_attribute("data-line", "3")
+            stated = plot.get_attribute("data-mean")
+            assert stated is not None
+            assert [float(value) for value in stated.split(",")] == pytest.approx(
+                mean.tolist()
+            )
+            expect(canvas).to_have_attribute("data-selected", "3")
+            unmarked = _shot(view, "canvas")
+
+            page.locator('lsfm-profile [data-testid="full"]').check()
+
+            value = page.locator('lsfm-profile [data-testid="value-at"]')
+            expect(value).to_contain_text("at ")
+            expect(
+                page.locator('lsfm-profile [data-testid="along"]')
+            ).to_have_attribute("data-line", "3")
+            _wait_for(
+                page,
+                lambda: (
+                    not np.array_equal(
+                        np.asarray(_shot(view, "canvas")), np.asarray(unmarked)
+                    )
+                ),
+            )
+            before = value.text_content()
+            page.locator('lsfm-profile [data-testid="position"]').fill("100")
+            expect(value).not_to_have_text(str(before))
+            assert _asked(sent, "detect") == 0
+
+    def test_a_profile_of_numbers_is_drawn_without_a_session(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        _settled(page)
+        before = len(sent)
+
+        page.evaluate("""() => {
+                const view = document.createElement("lsfm-profile");
+                view.style.width = "400px";
+                view.data = {
+                    offsets: [-1, 0, 1],
+                    mean: [1, 4, 2],
+                    deviation: [0, 1, 0],
+                    along: { values: [3, 4, 5], step: 1, length: 2 },
+                };
+                document.body.replaceChildren(view);
+            }""")
+
+        plot = page.locator('lsfm-profile [data-testid="profile"]')
+        expect(plot).to_have_attribute("data-mean", "1,4,2")
+        expect(page.locator('lsfm-profile [data-testid="along"]')).to_have_attribute(
+            "data-values", "3,4,5"
+        )
+        expect(
+            page.locator('lsfm-profile [data-testid="profile-values"]')
+        ).to_be_hidden()
+        assert len(sent) == before
+
+    def test_a_widget_profile_marks_its_place_in_python(self, page: Page) -> None:
+        session = _session()
+        session.detect()
+        view = ProfileView(session, full=True)
+        view.selected = 2
+        notebook = _Notebook(
+            page, view, more=("_part", "layer", "height", "data", "full", "mark")
+        )
+
+        shown = notebook.show()
+
+        expect(shown.locator('[data-testid="profile"]')).to_have_attribute(
+            "data-line", "2"
+        )
+        _wait_for(page, lambda: len(view.mark) == 4)
