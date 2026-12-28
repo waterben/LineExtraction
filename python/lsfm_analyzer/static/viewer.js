@@ -9,10 +9,22 @@
  */
 /** The preprocessing values, and the step of each one's control. */
 const PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 };
+/** The tools that have a button of their own among the lines' controls. */
+const FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
 /** The sideways offsets of a line's profile, in pixels. */
 const OFFSETS = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
 /** How near to a line a click has to be to select it, in screen pixels. */
 const PICK_DISTANCE = 6;
+/** How near to an end of the selected line a press drags that end. */
+const GRAB_DISTANCE = 8;
+/** The values of a move, with what each slider reaches in either direction. */
+const MOVES = {
+    shift: { label: "shift (px)", reach: 2 },
+    rotate: { label: "rotate (\u00b0)", reach: 5 },
+    start: { label: "start (px)", reach: 10 },
+    end: { label: "end (px)", reach: 10 },
+};
+const MOVE_NAMES = Object.keys(MOVES);
 /** The height of a row of the line table, in CSS pixels, as the styles set it. */
 const ROW_HEIGHT = 20;
 /**
@@ -150,8 +162,24 @@ class Canvas {
     selected = -1;
     image = null;
     markLayout;
-    /** Called with the image position of a click and the reach of a click. */
+    /** The end points of the lines, as they are. */
+    ends = new Float32Array();
+    /** Where the selected line is drawn instead, or null. */
+    moved = null;
+    handles;
+    handleLayout;
+    press = null;
+    /**
+     * Called with the image position of a click, the reach of a click and whether
+     * the click was on the selected line.
+     */
     clicked = () => { };
+    /** The end points of the selected line as it is shown, if it may be dragged. */
+    grabbable = () => null;
+    /** Called when a drag of the selected line begins. */
+    dragStarted = () => { };
+    /** Called with the end points a line has been dragged to. */
+    dragged = () => { };
     /** Called with the pixel under the pointer, null where there is none. */
     hovered = () => { };
     constructor(element) {
@@ -176,6 +204,14 @@ class Canvas {
         this.markLayout = gl.createVertexArray();
         gl.bindVertexArray(this.markLayout);
         gl.enableVertexAttribArray(0);
+        gl.vertexAttribDivisor(0, 1);
+        // its two ends, each a line without length, which draws as a square
+        this.handles = gl.createBuffer();
+        this.handleLayout = gl.createVertexArray();
+        gl.bindVertexArray(this.handleLayout);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.handles);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
         gl.vertexAttribDivisor(0, 1);
         new ResizeObserver(() => this.resize()).observe(element);
         this.listen();
@@ -248,22 +284,84 @@ class Canvas {
         this.another = true;
     }
     /**
-     * Show other lines.
+     * Show other lines. None of them is marked then, and a drag goes on until
+     * `select` marks another line than the dragged one.
      *
      * @param ends - x1, y1, x2, y2 of each line.
      */
     setLines(ends) {
         const gl = this.gl;
         gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
-        gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
+        // a copy: the selected line's place in the buffer is written over
+        gl.bufferData(gl.ARRAY_BUFFER, ends, gl.DYNAMIC_DRAW);
+        this.ends = ends;
         this.count = ends.length / 4;
-        this.select(-1);
+        this.selected = -1;
+        this.moved = null;
+        this.update();
     }
     /** Mark a line, or none with -1. */
     select(line) {
+        if (line !== this.selected) {
+            this.restore();
+            this.moved = null;
+        }
         this.selected = line;
+        // what was pressed on is not selected any more: there is nothing to drag
+        if (this.press?.grab && this.press.grab.line !== line) {
+            this.press = null;
+        }
         this.element.dataset.selected = String(line);
+        this.update();
+    }
+    /** Draw the selected line at other end points, or with null where it is. */
+    place(ends) {
+        this.moved = ends;
+        this.update();
+    }
+    /** Put the selected line's end points back into the buffer. */
+    restore() {
+        if (this.selected >= 0 && this.selected < this.count) {
+            const gl = this.gl;
+            const own = this.ends.subarray(4 * this.selected, 4 * this.selected + 4);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 16 * this.selected, own);
+        }
+    }
+    /** Bring the selected line and its handles to where they are shown. */
+    update() {
+        const elsewhere = this.press?.dragged ?? this.moved;
+        delete this.element.dataset.moved;
+        if (this.selected >= 0 && this.selected < this.count) {
+            const gl = this.gl;
+            const own = this.ends.subarray(4 * this.selected, 4 * this.selected + 4);
+            const shown = elsewhere === null ? own : new Float32Array(elsewhere);
+            if (elsewhere !== null) {
+                this.element.dataset.moved = elsewhere.join();
+            }
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 16 * this.selected, shown);
+            const [x1, y1, x2, y2] = shown;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.handles);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x1, y1, x1, y1, x2, y2, x2, y2]), gl.DYNAMIC_DRAW);
+        }
         this.redraw();
+    }
+    /** What of the selected line a place on the canvas takes hold of. */
+    grab(x, y) {
+        const ends = this.selected < 0 ? null : this.grabbable();
+        if (ends === null) {
+            return null;
+        }
+        const { scale, left, top } = this.view;
+        const [x1, y1, x2, y2] = [0, 1, 2, 3].map((at) => (at % 2 === 0 ? left : top) + (ends[at] + 0.5) * scale);
+        const toStart = Math.hypot(x - x1, y - y1);
+        const toEnd = Math.hypot(x - x2, y - y2);
+        if (Math.min(toStart, toEnd) <= GRAB_DISTANCE) {
+            return { line: this.selected, part: toStart <= toEnd ? "start" : "end", ends };
+        }
+        const near = distanceSquared([x1, y1, x2, y2], 0, x, y) <= PICK_DISTANCE ** 2;
+        return near ? { line: this.selected, part: "line", ends } : null;
     }
     /** Pan to an image position if it lies outside the canvas. */
     reveal(x, y) {
@@ -331,15 +429,28 @@ class Canvas {
                 top: y - ((y - top) * next) / scale,
             });
         }, { passive: false });
-        // a press that moves pans
-        let press = null;
+        // the image position of a place on the canvas; pixel (x, y) has its middle
+        // half a pixel right of and below its corner
+        const inImage = (x, y) => {
+            const { scale, left, top } = this.view;
+            return [(x - left) / scale - 0.5, (y - top) / scale - 0.5];
+        };
+        // a press that moves drags the selected line, or else pans
         element.addEventListener("pointerdown", (event) => {
             if (event.button !== 0) {
                 return;
             }
             element.setPointerCapture(event.pointerId);
             const [x, y] = at(event);
-            press = { x, y, panned: [x, y], moved: false };
+            this.press = {
+                x,
+                y,
+                panned: [x, y],
+                moved: false,
+                grab: this.grab(x, y),
+                from: inImage(x, y),
+                dragged: null,
+            };
         });
         const hover = (x, y) => {
             const { scale, left, top } = this.view;
@@ -352,29 +463,60 @@ class Canvas {
         element.addEventListener("pointermove", (event) => {
             const [x, y] = at(event);
             hover(x, y);
+            const press = this.press;
+            if (press === null) {
+                const part = this.grab(x, y)?.part;
+                element.style.cursor =
+                    part === undefined ? "" : part === "line" ? "move" : "grab";
+                return;
+            }
+            const started = !press.moved;
+            press.moved ||= Math.hypot(x - press.x, y - press.y) > 3;
+            if (!press.moved) {
+                return;
+            }
+            if (press.grab !== null) {
+                if (started) {
+                    this.dragStarted();
+                }
+                const [toX, toY] = inImage(x, y);
+                const [acrossX, acrossY] = [toX - press.from[0], toY - press.from[1]];
+                const { part, ends } = press.grab;
+                const first = part === "end" ? 0 : 1;
+                const second = part === "start" ? 0 : 1;
+                press.dragged = [
+                    ends[0] + first * acrossX,
+                    ends[1] + first * acrossY,
+                    ends[2] + second * acrossX,
+                    ends[3] + second * acrossY,
+                ];
+                this.update();
+                return;
+            }
+            this.fitted = false;
+            const { scale, left, top } = this.view;
+            const [fromX, fromY] = press.panned;
+            press.panned = [x, y];
+            this.setView({ scale, left: left + x - fromX, top: top + y - fromY });
+        });
+        element.addEventListener("pointerup", (event) => {
+            const press = this.press;
+            this.press = null;
             if (press === null) {
                 return;
             }
-            press.moved ||= Math.hypot(x - press.x, y - press.y) > 3;
-            if (press.moved) {
-                this.fitted = false;
-                const { scale, left, top } = this.view;
-                const [fromX, fromY] = press.panned;
-                press.panned = [x, y];
-                this.setView({ scale, left: left + x - fromX, top: top + y - fromY });
+            if (press.dragged !== null) {
+                this.dragged(this.selected, press.dragged);
             }
-        });
-        element.addEventListener("pointerup", (event) => {
-            if (press !== null && !press.moved) {
-                const [x, y] = at(event);
-                const { scale, left, top } = this.view;
-                // pixel (x, y) has its middle half a pixel right of and below its corner
-                this.clicked((x - left) / scale - 0.5, (y - top) / scale - 0.5, PICK_DISTANCE / scale);
+            else if (!press.moved) {
+                const [x, y] = inImage(...at(event));
+                const reach = PICK_DISTANCE / this.view.scale;
+                this.clicked(x, y, reach, press.grab !== null);
             }
-            press = null;
         });
         element.addEventListener("pointercancel", () => {
-            press = null;
+            this.press = null;
+            this.update();
         });
     }
     /** Draw once before the next frame, however often this is called. */
@@ -426,6 +568,12 @@ class Canvas {
                 gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 2 * ratio);
                 gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 0, 1, 1);
                 gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+                gl.bindVertexArray(this.handleLayout);
+                gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 5 * ratio);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
+                gl.uniform1f(uniform(this.lineProgram, "halfWidth"), 2.5 * ratio);
+                gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 1, 1, 1);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
             }
         }
     }
@@ -586,22 +734,31 @@ function drawProfile(element, mean, deviation) {
     });
     context.stroke();
 }
+/** The squared distance of a point to the line that begins at `from`. */
+function distanceSquared(lines, from, x, y) {
+    const startX = lines[from];
+    const startY = lines[from + 1];
+    const alongX = lines[from + 2] - startX;
+    const alongY = lines[from + 3] - startY;
+    const size = alongX * alongX + alongY * alongY;
+    const share = size > 0
+        ? Math.min(1, Math.max(0, ((x - startX) * alongX + (y - startY) * alongY) / size))
+        : 0;
+    const awayX = startX + share * alongX - x;
+    const awayY = startY + share * alongY - y;
+    return awayX * awayX + awayY * awayY;
+}
+/** Whether two results hold the same numbers for a line. */
+function sameRow(first, second, line) {
+    const row = first.subarray(6 * line, 6 * line + 6);
+    return row.every((value, index) => Object.is(value, second[6 * line + index]));
+}
 /** The line nearest to an image position, or -1 if none is within reach. */
 function nearestLine(lines, x, y, reach) {
     let best = -1;
     let squared = reach * reach;
     for (let from = 0; from < lines.length; from += 6) {
-        const startX = lines[from];
-        const startY = lines[from + 1];
-        const alongX = lines[from + 2] - startX;
-        const alongY = lines[from + 3] - startY;
-        const size = alongX * alongX + alongY * alongY;
-        const share = size > 0
-            ? Math.min(1, Math.max(0, ((x - startX) * alongX + (y - startY) * alongY) / size))
-            : 0;
-        const awayX = startX + share * alongX - x;
-        const awayY = startY + share * alongY - y;
-        const away = awayX * awayX + awayY * awayY;
+        const away = distanceSquared(lines, from, x, y);
         if (away <= squared) {
             best = from / 6;
             squared = away;
@@ -680,6 +837,44 @@ const PAGE = `
   .controls select { width: 160px; }
   input[type="file"] { display: block; max-width: 100%; }
   .error { color: #b00020; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid #ddd; }
+  .tabs button {
+    flex: 1;
+    padding: 4px 0;
+    font: inherit;
+    color: inherit;
+    background: #f5f5f7;
+    border: 1px solid #ddd;
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+    cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { background: #fff; font-weight: 600; }
+  .tabs button:focus-visible { outline: 2px solid #0066cc; outline-offset: -2px; }
+  .panel > * { margin: 0 0 8px; }
+  .hint { color: #555; }
+  .move {
+    display: grid;
+    grid-template-columns: 8ch minmax(0, 1fr) 62px;
+    align-items: center;
+    gap: 6px;
+    margin: 3px 0;
+  }
+  .move input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+  .controls .move input[type="number"] { width: 100%; box-sizing: border-box; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+  .steps { max-height: 8.5em; overflow: auto; margin: 2px 0; padding-left: 3ch; }
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    font: 11px ui-monospace, monospace;
+    white-space: pre;
+    resize: vertical;
+  }
+  .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
+  .tools fieldset { margin: 0 0 8px; min-width: 0; }
+  .controls .tools input[type="checkbox"] { margin: 0; }
 </style>
 <div class="app">
   <div class="stage"><canvas data-testid="canvas"></canvas></div>
@@ -698,20 +893,72 @@ const PAGE = `
   </div>
   <div class="controls">
     <input type="file" accept="image/*" aria-label="Image" data-testid="file">
-    <button type="button" data-testid="detect">Detect</button>
     <div data-testid="status" data-busy="false" data-generation="0">
       Choose an image or drop one here.
     </div>
     <div class="error" role="alert" data-testid="error"></div>
     <label>shown <select data-testid="layer"></select></label>
     <div class="pointer" data-testid="pointer"></div>
-    <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
-    <fieldset>
-      <legend>Detector</legend>
-      <label>detector <select data-testid="detector"></select></label>
-      <label>preset <select data-testid="preset"></select></label>
-      <fieldset class="plain" data-testid="parameters"></fieldset>
-    </fieldset>
+    <div class="tabs" role="tablist" aria-label="What to do">
+      <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
+        aria-selected="true" data-testid="tab-detect">Detect</button>
+      <button type="button" role="tab" id="tab-lines" aria-controls="panel-lines"
+        aria-selected="false" tabindex="-1" data-testid="tab-lines">Lines</button>
+      <button type="button" role="tab" id="tab-tools" aria-controls="panel-tools"
+        aria-selected="false" tabindex="-1" data-testid="tab-tools">Tools</button>
+    </div>
+    <div class="panel" role="tabpanel" id="panel-detect" aria-labelledby="tab-detect"
+      data-testid="panel-detect">
+      <button type="button" data-testid="detect">Detect</button>
+      <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
+      <fieldset>
+        <legend>Detector</legend>
+        <label>detector <select data-testid="detector"></select></label>
+        <label>preset <select data-testid="preset"></select></label>
+        <fieldset class="plain" data-testid="parameters"></fieldset>
+      </fieldset>
+    </div>
+    <div class="panel" role="tabpanel" id="panel-lines" aria-labelledby="tab-lines"
+      data-testid="panel-lines" hidden>
+      <p class="hint" data-testid="lines-hint">
+        Select a line in the image or the table to change it.
+      </p>
+      <fieldset data-testid="move">
+        <legend data-testid="move-legend">Selected line</legend>
+        <div class="buttons">
+          <button type="button" data-testid="keep">Keep</button>
+          <button type="button" data-testid="reset">Reset</button>
+        </div>
+      </fieldset>
+      <div class="buttons">
+        <button type="button" data-testid="flip-normals">Flip normals</button>
+        <button type="button" data-testid="flip-direction">Flip direction</button>
+      </div>
+      <fieldset>
+        <legend>Steps</legend>
+        <ol class="steps" data-testid="steps"></ol>
+        <div class="buttons"><button type="button" data-testid="undo">Undo</button></div>
+        <p class="hint">A new detection discards the steps.</p>
+      </fieldset>
+      <div class="buttons">
+        <button type="button" data-testid="csv">Save CSV</button>
+        <button type="button" data-testid="script">Python script</button>
+      </div>
+      <div data-testid="script-view" hidden>
+        <textarea readonly rows="10" aria-label="Python script"
+          data-testid="script-text"></textarea>
+        <button type="button" data-testid="copy">Copy</button>
+      </div>
+    </div>
+    <div class="panel" role="tabpanel" id="panel-tools" aria-labelledby="tab-tools"
+      data-testid="panel-tools" hidden>
+      <p class="hint" data-testid="no-tools">
+        No tool is added. In a notebook, <code>widget.session.add_tool(...)</code>
+        adds one; the web server offers the tools of each installed package that
+        declares some.
+      </p>
+      <div class="tools" data-testid="tools"></div>
+    </div>
   </div>
 </div>
 `;
@@ -764,6 +1011,25 @@ class Viewer {
     reading = false;
     /** Counts the profiles asked for, so that a late answer is dropped. */
     profiles = 0;
+    /** The move of the selected line that is not kept yet. */
+    move = null;
+    /** The end points the selected line is drawn at, where not at its own. */
+    preview = null;
+    /** Whether a preview is being asked for. */
+    previewing = false;
+    /** Whether the error shown is that of a refused preview. */
+    previewFailed = false;
+    /** Changes of lines that are not answered yet. */
+    editing = 0;
+    /**
+     * Runs of tools and undos among them: what they answer can be other lines, so
+     * until then nothing may name a line by the number it has on the screen.
+     */
+    replacing = 0;
+    /** The names of the session's steps, the oldest first. */
+    steps = [];
+    /** The controls of each tool that is shown, and what they were built from. */
+    tools = new Map();
     constructor(root, transport, listener) {
         this.root = root;
         this.transport = transport;
@@ -783,9 +1049,13 @@ class Viewer {
             void this.showPicture();
         });
         this.table.clicked = (line) => this.select(line, "table");
-        this.canvas.clicked = (x, y, reach) => {
-            this.select(nearestLine(this.lines, x, y, reach), "image");
-        };
+        this.canvas.clicked = (x, y, reach, grabbed) => this.pick(x, y, reach, grabbed);
+        this.canvas.grabbable = () => (this.editable() ? this.shownEnds() : null);
+        this.canvas.dragStarted = () => this.keep();
+        this.canvas.dragged = (line, ends) => this.setLine(line, ends);
+        this.buildTabs();
+        this.buildMove();
+        this.buildActions();
         this.canvas.hovered = (pixel) => {
             this.hover = pixel;
             void this.readPointer();
@@ -793,6 +1063,7 @@ class Viewer {
         this.detector.addEventListener("change", () => void this.setDetector());
         this.preset.addEventListener("change", () => void this.applyPreset());
         this.button.addEventListener("click", () => {
+            this.dropMove();
             this.error.textContent = "";
             this.wanted = true;
             void this.detectWhenDue();
@@ -821,24 +1092,28 @@ class Viewer {
                 void this.load(dropped);
             }
         });
-        void this.read(true);
+        this.showEditing();
+        void this.read("show");
     }
     /**
      * Read what a session offers and what it is set to, and the image it holds if
      * it holds one.
      *
-     * @param detects - Whether to detect then, or to show the session's lines.
+     * @param how - "show" shows the session's lines and detects where it has
+     *   none; "sync" shows them without ever detecting, and "edited" does so
+     *   keeping the selection while their number stays.
      */
-    async read(detects) {
+    async read(how) {
         const requests = async () => {
-            const [detector, preprocessing, parameters, layers, picture, found] = await Promise.all([
+            const [detector, preprocessing, parameters, layers, tools, picture, found] = await Promise.all([
                 this.ask({ op: "detector" }),
                 this.ask({ op: "preprocessing" }),
                 this.ask({ op: "parameters" }),
                 this.ask({ op: "layers" }),
+                this.ask({ op: "tools" }),
                 // refused where no image is loaded, which is no error here
                 this.transport.request({ op: "prepared_image" }),
-                detects ? null : this.ask({ op: "lines" }),
+                this.ask({ op: "lines" }),
             ]);
             if (picture.header.status === "ok") {
                 this.hasImage = true;
@@ -847,6 +1122,7 @@ class Viewer {
                 this.drawn = "";
             }
             this.offer(layers.header.layers);
+            this.showTools(tools.header.tools);
             const names = detector.header.detectors;
             this.detector.replaceChildren(...names.map((name) => new Option(name)));
             this.detector.value = String(detector.header.detector);
@@ -854,31 +1130,51 @@ class Viewer {
             this.preset.replaceChildren(new Option("choose a preset", ""), ...presets.map((name) => new Option(name)));
             this.preprocessing = preprocessing.header.preprocessing;
             this.parameters = parameters.header.parameters;
-            if (found !== null && this.hasImage) {
-                this.showFound(found);
+            if (!this.hasImage) {
+                return;
+            }
+            if (how === "show" && found.header.lines === null) {
+                this.wanted = true;
+            }
+            else {
+                this.showFound(found, how === "edited");
             }
         };
-        await this.change(requests, detects);
+        await this.change(requests, false);
     }
     /** Show the lines the session holds, of an answer to `lines`. */
-    showFound(found) {
+    showFound(found, edited) {
         this.detected = found.header.lines !== null;
+        this.showSteps(found.header.steps);
         // a layer is fetched once nothing is unanswered
         if (this.shown === "image" || !this.detected) {
             this.canvas.setImage(this.prepared, "image");
             this.drawn = "image";
         }
-        this.showLines(this.detected ? new Float64Array(found.buffers[0]) : new Float64Array());
+        const lines = this.detected
+            ? new Float64Array(found.buffers[0])
+            : new Float64Array();
+        if (edited && this.detected) {
+            // another view has changed the line the move was for, or its number
+            if (this.move !== null && !sameRow(this.lines, lines, this.move.line)) {
+                this.dropMove();
+            }
+            this.showEdited(lines);
+        }
+        else {
+            this.showLines(lines);
+        }
         this.showCount(this.detected ? "" : "No lines yet.");
-        if (this.detected) {
+        if (this.detected && !edited) {
             this.listener.detected?.(this.lines.length / 6);
         }
     }
     reload() {
-        void this.read(true);
+        this.dropMove();
+        void this.read("show");
     }
-    sync() {
-        void this.read(false);
+    sync(edited) {
+        void this.read(edited ? "edited" : "sync");
     }
     /** Mark a line for the host, which is not told of it. */
     choose(line) {
@@ -886,6 +1182,10 @@ class Viewer {
         // another line that the host names replaces what a person has selected
         if (line >= 0 && line !== this.selected) {
             this.picked = false;
+        }
+        // without a selection the lines are others, or about to be
+        if (!known && this.selected >= 0) {
+            this.dropMove();
         }
         if ((known ? line : -1) !== this.selected) {
             this.mark(known ? line : -1, "host");
@@ -896,6 +1196,7 @@ class Viewer {
         this.canvas.dispose();
     }
     async setDetector() {
+        this.dropMove();
         const name = this.detector.value;
         this.preset.value = "";
         // the controls are the old detector's until the new one has answered
@@ -944,6 +1245,7 @@ class Viewer {
         if (preset === "") {
             return;
         }
+        this.dropMove();
         await this.change(async () => {
             try {
                 const reply = await this.ask({ op: "apply_preset", preset });
@@ -956,6 +1258,7 @@ class Viewer {
         });
     }
     async setParameter(name, value) {
+        this.dropMove();
         this.preset.value = "";
         await this.change(async () => {
             try {
@@ -971,6 +1274,7 @@ class Viewer {
         });
     }
     async setPreprocessing(name, value) {
+        this.dropMove();
         await this.change(async () => {
             try {
                 const reply = await this.ask({ op: "set_preprocessing", [name]: value });
@@ -1030,8 +1334,10 @@ class Viewer {
     report(error, passes) {
         this.error.textContent = error instanceof Error ? error.message : String(error);
         this.errorPasses = passes;
+        this.previewFailed = false; // a preview's caller sets it again
     }
     async load(file) {
+        this.dropMove();
         await this.change(async () => {
             await this.ask({ op: "load_image" }, [await file.arrayBuffer()]);
             this.hasImage = true;
@@ -1090,8 +1396,9 @@ class Viewer {
         return this.detecting || this.pending > 0 || this.wanted;
     }
     showBusy() {
-        this.status.dataset.busy = String(this.busy() || this.fetching > 0);
+        this.status.dataset.busy = String(this.busy() || this.fetching > 0 || this.editing > 0 || this.previewing);
         this.button.textContent = this.detecting ? "Detecting..." : "Detect";
+        this.showEditing();
     }
     /** Detect once and draw the lines together with the image they belong to. */
     async detect() {
@@ -1121,6 +1428,7 @@ class Viewer {
         else {
             this.drawn = "";
         }
+        this.showSteps([]); // a detection starts over
         this.showLines(lines);
         const time = Math.round(performance.now() - started);
         this.showCount(this.detected ? ` in ${time} ms` : "Detection failed.");
@@ -1142,15 +1450,455 @@ class Viewer {
         this.picked &&= same;
         const dropped = this.selected >= 0 || stale;
         this.lines = lines;
+        this.move = null;
+        this.preview = null;
+        this.showMove();
         this.canvas.setLines(endsOf(lines));
+        this.canvas.select(-1);
         this.table.setLines(lines);
+        this.hideScript();
         this.selected = -1;
+        this.showEditing();
         if (dropped) {
             this.listener.dropped?.(stale);
         }
         void this.showProfile();
         void this.readPointer();
         this.canvas.draw();
+    }
+    /**
+     * Draw and list lines that a change has made of the shown ones. The selected
+     * line stays selected while their number is the same.
+     */
+    showEdited(lines) {
+        const kept = lines.length === this.lines.length;
+        const line = this.selected;
+        const changed = line >= 0 && kept && !sameRow(this.lines, lines, line);
+        this.lines = lines;
+        if (this.move === null) {
+            this.preview = null;
+        }
+        this.canvas.setLines(endsOf(lines));
+        this.table.setLines(lines);
+        this.hideScript(); // it repeats other lines
+        if (line >= 0 && !kept) {
+            const stale = this.picked;
+            this.picked = false;
+            this.selected = -1;
+            this.dropMove();
+            this.listener.dropped?.(stale);
+        }
+        this.canvas.select(this.selected);
+        this.canvas.place(this.preview);
+        this.table.select(this.selected);
+        if (changed) {
+            const values = lines.subarray(6 * line, 6 * line + 6);
+            this.listener.moved?.(line, Array.from(values));
+        }
+        this.showEditing();
+        void this.showProfile();
+        void this.readPointer();
+        this.canvas.draw();
+    }
+    /** Change lines in the session and show what has become of them. */
+    async edit(header) {
+        const replaces = header.op === "run_tool" || header.op === "undo" ? 1 : 0;
+        this.editing += 1;
+        this.replacing += replaces;
+        this.error.textContent = "";
+        this.showBusy();
+        try {
+            const reply = await this.ask(header);
+            const count = this.lines.length;
+            this.showSteps(reply.header.steps);
+            this.showEdited(new Float64Array(reply.buffers[0]));
+            if (this.lines.length !== count) {
+                this.showCount("");
+            }
+        }
+        catch (error) {
+            this.preview = null;
+            this.canvas.place(null);
+            void this.showProfile();
+            this.report(error, false);
+        }
+        finally {
+            this.editing -= 1;
+            this.replacing -= replaces;
+            this.showBusy();
+        }
+    }
+    /** Whether lines can be changed now: not while they are being replaced. */
+    changeable() {
+        return this.detected && !this.busy() && this.replacing === 0;
+    }
+    /** Whether the selected line may be changed. */
+    editable() {
+        return this.selected >= 0 && this.changeable();
+    }
+    /** The end points the selected line is shown at. */
+    shownEnds() {
+        const own = 6 * this.selected;
+        return this.preview ?? Array.from(this.lines.subarray(own, own + 4));
+    }
+    /** Select what a click in the image hits. */
+    pick(x, y, reach, grabbed) {
+        let lines = this.lines;
+        if (this.preview !== null) {
+            lines = lines.slice();
+            lines.set(this.preview, 6 * this.selected);
+        }
+        const line = nearestLine(lines, x, y, reach);
+        // a click on the selected line, or on its handle, changes nothing
+        if (grabbed) {
+            const away = (index) => Math.sqrt(distanceSquared(lines, 6 * index, x, y));
+            if (line < 0 || away(this.selected) <= away(line) + reach / PICK_DISTANCE) {
+                return;
+            }
+        }
+        this.select(line, "image");
+    }
+    /** Set the selected line to where it has been dragged. */
+    setLine(line, ends) {
+        if (!this.editable() || line !== this.selected) {
+            this.canvas.place(this.preview);
+            return;
+        }
+        this.preview = ends;
+        this.canvas.place(ends);
+        void this.edit({ op: "set_line", line, endpoints: ends });
+    }
+    buildTabs() {
+        const tabs = [...this.root.querySelectorAll('[role="tab"]')];
+        const open = (chosen) => {
+            for (const tab of tabs) {
+                const selected = tab === chosen;
+                tab.setAttribute("aria-selected", String(selected));
+                tab.tabIndex = selected ? 0 : -1;
+                const panel = tab.getAttribute("aria-controls");
+                this.root.getElementById(panel).hidden = !selected;
+            }
+        };
+        tabs.forEach((tab, at) => {
+            tab.addEventListener("click", () => open(tab));
+            tab.addEventListener("keydown", (event) => {
+                const to = {
+                    ArrowLeft: at + tabs.length - 1,
+                    ArrowRight: at + 1,
+                    Home: 0,
+                    End: tabs.length - 1,
+                }[event.key];
+                if (to === undefined) {
+                    return;
+                }
+                // a notebook would take these keys for itself
+                event.preventDefault();
+                event.stopPropagation();
+                const next = tabs[to % tabs.length];
+                open(next);
+                next.focus();
+            });
+        });
+    }
+    /** Add a slider and a number field for each value of a move. */
+    buildMove() {
+        const fieldset = this.find("move");
+        const buttons = fieldset.querySelector(".buttons");
+        for (const name of MOVE_NAMES) {
+            const { label, reach } = MOVES[name];
+            const row = document.createElement("div");
+            row.className = "move";
+            const text = document.createElement("span");
+            text.textContent = label;
+            const slider = document.createElement("input");
+            slider.type = "range";
+            slider.min = String(-reach);
+            slider.max = String(reach);
+            slider.step = "0.1";
+            slider.value = "0";
+            slider.dataset.testid = `move-${name}`;
+            slider.setAttribute("aria-label", `${label}, slider`);
+            const field = document.createElement("input");
+            field.type = "number";
+            field.step = "any";
+            field.value = "0";
+            field.dataset.testid = `move-${name}-value`;
+            field.setAttribute("aria-label", label);
+            slider.addEventListener("input", () => {
+                field.value = slider.value;
+                this.setMove(name, Number(slider.value));
+            });
+            field.addEventListener("input", () => {
+                const value = Number(field.value);
+                // empty while a sign or a point is being typed
+                if (field.value !== "" && Number.isFinite(value)) {
+                    slider.value = field.value;
+                    this.setMove(name, value);
+                }
+            });
+            field.addEventListener("change", () => {
+                field.value = String(this.move?.values[name] ?? 0);
+            });
+            row.append(text, slider, field);
+            fieldset.insertBefore(row, buttons);
+        }
+        this.find("keep").addEventListener("click", () => this.keep());
+        this.find("reset").addEventListener("click", () => this.dropMove());
+    }
+    setMove(name, value) {
+        if (!this.editable()) {
+            return;
+        }
+        this.move ??= {
+            line: this.selected,
+            values: { shift: 0, rotate: 0, start: 0, end: 0 },
+            stale: false,
+        };
+        this.move.values[name] = value;
+        this.move.stale = true;
+        if (MOVE_NAMES.every((other) => this.move.values[other] === 0)) {
+            // back where the line is, so there is nothing to keep
+            this.move = null;
+            this.preview = null;
+            this.canvas.place(null);
+            void this.showProfile();
+        }
+        else {
+            void this.previewMove();
+        }
+        this.showEditing();
+    }
+    /**
+     * Show where the pending move puts the line, asking for one preview at a time:
+     * the latest values are asked for next.
+     */
+    async previewMove() {
+        if (this.previewing) {
+            return;
+        }
+        this.previewing = true;
+        this.showBusy();
+        for (let move = this.move; move !== null && move.stale; move = this.move) {
+            move.stale = false;
+            // both are waited for, so that the profile's error is not the last word
+            const [preview] = await Promise.allSettled([
+                this.ask({ op: "preview_line", line: move.line, ...move.values }),
+                this.showProfile(),
+            ]);
+            if (this.move !== move) {
+                continue; // it is kept or dropped meanwhile
+            }
+            if (preview.status === "fulfilled") {
+                this.preview = Array.from(new Float64Array(preview.value.buffers[0], 0, 4));
+                this.canvas.place(this.preview);
+                if (this.previewFailed) {
+                    this.previewFailed = false;
+                    this.error.textContent = "";
+                }
+            }
+            else {
+                this.preview = null;
+                this.canvas.place(null);
+                this.report(preview.reason, false);
+                this.previewFailed = true;
+            }
+        }
+        this.previewing = false;
+        this.showBusy();
+    }
+    /** Make the pending move a step. */
+    keep() {
+        const move = this.move;
+        if (move === null) {
+            return;
+        }
+        this.move = null;
+        this.showMove();
+        // the line stays drawn where it was previewed until the answer is there
+        void this.edit({ op: "move_line", line: move.line, ...move.values });
+    }
+    /** Forget the pending move. */
+    dropMove() {
+        if (this.move === null) {
+            return;
+        }
+        this.move = null;
+        this.preview = null;
+        this.canvas.place(null);
+        this.showMove();
+        void this.showProfile();
+    }
+    /** Let the move's controls show the pending values. */
+    showMove() {
+        for (const name of MOVE_NAMES) {
+            const value = String(this.move?.values[name] ?? 0);
+            this.find(`move-${name}`).value = value;
+            this.find(`move-${name}-value`).value = value;
+        }
+        this.showEditing();
+    }
+    /** Enable what can change lines now. */
+    showEditing() {
+        const editable = this.editable();
+        this.find("lines-hint").hidden = this.selected >= 0;
+        this.find("move-legend").textContent =
+            this.selected < 0 ? "Selected line" : `Line ${this.selected}`;
+        this.find("move").disabled = !editable;
+        const pending = editable && this.move !== null;
+        this.find("keep").disabled = !pending;
+        this.find("reset").disabled = !pending;
+        const changeable = this.changeable();
+        for (const name of Object.keys(FLIPS)) {
+            this.find(name).disabled = !changeable;
+        }
+        // the file is written from the page's own lines, which an unanswered edit
+        // is about to replace
+        this.find("csv").disabled =
+            !this.detected || this.busy() || this.editing > 0;
+        this.find("script").disabled = !this.hasImage || this.busy();
+        this.find("undo").disabled =
+            !changeable || (this.steps.length === 0 && this.move === null);
+        for (const run of this.root.querySelectorAll(".tools button")) {
+            run.disabled = !changeable;
+        }
+    }
+    /** Wire the buttons that work on all lines. */
+    buildActions() {
+        for (const [button, name] of Object.entries(FLIPS)) {
+            this.find(button).addEventListener("click", () => {
+                this.keep();
+                void this.edit({ op: "run_tool", name });
+            });
+        }
+        this.find("undo").addEventListener("click", () => {
+            // a move that is no step yet is what Undo takes back: kept first, a
+            // refused one would take the step before it along
+            if (this.move !== null) {
+                this.dropMove();
+                return;
+            }
+            void this.edit({ op: "undo" });
+        });
+        this.find("csv").addEventListener("click", () => saveCsv(this.lines));
+        this.find("script").addEventListener("click", () => void this.showScript());
+        this.find("copy").addEventListener("click", () => void this.copyScript());
+    }
+    showSteps(steps) {
+        this.steps = steps;
+        const list = this.find("steps");
+        list.replaceChildren(...steps.map((name) => {
+            const item = document.createElement("li");
+            item.textContent = name;
+            return item;
+        }));
+        list.scrollTop = list.scrollHeight;
+    }
+    async showScript() {
+        this.editing += 1; // busy until the script is there
+        this.showBusy();
+        try {
+            const reply = await this.ask({ op: "script" });
+            this.find("script-text").value = String(reply.header.script);
+            this.find("copy").textContent = "Copy";
+            this.find("script-view").hidden = false;
+        }
+        catch (error) {
+            this.report(error, false);
+        }
+        finally {
+            this.editing -= 1;
+            this.showBusy();
+        }
+    }
+    hideScript() {
+        this.find("script-view").hidden = true;
+    }
+    async copyScript() {
+        const text = this.find("script-text");
+        let done = "Copied";
+        try {
+            await navigator.clipboard.writeText(text.value);
+        }
+        catch {
+            // none, or not allowed to this page: the person copies the selection
+            text.focus();
+            text.select();
+            done = "Selected, now copy it";
+        }
+        this.find("copy").textContent = done;
+    }
+    /**
+     * Show the controls of the tools. Those of a tool that is as it was stay, and
+     * a value a person has entered is taken over into new ones.
+     */
+    showTools(tools) {
+        const flips = Object.values(FLIPS);
+        const offered = tools.filter((tool) => !flips.includes(tool.name));
+        const before = this.tools;
+        this.tools = new Map(offered.map((tool) => {
+            const built = JSON.stringify(tool);
+            const old = before.get(tool.name);
+            if (old?.built === built) {
+                return [tool.name, old];
+            }
+            const box = this.buildTool(tool);
+            if (old !== undefined) {
+                takeOver(old.box, box);
+            }
+            return [tool.name, { built, box }];
+        }));
+        this.find("no-tools").hidden = offered.length > 0;
+        const list = this.find("tools");
+        const boxes = [...this.tools.values()].map(({ box }) => box);
+        // moving an element takes the focus out of it
+        if (boxes.length !== list.children.length ||
+            boxes.some((box, at) => box !== list.children[at])) {
+            list.replaceChildren(...boxes);
+        }
+        this.showEditing();
+    }
+    /** The controls of one tool: one per value and a button that runs it. */
+    buildTool(tool) {
+        const box = document.createElement("fieldset");
+        box.dataset.testid = "tool";
+        box.dataset.tool = tool.name;
+        const legend = document.createElement("legend");
+        legend.textContent = tool.name;
+        const description = document.createElement("p");
+        description.className = "description";
+        description.textContent = tool.description;
+        box.append(legend, description);
+        const inputs = tool.parameters.map((value) => {
+            const input = valueControl(value);
+            const label = document.createElement("label");
+            label.title = value.description;
+            label.append(value.name, input);
+            box.append(label);
+            return [value, input];
+        });
+        const run = document.createElement("button");
+        run.type = "button";
+        run.textContent = "Run";
+        run.dataset.testid = "run";
+        run.addEventListener("click", () => {
+            const values = {};
+            for (const [{ name, type }, input] of inputs) {
+                if (type === "bool") {
+                    values[name] = input.checked;
+                }
+                else if (type === "str") {
+                    values[name] = input.value;
+                }
+                else if (input.value !== "") {
+                    values[name] = Number(input.value); // an empty one takes its default
+                }
+            }
+            this.keep();
+            const request = { op: "run_tool", name: tool.name, values };
+            void this.edit({ ...request, selected: this.selected });
+        });
+        box.append(run);
+        return box;
     }
     /**
      * State how many lines there are, or why there are none.
@@ -1230,6 +1978,10 @@ class Viewer {
     }
     /** Mark a line everywhere and bring it into view where it was not chosen. */
     mark(line, where) {
+        if (line !== this.selected) {
+            this.keep(); // another line is selected, so the move is not lost
+            this.preview = null;
+        }
         this.selected = line;
         this.canvas.select(line);
         this.table.select(line);
@@ -1240,6 +1992,7 @@ class Viewer {
             const [x1, y1, x2, y2] = this.lines.subarray(6 * line, 6 * line + 4);
             this.canvas.reveal((x1 + x2) / 2, (y1 + y2) / 2);
         }
+        this.showEditing();
         void this.showProfile();
     }
     /** Draw the profile of the selected line across what the canvas shows. */
@@ -1252,6 +2005,9 @@ class Viewer {
             return;
         }
         const header = { op: "profile", line, offsets: OFFSETS };
+        if (this.move !== null && this.move.line === line) {
+            header.move = { ...this.move.values };
+        }
         if (layer !== "image") {
             header.layer = layer;
         }
@@ -1330,6 +2086,70 @@ class Viewer {
             read === null ? "" : `x ${read.x}  y ${read.y}  ${read.name} ${read.value}`;
         this.pointer.dataset.value = read === null ? "" : String(read.value);
     }
+}
+/** The control of a tool's value, which starts at its default. */
+function valueControl(value) {
+    let control;
+    if (value.choices !== null) {
+        control = document.createElement("select");
+        control.append(...value.choices.map((choice) => new Option(choice)));
+        control.value = String(value.default);
+    }
+    else {
+        control = document.createElement("input");
+        if (value.type === "bool") {
+            control.type = "checkbox";
+            control.checked = value.default === true;
+        }
+        else {
+            if (value.type !== "str") {
+                control.type = "number";
+                control.step = value.type === "int" ? "1" : "any";
+                control.min = String(value.minimum ?? "");
+                control.max = String(value.maximum ?? "");
+            }
+            control.value = String(value.default);
+        }
+    }
+    control.title = value.description;
+    control.dataset.testid = `value-${value.name}`;
+    control.dataset.type = value.type;
+    control.addEventListener("input", () => (control.dataset.entered = "true"));
+    return control;
+}
+/** Take the values a person has entered over into controls built anew. */
+function takeOver(from, to) {
+    for (const old of from.querySelectorAll("[data-entered]")) {
+        const next = to.querySelector(`[data-testid="${old.dataset.testid}"]`);
+        // not where the value is another kind of thing now, or no longer offered
+        if (next === null || next.dataset.type !== old.dataset.type) {
+            continue;
+        }
+        if (next instanceof HTMLSelectElement) {
+            if (![...next.options].some((option) => option.value === old.value)) {
+                continue;
+            }
+        }
+        else if (next.type === "checkbox") {
+            next.checked = old.checked;
+        }
+        next.value = old.value;
+        next.dataset.entered = "true";
+    }
+}
+/** Save lines as a CSV file, each number with all of its digits. */
+function saveCsv(lines) {
+    const rows = ["x1,y1,x2,y2,normal_x,normal_y"];
+    for (let from = 0; from < lines.length; from += 6) {
+        rows.push(lines.subarray(from, from + 6).join(","));
+    }
+    const file = new Blob([`${rows.join("\n")}\n`], { type: "text/csv" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "lines.csv";
+    // not in the page, so that no notebook takes the click for itself
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 /** The gray image that an answer holds as one of its arrays. */
 function grayOf(reply, index) {
@@ -1432,7 +2252,7 @@ export function mount(element, transport, listener = {}) {
     }
     return {
         reload: () => viewer?.reload(),
-        sync: () => viewer?.sync(),
+        sync: (edited = false) => viewer?.sync(edited),
         select: (line) => viewer?.choose(line),
         dispose: () => viewer?.dispose(),
     };
@@ -1517,7 +2337,7 @@ function render({ model, el }) {
             view.reload();
         }
         else if ("changed" in content && !transport.sent(content.changed)) {
-            view.sync();
+            view.sync(content.edited === true);
         }
     };
     model.on("change:selected", follow);
@@ -1604,6 +2424,7 @@ function register() {
                 detected: (count) => this.tell("lsfm-detect", { count }),
                 selected: (index, line) => this.tell("lsfm-select", index < 0 ? { index } : { index, line }),
                 dropped: () => this.tell("lsfm-select", { index: -1 }),
+                moved: (index, line) => this.tell("lsfm-select", { index, line }),
             });
             this.shown = { box, view, close: () => transport.close() };
         }

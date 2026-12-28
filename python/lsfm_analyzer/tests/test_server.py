@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Iterator
+from importlib.metadata import EntryPoint
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
@@ -21,7 +22,14 @@ from urllib.request import url2pathname
 
 import numpy as np
 import pytest
-from lsfm_analyzer import RequestHandler, Session, server
+from lsfm_analyzer import (
+    Lines,
+    RequestHandler,
+    Session,
+    Tool,
+    ToolView,
+    server,
+)
 from PIL import Image
 from tornado.httpclient import HTTPClientError, HTTPRequest
 from tornado.websocket import WebSocketClientConnection, websocket_connect
@@ -650,6 +658,83 @@ class Opened(NamedTuple):
     content: str
     mode: int
     directory_mode: int
+
+
+class Installed(Tool):
+    """A tool a package declares."""
+
+    name = "Installed"
+
+    def run(self, view: ToolView) -> Lines:
+        return Lines(view.lines[:1])
+
+
+def declaring(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
+    """Declare entry points of tools, as installed packages do.
+
+    :param monkeypatch: Restores the real ones afterwards.
+    :param values: The object of each entry point by its name.
+    """
+    group = "lsfm_analyzer.tools"
+    found = [EntryPoint(name, value, group) for name, value in values.items()]
+
+    def entry_points(*, group: str) -> list[EntryPoint]:
+        return [entry for entry in found if entry.group == group]
+
+    monkeypatch.setattr(server, "entry_points", entry_points)
+
+
+class TestInstalledTools:
+    def test_every_session_has_the_declared_tools(
+        self, monkeypatch: pytest.MonkeyPatch, running: server.BackgroundServer
+    ) -> None:
+        declaring(monkeypatch, one=f"{__name__}:Installed")
+
+        async def steps() -> None:
+            for _ in range(2):
+                connection = await connect(running)
+                header, _ = await ask(connection, {"op": "tools"})
+                assert [tool["name"] for tool in header["tools"]][-1] == "Installed"
+                await ask(connection, {"op": "load_image"}, (png_bytes(),))
+                await ask(connection, {"op": "detect"})
+                header, _ = await ask(
+                    connection, {"op": "run_tool", "name": "Installed"}
+                )
+                assert (header["status"], header["lines"]) == ("ok", 1)
+                connection.close()
+
+        run(steps())
+
+    def test_a_tool_that_cannot_be_added_is_logged_and_skipped(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        running: server.BackgroundServer,
+    ) -> None:
+        declaring(
+            monkeypatch,
+            missing="no_such_module_of_tools:Tool",
+            absent=f"{__name__}:Absent",
+            no_tool=f"{__name__}:png_bytes",
+            good=f"{__name__}:Installed",
+        )
+
+        async def steps() -> None:
+            connection = await connect(running)
+            header, _ = await ask(connection, {"op": "tools"})
+            assert [tool["name"] for tool in header["tools"]] == [
+                "Flip normals",
+                "Flip direction",
+                "Installed",
+            ]
+            connection.close()
+
+        with caplog.at_level(logging.WARNING):
+            run(steps())
+        for name in ("missing", "absent", "no_tool"):
+            assert f"cannot add the tool {name!r}" in caplog.text
+        assert "cannot add the tool 'good'" not in caplog.text
+        assert running.token not in caplog.text
 
 
 class TestCommand:

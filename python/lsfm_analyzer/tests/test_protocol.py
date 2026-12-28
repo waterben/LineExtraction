@@ -14,7 +14,16 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm_analyzer import DETECTORS, PRESETS, RequestHandler, Session
+from lsfm_analyzer import (
+    DETECTORS,
+    PRESETS,
+    Lines,
+    Number,
+    RequestHandler,
+    Session,
+    Tool,
+    ToolView,
+)
 
 
 def square_image() -> NDArray[np.uint8]:
@@ -31,6 +40,16 @@ def png(image: NDArray[np.uint8]) -> bytes:
     buffer = io.BytesIO()
     Image.fromarray(image).save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+class Keep(Tool):
+    """Keep the first lines."""
+
+    name = "Keep"
+    count = Number(2.0, "How many.", minimum=0.0)
+
+    def run(self, view: ToolView) -> Lines:
+        return Lines(view.lines[: int(self.count)])
 
 
 def answer(
@@ -189,6 +208,7 @@ class TestRequests:
         handler, _ = loaded()
         reply, arrays = ask(handler, {"op": "lines"})
         assert reply["lines"] is None
+        assert reply["steps"] == []
         assert not arrays
         _, detected = ask(handler, {"op": "detect"})
         reply, arrays = ask(handler, {"op": "lines"})
@@ -234,6 +254,102 @@ class TestRequests:
             np.testing.assert_array_equal(arrays["deviation"], deviation)
         # the far offset leaves the image, which only a buffer can say
         assert np.isnan(arrays["mean"][-1])
+
+    def test_a_move_is_previewed(self) -> None:
+        handler, session = loaded()
+        _, detected = ask(handler, {"op": "detect"})
+        move = {"shift": 2, "rotate": 5.0, "start": -1.0, "end": 3.0}
+        reply, arrays = ask(handler, {"op": "preview_line", "line": 1, **move})
+        assert reply["arrays"] == [{"name": "line", "dtype": "float64", "shape": [6]}]
+        np.testing.assert_array_equal(arrays["line"], session.moved_line(1, **move))
+        np.testing.assert_array_equal(session.lines, detected["lines"])
+        assert session.steps == []
+
+    def test_lines_are_moved_set_and_undone(self) -> None:
+        handler, session = loaded()
+        _, detected = ask(handler, {"op": "detect"})
+        count = len(detected["lines"])
+
+        reply, arrays = ask(handler, {"op": "move_line", "line": 0, "shift": 2.0})
+        assert (reply["lines"], reply["steps"]) == (count, ["Move line 0"])
+        assert not np.array_equal(arrays["lines"], detected["lines"])
+        np.testing.assert_array_equal(arrays["lines"], session.lines)
+
+        points = [10.0, 20.0, 30.0, 25.0]
+        reply, arrays = ask(handler, {"op": "set_line", "line": 1, "endpoints": points})
+        assert reply["steps"] == ["Move line 0", "Set line 1"]
+        assert arrays["lines"][1, :4].tolist() == points
+
+        reply, _ = ask(handler, {"op": "steps"})
+        assert reply["steps"] == ["Move line 0", "Set line 1"]
+        reply, arrays = ask(handler, {"op": "lines"})
+        assert reply["steps"] == ["Move line 0", "Set line 1"]
+        reply, _ = ask(handler, {"op": "script"})
+        assert reply["script"] == session.script()
+        assert "session.set_line(1, 10.0, 20.0, 30.0, 25.0)" in reply["script"]
+
+        ask(handler, {"op": "undo"})
+        reply, arrays = ask(handler, {"op": "undo"})
+        assert (reply["lines"], reply["steps"]) == (count, [])
+        np.testing.assert_array_equal(arrays["lines"], detected["lines"])
+
+    def test_the_tools_are_listed(self) -> None:
+        handler, session = loaded()
+        session.add_tool(Keep)
+        reply, arrays = ask(handler, {"op": "tools"})
+        assert not arrays
+        assert [entry["name"] for entry in reply["tools"]] == [
+            "Flip normals",
+            "Flip direction",
+            "Keep",
+        ]
+        assert reply["tools"][0]["tab"] == "lines"
+        assert reply["tools"][2] == {
+            "name": "Keep",
+            "tab": "tools",
+            "description": "Keep the first lines.",
+            "parameters": [
+                {
+                    "name": "count",
+                    "type": "float",
+                    "default": 2.0,
+                    "description": "How many.",
+                    "minimum": 0.0,
+                    "maximum": None,
+                    "choices": None,
+                }
+            ],
+        }
+
+    def test_a_tool_is_run(self) -> None:
+        handler, session = loaded()
+        session.add_tool(Keep)
+        _, detected = ask(handler, {"op": "detect"})
+
+        reply, arrays = ask(handler, {"op": "run_tool", "name": "Flip normals"})
+        assert reply["steps"] == ["Flip normals"]
+        assert reply["lines"] == len(detected["lines"])
+        np.testing.assert_array_equal(arrays["lines"], session.lines)
+        np.testing.assert_array_equal(arrays["lines"][:, 4:], -detected["lines"][:, 4:])
+
+        header = {"op": "run_tool", "name": "Keep", "selected": 0}
+        reply, arrays = ask(handler, {**header, "values": {"count": 3}})
+        assert (reply["lines"], reply["steps"]) == (3, ["Flip normals", "Keep"])
+        reply, _ = ask(handler, {**header, "values": None, "selected": None})
+        assert reply["lines"] == 2
+        reply, _ = ask(handler, {"op": "script"})
+        assert "session.run_tool('Keep', {'count': 3.0}, selected=0)" in reply["script"]
+
+    def test_the_profile_of_a_move_is_sampled(self) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "detect"})
+        header = {"op": "profile", "line": 0, "offsets": [-2, 0, 2]}
+        _, arrays = ask(handler, {**header, "move": {"shift": 1.0}})
+        mean, deviation = session.profile(0, [-2, 0, 2], move={"shift": 1.0})
+        np.testing.assert_array_equal(arrays["mean"], mean)
+        np.testing.assert_array_equal(arrays["deviation"], deviation)
+        _, arrays = ask(handler, {**header, "move": None})
+        np.testing.assert_array_equal(arrays["mean"], session.profile(0, [-2, 0, 2])[0])
 
     def test_an_id_is_repeated(self) -> None:
         handler, _ = loaded()
@@ -337,6 +453,48 @@ class TestRequests:
             ({"op": "profile", "line": 0}, [], "needs the field offsets"),
             ({"op": "profile", "line": "0", "offsets": [0]}, [], "no line"),
             ({"op": "profile", "line": 0, "offsets": None}, [], "offsets"),
+            (
+                {"op": "profile", "line": 0, "offsets": [0], "move": [1]},
+                [],
+                "mapping",
+            ),
+            (
+                {"op": "profile", "line": 0, "offsets": [0], "move": {"up": 1}},
+                [],
+                "no value 'up'",
+            ),
+            ({"op": "preview_line"}, [], "needs the field line"),
+            ({"op": "preview_line", "line": 0, "shift": None}, [], "shift"),
+            ({"op": "move_line", "line": "0"}, [], "no line"),
+            ({"op": "move_line", "line": 0, "rotate": "NaN"}, [], "rotate"),
+            ({"op": "move_line", "line": 0, "start": 1e6}, [], "length"),
+            ({"op": "move_line", "line": 0, "up": 1}, [], "no field 'up'"),
+            ({"op": "set_line", "line": 0}, [], "needs the field endpoints"),
+            ({"op": "set_line", "line": 0, "endpoints": 4}, [], "endpoints"),
+            ({"op": "set_line", "line": 0, "endpoints": [1, 2, 3]}, [], "endpoints"),
+            ({"op": "set_line", "line": 0, "endpoints": [1, 2, 1, 2]}, [], "length"),
+            ({"op": "undo"}, [], "no step to undo"),
+            ({"op": "undo", "line": 0}, [], "no field 'line'"),
+            ({"op": "tools", "name": "x"}, [], "no field 'name'"),
+            ({"op": "run_tool"}, [], "needs the field name"),
+            ({"op": "run_tool", "name": "Draw"}, [], "unknown tool 'Draw'"),
+            ({"op": "run_tool", "name": ["Flip normals"]}, [], "unknown tool"),
+            ({"op": "run_tool", "name": "Flip normals", "code": "1"}, [], "no field"),
+            (
+                {"op": "run_tool", "name": "Flip normals", "values": [1]},
+                [],
+                "mapping",
+            ),
+            (
+                {"op": "run_tool", "name": "Flip normals", "values": {"a": 1}},
+                [],
+                "no value 'a'",
+            ),
+            (
+                {"op": "run_tool", "name": "Flip normals", "selected": 10**6},
+                [],
+                "no line",
+            ),
         ],
     )
     def test_a_faulty_request_is_answered(

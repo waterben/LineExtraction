@@ -58,6 +58,10 @@ _CHANGES = (
     "apply_preset",
 )
 
+#: The operations that change lines, which a view's selection stays through as
+#: long as the number of lines does.
+_EDITS = ("move_line", "set_line", "undo", "run_tool")
+
 
 def _same(
     first: NDArray[np.float64] | None, second: NDArray[np.float64] | None
@@ -109,7 +113,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
     _esm = Path(__file__).with_name("static") / "viewer.js"
 
     #: The index of the line selected in a view, among :attr:`lines`; -1 for
-    #: none. It is -1 again once the lines are others.
+    #: none. It is -1 again once the lines are others, but stays through a move,
+    #: a set, an undo or a tool run of a view that keeps their number.
     selected = traitlets.Int(-1).tag(sync=True)
 
     def __init__(
@@ -164,7 +169,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
     def refresh(self) -> None:
         """Let the views read the session anew, after a change from Python.
 
-        They detect with what the session is set to now, and drop the selection.
+        The views show the session's lines and detect only where there are none,
+        and drop the selection.
         """
         self.selected = -1
         self.send({"refresh": True})
@@ -173,7 +179,8 @@ class AnalyzerWidget(anywidget.AnyWidget):
         """Answer the request of a view, in the order the requests arrive.
 
         Where the request has changed the session, every view is told so, with
-        the request's id, and all but the one that sent it read it anew.
+        the request's id and whether it was an edit that keeps the number of
+        lines, and all but the one that sent it read it anew.
 
         :param content: The request's header.
         :param buffers: The request's buffers.
@@ -181,13 +188,21 @@ class AnalyzerWidget(anywidget.AnyWidget):
         try:
             before = self._session.lines
             header, answered = self._requests.handle(content, buffers or [])
-            changed = not _same(before, self._session.lines)
-            if changed:
+            after = self._session.lines
+            changed = not _same(before, after)
+            asked = content.get("op") if isinstance(content, dict) else None
+            edited = (
+                asked in _EDITS
+                and before is not None
+                and after is not None
+                and len(before) == len(after)
+            )
+            if changed and not edited:
                 self.selected = -1
             self.send(header, answered)
-            asked = content.get("op") if isinstance(content, dict) else None
             if changed or (header["status"] == "ok" and asked in _CHANGES):
-                self.send({"changed": header.get("id")})
+                told = {"changed": header.get("id")}
+                self.send({**told, "edited": True} if changed and edited else told)
         except Exception as error:  # a view waits for an answer, whatever
             _LOG.exception("a request failed")
             given = content.get("id") if isinstance(content, dict) else None

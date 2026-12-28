@@ -1,0 +1,501 @@
+"""Tests of the tools that work on a session's lines."""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+import le_geometry
+from lsfm_analyzer import (
+    DETECTORS,
+    AnalyzerError,
+    Choice,
+    Flag,
+    Integer,
+    Lines,
+    Number,
+    Session,
+    Tool,
+    ToolInfo,
+    ToolParameter,
+    ToolView,
+)
+
+
+def square_image() -> NDArray[np.uint8]:
+    """Draw a bright rectangle on black.
+
+    :return: A gray image of 120 rows and 160 columns.
+    """
+    image = np.zeros((120, 160), dtype=np.uint8)
+    image[30:60, 20:140] = 200
+    return image
+
+
+def detected() -> Session:
+    """Open a session on the rectangle and detect its lines."""
+    session = Session()
+    session.load_image(square_image())
+    session.detect()
+    return session
+
+
+def lines_of(session: Session) -> NDArray[np.float64]:
+    """Get the lines of a session that has some."""
+    lines = session.lines
+    assert lines is not None
+    return lines
+
+
+def lengths(lines: NDArray[np.float64]) -> NDArray[np.float64]:
+    return np.hypot(lines[:, 2] - lines[:, 0], lines[:, 3] - lines[:, 1])
+
+
+class Longer(Tool):
+    """Keep the lines longer than a value."""
+
+    name = "Keep longer lines"
+    length = Number(10.0, "The length a line has to exceed.", minimum=0.0)
+
+    def run(self, view: ToolView) -> Lines:
+        lines = view.lines
+        return Lines(lines[lengths(lines) > self.length])
+
+
+class Echo(Tool):
+    """Hand on what the test put in, and note what it was given."""
+
+    name = "Echo"
+    number = Number(1.5, "A number.", minimum=-2.0, maximum=2.0)
+    count = Integer(3, "A whole number.", minimum=1)
+    switch = Flag(False, "A switch.")
+    kind = Choice("a", ["a", "b"], "A choice.")
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[float, int, bool, str]] = []
+
+    def run(self, view: ToolView) -> None:
+        self.seen.append((self.number, self.count, self.switch, self.kind))
+
+
+class Returns(Tool):
+    """Return what a function makes of the view."""
+
+    name = "Returns"
+
+    def __init__(self, make: Any) -> None:
+        self.make = make
+
+    def run(self, view: ToolView) -> Any:
+        return self.make(view)
+
+
+def tool_names(session: Session) -> list[str]:
+    return [info.name for info in session.tools()]
+
+
+class TestBuiltIn:
+    """Every session offers the two flips for all lines."""
+
+    def test_the_flips_are_listed(self) -> None:
+        listed = Session().tools()
+        assert [(info.name, info.tab) for info in listed] == [
+            ("Flip normals", "lines"),
+            ("Flip direction", "lines"),
+        ]
+        assert all(info.description and not info.parameters for info in listed)
+
+    def test_the_normals_are_flipped(self) -> None:
+        session = detected()
+        before = lines_of(session)
+        session.run_tool("Flip normals")
+        after = lines_of(session)
+        np.testing.assert_array_equal(after[:, :4], before[:, [2, 3, 0, 1]])
+        np.testing.assert_array_equal(after[:, 4:], -before[:, 4:])
+        assert session.steps == ["Flip normals"]
+        session.undo()
+        np.testing.assert_array_equal(session.lines, before)
+
+    def test_the_direction_is_flipped(self) -> None:
+        session = detected()
+        before = lines_of(session)
+        session.run_tool("Flip direction")
+        after = lines_of(session)
+        np.testing.assert_array_equal(after[:, :4], before[:, [2, 3, 0, 1]])
+        np.testing.assert_array_equal(after[:, 4:], before[:, 4:])
+        assert session.steps == ["Flip direction"]
+
+    def test_the_flips_are_in_the_script(self) -> None:
+        session = detected()
+        session.run_tool("Flip normals")
+        source = session.script()
+        assert "\nsession.run_tool('Flip normals')\n" in source
+        assert "add_tool" not in source
+        source = source.replace("Path(IMAGE).read_bytes()", "IMAGE")
+        source = source.replace('IMAGE = "path/to/image"', "IMAGE = image")
+        scope: dict[str, Any] = {"image": square_image()}
+        exec(compile(source, "script", "exec"), scope)
+        np.testing.assert_array_equal(scope["session"].lines, session.lines)
+
+
+class TestAdd:
+    """Further tools are added at run time."""
+
+    def test_an_added_tool_is_listed_with_its_values(self) -> None:
+        session = Session()
+        session.add_tool(Echo)
+        info = session.tools()[-1]
+        assert info == ToolInfo(
+            "Echo",
+            "tools",
+            "Hand on what the test put in, and note what it was given.",
+            [
+                ToolParameter("number", "float", 1.5, "A number.", -2.0, 2.0, None),
+                ToolParameter("count", "int", 3, "A whole number.", 1, None, None),
+                ToolParameter("switch", "bool", False, "A switch.", None, None, None),
+                ToolParameter("kind", "str", "a", "A choice.", None, None, ["a", "b"]),
+            ],
+        )
+
+    def test_a_given_description_and_tab_are_listed(self) -> None:
+        class Named(Tool):
+            """Not this."""
+
+            name = "Named"
+            tab = "lines"
+            description = "But this."
+
+            def run(self, view: ToolView) -> None:
+                pass
+
+        session = Session()
+        session.add_tool(Named())
+        assert session.tools()[-1] == ToolInfo("Named", "lines", "But this.", [])
+
+    def test_values_are_inherited_and_overridden(self) -> None:
+        class Base(Echo):
+            name = "Derived"
+            count = Integer(7, "Another default.")
+            switch = None  # type: ignore[assignment]
+
+        session = Session()
+        session.add_tool(Base)
+        info = session.tools()[-1]
+        assert [p.name for p in info.parameters] == ["number", "count", "kind"]
+        assert info.parameters[1].default == 7
+        assert info.description == ""
+
+    def test_a_tool_added_again_replaces_the_first(self) -> None:
+        session = Session()
+        session.add_tool(Longer)
+
+        class Changed(Longer):
+            description = "Changed."
+
+        session.add_tool(Changed)
+        assert tool_names(session).count(Longer.name) == 1
+        assert session.tools()[-1].description == "Changed."
+
+    @pytest.mark.parametrize("name", ["Flip normals", "Flip direction"])
+    def test_a_built_in_is_not_replaced(self, name: str) -> None:
+        session = Session()
+        before = session.tools()
+
+        class Taken(Longer):
+            pass
+
+        Taken.name = name
+        with pytest.raises(AnalyzerError, match=name):
+            session.add_tool(Taken)
+        assert session.tools() == before
+
+    @pytest.mark.parametrize(
+        "faulty", [None, "Longer", 5, object(), object, Lines, Tool]
+    )
+    def test_what_is_no_tool_is_refused(self, faulty: object) -> None:
+        session = Session()
+        before = session.tools()
+        with pytest.raises(AnalyzerError, match="tool"):
+            session.add_tool(faulty)  # type: ignore[arg-type]
+        assert session.tools() == before
+
+    @pytest.mark.parametrize(
+        ("attribute", "value"),
+        [("name", ""), ("name", "  "), ("name", 5), ("tab", ""), ("description", 5)],
+    )
+    def test_a_tool_without_a_text_it_needs_is_refused(
+        self, attribute: str, value: object
+    ) -> None:
+        tool = Longer()
+        setattr(tool, attribute, value)
+        with pytest.raises(AnalyzerError, match=attribute):
+            Session().add_tool(tool)
+
+    def test_a_tool_that_cannot_be_made_is_refused(self) -> None:
+        class Needs(Longer):
+            def __init__(self, what: str) -> None:
+                self.what = what
+
+        with pytest.raises(AnalyzerError, match="Needs"):
+            Session().add_tool(Needs)
+
+    @pytest.mark.parametrize(
+        "make",
+        [
+            lambda: Number(1.0, "", minimum=2.0),
+            lambda: Number(float("nan"), ""),
+            lambda: Number(1.0, "", maximum=float("inf")),
+            lambda: Integer(1, "", minimum=3, maximum=2),
+            lambda: Integer(1.5, ""),  # type: ignore[arg-type]
+            lambda: Flag(1, ""),  # type: ignore[arg-type]
+            lambda: Choice("c", ["a", "b"], ""),
+            lambda: Choice("a", "abc", ""),
+        ],
+    )
+    def test_a_faulty_description_of_a_value_is_refused(self, make: Any) -> None:
+        with pytest.raises(ValueError):
+            make()
+
+    def test_a_value_cannot_take_the_place_of_a_tools_text(self) -> None:
+        with pytest.raises(ValueError, match="description"):
+
+            class Faulty(Tool):
+                name = "Faulty"
+                description = Flag(False, "")  # type: ignore[assignment]
+
+                def run(self, view: ToolView) -> None:
+                    pass
+
+
+class TestRun:
+    """A tool reads a view of the session and returns lines, as one step."""
+
+    def test_a_tool_filters_the_lines(self) -> None:
+        session = detected()
+        before = lines_of(session)
+        session.add_tool(Longer)
+        session.run_tool(Longer.name, {"length": 30})
+        np.testing.assert_array_equal(session.lines, before[lengths(before) > 30.0])
+        assert 0 < len(lines_of(session)) < len(before)
+        assert session.steps == [Longer.name]
+        session.undo()
+        np.testing.assert_array_equal(session.lines, before)
+
+    def test_values_are_the_runs_own(self) -> None:
+        session = detected()
+        tool = Echo()
+        session.add_tool(tool)
+        session.run_tool("Echo", {"number": 2, "count": np.int64(5), "kind": "b"})
+        session.run_tool("Echo", {"switch": np.True_})
+        session.run_tool("Echo")
+        # the runs are copies, which share the list they note into
+        assert tool.seen == [
+            (2.0, 5, False, "b"),
+            (1.5, 3, True, "a"),
+            (1.5, 3, False, "a"),
+        ]
+        assert [type(value) for value in tool.seen[0]] == [float, int, bool, str]
+        assert set(vars(tool)) == {"seen"}
+        assert session.steps == []
+
+    def test_an_attribute_a_run_sets_does_not_stay(self) -> None:
+        class Counts(Tool):
+            name = "Counts"
+            calls = 0
+
+            def run(self, view: ToolView) -> None:
+                self.calls += 1
+                assert self.calls == 1
+
+        tool = Counts()
+        session = detected()
+        session.add_tool(tool)
+        session.run_tool("Counts")
+        session.run_tool("Counts")
+        assert "calls" not in vars(tool)
+
+    @pytest.mark.parametrize(
+        "values",
+        [
+            {"number": "1"},
+            {"number": True},
+            {"number": float("nan")},
+            {"number": 2.5},
+            {"number": -3},
+            {"number": 10**400},
+            {"count": 1.0},
+            {"count": 0},
+            {"switch": 1},
+            {"kind": "c"},
+            {"kind": 0},
+            {"unknown": 1},
+            [("count", 2)],
+        ],
+    )
+    def test_a_faulty_value_is_refused(self, values: Any) -> None:
+        session = detected()
+        tool = Echo()
+        session.add_tool(tool)
+        with pytest.raises(AnalyzerError, match="Echo"):
+            session.run_tool("Echo", values)
+        assert tool.seen == []
+        assert session.steps == []
+
+    @pytest.mark.parametrize("name", ["Unknown", "", None, 3, ["Echo"]])
+    def test_an_unknown_tool_is_refused(self, name: object) -> None:
+        with pytest.raises(AnalyzerError, match="tool"):
+            detected().run_tool(name)  # type: ignore[arg-type]
+
+    def test_there_are_no_lines_before_a_detection(self) -> None:
+        session = Session()
+        session.load_image(square_image())
+        with pytest.raises(AnalyzerError, match="Flip normals.*detect"):
+            session.run_tool("Flip normals")
+
+    def test_the_view_holds_the_session(self) -> None:
+        seen: dict[str, Any] = {}
+
+        def look(view: ToolView) -> None:
+            seen.update(
+                lines=view.lines,
+                image=view.image,
+                selected=view.selected,
+                layer=view.layer("mag"),
+            )
+
+        session = detected()
+        session.add_tool(Returns(look))
+        session.run_tool("Returns", selected=1)
+        np.testing.assert_array_equal(seen["lines"], session.lines)
+        np.testing.assert_array_equal(seen["image"], session.prepared_image)
+        assert seen["selected"] == 1
+        layer = session._layer("mag")
+        np.testing.assert_array_equal(seen["layer"], layer)
+        assert not np.shares_memory(seen["layer"], layer)
+
+    @pytest.mark.parametrize("selected", [None, -1])
+    def test_no_line_is_selected(self, selected: int | None) -> None:
+        session = detected()
+        session.add_tool(Returns(lambda view: seen.append(view.selected)))
+        seen: list[int | None] = []
+        session.run_tool("Returns", selected=selected)
+        assert seen == [None]
+
+    @pytest.mark.parametrize("selected", [-2, 10**6, 1.0, True, "1"])
+    def test_a_selected_line_that_is_not_there_is_refused(
+        self, selected: object
+    ) -> None:
+        with pytest.raises(AnalyzerError, match="Flip normals.*line"):
+            detected().run_tool("Flip normals", selected=selected)  # type: ignore[arg-type]
+
+    def test_writing_into_the_view_changes_nothing(self) -> None:
+        def scribble(view: ToolView) -> None:
+            view.lines[:] = 0.0
+            view.image[:] = 7
+            view.layer("mag")[:] = 0
+
+        session = detected()
+        lines, image = lines_of(session), session.prepared_image
+        layer = session.layer_image("mag").pixels
+        session.add_tool(Returns(scribble))
+        session.run_tool("Returns")
+        np.testing.assert_array_equal(session.lines, lines)
+        np.testing.assert_array_equal(session.prepared_image, image)
+        np.testing.assert_array_equal(session.layer_image("mag").pixels, layer)
+        assert session.steps == []
+
+    def test_end_points_alone_get_their_normal(self) -> None:
+        points = [[1.0, 2.0, 4.0, 6.0], [9.0, 3.0, 2.0, 3.0], [5.0, 5.0, 5.0, 1.0]]
+        session = detected()
+        session.add_tool(Returns(lambda view: Lines(points)))
+        session.run_tool("Returns")
+        expected = [le_geometry.LineSegment_f64.from_endpoints(*row) for row in points]
+        after = lines_of(session)
+        np.testing.assert_array_equal(after[:, :4], points)
+        np.testing.assert_allclose(
+            after[:, 4:], [[s.normal_x, s.normal_y] for s in expected]
+        )
+
+    def test_a_normal_is_brought_to_length_one(self) -> None:
+        session = detected()
+        session.add_tool(Returns(lambda view: Lines([[0, 0, 5, 0, 0, 4]])))
+        session.run_tool("Returns")
+        np.testing.assert_array_equal(session.lines, [[0, 0, 5, 0, 0, 1]])
+
+    @pytest.mark.parametrize("width", [4, 6])
+    def test_a_tool_may_leave_no_line(self, width: int) -> None:
+        session = detected()
+        session.add_tool(Returns(lambda view: Lines(np.zeros((0, width)))))
+        session.run_tool("Returns")
+        assert lines_of(session).shape == (0, 6)
+
+    def test_the_returned_lines_are_copied(self) -> None:
+        kept = np.array([[0.0, 0.0, 5.0, 0.0, 0.0, 1.0]])
+        result = Lines(kept)
+        kept[:] = 3.0
+        result.lines[:] = 4.0
+        np.testing.assert_array_equal(result.lines, [[0, 0, 5, 0, 0, 1]])
+
+    @pytest.mark.parametrize(
+        "make",
+        [
+            lambda view: 1 / 0,
+            lambda view: view.layer("no such layer"),
+            lambda view: view.lines,  # an array, not Lines
+            lambda view: "lines",
+            lambda view: Lines(view.lines[:, :5]),
+            lambda view: Lines(view.lines[0]),
+            lambda view: Lines([[0.0, 1.0], [2.0]]),
+            lambda view: Lines([["0", "0", "1", "1"]]),
+            lambda view: Lines([[True, False, True, True]]),
+            lambda view: Lines([[0.0, 0.0, np.nan, 1.0]]),
+            lambda view: Lines([[0.0, 0.0, 1.0, 1.0, np.inf, 0.0]]),
+            lambda view: Lines([[0.0, 0.0, 1.0, 1.0, 0.0, 0.0]]),
+            # a normal that does not belong to the end points
+            lambda view: Lines([[0.0, 0.0, 10.0, 0.0, 0.6, 0.8]]),
+            lambda view: Lines([[2.0, 3.0, 2.0, 3.0]]),
+            lambda view: Lines([[-1e308, 0.0, 1e308, 0.0]]),
+        ],
+    )
+    def test_a_tool_that_fails_changes_nothing(self, make: Any) -> None:
+        session = detected()
+        before = session.lines
+        session.add_tool(Returns(make))
+        with pytest.raises(AnalyzerError, match="Returns"):
+            session.run_tool("Returns")
+        np.testing.assert_array_equal(session.lines, before)
+        assert session.steps == []
+
+    @pytest.mark.parametrize("detector", DETECTORS)
+    def test_every_detected_line_passes_through_a_tool(self, detector: str) -> None:
+        session = detected()
+        session.set_detector(detector)
+        session.detect()
+        session.run_tool("Flip normals")
+        session.run_tool("Flip direction")
+        # a detector that finds nothing here leaves the flips nothing to change
+        flips = ["Flip normals", "Flip direction"]
+        assert session.steps == (flips if len(lines_of(session)) else [])
+
+    def test_the_script_says_that_the_tool_has_to_be_added(self) -> None:
+        session = detected()
+        session.add_tool(Echo)
+        session.add_tool(Longer)
+        session.run_tool(Longer.name, {"length": 30}, selected=0)
+        source = session.script().splitlines()
+        statement = (
+            "session.run_tool('Keep longer lines', {'length': 30.0}, selected=0)"
+        )
+        at = source.index(statement)
+        assert source[at - 1].startswith("#")
+        assert "add_tool" in source[at - 1]
+        assert "'Keep longer lines'" in source[at - 1]
+        compile("\n".join(source), "script", "exec")
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))

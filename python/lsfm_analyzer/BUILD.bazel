@@ -10,6 +10,7 @@ py_library(
         "__init__.py",
         "protocol.py",
         "session.py",
+        "tools.py",
     ],
     data = [
         "py.typed",
@@ -102,6 +103,18 @@ py_test(
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_tools",
+    srcs = ["tests/test_tools.py"],
+    main = "tests/test_tools.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/geometry/python:le_geometry_py",
+        "@pip//numpy",
         "@pip//pytest",
     ],
 )

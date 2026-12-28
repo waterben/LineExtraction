@@ -1,7 +1,9 @@
 """The web server of the Line Analyzer, for the person's own machine.
 
 It serves the front end from ``static/`` and carries the requests of
-:class:`~lsfm_analyzer.RequestHandler` over a WebSocket. It listens on the
+:class:`~lsfm_analyzer.RequestHandler` over a WebSocket. Every session gets the
+tools that installed packages declare as entry points of the group
+``lsfm_analyzer.tools``. It listens on the
 loopback address only and lets a WebSocket in with its token alone. The token
 is part of a request's address, so nothing here logs an address. The package's
 README describes how requests travel.
@@ -33,6 +35,7 @@ import threading
 import webbrowser
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from importlib.metadata import entry_points
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
@@ -50,6 +53,9 @@ _ADDRESS = "127.0.0.1"
 _PORT = 8765
 _STATIC = Path(__file__).with_name("static")
 
+#: The entry points group by which an installed package declares tools.
+_TOOL_GROUP = "lsfm_analyzer.tools"
+
 #: The names a request may call this machine by.
 _LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 
@@ -61,6 +67,20 @@ _MAX_HEADER = 1024 * 1024
 _MAX_BUFFERS = 8
 #: The longest body of an HTTP request: no address takes one.
 _MAX_BODY = 64 * 1024
+
+
+def _add_installed_tools(session: Session) -> None:
+    """Add the tools that installed packages declare to a session.
+
+    One that cannot be loaded or added is logged and left out.
+
+    :param session: The session.
+    """
+    for entry in entry_points(group=_TOOL_GROUP):
+        try:
+            session.add_tool(entry.load())
+        except Exception:  # a package's own code, whatever it raises
+            _LOG.warning("cannot add the tool %r", entry.name, exc_info=True)
 
 
 def _authorities(port: int) -> frozenset[str]:
@@ -254,7 +274,9 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
 
     def open(self, *args: str, **kwargs: str) -> None:
         self.set_nodelay(True)  # an answer is several small and large messages
-        self._requests = RequestHandler(Session())
+        session = Session()
+        _add_installed_tools(session)
+        self._requests = RequestHandler(session)
         self._request: _Request | None = None
         self._broken = False
         self.shared.sockets.add(self)

@@ -1,14 +1,14 @@
 # lsfm_analyzer
 
 The state of one Line Analyzer session -- image, preprocessing, detector,
-parameters, presets, lines and layers -- and a request interface that any front
+parameters, presets, lines, layers and tools -- and a request interface that any front
 end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
 web framework, no GUI and no contrib module. The web server,
 `lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
 `lsfm_analyzer.widget`, needs `anywidget`.
 
-One front end detects, tunes and inspects lines, and there are three ways to
-use it:
+One front end detects, tunes, inspects and changes lines, and there are three
+ways to use it:
 
 - the [web server](#web-server), which serves [the page](#the-page) to a browser
   on the same machine;
@@ -62,9 +62,121 @@ value = session.layer_value("mag", 10, 20)  # the exact value at x, y
 mean, deviation = session.profile(0, [-2, 0, 2], layer="mag")
 ```
 
+The lines of a detection can be changed:
+
+```python
+move = {"shift": 1.5, "rotate": 2.0, "start": -3.0, "end": 3.0}
+moved = session.moved_line(0, **move)  # where line 0 would go, (6,)
+mean, deviation = session.profile(0, [-2, 0, 2], move=move)  # and its profile
+session.move_line(0, **move)  # keep it
+session.set_line(1, 10.0, 10.0, 90.0, 12.0)  # from the first to the second point
+session.steps  # ["Move line 0", "Set line 1"]
+session.undo()  # takes back the last step
+Path("repeat.py").write_text(session.script())
+```
+
+A move shifts the line along its normal, rotates it by `rotate` degrees about
+its center, clockwise on screen, and then moves the first end point by `start`
+and the second by `end` along the line. Positive values move an end from the
+first point towards the second, so a positive `end` lengthens the line and a
+positive `start` shortens it. `set_line` turns the normal so that it is
+perpendicular to the new line, on the side it was. A change that leaves no line
+of a finite length is refused.
+
+Each change is a step, named by the line's index. A move by nothing, and end
+points a line has already, are none. At least the last 50 steps can be undone.
+A new image, other preprocessing, another detector, a changed parameter and a
+`detect()` drop the lines and their steps.
+
+`script()` returns Python source that loads the image from a path to be filled
+in, sets the preprocessing and the parameters that differ from the detector's
+defaults, detects and repeats every step. It cannot repeat added noise, which is
+random, and says so in a comment. It does not add [tools](#tools) either: a
+comment says which to add before the line that runs one.
+
 A faulty call raises `AnalyzerError` and leaves the session as it was, except
 that a detection which fails inside the detector leaves no lines. Every array the
 session hands out is a copy of its own.
+
+## Tools
+
+A tool is a Python class that reads the lines of a session and returns new ones.
+The session makes a run one step, which `undo` takes back. A tool returns data
+and never draws: a front end builds its controls from the values it declares.
+This one keeps the lines longer than a value:
+
+```python
+from pathlib import Path
+
+from lsfm_analyzer import Lines, Number, Tool, ToolView
+from lsfm_analyzer.widget import AnalyzerWidget
+
+
+class Longer(Tool):
+    """Keep the lines longer than a value."""
+
+    name = "Keep longer lines"
+    length = Number(20.0, "The length a line has to exceed.", minimum=0.0)
+
+    def run(self, view: ToolView) -> Lines:
+        lines = view.lines
+        across = lines[:, 2:4] - lines[:, :2]
+        return Lines(lines[(across**2).sum(axis=1) > self.length**2])
+
+
+widget = AnalyzerWidget(Path("resources/windmill.jpg"))
+widget.session.add_tool(Longer)
+widget.session.run_tool("Keep longer lines", {"length": 30.0})
+widget.refresh()  # the views read the session anew
+```
+
+`add_tool` takes a `Tool`, or a subclass of it that takes no argument. It
+replaces an added tool of the same name; the built-in ones, `Flip normals` and
+`Flip direction`, stay as they are. `tools()` lists each tool with its `name`,
+`tab`, `description` and `parameters`, the built-in ones first. The flips are in
+the tab `lines`, an added tool in `tools` unless its class says otherwise. The
+description is the class's docstring unless `description` is set.
+
+The values are class attributes, and `self.<name>` in `run` is the value of this
+run:
+
+| Description | Value |
+| --- | --- |
+| `Number(default, description, minimum=None, maximum=None)` | a finite number, `float` |
+| `Integer(default, description, minimum=None, maximum=None)` | a whole number, `int` |
+| `Flag(default, description)` | a switch, `bool` |
+| `Choice(default, choices, description)` | one text of a list, `str` |
+
+A session runs a shallow copy of the tool, so what a run assigns to itself does
+not stay for the next one.
+
+`run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
+`selected`, the row of the selected line or `None`; and `layer(name)`. Every
+array is a copy. It returns `None` to change nothing, or `Lines(array)` with an
+array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
+brought to length 1, or `(n, 4)`, the end points alone. A line of end points
+runs from the first point to the second and gets the library's normal for them,
+`(-dy, dx)` divided by its length. All numbers are finite, and no normal and no
+line of end points has length 0.
+
+`run_tool(name, values=None, *, selected=None)` raises `AnalyzerError` naming
+the tool, and leaves the lines, if a value is of the wrong kind or range, the
+tool fails or it returns something else.
+
+### Tools of installed packages
+
+The [web server](#web-server) adds to each session the tools that installed
+packages declare as entry points of the group `lsfm_analyzer.tools`. A
+package's `pyproject.toml` names the class:
+
+```toml
+[project.entry-points."lsfm_analyzer.tools"]
+longer = "my_package.tools:Longer"
+```
+
+A tool that cannot be loaded or added is logged with its entry point's name and
+left out. No request adds a tool or carries code to run. A session of a script
+or a notebook takes tools from `add_tool` alone.
 
 ## Requests
 
@@ -119,11 +231,27 @@ profiles can hold NaN.
 | `set_parameters` | `values`, a dict by name | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
 | `detect` | [`layers`], a list of layer names | `lines`, the count; array `lines`, then one per layer |
-| `lines` | | `lines`, the count or null; array `lines` if there are any |
+| `lines` | | `lines`, the count or null; `steps`; array `lines` if there are any |
 | `layers` | | `layers`: `name`, `description` each |
 | `layer_image` | `layer` | one array of that name |
 | `layer_value` | `layer`, `x`, `y` | `value` |
-| `profile` | `line`, `offsets`, [`layer`] | arrays `mean`, `deviation` |
+| `profile` | `line`, `offsets`, [`layer`], [`move`] | arrays `mean`, `deviation` |
+| `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
+| `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | `lines`, `steps`; array `lines` |
+| `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | `lines`, `steps`; array `lines` |
+| `undo` | | `lines`, `steps`; array `lines` |
+| `steps` | | `steps`, the names of the steps, the oldest first |
+| `script` | | `script`, the Python source |
+| `tools` | | `tools`: `name`, `tab`, `description`, `parameters` each |
+| `run_tool` | `name`, [`values`], [`selected`] | `lines`, `steps`; array `lines` |
+
+`move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile
+is then sampled where that move would put the line.
+
+Each of a tool's `parameters` has `name`, `type` (`"float"`, `"int"`, `"bool"`
+or `"str"`), `default`, `description`, `minimum`, `maximum` and `choices`, the
+last three null where there is none. `values` of `run_tool` is a dict by name,
+and `selected` the row of the selected line, null or -1 for none.
 
 `load_image` takes an image as its one buffer, never as a path:
 
@@ -258,8 +386,8 @@ The page at the server's address is one view on one session:
 
 - **Load** an image with the file button, or drop it onto the page. It is shown
   fitted; the wheel zooms about the pointer and dragging pans.
-- **Tune** the preprocessing values, the detector, a preset and each of the
-  detector's parameters, whose tooltips say what they do. Every change detects
+- **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
+  preset and each of the detector's parameters, whose tooltips say what they do. Every change detects
   again, as **Detect** does. One detection runs at a time: what is changed
   meanwhile is detected together, once, with the latest values. A value the core
   refuses is reported, and its control shows the value still in use. While a
@@ -272,12 +400,49 @@ The page at the server's address is one view on one session:
   in both, and its profile is drawn, the mean and deviation of the shown image
   or layer along the line shifted by -5 to 5 pixels. A new detection drops the
   selection.
+- **Change** the selected line, in the tab `Lines` or in the image, and **run
+  tools**, as described below.
+
+The file button, the status line, errors, the shown layer and the pointer's
+value stay above the tabs. The arrow keys, Home and End go from tab to tab.
 
 The status line counts the lines and states the time from sending the detection
 to drawing its lines. The page needs a browser with WebGL2. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
+
+### Changing lines
+
+The tab `Lines` changes the selected line by a shift along its normal, a
+rotation and a move of either end, as [a session does](#usage). Each has a
+slider, reaching 2 pixels, 5 degrees and 10 pixels either way, and a number
+field, which takes larger values. The image and the profile show the moved line
+while the values change; the table keeps the line as it is. **Keep** makes the
+move a step and **Reset** drops it. Selecting another line, a flip, a drag or a
+tool keeps the move first; **Undo**, a detection or a changed setting drops it.
+
+In the image, the selected line has a handle at each end. Dragging a handle
+moves that end, and dragging the line elsewhere moves the whole line; a press
+anywhere else pans or selects. A drag is a step once the button is let go.
+
+**Flip normals** and **Flip direction** work on all lines. The steps are listed,
+and **Undo** takes back the last one. A new detection discards them. A change
+that keeps the number of lines keeps the selection.
+
+**Save CSV** saves the current lines as `lines.csv` with the columns
+`x1,y1,x2,y2,normal_x,normal_y`, each number with all of its digits. **Python
+script** shows [the session's script](#usage), which repeats the detection and
+the steps, with a button that copies it. A change of the lines closes it.
+
+### Running tools
+
+The tab `Tools` shows each added [tool](#tools) with its description, a control
+for each of its values and a button **Run**. A run is a step like any other; a
+value the tool refuses or a failure is reported, and the lines stay. A notebook
+adds a tool with `widget.session.add_tool()` and `widget.refresh()`, the web
+server those of [installed packages](#tools-of-installed-packages). The two
+flips are buttons in the tab `Lines`.
 
 ### Working on the page
 
@@ -318,16 +483,24 @@ and in later cells:
 ```python
 widget.lines  # the current lines, (n, 6), or None
 widget.selected  # the index of the selected line, -1 for none
+widget.session.move_line(0, shift=1.0)  # a step on the session
+widget.session.run_tool("Flip normals")  # and a tool, see Tools
 widget.session.parameters()  # the Session behind the views
 widget.session.apply_preset("accurate")
 widget.refresh()  # the views read the session anew
 ```
 
+The views show the session's lines and detect only where there are none. So
+what Python has changed, its steps included, is what they show after
+`refresh()`, which drops the selection.
+
 `AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
 file's path, the content of an image file or an 8-bit array, and detects it at
 once. Instead of a detector's name it takes a `Session`, which it leaves as it
 is. `selected` is a synced `traitlets` attribute, which can be observed and set;
-it is -1 again once the lines are others.
+it is -1 again once the lines are others. It stays through a `move_line`,
+`set_line`, `undo` or `run_tool` request of a view that keeps the number of
+lines.
 
 Every display of a widget is a view on the same session. What one view changes,
 the others show at once, without detecting again.
@@ -373,7 +546,7 @@ It tells the page by events, which bubble and leave a shadow root:
 | Event | `detail` |
 | --- | --- |
 | `lsfm-detect` | `{count}`, after each detection that succeeds. |
-| `lsfm-select` | `{index, line}` when a line is selected, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click or by a new detection. |
+| `lsfm-select` | `{index, line}` when a line is selected or the selected one is changed, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click, by a new detection or by a change of the number of lines. |
 
 ### Chromium's local network access
 
