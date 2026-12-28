@@ -481,6 +481,13 @@ cam_cv = geo.CameraCV(focal_x=500, focal_y=500, cx=320, cy=240)
 u, v = cam_cv.project(x, y, z)
 ```
 
+### Rays of Pixels
+
+`points_from_pixels(camera, pixels)` takes pixels of shape `(n, 2)` and returns
+their world points on the camera's image plane, shape `(n, 3)`. A point minus
+`camera.origin` is the direction of the pixel's viewing ray.
+`points_from_pixels_f64` takes a `Camera_f64`.
+
 ## Precision Presets
 
 Each class is available in single and double precision:

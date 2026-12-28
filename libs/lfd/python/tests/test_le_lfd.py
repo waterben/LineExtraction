@@ -487,6 +487,44 @@ class TestGlobalRotationFilter:
 # ============================================================================
 # StereoLineFilter tests
 # ============================================================================
+# PairwiseLineMatcher
+# ============================================================================
+
+
+class TestPairwiseLineMatcher:
+    """Test PairwiseLineMatcher bindings."""
+
+    def test_a_picture_matched_with_itself_pairs_each_line_with_itself(
+        self, lines_image_u8: np.ndarray
+    ) -> None:
+        segments, gx, gy = _detect_and_get_gradients(lines_image_u8)
+        descriptors = le_lfd.FdcLBD(gx, gy).create_list(segments)
+        candidates = [le_lfd.DescriptorMatch(i, i, 0.0) for i in range(len(segments))]
+
+        found = le_lfd.PairwiseLineMatcher().match(
+            segments, segments, descriptors, descriptors, candidates
+        )
+
+        assert len(found) >= 2
+        assert all(match.query_idx == match.match_idx for match in found)
+
+    def test_a_candidate_of_no_line_is_refused(
+        self, lines_image_u8: np.ndarray
+    ) -> None:
+        segments, gx, gy = _detect_and_get_gradients(lines_image_u8)
+        descriptors = le_lfd.FdcLBD(gx, gy).create_list(segments)
+
+        with pytest.raises(IndexError):
+            le_lfd.PairwiseLineMatcher().match(
+                segments,
+                segments,
+                descriptors,
+                descriptors,
+                [le_lfd.DescriptorMatch(len(segments), 0, 0.0)],
+            )
+
+
+# ============================================================================
 
 
 class TestStereoLineFilter:

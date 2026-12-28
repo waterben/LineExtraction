@@ -30,6 +30,7 @@ _PACKAGE = {
     "examples/synthetic_simple_gt.csv",
     "export.py",
     "installed.py",
+    "pair.py",
     "parameter_search.py",
     "presets/lsd_presets.json",
     "presets/lsd_search_spaces.json",

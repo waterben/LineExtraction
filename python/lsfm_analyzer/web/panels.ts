@@ -140,7 +140,9 @@ abstract class Panel extends Part {
         this.answered(replies);
       }
     } catch (error) {
-      this.report(error);
+      if (this.link === link) {
+        this.report(error);
+      }
     }
   }
 
@@ -316,13 +318,15 @@ export class DetectorPart extends Panel {
     this.analyzed = version;
     try {
       const found = await link.ask({ op: "suggest_profile" });
-      if (this.analyzed === version) {
+      if (this.link === link && this.analyzed === version) {
         this.showAnalysis(found.header);
       }
     } catch (error) {
-      this.analyzed = -1;
-      this.showAnalysis(null);
-      this.report(error);
+      if (this.link === link) {
+        this.analyzed = -1;
+        this.showAnalysis(null);
+        this.report(error);
+      }
     }
   }
 
@@ -589,26 +593,30 @@ export class EvaluationPart extends Part {
   /** Make the evaluation of a session, and let its views draw and pick for it. */
   private make(link: SessionLink): void {
     this.of = link;
-    this.find("body").innerHTML = EVALUATION_HTML;
+    const box = this.renew();
+    box.innerHTML = EVALUATION_HTML;
     this.lines = link.lines;
+    // whether a reply is still that of the evaluation that is shown
+    const current = () => box.parentNode !== null;
     const evaluation = new Evaluation({
-      find: (name) => this.find(name),
+      find: <T extends HTMLElement>(name: string) =>
+        box.querySelector<T>(`[data-testid="${name}"]`)!,
       ask: (header, buffers) => link.ask(header, buffers),
-      report: (error) => this.report(error),
-      clearError: () => (this.find("error").textContent = ""),
+      report: (error) => current() && this.report(error),
+      clearError: () => current() && (this.find("error").textContent = ""),
       busy: (change) => {
         this.busyCount += change;
         this.showStatus();
       },
       canvas: {
-        setOverlay: (overlay) => link.setOverlay(overlay),
-        coloredBy: (from) => link.setColoredBy(from),
-        reveal: (x, y) => link.reveal(x, y),
+        setOverlay: (overlay) => current() && link.setOverlay(overlay),
+        coloredBy: (from) => current() && link.setColoredBy(from),
+        reveal: (x, y) => current() && link.reveal(x, y),
       },
       lines: () => link.lines,
       settled: () => link.detected && !link.busy(),
       selected: () => link.selected,
-      select: (line) => link.select(line, true),
+      select: (line) => current() && link.select(line, true),
     });
     this.evaluation = evaluation;
     link.picker = {
@@ -626,6 +634,18 @@ export class EvaluationPart extends Part {
     }
     this.of = null;
     this.evaluation = null;
-    this.find("body").innerHTML = "";
+    this.renew();
+  }
+
+  /**
+   * Put an empty box in place of the evaluation's, so that a reply that comes
+   * late writes into one that is shown no more.
+   */
+  private renew(): HTMLElement {
+    const box = document.createElement("div");
+    box.className = "body";
+    box.dataset.testid = "body";
+    this.find("body").replaceWith(box);
+    return box;
   }
 }
