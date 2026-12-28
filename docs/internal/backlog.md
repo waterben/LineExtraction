@@ -39,12 +39,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Profiles, detectors and display.** The sliders of the application's profile
-  panel, such as detail and gap tolerance, where the page has presets and single
-  parameters only; the detector variants the bindings lack, ED, ES, Hough, eight
-  quadrature, four phase congruency, SUSAN, RMG and RCMG; the detectors of
-  `lsfm-contrib` as an extension, through which alone SUSAN may come; color
-  input; and choices of how the image and the lines are shown.
 - **Accuracy and the ground truth inspector.** Its matching lives in the Qt
   window today and moves into `libs/algorithm` first.
 - **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and

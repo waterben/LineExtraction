@@ -384,6 +384,18 @@ loaded or added, such as one under a built-in name, is logged and left out. No
 request adds a detector. A session of a script or a notebook takes detectors
 from `add_detector` alone.
 
+The wheel `lsfm-contrib` declares three detectors that are not MIT licensed, so
+installing it is the choice to use them; check [its
+licenses](../../docs/BAZEL.md#the-contrib-wheel) first:
+
+| Name | Class |
+|------|-------|
+| `LsdFGioi` | `le_lsd_contrib.LsdFGioi_f64` |
+| `LsdEDLZ` | `le_lsd_contrib.LsdEDLZ_f64` |
+| `LsdEL SUSAN` | `le_lsd_susan.LsdELSusan_f64` |
+
+They have presets and profiles like the built-in ones.
+
 ## Requests
 
 A host that cannot call Python objects, such as a notebook widget or a
@@ -863,8 +875,10 @@ for this.
   `LsdHoughP` may fit one image and not another, so its detection can fail.
 - A file's EXIF orientation is not applied.
 - Added noise cannot be seeded.
-- The built-in detectors are those of `le_lsd`; the ones of `lsfm-contrib` are
-  not offered.
+- The built-in detectors are those of `le_lsd`; the ones of `lsfm-contrib` come
+  [with that wheel](#detectors-of-installed-packages).
+- The detectors of `lsfm-contrib` keep Python's global lock while they detect, so
+  such a detection holds up the server's other connections.
 - Gradient arrows are refused where `cell` would cut the image into more than
   ten million blocks, from about 10 megapixels at a cell of 1.
 - `line_samples` gives at most ten million values. A profile takes at most ten

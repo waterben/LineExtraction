@@ -1015,7 +1015,26 @@ class Session:
                 f"no preset {preset} of {self._detector} from "
                 f"{self._preset_file}: {error}"
             ) from error
-        self.set_parameters({entry["name"]: entry["value"] for entry in entries})
+        self._set_entries(entries)
+
+    def _set_entries(self, entries: Sequence[Mapping[str, object]]) -> None:
+        """Set the values of a preset or a profile, as :meth:`set_parameters` does.
+
+        Both name a switch ``True`` or ``False``, also where the detector takes
+        it as a whole number, as ``LsdEDLZ`` does with ``validate``.
+
+        :param entries: A ``name`` and a ``value`` each.
+        :raises AnalyzerError: If :meth:`set_parameters` does.
+        """
+        current = self._instances[self._detector].values()
+        values: dict[str, object] = {}
+        for entry in entries:
+            name, value = str(entry["name"]), entry["value"]
+            if isinstance(value, bool) and name in current:
+                if current[name].type_name == "int":
+                    value = int(value)
+            values[name] = value
+        self.set_parameters(values)
 
     def suggest_profile(self) -> ProfileSuggestion:
         """Look at the prepared gray image and suggest a profile for it.
@@ -1104,9 +1123,7 @@ class Session:
             # the profile means the Sobel kernel, not a variant's filter
             entries = [e for e in entries if e["name"] != "grad_kernel_size"]
         known = self._instances[self._detector].values()
-        self.set_parameters(
-            {e["name"]: e["value"] for e in entries if e["name"] in known}
-        )
+        self._set_entries([e for e in entries if e["name"] in known])
 
     def detect(self) -> NDArray[np.float64]:
         """Detect the line segments of the prepared image.

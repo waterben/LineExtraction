@@ -83,6 +83,7 @@ known-first-party = [
     "le_lfd",
     "le_lsd",
     "le_lsd_contrib",
+    "le_lsd_susan",
     "lsfm",
     "lsfm_analyzer",
     "tools",
