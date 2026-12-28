@@ -38,10 +38,16 @@ from lsfm_analyzer import (
     Flag,
     Integer,
     Lines,
+    Marks,
     Matches,
     Number,
+    Picture,
+    Plot,
+    Series,
     Session,
+    Table,
     Tool,
+    ToolResult,
     ToolView,
     server,
 )
@@ -2243,6 +2249,245 @@ class TestTools:
 
 
 _BEST = "Filter by significance"
+
+
+class Report(Tool):
+    """Show one result of each kind."""
+
+    name = "Report"
+
+    def run(self, view: ToolView) -> tuple[ToolResult, ...]:
+        count = len(view.lines)
+        across = view.lines[:, 2:4] - view.lines[:, :2]
+        lengths = np.linalg.norm(across, axis=1)
+        ramp = np.tile(np.arange(64, dtype=np.uint8) * 4, (32, 1))
+        return (
+            Table(
+                {"line": np.arange(count), "length": lengths, "kind": ["edge"] * count},
+                title="Lengths",
+            ),
+            Plot(
+                Series(np.arange(count), lengths, style="bars", name="length"),
+                x_label="line",
+                y_label="pixels",
+            ),
+            Picture(ramp, title="Ramp"),
+            Marks(
+                points=[[100, 100]],
+                segments=[[10, 20, 120, 20]],
+                labels=[(100, 100, "here")],
+                color="#00ff00",
+            ),
+        )
+
+
+class Crowd(Tool):
+    """Draw more marks than are drawn anew with every frame."""
+
+    name = "Crowd"
+
+    def run(self, view: ToolView) -> Marks:
+        return Marks(segments=[[60, 45, 120, 45]] * 6_000, color="#00ff00")
+
+
+class Shorten(Tool):
+    """Drop the last line and count the rest."""
+
+    name = "Shorten"
+
+    def run(self, view: ToolView) -> tuple[Lines, Table]:
+        lines = view.lines[:-1]
+        return Lines(lines), Table({"lines": [len(lines)]})
+
+
+class Once(Tool):
+    """Drop the last line, the first time only."""
+
+    name = "Once"
+    runs: list[None] = []
+
+    def run(self, view: ToolView) -> Lines:
+        self.runs.append(None)
+        if len(self.runs) > 1:
+            raise RuntimeError("only once")
+        return Lines(view.lines[:-1])
+
+
+class Chosen(Tool):
+    """State the selected line."""
+
+    name = "Chosen line"
+    follows = True
+
+    def run(self, view: ToolView) -> tuple[ToolResult, ...]:
+        if view.selected is None:
+            raise ValueError("no line is selected")
+        line = view.lines[view.selected]
+        return (
+            Table({"x1": [line[0]], "y1": [line[1]]}, title=f"Line {view.selected}"),
+            Marks(segments=[line[:4]]),
+        )
+
+
+def _offer(monkeypatch: pytest.MonkeyPatch, *tools: type[Tool]) -> None:
+    """Give every session of the server these tools."""
+    create = Session.__init__
+
+    def with_tools(session: Session, *arguments: Any) -> None:
+        create(session, *arguments)
+        for tool in tools:
+            session.add_tool(tool)
+
+    monkeypatch.setattr(Session, "__init__", with_tools)
+
+
+def _run_on_page(page: Page, monkeypatch: pytest.MonkeyPatch, name: str) -> Locator:
+    """Open the page with both tools, detect and run the one of this name."""
+    _offer(monkeypatch, Report, Chosen)
+    page.reload()
+    _load(page)
+    _part(page, "tab-tools").click()
+    tool = _tool(page, name)
+    _part(tool, "run").click()
+    _settled(page)
+    return tool
+
+
+class TestResults:
+    def test_table_plot_picture_and_marks_are_shown(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tool = _run_on_page(page, monkeypatch, "Report")
+        session = _session()
+        lines = session.detect()
+
+        expect(_part(tool, "result")).to_have_count(4)
+        table = _part(tool, "result-table")
+        expect(table).to_have_attribute("data-rows", str(len(lines)))
+        first = table.locator(".result-body .result-row").first.locator("span")
+        length = np.linalg.norm(lines[0, 2:4] - lines[0, :2])
+        expect(first).to_have_text(["0", f"{length:.6g}", "edge"])
+        expect(_part(tool, "result-plot")).to_have_attribute(
+            "data-series", str(len(lines))
+        )
+        expect(_part(tool, "result-picture")).to_have_js_property("width", 64)
+        expect(_part(tool, "result-marks")).to_have_text(
+            "1 point, 1 segment, 1 label on the image"
+        )
+        expect(_part(page, "tool-marks")).to_have_attribute("data-marks", "1,1,1")
+        _wait_for(page, lambda: _colored_like(_canvas(page), (0, 255, 0)) > 100)
+        # the table and the plot take what the tab gives them
+        for name in ("result-table", "result-plot"):
+            box = _part(tool, name).bounding_box()
+            assert box is not None
+            assert 100 < box["width"] < 420
+
+    def test_many_marks_follow_the_image(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _offer(monkeypatch, Crowd)
+        page.reload()
+        _load(page)
+        _part(page, "tab-tools").click()
+        _part(_tool(page, "Crowd"), "run").click()
+        _settled(page)
+
+        _zoomed(page, 90, 45)
+
+        # moved with the image at first, then drawn anew at its place
+        overlay = _part(page, "tool-marks")
+        _wait_for(page, lambda: overlay.evaluate("one => one.style.transform") == "")
+        green = (0, 255, 0)
+        _wait_for(
+            page,
+            lambda: _inked(page, _canvas(page), *_at(page, 90, 45), green),
+        )
+
+    def test_new_lines_take_the_results_along(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tool = _run_on_page(page, monkeypatch, "Report")
+        _row(page, 3).click()
+        _settled(page)
+        expect(_part(tool, "result")).to_have_count(4)
+
+        _part(page, "tab-lines").click()
+        _part(page, "flip-normals").click()
+
+        expect(_part(tool, "result")).to_have_count(0)
+        expect(_part(page, "tool-marks")).to_have_attribute("data-marks", "0,0,0")
+        _wait_for(page, lambda: _colored_like(_canvas(page), (0, 255, 0)) == 0)
+
+    def test_a_following_tool_follows_the_selection_and_the_lines(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tool = _run_on_page(page, monkeypatch, "Chosen line")
+        caption = tool.locator("figcaption")
+        expect(tool.locator(".error")).to_contain_text("no line is selected")
+
+        _row(page, 3).click()
+        expect(caption).to_have_text("Line 3")
+        expect(tool.locator(".error")).to_have_count(0)
+        expect(_part(page, "tool-marks")).to_have_attribute("data-marks", "0,1,0")
+        _row(page, 5).click()
+        expect(caption).to_have_text("Line 5")
+
+        # a detection drops the selection, so there is nothing to state
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+        _part(page, "tab-tools").click()
+        _settled(page)
+        _row(page, 2).click()
+        expect(caption).to_have_text("Line 2")
+        # it made no step
+        _part(page, "tab-lines").click()
+        expect(_steps(page)).to_have_count(0)
+
+        _part(page, "tab-tools").click()
+        _part(tool, "stop").click()
+        expect(_part(tool, "result")).to_have_count(0)
+        expect(_part(page, "tool-marks")).to_have_attribute("data-marks", "0,0,0")
+        _row(page, 4).click()
+        _settled(page)
+        expect(_part(tool, "result")).to_have_count(0)
+
+    def test_a_repetition_that_fails_partway_keeps_what_ran(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Once, "runs", [])
+        _offer(monkeypatch, Shorten, Once)
+        page.reload()
+        _load(page)
+        _part(page, "tab-tools").click()
+        tool = _tool(page, "Shorten")
+        for name in ("Shorten", "Once"):
+            _part(_tool(page, name), "run").click()
+            _settled(page)
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+        _settled(page)
+        expect(_part(tool, "result")).to_have_count(0)
+
+        _part(page, "tab-lines").click()
+        _part(page, "repeat").click()
+
+        expect(_part(page, "error")).to_contain_text("only once")
+        _settled(page)
+        expect(_part(tool, "result")).to_have_count(1)
+
+    def test_results_from_python_reach_an_open_view(self, page: Page) -> None:
+        widget = AnalyzerWidget(_pixels())
+        widget.session.add_tool(Report)
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        _part(view, "tab-tools").click()
+        tool = _tool(view, "Report")
+
+        widget.session.run_tool("Report")
+        notebook.flush()
+
+        expect(_part(tool, "result")).to_have_count(4)
+        expect(_part(view, "tool-marks")).to_have_attribute("data-marks", "1,1,1")
 
 
 class Fragile(Tool):
