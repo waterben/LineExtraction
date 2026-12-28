@@ -689,6 +689,29 @@ def preset_file(directory: Path, params: dict[str, object]) -> Path:
     return path
 
 
+class TestColorRejection:
+    """A mask and a rejection that would not return together are refused."""
+
+    def test_the_pair_is_refused_when_it_is_set(self) -> None:
+        session = Session()
+        session.set_detector("LsdEL RCMG")
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match="grad_rejection"):
+            session.set_parameters({"grad_mask_size": 15, "grad_rejection": 100})
+        assert values_of(session) == before
+
+    def test_a_mask_is_refused_beside_the_rejection_already_set(self) -> None:
+        session = Session()
+        session.set_detector("LsdEL RCMG")
+        session.set_parameters({"grad_rejection": 100})
+        before = values_of(session)
+        with pytest.raises(AnalyzerError, match="grad_rejection"):
+            session.set_parameters({"grad_mask_size": 15})
+        assert values_of(session) == before
+        session.set_parameters({"grad_mask_size": 5})
+        assert values_of(session)["grad_mask_size"] == 5
+
+
 class TestPresets:
     """The fast, balanced and accurate presets are applied."""
 
