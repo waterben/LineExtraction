@@ -179,6 +179,27 @@ class TestComparison:
         assert status["entries"][0]["parameters"]["edge_min_pixels"] == 500
         assert status["current_image"] is False
 
+    def test_a_detection_is_answered_while_it_runs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handler, session = loaded()
+        release = threading.Event()
+        detect = Session.detect
+
+        def waiting(other: Session) -> NDArray[np.float64]:
+            if other is not session:  # the forks a job detects on
+                assert release.wait(30)
+            return detect(other)
+
+        monkeypatch.setattr(Session, "detect", waiting)
+        ask(handler, {"op": "start_comparison", "candidates": [{"detector": "LsdCC"}]})
+        reply, _ = ask(handler, {"op": "detect"})
+        assert reply["lines"] > 0
+        assert ask(handler, {"op": "job"})[0]["state"] == "running"
+        release.set()
+        status, _ = ended(handler)
+        assert status["entries"][0]["count"] == reply["lines"]
+
     def test_it_is_cancelled(self, held: threading.Event) -> None:
         handler, _ = loaded()
         ask(
