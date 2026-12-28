@@ -15,6 +15,7 @@
 #include <geometry/multiview.hpp>
 #include <geometry/stereo.hpp>
 #include <geometry/stereocv.hpp>
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -120,6 +121,34 @@ void bind_stereo(py::module_& m, const std::string& suffix) {
 // ============================================================================
 // StereoPlane<FT> binding — plane-intersection triangulation
 // ============================================================================
+
+/// @brief Bind pointFromPixel() for an array of pixels.
+template <class FT>
+void bind_points_from_pixels(py::module_& m, const std::string& suffix) {
+  using Pixels = py::array_t<FT, py::array::c_style | py::array::forcecast>;
+  m.def(("points_from_pixels" + suffix).c_str(),
+        [](const Camera<FT>& camera, const Pixels& pixels) {
+          if (pixels.ndim() != 2 || pixels.shape(1) != 2) throw py::value_error("pixels have the shape (n, 2)");
+          const auto& focal = camera.focal();
+          const auto& offset = camera.offset();
+          const auto& origin = camera.origin();
+          const Matx33<FT> rotation = camera.rotM();
+          const auto in = pixels.template unchecked<2>();
+          py::array_t<FT> points({pixels.shape(0), py::ssize_t(3)});
+          auto out = points.template mutable_unchecked<2>();
+          for (py::ssize_t i = 0; i != in.shape(0); ++i) {
+            const Vec3<FT> point = pointFromPixel(focal, offset, rotation, origin, Vec2<FT>(in(i, 0), in(i, 1)));
+            out(i, 0) = point.x();
+            out(i, 1) = point.y();
+            out(i, 2) = point.z();
+          }
+          return points;
+        },
+        py::arg("camera"), py::arg("pixels"),
+        "World points of pixels on the image plane of a camera.\n\n"
+        "Takes pixels of shape (n, 2) and returns (n, 3): each point lies on the\n"
+        "viewing ray of its pixel, so it minus camera.origin is the ray's direction.");
+}
 
 template <class FT>
 void bind_stereo_plane(py::module_& m, const std::string& suffix) {
@@ -345,6 +374,7 @@ template <class FT>
 void bind_stereo_preset(py::module_& m, const std::string& suffix) {
   bind_stereo<FT>(m, suffix);
   bind_stereo_plane<FT>(m, suffix);
+  bind_points_from_pixels<FT>(m, suffix);
   bind_stereo_cv<FT>(m, suffix);
   bind_multiview_stereo<FT>(m, suffix);
 }
