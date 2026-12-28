@@ -875,8 +875,8 @@ draws over the image is drawn while it is open. While it is closed, nothing is
 asked of the server for it.
 
 **Ground truth.** The file button takes a CSV or text file, whose content is
-sent; the server opens no path. A file the library refuses is reported, and the
-ground truth there was stays. For **normalized coordinates**, tick the box and
+sent; the server opens no path. A file over 32 MiB is refused unsent. A file the
+page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
 set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
 the file. A file of several images waits for one to be chosen under `image`.
 The lines of the chosen image are drawn over the image, under the detected
