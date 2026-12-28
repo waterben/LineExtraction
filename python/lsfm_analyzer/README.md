@@ -476,8 +476,10 @@ are those of the pictures as loaded; a session's `scale` is taken into account.
 to, and a picture of another size is refused. `Calibration.rectified(focal=...,
 cx=..., cy=..., baseline=...)` describes a rectified pair, and
 `Calibration.middlebury(data)` reads a Middlebury `calib.txt`. The baseline
-sets the unit of the 3D lines; the axes are the left camera's: x to the right,
-y down, z forward.
+sets the unit of the 3D lines. Their axes are those of the world the two
+cameras are placed in; for a rectified pair these are the left camera's: x to
+the right, y down, z forward. The pair keeps a copy of the calibration, so a
+camera changed afterwards counts only once the calibration is set again.
 
 Each 3D line is where the planes through a camera and its image line cut
 (`le_geometry.StereoPlane_f64`). Its ends cover what either picture shows. A

@@ -686,24 +686,31 @@ class Pair:
 
     @property
     def calibration(self) -> Calibration | None:
-        """The two cameras, ``None`` until :meth:`set_calibration`."""
+        """A copy of the two cameras, ``None`` until :meth:`set_calibration`."""
         with self._lock:
-            return self._calibration
+            found = self._calibration
+            return None if found is None else _copied_calibration(found)
 
     def set_calibration(self, calibration: Calibration | None) -> None:
         """Set the two cameras, or with ``None`` remove them.
 
+        The pair keeps a copy, so changing a camera afterwards has no effect
+        until the calibration is set again.
+
         :raises AnalyzerError: If it is no calibration.
         """
-        if calibration is not None and not isinstance(calibration, Calibration):
-            raise AnalyzerError(
-                f"a calibration is a Calibration, not {type(calibration).__name__}"
-            )
+        if calibration is not None:
+            if not isinstance(calibration, Calibration):
+                raise AnalyzerError(
+                    f"a calibration is a Calibration, not {type(calibration).__name__}"
+                )
+            calibration = _copied_calibration(calibration)
         with self._changing():
-            if calibration is not self._calibration:
-                self._calibration = calibration
-                self._touched.add("calibration")
-                self._drop_lines3d()
+            if calibration is None and self._calibration is None:
+                return
+            self._calibration = calibration
+            self._touched.add("calibration")
+            self._drop_lines3d()
 
     @property
     def lines3d(self) -> Lines3D | None:
@@ -805,6 +812,22 @@ class Pair:
             if self._lines3d is None or self._matches is None:
                 raise AnalyzerError("there are no 3D lines: reconstruct() first")
             return self._matches.pairs, self._lines3d
+
+
+def _copied_calibration(calibration: Calibration) -> Calibration:
+    """Copy a calibration with its cameras, which their holder can move."""
+    left, right = (
+        _copied_camera(camera) for camera in (calibration.left, calibration.right)
+    )
+    return Calibration(left, right, calibration.width, calibration.height)
+
+
+def _copied_camera(camera: le_geometry.Camera_f64) -> le_geometry.Camera_f64:
+    (fx, fy), (cx, cy) = camera.focal, camera.offset
+    (x, y, z), (rx, ry, rz) = camera.origin, camera.orientation
+    return le_geometry.Camera_f64(
+        fx, fy, cx, cy, camera.width, camera.height, x, y, z, rx, ry, rz
+    )
 
 
 def _copied(matches: LineMatches) -> LineMatches:
@@ -1061,19 +1084,10 @@ def _in_camera_pixels(
 def _rays(
     rows: NDArray[np.float64], camera: le_geometry.Camera_f64
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Give the rays of the two ends of each line in world coordinates.
-
-    The convention is the library's (``geometry/stereo.hpp``): a pixel is at
-    ``(x - cx, (y - cy) * fx / fy, fx)`` in the camera.
-    """
-    fx, fy = camera.focal
-    cx, cy = camera.offset
-    rotation = np.array(camera.rot_matrix())
-    rays = []
-    for x, y in ((rows[:, 0], rows[:, 1]), (rows[:, 2], rows[:, 3])):
-        local = np.column_stack([x - cx, (y - cy) * fx / fy, np.full(len(x), fx)])
-        rays.append(local @ rotation.T)
-    return rays[0], rays[1]
+    """Give the rays of the two ends of each line in world coordinates."""
+    points = le_geometry.points_from_pixels_f64(camera, rows.reshape(-1, 2))
+    rays = (points - np.array(camera.origin)).reshape(-1, 2, 3)
+    return rays[:, 0], rays[:, 1]
 
 
 def _triangulate(
@@ -1119,7 +1133,7 @@ def _triangulate(
     segments, matches = [], []
     for row, segment in zip(usable, found):
         if segment.empty():
-            skipped[row] = "epipolar"  # a line that runs exactly along a row
+            skipped[row] = "epipolar"  # the two planes do not cut
             continue
         ends = np.array([segment.start_point(), segment.end_point()])
         if not np.isfinite(ends).all() or any(

@@ -43,6 +43,9 @@ Non-goals:
 - `python/lsfm/`: `data.py` (`parse_middlebury_calibration`),
   `reconstruction.py`, a test
 - `libs/lfd/`: the binding of `PairwiseLineMatcher`, its test, READMEs
+- `libs/geometry/`: `StereoPlane` segments no longer refuse level image lines, a
+  float warning in `plane.hpp`, the binding `points_from_pixels`, tests,
+  READMEs
 - `evaluation/python/`: `tools/stereo_lines_report.py`, its report,
   `BUILD.bazel`, `README.md`
 - `docs/adr/`: a record that a pair is two sessions

@@ -182,11 +182,31 @@ def test_cameras_that_are_turned_and_have_tall_pixels_find_a_known_line() -> Non
         pixels = seen[:, :2] / seen[:, 2:] * camera.focal + camera.offset
         session.set_line(0, *pixels.ravel())
     pair.set_matches([(0, 0)])
-    pair.set_calibration(Calibration(*cameras))
+    pair.set_calibration(Calibration(cameras[0], cameras[1]))
 
     result = pair.reconstruct()
 
     np.testing.assert_allclose(result.segments, [truth.ravel()], atol=1e-6)
+
+
+def test_level_lines_have_a_depth_when_one_camera_is_below_the_other() -> None:
+    upper = calibration().left
+    lower = le_geometry.Camera_f64(
+        FOCAL, FOCAL, WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0, 1.0, 0
+    )
+    pair = detected_pair()
+    # the line from (-1, 0.5, 10) to (1, 0.5, 10)
+    pair.left.set_line(0, 270, 265, 370, 265)
+    pair.right.set_line(0, 270, 215, 370, 215)
+    pair.set_matches([(0, 0)])
+    pair.set_calibration(Calibration(upper, lower))
+
+    result = pair.reconstruct()
+
+    assert result.skipped == {}
+    ends = result.segments[0].reshape(2, 3)
+    np.testing.assert_allclose(sorted(ends[:, 0]), [-1, 1], atol=1e-6)
+    np.testing.assert_allclose(ends[:, 1:], [[0.5, 10]] * 2, atol=1e-6)
 
 
 def test_lines_along_a_row_have_no_depth() -> None:
@@ -254,6 +274,31 @@ def test_reconstruct_needs_matches_and_fitting_cameras() -> None:
     pair.set_calibration(calibration())
     with pytest.raises(AnalyzerError, match="min_angle"):
         pair.reconstruct(min_angle=60)
+
+
+def test_a_camera_moved_afterwards_does_not_reach_the_pair() -> None:
+    pair = detected_pair()
+    pair.set_matches(pair.match().pairs[shifts(pair) < 3])
+    given = calibration()
+    pair.set_calibration(given)
+    before = pair.reconstruct()
+
+    given.right.origin = (2.0, 0.0, 0.0)
+    held = pair.calibration
+    assert held is not None
+    held.right.origin = (3.0, 0.0, 0.0)
+
+    assert pair.calibration is not None
+    assert pair.calibration.right.origin[0] == 1.0
+    kept = pair.lines3d
+    assert kept is not None
+    np.testing.assert_array_equal(kept.segments, before.segments)
+
+    pair.set_calibration(given)
+
+    assert pair.lines3d is None
+    after = pair.reconstruct()
+    np.testing.assert_allclose(after.segments[:, 2], 2 * DEPTH, rtol=0.05)
 
 
 def test_the_stereo_matcher_refuses_cameras_that_are_not_rectified() -> None:
