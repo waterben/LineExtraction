@@ -198,148 +198,72 @@ class DetectorDef:
     keep: bool = False
 
 
-# Each param tuple: (name, type, min, max, step)
-# The ranges are wide enough that the best parameter sets for York Urban do not
-# crowd at an end that could be moved.
-# type: "float", "int", "bool"
+#: The search spaces by detector, which the line analyzer's parameter search
+#: reads too: a list of (name, type, min, max, step) per detector. The ranges are
+#: wide enough that the best parameter sets for York Urban do not crowd at an end
+#: that could be moved.
+SEARCH_SPACES_FILE = (
+    Path(__file__).parents[3] / "resources/presets/lsd_search_spaces.json"
+)
+
+
+def _search_spaces() -> dict[str, list[tuple[str, str, Any, Any, Any]]]:
+    """Read the search spaces of all detectors.
+
+    :return: The parameters to search by detector name, in the file's order.
+    """
+    spaces = json.loads(SEARCH_SPACES_FILE.read_text(encoding="utf-8"))
+    return {name: [tuple(row) for row in rows] for name, rows in spaces.items()}
+
+
+_SPACES = _search_spaces()
+
 DETECTOR_DEFS: list[DetectorDef] = [
-    DetectorDef(
-        name="LsdCC",
-        cls_name="LsdCC_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 100, 5),
-            ("edge_max_gap", "int", 0, 5, 1),
-            ("split_error_distance", "float", 0.5, 5.0, 0.5),
-        ],
-    ),
-    DetectorDef(
-        name="LsdCP",
-        cls_name="LsdCP_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 100, 5),
-            ("edge_max_gap", "int", 0, 5, 1),
-            ("split_error_distance", "float", 0.5, 5.0, 0.5),
-            ("edge_pattern_tolerance", "int", 1, 5, 1),
-        ],
-    ),
-    DetectorDef(
-        name="LsdBurns",
-        cls_name="LsdBurns_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 150, 5),
-            ("edge_partitions", "int", 4, 24, 4),
-        ],
-    ),
-    DetectorDef(
-        name="LsdFBW",
-        cls_name="LsdFBW_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("angle_th", "float", 10.0, 45.0, 5.0),
-        ],
-    ),
-    DetectorDef(
-        name="LsdFGioi",
-        cls_name="LsdFGioi_f64",
-        params=[
-            ("quant_error", "float", 0.5, 10.0, 0.5),
-            ("angle_th", "float", 10.0, 60.0, 5.0),
-            ("log_eps", "float", -5.0, 80.0, 5.0),
-            ("density_th", "float", 0.1, 1.0, 0.1),
-            ("bins", "int", 256, 2048, 256),
-        ],
-    ),
-    DetectorDef(
-        name="LsdEDLZ",
-        cls_name="LsdEDLZ_f64",
-        params=[
-            ("grad_th", "float", 5.0, 250.0, 5.0),
-            ("anchor_th", "float", 1.0, 25.0, 1.0),
-            ("scan_int", "int", 1, 4, 1),
-            ("min_len", "int", 5, 100, 5),
-            ("fit_error", "float", 0.5, 5.0, 0.5),
-            ("validate", "bool", 0, 1, 1),
-        ],
-    ),
-    DetectorDef(
-        name="LsdEL",
-        cls_name="LsdEL_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("split_error_distance", "float", 0.5, 15.0, 0.5),
-        ],
-    ),
-    DetectorDef(
-        name="LsdEP",
-        cls_name="LsdEP_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.300, 0.005),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("split_error_distance", "float", 0.5, 15.0, 0.5),
-        ],
-    ),
-    DetectorDef(
-        name="LsdHoughP",
-        cls_name="LsdHoughP_f64",
-        params=[
-            ("nms_th_low", "float", 0.002, 0.150, 0.002),
-            ("nms_th_high", "float", 0.005, 0.500, 0.005),
-            ("hough_rho", "float", 0.5, 3.0, 0.5),
-            # The votes of a whole line count, so a high threshold loses short
-            # edges that no other edge continues.
-            ("hough_vote_th", "int", 10, 300, 10),
-            ("edge_min_len", "float", 5.0, 60.0, 5.0),
-            ("edge_max_gap", "float", 1.0, 15.0, 2.0),
-        ],
-    ),
+    DetectorDef(name=name, cls_name=cls_name, params=_SPACES[name])
+    for name, cls_name in (
+        ("LsdCC", "LsdCC_f64"),
+        ("LsdCP", "LsdCP_f64"),
+        ("LsdBurns", "LsdBurns_f64"),
+        ("LsdFBW", "LsdFBW_f64"),
+        ("LsdFGioi", "LsdFGioi_f64"),
+        ("LsdEDLZ", "LsdEDLZ_f64"),
+        ("LsdEL", "LsdEL_f64"),
+        ("LsdEP", "LsdEP_f64"),
+        ("LsdHoughP", "LsdHoughP_f64"),
+    )
 ]
 
-#: The "LSD EL ..." detectors of the line analyzer: name there after "LSD EL",
-#: class in ``el_variants``, and the scale of the edge thresholds. The gradients,
-#: quadrature filters and phase congruencies each have a magnitude of their own.
-EL_VARIANTS: list[tuple[str, str, float]] = [
-    ("QFSt Odd", "QfstOdd", 1.0),
-    ("SQ Odd", "SqOdd", 1.0),
-    ("SQF Odd", "SqfOdd", 1.0),
-    ("SQLGF Odd", "SqlgfOdd", 2.0),
-    ("QFSt Even", "QfstEven", 1.0),
-    ("SQ Even", "SqEven", 1.0),
-    ("SQF Even", "SqfEven", 0.5),
-    ("SQLGF Even", "SqlgfEven", 1.0),
-    ("PCLG", "Pclg", 2.5),
-    ("PCSQ", "Pcsq", 3.0),
-    ("PCLSq", "Pclsq", 0.5),
-    ("PCLSqf", "Pclsqf", 0.5),
-    ("SUSAN", "Susan", 1.5),
-    ("RMG", "Rmg", 1.5),
-    ("RCMG", "Rcmg", 0.2),
+#: The "LSD EL ..." detectors of the line analyzer: name there after "LSD EL"
+#: and class in ``el_variants``. The gradients, quadrature filters and phase
+#: congruencies each have a magnitude of their own, so each has its own edge
+#: thresholds in the search spaces.
+EL_VARIANTS: list[tuple[str, str]] = [
+    ("QFSt Odd", "QfstOdd"),
+    ("SQ Odd", "SqOdd"),
+    ("SQF Odd", "SqfOdd"),
+    ("SQLGF Odd", "SqlgfOdd"),
+    ("QFSt Even", "QfstEven"),
+    ("SQ Even", "SqEven"),
+    ("SQF Even", "SqfEven"),
+    ("SQLGF Even", "SqlgfEven"),
+    ("PCLG", "Pclg"),
+    ("PCSQ", "Pcsq"),
+    ("PCLSq", "Pclsq"),
+    ("PCLSqf", "Pclsqf"),
+    ("SUSAN", "Susan"),
+    ("RMG", "Rmg"),
+    ("RCMG", "Rcmg"),
 ]
 
 DETECTOR_DEFS += [
     DetectorDef(
         name=f"LsdEL {variant}",
         cls_name=cls_name,
-        params=[
-            ("nms_th_low", "float", 0.002 * scale, 0.150 * scale, 0.002 * scale),
-            ("nms_th_high", "float", 0.005 * scale, 0.300 * scale, 0.005 * scale),
-            ("edge_min_pixels", "int", 3, 200, 5),
-            ("split_error_distance", "float", 0.5, 15.0, 0.5),
-        ],
+        params=_SPACES[f"LsdEL {variant}"],
         color=variant == "RCMG",
         keep=True,
     )
-    for variant, cls_name, scale in EL_VARIANTS
+    for variant, cls_name in EL_VARIANTS
 ]
 
 #: The presets and the score each one is chosen by.

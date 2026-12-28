@@ -1,0 +1,154 @@
+{
+  "LsdCC": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 100, 5],
+    ["edge_max_gap", "int", 0, 5, 1],
+    ["split_error_distance", "float", 0.5, 5.0, 0.5]
+  ],
+  "LsdCP": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 100, 5],
+    ["edge_max_gap", "int", 0, 5, 1],
+    ["split_error_distance", "float", 0.5, 5.0, 0.5],
+    ["edge_pattern_tolerance", "int", 1, 5, 1]
+  ],
+  "LsdBurns": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 150, 5],
+    ["edge_partitions", "int", 4, 24, 4]
+  ],
+  "LsdFBW": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["angle_th", "float", 10.0, 45.0, 5.0]
+  ],
+  "LsdFGioi": [
+    ["quant_error", "float", 0.5, 10.0, 0.5],
+    ["angle_th", "float", 10.0, 60.0, 5.0],
+    ["log_eps", "float", -5.0, 80.0, 5.0],
+    ["density_th", "float", 0.1, 1.0, 0.1],
+    ["bins", "int", 256, 2048, 256]
+  ],
+  "LsdEDLZ": [
+    ["grad_th", "float", 5.0, 250.0, 5.0],
+    ["anchor_th", "float", 1.0, 25.0, 1.0],
+    ["scan_int", "int", 1, 4, 1],
+    ["min_len", "int", 5, 100, 5],
+    ["fit_error", "float", 0.5, 5.0, 0.5],
+    ["validate", "bool", 0, 1, 1]
+  ],
+  "LsdEL": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEP": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdHoughP": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.5, 0.005],
+    ["hough_rho", "float", 0.5, 3.0, 0.5],
+    ["hough_vote_th", "int", 10, 300, 10],
+    ["edge_min_len", "float", 5.0, 60.0, 5.0],
+    ["edge_max_gap", "float", 1.0, 15.0, 2.0]
+  ],
+  "LsdEL QFSt Odd": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SQ Odd": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SQF Odd": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SQLGF Odd": [
+    ["nms_th_low", "float", 0.004, 0.3, 0.004],
+    ["nms_th_high", "float", 0.01, 0.6, 0.01],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL QFSt Even": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SQ Even": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SQF Even": [
+    ["nms_th_low", "float", 0.001, 0.075, 0.001],
+    ["nms_th_high", "float", 0.0025, 0.15, 0.0025],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SQLGF Even": [
+    ["nms_th_low", "float", 0.002, 0.15, 0.002],
+    ["nms_th_high", "float", 0.005, 0.3, 0.005],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL PCLG": [
+    ["nms_th_low", "float", 0.005, 0.375, 0.005],
+    ["nms_th_high", "float", 0.0125, 0.75, 0.0125],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL PCSQ": [
+    ["nms_th_low", "float", 0.006, 0.44999999999999996, 0.006],
+    ["nms_th_high", "float", 0.015, 0.8999999999999999, 0.015],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL PCLSq": [
+    ["nms_th_low", "float", 0.001, 0.075, 0.001],
+    ["nms_th_high", "float", 0.0025, 0.15, 0.0025],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL PCLSqf": [
+    ["nms_th_low", "float", 0.001, 0.075, 0.001],
+    ["nms_th_high", "float", 0.0025, 0.15, 0.0025],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL SUSAN": [
+    ["nms_th_low", "float", 0.003, 0.22499999999999998, 0.003],
+    ["nms_th_high", "float", 0.0075, 0.44999999999999996, 0.0075],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL RMG": [
+    ["nms_th_low", "float", 0.003, 0.22499999999999998, 0.003],
+    ["nms_th_high", "float", 0.0075, 0.44999999999999996, 0.0075],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ],
+  "LsdEL RCMG": [
+    ["nms_th_low", "float", 0.0004, 0.03, 0.0004],
+    ["nms_th_high", "float", 0.001, 0.06, 0.001],
+    ["edge_min_pixels", "int", 3, 200, 5],
+    ["split_error_distance", "float", 0.5, 15.0, 0.5]
+  ]
+}

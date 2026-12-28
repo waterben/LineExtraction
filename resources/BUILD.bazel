@@ -42,3 +42,9 @@ filegroup(
     name = "presets",
     srcs = ["presets/lsd_presets.json"],
 )
+
+# The parameters and ranges a parameter search of each detector tries
+filegroup(
+    name = "search_spaces",
+    srcs = ["presets/lsd_search_spaces.json"],
+)
