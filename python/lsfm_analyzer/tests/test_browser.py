@@ -5085,6 +5085,52 @@ class TestParts:
             # following never detects
             assert _asked(sent, "detect") == 0
 
+    def test_other_numbers_are_drawn_over_the_first(self, page: Page) -> None:
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        page.evaluate("""() => {
+                const view = document.createElement("lsfm-lines");
+                view.style.width = "400px";
+                view.data = {
+                    image: { pixels: new Uint8Array(100 * 100), width: 100, height: 100 },
+                    lines: [],
+                };
+                document.body.replaceChildren(view);
+            }""")
+        view = page.locator("lsfm-lines")
+        _wait_for(page, lambda: _shot(view, "canvas").max() < 60)
+
+        view.evaluate("""view => (view.data = {
+                image: {
+                    pixels: new Uint8Array(100 * 100).fill(200),
+                    width: 100,
+                    height: 100,
+                },
+                lines: [],
+            })""")
+
+        _wait_for(page, lambda: _shot(view, "canvas").max() > 190)
+
+    def test_a_layer_that_is_left_is_not_drawn_late(
+        self, browser: Browser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        layer = script.layers()[0].name
+        with _parts_page(browser, script) as (page, sent):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) > 100)
+            shown = _shot(view, "canvas")
+            release = _hold(monkeypatch, "layer_image")
+
+            view.evaluate("(view, name) => view.setAttribute('layer', name)", layer)
+            _wait_for(page, lambda: _asked(sent, "layer_image") == 1)
+            view.evaluate("view => view.setAttribute('layer', 'image')")
+            release.set()
+            page.wait_for_timeout(500)
+
+            assert np.array_equal(_shot(view, "canvas"), shown)
+
     def test_a_dragged_line_is_a_step_of_the_session(self, browser: Browser) -> None:
         script = _session()
         lines = script.detect()
@@ -5186,6 +5232,17 @@ class TestParts:
         notebook.flush()
         expect(canvas).to_have_attribute("data-selected", "2")
 
+        # as for the whole page, a refresh detects where the lines are gone
+        session.set_parameters({"edge_min_pixels": 40})
+        notebook.flush()
+        expect(canvas).to_have_attribute("data-count", "0")
+        view.refresh()
+        notebook.flush()
+
+        _wait_for(page, lambda: session.lines is not None)
+        assert view.lines is not None
+        expect(canvas).to_have_attribute("data-count", str(len(view.lines)))
+
     def test_the_profile_follows_and_marks_its_cross_section(
         self, browser: Browser
     ) -> None:
@@ -5256,6 +5313,31 @@ class TestParts:
             page.locator('lsfm-profile [data-testid="profile-values"]')
         ).to_be_hidden()
         assert len(sent) == before
+
+    def test_a_profile_is_drawn_at_its_offsets(self, page: Page) -> None:
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        page.evaluate("""() => {
+                const view = document.createElement("lsfm-profile");
+                view.style.width = "400px";
+                view.data = {
+                    offsets: [-1, 0, 1, 9],
+                    mean: [0, 0, 10, 0],
+                    deviation: [0, 0, 0, 0],
+                };
+                document.body.replaceChildren(view);
+            }""")
+        view = page.locator("lsfm-profile")
+        expect(view.locator('[data-testid="profile"]')).to_have_attribute(
+            "data-mean", "0,0,10,0"
+        )
+
+        shot = _shot(view, "profile")
+
+        blue = (shot[:, :, 0] < 80) & (shot[:, :, 2] > 150)
+        rows, columns = np.nonzero(blue)
+        peak = columns[rows == rows.min()].mean() / shot.shape[1]
+        # the third of four values, but only a fifth of the way along the offsets
+        assert peak < 0.45
 
     def test_a_widget_profile_marks_its_place_in_python(self, page: Page) -> None:
         session = _session()
