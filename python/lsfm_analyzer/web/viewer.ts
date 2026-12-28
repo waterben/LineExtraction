@@ -37,7 +37,7 @@ import { distanceSquared, nearestLine, sameNumbers, sameRow } from "./geometry";
 import { registerElements, renderPart } from "./elements";
 import { Latest, type Wanted } from "./latest";
 import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
-import { RESULTS_STYLE, ToolResults } from "./results";
+import { MarksLayer, RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
 import { TABLE_HEAD_HTML, TABLE_STYLE, Table } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
@@ -516,6 +516,7 @@ class Viewer {
     const style = document.createElement("style");
     style.textContent = RESULTS_STYLE;
     root.append(style);
+    const marks = new MarksLayer(root.querySelector<HTMLElement>(".stage")!);
     this.results = new ToolResults(
       {
         ask: (header) => this.ask(header),
@@ -523,9 +524,9 @@ class Viewer {
         settled: () => this.changeable(),
         selected: () => this.selected,
       },
-      root.querySelector<HTMLElement>(".stage")!,
+      marks,
     );
-    this.canvas.drawn = (...view) => this.results.place(...view);
+    this.canvas.drawn = (...view) => marks.place(...view);
     this.layer.addEventListener("change", () => {
       this.shown = this.layer.value;
       void this.showPicture();

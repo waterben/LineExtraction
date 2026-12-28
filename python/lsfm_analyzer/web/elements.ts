@@ -34,6 +34,7 @@ import {
   type Model,
   type Reply,
 } from "./transport";
+import type { Marks } from "./results";
 
 /** Send an event that leaves shadow roots. */
 function emit(from: HTMLElement, name: string, detail: object): void {
@@ -410,6 +411,31 @@ function shareOverlay(model: Model, link: SessionLink): void {
   model.save_changes();
 }
 
+/** Tell a widget what the tools of its panel draw, for its followers. */
+function shareMarks(model: Model, link: SessionLink): void {
+  const items = link.marks.map(({ color, points, segments, labels }) => ({
+    color,
+    points,
+    segments,
+    labels,
+  }));
+  model.set("marks", items.length === 0 ? {} : { items });
+  model.save_changes();
+}
+
+/** The marks as the widget holds them. */
+function asMarks(held: Record<string, unknown>): Marks[] {
+  const items = (held.items ?? []) as Record<string, unknown>[];
+  return items.map((one) => ({
+    type: "marks",
+    title: "",
+    color: String(one.color),
+    points: floats(one.points as Binary),
+    segments: floats(one.segments as Binary),
+    labels: one.labels as Marks["labels"],
+  }));
+}
+
 /** A value of a widget that holds bytes, as floats. */
 function floats(buffer: Binary): Float64Array {
   return new Float64Array(bytesOf(buffer));
@@ -520,6 +546,8 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
         model.save_changes();
       } else if (what === "overlay" && part instanceof EvaluationPart) {
         shareOverlay(model, link);
+      } else if (what === "marks" && part instanceof ToolsPart) {
+        shareMarks(model, link);
       }
     });
     link.show(String(model.get("layer")));
@@ -558,6 +586,14 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
       model.on("change:overlay", overlay);
       overlay();
       remove.push(() => model.off("change:overlay", overlay));
+      // what the tools of a panel in another widget draw over the picture
+      const marks = () => {
+        const held = (model.get("marks") ?? {}) as Record<string, unknown>;
+        link.setMarks(model, asMarks(held));
+      };
+      model.on("change:marks", marks);
+      marks();
+      remove.push(() => model.off("change:marks", marks));
       // where the profile's view of another widget has its cross-section
       const mark = () => {
         const ends = (model.get("mark") ?? []) as number[];

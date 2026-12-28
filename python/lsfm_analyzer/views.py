@@ -3,7 +3,7 @@
 A view shows a session in the kernel, or numbers it is handed and then needs
 none; a panel changes a session. Parts of one session follow it; ``follow`` links
 a part's selected line to another's, marks in the lines where a profile's
-cross-section lies and draws in them what an evaluation shows.
+cross-section lies and draws in them what an evaluation or a tool shows.
 
 Usage::
 
@@ -68,6 +68,8 @@ class _View(SessionWidget):
     mark = traitlets.List(traitlets.Float()).tag(sync=True)
     #: What an evaluation draws over the picture, as the front end holds it.
     overlay = traitlets.Dict().tag(sync=True)
+    #: What the tools of a panel draw over the picture, the same way.
+    marks = traitlets.Dict().tag(sync=True)
 
     def __init__(
         self,
@@ -90,7 +92,7 @@ class _View(SessionWidget):
         if session is not None:
             self._serve(session)
         if follow is not None:
-            for name in ("selected", "layer", "mark", "overlay"):
+            for name in ("selected", "layer", "mark", "overlay", "marks"):
                 self._links.append(traitlets.link((follow, name), (self, name)))
 
     @staticmethod
@@ -389,7 +391,8 @@ class ToolPanel(_Panel):
     """The forms of a session's tools, of all of them or of the named ones.
 
     A run is a step that **Undo** takes back, and works on the selected line
-    where the tool asks for it. The tools that installed packages declare are
+    where the tool asks for it. What a tool shows is in the panel, and its marks
+    are drawn by the line views that follow it, or that it follows. The tools that installed packages declare are
     added to the session.
     """
 

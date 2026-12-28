@@ -15,6 +15,7 @@ import {
   type ProfileData,
 } from "./profile";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView, type Surface } from "./surface";
+import { MarksLayer } from "./results";
 
 /** The styles of every view on its own. */
 export const PART_STYLE = `
@@ -47,6 +48,7 @@ const LINES_STYLE = `
     touch-action: none;
     cursor: crosshair;
   }
+  .stage .tool-marks { pointer-events: none; transform-origin: 0 0; }
   .choose {
     position: absolute;
     inset: 0;
@@ -121,6 +123,7 @@ export abstract class Part {
       "position",
       "mark",
       "overlay",
+      "marks",
       "status",
     ] as const) {
       this.changed(what);
@@ -161,6 +164,7 @@ export abstract class Part {
 /** The image or a layer with the lines, which a person selects and drags. */
 export class LinesPart extends Part {
   private readonly canvas: Canvas;
+  private readonly marks: MarksLayer;
   /** What the canvas shows, "" while it is to be drawn anew. */
   private drawn = "";
   private version = -1;
@@ -181,6 +185,9 @@ export class LinesPart extends Part {
       </div>`,
     );
     this.canvas = new Canvas(this.find("canvas"));
+    const marks = new MarksLayer(this.root.querySelector<HTMLElement>(".stage")!);
+    this.marks = marks;
+    this.canvas.drawn = (...view) => marks.place(...view);
     this.canvas.clicked = (x, y, reach, grabbed) => this.pick(x, y, reach, grabbed);
     this.canvas.grabbable = () => this.grabbable();
     this.canvas.dragged = (line, ends) => this.drag(line, ends);
@@ -240,6 +247,8 @@ export class LinesPart extends Part {
       this.canvas.setMark(link?.mark ?? null);
     } else if (what === "overlay") {
       this.draw();
+    } else if (what === "marks") {
+      this.marks.show(link?.marks ?? []);
     } else if (what === "reveal") {
       this.canvas.reveal(...link!.revealed);
     } else if (what === "image" || what === "layer") {

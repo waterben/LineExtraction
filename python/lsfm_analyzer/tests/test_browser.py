@@ -5599,6 +5599,59 @@ class TestPanels:
                 "there is no tool None such"
             )
 
+    def test_what_a_tool_shows_is_in_its_panel_and_on_the_lines(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        script.add_tool(Report)
+        lines = script.detect()
+        layout = _PANELS_PAGE.replace("<lsfm-tools ", '<lsfm-tools tools="Report" ')
+        with _parts_page(browser, script, layout) as (page, _):
+            _lines_view(page, len(lines))
+            drawn = page.locator('lsfm-lines [data-testid="tool-marks"]')
+
+            _panel(page, "tools", "run").click()
+
+            expect(_panel(page, "tools", "result")).to_have_count(4)
+            expect(_panel(page, "tools", "result-table")).to_have_attribute(
+                "data-rows", str(len(lines))
+            )
+            expect(drawn).to_have_attribute("data-marks", "1,1,1")
+
+            script.move_line(0, shift=3.0)
+
+            expect(_panel(page, "tools", "result")).to_have_count(0)
+            expect(drawn).to_have_attribute("data-marks", "0,0,0")
+
+    def test_a_following_tool_follows_the_selection_in_its_panel(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        script.add_tool(Chosen)
+        lines = script.detect()
+        layout = _PANELS_PAGE.replace(
+            "<lsfm-tools ", '<lsfm-tools tools="Chosen line" '
+        )
+        with _parts_page(browser, script, layout) as (page, _):
+            _lines_view(page, len(lines))
+            caption = page.locator("lsfm-tools figcaption")
+
+            _panel(page, "table", "row").nth(2).click()
+            _panel(page, "tools", "run").click()
+
+            expect(caption).to_have_text("Line 2")
+
+            _panel(page, "table", "row").nth(4).click()
+
+            expect(caption).to_have_text("Line 4")
+            expect(
+                page.locator('lsfm-lines [data-testid="tool-marks"]')
+            ).to_have_attribute("data-marks", "0,1,0")
+
+            _panel(page, "tools", "stop").click()
+
+            expect(caption).to_have_count(0)
+
     def test_the_evaluation_scores_and_colors_the_lines(self, browser: Browser) -> None:
         script = _session()
         lines = script.detect()
@@ -5689,6 +5742,18 @@ class TestPanels:
         _wait_for(page, lambda: script.steps == ["Optimize position"])
         expect(view.locator('[data-testid="steps"]')).to_have_text("1 step(s)")
         assert not np.allclose(_lines_of(script), lines)
+
+    def test_a_tool_widget_shows_results_and_shares_marks(self, page: Page) -> None:
+        script = _session()
+        script.add_tool(Report)
+        script.detect()
+        widget = ToolPanel(script, tools=["Report"])
+        view = _Notebook(page, widget, more=("_part", "height", "data", "tools")).show()
+
+        view.locator('[data-testid="run"]').click()
+
+        expect(view.locator('[data-testid="result"]')).to_have_count(4)
+        _wait_for(page, lambda: "items" in widget.marks)
 
     def test_a_table_widget_selects_its_line(self, page: Page) -> None:
         script = _session()

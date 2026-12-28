@@ -8,6 +8,7 @@
 import { grayOf, sameGray, type Gray, type Overlay } from "./canvas";
 import { sameNumbers, sameRow } from "./geometry";
 import type { Header, Reply, Transport } from "./transport";
+import type { Marks } from "./results";
 
 /** What of the shared data or view state has changed. */
 export type Changed =
@@ -17,6 +18,7 @@ export type Changed =
   | "layer"
   | "position"
   | "mark"
+  | "marks"
   | "overlay"
   | "reveal"
   | "status";
@@ -74,6 +76,8 @@ export class SessionLink {
   /** The point that a view has asked to be brought into view. */
   revealed: [number, number] = [0, 0];
   picker: Picker | null = null;
+  /** What tools draw over the picture, by the view that was told of it. */
+  private readonly marked = new Map<object, Marks[]>();
   /** The message of the request that has failed, or "". */
   error = "";
   listener: LinkListener = {};
@@ -210,6 +214,24 @@ export class SessionLink {
       this.overlay = overlay;
       this.tell("overlay");
     }
+  }
+
+  /** The marks of all tools, which the views of the lines draw. */
+  get marks(): Marks[] {
+    return [...this.marked.values()].flat();
+  }
+
+  /** Draw these marks in every view of the lines, in place of `from`'s last. */
+  setMarks(from: object, marks: Marks[]): void {
+    if (marks.length === 0 && !this.marked.has(from)) {
+      return;
+    }
+    if (marks.length === 0) {
+      this.marked.delete(from);
+    } else {
+      this.marked.set(from, marks);
+    }
+    this.tell("marks");
   }
 
   /** State what the lines' colors come from, or with null that they have none. */

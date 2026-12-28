@@ -22,6 +22,7 @@ import { EVALUATION_HTML, EVALUATION_STYLE, Evaluation } from "./evaluation";
 import { sameNumbers } from "./geometry";
 import type { Changed, SessionLink } from "./link";
 import { Part } from "./parts";
+import { RESULTS_STYLE, ToolResults } from "./results";
 import { TABLE_HEAD_HTML, TABLE_STYLE, Table } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
 import type { Header, Reply } from "./transport";
@@ -362,13 +363,46 @@ export class ToolsPart extends Panel {
   private names: string[] | null = null;
   private tools: ToolInfo[] = [];
   private boxes = new Map<string, { built: string; box: HTMLElement }>();
+  /** What the tools show besides lines; its marks go to the views of the link. */
+  private readonly results: ToolResults;
+  /** The lines last seen, to tell others from the same ones read again. */
+  private lines: Float64Array = new Float64Array();
+  private running = 0;
 
   constructor(element: HTMLElement) {
-    super(element, TOOLS_STYLE + FORM_STYLE, TOOLS_HTML);
+    super(element, TOOLS_STYLE + FORM_STYLE + RESULTS_STYLE, TOOLS_HTML);
+    this.results = new ToolResults(
+      {
+        ask: (header) => this.link!.ask(header),
+        busy: (change) => {
+          this.running += change;
+          this.showStatus();
+        },
+        settled: () => this.live && this.link!.detected && !this.link!.busy(),
+        selected: () => this.link?.selected ?? -1,
+      },
+      { show: (marks) => this.link?.setMarks(this, marks) },
+    );
     this.find("undo").addEventListener("click", () => {
       void this.link?.apply({ op: "undo" });
     });
     this.holdControls();
+  }
+
+  override bind(link: SessionLink | null): void {
+    if (link !== this.link) {
+      this.forget();
+    }
+    super.bind(link);
+  }
+
+  /** Drop what was built and shown for the session before. */
+  private forget(): void {
+    this.results.offer([]);
+    this.tools = [];
+    this.boxes.clear();
+    this.lines = new Float64Array();
+    this.find("tools").replaceChildren();
   }
 
   /** Show only these tools, or with null all of them. */
@@ -378,23 +412,40 @@ export class ToolsPart extends Panel {
   }
 
   protected changed(what: Changed): void {
+    const link = this.link;
     if (what === "status") {
       this.showStatus();
       this.holdControls();
+      this.results.update();
     } else if (what === "image") {
       this.readSoon();
-    } else if (what === "lines") {
+    } else if (what === "lines" && link !== null) {
+      if (!link.detected || !sameNumbers(link.lines, this.lines)) {
+        this.lines = link.lines;
+        this.results.dropLines(link.detected);
+      }
       this.holdControls();
+      this.results.update();
+    } else if (what === "selected") {
+      this.results.update();
+    }
+  }
+
+  protected override showStatus(): void {
+    super.showStatus();
+    if (this.running > 0) {
+      this.root.host.setAttribute("data-busy", "true");
     }
   }
 
   protected questions(): Header[] {
-    return [{ op: "tools" }];
+    return [{ op: "tools" }, { op: "tool_results" }];
   }
 
-  protected answered([tools]: Reply[]): void {
+  protected answered([tools, kept]: Reply[]): void {
     this.tools = tools.header.tools as ToolInfo[];
     this.showTools();
+    this.results.read(kept);
   }
 
   private showTools(): void {
@@ -414,6 +465,7 @@ export class ToolsPart extends Panel {
         return [tool.name, { built, box }];
       }),
     );
+    this.results.offer(offered.map((tool) => tool.name));
     place(
       this.find("tools"),
       [...this.boxes.values()].map(({ box }) => box),
@@ -437,12 +489,19 @@ export class ToolsPart extends Panel {
     box.dataset.tool = tool.name;
     fillTool(box, tool, "legend", (values) => {
       const link = this.link;
-      if (link?.live) {
-        this.find("error").textContent = "";
-        const selected = link.selected;
-        void link.apply({ op: "run_tool", name: tool.name, values, selected });
+      if (!link?.live) {
+        return;
       }
+      this.find("error").textContent = "";
+      if (tool.follows) {
+        // it changes no lines, so nothing waits for it
+        this.results.follow(tool.name, values);
+        return;
+      }
+      const selected = link.selected;
+      void link.apply({ op: "run_tool", name: tool.name, values, selected });
     });
+    box.append(this.results.area(tool.name));
     return box;
   }
 

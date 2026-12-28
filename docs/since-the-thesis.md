@@ -30,7 +30,11 @@ To repeat a figure of the thesis exactly, use that release.
   surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
   in a page or a notebook
   ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile
-  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)).
+  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)). The line table,
+  the detector's settings, the tools and the evaluation against ground truth are parts of
+  their own too, with an
+  [example web app](../examples/web_app/README.md)
+  ([164](https://github.com/waterben/LineExtraction/pull/164)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),

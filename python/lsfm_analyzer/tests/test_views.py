@@ -271,6 +271,15 @@ class TestPanels:
 
         assert lines.overlay == {"alone": False}
 
+    def test_a_tool_panel_shares_its_marks(self) -> None:
+        session = _session()
+        lines = LineView(session)
+        tools = ToolPanel(session, follow=lines)
+
+        tools.marks = {"items": []}
+
+        assert lines.marks == {"items": []}
+
     def test_a_panel_works_on_a_session(self) -> None:
         with pytest.raises(ValueError, match="session"):
             DetectorPanel(np.zeros((2, 4)))  # type: ignore[arg-type]

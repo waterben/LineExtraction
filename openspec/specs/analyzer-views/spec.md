@@ -92,13 +92,18 @@ SHALL provide `LineTable`, `DetectorPanel`, `ToolPanel` and `EvaluationView`.
 They SHALL share the session and the selected line with the other parts. A
 change in the detector's panel SHALL detect again, a run of a tool SHALL be a
 step that can be taken back, and a tool panel SHALL show only the named tools
-and report a name the session has none of. The table SHALL also show lines that
+and report a name the session has none of. A tool panel SHALL show what a tool
+shows, and the views of the lines that share its session SHALL draw its marks. The table SHALL also show lines that
 are handed to it, without a session.
 
 #### Scenario: One tool alone
 - **WHEN** a tool panel is made for one tool and the tool is run
 - **THEN** the panel shows only that tool, the step is in the session, and
   `Undo` takes it back
+
+#### Scenario: A tool shows data
+- **WHEN** a tool that returns a table and marks is run in a tool panel
+- **THEN** the panel shows the table and the lines beside it draw the marks
 
 #### Scenario: A detector setting is changed
 - **WHEN** a parameter is set in the detector's panel

@@ -1425,6 +1425,10 @@ page's origin, as for the [HTML element](#html-element).
 | `lsfm-tools` | the forms of the [tools](#tools), with **Undo** | `tools` |
 | `lsfm-evaluation` | the [ground truth](#ground-truth), the scores and the inspector | |
 
+`lsfm-tools` shows [what a tool shows](#what-a-tool-shows) under its form:
+tables, plots and pictures, and a tool that follows the selection runs again in
+the panel. Marks are drawn in `lsfm-lines`.
+
 A change in `lsfm-detector` detects again, and every part of the session shows
 the new lines. `tools` names the tools of `lsfm-tools`, separated by commas, in
 the order they are shown; without it, all of them are. A name the session has no
@@ -1482,9 +1486,9 @@ LineTable(segments)  # your own lines as a table
 A part of a session detects once where the session has an image and no lines,
 and follows it as the [notebook widget](#notebook-widget) does. `follow` links
 the selected line, the shown layer, the mark of a cross-section and what an
-evaluation draws with those of another part of the same session. An
-`EvaluationView` draws in the lines only where they follow it or it follows
-them, and a truth line is chosen in its list; in a page it can also be clicked
+evaluation or a tool draws with those of another part of the same session. An
+`EvaluationView` and the marks of a `ToolPanel` reach the lines only where the
+lines follow that part or it follows them, and a truth line is chosen in its list; in a page it can also be clicked
 in the image. A `LineView` takes `layer`, `arrows` and `height`, a
 `ProfileView` `full` and `height`, a `ToolPanel` `tools` and `height`, and the
 others `height`; all have `selected`. A `ToolPanel` adds the
