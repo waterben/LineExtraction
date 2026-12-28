@@ -13,6 +13,7 @@ All tools are in [tools/](tools/).
 | [optimize_presets.py](tools/optimize_presets.py) | Optimize LSD detector parameters over image databases to generate Fast/Balanced/Accurate presets |
 | [detector_statistics.py](tools/detector_statistics.py) | Compute detection statistics for LSD detectors across benchmark datasets |
 | [parameter_search_report.py](tools/parameter_search_report.py) | Compare the line analyzer's parameter search with the "balanced" presets on York Urban |
+| [stereo_lines_report.py](tools/stereo_lines_report.py) | Score the line analyzer's stereo matchers and 3D lines on Middlebury |
 | [lbd_benchmark.py](tools/lbd_benchmark.py) | Benchmark LBD descriptor matching accuracy + runtime across HPatches sequences |
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
 | [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |
@@ -335,6 +336,7 @@ Dependencies are managed in the project's [pyproject.toml](../../pyproject.toml)
 - [LBD Benchmark Documentation](tools/LBD_BENCHMARK.md) — Extensive documentation for the LBD benchmark and comparison scripts
 - [LBD Benchmark Report](reports/lbd_benchmark_report.md) — Latest benchmark results
 - [Parameter Search Report](reports/parameter_search_report.md) — What the analyzer's parameter search gains over the presets
+- [Stereo Line Report](reports/stereo_lines_report.md) — Matching and 3D lines of the analyzer's pair on Middlebury
 - [Line Graph Report](reports/line_graph_report.md) — Junction scores and graph matching on photos and rendered views
 - [evaluation/performance](../performance/) — C++ performance benchmarks (generates CSV results)
 - [evaluation/thesis](../thesis/) — C++ precision evaluations (generates CSV and image results)
