@@ -217,9 +217,12 @@ function drawSurface(
       continue;
     }
     if (style !== "wireframe") {
-      // a hidden line's cells are filled with the background, to hide the far
-      context.fillStyle = style === "hidden line" ? "#fff" : colorOf(share);
+      // a hidden line's cells are cleared to the background, to hide the far
+      const hidden = style === "hidden line";
+      context.globalCompositeOperation = hidden ? "destination-out" : "source-over";
+      context.fillStyle = hidden ? "#000" : colorOf(share);
       context.fill();
+      context.globalCompositeOperation = "source-over";
     }
     // a filled cell is stroked in its own color, to close the seams
     context.strokeStyle =
@@ -227,7 +230,7 @@ function drawSurface(
         ? mesh
         : style === "filled" || style === "wireframe"
           ? colorOf(share)
-          : "#333";
+          : PLOT.text;
     context.stroke();
   }
   if (style === "points") {
@@ -250,8 +253,8 @@ function drawSurface(
     return;
   }
   context.lineWidth = 1;
-  context.strokeStyle = "#555";
-  context.fillStyle = "#333";
+  context.strokeStyle = PLOT.axis;
+  context.fillStyle = PLOT.text;
   context.font = "11px system-ui, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";

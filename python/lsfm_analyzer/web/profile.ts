@@ -180,7 +180,7 @@ function drawProfile(
   }
   curve(context, mean, x, y, PLOT.curve);
   if (cross !== null) {
-    curve(context, cross, x, y, "#d01c1c");
+    curve(context, cross, x, y, PLOT.second);
   }
   context.restore();
   return [...frame.bounds];
@@ -203,7 +203,7 @@ function drawAlong(
   context.textAlign = "right";
   context.fillText(`${short(length)} px`, right, height - 4);
   curve(context, values, (index) => at(index * step), y, PLOT.curve);
-  context.strokeStyle = "#d01c1c";
+  context.strokeStyle = PLOT.second;
   context.lineWidth = 1;
   context.beginPath();
   context.moveTo(at(share * length), 8);

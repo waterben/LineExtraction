@@ -4,11 +4,12 @@
 <title>A web app of the analyzer's parts</title>
 <link rel="icon" href="data:,">
 <style>
+  :root { color-scheme: light dark; background: light-dark(#fff, #1b1f27); }
   body {
     margin: 0;
     font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    color: #1a1f29;
-    background: #eef0f3;
+    color: light-dark(#1a1f29, #e6e9ef);
+    background: light-dark(#eef0f3, #12151c);
   }
   lsfm-session {
     display: grid;
@@ -22,8 +23,8 @@
   .column > * {
     flex: none;
     overflow: hidden;
-    background: #fff;
-    border: 1px solid #e2e5ea;
+    background: light-dark(#fff, #1b1f27);
+    border: 1px solid light-dark(#e2e5ea, #323947);
     border-radius: 8px;
   }
   lsfm-detector { height: 560px; }
@@ -34,7 +35,7 @@
     font-size: 11px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #5b6472;
+    color: light-dark(#5b6472, #a0aabb);
     background: none;
     border: 0;
   }

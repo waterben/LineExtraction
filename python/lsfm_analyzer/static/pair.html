@@ -4,34 +4,35 @@
 <title>Line Analyzer: two pictures</title>
 <link rel="icon" href="data:,">
 <style>
+  :root { color-scheme: light dark; background: light-dark(#fff, #1b1f27); }
   html, body { margin: 0; height: 100%; }
   body {
     display: flex;
     flex-direction: column;
     font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    color: #1a1f29;
+    color: light-dark(#1a1f29, #e6e9ef);
   }
   header {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 6px 12px;
-    border-bottom: 1px solid #e2e5ea;
+    border-bottom: 1px solid light-dark(#e2e5ea, #323947);
   }
   header strong { margin-right: 16px; font-size: 14px; }
   nav {
     display: flex;
     gap: 2px;
     padding: 2px;
-    background: #eaecf0;
+    background: light-dark(#eaecf0, #12151c);
     border-radius: 8px;
   }
-  nav a { padding: 3px 14px; color: #5b6472; text-decoration: none; border-radius: 6px; }
-  nav a:hover { color: #1a1f29; }
+  nav a { padding: 3px 14px; color: light-dark(#5b6472, #a0aabb); text-decoration: none; border-radius: 6px; }
+  nav a:hover { color: light-dark(#1a1f29, #e6e9ef); }
   nav a[aria-current] {
     font-weight: 600;
-    color: #1a1f29;
-    background: #fff;
+    color: light-dark(#1a1f29, #e6e9ef);
+    background: light-dark(#fff, #2b3240);
     box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16);
   }
   a:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
@@ -44,13 +45,13 @@
     overflow: auto;
   }
   lsfm-matches { height: auto; min-height: 0; }
-  lsfm-lines3d { height: auto; min-height: 0; border-top: 1px solid #e2e5ea; }
+  lsfm-lines3d { height: auto; min-height: 0; border-top: 1px solid light-dark(#e2e5ea, #323947); }
   aside {
     grid-area: 1 / 2 / span 2;
     overflow: auto;
     padding-top: 4px;
-    background: #f6f7f9;
-    border-left: 1px solid #e2e5ea;
+    background: light-dark(#f6f7f9, #222732);
+    border-left: 1px solid light-dark(#e2e5ea, #323947);
   }
   summary { padding: 6px 12px; cursor: pointer; font-weight: 600; }
   aside lsfm-detector { height: auto; }

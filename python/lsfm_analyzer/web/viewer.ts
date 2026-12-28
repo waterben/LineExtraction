@@ -2232,7 +2232,7 @@ function render({ model, el }: { model: Model; el: HTMLElement }): () => void {
   }
   const box = document.createElement("div");
   box.style.height = HEIGHT;
-  box.style.cssText += "border: 1px solid #e2e5ea; border-radius: 8px; overflow: hidden";
+  box.style.cssText += "border: 1px solid rgba(128, 138, 157, 0.35); border-radius: 8px; overflow: hidden";
   el.append(box);
   const transport = widgetTransport(model);
   const view: Mounted = mount(box, transport, {

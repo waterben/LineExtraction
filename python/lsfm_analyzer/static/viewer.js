@@ -41,28 +41,32 @@ function nearestLine(lines, x, y, reach) {
 // python/lsfm_analyzer/web/theme.ts
 var STAGE = "#15181e";
 var PLOT = {
-  grid: "#e2e5ea",
-  text: "#5b6472",
-  curve: "#2563eb",
-  band: "rgba(37, 99, 235, 0.16)"
+  grid: "rgba(128, 138, 157, 0.3)",
+  axis: "rgba(128, 138, 157, 0.8)",
+  text: "#747e90",
+  curve: "#3b82f6",
+  band: "rgba(59, 130, 246, 0.2)",
+  second: "#e5484d"
 };
 var THEME_STYLE = `
   :host {
-    --_bg: var(--lsfm-bg, #ffffff);
-    --_panel: var(--lsfm-panel, #f6f7f9);
-    --_sunken: var(--lsfm-sunken, #eaecf0);
-    --_line: var(--lsfm-border, #e2e5ea);
-    --_edge: var(--lsfm-control-border, #cbd1da);
-    --_text: var(--lsfm-text, #1a1f29);
-    --_muted: var(--lsfm-muted, #5b6472);
-    --_accent: var(--lsfm-accent, #2563eb);
-    --_accent-strong: var(--lsfm-accent-strong, #1d4ed8);
-    --_danger: var(--lsfm-danger, #b42318);
-    --_selected: var(--lsfm-selected, #fbe4fb);
+    --_bg: var(--lsfm-bg, light-dark(#ffffff, #1b1f27));
+    --_panel: var(--lsfm-panel, light-dark(#f6f7f9, #222732));
+    --_sunken: var(--lsfm-sunken, light-dark(#eaecf0, #12151c));
+    --_control: var(--lsfm-control, light-dark(#ffffff, #2b3240));
+    --_hover: var(--lsfm-hover, light-dark(#eaecf0, #394253));
+    --_line: var(--lsfm-border, light-dark(#e2e5ea, #323947));
+    --_edge: var(--lsfm-control-border, light-dark(#cbd1da, #465064));
+    --_text: var(--lsfm-text, light-dark(#1a1f29, #e6e9ef));
+    --_muted: var(--lsfm-muted, light-dark(#5b6472, #a0aabb));
+    --_accent: var(--lsfm-accent, light-dark(#2563eb, #2f6fed));
+    --_accent-strong: var(--lsfm-accent-strong, light-dark(#1d4ed8, #4a84f5));
+    --_danger: var(--lsfm-danger, light-dark(#b42318, #ff8a80));
+    --_selected: var(--lsfm-selected, light-dark(#fbe4fb, #4b2352));
     --_radius: var(--lsfm-radius, 6px);
     --_font: var(--lsfm-font, 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
     accent-color: var(--_accent);
-    color-scheme: light;
+    color-scheme: var(--lsfm-color-scheme, light dark);
   }
   * { scrollbar-width: thin; scrollbar-color: var(--_edge) transparent; }
 
@@ -70,14 +74,14 @@ var THEME_STYLE = `
     padding: 3px 10px;
     font: inherit;
     color: var(--_text);
-    background: var(--_bg);
+    background: var(--_control);
     border: 1px solid var(--_edge);
     border-radius: var(--_radius);
     cursor: pointer;
   }
   input::file-selector-button { margin-right: 8px; }
   button:hover:not(:disabled), input::file-selector-button:hover {
-    background: var(--_sunken);
+    background: var(--_hover);
   }
   button:disabled { opacity: 0.45; cursor: default; }
   button.primary {
@@ -162,7 +166,7 @@ var THEME_STYLE = `
   .tabs button[aria-selected="true"] {
     font-weight: 600;
     color: var(--_text);
-    background: var(--_bg);
+    background: var(--_control);
     box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16);
   }
 `;
@@ -3225,7 +3229,7 @@ function drawProfile(element, plot, cross, shown, held) {
   }
   curve(context, mean, x, y, PLOT.curve);
   if (cross !== null) {
-    curve(context, cross, x, y, "#d01c1c");
+    curve(context, cross, x, y, PLOT.second);
   }
   context.restore();
   return [...frame.bounds];
@@ -3242,7 +3246,7 @@ function drawAlong(element, along, share) {
   context.textAlign = "right";
   context.fillText(`${short(length)} px`, right, height - 4);
   curve(context, values, (index) => at(index * step), y, PLOT.curve);
-  context.strokeStyle = "#d01c1c";
+  context.strokeStyle = PLOT.second;
   context.lineWidth = 1;
   context.beginPath();
   context.moveTo(at(share * length), 8);
@@ -3771,10 +3775,13 @@ function drawSurface(element, surface, azimuth, elevation, look) {
       continue;
     }
     if (style !== "wireframe") {
-      context.fillStyle = style === "hidden line" ? "#fff" : colorOf(share);
+      const hidden = style === "hidden line";
+      context.globalCompositeOperation = hidden ? "destination-out" : "source-over";
+      context.fillStyle = hidden ? "#000" : colorOf(share);
       context.fill();
+      context.globalCompositeOperation = "source-over";
     }
-    context.strokeStyle = style === "filled mesh" ? mesh : style === "filled" || style === "wireframe" ? colorOf(share) : "#333";
+    context.strokeStyle = style === "filled mesh" ? mesh : style === "filled" || style === "wireframe" ? colorOf(share) : PLOT.text;
     context.stroke();
   }
   if (style === "points") {
@@ -3794,8 +3801,8 @@ function drawSurface(element, surface, azimuth, elevation, look) {
     return;
   }
   context.lineWidth = 1;
-  context.strokeStyle = "#555";
-  context.fillStyle = "#333";
+  context.strokeStyle = PLOT.axis;
+  context.fillStyle = PLOT.text;
   context.font = "11px system-ui, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -9698,7 +9705,7 @@ function render({ model, el }) {
   }
   const box = document.createElement("div");
   box.style.height = HEIGHT;
-  box.style.cssText += "border: 1px solid #e2e5ea; border-radius: 8px; overflow: hidden";
+  box.style.cssText += "border: 1px solid rgba(128, 138, 157, 0.35); border-radius: 8px; overflow: hidden";
   el.append(box);
   const transport = widgetTransport(model);
   const view = mount(box, transport, {

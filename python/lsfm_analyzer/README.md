@@ -1620,22 +1620,32 @@ for this.
 ## Look
 
 The page, the two-pictures page, the single parts, the element and the notebook
-widget share one light theme, `web/theme.ts`: a neutral surface, one accent for
-the main action of a panel, and a dark stage behind images and 3D lines. A page
-that embeds the analyzer fits the controls to itself by setting these custom
-properties on any ancestor of an element:
+widget share one theme, `web/theme.ts`: a neutral surface, one accent for the
+main action of a panel, and a dark stage behind images and 3D lines. It has a
+light and a dark set of colors, and the system's setting picks one, in a
+notebook too, whatever the notebook's own theme is.
+
+![The page in the dark theme](docs/page-dark.jpg)
+
+A page that embeds the analyzer chooses the theme and fits the controls to
+itself by setting these custom properties on any ancestor of an element:
 
 | Property | Sets |
 | --- | --- |
+| `--lsfm-color-scheme` | `light` or `dark`, instead of the system's setting |
 | `--lsfm-bg`, `--lsfm-panel`, `--lsfm-sunken` | the backgrounds of views, sidebars and tracks |
+| `--lsfm-control`, `--lsfm-hover` | the face of buttons, at rest and under the pointer |
 | `--lsfm-border`, `--lsfm-control-border` | separators and the edges of controls |
 | `--lsfm-text`, `--lsfm-muted`, `--lsfm-danger` | text, secondary text and errors |
 | `--lsfm-accent`, `--lsfm-accent-strong` | the main action, focus rings, checkboxes and sliders |
 | `--lsfm-selected` | the selected row of the line table |
 | `--lsfm-radius`, `--lsfm-font` | the corners of controls and the font |
 
-The canvases keep their own colors: the images, the lines and the plots do not
-follow these properties.
+A color set this way holds in both themes; `light-dark(...)` gives one per
+theme. The canvases keep their own colors: the images, the lines and the plots
+do not follow these properties, and the plots' colors read on both themes. The
+theme needs a browser with the CSS function `light-dark()`: Chrome or Edge 123,
+Firefox 120, Safari 17.5, or newer.
 
 ## Views on their own
 
