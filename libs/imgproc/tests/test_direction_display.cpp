@@ -23,8 +23,8 @@ std::tuple<cv::Mat, double, double> expected(const cv::Mat& gx, const cv::Mat& g
   cv::Mat angles(gx.size(), CV_64F);
   for (int row = 0; row < gx.rows; ++row) {
     for (int col = 0; col < gx.cols; ++col) {
-      angles.at<double>(row, col) = std::atan2(static_cast<double>(gy.at<short>(row, col)),
-                                               static_cast<double>(gx.at<short>(row, col)));
+      angles.at<double>(row, col) =
+          std::atan2(static_cast<double>(gy.at<short>(row, col)), static_cast<double>(gx.at<short>(row, col)));
     }
   }
   double lowest = 0;

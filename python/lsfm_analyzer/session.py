@@ -2410,7 +2410,10 @@ class Session:
         :raises AnalyzerError: If the detector has no such layer, there are no
             lines, or the detector does not give the layer as an image.
         """
-        if name == "dir" and type(self._instances[self._detector]) in _GRADIENT_DIRECTION:
+        if (
+            name == "dir"
+            and type(self._instances[self._detector]) in _GRADIENT_DIRECTION
+        ):
             # the same pixels as below, without the float64 direction in between
             pixels, lowest, highest = le_imgproc.direction_to_display(
                 self._layer("gx"), self._layer("gy")

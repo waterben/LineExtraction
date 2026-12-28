@@ -129,36 +129,6 @@ Each page brings its report, or the reason why there is none yet.
   branch alone. Until it is merged, link its `evaluation/performance/README.md` from
   the main README.
 
-## Line Analyzer as a web app
-
-The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
-Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
-one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
-code, unlike `apps/line_analyzer`, and it detects, tunes, inspects, changes and
-evaluates lines, and runs tools. Each step below adds something the application
-does beyond that or closes a gap, and is one change and one pull request.
-
-It has to be at least as fast as the Qt application from the click to the drawn
-result. Both run the same detectors, so every step keeps the conversions around
-them small: arrays and buffers instead of one object per line, no copy into
-another number format, and no work for a layer or a table row nobody looks at.
-
-- **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
-  `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
-  detection. Lines and a layer should add at most a fifth to it, which `mag`
-  meets.
-- **A graphics context the browser takes away.** A browser can drop a WebGL
-  context, for example with many views in one notebook. The page does not handle
-  that, so its image area would stay blank without a message.
-- **Large images in a notebook.** A view of the widget refuses an upload over
-  10 MiB, Jupyter's limit for one message, so such an image is loaded from
-  Python. Sending it in parts would lift that.
-- **A page from a public address.** Chromium lets the HTML element reach the
-  server only after its user granted local network access, seen in Chromium 159
-  with the address space overridden, not yet from a real public page.
-- **One browser in the tests.** The browser tests run Chromium alone; Firefox and
-  WebKit are untested.
-
 ## Other
 
 - **The `wheel` target builds no wheel.** `python3 -m tools.ci.targets run wheel`

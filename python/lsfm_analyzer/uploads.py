@@ -87,9 +87,7 @@ class Uploads:
             start += size
         return pending.header, whole
 
-    def _start(
-        self, key: str, content: dict[str, Any], upload: dict[str, Any]
-    ) -> None:
+    def _start(self, key: str, content: dict[str, Any], upload: dict[str, Any]) -> None:
         parts, sizes = upload.get("parts"), upload.get("sizes")
         if type(parts) is not int or not 0 < parts <= _MAX_PARTS:
             raise AnalyzerError(f"an upload has 1 to {_MAX_PARTS} parts")
