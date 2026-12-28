@@ -125,6 +125,9 @@ _SURFACE_SAMPLES = 101
 #: The most pixels a quality surface reads, over all its positions of a line.
 _MAX_SURFACE_READS = 1_000_000_000
 
+#: The most samples along a line a quality surface takes by their number.
+_MAX_SURFACE_POINTS = 10_000
+
 #: The widest and highest block of gradient arrows, in pixels.
 _MAX_CELL = 100
 
@@ -658,6 +661,51 @@ def _finite(name: str, value: object) -> float:
         if math.isfinite(result):
             return result
     raise AnalyzerError(f"{name} is a finite number, not {value!r}")
+
+
+def _sampling(step: object, points: object, fast: object) -> dict[str, Any]:
+    """Check how a quality is sampled along a line.
+
+    :param step: Pixels between two samples.
+    :param points: The number of samples, 0 to take one every ``step`` pixels.
+    :param fast: Whether to sample at whole pixels.
+    :return: The values of ``le_algorithm.PrecisionOptimize``.
+    :raises AnalyzerError: If a value is none of these.
+    """
+    distance = _finite("step", step)
+    if not 0.1 <= distance <= 1000:
+        raise AnalyzerError(f"step is a number from 0.1 to 1000, not {step!r}")
+    if not (
+        isinstance(points, (int, np.integer))
+        and not isinstance(points, bool)
+        and 0 <= points <= _MAX_SURFACE_POINTS
+    ):
+        raise AnalyzerError(
+            f"points is a whole number from 0 to {_MAX_SURFACE_POINTS}, not {points!r}"
+        )
+    if not isinstance(fast, (bool, np.bool_)):
+        raise AnalyzerError(f"fast is true or false, not {fast!r}")
+    count = int(points)
+    return {
+        "mean_param": float(count) if count else distance,
+        "use_sampled": count > 0,
+        "use_fast": bool(fast),
+    }
+
+
+def _float32(layer: NDArray[np.generic], name: str) -> NDArray[np.generic]:
+    """Give a layer in a form the precision optimizer reads.
+
+    :param layer: The layer's values.
+    :param name: The layer's name.
+    :return: The values as int32 or float32.
+    :raises AnalyzerError: If the layer holds no magnitudes of these.
+    """
+    if layer.dtype == np.int32:
+        return layer
+    if layer.dtype in (np.float32, np.float64):
+        return layer.astype(np.float32)
+    raise AnalyzerError(f"layer {name} holds no gradient magnitude")
 
 
 def _range(name: str, value: object) -> float:
@@ -1683,6 +1731,10 @@ class Session:
         samples: int | np.integer[Any] = 41,
         interpolation: str = "bilinear",
         move: Mapping[str, float] | None = None,
+        layer: str | None = None,
+        step: float = 1.0,
+        points: int | np.integer[Any] = 0,
+        fast: bool = False,
     ) -> QualitySurface:
         """Sample the quality of a line around it, and change nothing.
 
@@ -1699,9 +1751,20 @@ class Session:
             ``"bilinear"`` or ``"bicubic"``.
         :param move: Sample around where this move would put the line, as for
             :meth:`profile`.
+        :param layer: The name of one of :meth:`layers` whose values are the
+            quality, such as ``"mag"``, ``None`` for the linear Sobel magnitude
+            of the prepared image. A detector may hold its magnitude squared.
+        :param step: Pixels between two samples along the line, from 0.1 to
+            1000.
+        :param points: If above 0, take that many samples along each line, from
+            its first end to its second, instead of one every ``step`` pixels;
+            at most 10000.
+        :param fast: Sample at whole pixels along the line's longer axis, which
+            is faster and slightly different.
         :return: The surface, in arrays of its own.
         :raises AnalyzerError: If there are no lines, the line is none, a value
-            is out of its range, or as :meth:`moved_line` for the move.
+            is out of its range, as :meth:`moved_line` for the move, or as
+            :meth:`layer_image` for the layer.
         """
         row = self._placed(line, move)
         optimizer = le_algorithm.PrecisionOptimize(
@@ -1709,14 +1772,20 @@ class Session:
                 "search_range_d": _range("shift", shift),
                 "search_range_r": _range("rotation", rotation),
                 "interpolation": _INTERPOLATIONS.index(_interpolation(interpolation)),
+                **_sampling(step, points, fast),
             }
         )
         count = _samples(samples)
         segment, _ = segment_of(row)
-        magnitude = np.asarray(self._sobel().magnitude())
+        magnitude = (
+            np.asarray(self._sobel().magnitude())
+            if layer is None
+            else _float32(self._layer(layer), layer)
+        )
         # only the part of a line inside the image is read
         reach = min(segment.end - segment.start, math.hypot(*magnitude.shape))
-        if count * count * reach > _MAX_SURFACE_READS:
+        per_line = points if points else reach / step + 1
+        if count * count * per_line > _MAX_SURFACE_READS:
             raise AnalyzerError(
                 f"{count} samples read too much of a line this long: take fewer"
             )
@@ -2150,7 +2219,10 @@ class Session:
                 {key: given.get(key, value.default) for key, value in known.items()}
             )
             names = [layer.name for layer in self.layers()]
-            view = ToolView(lines, self._loaded(), chosen, self._layer, names)
+            parameters = {p.name: p.value for p in self.parameters()}
+            view = ToolView(
+                lines, self._loaded(), chosen, self._layer, names, parameters
+            )
             follows = type(tool).follows
             result, results = split(run.run(view))
             if result is not None and follows:

@@ -30,7 +30,7 @@ from __future__ import annotations
 import abc
 import inspect
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Self, overload
 
@@ -273,6 +273,7 @@ class ToolView:
         selected: int | None,
         layer: Callable[[str], NDArray[np.generic]],
         layers: Sequence[str] = (),
+        parameters: Mapping[str, object] | None = None,
     ) -> None:
         """Show a session to a tool.
 
@@ -281,6 +282,7 @@ class ToolView:
         :param selected: The selected line, ``None`` for none.
         :param layer: Gives a layer by its name.
         :param layers: The names of the layers there are.
+        :param parameters: The values of the detector's parameters by name.
         """
         self._lines = lines
         self._image = image
@@ -288,6 +290,7 @@ class ToolView:
         self._selected_read = False
         self._layer = layer
         self._layers = tuple(layers)
+        self._parameters = dict(parameters or {})
 
     @property
     def lines(self) -> NDArray[np.float64]:
@@ -309,6 +312,11 @@ class ToolView:
     def selected_read(self) -> bool:
         """Whether :attr:`selected` has been read."""
         return self._selected_read
+
+    @property
+    def parameters(self) -> dict[str, object]:
+        """The values of the detector's parameters by name."""
+        return dict(self._parameters)
 
     @property
     def layers(self) -> tuple[str, ...]:
@@ -533,6 +541,47 @@ class OptimizePosition(Tool):
         "nearest ones it changes in jumps, which seldom moves a line.",
     )
     selected_only = Flag(False, "Optimize the selected line alone, not every line.")
+    source = Choice(
+        "sobel",
+        ("sobel", "mag"),
+        "What is maximized: the linear Sobel magnitude of the prepared image, or "
+        "the detector's layer mag, which some detectors hold squared.",
+    )
+    auto_rotation = Flag(
+        False,
+        "Turn by at most atan(1 / floor(size / 2)) degrees, for the detector's "
+        "gradient kernel size, in place of rotation.",
+    )
+    step = Number(
+        1.0,
+        "Pixels between two samples along a line.",
+        minimum=0.1,
+        maximum=1000.0,
+    )
+    points = Integer(
+        0,
+        "Samples along each line in place of one every step pixels, 0 for none.",
+        minimum=0,
+        maximum=10_000,
+    )
+    fast = Flag(False, "Sample at whole pixels, faster and slightly different.")
+    stop = Choice(
+        "delta",
+        ("delta", "gradient"),
+        "Stop where the value or the gradient changes less than stop_delta.",
+    )
+    stop_delta = Number(
+        1e-7,
+        "The change below which the optimizer stops.",
+        minimum=1e-12,
+        maximum=1.0,
+    )
+    max_iterations = Integer(
+        0,
+        "The most iterations per line, 0 for the library's own limit.",
+        minimum=0,
+        maximum=10_000,
+    )
 
     def run(self, view: ToolView) -> Lines | None:
         lines = view.lines
@@ -544,16 +593,33 @@ class OptimizePosition(Tool):
         if not rows:
             return None
         segments = [segment_of(lines[row]) for row in rows]
+        rotation = self.rotation
+        if self.auto_rotation:
+            size = view.parameters.get("grad_kernel_size")
+            if not isinstance(size, int) or size < 2:
+                raise ValueError("the detector has no gradient kernel size")
+            rotation = math.degrees(math.atan(1 / (size // 2)))
         optimizer = le_algorithm.PrecisionOptimize(
             {
                 "search_range_d": self.shift,
-                "search_range_r": self.rotation,
+                "search_range_r": rotation,
                 "interpolation": _INTERPOLATIONS.index(self.interpolation),
+                "mean_param": float(self.points) if self.points else self.step,
+                "use_sampled": self.points > 0,
+                "use_fast": self.fast,
+                "stop_strategy": int(self.stop == "gradient"),
+                "stop_delta": self.stop_delta,
+                "max_iterations": self.max_iterations,
             }
         )
-        # not a detector's layer: the highest mean of a squared magnitude can
-        # lie elsewhere
-        magnitude = np.asarray(_sobel(view).magnitude())
+        # not a detector's layer by default: the highest mean of a squared
+        # magnitude can lie elsewhere
+        if self.source == "sobel":
+            magnitude = np.asarray(_sobel(view).magnitude())
+        else:
+            magnitude = view.layer(self.source)
+            if magnitude.dtype != np.int32:
+                magnitude = magnitude.astype(np.float32)
         _, optimized = optimizer.optimize_all(
             magnitude, [segment for segment, _ in segments]
         )

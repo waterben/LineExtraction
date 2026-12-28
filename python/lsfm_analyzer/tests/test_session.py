@@ -2411,6 +2411,26 @@ class TestQualitySurface:
         assert lines is not None
         np.testing.assert_allclose(lines[0], moved, atol=1e-6)
 
+    def test_it_reads_a_layer_on_request(self) -> None:
+        session = beside_the_edge()
+        sobel = session.quality_surface(0, shift=2.0, samples=5)
+        layer = session.quality_surface(0, shift=2.0, samples=5, layer="mag")
+        assert layer.values.shape == (5, 5)
+        assert not np.array_equal(layer.values, sobel.values)
+        with pytest.raises(AnalyzerError, match="no layer"):
+            session.quality_surface(0, layer="none")
+
+    @pytest.mark.parametrize(
+        "values", [{"step": 5.0}, {"points": 7}, {"fast": True, "points": 7}]
+    )
+    def test_the_samples_along_the_line_can_be_chosen(
+        self, values: dict[str, Any]
+    ) -> None:
+        session = beside_the_edge()
+        surface = session.quality_surface(0, shift=2.0, **values)
+        best = session.moved_line(0, shift=surface.best_shift)
+        assert 118.9 < best[0] < 120.1
+
     def test_it_changes_no_line(self) -> None:
         session = beside_the_edge()
         before = (session.lines, session.steps)
@@ -2458,6 +2478,12 @@ class TestQualitySurface:
         ("values", "message"),
         [
             ({"samples": 40}, "samples"),
+            ({"step": 0.0}, "step"),
+            ({"step": float("inf")}, "step"),
+            ({"points": -1}, "points"),
+            ({"points": 10_001}, "points"),
+            ({"points": 2.5}, "points"),
+            ({"fast": 1}, "fast"),
             ({"samples": 1}, "samples"),
             ({"samples": 103}, "samples"),
             ({"samples": 10**30 + 1}, "samples"),

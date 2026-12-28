@@ -370,6 +370,7 @@ export class SurfacePart extends Part {
       lines: () => this.link?.lines ?? new Float64Array(),
       move: () => null,
       version: () => this.link?.version ?? 0,
+      generation: () => this.link?.generation ?? 0,
       open: () => this.link?.live ?? false,
       busy: () => this.link?.busy() ?? false,
       moveRefused: () => false,
