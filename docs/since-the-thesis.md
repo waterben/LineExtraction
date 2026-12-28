@@ -1,0 +1,103 @@
+# Since the thesis
+
+What the library does beyond the thesis
+([doi:10.15496/publikation-122368](https://doi.org/10.15496/publikation-122368)), and
+what gives other results than the release it was submitted with,
+[`pre-release-0.1.0-submission-2025-08-05`](https://github.com/waterben/LineExtraction/releases/tag/pre-release-0.1.0-submission-2025-08-05).
+Each entry links the pull request that says more.
+
+To repeat a figure of the thesis exactly, use that release.
+
+## New
+
+- **[Line graph](concepts/line-graph.md):** which segments meet and where, and matching
+  by the segments around a segment, and by matched points
+  ([71](https://github.com/waterben/LineExtraction/pull/71),
+  [82](https://github.com/waterben/LineExtraction/pull/82),
+  [86](https://github.com/waterben/LineExtraction/pull/86),
+  [144](https://github.com/waterben/LineExtraction/pull/144)).
+- **[Presets and the coverage score](concepts/detector-presets.md):** tuned settings per
+  detector, and scores by the shared length of lines
+  ([120](https://github.com/waterben/LineExtraction/pull/120),
+  [128](https://github.com/waterben/LineExtraction/pull/128),
+  [130](https://github.com/waterben/LineExtraction/pull/130)).
+- **Color gradient:** `ColorSobelDerivative` finds edges between two colors of the same
+  brightness ([101](https://github.com/waterben/LineExtraction/pull/101)).
+- **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
+  its own, compares detectors and searches their settings on marked photos
+  ([its README](../python/lsfm_analyzer/README.md),
+  [147](https://github.com/waterben/LineExtraction/pull/147)). Its lines and 3D quality
+  surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
+  in a page or a notebook
+  ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile
+  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)).
+- **Significance and joining of lines:** how unlikely each line is by chance, and a
+  search that joins the pieces of a line
+  ([library README](../libs/algorithm/README.md),
+  [141](https://github.com/waterben/LineExtraction/pull/141)).
+- **Stereo reconstruction in Python:** `reconstruct_lines_stereo` matches and
+  triangulates the lines of a stereo pair
+  ([36](https://github.com/waterben/LineExtraction/pull/36),
+  [121](https://github.com/waterben/LineExtraction/pull/121)).
+
+## Different results
+
+### Edges
+
+- **Zero crossings:** crossings that step over a zero are found, and a response that only
+  touches zero is none
+  ([88](https://github.com/waterben/LineExtraction/pull/88),
+  [105](https://github.com/waterben/LineExtraction/pull/105)).
+- **Sobel kernels of 7 taps or more** are scaled, so that strong edges no longer
+  saturate. Thresholds mean the same as with 3 and 5 taps
+  ([105](https://github.com/waterben/LineExtraction/pull/105)).
+- **Phase congruency:** no crash on a first image of 128 x 128 px, and no NaN where both
+  sides of the image are odd ([77](https://github.com/waterben/LineExtraction/pull/77)).
+- **Quadrature filters and phase congruency as edge sources** keep the thresholds they
+  are given. They reset them to 0 on every image
+  ([128](https://github.com/waterben/LineExtraction/pull/128)).
+- **RCMG,** the color morphological gradient, is written new from its paper. For gray
+  images the magnitudes are the same, in color at least 98 % of them
+  ([124](https://github.com/waterben/LineExtraction/pull/124)).
+- **Edge linking** crosses a gap straight ahead, where it could turn away
+  ([91](https://github.com/waterben/LineExtraction/pull/91)).
+- **Otsu's threshold** is the largest value of the lower class, so compare with
+  `value > threshold`. **The least-squares splitters** split at corners; they accepted
+  every fit before ([133](https://github.com/waterben/LineExtraction/pull/133)).
+
+### Line detectors
+
+- **`LsdHough` and `LsdLd`** search for edges across a line instead of along it, and find
+  more of its length. **`LsdLdES`** had the same defect, and did not
+  compile with the Hough transform ([83](https://github.com/waterben/LineExtraction/pull/83),
+  [89](https://github.com/waterben/LineExtraction/pull/89)). `LsdHoughP` no longer loses
+  parts of edges ([83](https://github.com/waterben/LineExtraction/pull/83)).
+- **`LsdEL` with its test against chance** keeps more lines: at a break, it dropped the
+  part in front ([133](https://github.com/waterben/LineExtraction/pull/133)).
+- **`LsdFBW`** uses an angle tolerance that is set after its construction
+  ([135](https://github.com/waterben/LineExtraction/pull/135)).
+- **`LsdEP`** returns every line with its bright side on the same side as the other
+  detectors. The parts of an edge cut at a corner could run the other way
+  ([105](https://github.com/waterben/LineExtraction/pull/105)).
+- **`LsdCP` with an `edge_max_gap` above 0** stops at the border of the image. It read
+  beyond its edge map and could crash.
+- **`LsdCC` and `LsdCP`** give the points each line was fitted to
+  ([86](https://github.com/waterben/LineExtraction/pull/86)).
+- **Settings a detector cannot work with** are refused with an error instead of a crash
+  ([135](https://github.com/waterben/LineExtraction/pull/135)).
+
+### Lines and matching
+
+- **Line optimizer:** dlib is replaced by LBFGS++, or by cppoptlib in a build with that
+  flag. The stop rule is relative to the value that is optimized
+  ([53](https://github.com/waterben/LineExtraction/pull/53)).
+- **Pairwise line matcher and rotation filter** are written new from their papers. They
+  need no ARPACK, keep more right matches and are faster
+  ([117](https://github.com/waterben/LineExtraction/pull/117),
+  [127](https://github.com/waterben/LineExtraction/pull/127)).
+- **Stereo and motion matchers:** the distance thresholds, which were ignored, apply,
+  and angles around 0 degrees match
+  ([104](https://github.com/waterben/LineExtraction/pull/104)).
+- **Interpolation outside the image** takes the value of the border instead of
+  extrapolating. Rounding to the nearest pixel, which LBD uses, always did
+  ([104](https://github.com/waterben/LineExtraction/pull/104)).

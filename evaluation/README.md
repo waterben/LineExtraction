@@ -10,6 +10,9 @@ Performance benchmarking and precision evaluation suite for line detection and i
 | [thesis/](thesis/) | Precision evaluations: gradient accuracy, noise robustness, color processing, SPE |
 | [python/](python/) | Python tools: LBD descriptor benchmark, parameter sweep, 3D reconstruction benchmark, chart plotting, CSV tables |
 
+What was measured with them is in [docs/results](../docs/results/README.md), one report
+per question.
+
 Each subdirectory follows the same layout:
 
 ```

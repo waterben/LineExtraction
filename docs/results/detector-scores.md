@@ -1,4 +1,12 @@
-# Parameter Optimization — Detection Statistics
+---
+question: How well does each line detector find the lines of photos, with its defaults and with the shipped presets?
+answer: With the "balanced" preset LsdFGioi, LsdCC and LsdFBW lead with an F1 of 0.68 to 0.70 at about 370 lines per photo. Every detector gains over its defaults.
+measured: 2026-12-26
+machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
+data: York Urban with every line marked (51 test photos), Wireframe (50 and 462 photos)
+program: evaluation/python/tools/detector_statistics.py
+---
+# Detector Scores
 
 Evaluation of all 9 LSD detectors on 51 photos of the **York Urban** dataset in which
 **every line is marked** (36,472 lines), using three parameter strategies:
@@ -17,7 +25,7 @@ on the other half, so no photo here took part in the search.
 York Urban's own annotation marks 12,122 lines on its 102 photos, only those that
 follow the three main directions of the scene. The authors of Linelet marked 69,021
 lines on the same photos (`york_urban_lines` in
-[resources/README.md](../../resources/README.md)). With the first annotation about
+[resources/README.md](../../resources/README.md#every-line-of-york-urban)). With the first annotation about
 five of six real lines count as wrong detections, so the scores here use the second.
 
 The scores compare lengths (`CoverageMeasure`): a detected and a marked line share
@@ -35,21 +43,15 @@ annotation and 0.5 px on Wireframe.
 
 All numbers come from one optimized build (`-c opt`) and one machine (4 cores of an
 Intel Xeon at 2.1 GHz, December 2026). The times were taken with one detector at a
-time:
-
-```bash
-bazel run -c opt //evaluation/python:detector_statistics -- --measure coverage \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
-    --image-dir $PWD/resources/datasets/YorkUrban/images
-```
+time.
 
 A second run gives the same scores and detection counts. The times move by up to
 about 40% between two runs, so a smaller difference between two detectors means
 nothing.
 
----
+## Results
 
-## Presets
+### Presets
 
 The three presets of each detector in `resources/presets/lsd_presets.json`.
 `optimize_presets.py` chose them on the 51 York Urban photos of the training half
@@ -98,7 +100,7 @@ that is found, and the number of lines.
 | LsdHoughP  | balanced | 0.584 | 0.350 | 0.414 |   339 | 0.431 |   158 |
 | LsdHoughP  | accurate | 0.432 | 0.502 | 0.442 |  1044 | 0.600 |   594 |
 
-### Variants of LsdEL
+#### Variants of LsdEL
 
 The Line Analyzer's 15 variants of `LsdEL` differ in what finds the edges: another
 gradient, a quadrature filter or phase congruency. Each has presets of its own, from
@@ -182,23 +184,7 @@ variants reach these scores instead:
 - "balanced" of `PCSQ` gives 426 lines per image here. The limit of 400 held on the
   photos of the search.
 
-Reproduce the search and the York Urban columns with:
-
-```bash
-bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
-    --image-dir $PWD/resources/datasets/YorkUrban/images \
-    --measure coverage --max-lines 400 \
-    --samples 500 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
-bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
-    --image-dir $PWD/resources/datasets/YorkUrban/images \
-    --measure coverage --jobs 4 --score $PWD/resources/presets/lsd_presets.json
-```
-
----
-
-## Image Property Analysis (102 images)
+### Image Property Analysis (102 images)
 
 | Property      |  Mean  |  Std   |  Min   |  Max   | Median |
 |:--------------|-------:|-------:|-------:|-------:|-------:|
@@ -207,11 +193,7 @@ bazel run -c opt //evaluation/python:optimize_presets -- \
 | edge_density  | 0.3817 | 0.0653 | 0.2005 | 0.5390 | 0.3794 |
 | dynamic_range | 0.7668 | 0.1095 | 0.3843 | 0.9765 | 0.7843 |
 
----
-
----
-
-## Aggregate Results
+### Aggregate Results
 
 All numbers are computed over 51 images per (detector, strategy) pair.
 
@@ -251,9 +233,7 @@ mP = mean precision, mR = mean recall, mF1 = mean F1 (macro-averaged over images
 det/img = mean detections per image, ms/img = mean detection time per image.
 The times of `LsdFBW` are those of presets a little different from the current ones.
 
----
-
-## Neutral Profile against Defaults
+### Neutral Profile against Defaults
 
 | Detector   | F1, default | det/img | F1, profile | det/img |
 |:-----------|------------:|--------:|------------:|--------:|
@@ -267,9 +247,7 @@ The times of `LsdFBW` are those of presets a little different from the current o
 | LsdEL      | 0.523 |   4356 | 0.596 |  389 |
 | LsdHoughP  | 0.188 |   2903 | 0.414 |  338 |
 
----
-
-## Wireframe
+### Wireframe
 
 The recall of the three strategies on 50 images of the **Wireframe** dataset, by
 length as above. The dataset took no part in the search. The defaults of most
@@ -286,8 +264,6 @@ detectors find more, but with four to twenty times as many lines.
 | LsdEL      | 0.787 | 2367.9 | 0.541 |  189.5 | 0.536 |  181.8 |
 | LsdEP      | 0.776 | 2254.3 | 0.563 |  190.0 | 0.556 |  181.2 |
 | LsdHoughP  | 0.338 | 1355.0 | 0.440 |  169.9 | 0.440 |  164.7 |
-
----
 
 ## Key Findings
 
@@ -315,81 +291,34 @@ detectors find more, but with four to twenty times as many lines.
    streets: "balanced" finds more than half and up to 68 % of the marked length there
    for all detectors but `LsdHoughP`, with about 200 lines per image.
 
----
+## How to reproduce
 
-## Bug Fix: LsdCP Segfault (Heap-Buffer-Overflow)
+Fetch the photos and the annotation that marks every line, and Wireframe for the
+second test:
 
-### Symptoms
-
-Prior to the fix, LsdCP crashed with SIGSEGV (signal 11) when using
-non-default parameters (profile or adaptive strategy) on certain images.
-The crash was non-deterministic and appeared only when processing
-multiple images sequentially.
-
-### Root Cause
-
-**Heap-buffer-overflow** in `LsdCP::computePatterns()` at
-`libs/lsd/include/lsd/lsd_cp.hpp`, line 790.
-
-The `move_idx` lambda inside `find_gap()` advances an index into the
-edge map (`emap_`) without checking array bounds:
-
-```cpp
-// BEFORE (buggy)
-auto move_idx = [&pemap, &pdmap](int& idx, char ndir) {
-    idx += pdmap[static_cast<int>(ndir)][0];
-    return pemap[idx];       // ← out-of-bounds read when idx escapes image
-};
+```bash
+./tools/scripts/setup_york_urban_lines.sh
+./tools/scripts/setup_wireframe.sh
 ```
 
-During gap detection, `find_gap()` calls `move_idx` repeatedly in a
-loop (up to `max_gap_` iterations), then branches left (`edir - 2`) and
-right (`edir + 2`). When the search reaches the image border (where
-`emap_[idx] == -1`), subsequent calls continue stepping outward — past
-the allocated `emap_` buffer — causing a heap-buffer-overflow.
+The three strategies, scored and timed:
 
-With default parameters (`max_gap_ = 0`), the gap search loop never
-executes, masking the bug. Profile/adaptive parameters set `max_gap_`
-to 2–3, activating the code path.
-
-### Fix
-
-Added a bounds check in `move_idx` to return `-2` (used-pixel sentinel,
-which stops the search) when the index leaves the valid range:
-
-```cpp
-// AFTER (fixed)
-auto move_idx = [&pemap, &pdmap, this](int& idx, char ndir) -> char {
-    idx += pdmap[static_cast<int>(ndir)][0];
-    if (idx < 0 || idx >= this->size_) {
-        return -2;
-    }
-    return pemap[idx];
-};
+```bash
+bazel run -c opt //evaluation/python:detector_statistics -- --measure coverage \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images
 ```
 
-Additionally, the `tolerance()` setter was hardened to prevent
-`pat_tol_` from being set to zero (protecting a separate `size / pat_tol_`
-division in `computePatterns()`):
+The search of the presets and the York Urban columns of their tables:
 
-```cpp
-void tolerance(int pt) { pat_tol_ = std::max(1, pt); }
+```bash
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --max-lines 400 \
+    --samples 500 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
+bazel run -c opt //evaluation/python:optimize_presets -- \
+    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
+    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --measure coverage --jobs 4 --score $PWD/resources/presets/lsd_presets.json
 ```
-
-### Verification
-
-- **AddressSanitizer**: 8 new crash-regression tests pass under ASAN
-  (`bazel test --config=asan //libs/lsd:test_lsd_cp_crash`).
-- **Full test suite**: All 75 library tests pass
-  (`bazel test //libs/...`).
-- **Full statistics run**: LsdCP now completes all 27 strategy
-  combinations on 102 York Urban images without any crashes.
-
-### Affected Files
-
-| File | Change |
-|:-----|:-------|
-| `libs/lsd/include/lsd/lsd_cp.hpp` | Bounds check in `move_idx`; clamp in `tolerance()` setter |
-| `libs/lsd/tests/test_lsd_cp_crash.cpp` | New ASAN regression test (8 test cases) |
-| `evaluation/python/tools/detector_statistics.py` | `set_double` → `set_float` (matching Python binding API) |
-| `evaluation/python/tools/optimize_presets.py` | Same `set_double` → `set_float` fix |
