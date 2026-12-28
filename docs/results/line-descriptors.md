@@ -1,10 +1,19 @@
-# LBD Descriptor Benchmark Report
+---
+question: Does the library's LBD descriptor match lines better than the one of OpenCV, and with which bands?
+answer: 79 % of its 30 best matches are right against 68 % with OpenCV's binary LBD, at 1.2 times the run time. In a sweep over 30 of the pairs, 11 bands of 7 px did best, 2 points above the default of 9.
+measured: 2026-03-04
+machine: not recorded
+data: HPatches, 50 pairs of ten sequences of buildings
+program: evaluation/python/tools/lbd_benchmark.py
+---
+# LBD Descriptor Benchmark
 
-**Date:** 2026-03-04
-**Dataset:** HPatches — 10 curated architectural viewpoint sequences
-**Pairs evaluated:** 50 (10 sequences × 5 difficulty levels)
+The data are ten sequences of buildings from HPatches, five pairs each from an easy
+to a hard change of the viewpoint, which makes 50 pairs.
 
-## 1. Configuration
+The figures were not measured again since March 2026.
+
+## Configuration
 
 | Parameter       | Value |
 |-----------------|-------|
@@ -17,7 +26,9 @@
 | `topK`          | 30    |
 | Matching        | Cross-check + Lowe's ratio test |
 
-## 2. Overall Results
+## Results
+
+### Overall Results
 
 | Metric        | Our LBD (float, L2) | OpenCV LBD (binary, Hamming) |
 |---------------|---------------------:|-----------------------------:|
@@ -26,7 +37,7 @@
 
 Our LBD outperforms OpenCV LBD by **+11.3 pp** mean accuracy.
 
-## 3. Per-Sequence Accuracy
+### Per-Sequence Accuracy
 
 | Sequence        | Our LBD | OpenCV LBD | Delta   |
 |-----------------|--------:|-----------:|--------:|
@@ -45,7 +56,7 @@ Our LBD wins on **9 / 10** sequences. The single loss (`v_wapping`) is the
 hardest sequence with extreme perspective changes where both methods
 struggle.
 
-## 4. Per-Difficulty Accuracy
+### Per-Difficulty Accuracy
 
 Higher index = larger viewpoint change (harder).
 
@@ -60,7 +71,7 @@ Higher index = larger viewpoint change (harder).
 Both methods perform comparably on easy pairs (idx=2). Our LBD's advantage
 grows at harder difficulty levels, peaking at **+16.5 pp** at idx=5.
 
-## 5. Runtime Comparison
+### Runtime Comparison
 
 Average per-pair runtime (ms):
 
@@ -74,9 +85,7 @@ OpenCV's binary descriptor is ~3.6× faster at descriptor computation
 (binary vs float), but the matching stage (which dominates total time)
 is comparable. Overall, OpenCV LBD is ~1.2× faster.
 
----
-
-## 6. Parameter Sweep
+### Parameter Sweep
 
 Evaluated 6 `numBand × widthBand` configurations on idx 2–4 (30 pairs
 each, 180 total evaluations).
@@ -93,20 +102,23 @@ each, 180 total evaluations).
 **Best configuration: `numBand=11, widthBand=7`** (mean 87.2%, +2.0 pp
 over the default 9/7).
 
-### Observations
+#### Observations
 
-- Increasing `numBand` from 9 → 11 (more bands along the segment)
-  provides the largest accuracy gain (+2.0 pp).
-- `widthBand=7` consistently outperforms `widthBand=5` at the same
-  `numBand`, suggesting wider perpendicular sampling captures more
-  distinctive gradient structure.
+- More bands along the segment help: from 5 to 7 bands of 5 px by 4.9 pp, from 9 to
+  11 bands of 7 px by 2.0 pp.
+- The width matters less. With 7 bands, 7 px are 0.8 pp better than 5 px, with 9 bands
+  0.4 pp worse.
 - The smallest configuration (5/5) performs worst, losing 7.9 pp
   compared to the best.
 - Runtime differences between configurations are negligible (~5%).
 
----
+## How to reproduce
 
-## 7. Reproducing These Results
+HPatches must be downloaded first:
+
+```bash
+./tools/scripts/setup_hpatches.sh
+```
 
 ```bash
 # Full benchmark (default: all 10 sequences, idx 2-6, top-30)
@@ -125,12 +137,4 @@ bazel run //evaluation/python:lbd_param_sweep
 bazel run //evaluation/python:lbd_param_sweep -- --params "11,7" "13,9" "9,5"
 ```
 
-## 8. Data Requirements
-
-HPatches must be downloaded before running:
-
-```bash
-./tools/scripts/setup_hpatches.sh
-```
-
-Source: <https://github.com/hpatches/hpatches-dataset>
+Source of the data: <https://github.com/hpatches/hpatches-dataset>

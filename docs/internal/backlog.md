@@ -32,17 +32,17 @@ documents, or not up to date. Each report says what was compared, on which data
 and with which command, and shows the values before and after.
 
 - **Results that stand in pull requests alone.** Copy them into reports under
-  `evaluation/python/reports/`: the line optimizer without dlib (#52, #53), the
+  `docs/results/`: the line optimizer without dlib (#52, #53), the
   pairwise matcher and the rotation filter (#117, #127), the color morphological
   gradient (#124), and the scores of the former presets beside the current ones
   (#120, #128, #130).
 - **The gain of the color gradient.** `ColorSobelDerivative` has tests but no
   scores. Compare it with the gray gradient on York Urban and Wireframe, in
-  `results.md`.
+  the [detector scores](../results/detector-scores.md).
 - **The GPU results on `main`.** The measurements and specs of the GPU code are on
   the `cuda` branch alone. Until it is merged, link its
   `evaluation/performance/README.md` from the main README.
-- **The LBD report is old.** `lbd_benchmark_report.md` is of March 2026. Run it
+- **The LBD report is old.** [It](../results/line-descriptors.md) is of March 2026. Run it
   again with today's library, and look at its finding that 11 bands match better
   than the default of 9.
 - **The 3D reconstruction benchmark.** Its one stored table,
@@ -96,7 +96,7 @@ another number format, and no work for a layer or a table row nobody looks at.
   fixing if the web version replaces it.
 - **The two York Urban scripts write different photos into one folder.** The
   photos of `setup_york_urban.sh` differ from those of
-  `setup_york_urban_lines.sh`, so the scores in `results.md` come out only with
+  `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
