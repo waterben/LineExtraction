@@ -66,5 +66,24 @@ def test_rotation_filter_keeps_matches_of_unrotated_pair() -> None:
     assert len(filtered) >= 0.9 * len(unfiltered)
 
 
+def test_a_match_names_its_line_after_a_line_without_a_partner() -> None:
+    """A shape only the left image shows has lines the stereo filter pairs with none."""
+    left = _image(0)
+    left[5:30, 200:400] = 255
+
+    result = reconstruct_lines_stereo(
+        left, _image(DISPARITY), _camera(0.0), _camera(1.0)
+    )
+
+    assert result.matches is not None and len(result.matches) >= 8
+    offsets = []
+    for i, j in result.matches:
+        first, second = result.segments_left[i], result.segments_right[j]
+        dx, dy = np.subtract(first.center_point(), second.center_point())
+        offsets.append(np.hypot(dx - DISPARITY, dy))
+    # a middle may slide along its line, so most and not all are to the pixel
+    assert np.mean(np.array(offsets) < 3) >= 0.8
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

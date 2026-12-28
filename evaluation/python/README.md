@@ -13,6 +13,7 @@ All tools are in [tools/](tools/).
 | [optimize_presets.py](tools/optimize_presets.py) | Optimize LSD detector parameters over image databases to generate Fast/Balanced/Accurate presets |
 | [detector_statistics.py](tools/detector_statistics.py) | Compute detection statistics for LSD detectors across benchmark datasets |
 | [parameter_search_report.py](tools/parameter_search_report.py) | Compare the line analyzer's parameter search with the "balanced" presets on York Urban |
+| [stereo_lines_report.py](tools/stereo_lines_report.py) | Score the line analyzer's stereo matchers and 3D lines on Middlebury |
 | [lbd_benchmark.py](tools/lbd_benchmark.py) | Benchmark LBD descriptor matching accuracy + runtime across HPatches sequences |
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
 | [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |

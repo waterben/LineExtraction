@@ -129,6 +129,46 @@ def _is_image(path: Path) -> bool:
     return path.suffix.lower() in _IMAGE_EXTENSIONS
 
 
+def parse_middlebury_calibration(text: str) -> dict[str, object]:
+    """Read the content of a Middlebury ``calib.txt``.
+
+    :param text: The content of the file.
+    :type text: str
+    :return: Its values by name: ``cam0`` and ``cam1`` as 3x3 lists, the others
+        as numbers, and ``focal_x``, ``focal_y``, ``offset_x`` and
+        ``offset_y`` of ``cam0``.
+    :rtype: dict[str, object]
+    """
+    result: dict[str, object] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+
+        if key in ("cam0", "cam1"):
+            # Parse matrix: [fx 0 cx; 0 fy cy; 0 0 1]
+            result[key] = [
+                [float(x) for x in row.split()] for row in value.strip("[]").split(";")
+            ]
+        else:
+            try:
+                result[key] = float(value)
+            except ValueError:
+                result[key] = value
+
+    # Extract convenient intrinsic fields from cam0
+    if "cam0" in result:
+        cam0 = result["cam0"]
+        result["focal_x"] = cam0[0][0]  # type: ignore[index]
+        result["focal_y"] = cam0[1][1]  # type: ignore[index]
+        result["offset_x"] = cam0[0][2]  # type: ignore[index]
+        result["offset_y"] = cam0[1][2]  # type: ignore[index]
+
+    return result
+
+
 class TestImages:
     """Resolve test image paths across Bazel runfiles and standalone layouts.
 
@@ -408,39 +448,7 @@ class TestImages:
         res_dir = f"MDB/MiddEval3-{resolution}"
         calib_path = self._resolve_any(f"{res_dir}/{scene}/calib.txt")
 
-        result: dict[str, object] = {}
-        with open(calib_path, encoding="utf-8") as f:
-            for raw_line in f:
-                raw_line = raw_line.strip()
-                if not raw_line or raw_line.startswith("#"):
-                    continue
-                key, _, value = raw_line.partition("=")
-                key = key.strip()
-                value = value.strip()
-
-                if key in ("cam0", "cam1"):
-                    # Parse matrix: [fx 0 cx; 0 fy cy; 0 0 1]
-                    mat_str = value.strip("[]")
-                    rows = mat_str.split(";")
-                    matrix = []
-                    for row in rows:
-                        matrix.append([float(x) for x in row.split()])
-                    result[key] = matrix
-                else:
-                    try:
-                        result[key] = float(value)
-                    except ValueError:
-                        result[key] = value
-
-        # Extract convenient intrinsic fields from cam0
-        if "cam0" in result:
-            cam0 = result["cam0"]
-            result["focal_x"] = cam0[0][0]
-            result["focal_y"] = cam0[1][1]
-            result["offset_x"] = cam0[0][2]
-            result["offset_y"] = cam0[1][2]
-
-        return result
+        return parse_middlebury_calibration(calib_path.read_text(encoding="utf-8"))
 
     def stereo_camera_pair(
         self, scene: str, resolution: str = "H"

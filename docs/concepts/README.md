@@ -11,6 +11,7 @@ The thesis is cited at the [start page](../README.md).
 | [Line descriptors](line-descriptors.md) | A row of numbers per segment, from the gradients in bands beside it, that is similar for the same line in two images. | Changed | [LBD Descriptor Benchmark](../results/line-descriptors.md)<br>**Not measured yet:** The left-right and the generic descriptors have tests, but no scores on photos. |
 | [Line detectors](line-detectors.md) | Nine detectors with presets, and four more, turn the edges of an image into line segments, by linking edge pixels, by growing regions or by voting. | Changed | [Detector Scores](../results/detector-scores.md) |
 | [Line graph](line-graph.md) | A graph of which segments meet, where and how certainly, and matching between two views that uses the segments around each segment. | New | [Line Graph Report](../results/line-graph.md) |
+| [Matching lines of two pictures and 3D lines](stereo-lines.md) | Match the lines of two pictures, and cut the planes through each camera and its image line to get 3D lines. | Changed | [Stereo Line Matching and 3D Lines Report](../results/stereo-lines.md)<br>**Not measured yet:** Pairs that are not rectified have tests with known lines, but no scores on photos. |
 
 <!-- /overview -->
 
