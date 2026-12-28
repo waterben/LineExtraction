@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import functools
 import io
@@ -212,11 +211,14 @@ class Change:
         ``"tools"``.
     :param keeps_selection: Whether a view may keep a selected line: the lines
         are the same, or were changed in place with their number kept.
+    :param from_listener: Whether a listener made the change while it was being
+        told of another one.
     """
 
     revision: int
     parts: frozenset[str]
     keeps_selection: bool
+    from_listener: bool = False
 
 
 def _locked[**P, R](
@@ -836,6 +838,8 @@ class Session:
         # how deep in changing calls, what they have changed so far, and the
         # lines there were before the outermost one
         self._depth = 0
+        # the changes whose listeners are running
+        self._telling = 0
         self._touched: set[str] = set()
         self._before: NDArray[np.float64] | None = None
         self._preset_file = _PRESET_FILE if preset_file is None else Path(preset_file)
@@ -899,10 +903,14 @@ class Session:
         """
         with self._lock:
             self._listeners.append(listener)
+        subscribed = True
 
         def unsubscribe() -> None:
-            with self._lock, contextlib.suppress(ValueError):
-                self._listeners.remove(listener)
+            nonlocal subscribed
+            with self._lock:
+                if subscribed:  # the same listener may have subscribed again
+                    subscribed = False
+                    self._listeners.remove(listener)
 
         return unsubscribe
 
@@ -921,12 +929,17 @@ class Session:
             parts=frozenset(self._touched),
             keeps_selection="image" not in self._touched
             and (in_place or _same_lines(before, after)),
+            from_listener=self._telling > 0,
         )
-        for listener in list(self._listeners):
-            try:
-                listener(change)
-            except Exception:  # a view's own fault, which the call outlives
-                _LOG.exception("a listener of the session failed")
+        self._telling += 1
+        try:
+            for listener in list(self._listeners):
+                try:
+                    listener(change)
+                except Exception:  # a view's own fault, which the call outlives
+                    _LOG.exception("a listener of the session failed")
+        finally:
+            self._telling -= 1
 
     @_changing
     def load_image(

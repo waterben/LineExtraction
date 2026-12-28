@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 from lsfm_analyzer import (
     DETECTORS,
+    Change,
     Lines,
     RequestHandler,
     Session,
@@ -670,6 +671,15 @@ class Installed(Tool):
         return Lines(view.lines[:1])
 
 
+class NamedLikeABuiltIn(Tool):
+    """A package's tool under a name the session brings."""
+
+    name = "Flip normals"
+
+    def run(self, view: ToolView) -> None:
+        """Do nothing."""
+
+
 def declaring(
     monkeypatch: pytest.MonkeyPatch,
     group: str = "lsfm_analyzer.tools",
@@ -743,6 +753,16 @@ class TestInstalledTools:
             assert f"cannot add the tool {name!r}" in caplog.text
         assert "cannot add the tool 'good'" not in caplog.text
         assert running.token not in caplog.text
+
+
+class TestInstalledNames:
+    def test_a_tool_named_like_a_built_in_one_is_logged(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        declaring(monkeypatch, taken=f"{__name__}:NamedLikeABuiltIn")
+        with caplog.at_level(logging.WARNING):
+            server._add_installed_tools(Session())
+        assert "cannot add the tool 'taken'" in caplog.text
 
 
 class TestInstalledDetectors:
@@ -877,6 +897,31 @@ class TestSharedSession:
             # the one that asked is not told: its next message is an answer
             header, _ = await ask(first, {"op": "steps", "id": 3})
             assert header["id"] == 3
+
+        run(steps())
+
+    def test_the_asking_tab_hears_what_a_listener_changes(
+        self, session: Session, serving: server.BackgroundServer
+    ) -> None:
+        def react(change: Change) -> None:
+            if not change.from_listener:
+                session.move_line(1, shift=1.0)
+
+        session.subscribe(react)
+
+        async def steps() -> None:
+            connection = await connect(serving)
+            await send(
+                connection, {"op": "move_line", "line": 0, "shift": 2.0, "id": 1}
+            )
+            first, _ = await receive(connection)
+            assert first == {
+                "changed": session.revision,
+                "edited": True,
+                "arrays": [],
+            }
+            answer, _ = await receive(connection)
+            assert answer["id"] == 1
 
         run(steps())
 

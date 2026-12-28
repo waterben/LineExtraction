@@ -76,11 +76,12 @@ Non-goals:
 
 - `Session.revision: int`, `Session.lock` (a context manager),
   `Session.subscribe(listener) -> unsubscribe`.
-- `Change(revision, parts, keeps_selection)`, exported by `lsfm_analyzer`.
+- `Change(revision, parts, keeps_selection, from_listener)`, exported by `lsfm_analyzer`.
 - `Session.csv() -> str`, `Session.latex(before, after) -> str`;
   `Matches.lines`, `(k, 6)`.
 - Requests `csv` (answers array `text`, UTF-8) and `latex` (buffers
   `before_values`, `before_lines`, `after_values`, `after_lines`, `float64`;
-  answers array `text`).
+  answers array `text`). `match_ground_truth` also answers array `lines`,
+  `(k, 6)`, so that a page exports the lines that were matched.
 - `BackgroundServer(..., session=None)`, `server.show(session=None, *, port,
   allowed_origins, open_browser)`.

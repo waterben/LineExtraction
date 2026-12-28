@@ -3327,6 +3327,34 @@ class TestChanges:
         assert changes == []
 
 
+class TestListeners:
+    """What a listener does, and ends."""
+
+    def test_a_listeners_own_change_is_marked(self) -> None:
+        session = detected(square_image())
+        changes: list[Change] = []
+
+        def react(change: Change) -> None:
+            changes.append(change)
+            if not change.from_listener:
+                session.move_line(0, shift=0.5)
+
+        session.subscribe(react)
+        session.move_line(0, shift=0.5)
+        session.move_line(0, shift=0.5)
+        assert [c.from_listener for c in changes] == [False, True, False, True]
+
+    def test_ending_a_subscription_twice_keeps_the_other(self) -> None:
+        session = detected(square_image())
+        changes: list[Change] = []
+        end = session.subscribe(changes.append)
+        session.subscribe(changes.append)
+        end()
+        end()
+        session.move_line(0, shift=0.5)
+        assert len(changes) == 1
+
+
 class TestThreads:
     """Calls of several threads run one after another."""
 

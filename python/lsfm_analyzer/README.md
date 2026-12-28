@@ -197,7 +197,9 @@ and `tools`. `change.keeps_selection` says that a view may keep a selected line:
 the lines are the same, or were changed in place with their number kept. A call
 that changes nothing reports nothing. A listener runs in the thread that made
 the change, while that thread holds the lock, so it has to be quick; what it
-raises is logged, and the call succeeds.
+raises is logged, and the call succeeds. `change.from_listener` says that a
+listener made the change while it was being told of another one; a front end
+tells that even to the page whose request started it.
 
 ### Saving results
 
@@ -618,7 +620,7 @@ profiles can hold NaN.
 | `select_ground_truth` | `name` | as `ground_truth` |
 | `clear_ground_truth` | | as `ground_truth` |
 | `evaluate` | [`threshold`] | `precision`, `recall`, `f1`, `sap`, `true_positives`, `false_positives`, `false_negatives`, `truth_count`; arrays `line_truth` of shape `(lines,)` and `truth_line` of shape `(truth_count,)`, `int32`, the partner's row or -1 |
-| `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, and `values` of shape `(k, 5)`, `float64`: see [Matches](#matches) |
+| `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, `values` of shape `(k, 5)` and `lines` of shape `(k, 6)`, `float64`: see [Matches](#matches) |
 | `compare_to_truth` | `truth`, `line`, both rows | array `values` of shape `(5,)`, `float64`, the distances signed |
 
 `load_ground_truth` takes the content of a [ground truth](#ground-truth) file as

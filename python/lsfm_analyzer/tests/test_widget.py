@@ -7,6 +7,7 @@ and what it sends is collected from its comm.
 from __future__ import annotations
 
 import base64
+import gc
 import io
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm_analyzer import AnalyzerError, Session, Tool, ToolView
+from lsfm_analyzer import AnalyzerError, Change, Session, Tool, ToolView
 from lsfm_analyzer.widget import AnalyzerWidget
 
 
@@ -405,6 +406,32 @@ class TestFollowing:
         assert [header for header, _ in second.answers()] == [
             {"changed": None, "edited": True}
         ]
+
+    def test_the_asking_view_hears_what_a_listener_changes(self) -> None:
+        widget = AnalyzerWidget(_pixels())
+        kernel = Kernel(widget)
+
+        def react(change: Change) -> None:
+            if not change.from_listener:
+                widget.session.move_line(1, shift=1.0)
+
+        widget.session.subscribe(react)
+        kernel.ask({"op": "move_line", "line": 0, "shift": 2.0, "id": "a:1"})
+
+        notices = [header for header, _ in kernel.answers()][1:]
+        assert [notice["changed"] for notice in notices] == ["a:1", None]
+
+    def test_a_refused_widget_is_collected_quietly(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        ignored: list[object] = []
+        monkeypatch.setattr(sys, "unraisablehook", ignored.append)
+
+        with pytest.raises(AnalyzerError):
+            AnalyzerWidget(detector="nope")
+        gc.collect()
+
+        assert ignored == []
 
     def test_a_closed_widget_hears_nothing(self) -> None:
         widget = AnalyzerWidget(_pixels())
