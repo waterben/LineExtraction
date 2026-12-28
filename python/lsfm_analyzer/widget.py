@@ -140,7 +140,10 @@ class AnalyzerWidget(anywidget.AnyWidget):
 
     def close(self) -> None:
         """Close the widget and its views; the session stays as it is."""
-        self._unsubscribe()
+        # a widget whose constructor was refused is closed too, when collected
+        unsubscribe = getattr(self, "_unsubscribe", None)
+        if unsubscribe is not None:
+            unsubscribe()
         super().close()
 
     @property
@@ -170,7 +173,9 @@ class AnalyzerWidget(anywidget.AnyWidget):
         """
         if not change.keeps_selection:
             self.selected = -1
-        notice: dict[str, object] = {"changed": getattr(self._asked, "id", None)}
+        # what a listener changes during a request is news to the asking view too
+        given = None if change.from_listener else getattr(self._asked, "id", None)
+        notice: dict[str, object] = {"changed": given}
         if change.keeps_selection:
             notice["edited"] = True
         due = getattr(self._asked, "due", None)

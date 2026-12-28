@@ -376,7 +376,11 @@ def _match_ground_truth(
 ) -> _Result:
     checks = {name: header[name] for name in _CHECK_FIELDS if name in header}
     found = session.match_ground_truth(**checks)
-    arrays = [_Array("pairs", found.pairs), _Array("values", found.values)]
+    arrays = [
+        _Array("pairs", found.pairs),
+        _Array("values", found.values),
+        _Array("lines", found.lines),
+    ]
     return {"matches": len(found.pairs)}, arrays
 
 

@@ -54,7 +54,7 @@ from tornado import netutil, web, websocket
 from tornado.httpserver import HTTPServer
 
 from lsfm_analyzer.protocol import RequestHandler
-from lsfm_analyzer.session import DETECTORS, Change, Session
+from lsfm_analyzer.session import _BUILT_IN, DETECTORS, Change, Session
 
 _LOG = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ _LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 _MAX_REQUEST = 128 * 1024 * 1024
 #: The longest text message, which holds a request's header.
 _MAX_HEADER = 1024 * 1024
-#: The most buffers a request announces; no operation takes more than one.
+#: The most buffers a request announces; no operation takes more than four.
 _MAX_BUFFERS = 8
 #: The longest body of an HTTP request: no address takes one.
 _MAX_BODY = 64 * 1024
@@ -89,7 +89,7 @@ def _add_installed_tools(session: Session) -> None:
 
     :param session: The session.
     """
-    known = {info.name for info in session.tools()}
+    known = {info.name for info in session.tools()} - {kind.name for kind in _BUILT_IN}
     for entry in entry_points(group=_TOOL_GROUP):
         try:
             tool = entry.load()
@@ -511,7 +511,10 @@ class BackgroundServer:
 
         Runs in the thread that changed the session.
         """
+        # what a listener changes during a request is news to the asking tab too
         asking = getattr(shared.asking, "socket", None)
+        if change.from_listener:
+            asking = None
         notice = json.dumps(
             {"changed": change.revision, "edited": change.keeps_selection, "arrays": []}
         )

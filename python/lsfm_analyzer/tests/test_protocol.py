@@ -1010,7 +1010,7 @@ class TestGroundTruth:
         strict, _ = ask(handler, {"op": "evaluate", "threshold": 0.5})
         assert strict["true_positives"] < 2
 
-    def test_the_matches_come_as_two_arrays(self) -> None:
+    def test_the_matches_come_with_their_lines(self) -> None:
         handler, session = measured()
         reply, arrays = ask(handler, {"op": "match_ground_truth", "distance": 3})
         expected = session.match_ground_truth(distance=3)
@@ -1018,9 +1018,11 @@ class TestGroundTruth:
         assert [a["shape"] for a in reply["arrays"]] == [
             [reply["matches"], 2],
             [reply["matches"], 5],
+            [reply["matches"], 6],
         ]
         np.testing.assert_array_equal(arrays["pairs"], expected.pairs)
         np.testing.assert_array_equal(arrays["values"], expected.values)
+        np.testing.assert_array_equal(arrays["lines"], expected.lines)
 
     def test_null_leaves_a_check_out(self) -> None:
         handler, session = measured()

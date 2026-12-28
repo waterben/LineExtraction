@@ -3178,8 +3178,7 @@ class Viewer {
         for (const name of Object.keys(FLIPS)) {
             this.find(name).disabled = !changeable;
         }
-        // the file is written from the page's own lines, which an unanswered edit
-        // is about to replace
+        // the session writes the file, which an unanswered edit is about to change
         this.find("csv").disabled =
             !this.detected || this.busy() || this.editing > 0;
         this.find("script").disabled = !this.hasImage || this.busy();
@@ -4431,7 +4430,7 @@ class Evaluation {
         try {
             const buffers = [before, matches].flatMap((set) => [
                 set.values.slice().buffer,
-                matchedLines(set).buffer,
+                set.matched.slice().buffer,
             ]);
             const reply = await this.bench.ask({ op: "latex" }, buffers);
             save("analysis.txt", textOf(reply), "text/plain");
@@ -4517,6 +4516,7 @@ class Evaluation {
                     pairs: new Int32Array(buffers[0]),
                     values: new Float64Array(buffers[1]),
                     lines: this.bench.lines(),
+                    matched: new Float64Array(buffers[2]),
                 };
                 this.last = "matches";
                 this.showResults();
@@ -4895,15 +4895,6 @@ function save(name, text, type) {
 /** The text that an answer holds as its array. */
 function textOf(reply) {
     return new TextDecoder().decode(reply.buffers[0]);
-}
-/** The line of each match, one row of six after another. */
-function matchedLines({ pairs, lines }) {
-    const matched = new Float64Array((pairs.length / 2) * 6);
-    for (let at = 0; at < pairs.length / 2; at += 1) {
-        const from = 6 * pairs[2 * at + 1];
-        matched.set(lines.subarray(from, from + 6), 6 * at);
-    }
-    return matched;
 }
 /** The gray image that an answer holds as one of its arrays. */
 function grayOf(reply, index) {
