@@ -1,5 +1,9 @@
 """Tests for the le_algorithm Python bindings."""
 
+import threading
+import time
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 
@@ -12,6 +16,35 @@ def _make_segment(
 ) -> le_geometry.LineSegment_f64:
     """Create a double-precision LineSegment from endpoint coordinates."""
     return le_geometry.LineSegment_f64.from_endpoints(x1, y1, x2, y2)
+
+
+def _ticks_during(call: Callable[[], object]) -> tuple[int, float]:
+    """Count how often a second Python thread runs while call() does.
+
+    :param call: The work to watch.
+    :return: The ticks of the other thread during the call, and its duration.
+    """
+    ticks: list[float] = []
+    running = threading.Event()
+    stop = threading.Event()
+
+    def tick() -> None:
+        while not stop.is_set():
+            ticks.append(time.perf_counter())
+            running.set()
+            time.sleep(0.001)
+
+    thread = threading.Thread(target=tick)
+    thread.start()
+    try:
+        assert running.wait(timeout=10)
+        begin = time.perf_counter()
+        call()
+        end = time.perf_counter()
+    finally:
+        stop.set()
+        thread.join()
+    return sum(begin < t < end for t in ticks), end - begin
 
 
 class TestLineMerge:
@@ -462,6 +495,77 @@ class TestPrecisionOptimize:
     def test_line_optimizer_backend_flag(self) -> None:
         # True only in a build with --//tools/bazel/features:cppoptlib=true.
         assert isinstance(le_algorithm.line_optimizer_has_cppoptlib, bool)
+
+
+def _ridge() -> np.ndarray:
+    """A magnitude image with a bright ridge on row 40."""
+    rows = np.arange(100, dtype=np.float64)[:, None]
+    return np.tile(100.0 * np.exp(-((rows - 40.0) ** 2) / 2.0), (1, 120)).astype(
+        np.float32
+    )
+
+
+class TestQualitySurface:
+    """Tests for PrecisionOptimize.surface."""
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    def test_grid_and_best_position(self, suffix: str) -> None:
+        segment = getattr(le_geometry, "LineSegment" + suffix)
+        line = segment.from_endpoints(20, 41, 100, 41)  # one pixel off
+        opt = le_algorithm.PrecisionOptimize({"search_range_d": 2.0})
+
+        values, value, shift, rotation, best = opt.surface(_ridge(), line, 9, 5)
+
+        assert values.dtype == np.float64
+        assert values.shape == (5, 9)  # rotations, shifts
+        assert values[2, 4] == value
+        assert abs(shift) == pytest.approx(1.0, abs=0.05)
+        assert rotation == pytest.approx(0.0, abs=0.05)
+        assert best > value
+        assert best == pytest.approx(100.0, rel=1e-2)
+        # half a pixel a column, so the ridge is the column two from the middle
+        assert int(np.argmax(values[2])) == (6 if shift > 0 else 2)
+
+    @pytest.mark.parametrize(("shifts", "rotations"), [(1, 3), (3, 0), (-5, 3)])
+    def test_grid_without_both_ends_raises(self, shifts: int, rotations: int) -> None:
+        opt = le_algorithm.PrecisionOptimize()
+        with pytest.raises(ValueError, match="samples"):
+            opt.surface(_ridge(), _make_segment(20, 40, 100, 40), shifts, rotations)
+
+    def test_other_magnitude_type_raises(self) -> None:
+        opt = le_algorithm.PrecisionOptimize()
+        image = np.zeros((50, 60), np.uint8)
+        with pytest.raises(ValueError, match="magnitude"):
+            opt.surface(image, _make_segment(10, 10, 40, 10), 3, 3)
+
+    def test_surface_lets_other_threads_run(self) -> None:
+        opt = le_algorithm.PrecisionOptimize()
+        mag = np.ones((1200, 1600), np.float32)
+        line = _make_segment(10, 10, 1590, 1190)
+
+        ticks, seconds = _ticks_during(lambda: opt.surface(mag, line, 101, 101))
+
+        # With the global lock held, the other thread gets at most a tick as
+        # the call begins and one as it ends.
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of surface"
+
+    @pytest.mark.parametrize("suffix", ["", "_f64"])
+    @pytest.mark.parametrize("name", ["optimize_line", "optimize_all"])
+    def test_optimizer_lets_other_threads_run(self, name: str, suffix: str) -> None:
+        segment = getattr(le_geometry, "LineSegment" + suffix)
+        mag = np.tile(_ridge(), (8, 12))
+        opt = le_algorithm.PrecisionOptimize(
+            {"mean_param": 0.005 if name == "optimize_line" else 1.0}
+        )
+        line = segment.from_endpoints(10, 41, 1400, 41)
+        calls: dict[str, Callable[[], object]] = {
+            "optimize_line": lambda: opt.optimize_line(mag, line),
+            "optimize_all": lambda: opt.optimize_all(mag, [line] * 500),
+        }
+
+        ticks, seconds = _ticks_during(calls[name])
+
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of {name}"
 
 
 # ===========================================================================

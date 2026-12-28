@@ -677,6 +677,28 @@ descs = opt.param_descriptions()  # dict of descriptions
 opt.set_params({"search_range_d": 3.0})  # ValueError for an unknown name
 ```
 
+### Quality Surface
+
+The mean magnitude the optimizer maximizes, on a grid around a line:
+
+```python
+opt = alg.PrecisionOptimize({"search_range_d": 2.0, "search_range_r": 3.0})
+values, value, shift, rotation, best = opt.surface(magnitude, segment, 41, 21)
+```
+
+`values` is a `float64` array of shape `(rotation_samples, shift_samples)`: the
+columns run over the shifts from `-search_range_d` to `search_range_d`, the rows
+over the rotations from `-search_range_r` to `search_range_r` (degrees), both
+ends included, and a cell of a line without a sample in the image is 0. `value`
+is the mean at the line, the middle of the grid for odd numbers of samples.
+`shift` (pixels), `rotation` (degrees) and `best` are what the optimizer finds
+from the line within the same ranges. Fewer than 2 samples, or a magnitude that
+is not `float32` or `int32`, raise a `ValueError`.
+
+`surface`, `optimize_line` and `optimize_all` release the Python interpreter
+lock while they work, so other threads keep running. Do not change the
+optimizer's parameters or the magnitude array from another thread meanwhile.
+
 ### Related Enums
 
 | Enum | Values | Description |

@@ -33,6 +33,7 @@ from lsfm_analyzer.session import (
     LayerImage,
     Parameter,
     Preprocessing,
+    QualitySurface,
     Session,
 )
 from lsfm_analyzer.tools import (
@@ -60,6 +61,7 @@ __all__ = [
     "Number",
     "Parameter",
     "Preprocessing",
+    "QualitySurface",
     "RequestHandler",
     "Session",
     "Tool",

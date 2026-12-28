@@ -14,6 +14,7 @@ This module exposes the image filter interface hierarchy to Python:
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
 - **Display mapping**: `to_display`, any single-channel array to 8 bit
+- **Gradient arrows**: `gradient_arrows`, one arrow per block of pixels
 
 Images are passed as NumPy arrays and automatically converted to/from `cv::Mat` via [cvnp](https://github.com/pthom/cvnp) — a Pybind11 type-caster that uses shared memory (zero-copy) for the conversion.
 
@@ -140,6 +141,33 @@ type or shape, or an empty array, raises a `ValueError`.
 - A constant array becomes all 0, and `lowest` equals `highest`.
 - NaN and infinity do not count for the range. NaN and `-inf` become 0, `+inf`
   becomes 255. An array without a finite value has the range `(0, 0)`.
+
+## Gradient Arrows
+
+`gradient_arrows(gx, gy, magnitude, cell, threshold, scaled)` gives one arrow
+per block of `cell` x `cell` pixels, along the block's mean gradient:
+
+```python
+grad = le_imgproc.SobelGradient()
+grad.process(img)
+arrows = le_imgproc.gradient_arrows(
+    grad.gx(), grad.gy(), grad.magnitude(), cell=8, threshold=10, scaled=True
+)  # float32 (n, 4): x1, y1, x2, y2
+```
+
+Pixel (x, y) is centered at (x, y). A block cut by the right or lower border
+averages the pixels it has. It is kept if its mean magnitude is above the
+threshold and its mean gradient is not zero. The arrow runs from center - v to
+center + v, pointing from dark to bright; v is the mean gradient over the largest
+mean-gradient length of all blocks, or over its own length with `scaled=False`,
+times `cell / 2`. The three arrays have one size and one channel of `int16`,
+`int32`, `float32` or `float64`; another type or size, or a cell below 1, raises
+a `ValueError`.
+
+`gradient_arrows` and `process` of the Sobel, Scharr and Prewitt gradients
+release the Python interpreter lock while they work, so other threads keep
+running. Do not change the arrays or use the same gradient object from another
+thread meanwhile.
 
 ## Type Presets
 

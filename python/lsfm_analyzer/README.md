@@ -75,6 +75,53 @@ session.undo()  # takes back the last step
 Path("repeat.py").write_text(session.script())
 ```
 
+The quality of a line, the mean linear Sobel magnitude of the prepared image
+along it, can be sampled around it:
+
+```python
+surface = session.quality_surface(0, shift=2.0, rotation=1.0, samples=41)
+surface.values  # float64, one row per rotation and one column per shift
+surface.value  # at the line as it is, the middle of the grid
+surface.best_shift, surface.best_rotation, surface.best_value  # the optimizer's
+```
+
+Shift and rotation mean what they do for a move, and `move=` samples around
+where a move would put the line. `shift` is above 0 and at most 20 pixels,
+`rotation` above 0 and at most 45 degrees, `samples` an odd number from 3 to
+101, and `interpolation` one of `nearest`, `nearest_round`, `bilinear` (the
+default) and `bicubic`. The best position is the one `Optimize position` with
+the same values would move the line to; a value of the grid can be higher. No
+line changes.
+
+The gradient of the prepared image can be had as arrows, without a detection:
+
+```python
+arrows = session.gradient_arrows(cell=4, threshold=10, scaled=True)
+arrows  # float32, (n, 4): x1, y1, x2, y2 in pixels
+```
+
+The image is cut into blocks of `cell` x `cell` pixels, `cell` from 1 (the
+default) to 100. A block whose mean Sobel magnitude is above `threshold` (10) has
+one arrow along its mean gradient, from the darker to the brighter side,
+centered on the block and at most as long as the block is wide. With
+`scaled=False` every arrow is that long.
+
+The values at single points of a line, and a profile with another sampling:
+
+```python
+# (len(offsets), len(positions)), float64
+values = session.line_samples(0, [0.0, 10.0, 20.0], [-2.0, 0.0, 2.0])
+mean, deviation = session.profile(
+    0, [-2, 0, 2], step=0.5, interpolation="bicubic"
+)
+```
+
+A position is a distance in pixels from the line's first end point towards its
+second, an offset one along its normal. A value is NaN where the interpolation
+cannot read the image. `profile` takes a sample every `step` pixels, 1 by
+default, and both take `interpolation`, `bilinear` by default, `layer` and
+`move`.
+
 A move shifts the line along its normal, rotates it by `rotate` degrees about
 its center, clockwise on screen, and then moves the first end point by `start`
 and the second by `end` along the line. Positive values move an end from the
@@ -304,7 +351,10 @@ profiles can hold NaN.
 | `layers` | | `layers`: `name`, `description` each |
 | `layer_image` | `layer` | one array of that name |
 | `layer_value` | `layer`, `x`, `y` | `value` |
-| `profile` | `line`, `offsets`, [`layer`], [`move`] | arrays `mean`, `deviation` |
+| `profile` | `line`, `offsets`, [`layer`], [`move`], [`step`], [`interpolation`] | arrays `mean`, `deviation` |
+| `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
+| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
+| `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
 | `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
 | `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | as `lines` |
@@ -319,8 +369,10 @@ profiles can hold NaN.
 A `repeat_steps` that a failing tool stops is answered with an error, although
 the steps before it have changed the lines: ask for `lines` again.
 
-`move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile
-is then sampled where that move would put the line.
+`move` is a dict with any of `shift`, `rotate`, `start` and `end`: the profile,
+the points or the surface are then sampled where that move would put the line. The `shift`
+of `surface` itself is the range of the shifts, not a move; see
+[Usage](#usage) for its values.
 
 Each of a tool's `parameters` has `name`, `type` (`"float"`, `"int"`, `"bool"`
 or `"str"`), `default`, `description`, `minimum`, `maximum` and `choices`, the
@@ -470,15 +522,21 @@ The page at the server's address is one view on one session:
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
   highest. The pointer reads the pixel's position and value.
+- **Arrows** of the gradient are drawn in green over the image and under the
+  lines while `arrows` beside `shown` is ticked, with the values `cell`,
+  `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
+  the prepared image: a new image or other preprocessing asks for them again, a
+  detection does not. The page starts with `cell` 8, so that they can be read
+  with the image fitted, where a session's default is 1.
 - **Inspect** a line: click it in the image or in the table below. It is marked
-  in both, and its profile is drawn, the mean and deviation of the shown image
-  or layer along the line shifted by -5 to 5 pixels. A new detection drops the
-  selection.
+  in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
+  deviation of the shown image or layer along the line shifted by -5 to 5
+  pixels. A new detection drops the selection.
 - **Change** the selected line, in the tab `Lines` or in the image, **improve**
   and filter the lines, and **run tools**, as described below.
 
-The file button, the status line, errors, the shown layer and the pointer's
-value stay above the tabs. The arrow keys, Home and End go from tab to tab.
+The file button, the status line, errors, the shown layer, the arrows and the
+pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
 
 The status line counts the lines and states the time from sending the detection
 to drawing its lines. The page needs a browser with WebGL2. An image wider or
@@ -486,13 +544,54 @@ higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
 
+### The profile of a line
+
+Ticking `full` above the profile makes room for all of it, of the shown image or
+layer:
+
+- **Values.** `range`, 5 pixels to either side by default, from 1 to 50; `per
+  px`, the offsets per pixel, 1, up to 40; `every`, the pixels between two
+  samples along the line, 1, at least 0.1; and the interpolation, `bilinear`.
+  They apply to the folded profile too, and a value outside its range is set to
+  the nearest one inside.
+- **Across** the line: the mean over the offsets, the deviation around it, and
+  in red the cross-section, the values at one position.
+- **Along** the line: its own values, at offset 0, with the position marked. A
+  line with more than 10,000 samples is shown by 10,000, spaced evenly.
+- **Position.** The slider under the plots chooses it, as a share of the line's
+  length from its first end point, so that it stays when another line is
+  selected. Beside the slider is the value of the line there, and a red line
+  across the range marks the place in the image.
+
+Unticked, neither the values along the line nor a cross-section are asked for.
+
+### The quality surface
+
+`Surface`, beside `Profile`, draws the [quality surface](#usage) of the selected
+line: the mean linear Sobel magnitude of the prepared image along it, over a
+grid of shifts and rotations, as filled and meshed cells colored from blue to
+red by their height.
+
+- **Values.** `shift (px)` and `rotation`, the range to either side, 1 and 1;
+  `samples` on each, 41; and the interpolation, `bilinear`.
+- **Marks.** A white dot is the line as it is, a magenta one the position
+  `Optimize position` with the same values would move it to. Both are written
+  below, with the least and the largest value of the grid.
+- **Turning.** Dragging turns the surface about its upright axis and tilts it,
+  from the side to the top; **Reset view** goes back. No turn asks the server
+  for anything.
+
+The surface follows the selected line and a move that is not kept yet. It is
+asked for only while it is shown, one request at a time, as the profile is not
+while the surface is.
+
 ### Changing lines
 
 The tab `Lines` changes the selected line by a shift along its normal, a
 rotation and a move of either end, as [a session does](#usage). Each has a
 slider, reaching 2 pixels, 5 degrees and 10 pixels either way, and a number
-field, which takes larger values. The image and the profile show the moved line
-while the values change; the table keeps the line as it is. **Keep** makes the
+field, which takes larger values. The image, the profile and the surface show
+the moved line while the values change; the table keeps the line as it is. **Keep** makes the
 move a step and **Reset** drops it. Selecting another line, a flip, a drag or a
 tool keeps the move first; **Undo**, a detection or a changed setting drops it.
 
@@ -652,6 +751,10 @@ for this.
 - Added noise cannot be seeded.
 - The detectors are those of `le_lsd`; the ones of `lsfm-contrib` are not
   offered.
+- Gradient arrows are refused where `cell` would cut the image into more than
+  ten million blocks, from about 10 megapixels at a cell of 1.
+- `line_samples` gives at most ten million values. A profile takes at most ten
+  million samples along its line and a hundred million over all offsets.
 - The server takes a message of up to 128 MiB, a widget's view an upload of up to
   10 MiB; load a larger image [in Python](#notebook-widget).
 - The server is for one person on their own machine: it listens on the loopback
@@ -671,6 +774,16 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
 `mag` meets the target. The `dir` layer of `LsdEL` and `LsdEP` does not.
+
+The benchmark also times the requests of the gradient arrows and the quality
+surface, the first one, which computes the Sobel gradient, and with the gradient
+kept. At 2 megapixels, on four cores:
+
+| Request | First | Gradient kept | Answer |
+| --- | --- | --- | --- |
+| `arrows` with the defaults | 88 ms | 84 ms | 13 MB, 830,000 arrows |
+| `surface`, 41 samples, a line of 186 px | 7 ms | 1 ms | 13 kB |
+| `surface`, 101 samples, the same line | 9 ms | 4 ms | 82 kB |
 
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur

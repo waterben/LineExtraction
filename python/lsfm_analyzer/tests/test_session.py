@@ -17,6 +17,7 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
+import le_algorithm
 import le_geometry
 import le_imgproc
 import le_lsd
@@ -1818,6 +1819,455 @@ class TestProfile:
         for without in (Session(), loaded(step_image()), session):
             with pytest.raises(AnalyzerError, match="detect"):
                 without.profile(0, [0.0], layer=layer)
+
+
+def beside_the_edge() -> Session:
+    """Detect the step edge and set its first line one pixel beside it.
+
+    The Sobel magnitude is at its largest in the columns 119 and 120.
+
+    :return: The session.
+    """
+    session = detected(step_image())
+    session.set_line(0, 118.0, 30.0, 118.0, 150.0)
+    return session
+
+
+class TestQualitySurface:
+    """The quality of a line is sampled over shift and rotation."""
+
+    def test_a_line_beside_an_edge_has_its_best_position_on_it(self) -> None:
+        session = beside_the_edge()
+        surface = session.quality_surface(0, shift=2.0)
+        assert surface.values.shape == (41, 41)
+        assert surface.values.dtype == np.float64
+        best = session.moved_line(0, shift=surface.best_shift)
+        assert 118.9 < best[0] < 120.1
+        assert abs(surface.best_rotation) < 0.25
+        assert surface.best_value > surface.value
+
+    def test_the_middle_of_the_grid_is_the_line(self) -> None:
+        surface = beside_the_edge().quality_surface(0, samples=5)
+        assert surface.values[2, 2] == surface.value
+
+    def test_the_grid_has_the_shifts_and_rotations_of_a_move(self) -> None:
+        session = beside_the_edge()
+        grid = session.quality_surface(0, shift=2.0, rotation=3.0, samples=5)
+        # rows are rotations and columns shifts, both from one end to the other
+        for row, col in ((0, 0), (0, 4), (4, 1), (1, 3)):
+            move = {"shift": col - 2.0, "rotate": (row - 2) * 1.5}
+            moved = session.quality_surface(0, samples=3, move=move)
+            assert grid.values[row, col] == pytest.approx(moved.value)
+
+    def test_it_is_what_the_optimizer_of_the_library_gives(self) -> None:
+        session = beside_the_edge()
+        lines = session.lines
+        assert lines is not None
+        x1, y1, x2, y2, nx, ny = lines[0]
+        ends = (ny * x1 - nx * y1, ny * x2 - nx * y2)
+        segment = le_geometry.LineSegment_f64(
+            nx, ny, nx * x1 + ny * y1, min(ends), max(ends)
+        )
+        gradient = le_imgproc.SobelGradient()
+        gradient.process(session.prepared_image)
+        optimizer = le_algorithm.PrecisionOptimize(
+            {"search_range_d": 2.0, "search_range_r": 3.0, "interpolation": 3}
+        )
+        expected = optimizer.surface(np.asarray(gradient.magnitude()), segment, 7, 7)
+        surface = session.quality_surface(
+            0, shift=2.0, rotation=3.0, samples=7, interpolation="bicubic"
+        )
+        np.testing.assert_array_equal(surface.values, expected[0])
+        given = (surface.value, surface.best_shift, surface.best_rotation)
+        assert (*given, surface.best_value) == expected[1:]
+
+    def test_the_best_position_is_where_the_tool_puts_the_line(self) -> None:
+        session = beside_the_edge()
+        best = session.quality_surface(0, shift=2.0, rotation=1.0)
+        moved = session.moved_line(0, shift=best.best_shift, rotate=best.best_rotation)
+        session.run_tool(
+            "Optimize position", {"shift": 2.0, "selected_only": True}, selected=0
+        )
+        lines = session.lines
+        assert lines is not None
+        np.testing.assert_allclose(lines[0], moved, atol=1e-6)
+
+    def test_it_changes_no_line(self) -> None:
+        session = beside_the_edge()
+        before = (session.lines, session.steps)
+        session.quality_surface(0, move={"shift": 1.0, "rotate": 5.0})
+        np.testing.assert_array_equal(session.lines, before[0])
+        assert session.steps == before[1]
+
+    def test_a_move_is_sampled_without_keeping_it(self) -> None:
+        session = beside_the_edge()
+        move = {"shift": -1.0, "rotate": 2.0, "start": 3.0}
+        moved = session.quality_surface(0, samples=5, move=move)
+        session.move_line(0, **move)
+        kept = session.quality_surface(0, samples=5)
+        np.testing.assert_array_equal(moved.values, kept.values)
+        assert moved.value == kept.value
+
+    def test_the_gradient_is_kept_until_the_image_changes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        made = []
+        kind = le_imgproc.SobelGradient
+
+        def counted() -> le_imgproc.SobelGradient:
+            made.append(True)
+            return kind()
+
+        session = beside_the_edge()
+        monkeypatch.setattr(le_imgproc, "SobelGradient", counted)
+        sharp = session.quality_surface(0)
+        session.quality_surface(0)
+        session.detect()
+        session.quality_surface(0)
+        assert len(made) == 1
+        session.set_preprocessing(blur=2.0)
+        session.detect()
+        blurred = session.quality_surface(0)
+        assert len(made) == 2
+        assert blurred.values.max() < sharp.values.max()
+        session.load_image(square_image())
+        session.detect()
+        session.quality_surface(0)
+        assert len(made) == 3
+
+    @pytest.mark.parametrize(
+        ("values", "message"),
+        [
+            ({"samples": 40}, "samples"),
+            ({"samples": 1}, "samples"),
+            ({"samples": 103}, "samples"),
+            ({"samples": 10**30 + 1}, "samples"),
+            ({"samples": 41.0}, "samples"),
+            ({"samples": True}, "samples"),
+            ({"samples": None}, "samples"),
+            ({"shift": 0}, "shift"),
+            ({"shift": -1.0}, "shift"),
+            ({"shift": 20.5}, "shift"),
+            ({"shift": float("nan")}, "shift"),
+            ({"shift": "1"}, "shift"),
+            ({"rotation": 0.0}, "rotation"),
+            ({"rotation": 46}, "rotation"),
+            ({"rotation": None}, "rotation"),
+            ({"interpolation": "linear"}, "interpolation"),
+            ({"interpolation": 2}, "interpolation"),
+            ({"move": {"up": 1.0}}, "up"),
+            ({"move": {"end": -1000.0}}, "length"),
+        ],
+    )
+    def test_a_grid_that_cannot_be_is_refused(
+        self, values: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            beside_the_edge().quality_surface(0, **values)
+
+    def test_the_largest_grid_is_taken(self) -> None:
+        surface = beside_the_edge().quality_surface(
+            0, shift=20, rotation=45, samples=np.int64(101)
+        )
+        assert surface.values.shape == (101, 101)
+        assert np.isfinite(surface.values).all()
+
+    def test_a_grid_that_reads_too_much_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = beside_the_edge()
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_SURFACE_READS", 1000)
+        with pytest.raises(AnalyzerError, match="samples"):
+            session.quality_surface(0, samples=101)
+
+    def test_no_surface_without_a_line(self) -> None:
+        for without in (Session(), loaded(step_image())):
+            with pytest.raises(AnalyzerError, match="detect"):
+                without.quality_surface(0)
+        with pytest.raises(AnalyzerError, match="line"):
+            beside_the_edge().quality_surface(10**6)
+
+
+class TestGradientArrows:
+    """Gradient arrows are computed from the prepared image."""
+
+    def test_a_step_edge_has_arrows_to_the_brighter_side(self) -> None:
+        arrows = loaded(step_image()).gradient_arrows()
+        assert arrows.dtype == np.float32 and arrows.ndim == 2
+        assert arrows.shape[0] >= 180 and arrows.shape[1] == 4
+        x1, y1, x2, y2 = arrows.T
+        np.testing.assert_array_equal(y1, y2)
+        assert (x2 > x1).all()
+        assert ((x1 >= 118) & (x2 <= 121)).all()
+
+    def test_a_flat_image_has_none(self) -> None:
+        flat = np.full((20, 30), 90, dtype=np.uint8)
+        assert loaded(flat).gradient_arrows(threshold=0).shape == (0, 4)
+
+    def test_they_are_those_of_the_library(self) -> None:
+        image = noise_image((40, 60))
+        gradient = le_imgproc.SobelGradient()
+        gradient.process(image)
+        planes = (gradient.gx(), gradient.gy(), gradient.magnitude())
+        session = loaded(image)
+        np.testing.assert_array_equal(
+            session.gradient_arrows(),
+            le_imgproc.gradient_arrows(*planes, 1, 10.0, True),
+        )
+        np.testing.assert_array_equal(
+            session.gradient_arrows(cell=np.int64(5), threshold=200, scaled=False),
+            le_imgproc.gradient_arrows(*planes, 5, 200.0, False),
+        )
+
+    def test_they_follow_the_prepared_image(self) -> None:
+        session = loaded(step_image())
+        sharp = session.gradient_arrows()
+        session.set_preprocessing(blur=2.0)
+        blurred = session.gradient_arrows()
+        assert len(blurred) > len(sharp)
+        session.load_image(np.full((20, 30), 90, dtype=np.uint8))
+        assert len(session.gradient_arrows()) == 0
+
+    def test_they_need_no_detection_and_change_nothing(self) -> None:
+        session = beside_the_edge()
+        before = (session.lines, session.steps)
+        session.gradient_arrows(cell=100, threshold=0)
+        np.testing.assert_array_equal(session.lines, before[0])
+        assert session.steps == before[1]
+
+    @pytest.mark.parametrize(
+        ("values", "message"),
+        [
+            ({"cell": 0}, "cell"),
+            ({"cell": 101}, "cell"),
+            ({"cell": 10**30}, "cell"),
+            ({"cell": 1.5}, "cell"),
+            ({"cell": True}, "cell"),
+            ({"cell": None}, "cell"),
+            ({"threshold": -1}, "threshold"),
+            ({"threshold": float("nan")}, "threshold"),
+            ({"threshold": float("inf")}, "threshold"),
+            ({"threshold": "10"}, "threshold"),
+            ({"scaled": 1}, "scaled"),
+            ({"scaled": "yes"}, "scaled"),
+            ({"scaled": None}, "scaled"),
+        ],
+    )
+    def test_a_faulty_value_is_refused(
+        self, values: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            loaded(step_image()).gradient_arrows(**values)
+
+    def test_a_cell_that_gives_too_many_blocks_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # the step image has 180 x 240 pixels, 36 x 48 blocks of 5
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_ARROWS", 36 * 48)
+        session = loaded(step_image())
+        session.gradient_arrows(cell=5)
+        with pytest.raises(AnalyzerError, match="larger cell"):
+            session.gradient_arrows(cell=4)
+
+    def test_no_arrows_without_an_image(self) -> None:
+        with pytest.raises(AnalyzerError, match="no image"):
+            Session().gradient_arrows()
+
+
+def ramp_image() -> NDArray[np.uint8]:
+    """Draw an image whose value is its row, 60 brighter right of column 120.
+
+    :return: A gray image of 180 rows and 240 columns.
+    """
+    image = np.repeat(np.arange(180, dtype=np.uint8)[:, np.newaxis], 240, axis=1)
+    image[:, 120:] += 60
+    return image
+
+
+class TestLineSamples:
+    """A line is sampled at points."""
+
+    def test_along_an_edge_the_values_are_those_of_its_side(self) -> None:
+        session = detected(step_image())
+        session.set_line(0, 125.0, 30.0, 125.0, 150.0)
+        values = session.line_samples(0, [0.0, 7.5, 120.0], [0.0])
+        assert values.dtype == np.float64
+        np.testing.assert_array_equal(values, [[210.0, 210.0, 210.0]])
+
+    def test_a_cross_section_has_both_sides(self) -> None:
+        session = detected(step_image())
+        session.set_line(0, 119.5, 30.0, 119.5, 150.0)
+        values = session.line_samples(0, [60.0], [-5.0, 5.0])
+        assert values.shape == (2, 1)
+        # a positive offset goes with the line's normal
+        lines = session.lines
+        assert lines is not None
+        expected = [40.0, 210.0] if lines[0, 4] > 0 else [210.0, 40.0]
+        np.testing.assert_array_equal(values[:, 0], expected)
+
+    @pytest.mark.parametrize("flipped", [False, True])
+    def test_a_position_counts_from_the_first_end_point(self, flipped: bool) -> None:
+        session = detected(ramp_image())
+        # the line runs upwards and downwards: one of the two is against the
+        # direction of the library's segment, whichever normal it has
+        for first, second in ((120.0, 20.0), (20.0, 120.0)):
+            session.set_line(0, 50.0, first, 50.0, second)
+            if flipped:  # the other normal, the same order of the end points
+                session.run_tool("Flip normals")
+                session.run_tool("Flip direction")
+            step = 10.0 if second > first else -10.0
+            values = session.line_samples(0, [0.0, 10.0, 100.0], [0.0])
+            np.testing.assert_allclose(values[0], [first, first + step, second])
+
+    @pytest.mark.parametrize("layer", [None, "mag"])
+    @pytest.mark.parametrize(
+        "interpolation", ["nearest", "nearest_round", "bilinear", "bicubic"]
+    )
+    def test_they_are_those_of_the_library(
+        self, layer: str | None, interpolation: str
+    ) -> None:
+        session = detected(square_image())
+        session.set_line(0, 30.3, 28.0, 80.0, 33.7)
+        lines = session.lines
+        assert lines is not None
+        x1, y1, x2, y2, nx, ny = lines[0]
+        ends = (ny * x1 - nx * y1, ny * x2 - nx * y2)
+        segment = le_geometry.LineSegment_f64(
+            nx, ny, nx * x1 + ny * y1, min(ends), max(ends)
+        )
+        positions = np.array([0.0, 3.25, 40.0])
+        along = positions if ends[0] < ends[1] else abs(ends[1] - ends[0]) - positions
+        offsets = [-2.0, 0.25]
+        image = (
+            session.prepared_image
+            if layer is None
+            else layer_of("LsdCC", session.prepared_image, layer)
+        )
+        expected = le_geometry.line_samples_f64(
+            np.ascontiguousarray(image),
+            segment,
+            along,
+            np.array(offsets),
+            interpolation,
+        )
+        values = session.line_samples(
+            0, positions, offsets, layer=layer, interpolation=interpolation
+        )
+        np.testing.assert_allclose(values, expected)
+
+    def test_beyond_the_border_there_is_no_value(self) -> None:
+        values = detected(step_image()).line_samples(0, [0.0, 1e300], [0.0, -1000.0])
+        assert np.isfinite(values[0, 0])
+        assert np.isnan(values[0, 1]) and np.isnan(values[1]).all()
+
+    def test_no_points_give_no_values(self) -> None:
+        session = detected(step_image())
+        assert session.line_samples(0, [], [0.0, 1.0]).shape == (2, 0)
+        assert session.line_samples(0, [0.0, 1.0], []).shape == (0, 2)
+
+    def test_a_move_is_sampled_without_keeping_it(self) -> None:
+        session = detected(step_image())
+        before = session.lines
+        move = {"shift": 3.0, "rotate": 4.0, "start": 5.0}
+        values = session.line_samples(0, [0.0, 50.0], [-2.0, 2.0], move=move)
+        np.testing.assert_array_equal(session.lines, before)
+        session.move_line(0, **move)
+        kept = session.line_samples(0, [0.0, 50.0], [-2.0, 2.0])
+        np.testing.assert_array_equal(values, kept)
+
+    @pytest.mark.parametrize(
+        ("positions", "offsets", "values", "message"),
+        [
+            (1.0, [0.0], {}, "positions"),
+            (["1"], [0.0], {}, "positions"),
+            ([float("nan")], [0.0], {}, "positions"),
+            ([0.0], None, {}, "offsets"),
+            ([0.0], [float("inf")], {}, "offsets"),
+            ([0.0], [0.0], {"interpolation": "linear"}, "interpolation"),
+            ([0.0], [0.0], {"interpolation": None}, "interpolation"),
+            ([0.0], [0.0], {"layer": "nothing"}, "layer"),
+            ([0.0], [0.0], {"move": {"up": 1.0}}, "up"),
+            (np.zeros(10_001), np.zeros(1000), {}, "ten million"),
+        ],
+    )
+    def test_a_faulty_request_is_refused(
+        self,
+        positions: Any,
+        offsets: Any,
+        values: dict[str, Any],
+        message: str,
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            detected(step_image()).line_samples(0, positions, offsets, **values)
+
+    def test_no_samples_without_a_line(self) -> None:
+        with pytest.raises(AnalyzerError, match="detect"):
+            loaded(step_image()).line_samples(0, [0.0], [0.0])
+        with pytest.raises(AnalyzerError, match="line"):
+            detected(step_image()).line_samples(10**6, [0.0], [0.0])
+
+
+class TestProfileSampling:
+    """The profile takes a sample distance and an interpolation."""
+
+    def test_the_default_is_a_sample_every_pixel_and_bilinear(self) -> None:
+        session = detected(noise_image((60, 80)))
+        offsets = [-1.5, 0.0, 2.0]
+        for given, default in zip(
+            session.profile(0, offsets, step=1, interpolation="bilinear"),
+            session.profile(0, offsets),
+        ):
+            np.testing.assert_array_equal(given, default)
+
+    def test_they_are_those_of_the_library(self) -> None:
+        session = detected(noise_image((60, 80)))
+        session.set_line(0, 10.0, 12.0, 60.0, 31.0)
+        lines = session.lines
+        assert lines is not None
+        x1, y1, x2, y2, nx, ny = lines[0]
+        ends = (ny * x1 - nx * y1, ny * x2 - nx * y2)
+        segment = le_geometry.LineSegment_f64(
+            nx, ny, nx * x1 + ny * y1, min(ends), max(ends)
+        )
+        offsets = [-1.5, 0.0, 2.0]
+        expected = le_geometry.line_profile_f64(
+            session.prepared_image, segment, np.array(offsets), 0.25, "bicubic"
+        )
+        given = session.profile(0, offsets, step=0.25, interpolation="bicubic")
+        np.testing.assert_array_equal(given[0], expected[0])
+        np.testing.assert_array_equal(given[1], expected[1])
+        assert not np.array_equal(given[0], session.profile(0, offsets)[0])
+
+    @pytest.mark.parametrize(
+        ("values", "message"),
+        [
+            ({"step": 0}, "step"),
+            ({"step": -1.0}, "step"),
+            ({"step": float("nan")}, "step"),
+            ({"step": "1"}, "step"),
+            ({"step": None}, "step"),
+            ({"step": 1e-9}, "step"),
+            ({"step": 5e-324}, "step"),
+            ({"interpolation": "cubic"}, "interpolation"),
+        ],
+    )
+    def test_a_faulty_sampling_is_refused(
+        self, values: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            detected(step_image()).profile(0, [0.0], **values)
+
+    def test_too_many_samples_over_all_offsets_are_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = detected(step_image())
+        session.set_line(0, 100.0, 40.0, 100.0, 139.0)
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_PROFILE_SAMPLES", 1000)
+        session.profile(0, np.zeros(10))
+        with pytest.raises(AnalyzerError, match="samples"):
+            session.profile(0, np.zeros(11))
+        with pytest.raises(AnalyzerError, match="samples"):
+            session.profile(0, np.zeros(6), step=0.5)
 
 
 if __name__ == "__main__":

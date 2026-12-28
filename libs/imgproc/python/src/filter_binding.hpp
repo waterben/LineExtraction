@@ -52,6 +52,10 @@ void bind_core_types(py::module_& m);
 /// @param m The pybind11 module to add bindings to
 void bind_display(py::module_& m);
 
+/// @brief Bind gradient_arrows, one arrow per block of a gradient image.
+/// @param m The pybind11 module to add bindings to
+void bind_gradient_arrows(py::module_& m);
+
 // ============================================================================
 // Templated: filter interface and concrete class bindings
 // ============================================================================

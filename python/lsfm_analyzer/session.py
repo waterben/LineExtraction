@@ -32,6 +32,7 @@ from lsfm_analyzer.tools import (
     Tool,
     ToolInfo,
     ToolView,
+    _INTERPOLATIONS,
     declared,
     describe,
     segment_of,
@@ -71,6 +72,28 @@ _WIDE_MODES = ("I", "F")
 
 #: How many of the last steps a session can undo.
 _UNDO_STEPS = 50
+
+#: The widest shift in pixels and rotation in degrees of a quality surface.
+_SURFACE_RANGES = {"shift": 20.0, "rotation": 45.0}
+
+#: The most samples a quality surface has along each of its ranges.
+_SURFACE_SAMPLES = 101
+
+#: The most pixels a quality surface reads, over all its positions of a line.
+_MAX_SURFACE_READS = 1_000_000_000
+
+#: The widest and highest block of gradient arrows, in pixels.
+_MAX_CELL = 100
+
+#: The most blocks, and so arrows, one image is cut into.
+_MAX_ARROWS = 10_000_000
+
+#: The most values the points of a line have.
+_MAX_POINTS = 10_000_000
+
+#: The most samples along one line a profile takes, and over all its offsets.
+_MAX_LINE_SAMPLES = 10_000_000
+_MAX_PROFILE_SAMPLES = 100_000_000
 
 #: A line of at most this many pixels has no length.
 _MIN_LENGTH = 1e-9
@@ -171,6 +194,29 @@ class LayerImage:
     pixels: NDArray[np.uint8]
     lowest: float
     highest: float
+
+
+@dataclass(frozen=True, eq=False)
+class QualitySurface:
+    """The quality of a line over shifts and rotations of it.
+
+    The quality is the mean linear Sobel magnitude of the prepared image along
+    the line.
+
+    :param values: Float64, one row per rotation and one column per shift, both
+        from minus to plus their range.
+    :param value: The quality of the line as it is.
+    :param best_shift: The shift in pixels the precision optimizer finds from
+        the line within the ranges.
+    :param best_rotation: Its rotation in degrees.
+    :param best_value: The quality there, which a value of the grid can exceed.
+    """
+
+    values: NDArray[np.float64]
+    value: float
+    best_shift: float
+    best_rotation: float
+    best_value: float
 
 
 @dataclass(frozen=True)
@@ -361,22 +407,23 @@ def _is_none_selected(value: object) -> bool:
     return value is None or (isinstance(value, (int, np.integer)) and value == -1)
 
 
-def _offsets(values: object) -> NDArray[np.float64]:
-    """Check the sideways offsets of a profile.
+def _numbers(name: str, values: object) -> NDArray[np.float64]:
+    """Check a list of offsets or positions.
 
+    :param name: What the numbers are.
     :param values: A list or one-dimensional array of numbers.
-    :return: The offsets in double precision.
+    :return: The numbers in double precision.
     :raises AnalyzerError: If the values are no such list, or one is not finite.
     """
     try:
         array = np.asarray(values)
     except (TypeError, ValueError) as error:  # a ragged list
-        raise AnalyzerError(f"offsets are a list of numbers: {error}") from error
+        raise AnalyzerError(f"{name} are a list of numbers: {error}") from error
     if array.ndim == 1 and array.dtype.kind in "iuf":
-        offsets = array.astype(np.float64)
-        if np.isfinite(offsets).all():
-            return offsets
-    raise AnalyzerError(f"offsets are a list of finite numbers, not {values!r}")
+        numbers = array.astype(np.float64)
+        if np.isfinite(numbers).all():
+            return numbers
+    raise AnalyzerError(f"{name} are a list of finite numbers, not {values!r}")
 
 
 def _finite(name: str, value: object) -> float:
@@ -397,6 +444,50 @@ def _finite(name: str, value: object) -> float:
         if math.isfinite(result):
             return result
     raise AnalyzerError(f"{name} is a finite number, not {value!r}")
+
+
+def _range(name: str, value: object) -> float:
+    """Check one of the ranges of a quality surface.
+
+    :param name: ``"shift"`` or ``"rotation"``.
+    :param value: Its value.
+    :return: The value as a float.
+    :raises AnalyzerError: If it is no number above 0 within the limit.
+    """
+    number = _finite(name, value)
+    most = _SURFACE_RANGES[name]
+    if not 0 < number <= most:
+        raise AnalyzerError(f"{name} is above 0 and at most {most:g}, not {value!r}")
+    return number
+
+
+def _samples(value: object) -> int:
+    """Check the number of samples of a quality surface.
+
+    :param value: The number.
+    :return: The number as an int.
+    :raises AnalyzerError: If it is no odd whole number from 3 to the limit.
+    """
+    if _inside(value, _SURFACE_SAMPLES + 1):
+        number: int = int(value)  # type: ignore[call-overload]
+        if number >= 3 and number % 2:
+            return number
+    raise AnalyzerError(
+        f"samples is an odd number from 3 to {_SURFACE_SAMPLES}, not {value!r}"
+    )
+
+
+def _interpolation(value: object) -> str:
+    """Check the name of an interpolation.
+
+    :param value: The name.
+    :return: The name.
+    :raises AnalyzerError: If it is none.
+    """
+    if isinstance(value, str) and value in _INTERPOLATIONS:
+        return str(value)
+    offered = ", ".join(_INTERPOLATIONS)
+    raise AnalyzerError(f"interpolation is one of {offered}, not {value!r}")
 
 
 def _checked_move(move: object) -> dict[str, float]:
@@ -512,6 +603,8 @@ class Session:
         self._noisy: NDArray[np.uint8] | None = None
         self._prepared: NDArray[np.uint8] | None = None
         self._preprocessing = Preprocessing()
+        # the Sobel gradient of the prepared image, once something asked for it
+        self._gradient: le_imgproc.SobelGradient | None = None
         # one instance per detector that was chosen, made on first use
         self._instances: dict[str, le_lsd.LsdBase_f64] = {}
         self._lines: NDArray[np.float64] | None = None
@@ -551,6 +644,7 @@ class Session:
         noisy = _scaled_noisy(gray, self._preprocessing)
         prepared = _blurred(noisy, self._preprocessing.blur)
         self._image, self._noisy, self._prepared = gray, noisy, prepared
+        self._gradient = None
         self._drop_lines()
         self._repeatable = []
 
@@ -614,6 +708,7 @@ class Session:
                 noisy = _scaled_noisy(self._image, new)
             self._prepared = _blurred(noisy, new.blur)
             self._noisy = noisy
+            self._gradient = None
             self._drop_lines()
         self._preprocessing = new
 
@@ -621,6 +716,19 @@ class Session:
         if self._prepared is None:
             raise AnalyzerError("no image is loaded")
         return self._prepared
+
+    def _sobel(self) -> le_imgproc.SobelGradient:
+        """Give the Sobel gradient of the prepared image.
+
+        :return: The gradient, computed once for every prepared image.
+        :raises AnalyzerError: If no image is loaded.
+        """
+        image = self._loaded()
+        if self._gradient is None:
+            gradient = le_imgproc.SobelGradient()
+            gradient.process(image)
+            self._gradient = gradient
+        return self._gradient
 
     @property
     def detector(self) -> str:
@@ -807,6 +915,22 @@ class Session:
         move = {"shift": shift, "rotate": rotate, "start": start, "end": end}
         return _moved(lines[index], _checked_move(move))
 
+    def _placed(
+        self, line: object, move: Mapping[str, float] | None
+    ) -> NDArray[np.float64]:
+        """Give the row of a line, or where a move would put it.
+
+        :param line: The line's row in the lines.
+        :param move: The values of a move, ``None`` for none.
+        :return: The row, not to be written into.
+        :raises AnalyzerError: As :meth:`moved_line`.
+        """
+        lines, index = self._row(line)
+        row: NDArray[np.float64] = lines[index]
+        if move is not None:
+            row = _moved(row, _checked_move(move))
+        return row
+
     def move_line(
         self,
         line: int | np.integer[Any],
@@ -874,6 +998,106 @@ class Session:
         self._commit(
             changed, f"Set line {index}", f"session.set_line({index}, {values})"
         )
+
+    def quality_surface(
+        self,
+        line: int | np.integer[Any],
+        *,
+        shift: float = 1.0,
+        rotation: float = 1.0,
+        samples: int | np.integer[Any] = 41,
+        interpolation: str = "bilinear",
+        move: Mapping[str, float] | None = None,
+    ) -> QualitySurface:
+        """Sample the quality of a line around it, and change nothing.
+
+        The quality is what the tool ``Optimize position`` maximizes. A shift
+        and a rotation mean what they do for :meth:`moved_line`.
+
+        :param line: The line's row in :attr:`lines`.
+        :param shift: The shifts run from minus to plus this, in pixels, above 0
+            and at most 20.
+        :param rotation: As ``shift``, in degrees and at most 45.
+        :param samples: How many shifts and how many rotations, odd, from 3 to
+            101.
+        :param interpolation: ``"nearest"``, ``"nearest_round"``,
+            ``"bilinear"`` or ``"bicubic"``.
+        :param move: Sample around where this move would put the line, as for
+            :meth:`profile`.
+        :return: The surface, in arrays of its own.
+        :raises AnalyzerError: If there are no lines, the line is none, a value
+            is out of its range, or as :meth:`moved_line` for the move.
+        """
+        row = self._placed(line, move)
+        optimizer = le_algorithm.PrecisionOptimize(
+            {
+                "search_range_d": _range("shift", shift),
+                "search_range_r": _range("rotation", rotation),
+                "interpolation": _INTERPOLATIONS.index(_interpolation(interpolation)),
+            }
+        )
+        count = _samples(samples)
+        segment, _ = segment_of(row)
+        magnitude = np.asarray(self._sobel().magnitude())
+        # only the part of a line inside the image is read
+        reach = min(segment.end - segment.start, math.hypot(*magnitude.shape))
+        if count * count * reach > _MAX_SURFACE_READS:
+            raise AnalyzerError(
+                f"{count} samples read too much of a line this long: take fewer"
+            )
+        values, *found = optimizer.surface(magnitude, segment, count, count)
+        return QualitySurface(np.array(values, dtype=np.float64), *found)
+
+    def gradient_arrows(
+        self,
+        *,
+        cell: int | np.integer[Any] = 1,
+        threshold: float = 10.0,
+        scaled: bool = True,
+    ) -> NDArray[np.float32]:
+        """Compute arrows of the Sobel gradient of the prepared image.
+
+        One arrow per square block of pixels, along the block's mean gradient and
+        centered on it, as ``le_imgproc.gradient_arrows`` makes them. No
+        detection is needed.
+
+        :param cell: Width and height of a block in pixels, from 1 to 100.
+        :param threshold: A block has an arrow if its mean magnitude is above
+            this, at least 0; a step of one gray value has the magnitude 4.
+        :param scaled: Length by the gradient's length, the longest as long as a
+            block is wide; without it every arrow is that long.
+        :return: A new float32 array (n, 4): x1, y1, x2, y2 in pixels, from the
+            darker to the brighter side.
+        :raises AnalyzerError: If no image is loaded, a value is none of these,
+            or the cell cuts the image into more than ten million blocks.
+        """
+        if not (_inside(cell, _MAX_CELL + 1) and cell >= 1):
+            raise AnalyzerError(
+                f"cell is a whole number from 1 to {_MAX_CELL}, not {cell!r}"
+            )
+        size: int = int(cell)
+        least = _finite("threshold", threshold)
+        if least < 0:
+            raise AnalyzerError(f"threshold is at least 0, not {threshold!r}")
+        if not isinstance(scaled, (bool, np.bool_)):
+            raise AnalyzerError(f"scaled is true or false, not {scaled!r}")
+        height, width = self._loaded().shape
+        blocks = math.ceil(height / size) * math.ceil(width / size)
+        if blocks > _MAX_ARROWS:
+            raise AnalyzerError(
+                f"cell {size} cuts the image into {blocks} blocks, more than "
+                f"{_MAX_ARROWS}: take a larger cell"
+            )
+        gradient = self._sobel()
+        arrows = le_imgproc.gradient_arrows(
+            gradient.gx(),
+            gradient.gy(),
+            gradient.magnitude(),
+            size,
+            least,
+            bool(scaled),
+        )
+        return np.array(arrows, dtype=np.float32).reshape(-1, 4)
 
     def add_tool(self, tool: Tool | type[Tool]) -> None:
         """Offer a tool; it replaces an added one of the same name.
@@ -1201,12 +1425,14 @@ class Session:
         *,
         layer: str | None = None,
         move: Mapping[str, float] | None = None,
+        step: float = 1.0,
+        interpolation: str = "bilinear",
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Sample mean and deviation along a line shifted sideways.
 
         For each offset the line is moved by that many pixels along its normal,
-        a negative offset against it, and sampled every pixel with linear
-        interpolation, as ``le_geometry.line_profile`` does.
+        a negative offset against it, and sampled every ``step`` pixels, as
+        ``le_geometry.line_profile`` does.
 
         :param line: The line's row in :attr:`lines`.
         :param offsets: The sideways offsets in pixels.
@@ -1214,22 +1440,80 @@ class Session:
             the prepared image.
         :param move: Sample where this move would put the line, any of the
             values of :meth:`moved_line` by name; ``None`` for the line as it is.
+        :param step: Pixels between two samples along the line, above 0.
+        :param interpolation: ``"nearest"``, ``"nearest_round"``,
+            ``"bilinear"`` or ``"bicubic"``.
         :return: Mean and standard deviation, two new arrays with one entry per
             offset. Both entries are NaN where no sample lies in the image, and
             for a line without a direction.
         :raises AnalyzerError: If there are no lines, the line or an offset is
-            none, as :meth:`moved_line` for the move, or as :meth:`layer_image`
-            for the layer.
+            none, as :meth:`moved_line` for the move, as :meth:`layer_image`
+            for the layer, or if the step is not above 0 or so small that it
+            takes more than ten million samples along the line or a hundred
+            million over all offsets.
         """
-        lines, index = self._row(line)
-        row = lines[index]
-        if move is not None:
-            row = _moved(row, _checked_move(move))
-        shifts = _offsets(offsets)
+        row = self._placed(line, move)
+        shifts = _numbers("offsets", offsets)
+        distance = _finite("step", step)
+        if distance <= 0:
+            raise AnalyzerError(f"step is above 0, not {step!r}")
+        chosen = _interpolation(interpolation)
         image = self._loaded() if layer is None else self._layer(layer)
         segment, _ = segment_of(row)
-        mean, deviation = le_geometry.line_profile_f64(image, segment, shifts)
+        # only the part of a line inside the image has samples
+        reach = min(segment.end - segment.start, math.hypot(*image.shape))
+        samples = reach / distance + 1
+        if samples > _MAX_LINE_SAMPLES or samples * len(shifts) > _MAX_PROFILE_SAMPLES:
+            raise AnalyzerError(
+                f"step {distance:g} and {len(shifts)} offsets take too many "
+                "samples: a larger step or fewer offsets"
+            )
+        mean, deviation = le_geometry.line_profile_f64(
+            image, segment, shifts, distance, chosen
+        )
         return mean, deviation
+
+    def line_samples(
+        self,
+        line: int | np.integer[Any],
+        positions: Sequence[float] | NDArray[np.floating | np.integer],
+        offsets: Sequence[float] | NDArray[np.floating | np.integer],
+        *,
+        layer: str | None = None,
+        interpolation: str = "bilinear",
+        move: Mapping[str, float] | None = None,
+    ) -> NDArray[np.float64]:
+        """Sample the values at points along and across a line.
+
+        :param line: The line's row in :attr:`lines`.
+        :param positions: Distances in pixels from the line's first end point
+            towards its second; they may lie beyond either.
+        :param offsets: Distances in pixels along the line's normal, against it
+            if negative.
+        :param layer: As for :meth:`profile`.
+        :param interpolation: As for :meth:`profile`.
+        :param move: As for :meth:`profile`.
+        :return: A new float64 array (len(offsets), len(positions)), NaN where
+            the interpolation cannot read the image.
+        :raises AnalyzerError: If there are no lines, the line, a position or an
+            offset is none, as :meth:`moved_line` for the move, as
+            :meth:`layer_image` for the layer, or for more than ten million
+            values.
+        """
+        row = self._placed(line, move)
+        along = _numbers("positions", positions)
+        across = _numbers("offsets", offsets)
+        if len(along) * len(across) > _MAX_POINTS:
+            raise AnalyzerError(
+                f"{len(along)} positions and {len(across)} offsets are more than "
+                "ten million values"
+            )
+        chosen = _interpolation(interpolation)
+        image = self._loaded() if layer is None else self._layer(layer)
+        segment, backwards = segment_of(row)
+        if backwards:  # the library counts from the row's second end point
+            along = segment.end - segment.start - along
+        return le_geometry.line_samples_f64(image, segment, along, across, chosen)
 
     def _layer(self, name: str) -> NDArray[np.generic]:
         """Get a layer of the last detection, computing only that one.

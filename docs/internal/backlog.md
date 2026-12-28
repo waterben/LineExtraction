@@ -39,8 +39,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **3D surface, arrows and the full profile.** The image as a 3D surface,
-  arrows of the gradient, and the profile of a line along and across it.
 - **Profiles, detectors and display.** The sliders of the application's profile
   panel, such as detail and gap tolerance, where the page has presets and single
   parameters only; the detector variants the bindings lack, ED, ES, Hough, eight

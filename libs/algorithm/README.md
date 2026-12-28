@@ -542,6 +542,24 @@ std::vector<lsfm::LineSegment<double>> refined;
 auto mean_magnitudes = optimizer.optimize_copy(gradient_magnitude, segments, refined);
 ```
 
+#### Quality Surface
+
+`surface(magnitude, line, shift_samples, rotation_samples)` shows why a line is
+where the optimizer puts it: the mean magnitude it maximizes, on a grid over
+`search_range_d` (columns) and `search_range_r` (rows), both ends included, with
+the same interpolation and sampling. A cell is the line shifted along its normal
+and then rotated about its center; a line without a sample in the image reads as
+0. The result also has the value at the line (the middle cell for an odd number
+of samples) and the shift, rotation in degrees and value the optimizer finds from
+there. At least 2 samples each and a `CV_32FC1` or `CV_32SC1` magnitude, or it
+throws `std::invalid_argument`. The rows are computed with `cv::parallel_for_`.
+
+```cpp
+optimizer.value("search_range_d", 2.0);
+const auto surface = optimizer.surface(gradient_magnitude, segments[0], 41, 41);
+const double middle = surface.values.at<double>(20, 20);  // == surface.value
+```
+
 ### ImageAnalyzer
 
 Analyzes an image to extract measurable properties (contrast, noise level,

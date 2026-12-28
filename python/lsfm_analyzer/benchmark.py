@@ -1,9 +1,13 @@
-"""Time a detection through the request interface against the bare one.
+"""Time a detection and the quality views through the request interface.
 
 The bare time is ``detect`` of an ``le_lsd`` detector. The other is one
 ``detect`` request that answers with the lines and one layer, its header
 written as JSON. Both run in turns on the same image of 2 megapixels, and the
 medians are compared. The target is an answer that takes at most a fifth longer.
+
+The quality views have no target: an ``arrows`` request and a ``surface``
+request with 41 and with 101 samples, of the longest line, are timed too, each
+for the first time, which computes the Sobel gradient, and with it kept.
 
     bazel run --config=release //python/lsfm_analyzer:benchmark
 """
@@ -104,8 +108,60 @@ def measure(
     return count, statistics.median(bare_times), statistics.median(request_times)
 
 
+def _answered(handler: RequestHandler, header: dict[str, object]) -> int:
+    """Ask a request and write its header as JSON, as a host does.
+
+    :param handler: The handler to ask.
+    :param header: The request's header.
+    :return: The bytes of the answer's buffers.
+    :raises RuntimeError: If it is not answered with ``ok``.
+    """
+    reply, buffers = handler.handle(header)
+    json.dumps(reply, allow_nan=False)
+    if reply["status"] != "ok":
+        raise RuntimeError(reply["error"])
+    return sum(buffer.nbytes for buffer in buffers)
+
+
+def measure_views(
+    image: NDArray[np.uint8], repeats: int
+) -> list[tuple[str, float, float, int]]:
+    """Time the requests of the quality views.
+
+    :param image: The gray image.
+    :param repeats: How many times each request runs with the gradient kept.
+    :return: Per request its name, the milliseconds of the first one, which
+        computes the gradient, the median of the further ones and the bytes of
+        the answer.
+    """
+    session = Session()
+    session.load_image(image)
+    lines = session.detect()
+    longest = int(np.hypot(*(lines[:, 2:4] - lines[:, :2]).T).argmax())
+    length = float(np.hypot(*(lines[longest, 2:4] - lines[longest, :2])))
+    surface: dict[str, object] = {"op": "surface", "line": longest}
+    requests: list[tuple[str, dict[str, object]]] = [
+        ("arrows", {"op": "arrows"}),
+        (f"surface 41, line of {length:.0f} px", {**surface, "samples": 41}),
+        (f"surface 101, line of {length:.0f} px", {**surface, "samples": 101}),
+    ]
+    handler = RequestHandler(session)
+    measured = []
+    for name, header in requests:
+        # another image drops the kept gradient
+        session.load_image(image)
+        session.detect()
+        first = _milliseconds(lambda: _answered(handler, header))
+        times = []
+        for _ in range(repeats):
+            times.append(_milliseconds(lambda: _answered(handler, header)))
+        size = _answered(handler, header)
+        measured.append((name, first, statistics.median(times), size))
+    return measured
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Measure every detector and write a table.
+    """Measure every detector and the quality views and write two tables.
 
     :param argv: The command line without the program, ``None`` for the
         process's own.
@@ -128,6 +184,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{name:<10} {lines:>6} {bare:>8.1f} {request:>10.1f} "
             f"{request / bare:>6.2f}\n"
         )
+    sys.stdout.write(
+        f"\n{'request':<30} {'first ms':>8} {'median ms':>9} {'bytes':>9}\n"
+    )
+    for name, first, median, size in measure_views(image, args.repeats):
+        sys.stdout.write(f"{name:<30} {first:>8.1f} {median:>9.1f} {size:>9}\n")
     return 0
 
 
