@@ -76,7 +76,7 @@ another number format, and no work for a layer or a table row nobody looks at.
   fixing if the web version replaces it.
 - **The two York Urban scripts write different photos into one folder.** The
   photos of `setup_york_urban.sh` differ from those of
-  `setup_york_urban_lines.sh`, so the scores in `results.md` come out only with
+  `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`

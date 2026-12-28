@@ -159,6 +159,13 @@ Two facts change how to work here:
      A component may keep an `ARCHITECTURE.md` beside its `README.md` as the
      map of its internals, held to its fixed sections by
      `make architecture-check`.
+     A new algorithm comes with its page in `docs/concepts/`, and a new or
+     changed result with its report in `docs/results/`: the data, the
+     commands, and the values before and after. What behaves differently
+     from the thesis also gets a line in `docs/since-the-thesis.md`.
+     `make docs-pages` writes the overviews, and `make docs-pages-check`
+     fails on a concept with neither a report nor a reason
+     ([how to add one](docs/README.md#adding-to-it)).
   2. **Never reference planning material from anything that survives the
      merge.** Product code, code comments, package `README.md` files, tracked
      documents under `docs/`, test names and test comments must not cite a plan

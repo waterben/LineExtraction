@@ -1,4 +1,4 @@
-"""The check of the concept and result pages, on a small tree."""
+"""The check of the concept and result pages, on a small tree and on this one."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import pytest
 
 from tools.quality import docs_pages
 from tools.quality.docs_pages import CONCEPTS, END, RESULTS, START
+
+ROOT = Path(__file__).resolve().parents[3]
 
 CONCEPT = """---
 summary: Lines from edges.
@@ -65,6 +67,10 @@ def _edit(path: Path, old: str, new: str) -> None:
     text = path.read_text()
     assert old in text
     path.write_text(text.replace(old, new))
+
+
+def test_the_repository_pages_pass() -> None:
+    assert docs_pages.check(ROOT) == []
 
 
 def test_the_overviews_link_each_page_and_its_report(root: Path) -> None:

@@ -152,7 +152,7 @@ and runtime per difficulty level.
 > **Extensive documentation:** See [`tools/LBD_BENCHMARK.md`](tools/LBD_BENCHMARK.md)
 > for full architecture details, methodology, output format, and extension guide.
 >
-> **Latest results:** See [`reports/lbd_benchmark_report.md`](reports/lbd_benchmark_report.md).
+> **Latest results:** See [LBD Descriptor Benchmark](../../docs/results/line-descriptors.md).
 
 ### Prerequisites
 
@@ -196,7 +196,7 @@ and the visible corners of a rendered 3D scene. It prints precision and recall
 beside those of randomly placed junctions, and for photos also for junctions
 with longer segments only.
 
-> **Latest results:** See [`reports/line_graph_report.md`](reports/line_graph_report.md).
+> **Latest results:** See [Line Graph Report](../../docs/results/line-graph.md).
 
 ### Prerequisites
 
@@ -224,7 +224,7 @@ alone, with the graph descriptor added, and with `LineGraphMatcher`. It scores
 the ranked matches on ten HPatches sequences of buildings, on photos of eight ETH3D
 scenes with depth and on rendered views of a 3D scene, by average precision, best F1 and the precision of the 30 best.
 
-> **Latest results:** See [`reports/line_graph_report.md`](reports/line_graph_report.md#matching).
+> **Latest results:** See [Line Graph Report](../../docs/results/line-graph.md#matching).
 
 ### Prerequisites
 
@@ -316,8 +316,7 @@ Dependencies are managed in the project's [pyproject.toml](../../pyproject.toml)
 ## Related
 
 - [LBD Benchmark Documentation](tools/LBD_BENCHMARK.md) — Extensive documentation for the LBD benchmark and comparison scripts
-- [LBD Benchmark Report](reports/lbd_benchmark_report.md) — Latest benchmark results
-- [Line Graph Report](reports/line_graph_report.md) — Junction scores and graph matching on photos and rendered views
+- [Results](../../docs/results/README.md) — The reports measured with these tools
 - [evaluation/performance](../performance/) — C++ performance benchmarks (generates CSV results)
 - [evaluation/thesis](../thesis/) — C++ precision evaluations (generates CSV and image results)
 - [libs/lfd](../../libs/lfd/) — C++ LBD descriptor implementation
