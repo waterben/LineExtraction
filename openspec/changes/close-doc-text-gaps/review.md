@@ -1,3 +1,23 @@
+## 2026-12-28 -- fresh-context reviewer (task loop) -- cc804a8.. -- WP-002 Describe the classes and detectors that had no description
+
+`fix` findings and no `decide` finding. All are fixed in this commit, or put on
+the backlog where the reviewer said so.
+
+1. `libs/lsd/README.md` said the precise sub-pixel flags refine the points; with
+   the default estimator they change nothing.
+2. `libs/lsd/README.md` called every threshold a share of the largest gradient
+   magnitude; only the two NMS thresholds are.
+3. `libs/lsd/README.md` called `th_dir` the gradient direction; it is the edge
+   direction.
+4. Wrong statements near what this work package documents, in files outside the
+   tasks' `Change:` lists: the `fit_line_segments` docstring example returned
+   nothing; the multiview docstrings promised an empty result for every
+   degenerate case; `lsd_fbw.hpp`'s brief was cut off; the LSD example and its
+   README misdescribed `LsdCP` and named a class that does not exist;
+   `libs/geometry/README.md` built a segment in a way that does not compile.
+5. Backlog: the 3D names in `libs/geometry/python/README.md` and the precise
+   sub-pixel flags.
+
 ## 2026-12-28 -- fresh-context reviewer (task loop) -- 6a2963e.. -- WP-001 Correct what the documentation says wrongly
 
 Five `fix` findings, no `decide` finding. All are fixed in this commit.

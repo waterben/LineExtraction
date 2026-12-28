@@ -61,6 +61,13 @@ values before and after. Figures come from data anyone can get.
 - **Notebooks for what is new:** matching by the line graph, the coverage score, the
   test of lines against chance, and the color gradient.
 
+- **The 3D part of `libs/geometry/python/README.md`** uses names the binding does not
+  have: the constructor and properties of `LineSegment3`, and methods of `Line3` and
+  `Plane`.
+- **The precise sub-pixel flags of `LsdEL`, `LsdEP` and `LsdLd`** (`*_USE_PRECISE_SPE`)
+  change nothing with their default estimator, `PixelEstimator`, though the header
+  comments and `libs/lsd/python/README.md` say they refine the points.
+
 ### Concept pages
 
 Each page brings its report, or the reason why there is none yet.

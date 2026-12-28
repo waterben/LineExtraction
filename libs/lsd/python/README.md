@@ -57,7 +57,7 @@ for seg in segments:
 | Class | Algorithm | Key Parameters |
 |-------|-----------|----------------|
 | `LsdCC` | Connected Components | `th_low`, `th_high`, `min_pix`, `max_gap`, `err_dist`, `flags` |
-| `LsdCP` | Connected Pairs | `th_low`, `th_high`, `min_pix`, `max_gap`, `err_dist`, `pat_tol`, `flags` |
+| `LsdCP` | Connected components with patterns | `th_low`, `th_high`, `min_pix`, `max_gap`, `err_dist`, `pat_tol`, `flags` |
 | `LsdBurns` | Burns gradient regions | `th_low`, `th_high`, `min_pix`, `part_num`, `flags` |
 | `LsdFBW` | Fast region growing | `th_low`, `th_high`, `min_pix`, `ang_th`, `flags` |
 | `le_lsd_contrib.LsdFGioi` | LSD of Grompone von Gioi et al., AGPL-3.0 | `quant`, `ang_th`, `log_eps`, `density_th`, `n_bins` |
@@ -326,6 +326,35 @@ seg2 = le_geometry.LineSegment.from_endpoints(10, 20, 90, 80)
 
 See [le_geometry](../../geometry/python/README.md) for the complete
 `Line` and `LineSegment` API reference.
+
+## Contour Points to Line Segments
+
+`fit_line_segments` fits segments to ordered contour points, without running a
+detector on an image. It splits the points where they leave the line between the ends
+of a part by more than `split_distance` pixels and fits a line to each part.
+
+```python
+import cv2
+import numpy as np
+import le_lsd
+
+mask = np.zeros((100, 100), dtype=np.uint8)
+mask[20:80, 30:70] = 255
+contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+
+segments = le_lsd.fit_line_segments(contours[0], split_distance=2.0, min_pixels=6, closed=True)
+for seg in segments:
+    print(seg.start_point(), seg.end_point())
+```
+
+The values shown are the defaults. The points are an `(N, 2)` or `(N, 1, 2)` array of
+`int32`; fractions of other number types are cut off. A part with fewer than
+`min_pixels` points gives no segment, so pass every pixel of a contour
+(`CHAIN_APPROX_NONE`), not only its corners. With `closed=True` the last point is
+joined to the first, and the contour is cut there and at the point farthest from the
+first, so a side that runs through the first point comes out in two segments. Pass
+`closed=False` for an open polyline. `fit_line_segments_f64` returns
+`LineSegment_f64`.
 
 ## Line Graph
 

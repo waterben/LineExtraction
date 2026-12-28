@@ -24,18 +24,21 @@ Depends: none
 
 Depends: WP-001
 
-- [ ] 2.1 LsdCC, LsdCP, LsdFBW, LsdEL and LsdEP each have a section with parameters and an example
+- [x] 2.1 LsdCC, LsdCP, LsdFBW, LsdEL and LsdEP each have a section with parameters and an example
   - Test: none -- prose; each example is compiled and run once outside the tree
   - Change: `libs/lsd/README.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
-- [ ] 2.2 LineUncertainty, MultiviewStereo and fit_line_segments are described with an example
+  - Outcome: `python3 -m tools.ci.targets run docs-pages-check` and `lint-spell` passed. The `cpp` blocks of the five new sections were extracted from the README, compiled in a temporary package with `bazel build //zz_wp002_scratch/...` and run on `resources/windmill.jpg` (exit 0, each finds segments), since removed. Names and defaults were read from `values()`. The comparison table's `LsdFBW` row now says region growing; a `LsdHough`/`LsdLdES` example for 2.3 was checked in the same build. `bazel test //libs/lsd/python:all` passed, 3 of 3.
+- [x] 2.2 LineUncertainty, MultiviewStereo and fit_line_segments are described with an example
   - Test: none -- prose; each example is compiled or run once outside the tree
   - Change: `libs/lsd/README.md`, `libs/geometry/README.md`, `libs/lsd/python/README.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
-- [ ] 2.3 LsdEDTA and LsdLdES have a description of how to use them
+  - Outcome: `python3 -m tools.ci.targets run docs-pages-check` and `lint-spell` passed. The `LineUncertainty` and `MultiviewStereo` examples were compiled from the READMEs and run in a temporary package (exit 0; the triangulation returns (-1,-1,5) to (1,1,5) as its comment says), since removed. The `fit_line_segments` example ran with `uv run python` after `bindings-env` and prints the four sides. Probes confirmed the stated limits: a degenerate track gives a non-empty result, and corner-only contours give no segment.
+- [x] 2.3 LsdEDTA and LsdLdES have a description of how to use them
   - Test: none -- prose; the LsdLdES example is compiled and run once outside the tree
   - Change: `libs/lsd/README.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+  - Outcome: `python3 -m tools.ci.targets run docs-pages-check` passed. The `LsdLdES` example compiled and ran in the temporary package (exit 0). A program using `LsdEDTA` was built there and fails to link with `undefined symbol: DetectLinesByED`, as the README says; the package is removed.
 
 ## 3. WP-003 Document the Python package lsfm
 
