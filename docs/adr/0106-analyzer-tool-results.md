@@ -1,4 +1,4 @@
-# ADR 0105: A tool of the analyzer shows results as data of fixed kinds
+# ADR 0106: A tool of the analyzer shows results as data of fixed kinds
 
 Status: Accepted
 Date: 2026-12-28

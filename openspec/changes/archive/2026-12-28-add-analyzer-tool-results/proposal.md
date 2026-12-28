@@ -36,7 +36,7 @@ Non-goals:
   `session.py`, `protocol.py`, `server.py`, `widget.py`, tests, `README.md`
 - `Session.run_tool` returns a tuple, before `None`
 - No new dependency
-- Documents: `python/lsfm_analyzer/README.md`, `docs/adr/0105-analyzer-tool-results.md`
+- Documents: `python/lsfm_analyzer/README.md`, `docs/adr/0106-analyzer-tool-results.md`
 - Lister terms: `lsfm_analyzer`, `run_tool`, `AnalyzerWidget`
 
 ## Decisions
