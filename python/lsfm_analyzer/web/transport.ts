@@ -139,10 +139,42 @@ export function bytesOf(buffer: Binary): ArrayBuffer {
 }
 
 /**
- * The most bytes of buffers a view sends: Jupyter takes 10 MiB in one message
- * and drops the kernel's connection on a larger one. The rest is for the header.
+ * The most bytes of buffers in one message: Jupyter takes 10 MiB and drops the
+ * kernel's connection on a larger one. The rest is for the header.
  */
 const MAX_SENT = 10 * 1024 * 1024 - 64 * 1024;
+
+/** The most bytes of buffers a view uploads, as the widget takes them. */
+const MAX_UPLOAD = 128 * 1024 * 1024;
+
+/**
+ * Cut the bytes of buffers, one after the other, into parts of one message
+ * each, and hand every part on.
+ */
+function inParts(
+  buffers: readonly ArrayBuffer[],
+  size: number,
+  send: (bytes: ArrayBuffer, part: number, parts: number) => void,
+): void {
+  const total = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+  const parts = Math.ceil(total / size);
+  let buffer = 0;
+  let at = 0;
+  for (let part = 0; part < parts; part++) {
+    const bytes = new Uint8Array(Math.min(size, total - part * size));
+    for (let filled = 0; filled < bytes.length; ) {
+      const share = Math.min(bytes.length - filled, buffers[buffer].byteLength - at);
+      bytes.set(new Uint8Array(buffers[buffer], at, share), filled);
+      filled += share;
+      at += share;
+      if (at === buffers[buffer].byteLength) {
+        buffer += 1;
+        at = 0;
+      }
+    }
+    send(bytes.buffer, part, parts);
+  }
+}
 
 /**
  * Talk to the session of a widget over the notebook's messages. Every view of a
@@ -164,7 +196,8 @@ export function widgetTransport(
   model.on("msg:custom", receive);
   return {
     request(header, buffers = []) {
-      if (buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0) > MAX_SENT) {
+      const size = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+      if (size > MAX_UPLOAD) {
         const [what, method] =
           header.op === "load_ground_truth"
             ? ["file", "load_ground_truth"]
@@ -174,13 +207,23 @@ export function widgetTransport(
             ? "write the tables in Python with widget.session.latex()"
             : `load a larger ${what} in Python with widget.session.${method}()`;
         return Promise.reject(
-          new Error(`a notebook takes an upload up to 10 MiB; ${instead}`),
+          new Error(`a notebook takes an upload up to 128 MiB; ${instead}`),
         );
       }
       const id = `${own}:${++last}`;
       return new Promise<Reply>((resolve) => {
         waiting.set(id, resolve);
-        model.send({ ...header, id }, undefined, [...buffers]);
+        if (size <= MAX_SENT) {
+          model.send({ ...header, id }, undefined, [...buffers]);
+          return;
+        }
+        // sent at once, so that no other request comes between the parts
+        const sizes = buffers.map((buffer) => buffer.byteLength);
+        inParts(buffers, MAX_SENT, (bytes, part, parts) => {
+          const upload = part === 0 ? { part, parts, sizes } : { part, parts };
+          const content = part === 0 ? { ...header, id, upload } : { id, upload };
+          model.send(content, undefined, [bytes]);
+        });
       });
     },
     sent: (id) => String(id).startsWith(`${own}:`),

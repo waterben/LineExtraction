@@ -1659,6 +1659,27 @@ function bytesOf(buffer) {
   return view.slice().buffer;
 }
 var MAX_SENT = 10 * 1024 * 1024 - 64 * 1024;
+var MAX_UPLOAD = 128 * 1024 * 1024;
+function inParts(buffers, size, send) {
+  const total = buffers.reduce((sum, buffer2) => sum + buffer2.byteLength, 0);
+  const parts = Math.ceil(total / size);
+  let buffer = 0;
+  let at = 0;
+  for (let part = 0; part < parts; part++) {
+    const bytes = new Uint8Array(Math.min(size, total - part * size));
+    for (let filled = 0; filled < bytes.length; ) {
+      const share = Math.min(bytes.length - filled, buffers[buffer].byteLength - at);
+      bytes.set(new Uint8Array(buffers[buffer], at, share), filled);
+      filled += share;
+      at += share;
+      if (at === buffers[buffer].byteLength) {
+        buffer += 1;
+        at = 0;
+      }
+    }
+    send(bytes.buffer, part, parts);
+  }
+}
 function widgetTransport(model) {
   const own = Math.random().toString(36).slice(2);
   const waiting = /* @__PURE__ */ new Map();
@@ -1673,17 +1694,27 @@ function widgetTransport(model) {
   model.on("msg:custom", receive);
   return {
     request(header, buffers = []) {
-      if (buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0) > MAX_SENT) {
+      const size = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+      if (size > MAX_UPLOAD) {
         const [what, method] = header.op === "load_ground_truth" ? ["file", "load_ground_truth"] : ["image", "load_image"];
         const instead = header.op === "latex" ? "write the tables in Python with widget.session.latex()" : `load a larger ${what} in Python with widget.session.${method}()`;
         return Promise.reject(
-          new Error(`a notebook takes an upload up to 10 MiB; ${instead}`)
+          new Error(`a notebook takes an upload up to 128 MiB; ${instead}`)
         );
       }
       const id = `${own}:${++last}`;
       return new Promise((resolve) => {
         waiting.set(id, resolve);
-        model.send({ ...header, id }, void 0, [...buffers]);
+        if (size <= MAX_SENT) {
+          model.send({ ...header, id }, void 0, [...buffers]);
+          return;
+        }
+        const sizes = buffers.map((buffer) => buffer.byteLength);
+        inParts(buffers, MAX_SENT, (bytes, part, parts) => {
+          const upload = part === 0 ? { part, parts, sizes } : { part, parts };
+          const content = part === 0 ? { ...header, id, upload } : { id, upload };
+          model.send(content, void 0, [bytes]);
+        });
       });
     },
     sent: (id) => String(id).startsWith(`${own}:`),

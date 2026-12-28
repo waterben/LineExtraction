@@ -143,6 +143,112 @@ class TestRequests:
         assert "it broke" in header["error"]
 
 
+def _part_of(
+    data: bytes, part: int, parts: int, size: int, **header: object
+) -> tuple[dict[str, Any], tuple[bytes, ...]]:
+    """One part of a load_image upload of ``data``, cut into ``size`` bytes."""
+    upload: dict[str, Any] = {"part": part, "parts": parts}
+    if part == 0:
+        upload["sizes"] = [len(data)]
+        header = {"op": "load_image", **header}
+    else:
+        header = {}
+    piece = data[part * size : (part + 1) * size]
+    return {**header, "id": "a:1", "upload": upload}, (piece,)
+
+
+class TestUploads:
+    """An upload that arrives in parts."""
+
+    def test_it_is_loaded_once_its_last_part_is_there(self) -> None:
+        widget = AnalyzerWidget()
+        kernel = Kernel(widget)
+        data = _png(_pixels())
+        size = len(data) // 3 + 1
+
+        for part in range(3):
+            assert kernel.answers() == []
+            kernel.custom(*_part_of(data, part, 3, size))
+
+        header = next(h for h, _ in kernel.answers() if "status" in h)
+        assert (header["id"], header["status"]) == ("a:1", "ok")
+        np.testing.assert_array_equal(widget.session.image, _pixels())
+
+    @pytest.mark.parametrize(
+        "messages, said",
+        [
+            ([(1, 3)], "without its first"),
+            ([(0, 3), (2, 3)], "out of order"),
+            ([(0, 3), (1, 4)], "out of order"),
+        ],
+        ids=["no first part", "a part missing", "another count"],
+    )
+    def test_parts_that_do_not_fit_are_refused(
+        self, messages: list[tuple[int, int]], said: str
+    ) -> None:
+        widget = AnalyzerWidget()
+        kernel = Kernel(widget)
+        data = _png(_pixels())
+
+        for part, parts in messages:
+            kernel.custom(*_part_of(data, part, parts, len(data) // 3 + 1))
+
+        header, _ = kernel.answers()[-1]
+        assert (header["id"], header["status"]) == ("a:1", "error")
+        assert said in header["error"]
+        with pytest.raises(AnalyzerError):
+            widget.session.image  # noqa: B018
+
+    @pytest.mark.parametrize(
+        "upload, said",
+        [
+            ({"part": 0, "parts": 0, "sizes": [1]}, "parts"),
+            ({"part": 0, "parts": 1000, "sizes": [1]}, "parts"),
+            ({"part": 0, "parts": 1, "sizes": [-1]}, "size"),
+            ({"part": 0, "parts": 1, "sizes": "1"}, "size"),
+            ({"part": 0, "parts": 20, "sizes": [2**30]}, "128 MiB"),
+            ({"part": 0, "parts": 1, "sizes": [2]}, "smaller"),
+            ({"part": 0, "parts": 2, "sizes": [0]}, "larger"),
+        ],
+    )
+    def test_an_impossible_upload_is_refused(
+        self, upload: dict[str, Any], said: str
+    ) -> None:
+        kernel = Kernel(AnalyzerWidget())
+
+        header, _ = kernel.ask(
+            {"op": "load_image", "id": "a:1", "upload": upload}, (b"x",)
+        )
+
+        assert header["status"] == "error"
+        assert said in header["error"]
+
+    def test_a_new_upload_of_a_view_replaces_its_unfinished_one(self) -> None:
+        widget = AnalyzerWidget()
+        kernel = Kernel(widget)
+        data = _png(_pixels())
+        half = len(data) // 2 + 1
+        kernel.custom(*_part_of(data, 0, 2, half))
+
+        for part in range(2):
+            kernel.custom(*_part_of(data, part, 2, half))
+
+        header = next(h for h, _ in kernel.answers() if "status" in h)
+        assert header["status"] == "ok"
+
+    def test_uploads_that_never_end_are_dropped(self) -> None:
+        widget = AnalyzerWidget()
+        kernel = Kernel(widget)
+
+        for view in range(10):
+            upload = {"part": 0, "parts": 2, "sizes": [2]}
+            kernel.custom(
+                {"op": "load_image", "id": f"{view}:1", "upload": upload}, (b"x",)
+            )
+
+        assert len(widget._uploads._pending) == 4
+
+
 class TestViews:
     def test_they_are_told_of_what_changes_the_session(self) -> None:
         widget = AnalyzerWidget(_pixels())

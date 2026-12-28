@@ -41,6 +41,7 @@ import le_imgproc
 from lsfm_analyzer.installed import add_installed_tools
 from lsfm_analyzer.protocol import RequestHandler
 from lsfm_analyzer.session import AnalyzerError, Change, Session
+from lsfm_analyzer.uploads import Uploads
 
 _LOG = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ class SessionWidget(anywidget.AnyWidget):
         """
         self._session = session
         self._requests = RequestHandler(session)
+        self._uploads = Uploads()
         # in a thread that answers a request: the notices due after the answer
         self._asked = threading.local()
         self._unsubscribe = session.subscribe(self._changed)
@@ -157,27 +159,36 @@ class SessionWidget(anywidget.AnyWidget):
     def _receive(self, _: object, content: object, buffers: list[Any]) -> None:
         """Answer the request of a view, in the order the requests arrive.
 
+        A large upload arrives in parts, and is answered with its last one.
+
         :param content: The request's header.
         :param buffers: The request's buffers.
         """
         due: list[dict[str, object]] = []
         given = content.get("id") if isinstance(content, dict) else None
         try:
+            whole = self._uploads.take(content, buffers or [])
+            if whole is None:
+                return
             self._asked.id, self._asked.due = given, due
             try:
-                header, answered = self._requests.handle(content, buffers or [])
+                header, answered = self._requests.handle(*whole)
             finally:
                 self._asked.id, self._asked.due = None, None
             self.send(header, answered)
             for notice in due:
                 self.send(notice)
         except Exception as error:  # a view waits for an answer, whatever
-            _LOG.exception("a request failed")
+            if isinstance(error, AnalyzerError):  # a part that does not fit
+                message = str(error)
+            else:
+                _LOG.exception("a request failed")
+                message = f"the request failed: {type(error).__name__}: {error}"
             self.send(
                 {
                     **({"id": given} if isinstance(given, str) else {}),
                     "status": "error",
-                    "error": f"the request failed: {type(error).__name__}: {error}",
+                    "error": message,
                     "arrays": [],
                 }
             )

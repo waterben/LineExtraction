@@ -54,6 +54,7 @@ py_library(
 py_library(
     name = "widget",
     srcs = [
+        "uploads.py",
         "views.py",
         "widget.py",
     ],

@@ -4589,17 +4589,45 @@ class TestWidget:
         values = {p.name: p.value for p in widget.session.parameters()}
         assert values["edge_min_pixels"] == 150
 
-    def test_an_upload_the_notebook_would_drop_is_refused(self, page: Page) -> None:
+    def test_an_upload_over_10_mib_reaches_the_kernel_in_parts(
+        self, page: Page
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        # uncompressed, so that the file holds more than one message takes
+        large = np.zeros((3400, 3400), dtype=np.uint8)
+        large[100:2000, 100:3000] = 200
+        stream = io.BytesIO()
+        Image.fromarray(large).save(stream, format="BMP")
+        data = stream.getvalue()
+        assert len(data) > 10 * 1024 * 1024
+        before = len(notebook.ids)
+
+        _upload(view, data, "large.bmp")
+
+        _wait_for(page, lambda: widget.session.image.shape == large.shape)
+        np.testing.assert_array_equal(widget.session.image, large)
+        _settled(view)
+        expect(_part(view, "error")).to_have_text("")
+        # the load in two parts, under one id
+        assert len(notebook.ids) - before > len(set(notebook.ids[before:]))
+
+    def test_an_upload_the_widget_would_not_take_is_refused(
+        self, page: Page, tmp_path: Path
+    ) -> None:
         widget = AnalyzerWidget(_pixels())
         notebook = _Notebook(page, widget)
         view = notebook.show()
         lines = widget.lines
         sent = len(notebook.ids)
+        huge = tmp_path / "huge.png"
+        with huge.open("wb") as stream:
+            stream.truncate(128 * 1024 * 1024 + 1)
 
-        # Jupyter takes 10 MiB in one message and drops the kernel's connection
-        _upload(view, bytes(10 * 1024 * 1024))
+        _part(view, "file").set_input_files(huge)
 
-        expect(_part(view, "error")).to_contain_text("10 MiB")
+        expect(_part(view, "error")).to_contain_text("128 MiB")
         expect(_part(view, "error")).to_contain_text("load_image")
         _settled(view)
         assert len(notebook.ids) == sent
