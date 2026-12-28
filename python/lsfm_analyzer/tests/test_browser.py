@@ -1161,6 +1161,158 @@ def _expect_selected(page: Page, line: int, session: Session, layer: str) -> Non
     assert len(np.unique(_shot(page, "profile").reshape(-1, 3), axis=0)) > 2
 
 
+def _reds(shown: NDArray[np.int16]) -> int:
+    """Count the pixels that are red, as the colored image's blocks are."""
+    return int((np.abs(shown - (220, 30, 30)) <= 20).all(axis=-1).sum())
+
+
+def _red_block() -> NDArray[np.uint8]:
+    """The image with its large rectangle red."""
+    pixels = np.dstack([_pixels()] * 3)
+    pixels[30:200, 40:180] = (220, 30, 30)
+    return pixels
+
+
+def _grays(shown: NDArray[np.int16], value: int) -> int:
+    """Count the pixels of one gray value."""
+    return int((np.abs(shown - value) <= 2).all(axis=-1).sum())
+
+
+class TestImageDisplay:
+    def test_the_image_is_shown_in_color_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page, _red_block())
+        _open_display(page)
+        expect(_part(page, "show-colors")).not_to_be_checked()
+        assert _reds(_canvas(page)) == 0
+        assert _asked(sent, "color_image") == 0
+
+        _part(page, "show-colors").check()
+
+        expect(_part(page, "canvas")).to_have_attribute("data-colored", "true")
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+        assert _asked(sent, "color_image") == 1
+
+        _part(page, "show-colors").uncheck()
+
+        _wait_for(page, lambda: _reds(_canvas(page)) == 0)
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+        assert _asked(sent, "color_image") == 1
+
+        _set(page, "blur", "1")
+
+        _wait_for(page, lambda: _asked(sent, "color_image") == 2)
+        _settled(page)
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+    def test_a_gray_image_has_no_colors_to_choose(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+
+        expect(_part(page, "show-colors")).to_be_disabled()
+
+        _load(page, _red_block())
+        expect(_part(page, "show-colors")).to_be_enabled()
+
+    def test_a_color_map_draws_the_image_and_a_layer(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _open_display(page)
+        _settled(page)
+        assert _grays(_canvas(page), 200) > 1000
+        sent.clear()
+
+        _part(page, "color-map").select_option("jet")
+
+        assert _grays(_canvas(page), 200) == 0
+        assert sent == []
+        _part(page, "color-map").select_option("auto")
+        assert _grays(_canvas(page), 200) > 1000
+
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        jet = _canvas(page)
+        _part(page, "color-map").select_option("gray")
+
+        gray = _canvas(page)
+        assert not np.array_equal(jet, gray)
+        # in gray, red, green and blue of the layer are one value
+        assert int((jet[..., 2] - jet[..., 0] > 100).sum()) > 1000
+        assert int((gray[..., 2] - gray[..., 0] > 100).sum()) == 0
+
+    def test_the_image_is_hidden_and_the_lines_stay(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+
+        _part(page, "show-image").uncheck()
+
+        shown = _canvas(page)
+        assert _grays(shown, 200) == 0
+        assert _line_pixels(shown) > 100
+
+    def test_the_image_is_smoothed_on_request(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-lines").uncheck()
+        _zoomed(page, 40, 100, times=4)
+
+        def between(shown: NDArray[np.int16]) -> int:
+            """Pixels between the two gray values of the edge."""
+            red, blue = shown[..., 0], shown[..., 2]
+            return int(((red > 70) & (red < 170) & (np.abs(red - blue) <= 2)).sum())
+
+        assert between(_canvas(page)) == 0
+
+        _part(page, "show-smooth").check()
+
+        assert between(_canvas(page)) > 1000
+
+    def test_the_view_fits_and_zooms_to_the_selected_line(self, page: Page) -> None:
+        lines = _session().detect()
+        _load(page)
+        _open_display(page)
+        fitted = _view(page)
+        expect(_part(page, "zoom-line")).to_be_disabled()
+        page.mouse.click(*_middle(page, lines[3]))
+        _settled(page)
+
+        _part(page, "zoom-line").click()
+
+        _wait_for(page, lambda: _view(page)[0] > 1.5 * fitted[0])
+        box = _part(page, "canvas").bounding_box()
+        assert box is not None
+        at = _middle(page, lines[3])
+        assert at == pytest.approx(
+            (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2), abs=1
+        )
+        for x, y in (lines[3][:2], lines[3][2:4]):
+            column, row = _at(page, x, y)
+            assert box["x"] <= column <= box["x"] + box["width"]
+            assert box["y"] <= row <= box["y"] + box["height"]
+
+        _part(page, "fit-image").click()
+
+        _wait_for(page, lambda: _view(page) == pytest.approx(fitted))
+
+    def test_the_arrows_take_the_chosen_color(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+        sent.clear()
+        red = (255, 0, 0)
+        assert _colored_like(_canvas(page), red) == 0
+
+        _part(page, "arrow-color").fill("#ff0000")
+
+        shown = _canvas(page)
+        assert _colored_like(shown, red) > 100
+        assert _arrow_pixels(shown) == 0
+        assert sent == []
+
+
 class TestInspect:
     def test_a_layer_is_shown_and_read_under_the_pointer(self, page: Page) -> None:
         pixels = _textured()
