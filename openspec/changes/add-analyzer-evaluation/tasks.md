@@ -62,19 +62,24 @@ Covers: A session holds ground truth for its image; Detected lines are scored ag
 Depends: WP-002
 Covers: The front end shows ground truth and the scores; A ground truth line is inspected; Two runs are compared
 
-- [ ] 3.1 Load ground truth on the page and draw its lines
+- [x] 3.1 Load ground truth on the page and draw its lines
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because there is no tab `Evaluate`; a name with markup stays text
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.2 Show the scores and color matched and unmatched lines
+  - Outcome: The tab `Evaluate` loads, chooses and clears ground truth and draws the chosen lines over the image while it is open. It reads the session's ground truth only while open, again after another host may have changed it.
+- [x] 3.2 Show the scores and color matched and unmatched lines
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page shows no scores
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.3 Inspect one truth line and a chosen pair
+  - Outcome: **Evaluate** shows the scores and colors lines and truth lines by the accuracy measure's pairs, with a legend. Other lines or ground truth clear them; a late answer is dropped and a refused request is not repeated.
+- [x] 3.3 Inspect one truth line and a chosen pair
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page lists no truth lines
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
-- [ ] 3.4 Compare two runs and save them as LaTeX
+  - Outcome: **Match** lists the inspector's matches per truth line, chosen in a list or the image, highlights them, alone on request, and compares any truth line with any selected line. The lists have elements only for the rows in view. Nothing edits ground truth.
+
+- [x] 3.4 Compare two runs and save them as LaTeX
   - Test: `python/lsfm_analyzer/tests/test_browser.py` -- new tests fail today because the page keeps no earlier matches
   - Change: `python/lsfm_analyzer/web/viewer.ts`, `python/lsfm_analyzer/static/viewer.js`, `python/lsfm_analyzer/tests/test_browser.py`, `python/lsfm_analyzer/README.md`, `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run web-check`, `python3 -m tools.ci.targets run test-browser`
+  - Outcome: While comparing, the matches from before a change stand beside those after it, with the change of each error in percent where the counts agree, and save as the inspector's LaTeX tables, the image name escaped. The new matches wait for the tab to be open. The backlog entry is gone.
