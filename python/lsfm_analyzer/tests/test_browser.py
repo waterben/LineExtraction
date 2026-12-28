@@ -5162,6 +5162,31 @@ class TestParts:
         ).to_be_hidden()
         assert len(sent) == before
 
+    def test_a_profile_is_drawn_at_its_offsets(self, page: Page) -> None:
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        page.evaluate("""() => {
+                const view = document.createElement("lsfm-profile");
+                view.style.width = "400px";
+                view.data = {
+                    offsets: [-1, 0, 1, 9],
+                    mean: [0, 0, 10, 0],
+                    deviation: [0, 0, 0, 0],
+                };
+                document.body.replaceChildren(view);
+            }""")
+        view = page.locator("lsfm-profile")
+        expect(view.locator('[data-testid="profile"]')).to_have_attribute(
+            "data-mean", "0,0,10,0"
+        )
+
+        shot = _shot(view, "profile")
+
+        blue = (shot[:, :, 0] < 80) & (shot[:, :, 2] > 150)
+        rows, columns = np.nonzero(blue)
+        peak = columns[rows == rows.min()].mean() / shot.shape[1]
+        # the third of four values, but only a fifth of the way along the offsets
+        assert peak < 0.45
+
     def test_a_widget_profile_marks_its_place_in_python(self, page: Page) -> None:
         session = _session()
         session.detect()

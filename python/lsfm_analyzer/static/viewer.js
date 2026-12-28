@@ -1580,15 +1580,21 @@ function drawProfile(element, plot, cross) {
     return;
   }
   const { context, left, right, bottom, height, y } = frame;
-  const x = (index) => left + index * (right - left) / (mean.length - 1);
-  const middle = (mean.length - 1) / 2;
-  context.strokeStyle = "#ccc";
-  context.beginPath();
-  context.moveTo(x(middle), 8);
-  context.lineTo(x(middle), bottom);
-  context.stroke();
-  for (const index of [0, middle, mean.length - 1]) {
-    context.fillText(String(offsets[index]), x(index), height - 4);
+  const first = offsets[0];
+  const span = offsets[offsets.length - 1] - first || 1;
+  const at = (offset) => left + (offset - first) * (right - left) / span;
+  const x = (index) => at(offsets[index]);
+  const ticks = /* @__PURE__ */ new Set([first, offsets[offsets.length - 1]]);
+  if (first <= 0 && offsets[offsets.length - 1] >= 0) {
+    ticks.add(0);
+    context.strokeStyle = "#ccc";
+    context.beginPath();
+    context.moveTo(at(0), 8);
+    context.lineTo(at(0), bottom);
+    context.stroke();
+  }
+  for (const offset of ticks) {
+    context.fillText(String(offset), at(offset), height - 4);
   }
   context.fillStyle = "rgba(0, 102, 204, 0.18)";
   for (let index = 0; index + 1 < mean.length; index++) {
@@ -1802,6 +1808,9 @@ var ProfileView = class {
     const deviation = Float64Array.from(data.deviation);
     if (mean.length !== offsets.length || deviation.length !== offsets.length) {
       throw new Error("offsets, mean and deviation have one entry per offset");
+    }
+    if (offsets.some((offset, at) => at > 0 && !(offset > offsets[at - 1]))) {
+      throw new Error("offsets increase from one value to the next");
     }
     const along = data.along;
     this.plot = {
