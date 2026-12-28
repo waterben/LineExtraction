@@ -112,15 +112,15 @@ value SHALL count, as the side the normals point to differs between detectors.
 A tool SHALL show data as a table of named columns of numbers or texts, a plot
 of series of points, an 8-bit gray or color picture, or marks of points,
 segments and labels on the image. Each SHALL be refused beyond its size limit,
-and one run beyond 8 results or 32 MiB. A run without new lines SHALL make no
-step.
+and one run beyond its limit of results and of their
+bytes. A run without new lines SHALL make no step.
 
 #### Scenario: A table and lines
 - **WHEN** a tool returns fewer lines and a table
 - **THEN** the lines are one step and the run gives the table
 
 #### Scenario: Too large
-- **WHEN** a tool makes a table of more than 50,000 rows
+- **WHEN** a tool makes a table of more rows than a table's limit
 - **THEN** the run fails, naming the tool, and nothing changes
 
 ### Requirement: A session keeps results of the current lines

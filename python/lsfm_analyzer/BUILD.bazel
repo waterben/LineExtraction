@@ -138,6 +138,8 @@ py_test(
 py_test(
     name = "test_tool_results",
     srcs = ["tests/test_tool_results.py"],
+    # its limits are checked against the code
+    data = ["README.md"],
     main = "tests/test_tool_results.py",
     deps = [
         ":lsfm_analyzer",

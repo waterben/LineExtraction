@@ -6,6 +6,7 @@ import json
 import sys
 from collections.abc import Sequence
 from importlib.metadata import EntryPoint
+from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np
@@ -31,7 +32,7 @@ from lsfm_analyzer import (
     installed,
     results,
 )
-from lsfm_analyzer.tools import MAX_RESULTS, ToolReturn, split
+from lsfm_analyzer.tools import MAX_RESULT_BYTES, MAX_RESULTS, ToolReturn, split
 
 
 def square_image() -> NDArray[np.uint8]:
@@ -513,6 +514,27 @@ class TestRequests:
         header, _ = ask(RequestHandler(session), "tools")
 
         assert header["tools"][-1]["follows"] is True
+
+
+class TestReadme:
+    def test_it_states_the_limits_of_the_code(self) -> None:
+        text = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+        start = text.index("### What a tool shows")
+        section = " ".join(text[start : text.index("### Built-in tools")].split())
+        mib = 1024 * 1024
+        styles = [f"`{style}`" for style in results.PLOT_STYLES]
+        for stated in (
+            f"| {results.MAX_TABLE_COLUMNS} columns, {results.MAX_TABLE_ROWS:,} rows, "
+            f"{results.MAX_TABLE_TEXT:,} characters of text |",
+            f"| {results.MAX_PLOT_SERIES} series, {results.MAX_PLOT_POINTS:,} points |",
+            f"| {results.MAX_PICTURE_BYTES // mib} MiB |",
+            f"| {results.MAX_MARKS:,} points and segments, "
+            f"{results.MAX_LABELS:,} labels |",
+            f"have at most {results.MAX_NAME} characters",
+            f"at most {MAX_RESULTS} results of at most {MAX_RESULT_BYTES // mib} MiB",
+            f"`style` is {', '.join(styles[:-1])} or {styles[-1]}",
+        ):
+            assert stated in section
 
 
 def declare(monkeypatch: pytest.MonkeyPatch, *tools: str) -> None:
