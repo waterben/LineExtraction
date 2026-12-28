@@ -1485,6 +1485,26 @@ class TestStereoPlane:
         assert len(result) == 1
 
 
+class TestPointsFromPixels:
+    """Test points_from_pixels."""
+
+    def test_a_point_lies_on_the_ray_of_its_pixel(self) -> None:
+        camera = le_geometry.Camera_f64(
+            500, 650, 320, 240, 640, 480, 1.5, 0.2, 0.3, 0.02, -0.15, 0.05
+        )
+        pixels = np.array([[320.0, 240.0], [100.0, 400.0]])
+
+        points = le_geometry.points_from_pixels_f64(camera, pixels)
+
+        local = (points - camera.origin) @ np.array(camera.rot_matrix())
+        seen = local[:, :2] / local[:, 2:] * camera.focal + camera.offset
+        np.testing.assert_allclose(seen, pixels, atol=1e-9)
+
+    def test_other_shapes_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="shape"):
+            le_geometry.points_from_pixels(le_geometry.Camera(), np.zeros(2))
+
+
 class TestStereoCV:
     """Test StereoCV (OpenCV-based triangulation)."""
 
