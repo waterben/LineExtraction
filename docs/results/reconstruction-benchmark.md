@@ -37,9 +37,11 @@ values before are those of the old line. `tools/diag_stereo.py` and the notebook
 
 ## Results
 
-All ten scenes, lines kept with a reprojection error below 10 px:
+All ten scenes. Lines are those kept with a reprojection error below 10 px. The error
+columns are over all matches, before that filter: the mean over the scenes of each
+scene's median.
 
-| Triangulation | Lines before | Lines now | Median error before | Median error now | Depth within 5 % before | now |
+| Triangulation | Lines before | Lines now | Error of all matches before | now | Depth within 5 % before | now |
 |---|---:|---:|---:|---:|---:|---:|
 | midpoint | 436 | 5,861 | 106.8 px | 3.3 px | 19.0 % of 420 | 73.5 % of 5,537 |
 | plane | 442 | 5,843 | 97.8 px | 3.3 px | 18.7 % of 427 | 73.6 % of 5,522 |
