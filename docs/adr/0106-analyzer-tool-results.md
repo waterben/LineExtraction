@@ -31,7 +31,8 @@ of. A tool that says it follows the selection returns no lines, and the session
 does not keep its results, which belong to the selection of whoever ran it.
 
 The web server and the notebook widget add the tools of installed packages to
-the session they show; a script does so by a call.
+the session they show; a script does so by a call. The behavior is specified in
+[the tools spec](../../openspec/specs/analyzer-tools/spec.md).
 
 This widens ADR 0102, whose rule that a tool returns data and never draws
 stands.

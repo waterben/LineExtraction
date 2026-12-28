@@ -391,6 +391,9 @@ without a profile (`has_profile`).
 
 ## Tools
 
+What a tool may do, show and follow is specified in
+[the tools spec](../../openspec/specs/analyzer-tools/spec.md).
+
 A tool is a Python class that reads the lines of a session and returns new ones,
 [something to show](#what-a-tool-shows), or both. The session makes new lines of
 a run one step, which `undo` takes back. A tool returns data
