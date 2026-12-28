@@ -357,6 +357,10 @@ line found in pieces counts for what the pieces cover. The truth has to mark
 every line: otherwise each other line a detector finds counts against its
 precision. The sets may make at most 20,000,000 pairs.
 
+The spec
+[`analyzer-comparison`](../../openspec/specs/analyzer-comparison/spec.md)
+states what this promises.
+
 ## Parameter search
 
 `search_parameters` tries values of a detector's parameters and scores each
@@ -408,6 +412,10 @@ detectors of other names have none, so their space has to be given.
 
 A search for the best scores on one image fits that image. To find settings for
 a kind of image, give several of them in `images`.
+
+The spec
+[`analyzer-parameter-search`](../../openspec/specs/analyzer-parameter-search/spec.md)
+states what this promises.
 
 ## Profiles
 
