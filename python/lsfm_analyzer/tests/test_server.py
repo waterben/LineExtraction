@@ -804,6 +804,32 @@ class TestInstalledDetectors:
         assert "cannot add the detector 'good'" not in caplog.text
         assert running.token not in caplog.text
 
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_a_name_declared_twice_is_taken_once_and_logged(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        reverse: bool,
+    ) -> None:
+        found = [
+            EntryPoint("Mine", value, self.GROUP)
+            for value in ("le_lsd:LsdBurns_f64", "le_lsd:LsdCC_f64")
+        ]
+        if reverse:
+            found.reverse()
+        monkeypatch.setattr(server, "entry_points", lambda *, group: found)
+        session = Session()
+        with caplog.at_level(logging.WARNING):
+            server._add_installed_detectors(session)
+        session.set_detector("Mine")
+        # the first by its object, whatever order the packages are found in
+        burns = Session()
+        burns.set_detector("LsdBurns")
+        assert [p.name for p in session.parameters()] == [
+            p.name for p in burns.parameters()
+        ]
+        assert "cannot add the detector 'Mine'" in caplog.text
+
 
 class TestCommand:
     @pytest.fixture
