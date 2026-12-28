@@ -4653,6 +4653,9 @@ interface Truth {
   rows: Float64Array | null;
 }
 
+/** The largest ground truth file the library reads. */
+const MAX_TRUTH_BYTES = 32 * 1024 * 1024;
+
 /** The values of normalized coordinates, as the library starts with them. */
 const NORMALIZED = {
   image_width: 16384,
@@ -4680,6 +4683,12 @@ class Evaluation {
   private scores: Scores | null = null;
   /** The threshold a person has asked for scores with, while they are due. */
   private scoresWanted: number | null = null;
+  /**
+   * Whether a person has asked for scores, or for matches, of these lines and
+   * this ground truth, refused or not: another value then measures again.
+   */
+  private scoresAsked = false;
+  private matchesAsked = false;
   private readonly scored: Latest<Wanted>;
   private readonly checked = {} as Record<
     CheckName,
@@ -4688,6 +4697,9 @@ class Evaluation {
   private matches: Matches | null = null;
   /** The matches of the lines as they were before, where those are kept. */
   private before: Matches | null = null;
+  /** The changes of the errors, and the two sets they were worked out from. */
+  private gained: { before: Matches; matches: Matches; values: number[] } | null =
+    null;
   /** The checks a person has asked for matches with, while they are due. */
   private matchWanted: Checks | null = null;
   private readonly matched: Latest<Wanted>;
@@ -4827,6 +4839,8 @@ class Evaluation {
     } else {
       this.matchWanted = null;
     }
+    this.scoresAsked = false;
+    this.matchesAsked = this.matchWanted !== null;
     this.matches = null;
     this.pair = null;
     this.showResults();
@@ -4906,7 +4920,7 @@ class Evaluation {
     const input = control(box, "threshold", "match threshold (px)", "number", (value) => {
       this.threshold = Number(value);
       show(input, this.threshold);
-      if (this.scores !== null || this.scoresWanted !== null) {
+      if (this.scoresAsked) {
         this.evaluate();
       }
     });
@@ -5061,10 +5075,15 @@ class Evaluation {
     if (before === null || matches?.pairs.length !== before.pairs.length) {
       return null;
     }
-    return Array.from({ length: matches.pairs.length / 2 }, (_, at) => {
-      const [old, now] = [before.values[5 * at], matches.values[5 * at]];
-      return ((old - now) / old) * 100;
-    });
+    // every row in view asks, so they are worked out once for two sets
+    if (this.gained?.before !== before || this.gained.matches !== matches) {
+      const values = Array.from({ length: matches.pairs.length / 2 }, (_, at) => {
+        const [old, now] = [before.values[5 * at], matches.values[5 * at]];
+        return ((old - now) / old) * 100;
+      });
+      this.gained = { before, matches, values };
+    }
+    return this.gained.values;
   }
 
   private showComparison(): void {
@@ -5097,6 +5116,7 @@ class Evaluation {
     this.bench.clearError();
     this.matches = null;
     this.matchWanted = this.checks();
+    this.matchesAsked = true;
     this.last = "matches";
     this.matched.forget(); // what has been refused is asked for again
     this.showResults();
@@ -5105,9 +5125,9 @@ class Evaluation {
     this.update();
   }
 
-  /** Match again with other checks, where there are matches or are to be. */
+  /** Match again with other checks, where matches have been asked for. */
   private matchAgain(): void {
-    if (this.matches !== null || this.matchWanted !== null) {
+    if (this.matchesAsked) {
       this.match();
     }
   }
@@ -5211,6 +5231,7 @@ class Evaluation {
     this.bench.clearError();
     this.scores = null;
     this.scoresWanted = this.threshold;
+    this.scoresAsked = true;
     this.last = "scores";
     this.scored.forget(); // what has been refused is asked for again
     this.showResults();
@@ -5338,6 +5359,15 @@ class Evaluation {
   }
 
   private async load(file: File): Promise<void> {
+    // a server closes the connection on a message far larger than this
+    if (file.size > MAX_TRUTH_BYTES) {
+      this.bench.clearError();
+      const most = `${MAX_TRUTH_BYTES / 1024 / 1024} MiB`;
+      this.bench.report(
+        new Error(`the ground truth file is larger than ${most}, the most that is read`),
+      );
+      return;
+    }
     const header: Header = { op: "load_ground_truth" };
     if (this.bench.find<HTMLInputElement>("truth-normalized").checked) {
       header.normalized = { ...this.normalized };

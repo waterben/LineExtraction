@@ -3911,6 +3911,109 @@ class TestComparison:
         assert _asked(sent, "match_ground_truth") == 2
 
 
+class TestMeasuringAgain:
+    @pytest.mark.parametrize("shown_before", [True, False])
+    def test_a_threshold_after_a_refused_one_evaluates(
+        self, page: Page, shown_before: bool
+    ) -> None:
+        session = _with_truth(page)
+        if shown_before:
+            _part(page, "evaluate").click()
+            _expect_scores(page, session)
+            _set(page, "threshold", "100")
+        else:
+            _set(page, "threshold", "100")
+            _part(page, "evaluate").click()
+        expect(_part(page, "error")).to_contain_text("threshold")
+        _unmarked(page)
+        _settled(page)
+
+        _set(page, "threshold", "4")
+
+        _expect_scores(page, session, 4)
+        expect(_part(page, "error")).to_have_text("")
+
+    def test_a_check_ticked_again_matches(self, page: Page) -> None:
+        session = _matched(page)
+        for name in ("distance", "angle", "error"):
+            _part(page, f"check-{name}").uncheck()
+        expect(_part(page, "error")).to_contain_text("at least one")
+        expect(_part(page, "match-count")).to_have_text("")
+        _settled(page)
+
+        _part(page, "check-distance").check()
+
+        found = session.match_ground_truth(angle=None, error=None)
+        expect(_part(page, "match-count")).to_have_text(f"{len(found.pairs)} matches")
+        expect(_part(page, "error")).to_have_text("")
+
+    def test_nothing_is_measured_again_for_other_lines(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _with_truth(page)
+        _set(page, "threshold", "100")
+        _part(page, "evaluate").click()
+        _part(page, "match").click()
+        expect(_part(page, "match-count")).not_to_have_text("")
+        _flip(page)
+        _settled(page)
+        _evaluate_tab(page)
+
+        _set(page, "threshold", "4")
+        _set(page, "match-distance", "2")
+
+        page.wait_for_timeout(300)
+        assert _asked(sent, "evaluate") == 1
+        assert _asked(sent, "match_ground_truth") == 1
+
+    def test_scrolling_the_comparison_does_not_work_out_its_changes_again(
+        self, page: Page
+    ) -> None:
+        count = 1000
+        rows = np.tile(_shifted(_session().detect()[:1], 0.5), (count, 1))
+        _matched(page, _truth_csv(rows))
+        _part(page, "compare").check()
+        _move(page, 0, 0.3)
+        _evaluate_tab(page)
+        expect(_part(page, "new-row").first.locator("span").last).not_to_have_text("")
+        _settled(page)
+        # count the lists that are built with one element per match
+        page.evaluate(
+            """count => {
+              const from = Array.from;
+              window.built = 0;
+              Array.from = function (items, ...rest) {
+                window.built += items.length === count ? 1 : 0;
+                return from.call(this, items, ...rest);
+              };
+            }""",
+            count,
+        )
+
+        list_of_new = _part(page, "new-list").locator(".list")
+        list_of_new.evaluate("list => list.scrollTop = 500 * 20")
+
+        expect(_part(page, "new-list").locator('[data-row="500"]')).to_be_visible()
+        assert page.evaluate("window.built") == 0
+
+    def test_a_file_larger_than_is_read_is_refused_unsent(
+        self, page: Page, tmp_path: Path
+    ) -> None:
+        sent = _sent_frames(page)
+        _with_truth(page)
+        large = tmp_path / "large.csv"
+        with large.open("wb") as file:
+            file.truncate(32 * 1024 * 1024 + 1)
+
+        _part(page, "truth-file").set_input_files(large)
+
+        expect(_part(page, "error")).to_have_text(
+            "the ground truth file is larger than 32 MiB, the most that is read"
+        )
+        _settled(page)
+        assert _asked(sent, "load_ground_truth") == 1
+        expect(_part(page, "truth-count")).to_have_text("4 truth lines")
+
+
 class TestWidget:
     def test_a_change_and_a_detection_reach_the_session(self, page: Page) -> None:
         widget = AnalyzerWidget()
