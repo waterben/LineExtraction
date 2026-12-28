@@ -240,6 +240,10 @@ and [Resources](../../resources/README.md#datasets) describes them:
 A method that returns one file raises `FileNotFoundError` where it is missing.
 One that lists files or scenes gives nothing.
 
+`parse_middlebury_calibration(text)` reads the content of any Middlebury
+`calib.txt`: the values by name, and `focal_x`, `focal_y`, `offset_x` and
+`offset_y` of `cam0`.
+
 ## `lsfm.notebook`
 
 | Function | What it does |

@@ -11,6 +11,7 @@ py_library(
         "comparison.py",
         "export.py",
         "installed.py",
+        "pair.py",
         "parameter_search.py",
         "protocol.py",
         "results.py",
@@ -27,7 +28,9 @@ py_library(
         "//libs/algorithm/python:le_algorithm_py",
         "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lfd/python:le_lfd_py",
         "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
         "@pip//numpy",
         "@pip//pillow",
     ],
@@ -133,6 +136,18 @@ py_test(
     legacy_create_init = 0,
     main = "tests/test_wheel.py",
     deps = ["@pip//pytest"],
+)
+
+py_test(
+    name = "test_pair",
+    srcs = ["tests/test_pair.py"],
+    main = "tests/test_pair.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/geometry/python:le_geometry_py",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
 )
 
 py_test(

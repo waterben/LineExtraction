@@ -539,7 +539,7 @@ descriptors = creator.create_list(segs)
 
 ```bash
 bazel build //libs/lfd/python:le_lfd
-bazel test  //libs/lfd/python:test_le_lfd   # 65 tests
+bazel test  //libs/lfd/python:test_le_lfd
 ```
 
 ## See Also
