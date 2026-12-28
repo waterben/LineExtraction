@@ -76,6 +76,19 @@ def _notebook(path: Path) -> None:
     path.write_text(json.dumps(content), encoding="utf-8")
 
 
+def _stop(server: subprocess.Popen[bytes]) -> None:
+    """End the server, by force where it does not end by itself.
+
+    Its kernel ends with it, since a kernel watches the process that started it.
+    """
+    server.terminate()
+    try:
+        server.wait(10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait(30)
+
+
 @pytest.fixture(scope="module")
 def lab(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """A JupyterLab on a notebook, with its own settings and no user's.
@@ -133,8 +146,7 @@ def lab(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
                 time.sleep(0.2)
         yield f"{address}/lab/tree/widget.ipynb?token={token}"
     finally:
-        server.terminate()
-        server.wait(30)
+        _stop(server)
 
 
 @pytest.fixture
