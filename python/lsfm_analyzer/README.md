@@ -1038,6 +1038,10 @@ of the ground truth, escaped for LaTeX.
 
 ### Working on the page
 
+What the page does, and that the shipped script is what the source builds to,
+is specified in
+[the viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
+
 The page's source is `web/viewer.ts`. The committed `static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,

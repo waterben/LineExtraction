@@ -28,7 +28,8 @@ Options considered:
 `//python/lsfm_analyzer:viewer_bundle` makes `static/viewer.js` of
 `python/lsfm_analyzer/web/viewer.ts` and what it imports, with the esbuild
 program `MODULE.bazel` pins by version and checksum. The script stays committed,
-is not minified, and `web-check` fails where it differs from the build.
+is not minified, and `web-check` fails where it differs from the build, as
+[the viewer spec](../../openspec/specs/analyzer-viewer/spec.md) requires.
 
 `tsc` checks the types and writes nothing.
 
