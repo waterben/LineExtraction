@@ -4,7 +4,7 @@ Standalone command-line tools for evaluating LBD (Line Band Descriptor) matching
 accuracy and comparing our float-based LBD implementation against OpenCV's
 binary LBD (`BinaryDescriptor`) on the HPatches benchmark.
 
-[← Back to Evaluation](../README.md) · [Benchmark Report](../reports/lbd_benchmark_report.md)
+[← Back to Evaluation](../README.md) · [Benchmark Report](../../../docs/results/line-descriptors.md)
 
 ---
 
@@ -103,8 +103,6 @@ of line structure:
 evaluation/python/
 ├── BUILD.bazel                    # Bazel py_binary targets
 ├── README.md                      # Evaluation tools overview
-├── reports/
-│   └── lbd_benchmark_report.md    # Latest benchmark results
 └── tools/
     ├── LBD_BENCHMARK.md           # This file
     ├── lbd_benchmark.py           # Core benchmark script
@@ -446,7 +444,7 @@ During execution, each sequence prints a row of characters:
 
 ## Key Results
 
-See [lbd_benchmark_report.md](../reports/lbd_benchmark_report.md) for the full
+See [LBD Descriptor Benchmark](../../../docs/results/line-descriptors.md) for the full
 report. Summary of the latest run (2026-03-04):
 
 ### Accuracy
@@ -531,7 +529,7 @@ if result:
 
 ## Related Resources
 
-- [Benchmark Report](../reports/lbd_benchmark_report.md) — Full results with tables
+- [Benchmark Report](../../../docs/results/line-descriptors.md) — Full results with tables
 - [Demo Notebook](../../../examples/notebooks/demo_line_features.ipynb) — Interactive
   single-pair visualization with Rerun
 - [LFD Library](../../../libs/lfd/README.md) — C++ LBD implementation
