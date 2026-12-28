@@ -1,0 +1,15 @@
+"""An example web app made of the analyzer's parts."""
+
+load("@rules_python//python:defs.bzl", "py_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+py_binary(
+    name = "app",
+    srcs = ["app.py"],
+    data = [
+        "page.html",
+        "//resources:windmill",
+    ],
+    deps = ["//python/lsfm_analyzer:server"],
+)

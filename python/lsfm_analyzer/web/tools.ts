@@ -8,6 +8,8 @@ export interface ToolInfo {
   tab: string;
   description: string;
   parameters: ToolValue[];
+  /** Whether it is run again when the selection or the lines change. */
+  follows: boolean;
 }
 
 export interface ToolValue {

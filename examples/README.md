@@ -14,6 +14,7 @@ Demonstration programs showcasing the capabilities of the LineExtraction library
 | [other/](other/) | — | Miscellaneous demos (Hough transform, **Rerun C++ demo**, Rerun Python demo) |
 | [qt/](qt/) | — | Qt-based visualization (currently empty) |
 | [thesis/](thesis/) | `libs/eval` | Figure generation for thesis chapters |
+| [web_app/](web_app/) | `python/lsfm_analyzer` | A web app of its own made of the Line Analyzer's parts |
 | [tests/](tests/) | — | Test that runs the examples |
 | [notebooks/](notebooks/) | all | **Jupyter tutorial series and interactive demos** (Python) |
 
@@ -107,6 +108,7 @@ Work through the tutorials in order for a structured introduction:
 | [`demo_rerun_lsd.ipynb`](notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with inline [Rerun.io](https://rerun.io/) viewer widget. |
 | [`demo_line_features.ipynb`](notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), cross-check & ratio test filtering, runtime comparison, interactive [Rerun.io](https://rerun.io/) visualization. |
 | [`demo_web_line_analyzer.ipynb`](notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — the [`lsfm_analyzer`](../python/lsfm_analyzer/README.md) widget to detect, tune and inspect lines in a cell, with the result in Python, and its server and HTML element. |
+| [`demo_web_line_analyzer_parts.ipynb`](notebooks/demo_web_line_analyzer_parts.ipynb) | **A workflow of your own** — single parts of the web Line Analyzer beside the optimizer alone, with the table, the detector's settings and the evaluation against ground truth. |
 
 ### Running Notebooks
 

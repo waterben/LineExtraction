@@ -40,6 +40,7 @@ import { distanceSquared, nearestLine, sameNumbers, sameRow } from "./geometry";
 import { registerElements, renderPart } from "./elements";
 import { Latest, type Wanted } from "./latest";
 import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
+import { MarksLayer, RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
 import { HELP_HTML, HELP_STYLE } from "./help";
 import { COLUMNS, TABLE_HEAD_HTML, TABLE_STYLE, Table, type Columns } from "./table";
@@ -524,6 +525,8 @@ class Viewer {
   private earlier = 0;
   /** The controls of each tool that is shown, and what they were built from. */
   private tools = new Map<string, { built: string; box: HTMLElement }>();
+  /** What the tools show besides lines. */
+  private readonly results: ToolResults;
   /** Counts the prepared images, to tell what belongs to which. */
   private version = 0;
   private arrowValues: ArrowValues = { ...ARROWS };
@@ -551,6 +554,20 @@ class Viewer {
     this.layer = this.find("layer");
     this.pointer = this.find("pointer");
     this.table = new Table(this.find("table"));
+    const style = document.createElement("style");
+    style.textContent = RESULTS_STYLE;
+    root.append(style);
+    const marks = new MarksLayer(root.querySelector<HTMLElement>(".stage")!);
+    this.results = new ToolResults(
+      {
+        ask: (header) => this.ask(header),
+        busy: (change) => this.countFetching(change),
+        settled: () => this.changeable(),
+        selected: () => this.selected,
+      },
+      marks,
+    );
+    this.canvas.drawn = (...view) => marks.place(...view);
     this.layer.addEventListener("change", () => {
       this.shown = this.layer.value;
       void this.showPicture();
@@ -695,7 +712,17 @@ class Viewer {
   private async read(how: "show" | "sync" | "edited"): Promise<void> {
     this.evaluation.outdate(); // another host of the session may have changed it
     const requests = async () => {
-      const [detector, preprocessing, parameters, layers, tools, picture, found, examples] =
+      const [
+        detector,
+        preprocessing,
+        parameters,
+        layers,
+        tools,
+        picture,
+        found,
+        kept,
+        examples,
+      ] =
         await Promise.all([
           this.ask({ op: "detector" }),
           this.ask({ op: "preprocessing" }),
@@ -705,6 +732,7 @@ class Viewer {
           // refused where no image is loaded, which is no error here
           this.transport.request({ op: "prepared_image" }),
           this.ask({ op: "lines" }),
+          this.ask({ op: "tool_results" }),
           this.ask({ op: "examples" }),
         ]);
       this.offerExamples(examples.header.examples as { name: string; truth: boolean }[]);
@@ -741,6 +769,7 @@ class Viewer {
         this.wanted = true;
       } else {
         this.showFound(found, how === "edited");
+        this.results.read(kept);
       }
     };
     await this.change(requests, false);
@@ -1160,6 +1189,7 @@ class Viewer {
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
+    this.results.update();
   }
 
   private busy(): boolean {
@@ -1239,6 +1269,7 @@ class Viewer {
     this.table.setLines(lines);
     this.hideScript();
     this.selected = -1;
+    this.results.dropLines(this.detected);
     this.evaluation.follow(other);
     this.showEditing();
     if (dropped) {
@@ -1276,6 +1307,9 @@ class Viewer {
     this.canvas.select(this.selected);
     this.canvas.place(this.preview);
     this.table.select(this.selected);
+    if (other) {
+      this.results.dropLines(true);
+    }
     this.evaluation.follow(other);
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
@@ -1303,6 +1337,12 @@ class Viewer {
       if (this.lines.length !== count) {
         this.showCount("");
       }
+      if (header.op === "run_tool") {
+        this.results.answered(String(header.name), reply);
+      } else if (header.op === "repeat_steps" || header.op === "undo") {
+        // the answer does not say what the session keeps of the tools' results
+        this.results.read(await this.ask({ op: "tool_results" }));
+      }
     } catch (error) {
       this.preview = null;
       this.canvas.place(null);
@@ -1317,6 +1357,7 @@ class Viewer {
       this.replacing -= replaces;
       this.showBusy();
       this.evaluation.update();
+      this.results.update();
     }
   }
 
@@ -1324,6 +1365,7 @@ class Viewer {
   private async showAnew(): Promise<void> {
     try {
       this.showFound(await this.ask({ op: "lines" }), true);
+      this.results.read(await this.ask({ op: "tool_results" }));
     } catch {
       // the error that cut the change short is the one to report
     }
@@ -1638,7 +1680,7 @@ class Viewer {
     repeat.hidden = !this.detected || this.repeatable.length === 0;
     repeat.disabled = !changeable;
     const runs = this.root.querySelectorAll<HTMLButtonElement>(
-      ".tools button, .line-tools button",
+      '.tools [data-testid="run"], .line-tools [data-testid="run"]',
     );
     for (const run of runs) {
       run.disabled = !changeable;
@@ -1789,6 +1831,7 @@ class Viewer {
         return [tool.name, { built, box }];
       }),
     );
+    this.results.offer(offered.map((tool) => tool.name));
     const boxes = [...this.tools.values()].map(({ box }) => box);
     const others = boxes.filter((box) => !(box instanceof HTMLDetailsElement));
     this.find("no-tools").hidden = others.length > 0;
@@ -1811,9 +1854,15 @@ class Viewer {
     box.dataset.tool = tool.name;
     fillTool(box, tool, folded ? "summary" : "legend", (values) => {
       this.keep();
+      if (tool.follows) {
+        // it changes no lines, so nothing waits for it
+        this.results.follow(tool.name, values);
+        return;
+      }
       const request = { op: "run_tool", name: tool.name, values };
       void this.edit({ ...request, selected: this.selected });
     });
+    box.append(this.results.area(tool.name));
     return box;
   }
 
@@ -1828,6 +1877,7 @@ class Viewer {
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
+    this.results.dropLines(false);
   }
 
   /**
@@ -2054,6 +2104,7 @@ class Viewer {
    * @returns Settles with the profile's answer.
    */
   private showViews(): Promise<void> {
+    this.results.update();
     this.surface.show();
     return this.profile.show();
   }

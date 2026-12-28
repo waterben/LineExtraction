@@ -336,6 +336,14 @@ export class Canvas {
   dragged: (line: number, ends: number[]) => void = () => {};
   /** Called with the pixel under the pointer, null where there is none. */
   hovered: (pixel: { x: number; y: number } | null) => void = () => {};
+  /** Told of the view of each frame, all in the canvas's own pixels. */
+  drawn: (
+    scale: number,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+  ) => void = () => {};
 
   private disposed = false;
   /** When the last lost context was replaced by a new element. */
@@ -1215,6 +1223,7 @@ export class Canvas {
     const scale = this.view.scale * ratio;
     const left = this.view.left * ratio;
     const top = this.view.top * ratio;
+    this.drawn(scale, left, top, width, height);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0.13, 0.13, 0.13, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);

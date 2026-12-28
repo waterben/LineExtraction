@@ -272,6 +272,9 @@ var Canvas = class {
   /** Called with the pixel under the pointer, null where there is none. */
   hovered = () => {
   };
+  /** Told of the view of each frame, all in the canvas's own pixels. */
+  drawn = () => {
+  };
   disposed = false;
   /** When the last lost context was replaced by a new element. */
   replaced = -Infinity;
@@ -1072,6 +1075,7 @@ var Canvas = class {
     const scale = this.view.scale * ratio;
     const left = this.view.left * ratio;
     const top = this.view.top * ratio;
+    this.drawn(scale, left, top, width, height);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0.13, 0.13, 0.13, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1316,13 +1320,13 @@ function buildSliderRows(list, changed) {
     slider.step = "any";
     slider.dataset.testid = `tune-${name}`;
     slider.setAttribute("aria-label", label);
-    const stated = document.createElement("output");
-    stated.dataset.testid = `tune-${name}-value`;
+    const stated2 = document.createElement("output");
+    stated2.dataset.testid = `tune-${name}-value`;
     slider.addEventListener("input", () => {
       const fine = most > 10 ? 1 : 100;
       changed(name, Math.round(Number(slider.value) * fine) / fine);
     });
-    row.append(text, slider, stated);
+    row.append(text, slider, stated2);
     list.append(row);
   }
 }
@@ -2140,8 +2144,8 @@ var Evaluation = class {
       [...titles, "gain %"],
       (at) => {
         const gain = this.gains()?.[at];
-        const stated = gain === void 0 ? "" : Number.isFinite(gain) ? gain.toFixed(1) : "–";
-        return [...cells(this.matches, at), stated];
+        const stated2 = gain === void 0 ? "" : Number.isFinite(gain) ? gain.toFixed(1) : "–";
+        return [...cells(this.matches, at), stated2];
       },
       (at) => {
         const [truth, line] = this.matches.pairs.subarray(2 * at, 2 * at + 2);
@@ -2641,10 +2645,23 @@ var SessionLink = class {
   position = 0.5;
   /** Where the cross-section lies in the image, as the profile's view has it. */
   mark = null;
+  /** The names of the session's steps, the oldest first. */
+  steps = [];
+  /** What a view draws over the picture, such as ground truth; null for none. */
+  overlay = null;
+  /** What the colors of the lines come from, or null where they have none. */
+  coloredBy = null;
+  /** The point that a view has asked to be brought into view. */
+  revealed = [0, 0];
+  picker = null;
+  /** What tools draw over the picture, by the view that was told of it. */
+  marked = /* @__PURE__ */ new Map();
   /** The message of the request that has failed, or "". */
   error = "";
   listener = {};
   pending = 0;
+  /** The changes that wait for one another, so that each reads the last one. */
+  queue = Promise.resolve();
   views = /* @__PURE__ */ new Set();
   pictures = null;
   /** Whether a change that is told of is being read. */
@@ -2721,13 +2738,74 @@ var SessionLink = class {
     });
   }
   detect() {
-    return this.run(() => this.detectNow());
+    return this.queued(() => this.detectNow());
+  }
+  /**
+   * Send the requests that change the session's settings, one after the other,
+   * then read it and detect where the change has dropped the lines.
+   */
+  change(requests) {
+    return this.queued(async () => {
+      try {
+        for (const header of requests) {
+          await this.ask(header);
+        }
+      } finally {
+        await this.read(false, true);
+      }
+    });
+  }
+  /** Send a request that changes lines, then read what has become of them. */
+  apply(header) {
+    return this.queued(async () => {
+      try {
+        await this.ask(header);
+      } finally {
+        await this.read(true, false);
+      }
+    });
+  }
+  /** Draw something over the picture in every view of the lines. */
+  setOverlay(overlay) {
+    if (overlay !== null || this.overlay !== null) {
+      this.overlay = overlay;
+      this.tell("overlay");
+    }
+  }
+  /** The marks of all tools, which the views of the lines draw. */
+  get marks() {
+    return [...this.marked.values()].flat();
+  }
+  /** Draw these marks in every view of the lines, in place of `from`'s last. */
+  setMarks(from, marks) {
+    if (marks.length === 0 && !this.marked.has(from)) {
+      return;
+    }
+    if (marks.length === 0) {
+      this.marked.delete(from);
+    } else {
+      this.marked.set(from, marks);
+    }
+    this.tell("marks");
+  }
+  /** State what the lines' colors come from, or with null that they have none. */
+  setColoredBy(from) {
+    if (from !== this.coloredBy) {
+      this.coloredBy = from;
+      this.tell("overlay");
+    }
+  }
+  /** Ask every view of the lines to bring a point into view. */
+  reveal(x, y) {
+    this.revealed = [x, y];
+    this.tell("reveal");
   }
   /** Set the end points of a line, as a step of the session. */
   setLine(line, ends) {
     return this.run(async () => {
       const reply = await this.ask({ op: "set_line", line, endpoints: ends });
       this.take(new Float64Array(reply.buffers[0]), true);
+      this.steps = reply.header.steps ?? [];
       this.tell("lines");
     });
   }
@@ -2808,6 +2886,17 @@ var SessionLink = class {
       this.tell("status");
     }
   }
+  /** Run `work` once the changes before it are done; busy until then. */
+  queued(work) {
+    this.pending += 1;
+    this.tell("status");
+    const done = this.queue.then(() => this.run(work));
+    this.queue = done.then(() => {
+      this.pending -= 1;
+      this.tell("status");
+    });
+    return this.queue;
+  }
   async follow() {
     this.syncing = true;
     this.tell("status");
@@ -2844,6 +2933,7 @@ var SessionLink = class {
       }
     }
     this.generation += 1;
+    this.steps = found.header.steps ?? [];
     this.take(
       found.header.lines === null ? null : new Float64Array(found.buffers[0]),
       edited
@@ -2857,7 +2947,11 @@ var SessionLink = class {
   }
   async detectNow() {
     const reply = await this.ask({ op: "detect", layers: [] });
+    if (reply.header.status === "superseded") {
+      return;
+    }
     this.generation += 1;
+    this.steps = [];
     this.take(new Float64Array(reply.buffers[0]), false);
     this.tell("lines");
     this.listener.detected?.(this.lines.length / 6);
@@ -2952,16 +3046,16 @@ function drawProfile(element, plot, cross, shown, held) {
   const span = offsets[offsets.length - 1] - first || 1;
   const at = (offset) => left + (offset - first) * (right - left) / span;
   const x = (index) => at(offsets[index]);
-  const ticks = /* @__PURE__ */ new Set([first, offsets[offsets.length - 1]]);
+  const ticks2 = /* @__PURE__ */ new Set([first, offsets[offsets.length - 1]]);
   if (first <= 0 && offsets[offsets.length - 1] >= 0) {
-    ticks.add(0);
+    ticks2.add(0);
     context.strokeStyle = "#ccc";
     context.beginPath();
     context.moveTo(at(0), 8);
     context.lineTo(at(0), bottom);
     context.stroke();
   }
-  for (const offset of ticks) {
+  for (const offset of ticks2) {
     context.fillText(String(offset), at(offset), height - 4);
   }
   context.save();
@@ -3234,16 +3328,16 @@ var ProfileView = class {
       this.canvas.dataset.bounds = drawn.join();
     }
     drawAlong(this.along, plot?.along ?? null, this.share);
-    const stated = this.find("value-at");
+    const stated2 = this.find("value-at");
     if (cross === null) {
-      stated.textContent = "";
+      stated2.textContent = "";
       delete this.canvas.dataset.cross;
-      delete stated.dataset.value;
+      delete stated2.dataset.value;
       return;
     }
     const value = cross.values[(cross.values.length - 1) / 2];
-    stated.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
-    stated.dataset.value = String(value);
+    stated2.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
+    stated2.dataset.value = String(value);
     this.canvas.dataset.cross = cross.values.join();
   }
   /** Mark in the image where the cross-section of the selected line lies. */
@@ -3887,6 +3981,626 @@ var SurfaceView = class {
   }
 };
 
+// python/lsfm_analyzer/web/results.ts
+var MARK_COLOR = "#00e5ff";
+var SERIES_COLORS = [
+  "#0066cc",
+  "#e8710a",
+  "#188038",
+  "#d93025",
+  "#9334e6",
+  "#795548",
+  "#e52592",
+  "#607d8b"
+];
+var PATH_PARTS = 500;
+var MARKS_PER_FRAME = 5e3;
+var REST = 120;
+var ROW = 18;
+var ROWS_BUILT = 16;
+var RESULTS_STYLE = `
+  .stage { overflow: hidden; }
+  .tool-marks { pointer-events: none; transform-origin: 0 0; }
+  .tool-results > * { margin: 6px 0 0; }
+  .tool-results figure { display: block; margin: 8px 0 0; }
+  .tool-results figcaption { padding: 0; border: 0; font-weight: 600; }
+  .tool-results canvas {
+    position: static;
+    display: block;
+    cursor: default;
+    touch-action: auto;
+  }
+  .tool-results canvas.plot { width: 100%; height: 180px; }
+  .tool-results canvas.picture {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 240px;
+    image-rendering: pixelated;
+  }
+  .result-table {
+    max-height: ${9 * ROW}px;
+    overflow: auto;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid #ddd;
+  }
+  .result-table .result-row { display: grid; height: ${ROW}px; line-height: ${ROW}px; }
+  .result-table .result-row > span {
+    padding: 0 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .result-table .result-row > span.text { text-align: left; }
+  .result-head { position: sticky; top: 0; z-index: 1; background: #fff; }
+  .result-head { font-weight: 600; box-shadow: 0 1px #ddd; }
+  .result-body { position: relative; }
+  .result-body .result-row { position: absolute; left: 0; right: 0; }
+  .result-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .result-legend i, .result-swatch {
+    display: inline-block;
+    width: 12px;
+    height: 4px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .follows { display: flex; justify-content: space-between; align-items: center; }
+`;
+function parse(reply, listed) {
+  const arrays = reply.header.arrays;
+  const places = new Map(arrays.map((array, place2) => [array.name, place2]));
+  const numbers = (name) => new Float64Array(reply.buffers[places.get(name)]);
+  return listed.map((one) => {
+    const title = one.title;
+    if (one.type === "table") {
+      const columns = one.columns.map((column) => ({
+        name: column.name,
+        values: column.texts ?? numbers(column.array)
+      }));
+      return { type: "table", title, columns };
+    }
+    if (one.type === "plot") {
+      const series = one.series.map(({ name, style, x, y }) => ({
+        name,
+        style,
+        x: numbers(x),
+        y: numbers(y)
+      }));
+      const [xLabel, yLabel] = [one.x_label, one.y_label];
+      return { type: "plot", title, xLabel, yLabel, series };
+    }
+    if (one.type === "picture") {
+      const place2 = places.get(one.array);
+      const [height, width, channels = 1] = arrays[place2].shape;
+      const pixels = new Uint8Array(reply.buffers[place2]);
+      return { type: "picture", title, pixels, width, height, channels };
+    }
+    return {
+      type: "marks",
+      title,
+      color: one.color ?? MARK_COLOR,
+      points: numbers(one.points),
+      segments: numbers(one.segments),
+      labels: one.labels
+    };
+  });
+}
+function stated(value) {
+  return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(6)));
+}
+function make(tag, name = "", text = "") {
+  const element = document.createElement(tag);
+  if (name !== "") {
+    element.className = name;
+  }
+  element.textContent = text;
+  return element;
+}
+function tableOf({ columns }) {
+  const box = make("div", "result-table");
+  box.dataset.testid = "result-table";
+  const count = columns[0]?.values.length ?? 0;
+  box.dataset.rows = String(count);
+  const template = `repeat(${columns.length}, minmax(7ch, 1fr))`;
+  const width = `max(100%, ${8 * columns.length}ch)`;
+  const row = (texts, name) => {
+    const line = make("div", name);
+    line.style.gridTemplateColumns = template;
+    texts.forEach((text, place2) => {
+      const column = columns[place2];
+      const cell = make("span", Array.isArray(column.values) ? "text" : "", text);
+      cell.title = text;
+      line.append(cell);
+    });
+    return line;
+  };
+  const head = row(
+    columns.map(({ name }) => name),
+    "result-row result-head"
+  );
+  head.style.width = width;
+  const body = make("div", "result-body");
+  body.style.height = `${count * ROW}px`;
+  body.style.width = width;
+  let first = -1;
+  const fill = () => {
+    const from = Math.max(0, Math.floor(box.scrollTop / ROW) - 2);
+    if (from === first) {
+      return;
+    }
+    first = from;
+    const rows = [];
+    for (let at = from; at < Math.min(count, from + ROWS_BUILT); at++) {
+      const texts = columns.map(
+        ({ values }) => Array.isArray(values) ? values[at] : stated(values[at])
+      );
+      const line = row(texts, "result-row");
+      line.style.top = `${at * ROW}px`;
+      rows.push(line);
+    }
+    body.replaceChildren(...rows);
+  };
+  box.addEventListener("scroll", fill);
+  fill();
+  box.append(head, body);
+  return box;
+}
+function extent(arrays, start) {
+  let [least, most] = start;
+  for (const array of arrays) {
+    for (const value of array) {
+      if (Number.isFinite(value)) {
+        least = Math.min(least, value);
+        most = Math.max(most, value);
+      }
+    }
+  }
+  if (least > most) {
+    return [0, 1];
+  }
+  return least === most ? [least - 0.5, most + 0.5] : [least, most];
+}
+function ticks(least, most, count) {
+  const rough = (most - least) / count;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = power * ([1, 2, 5].find((one) => one * power >= rough) ?? 10);
+  const first = Math.ceil(least / step);
+  return Array.from({ length: 2 * count + 1 }, (_, at) => (first + at) * step).filter((place2) => place2 <= most).map((place2) => Number(place2.toPrecision(12)));
+}
+function drawPlot(canvas, plot) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (width === 0 || height === 0) {
+    return;
+  }
+  const ratio = window.devicePixelRatio;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const context = canvas.getContext("2d");
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.font = "10px system-ui, sans-serif";
+  const bars = plot.series.filter(({ style }) => style === "bars");
+  let [low, high] = extent(
+    plot.series.map(({ x }) => x),
+    [Infinity, -Infinity]
+  );
+  const room = bars.length === 0 ? 0 : (high - low) / Math.max(1, ...bars.map(({ x }) => x.length - 1));
+  [low, high] = [low - room / 2, high + room / 2];
+  const [bottom, top] = extent(
+    plot.series.map(({ y }) => y),
+    bars.length === 0 ? [Infinity, -Infinity] : [0, 0]
+  );
+  const left = plot.yLabel === "" ? 36 : 48;
+  const under = plot.xLabel === "" ? 16 : 28;
+  const [across, upward] = [width - left - 6, height - under - 6];
+  const px = (value) => left + (value - low) / (high - low) * across;
+  const py = (value) => 6 + (top - value) / (top - bottom) * upward;
+  context.strokeStyle = "#ddd";
+  context.fillStyle = "#555";
+  context.textAlign = "right";
+  context.textBaseline = "middle";
+  for (const value of ticks(bottom, top, 4)) {
+    context.beginPath();
+    context.moveTo(left, py(value));
+    context.lineTo(width - 6, py(value));
+    context.stroke();
+    context.fillText(stated(value), left - 4, py(value));
+  }
+  context.textAlign = "center";
+  context.textBaseline = "top";
+  for (const value of ticks(low, high, 5)) {
+    context.fillText(stated(value), px(value), 6 + upward + 3);
+  }
+  context.fillText(plot.xLabel, left + across / 2, height - 11);
+  if (plot.yLabel !== "") {
+    context.save();
+    context.translate(8, 6 + upward / 2);
+    context.rotate(-Math.PI / 2);
+    context.textBaseline = "middle";
+    context.fillText(plot.yLabel, 0, 0);
+    context.restore();
+  }
+  const slot = room / (high - low) * across * 0.8;
+  plot.series.forEach((series, place2) => {
+    const { x, y, style } = series;
+    const color = SERIES_COLORS[place2 % SERIES_COLORS.length];
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = 1.5;
+    const nth = bars.indexOf(series);
+    context.beginPath();
+    let drawing = false;
+    let parts = 0;
+    for (let at = 0; at < x.length; at++) {
+      if (!Number.isFinite(x[at]) || !Number.isFinite(y[at])) {
+        drawing = false;
+        continue;
+      }
+      const [atX, atY] = [px(x[at]), py(y[at])];
+      if (style === "bars") {
+        const wide = slot / bars.length;
+        const zero = py(0);
+        context.rect(
+          atX - slot / 2 + nth * wide,
+          Math.min(atY, zero),
+          Math.max(1, wide),
+          Math.abs(zero - atY)
+        );
+      } else if (style === "points") {
+        context.moveTo(atX + 2, atY);
+        context.arc(atX, atY, 2, 0, 2 * Math.PI);
+      } else if (drawing) {
+        context.lineTo(atX, atY);
+        if (++parts === PATH_PARTS) {
+          context.stroke();
+          context.beginPath();
+          context.moveTo(atX, atY);
+          parts = 0;
+        }
+      } else {
+        context.moveTo(atX, atY);
+        drawing = true;
+      }
+    }
+    if (style === "line") {
+      context.stroke();
+    } else {
+      context.fill();
+    }
+  });
+}
+function plotOf(plot) {
+  const canvas = make("canvas", "plot");
+  canvas.dataset.testid = "result-plot";
+  canvas.dataset.series = plot.series.map(({ x }) => x.length).join();
+  new ResizeObserver(() => drawPlot(canvas, plot)).observe(canvas);
+  const legend = make("div", "result-legend");
+  plot.series.forEach(({ name }, place2) => {
+    if (name !== "") {
+      const entry = make("span");
+      const mark = make("i");
+      mark.style.background = SERIES_COLORS[place2 % SERIES_COLORS.length];
+      entry.append(mark, name);
+      legend.append(entry);
+    }
+  });
+  return [canvas, legend];
+}
+function pictureOf({ pixels, width, height, channels }) {
+  const canvas = make("canvas", "picture");
+  canvas.dataset.testid = "result-picture";
+  canvas.width = width;
+  canvas.height = height;
+  try {
+    const context = canvas.getContext("2d");
+    const image = context.createImageData(width, height);
+    for (let at = 0, to = 0; to < image.data.length; at += channels, to += 4) {
+      image.data[to] = pixels[at];
+      image.data[to + 1] = pixels[at + (channels === 3 ? 1 : 0)];
+      image.data[to + 2] = pixels[at + (channels === 3 ? 2 : 0)];
+      image.data[to + 3] = 255;
+    }
+    context.putImageData(image, 0, 0);
+  } catch {
+    return make("p", "error", `A picture of ${width} by ${height} cannot be drawn.`);
+  }
+  return canvas;
+}
+function counted(count, what) {
+  return `${count} ${what}${count === 1 ? "" : "s"}`;
+}
+function marksNote({ color, points, segments, labels }) {
+  const note = make("div");
+  note.dataset.testid = "result-marks";
+  const swatch = make("i", "result-swatch");
+  swatch.style.background = color;
+  const held = [
+    [points.length / 2, "point"],
+    [segments.length / 4, "segment"],
+    [labels.length, "label"]
+  ];
+  const listed = held.filter(([count]) => count > 0).map(([count, what]) => counted(count, what));
+  note.append(swatch, `${listed.join(", ") || "Nothing"} on the image`);
+  return note;
+}
+function figureOf(result) {
+  const figure = make("figure");
+  figure.dataset.testid = "result";
+  figure.dataset.type = result.type;
+  if (result.title !== "") {
+    figure.append(make("figcaption", "", result.title));
+  }
+  if (result.type === "table") {
+    figure.append(tableOf(result));
+  } else if (result.type === "plot") {
+    figure.append(...plotOf(result));
+  } else if (result.type === "picture") {
+    figure.append(pictureOf(result));
+  } else {
+    figure.append(marksNote(result));
+  }
+  return figure;
+}
+var MarksLayer = class {
+  canvas = make("canvas", "tool-marks");
+  marks = [];
+  view = { scale: 1, left: 0, top: 0, width: 0, height: 0 };
+  /** The view that is drawn, or null while nothing is. */
+  drawn = null;
+  count = 0;
+  due = 0;
+  constructor(stage) {
+    this.canvas.dataset.testid = "tool-marks";
+    stage.append(this.canvas);
+  }
+  show(marks) {
+    this.marks = marks;
+    const count = (of) => marks.reduce((sum, one) => sum + of(one), 0);
+    const held = [
+      count(({ points }) => points.length / 2),
+      count(({ segments }) => segments.length / 4),
+      count(({ labels }) => labels.length)
+    ];
+    this.canvas.dataset.marks = held.join();
+    this.count = held[0] + held[1] + held[2];
+    this.draw();
+  }
+  /** Follow the image's view, all in the canvas's own pixels. */
+  place(scale, left, top, width, height) {
+    this.view = { scale, left, top, width, height };
+    const drawn = this.drawn;
+    if (this.count <= MARKS_PER_FRAME || drawn === null || drawn.width !== width || drawn.height !== height) {
+      this.draw();
+      return;
+    }
+    const grown = scale / drawn.scale;
+    const ratio = window.devicePixelRatio;
+    const across = (left - drawn.left * grown) / ratio;
+    const down = (top - drawn.top * grown) / ratio;
+    this.canvas.style.transform = `translate(${across}px, ${down}px) scale(${grown})`;
+    window.clearTimeout(this.due);
+    this.due = window.setTimeout(() => this.draw(), REST);
+  }
+  draw() {
+    window.clearTimeout(this.due);
+    this.canvas.style.transform = "";
+    if (this.marks.length === 0 && this.drawn === null) {
+      return;
+    }
+    const { scale, left, top, width, height } = this.view;
+    const canvas = this.canvas;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const context = canvas.getContext("2d");
+    context.clearRect(0, 0, width, height);
+    this.drawn = this.marks.length > 0 ? this.view : null;
+    const ratio = window.devicePixelRatio;
+    const px = (x) => left + (x + 0.5) * scale;
+    const py = (y) => top + (y + 0.5) * scale;
+    for (const { color, points, segments, labels } of this.marks) {
+      context.strokeStyle = color;
+      context.fillStyle = color;
+      context.lineWidth = 2 * ratio;
+      for (let from = 0; from < segments.length; from += 4 * PATH_PARTS) {
+        const to = Math.min(segments.length, from + 4 * PATH_PARTS);
+        context.beginPath();
+        for (let at = from; at < to; at += 4) {
+          context.moveTo(px(segments[at]), py(segments[at + 1]));
+          context.lineTo(px(segments[at + 2]), py(segments[at + 3]));
+        }
+        context.stroke();
+      }
+      context.beginPath();
+      const radius = 3 * ratio;
+      for (let at = 0; at < points.length; at += 2) {
+        const [x, y] = [px(points[at]), py(points[at + 1])];
+        if (x > -radius && y > -radius && x < width + radius && y < height + radius) {
+          context.moveTo(x + radius, y);
+          context.arc(x, y, radius, 0, 2 * Math.PI);
+        }
+      }
+      context.fill();
+      context.font = `${12 * ratio}px system-ui, sans-serif`;
+      context.textBaseline = "bottom";
+      context.lineWidth = 3 * ratio;
+      context.strokeStyle = "#000";
+      for (const { x, y, text } of labels) {
+        context.strokeText(text, px(x) + radius, py(y) - radius);
+        context.fillText(text, px(x) + radius, py(y) - radius);
+      }
+    }
+  }
+};
+var ToolResults = class {
+  /**
+   * @param host - The view that shows them.
+   * @param marks - Draws the marks of all tools over the image.
+   */
+  constructor(host, marks) {
+    this.host = host;
+    this.marks = marks;
+  }
+  host;
+  marks;
+  /** What the session keeps of the lines, by tool. */
+  kept = /* @__PURE__ */ new Map();
+  followed = /* @__PURE__ */ new Map();
+  /** Where each tool's results go, beside its controls. */
+  areas = /* @__PURE__ */ new Map();
+  /** Counts the changes of the lines, which outdate what follows them. */
+  version = 0;
+  /** A new area for a tool's results, to go with its controls. */
+  area(name) {
+    const area = make("div", "tool-results");
+    area.dataset.testid = "tool-results";
+    this.areas.set(name, area);
+    this.render(name);
+    return area;
+  }
+  /** Forget the tools that are not offered any more. */
+  offer(names) {
+    for (const map of [this.areas, this.followed, this.kept]) {
+      for (const name of [...map.keys()]) {
+        if (!names.includes(name)) {
+          map.delete(name);
+        }
+      }
+    }
+    this.showMarks();
+  }
+  /** Show what a run of a tool has answered, in place of what it showed. */
+  answered(name, reply) {
+    const results = parse(reply, reply.header.results);
+    this.kept.set(name, results);
+    this.render(name);
+  }
+  /** Show what the session keeps, of an answer to `tool_results`. */
+  read(reply) {
+    const listed = reply.header.tool_results;
+    this.replace(
+      new Map(listed.map(({ tool, results }) => [tool, parse(reply, results)]))
+    );
+  }
+  /**
+   * The lines are others: what the session kept of them is gone, and what
+   * follows them is to be run again.
+   *
+   * @param detected - Whether there are lines; without, nothing stays shown.
+   */
+  dropLines(detected) {
+    this.version += 1;
+    if (!detected) {
+      for (const [name, followed] of this.followed) {
+        followed.results = [];
+        followed.error = "";
+        this.render(name);
+      }
+    }
+    this.replace(/* @__PURE__ */ new Map());
+  }
+  /** Run a tool now, and again whenever the selection or the lines change. */
+  follow(name, values) {
+    const results = this.followed.get(name)?.results ?? [];
+    this.followed.set(name, {
+      values,
+      results,
+      error: "",
+      done: "",
+      asking: false
+    });
+    this.render(name);
+    this.update();
+  }
+  /** Bring the tools that follow up to date. */
+  update() {
+    for (const name of this.followed.keys()) {
+      void this.run(name);
+    }
+  }
+  /** Run a following tool until its answer is that of what is shown. */
+  async run(name) {
+    const followed = this.followed.get(name);
+    const key = () => `${this.version}:${this.host.selected()}`;
+    const due = () => this.followed.get(name) === followed && this.host.settled() && key() !== followed.done;
+    if (followed.asking || !due()) {
+      return;
+    }
+    followed.asking = true;
+    this.host.busy(1);
+    while (due()) {
+      const asked = key();
+      const current = () => this.followed.get(name) === followed && key() === asked;
+      try {
+        const reply = await this.host.ask({
+          op: "run_tool",
+          name,
+          values: followed.values,
+          selected: this.host.selected()
+        });
+        if (current()) {
+          followed.results = parse(reply, reply.header.results);
+          followed.error = "";
+          followed.done = asked;
+          this.render(name);
+        }
+      } catch (error) {
+        if (current()) {
+          followed.results = [];
+          followed.error = error instanceof Error ? error.message : String(error);
+          followed.done = asked;
+          this.render(name);
+        }
+      }
+    }
+    followed.asking = false;
+    this.host.busy(-1);
+  }
+  /** Show other kept results; those that are as before are left as they are. */
+  replace(kept) {
+    const names = /* @__PURE__ */ new Set([...this.kept.keys(), ...kept.keys()]);
+    this.kept = kept;
+    for (const name of names) {
+      this.render(name);
+    }
+  }
+  /** Fill a tool's area, and draw the marks of all. */
+  render(name) {
+    const area = this.areas.get(name);
+    const followed = this.followed.get(name);
+    const results = followed?.results ?? this.kept.get(name) ?? [];
+    const parts = [];
+    if (followed !== void 0) {
+      const note = make("div", "follows");
+      const stop = make("button", "", "Stop");
+      stop.type = "button";
+      stop.dataset.testid = "stop";
+      stop.addEventListener("click", () => {
+        this.followed.delete(name);
+        this.render(name);
+      });
+      note.append(make("span", "hint", "Follows the selection and the lines."), stop);
+      parts.push(note);
+      if (followed.error !== "") {
+        parts.push(make("p", "error", followed.error));
+      }
+    }
+    area?.replaceChildren(...parts, ...results.map(figureOf));
+    this.showMarks();
+  }
+  showMarks() {
+    const shown = new Map(this.kept);
+    for (const [name, { results }] of this.followed) {
+      shown.set(name, results);
+    }
+    this.marks.show(
+      [...shown.values()].flat().filter((one) => one.type === "marks")
+    );
+  }
+};
+
 // python/lsfm_analyzer/web/parts.ts
 var PART_STYLE = `
   :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -3917,6 +4631,7 @@ var LINES_STYLE = `
     touch-action: none;
     cursor: crosshair;
   }
+  .stage .tool-marks { pointer-events: none; transform-origin: 0 0; }
   .choose {
     position: absolute;
     inset: 0;
@@ -3965,6 +4680,8 @@ var Part = class {
       "selected",
       "position",
       "mark",
+      "overlay",
+      "marks",
       "status"
     ]) {
       this.changed(what);
@@ -3972,6 +4689,10 @@ var Part = class {
     if (link?.live) {
       void link.open();
     }
+  }
+  /** Whether the view shows numbers that were handed to it. */
+  get local() {
+    return this.link !== null && !this.link.live;
   }
   /** Stop showing and give back what the browser holds for the view. */
   dispose() {
@@ -3991,6 +4712,7 @@ var Part = class {
 };
 var LinesPart = class extends Part {
   canvas;
+  marks;
   /** What the canvas shows, "" while it is to be drawn anew. */
   drawn = "";
   version = -1;
@@ -4010,6 +4732,9 @@ var LinesPart = class extends Part {
       </div>`
     );
     this.canvas = new Canvas(this.find("canvas"));
+    const marks = new MarksLayer(this.root.querySelector(".stage"));
+    this.marks = marks;
+    this.canvas.drawn = (...view) => marks.place(...view);
     this.canvas.clicked = (x, y, reach, grabbed) => this.pick(x, y, reach, grabbed);
     this.canvas.grabbable = () => this.grabbable();
     this.canvas.dragged = (line, ends) => this.drag(line, ends);
@@ -4025,10 +4750,6 @@ var LinesPart = class extends Part {
       event.preventDefault();
       void this.load(event.dataTransfer?.files[0]);
     });
-  }
-  /** Whether the view shows numbers that were handed to it. */
-  get local() {
-    return this.link !== null && !this.link.live;
   }
   /** Show the prepared image, "image", or a layer, in every view of the link. */
   show(layer) {
@@ -4059,17 +4780,29 @@ var LinesPart = class extends Part {
       this.canvas.setLines(link?.lines ?? new Float64Array());
       this.canvas.select(link?.selected ?? -1);
       this.find("canvas").dataset.count = String((link?.lines.length ?? 0) / 6);
+      this.draw();
       void this.showPicture();
     } else if (what === "selected") {
       this.reveal();
     } else if (what === "mark") {
       this.canvas.setMark(link?.mark ?? null);
+    } else if (what === "overlay") {
+      this.draw();
+    } else if (what === "marks") {
+      this.marks.show(link?.marks ?? []);
+    } else if (what === "reveal") {
+      this.canvas.reveal(...link.revealed);
     } else if (what === "image" || what === "layer") {
       void this.showPicture();
       void this.showArrows();
     }
     const empty = (link?.image ?? null) === null;
     this.find("choose").hidden = !empty || !(link?.live ?? false);
+  }
+  /** Draw over the picture what another view of the link asks for. */
+  draw() {
+    this.canvas.setOverlay(this.link?.overlay ?? null);
+    this.canvas.coloredBy(this.link?.coloredBy ?? null);
   }
   async load(file) {
     if (file !== void 0 && this.link?.live) {
@@ -4141,9 +4874,14 @@ var LinesPart = class extends Part {
     if (link === null) {
       return;
     }
-    const line = nearestLine(link.lines, x, y, reach);
+    const lines = link.picker?.pickable(link.lines) ?? link.lines;
+    const line = nearestLine(lines, x, y, reach);
+    const away = (index) => Math.sqrt(distanceSquared(lines, 6 * index, x, y));
+    const nearest = line < 0 ? Infinity : away(line) + reach / 2;
+    if (link.picker?.pick(x, y, reach, nearest) && line < 0) {
+      return;
+    }
     if (grabbed) {
-      const away = (index) => Math.sqrt(distanceSquared(link.lines, 6 * index, x, y));
       if (line < 0 || away(link.selected) <= away(line) + reach / PICK_DISTANCE) {
         return;
       }
@@ -4329,6 +5067,625 @@ var ProfilePart = class extends Part {
       return "";
     }
     return link.detected ? link.layer : "image";
+  }
+};
+
+// python/lsfm_analyzer/web/tools.ts
+function place(list, boxes) {
+  if (boxes.length !== list.children.length || boxes.some((box, at) => box !== list.children[at])) {
+    list.replaceChildren(...boxes);
+  }
+}
+function valueControl(value) {
+  let control2;
+  if (value.choices !== null) {
+    control2 = document.createElement("select");
+    control2.append(...value.choices.map((choice2) => new Option(choice2)));
+    control2.value = String(value.default);
+  } else {
+    control2 = document.createElement("input");
+    if (value.type === "bool") {
+      control2.type = "checkbox";
+      control2.checked = value.default === true;
+    } else {
+      if (value.type !== "str") {
+        control2.type = "number";
+        control2.step = value.type === "int" ? "1" : "any";
+        control2.min = String(value.minimum ?? "");
+        control2.max = String(value.maximum ?? "");
+      }
+      control2.value = String(value.default);
+    }
+  }
+  control2.title = value.description;
+  control2.dataset.testid = `value-${value.name}`;
+  control2.dataset.type = value.type;
+  control2.addEventListener("input", () => control2.dataset.entered = "true");
+  return control2;
+}
+function takeOver(from, to) {
+  for (const old of from.querySelectorAll("[data-entered]")) {
+    const next = to.querySelector(`[data-testid="${old.dataset.testid}"]`);
+    if (next === null || next.dataset.type !== old.dataset.type) {
+      continue;
+    }
+    if (next instanceof HTMLSelectElement) {
+      if (![...next.options].some((option) => option.value === old.value)) {
+        continue;
+      }
+    } else if (next.type === "checkbox") {
+      next.checked = old.checked;
+    }
+    next.value = old.value;
+    next.dataset.entered = "true";
+  }
+}
+function fillTool(box, tool, heading, run) {
+  const title = document.createElement(heading);
+  title.textContent = tool.name;
+  const description = document.createElement("p");
+  description.className = "description";
+  description.textContent = tool.description;
+  box.append(title, description);
+  const inputs = tool.parameters.map((value) => {
+    const input = valueControl(value);
+    const label = document.createElement("label");
+    label.title = value.description;
+    label.append(value.name, input);
+    box.append(label);
+    return [value, input];
+  });
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Run";
+  button.dataset.testid = "run";
+  button.addEventListener("click", () => {
+    const values = {};
+    for (const [{ name, type }, input] of inputs) {
+      if (type === "bool") {
+        values[name] = input.checked;
+      } else if (type === "str") {
+        values[name] = input.value;
+      } else if (input.value !== "") {
+        values[name] = Number(input.value);
+      }
+    }
+    run(values);
+  });
+  box.append(button);
+}
+
+// python/lsfm_analyzer/web/panels.ts
+var FORM_STYLE = `
+  .part { overflow: auto; }
+  .body { padding: 8px 12px; }
+  .body > * { margin: 0 0 8px; }
+  fieldset { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; min-width: 0; }
+  fieldset.plain { border: 0; padding: 0; margin: 0; }
+  label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 3px 0;
+    overflow-wrap: anywhere;
+  }
+  label.check { justify-content: flex-start; gap: 6px; }
+  label input[type="checkbox"] { margin: 0; }
+  input[type="number"], input[type="text"] { width: 90px; }
+  select { width: 160px; }
+  input[type="file"] { display: block; max-width: 100%; }
+  details { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; margin: 0 0 4px; }
+  summary { cursor: pointer; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+  .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
+  .hint { color: #555; }
+  .properties { display: grid; grid-template-columns: auto 1fr; }
+  .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .properties dt { color: #555; }
+  .properties dd { margin: 0; }
+  .slider {
+    display: grid;
+    grid-template-columns: 13ch minmax(0, 1fr) 5ch;
+    align-items: center;
+    gap: 6px;
+    margin: 3px 0;
+  }
+  .slider input { width: 100%; min-width: 0; margin: 0; }
+  .slider output { text-align: right; font-variant-numeric: tabular-nums; }
+`;
+var TABLE_PART_STYLE = `
+  :host { height: 300px; }
+  .table { flex: 1; overflow: auto; min-height: 0; }
+`;
+var TablePart = class extends Part {
+  table;
+  constructor(element) {
+    super(
+      element,
+      TABLE_PART_STYLE + TABLE_STYLE,
+      `${TABLE_HEAD_HTML}<div class="table" data-testid="table"></div>`
+    );
+    this.table = new Table(this.find("table"));
+    this.table.clicked = (line) => this.link?.select(line, true);
+  }
+  changed(what) {
+    const link = this.link;
+    if (what === "status") {
+      this.showStatus();
+    } else if (what === "lines") {
+      this.table.setLines(link?.lines ?? new Float64Array());
+      this.table.select(link?.selected ?? -1);
+    } else if (what === "selected") {
+      const line = link?.selected ?? -1;
+      this.table.select(line);
+      if (line >= 0) {
+        this.table.reveal(line);
+      }
+    }
+  }
+};
+var Panel = class extends Part {
+  /** Whether a read of the session's state is due. */
+  due = false;
+  /** Counts the reads, so that a late answer is dropped. */
+  asked = 0;
+  /** Whether the panel can change the session. */
+  get live() {
+    return this.link?.live ?? false;
+  }
+  /** Read what the panel shows of the session, once for changes told together. */
+  readSoon() {
+    if (this.due || !this.live) {
+      return;
+    }
+    this.due = true;
+    queueMicrotask(() => {
+      this.due = false;
+      void this.readNow();
+    });
+  }
+  /** Read the answers to `headers` and show them, unless a newer read is under way. */
+  async readNow() {
+    const link = this.link;
+    if (link === null) {
+      return;
+    }
+    const at = ++this.asked;
+    try {
+      const replies = await Promise.all(this.questions().map((header) => link.ask(header)));
+      if (at === this.asked && this.link === link) {
+        this.answered(replies);
+      }
+    } catch (error) {
+      this.report(error);
+    }
+  }
+};
+var DETECTOR_STYLE = `
+  :host { height: 560px; }
+`;
+var DETECTOR_HTML = `<div class="body">
+  <button type="button" data-testid="detect">Detect</button>
+  <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
+  <fieldset>
+    <legend>Detector</legend>
+    <label>detector <select data-testid="detector"></select></label>
+    <label>preset <select data-testid="preset"></select></label>
+    <details data-testid="tune">
+      <summary data-testid="tune-summary">Profile</summary>
+      <fieldset class="plain" data-testid="tune-controls">
+        <div data-testid="tune-sliders"></div>
+        <div class="buttons">
+          <button type="button" data-testid="tune-auto" disabled>Auto from image</button>
+          <button type="button" data-testid="tune-apply">Apply</button>
+          <button type="button" data-testid="tune-reset">Reset</button>
+        </div>
+      </fieldset>
+      <dl class="properties" data-testid="tune-properties"></dl>
+    </details>
+    <fieldset class="plain" data-testid="parameters"></fieldset>
+  </fieldset>
+</div>`;
+var DetectorPart = class extends Panel {
+  built = "";
+  presets = "";
+  sliders = { ...FIRST_SLIDERS };
+  suggested = null;
+  /** The image whose properties are stated, -1 for none. */
+  analyzed = -1;
+  constructor(element) {
+    super(element, DETECTOR_STYLE + FORM_STYLE, DETECTOR_HTML);
+    const preprocessing = this.find("preprocessing");
+    for (const [name, step] of Object.entries(PREPROCESSING)) {
+      const input = control(preprocessing, name, name, "number", (value) => {
+        this.change({ op: "set_preprocessing", [name]: value });
+      });
+      input.step = String(step);
+    }
+    const detector = this.find("detector");
+    detector.addEventListener("change", () => {
+      this.find("preset").value = "";
+      this.change({ op: "set_detector", detector: detector.value });
+    });
+    const preset = this.find("preset");
+    preset.addEventListener("change", () => {
+      if (preset.value !== "") {
+        this.change({ op: "apply_preset", preset: preset.value }, true);
+      }
+    });
+    this.find("detect").addEventListener("click", () => void this.link?.detect());
+    buildSliderRows(this.find("tune-sliders"), (name, value) => {
+      this.sliders[name] = value;
+      this.showSliders();
+    });
+    this.showSliders();
+    this.showAnalysis(null);
+    this.find("tune-auto").addEventListener("click", () => {
+      this.sliders = { ...this.suggested ?? this.sliders };
+      this.showSliders();
+    });
+    this.find("tune-reset").addEventListener("click", () => {
+      this.sliders = { ...FIRST_SLIDERS };
+      this.showSliders();
+    });
+    this.find("tune-apply").addEventListener("click", () => {
+      this.change({ op: "apply_profile", ...this.sliders });
+    });
+    this.find("tune").addEventListener("toggle", () => void this.analyze());
+  }
+  changed(what) {
+    if (what === "status") {
+      this.showStatus();
+      this.holdControls();
+    } else if (what === "image") {
+      this.readSoon();
+      void this.analyze();
+    }
+  }
+  questions() {
+    return [{ op: "detector" }, { op: "preprocessing" }, { op: "parameters" }];
+  }
+  answered([detector, preprocessing, parameters]) {
+    const names = detector.header.detectors;
+    const select = this.find("detector");
+    select.replaceChildren(...names.map((name) => new Option(name)));
+    select.value = String(detector.header.detector);
+    const presets = detector.header.presets;
+    const preset = this.find("preset");
+    const offered = JSON.stringify([detector.header.detector, presets]);
+    if (offered !== this.presets) {
+      this.presets = offered;
+      preset.replaceChildren(
+        new Option("choose a preset", ""),
+        ...presets.map((name) => new Option(name))
+      );
+    }
+    preset.dataset.offered = String(presets.length > 0);
+    this.find("tune").dataset.offered = String(detector.header.profile === true);
+    const values = preprocessing.header.preprocessing;
+    for (const name of Object.keys(PREPROCESSING)) {
+      show(this.find(name), values[name]);
+    }
+    this.built = showParameters(
+      this.find("parameters"),
+      parameters.header.parameters,
+      this.built,
+      (name, value) => this.change({ op: "set_parameters", values: { [name]: value } })
+    );
+    this.holdControls();
+  }
+  /**
+   * Change the session's settings; the preset shown stays only where the change
+   * is the preset.
+   */
+  change(header, preset = false) {
+    if (!this.live) {
+      return;
+    }
+    if (!preset) {
+      this.find("preset").value = "";
+    }
+    this.find("error").textContent = "";
+    void this.link.change([header]);
+  }
+  holdControls() {
+    const live = this.live;
+    const preset = this.find("preset");
+    preset.disabled = !live || preset.dataset.offered !== "true";
+    this.find("tune-controls").disabled = !live || this.find("tune").dataset.offered !== "true";
+    this.find("detect").disabled = !live || this.link?.image === null;
+    this.find("detect").textContent = this.link?.busy() ? "Detecting..." : "Detect";
+  }
+  showSliders() {
+    showSliderValues((name) => this.find(name), this.sliders);
+  }
+  /** State the image's properties where the profile is open. */
+  async analyze() {
+    const link = this.link;
+    const open = this.find("tune").open;
+    if (!open || !link?.live || link.image === null || link.version === this.analyzed) {
+      return;
+    }
+    const version = link.version;
+    this.analyzed = version;
+    try {
+      const found = await link.ask({ op: "suggest_profile" });
+      if (this.analyzed === version) {
+        this.showAnalysis(found.header);
+      }
+    } catch (error) {
+      this.analyzed = -1;
+      this.showAnalysis(null);
+      this.report(error);
+    }
+  }
+  showAnalysis(found) {
+    this.suggested = found && suggestedSliders(found);
+    this.find("tune-auto").disabled = found === null;
+    this.find("tune-properties").replaceChildren(...propertyItems(found));
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.analyzed = -1;
+    }
+    super.bind(link);
+  }
+};
+var TOOLS_STYLE = `
+  :host { height: 360px; }
+  .tools fieldset { margin: 0 0 8px; }
+`;
+var TOOLS_HTML = `<div class="body">
+  <div class="buttons">
+    <button type="button" data-testid="undo">Undo</button>
+    <span data-testid="steps"></span>
+  </div>
+  <div class="tools" data-testid="tools"></div>
+</div>`;
+var ToolsPart = class extends Panel {
+  /** The names of the tools to show, null for all. */
+  names = null;
+  tools = [];
+  boxes = /* @__PURE__ */ new Map();
+  /** What the tools show besides lines; its marks go to the views of the link. */
+  results;
+  /** The lines last seen, to tell others from the same ones read again. */
+  lines = new Float64Array();
+  running = 0;
+  constructor(element) {
+    super(element, TOOLS_STYLE + FORM_STYLE + RESULTS_STYLE, TOOLS_HTML);
+    this.results = new ToolResults(
+      {
+        ask: (header) => this.link.ask(header),
+        busy: (change) => {
+          this.running += change;
+          this.showStatus();
+        },
+        settled: () => this.live && this.link.detected && !this.link.busy(),
+        selected: () => this.link?.selected ?? -1
+      },
+      { show: (marks) => this.link?.setMarks(this, marks) }
+    );
+    this.find("undo").addEventListener("click", () => {
+      void this.link?.apply({ op: "undo" });
+    });
+    this.holdControls();
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.forget();
+    }
+    super.bind(link);
+  }
+  /** Drop what was built and shown for the session before. */
+  forget() {
+    this.results.offer([]);
+    this.tools = [];
+    this.boxes.clear();
+    this.lines = new Float64Array();
+    this.find("tools").replaceChildren();
+  }
+  /** Show only these tools, or with null all of them. */
+  choose(names) {
+    this.names = names;
+    this.showTools();
+  }
+  changed(what) {
+    const link = this.link;
+    if (what === "status") {
+      this.showStatus();
+      this.holdControls();
+      this.results.update();
+    } else if (what === "image") {
+      this.readSoon();
+    } else if (what === "lines" && link !== null) {
+      if (!link.detected || !sameNumbers(link.lines, this.lines)) {
+        this.lines = link.lines;
+        this.results.dropLines(link.detected);
+      }
+      this.holdControls();
+      this.results.update();
+    } else if (what === "selected") {
+      this.results.update();
+    }
+  }
+  showStatus() {
+    super.showStatus();
+    if (this.running > 0) {
+      this.root.host.setAttribute("data-busy", "true");
+    }
+  }
+  questions() {
+    return [{ op: "tools" }, { op: "tool_results" }];
+  }
+  answered([tools, kept]) {
+    this.tools = tools.header.tools;
+    this.showTools();
+    this.results.read(kept);
+  }
+  showTools() {
+    const offered = this.names === null ? this.tools : this.named(this.names);
+    const before = this.boxes;
+    this.boxes = new Map(
+      offered.map((tool) => {
+        const built = JSON.stringify(tool);
+        const old = before.get(tool.name);
+        if (old?.built === built) {
+          return [tool.name, old];
+        }
+        const box = this.build(tool);
+        if (old !== void 0) {
+          takeOver(old.box, box);
+        }
+        return [tool.name, { built, box }];
+      })
+    );
+    this.results.offer(offered.map((tool) => tool.name));
+    place(
+      this.find("tools"),
+      [...this.boxes.values()].map(({ box }) => box)
+    );
+    this.holdControls();
+  }
+  /** The tools of these names, in their order; unknown names are reported. */
+  named(names) {
+    const known = new Map(this.tools.map((tool) => [tool.name, tool]));
+    const unknown = names.filter((name) => !known.has(name));
+    if (this.tools.length > 0 && unknown.length > 0) {
+      this.report(new Error(`there is no tool ${unknown.join(", ")}`));
+    }
+    return names.flatMap((name) => known.get(name) ?? []);
+  }
+  build(tool) {
+    const box = document.createElement("fieldset");
+    box.dataset.testid = "tool";
+    box.dataset.tool = tool.name;
+    fillTool(box, tool, "legend", (values) => {
+      const link = this.link;
+      if (!link?.live) {
+        return;
+      }
+      this.find("error").textContent = "";
+      if (tool.follows) {
+        this.results.follow(tool.name, values);
+        return;
+      }
+      const selected = link.selected;
+      void link.apply({ op: "run_tool", name: tool.name, values, selected });
+    });
+    box.append(this.results.area(tool.name));
+    return box;
+  }
+  holdControls() {
+    const link = this.link;
+    const ready = this.live && link.detected && !link.busy();
+    for (const run of this.root.querySelectorAll('[data-testid="run"]')) {
+      run.disabled = !ready;
+    }
+    const steps = link?.steps.length ?? 0;
+    this.find("undo").disabled = !ready || steps === 0;
+    this.find("steps").textContent = steps === 0 ? "" : `${steps} step(s)`;
+  }
+};
+var EVALUATION_PART_STYLE = `
+  :host { height: 560px; }
+`;
+var EvaluationPart = class extends Part {
+  evaluation = null;
+  /** The link the evaluation was made for, and the lines it has seen. */
+  of = null;
+  lines = new Float64Array();
+  busyCount = 0;
+  constructor(element) {
+    super(
+      element,
+      EVALUATION_PART_STYLE + FORM_STYLE + VALUES_STYLE + TABLE_STYLE + EVALUATION_STYLE,
+      `<div class="body" data-testid="body"></div>`
+    );
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.drop();
+    }
+    super.bind(link);
+  }
+  dispose() {
+    this.drop();
+    super.dispose();
+  }
+  showStatus() {
+    super.showStatus();
+    if (this.busyCount > 0) {
+      this.root.host.setAttribute("data-busy", "true");
+    }
+  }
+  changed(what) {
+    const link = this.link;
+    if (link?.live && this.of !== link) {
+      this.make(link);
+    }
+    const evaluation = this.evaluation;
+    if (what === "status") {
+      this.showStatus();
+    }
+    if (evaluation === null || link === null) {
+      return;
+    }
+    if (what === "image") {
+      evaluation.outdate();
+    } else if (what === "lines") {
+      const other = !link.detected || !sameNumbers(link.lines, this.lines);
+      this.lines = link.lines;
+      evaluation.follow(other);
+    } else if (what === "selected") {
+      evaluation.selectionChanged();
+    }
+    if (what === "status" || what === "lines" || what === "image") {
+      evaluation.holdControls();
+      evaluation.update();
+    }
+  }
+  /** Make the evaluation of a session, and let its views draw and pick for it. */
+  make(link) {
+    this.of = link;
+    this.find("body").innerHTML = EVALUATION_HTML;
+    this.lines = link.lines;
+    const evaluation = new Evaluation({
+      find: (name) => this.find(name),
+      ask: (header, buffers) => link.ask(header, buffers),
+      report: (error) => this.report(error),
+      clearError: () => this.find("error").textContent = "",
+      busy: (change) => {
+        this.busyCount += change;
+        this.showStatus();
+      },
+      canvas: {
+        setOverlay: (overlay) => link.setOverlay(overlay),
+        coloredBy: (from) => link.setColoredBy(from),
+        reveal: (x, y) => link.reveal(x, y)
+      },
+      lines: () => link.lines,
+      settled: () => link.detected && !link.busy(),
+      selected: () => link.selected,
+      select: (line) => link.select(line, true)
+    });
+    this.evaluation = evaluation;
+    link.picker = {
+      pickable: (lines) => evaluation.pickable(lines),
+      pick: (x, y, reach, nearest) => evaluation.pick(x, y, reach, nearest)
+    };
+    evaluation.open(true);
+  }
+  drop() {
+    if (this.of !== null) {
+      this.of.picker = null;
+      this.of.setOverlay(null);
+      this.of.setColoredBy(null);
+    }
+    this.of = null;
+    this.evaluation = null;
+    this.find("body").innerHTML = "";
   }
 };
 
@@ -4558,10 +5915,105 @@ function registerElements() {
       this.view?.drawFull(this.hasAttribute("full"));
     }
   }
+  class TableElement extends ViewElement {
+    make() {
+      return new TablePart(this);
+    }
+    give(part, data) {
+      if (data !== null) {
+        const local = new SessionLink(null);
+        local.listener = told(this);
+        local.give(null, Float64Array.from(data.lines));
+        part.bind(local);
+      } else if (part.local) {
+        part.bind(null);
+      }
+    }
+  }
+  class PanelElement extends ViewElement {
+    give() {
+    }
+  }
+  class DetectorElement extends PanelElement {
+    make() {
+      return new DetectorPart(this);
+    }
+  }
+  class ToolsElement extends PanelElement {
+    static observedAttributes = ["tools"];
+    make() {
+      return new ToolsPart(this);
+    }
+    bound(part, link) {
+      this.apply();
+      part.bind(link);
+    }
+    attributeChangedCallback() {
+      this.apply();
+    }
+    apply() {
+      const named = this.getAttribute("tools");
+      this.view?.choose(named === null ? null : toolNames(named));
+    }
+  }
+  class EvaluationElement extends PanelElement {
+    make() {
+      return new EvaluationPart(this);
+    }
+  }
   customElements.define("lsfm-session", SessionElement);
   customElements.define("lsfm-lines", LinesElement);
   customElements.define("lsfm-surface", SurfaceElement);
   customElements.define("lsfm-profile", ProfileElement);
+  customElements.define("lsfm-table", TableElement);
+  customElements.define("lsfm-detector", DetectorElement);
+  customElements.define("lsfm-tools", ToolsElement);
+  customElements.define("lsfm-evaluation", EvaluationElement);
+}
+function toolNames(text) {
+  return text.split(",").map((name) => name.trim()).filter((name) => name !== "");
+}
+function asOverlay(held) {
+  if (held.truth === void 0) {
+    return null;
+  }
+  const bytes = (value) => value === null ? null : new Uint8Array(bytesOf(value));
+  return {
+    truth: new Float32Array(bytesOf(held.truth)),
+    missed: bytes(held.missed),
+    unmatched: bytes(held.unmatched),
+    chosen: held.chosen,
+    alone: held.alone === true
+  };
+}
+function shareOverlay(model, link) {
+  const overlay = link.overlay;
+  model.set(
+    "overlay",
+    overlay === null ? {} : { ...overlay, coloredBy: link.coloredBy }
+  );
+  model.save_changes();
+}
+function shareMarks(model, link) {
+  const items = link.marks.map(({ color, points, segments, labels }) => ({
+    color,
+    points,
+    segments,
+    labels
+  }));
+  model.set("marks", items.length === 0 ? {} : { items });
+  model.save_changes();
+}
+function asMarks(held) {
+  const items = held.items ?? [];
+  return items.map((one) => ({
+    type: "marks",
+    title: "",
+    color: String(one.color),
+    points: floats(one.points),
+    segments: floats(one.segments),
+    labels: one.labels
+  }));
 }
 function floats(buffer) {
   return new Float64Array(bytesOf(buffer));
@@ -4585,7 +6037,15 @@ function renderPart({ model, el }) {
   const box = document.createElement("div");
   box.style.height = `${Number(model.get("height"))}px`;
   el.append(box);
-  const kinds = { lines: LinesPart, surface: SurfacePart, profile: ProfilePart };
+  const kinds = {
+    lines: LinesPart,
+    surface: SurfacePart,
+    profile: ProfilePart,
+    table: TablePart,
+    detector: DetectorPart,
+    tools: ToolsPart,
+    evaluation: EvaluationPart
+  };
   const part = new kinds[model.get("_part")](box);
   const given = () => model.get("data") ?? {};
   const remove = [() => box.remove(), () => part.dispose()];
@@ -4603,7 +6063,7 @@ function renderPart({ model, el }) {
       const link = new SessionLink(null);
       link.listener = { selected: (line) => select(line) };
       const image = data.image;
-      const gray = {
+      const gray = image === void 0 ? null : {
         pixels: new Uint8Array(bytesOf(image.pixels)),
         width: image.width,
         height: image.height
@@ -4644,6 +6104,10 @@ function renderPart({ model, el }) {
       } else if (what === "mark" && part instanceof ProfilePart) {
         model.set("mark", link.mark ?? []);
         model.save_changes();
+      } else if (what === "overlay" && part instanceof EvaluationPart) {
+        shareOverlay(model, link);
+      } else if (what === "marks" && part instanceof ToolsPart) {
+        shareMarks(model, link);
       }
     });
     link.show(String(model.get("layer")));
@@ -4659,11 +6123,35 @@ function renderPart({ model, el }) {
     model.on("change:selected", follow);
     model.on("change:layer", layer);
     model.on("msg:custom", reload);
+    if (part instanceof ToolsPart) {
+      const chosen = () => {
+        const names = model.get("tools") ?? [];
+        part.choose(names.length === 0 ? null : names);
+      };
+      model.on("change:tools", chosen);
+      chosen();
+      remove.push(() => model.off("change:tools", chosen));
+    }
     part.bind(link);
     if (part instanceof ProfilePart) {
       remove.push(linkFull(model, part));
     }
     if (part instanceof LinesPart) {
+      const overlay = () => {
+        const held = model.get("overlay") ?? {};
+        link.setOverlay(asOverlay(held));
+        link.setColoredBy(held.coloredBy ?? null);
+      };
+      model.on("change:overlay", overlay);
+      overlay();
+      remove.push(() => model.off("change:overlay", overlay));
+      const marks = () => {
+        const held = model.get("marks") ?? {};
+        link.setMarks(model, asMarks(held));
+      };
+      model.on("change:marks", marks);
+      marks();
+      remove.push(() => model.off("change:marks", marks));
       const mark = () => {
         const ends = model.get("mark") ?? [];
         link.setMark(ends.length === 4 ? ends : null);
@@ -4731,91 +6219,6 @@ var HELP_STYLE = `
   .help dt { font-weight: 600; color: #222; }
   .help dd { margin: 0 0 4px; }
 `;
-
-// python/lsfm_analyzer/web/tools.ts
-function place(list, boxes) {
-  if (boxes.length !== list.children.length || boxes.some((box, at) => box !== list.children[at])) {
-    list.replaceChildren(...boxes);
-  }
-}
-function valueControl(value) {
-  let control2;
-  if (value.choices !== null) {
-    control2 = document.createElement("select");
-    control2.append(...value.choices.map((choice2) => new Option(choice2)));
-    control2.value = String(value.default);
-  } else {
-    control2 = document.createElement("input");
-    if (value.type === "bool") {
-      control2.type = "checkbox";
-      control2.checked = value.default === true;
-    } else {
-      if (value.type !== "str") {
-        control2.type = "number";
-        control2.step = value.type === "int" ? "1" : "any";
-        control2.min = String(value.minimum ?? "");
-        control2.max = String(value.maximum ?? "");
-      }
-      control2.value = String(value.default);
-    }
-  }
-  control2.title = value.description;
-  control2.dataset.testid = `value-${value.name}`;
-  control2.dataset.type = value.type;
-  control2.addEventListener("input", () => control2.dataset.entered = "true");
-  return control2;
-}
-function takeOver(from, to) {
-  for (const old of from.querySelectorAll("[data-entered]")) {
-    const next = to.querySelector(`[data-testid="${old.dataset.testid}"]`);
-    if (next === null || next.dataset.type !== old.dataset.type) {
-      continue;
-    }
-    if (next instanceof HTMLSelectElement) {
-      if (![...next.options].some((option) => option.value === old.value)) {
-        continue;
-      }
-    } else if (next.type === "checkbox") {
-      next.checked = old.checked;
-    }
-    next.value = old.value;
-    next.dataset.entered = "true";
-  }
-}
-function fillTool(box, tool, heading, run) {
-  const title = document.createElement(heading);
-  title.textContent = tool.name;
-  const description = document.createElement("p");
-  description.className = "description";
-  description.textContent = tool.description;
-  box.append(title, description);
-  const inputs = tool.parameters.map((value) => {
-    const input = valueControl(value);
-    const label = document.createElement("label");
-    label.title = value.description;
-    label.append(value.name, input);
-    box.append(label);
-    return [value, input];
-  });
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = "Run";
-  button.dataset.testid = "run";
-  button.addEventListener("click", () => {
-    const values = {};
-    for (const [{ name, type }, input] of inputs) {
-      if (type === "bool") {
-        values[name] = input.checked;
-      } else if (type === "str") {
-        values[name] = input.value;
-      } else if (input.value !== "") {
-        values[name] = Number(input.value);
-      }
-    }
-    run(values);
-  });
-  box.append(button);
-}
 
 // python/lsfm_analyzer/web/viewer.ts
 var FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
@@ -5143,6 +6546,20 @@ var Viewer = class {
     this.layer = this.find("layer");
     this.pointer = this.find("pointer");
     this.table = new Table(this.find("table"));
+    const style = document.createElement("style");
+    style.textContent = RESULTS_STYLE;
+    root.append(style);
+    const marks = new MarksLayer(root.querySelector(".stage"));
+    this.results = new ToolResults(
+      {
+        ask: (header) => this.ask(header),
+        busy: (change) => this.countFetching(change),
+        settled: () => this.changeable(),
+        selected: () => this.selected
+      },
+      marks
+    );
+    this.canvas.drawn = (...view) => marks.place(...view);
     this.layer.addEventListener("change", () => {
       this.shown = this.layer.value;
       void this.showPicture();
@@ -5359,6 +6776,8 @@ var Viewer = class {
   earlier = 0;
   /** The controls of each tool that is shown, and what they were built from. */
   tools = /* @__PURE__ */ new Map();
+  /** What the tools show besides lines. */
+  results;
   /** Counts the prepared images, to tell what belongs to which. */
   version = 0;
   arrowValues = { ...ARROWS };
@@ -5382,7 +6801,17 @@ var Viewer = class {
   async read(how) {
     this.evaluation.outdate();
     const requests = async () => {
-      const [detector, preprocessing, parameters, layers, tools, picture, found, examples] = await Promise.all([
+      const [
+        detector,
+        preprocessing,
+        parameters,
+        layers,
+        tools,
+        picture,
+        found,
+        kept,
+        examples
+      ] = await Promise.all([
         this.ask({ op: "detector" }),
         this.ask({ op: "preprocessing" }),
         this.ask({ op: "parameters" }),
@@ -5391,6 +6820,7 @@ var Viewer = class {
         // refused where no image is loaded, which is no error here
         this.transport.request({ op: "prepared_image" }),
         this.ask({ op: "lines" }),
+        this.ask({ op: "tool_results" }),
         this.ask({ op: "examples" })
       ]);
       this.offerExamples(examples.header.examples);
@@ -5424,6 +6854,7 @@ var Viewer = class {
         this.wanted = true;
       } else {
         this.showFound(found, how === "edited");
+        this.results.read(kept);
       }
     };
     await this.change(requests, false);
@@ -5798,6 +7229,7 @@ var Viewer = class {
     this.showArrows();
     this.showProperties();
     this.evaluation.update();
+    this.results.update();
   }
   busy() {
     return this.detecting || this.pending > 0 || this.wanted;
@@ -5867,6 +7299,7 @@ var Viewer = class {
     this.table.setLines(lines);
     this.hideScript();
     this.selected = -1;
+    this.results.dropLines(this.detected);
     this.evaluation.follow(other);
     this.showEditing();
     if (dropped) {
@@ -5903,6 +7336,9 @@ var Viewer = class {
     this.canvas.select(this.selected);
     this.canvas.place(this.preview);
     this.table.select(this.selected);
+    if (other) {
+      this.results.dropLines(true);
+    }
     this.evaluation.follow(other);
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
@@ -5929,6 +7365,11 @@ var Viewer = class {
       if (this.lines.length !== count) {
         this.showCount("");
       }
+      if (header.op === "run_tool") {
+        this.results.answered(String(header.name), reply);
+      } else if (header.op === "repeat_steps" || header.op === "undo") {
+        this.results.read(await this.ask({ op: "tool_results" }));
+      }
     } catch (error) {
       this.preview = null;
       this.canvas.place(null);
@@ -5942,12 +7383,14 @@ var Viewer = class {
       this.replacing -= replaces;
       this.showBusy();
       this.evaluation.update();
+      this.results.update();
     }
   }
   /** Read the lines again after a change that an error has cut short. */
   async showAnew() {
     try {
       this.showFound(await this.ask({ op: "lines" }), true);
+      this.results.read(await this.ask({ op: "tool_results" }));
     } catch {
     }
   }
@@ -6233,7 +7676,7 @@ var Viewer = class {
     repeat.hidden = !this.detected || this.repeatable.length === 0;
     repeat.disabled = !changeable;
     const runs = this.root.querySelectorAll(
-      ".tools button, .line-tools button"
+      '.tools [data-testid="run"], .line-tools [data-testid="run"]'
     );
     for (const run of runs) {
       run.disabled = !changeable;
@@ -6372,6 +7815,7 @@ var Viewer = class {
         return [tool.name, { built, box }];
       })
     );
+    this.results.offer(offered.map((tool) => tool.name));
     const boxes = [...this.tools.values()].map(({ box }) => box);
     const others = boxes.filter((box) => !(box instanceof HTMLDetailsElement));
     this.find("no-tools").hidden = others.length > 0;
@@ -6393,9 +7837,14 @@ var Viewer = class {
     box.dataset.tool = tool.name;
     fillTool(box, tool, folded ? "summary" : "legend", (values) => {
       this.keep();
+      if (tool.follows) {
+        this.results.follow(tool.name, values);
+        return;
+      }
       const request = { op: "run_tool", name: tool.name, values };
       void this.edit({ ...request, selected: this.selected });
     });
+    box.append(this.results.area(tool.name));
     return box;
   }
   /** Drop what was computed from the prepared image before this one. */
@@ -6409,6 +7858,7 @@ var Viewer = class {
     this.analysis.forget();
     this.showAnalysis(null);
     this.surface.forget();
+    this.results.dropLines(false);
   }
   /**
    * Bring the image's colors to the canvas where they are asked for. While a
@@ -6620,6 +8070,7 @@ var Viewer = class {
    * @returns Settles with the profile's answer.
    */
   showViews() {
+    this.results.update();
     this.surface.show();
     return this.profile.show();
   }
