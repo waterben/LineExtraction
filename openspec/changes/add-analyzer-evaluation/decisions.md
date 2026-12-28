@@ -26,3 +26,8 @@ Why: what "moves into the library" covers. A shared strict reader would change w
 ## D-006 -- 2026-12-28 -- proposal -- open
 What: ground truth stays when the image changes, and a file with several images waits for a name.
 Why: what the application's code does, though its README also speaks of a match by file name.
+
+## D-007 -- 2026-12-28 -- 3.3 Compare two runs of matches -- open
+What: the change in percent pairs an earlier and a later match by their row, as the inspector does. With equal counts and different matches it compares unrelated pairs, and a value can then be very large.
+Why: it keeps what the application shows. The other option is to pair the matches by their truth line.
+

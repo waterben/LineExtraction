@@ -771,6 +771,8 @@ The page at the server's address is one view on one session:
   pixels. A new detection drops the selection.
 - **Change** the selected line, in the tab `Lines` or in the image, **improve**
   and filter the lines, and **run tools**, as described below.
+- **Evaluate** the lines against ground truth, in the tab `Evaluate`, as
+  [described below](#evaluating-against-ground-truth).
 
 The file button, the status line, errors, the shown layer, the arrows and the
 pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
@@ -864,6 +866,68 @@ value the tool refuses or a failure is reported, and the lines stay. A notebook
 adds a tool with `widget.session.add_tool()` and `widget.refresh()`, the web
 server those of [installed packages](#tools-of-installed-packages). The
 built-in tools are in the tab `Lines`.
+
+### Evaluating against ground truth
+
+The tab `Evaluate`, after `Tools`, measures the lines against
+[ground truth](#ground-truth). It is wider than the other tabs, and what it
+draws over the image is drawn while it is open. While it is closed, nothing is
+asked of the server for it.
+
+**Ground truth.** The file button takes a CSV or text file, whose content is
+sent; the server opens no path. A file the library refuses is reported, and the
+ground truth there was stays. For **normalized coordinates**, tick the box and
+set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
+the file. A file of several images waits for one to be chosen under `image`.
+The lines of the chosen image are drawn over the image, under the detected
+lines, and **Clear** forgets them. The ground truth is the session's: every view
+of a notebook widget shows the same, and `widget.refresh()` shows what Python
+has loaded. It cannot be edited.
+
+**Scores.** **Evaluate** states precision, recall, F1, sAP and the counts of
+[`evaluate`](#scores) at the `match threshold`, 5 pixels at first, and colors
+both kinds of line by the one-to-one pairs of the accuracy measure, as the
+legend says: a detected line with a partner green and one without red, in place
+of the `line color`; a truth line with a partner blue and a missed one yellow.
+Another threshold evaluates again. The scores and colors go as soon as the lines
+or the ground truth are others -- after a detection with another result, a
+change of a line, a tool or an undo, from this view or another -- and
+**Evaluate** gives new ones.
+
+**Ground Truth Inspector.** **Match** matches as
+[`match_ground_truth`](#matches) does, with the checks `distance`, `angle` and
+`error`; an unticked one is left out. The colors then show these matches, and
+the legend states the checks. The truth lines are listed with their end points,
+length, angle and number of matches. Choosing one, in the list or by a click in
+the image, marks it in a white rim, draws the lines that match it wider and
+lists them with their error value, angle difference, length difference and end
+distances; a click on such a row selects the line. `highlighted only` draws the
+chosen truth line and its lines alone, with the selected line, and a click hits
+nothing else. A truth line that was missed has an empty list.
+
+**Truth line and line.** With a truth line chosen and a line selected, matched
+or not, the values of [`compare_to_truth`](#matches) are stated, the distances
+signed. They are of the line as it is, not of a move that is not kept yet. A
+click where both lie chooses both, one on a truth line alone keeps the selected
+line, and one on nothing unchooses both.
+
+Matches go like the scores when the lines or the ground truth are others.
+
+**Comparison.** With `compare with before a change` ticked, the matches of the
+lines as they were are kept when the lines change, and the lines are matched
+again with the checks of the controls, at once while the tab is open, else when
+it is opened again. Both lists stand one above the other. Where both have as many
+matches, `gain %` is the fall of each match's error value against that of the
+match in the same row before, in percent of the earlier one, positive where the
+error fell; `–` where the earlier error is 0. Where the sizes differ, no
+percentage is given. The earlier set is always the one matched last: after
+several changes with the tab closed, that is from before the first of them.
+Other ground truth drops what was kept, as does unticking.
+
+**Save LaTeX** writes `analysis.txt` with the tables of the application's
+inspector: the lines of the matches before, those of the matches after and,
+where there are percentages, the errors with them. The captions name the image
+of the ground truth, escaped for LaTeX.
 
 ### Working on the page
 

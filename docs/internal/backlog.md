@@ -30,17 +30,15 @@ come; each one would have caught a bug that was fixed by hand instead.
 The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
 Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
 one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
-code, unlike `apps/line_analyzer`, and it detects, tunes, inspects and changes
-lines, and runs tools. Each step below adds something the application does beyond
-that or closes a gap, and is one change and one pull request.
+code, unlike `apps/line_analyzer`, and it detects, tunes, inspects, changes and
+evaluates lines, and runs tools. Each step below adds something the application
+does beyond that or closes a gap, and is one change and one pull request.
 
 It has to be at least as fast as the Qt application from the click to the drawn
 result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Accuracy and the ground truth inspector.** The inspector's matching is in
-  `libs/algorithm`; the web version shows neither the scores nor the matches.
 - **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
   `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
   detection. Lines and a layer should add at most a fifth to it, which `mag`
