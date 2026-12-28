@@ -6,6 +6,7 @@
 import { choice, control, short, show } from "./controls";
 import { Latest, type Wanted } from "./latest";
 import type { Header, Reply } from "./transport";
+import { PLOT } from "./theme";
 
 /**
  * The values of the quality surface, as the page starts with them: `source` is
@@ -151,7 +152,7 @@ function drawSurface(
   };
 
   context.lineWidth = 1;
-  context.strokeStyle = "#bbb";
+  context.strokeStyle = PLOT.grid;
   const corners: [number, number][] = [
     [-1, -1],
     [1, -1],
@@ -352,7 +353,7 @@ export const SURFACE_STYLE = `
   .marks label { display: flex; gap: 4px; align-items: center; }
   .marks select { margin: 0; font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
-  .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
+  .dot { border: 1.5px solid var(--_text); border-radius: 50%; background: #fff; }
   .dot.best { background: #ff00ff; }
 `;
 

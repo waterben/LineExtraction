@@ -15,6 +15,7 @@ import {
   type Side,
 } from "./pairlink";
 import { PART_STYLE } from "./parts";
+import { STAGE } from "./theme";
 import { colorOf } from "./surface";
 import { valueControl } from "./tools";
 
@@ -31,14 +32,16 @@ const PAIR_STYLE = `
     gap: 4px 12px;
     align-items: center;
     padding: 6px 8px;
-    border-bottom: 1px solid #ddd;
+    background: var(--_panel);
+    border-bottom: 1px solid var(--_line);
   }
+  .toolbar details { margin: 0; padding: 0 8px; }
+  .toolbar summary { padding: 3px 0; font-weight: normal; }
   .toolbar label { display: flex; gap: 4px; align-items: center; }
   .toolbar input[type="number"] { width: 72px; }
   .toolbar input[type="checkbox"] { margin: 0; }
   .toolbar input[type="file"] { max-width: 190px; font-size: 11px; }
   details { position: relative; }
-  summary { cursor: pointer; }
   .values {
     position: absolute;
     z-index: 2;
@@ -48,13 +51,13 @@ const PAIR_STYLE = `
     gap: 3px;
     min-width: 230px;
     padding: 8px;
-    background: #fff;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    background: var(--_bg);
+    border: 1px solid var(--_line);
+    border-radius: calc(var(--_radius) + 2px);
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
   }
   .values label { justify-content: space-between; }
-  .stage { position: relative; flex: 1; min-height: 0; background: #222; }
+  .stage { position: relative; flex: 1; min-height: 0; background: ${STAGE}; }
   .stage canvas {
     position: absolute;
     inset: 0;
@@ -64,7 +67,7 @@ const PAIR_STYLE = `
     cursor: crosshair;
   }
   .status { padding: 2px 8px; font-variant-numeric: tabular-nums; }
-  .hint { padding: 0 8px 4px; color: #666; font-size: 12px; }
+  .hint { padding: 0 8px 4px; color: var(--_muted); font-size: 12px; }
 `;
 
 /** A view of a pair, built in the shadow root of an element. */
@@ -283,7 +286,7 @@ const MATCHES_HTML = `
       <summary>Values</summary>
       <div class="values" data-testid="values"></div>
     </details>
-    <button type="button" data-testid="match">Match</button>
+    <button type="button" class="primary" data-testid="match">Match</button>
     <button type="button" data-testid="join">Join the two lines</button>
     <button type="button" data-testid="remove">Remove match</button>
     <label><input type="checkbox" data-testid="links" checked> all links</label>
@@ -780,7 +783,7 @@ const LINES3D_HTML = `
         <button type="button" data-testid="forget">Remove calibration</button>
       </div>
     </details>
-    <button type="button" data-testid="reconstruct">Reconstruct</button>
+    <button type="button" class="primary" data-testid="reconstruct">Reconstruct</button>
     <label>color
       <select data-testid="color">
         <option value="depth">depth</option>

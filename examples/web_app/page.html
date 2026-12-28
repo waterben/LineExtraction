@@ -4,21 +4,40 @@
 <title>A web app of the analyzer's parts</title>
 <link rel="icon" href="data:,">
 <style>
-  body { margin: 0; font: 13px system-ui, sans-serif; color: #1d1d1f; }
+  body {
+    margin: 0;
+    font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #1a1f29;
+    background: #eef0f3;
+  }
   lsfm-session {
     display: grid;
     grid-template-columns: 320px minmax(400px, 1fr) 420px;
-    gap: 8px;
+    gap: 10px;
     height: 100vh;
-    padding: 8px;
+    padding: 10px;
     box-sizing: border-box;
   }
   .column { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
-  .column > * { flex: none; border: 1px solid #ddd; border-radius: 4px; }
+  .column > * {
+    flex: none;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #e2e5ea;
+    border-radius: 8px;
+  }
   lsfm-detector { height: 560px; }
   .column > lsfm-lines { flex: 1; height: auto; min-height: 420px; }
   lsfm-table { height: 260px; }
-  .column > h2 { margin: 0; font-size: 13px; border: 0; }
+  .column > h2 {
+    margin: 2px 0 -4px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #5b6472;
+    background: none;
+    border: 0;
+  }
 </style>
 <lsfm-session id="session">
   <div class="column">

@@ -38,7 +38,140 @@ function nearestLine(lines, x, y, reach) {
   return best;
 }
 
+// python/lsfm_analyzer/web/theme.ts
+var STAGE = "#15181e";
+var PLOT = {
+  grid: "#e2e5ea",
+  text: "#5b6472",
+  curve: "#2563eb",
+  band: "rgba(37, 99, 235, 0.16)"
+};
+var THEME_STYLE = `
+  :host {
+    --_bg: var(--lsfm-bg, #ffffff);
+    --_panel: var(--lsfm-panel, #f6f7f9);
+    --_sunken: var(--lsfm-sunken, #eaecf0);
+    --_line: var(--lsfm-border, #e2e5ea);
+    --_edge: var(--lsfm-control-border, #cbd1da);
+    --_text: var(--lsfm-text, #1a1f29);
+    --_muted: var(--lsfm-muted, #5b6472);
+    --_accent: var(--lsfm-accent, #2563eb);
+    --_accent-strong: var(--lsfm-accent-strong, #1d4ed8);
+    --_danger: var(--lsfm-danger, #b42318);
+    --_selected: var(--lsfm-selected, #fbe4fb);
+    --_radius: var(--lsfm-radius, 6px);
+    --_font: var(--lsfm-font, 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    accent-color: var(--_accent);
+    color-scheme: light;
+  }
+  * { scrollbar-width: thin; scrollbar-color: var(--_edge) transparent; }
+
+  button, input::file-selector-button {
+    padding: 3px 10px;
+    font: inherit;
+    color: var(--_text);
+    background: var(--_bg);
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius);
+    cursor: pointer;
+  }
+  input::file-selector-button { margin-right: 8px; }
+  button:hover:not(:disabled), input::file-selector-button:hover {
+    background: var(--_sunken);
+  }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary {
+    font-weight: 600;
+    color: #fff;
+    background: var(--_accent);
+    border-color: var(--_accent);
+  }
+  button.primary:hover:not(:disabled) {
+    background: var(--_accent-strong);
+    border-color: var(--_accent-strong);
+  }
+
+  input[type="number"], input[type="text"], select, textarea {
+    font: inherit;
+    color: var(--_text);
+    background-color: var(--_bg);
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius);
+  }
+  input[type="number"], input[type="text"] { padding: 3px 4px 3px 6px; }
+  select {
+    appearance: none;
+    padding: 3px 22px 3px 8px;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--_muted) 50%),
+      linear-gradient(135deg, var(--_muted) 50%, transparent 50%);
+    background-position: calc(100% - 11px) 55%, calc(100% - 7px) 55%;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  select:disabled, input:disabled { opacity: 0.5; cursor: default; }
+  input[type="file"] { color: var(--_muted); }
+  input[type="checkbox"] { width: 14px; height: 14px; }
+  :is(button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--_accent);
+    outline-offset: 1px;
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 6px 0 2px;
+    border: 0;
+    border-top: 1px solid var(--_line);
+  }
+  legend {
+    padding: 0 8px 0 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--_muted);
+  }
+  details {
+    margin: 0 0 4px;
+    padding: 0 10px;
+    background: var(--_bg);
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius);
+  }
+  details[open] { padding-bottom: 6px; }
+  summary { padding: 5px 0; font-weight: 600; cursor: pointer; }
+
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    background: var(--_sunken);
+    border-radius: calc(var(--_radius) + 2px);
+  }
+  .tabs button {
+    flex: 1;
+    padding: 3px 0;
+    color: var(--_muted);
+    background: transparent;
+    border: 0;
+  }
+  .tabs button:hover:not(:disabled) { color: var(--_text); background: transparent; }
+  .tabs button[aria-selected="true"] {
+    font-weight: 600;
+    color: var(--_text);
+    background: var(--_bg);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16);
+  }
+`;
+
 // python/lsfm_analyzer/web/canvas.ts
+function stageColor() {
+  const channel = (at) => parseInt(STAGE.slice(at, at + 2), 16) / 255;
+  return [channel(1), channel(3), channel(5)];
+}
 var GRID_SPACING = 50;
 var PICK_DISTANCE = 6;
 var GRAB_DISTANCE = 8;
@@ -1077,7 +1210,7 @@ var Canvas = class {
     const top = this.view.top * ratio;
     this.drawn(scale, left, top, width, height);
     gl.viewport(0, 0, width, height);
-    gl.clearColor(0.13, 0.13, 0.13, 1);
+    gl.clearColor(...stageColor(), 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.width === 0) {
       return;
@@ -1642,10 +1775,20 @@ var TABLE_STYLE = `
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .head { font-weight: 600; border-bottom: 1px solid #ddd; overflow: hidden; }
+  .head {
+    font-weight: 600;
+    color: var(--_muted);
+    background: var(--_panel);
+    border-bottom: 1px solid var(--_line);
+    overflow: hidden;
+  }
   .head, .table { scrollbar-gutter: stable; }
   .row { position: absolute; left: 0; right: 0; cursor: pointer; }
-  .row[aria-selected="true"] { background: #ffd6ff; }
+  .row:hover { background: var(--_panel); }
+  .row[aria-selected="true"] {
+    background: var(--_selected);
+    box-shadow: inset 3px 0 #ff00ff;
+  }
 `;
 
 // python/lsfm_analyzer/web/transport.ts
@@ -2560,7 +2703,7 @@ var EVALUATION_HTML = `      <fieldset>
       <fieldset>
         <legend>Scores</legend>
         <div data-testid="threshold-value"></div>
-        <button type="button" data-testid="evaluate">Evaluate</button>
+        <button type="button" class="primary" data-testid="evaluate">Evaluate</button>
         <dl class="properties" data-testid="scores" hidden></dl>
       </fieldset>
       <fieldset>
@@ -2610,7 +2753,7 @@ var EVALUATION_STYLE = `
   }
   .list-head { display: grid; height: 18px; text-align: right; font-weight: 600; }
   .list-head { overflow: hidden; scrollbar-gutter: stable; }
-  .list-head { border-bottom: 1px solid #ddd; }
+  .list-head { color: var(--_muted); border-bottom: 1px solid var(--_line); }
   .check-value { display: flex; align-items: center; gap: 6px; }
   .check-value label { flex: 1; }
   .check-value > input { margin: 0; }
@@ -3011,9 +3154,9 @@ function plotFrame(element, values, held = null) {
   const right = width - 8;
   const bottom = height - 18;
   const y = (value) => bottom - (value - lowest) * (bottom - 8) / range;
-  context.strokeStyle = "#ccc";
+  context.strokeStyle = PLOT.grid;
   context.strokeRect(left, 8, right - left, bottom - 8);
-  context.fillStyle = "#555";
+  context.fillStyle = PLOT.text;
   context.font = "11px system-ui, sans-serif";
   context.textAlign = "right";
   context.fillText(short(highest), left - 4, 16);
@@ -3055,7 +3198,7 @@ function drawProfile(element, plot, cross, shown, held) {
   const ticks2 = /* @__PURE__ */ new Set([first, offsets[offsets.length - 1]]);
   if (first <= 0 && offsets[offsets.length - 1] >= 0) {
     ticks2.add(0);
-    context.strokeStyle = "#ccc";
+    context.strokeStyle = PLOT.grid;
     context.beginPath();
     context.moveTo(at(0), 8);
     context.lineTo(at(0), bottom);
@@ -3068,7 +3211,7 @@ function drawProfile(element, plot, cross, shown, held) {
   context.beginPath();
   context.rect(left, 8, right - left, bottom - 8);
   context.clip();
-  context.fillStyle = "rgba(0, 102, 204, 0.18)";
+  context.fillStyle = PLOT.band;
   for (let index = 0; shown && index + 1 < mean.length; index++) {
     if (!Number.isFinite(mean[index]) || !Number.isFinite(mean[index + 1])) {
       continue;
@@ -3080,7 +3223,7 @@ function drawProfile(element, plot, cross, shown, held) {
     context.lineTo(x(index), y(mean[index] - deviation[index]));
     context.fill();
   }
-  curve(context, mean, x, y, "#0066cc");
+  curve(context, mean, x, y, PLOT.curve);
   if (cross !== null) {
     curve(context, cross, x, y, "#d01c1c");
   }
@@ -3098,7 +3241,7 @@ function drawAlong(element, along, share) {
   context.fillText("0", left, height - 4);
   context.textAlign = "right";
   context.fillText(`${short(length)} px`, right, height - 4);
-  curve(context, values, (index) => at(index * step), y, "#0066cc");
+  curve(context, values, (index) => at(index * step), y, PLOT.curve);
   context.strokeStyle = "#d01c1c";
   context.lineWidth = 1;
   context.beginPath();
@@ -3564,7 +3707,7 @@ function drawSurface(element, surface, azimuth, elevation, look) {
     }
   };
   context.lineWidth = 1;
-  context.strokeStyle = "#bbb";
+  context.strokeStyle = PLOT.grid;
   const corners = [
     [-1, -1],
     [1, -1],
@@ -3730,7 +3873,7 @@ var SURFACE_STYLE = `
   .marks label { display: flex; gap: 4px; align-items: center; }
   .marks select { margin: 0; font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
-  .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
+  .dot { border: 1.5px solid var(--_text); border-radius: 50%; background: #fff; }
   .dot.best { background: #ff00ff; }
 `;
 var SurfaceView = class {
@@ -3990,7 +4133,7 @@ var SurfaceView = class {
 // python/lsfm_analyzer/web/results.ts
 var MARK_COLOR = "#00e5ff";
 var SERIES_COLORS = [
-  "#0066cc",
+  PLOT.curve,
   "#e8710a",
   "#188038",
   "#d93025",
@@ -4029,7 +4172,8 @@ var RESULTS_STYLE = `
     overflow: auto;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    border: 1px solid #ddd;
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius);
   }
   .result-table .result-row { display: grid; height: ${ROW}px; line-height: ${ROW}px; }
   .result-table .result-row > span {
@@ -4040,8 +4184,8 @@ var RESULTS_STYLE = `
     text-align: right;
   }
   .result-table .result-row > span.text { text-align: left; }
-  .result-head { position: sticky; top: 0; z-index: 1; background: #fff; }
-  .result-head { font-weight: 600; box-shadow: 0 1px #ddd; }
+  .result-head { position: sticky; top: 0; z-index: 1; background: var(--_bg); }
+  .result-head { font-weight: 600; box-shadow: 0 1px var(--_line); }
   .result-body { position: relative; }
   .result-body .result-row { position: absolute; left: 0; right: 0; }
   .result-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; }
@@ -4202,8 +4346,8 @@ function drawPlot(canvas, plot) {
   const [across, upward] = [width - left - 6, height - under - 6];
   const px = (value) => left + (value - low) / (high - low) * across;
   const py = (value) => 6 + (top - value) / (top - bottom) * upward;
-  context.strokeStyle = "#ddd";
-  context.fillStyle = "#555";
+  context.strokeStyle = PLOT.grid;
+  context.fillStyle = PLOT.text;
   context.textAlign = "right";
   context.textBaseline = "middle";
   for (const value of ticks(bottom, top, 4)) {
@@ -4609,26 +4753,31 @@ var ToolResults = class {
 
 // python/lsfm_analyzer/web/parts.ts
 var PART_STYLE = `
-  :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+${THEME_STYLE}  :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .part {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    font: 13px system-ui, sans-serif;
-    color: #1d1d1f;
-    background: #fff;
+    font: var(--_font);
+    color: var(--_text);
+    background: var(--_bg);
   }
   [hidden] { display: none !important; }
-  .error { color: #b00020; padding: 0 8px; overflow-wrap: anywhere; }
+  .error { color: var(--_danger); padding: 0 8px; overflow-wrap: anywhere; }
   .error:empty { display: none; }
   figure { display: flex; flex: 1; flex-direction: column; margin: 0; min-height: 0; }
-  figcaption { padding: 0 8px; line-height: 20px; border-bottom: 1px solid #ddd; }
+  figcaption {
+    padding: 0 8px;
+    line-height: 20px;
+    color: var(--_muted);
+    border-bottom: 1px solid var(--_line);
+  }
   figure canvas { flex: 1; min-height: 0; }
 `;
 var LINES_STYLE = `
   :host { height: 480px; }
-  .stage { position: relative; flex: 1; min-height: 0; background: #222; }
+  .stage { position: relative; flex: 1; min-height: 0; background: ${STAGE}; }
   .stage canvas {
     position: absolute;
     inset: 0;
@@ -5166,7 +5315,6 @@ var FORM_STYLE = `
   .part { overflow: auto; }
   .body { padding: 8px 12px; }
   .body > * { margin: 0 0 8px; }
-  fieldset { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; min-width: 0; }
   fieldset.plain { border: 0; padding: 0; margin: 0; }
   label {
     display: flex;
@@ -5181,14 +5329,12 @@ var FORM_STYLE = `
   input[type="number"], input[type="text"] { width: 90px; }
   select { width: 160px; }
   input[type="file"] { display: block; max-width: 100%; }
-  details { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; margin: 0 0 4px; }
-  summary { cursor: pointer; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
-  .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
-  .hint { color: #555; }
+  .description { margin: 2px 0 6px; white-space: pre-line; color: var(--_muted); }
+  .hint { color: var(--_muted); }
   .properties { display: grid; grid-template-columns: auto 1fr; }
   .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
-  .properties dt { color: #555; }
+  .properties dt { color: var(--_muted); }
   .properties dd { margin: 0; }
   .slider {
     display: grid;
@@ -5272,7 +5418,7 @@ var DETECTOR_STYLE = `
   :host { height: 560px; }
 `;
 var DETECTOR_HTML = `<div class="body">
-  <button type="button" data-testid="detect">Detect</button>
+  <button type="button" class="primary" data-testid="detect">Detect</button>
   <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
   <fieldset>
     <legend>Detector</legend>
@@ -5696,7 +5842,7 @@ var EvaluationPart = class extends Part {
 };
 
 // python/lsfm_analyzer/web/pairlink.ts
-var SIDES = ["left", "right"];
+var SIDES2 = ["left", "right"];
 function otherSide(side) {
   return side === "left" ? "right" : "left";
 }
@@ -5716,7 +5862,7 @@ var PairLink = class {
     this.transport = transport;
     this.left = new SessionLink(transport && sideTransport(transport, "left"));
     this.right = new SessionLink(transport && sideTransport(transport, "right"));
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       this.side(side).subscribe((what) => this.sideChanged(what));
     }
     transport?.follow?.((notice) => {
@@ -5774,7 +5920,7 @@ var PairLink = class {
     if (this.error !== "") {
       return this.error;
     }
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const error = this.side(side).error;
       if (error !== "") {
         return `${side} picture: ${error}`;
@@ -5950,14 +6096,16 @@ var PAIR_STYLE = `
     gap: 4px 12px;
     align-items: center;
     padding: 6px 8px;
-    border-bottom: 1px solid #ddd;
+    background: var(--_panel);
+    border-bottom: 1px solid var(--_line);
   }
+  .toolbar details { margin: 0; padding: 0 8px; }
+  .toolbar summary { padding: 3px 0; font-weight: normal; }
   .toolbar label { display: flex; gap: 4px; align-items: center; }
   .toolbar input[type="number"] { width: 72px; }
   .toolbar input[type="checkbox"] { margin: 0; }
   .toolbar input[type="file"] { max-width: 190px; font-size: 11px; }
   details { position: relative; }
-  summary { cursor: pointer; }
   .values {
     position: absolute;
     z-index: 2;
@@ -5967,13 +6115,13 @@ var PAIR_STYLE = `
     gap: 3px;
     min-width: 230px;
     padding: 8px;
-    background: #fff;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    background: var(--_bg);
+    border: 1px solid var(--_line);
+    border-radius: calc(var(--_radius) + 2px);
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
   }
   .values label { justify-content: space-between; }
-  .stage { position: relative; flex: 1; min-height: 0; background: #222; }
+  .stage { position: relative; flex: 1; min-height: 0; background: ${STAGE}; }
   .stage canvas {
     position: absolute;
     inset: 0;
@@ -5983,7 +6131,7 @@ var PAIR_STYLE = `
     cursor: crosshair;
   }
   .status { padding: 2px 8px; font-variant-numeric: tabular-nums; }
-  .hint { padding: 0 8px 4px; color: #666; font-size: 12px; }
+  .hint { padding: 0 8px 4px; color: var(--_muted); font-size: 12px; }
 `;
 var PairPart = class {
   root;
@@ -6141,7 +6289,7 @@ var MATCHES_HTML = `
       <summary>Values</summary>
       <div class="values" data-testid="values"></div>
     </details>
-    <button type="button" data-testid="match">Match</button>
+    <button type="button" class="primary" data-testid="match">Match</button>
     <button type="button" data-testid="join">Join the two lines</button>
     <button type="button" data-testid="remove">Remove match</button>
     <label><input type="checkbox" data-testid="links" checked> all links</label>
@@ -6214,7 +6362,7 @@ var MatchesPart = class extends PairPart {
         save("matches.csv", text, "text/csv");
       }
     });
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       for (const name of [`file-${side}`, `drop-${side}`]) {
         const input = this.find(name);
         input.addEventListener("change", () => {
@@ -6317,7 +6465,7 @@ var MatchesPart = class extends PairPart {
     this.find("join").disabled = busy || left < 0 || right < 0 || matched;
     this.find("remove").disabled = busy || !matched;
     this.find("matches-csv").disabled = busy || link?.matcher === null || link === null;
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       this.find(`choose-${side}`).hidden = (link?.side(side).image ?? null) !== null || !(link?.live ?? false);
     }
     this.find("count").textContent = this.describe();
@@ -6327,7 +6475,7 @@ var MatchesPart = class extends PairPart {
     if (link === null) {
       return "";
     }
-    const lines = SIDES.map((side) => `${side} ${link.side(side).lines.length / 6} lines`);
+    const lines = SIDES2.map((side) => `${side} ${link.side(side).lines.length / 6} lines`);
     const matches = link.matcher === null ? "not matched" : `${link.pairs.length / 2} matches`;
     const left = link.left.selected;
     const right = link.right.selected;
@@ -6366,7 +6514,7 @@ var MatchesPart = class extends PairPart {
   /** The pane at a place of the canvas, and its side. */
   paneAt(x, y) {
     const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const pane = panes[side];
       if (pane !== null && x >= pane.left && x <= pane.left + pane.width && y >= 0) {
         return { side, pane };
@@ -6403,7 +6551,7 @@ var MatchesPart = class extends PairPart {
   }
   pan(dx, dy) {
     const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const pane = panes[side];
       const image = this.link?.side(side).image;
       if (pane !== null && image) {
@@ -6448,7 +6596,7 @@ var MatchesPart = class extends PairPart {
         found[side === "left" ? "right" : "left"].add(partner);
       }
     };
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       add(side, link.side(side).selected);
     }
     if (this.hover !== null) {
@@ -6462,7 +6610,7 @@ var MatchesPart = class extends PairPart {
     if (link === null) {
       return;
     }
-    const sizes = SIDES.map((side) => {
+    const sizes = SIDES2.map((side) => {
       const image = link.side(side).image;
       return image === null ? "" : `${image.width}x${image.height}`;
     }).join();
@@ -6473,7 +6621,7 @@ var MatchesPart = class extends PairPart {
     const panes = this.panes(width, height);
     const marked = this.highlighted();
     let drawn = 0;
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const pane = panes[side];
       const image = link.side(side).image;
       if (pane === null || image === null) {
@@ -6596,7 +6744,7 @@ var LINES3D_HTML = `
         <button type="button" data-testid="forget">Remove calibration</button>
       </div>
     </details>
-    <button type="button" data-testid="reconstruct">Reconstruct</button>
+    <button type="button" class="primary" data-testid="reconstruct">Reconstruct</button>
     <label>color
       <select data-testid="color">
         <option value="depth">depth</option>
@@ -6944,7 +7092,7 @@ function told(element, side) {
 }
 function sideOf(element) {
   const named = element.getAttribute("side");
-  return SIDES.find((side) => side === named);
+  return SIDES2.find((side) => side === named);
 }
 function upgrade(element, name) {
   if (Object.prototype.hasOwnProperty.call(element, name)) {
@@ -6994,7 +7142,7 @@ function registerElements() {
     get pair() {
       if (this.both === null && this.transport !== null) {
         this.both = new PairLink(this.transport);
-        for (const side of SIDES) {
+        for (const side of SIDES2) {
           this.both.side(side).listener = told(this, side);
         }
       }
@@ -7360,7 +7508,7 @@ function renderPair(model, box, name) {
   const link = new PairLink(transport);
   const traits = { left: "selected", right: "selected_right" };
   const remove = [() => box.remove(), () => part.dispose()];
-  for (const side of SIDES) {
+  for (const side of SIDES2) {
     const trait = traits[side];
     link.side(side).listener = {
       selected: (line) => {
@@ -7582,8 +7730,8 @@ var HELP_HTML = `    <details data-testid="help">
     </details>
 `;
 var HELP_STYLE = `
-  .help { margin: 0; padding: 0 8px 4px; color: #555; }
-  .help dt { font-weight: 600; color: #222; }
+  .help { margin: 0; padding: 0 8px 4px; color: var(--_muted); }
+  .help dt { font-weight: 600; color: var(--_text); }
   .help dd { margin: 0 0 4px; }
 `;
 
@@ -7609,18 +7757,18 @@ var MOVES = {
 var MOVE_NAMES = Object.keys(MOVES);
 var PAGE = `
 <style>
-  :host { display: block; height: 100%; }
+${THEME_STYLE}  :host { display: block; height: 100%; }
   .app {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 280px;
     grid-template-rows: minmax(0, 1fr) 232px;
     height: 100%;
     min-height: 480px;
-    font: 13px system-ui, sans-serif;
-    color: #1d1d1f;
-    background: #fff;
+    font: var(--_font);
+    color: var(--_text);
+    background: var(--_bg);
   }
-  .stage { position: relative; min-height: 240px; }
+  .stage { position: relative; min-height: 240px; background: ${STAGE}; }
   canvas {
     position: absolute;
     inset: 0;
@@ -7632,14 +7780,15 @@ var PAGE = `
   .controls {
     grid-area: 1 / 2 / span 2;
     overflow: auto;
-    padding: 8px 12px;
-    border-left: 1px solid #ddd;
+    padding: 10px 12px;
+    background: var(--_panel);
+    border-left: 1px solid var(--_line);
   }
   .results {
     display: grid;
     grid-template-columns: minmax(380px, 1fr) minmax(0, 340px);
     grid-template-rows: minmax(0, 1fr);
-    border-top: 1px solid #ddd;
+    border-top: 1px solid var(--_line);
   }
   .lines { display: flex; flex-direction: column; min-height: 0; }
   .table { flex: 1; overflow: auto; min-height: 0; }
@@ -7647,12 +7796,12 @@ ${TABLE_STYLE}  figure { display: flex; flex-direction: column; margin: 0; min-h
   figcaption {
     padding: 0 8px;
     line-height: 20px;
-    border-bottom: 1px solid #ddd;
+    color: var(--_muted);
+    border-bottom: 1px solid var(--_line);
   }
 ${VALUES_STYLE}${PROFILE_STYLE}  .figure-head { display: flex; justify-content: space-between; align-items: end; }
-  .figure-head { padding: 0 8px; }
-  .figure-head .tabs { border: 0; }
-  .figure-head .tabs button { flex: none; padding: 1px 10px; }
+  .figure-head { padding: 4px 8px 2px; }
+  .figure-head .tabs button { flex: none; padding: 1px 12px; }
   .figure-head label { display: flex; align-items: center; gap: 4px; }
   .figure-head input { margin: 0; }
   .shown-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -7662,7 +7811,6 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   figure canvas { position: static; flex: 1; min-height: 0; cursor: default; }
   .pointer { min-height: 1.4em; font-variant-numeric: tabular-nums; }
   .controls > * { margin: 0 0 8px; }
-  fieldset { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; }
   fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
   .controls label {
     display: flex;
@@ -7675,24 +7823,10 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls input[type="number"], .controls input[type="text"] { width: 90px; }
   .controls select { width: 160px; }
   input[type="file"] { display: block; max-width: 100%; }
-  .error { color: #b00020; overflow-wrap: anywhere; }
+  .error { color: var(--_danger); overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
-  .tabs { display: flex; gap: 2px; border-bottom: 1px solid #ddd; }
-  .tabs button {
-    flex: 1;
-    padding: 4px 0;
-    font: inherit;
-    color: inherit;
-    background: #f5f5f7;
-    border: 1px solid #ddd;
-    border-bottom: 0;
-    border-radius: 4px 4px 0 0;
-    cursor: pointer;
-  }
-  .tabs button[aria-selected="true"] { background: #fff; font-weight: 600; }
-  .tabs button:focus-visible { outline: 2px solid #0066cc; outline-offset: -2px; }
   .panel > * { margin: 0 0 8px; }
-  .hint { color: #555; }
+  .hint { color: var(--_muted); }
   .slider {
     display: grid;
     grid-template-columns: 13ch minmax(0, 1fr) 5ch;
@@ -7706,7 +7840,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .buttons.narrow button { padding-inline: 4px; }
   .properties { display: grid; grid-template-columns: auto 1fr; }
   .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
-  .properties dt { color: #555; }
+  .properties dt { color: var(--_muted); }
   .properties dd { margin: 0; }
   .move {
     display: grid;
@@ -7726,10 +7860,8 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
     white-space: pre;
     resize: vertical;
   }
-  .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
+  .description { margin: 2px 0 6px; white-space: pre-line; color: var(--_muted); }
   .tools fieldset { margin: 0 0 8px; min-width: 0; }
-  details { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; margin: 0 0 4px; }
-  summary { cursor: pointer; }
   .controls .tools input[type="checkbox"],
   .controls .line-tools input[type="checkbox"] { margin: 0; }
   .controls label.check { justify-content: flex-start; gap: 6px; }
@@ -7740,6 +7872,31 @@ ${HELP_STYLE}
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
   .controls .view select { flex: 1; min-width: 0; }
+  .pointer { color: var(--_muted); }
+  .panel > [data-testid="detect"] { width: 100%; padding: 6px; }
+  [data-testid="status"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-testid="status"]::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    background: #1a9d55;
+    border-radius: 50%;
+  }
+  [data-testid="status"][data-generation="0"]::before { background: var(--_edge); }
+  [data-testid="status"][data-busy="true"]::before {
+    background: #e8930c;
+    animation: busy 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes busy { to { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) {
+    [data-testid="status"]::before { animation: none !important; }
+  }
 </style>
 <div class="app">
   <div class="stage"><canvas data-testid="canvas"></canvas></div>
@@ -7819,7 +7976,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
     </div>
     <div class="panel" role="tabpanel" id="panel-detect" aria-labelledby="tab-detect"
       data-testid="panel-detect">
-      <button type="button" data-testid="detect">Detect</button>
+      <button type="button" class="primary" data-testid="detect">Detect</button>
       <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
       <fieldset>
         <legend>Detector</legend>
@@ -7850,7 +8007,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
       <fieldset data-testid="move">
         <legend data-testid="move-legend">Selected line</legend>
         <div class="buttons">
-          <button type="button" data-testid="keep">Keep</button>
+          <button type="button" class="primary" data-testid="keep">Keep</button>
           <button type="button" data-testid="reset">Reset</button>
         </div>
       </fieldset>
@@ -9524,6 +9681,7 @@ function render({ model, el }) {
   }
   const box = document.createElement("div");
   box.style.height = HEIGHT;
+  box.style.cssText += "border: 1px solid #e2e5ea; border-radius: 8px; overflow: hidden";
   el.append(box);
   const transport = widgetTransport(model);
   const view = mount(box, transport, {
