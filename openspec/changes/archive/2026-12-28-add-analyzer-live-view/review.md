@@ -1,5 +1,39 @@
 # Review
 
+## 2026-12-28 -- openspec-verify -- f0a4bdf -- 0 CRITICAL, 0 WARNING, 1 SUGGESTION
+
+Mode: first, because the branch was moved onto the evaluation branch and the
+commit of the earlier pass is no longer an ancestor. Diff base d9c0c69.
+Recommended for verify: opus (claude-opus-5-5, effort medium); this turn ran
+claude-sonnet-5-6.
+
+### CRITICAL
+
+None.
+
+### WARNING
+
+None.
+
+### SUGGESTION
+
+- The scenario "A script and a page at once" is proven by the lock tests of
+  `TestThreads` and `TestSharedSessions`, not by a detection racing a reading.
+
+### Checks
+
+- Tasks: all seven ticked, no `Deferred:` line. Every requirement is on a
+  `Covers:` line.
+- Decision log: empty and well formed. `openspec validate --strict` and
+  `task-format-check` pass.
+- The `analyzer-hosts` requirement this change modifies reads in the base as
+  it did before the move, so the delta still holds all of it. The evaluation
+  change below adds a capability of its own.
+- Documents: the listed unchanged documents stay accurate.
+- Reused: the move changed `README.md` and `openspec/` alone, so the checks of
+  the earlier section stand.
+- Left to CI: the C++ targets and the notebooks. No file under `libs/` changed.
+
 ## 2026-12-28 -- openspec-verify -- c297859 -- 0 CRITICAL, 0 WARNING, 2 SUGGESTION
 
 Mode: first. Diff base ce08bd5: the branch is stacked on unmerged changes, so
