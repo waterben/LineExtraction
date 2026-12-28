@@ -4,6 +4,9 @@ Comprehensive collection of line segment detection algorithms with high precisio
 
 ## Overview
 
+How the detectors work, and which one to take: [line detectors](../../docs/concepts/line-detectors.md),
+[presets](../../docs/concepts/detector-presets.md) and [line graph](../../docs/concepts/line-graph.md).
+
 The `lsd` library provides implementations of various line segment detection algorithms:
 
 - **LSD (LSD with NFA)** - Statistical line segment detector using Number of False Alarms principle
@@ -384,7 +387,7 @@ segments imply: 48.5 % on Wireframe and 55.2 % on York Urban, within 3 px. Only
 precision, because the annotations mark only the lines people found important.
 Junctions with two segments of at least 50 px are far more often annotated (63.5
 % and 33.5 %), but there are only a few of them. See the [line graph
-report](../../evaluation/python/reports/line_graph_report.md).
+report](../../docs/results/line-graph.md).
 
 ## Usage Examples
 
