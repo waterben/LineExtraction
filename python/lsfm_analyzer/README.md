@@ -1,8 +1,8 @@
 # lsfm_analyzer
 
 The state of one Line Analyzer session -- image, preprocessing, detector,
-parameters, presets, lines, layers and tools -- and a request interface that any front
-end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
+parameters, presets, lines, layers, tools and ground truth -- and a request
+interface that any front end can build on. It needs `numpy`, `Pillow` and the `lsfm` bindings alone: no
 web framework, no GUI and no contrib module. The web server,
 `lsfm_analyzer.server`, needs `tornado` besides, and the notebook widget,
 `lsfm_analyzer.widget`, needs `anywidget`.
@@ -17,7 +17,8 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
-A script uses the [session](#usage) directly.
+A script uses the [session](#usage) directly, and can let the page or a
+notebook follow it: the [live view](#live-view-of-a-script).
 
 ## Install
 
@@ -36,6 +37,9 @@ The installed package has the parameter presets inside; JupyterLab for the widge
 is not among its requirements.
 
 ## Usage
+
+What a session does with its image, detector and lines is specified in
+[the analyzer core spec](../../openspec/specs/analyzer-core/spec.md).
 
 Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout without an
 installed wheel, build the bindings once and put `python/` on the path:
@@ -170,6 +174,153 @@ A faulty call raises `AnalyzerError` and leaves the session as it was, except
 that a detection which fails inside the detector leaves no lines. Every array the
 session hands out is a copy of its own.
 
+### Changes and threads
+
+Each public call of a session runs alone, whatever thread makes it, and
+`session.lock` holds the session over several:
+
+```python
+with session.lock:
+    session.set_parameters({"edge_min_pixels": 20})
+    lines = session.detect()
+```
+
+Every call that changes the session raises `session.revision` by one and tells
+the subscribers:
+
+```python
+stop = session.subscribe(lambda change: print(change.revision, change.parts))
+session.move_line(0, shift=1.0)  # 7 frozenset({'lines'})
+stop()
+```
+
+`change.parts` holds what changed: `image`, `settings` (preprocessing, detector
+and parameters), `detection`, `lines` (a step, an undo or a repetition), `truth`
+and `tools`. `change.keeps_selection` says that a view may keep a selected line:
+the lines are the same, or were changed in place with their number kept. A call
+that changes nothing reports nothing. A listener runs in the thread that made
+the change, while that thread holds the lock, so it has to be quick; what it
+raises is logged, and the call succeeds. `change.from_listener` says that a
+listener made the change while it was being told of another one; a front end
+tells that even to the page whose request started it.
+
+### Saving results
+
+```python
+Path("lines.csv").write_text(session.csv())
+before = session.match_ground_truth()
+session.run_tool("Optimize position")
+Path("analysis.txt").write_text(session.latex(before, session.match_ground_truth()))
+```
+
+`csv()` writes `x1,y1,x2,y2,normal_x,normal_y`, every number with all of its
+digits, and `latex(before, after)` the tables of the application's Ground Truth
+Inspector: the lines of the earlier matches, those of the later ones and, where
+both have as many, the changes of the errors. The front ends save what these
+write.
+
+## Ground truth
+
+What the evaluation against ground truth does is specified in
+[the analyzer evaluation spec](../../openspec/specs/analyzer-evaluation/spec.md).
+
+A session holds the ground truth lines of its image, to measure the detected
+lines against:
+
+```python
+session.load_ground_truth(Path("truth.csv").read_bytes())
+session.ground_truth_images  # ["a.png", "b.png"]
+session.select_ground_truth("a.png")
+session.ground_truth  # float64, (n, 4): x1, y1, x2, y2 in pixels
+session.ground_truth_image  # "a.png"
+session.clear_ground_truth()
+```
+
+`load_ground_truth` takes the content of a file, `bytes` or `str`, never a path.
+It is read by
+[`le_algorithm.parse_ground_truth`](../../libs/algorithm/python/README.md), with
+its formats and bounds: a file with a bad line or past a bound is refused whole,
+as is one without a line, and the ground truth there was stays. The coordinates
+are pixels of the prepared image.
+
+The one image of a file is chosen at once; a file of several waits for
+`select_ground_truth`, and `ground_truth` is `None` until then. A file without
+names has the one name `""`. Ground truth stays when another image is loaded.
+
+Normalized coordinates are converted while the file is loaded, which needs an
+image for its rows:
+
+```python
+session.load_ground_truth(data, {})  # the defaults
+session.load_ground_truth(data, {"reduced_scale": 8})
+```
+
+The values are `image_width` and `image_height` (16384), `reduced_scale` (16)
+and `offset` (0.5) of `le_algorithm.NormalizedGroundTruth`, which is taken too.
+The rows are those of the prepared image at that time: a later image or scale
+does not convert them again.
+
+### Scores
+
+```python
+result = session.evaluate()  # threshold=5.0, from 0.5 to 50 pixels
+result.precision, result.recall, result.f1
+result.sap  # the mean F1 at 5, 10 and 15 pixels
+result.true_positives, result.false_positives, result.false_negatives
+result.truth_count  # truth lines of the chosen image
+result.line_truth  # int32, (lines,): the truth line of each line, or -1
+result.truth_line  # int32, (truth_count,): the line of each truth line, or -1
+```
+
+The scores are those of `le_algorithm.AccuracyMeasure`: one line is paired with
+one truth line, the nearest pair first, where the mean distance of their end
+points is at most `threshold`. `sap` has its own thresholds, whatever
+`threshold` is.
+
+`evaluate` needs ground truth with a chosen image and a detection, and says
+which is missing. A detection that found no line is scored. More than 20,000,000
+pairs of a truth line and a line are refused.
+
+### Matches
+
+```python
+found = session.match_ground_truth()  # distance=1.5, angle=4.0, error=1.0
+found.pairs  # int32, (k, 2): truth line and line of each match
+found.values  # float64, (k, 5), the values of each match
+session.match_ground_truth(distance=3, error=None)  # without the error check
+session.compare_to_truth(0, 4)  # float64, (5,): truth line 0 and line 4
+```
+
+This is the matching of the application's Ground Truth Inspector,
+`le_algorithm.match_ground_truth`: every line that passes all set checks matches
+a truth line, so a line can match several truth lines and a truth line several
+lines. The matches are in the order of the truth lines, and for each in the
+order of the lines. `None` leaves a check out, and at least one has to stay.
+
+| Check | Range | A line passes when |
+| --- | --- | --- |
+| `distance` | 0 to 500,000 pixels | both its end points lie that close to the infinite truth line |
+| `angle` | 0 to 180 degrees | its orientation differs that little, whichever way the two point |
+| `error` | 0 to 500,000 pixels | its error value is that small |
+
+The five values are:
+
+| Column | Value |
+| --- | --- |
+| 0 | error value: the mean distance of the line to the infinite truth line, weighted by the parts for a line that crosses it |
+| 1 | angle between the orientations in degrees, 0 to 90 |
+| 2 | length of the truth line minus that of the line |
+| 3 | distance of the line's first end point to the infinite truth line |
+| 4 | that of its second end point |
+
+`match_ground_truth` gives the two distances without sign. `compare_to_truth`
+takes any truth line and any line, matched or not, and gives them signed. Its
+error value is NaN where both ends of a crossing line project onto the crossing
+point; no line with such a value passes the error check.
+
+More than 20,000,000 pairs of a truth line and a line, or more than 1,000,000
+matches, are refused.
+
 ## Detectors
 
 `DETECTORS` names the built-in detectors, those of `le_lsd` in double precision:
@@ -246,6 +397,9 @@ without a profile (`has_profile`).
 
 ## Tools
 
+What a tool may do and how it is added is specified in
+[the analyzer tools spec](../../openspec/specs/analyzer-tools/spec.md).
+
 A tool is a Python class that reads the lines of a session and returns new ones.
 The session makes a run one step, which `undo` takes back. A tool returns data
 and never draws: a front end builds its controls from the values it declares.
@@ -272,8 +426,7 @@ class Longer(Tool):
 
 widget = AnalyzerWidget(Path("resources/windmill.jpg"))
 widget.session.add_tool(Longer)
-widget.session.run_tool("Keep longer lines", {"length": 30.0})
-widget.refresh()  # the views read the session anew
+widget.session.run_tool("Keep longer lines", {"length": 30.0})  # the views follow
 ```
 
 `add_tool` takes a `Tool`, or a subclass of it that takes no argument. It
@@ -457,6 +610,8 @@ profiles can hold NaN.
 | `layer_value` | `layer`, `x`, `y` | `value` |
 | `profile` | `line`, `offsets`, [`layer`], [`move`], [`step`], [`interpolation`] | arrays `mean`, `deviation` |
 | `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
+| `csv` | | array `text`, the CSV of the lines in UTF-8 |
+| `latex` | four buffers, `float64`: `before_values` (k, 5), `before_lines` (k, 6), `after_values`, `after_lines` | array `text`, the tables in UTF-8 |
 | `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
 | `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
@@ -469,6 +624,18 @@ profiles can hold NaN.
 | `script` | | `script`, the Python source |
 | `tools` | | `tools`: `name`, `tab`, `description`, `parameters` each |
 | `run_tool` | `name`, [`values`], [`selected`] | as `lines` |
+| `load_ground_truth` | [`normalized`], a dict or null; one buffer | as `ground_truth` |
+| `ground_truth` | | `images`, the names; `image`, the chosen one or null; `truth_count`, its lines or null; array `truth` of shape `(n, 4)`, `float64`: `x1`, `y1`, `x2`, `y2`, unless null |
+| `select_ground_truth` | `name` | as `ground_truth` |
+| `clear_ground_truth` | | as `ground_truth` |
+| `evaluate` | [`threshold`] | `precision`, `recall`, `f1`, `sap`, `true_positives`, `false_positives`, `false_negatives`, `truth_count`; arrays `line_truth` of shape `(lines,)` and `truth_line` of shape `(truth_count,)`, `int32`, the partner's row or -1 |
+| `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, `values` of shape `(k, 5)` and `lines` of shape `(k, 6)`, `float64`: see [Matches](#matches) |
+| `compare_to_truth` | `truth`, `line`, both rows | array `values` of shape `(5,)`, `float64`, the distances signed |
+
+`load_ground_truth` takes the content of a [ground truth](#ground-truth) file as
+its one buffer, never a path. `normalized` holds any of `image_width`,
+`image_height`, `reduced_scale` and `offset`; `{}` takes the defaults, and null
+or no field means the file is in pixels.
 
 A `repeat_steps` that a failing tool stops is answered with an error, although
 the steps before it have changed the lines: ask for `lines` again.
@@ -499,9 +666,9 @@ detection.
 
 ## Threading
 
-A `Session` does no locking. A `RequestHandler` runs one request at a time, so
-`handle` may be called from several threads, as long as they use the session
-through that one handler.
+A `RequestHandler` runs one request at a time, so `handle` may be called from
+several threads. A request holds the session's lock, so a script or another
+handler that shares the session changes nothing in between.
 
 - Requests run in the order of the `handle` calls.
 - A `detect` that is still waiting when a newer `detect` arrives is answered as
@@ -561,6 +728,54 @@ with BackgroundServer(port=0) as server:
 
 Under Bazel, depend on `//python/lsfm_analyzer:server`.
 
+### Live view of a script
+
+What a followed session, its server and its pages do is specified in
+[the live view spec](../../openspec/specs/analyzer-live-view/spec.md).
+
+The web app is a classic one by default: every tab has a session of its own, and
+nothing of a script can be reached. Hand the server a script's session, and the
+pages are a live view of it:
+
+```python
+from pathlib import Path
+
+from lsfm_analyzer import Session
+from lsfm_analyzer.server import show
+
+session = Session("LsdEL")
+session.load_image(Path("resources/windmill.jpg").read_bytes())
+session.detect()
+show(session)  # look and tune in the browser; Ctrl+C to go on
+print(session.steps, len(session.lines))  # what was done on the page is here
+```
+
+`show(session=None, *, port=8765, allowed_origins=(), open_browser=True)` serves,
+prints the page's address, opens it and returns on Ctrl+C. In a notebook,
+interrupting the kernel ends it. To keep running code while the page is open, use
+the server itself, such as in an interactive interpreter:
+
+```python
+from lsfm_analyzer.server import BackgroundServer
+
+server = BackgroundServer(session=session)
+print(server.page_url)
+session.move_line(0, shift=2.0)  # the page follows
+server.stop()
+```
+
+- Every connection works on the one session. What one page does, the others and
+  the script see; what the script does, every page shows.
+- A page that is told of a change reads the session and never detects on its own:
+  after `session.set_parameters()` it shows the new values and no lines, until
+  the script or a person detects. A page that opens detects where there are no
+  lines.
+- A page's requests wait while the script holds `session.lock`, or runs a call.
+  Do not call `server.stop()` while you hold it.
+- The server adds the [installed tools](#tools-of-installed-packages) and
+  detectors to the session under names it does not have.
+- Whoever has the token works on the script's session, and reads its image.
+
 ### Who gets in
 
 - The server listens on `127.0.0.1` only.
@@ -580,7 +795,8 @@ Anyone who has the token can use the server until it stops.
 
 ### Requests over the socket
 
-Each connection has a session and a `RequestHandler` of its own.
+Each connection has a `RequestHandler` of its own, and a session of its own or
+the one the server was [handed](#live-view-of-a-script).
 
 A request is a text message
 
@@ -600,6 +816,17 @@ So none is answered as `superseded`: a front end that tunes a value sends its
 next `detect` once the running one is answered. Requests of different
 connections run side by side.
 
+A server with a handed session sends a connection a text message of its own
+when something else has changed the session, between answers:
+
+```json
+{"changed": 12, "edited": true, "arrays": []}
+```
+
+It has no `id`. `changed` is the session's revision, and `edited` says that a
+selected line can be kept. The connection whose request made the change is not
+told.
+
 A faulty header is answered with `"status": "error"`. A message that does not
 fit the framing closes the connection:
 
@@ -611,6 +838,9 @@ fit the framing closes the connection:
 | 1001 | The server stops. Best effort: a client that is still sending or reading may see the connection drop without it. |
 
 ## The page
+
+What the page shows and does is specified in
+[the analyzer viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
 The page at the server's address is one view on one session:
 
@@ -660,6 +890,8 @@ The page at the server's address is one view on one session:
   pixels. A new detection drops the selection.
 - **Change** the selected line, in the tab `Lines` or in the image, **improve**
   and filter the lines, and **run tools**, as described below.
+- **Evaluate** the lines against ground truth, in the tab `Evaluate`, as
+  [described below](#evaluating-against-ground-truth).
 
 The file button, the status line, errors, the shown layer, the arrows and the
 pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
@@ -750,9 +982,72 @@ the steps, with a button that copies it. A change of the lines closes it.
 The tab `Tools` shows each added [tool](#tools) with its description, a control
 for each of its values and a button **Run**. A run is a step like any other; a
 value the tool refuses or a failure is reported, and the lines stay. A notebook
-adds a tool with `widget.session.add_tool()` and `widget.refresh()`, the web
+adds a tool with `widget.session.add_tool()`, the web
 server those of [installed packages](#tools-of-installed-packages). The
 built-in tools are in the tab `Lines`.
+
+### Evaluating against ground truth
+
+The tab `Evaluate`, after `Tools`, measures the lines against
+[ground truth](#ground-truth). It is wider than the other tabs, and what it
+draws over the image is drawn while it is open. While it is closed, nothing is
+asked of the server for it.
+
+**Ground truth.** The file button takes a CSV or text file, whose content is
+sent; the server opens no path. A file over 32 MiB, or over 10 MiB in a notebook
+widget, is refused unsent. A file the page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
+set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
+the file. A file of several images waits for one to be chosen under `image`.
+The lines of the chosen image are drawn over the image, under the detected
+lines, and **Clear** forgets them. The ground truth is the session's: every view
+of a notebook widget or of a [live view](#live-view-of-a-script) shows the same,
+what Python has loaded included. It cannot be edited.
+
+**Scores.** **Evaluate** states precision, recall, F1, sAP and the counts of
+[`evaluate`](#scores) at the `match threshold`, 5 pixels at first, and colors
+both kinds of line by the one-to-one pairs of the accuracy measure, as the
+legend says: a detected line with a partner green and one without red, in place
+of the `line color`; a truth line with a partner blue and a missed one yellow.
+Another threshold evaluates again. The scores and colors go as soon as the lines
+or the ground truth are others -- after a detection with another result, a
+change of a line, a tool or an undo, from this view or another -- and
+**Evaluate** gives new ones.
+
+**Ground Truth Inspector.** **Match** matches as
+[`match_ground_truth`](#matches) does, with the checks `distance`, `angle` and
+`error`; an unticked one is left out. The colors then show these matches, and
+the legend states the checks. The truth lines are listed with their end points,
+length, angle and number of matches. Choosing one, in the list or by a click in
+the image, marks it in a white rim, draws the lines that match it wider and
+lists them with their error value, angle difference, length difference and end
+distances; a click on such a row selects the line. `highlighted only` draws the
+chosen truth line and its lines alone, with the selected line, and a click hits
+nothing else. A truth line that was missed has an empty list. While the colors
+show the scores, the wider line is the truth line's one partner in them.
+
+**Truth line and line.** With a truth line chosen and a line selected, matched
+or not, the values of [`compare_to_truth`](#matches) are stated, the distances
+signed. They are of the line as it is, not of a move that is not kept yet. A
+click where both lie chooses both, one on a truth line alone keeps the selected
+line, and one on nothing unchooses both.
+
+Matches go like the scores when the lines or the ground truth are others.
+
+**Comparison.** With `compare with before a change` ticked, the matches of the
+lines as they were are kept when the lines change, and the lines are matched
+again with the checks of the controls, at once while the tab is open, else when
+it is opened again. Both lists stand one above the other. Where both have as many
+matches, `gain %` is the fall of each match's error value against that of the
+match in the same row before, in percent of the earlier one, positive where the
+error fell; `–` where the earlier error is 0. Where the sizes differ, no
+percentage is given. The earlier set is always the one matched last: after
+several changes with the tab closed, that is from before the first of them.
+Other ground truth drops what was kept, as does unticking.
+
+**Save LaTeX** writes `analysis.txt` with the tables of the application's
+inspector: the lines of the matches before, those of the matches after and,
+where there are percentages, the errors with them. The captions name the image
+of the ground truth, escaped for LaTeX.
 
 ### Working on the page
 
@@ -778,6 +1073,9 @@ for what `test-browser` installs.
 
 ## Notebook widget
 
+What the server, the widget, the HTML element and the wheel do is specified in
+[the hosts spec](../../openspec/specs/analyzer-hosts/spec.md).
+
 In Jupyter, `AnalyzerWidget` shows [the page](#the-page) in a cell's output,
 on a session in the kernel. It needs no server and no network port:
 
@@ -796,24 +1094,27 @@ widget.selected  # the index of the selected line, -1 for none
 widget.session.move_line(0, shift=1.0)  # a step on the session
 widget.session.run_tool("Flip normals")  # and a tool, see Tools
 widget.session.parameters()  # the Session behind the views
-widget.session.apply_preset("accurate")
-widget.refresh()  # the views read the session anew
+widget.session.apply_preset("accurate")  # drops the lines
+widget.session.detect()  # the views show the new ones
 ```
 
-The views show the session's lines and detect only where there are none. So
-what Python has changed, its steps included, is what they show after
-`refresh()`, which drops the selection.
+The views follow the session: what Python changes, they show by themselves, once
+the running cell has ended. As on a [live view](#live-view-of-a-script), they do
+not detect on their own while following. `widget.refresh()` makes them read the
+session anew, drop the selection and detect where there are no lines.
 
 `AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
 file's path, the content of an image file or an 8-bit array, and detects it at
 once. Instead of a detector's name it takes a `Session`, which it leaves as it
 is. `selected` is a synced `traitlets` attribute, which can be observed and set;
 it is -1 again once the lines are others. It stays through a `move_line`,
-`set_line`, `undo` or `run_tool` request of a view that keeps the number of
-lines.
+`set_line`, `undo` or `run_tool`, from a view or from Python, that keeps the
+number of lines.
 
 Every display of a widget is a view on the same session. What one view changes,
-the others show at once, without detecting again.
+the others show at once, without detecting again. Loading, choosing and clearing
+[ground truth](#ground-truth) are changes too, through which the others keep
+their selection.
 
 A display of a widget that holds an image has a PNG of the prepared image with
 its lines beside the view, its longer side at most 1024 pixels. It is of the
@@ -824,9 +1125,10 @@ error in place of the view instead. After a kernel restart, run the cell again
 to get a view that works.
 
 Jupyter takes 10 MiB in one message, so a view refuses a larger upload: load
-such an image in Python with `widget.session.load_image()` and call
-`widget.refresh()`. A request is answered when the kernel gets to it, after a
+such an image in Python with `widget.session.load_image()`. A request is answered when the kernel gets to it, after a
 cell that is running.
+
+`widget.close()` closes the views; the session stays.
 
 Under Bazel, depend on `//python/lsfm_analyzer:widget`. The
 [example notebook](../../examples/notebooks/demo_web_line_analyzer.ipynb)
@@ -919,6 +1221,18 @@ kept, and of the image analysis. At 2 megapixels, on four cores:
 | `surface`, 101 samples, the same line | 9 ms | 4 ms | 82 kB |
 | `suggest_profile` | 124 ms | 123 ms | no array |
 
+It times an `evaluate` and a `match_ground_truth` request of 10,000 lines
+against 1,000 truth lines too, each against the `le_algorithm` calls it is made
+of, with the same target of at most a fifth more. On four cores:
+
+| Request | Library calls | Request |
+| --- | --- | --- |
+| `evaluate` | 319 ms | 313 ms |
+| `match_ground_truth` with the defaults | 24 ms | 24 ms |
+
+`evaluate` reads every pair of a line and a truth line five times: for the
+partners, the scores and the three thresholds of `sap`.
+
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
 of 0.6 and optimized bindings, in headless Chromium with WebGL in software on
@@ -939,4 +1253,5 @@ bazel test //python/lsfm_analyzer:all
 python3 -m tools.ci.targets run test-browser   # page, widget and element in a real browser
 ```
 
-The browser tests run in Chromium alone.
+`test-browser` also runs the widget in a JupyterLab of its own
+(`tests/test_jupyterlab.py`). The browser tests run in Chromium alone.

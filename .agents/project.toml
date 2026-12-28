@@ -238,7 +238,7 @@ for name in $( (cd "$out" && ls; cd "$OLDPWD" && cd "$static" && ls -- *.js) | s
 done
 exit "$stale"
 '''
-# The page in a real browser. Playwright's Chromium is installed only where it
+# The page in a real browser, and the widget in a JupyterLab. Playwright's Chromium is installed only where it
 # cannot be launched, with the system packages it needs, which takes sudo;
 # INSTALL_FLAGS= leaves the packages out.
 test-browser = '''set -e
@@ -246,7 +246,7 @@ uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
 if ! uv run python -c 'from playwright.sync_api import sync_playwright as s; p = s().start(); p.chromium.launch().close(); p.stop()' 2>/dev/null; then
   uv run playwright install {INSTALL_FLAGS:--with-deps} chromium
 fi
-LSFM_BROWSER_TESTS=1 uv run pytest python/lsfm_analyzer/tests/test_browser.py
+LSFM_BROWSER_TESTS=1 uv run pytest python/lsfm_analyzer/tests/test_browser.py python/lsfm_analyzer/tests/test_jupyterlab.py
 '''
 
 # --- what a release of HEAD would ship, into dist/release

@@ -8,10 +8,11 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
@@ -26,6 +27,7 @@ from lsfm_analyzer import (
     DETECTORS,
     PRESETS,
     AnalyzerError,
+    Change,
     Layer,
     Lines,
     Preprocessing,
@@ -2767,6 +2769,656 @@ class TestProfileSampling:
             session.profile(0, np.zeros(11))
         with pytest.raises(AnalyzerError, match="samples"):
             session.profile(0, np.zeros(6), step=0.5)
+
+
+#: Ground truth of two images, in the application's CSV format.
+TWO_IMAGES = (
+    b"image_name,x1,y1,x2,y2\r\na.png,0,0,10,0\r\nb.png,0,5,10,5\r\nb.png,0,9,10,9\r\n"
+)
+
+
+class TestGroundTruth:
+    """A session holds ground truth for its image."""
+
+    def test_a_new_session_has_none(self) -> None:
+        session = Session()
+        assert session.ground_truth_images == []
+        assert session.ground_truth is None
+
+    @pytest.mark.parametrize(
+        "given", [bytes, bytearray, memoryview, bytes.decode], ids=repr
+    )
+    def test_one_image_is_chosen_by_itself(self, given: Callable[[bytes], Any]) -> None:
+        session = Session()
+        session.load_ground_truth(given(b"0,0,10,0\n1,2,3,4\n"))
+        assert session.ground_truth_images == [""]
+        truth = session.ground_truth
+        assert truth is not None and truth.dtype == np.float64
+        # the library keeps a segment in normal form, which rounds its ends
+        np.testing.assert_allclose(truth, [[0, 0, 10, 0], [1, 2, 3, 4]], atol=1e-12)
+
+    def test_several_images_wait_for_a_name(self) -> None:
+        session = Session()
+        session.load_ground_truth(TWO_IMAGES)
+        assert session.ground_truth_images == ["a.png", "b.png"]
+        unchosen = session.ground_truth
+        assert unchosen is None
+        session.select_ground_truth("b.png")
+        truth = session.ground_truth
+        assert truth is not None
+        np.testing.assert_allclose(truth, [[0, 5, 10, 5], [0, 9, 10, 9]], atol=1e-12)
+
+    @pytest.mark.parametrize("name", ["c.png", "", None, 0, ["a.png"]])
+    def test_an_unknown_name_keeps_the_choice(self, name: Any) -> None:
+        session = Session()
+        session.load_ground_truth(TWO_IMAGES)
+        session.select_ground_truth("a.png")
+        with pytest.raises(AnalyzerError, match="image"):
+            session.select_ground_truth(name)
+        truth = session.ground_truth
+        assert truth is not None and len(truth) == 1
+
+    def test_without_ground_truth_nothing_is_chosen(self) -> None:
+        with pytest.raises(AnalyzerError, match="no ground truth"):
+            Session().select_ground_truth("a.png")
+
+    def test_it_hands_out_copies(self) -> None:
+        session = Session()
+        session.load_ground_truth(b"0,0,10,0\n")
+        session.ground_truth[0, 0] = 7  # type: ignore[index]
+        session.ground_truth_images.append("x")
+        assert session.ground_truth is not None
+        assert session.ground_truth[0, 0] == pytest.approx(0)
+        assert session.ground_truth_images == [""]
+
+    def test_it_stays_when_the_image_changes(self) -> None:
+        session = loaded(square_image())
+        session.load_ground_truth(b"0,0,10,0\n")
+        before = session.ground_truth
+        session.load_image(step_image())
+        session.set_preprocessing(scale=0.5)
+        np.testing.assert_array_equal(session.ground_truth, before)
+
+    def test_clearing_forgets_it(self) -> None:
+        session = Session()
+        session.load_ground_truth(b"0,0,10,0\n")
+        session.clear_ground_truth()
+        assert session.ground_truth is None
+        assert session.ground_truth_images == []
+        session.clear_ground_truth()
+
+    @pytest.mark.parametrize(
+        ("faulty", "message"),
+        [
+            (b"0,0,10,0\n0,0,nan,0\n", "line 2"),
+            (b"", "no ground truth line"),
+            (b"image_name,x1,y1,x2,y2\n", "no ground truth line"),
+            (b"/etc/passwd", "line 1"),
+            ("0,0,1,0\n\udcff", "UTF-8"),
+            (Path("truth.csv"), "bytes or str"),
+            (None, "bytes or str"),
+            (7, "bytes or str"),
+        ],
+    )
+    def test_a_refused_file_keeps_the_one_before(
+        self, faulty: Any, message: str
+    ) -> None:
+        session = Session()
+        session.load_ground_truth(TWO_IMAGES)
+        session.select_ground_truth("b.png")
+        with pytest.raises(AnalyzerError, match=message):
+            session.load_ground_truth(faulty)
+        assert session.ground_truth_images == ["a.png", "b.png"]
+        truth = session.ground_truth
+        assert truth is not None and len(truth) == 2
+
+    @pytest.mark.parametrize(
+        "normalized", [{}, le_algorithm.NormalizedGroundTruth()], ids=["map", "object"]
+    )
+    def test_normalized_coordinates_use_the_prepared_images_rows(
+        self, normalized: Any
+    ) -> None:
+        session = loaded(square_image())  # 240 rows
+        session.set_preprocessing(scale=0.5)  # 120 rows
+        session.load_ground_truth(b"0.03125,0.03125,0.0625,0.03125\n", normalized)
+        truth = session.ground_truth
+        assert truth is not None
+        np.testing.assert_allclose(
+            truth, [[31.96875, 87.96875, 63.96875, 87.96875]], rtol=0, atol=1e-12
+        )
+
+    def test_the_options_of_normalized_coordinates_can_be_set(self) -> None:
+        session = loaded(square_image())
+        session.load_ground_truth(
+            b"0.25,0.125,0.5,0.125\n",
+            {"image_width": 800, "image_height": 400, "reduced_scale": 2, "offset": 0},
+        )
+        truth = session.ground_truth
+        assert truth is not None
+        np.testing.assert_allclose(truth, [[100, 215, 200, 215]], atol=1e-12)
+
+    @pytest.mark.parametrize(
+        ("normalized", "message"),
+        [
+            ({"width": 1}, "width"),
+            ({"reduced_scale": 0}, "above 0"),
+            ({"image_width": -1}, "above 0"),
+            ({"offset": float("inf")}, "offset"),
+            ({"image_height": "1"}, "image_height"),
+            ({"image_height": True}, "image_height"),
+            ({"image_height": 10**400}, "image_height"),
+            (True, "normalized"),
+            ([16384], "normalized"),
+        ],
+    )
+    def test_faulty_options_are_refused(self, normalized: Any, message: str) -> None:
+        session = loaded(square_image())
+        with pytest.raises(AnalyzerError, match=message):
+            session.load_ground_truth(b"0,0,1,0\n", normalized)
+        assert session.ground_truth is None
+
+    def test_normalized_coordinates_need_an_image(self) -> None:
+        with pytest.raises(AnalyzerError, match="no image"):
+            Session().load_ground_truth(b"0,0,1,0\n", {})
+
+
+class Replace(Tool):
+    """Put the given lines in place of the detected ones."""
+
+    name = "Replace"
+    rows: NDArray[np.float64] = np.zeros((0, 4))
+
+    def run(self, view: ToolView) -> Lines:
+        return Lines(self.rows)
+
+
+def with_lines(rows: Any, truth: bytes | None = None) -> Session:
+    """Open a session that holds the given lines.
+
+    :param rows: The lines, x1, y1, x2, y2 each.
+    :param truth: A ground truth file to load.
+    :return: The session.
+    """
+    session = loaded(square_image())
+    session.detect()
+    tool = Replace()
+    tool.rows = np.array(rows, dtype=np.float64).reshape(-1, 4)
+    session.add_tool(tool)
+    session.run_tool("Replace")
+    if truth is not None:
+        session.load_ground_truth(truth)
+    return session
+
+
+#: Two truth lines; of the lines below, the first lies 1 pixel beside the first.
+TRUTH = b"10,10,110,10\n10,100,110,100\n"
+NEAR_AND_FAR = [(10, 11, 110, 11), (10, 200, 110, 200)]
+
+
+class TestEvaluate:
+    """Detected lines are scored against ground truth."""
+
+    def test_one_line_matches_and_one_does_not(self) -> None:
+        result = with_lines(NEAR_AND_FAR, TRUTH).evaluate()
+        assert (result.precision, result.recall, result.f1) == (0.5, 0.5, 0.5)
+        assert result.sap == 0.5
+        assert (
+            result.true_positives,
+            result.false_positives,
+            result.false_negatives,
+            result.truth_count,
+        ) == (1, 1, 1, 2)
+        assert result.line_truth.dtype == result.truth_line.dtype == np.int32
+        assert result.line_truth.tolist() == [0, -1]
+        assert result.truth_line.tolist() == [0, -1]
+
+    def test_the_partners_are_by_index(self) -> None:
+        lines = [(0, 200, 9, 200), (10, 100, 110, 100), (10, 10, 110, 10)]
+        result = with_lines(lines, TRUTH).evaluate()
+        assert result.line_truth.tolist() == [-1, 1, 0]
+        assert result.truth_line.tolist() == [2, 1]
+
+    def test_the_threshold_sets_what_matches(self) -> None:
+        session = with_lines([(10, 17, 110, 17)], TRUTH)
+        assert session.evaluate().true_positives == 0
+        assert session.evaluate(threshold=7).true_positives == 1
+        # sAP has thresholds of its own, 5, 10 and 15 pixels
+        assert session.evaluate(threshold=50).sap == session.evaluate(0.5).sap
+        assert session.evaluate().sap == pytest.approx((0 + 2 / 3 + 2 / 3) / 3)
+
+    def test_the_scores_are_the_librarys(self) -> None:
+        session = detected(square_image())
+        session.load_ground_truth(b"30,30,210,30\n30,30,30,212\n0,0,9,9\n")
+        lines, truth = session.lines, session.ground_truth
+        assert lines is not None and truth is not None
+        measure = le_algorithm.AccuracyMeasure_f64(3.0)
+        expected = measure.evaluate_rows(lines, truth)
+        result = session.evaluate(3.0)
+        assert (result.precision, result.recall, result.f1) == (
+            expected.precision,
+            expected.recall,
+            expected.f1,
+        )
+        assert result.sap == measure.structural_ap_rows(lines, truth)
+        assert (result.line_truth >= 0).sum() == result.true_positives
+
+    def test_no_lines_found_are_scored(self) -> None:
+        result = with_lines([], TRUTH).evaluate()
+        assert (result.precision, result.recall, result.true_positives) == (0, 0, 0)
+        assert result.false_negatives == 2
+        assert result.line_truth.tolist() == []
+        assert result.truth_line.tolist() == [-1, -1]
+
+    def test_it_says_that_ground_truth_is_missing(self) -> None:
+        with pytest.raises(AnalyzerError, match="no ground truth is loaded"):
+            detected(square_image()).evaluate()
+
+    def test_it_says_that_no_image_is_chosen(self) -> None:
+        session = detected(square_image())
+        session.load_ground_truth(TWO_IMAGES)
+        with pytest.raises(AnalyzerError, match="choose one of the 2 images"):
+            session.evaluate()
+
+    def test_it_says_that_there_is_no_detection(self) -> None:
+        session = loaded(square_image())
+        session.load_ground_truth(TRUTH)
+        with pytest.raises(AnalyzerError, match="detect"):
+            session.evaluate()
+
+    @pytest.mark.parametrize(
+        "threshold", [0.49, 50.1, 0, -1, float("nan"), float("inf"), "5", None, True]
+    )
+    def test_a_faulty_threshold_is_refused(self, threshold: Any) -> None:
+        with pytest.raises(AnalyzerError, match="threshold"):
+            with_lines(NEAR_AND_FAR, TRUTH).evaluate(threshold)
+
+    def test_too_many_pairs_are_refused_before_the_library(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = with_lines(NEAR_AND_FAR, TRUTH)
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_PAIRS", 4)
+        session.evaluate()
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_PAIRS", 3)
+        monkeypatch.setattr(le_algorithm, "AccuracyMeasure_f64", None)
+        with pytest.raises(AnalyzerError, match="2 truth lines and 2 lines"):
+            session.evaluate()
+
+    def test_the_bound_on_pairs(self) -> None:
+        # 20,000 truth lines of one image, the most a file holds, and 1001 lines
+        session = with_lines(np.tile([0.0, 0.0, 9.0, 0.0], (1001, 1)))
+        session.load_ground_truth(b"0,0,9,0\n" * 20000)
+        with pytest.raises(AnalyzerError, match="20000000"):
+            session.evaluate()
+
+    def test_a_line_that_cannot_be_measured_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = with_lines(NEAR_AND_FAR, TRUTH)
+        lines = session.lines
+        assert lines is not None
+        lines[0, 0] = np.nan
+        monkeypatch.setattr(session, "_lines", lines)
+        with pytest.raises(AnalyzerError, match="not finite"):
+            session.evaluate()
+
+
+class TestMatches:
+    """The inspector's matches, and a chosen pair compared."""
+
+    #: Beside the first truth line, across it, and nowhere near one.
+    LINES = [(10, 11, 110, 11), (10, 9, 110, 11), (10, 200, 110, 200)]
+
+    def test_they_come_as_two_arrays(self) -> None:
+        result = with_lines(self.LINES, TRUTH).match_ground_truth()
+        assert result.pairs.dtype == np.int32
+        assert result.values.dtype == np.float64
+        assert result.pairs.tolist() == [[0, 0], [0, 1]]
+        np.testing.assert_allclose(result.values[0], [1, 0, 0, 1, 1], atol=1e-9)
+
+    def test_they_are_the_librarys(self) -> None:
+        session = detected(square_image())
+        session.load_ground_truth(b"30,30,210,30\n30,30,30,210\n")
+        lines, truth = session.lines, session.ground_truth
+        assert lines is not None and truth is not None
+        expected = le_algorithm.match_ground_truth(truth, lines, 3.0, 10.0, 2.0)
+        result = session.match_ground_truth(distance=3, angle=10, error=2)
+        assert len(result.pairs)
+        np.testing.assert_array_equal(result.pairs, expected[0])
+        np.testing.assert_array_equal(result.values, expected[1])
+
+    def test_a_check_is_left_out(self) -> None:
+        session = with_lines([(10, 13, 110, 13)], TRUTH)
+        assert len(session.match_ground_truth().pairs) == 0
+        # the angle alone passes the parallel truth line 87 pixels away too
+        assert len(session.match_ground_truth(distance=None, error=None).pairs) == 2
+        assert len(session.match_ground_truth(distance=4, error=None).pairs) == 1
+        assert len(session.match_ground_truth(None, None, 3.5).pairs) == 1
+        assert len(session.match_ground_truth(None, 0.0, None).pairs) == 2
+
+    def test_the_widest_checks(self) -> None:
+        session = with_lines(self.LINES, TRUTH)
+        assert len(session.match_ground_truth(500_000, 180, 500_000).pairs) == 6
+
+    @pytest.mark.parametrize(
+        ("checks", "message"),
+        [
+            ({"distance": None, "angle": None, "error": None}, "at least one"),
+            ({"distance": -1}, "distance"),
+            ({"distance": 500_001}, "distance"),
+            ({"distance": float("nan")}, "distance"),
+            ({"distance": "1"}, "distance"),
+            ({"angle": -0.1}, "angle"),
+            ({"angle": 180.5}, "angle"),
+            ({"angle": True}, "angle"),
+            ({"error": -1}, "error"),
+            ({"error": float("inf")}, "error"),
+        ],
+    )
+    def test_faulty_checks_are_refused(
+        self, checks: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            with_lines(self.LINES, TRUTH).match_ground_truth(**checks)
+
+    def test_too_many_pairs_are_refused_before_matching(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = with_lines(self.LINES, TRUTH)
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_PAIRS", 6)
+        session.match_ground_truth()
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_PAIRS", 5)
+        monkeypatch.setattr(le_algorithm, "match_ground_truth", None)
+        with pytest.raises(AnalyzerError, match="2 truth lines and 3 lines"):
+            session.match_ground_truth()
+
+    def test_too_many_matches_are_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = with_lines(self.LINES, TRUTH)
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_MATCHES", 2)
+        assert len(session.match_ground_truth().pairs) == 2
+        monkeypatch.setattr("lsfm_analyzer.session._MAX_MATCHES", 1)
+        with pytest.raises(AnalyzerError, match="more than 1 matches"):
+            session.match_ground_truth()
+
+    def test_the_bound_on_matches(self) -> None:
+        # 1000 truth lines and 1001 lines on one another
+        session = with_lines(np.tile([0.0, 0.0, 9.0, 0.0], (1001, 1)))
+        session.load_ground_truth(b"0,0,9,0\n" * 1000)
+        with pytest.raises(AnalyzerError, match="more than 1000000 matches"):
+            session.match_ground_truth()
+
+    def test_nothing_to_match(self) -> None:
+        with pytest.raises(AnalyzerError, match="no ground truth"):
+            detected(square_image()).match_ground_truth()
+        with pytest.raises(AnalyzerError, match="detect"):
+            session = loaded(square_image())
+            session.load_ground_truth(TRUTH)
+            session.match_ground_truth()
+
+    def test_any_pair_is_compared(self) -> None:
+        session = with_lines(self.LINES, TRUTH)
+        values = session.compare_to_truth(1, 0)
+        assert values.dtype == np.float64 and values.shape == (5,)
+        # 89 pixels above the second truth line, on the other side of its normal
+        np.testing.assert_allclose(values, [89, 0, 0, -89, -89], atol=1e-9)
+
+    def test_an_error_value_that_is_no_number(self) -> None:
+        # a line that crosses the truth line at right angles, ending on one point
+        session = with_lines([(60, 9, 60, 11)], TRUTH)
+        values = session.compare_to_truth(0, 0)
+        assert values[1] == pytest.approx(90)
+        lines, truth = session.lines, session.ground_truth
+        assert lines is not None and truth is not None
+        np.testing.assert_array_equal(
+            values, le_algorithm.compare_to_truth(truth[0], lines[0])
+        )
+
+    @pytest.mark.parametrize(
+        ("truth", "line", "message"),
+        [
+            (2, 0, "truth line"),
+            (-1, 0, "truth line"),
+            (0.0, 0, "truth line"),
+            (True, 0, "truth line"),
+            (None, 0, "truth line"),
+            (10**400, 0, "truth line"),
+            (0, 3, "no line"),
+            (0, -1, "no line"),
+            (0, "0", "no line"),
+        ],
+    )
+    def test_a_faulty_pair_is_refused(
+        self, truth: Any, line: Any, message: str
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            with_lines(self.LINES, TRUTH).compare_to_truth(truth, line)
+
+
+def _raise(*_: object) -> None:
+    raise RuntimeError("no")
+
+
+class _Keep(Tool):
+    """Drop the first line."""
+
+    name = "Keep"
+
+    def run(self, view: ToolView) -> Lines:
+        return Lines(view.lines[1:])
+
+
+class _ThreadedRead(Tool):
+    """Read a layer on another thread."""
+
+    name = "Read in a thread"
+    read: ClassVar[list[tuple[int, ...]]] = []
+
+    def run(self, view: ToolView) -> None:
+        reader = threading.Thread(
+            target=lambda: self.read.append(view.layer("mag").shape), daemon=True
+        )
+        reader.start()
+        reader.join(10)
+
+
+def heard(session: Session) -> list[Change]:
+    """Collect what a session reports from now on."""
+    changes: list[Change] = []
+    session.subscribe(changes.append)
+    return changes
+
+
+class TestChanges:
+    """A session says what each call has changed."""
+
+    def test_each_changing_call_is_reported_once(self) -> None:
+        session = Session()
+        changes = heard(session)
+        session.load_image(square_image())
+        session.set_preprocessing(blur=1.0)
+        session.set_detector("LsdEL")
+        session.apply_preset("fast")
+        session.detect()
+        session.move_line(0, shift=1.0)
+        session.undo()
+        session.load_ground_truth("10,10,20,20\n")
+        session.clear_ground_truth()
+        session.add_tool(_Keep)
+        session.run_tool("Keep")
+        assert [sorted(change.parts) for change in changes] == [
+            ["image"],
+            ["settings"],
+            ["settings"],
+            ["settings"],
+            ["detection"],
+            ["lines"],
+            ["lines"],
+            ["truth"],
+            ["truth"],
+            ["tools"],
+            ["lines"],
+        ]
+        revisions = [change.revision for change in changes]
+        assert revisions == sorted(set(revisions))
+        assert revisions[-1] == session.revision
+
+    def test_the_selection_is_kept_while_the_lines_are_the_same_ones(self) -> None:
+        session = detected(square_image())
+        changes = heard(session)
+        session.move_line(0, shift=1.0)
+        session.load_ground_truth("10,10,20,20\n")
+        session.detect()  # the step is dropped, and with it the moved line
+        session.detect()  # the same lines, and nothing to drop
+        session.set_preprocessing(blur=2.0)
+        assert [change.keeps_selection for change in changes] == [
+            True,
+            True,
+            False,
+            False,
+        ]
+
+    def test_a_call_that_changes_nothing_reports_nothing(self) -> None:
+        session = detected(square_image())
+        changes = heard(session)
+        revision = session.revision
+        session.set_detector("LsdCC")
+        values = {p.name: p.value for p in session.parameters()}
+        session.set_parameters({"edge_min_pixels": values["edge_min_pixels"]})
+        session.set_preprocessing()
+        session.detect()
+        session.clear_ground_truth()
+        _ = session.lines, session.image, session.layers()
+        with pytest.raises(AnalyzerError):
+            session.set_parameters({"nothing": 1})
+        assert changes == []
+        assert session.revision == revision
+
+    def test_a_detection_that_fails_reports_the_lost_lines(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        session = detected(square_image())
+        changes = heard(session)
+        monkeypatch.setattr(
+            type(session._instances["LsdCC"]), "detect", _raise, raising=False
+        )
+        with pytest.raises(AnalyzerError):
+            session.detect()
+        assert [sorted(change.parts) for change in changes] == [["detection"]]
+        assert session.lines is None
+
+    def test_a_listener_that_fails_is_logged_and_the_call_succeeds(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        session = Session()
+        session.subscribe(_raise)
+        changes = heard(session)
+        session.load_image(square_image())
+        assert len(changes) == 1
+        assert "a listener of the session failed" in caplog.text
+
+    def test_a_subscription_ends(self) -> None:
+        session = Session()
+        changes: list[Change] = []
+        unsubscribe = session.subscribe(changes.append)
+        unsubscribe()
+        unsubscribe()
+        session.load_image(square_image())
+        assert changes == []
+
+
+class TestListeners:
+    """What a listener does, and ends."""
+
+    def test_a_listeners_own_change_is_marked(self) -> None:
+        session = detected(square_image())
+        changes: list[Change] = []
+
+        def react(change: Change) -> None:
+            changes.append(change)
+            if not change.from_listener:
+                session.move_line(0, shift=0.5)
+
+        session.subscribe(react)
+        session.move_line(0, shift=0.5)
+        session.move_line(0, shift=0.5)
+        assert [c.from_listener for c in changes] == [False, True, False, True]
+
+    def test_ending_a_subscription_twice_keeps_the_other(self) -> None:
+        session = detected(square_image())
+        changes: list[Change] = []
+        end = session.subscribe(changes.append)
+        session.subscribe(changes.append)
+        end()
+        end()
+        session.move_line(0, shift=0.5)
+        assert len(changes) == 1
+
+
+class TestThreads:
+    """Calls of several threads run one after another."""
+
+    def test_the_lock_holds_the_session_over_several_calls(self) -> None:
+        session = detected(square_image())
+        seen: list[int] = []
+        other = threading.Thread(
+            target=lambda: seen.append(len(session.detect())), daemon=True
+        )
+        with session.lock:
+            session.set_parameters({"edge_min_pixels": 10000})
+            other.start()
+            other.join(0.2)
+            assert other.is_alive()
+            assert session.lines is None
+        other.join(10)
+        assert seen == [0]
+
+    def test_every_public_member_takes_the_lock(self) -> None:
+        unlocked = {"lock", "revision", "subscribe"}
+        public = {
+            name: member.fget if isinstance(member, property) else member
+            for name, member in vars(Session).items()
+            if not name.startswith("_") and name not in unlocked
+        }
+        assert "detect" in public
+        assert [n for n, f in public.items() if not hasattr(f, "__wrapped__")] == []
+
+    def test_a_tool_reads_a_layer_from_a_thread_of_its_own(self) -> None:
+        session = detected(square_image(), "LsdEL")
+        session.add_tool(_ThreadedRead)
+        _ThreadedRead.read.clear()
+        session.run_tool("Read in a thread")
+        assert _ThreadedRead.read == [square_image().shape]
+
+
+class TestExports:
+    """The session writes the files the front ends save."""
+
+    def test_the_csv_has_every_line_with_all_of_its_digits(self) -> None:
+        session = detected(square_image())
+        rows = session.csv().splitlines()
+        assert rows[0] == "x1,y1,x2,y2,normal_x,normal_y"
+        lines = session.lines
+        assert lines is not None
+        read = np.array([[float(v) for v in row.split(",")] for row in rows[1:]])
+        np.testing.assert_array_equal(read, lines)
+
+    def test_there_is_no_csv_without_lines(self) -> None:
+        with pytest.raises(AnalyzerError, match="before a detect"):
+            Session().csv()
+
+    def test_the_latex_holds_both_sets_of_matches(self) -> None:
+        session = detected(square_image())
+        lines = session.lines
+        assert lines is not None
+        truth = "".join(f"a_b.png,{','.join(map(str, row[:4]))}\n" for row in lines)
+        session.load_ground_truth(truth)
+        before = session.match_ground_truth()
+        np.testing.assert_array_equal(before.lines, lines[before.pairs[:, 1]])
+        session.move_line(0, shift=0.5)
+        text = session.latex(before, session.match_ground_truth())
+        assert text.count("\\begin{table}") == 3
+        assert "Previous Line Information: a\\_b.png" in text
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ py_library(
     name = "lsfm_analyzer",
     srcs = [
         "__init__.py",
+        "export.py",
         "protocol.py",
         "session.py",
         "tools.py",
@@ -109,6 +110,18 @@ py_test(
 )
 
 py_test(
+    name = "test_export",
+    srcs = ["tests/test_export.py"],
+    main = "tests/test_export.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
     name = "test_tools",
     srcs = ["tests/test_tools.py"],
     main = "tests/test_tools.py",
@@ -166,6 +179,7 @@ py_binary(
     main = "benchmark.py",
     deps = [
         ":lsfm_analyzer",
+        "//libs/algorithm/python:le_algorithm_py",
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",

@@ -14,6 +14,7 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
+import le_algorithm
 import le_lsd
 from lsfm_analyzer import (
     DETECTORS,
@@ -792,6 +793,9 @@ class Held:
             return detect()
 
         monkeypatch.setattr(self.session, "detect", held)
+        #: ``edge_min_pixels`` before any request; reading it later would wait
+        #: for the session's lock, which the running request holds.
+        self.before = values_of(self.session)["edge_min_pixels"]
         self.send("first", {"op": "detect"})
         assert self._running.wait(_TIMEOUT)
 
@@ -870,7 +874,6 @@ class TestSuperseded:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         held = Held(monkeypatch)
-        before = values_of(held.session)["edge_min_pixels"]
         held.send("set", set_pixels(21))
         held.send("older", {"op": "detect"})
         held.send("change", set_pixels(22))
@@ -878,7 +881,7 @@ class TestSuperseded:
         statuses = held.finish()
         assert statuses["older"] == "superseded"
         assert statuses["newer"] == "ok"
-        assert held.ran == [before, 22]
+        assert held.ran == [held.before, 22]
 
     def test_a_read_after_a_superseded_detection_gets_no_stale_lines(
         self, monkeypatch: pytest.MonkeyPatch
@@ -932,6 +935,220 @@ class TestSuperseded:
         done.start()
         done.join(_TIMEOUT)
         assert not done.is_alive()
+
+
+#: Ground truth of two images.
+TRUTH_FILE = b"a.png,40,30,119,30\nb.png,40,89,119,89\nb.png,40,30,40,89\n"
+
+
+def measured() -> tuple[RequestHandler, Session]:
+    """Make a handler with lines and the ground truth of one image.
+
+    :return: The handler and its session.
+    """
+    handler, session = loaded()
+    session.detect()
+    session.load_ground_truth(TRUTH_FILE)
+    session.select_ground_truth("b.png")
+    return handler, session
+
+
+class TestGroundTruth:
+    """The evaluation is asked for as requests with arrays."""
+
+    def test_a_file_is_one_buffer_and_the_answer_holds_its_images(self) -> None:
+        handler, session = loaded()
+        reply, arrays = ask(handler, {"op": "load_ground_truth"}, [TRUTH_FILE])
+        assert reply["images"] == ["a.png", "b.png"]
+        assert (reply["image"], reply["truth_count"]) == (None, None)
+        assert arrays == {}
+        reply, arrays = ask(handler, {"op": "select_ground_truth", "name": "b.png"})
+        assert (reply["image"], reply["truth_count"]) == ("b.png", 2)
+        assert reply["arrays"] == [
+            {"name": "truth", "dtype": "float64", "shape": [2, 4]}
+        ]
+        np.testing.assert_array_equal(arrays["truth"], session.ground_truth)
+        again, _ = ask(handler, {"op": "ground_truth"})
+        assert again == reply
+        cleared, arrays = ask(handler, {"op": "clear_ground_truth"})
+        assert (cleared["images"], cleared["image"], arrays) == ([], None, {})
+        assert session.ground_truth_images == []
+
+    def test_normalized_coordinates(self) -> None:
+        handler, session = loaded()  # 120 rows
+        header = {"op": "load_ground_truth", "normalized": {}}
+        _, arrays = ask(handler, header, [b"0.03125,0.03125,0.0625,0.03125\n"])
+        np.testing.assert_allclose(
+            arrays["truth"], [[31.96875, 87.96875, 63.96875, 87.96875]]
+        )
+        pixels = {"op": "load_ground_truth", "normalized": None}
+        _, arrays = ask(handler, pixels, [b"1,2,3,4\n"])
+        np.testing.assert_allclose(arrays["truth"], [[1, 2, 3, 4]])
+
+    def test_the_scores_come_with_the_partners_as_arrays(self) -> None:
+        handler, session = measured()
+        reply, arrays = ask(handler, {"op": "evaluate"})
+        expected = session.evaluate()
+        assert expected.true_positives == 2
+        for name in (
+            "precision",
+            "recall",
+            "f1",
+            "sap",
+            "true_positives",
+            "false_positives",
+            "false_negatives",
+            "truth_count",
+        ):
+            assert reply[name] == getattr(expected, name)
+        assert [(a["name"], a["dtype"]) for a in reply["arrays"]] == [
+            ("line_truth", "int32"),
+            ("truth_line", "int32"),
+        ]
+        np.testing.assert_array_equal(arrays["line_truth"], expected.line_truth)
+        np.testing.assert_array_equal(arrays["truth_line"], expected.truth_line)
+        strict, _ = ask(handler, {"op": "evaluate", "threshold": 0.5})
+        assert strict["true_positives"] < 2
+
+    def test_the_matches_come_with_their_lines(self) -> None:
+        handler, session = measured()
+        reply, arrays = ask(handler, {"op": "match_ground_truth", "distance": 3})
+        expected = session.match_ground_truth(distance=3)
+        assert reply["matches"] == len(expected.pairs) >= 2
+        assert [a["shape"] for a in reply["arrays"]] == [
+            [reply["matches"], 2],
+            [reply["matches"], 5],
+            [reply["matches"], 6],
+        ]
+        np.testing.assert_array_equal(arrays["pairs"], expected.pairs)
+        np.testing.assert_array_equal(arrays["values"], expected.values)
+        np.testing.assert_array_equal(arrays["lines"], expected.lines)
+
+    def test_null_leaves_a_check_out(self) -> None:
+        handler, session = measured()
+        header = {"op": "match_ground_truth", "distance": None, "error": None}
+        reply, _ = ask(handler, header)
+        expected = session.match_ground_truth(distance=None, error=None)
+        assert reply["matches"] == len(expected.pairs)
+
+    def test_no_match_gives_empty_arrays(self) -> None:
+        handler, _ = loaded()
+        ask(handler, {"op": "detect"})
+        ask(handler, {"op": "load_ground_truth"}, [b"0,0,9,0\n"])
+        reply, arrays = ask(handler, {"op": "match_ground_truth"})
+        assert reply["matches"] == 0
+        assert arrays["pairs"].shape == (0, 2)
+        assert arrays["values"].shape == (0, 5)
+
+    def test_a_pair_is_compared(self) -> None:
+        handler, session = measured()
+        header = {"op": "compare_to_truth", "truth": 1, "line": 0}
+        reply, arrays = ask(handler, header)
+        assert reply["arrays"] == [{"name": "values", "dtype": "float64", "shape": [5]}]
+        np.testing.assert_array_equal(arrays["values"], session.compare_to_truth(1, 0))
+
+    def test_a_value_that_is_no_number_stays_in_the_buffer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handler, _ = measured()
+        values = np.array([np.nan, 90, 0, 1, -1])
+        monkeypatch.setattr(le_algorithm, "compare_to_truth", lambda *_: values)
+        # answer() writes the header as strict JSON
+        header = {"op": "compare_to_truth", "truth": 0, "line": 0}
+        _, arrays = ask(handler, header)
+        assert np.isnan(arrays["values"][0])
+
+    @pytest.mark.parametrize(
+        ("header", "buffers", "message"),
+        [
+            ({"op": "load_ground_truth"}, [], "1 buffers"),
+            ({"op": "load_ground_truth"}, [b"0,0,1,0", b""], "1 buffers"),
+            ({"op": "load_ground_truth"}, ["truth.csv"], "bytes-like"),
+            ({"op": "load_ground_truth", "path": "t.csv"}, [b""], "no field 'path'"),
+            ({"op": "load_ground_truth"}, [__file__.encode()], "line 1"),
+            ({"op": "load_ground_truth"}, [b"\xff,0,0,1,0"], "UTF-8"),
+            ({"op": "load_ground_truth", "normalized": 1}, [b"0,0,1,0"], "normalized"),
+            (
+                {"op": "load_ground_truth", "normalized": {"offset": "0"}},
+                [b"0,0,1,0"],
+                "offset",
+            ),
+            ({"op": "select_ground_truth"}, [], "needs the field name"),
+            ({"op": "select_ground_truth", "name": 1}, [], "no image"),
+            ({"op": "select_ground_truth", "name": ["a.png"]}, [], "no image"),
+            ({"op": "ground_truth", "name": "a.png"}, [], "no field"),
+            ({"op": "evaluate", "threshold": "5"}, [], "threshold"),
+            ({"op": "evaluate", "threshold": None}, [], "threshold"),
+            ({"op": "match_ground_truth", "angle": "4"}, [], "angle"),
+            ({"op": "match_ground_truth", "max_distance": 1}, [], "no field"),
+            ({"op": "compare_to_truth", "truth": 0}, [], "needs the field line"),
+            ({"op": "compare_to_truth", "truth": "0", "line": 0}, [], "truth line"),
+            ({"op": "compare_to_truth", "truth": 0, "line": 1.5}, [], "no line"),
+        ],
+    )
+    def test_a_faulty_request_is_refused_and_changes_nothing(
+        self, header: dict[str, Any], buffers: list[Any], message: str
+    ) -> None:
+        handler, session = measured()
+        reply, _ = answer(handler, header, buffers)
+        assert reply["status"] == "error"
+        assert message in reply["error"]
+        assert session.ground_truth_images == ["a.png", "b.png"]
+        assert session.ground_truth_image == "b.png"
+
+
+def text_of(arrays: dict[str, NDArray[Any]]) -> str:
+    return arrays["text"].tobytes().decode()
+
+
+class TestExports:
+    """The files the page saves are written by the session."""
+
+    def test_csv_is_the_sessions(self) -> None:
+        handler, session = measured()
+        _, arrays = ask(handler, {"op": "csv"})
+        assert text_of(arrays) == session.csv()
+
+    def test_latex_takes_both_sets_of_matches(self) -> None:
+        handler, session = measured()
+        before = session.match_ground_truth(distance=500.0, angle=None, error=None)
+        buffers = [before.values, before.lines, before.values, before.lines]
+        _, arrays = ask(handler, {"op": "latex"}, buffers)
+        assert text_of(arrays) == session.latex(before, before)
+
+    @pytest.mark.parametrize(
+        ("sizes", "message"),
+        [
+            ((7, 48, 40, 48), "before_values is rows of 5"),
+            ((40, 48, 40, 47), "after_lines is rows of 6"),
+            ((80, 48, 40, 48), "before_values and before_lines differ"),
+        ],
+    )
+    def test_buffers_that_are_no_matches_are_refused(
+        self, sizes: tuple[int, ...], message: str
+    ) -> None:
+        handler, _ = loaded()
+        reply, _ = answer(handler, {"op": "latex"}, [bytes(size) for size in sizes])
+        assert reply["status"] == "error"
+        assert message in reply["error"]
+
+
+class TestSharedSessions:
+    """A request holds the session, so nothing changes it in between."""
+
+    def test_a_request_waits_for_the_lock(self) -> None:
+        handler, session = loaded()
+        replies: list[dict[str, Any]] = []
+        asking = threading.Thread(
+            target=lambda: replies.append(handler.handle({"op": "lines"})[0]),
+            daemon=True,
+        )
+        with session.lock:
+            asking.start()
+            asking.join(0.2)
+            assert asking.is_alive()
+        asking.join(10)
+        assert replies[0]["status"] == "ok"
 
 
 if __name__ == "__main__":

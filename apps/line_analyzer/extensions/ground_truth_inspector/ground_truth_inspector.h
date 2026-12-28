@@ -3,6 +3,8 @@
 #include "analyser_options.h"
 #include "precision_optimizer.h"
 #include "ui_ground_truth_inspector.h"
+#include <algorithm/ground_truth.hpp>
+#include <algorithm/ground_truth_match.hpp>
 
 #include <filesystem>
 #include <string>
@@ -115,9 +117,6 @@ class LineAnalyser2D : public LATool {
 
   void connectTools(Analyzer* w) override;
 
-  double anglediff(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line);
-  double miscalculation(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line);
-
  public slots:
 
  signals:
@@ -214,11 +213,7 @@ class LineAnalyser2D : public LATool {
   void loadGroundTruthDataFromFile(std::string file_path);
   void loadBundledExample(const std::string& txt_relative, const std::string& image_relative, const std::string& label);
   static std::string findResourcePath(const std::string& relative_path);
-  void computeCorrectLinesHelper(double& angle, double& threshold, double& error);
-
-  bool checkDistance(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line, double& distance);
-  bool checkLineAngles(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line, double& angle);
-  bool checkMiscalculation(const lsfm::LineSegment2d& gtline, const lsfm::LineSegment2d& line, double& error);
+  void computeCorrectLinesHelper(const lsfm::GroundTruthCriteria& criteria);
 
   void setLayerVisibility(const char* name, bool visibility);
   void manageLayerVisibility(QCheckBox*& box, const char* name);

@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 from lsfm_analyzer import (
     DETECTORS,
+    Change,
     Lines,
     RequestHandler,
     Session,
@@ -670,6 +671,15 @@ class Installed(Tool):
         return Lines(view.lines[:1])
 
 
+class NamedLikeABuiltIn(Tool):
+    """A package's tool under a name the session brings."""
+
+    name = "Flip normals"
+
+    def run(self, view: ToolView) -> None:
+        """Do nothing."""
+
+
 def declaring(
     monkeypatch: pytest.MonkeyPatch,
     group: str = "lsfm_analyzer.tools",
@@ -743,6 +753,16 @@ class TestInstalledTools:
             assert f"cannot add the tool {name!r}" in caplog.text
         assert "cannot add the tool 'good'" not in caplog.text
         assert running.token not in caplog.text
+
+
+class TestInstalledNames:
+    def test_a_tool_named_like_a_built_in_one_is_logged(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        declaring(monkeypatch, taken=f"{__name__}:NamedLikeABuiltIn")
+        with caplog.at_level(logging.WARNING):
+            server._add_installed_tools(Session())
+        assert "cannot add the tool 'taken'" in caplog.text
 
 
 class TestInstalledDetectors:
@@ -829,6 +849,188 @@ class TestInstalledDetectors:
             p.name for p in burns.parameters()
         ]
         assert "cannot add the detector 'Mine'" in caplog.text
+
+
+def looked_at() -> Session:
+    """A script's session with lines."""
+    session = Session()
+    session.load_image(png_bytes())
+    session.detect()
+    return session
+
+
+class TestSharedSession:
+    """A server that is handed a session is a live view of it."""
+
+    @pytest.fixture
+    def session(self) -> Session:
+        return looked_at()
+
+    @pytest.fixture
+    def serving(self, session: Session) -> Iterator[server.BackgroundServer]:
+        with server.BackgroundServer(port=0, session=session) as background:
+            yield background
+
+    def test_every_connection_works_on_the_session(
+        self, session: Session, serving: server.BackgroundServer
+    ) -> None:
+        async def steps() -> None:
+            first = await connect(serving)
+            second = await connect(serving)
+            await ask(second, {"op": "lines"})  # both are open
+            header, _ = await ask(
+                first, {"op": "move_line", "line": 0, "shift": 2.0, "id": 1}
+            )
+            assert (header["id"], header["status"]) == (1, "ok")
+            # the other connection is told, and reads the moved line
+            notice, buffers = await receive(second)
+            assert notice == {
+                "changed": session.revision,
+                "edited": True,
+                "arrays": [],
+            }
+            assert buffers == []
+            _, (lines,) = await ask(second, {"op": "lines", "id": 2})
+            assert session.steps == ["Move line 0"]
+            moved = session.lines
+            assert moved is not None and lines == moved.tobytes()
+            # the one that asked is not told: its next message is an answer
+            header, _ = await ask(first, {"op": "steps", "id": 3})
+            assert header["id"] == 3
+
+        run(steps())
+
+    def test_the_asking_tab_hears_what_a_listener_changes(
+        self, session: Session, serving: server.BackgroundServer
+    ) -> None:
+        def react(change: Change) -> None:
+            if not change.from_listener:
+                session.move_line(1, shift=1.0)
+
+        session.subscribe(react)
+
+        async def steps() -> None:
+            connection = await connect(serving)
+            await send(
+                connection, {"op": "move_line", "line": 0, "shift": 2.0, "id": 1}
+            )
+            first, _ = await receive(connection)
+            assert first == {
+                "changed": session.revision,
+                "edited": True,
+                "arrays": [],
+            }
+            answer, _ = await receive(connection)
+            assert answer["id"] == 1
+
+        run(steps())
+
+    def test_a_change_of_the_script_is_told_to_all(
+        self, session: Session, serving: server.BackgroundServer
+    ) -> None:
+        async def steps() -> None:
+            connections = [await connect(serving), await connect(serving)]
+            for connection in connections:
+                await ask(connection, {"op": "lines"})
+            await asyncio.to_thread(session.set_preprocessing, blur=1.0)
+            for connection in connections:
+                notice, _ = await receive(connection)
+                assert notice == {
+                    "changed": session.revision,
+                    "edited": False,
+                    "arrays": [],
+                }
+
+        run(steps())
+
+    def test_a_notice_gets_between_no_header_and_its_buffers(
+        self, session: Session, serving: server.BackgroundServer
+    ) -> None:
+        async def steps() -> None:
+            connection = await connect(serving)
+            await ask(connection, {"op": "lines"})
+            done = threading.Event()
+
+            def change() -> None:
+                shift = 0.25
+                while not done.is_set():
+                    session.move_line(0, shift=shift)
+                    shift = -shift
+                    done.wait(0.001)
+
+            changing = asyncio.create_task(asyncio.to_thread(change))
+            try:
+                for number in range(30):
+                    await send(connection, {"op": "image", "id": number})
+                    while True:  # ``receive`` fails on a text among buffers
+                        header, _ = await receive(connection)
+                        if "id" in header:
+                            break
+                    assert header["id"] == number
+            finally:
+                done.set()
+                await changing
+
+        run(steps())
+
+    def test_nothing_is_shared_without_a_session(
+        self, running: server.BackgroundServer
+    ) -> None:
+        async def steps() -> None:
+            first = await connect(running)
+            second = await connect(running)
+            await ask(second, {"op": "lines"})
+            await ask(first, {"op": "load_image"}, (png_bytes(),))
+            header, _ = await ask(second, {"op": "lines", "id": 1})
+            assert (header["id"], header["lines"]) == (1, None)
+
+        run(steps())
+
+    def test_installed_tools_are_added_under_free_names_alone(
+        self, monkeypatch: pytest.MonkeyPatch, session: Session
+    ) -> None:
+        class Mine(Installed):
+            """The script's own."""
+
+        session.add_tool(Mine)
+        declaring(monkeypatch, one=f"{__name__}:Installed")
+        with server.BackgroundServer(port=0, session=session):
+            pass
+        (info,) = [info for info in session.tools() if info.name == "Installed"]
+        assert info.description == "The script's own."
+
+    def test_a_stopped_server_listens_no_more_to_the_session(
+        self, session: Session
+    ) -> None:
+        with server.BackgroundServer(port=0, session=session):
+            assert session._listeners
+        assert session._listeners == []
+
+
+class TestShow:
+    def test_a_script_waits_until_ctrl_c_and_goes_on(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        session = looked_at()
+        ports: list[int] = []
+
+        def interrupted(background: server.BackgroundServer) -> None:
+            ports.append(background.port)
+
+            async def steps() -> None:
+                connection = await connect(background)
+                await ask(connection, {"op": "move_line", "line": 0, "shift": 2.0})
+
+            run(steps())
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(server.BackgroundServer, "wait", interrupted)
+        server.show(session, port=0, open_browser=False)
+
+        assert session.steps == ["Move line 0"]
+        assert f":{ports[0]}/#token=" in capsys.readouterr().out
+        with pytest.raises(OSError):  # the server is closed
+            socket.create_connection(("127.0.0.1", ports[0]), timeout=5).close()
 
 
 class TestCommand:

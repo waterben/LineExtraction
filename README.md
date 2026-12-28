@@ -118,8 +118,10 @@ See the [apps documentation](apps/README.md) for details.
 
 **Web Line Analyzer** ([`python/lsfm_analyzer/`](python/lsfm_analyzer/README.md)):
 
-- Detect, tune and inspect lines on a page in the browser, in a Jupyter widget or
-  in an element of another page
+- Detect, tune, inspect and edit lines on a page in the browser, in a Jupyter
+  widget or in an element of another page
+- Line tools such as optimizing and joining, a 3D quality surface, line profiles
+  and evaluation against ground truth
 - MIT licensed, in the wheel `lsfm-analyzer`
   ([install](python/lsfm_analyzer/README.md#install)), which starts with the
   command `lsfm-analyzer`

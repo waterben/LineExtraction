@@ -569,6 +569,202 @@ class TestQualitySurface:
 
 
 # ===========================================================================
+# Ground truth on arrays
+# ===========================================================================
+
+
+def _rows(*points: tuple[float, float, float, float]) -> np.ndarray:
+    """Analyzer rows x1, y1, x2, y2, normal_x, normal_y for the given end points."""
+    rows = []
+    for x1, y1, x2, y2 in points:
+        length = float(np.hypot(x2 - x1, y2 - y1))
+        rows.append((x1, y1, x2, y2, (y1 - y2) / length, (x2 - x1) / length))
+    return np.array(rows, np.float64).reshape(-1, 6)
+
+
+def _random_lines(count: int, seed: int) -> np.ndarray:
+    """End points of short lines scattered over a small image, many of them near."""
+    random = np.random.default_rng(seed)
+    start = random.uniform(0, 40, (count, 2))
+    return np.hstack([start, start + random.uniform(1, 8, (count, 2))])
+
+
+class TestParseGroundTruth:
+    """Tests for parse_ground_truth."""
+
+    @pytest.mark.parametrize("kind", [bytes, str])
+    def test_images_in_order_of_appearance(self, kind: type) -> None:
+        text = "image_name,x1,y1,x2,y2\r\nb.png,0,0,3,4\r\na.png,1,1,2,1\r\n"
+        data = text.encode() if kind is bytes else text
+        images = le_algorithm.parse_ground_truth(data)
+        assert list(images) == ["b.png", "a.png"]
+        assert images["b.png"].dtype == np.float64
+        np.testing.assert_allclose(images["b.png"], [[0, 0, 3, 4]], atol=1e-12)
+        np.testing.assert_allclose(images["a.png"], [[1, 1, 2, 1]], atol=1e-12)
+
+    def test_four_fields_and_nothing(self) -> None:
+        images = le_algorithm.parse_ground_truth(b"0,0,10,0\n0,5,10,5\n")
+        assert list(images) == [""]
+        assert images[""].shape == (2, 4)
+        assert le_algorithm.parse_ground_truth(b"") == {}
+
+    def test_normalized(self) -> None:
+        options = le_algorithm.NormalizedGroundTruth()
+        assert (options.image_width, options.image_height) == (16384, 16384)
+        assert (options.reduced_scale, options.offset) == (16, 0.5)
+        images = le_algorithm.parse_ground_truth(
+            b"0.25,0.125,0.5,0.125\n", normalized=options, rows=480
+        )
+        np.testing.assert_allclose(
+            images[""], [[255.96875, 351.96875, 511.96875, 351.96875]]
+        )
+        halved = le_algorithm.NormalizedGroundTruth(reduced_scale=32, offset=0)
+        images = le_algorithm.parse_ground_truth(b"0.25,0.125,0.5,0.125\n", halved, 480)
+        np.testing.assert_allclose(images[""], [[128, 416, 256, 416]])
+
+    def test_refusals(self) -> None:
+        with pytest.raises(ValueError, match="line 2"):
+            le_algorithm.parse_ground_truth(b"0,0,1,0\n0,0,nan,0\n")
+        with pytest.raises(ValueError):
+            le_algorithm.parse_ground_truth("0,0,1,0\n\udcff")
+        with pytest.raises(ValueError, match="rows"):
+            le_algorithm.parse_ground_truth(
+                b"0,0,1,0\n", le_algorithm.NormalizedGroundTruth()
+            )
+        for data in (bytearray(b"0,0,1,0\n"), 1, None):
+            with pytest.raises(TypeError):
+                le_algorithm.parse_ground_truth(data)
+
+
+class TestMatchGroundTruth:
+    """Tests for match_ground_truth and compare_to_truth."""
+
+    TRUTH = np.array([[0, 0, 10, 0], [0, 20, 10, 20]], np.float64)
+    LINES = _rows(
+        (0, 20.5, 10, 20.5),
+        (10, -0.5, 0, -0.5),
+        (0, 100, 10, 100),
+        (0, 3, 10, 3),
+    )
+
+    def test_pairs_and_values_as_arrays(self) -> None:
+        pairs, values = le_algorithm.match_ground_truth(self.TRUTH, self.LINES)
+        assert pairs.dtype == np.int32 and values.dtype == np.float64
+        np.testing.assert_array_equal(pairs, [[0, 1], [1, 0]])
+        np.testing.assert_allclose(
+            values, [[0.5, 0, 0, 0.5, 0.5], [0.5, 0, 0, 0.5, 0.5]], atol=1e-12
+        )
+
+    def test_checks_left_out(self) -> None:
+        pairs, _ = le_algorithm.match_ground_truth(
+            self.TRUTH, self.LINES, max_distance=None, max_error=None
+        )
+        assert len(pairs) == 8
+        pairs, _ = le_algorithm.match_ground_truth(
+            self.TRUTH, self.LINES, max_distance=5, max_angle=None, max_error=None
+        )
+        np.testing.assert_array_equal(pairs, [[0, 1], [0, 3], [1, 0]])
+
+    def test_empty_and_too_many(self) -> None:
+        for truth, lines in [
+            (self.TRUTH, np.zeros((0, 6))),
+            (np.zeros((0, 4)), self.LINES),
+        ]:
+            pairs, values = le_algorithm.match_ground_truth(truth, lines)
+            assert pairs.shape == (0, 2) and values.shape == (0, 5)
+        pairs, _ = le_algorithm.match_ground_truth(
+            self.TRUTH, self.LINES, max_matches=2
+        )
+        assert len(pairs) == 2
+        with pytest.raises(ValueError):
+            le_algorithm.match_ground_truth(self.TRUTH, self.LINES, max_matches=1)
+
+    def test_compare_one_pair(self) -> None:
+        values = le_algorithm.compare_to_truth(self.TRUTH[0], _rows((0, -1, 8, -1))[0])
+        np.testing.assert_allclose(values, [1, 0, 2, -1, -1], atol=1e-12)
+
+    def test_the_normal_gives_the_angle(self) -> None:
+        # A detection without length, with the normal of a vertical line.
+        point = np.array([5.0, 0.0, 5.0, 0.0, 1.0, 0.0])
+        assert le_algorithm.compare_to_truth(self.TRUTH[0], point)[1] == 90
+
+    @pytest.mark.parametrize(
+        "truth, lines",
+        [
+            (np.zeros((1, 3)), _rows((0, 0, 1, 0))),
+            (np.zeros(4), _rows((0, 0, 1, 0))),
+            (np.array([[0.0, 0, 1, 0]]), np.zeros((1, 4))),
+            (np.array([[0.0, 0, np.nan, 0]]), _rows((0, 0, 1, 0))),
+            (np.array([[2.0, 2, 2, 2]]), _rows((0, 0, 1, 0))),
+            (np.array([[0.0, 0, 1, 0]]), np.array([[0.0, 0, 1, 0, 0, 0]])),
+            (np.array([[0.0, 0, 1, 0]]), np.array([[0.0, np.inf, 1, 0, 0, 1]])),
+        ],
+    )
+    def test_bad_arrays_are_refused(self, truth: np.ndarray, lines: np.ndarray) -> None:
+        with pytest.raises(ValueError):
+            le_algorithm.match_ground_truth(truth, lines)
+        with pytest.raises(ValueError):
+            le_algorithm.AccuracyMeasure_f64().match_rows(lines, truth)
+
+    def test_matching_releases_the_global_lock(self) -> None:
+        truth = _random_lines(2000, 1)
+        lines = _rows(*_random_lines(4000, 2))
+        ticks, seconds = _ticks_during(
+            lambda: le_algorithm.match_ground_truth(truth, lines)
+        )
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of matching"
+
+
+class TestAccuracyRows:
+    """Tests for the array methods of AccuracyMeasure."""
+
+    def test_scores_equal_those_on_segments(self) -> None:
+        truth, detected = _random_lines(60, 3), _random_lines(80, 4)
+        rows = _rows(*detected)
+        segments = [_make_segment(*line) for line in detected]
+        truth_segments = [_make_segment(*line) for line in truth]
+        measure = le_algorithm.AccuracyMeasure_f64(threshold=5.0)
+
+        expected = measure.evaluate(segments, truth_segments)
+        result = measure.evaluate_rows(rows, truth)
+        assert 0 < expected.true_positives
+        for name in (
+            "precision",
+            "recall",
+            "f1",
+            "true_positives",
+            "false_positives",
+            "false_negatives",
+        ):
+            assert getattr(result, name) == getattr(expected, name), name
+        assert measure.structural_ap_rows(rows, truth) == measure.structural_ap(
+            segments, truth_segments
+        )
+        assert measure.structural_ap_rows(rows, truth, [2]) == measure.structural_ap(
+            segments, truth_segments, [2]
+        )
+
+        pairs = measure.match_rows(rows, truth)
+        assert pairs.dtype == np.int32 and pairs.shape == (result.true_positives, 2)
+        assert len(set(pairs[:, 0])) == len(set(pairs[:, 1])) == len(pairs)
+
+    def test_pairs_of_line_and_truth(self) -> None:
+        truth = np.array([[0, 0, 10, 0], [0, 50, 10, 50]], np.float64)
+        rows = _rows((0, 100, 10, 100), (10, 52, 0, 52), (0, 1, 10, 1))
+        pairs = le_algorithm.AccuracyMeasure_f64().match_rows(rows, truth)
+        np.testing.assert_array_equal(pairs, [[2, 0], [1, 1]])
+        none = le_algorithm.AccuracyMeasure_f64().match_rows(np.zeros((0, 6)), truth)
+        assert none.shape == (0, 2)
+
+    def test_evaluating_releases_the_global_lock(self) -> None:
+        truth = _random_lines(1000, 5)
+        rows = _rows(*_random_lines(4000, 6))
+        measure = le_algorithm.AccuracyMeasure_f64(threshold=5.0)
+        ticks, seconds = _ticks_during(lambda: measure.evaluate_rows(rows, truth))
+        assert ticks >= 5, f"{ticks} ticks during {seconds:.3f} s of evaluate_rows"
+
+
+# ===========================================================================
 # PresetStore tests
 # ===========================================================================
 

@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import copy
+import functools
 import io
+import logging
 import math
 import os
 import re
+import threading
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate
 
 import numpy as np
 from numpy.typing import NDArray
@@ -22,6 +25,7 @@ import le_geometry
 import le_imgproc
 import le_lsd
 
+from lsfm_analyzer.export import comparison_latex, lines_csv
 from lsfm_analyzer.tools import (
     FilterBySignificance,
     FlipDirection,
@@ -37,6 +41,8 @@ from lsfm_analyzer.tools import (
     describe,
     segment_of,
 )
+
+_LOG = logging.getLogger(__name__)
 
 _FACTORIES: dict[str, Callable[[], le_lsd.LsdBase_f64]] = {
     "LsdBurns": le_lsd.LsdBurns_f64,
@@ -134,6 +140,22 @@ _MAX_PROFILE_SAMPLES = 100_000_000
 #: The parameters that are switches although a detector takes a whole number.
 _INT_SWITCHES = frozenset({"validate"})
 
+#: The most pairs of a truth line and a line one evaluation or matching reads.
+_MAX_PAIRS = 20_000_000
+
+#: The most matches with ground truth one request collects.
+_MAX_MATCHES = 1_000_000
+
+#: The most each check of a match with ground truth takes: pixels, degrees and
+#: pixels. Each starts at 0.
+_CHECK_RANGES = {"distance": 500_000.0, "angle": 180.0, "error": 500_000.0}
+
+#: The range of the threshold of an evaluation, in pixels.
+_THRESHOLDS = (0.5, 50.0)
+
+#: The values of the normalized coordinates of a ground truth file.
+_NORMALIZED_KEYS = ("image_width", "image_height", "reduced_scale", "offset")
+
 #: A line of at most this many pixels has no length.
 _MIN_LENGTH = 1e-9
 
@@ -176,6 +198,75 @@ class AnalyzerError(Exception):
     The session stays as it was, except that a detection which fails inside the
     detector leaves no lines.
     """
+
+
+@dataclass(frozen=True)
+class Change:
+    """What a call has changed in a session, as :meth:`Session.subscribe` tells.
+
+    :param revision: The session's :attr:`~Session.revision` after the call.
+    :param parts: What changed, of ``"image"``, ``"settings"`` (preprocessing,
+        detector and parameters), ``"detection"`` (a detection's lines),
+        ``"lines"`` (a step, an undo or a repetition), ``"truth"`` and
+        ``"tools"``.
+    :param keeps_selection: Whether a view may keep a selected line: the lines
+        are the same, or were changed in place with their number kept.
+    :param from_listener: Whether a listener made the change while it was being
+        told of another one.
+    """
+
+    revision: int
+    parts: frozenset[str]
+    keeps_selection: bool
+    from_listener: bool = False
+
+
+def _locked[**P, R](
+    method: Callable[Concatenate[Session, P], R],
+) -> Callable[Concatenate[Session, P], R]:
+    """Run a method of a session alone, whatever thread calls it."""
+
+    @functools.wraps(method)
+    def run(self: Session, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return run
+
+
+def _changing[**P, R](
+    method: Callable[Concatenate[Session, P], R],
+) -> Callable[Concatenate[Session, P], R]:
+    """As :func:`_locked`, and report what the outermost such call has changed.
+
+    The method names the parts it changes in ``self._touched``, as it changes
+    them, so that a call that fails on the way reports what it did change.
+    """
+
+    @functools.wraps(method)
+    def run(self: Session, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            if self._depth == 0:
+                self._touched = set()
+                self._before = self._lines
+            self._depth += 1
+            try:
+                return method(self, *args, **kwargs)
+            finally:
+                self._depth -= 1
+                if self._depth == 0 and self._touched:
+                    self._report()
+
+    return run
+
+
+def _same_lines(
+    first: NDArray[np.float64] | None, second: NDArray[np.float64] | None
+) -> bool:
+    """Tell whether two sets of lines, or their absence, are the same."""
+    if first is None or second is None:
+        return first is second
+    return np.array_equal(first, second, equal_nan=True)
 
 
 @dataclass(frozen=True)
@@ -287,6 +378,54 @@ class QualitySurface:
     best_shift: float
     best_rotation: float
     best_value: float
+
+
+@dataclass(frozen=True, eq=False)
+class Evaluation:
+    """The scores of the lines against the ground truth of the chosen image.
+
+    They are those of ``le_algorithm.AccuracyMeasure``, which pairs one line
+    with one truth line, by the mean distance of their end points.
+
+    :param precision: Share of the lines that have a partner.
+    :param recall: Share of the truth lines that have a partner.
+    :param f1: Harmonic mean of both.
+    :param sap: Mean F1 at the thresholds 5, 10 and 15 pixels.
+    :param true_positives: Number of pairs.
+    :param false_positives: Lines without a partner.
+    :param false_negatives: Truth lines without a partner.
+    :param truth_count: Number of truth lines.
+    :param line_truth: Int32, for each line its truth line or -1.
+    :param truth_line: Int32, for each truth line its line or -1.
+    """
+
+    precision: float
+    recall: float
+    f1: float
+    sap: float
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    truth_count: int
+    line_truth: NDArray[np.int32]
+    truth_line: NDArray[np.int32]
+
+
+@dataclass(frozen=True, eq=False)
+class Matches:
+    """Every line that passes the checks of a truth line, one match each.
+
+    :param pairs: Int32 (k, 2): the truth line and the line of each match, in
+        the order of the truth lines and for each in the order of the lines.
+    :param values: Float64 (k, 5): the error value, the angle difference in
+        degrees, the truth line's length minus the line's, and the distances of
+        the line's first and second end point to the infinite truth line.
+    :param lines: Float64 (k, 6): the line of each match as it was matched.
+    """
+
+    pairs: NDArray[np.int32]
+    values: NDArray[np.float64]
+    lines: NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -633,6 +772,27 @@ def _moved(row: NDArray[np.float64], move: Mapping[str, float]) -> NDArray[np.fl
     return moved
 
 
+def _normalization(values: object) -> le_algorithm.NormalizedGroundTruth:
+    """Check how normalized ground truth coordinates map onto an image.
+
+    :param values: A ``le_algorithm.NormalizedGroundTruth``, or a mapping with
+        any of the keys ``image_width``, ``image_height``, ``reduced_scale``
+        and ``offset``.
+    :return: The mapping, with the library's values where none was given.
+    :raises AnalyzerError: If it is neither, or a value is no finite number.
+    """
+    if isinstance(values, le_algorithm.NormalizedGroundTruth):
+        return values
+    if not isinstance(values, Mapping):
+        raise AnalyzerError(f"normalized is a mapping, not {type(values).__name__}")
+    unknown = [key for key in values if key not in _NORMALIZED_KEYS]
+    if unknown:
+        offered = ", ".join(_NORMALIZED_KEYS)
+        raise AnalyzerError(f"normalized has no value {unknown[0]!r}, one of {offered}")
+    given = {key: _finite(key, value) for key, value in values.items()}
+    return le_algorithm.NormalizedGroundTruth(**given)
+
+
 def _literal(value: float | int | bool | str) -> str:
     """Write a parameter's value as Python code.
 
@@ -648,7 +808,9 @@ class Session:
     """One open analyzer.
 
     Every array a session hands out is a copy of its own, and every array it
-    takes is copied. A session does no locking.
+    takes is copied. Each public call runs alone, whatever thread makes it, and
+    :attr:`lock` holds the session over several. Each call that changes the
+    session raises :attr:`revision` and tells the subscribers.
 
     The lines of a detection can be changed. Each change is a step that
     :meth:`undo` takes back, and that :meth:`script` repeats. Whatever drops
@@ -670,6 +832,16 @@ class Session:
             repository's ``resources/presets/lsd_presets.json``.
         :raises AnalyzerError: If the detector is not offered.
         """
+        self._lock = threading.RLock()
+        self._revision = 0
+        self._listeners: list[Callable[[Change], None]] = []
+        # how deep in changing calls, what they have changed so far, and the
+        # lines there were before the outermost one
+        self._depth = 0
+        # the changes whose listeners are running
+        self._telling = 0
+        self._touched: set[str] = set()
+        self._before: NDArray[np.float64] | None = None
         self._preset_file = _PRESET_FILE if preset_file is None else Path(preset_file)
         # the loaded image, that image scaled with noise, and the latter
         # blurred; an array is replaced, never written into
@@ -698,9 +870,78 @@ class Session:
         self._repeated = False
         # by name, the built-in ones first; a run works on a copy of a tool
         self._tools: dict[str, Tool] = {kind.name: kind() for kind in _BUILT_IN}
+        # the ground truth lines by image name, and the chosen name
+        self._truth: dict[str, NDArray[np.float64]] = {}
+        self._truth_image: str | None = None
         self._detector = ""
         self.set_detector(detector)
 
+    @property
+    def lock(self) -> threading.RLock:
+        """Holds the session over several calls: ``with session.lock:``.
+
+        A front end that serves the session waits meanwhile, so do not wait for
+        one while you hold it.
+        """
+        return self._lock
+
+    @property
+    def revision(self) -> int:
+        """Rises with every call that changes the session."""
+        return self._revision
+
+    def subscribe(self, listener: Callable[[Change], None]) -> Callable[[], None]:
+        """Be told of every change.
+
+        The listener runs in the thread that made the change, before the call
+        returns and while it holds :attr:`lock`, so it has to be quick. What it
+        raises is logged, and the call succeeds.
+
+        :param listener: Called with a :class:`Change` after each call that has
+            changed the session.
+        :return: What ends the subscription, however often it is called.
+        """
+        with self._lock:
+            self._listeners.append(listener)
+        subscribed = True
+
+        def unsubscribe() -> None:
+            nonlocal subscribed
+            with self._lock:
+                if subscribed:  # the same listener may have subscribed again
+                    subscribed = False
+                    self._listeners.remove(listener)
+
+        return unsubscribe
+
+    def _report(self) -> None:
+        """Count a change and tell the listeners of it."""
+        self._revision += 1
+        before, after = self._before, self._lines
+        in_place = (
+            "detection" not in self._touched
+            and before is not None
+            and after is not None
+            and len(before) == len(after)
+        )
+        change = Change(
+            revision=self._revision,
+            parts=frozenset(self._touched),
+            keeps_selection="image" not in self._touched
+            and (in_place or _same_lines(before, after)),
+            from_listener=self._telling > 0,
+        )
+        self._telling += 1
+        try:
+            for listener in list(self._listeners):
+                try:
+                    listener(change)
+                except Exception:  # a view's own fault, which the call outlives
+                    _LOG.exception("a listener of the session failed")
+        finally:
+            self._telling -= 1
+
+    @_changing
     def load_image(
         self, image: NDArray[np.generic] | bytes | bytearray | memoryview
     ) -> None:
@@ -731,8 +972,10 @@ class Session:
         self._gradient = None
         self._drop_lines()
         self._repeatable = []
+        self._touched.add("image")
 
     @property
+    @_locked
     def image(self) -> NDArray[np.uint8]:
         """The loaded image in gray values.
 
@@ -743,6 +986,7 @@ class Session:
         return self._image.copy()
 
     @property
+    @_locked
     def prepared_image(self) -> NDArray[np.uint8]:
         """The gray image scaled, with noise and blurred, which detection reads.
 
@@ -754,10 +998,12 @@ class Session:
         return self._loaded().copy()
 
     @property
+    @_locked
     def preprocessing(self) -> Preprocessing:
         """The settings applied to the loaded image and to every next one."""
         return self._preprocessing
 
+    @_changing
     def set_preprocessing(
         self,
         *,
@@ -803,6 +1049,7 @@ class Session:
             self._gradient = None
             self._drop_lines()
         self._preprocessing = new
+        self._touched.add("settings")
 
     def _loaded(self) -> NDArray[np.uint8]:
         if self._prepared is None:
@@ -837,21 +1084,25 @@ class Session:
         return self._gradient
 
     @property
+    @_locked
     def detector(self) -> str:
         """The name of the chosen detector."""
         return self._detector
 
     @property
+    @_locked
     def reads_color(self) -> bool:
         """Whether the chosen detector reads the colors of the image."""
         return self._detector in _COLOR_DETECTORS
 
     @property
+    @_locked
     def detectors(self) -> list[str]:
         """The names of the detectors to choose from, the built-in ones first."""
         return list(self._factories)
 
     @property
+    @_locked
     def presets(self) -> list[str]:
         """The presets of the chosen detector, among :data:`PRESETS`.
 
@@ -864,6 +1115,7 @@ class Session:
         return [name for name in PRESETS if store.has_by_name(self._detector, name)]
 
     @property
+    @_locked
     def has_profile(self) -> bool:
         """Whether the chosen detector has a profile.
 
@@ -873,6 +1125,7 @@ class Session:
         known = le_algorithm.DetectorProfile.supported_detectors()
         return self._detector.split(" ")[0] in known
 
+    @_changing
     def add_detector(
         self, name: str, factory: Callable[[], le_lsd.LsdBase_f64]
     ) -> None:
@@ -898,6 +1151,7 @@ class Session:
         self._instances[name] = detector
         if name == self._detector:
             self._drop_lines()
+        self._touched.add("settings")
 
     def _made(
         self, name: str, factory: Callable[[], le_lsd.LsdBase_f64]
@@ -922,6 +1176,7 @@ class Session:
             )
         return detector
 
+    @_changing
     def set_detector(self, name: str) -> None:
         """Choose the detector; another one drops the lines.
 
@@ -938,7 +1193,9 @@ class Session:
             self._instances[name] = self._made(name, self._factories[name])
         self._detector = name
         self._drop_lines()
+        self._touched.add("settings")
 
+    @_locked
     def parameters(self) -> list[Parameter]:
         """List the parameters of the chosen detector, sorted by name.
 
@@ -951,6 +1208,7 @@ class Session:
             for name, value in sorted(detector.values().items())
         ]
 
+    @_changing
     def set_parameters(self, values: Mapping[str, object]) -> None:
         """Set parameters of the chosen detector; a change drops the lines.
 
@@ -998,6 +1256,7 @@ class Session:
         for name, new in changed.items():
             _set(detector, name, new)
         self._drop_lines()
+        self._touched.add("settings")
 
     def _try_together(
         self,
@@ -1025,6 +1284,7 @@ class Session:
                 f"{self._detector} refuses these values together: {_reason(error)}"
             ) from error
 
+    @_changing
     def apply_preset(self, preset: str) -> None:
         """Set the parameters a preset of the chosen detector names.
 
@@ -1067,6 +1327,7 @@ class Session:
             values[name] = value
         self.set_parameters(values)
 
+    @_locked
     def suggest_profile(self) -> ProfileSuggestion:
         """Look at the prepared gray image and suggest a profile for it.
 
@@ -1093,6 +1354,7 @@ class Session:
             noise_factor=hints.noise_factor,
         )
 
+    @_changing
     def apply_profile(
         self,
         *,
@@ -1156,6 +1418,7 @@ class Session:
         known = self._instances[self._detector].values()
         self._set_entries([e for e in entries if e["name"] in known])
 
+    @_changing
     def detect(self) -> NDArray[np.float64]:
         """Detect the line segments of the prepared image.
 
@@ -1171,15 +1434,26 @@ class Session:
         if self.reads_color:
             image = self._colored()
         detector = self._instances[self._detector]
+        old, stepped, offered = self._lines, bool(self._steps), self.repeatable
         self._drop_lines()
         try:
             detector.detect(image)
+            self._lines = np.array(detector.line_segments_array(), dtype=np.float64)
         except Exception as error:  # OpenCV's errors arrive as several types
             raise AnalyzerError(f"{self._detector} failed: {_reason(error)}") from error
-        self._lines = np.array(detector.line_segments_array(), dtype=np.float64)
+        finally:
+            # the same lines, with no step to drop and the same steps to repeat,
+            # are no change
+            if (
+                stepped
+                or offered != self.repeatable
+                or not _same_lines(old, self._lines)
+            ):
+                self._touched.add("detection")
         return self._lines.copy()
 
     @property
+    @_locked
     def lines(self) -> NDArray[np.float64] | None:
         """The lines of the last detection as its steps left them, or ``None``.
 
@@ -1217,6 +1491,7 @@ class Session:
             )
         return self._lines, int(line)  # type: ignore[call-overload]
 
+    @_locked
     def moved_line(
         self,
         line: int | np.integer[Any],
@@ -1260,6 +1535,7 @@ class Session:
             row = _moved(row, _checked_move(move))
         return row
 
+    @_changing
     def move_line(
         self,
         line: int | np.integer[Any],
@@ -1286,6 +1562,7 @@ class Session:
             changed, f"Move line {index}", f"session.move_line({index}{given})"
         )
 
+    @_changing
     def set_line(
         self,
         line: int | np.integer[Any],
@@ -1328,6 +1605,7 @@ class Session:
             changed, f"Set line {index}", f"session.set_line({index}, {values})"
         )
 
+    @_locked
     def quality_surface(
         self,
         line: int | np.integer[Any],
@@ -1377,6 +1655,7 @@ class Session:
         values, *found = optimizer.surface(magnitude, segment, count, count)
         return QualitySurface(np.array(values, dtype=np.float64), *found)
 
+    @_locked
     def gradient_arrows(
         self,
         *,
@@ -1428,6 +1707,255 @@ class Session:
         )
         return np.array(arrows, dtype=np.float32).reshape(-1, 4)
 
+    @_changing
+    def load_ground_truth(
+        self,
+        data: bytes | bytearray | memoryview | str,
+        normalized: le_algorithm.NormalizedGroundTruth
+        | Mapping[str, float]
+        | None = None,
+    ) -> None:
+        """Load a ground truth file; it replaces the one there was.
+
+        ``le_algorithm.parse_ground_truth`` reads it, strictly and within
+        bounds. A file of one image is chosen at once, one of several waits for
+        :meth:`select_ground_truth`. Ground truth stays when the image changes.
+
+        :param data: The content of the file, never its path.
+        :param normalized: For normalized coordinates, how they map onto an
+            image: a ``le_algorithm.NormalizedGroundTruth`` or a mapping of its
+            values, empty for the defaults. The rows of the prepared image, as
+            it is now, flip them.
+        :raises AnalyzerError: If the content is refused or holds no line, or a
+            normalized one is loaded without an image; the ground truth there
+            was then stays.
+        """
+        if isinstance(data, (bytearray, memoryview)):
+            data = bytes(data)
+        if not isinstance(data, (bytes, str)):
+            raise AnalyzerError(
+                f"ground truth is bytes or str, not {type(data).__name__}"
+            )
+        options = None if normalized is None else _normalization(normalized)
+        rows = 0 if options is None else self._loaded().shape[0]
+        try:
+            truth = le_algorithm.parse_ground_truth(data, options, rows)
+        except UnicodeError as error:  # a str with a lone surrogate
+            raise AnalyzerError("the ground truth is no UTF-8 text") from error
+        except ValueError as error:
+            raise AnalyzerError(str(error)) from error
+        if not truth:
+            raise AnalyzerError("the file holds no ground truth line")
+        self._truth = truth
+        self._truth_image = next(iter(truth)) if len(truth) == 1 else None
+        self._touched.add("truth")
+
+    @property
+    @_locked
+    def ground_truth_images(self) -> list[str]:
+        """The image names of the ground truth, in the order of the file.
+
+        A file without names has the one name ``""``. Empty without ground
+        truth.
+        """
+        return list(self._truth)
+
+    @property
+    @_locked
+    def ground_truth_image(self) -> str | None:
+        """The chosen image name of the ground truth, ``None`` if none is."""
+        return self._truth_image
+
+    @_changing
+    def select_ground_truth(self, name: str) -> None:
+        """Choose the image of the ground truth.
+
+        :param name: One of :attr:`ground_truth_images`.
+        :raises AnalyzerError: If there is no ground truth or no such image; the
+            choice then stays.
+        """
+        if not self._truth:
+            raise AnalyzerError("no ground truth is loaded")
+        # the list compares, so a name that cannot be hashed is refused too
+        if name not in list(self._truth):
+            raise AnalyzerError(f"the ground truth has no image {name!r}")
+        if name != self._truth_image:
+            self._truth_image = name
+            self._touched.add("truth")
+
+    @property
+    @_locked
+    def ground_truth(self) -> NDArray[np.float64] | None:
+        """The ground truth lines of the chosen image, a new array (n, 4).
+
+        Each row is x1, y1, x2 and y2; ``None`` while no image is chosen.
+        """
+        if self._truth_image is None:
+            return None
+        return self._truth[self._truth_image].copy()
+
+    @_changing
+    def clear_ground_truth(self) -> None:
+        """Forget the ground truth."""
+        if self._truth:
+            self._touched.add("truth")
+        self._truth = {}
+        self._truth_image = None
+
+    def _chosen_truth(self) -> NDArray[np.float64]:
+        """Give the ground truth lines of the chosen image.
+
+        :return: The lines, not to be written into.
+        :raises AnalyzerError: If none is loaded, or no image of it is chosen.
+        """
+        if not self._truth:
+            raise AnalyzerError("no ground truth is loaded")
+        if self._truth_image is None:
+            raise AnalyzerError(
+                f"choose one of the {len(self._truth)} images of the ground truth"
+            )
+        return self._truth[self._truth_image]
+
+    def _measured(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Give what a measurement compares: the truth lines and all lines.
+
+        :return: Both, not to be written into.
+        :raises AnalyzerError: If one of them is missing, or they make more
+            pairs than a measurement reads.
+        """
+        truth = self._chosen_truth()
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        if len(truth) * len(self._lines) > _MAX_PAIRS:
+            raise AnalyzerError(
+                f"{len(truth)} truth lines and {len(self._lines)} lines are more "
+                f"than {_MAX_PAIRS} pairs"
+            )
+        return truth, self._lines
+
+    @_locked
+    def evaluate(self, threshold: float = 5.0) -> Evaluation:
+        """Score the lines against the ground truth of the chosen image.
+
+        :param threshold: The largest mean distance of the end points of a pair
+            in pixels, 0.5 to 50.
+        :return: The scores and each one's partner.
+        :raises AnalyzerError: If there is no ground truth, no chosen image or
+            no detection, the threshold is out of range, there are more than
+            20,000,000 pairs of a truth line and a line, or a line cannot be
+            measured.
+        """
+        low, high = _THRESHOLDS
+        number = _finite("threshold", threshold)
+        if not low <= number <= high:
+            raise AnalyzerError(
+                f"threshold is from {low:g} to {high:g}, not {threshold!r}"
+            )
+        truth, lines = self._measured()
+        try:
+            measure = le_algorithm.AccuracyMeasure_f64(number)
+            pairs = measure.match_rows(lines, truth)
+            scores = measure.evaluate_rows(lines, truth)
+            sap = measure.structural_ap_rows(lines, truth)
+        except ValueError as error:  # a line that is not finite
+            raise AnalyzerError(str(error)) from error
+        line_truth = np.full(len(lines), -1, dtype=np.int32)
+        truth_line = np.full(len(truth), -1, dtype=np.int32)
+        line_truth[pairs[:, 0]] = pairs[:, 1]
+        truth_line[pairs[:, 1]] = pairs[:, 0]
+        return Evaluation(
+            precision=scores.precision,
+            recall=scores.recall,
+            f1=scores.f1,
+            sap=sap,
+            true_positives=scores.true_positives,
+            false_positives=scores.false_positives,
+            false_negatives=scores.false_negatives,
+            truth_count=len(truth),
+            line_truth=line_truth,
+            truth_line=truth_line,
+        )
+
+    @_locked
+    def match_ground_truth(
+        self,
+        distance: float | None = 1.5,
+        angle: float | None = 4.0,
+        error: float | None = 1.0,
+    ) -> Matches:
+        """Find for every truth line all lines that pass the checks.
+
+        ``le_algorithm.match_ground_truth`` does, as the application's Ground
+        Truth Inspector matches: a line can match several truth lines, and a
+        truth line several lines. ``None`` leaves a check out; one has to stay.
+
+        :param distance: The largest distance of both end points of a line to
+            the infinite truth line in pixels, 0 to 500,000.
+        :param angle: The largest angle between the orientations in degrees,
+            0 to 180.
+        :param error: The largest error value in pixels, 0 to 500,000.
+        :return: The matches.
+        :raises AnalyzerError: If there is no ground truth, no chosen image or
+            no detection, a check is out of range or none is set, there are
+            more than 20,000,000 pairs of a truth line and a line or more than
+            1,000,000 matches, or a line cannot be measured.
+        """
+        given = {"distance": distance, "angle": angle, "error": error}
+        checks: dict[str, float | None] = dict.fromkeys(given)
+        for name, value in given.items():
+            if value is None:
+                continue
+            number = _finite(name, value)
+            most = _CHECK_RANGES[name]
+            if not 0 <= number <= most:
+                raise AnalyzerError(f"{name} is from 0 to {most:g}, not {value!r}")
+            checks[name] = number
+        if all(value is None for value in checks.values()):
+            raise AnalyzerError("at least one of distance, angle and error is needed")
+        truth, lines = self._measured()
+        try:
+            pairs, values = le_algorithm.match_ground_truth(
+                truth,
+                lines,
+                max_distance=checks["distance"],
+                max_angle=checks["angle"],
+                max_error=checks["error"],
+                max_matches=_MAX_MATCHES,
+            )
+        except ValueError as fault:
+            # the library's two faults: the bound, and a line that is not finite
+            if "too many matches" in str(fault):
+                raise AnalyzerError(
+                    f"more than {_MAX_MATCHES} matches: tighten a check"
+                ) from fault
+            raise AnalyzerError(str(fault)) from fault
+        return Matches(pairs, values, lines[pairs[:, 1]])
+
+    @_locked
+    def compare_to_truth(
+        self, truth: int | np.integer[Any], line: int | np.integer[Any]
+    ) -> NDArray[np.float64]:
+        """Compare any truth line with any line, whether they match or not.
+
+        :param truth: The truth line's row in :attr:`ground_truth`.
+        :param line: The line's row in :attr:`lines`.
+        :return: A new float64 array (5,): the values of :class:`Matches`, but
+            the two distances are signed, positive on the side of the truth
+            line's normal. The error value is NaN for a line that crosses the
+            truth line so that both ends project onto the crossing point.
+        :raises AnalyzerError: If there is no ground truth, no chosen image or
+            no detection, one of the two is none, or cannot be measured.
+        """
+        rows = self._chosen_truth()
+        if not _inside(truth, len(rows)):
+            raise AnalyzerError(f"no truth line {truth!r} among the {len(rows)}")
+        lines, index = self._row(line)
+        try:
+            return le_algorithm.compare_to_truth(rows[int(truth)], lines[index])
+        except ValueError as fault:
+            raise AnalyzerError(str(fault)) from fault
+
+    @_changing
     def add_tool(self, tool: Tool | type[Tool]) -> None:
         """Offer a tool; it replaces an added one of the same name.
 
@@ -1458,11 +1986,14 @@ class Session:
         if any(tool.name == kind.name for kind in _BUILT_IN):
             raise AnalyzerError(f"the tool {tool.name!r} is built in and stays")
         self._tools[tool.name] = tool
+        self._touched.add("tools")
 
+    @_locked
     def tools(self) -> list[ToolInfo]:
         """List the tools, the built-in ones first, then as they were added."""
         return [describe(tool) for tool in self._tools.values()]
 
+    @_changing
     def run_tool(
         self,
         name: str,
@@ -1589,7 +2120,9 @@ class Session:
         self._replaced.append(self._lines)
         self._steps.append(_Step(name, code, again, repeated))
         self._lines = changed
+        self._touched.add("lines")
 
+    @_changing
     def undo(self) -> None:
         """Take back the last step; at least the last 50 can be.
 
@@ -1601,16 +2134,19 @@ class Session:
                 raise AnalyzerError(f"only the last {_UNDO_STEPS} steps can be undone")
             raise AnalyzerError("there is no step to undo")
         self._lines = self._replaced.pop()
+        self._touched.add("lines")
         # with the last repeated step gone, they may be repeated again
         if self._steps.pop().repeated and not any(s.repeated for s in self._steps):
             self._repeated = False
 
     @property
+    @_locked
     def steps(self) -> list[str]:
         """The names of the steps since the detection, the oldest first."""
         return [step.name for step in self._steps]
 
     @property
+    @_locked
     def previous_lines(self) -> NDArray[np.float64] | None:
         """The lines before the last step, a new array.
 
@@ -1620,6 +2156,7 @@ class Session:
         return self._replaced[-1].copy() if self._replaced else None
 
     @property
+    @_locked
     def repeatable(self) -> list[str]:
         """The names of the tool steps :meth:`repeat_steps` runs, in order.
 
@@ -1632,6 +2169,7 @@ class Session:
         """
         return [] if self._repeated else [name for name, _ in self._repeatable]
 
+    @_changing
     def repeat_steps(self) -> None:
         """Run the :attr:`repeatable` tool steps again, as steps.
 
@@ -1645,9 +2183,12 @@ class Session:
             raise AnalyzerError("there is no tool step to repeat")
         # without lines the first run is refused and nothing is used up
         self._repeated = self._lines is not None
+        if self._repeated:  # repeatable is empty from here on
+            self._touched.add("lines")
         for name, values in self._repeatable:
             self._run(name, values, None, repeated=True)
 
+    @_locked
     def script(self) -> str:
         """Write a script that repeats the lines of this session.
 
@@ -1713,14 +2254,49 @@ class Session:
                 source.append(step.code)
         return "\n".join(source) + "\n"
 
+    @_locked
+    def csv(self) -> str:
+        """Write the lines as CSV.
+
+        :return: A header and one row of x1, y1, x2, y2, normal_x and normal_y
+            per line, every number with all of its digits.
+        :raises AnalyzerError: If there are no lines.
+        """
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        return lines_csv(self._lines)
+
+    @_locked
+    def latex(self, before: Matches, after: Matches) -> str:
+        """Write two sets of matches as LaTeX tables.
+
+        The tables are those of the application's Ground Truth Inspector: the
+        lines of the earlier matches, those of the later ones and, where both
+        sets have as many, the changes of the errors. The captions name the
+        chosen image of the ground truth.
+
+        :param before: What :meth:`match_ground_truth` gave earlier.
+        :param after: What it gives now.
+        :return: The LaTeX source.
+        """
+        image = self._truth_image or ""
+        return comparison_latex(
+            before.values, before.lines, after.values, after.lines, image
+        )
+
+    @_locked
     def layers(self) -> list[Layer]:
         """List the layers of the chosen detector; needs no image."""
+        return self._listed_layers()
+
+    def _listed_layers(self) -> list[Layer]:
         detector = self._instances[self._detector]
         return [
             Layer(entry.name, entry.description)
             for entry in detector.image_data_descriptor()
         ]
 
+    @_locked
     def layer_image(self, name: str) -> LayerImage:
         """Compute a layer of the last detection, mapped to 8 bit.
 
@@ -1735,6 +2311,7 @@ class Session:
         pixels, lowest, highest = le_imgproc.to_display(self._layer(name))
         return LayerImage(pixels, lowest, highest)
 
+    @_locked
     def layer_value(
         self, name: str, x: int | np.integer[Any], y: int | np.integer[Any]
     ) -> float:
@@ -1756,6 +2333,7 @@ class Session:
         value: float = layer[y, x].item()
         return value
 
+    @_locked
     def profile(
         self,
         line: int | np.integer[Any],
@@ -1811,6 +2389,7 @@ class Session:
         )
         return mean, deviation
 
+    @_locked
     def line_samples(
         self,
         line: int | np.integer[Any],
@@ -1861,7 +2440,7 @@ class Session:
             overwrites: nothing of it may be handed out.
         :raises AnalyzerError: As :meth:`layer_image`.
         """
-        names = [layer.name for layer in self.layers()]
+        names = [layer.name for layer in self._listed_layers()]
         if name not in names:
             offered = ", ".join(names)
             raise AnalyzerError(

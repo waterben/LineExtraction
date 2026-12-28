@@ -1,9 +1,11 @@
 """The web server of the Line Analyzer, for the person's own machine.
 
 It serves the front end from ``static/`` and carries the requests of
-:class:`~lsfm_analyzer.RequestHandler` over a WebSocket. Every session gets the
-tools and detectors that installed packages declare as entry points of the
-groups ``lsfm_analyzer.tools`` and ``lsfm_analyzer.detectors``. It listens on
+:class:`~lsfm_analyzer.RequestHandler` over a WebSocket. Every connection has a
+session of its own, unless the server is handed one: then all of them work on
+it and follow its changes, a live view of the script that holds it. A session
+gets the tools and detectors that installed packages declare as entry points of
+the groups ``lsfm_analyzer.tools`` and ``lsfm_analyzer.detectors``. It listens on
 the loopback address only and lets a WebSocket in with its token alone. The token
 is part of a request's address, so nothing here logs an address. The package's
 README describes how requests travel.
@@ -18,6 +20,12 @@ or from Python, in a thread of its own::
 
     with BackgroundServer(port=0) as server:
         print(server.page_url)
+
+and to look at a script's session, until Ctrl+C::
+
+    from lsfm_analyzer.server import show
+
+    show(session)
 """
 
 from __future__ import annotations
@@ -25,6 +33,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import os
@@ -33,7 +42,7 @@ import socket
 import tempfile
 import threading
 import webbrowser
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -45,7 +54,7 @@ from tornado import netutil, web, websocket
 from tornado.httpserver import HTTPServer
 
 from lsfm_analyzer.protocol import RequestHandler
-from lsfm_analyzer.session import Session
+from lsfm_analyzer.session import _BUILT_IN, DETECTORS, Change, Session
 
 _LOG = logging.getLogger(__name__)
 
@@ -66,7 +75,7 @@ _LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 _MAX_REQUEST = 128 * 1024 * 1024
 #: The longest text message, which holds a request's header.
 _MAX_HEADER = 1024 * 1024
-#: The most buffers a request announces; no operation takes more than one.
+#: The most buffers a request announces; no operation takes more than four.
 _MAX_BUFFERS = 8
 #: The longest body of an HTTP request: no address takes one.
 _MAX_BODY = 64 * 1024
@@ -75,13 +84,18 @@ _MAX_BODY = 64 * 1024
 def _add_installed_tools(session: Session) -> None:
     """Add the tools that installed packages declare to a session.
 
-    One that cannot be loaded or added is logged and left out.
+    One that cannot be loaded or added is logged and left out, as is one under a
+    name the session has.
 
     :param session: The session.
     """
+    known = {info.name for info in session.tools()} - {kind.name for kind in _BUILT_IN}
     for entry in entry_points(group=_TOOL_GROUP):
         try:
-            session.add_tool(entry.load())
+            tool = entry.load()
+            if getattr(tool, "name", None) in known:
+                continue  # a script's own tool stays
+            session.add_tool(tool)
         except Exception:  # a package's own code, whatever it raises
             _LOG.warning("cannot add the tool %r", entry.name, exc_info=True)
 
@@ -91,13 +105,17 @@ def _add_installed_detectors(session: Session) -> None:
 
     They are added in the order of their names, whatever order the packages
     are found in. One that cannot be loaded or added is logged and left out, as
-    is a name that another package already declared.
+    is a name that another package already declared. A name the session has
+    stays as it is.
 
     :param session: The session.
     """
     found = entry_points(group=_DETECTOR_GROUP)
     added: set[str] = set()
+    known = set(session.detectors) - set(DETECTORS)
     for entry in sorted(found, key=lambda e: (e.name, e.value)):
+        if entry.name in known:
+            continue  # a script's own detector stays
         try:
             if entry.name in added:
                 raise ValueError(f"{entry.value}: the name is declared twice")
@@ -148,15 +166,20 @@ class _Shared:
     :param token: What a WebSocket has to state.
     :param hosts: The ``Host`` headers taken.
     :param origins: The origins taken, the server's own among them.
+    :param session: The session of every connection, ``None`` for one each.
     :param sockets: The WebSockets that are open.
     :param busy: The requests that run.
+    :param asking: Holds, in a thread that answers a request, the socket the
+        request came from.
     """
 
     token: bytes
     hosts: frozenset[str]
     origins: frozenset[str]
+    session: Session | None = None
     sockets: set[_Socket] = field(default_factory=set)
     busy: set[asyncio.Future[Any]] = field(default_factory=set)
+    asking: threading.local = field(default_factory=threading.local)
 
 
 def _log_status(handler: web.RequestHandler) -> None:
@@ -275,7 +298,7 @@ def _announced(text: str) -> _Request:
 
 
 class _Socket(_Guarded, websocket.WebSocketHandler):
-    """One connection, with a session of its own.
+    """One connection, with a session of its own or the server's.
 
     Tornado reads the next message once :meth:`on_message` has returned, so the
     requests of a connection run one after another, in their order.
@@ -298,9 +321,13 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
 
     def open(self, *args: str, **kwargs: str) -> None:
         self.set_nodelay(True)  # an answer is several small and large messages
-        session = Session()
-        _add_installed_tools(session)
-        _add_installed_detectors(session)
+        session = self.shared.session
+        if session is None:
+            session = Session()
+            _add_installed_tools(session)
+            _add_installed_detectors(session)
+        # a handler of its own, so that no other connection's detection
+        # supersedes one of this; the session's lock orders the requests
         self._requests = RequestHandler(session)
         self._request: _Request | None = None
         self._broken = False
@@ -352,17 +379,35 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
         self._request = None if complete else request
         return request if complete else None
 
+    def _handle(self, request: _Request) -> tuple[dict[str, Any], list[memoryview]]:
+        self.shared.asking.socket = self
+        try:
+            return self._requests.handle(request.header, request.buffers)
+        finally:
+            self.shared.asking.socket = None
+
     async def _answer(self, request: _Request) -> None:
         # in a thread, so that other connections are served meanwhile
         running = asyncio.get_running_loop().run_in_executor(
-            None, self._requests.handle, request.header, request.buffers
+            None, self._handle, request
         )
         self.shared.busy.add(running)
         running.add_done_callback(self.shared.busy.discard)
         header, buffers = await running
-        await self.write_message(json.dumps(header, allow_nan=False))
-        for buffer in buffers:
-            await self.write_message(bytes(buffer), binary=True)
+        # without a pause in between, so that no notice of a change gets
+        # between an answer's header and its buffers
+        written = [self.write_message(json.dumps(header, allow_nan=False))]
+        written += [self.write_message(bytes(b), binary=True) for b in buffers]
+        await asyncio.gather(*written)
+
+    def tell(self, notice: str) -> None:
+        """Send a notice of a change, unless the client has left."""
+        try:
+            sent = self.write_message(notice)
+        except websocket.WebSocketClosedError:
+            return
+        # a client that leaves before the notice is written is no fault
+        sent.add_done_callback(lambda done: done.cancelled() or done.exception())
 
 
 def _application(shared: _Shared, static_dir: Path) -> web.Application:
@@ -402,6 +447,10 @@ class BackgroundServer:
     :ivar url: The address of the page, without the token.
     :ivar page_url: The address that hands the page the token, in the fragment,
         which a browser does not send.
+
+    Without a session of its own to serve, every connection has its own. With
+    one, the pages are a live view of it: they work on it, and each is told of
+    what the others and the script change.
     """
 
     def __init__(
@@ -410,6 +459,7 @@ class BackgroundServer:
         allowed_origins: Iterable[str] = (),
         *,
         static_dir: Path = _STATIC,
+        session: Session | None = None,
     ) -> None:
         """Listen on the loopback address and serve in a new thread.
 
@@ -417,6 +467,9 @@ class BackgroundServer:
         :param allowed_origins: Origins of other pages that may connect, such
             as ``http://localhost:8000``.
         :param static_dir: Where ``index.html`` and ``viewer.js`` are.
+        :param session: A session for every connection to work on and follow,
+            ``None`` for one each. Whoever has the token works on it then. The
+            installed tools and detectors are added under names it lacks.
         :raises ValueError: If an origin is no origin, or the port no port.
         :raises OSError: If the port cannot be listened on.
         """
@@ -431,18 +484,48 @@ class BackgroundServer:
         hosts = _authorities(self.port)
         # nothing listens on [::1], so no page of this server comes from there
         own = {f"http://{host}" for host in hosts if not host.startswith("[")}
-        shared = _Shared(self.token.encode(), hosts, frozenset(own.union(allowed)))
+        shared = _Shared(
+            self.token.encode(), hosts, frozenset(own.union(allowed)), session
+        )
         self._loop = asyncio.new_event_loop()
         self._stopping = asyncio.Event()
         # waited on instead of the thread: Python 3.12 takes a thread whose
         # join Ctrl+C interrupts for one that has ended
         self._stopped = threading.Event()
+        self._unsubscribe: Callable[[], None] = lambda: None
+        if session is not None:
+            _add_installed_tools(session)
+            _add_installed_detectors(session)
+            self._unsubscribe = session.subscribe(
+                functools.partial(self._changed, shared)
+            )
         threading.Thread(
             target=self._run,
             args=(shared, static_dir, sockets),
             name="lsfm-analyzer-server",
             daemon=True,
         ).start()
+
+    def _changed(self, shared: _Shared, change: Change) -> None:
+        """Tell the connections of a change, but the one whose request made it.
+
+        Runs in the thread that changed the session.
+        """
+        # what a listener changes during a request is news to the asking tab too
+        asking = getattr(shared.asking, "socket", None)
+        if change.from_listener:
+            asking = None
+        notice = json.dumps(
+            {"changed": change.revision, "edited": change.keeps_selection, "arrays": []}
+        )
+
+        def tell() -> None:
+            for client in list(shared.sockets):
+                if client is not asking:
+                    client.tell(notice)
+
+        with contextlib.suppress(RuntimeError):  # the loop is closed: stopped
+            self._loop.call_soon_threadsafe(tell)
 
     def _run(
         self, shared: _Shared, static_dir: Path, sockets: list[socket.socket]
@@ -479,7 +562,12 @@ class BackgroundServer:
         self._stopped.wait()
 
     def stop(self) -> None:
-        """Close every connection and the port; a request that runs ends first."""
+        """Close every connection and the port; a request that runs ends first.
+
+        Do not hold the served session's lock while you call it: a request that
+        waits for the lock would never end.
+        """
+        self._unsubscribe()
         with contextlib.suppress(RuntimeError):  # the loop is closed: stopped
             self._loop.call_soon_threadsafe(self._stopping.set)
         self._stopped.wait()
@@ -515,6 +603,46 @@ def _redirect_file(directory: Path, url: str) -> str:
     return path.as_uri()
 
 
+def _serve_until_interrupted(background: BackgroundServer, open_browser: bool) -> None:
+    """Print a server's address, open its page and wait for Ctrl+C.
+
+    :param background: The server, which is stopped at the end.
+    :param open_browser: Whether to open the page in a browser.
+    """
+    # the directory is its user's alone, and goes with the file when this ends
+    with background, tempfile.TemporaryDirectory(prefix="lsfm-analyzer-") as private:
+        print(background.page_url, flush=True)
+        with contextlib.suppress(KeyboardInterrupt):
+            if open_browser:
+                webbrowser.open(_redirect_file(Path(private), background.page_url))
+            background.wait()
+
+
+def show(
+    session: Session | None = None,
+    *,
+    port: int = _PORT,
+    allowed_origins: Iterable[str] = (),
+    open_browser: bool = True,
+) -> None:
+    """Show a session in the browser and wait until Ctrl+C.
+
+    A script's way to look at what it has done and to work on it by hand: what
+    is done on the page is in the session when this returns. In a notebook,
+    interrupting the kernel ends it.
+
+    :param session: The session to show, ``None`` for a new one for every tab.
+    :param port: The port, 0 for a free one.
+    :param allowed_origins: As for :class:`BackgroundServer`.
+    :param open_browser: Whether to open the page, whose address is printed
+        either way.
+    :raises ValueError: As :class:`BackgroundServer`.
+    :raises OSError: As :class:`BackgroundServer`.
+    """
+    background = BackgroundServer(port, allowed_origins, session=session)
+    _serve_until_interrupted(background, open_browser)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run the command ``lsfm-analyzer`` until it is interrupted.
 
@@ -546,13 +674,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         background = BackgroundServer(arguments.port, arguments.allow_origin)
     except (OSError, ValueError) as error:
         parser.error(f"cannot serve on port {arguments.port}: {error}")
-    # the directory is its user's alone, and goes with the file when this ends
-    with background, tempfile.TemporaryDirectory(prefix="lsfm-analyzer-") as private:
-        print(background.page_url, flush=True)
-        with contextlib.suppress(KeyboardInterrupt):
-            if not arguments.no_browser:
-                webbrowser.open(_redirect_file(Path(private), background.page_url))
-            background.wait()
+    _serve_until_interrupted(background, not arguments.no_browser)
 
 
 if __name__ == "__main__":

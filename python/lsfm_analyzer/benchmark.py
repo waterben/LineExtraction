@@ -1,4 +1,4 @@
-"""Time a detection, the quality views and the image analysis.
+"""Time a detection, the quality views, the image analysis and the evaluation.
 
 All are timed through the request interface. The bare time is ``detect`` of an
 ``le_lsd`` detector. The other is one ``detect`` request that answers with the
@@ -11,6 +11,11 @@ The quality views and the image analysis have no target: an ``arrows`` request
 and a ``surface`` request with 41 and with 101 samples, of the longest line, are
 timed too, each for the first time, which computes the Sobel gradient, and with
 it kept, and a ``suggest_profile`` request.
+
+An ``evaluate`` and a ``match_ground_truth`` request of 10,000 lines against
+1,000 truth lines, their headers written as JSON, run in turns with the
+``le_algorithm`` calls they are made of, on the same arrays. The target is a
+request that takes at most a fifth longer.
 
     bazel run --config=release //python/lsfm_analyzer:benchmark
 """
@@ -28,14 +33,25 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 
+import le_algorithm
 import le_lsd
-from lsfm_analyzer import DETECTORS, RequestHandler, Session
+from lsfm_analyzer import (
+    DETECTORS,
+    Lines,
+    RequestHandler,
+    Session,
+    Tool,
+    ToolView,
+)
 
 #: Width and height of the measured image, 2 megapixels.
 SIZE = (1632, 1224)
 
 #: The layer a request asks for, which every detector has.
 LAYER = "mag"
+
+#: The lines and the truth lines an evaluation is timed with.
+EVALUATED = (10_000, 1_000)
 
 
 def drawn_image() -> NDArray[np.uint8]:
@@ -180,8 +196,81 @@ def measure_views(
     return measured
 
 
+class _Scattered(Tool):
+    """Put lines scattered over the image in place of the detected ones."""
+
+    name = "Scattered lines"
+
+    def run(self, view: ToolView) -> Lines:
+        random = np.random.default_rng(2)
+        count = EVALUATED[0]
+        start = random.uniform((0, 0), SIZE, (count, 2))
+        angle = random.uniform(0, 2 * np.pi, count)
+        length = random.uniform(20, 200, count)
+        across = np.column_stack([np.cos(angle), np.sin(angle)]) * length[:, None]
+        return Lines(np.hstack([start, start + across]))
+
+
+def evaluated_session(image: NDArray[np.uint8]) -> Session:
+    """Open a session with :data:`EVALUATED` lines and truth lines.
+
+    :param image: The gray image.
+    :return: The session; each truth line lies half a pixel beside a line.
+    """
+    session = Session()
+    session.load_image(image)
+    session.detect()
+    session.add_tool(_Scattered)
+    session.run_tool(_Scattered.name)
+    lines = session.lines
+    assert lines is not None
+    count, truth = EVALUATED
+    near = lines[:: count // truth]
+    rows = near[:, :4] + 0.5 * near[:, [4, 5, 4, 5]]
+    text = "".join(",".join(map(repr, row)) + "\n" for row in rows.tolist())
+    session.load_ground_truth(text)
+    return session
+
+
+def measure_evaluation(
+    image: NDArray[np.uint8], repeats: int
+) -> list[tuple[str, float, float]]:
+    """Time the evaluation requests and the library calls they are made of.
+
+    :param image: The gray image.
+    :param repeats: How many times each way runs.
+    :return: Per request its name and the median milliseconds of the bare
+        library calls and of the request.
+    """
+    session = evaluated_session(image)
+    lines, truth = session.lines, session.ground_truth
+    assert lines is not None and truth is not None
+    handler = RequestHandler(session)
+
+    def scores() -> None:
+        measure = le_algorithm.AccuracyMeasure_f64(5.0)
+        measure.match_rows(lines, truth)
+        measure.evaluate_rows(lines, truth)
+        measure.structural_ap_rows(lines, truth)
+
+    def matches() -> None:
+        le_algorithm.match_ground_truth(truth, lines)
+
+    measured = []
+    for name, bare in (("evaluate", scores), ("match_ground_truth", matches)):
+        header: dict[str, object] = {"op": name}
+        bare_times = []
+        request_times = []
+        for _ in range(repeats):
+            bare_times.append(_milliseconds(bare))
+            request_times.append(_milliseconds(lambda: _answered(handler, header)))
+        medians = statistics.median(bare_times), statistics.median(request_times)
+        measured.append((name, *medians))
+    return measured
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Measure the detectors and the other requests and write two tables.
+    """Measure the detectors and the other requests and write three tables.
 
     :param argv: The command line without the program, ``None`` for the
         process's own.
@@ -209,6 +298,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     for name, first, median, size in measure_views(image, args.repeats):
         sys.stdout.write(f"{name:<30} {first:>8.1f} {median:>9.1f} {size:>9}\n")
+    sys.stdout.write(
+        f"\n{EVALUATED[0]} lines, {EVALUATED[1]} truth lines\n"
+        f"{'request':<30} {'bare ms':>8} {'request ms':>10} {'ratio':>6}\n"
+    )
+    for name, bare, request in measure_evaluation(image, args.repeats):
+        sys.stdout.write(
+            f"{name:<30} {bare:>8.1f} {request:>10.1f} {request / bare:>6.2f}\n"
+        )
     return 0
 
 

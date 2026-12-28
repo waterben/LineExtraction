@@ -114,8 +114,9 @@ compiler's output, is missing there or has no source.
 
 `make test-browser`, in the gate's tests step, drives the page in a real
 browser against the real server
-(`python/lsfm_analyzer/tests/test_browser.py`). It builds the bindings and
-runs the tests with `LSFM_BROWSER_TESTS=1`. Before them it launches
+(`python/lsfm_analyzer/tests/test_browser.py`), and the notebook widget in a
+JupyterLab of its own (`python/lsfm_analyzer/tests/test_jupyterlab.py`). It
+builds the bindings and runs the tests with `LSFM_BROWSER_TESTS=1`. Before them it launches
 Playwright's Chromium once, and only where that fails, as on a fresh CI runner,
 installs it with the system packages it needs
 (`playwright install --with-deps chromium`, which runs `apt` and uses `sudo`

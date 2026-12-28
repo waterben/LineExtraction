@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from lsfm_analyzer.export import comparison_latex
 from lsfm_analyzer.session import AnalyzerError, Session
 
 _LOG = logging.getLogger(__name__)
@@ -313,6 +314,121 @@ def _script(session: Session, *_: object) -> _Result:
     return {"script": session.script()}, []
 
 
+def _ground_truth(session: Session, *_: object) -> _Result:
+    truth = session.ground_truth
+    fields = {
+        "images": session.ground_truth_images,
+        "image": session.ground_truth_image,
+        "truth_count": None if truth is None else len(truth),
+    }
+    return fields, [] if truth is None else [_Array("truth", truth)]
+
+
+def _load_ground_truth(
+    session: Session, header: dict[str, Any], buffers: list[memoryview]
+) -> _Result:
+    session.load_ground_truth(buffers[0], header.get("normalized"))
+    return _ground_truth(session)
+
+
+def _select_ground_truth(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.select_ground_truth(header["name"])
+    return _ground_truth(session)
+
+
+def _clear_ground_truth(session: Session, *_: object) -> _Result:
+    session.clear_ground_truth()
+    return _ground_truth(session)
+
+
+#: The scores of an evaluation that are fields of the answer.
+_SCORES = (
+    "precision",
+    "recall",
+    "f1",
+    "sap",
+    "true_positives",
+    "false_positives",
+    "false_negatives",
+    "truth_count",
+)
+
+
+def _evaluate(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    values = {name: header[name] for name in ("threshold",) if name in header}
+    result = session.evaluate(**values)
+    fields = {name: getattr(result, name) for name in _SCORES}
+    partners = [
+        _Array("line_truth", result.line_truth),
+        _Array("truth_line", result.truth_line),
+    ]
+    return fields, partners
+
+
+#: The fields of a request that hold the checks of a match with ground truth.
+_CHECK_FIELDS = ("distance", "angle", "error")
+
+
+def _match_ground_truth(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    checks = {name: header[name] for name in _CHECK_FIELDS if name in header}
+    found = session.match_ground_truth(**checks)
+    arrays = [
+        _Array("pairs", found.pairs),
+        _Array("values", found.values),
+        _Array("lines", found.lines),
+    ]
+    return {"matches": len(found.pairs)}, arrays
+
+
+def _compare_to_truth(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    values = session.compare_to_truth(header["truth"], header["line"])
+    return {}, [_Array("values", values)]
+
+
+def _text(text: str) -> _Array:
+    """Hand on a file's content, as UTF-8."""
+    return _Array("text", np.frombuffer(text.encode(), dtype=np.uint8))
+
+
+def _csv(session: Session, *_: object) -> _Result:
+    return {}, [_text(session.csv())]
+
+
+#: The buffers of a request for LaTeX, in their order, with the numbers per row.
+_LATEX_BUFFERS = (
+    ("before_values", 5),
+    ("before_lines", 6),
+    ("after_values", 5),
+    ("after_lines", 6),
+)
+
+
+def _latex(session: Session, _: dict[str, Any], buffers: list[memoryview]) -> _Result:
+    rows = []
+    for (name, width), data in zip(_LATEX_BUFFERS, buffers, strict=True):
+        if data.nbytes % (8 * width):
+            raise AnalyzerError(f"{name} is rows of {width} float64")
+        rows.append(np.frombuffer(data, dtype="<f8").reshape(-1, width))
+    before_values, before_lines, after_values, after_lines = rows
+    for name, values, lines in (
+        ("before", before_values, before_lines),
+        ("after", after_values, after_lines),
+    ):
+        if len(values) != len(lines):
+            raise AnalyzerError(f"{name}_values and {name}_lines differ in rows")
+    image = session.ground_truth_image or ""
+    text = comparison_latex(
+        before_values, before_lines, after_values, after_lines, image
+    )
+    return {}, [_text(text)]
+
+
 def _tools(session: Session, *_: object) -> _Result:
     return {"tools": [asdict(info) for info in session.tools()]}, []
 
@@ -419,6 +535,17 @@ _OPERATIONS = {
     "script": _Operation(_script),
     "tools": _Operation(_tools),
     "run_tool": _Operation(_run_tool, ("name",), ("values", "selected")),
+    "load_ground_truth": _Operation(
+        _load_ground_truth, optional=("normalized",), buffers=1
+    ),
+    "ground_truth": _Operation(_ground_truth),
+    "select_ground_truth": _Operation(_select_ground_truth, ("name",)),
+    "clear_ground_truth": _Operation(_clear_ground_truth),
+    "evaluate": _Operation(_evaluate, optional=("threshold",)),
+    "match_ground_truth": _Operation(_match_ground_truth, optional=_CHECK_FIELDS),
+    "compare_to_truth": _Operation(_compare_to_truth, ("truth", "line")),
+    "csv": _Operation(_csv),
+    "latex": _Operation(_latex, buffers=len(_LATEX_BUFFERS)),
 }
 
 
@@ -544,8 +671,8 @@ class RequestHandler:
 
     :meth:`handle` may be called from several threads. The requests run in the
     order of the calls, and a detection that still waits when a newer one
-    arrives is not run. While threads call it, use the session through this one
-    handler only: the session itself does no locking.
+    arrives is not run. A request holds the session's lock, so that a script or
+    another handler that shares the session changes nothing in between.
     """
 
     def __init__(self, session: Session) -> None:
@@ -578,7 +705,8 @@ class RequestHandler:
             with self._turns.take(detection=detection) as superseded:
                 if superseded:
                     return {**answer, "status": "superseded", "arrays": []}, []
-                result, arrays = operation.run(self._session, fields, views)
+                with self._session.lock:
+                    result, arrays = operation.run(self._session, fields, views)
             described = [
                 {
                     "name": array.name,

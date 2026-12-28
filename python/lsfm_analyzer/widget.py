@@ -25,6 +25,7 @@ import contextlib
 import io
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +39,7 @@ import le_geometry
 import le_imgproc
 
 from lsfm_analyzer.protocol import RequestHandler
-from lsfm_analyzer.session import AnalyzerError, Session
+from lsfm_analyzer.session import AnalyzerError, Change, Session
 
 _LOG = logging.getLogger(__name__)
 
@@ -47,30 +48,6 @@ _PICTURE_SIDE = 1024
 
 #: The color of a line in the still picture, the front end's, as RGB.
 _INK = [255, 176, 0]
-
-#: The operations that change what a view shows, besides a detection that finds
-#: other lines.
-_CHANGES = (
-    "load_image",
-    "set_preprocessing",
-    "set_detector",
-    "set_parameters",
-    "apply_preset",
-    "apply_profile",
-)
-
-#: The operations that change lines, which a view's selection stays through as
-#: long as the number of lines does.
-_EDITS = ("move_line", "set_line", "undo", "run_tool", "repeat_steps")
-
-
-def _same(
-    first: NDArray[np.float64] | None, second: NDArray[np.float64] | None
-) -> bool:
-    """Tell whether two results of a session's ``lines`` are the same."""
-    if first is None or second is None:
-        return first is second
-    return np.array_equal(first, second, equal_nan=True)
 
 
 def _picture(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str:
@@ -107,16 +84,16 @@ class AnalyzerWidget(anywidget.AnyWidget):
     """One analyzer in a notebook: a session in the kernel and views on it.
 
     Every display of the widget is a view on the same :attr:`session`. What one
-    view changes shows in the others at once, a change made from Python after
-    :meth:`refresh`.
+    view or Python changes shows in the others at once, or as soon as the
+    running cell ends.
     """
 
     _esm = Path(__file__).with_name("static") / "viewer.js"
 
     #: The index of the line selected in a view, among :attr:`lines`; -1 for
     #: none. It is -1 again once the lines are others, but stays through a move,
-    #: a set, an undo, a tool run or a repeat of the steps of a view that keeps
-    #: their number.
+    #: a set, an undo, a tool run or a repeat of the steps that keeps their
+    #: number.
     selected = traitlets.Int(-1).tag(sync=True)
 
     def __init__(
@@ -156,7 +133,18 @@ class AnalyzerWidget(anywidget.AnyWidget):
         super().__init__()
         self._session = session
         self._requests = RequestHandler(session)
+        # in a thread that answers a request: the notices due after the answer
+        self._asked = threading.local()
+        self._unsubscribe = session.subscribe(self._changed)
         self.on_msg(self._receive)
+
+    def close(self) -> None:
+        """Close the widget and its views; the session stays as it is."""
+        # a widget whose constructor was refused is closed too, when collected
+        unsubscribe = getattr(self, "_unsubscribe", None)
+        if unsubscribe is not None:
+            unsubscribe()
+        super().close()
 
     @property
     def session(self) -> Session:
@@ -169,53 +157,52 @@ class AnalyzerWidget(anywidget.AnyWidget):
         return self._session.lines
 
     def refresh(self) -> None:
-        """Let the views read the session anew, after a change from Python.
+        """Let the views read the session anew and drop the selection.
 
-        The views show the session's lines and detect only where there are none,
-        and drop the selection.
+        The views follow the session by themselves. After this they also detect
+        where it holds no lines, which following never does.
         """
         self.selected = -1
         self.send({"refresh": True})
 
+    def _changed(self, change: Change) -> None:
+        """Tell the views of a change of the session.
+
+        A view whose request made the change knows it by the request's id; the
+        others read the session anew.
+        """
+        if not change.keeps_selection:
+            self.selected = -1
+        # what a listener changes during a request is news to the asking view too
+        given = None if change.from_listener else getattr(self._asked, "id", None)
+        notice: dict[str, object] = {"changed": given}
+        if change.keeps_selection:
+            notice["edited"] = True
+        due = getattr(self._asked, "due", None)
+        if due is None:
+            self.send(notice)
+        else:
+            due.append(notice)
+
     def _receive(self, _: object, content: object, buffers: list[Any]) -> None:
         """Answer the request of a view, in the order the requests arrive.
-
-        Where the request has changed the session, every view is told so, with
-        the request's id and whether it may keep its selection -- an edit that
-        keeps the number of lines, or a detection that finds the same ones and
-        drops their steps -- and all but the one that sent it read it anew.
 
         :param content: The request's header.
         :param buffers: The request's buffers.
         """
+        due: list[dict[str, object]] = []
+        given = content.get("id") if isinstance(content, dict) else None
         try:
-            before = self._session.lines
-            history = self._session.steps, self._session.repeatable
-            header, answered = self._requests.handle(content, buffers or [])
-            after = self._session.lines
-            asked = content.get("op") if isinstance(content, dict) else None
-            other = history != (self._session.steps, self._session.repeatable)
-            # a repeated step, and the undo of one, may change no line
-            changed = not _same(before, after) or (asked in _EDITS and other)
-            # a detection may find the same lines and drop their steps
-            dropped = asked == "detect" and other and not changed
-            edited = (
-                asked in _EDITS
-                and before is not None
-                and after is not None
-                and len(before) == len(after)
-            )
-            if changed and not edited:
-                self.selected = -1
+            self._asked.id, self._asked.due = given, due
+            try:
+                header, answered = self._requests.handle(content, buffers or [])
+            finally:
+                self._asked.id, self._asked.due = None, None
             self.send(header, answered)
-            ok = header["status"] == "ok"
-            if changed or dropped or (ok and asked in _CHANGES):
-                told = {"changed": header.get("id")}
-                kept = dropped or (changed and edited)
-                self.send({**told, "edited": True} if kept else told)
+            for notice in due:
+                self.send(notice)
         except Exception as error:  # a view waits for an answer, whatever
             _LOG.exception("a request failed")
-            given = content.get("id") if isinstance(content, dict) else None
             self.send(
                 {
                     **({"id": given} if isinstance(given, str) else {}),
