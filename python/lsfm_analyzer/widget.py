@@ -51,7 +51,7 @@ _PICTURE_SIDE = 1024
 _INK = [255, 176, 0]
 
 
-def _picture(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str:
+def picture_of(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str:
     """Draw lines into an image, for where a widget cannot be rendered.
 
     :param image: Gray values.
@@ -81,12 +81,11 @@ def _picture(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str
     return base64.b64encode(stream.getvalue()).decode("ascii")
 
 
-class AnalyzerWidget(anywidget.AnyWidget):
-    """One analyzer in a notebook: a session in the kernel and views on it.
+class SessionWidget(anywidget.AnyWidget):
+    """A widget whose views work on a session in the kernel.
 
-    Every display of the widget is a view on the same :attr:`session`. What one
-    view or Python changes shows in the others at once, or as soon as the
-    running cell ends.
+    A view's requests travel over the notebook's messages, and what changes the
+    session is told to the views.
     """
 
     _esm = Path(__file__).with_name("static") / "viewer.js"
@@ -97,42 +96,11 @@ class AnalyzerWidget(anywidget.AnyWidget):
     #: number.
     selected = traitlets.Int(-1).tag(sync=True)
 
-    def __init__(
-        self,
-        image: str
-        | os.PathLike[str]
-        | bytes
-        | bytearray
-        | memoryview
-        | NDArray[np.uint8]
-        | None = None,
-        *,
-        detector: str | None = None,
-        session: Session | None = None,
-    ) -> None:
-        """Make the widget, with an image to start with if one is given.
+    def _serve(self, session: Session) -> None:
+        """Answer the views' requests with this session and follow its changes.
 
-        :param image: A file's path, the content of an image file or an 8-bit
-            array, as :meth:`Session.load_image` takes it. It is loaded and
-            detected at once, so :attr:`lines` is there without a view.
-        :param detector: One of :data:`~lsfm_analyzer.DETECTORS`.
-        :param session: A session to show and change, instead of a new one.
-        :raises ValueError: If both a detector and a session are given.
-        :raises AnalyzerError: If the image or the detector is refused.
-        :raises OSError: If the path cannot be read.
+        Call it once the traits are set up.
         """
-        if session is not None and detector is not None:
-            raise ValueError("give a detector or a session, not both")
-        if session is None:
-            session = Session() if detector is None else Session(detector)
-        add_installed_tools(session)
-        if image is not None:
-            if isinstance(image, (str, os.PathLike)):
-                image = Path(image).read_bytes()
-            session.load_image(image)
-            with contextlib.suppress(AnalyzerError):  # a view says why
-                session.detect()
-        super().__init__()
         self._session = session
         self._requests = RequestHandler(session)
         # in a thread that answers a request: the notices due after the answer
@@ -223,9 +191,63 @@ class AnalyzerWidget(anywidget.AnyWidget):
         bundle = super()._repr_mimebundle_(**kwargs)
         if bundle is None:
             return None
+        picture = self._still()
+        if picture is None:
+            return bundle
+        data, metadata = bundle
+        return {**data, "image/png": picture}, metadata
+
+    def _still(self) -> str | None:
+        """A picture of what the views show, for where none can be rendered."""
         try:
             image = self._session.prepared_image
         except AnalyzerError:  # no image is loaded
-            return bundle
-        data, metadata = bundle
-        return {**data, "image/png": _picture(image, self._session.lines)}, metadata
+            return None
+        return picture_of(image, self._session.lines)
+
+
+class AnalyzerWidget(SessionWidget):
+    """One analyzer in a notebook: a session in the kernel and views on it.
+
+    Every display of the widget is a view on the same :attr:`session`. What one
+    view or Python changes shows in the others at once, or as soon as the
+    running cell ends.
+    """
+
+    def __init__(
+        self,
+        image: str
+        | os.PathLike[str]
+        | bytes
+        | bytearray
+        | memoryview
+        | NDArray[np.uint8]
+        | None = None,
+        *,
+        detector: str | None = None,
+        session: Session | None = None,
+    ) -> None:
+        """Make the widget, with an image to start with if one is given.
+
+        :param image: A file's path, the content of an image file or an 8-bit
+            array, as :meth:`Session.load_image` takes it. It is loaded and
+            detected at once, so :attr:`lines` is there without a view.
+        :param detector: One of :data:`~lsfm_analyzer.DETECTORS`.
+        :param session: A session to show and change, instead of a new one.
+        :raises ValueError: If both a detector and a session are given.
+        :raises AnalyzerError: If the image or the detector is refused.
+        :raises OSError: If the path cannot be read.
+        """
+        if session is not None and detector is not None:
+            raise ValueError("give a detector or a session, not both")
+        if session is None:
+            session = Session() if detector is None else Session(detector)
+        add_installed_tools(session)
+        if image is not None:
+            if isinstance(image, (str, os.PathLike)):
+                image = Path(image).read_bytes()
+            session.load_image(image)
+            with contextlib.suppress(AnalyzerError):  # a view says why
+                session.detect()
+        super().__init__()
+        self._serve(session)

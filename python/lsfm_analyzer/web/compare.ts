@@ -7,16 +7,8 @@
  * view starts one, asks for its progress until it has ended and can cancel it.
  */
 
-import type { Header, Reply } from "./viewer";
-
-/** Segments drawn over the lines, all in one ink. */
-export interface Part {
-  /** x1, y1, x2, y2 of each, in image pixels. */
-  ends: Float32Array;
-  ink: readonly [number, number, number];
-  /** Half the width in screen pixels; a segment without length is a square. */
-  halfWidth: number;
-}
+import type { Part } from "./canvas";
+import type { Header, Reply } from "./transport";
 
 /** What the tab needs of the view it is part of. */
 export interface Host {

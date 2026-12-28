@@ -114,8 +114,8 @@ holds the repository's own code.
 
 | Package | Version | License | Pinned in | Used for |
 |---------|---------|---------|-----------|----------|
-| esbuild | 0.28.2 | MIT | `MODULE.bazel` (`esbuild_*`) | bundles `web/viewer.ts` into the committed `static/viewer.js` |
-| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | type-checks `web/viewer.ts` |
+| esbuild | 0.28.2 | MIT | `MODULE.bazel` (`esbuild_*`) | bundles `web/`, entered at `viewer.ts`, into the committed `static/viewer.js` |
+| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | type-checks `web/` |
 | playwright | 1.63.0 | Apache-2.0 | `pyproject.toml`, group `dev` | drives the page in the browser tests |
 | pyee, greenlet | as in `uv.lock` | MIT; MIT and PSF-2.0 | `uv.lock` | what `playwright` requires |
 
