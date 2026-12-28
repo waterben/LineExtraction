@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import functools
 import io
+import logging
 import math
 import os
 import re
+import threading
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate
 
 import numpy as np
 from numpy.typing import NDArray
@@ -22,6 +26,7 @@ import le_geometry
 import le_imgproc
 import le_lsd
 
+from lsfm_analyzer.export import comparison_latex, lines_csv
 from lsfm_analyzer.tools import (
     FilterBySignificance,
     FlipDirection,
@@ -37,6 +42,8 @@ from lsfm_analyzer.tools import (
     describe,
     segment_of,
 )
+
+_LOG = logging.getLogger(__name__)
 
 _FACTORIES: dict[str, Callable[[], le_lsd.LsdBase_f64]] = {
     "LsdBurns": le_lsd.LsdBurns_f64,
@@ -195,6 +202,72 @@ class AnalyzerError(Exception):
 
 
 @dataclass(frozen=True)
+class Change:
+    """What a call has changed in a session, as :meth:`Session.subscribe` tells.
+
+    :param revision: The session's :attr:`~Session.revision` after the call.
+    :param parts: What changed, of ``"image"``, ``"settings"`` (preprocessing,
+        detector and parameters), ``"detection"`` (a detection's lines),
+        ``"lines"`` (a step, an undo or a repetition), ``"truth"`` and
+        ``"tools"``.
+    :param keeps_selection: Whether a view may keep a selected line: the lines
+        are the same, or were changed in place with their number kept.
+    """
+
+    revision: int
+    parts: frozenset[str]
+    keeps_selection: bool
+
+
+def _locked[**P, R](
+    method: Callable[Concatenate[Session, P], R],
+) -> Callable[Concatenate[Session, P], R]:
+    """Run a method of a session alone, whatever thread calls it."""
+
+    @functools.wraps(method)
+    def run(self: Session, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return run
+
+
+def _changing[**P, R](
+    method: Callable[Concatenate[Session, P], R],
+) -> Callable[Concatenate[Session, P], R]:
+    """As :func:`_locked`, and report what the outermost such call has changed.
+
+    The method names the parts it changes in ``self._touched``, as it changes
+    them, so that a call that fails on the way reports what it did change.
+    """
+
+    @functools.wraps(method)
+    def run(self: Session, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            if self._depth == 0:
+                self._touched = set()
+                self._before = self._lines
+            self._depth += 1
+            try:
+                return method(self, *args, **kwargs)
+            finally:
+                self._depth -= 1
+                if self._depth == 0 and self._touched:
+                    self._report()
+
+    return run
+
+
+def _same_lines(
+    first: NDArray[np.float64] | None, second: NDArray[np.float64] | None
+) -> bool:
+    """Tell whether two sets of lines, or their absence, are the same."""
+    if first is None or second is None:
+        return first is second
+    return np.array_equal(first, second, equal_nan=True)
+
+
+@dataclass(frozen=True)
 class Preprocessing:
     """What is applied to the loaded image, in the order of the fields.
 
@@ -345,10 +418,12 @@ class Matches:
     :param values: Float64 (k, 5): the error value, the angle difference in
         degrees, the truth line's length minus the line's, and the distances of
         the line's first and second end point to the infinite truth line.
+    :param lines: Float64 (k, 6): the line of each match as it was matched.
     """
 
     pairs: NDArray[np.int32]
     values: NDArray[np.float64]
+    lines: NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -731,7 +806,9 @@ class Session:
     """One open analyzer.
 
     Every array a session hands out is a copy of its own, and every array it
-    takes is copied. A session does no locking.
+    takes is copied. Each public call runs alone, whatever thread makes it, and
+    :attr:`lock` holds the session over several. Each call that changes the
+    session raises :attr:`revision` and tells the subscribers.
 
     The lines of a detection can be changed. Each change is a step that
     :meth:`undo` takes back, and that :meth:`script` repeats. Whatever drops
@@ -753,6 +830,14 @@ class Session:
             repository's ``resources/presets/lsd_presets.json``.
         :raises AnalyzerError: If the detector is not offered.
         """
+        self._lock = threading.RLock()
+        self._revision = 0
+        self._listeners: list[Callable[[Change], None]] = []
+        # how deep in changing calls, what they have changed so far, and the
+        # lines there were before the outermost one
+        self._depth = 0
+        self._touched: set[str] = set()
+        self._before: NDArray[np.float64] | None = None
         self._preset_file = _PRESET_FILE if preset_file is None else Path(preset_file)
         # the loaded image, that image scaled with noise, and the latter
         # blurred; an array is replaced, never written into
@@ -787,6 +872,63 @@ class Session:
         self._detector = ""
         self.set_detector(detector)
 
+    @property
+    def lock(self) -> threading.RLock:
+        """Holds the session over several calls: ``with session.lock:``.
+
+        A front end that serves the session waits meanwhile, so do not wait for
+        one while you hold it.
+        """
+        return self._lock
+
+    @property
+    def revision(self) -> int:
+        """Rises with every call that changes the session."""
+        return self._revision
+
+    def subscribe(self, listener: Callable[[Change], None]) -> Callable[[], None]:
+        """Be told of every change.
+
+        The listener runs in the thread that made the change, before the call
+        returns and while it holds :attr:`lock`, so it has to be quick. What it
+        raises is logged, and the call succeeds.
+
+        :param listener: Called with a :class:`Change` after each call that has
+            changed the session.
+        :return: What ends the subscription, however often it is called.
+        """
+        with self._lock:
+            self._listeners.append(listener)
+
+        def unsubscribe() -> None:
+            with self._lock, contextlib.suppress(ValueError):
+                self._listeners.remove(listener)
+
+        return unsubscribe
+
+    def _report(self) -> None:
+        """Count a change and tell the listeners of it."""
+        self._revision += 1
+        before, after = self._before, self._lines
+        in_place = (
+            "detection" not in self._touched
+            and before is not None
+            and after is not None
+            and len(before) == len(after)
+        )
+        change = Change(
+            revision=self._revision,
+            parts=frozenset(self._touched),
+            keeps_selection="image" not in self._touched
+            and (in_place or _same_lines(before, after)),
+        )
+        for listener in list(self._listeners):
+            try:
+                listener(change)
+            except Exception:  # a view's own fault, which the call outlives
+                _LOG.exception("a listener of the session failed")
+
+    @_changing
     def load_image(
         self, image: NDArray[np.generic] | bytes | bytearray | memoryview
     ) -> None:
@@ -817,8 +959,10 @@ class Session:
         self._gradient = None
         self._drop_lines()
         self._repeatable = []
+        self._touched.add("image")
 
     @property
+    @_locked
     def image(self) -> NDArray[np.uint8]:
         """The loaded image in gray values.
 
@@ -829,6 +973,7 @@ class Session:
         return self._image.copy()
 
     @property
+    @_locked
     def prepared_image(self) -> NDArray[np.uint8]:
         """The gray image scaled, with noise and blurred, which detection reads.
 
@@ -840,10 +985,12 @@ class Session:
         return self._loaded().copy()
 
     @property
+    @_locked
     def preprocessing(self) -> Preprocessing:
         """The settings applied to the loaded image and to every next one."""
         return self._preprocessing
 
+    @_changing
     def set_preprocessing(
         self,
         *,
@@ -889,6 +1036,7 @@ class Session:
             self._gradient = None
             self._drop_lines()
         self._preprocessing = new
+        self._touched.add("settings")
 
     def _loaded(self) -> NDArray[np.uint8]:
         if self._prepared is None:
@@ -923,21 +1071,25 @@ class Session:
         return self._gradient
 
     @property
+    @_locked
     def detector(self) -> str:
         """The name of the chosen detector."""
         return self._detector
 
     @property
+    @_locked
     def reads_color(self) -> bool:
         """Whether the chosen detector reads the colors of the image."""
         return self._detector in _COLOR_DETECTORS
 
     @property
+    @_locked
     def detectors(self) -> list[str]:
         """The names of the detectors to choose from, the built-in ones first."""
         return list(self._factories)
 
     @property
+    @_locked
     def presets(self) -> list[str]:
         """The presets of the chosen detector, among :data:`PRESETS`.
 
@@ -950,6 +1102,7 @@ class Session:
         return [name for name in PRESETS if store.has_by_name(self._detector, name)]
 
     @property
+    @_locked
     def has_profile(self) -> bool:
         """Whether the chosen detector has a profile.
 
@@ -959,6 +1112,7 @@ class Session:
         known = le_algorithm.DetectorProfile.supported_detectors()
         return self._detector.split(" ")[0] in known
 
+    @_changing
     def add_detector(
         self, name: str, factory: Callable[[], le_lsd.LsdBase_f64]
     ) -> None:
@@ -984,6 +1138,7 @@ class Session:
         self._instances[name] = detector
         if name == self._detector:
             self._drop_lines()
+        self._touched.add("settings")
 
     def _made(
         self, name: str, factory: Callable[[], le_lsd.LsdBase_f64]
@@ -1008,6 +1163,7 @@ class Session:
             )
         return detector
 
+    @_changing
     def set_detector(self, name: str) -> None:
         """Choose the detector; another one drops the lines.
 
@@ -1024,7 +1180,9 @@ class Session:
             self._instances[name] = self._made(name, self._factories[name])
         self._detector = name
         self._drop_lines()
+        self._touched.add("settings")
 
+    @_locked
     def parameters(self) -> list[Parameter]:
         """List the parameters of the chosen detector, sorted by name.
 
@@ -1037,6 +1195,7 @@ class Session:
             for name, value in sorted(detector.values().items())
         ]
 
+    @_changing
     def set_parameters(self, values: Mapping[str, object]) -> None:
         """Set parameters of the chosen detector; a change drops the lines.
 
@@ -1084,6 +1243,7 @@ class Session:
         for name, new in changed.items():
             _set(detector, name, new)
         self._drop_lines()
+        self._touched.add("settings")
 
     def _try_together(
         self,
@@ -1111,6 +1271,7 @@ class Session:
                 f"{self._detector} refuses these values together: {_reason(error)}"
             ) from error
 
+    @_changing
     def apply_preset(self, preset: str) -> None:
         """Set the parameters a preset of the chosen detector names.
 
@@ -1153,6 +1314,7 @@ class Session:
             values[name] = value
         self.set_parameters(values)
 
+    @_locked
     def suggest_profile(self) -> ProfileSuggestion:
         """Look at the prepared gray image and suggest a profile for it.
 
@@ -1179,6 +1341,7 @@ class Session:
             noise_factor=hints.noise_factor,
         )
 
+    @_changing
     def apply_profile(
         self,
         *,
@@ -1242,6 +1405,7 @@ class Session:
         known = self._instances[self._detector].values()
         self._set_entries([e for e in entries if e["name"] in known])
 
+    @_changing
     def detect(self) -> NDArray[np.float64]:
         """Detect the line segments of the prepared image.
 
@@ -1257,15 +1421,26 @@ class Session:
         if self.reads_color:
             image = self._colored()
         detector = self._instances[self._detector]
+        old, stepped, offered = self._lines, bool(self._steps), self.repeatable
         self._drop_lines()
         try:
             detector.detect(image)
+            self._lines = np.array(detector.line_segments_array(), dtype=np.float64)
         except Exception as error:  # OpenCV's errors arrive as several types
             raise AnalyzerError(f"{self._detector} failed: {_reason(error)}") from error
-        self._lines = np.array(detector.line_segments_array(), dtype=np.float64)
+        finally:
+            # the same lines, with no step to drop and the same steps to repeat,
+            # are no change
+            if (
+                stepped
+                or offered != self.repeatable
+                or not _same_lines(old, self._lines)
+            ):
+                self._touched.add("detection")
         return self._lines.copy()
 
     @property
+    @_locked
     def lines(self) -> NDArray[np.float64] | None:
         """The lines of the last detection as its steps left them, or ``None``.
 
@@ -1303,6 +1478,7 @@ class Session:
             )
         return self._lines, int(line)  # type: ignore[call-overload]
 
+    @_locked
     def moved_line(
         self,
         line: int | np.integer[Any],
@@ -1346,6 +1522,7 @@ class Session:
             row = _moved(row, _checked_move(move))
         return row
 
+    @_changing
     def move_line(
         self,
         line: int | np.integer[Any],
@@ -1372,6 +1549,7 @@ class Session:
             changed, f"Move line {index}", f"session.move_line({index}{given})"
         )
 
+    @_changing
     def set_line(
         self,
         line: int | np.integer[Any],
@@ -1414,6 +1592,7 @@ class Session:
             changed, f"Set line {index}", f"session.set_line({index}, {values})"
         )
 
+    @_locked
     def quality_surface(
         self,
         line: int | np.integer[Any],
@@ -1463,6 +1642,7 @@ class Session:
         values, *found = optimizer.surface(magnitude, segment, count, count)
         return QualitySurface(np.array(values, dtype=np.float64), *found)
 
+    @_locked
     def gradient_arrows(
         self,
         *,
@@ -1514,6 +1694,7 @@ class Session:
         )
         return np.array(arrows, dtype=np.float32).reshape(-1, 4)
 
+    @_changing
     def load_ground_truth(
         self,
         data: bytes | bytearray | memoryview | str,
@@ -1554,8 +1735,10 @@ class Session:
             raise AnalyzerError("the file holds no ground truth line")
         self._truth = truth
         self._truth_image = next(iter(truth)) if len(truth) == 1 else None
+        self._touched.add("truth")
 
     @property
+    @_locked
     def ground_truth_images(self) -> list[str]:
         """The image names of the ground truth, in the order of the file.
 
@@ -1565,10 +1748,12 @@ class Session:
         return list(self._truth)
 
     @property
+    @_locked
     def ground_truth_image(self) -> str | None:
         """The chosen image name of the ground truth, ``None`` if none is."""
         return self._truth_image
 
+    @_changing
     def select_ground_truth(self, name: str) -> None:
         """Choose the image of the ground truth.
 
@@ -1581,9 +1766,12 @@ class Session:
         # the list compares, so a name that cannot be hashed is refused too
         if name not in list(self._truth):
             raise AnalyzerError(f"the ground truth has no image {name!r}")
-        self._truth_image = name
+        if name != self._truth_image:
+            self._truth_image = name
+            self._touched.add("truth")
 
     @property
+    @_locked
     def ground_truth(self) -> NDArray[np.float64] | None:
         """The ground truth lines of the chosen image, a new array (n, 4).
 
@@ -1593,8 +1781,11 @@ class Session:
             return None
         return self._truth[self._truth_image].copy()
 
+    @_changing
     def clear_ground_truth(self) -> None:
         """Forget the ground truth."""
+        if self._truth:
+            self._touched.add("truth")
         self._truth = {}
         self._truth_image = None
 
@@ -1629,6 +1820,7 @@ class Session:
             )
         return truth, self._lines
 
+    @_locked
     def evaluate(self, threshold: float = 5.0) -> Evaluation:
         """Score the lines against the ground truth of the chosen image.
 
@@ -1671,6 +1863,7 @@ class Session:
             truth_line=truth_line,
         )
 
+    @_locked
     def match_ground_truth(
         self,
         distance: float | None = 1.5,
@@ -1723,8 +1916,9 @@ class Session:
                     f"more than {_MAX_MATCHES} matches: tighten a check"
                 ) from fault
             raise AnalyzerError(str(fault)) from fault
-        return Matches(pairs, values)
+        return Matches(pairs, values, lines[pairs[:, 1]])
 
+    @_locked
     def compare_to_truth(
         self, truth: int | np.integer[Any], line: int | np.integer[Any]
     ) -> NDArray[np.float64]:
@@ -1748,6 +1942,7 @@ class Session:
         except ValueError as fault:
             raise AnalyzerError(str(fault)) from fault
 
+    @_changing
     def add_tool(self, tool: Tool | type[Tool]) -> None:
         """Offer a tool; it replaces an added one of the same name.
 
@@ -1778,11 +1973,14 @@ class Session:
         if any(tool.name == kind.name for kind in _BUILT_IN):
             raise AnalyzerError(f"the tool {tool.name!r} is built in and stays")
         self._tools[tool.name] = tool
+        self._touched.add("tools")
 
+    @_locked
     def tools(self) -> list[ToolInfo]:
         """List the tools, the built-in ones first, then as they were added."""
         return [describe(tool) for tool in self._tools.values()]
 
+    @_changing
     def run_tool(
         self,
         name: str,
@@ -1909,7 +2107,9 @@ class Session:
         self._replaced.append(self._lines)
         self._steps.append(_Step(name, code, again, repeated))
         self._lines = changed
+        self._touched.add("lines")
 
+    @_changing
     def undo(self) -> None:
         """Take back the last step; at least the last 50 can be.
 
@@ -1921,16 +2121,19 @@ class Session:
                 raise AnalyzerError(f"only the last {_UNDO_STEPS} steps can be undone")
             raise AnalyzerError("there is no step to undo")
         self._lines = self._replaced.pop()
+        self._touched.add("lines")
         # with the last repeated step gone, they may be repeated again
         if self._steps.pop().repeated and not any(s.repeated for s in self._steps):
             self._repeated = False
 
     @property
+    @_locked
     def steps(self) -> list[str]:
         """The names of the steps since the detection, the oldest first."""
         return [step.name for step in self._steps]
 
     @property
+    @_locked
     def previous_lines(self) -> NDArray[np.float64] | None:
         """The lines before the last step, a new array.
 
@@ -1940,6 +2143,7 @@ class Session:
         return self._replaced[-1].copy() if self._replaced else None
 
     @property
+    @_locked
     def repeatable(self) -> list[str]:
         """The names of the tool steps :meth:`repeat_steps` runs, in order.
 
@@ -1952,6 +2156,7 @@ class Session:
         """
         return [] if self._repeated else [name for name, _ in self._repeatable]
 
+    @_changing
     def repeat_steps(self) -> None:
         """Run the :attr:`repeatable` tool steps again, as steps.
 
@@ -1965,9 +2170,12 @@ class Session:
             raise AnalyzerError("there is no tool step to repeat")
         # without lines the first run is refused and nothing is used up
         self._repeated = self._lines is not None
+        if self._repeated:  # repeatable is empty from here on
+            self._touched.add("lines")
         for name, values in self._repeatable:
             self._run(name, values, None, repeated=True)
 
+    @_locked
     def script(self) -> str:
         """Write a script that repeats the lines of this session.
 
@@ -2033,14 +2241,49 @@ class Session:
                 source.append(step.code)
         return "\n".join(source) + "\n"
 
+    @_locked
+    def csv(self) -> str:
+        """Write the lines as CSV.
+
+        :return: A header and one row of x1, y1, x2, y2, normal_x and normal_y
+            per line, every number with all of its digits.
+        :raises AnalyzerError: If there are no lines.
+        """
+        if self._lines is None:
+            raise AnalyzerError("there are no lines before a detect()")
+        return lines_csv(self._lines)
+
+    @_locked
+    def latex(self, before: Matches, after: Matches) -> str:
+        """Write two sets of matches as LaTeX tables.
+
+        The tables are those of the application's Ground Truth Inspector: the
+        lines of the earlier matches, those of the later ones and, where both
+        sets have as many, the changes of the errors. The captions name the
+        chosen image of the ground truth.
+
+        :param before: What :meth:`match_ground_truth` gave earlier.
+        :param after: What it gives now.
+        :return: The LaTeX source.
+        """
+        image = self._truth_image or ""
+        return comparison_latex(
+            before.values, before.lines, after.values, after.lines, image
+        )
+
+    @_locked
     def layers(self) -> list[Layer]:
         """List the layers of the chosen detector; needs no image."""
+        return self._listed_layers()
+
+    def _listed_layers(self) -> list[Layer]:
         detector = self._instances[self._detector]
         return [
             Layer(entry.name, entry.description)
             for entry in detector.image_data_descriptor()
         ]
 
+    @_locked
     def layer_image(self, name: str) -> LayerImage:
         """Compute a layer of the last detection, mapped to 8 bit.
 
@@ -2055,6 +2298,7 @@ class Session:
         pixels, lowest, highest = le_imgproc.to_display(self._layer(name))
         return LayerImage(pixels, lowest, highest)
 
+    @_locked
     def layer_value(
         self, name: str, x: int | np.integer[Any], y: int | np.integer[Any]
     ) -> float:
@@ -2076,6 +2320,7 @@ class Session:
         value: float = layer[y, x].item()
         return value
 
+    @_locked
     def profile(
         self,
         line: int | np.integer[Any],
@@ -2131,6 +2376,7 @@ class Session:
         )
         return mean, deviation
 
+    @_locked
     def line_samples(
         self,
         line: int | np.integer[Any],
@@ -2181,7 +2427,7 @@ class Session:
             overwrites: nothing of it may be handed out.
         :raises AnalyzerError: As :meth:`layer_image`.
         """
-        names = [layer.name for layer in self.layers()]
+        names = [layer.name for layer in self._listed_layers()]
         if name not in names:
             offered = ", ".join(names)
             raise AnalyzerError(
