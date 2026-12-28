@@ -303,7 +303,7 @@ See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies
 
-All dependencies are automatically managed by both build systems:
+Bazel manages the dependencies; Qt5 comes from the system installation:
 
 | Dependency | Version | Purpose |
 |------------|---------|---------|

@@ -49,7 +49,7 @@ DETECTORS: dict[str, dict[str, Any]] = {
     "CP": {"class": "LsdCP", "desc": "CC with pattern-based linking"},
     "Burns": {"class": "LsdBurns", "desc": "Classic Burns algorithm"},
     "FBW": {"class": "LsdFBW", "desc": "Fast region growing from gradient seeds"},
-    "FGioi": {"class": "LsdFGioi", "desc": "Probabilistic LSD (NFA validation)"},
+    "FGioi": {"class": "LsdFGioi", "desc": "LSD of Grompone von Gioi et al. (NFA)"},
     "EDLines": {"class": "LsdEDLZ", "desc": "Edge Drawing Lines algorithm"},
     "EL": {"class": "LsdEL", "desc": "Edge linking + NFA + sub-pixel"},
     "EP": {"class": "LsdEP", "desc": "Edge pattern detection + split/fit"},

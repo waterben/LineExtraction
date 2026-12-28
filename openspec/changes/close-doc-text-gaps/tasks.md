@@ -4,18 +4,21 @@
 
 Depends: none
 
-- [ ] 1.1 The LSD library README sends the reader to the measured detector scores instead of rating detectors itself
+- [x] 1.1 The LSD library README sends the reader to the measured detector scores instead of rating detectors itself
   - Test: none -- prose; the link is checked by the documentation checks
   - Change: `libs/lsd/README.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
-- [ ] 1.2 LsdFGioi is named as the LSD of Grompone von Gioi, Jakubowicz, Morel and Randall everywhere
+  - Outcome: `python3 -m tools.ci.targets run docs-pages-check` passed; `python3 -m tools.ci.targets run lint-spell` passed. The ratings, the performance table and the unmeasured speed and memory claims are gone. The EDLines speed example set its scan interval and anchor threshold the wrong way round; its replacement was compiled and run from a temporary package with `bazel run //zz_wp001_scratch:edges` (exit 0), since removed.
+- [x] 1.2 LsdFGioi is named as the LSD of Grompone von Gioi, Jakubowicz, Morel and Randall everywhere
   - Test: none -- names and comments only, no behavior
   - Change: `libs/lsd/README.md`, `libs/lsd/include/lsd/lsd_fgioi.hpp`, `libs/lsd/python/README.md`, `libs/lsd/python/src/lsd_contrib_binding.cpp`, `libs/lsd/python/src/lsd_contrib_binding.hpp`, `examples/lsd/python/lsd_demo.py`, `examples/lsd/python/rerun_lsd_demo.py`, `examples/notebooks/tutorial_2_pipelines.ipynb`
   - Validate: `bazel test //libs/lsd/python:all`
-- [ ] 1.3 The lfd configuration example calls options that exist, the edge README names MIT and the main README names Bazel alone
+  - Outcome: `bazel test //libs/lsd/python:all` passed, 3 of 3; `python3 -m tools.ci.targets run <t>` passed for `format-check-cpp`, `format-check-py`, `format-check-notebooks` and `lint-py`; `uv run python -m tools.cpp.doc_comments libs/lsd/include/lsd/lsd_fgioi.hpp` passed (the full `doc-check-cpp` was stopped after 10 minutes); `git grep -nI "PLSD\|Probabilistic LSD\|Fusion of\|Global and [Ll]ocal\|global and local\|di Gioi" -- . ':!openspec' ':!docs/internal'` finds nothing. After the review, the test comment "Fast Gioi" was corrected too; `git grep -n "Fast Gioi" -- libs` finds nothing.
+- [x] 1.3 The lfd configuration example calls options that exist, the edge README names MIT and the main README names Bazel alone
   - Test: none -- prose and one README example, compiled once outside the tree
   - Change: `libs/lfd/README.md`, `libs/edge/README.md`, `README.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+  - Outcome: `python3 -m tools.ci.targets run docs-pages-check` passed. The README's Type Support and Configuration snippets were compiled as written in a temporary package, `bazel build //zz_wp001_scratch:types //zz_wp001_scratch:config` then `bazel run` of each (exit 0, every option reads back as set), since removed. The old Type Support snippet did not compile: `FeatureDescriptorLBD` and `GenericDescriptor` do not exist.
 
 ## 2. WP-002 Describe the classes and detectors that had no description
 

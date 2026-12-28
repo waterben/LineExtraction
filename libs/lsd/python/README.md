@@ -60,7 +60,7 @@ for seg in segments:
 | `LsdCP` | Connected Pairs | `th_low`, `th_high`, `min_pix`, `max_gap`, `err_dist`, `pat_tol`, `flags` |
 | `LsdBurns` | Burns gradient regions | `th_low`, `th_high`, `min_pix`, `part_num`, `flags` |
 | `LsdFBW` | Fast region growing | `th_low`, `th_high`, `min_pix`, `ang_th`, `flags` |
-| `le_lsd_contrib.LsdFGioi` | Grompone di Gioi (LSD/PLSD), AGPL-3.0 | `quant`, `ang_th`, `log_eps`, `density_th`, `n_bins` |
+| `le_lsd_contrib.LsdFGioi` | LSD of Grompone von Gioi et al., AGPL-3.0 | `quant`, `ang_th`, `log_eps`, `density_th`, `n_bins` |
 | `le_lsd_contrib.LsdEDLZ` | EDLines, third-party license | `gradient_threshold`, `anchor_threshold`, `min_line_len` |
 | `LsdEL` | Edge Linking | `th_low`, `th_high`, `min_pix`, `dist`, `min_len`, `log_eps`, `flags` |
 | `LsdEP` | Edge Pattern | `th_low`, `th_high`, `min_pix`, `dist`, `min_len`, `pat_tol`, `max_gap`, `mag_mul`, `mag_th`, `flags` |
@@ -252,10 +252,10 @@ det = le_lsd.LsdCC(th_low=0.01, th_high=0.03, min_pix=15, max_gap=3)
 det.detect(img)
 ```
 
-### LsdFGioi — Statistical Validation (à la Gioi)
+### LsdFGioi — LSD with a Contrario Validation
 
-Based on the well-known LSD algorithm with a contrario validation. It wraps
-the AGPL-3.0 LSD and lives in `le_lsd_contrib`:
+The LSD of Grompone von Gioi, Jakubowicz, Morel and Randall, named after its
+first author. It wraps the AGPL-3.0 code and lives in `le_lsd_contrib`:
 
 ```python
 import le_lsd_contrib
