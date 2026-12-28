@@ -37,7 +37,9 @@ detections, without the preprocessing. One optimized build (`-c opt`) on 4 cores
 of an Intel Xeon at 2.3 GHz. Four searches ran side by side, one per core, so a
 search alone may be faster than its time below.
 
-## Results on the test photos
+## Results
+
+### On the test photos
 
 | Detector | Set | P | R | F1 | Lines per photo | ms per photo |
 |:---------|:----|--:|--:|---:|----------------:|-------------:|
@@ -67,7 +69,7 @@ The balanced rows give the same precision, recall, F1 and line counts as
 [Detector Scores](detector-scores.md), which another tool computes. Its times are higher,
 since it takes them differently and on another machine.
 
-## Samples needed
+### Samples needed
 
 The best F1 on the training photos after the first sets of the same search:
 
@@ -102,7 +104,7 @@ The best F1 on the training photos after the first sets of the same search:
    most 5 % above that of "balanced", and often below it. What uses the lines
    afterwards has more of them to handle.
 
-## Reproduce
+## How to reproduce
 
 ```bash
 ./tools/scripts/setup_york_urban_lines.sh
