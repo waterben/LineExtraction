@@ -793,6 +793,9 @@ class Held:
             return detect()
 
         monkeypatch.setattr(self.session, "detect", held)
+        #: ``edge_min_pixels`` before any request; reading it later would wait
+        #: for the session's lock, which the running request holds.
+        self.before = values_of(self.session)["edge_min_pixels"]
         self.send("first", {"op": "detect"})
         assert self._running.wait(_TIMEOUT)
 
@@ -871,7 +874,6 @@ class TestSuperseded:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         held = Held(monkeypatch)
-        before = values_of(held.session)["edge_min_pixels"]
         held.send("set", set_pixels(21))
         held.send("older", {"op": "detect"})
         held.send("change", set_pixels(22))
@@ -879,7 +881,7 @@ class TestSuperseded:
         statuses = held.finish()
         assert statuses["older"] == "superseded"
         assert statuses["newer"] == "ok"
-        assert held.ran == [before, 22]
+        assert held.ran == [held.before, 22]
 
     def test_a_read_after_a_superseded_detection_gets_no_stale_lines(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1008,7 +1010,7 @@ class TestGroundTruth:
         strict, _ = ask(handler, {"op": "evaluate", "threshold": 0.5})
         assert strict["true_positives"] < 2
 
-    def test_the_matches_come_as_two_arrays(self) -> None:
+    def test_the_matches_come_with_their_lines(self) -> None:
         handler, session = measured()
         reply, arrays = ask(handler, {"op": "match_ground_truth", "distance": 3})
         expected = session.match_ground_truth(distance=3)
@@ -1016,9 +1018,11 @@ class TestGroundTruth:
         assert [a["shape"] for a in reply["arrays"]] == [
             [reply["matches"], 2],
             [reply["matches"], 5],
+            [reply["matches"], 6],
         ]
         np.testing.assert_array_equal(arrays["pairs"], expected.pairs)
         np.testing.assert_array_equal(arrays["values"], expected.values)
+        np.testing.assert_array_equal(arrays["lines"], expected.lines)
 
     def test_null_leaves_a_check_out(self) -> None:
         handler, session = measured()
@@ -1091,6 +1095,60 @@ class TestGroundTruth:
         assert message in reply["error"]
         assert session.ground_truth_images == ["a.png", "b.png"]
         assert session.ground_truth_image == "b.png"
+
+
+def text_of(arrays: dict[str, NDArray[Any]]) -> str:
+    return arrays["text"].tobytes().decode()
+
+
+class TestExports:
+    """The files the page saves are written by the session."""
+
+    def test_csv_is_the_sessions(self) -> None:
+        handler, session = measured()
+        _, arrays = ask(handler, {"op": "csv"})
+        assert text_of(arrays) == session.csv()
+
+    def test_latex_takes_both_sets_of_matches(self) -> None:
+        handler, session = measured()
+        before = session.match_ground_truth(distance=500.0, angle=None, error=None)
+        buffers = [before.values, before.lines, before.values, before.lines]
+        _, arrays = ask(handler, {"op": "latex"}, buffers)
+        assert text_of(arrays) == session.latex(before, before)
+
+    @pytest.mark.parametrize(
+        ("sizes", "message"),
+        [
+            ((7, 48, 40, 48), "before_values is rows of 5"),
+            ((40, 48, 40, 47), "after_lines is rows of 6"),
+            ((80, 48, 40, 48), "before_values and before_lines differ"),
+        ],
+    )
+    def test_buffers_that_are_no_matches_are_refused(
+        self, sizes: tuple[int, ...], message: str
+    ) -> None:
+        handler, _ = loaded()
+        reply, _ = answer(handler, {"op": "latex"}, [bytes(size) for size in sizes])
+        assert reply["status"] == "error"
+        assert message in reply["error"]
+
+
+class TestSharedSessions:
+    """A request holds the session, so nothing changes it in between."""
+
+    def test_a_request_waits_for_the_lock(self) -> None:
+        handler, session = loaded()
+        replies: list[dict[str, Any]] = []
+        asking = threading.Thread(
+            target=lambda: replies.append(handler.handle({"op": "lines"})[0]),
+            daemon=True,
+        )
+        with session.lock:
+            asking.start()
+            asking.join(0.2)
+            assert asking.is_alive()
+        asking.join(10)
+        assert replies[0]["status"] == "ok"
 
 
 if __name__ == "__main__":

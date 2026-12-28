@@ -8,6 +8,7 @@ py_library(
     name = "lsfm_analyzer",
     srcs = [
         "__init__.py",
+        "export.py",
         "protocol.py",
         "session.py",
         "tools.py",
@@ -102,6 +103,18 @@ py_test(
         "//libs/geometry/python:le_geometry_py",
         "//libs/imgproc/python:le_imgproc_py",
         "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pillow",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_export",
+    srcs = ["tests/test_export.py"],
+    main = "tests/test_export.py",
+    deps = [
+        ":lsfm_analyzer",
         "@pip//numpy",
         "@pip//pillow",
         "@pip//pytest",

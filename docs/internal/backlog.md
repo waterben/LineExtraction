@@ -83,9 +83,6 @@ another number format, and no work for a layer or a table row nobody looks at.
   with the address space overridden, not yet from a real public page.
 - **One browser in the tests.** The browser tests run Chromium alone; Firefox and
   WebKit are untested.
-- **The Qt application's end.** The application is to be removed for licensing,
-  with `third-party/qplot` (QCustomPlot, GPL-3.0) and `third-party/qplot3d`. It
-  stays in the release that first ships the web version and goes after it.
 
 ## Other
 

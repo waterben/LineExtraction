@@ -17,7 +17,8 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
-A script uses the [session](#usage) directly.
+A script uses the [session](#usage) directly, and can let the page or a
+notebook follow it: the [live view](#live-view-of-a-script).
 
 ## Install
 
@@ -172,6 +173,51 @@ comment says which to add before the line that runs one.
 A faulty call raises `AnalyzerError` and leaves the session as it was, except
 that a detection which fails inside the detector leaves no lines. Every array the
 session hands out is a copy of its own.
+
+### Changes and threads
+
+Each public call of a session runs alone, whatever thread makes it, and
+`session.lock` holds the session over several:
+
+```python
+with session.lock:
+    session.set_parameters({"edge_min_pixels": 20})
+    lines = session.detect()
+```
+
+Every call that changes the session raises `session.revision` by one and tells
+the subscribers:
+
+```python
+stop = session.subscribe(lambda change: print(change.revision, change.parts))
+session.move_line(0, shift=1.0)  # 7 frozenset({'lines'})
+stop()
+```
+
+`change.parts` holds what changed: `image`, `settings` (preprocessing, detector
+and parameters), `detection`, `lines` (a step, an undo or a repetition), `truth`
+and `tools`. `change.keeps_selection` says that a view may keep a selected line:
+the lines are the same, or were changed in place with their number kept. A call
+that changes nothing reports nothing. A listener runs in the thread that made
+the change, while that thread holds the lock, so it has to be quick; what it
+raises is logged, and the call succeeds. `change.from_listener` says that a
+listener made the change while it was being told of another one; a front end
+tells that even to the page whose request started it.
+
+### Saving results
+
+```python
+Path("lines.csv").write_text(session.csv())
+before = session.match_ground_truth()
+session.run_tool("Optimize position")
+Path("analysis.txt").write_text(session.latex(before, session.match_ground_truth()))
+```
+
+`csv()` writes `x1,y1,x2,y2,normal_x,normal_y`, every number with all of its
+digits, and `latex(before, after)` the tables of the application's Ground Truth
+Inspector: the lines of the earlier matches, those of the later ones and, where
+both have as many, the changes of the errors. The front ends save what these
+write.
 
 ## Ground truth
 
@@ -380,8 +426,7 @@ class Longer(Tool):
 
 widget = AnalyzerWidget(Path("resources/windmill.jpg"))
 widget.session.add_tool(Longer)
-widget.session.run_tool("Keep longer lines", {"length": 30.0})
-widget.refresh()  # the views read the session anew
+widget.session.run_tool("Keep longer lines", {"length": 30.0})  # the views follow
 ```
 
 `add_tool` takes a `Tool`, or a subclass of it that takes no argument. It
@@ -565,6 +610,8 @@ profiles can hold NaN.
 | `layer_value` | `layer`, `x`, `y` | `value` |
 | `profile` | `line`, `offsets`, [`layer`], [`move`], [`step`], [`interpolation`] | arrays `mean`, `deviation` |
 | `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
+| `csv` | | array `text`, the CSV of the lines in UTF-8 |
+| `latex` | four buffers, `float64`: `before_values` (k, 5), `before_lines` (k, 6), `after_values`, `after_lines` | array `text`, the tables in UTF-8 |
 | `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
 | `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
@@ -582,7 +629,7 @@ profiles can hold NaN.
 | `select_ground_truth` | `name` | as `ground_truth` |
 | `clear_ground_truth` | | as `ground_truth` |
 | `evaluate` | [`threshold`] | `precision`, `recall`, `f1`, `sap`, `true_positives`, `false_positives`, `false_negatives`, `truth_count`; arrays `line_truth` of shape `(lines,)` and `truth_line` of shape `(truth_count,)`, `int32`, the partner's row or -1 |
-| `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, and `values` of shape `(k, 5)`, `float64`: see [Matches](#matches) |
+| `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, `values` of shape `(k, 5)` and `lines` of shape `(k, 6)`, `float64`: see [Matches](#matches) |
 | `compare_to_truth` | `truth`, `line`, both rows | array `values` of shape `(5,)`, `float64`, the distances signed |
 
 `load_ground_truth` takes the content of a [ground truth](#ground-truth) file as
@@ -619,9 +666,9 @@ detection.
 
 ## Threading
 
-A `Session` does no locking. A `RequestHandler` runs one request at a time, so
-`handle` may be called from several threads, as long as they use the session
-through that one handler.
+A `RequestHandler` runs one request at a time, so `handle` may be called from
+several threads. A request holds the session's lock, so a script or another
+handler that shares the session changes nothing in between.
 
 - Requests run in the order of the `handle` calls.
 - A `detect` that is still waiting when a newer `detect` arrives is answered as
@@ -681,6 +728,54 @@ with BackgroundServer(port=0) as server:
 
 Under Bazel, depend on `//python/lsfm_analyzer:server`.
 
+### Live view of a script
+
+What a followed session, its server and its pages do is specified in
+[the live view spec](../../openspec/specs/analyzer-live-view/spec.md).
+
+The web app is a classic one by default: every tab has a session of its own, and
+nothing of a script can be reached. Hand the server a script's session, and the
+pages are a live view of it:
+
+```python
+from pathlib import Path
+
+from lsfm_analyzer import Session
+from lsfm_analyzer.server import show
+
+session = Session("LsdEL")
+session.load_image(Path("resources/windmill.jpg").read_bytes())
+session.detect()
+show(session)  # look and tune in the browser; Ctrl+C to go on
+print(session.steps, len(session.lines))  # what was done on the page is here
+```
+
+`show(session=None, *, port=8765, allowed_origins=(), open_browser=True)` serves,
+prints the page's address, opens it and returns on Ctrl+C. In a notebook,
+interrupting the kernel ends it. To keep running code while the page is open, use
+the server itself, such as in an interactive interpreter:
+
+```python
+from lsfm_analyzer.server import BackgroundServer
+
+server = BackgroundServer(session=session)
+print(server.page_url)
+session.move_line(0, shift=2.0)  # the page follows
+server.stop()
+```
+
+- Every connection works on the one session. What one page does, the others and
+  the script see; what the script does, every page shows.
+- A page that is told of a change reads the session and never detects on its own:
+  after `session.set_parameters()` it shows the new values and no lines, until
+  the script or a person detects. A page that opens detects where there are no
+  lines.
+- A page's requests wait while the script holds `session.lock`, or runs a call.
+  Do not call `server.stop()` while you hold it.
+- The server adds the [installed tools](#tools-of-installed-packages) and
+  detectors to the session under names it does not have.
+- Whoever has the token works on the script's session, and reads its image.
+
 ### Who gets in
 
 - The server listens on `127.0.0.1` only.
@@ -700,7 +795,8 @@ Anyone who has the token can use the server until it stops.
 
 ### Requests over the socket
 
-Each connection has a session and a `RequestHandler` of its own.
+Each connection has a `RequestHandler` of its own, and a session of its own or
+the one the server was [handed](#live-view-of-a-script).
 
 A request is a text message
 
@@ -719,6 +815,17 @@ The requests of a connection run one after another, in the order they arrive.
 So none is answered as `superseded`: a front end that tunes a value sends its
 next `detect` once the running one is answered. Requests of different
 connections run side by side.
+
+A server with a handed session sends a connection a text message of its own
+when something else has changed the session, between answers:
+
+```json
+{"changed": 12, "edited": true, "arrays": []}
+```
+
+It has no `id`. `changed` is the session's revision, and `edited` says that a
+selected line can be kept. The connection whose request made the change is not
+told.
 
 A faulty header is answered with `"status": "error"`. A message that does not
 fit the framing closes the connection:
@@ -875,7 +982,7 @@ the steps, with a button that copies it. A change of the lines closes it.
 The tab `Tools` shows each added [tool](#tools) with its description, a control
 for each of its values and a button **Run**. A run is a step like any other; a
 value the tool refuses or a failure is reported, and the lines stay. A notebook
-adds a tool with `widget.session.add_tool()` and `widget.refresh()`, the web
+adds a tool with `widget.session.add_tool()`, the web
 server those of [installed packages](#tools-of-installed-packages). The
 built-in tools are in the tab `Lines`.
 
@@ -893,8 +1000,8 @@ set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
 the file. A file of several images waits for one to be chosen under `image`.
 The lines of the chosen image are drawn over the image, under the detected
 lines, and **Clear** forgets them. The ground truth is the session's: every view
-of a notebook widget shows the same, and `widget.refresh()` shows what Python
-has loaded. It cannot be edited.
+of a notebook widget or of a [live view](#live-view-of-a-script) shows the same,
+what Python has loaded included. It cannot be edited.
 
 **Scores.** **Evaluate** states precision, recall, F1, sAP and the counts of
 [`evaluate`](#scores) at the `match threshold`, 5 pixels at first, and colors
@@ -966,6 +1073,9 @@ for what `test-browser` installs.
 
 ## Notebook widget
 
+What the server, the widget, the HTML element and the wheel do is specified in
+[the hosts spec](../../openspec/specs/analyzer-hosts/spec.md).
+
 In Jupyter, `AnalyzerWidget` shows [the page](#the-page) in a cell's output,
 on a session in the kernel. It needs no server and no network port:
 
@@ -984,21 +1094,22 @@ widget.selected  # the index of the selected line, -1 for none
 widget.session.move_line(0, shift=1.0)  # a step on the session
 widget.session.run_tool("Flip normals")  # and a tool, see Tools
 widget.session.parameters()  # the Session behind the views
-widget.session.apply_preset("accurate")
-widget.refresh()  # the views read the session anew
+widget.session.apply_preset("accurate")  # drops the lines
+widget.session.detect()  # the views show the new ones
 ```
 
-The views show the session's lines and detect only where there are none. So
-what Python has changed, its steps included, is what they show after
-`refresh()`, which drops the selection.
+The views follow the session: what Python changes, they show by themselves, once
+the running cell has ended. As on a [live view](#live-view-of-a-script), they do
+not detect on their own while following. `widget.refresh()` makes them read the
+session anew, drop the selection and detect where there are no lines.
 
 `AnalyzerWidget(image=None, *, detector=None, session=None)` takes as image a
 file's path, the content of an image file or an 8-bit array, and detects it at
 once. Instead of a detector's name it takes a `Session`, which it leaves as it
 is. `selected` is a synced `traitlets` attribute, which can be observed and set;
 it is -1 again once the lines are others. It stays through a `move_line`,
-`set_line`, `undo` or `run_tool` request of a view that keeps the number of
-lines.
+`set_line`, `undo` or `run_tool`, from a view or from Python, that keeps the
+number of lines.
 
 Every display of a widget is a view on the same session. What one view changes,
 the others show at once, without detecting again. Loading, choosing and clearing
@@ -1014,9 +1125,10 @@ error in place of the view instead. After a kernel restart, run the cell again
 to get a view that works.
 
 Jupyter takes 10 MiB in one message, so a view refuses a larger upload: load
-such an image in Python with `widget.session.load_image()` and call
-`widget.refresh()`. A request is answered when the kernel gets to it, after a
+such an image in Python with `widget.session.load_image()`. A request is answered when the kernel gets to it, after a
 cell that is running.
+
+`widget.close()` closes the views; the session stays.
 
 Under Bazel, depend on `//python/lsfm_analyzer:widget`. The
 [example notebook](../../examples/notebooks/demo_web_line_analyzer.ipynb)
@@ -1141,4 +1253,5 @@ bazel test //python/lsfm_analyzer:all
 python3 -m tools.ci.targets run test-browser   # page, widget and element in a real browser
 ```
 
-The browser tests run in Chromium alone.
+`test-browser` also runs the widget in a JupyterLab of its own
+(`tests/test_jupyterlab.py`). The browser tests run in Chromium alone.

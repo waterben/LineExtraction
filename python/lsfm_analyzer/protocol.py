@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from lsfm_analyzer.export import comparison_latex
 from lsfm_analyzer.session import AnalyzerError, Session
 
 _LOG = logging.getLogger(__name__)
@@ -375,7 +376,11 @@ def _match_ground_truth(
 ) -> _Result:
     checks = {name: header[name] for name in _CHECK_FIELDS if name in header}
     found = session.match_ground_truth(**checks)
-    arrays = [_Array("pairs", found.pairs), _Array("values", found.values)]
+    arrays = [
+        _Array("pairs", found.pairs),
+        _Array("values", found.values),
+        _Array("lines", found.lines),
+    ]
     return {"matches": len(found.pairs)}, arrays
 
 
@@ -384,6 +389,44 @@ def _compare_to_truth(
 ) -> _Result:
     values = session.compare_to_truth(header["truth"], header["line"])
     return {}, [_Array("values", values)]
+
+
+def _text(text: str) -> _Array:
+    """Hand on a file's content, as UTF-8."""
+    return _Array("text", np.frombuffer(text.encode(), dtype=np.uint8))
+
+
+def _csv(session: Session, *_: object) -> _Result:
+    return {}, [_text(session.csv())]
+
+
+#: The buffers of a request for LaTeX, in their order, with the numbers per row.
+_LATEX_BUFFERS = (
+    ("before_values", 5),
+    ("before_lines", 6),
+    ("after_values", 5),
+    ("after_lines", 6),
+)
+
+
+def _latex(session: Session, _: dict[str, Any], buffers: list[memoryview]) -> _Result:
+    rows = []
+    for (name, width), data in zip(_LATEX_BUFFERS, buffers, strict=True):
+        if data.nbytes % (8 * width):
+            raise AnalyzerError(f"{name} is rows of {width} float64")
+        rows.append(np.frombuffer(data, dtype="<f8").reshape(-1, width))
+    before_values, before_lines, after_values, after_lines = rows
+    for name, values, lines in (
+        ("before", before_values, before_lines),
+        ("after", after_values, after_lines),
+    ):
+        if len(values) != len(lines):
+            raise AnalyzerError(f"{name}_values and {name}_lines differ in rows")
+    image = session.ground_truth_image or ""
+    text = comparison_latex(
+        before_values, before_lines, after_values, after_lines, image
+    )
+    return {}, [_text(text)]
 
 
 def _tools(session: Session, *_: object) -> _Result:
@@ -501,6 +544,8 @@ _OPERATIONS = {
     "evaluate": _Operation(_evaluate, optional=("threshold",)),
     "match_ground_truth": _Operation(_match_ground_truth, optional=_CHECK_FIELDS),
     "compare_to_truth": _Operation(_compare_to_truth, ("truth", "line")),
+    "csv": _Operation(_csv),
+    "latex": _Operation(_latex, buffers=len(_LATEX_BUFFERS)),
 }
 
 
@@ -626,8 +671,8 @@ class RequestHandler:
 
     :meth:`handle` may be called from several threads. The requests run in the
     order of the calls, and a detection that still waits when a newer one
-    arrives is not run. While threads call it, use the session through this one
-    handler only: the session itself does no locking.
+    arrives is not run. A request holds the session's lock, so that a script or
+    another handler that shares the session changes nothing in between.
     """
 
     def __init__(self, session: Session) -> None:
@@ -660,7 +705,8 @@ class RequestHandler:
             with self._turns.take(detection=detection) as superseded:
                 if superseded:
                     return {**answer, "status": "superseded", "arrays": []}, []
-                result, arrays = operation.run(self._session, fields, views)
+                with self._session.lock:
+                    result, arrays = operation.run(self._session, fields, views)
             described = [
                 {
                     "name": array.name,
