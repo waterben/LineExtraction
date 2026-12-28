@@ -203,7 +203,7 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_edge` | `libs/edge` | [README](libs/edge/python/README.md) | Edge detection, NMS, edge segment extraction |
 | `le_geometry` | `libs/geometry` | [README](libs/geometry/python/README.md) | Line, LineSegment, Polygon, drawing, LineOptimizer |
 | `le_eval` | `libs/eval` | [README](libs/eval/python/README.md) | Performance benchmarking framework |
-| `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | 9 line segment detection algorithms |
+| `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | Line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
 
@@ -257,7 +257,7 @@ le_imgproc       le_geometry       le_eval
     │                 │                 │
     ▼                 ▼                 │
          le_lsd                         │
-    (9 LSD detectors)                   │
+    (LSD detectors)                     │
               │                         │
               ▼                         │
           le_lfd                        │

@@ -1,5 +1,38 @@
 # Review
 
+## 2026-12-28 -- openspec-verify -- 7ed19ca -- 0 CRITICAL, 0 WARNING, 1 SUGGESTION
+
+Mode: first, because the branch was moved onto `main` and the commit of the
+earlier pass is no longer an ancestor. Recommended for verify: opus
+(claude-opus-5-5, effort medium); this turn ran claude-sonnet-5-6.
+
+### CRITICAL
+
+None. The two sentences of `third-party/contrib/README.md` were approved and
+name `le_lsd_susan`.
+
+### WARNING
+
+None. The decisions are accepted, and a color mask and rejection that would not
+return together are refused when they are set.
+
+### SUGGESTION
+
+- No test holds `le_lsd_susan` apart from the AGPL code ("The contrib wheel
+  declares its detectors"); checked by `bazel cquery somepath`, empty, in the
+  earlier pass, and its `BUILD.bazel` rule has not changed since.
+
+### Checks
+
+- All tasks ticked, no `Deferred:` line, no `defaulted` entry, decision log
+  well formed with nothing open.
+- Documents: the root README's two counts of the `le_lsd` detectors were stale
+  and no longer give a number.
+- `check` passed (exit 0) on 7ed19ca: 3,170 Python tests with 16 skipped, and
+  the Bazel tests.
+- Left to CI: the CI run itself and the sanitizers, which this diff under
+  `libs/` calls for before the merge.
+
 ## 2026-12-28 -- openspec-verify -- 9cf4025 -- 1 critical, 11 warnings, 2 suggestions
 
 Mode: first. Base: 80cc99f, the change's own work on a stacked branch.
