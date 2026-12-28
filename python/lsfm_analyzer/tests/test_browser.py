@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -23,6 +24,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import le_lsd
 import numpy as np
@@ -60,7 +62,14 @@ from lsfm_analyzer.views import (
     ToolPanel,
 )
 from lsfm_analyzer.widget import AnalyzerWidget, SessionWidget
-from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Locator,
+    Page,
+    Playwright,
+    expect,
+    sync_playwright,
+)
 
 _ROOT = Path(__file__).parents[3]
 _STATIC = Path(__file__).parents[1] / "static"
@@ -105,12 +114,17 @@ def running() -> Iterator[server.BackgroundServer]:
 
 
 @pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
+def driver() -> Iterator[Playwright]:
     with sync_playwright() as playwright:
-        # WebGL in software, where the machine has no GPU
-        launched = playwright.chromium.launch(args=["--enable-unsafe-swiftshader"])
-        yield launched
-        launched.close()
+        yield playwright
+
+
+@pytest.fixture(scope="module")
+def browser(driver: Playwright) -> Iterator[Browser]:
+    # WebGL in software, where the machine has no GPU
+    launched = driver.chromium.launch(args=["--enable-unsafe-swiftshader"])
+    yield launched
+    launched.close()
 
 
 @pytest.fixture
@@ -4681,7 +4695,8 @@ def _site() -> Iterator[tuple[str, dict[str, bytes]]]:
         def do_GET(self) -> None:
             content = pages.get(self.path)
             self.send_response(404 if content is None else 200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            kind = "javascript" if self.path.endswith(".js") else "html"
+            self.send_header("Content-Type", f"text/{kind}; charset=utf-8")
             self.end_headers()
             self.wfile.write(content or b"")
 
@@ -4696,6 +4711,53 @@ def _site() -> Iterator[tuple[str, dict[str, bytes]]]:
         finally:
             site.shutdown()
             thread.join()
+
+
+@contextmanager
+def _public_page(
+    driver: Playwright,
+    pages: dict[str, bytes],
+    origin: str,
+    analyzer: server.BackgroundServer,
+    secure: bool,
+    permissions: tuple[str, ...] = (),
+) -> Iterator[Page]:
+    """A page that Chromium takes to come from a public address.
+
+    The page is that of ``origin``, under a name that is not this machine's, and
+    brings its own copy of the script, as an application with a build of its own
+    would.
+    """
+    port = urlsplit(origin).port
+    public = f"http://analyzer.test:{port}"
+    pages["/viewer.js"] = (_STATIC / "viewer.js").read_bytes()
+    pages["/"] = (
+        '<!doctype html><link rel="icon" href="data:,">'
+        f'<lsfm-analyzer url="{_address(analyzer)}"></lsfm-analyzer>'
+        '<script type="module" src="/viewer.js"></script>'
+    ).encode()
+    arguments = [
+        "--enable-unsafe-swiftshader",
+        "--host-resolver-rules=MAP analyzer.test 127.0.0.1",
+        f"--ip-address-space-overrides=127.0.0.1:{port}=public",
+    ]
+    if secure:  # as an https page is
+        arguments.append(f"--unsafely-treat-insecure-origin-as-secure={public}")
+    # the whole Chromium, as the headless shell ignores the flag for a secure
+    # origin, and with a profile of its own, which it needs
+    with tempfile.TemporaryDirectory() as profile:
+        context = driver.chromium.launch_persistent_context(
+            profile, args=arguments, channel="chromium"
+        )
+        if permissions:
+            context.grant_permissions(list(permissions), origin=public)
+        page = context.new_page()
+        page.set_default_timeout(15_000)
+        try:
+            page.goto(public)
+            yield page
+        finally:
+            context.close()
 
 
 def _address(analyzer: server.BackgroundServer) -> str:
@@ -4896,6 +4958,64 @@ class TestEmbed:
                 )
                 assert outcome == "refused"
                 context.close()
+
+    @pytest.mark.parametrize(
+        "secure, said",
+        [
+            # asked and not answered, or refused: a browser without a window
+            # refuses by itself
+            (True, "(not been allowed to reach|blocks this page from reaching) this"),
+            (False, "only over https"),
+        ],
+        ids=["not allowed", "no https"],
+    )
+    def test_a_page_from_a_public_address_says_what_holds_it_back(
+        self, driver: Playwright, secure: bool, said: str
+    ) -> None:
+        with _site() as (origin, pages):
+            public = f"http://analyzer.test:{urlsplit(origin).port}"
+            with server.BackgroundServer(port=0, allowed_origins=[public]) as analyzer:
+                with _public_page(driver, pages, origin, analyzer, secure) as page:
+                    expect(_part(page, "error")).to_contain_text(re.compile(said))
+
+    def test_a_page_from_a_public_address_works_once_it_is_allowed(
+        self, driver: Playwright
+    ) -> None:
+        with _site() as (origin, pages):
+            public = f"http://analyzer.test:{urlsplit(origin).port}"
+            with server.BackgroundServer(port=0, allowed_origins=[public]) as analyzer:
+                with _public_page(
+                    driver,
+                    pages,
+                    origin,
+                    analyzer,
+                    True,
+                    ("local-network-access",),
+                ) as page:
+                    _load(page)
+                    _count(page, len(_session().detect()))
+
+    def test_a_refused_server_names_the_origin_to_allow(self, browser: Browser) -> None:
+        with _site() as (origin, pages), _site() as (allowed, _):
+            with server.BackgroundServer(port=0, allowed_origins=[allowed]) as analyzer:
+                with server.BackgroundServer(
+                    port=0, allowed_origins=[origin]
+                ) as scripts:
+                    pages["/"] = (
+                        '<!doctype html><link rel="icon" href="data:,">'
+                        f'<lsfm-analyzer url="{_address(analyzer)}"></lsfm-analyzer>'
+                        f'<script type="module" src="{scripts.url}viewer.js"></script>'
+                    ).encode()
+                    context = browser.new_context()
+                    page = context.new_page()
+
+                    page.goto(origin)
+
+                    error = _part(page, "error")
+                    expect(error).to_contain_text(f"allows the origin {origin}")
+                    expect(error).to_contain_text(f"127.0.0.1:{analyzer.port}")
+                    expect(error).not_to_contain_text(analyzer.token)
+                    context.close()
 
 
 class TestCompiled:

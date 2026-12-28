@@ -3,6 +3,8 @@
  * widget's messages.
  */
 
+import { refusal } from "./access";
+
 /** The header of a request or of an answer. */
 export type Header = Record<string, unknown>;
 
@@ -52,18 +54,34 @@ export function webSocketTransport(url: string): ClosableTransport {
   let arriving: Reply | null = null;
   let reason = "the connection to the server is closed";
   const closed = () => new Error(`${reason}; reload the page`);
+  let connected = false;
 
   const opened = new Promise<void>((resolve, reject) => {
-    socket.onopen = () => resolve();
-    socket.onclose = (event) => {
-      if (event.code === 1009) {
-        reason = "the image is too large for the server";
-      }
+    socket.onopen = () => {
+      connected = true;
+      resolve();
+    };
+    const fail = () => {
       reject(closed());
       for (const entry of waiting.values()) {
         entry.reject(closed());
       }
       waiting.clear();
+    };
+    socket.onclose = (event) => {
+      if (event.code === 1009) {
+        reason = "the image is too large for the server";
+      }
+      if (connected) {
+        fail();
+        return;
+      }
+      // why it never opened is asked first, so that each request says it
+      void refusal(url)
+        .then((found) => {
+          reason = found ?? reason;
+        })
+        .finally(fail);
     };
   });
   opened.catch(() => {}); // each request reports it

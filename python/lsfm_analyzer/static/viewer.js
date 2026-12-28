@@ -1582,6 +1582,41 @@ var TABLE_STYLE = `
   .row[aria-selected="true"] { background: #ffd6ff; }
 `;
 
+// python/lsfm_analyzer/web/access.ts
+var LOOPBACK = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
+var PERMISSIONS = ["loopback-network", "local-network-access"];
+async function permission() {
+  for (const name of PERMISSIONS) {
+    try {
+      const status = await navigator.permissions.query({
+        name
+      });
+      return status.state;
+    } catch {
+    }
+  }
+  return null;
+}
+async function refusal(url) {
+  const server = new URL(url, location.href);
+  if (server.host === location.host) {
+    return null;
+  }
+  if (LOOPBACK.has(server.hostname) && !LOOPBACK.has(location.hostname)) {
+    const state = await permission();
+    if (state !== null && !window.isSecureContext) {
+      return "the browser lets a page from another address reach the server on this computer only over https";
+    }
+    if (state === "denied") {
+      return "the browser blocks this page from reaching this computer; allow its access to this computer in the site's settings";
+    }
+    if (state === "prompt") {
+      return "this page has not been allowed to reach this computer; allow it when the browser asks";
+    }
+  }
+  return `the server at ${server.host} did not let this page in; see that it runs and allows the origin ${location.origin}`;
+}
+
 // python/lsfm_analyzer/web/transport.ts
 function webSocketTransport(url) {
   const socket = new WebSocket(url);
@@ -1591,17 +1626,30 @@ function webSocketTransport(url) {
   let arriving = null;
   let reason = "the connection to the server is closed";
   const closed = () => new Error(`${reason}; reload the page`);
+  let connected = false;
   const opened = new Promise((resolve, reject) => {
-    socket.onopen = () => resolve();
-    socket.onclose = (event) => {
-      if (event.code === 1009) {
-        reason = "the image is too large for the server";
-      }
+    socket.onopen = () => {
+      connected = true;
+      resolve();
+    };
+    const fail = () => {
       reject(closed());
       for (const entry of waiting.values()) {
         entry.reject(closed());
       }
       waiting.clear();
+    };
+    socket.onclose = (event) => {
+      if (event.code === 1009) {
+        reason = "the image is too large for the server";
+      }
+      if (connected) {
+        fail();
+        return;
+      }
+      void refusal(url).then((found) => {
+        reason = found ?? reason;
+      }).finally(fail);
     };
   });
   opened.catch(() => {
