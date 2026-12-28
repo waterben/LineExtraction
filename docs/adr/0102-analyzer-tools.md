@@ -1,6 +1,6 @@
 # ADR 0102: A tool of the analyzer returns data and never draws
 
-Status: Accepted
+Status: Accepted; extended by [ADR 0106](0106-analyzer-tool-results.md)
 Date: 2026-12-27
 
 ## Context

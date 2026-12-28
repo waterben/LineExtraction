@@ -53,8 +53,9 @@ from urllib.parse import urlsplit
 from tornado import netutil, web, websocket
 from tornado.httpserver import HTTPServer
 
+from lsfm_analyzer.installed import add_installed_tools
 from lsfm_analyzer.protocol import RequestHandler
-from lsfm_analyzer.session import _BUILT_IN, DETECTORS, Change, Session
+from lsfm_analyzer.session import DETECTORS, Change, Session
 
 _LOG = logging.getLogger(__name__)
 
@@ -62,8 +63,6 @@ _ADDRESS = "127.0.0.1"
 _PORT = 8765
 _STATIC = Path(__file__).with_name("static")
 
-#: The entry points group by which an installed package declares tools.
-_TOOL_GROUP = "lsfm_analyzer.tools"
 #: The entry points group by which an installed package declares detectors, each
 #: under the name to choose it by.
 _DETECTOR_GROUP = "lsfm_analyzer.detectors"
@@ -79,25 +78,6 @@ _MAX_HEADER = 1024 * 1024
 _MAX_BUFFERS = 8
 #: The longest body of an HTTP request: no address takes one.
 _MAX_BODY = 64 * 1024
-
-
-def _add_installed_tools(session: Session) -> None:
-    """Add the tools that installed packages declare to a session.
-
-    One that cannot be loaded or added is logged and left out, as is one under a
-    name the session has.
-
-    :param session: The session.
-    """
-    known = {info.name for info in session.tools()} - {kind.name for kind in _BUILT_IN}
-    for entry in entry_points(group=_TOOL_GROUP):
-        try:
-            tool = entry.load()
-            if getattr(tool, "name", None) in known:
-                continue  # a script's own tool stays
-            session.add_tool(tool)
-        except Exception:  # a package's own code, whatever it raises
-            _LOG.warning("cannot add the tool %r", entry.name, exc_info=True)
 
 
 def _add_installed_detectors(session: Session) -> None:
@@ -324,7 +304,7 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
         session = self.shared.session
         if session is None:
             session = Session()
-            _add_installed_tools(session)
+            add_installed_tools(session)
             _add_installed_detectors(session)
         # a handler of its own, so that no other connection's detection
         # supersedes one of this; the session's lock orders the requests
@@ -494,7 +474,7 @@ class BackgroundServer:
         self._stopped = threading.Event()
         self._unsubscribe: Callable[[], None] = lambda: None
         if session is not None:
-            _add_installed_tools(session)
+            add_installed_tools(session)
             _add_installed_detectors(session)
             self._unsubscribe = session.subscribe(
                 functools.partial(self._changed, shared)

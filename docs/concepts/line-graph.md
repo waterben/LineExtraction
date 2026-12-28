@@ -36,6 +36,12 @@ gains support from every neighbor that has a candidate with the same turn and th
 offset. After some rounds, the pairs that are each other's best are matches.
 `LineGraphDescriptor` can add a description of the surroundings to the comparison.
 
+**Points as neighbors.** Matched points of the two images, from any point matcher, can
+join as fixed neighbors: a pair gains support from a point that lies at the same place
+beside both segments. A point does not depend on the other segments, so it also tells
+apart places where the segments around them look alike. This helps most on scenes with
+depth, and the matching takes 1.5 to 2 times as long.
+
 How to call it is in the READMEs of [`lsd`](../../libs/lsd/README.md#3-line-graph) and
 [`lfd`](../../libs/lfd/README.md#matching-line-graphs).
 

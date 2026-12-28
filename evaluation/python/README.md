@@ -223,6 +223,8 @@ The `line_graph_benchmark.py` script matches the same `LsdEL` segments by LBD
 alone, with the graph descriptor added, and with `LineGraphMatcher`. It scores
 the ranked matches on ten HPatches sequences of buildings, on photos of eight ETH3D
 scenes with depth and on rendered views of a 3D scene, by average precision, best F1 and the precision of the 30 best.
+With matched points of the two photos, from a point matcher of your choice, it
+also scores `LineGraphMatcher` with those points.
 
 > **Latest results:** See [Line Graph Report](../../docs/results/line-graph.md#matching).
 
@@ -247,7 +249,15 @@ bazel run -c opt //evaluation/python:line_graph_benchmark -- --jobs 4
 
 # Some sequences and scenes
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --sequences v_london v_wall --scenes pipes
+
+# With matched points: write the photos, match them, pass the matches back
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --write-photos /tmp/photos
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --points /tmp/points --jobs 4
 ```
+
+`--write-photos` writes `<pair>_a.png` and `<pair>_b.png`. `--points` reads one
+`<pair>.npy` per pair, an array (N, 4) of `x_a, y_a, x_b, y_b` with the center
+of the first pixel at 0. The row with points shows where every pair has a file.
 
 ## Other Tools
 

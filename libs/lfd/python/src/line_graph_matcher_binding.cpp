@@ -42,6 +42,28 @@ cv::Mat appearanceRows(const std::optional<py::array>& appearance, std::size_t s
   return ret;
 }
 
+/// The points both images show, from two (N, 2) float arrays, row by row; none for None and None.
+template <class FT>
+typename LineGraphMatcher<FT>::PointMatchVector pointMatches(const std::optional<py::array>& points_a,
+                                                             const std::optional<py::array>& points_b) {
+  if (!points_a && !points_b) return {};
+  if (!points_a || !points_b)
+    throw std::invalid_argument("line graph matcher: points_a and points_b must be given together");
+  for (const py::array& points : {*points_a, *points_b})
+    if (points.ndim() != 2 || points.shape(1) != 2 || points.dtype().kind() != 'f')
+      throw std::invalid_argument("line graph matcher: points must be an (N, 2) float array");
+  if (points_a->shape(0) != points_b->shape(0))
+    throw std::invalid_argument("line graph matcher: " + std::to_string(points_a->shape(0)) + " points_a, but " +
+                                std::to_string(points_b->shape(0)) + " points_b");
+  const py::array_t<FT, py::array::c_style | py::array::forcecast> first(*points_a), second(*points_b);
+  const auto a = first.template unchecked<2>();
+  const auto b = second.template unchecked<2>();
+  typename LineGraphMatcher<FT>::PointMatchVector ret;
+  ret.reserve(static_cast<std::size_t>(a.shape(0)));
+  for (py::ssize_t i = 0; i != a.shape(0); ++i) ret.push_back({{a(i, 0), a(i, 1)}, {b(i, 0), b(i, 1)}});
+  return ret;
+}
+
 /// The index pairs of matches as a new (N, 2) array.
 template <class FT>
 py::array_t<std::int64_t> indexPairs(const std::vector<DescriptorMatch<FT>>& matches) {
@@ -128,7 +150,15 @@ void bindOptions(py::module_& m, const std::string& suffix) {
                      "Number of rounds in which the neighbors' matches are taken into account.")
       .def_readwrite("min_common", &Options::min_common,
                      "Least number of matched segments two matched junctions share.")
-      .def_readwrite("context", &Options::context, "Settings of the graph descriptor.");
+      .def_readwrite("context", &Options::context, "Settings of the graph descriptor.")
+      .def_readwrite("point_neighbors", &Options::point_neighbors,
+                     "Number of matched points nearest to a segment that support its match.")
+      .def_readwrite("point_candidates", &Options::point_candidates,
+                     "Further segments each segment may be matched to, those the matched points speak for most.")
+      .def_readwrite("point_weight", &Options::point_weight,
+                     "Weight of the support of one matched point beside that of one neighboring segment.")
+      .def_readwrite("point_temperature", &Options::point_temperature,
+                     "The temperature of a pair with matched points.");
 }
 
 template <class FT>
@@ -164,18 +194,23 @@ void bindMatcher(py::module_& m, const std::string& suffix) {
           "match",
           [](const Matcher& self, const typename Matcher::SegmentVector& segments_a, const LineGraph<FT>& graph_a,
              const std::optional<py::array>& appearance_a, const typename Matcher::SegmentVector& segments_b,
-             const LineGraph<FT>& graph_b, const std::optional<py::array>& appearance_b) {
+             const LineGraph<FT>& graph_b, const std::optional<py::array>& appearance_b,
+             const std::optional<py::array>& points_a, const std::optional<py::array>& points_b) {
             return self.match(segments_a, graph_a, appearanceRows(appearance_a, segments_a.size()), segments_b, graph_b,
-                              appearanceRows(appearance_b, segments_b.size()));
+                              appearanceRows(appearance_b, segments_b.size()), pointMatches<FT>(points_a, points_b));
           },
           py::arg("segments_a"), py::arg("graph_a"), py::arg("appearance_a").none(true), py::arg("segments_b"),
-          py::arg("graph_b"), py::arg("appearance_b").none(true),
+          py::arg("graph_b"), py::arg("appearance_b").none(true), py::arg("points_a") = py::none(),
+          py::arg("points_b") = py::none(),
           "Match the segments and junctions of two images.\n\n"
           "Each graph must be that of its segments, as detected. appearance_a and\n"
           "appearance_b are 2-D float arrays with one row per segment, compared by\n"
           "their Euclidean distance, such as LBD descriptors of the segments that\n"
           "directed_segments returns. Pass None for both to compare the graph\n"
-          "descriptors only. Raises ValueError for inputs that do not fit.")
+          "descriptors only. points_a and points_b are (N, 2) float arrays of the\n"
+          "places of N points that both images show, such as the matches of a point\n"
+          "matcher; they support the matches of the segments near them. Raises\n"
+          "ValueError for inputs that do not fit.")
       .def(
           "prepare",
           [](const Matcher& self, const typename Matcher::SegmentVector& segments, const LineGraph<FT>& graph,
@@ -188,12 +223,17 @@ void bindMatcher(py::module_& m, const std::string& suffix) {
           "others is prepared once and passed to match_views. Raises ValueError for\n"
           "inputs that do not fit.")
       .def(
-          "match_views", [](const Matcher& self, const View& a, const View& b) { return self.match(a, b); },
-          py::arg("a"), py::arg("b"),
+          "match_views",
+          [](const Matcher& self, const View& a, const View& b, const std::optional<py::array>& points_a,
+             const std::optional<py::array>& points_b) {
+            return self.match(a, b, pointMatches<FT>(points_a, points_b));
+          },
+          py::arg("a"), py::arg("b"), py::arg("points_a") = py::none(), py::arg("points_b") = py::none(),
           "Match the segments and junctions of two prepared images.\n\n"
-          "The matches are those match returns for the images themselves. Raises\n"
-          "ValueError for a view that was prepared with other settings, and for two\n"
-          "views whose appearance arrays do not fit.");
+          "The matches are those match returns for the images themselves, with the\n"
+          "same points_a and points_b. Raises ValueError for a view that was\n"
+          "prepared with other settings, for two views whose appearance arrays do\n"
+          "not fit and for points that do not fit.");
 
   m.def(("directed_segments" + suffix).c_str(),
         [](const std::vector<LineSegment<FT>>& segments, const LineGraph<FT>& graph) {

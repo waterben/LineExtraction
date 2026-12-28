@@ -1,7 +1,7 @@
 ---
 question: Does the line graph find the junctions of a photo, and does it help to match lines between two views?
-answer: It finds about half of the annotated junctions. Matching by it raises the average precision over LBD alone from 0.37 to 0.63 on flat scenes and from 0.25 to 0.48 on scenes with depth.
-measured: 2026-12-22
+answer: It finds about half of the annotated junctions. Matching by it raises the average precision over LBD alone from 0.37 to 0.63 on flat scenes and from 0.25 to 0.48 on scenes with depth, and there to 0.63 with matched points.
+measured: 2026-12-28
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
 data: Wireframe, York Urban, HPatches, ETH3D and a rendered church
 program: evaluation/python/tools/line_graph_benchmark.py
@@ -273,3 +273,95 @@ place.
   (0.964 to 0.951). `context_weight = 0` turns it off.
 - **Matched junctions are few but mostly right** (83 %). They need two matched
   segments that meet in both images.
+
+## Points from a point matcher
+
+A point matcher can also tell which places the two images show. The matcher takes
+such pairs of points as fixed neighbors: a segment pair gains support when a
+matched point lies beside both segments at the same place. Such a point does not
+depend on the other segments, so it also tells apart places where the segments
+around them look alike.
+
+### What is compared
+
+The segments, the descriptors and the pairs are those of
+[Matching](#matching), and the score is the same. The added row is graph matching
+with its default settings and the points of each image pair. The points came from
+[LoMa-B](https://github.com/davnords/LoMa) with the weights trained on
+commercially licensed data only (`commercial_loma_B.pt`), run outside this
+repository: a median of 828 matches for an ETH3D pair. Neither the model nor its
+matches are part of this repository.
+
+The point settings of the matcher were chosen on the 50 HPatches pairs and then
+fixed for ETH3D.
+
+### How to reproduce
+
+Write the photos of all pairs, match them with a point matcher of your choice,
+and pass the matches back:
+
+```bash
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --write-photos /tmp/photos
+# one /tmp/points/<pair>.npy for /tmp/photos/<pair>_a.png and <pair>_b.png:
+# an array (N, 4) of x_a, y_a, x_b, y_b with the center of the first pixel at 0
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --points /tmp/points --jobs 4
+```
+
+### Results
+
+HPatches, by target image:
+
+| Method | AP | best F1 | top 30 | AP 2 | AP 3 | AP 4 | AP 5 | AP 6 |
+|---|---|---|---|---|---|---|---|---|
+| Graph matching | 0.627 | 0.696 | 0.953 | 0.806 | 0.648 | 0.676 | 0.534 | 0.471 |
+| Graph matching, points | 0.738 | 0.787 | 0.975 | 0.852 | 0.758 | 0.769 | 0.685 | 0.624 |
+
+ETH3D, by the largest angle between the views in degrees:
+
+| Method | AP | best F1 | top 30 | AP 10 | AP 20 | AP 30 |
+|---|---|---|---|---|---|---|
+| Graph matching | 0.480 | 0.584 | 0.754 | 0.649 | 0.448 | 0.336 |
+| Graph matching, points | 0.630 | 0.706 | 0.846 | 0.755 | 0.604 | 0.526 |
+
+ETH3D, average precision by scene:
+
+| Method | courtyard | delivery area | electro | facade | kicker | office | pipes | terrace |
+|---|---|---|---|---|---|---|---|---|
+| Graph matching | 0.387 | 0.591 | 0.359 | 0.426 | 0.558 | 0.603 | 0.521 | 0.381 |
+| Graph matching, points | 0.574 | 0.712 | 0.504 | 0.653 | 0.684 | 0.702 | 0.627 | 0.571 |
+
+Other choices on ETH3D, each changing one or two things. These were scored once
+with a separate script that is not in this repository:
+
+| Variant | AP |
+|---|---|
+| Points only support, they add no candidates | 0.607 |
+| Only the nearest point beside a segment (`point_neighbors` 1) | 0.580 |
+| `point_weight` 8 instead of 4 | 0.633 |
+| `point_temperature` 0.2 instead of 0.4 | 0.598 |
+| LoMa matches that fit the epipolar geometry only | 0.630 |
+| SIFT matches (OpenCV), a median of 108 for a pair | 0.519 |
+| No points, DISK descriptors from beside each segment added to LBD | 0.537 |
+| Those DISK descriptors and the points | 0.667 |
+
+### Reading
+
+- **Points are a large gain for scenes with depth,** where graph matching alone
+  is weakest: the average precision rises from 0.48 to 0.63 on ETH3D, in every
+  scene and in 109 of the 118 pairs. Between 20 and 30 degrees it rises from 0.34
+  to 0.53.
+- **They help flat scenes too:** 0.63 to 0.74 on HPatches, where the point
+  settings were chosen.
+- **The point matcher matters.** SIFT, with a median of 108 matches for a pair,
+  gives a quarter of the gain of LoMa.
+- **Points and a learned line descriptor add up.** The points give more than the
+  descriptor, and both together more than either.
+- **Points cost time.** With 750 segments, images prepared before and 1,000
+  points, matching a pair takes 47 instead of 31 ms on four threads and 176
+  instead of 92 ms on one, in an optimized build on a virtual machine with four
+  cores (`bench_line_graph`). The time of the point matcher is not in this.
+- **Without points nothing changes:** the matches and their distances are the
+  same as before.
+
+The rows without points differ slightly from those under [Matching](#matching),
+which were made with an earlier version of the detection and the matcher.

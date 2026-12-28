@@ -11,10 +11,11 @@ To repeat a figure of the thesis exactly, use that release.
 ## New
 
 - **[Line graph](concepts/line-graph.md):** which segments meet and where, and matching
-  by the segments around a segment
+  by the segments around a segment, and by matched points
   ([71](https://github.com/waterben/LineExtraction/pull/71),
   [82](https://github.com/waterben/LineExtraction/pull/82),
-  [86](https://github.com/waterben/LineExtraction/pull/86)).
+  [86](https://github.com/waterben/LineExtraction/pull/86),
+  [144](https://github.com/waterben/LineExtraction/pull/144)).
 - **[Presets and the coverage score](concepts/detector-presets.md):** tuned settings per
   detector, and scores by the shared length of lines
   ([120](https://github.com/waterben/LineExtraction/pull/120),

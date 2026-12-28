@@ -8,7 +8,7 @@ session write the files the front ends save.
 
 ### Requirement: A session reports its changes
 A session SHALL count a revision that rises with every call that changes its
-image, settings, lines, ground truth or tools, and SHALL tell every subscriber
+image, settings, lines, ground truth, tools or the results they show, and SHALL tell every subscriber
 of each such call once, with the parts that changed and whether a view may keep
 its selection. A call that changes nothing SHALL report nothing. A subscriber
 that raises SHALL NOT make the call fail.
