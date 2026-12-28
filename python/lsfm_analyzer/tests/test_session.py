@@ -1077,6 +1077,24 @@ class TestColor:
         session.set_detector("LsdEL")
         assert session.detect().shape == (0, 6)
 
+    def test_the_colors_are_given_as_a_detector_reads_them(self) -> None:
+        session = loaded(isoluminant_image())
+        assert session.has_colors
+        np.testing.assert_array_equal(session.prepared_colors, isoluminant_image())
+        session.prepared_colors[:] = 0  # a copy
+        assert np.any(session.prepared_colors)
+        session.set_preprocessing(scale=0.5)
+        assert session.prepared_colors.shape == (90, 120, 3)
+
+    def test_a_gray_image_has_no_colors(self) -> None:
+        session = loaded(square_image())
+        assert not session.has_colors
+        with pytest.raises(AnalyzerError, match="has no colors"):
+            _ = session.prepared_colors
+        assert not Session().has_colors
+        with pytest.raises(AnalyzerError):
+            _ = Session().prepared_colors
+
     def test_an_alpha_channel_is_dropped(self) -> None:
         image = np.dstack([isoluminant_image(), np.full((180, 240), 7, np.uint8)])
         session = loaded(encoded(image, "PNG"), "LsdEL RCMG")

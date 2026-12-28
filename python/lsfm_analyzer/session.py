@@ -1036,6 +1036,24 @@ class Session:
 
     @property
     @_locked
+    def has_colors(self) -> bool:
+        """Whether the loaded image has colors."""
+        return self._color is not None
+
+    @property
+    @_locked
+    def prepared_colors(self) -> NDArray[np.uint8]:
+        """The colors with the preprocessing applied, RGB of shape (h, w, 3).
+
+        :raises AnalyzerError: If no image is loaded or it has no colors.
+        """
+        self._loaded()
+        if self._color is None:
+            raise AnalyzerError("the image has no colors")
+        return self._colored().copy()
+
+    @property
+    @_locked
     def preprocessing(self) -> Preprocessing:
         """The settings applied to the loaded image and to every next one."""
         return self._preprocessing

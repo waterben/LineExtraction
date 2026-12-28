@@ -175,6 +175,22 @@ class TestRequests:
         _, arrays = ask(handler, {"op": "prepared_image"})
         np.testing.assert_array_equal(arrays["prepared_image"], session.prepared_image)
 
+    def test_the_colors_of_an_image_are_read(self) -> None:
+        handler, session = loaded()
+        reply, _ = ask(handler, {"op": "prepared_image"})
+        assert reply["colored"] is False
+        reply, _ = answer(handler, {"op": "color_image"})
+        assert reply["status"] == "error"
+        assert "has no colors" in reply["error"]
+        colors = np.zeros((4, 5, 3), dtype=np.uint8)
+        colors[..., 0] = 255
+        description = {"dtype": "uint8", "shape": [4, 5, 3]}
+        ask(handler, {"op": "load_image", "array": description}, [colors.tobytes()])
+        reply, _ = ask(handler, {"op": "prepared_image"})
+        assert reply["colored"] is True
+        _, arrays = ask(handler, {"op": "color_image"})
+        np.testing.assert_array_equal(arrays["color_image"], colors)
+
     def test_the_detector_is_read_and_chosen(self) -> None:
         handler, session = loaded()
         reply, _ = ask(handler, {"op": "detector"})

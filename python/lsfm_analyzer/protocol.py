@@ -157,7 +157,12 @@ def _image(session: Session, *_: object) -> _Result:
 
 
 def _prepared_image(session: Session, *_: object) -> _Result:
-    return {}, [_Array("prepared_image", session.prepared_image)]
+    image = session.prepared_image
+    return {"colored": session.has_colors}, [_Array("prepared_image", image)]
+
+
+def _color_image(session: Session, *_: object) -> _Result:
+    return {}, [_Array("color_image", session.prepared_colors)]
 
 
 def _preprocessing(session: Session, *_: object) -> _Result:
@@ -769,6 +774,7 @@ _OPERATIONS = {
     "load_image": _Operation(_load_image, optional=("array",), buffers=1),
     "image": _Operation(_image),
     "prepared_image": _Operation(_prepared_image),
+    "color_image": _Operation(_color_image),
     "preprocessing": _Operation(_preprocessing),
     "set_preprocessing": _Operation(
         _set_preprocessing, optional=("scale", "noise", "blur")

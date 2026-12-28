@@ -8,6 +8,7 @@ browser or binding is a failure.
 from __future__ import annotations
 
 import base64
+import importlib.util
 import io
 import json
 import os
@@ -52,7 +53,13 @@ from lsfm_analyzer import (
     compare,
     server,
 )
-from lsfm_analyzer.views import LineView, ProfileView
+from lsfm_analyzer.views import (
+    EvaluationView,
+    LineTable,
+    LineView,
+    ProfileView,
+    ToolPanel,
+)
 from lsfm_analyzer.widget import AnalyzerWidget, SessionWidget
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
 
@@ -61,6 +68,9 @@ _STATIC = Path(__file__).parents[1] / "static"
 
 #: What holds a front end: its page, or the element of one view on a page.
 _Holder = Page | Locator
+
+#: The script of the example web app.
+_EXAMPLE_APP = Path(__file__).parents[3] / "examples" / "web_app" / "app.py"
 
 #: The size of the drawn test image, width by height.
 _WIDTH, _HEIGHT = 320, 240
@@ -1166,6 +1176,186 @@ def _expect_selected(page: Page, line: int, session: Session, layer: str) -> Non
     drawn = [float(v) for v in str(profile.get_attribute("data-mean")).split(",")]
     assert drawn == pytest.approx(mean.tolist())
     assert len(np.unique(_shot(page, "profile").reshape(-1, 3), axis=0)) > 2
+
+
+def _reds(shown: NDArray[np.int16]) -> int:
+    """Count the pixels that are red, as the colored image's blocks are."""
+    return int((np.abs(shown - (220, 30, 30)) <= 20).all(axis=-1).sum())
+
+
+def _red_block() -> NDArray[np.uint8]:
+    """The image with its large rectangle red."""
+    pixels = np.dstack([_pixels()] * 3)
+    pixels[30:200, 40:180] = (220, 30, 30)
+    return pixels
+
+
+def _grays(shown: NDArray[np.int16], value: int) -> int:
+    """Count the pixels of one gray value."""
+    return int((np.abs(shown - value) <= 2).all(axis=-1).sum())
+
+
+class TestImageDisplay:
+    def test_the_image_is_shown_in_color_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page, _red_block())
+        _open_display(page)
+        expect(_part(page, "show-colors")).not_to_be_checked()
+        assert _reds(_canvas(page)) == 0
+        assert _asked(sent, "color_image") == 0
+
+        _part(page, "show-colors").check()
+
+        expect(_part(page, "canvas")).to_have_attribute("data-colored", "true")
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+        assert _asked(sent, "color_image") == 1
+
+        _part(page, "show-colors").uncheck()
+
+        _wait_for(page, lambda: _reds(_canvas(page)) == 0)
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+        assert _asked(sent, "color_image") == 1
+
+        _set(page, "blur", "1")
+
+        _wait_for(page, lambda: _asked(sent, "color_image") == 2)
+        _settled(page)
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+    def test_a_gray_image_has_no_colors_to_choose(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+
+        expect(_part(page, "show-colors")).to_be_disabled()
+
+        _load(page, _red_block())
+        expect(_part(page, "show-colors")).to_be_enabled()
+
+    def test_a_color_image_loaded_under_a_layer_can_be_shown(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        _load(page, _red_block())
+
+        _part(page, "layer").select_option("image")
+
+        expect(_part(page, "show-colors")).to_be_enabled()
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+    def test_a_script_replaces_the_colors_of_the_same_grays(self, live: _Live) -> None:
+        green = _red_block()
+        green[(green == (220, 30, 30)).all(axis=-1)] = (30, 127, 30)
+        live.session.load_image(_png(_red_block()))
+        grays = live.session.prepared_image.copy()
+        page, _ = live.open()
+        _open_display(page)
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+        live.session.load_image(_png(green))
+
+        assert np.array_equal(live.session.prepared_image, grays)
+        _wait_for(page, lambda: _reds(_canvas(page)) == 0)
+
+    def test_a_color_map_draws_the_image_and_a_layer(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _load(page)
+        _open_display(page)
+        _settled(page)
+        assert _grays(_canvas(page), 200) > 1000
+        sent.clear()
+
+        _part(page, "color-map").select_option("jet")
+
+        assert _grays(_canvas(page), 200) == 0
+        assert sent == []
+        _part(page, "color-map").select_option("auto")
+        assert _grays(_canvas(page), 200) > 1000
+
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        jet = _canvas(page)
+        _part(page, "color-map").select_option("gray")
+
+        gray = _canvas(page)
+        assert not np.array_equal(jet, gray)
+        # in gray, red, green and blue of the layer are one value
+        assert int((jet[..., 2] - jet[..., 0] > 100).sum()) > 1000
+        assert int((gray[..., 2] - gray[..., 0] > 100).sum()) == 0
+
+    def test_the_image_is_hidden_and_the_lines_stay(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+
+        _part(page, "show-image").uncheck()
+
+        shown = _canvas(page)
+        assert _grays(shown, 200) == 0
+        assert _line_pixels(shown) > 100
+
+    def test_the_image_is_smoothed_on_request(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-lines").uncheck()
+        _zoomed(page, 40, 100, times=4)
+
+        def between(shown: NDArray[np.int16]) -> int:
+            """Pixels between the two gray values of the edge."""
+            red, blue = shown[..., 0], shown[..., 2]
+            return int(((red > 70) & (red < 170) & (np.abs(red - blue) <= 2)).sum())
+
+        assert between(_canvas(page)) == 0
+
+        _part(page, "show-smooth").check()
+
+        assert between(_canvas(page)) > 1000
+
+    def test_the_view_fits_and_zooms_to_the_selected_line(self, page: Page) -> None:
+        lines = _session().detect()
+        _load(page)
+        _open_display(page)
+        fitted = _view(page)
+        expect(_part(page, "zoom-line")).to_be_disabled()
+        page.mouse.click(*_middle(page, lines[3]))
+        _settled(page)
+
+        _part(page, "zoom-line").click()
+
+        _wait_for(page, lambda: _view(page)[0] > 1.5 * fitted[0])
+        box = _part(page, "canvas").bounding_box()
+        assert box is not None
+        at = _middle(page, lines[3])
+        assert at == pytest.approx(
+            (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2), abs=1
+        )
+        for x, y in (lines[3][:2], lines[3][2:4]):
+            column, row = _at(page, x, y)
+            assert box["x"] <= column <= box["x"] + box["width"]
+            assert box["y"] <= row <= box["y"] + box["height"]
+
+        _part(page, "fit-image").click()
+
+        _wait_for(page, lambda: _view(page) == pytest.approx(fitted))
+
+    def test_the_arrows_take_the_chosen_color(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+        sent.clear()
+        red = (255, 0, 0)
+        assert _colored_like(_canvas(page), red) == 0
+
+        _part(page, "arrow-color").fill("#ff0000")
+
+        shown = _canvas(page)
+        assert _colored_like(shown, red) > 100
+        assert _arrow_pixels(shown) == 0
+        assert sent == []
 
 
 class TestInspect:
@@ -5187,7 +5377,7 @@ _PARTS_PAGE = """<!doctype html>
 
 @contextmanager
 def _parts_page(
-    browser: Browser, session: Session | None = None
+    browser: Browser, session: Session | None = None, layout: str = _PARTS_PAGE
 ) -> Iterator[tuple[Page, list[str]]]:
     """The page of views against a server, and what its pages send.
 
@@ -5197,7 +5387,7 @@ def _parts_page(
         with server.BackgroundServer(
             port=0, allowed_origins=[origin], session=session
         ) as analyzer:
-            page_text = _PARTS_PAGE.replace("{script}", f"{analyzer.url}viewer.js")
+            page_text = layout.replace("{script}", f"{analyzer.url}viewer.js")
             pages["/"] = page_text.replace("{address}", _address(analyzer)).encode()
             context = browser.new_context(viewport={"width": 1200, "height": 900})
             page = context.new_page()
@@ -5554,3 +5744,380 @@ class TestParts:
             "data-line", "2"
         )
         _wait_for(page, lambda: len(view.mark) == 4)
+
+
+#: A page of another application with the lines and the panels around them.
+_PANELS_PAGE = _PARTS_PAGE.replace(
+    """  <lsfm-lines></lsfm-lines>
+  <lsfm-surface></lsfm-surface>
+  <lsfm-profile></lsfm-profile>
+""",
+    """  <lsfm-lines></lsfm-lines>
+  <lsfm-table></lsfm-table>
+  <lsfm-detector style="width: 340px"></lsfm-detector>
+  <lsfm-tools style="width: 340px"></lsfm-tools>
+  <lsfm-evaluation style="width: 420px"></lsfm-evaluation>
+""",
+)
+
+
+def _panel(page: Page, name: str, part: str) -> Locator:
+    """An element of one of the panels, by its test id."""
+    return page.locator(f'lsfm-{name} [data-testid="{part}"]')
+
+
+def _rows_of(page: Page) -> Locator:
+    return _panel(page, "table", "row")
+
+
+class TestPanels:
+    def test_the_table_and_the_lines_share_the_selection(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script, _PANELS_PAGE) as (page, sent):
+            _lines_view(page, len(lines))
+
+            _panel(page, "table", "row").nth(3).click()
+
+            expect(page.locator('lsfm-lines [data-testid="canvas"]')).to_have_attribute(
+                "data-selected", "3"
+            )
+            expect(_rows_of(page).nth(3)).to_have_attribute("aria-selected", "true")
+            assert _heard(page, "lsfm-select") == [
+                {"index": 3, "line": pytest.approx(lines[3].tolist())}
+            ]
+            assert _asked(sent, "detect") == 0
+
+    def test_the_detector_panel_detects_and_the_parts_follow(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        with _parts_page(browser, script, _PANELS_PAGE) as (page, sent):
+            # the panel detects where the session has no lines
+            _wait_for(page, lambda: script.lines is not None)
+            _lines_view(page, len(_lines_of(script)))
+            expect(_panel(page, "detector", "detector")).to_have_value("LsdCC")
+
+            _set(page.locator("lsfm-detector"), "param-edge_min_pixels", "40")
+
+            _wait_for(
+                page,
+                lambda: (
+                    {p.name: p.value for p in script.parameters()}["edge_min_pixels"]
+                    == 40
+                ),
+            )
+            _wait_for(page, lambda: script.lines is not None)
+            _lines_view(page, len(_lines_of(script)))
+            expect(_rows_of(page).first).to_be_visible()
+
+            _panel(page, "detector", "detector").select_option("LsdEL")
+
+            _wait_for(
+                page, lambda: script.detector == "LsdEL" and script.lines is not None
+            )
+            _lines_view(page, len(_lines_of(script)))
+            values = {p.name: p.value for p in script.parameters()}
+            expect(_panel(page, "detector", "param-edge_min_pixels")).to_have_value(
+                str(values["edge_min_pixels"])
+            )
+            assert _asked(sent, "detect") <= 3
+
+    def test_a_script_changes_what_the_detector_panel_shows(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        script.detect()
+        with _parts_page(browser, script, _PANELS_PAGE) as (page, sent):
+            expect(_panel(page, "detector", "detector")).to_have_value("LsdCC")
+
+            script.set_detector("LsdEL")
+
+            expect(_panel(page, "detector", "detector")).to_have_value("LsdEL")
+            assert _asked(sent, "detect") == 0
+
+    def test_a_refused_value_is_stated_and_taken_back(self, browser: Browser) -> None:
+        script = _session()
+        script.detect()
+        with _parts_page(browser, script, _PANELS_PAGE) as (page, _):
+            field = _panel(page, "detector", "param-edge_min_pixels")
+            expect(field).to_have_value("10")
+
+            _set(page.locator("lsfm-detector"), "param-edge_min_pixels", "-3")
+
+            expect(_panel(page, "detector", "error")).not_to_be_empty()
+            expect(field).to_have_value("10")
+
+    def test_one_tool_alone_runs_on_the_selected_line_and_undoes(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        layout = _PANELS_PAGE.replace(
+            "<lsfm-tools ", '<lsfm-tools tools="Optimize position" '
+        )
+        with _parts_page(browser, script, layout) as (page, _):
+            _lines_view(page, len(lines))
+            tools = page.locator("lsfm-tools")
+            expect(tools.locator('[data-testid="tool"]')).to_have_count(1)
+            expect(tools.locator('[data-testid="tool"]')).to_have_attribute(
+                "data-tool", "Optimize position"
+            )
+            expect(_panel(page, "tools", "undo")).to_be_disabled()
+
+            _panel(page, "tools", "run").click()
+
+            _wait_for(page, lambda: script.steps == ["Optimize position"])
+            expect(_panel(page, "tools", "steps")).to_have_text("1 step(s)")
+
+            _panel(page, "tools", "undo").click()
+
+            _wait_for(page, lambda: script.steps == [])
+            assert np.allclose(_lines_of(script), lines)
+
+    def test_a_tool_that_is_not_there_is_reported(self, browser: Browser) -> None:
+        script = _session()
+        script.detect()
+        layout = _PANELS_PAGE.replace("<lsfm-tools ", '<lsfm-tools tools="None such" ')
+        with _parts_page(browser, script, layout) as (page, _):
+            expect(_panel(page, "tools", "error")).to_have_text(
+                "there is no tool None such"
+            )
+
+    def test_what_a_tool_shows_is_in_its_panel_and_on_the_lines(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        script.add_tool(Report)
+        lines = script.detect()
+        layout = _PANELS_PAGE.replace("<lsfm-tools ", '<lsfm-tools tools="Report" ')
+        with _parts_page(browser, script, layout) as (page, _):
+            _lines_view(page, len(lines))
+            drawn = page.locator('lsfm-lines [data-testid="tool-marks"]')
+
+            _panel(page, "tools", "run").click()
+
+            expect(_panel(page, "tools", "result")).to_have_count(4)
+            expect(_panel(page, "tools", "result-table")).to_have_attribute(
+                "data-rows", str(len(lines))
+            )
+            expect(drawn).to_have_attribute("data-marks", "1,1,1")
+
+            script.move_line(0, shift=3.0)
+
+            expect(_panel(page, "tools", "result")).to_have_count(0)
+            expect(drawn).to_have_attribute("data-marks", "0,0,0")
+
+    def test_a_following_tool_follows_the_selection_in_its_panel(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        script.add_tool(Chosen)
+        lines = script.detect()
+        layout = _PANELS_PAGE.replace(
+            "<lsfm-tools ", '<lsfm-tools tools="Chosen line" '
+        )
+        with _parts_page(browser, script, layout) as (page, _):
+            _lines_view(page, len(lines))
+            caption = page.locator("lsfm-tools figcaption")
+
+            _panel(page, "table", "row").nth(2).click()
+            _panel(page, "tools", "run").click()
+
+            expect(caption).to_have_text("Line 2")
+
+            _panel(page, "table", "row").nth(4).click()
+
+            expect(caption).to_have_text("Line 4")
+            expect(
+                page.locator('lsfm-lines [data-testid="tool-marks"]')
+            ).to_have_attribute("data-marks", "0,1,0")
+
+            _panel(page, "tools", "stop").click()
+
+            expect(caption).to_have_count(0)
+
+    def test_the_evaluation_scores_and_colors_the_lines(self, browser: Browser) -> None:
+        script = _session()
+        lines = script.detect()
+        rows = _truth_rows()
+        with _parts_page(browser, script, _PANELS_PAGE) as (page, _):
+            _lines_view(page, len(lines))
+            canvas = page.locator('lsfm-lines [data-testid="canvas"]')
+
+            _panel(page, "evaluation", "truth-file").set_input_files(
+                {
+                    "name": "truth.csv",
+                    "mimeType": "text/csv",
+                    "buffer": _truth_csv(rows),
+                }
+            )
+
+            expect(canvas).to_have_attribute("data-truth", str(len(rows)))
+            _panel(page, "evaluation", "evaluate").click()
+            expected = script.evaluate()
+            expect(_panel(page, "evaluation", "score-f1")).to_have_text(
+                f"{expected.f1:.3f}"
+            )
+            expect(canvas).to_have_attribute("data-colors", "scores")
+
+            _panel(page, "evaluation", "match").click()
+            expect(canvas).to_have_attribute("data-colors", "matches")
+            _panel(page, "evaluation", "truth-row").nth(1).click()
+            expect(canvas).to_have_attribute("data-highlight", re.compile("^1:"))
+
+            script.move_line(0, shift=3.0)
+
+            expect(_panel(page, "evaluation", "scores")).to_be_hidden()
+
+    def test_a_late_score_stays_with_the_session_the_panel_has_left(
+        self, browser: Browser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        release = _hold(monkeypatch, "evaluate")
+        layout = (
+            _PANELS_PAGE + '<lsfm-session id="other" url="{address}"></lsfm-session>'
+        )
+        with _parts_page(browser, script, layout) as (page, sent):
+            _lines_view(page, len(lines))
+            _panel(page, "evaluation", "truth-file").set_input_files(
+                {
+                    "name": "truth.csv",
+                    "mimeType": "text/csv",
+                    "buffer": _truth_csv(_truth_rows()),
+                }
+            )
+            _panel(page, "evaluation", "evaluate").click()
+            _wait_for(page, lambda: _asked(sent, "evaluate") == 1)
+
+            page.evaluate("""() => document.getElementById("other")
+                    .append(document.querySelector("lsfm-evaluation"))""")
+            release.set()
+
+            # the panel is in its new place and both sessions have answered
+            expect(_panel(page, "evaluation", "evaluate")).to_be_enabled()
+            expect(page.locator("lsfm-evaluation")).to_have_attribute(
+                "data-busy", "false"
+            )
+            expect(_panel(page, "evaluation", "scores")).to_be_hidden()
+            canvas = page.locator('lsfm-lines [data-testid="canvas"]')
+            assert canvas.get_attribute("data-colors") is None
+
+    def test_a_long_table_keeps_its_height_and_its_rows_in_view(
+        self, page: Page
+    ) -> None:
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+
+        page.evaluate("""() => {
+                const view = document.createElement("lsfm-table");
+                view.style.width = "500px";
+                view.data = { lines: Array.from({ length: 6000 }, (_, at) => at) };
+                document.body.replaceChildren(view);
+            }""")
+
+        expect(_rows_of(page).first).to_be_visible()
+        assert _rows_of(page).count() < 30
+        box = page.locator("lsfm-table").bounding_box()
+        assert box is not None and box["height"] == 300
+
+    def test_the_example_web_app_shows_its_session(self, browser: Browser) -> None:
+        spec = importlib.util.spec_from_file_location("example_web_app", _EXAMPLE_APP)
+        assert spec is not None and spec.loader is not None
+        example = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(example)
+        script = _session()
+        lines = script.detect()
+
+        with example.serve(script) as address:
+            context = browser.new_context(viewport={"width": 1500, "height": 1000})
+            page = context.new_page()
+            page.set_default_timeout(15_000)
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(address)
+
+            _lines_view(page, len(lines))
+            expect(_panel(page, "detector", "detector")).to_have_value("LsdCC")
+            expect(page.locator('lsfm-tools [data-testid="tool"]')).to_have_attribute(
+                "data-tool", "Optimize position"
+            )
+            _panel(page, "table", "row").nth(2).click()
+            expect(
+                page.locator('lsfm-surface [data-testid="surface"]')
+            ).to_have_attribute("data-line", "2")
+            context.close()
+        assert errors == []
+
+    def test_a_tool_widget_runs_a_step_on_its_session(self, page: Page) -> None:
+        script = _session()
+        lines = script.detect()
+        widget = ToolPanel(script, tools=["Optimize position"])
+        view = _Notebook(page, widget, more=("_part", "height", "data", "tools")).show()
+        expect(view.locator('[data-testid="tool"]')).to_have_count(1)
+
+        view.locator('[data-testid="run"]').click()
+
+        _wait_for(page, lambda: script.steps == ["Optimize position"])
+        expect(view.locator('[data-testid="steps"]')).to_have_text("1 step(s)")
+        assert not np.allclose(_lines_of(script), lines)
+
+    def test_a_tool_widget_shows_results_and_shares_marks(self, page: Page) -> None:
+        script = _session()
+        script.add_tool(Report)
+        script.detect()
+        widget = ToolPanel(script, tools=["Report"])
+        view = _Notebook(page, widget, more=("_part", "height", "data", "tools")).show()
+
+        view.locator('[data-testid="run"]').click()
+
+        expect(view.locator('[data-testid="result"]')).to_have_count(4)
+        _wait_for(page, lambda: "items" in widget.marks)
+
+    def test_a_table_widget_selects_its_line(self, page: Page) -> None:
+        script = _session()
+        script.detect()
+        widget = LineTable(script)
+        view = _Notebook(page, widget, more=("_part", "height", "data")).show()
+
+        view.locator('[data-testid="row"]').nth(3).click()
+
+        _wait_for(page, lambda: widget.selected == 3)
+
+    def test_an_evaluation_widget_shares_what_it_draws(self, page: Page) -> None:
+        script = _session()
+        script.detect()
+        rows = _truth_rows()
+        widget = EvaluationView(script)
+        view = _Notebook(page, widget, more=("_part", "height", "data")).show()
+
+        view.locator('[data-testid="truth-file"]').set_input_files(
+            {
+                "name": "truth.csv",
+                "mimeType": "text/csv",
+                "buffer": _truth_csv(rows),
+            }
+        )
+
+        _wait_for(page, lambda: "truth" in widget.overlay)
+        view.locator('[data-testid="evaluate"]').click()
+        _wait_for(page, lambda: widget.overlay.get("coloredBy") == "scores")
+
+    def test_numbers_are_listed_without_a_session(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        _settled(page)
+        before = len(sent)
+
+        page.evaluate("""() => {
+                const view = document.createElement("lsfm-table");
+                view.style.width = "500px";
+                view.data = { lines: [1, 2, 11, 2, 0, 1, 5, 5, 5, 25, 1, 0] };
+                document.body.replaceChildren(view);
+            }""")
+
+        expect(_rows_of(page)).to_have_count(2)
+        expect(_rows_of(page).first.locator("span").nth(5)).to_have_text("10.0")
+        assert len(sent) == before

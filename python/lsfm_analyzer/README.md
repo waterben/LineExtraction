@@ -17,9 +17,10 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
-Single parts of the front end, the lines, the quality surface and the profile,
-can also be
-used [on their own](#views-on-their-own), in a page or a notebook.
+Single parts of the front end can also be used
+[on their own](#views-on-their-own), in a page or a notebook: the views of the
+lines, the quality surface and the profile, and the panels for the line table,
+the detector's settings, the tools and the evaluation.
 
 A script uses the [session](#usage) directly, and can let the page or a
 notebook follow it: the [live view](#live-view-of-a-script).
@@ -370,6 +371,9 @@ without colors, a gray array or a file of gray values, it raises
 `AnalyzerError`. The colors get their own noise, drawn when such a detector
 first needs it and kept until the image, the scale or the noise changes.
 `prepared_image` is the gray image whatever the detector.
+`session.has_colors` tells whether the loaded image has colors, and
+`session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
+blur applied.
 
 ## Edge segments and the line graph
 
@@ -883,7 +887,8 @@ profiles can hold NaN.
 | --- | --- | --- |
 | `load_image` | [`array`]; one buffer | |
 | `image` | | array `image` |
-| `prepared_image` | | array `prepared_image` |
+| `prepared_image` | | `colored` (whether the image has colors), array `prepared_image` |
+| `color_image` | | array `color_image`, `(h, w, 3)` in RGB |
 | `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
 | `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
 | `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
@@ -1204,26 +1209,17 @@ The page at the server's address is one view on one session:
   profile has the controls disabled.
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
-  highest. The pointer reads the pixel's position and value.
+  highest, unless [`colors`](#display) chooses another map. The pointer reads
+  the pixel's position and value.
 - **Arrows** of the gradient are drawn in green over the image and under the
   lines while `arrows` beside `shown` is ticked, with the values `cell`,
   `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
-  with the image fitted, where a session's default is 1.
-- **Display**, a section that is closed at first, chooses how the lines are
-  drawn: `line color`, orange at first, for lines, normals and marks; `lines`,
-  which hides them, and a hidden line cannot be picked or dragged in the image;
-  `normals`, each from its line's middle, `normal length` image pixels long, 10
-  at first, from 1 to 99; and `marks`, a square at each line's start and an
-  arrowhead at its end. The selected line keeps its own color, and the lines of
-  `Show before` their cyan. `line graph`, off at first, draws [which lines are
-  connected](#edge-segments-and-the-line-graph): a white square where two pieces
-  of one edge meet, a magenta one where edges meet, and magenta strokes to the
-  lines that belong to it, with the counts of both below. `grid`, off at first, draws lines at round image
-  coordinates over the image and under the arrows and lines, 1, 2 or 5 times a
-  power of ten image pixels apart and at least 50 screen pixels, so that zooming
-  in makes them finer. The choices detect nothing and are not stored.
+  with the image fitted, where a session's default is 1. `color` draws them in
+  another color.
+- [**Display**](#display), a section that is closed at first, chooses how the
+  image and the lines are drawn.
 - **Inspect** a line: click it in the image or in the table below. It is marked
   in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
   deviation of the shown image or layer along the line shifted by -5 to 5
@@ -1243,6 +1239,41 @@ to drawing its lines. The page needs a browser with WebGL2. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
+
+### Display
+
+The choices of the section `Display` change what is drawn and nothing else:
+none of them detects, and none is stored. `line graph` asks the session which
+lines are connected.
+
+- **Image.** `image`, ticked at first, shows the image or the layer; without it
+  the lines, arrows and grid stand on the dark background. `in color` draws the
+  image of a color file or array in its colors, with the preprocessing applied;
+  it is disabled for an image without colors. A detector reads them or not as
+  before. `smooth` blends neighboring pixels where the image is zoomed in,
+  where else each pixel is a square of one value.
+- **Colors.** `colors` draws the image or the layer through a color map: `auto`,
+  the image gray and a layer in `jet`; `gray`; `jet`, blue to red; `hot`, black
+  over red and yellow to white; `cold`, black over blue and cyan to white; and
+  `hues`, round the circle of hues, for a layer of angles such as `dir`. An
+  image drawn `in color` keeps its colors.
+- **Lines.** `line color`, orange at first, for lines, normals and marks;
+  `lines`, which hides them, and a hidden line cannot be picked or dragged in
+  the image; `normals`, each from its line's middle, `normal length` image
+  pixels long, 10 at first, from 1 to 99; and `marks`, a square at each line's
+  start and an arrowhead at its end. The selected line keeps its own color, and
+  the lines of `Show before` their cyan.
+- **Grid.** `grid`, off at first, draws lines at round image coordinates over
+  the image and under the arrows and lines, 1, 2 or 5 times a power of ten
+  image pixels apart and at least 50 screen pixels, so that zooming in makes
+  them finer.
+- **Line graph.** `line graph`, off at first, draws [which lines are
+  connected](#edge-segments-and-the-line-graph): a white square where two pieces
+  of one edge meet, a magenta one where edges meet, and magenta strokes to the
+  lines that belong to it, with the counts of both below.
+- **View.** **Fit image** shows the whole image again, and **Zoom to line**
+  brings the selected line into the middle, as large as it fits with a margin
+  of 8 image pixels, at most 64 screen pixels per image pixel.
 
 ### The profile of a line
 
@@ -1433,9 +1464,9 @@ is specified in
 [the viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
 The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
-page itself there and, for the tab `Compare` and the line graph, in
-`compare.ts`, the elements of the [views](#views-on-their-own) in
-`elements.ts`, and what both draw with in the other modules. The committed
+page itself there, the elements of the [views](#views-on-their-own) in
+`elements.ts`, the panels in `panels.ts`, the tab `Compare` and the line graph
+in `compare.ts`, and what they show with in the other modules. The committed
 `static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
@@ -1558,10 +1589,15 @@ for this.
 
 ## Views on their own
 
-The lines, the quality surface and the profile can be put into an application's own page or
-into a notebook without the rest of [the page](#the-page). What they show and
-share is specified in
-[the views spec](../../openspec/specs/analyzer-views/spec.md).
+The parts of [the page](#the-page) can be put one by one into an application's
+own page or into a notebook. A view shows the lines, the quality surface or the
+profile; a panel is the line table, the detector's settings, the tools or the
+evaluation. What they show and share is specified in
+[the views spec](../../openspec/specs/analyzer-views/spec.md). The
+[example web app](../../examples/web_app/README.md) is a page made of them, and
+the
+[example notebook](../../examples/notebooks/demo_web_line_analyzer_parts.ipynb)
+uses them in cells of its own.
 
 ### In a page
 
@@ -1571,12 +1607,15 @@ share is specified in
   <lsfm-lines></lsfm-lines>
   <lsfm-surface></lsfm-surface>
   <lsfm-profile full></lsfm-profile>
+  <lsfm-tools tools="Optimize position"></lsfm-tools>
 </lsfm-session>
 ```
 
-The views inside one `lsfm-session` share its connection, so one session, and
-the selected line: what is clicked in `lsfm-lines` is what `lsfm-surface` and
-`lsfm-profile` show, and the profile's cross-section is marked in the lines.
+The parts inside one `lsfm-session` share its connection, so one session, and
+the selected line: what is clicked in `lsfm-lines` or `lsfm-table` is what
+`lsfm-surface` and `lsfm-profile` show and what a tool works on, and the
+profile's cross-section is marked in the lines. What `lsfm-evaluation` shows of
+the ground truth is drawn in `lsfm-lines`, and a truth line is picked there.
 They detect once between them, and on a [live view](#live-view-of-a-script) they
 follow a script without detecting on their own. The server has to be told the
 page's origin, as for the [HTML element](#html-element).
@@ -1587,6 +1626,20 @@ page's origin, as for the [HTML element](#html-element).
 | `lsfm-lines` | the image or a layer with the lines, which are selected and dragged; an image is dropped on it or chosen | `layer`, `arrows`, `data` |
 | `lsfm-surface` | the quality surface of the selected line, turned with the mouse | `data` |
 | `lsfm-profile` | [the profile](#the-profile-of-a-line) across the selected line and, in full, along it | `full`, `data` |
+| `lsfm-table` | the lines, their ends, length and angle; a row selects its line | `data` |
+| `lsfm-detector` | **Detect**, the preprocessing, the detector with its preset, [profile](#profiles) and parameters | |
+| `lsfm-tools` | the forms of the [tools](#tools), with **Undo** | `tools` |
+| `lsfm-evaluation` | the [ground truth](#ground-truth), the scores and the inspector | |
+
+`lsfm-tools` shows [what a tool shows](#what-a-tool-shows) under its form:
+tables, plots and pictures, and a tool that follows the selection runs again in
+the panel. Marks are drawn in `lsfm-lines`.
+
+A change in `lsfm-detector` detects again, and every part of the session shows
+the new lines. `tools` names the tools of `lsfm-tools`, separated by commas, in
+the order they are shown; without it, all of them are. A name the session has no
+tool of is reported in the panel. The panels change a session and so take no
+numbers.
 
 `lsfm-session` sends the events `lsfm-detect` and `lsfm-select` as the
 [HTML element](#html-element) does. `request` sends one of the
@@ -1599,6 +1652,7 @@ A view also shows numbers of yours and needs no server then. Set its `data`:
 view.data = { image: { pixels, width, height }, lines }; // lsfm-lines
 surface.data = { values, shift: 1, rotation: 1 };       // lsfm-surface
 profile.data = { offsets, mean, deviation };            // lsfm-profile
+table.data = { lines };                                 // lsfm-table
 ```
 
 `pixels` is a `Uint8Array` of gray values, `lines` six numbers per line (`x1,
@@ -1612,26 +1666,40 @@ increasing offsets, one mean and one deviation per offset, and takes values alon
 
 ```python
 import ipywidgets
-from lsfm_analyzer.views import LineView, ProfileView, SurfaceView
+from lsfm_analyzer.views import (
+    DetectorPanel, EvaluationView, LineTable, LineView, ProfileView,
+    SurfaceView, ToolPanel,
+)
 
 lines = LineView(widget.session)  # or any Session with an image
 surface = SurfaceView(widget.session, follow=lines)
 profile = ProfileView(widget.session, follow=lines, full=True)
 ipywidgets.VBox([ipywidgets.HBox([lines, surface]), profile])
 
+ToolPanel(widget.session, tools=["Optimize position"], follow=lines)  # one tool
+LineTable(widget.session, follow=lines)
+DetectorPanel(widget.session)
+EvaluationView(widget.session, follow=lines)  # drawn in the lines
+
 lines.selected = 3  # the surface shows line 3 as well
 LineView(image, segments)  # an image and lines of your own, without a session
 SurfaceView(session.quality_surface(3, shift=2), shift=2)
 mean, deviation = session.profile(3, offsets)
 ProfileView(mean, offsets=offsets, deviation=deviation)
+LineTable(segments)  # your own lines as a table
 ```
 
-A view of a session detects once where the session has an image and no lines,
+A part of a session detects once where the session has an image and no lines,
 and follows it as the [notebook widget](#notebook-widget) does. `follow` links
-the selected line, the shown layer and the mark of a cross-section with those of
-another view of the same session. A `LineView` takes `layer`, `arrows` and
-`height`, a `SurfaceView` `height`, and a `ProfileView` `full` and `height`; all
-have `selected`.
+the selected line, the shown layer, the mark of a cross-section and what an
+evaluation or a tool draws with those of another part of the same session. An
+`EvaluationView` and the marks of a `ToolPanel` reach the lines only where the
+lines follow that part or it follows them, and a truth line is chosen in its list; in a page it can also be clicked
+in the image. A `LineView` takes `layer`, `arrows` and `height`, a
+`ProfileView` `full` and `height`, a `ToolPanel` `tools` and `height`, and the
+others `height`; all have `selected`. A `ToolPanel` adds the
+[installed tools](#tools-of-installed-packages) to its session, and refuses a
+name that is no tool of it.
 
 ### A lost graphics context
 
@@ -1759,6 +1827,27 @@ split for the [views on their own](#views-on-their-own):
 | The same, tiled 4 x 4 | 13,359 | 36 / 39 ms | 44 / 41 ms |
 
 The differences are within what two runs differ by.
+
+From an action to its drawn result with the default detector, `LsdCC`, and the
+same conditions, on 2026-12-28: the full page before and after its source was
+split for the panels, and the
+[example web app](../../examples/web_app/README.md), which shows the same
+session in panels and views side by side. Each value is the median of three runs
+of ten.
+
+| Action | Lines | Full page before / after | Panels |
+| --- | --- | --- | --- |
+| A changed `edge_min_pixels`, detected again | 834 | 45 / 42 ms | 48 ms |
+| `Optimize position` on all lines | 834 | 78 / 77 ms | 77 ms |
+| **Evaluate** against 100 truth lines | 834 | 43 / 45 ms | 42 ms |
+| A changed `edge_min_pixels`, detected again | 13,359 | 100 / 94 ms | 110 ms |
+| `Optimize position` on all lines | 13,359 | 683 / 681 ms | 716 ms |
+| **Evaluate** against 100 truth lines | 13,359 | 101 / 103 ms | 99 ms |
+
+The images are `resources/windmill.jpg` and the same tiled 4 x 4; the changed
+parameter alternates between 10 and 30, which keeps about a twentieth of the
+lines. The script the server serves grew with the panels from 210 to 232 kB,
+51 to 56 kB compressed.
 
 ## Tests
 
