@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import sys
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -947,6 +948,44 @@ class TestBuiltInRuns:
         scope: dict[str, Any] = {"image": square_image()}
         exec(compile(source, "script", "exec"), scope)
         np.testing.assert_array_equal(scope["session"].lines, session.lines)
+
+
+#: The guide of the page for each built-in tool that has values.
+_GUIDES = {
+    "Optimize position": "optimize-position",
+    "Join broken lines": "join-lines",
+    "Filter by significance": "significance",
+}
+
+
+def _stated(value: object) -> str:
+    """Write a default as the guides do."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if isinstance(value, str):
+        return f"`{value}`"
+    if value == 1e-7:
+        return "1e-7"
+    return f"{value:g}"
+
+
+class TestGuides:
+    @pytest.mark.parametrize(("name", "guide"), _GUIDES.items())
+    def test_it_states_every_value_and_its_default(self, name: str, guide: str) -> None:
+        path = Path(__file__).parents[1] / "web" / "guides" / f"{guide}.md"
+        text = path.read_text(encoding="utf-8")
+        tool = next(tool for tool in Session().tools() if tool.name == name)
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in text[text.index("## Values") :].splitlines()
+            if line.startswith("| `")
+        ]
+
+        stated = {row[0].strip("`"): row[1] for row in rows}
+
+        assert stated == {
+            value.name: _stated(value.default) for value in tool.parameters
+        }
 
 
 if __name__ == "__main__":

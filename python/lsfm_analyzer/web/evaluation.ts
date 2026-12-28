@@ -7,6 +7,7 @@
 import type { Canvas } from "./canvas";
 import { control, save, show } from "./controls";
 import { distanceSquared, sameNumbers } from "./geometry";
+import { guideButton } from "./guides";
 import { Latest, type Wanted } from "./latest";
 import { Rows } from "./table";
 import { textOf, type Header, type Reply } from "./transport";
@@ -960,13 +961,13 @@ export const EVALUATION_HTML = `      <fieldset>
         </div>
       </div>
       <fieldset>
-        <legend>Scores</legend>
+        <legend>Scores ${guideButton("scores")}</legend>
         <div data-testid="threshold-value"></div>
         <button type="button" data-testid="evaluate">Evaluate</button>
         <dl class="properties" data-testid="scores" hidden></dl>
       </fieldset>
       <fieldset>
-        <legend>Ground Truth Inspector</legend>
+        <legend>Ground Truth Inspector ${guideButton("inspector")}</legend>
         <div data-testid="checks"></div>
         <div class="buttons">
           <button type="button" data-testid="match">Match</button>

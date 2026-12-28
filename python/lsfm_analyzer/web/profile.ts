@@ -5,6 +5,7 @@
  */
 
 import { choice, control, short, show } from "./controls";
+import { guideButton } from "./guides";
 import { Latest, type Wanted } from "./latest";
 import type { Header, Reply } from "./transport";
 
@@ -211,7 +212,8 @@ function drawAlong(
 }
 
 /** The markup of the view; the box that asks for the full profile is the host's. */
-export const PROFILE_HTML = `        <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
+export const PROFILE_HTML = `        ${guideButton("line-profile", true)}
+        <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
         <div class="values" data-testid="profile-values" hidden></div>
         <canvas data-testid="profile"></canvas>
         <canvas data-testid="along" hidden></canvas>

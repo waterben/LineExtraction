@@ -78,14 +78,17 @@ py_library(
     ],
 )
 
-# The page as one module, from its TypeScript source. The committed
+# The page as one module, from its TypeScript source and the guides. The committed
 # static/viewer.js is a copy of it, so that neither the server nor a build of
 # the wheel depends on it; `web` in .agents/project.toml writes the copy and
 # `web-check` fails where it differs. --preserve-symlinks keeps the paths in
 # the output those of the workspace, not of where Bazel's sandbox links to.
 genrule(
     name = "viewer_bundle",
-    srcs = ["web/tsconfig.json"] + glob(["web/**/*.ts"]),
+    srcs = ["web/tsconfig.json"] + glob([
+        "web/**/*.md",
+        "web/**/*.ts",
+    ]),
     outs = ["bundle/viewer.js"],
     cmd = " ".join([
         "$(execpath //tools/bazel/esbuild)",
@@ -94,6 +97,8 @@ genrule(
         "--format=esm",
         "--target=es2022",
         "--charset=utf8",
+        # the guides are text the bundle holds
+        "--loader:.md=text",
         "--preserve-symlinks",
         "--tsconfig=$(execpath web/tsconfig.json)",
         "--log-level=warning",
@@ -198,6 +203,8 @@ py_test(
 py_test(
     name = "test_tools",
     srcs = ["tests/test_tools.py"],
+    # the tools' guides are checked against the tools
+    data = glob(["web/guides/*.md"]),
     main = "tests/test_tools.py",
     deps = [
         ":lsfm_analyzer",

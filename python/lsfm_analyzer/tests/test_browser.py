@@ -1439,14 +1439,109 @@ class TestColumns:
         expect(cells.nth(1)).to_have_text(f"{x1:.1f}")
 
 
-class TestHelp:
-    def test_it_is_closed_until_asked_for(self, page: Page) -> None:
-        text = page.get_by_text("The mean gradient of the selected line")
-        expect(text).to_be_hidden()
+def _box(page: _Holder, name: str) -> dict[str, float]:
+    """Where an element of the front end stands."""
+    box: dict[str, float] | None = _part(page, name).bounding_box()
+    assert box is not None
+    return box
+
+
+class TestGuides:
+    def test_help_is_closed_until_asked_for(self, page: Page) -> None:
+        entry = _part(page, "help-arrows")
+        expect(entry).to_be_hidden()
 
         _part(page, "help-summary").click()
 
-        expect(text).to_be_visible()
+        expect(entry).to_be_visible()
+
+    def test_every_guide_opens_with_its_title_and_no_marks_left(
+        self, page: Page
+    ) -> None:
+        _part(page, "help-summary").click()
+        entries = page.locator('[data-testid^="help-"].guide-link')
+        panel = _part(page, "guide-panel")
+        written = sorted((_STATIC.parent / "web" / "guides").glob("*.md"))
+        assert entries.count() == len(written)
+        for entry in entries.all():
+            entry.click()
+
+            expect(panel.locator("h2")).to_have_text(entry.inner_text())
+            # the drawings in fenced blocks may hold any of these
+            shown = panel.evaluate("""panel => {
+                    const text = panel.querySelector(".guide-text").cloneNode(true);
+                    text.querySelectorAll("pre").forEach(block => block.remove());
+                    return text.textContent;
+                }""")
+            for mark in ("**", "](", "| ", "## ", "```", "`"):
+                assert mark not in shown, (entry.inner_text(), mark)
+
+    def test_it_stands_beside_its_part_until_closed(self, page: Page) -> None:
+        panel = _part(page, "guide-panel")
+
+        _part(page, "guide-detector").click()
+
+        expect(panel.locator("h2")).to_have_text("Detector and parameters")
+        box = _box(page, "guide-panel")
+        assert box["x"] + box["width"] <= _box(page, "detector")["x"]
+        _part(page, "detector").select_option("LsdCC")  # the controls stay usable
+        expect(panel).to_be_visible()
+
+        page.keyboard.press("Escape")
+
+        expect(panel).to_have_count(0)
+
+    def test_it_makes_way_for_controls_that_grow(self, page: Page) -> None:
+        _part(page, "guide-detector").click()
+
+        _part(page, "tab-evaluate").click()
+
+        _wait_for(
+            page,
+            lambda: (
+                _box(page, "guide-panel")["x"] + _box(page, "guide-panel")["width"]
+                <= _box(page, "panel-evaluate")["x"]
+            ),
+        )
+
+    def test_its_button_closes_it_again(self, page: Page) -> None:
+        _part(page, "guide-arrows").click()
+        expect(_part(page, "guide-panel")).to_be_visible()
+
+        _part(page, "guide-arrows").click()
+
+        expect(_part(page, "guide-panel")).to_have_count(0)
+
+    def test_a_link_leads_to_another_guide(self, page: Page) -> None:
+        _part(page, "guide-detector").click()
+        panel = _part(page, "guide-panel")
+
+        panel.get_by_role("button", name="Profile").click()
+
+        expect(panel.locator("h2")).to_have_text("Profile sliders")
+        _part(page, "guide-close").click()
+        expect(panel).to_have_count(0)
+
+    def test_each_part_has_its_guide(self, page: Page) -> None:
+        def title(button: str) -> str:
+            _part(page, button).click()
+            return str(_part(page, "guide-panel").locator("h2").inner_text())
+
+        assert title("guide-line-profile") == "Line profile"
+        _part(page, "show-surface").click()
+        assert title("guide-quality-surface") == "Quality surface"
+        _part(page, "tab-lines").click()
+        assert title("guide-lines") == "Editing lines"
+        for name, guide in (
+            ("Optimize position", "optimize-position"),
+            ("Join broken lines", "join-lines"),
+            ("Filter by significance", "significance"),
+        ):
+            _line_tool(page, name).locator("summary").click()
+            assert title(f"guide-{guide}") == name
+        _part(page, "tab-evaluate").click()
+        assert title("guide-scores") == "Scores against ground truth"
+        assert title("guide-inspector") == "Ground truth inspector"
 
 
 class TestInspect:
@@ -5741,6 +5836,28 @@ class TestParts:
             page.locator('lsfm-profile [data-testid="position"]').fill("100")
             expect(value).not_to_have_text(str(before))
             assert _asked(sent, "detect") == 0
+
+    def test_a_part_opens_its_guide_and_a_page_can_hide_the_button(
+        self, page: Page
+    ) -> None:
+        expect(_part(page, "status")).to_contain_text("Choose an image")
+        page.evaluate("""() => {
+                const part = document.createElement("lsfm-detector");
+                part.style.width = "340px";
+                document.body.replaceChildren(part);
+            }""")
+        button = page.locator('lsfm-detector [data-testid="guide-detector"]')
+        panel = page.locator('lsfm-detector [data-testid="guide-panel"]')
+
+        button.click()
+
+        expect(panel.locator("h2")).to_have_text("Detector and parameters")
+        page.keyboard.press("Escape")
+        expect(panel).to_have_count(0)
+
+        page.add_style_tag(content="lsfm-detector::part(guide) { display: none; }")
+
+        expect(button).to_be_hidden()
 
     def test_a_profile_of_numbers_is_drawn_without_a_session(self, page: Page) -> None:
         sent = _sent_frames(page)

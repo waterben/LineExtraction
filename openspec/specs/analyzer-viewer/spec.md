@@ -340,8 +340,16 @@ The front end SHALL let a person have the line table state each line's distance 
 - **THEN** each row states distance, normal, center and length
 
 ### Requirement: The page explains its parts
-The front end SHALL offer a help section that states what each part of the page does.
+The front end SHALL offer a guide for each of its parts and built-in line tools,
+opened by a button beside the part and listed in a help section. A guide SHALL
+describe what the front end does, state for each built-in tool every value with its
+default, and stay open while the part is used.
 
 #### Scenario: Help is opened
 - **WHEN** a person opens the help
-- **THEN** each part is described
+- **THEN** every guide is listed with what it is about
+
+#### Scenario: A guide beside its part
+- **WHEN** a person presses the guide button of a part
+- **THEN** its guide opens beside the part and leaves the controls usable
+- **AND** Escape, the guide's close button or the same button closes it

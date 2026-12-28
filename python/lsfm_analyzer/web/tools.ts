@@ -1,6 +1,7 @@
 /** The forms of the session's tools. */
 
 import type { Parameter } from "./detector";
+import { guideButton, TOOL_GUIDES } from "./guides";
 
 /** A tool of the session, and one of its values. */
 export interface ToolInfo {
@@ -103,6 +104,10 @@ export function fillTool(
   description.className = "description";
   description.textContent = tool.description;
   box.append(title, description);
+  const guide = TOOL_GUIDES[tool.name];
+  if (guide !== undefined) {
+    description.insertAdjacentHTML("beforeend", ` ${guideButton(guide)}`);
+  }
   const inputs = tool.parameters.map((value) => {
     const input = valueControl(value);
     const label = document.createElement("label");
