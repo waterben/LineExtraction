@@ -23,9 +23,11 @@ Options considered:
 A part is an HTML element, or the same code rendered by a notebook widget, that
 draws into a shadow root of its own. Parts of one session share a
 `SessionLink`, which holds the data they show and the view state that links
-them: the selected line, the layer shown and the position of the cross-section.
-A link also holds numbers that are handed to it, without a transport, so that a
-part needs no session. No part talks to another one.
+them: the selected line, the layer shown, the position of the cross-section and
+what an evaluation draws over the picture. A part that changes the session asks
+through the link, which sends one change after another and reads once after
+each. A link also holds numbers that are handed to it, without a transport, so
+that a part needs no session. No part talks to another one.
 
 The full page keeps its own state and uses the same drawing code as the parts.
 
@@ -35,4 +37,5 @@ The full page keeps its own state and uses the same drawing code as the parts.
 - What the full page and the parts draw stays the same code, but how the full
   page reads its session does not come from the link.
 - Parts of one notebook widget each have a session link of their own; Python
-  links their selections.
+  links their selections, the mark of a cross-section and what an evaluation
+  draws.

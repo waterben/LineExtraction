@@ -4,7 +4,7 @@
  * selection.
  */
 
-import type { Header, Reply } from "./viewer";
+import type { Header, Reply } from "./transport";
 
 /** What the results need of the view they are part of. */
 export interface ResultsHost {
@@ -69,7 +69,7 @@ interface Picture {
   channels: number;
 }
 
-interface Marks {
+export interface Marks {
   type: "marks";
   title: string;
   color: string;
@@ -515,7 +515,7 @@ function figureOf(result: Result): HTMLElement {
 }
 
 /** Marks of results, drawn on a canvas of their own over the image. */
-class MarksLayer {
+export class MarksLayer {
   private readonly canvas = make("canvas", "tool-marks");
   private marks: Marks[] = [];
   private view = { scale: 1, left: 0, top: 0, width: 0, height: 0 };
@@ -632,25 +632,17 @@ export class ToolResults {
   private readonly followed = new Map<string, Followed>();
   /** Where each tool's results go, beside its controls. */
   private readonly areas = new Map<string, HTMLElement>();
-  private readonly marks: MarksLayer;
   /** Counts the changes of the lines, which outdate what follows them. */
   private version = 0;
 
   /**
    * @param host - The view that shows them.
-   * @param stage - Holds the image's canvas; gets the marks' over it.
+   * @param marks - Draws the marks of all tools over the image.
    */
   constructor(
     private readonly host: ResultsHost,
-    stage: HTMLElement,
-  ) {
-    this.marks = new MarksLayer(stage);
-  }
-
-  /** Follow the image's view, all in the canvas's own pixels. */
-  place(...view: Parameters<MarksLayer["place"]>): void {
-    this.marks.place(...view);
-  }
+    private readonly marks: Pick<MarksLayer, "show">,
+  ) {}
 
   /** A new area for a tool's results, to go with its controls. */
   area(name: string): HTMLElement {

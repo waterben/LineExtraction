@@ -30,15 +30,21 @@ To repeat a figure of the thesis exactly, use that release.
   surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
   in a page or a notebook
   ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile
-  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)).
+  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)). The line table,
+  the detector's settings, the tools and the evaluation against ground truth are parts of
+  their own too, with an
+  [example web app](../examples/web_app/README.md)
+  ([164](https://github.com/waterben/LineExtraction/pull/164)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),
   [141](https://github.com/waterben/LineExtraction/pull/141)).
-- **Stereo reconstruction in Python:** `reconstruct_lines_stereo` matches and
-  triangulates the lines of a stereo pair
+- **[Stereo reconstruction in Python](concepts/stereo-lines.md):**
+  `reconstruct_lines_stereo` and the analyzer's `Pair` match and triangulate the lines
+  of a stereo pair
   ([36](https://github.com/waterben/LineExtraction/pull/36),
-  [121](https://github.com/waterben/LineExtraction/pull/121)).
+  [121](https://github.com/waterben/LineExtraction/pull/121),
+  [159](https://github.com/waterben/LineExtraction/pull/159)).
 
 ## Different results
 
@@ -101,3 +107,9 @@ To repeat a figure of the thesis exactly, use that release.
 - **Interpolation outside the image** takes the value of the border instead of
   extrapolating. Rounding to the nearest pixel, which LBD uses, always did
   ([104](https://github.com/waterben/LineExtraction/pull/104)).
+- **`reconstruct_lines_stereo`** takes a match's left line from the match. After the
+  first line without a candidate, every match named another one
+  ([159](https://github.com/waterben/LineExtraction/pull/159)).
+- **`StereoPlane`** gives segments for level image lines. It refused them also where the
+  cameras are one above the other, and their depth is seen
+  ([159](https://github.com/waterben/LineExtraction/pull/159)).

@@ -41,3 +41,4 @@ pull request description, not an ADR.
 | [0105](0105-analyzer-front-end-bundle.md) | The analyzer's page is bundled by a pinned esbuild | Accepted |
 | [0106](0106-analyzer-tool-results.md) | A tool of the analyzer shows results as data of fixed kinds | Accepted |
 | [0107](0107-analyzer-views.md) | The analyzer's parts are elements that share one link to a session | Accepted |
+| [0108](0108-analyzer-stereo-pair.md) | A pair of pictures is two sessions of the analyzer and what lies between them | Accepted |
