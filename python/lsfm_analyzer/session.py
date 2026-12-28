@@ -131,6 +131,9 @@ _MAX_POINTS = 10_000_000
 _MAX_LINE_SAMPLES = 10_000_000
 _MAX_PROFILE_SAMPLES = 100_000_000
 
+#: The parameters that are switches although a detector takes a whole number.
+_INT_SWITCHES = frozenset({"validate"})
+
 #: A line of at most this many pixels has no length.
 _MIN_LENGTH = 1e-9
 
@@ -1030,7 +1033,7 @@ class Session:
         values: dict[str, object] = {}
         for entry in entries:
             name, value = str(entry["name"]), entry["value"]
-            if isinstance(value, bool) and name in current:
+            if isinstance(value, bool) and name in _INT_SWITCHES and name in current:
                 if current[name].type_name == "int":
                     value = int(value)
             values[name] = value

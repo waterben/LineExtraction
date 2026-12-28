@@ -1,5 +1,14 @@
 # Review
 
+## 2026-12-28 -- fresh-context reviewer (task loop) -- 6f9b43a.. -- WP-004 lsfm-contrib brings its detectors
+
+- fix: a boolean in a preset or profile set any whole-number parameter. Only
+  the switch `validate` takes one.
+- fix: the README's list of contrib wrappers missed the SUSAN variant.
+- decide: `third-party/contrib/README.md` still says in two places that the
+  wheel and SUSAN's users are the old modules; the approval covered the table
+  only. Asked.
+
 ## 2026-12-28 -- fresh-context reviewer (task loop) -- 916f3d2.. -- WP-003 The page shows them
 
 No finding.
