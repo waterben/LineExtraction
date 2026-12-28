@@ -1025,6 +1025,45 @@ class Session:
         self._detector = name
         self._drop_lines()
 
+    def fork(self, detector: str | None = None) -> Session:
+        """Open a further session on the image of this one.
+
+        The new session reads the same prepared image, the same noise included,
+        and has the preprocessing, the detectors, the ground truth and the
+        preset file of this one. Its detector has the values the detector has
+        here. It has no lines, steps or added tools. Nothing it does changes
+        this session, so a detector can be tried while the lines stay.
+
+        :param detector: One of :attr:`detectors`, ``None`` for the chosen one.
+        :return: The new session.
+        :raises AnalyzerError: If the detector is not offered or cannot be made.
+        """
+        name = self._detector if detector is None else detector
+        if name not in self.detectors:
+            offered = ", ".join(self.detectors)
+            raise AnalyzerError(f"unknown detector {name!r}, one of {offered}")
+        other = Session(preset_file=self._preset_file)
+        other._factories = dict(self._factories)
+        other.set_detector(name)
+        if name in self._instances:
+            values = self._instances[name].values()
+            made = other._instances[name]
+            for key, value in made.values().items():
+                if values[key].value != value.value:
+                    _set(made, key, values[key].value)
+        # the colors get their noise here, so every fork reads the same
+        if name in _COLOR_DETECTORS and self._color is not None:
+            self._colored()
+        # an image's array is replaced, never written into, so it can be shared
+        other._image, other._noisy = self._image, self._noisy
+        other._prepared = self._prepared
+        other._color, other._noisy_color = self._color, self._noisy_color
+        other._prepared_color = self._prepared_color
+        other._preprocessing = self._preprocessing
+        other._truth = dict(self._truth)
+        other._truth_image = self._truth_image
+        return other
+
     def parameters(self) -> list[Parameter]:
         """List the parameters of the chosen detector, sorted by name.
 

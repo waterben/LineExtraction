@@ -21,7 +21,10 @@ if "LSFM_ANALYZER_WHEEL" not in os.environ:
 #: The package's files in the wheel: the modules, the front end and the presets.
 _PACKAGE = {
     "__init__.py",
+    "comparison.py",
+    "parameter_search.py",
     "presets/lsd_presets.json",
+    "presets/lsd_search_spaces.json",
     "protocol.py",
     "py.typed",
     "server.py",

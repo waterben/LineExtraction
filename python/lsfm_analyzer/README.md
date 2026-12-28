@@ -315,6 +315,98 @@ without colors, a gray array or a file of gray values, it raises
 first needs it and kept until the image, the scale or the noise changes.
 `prepared_image` is the gray image whatever the detector.
 
+## Comparing detectors
+
+`compare` runs several detectors on the prepared image of a session, each in a
+fork of it, so the session, its lines and its values stay:
+
+```python
+from lsfm_analyzer import Candidate, compare
+
+entries = compare(
+    session,
+    ["LsdCC", Candidate("LsdEL", preset="accurate")],
+    repeats=3,  # the shortest of three times
+)
+for entry in entries:
+    entry.candidate.detector, entry.parameters, entry.error
+    entry.lines, entry.length, entry.seconds  # (n, 6), pixels, seconds
+    entry.evaluation  # the scores above, None without chosen ground truth
+    entry.coverage  # the scores by length, None likewise
+```
+
+Without candidates, every detector of the session runs. A candidate starts with
+the values the session holds for its detector, then takes its `preset` and its
+`values`. Every candidate reads the same prepared image, with the same noise.
+A detector that fails, such as `LsdEL RCMG` on a gray image, has an entry whose
+`error` says why. `progress(done, total, entry)` is called after each one, and
+`cancelled()` is asked before each one; once it is true, the entries so far are
+returned.
+
+`session.fork(detector=None)` gives the further session itself, to try a
+detector without losing the lines.
+
+### Coverage
+
+`coverage(lines, truth, max_distance=2.0, max_angle=10.0)` gives the
+`precision`, `recall` and `f1` of `le_algorithm.CoverageMeasure`, which counts
+the length that lines and truth lines share, and the lengths of both sets. A
+line found in pieces counts for what the pieces cover. The truth has to mark
+every line: otherwise each other line a detector finds counts against its
+precision. The sets may make at most 20,000,000 pairs.
+
+## Parameter search
+
+`search_parameters` tries values of a detector's parameters and scores each
+configuration against ground truth, with `le_algorithm.ParamOptimizer`:
+
+```python
+from lsfm_analyzer import Range, search_parameters, search_space
+
+found = search_parameters(session, samples=200)  # the chosen detector
+found.best.values, found.best.score, found.best.lines
+found.apply(session)  # chooses the detector and sets the values
+
+space = {"edge_min_pixels": Range(5, 50, 5), "nms_th_low": Range(0.01, 0.1, 0.01)}
+found = search_parameters(session, space, strategy="grid", metric="recall")
+```
+
+| Value (default) | Meaning |
+| --- | --- |
+| `space` (`search_space(detector)`) | the ranges by parameter name; other parameters keep the session's values |
+| `detector` (the chosen one) | the detector to search |
+| `images` (the session's image) | pairs of an image and its truth lines, rows `x1, y1, x2, y2`; a configuration scores the mean over them |
+| `strategy` (`random`) | `random` tries `samples` configurations from `seed`, `grid` every step of every range |
+| `samples` (100), `seed` (42) | of a random search; a seed of 0 gives a new one each time |
+| `metric` (`f1`) | or `precision`, or `recall` |
+| `measure` (`endpoints`) | whole lines by their end points, as `evaluate` does, or `coverage` by length |
+| `threshold` (5) | the end point distance of a pair in pixels |
+
+`found.baseline` is what the session's own values score: the search did better
+where `found.best.score` is higher. A random search of a few hundred samples can
+miss values near the ends of a range.
+
+`found.trials` holds every configuration that ran, the best first, with
+`values`, `score`, `precision`, `recall`, `f1` and the mean count of `lines`.
+A configuration the detector refuses is counted in `found.failed`, with the
+first reason in `found.error`. `progress(done, total, best_score)` is called
+after each configuration. `cancelled()` is asked before each detection; once it
+is true, the search gives the configurations it ran on every image, and
+`found.cancelled` says so. A front end that runs the search on its own thread
+passes `threading.Event().is_set`.
+
+A range is `Range(low, high, step)`. The parameter's type says how it is read: a
+whole number takes whole values, a switch tries both, and text cannot be
+searched. A search takes at most 100,000 configurations.
+
+The default spaces are those of
+[`lsd_search_spaces.json`](../../resources/presets/lsd_search_spaces.json), which
+the preset optimizer searches too. `LsdED`, `LsdES`, `LsdHough` and added
+detectors of other names have none, so their space has to be given.
+
+A search for the best scores on one image fits that image. To find settings for
+a kind of image, give several of them in `images`.
+
 ## Profiles
 
 A profile sets a detector's main parameters from four values of 0 to 100,

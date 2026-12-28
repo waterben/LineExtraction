@@ -68,6 +68,12 @@ Every detector tries `--samples` random parameter sets of its whole search space
 and then as many again near the best three. The presets are chosen among all of
 them. `--jobs` shares the images between processes without changing the result.
 
+The search spaces are in
+[`lsd_search_spaces.json`](../../resources/presets/lsd_search_spaces.json): per
+detector the parameters with their type, ends and step. The parameter search of
+[`lsfm_analyzer`](../../python/lsfm_analyzer/README.md#parameter-search) reads
+the same file.
+
 The variants (`"LsdEL SUSAN"`, `"LsdEL PCLG"`, ...) differ from `LsdEL` only in what
 finds the edges, but every gradient, quadrature filter and phase congruency has a
 magnitude of its own and needs thresholds of its own. The `el_variants` module

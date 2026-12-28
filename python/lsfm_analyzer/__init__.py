@@ -21,6 +21,9 @@ Usage::
     session.load_ground_truth(csv_file_bytes)  # to measure the lines against
     scores = session.evaluate()  # precision, recall, and each line's partner
     found = session.match_ground_truth()  # found.pairs and found.values
+    entries = compare(session, ["LsdCC", "LsdEL"])  # several detectors
+    best = search_parameters(session, samples=200)  # against the ground truth
+    best.apply(session)
 
 A front end asks the same through :class:`RequestHandler`, a header and binary
 buffers in and out.
@@ -28,6 +31,20 @@ buffers in and out.
 
 from __future__ import annotations
 
+from lsfm_analyzer.comparison import (
+    Candidate,
+    ComparisonEntry,
+    Coverage,
+    compare,
+    coverage,
+)
+from lsfm_analyzer.parameter_search import (
+    Range,
+    SearchOutcome,
+    Trial,
+    search_parameters,
+    search_space,
+)
 from lsfm_analyzer.protocol import RequestHandler
 from lsfm_analyzer.session import (
     DETECTORS,
@@ -59,7 +76,10 @@ __all__ = [
     "DETECTORS",
     "PRESETS",
     "AnalyzerError",
+    "Candidate",
     "Choice",
+    "ComparisonEntry",
+    "Coverage",
     "Evaluation",
     "Flag",
     "Integer",
@@ -72,10 +92,17 @@ __all__ = [
     "Preprocessing",
     "ProfileSuggestion",
     "QualitySurface",
+    "Range",
     "RequestHandler",
+    "SearchOutcome",
     "Session",
     "Tool",
     "ToolInfo",
     "ToolParameter",
     "ToolView",
+    "Trial",
+    "compare",
+    "coverage",
+    "search_parameters",
+    "search_space",
 ]

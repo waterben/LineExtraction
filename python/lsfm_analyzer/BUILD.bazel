@@ -8,6 +8,8 @@ py_library(
     name = "lsfm_analyzer",
     srcs = [
         "__init__.py",
+        "comparison.py",
+        "parameter_search.py",
         "protocol.py",
         "session.py",
         "tools.py",
@@ -15,6 +17,7 @@ py_library(
     data = [
         "py.typed",
         "//resources:presets",
+        "//resources:search_spaces",
     ],
     imports = [".."],
     deps = [
@@ -69,6 +72,7 @@ filegroup(
         "static/index.html",
         "static/viewer.js",
         ":packaged_presets",
+        ":packaged_search_spaces",
     ],
 )
 
@@ -76,6 +80,13 @@ genrule(
     name = "packaged_presets",
     srcs = ["//resources:presets"],
     outs = ["presets/lsd_presets.json"],
+    cmd = "cp $< $@",
+)
+
+genrule(
+    name = "packaged_search_spaces",
+    srcs = ["//resources:search_spaces"],
+    outs = ["presets/lsd_search_spaces.json"],
     cmd = "cp $< $@",
 )
 
@@ -170,5 +181,28 @@ py_binary(
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
         "@pip//pillow",
+    ],
+)
+
+py_test(
+    name = "test_comparison",
+    srcs = ["tests/test_comparison.py"],
+    main = "tests/test_comparison.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_parameter_search",
+    srcs = ["tests/test_parameter_search.py"],
+    main = "tests/test_parameter_search.py",
+    deps = [
+        ":lsfm_analyzer",
+        "//libs/lsd/python:le_lsd_py",
+        "@pip//numpy",
+        "@pip//pytest",
     ],
 )
