@@ -2109,6 +2109,29 @@ class Crowd(Tool):
         return Marks(segments=[[60, 45, 120, 45]] * 6_000, color="#00ff00")
 
 
+class Shorten(Tool):
+    """Drop the last line and count the rest."""
+
+    name = "Shorten"
+
+    def run(self, view: ToolView) -> tuple[Lines, Table]:
+        lines = view.lines[:-1]
+        return Lines(lines), Table({"lines": [len(lines)]})
+
+
+class Once(Tool):
+    """Drop the last line, the first time only."""
+
+    name = "Once"
+    runs: list[None] = []
+
+    def run(self, view: ToolView) -> Lines:
+        self.runs.append(None)
+        if len(self.runs) > 1:
+            raise RuntimeError("only once")
+        return Lines(view.lines[:-1])
+
+
 class Chosen(Tool):
     """State the selected line."""
 
@@ -2246,6 +2269,30 @@ class TestResults:
         _row(page, 4).click()
         _settled(page)
         expect(_part(tool, "result")).to_have_count(0)
+
+    def test_a_repetition_that_fails_partway_keeps_what_ran(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Once, "runs", [])
+        _offer(monkeypatch, Shorten, Once)
+        page.reload()
+        _load(page)
+        _part(page, "tab-tools").click()
+        tool = _tool(page, "Shorten")
+        for name in ("Shorten", "Once"):
+            _part(_tool(page, name), "run").click()
+            _settled(page)
+        _part(page, "tab-detect").click()
+        _part(page, "detect").click()
+        _settled(page)
+        expect(_part(tool, "result")).to_have_count(0)
+
+        _part(page, "tab-lines").click()
+        _part(page, "repeat").click()
+
+        expect(_part(page, "error")).to_contain_text("only once")
+        _settled(page)
+        expect(_part(tool, "result")).to_have_count(1)
 
     def test_results_from_python_reach_an_open_view(self, page: Page) -> None:
         widget = AnalyzerWidget(_pixels())

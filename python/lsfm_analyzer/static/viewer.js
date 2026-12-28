@@ -3458,6 +3458,7 @@ var Viewer = class {
   async showAnew() {
     try {
       this.showFound(await this.ask({ op: "lines" }), true);
+      this.results.read(await this.ask({ op: "tool_results" }));
     } catch {
     }
   }

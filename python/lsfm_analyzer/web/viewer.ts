@@ -3451,6 +3451,7 @@ class Viewer {
   private async showAnew(): Promise<void> {
     try {
       this.showFound(await this.ask({ op: "lines" }), true);
+      this.results.read(await this.ask({ op: "tool_results" }));
     } catch {
       // the error that cut the change short is the one to report
     }
