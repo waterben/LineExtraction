@@ -12,7 +12,8 @@ The script of the front end SHALL define the elements `lsfm-session`,
 its one connection and session, SHALL detect once between them where the session
 has an image and no lines, and SHALL share the selected line. A view that is told
 of a change of the session SHALL read it and SHALL NOT detect or change anything
-on its own. A dragged line SHALL be a step of the session.
+on its own. A refresh of a notebook view SHALL also detect where the session has
+no lines. A dragged line SHALL be a step of the session.
 
 #### Scenario: A line is selected in one view
 - **WHEN** a line is clicked in the view of the lines

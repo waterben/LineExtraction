@@ -185,6 +185,16 @@ export class LinesPart extends Part {
     void this.showArrows();
   }
 
+  override bind(link: SessionLink | null): void {
+    if (link !== this.link) {
+      // another link counts its images and layers from the start again
+      this.drawn = "";
+      this.version = -1;
+      this.arrowsOf = "";
+    }
+    super.bind(link);
+  }
+
   override dispose(): void {
     super.dispose();
     this.canvas.dispose();
@@ -222,14 +232,17 @@ export class LinesPart extends Part {
     if (link === null) {
       return;
     }
-    const name = link.detected ? link.layer : "image";
-    const key = `${link.version}:${link.generation}:${name}`;
+    const wanted = () =>
+      `${link.version}:${link.generation}:${link.detected ? link.layer : "image"}`;
+    const key = wanted();
     if (this.drawn === key) {
       return;
     }
+    const name = link.detected ? link.layer : "image";
     try {
       const picture = await link.picture();
-      if (picture === null || this.link !== link) {
+      // another one may have been chosen meanwhile
+      if (picture === null || this.link !== link || wanted() !== key) {
         return;
       }
       if (link.version !== this.version) {
@@ -258,7 +271,7 @@ export class LinesPart extends Part {
     this.arrowsOf = key;
     try {
       const reply = await link.ask({ op: "arrows", ...ARROWS });
-      if (this.arrowsOf === key) {
+      if (this.link === link && this.arrowsOf === key) {
         this.canvas.setArrows(new Float32Array(reply.buffers[0]));
       }
     } catch (error) {

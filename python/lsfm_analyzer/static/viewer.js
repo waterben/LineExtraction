@@ -1226,7 +1226,7 @@ var SessionLink = class {
   pictures = null;
   /** Whether a change that is told of is being read. */
   syncing = false;
-  /** Whether such a read is due, and if so whether it keeps the selection. */
+  /** The read that is due: whether it keeps the selection, and detects. */
   due = null;
   /** The read a view asks for when it first binds. */
   opened = null;
@@ -1274,9 +1274,18 @@ var SessionLink = class {
     this.opened ??= this.run(() => this.read(false, true));
     return this.opened;
   }
-  /** Read the session anew, which something else has changed. */
-  sync(edited) {
-    this.due = edited && (this.due ?? true);
+  /**
+   * Read the session anew, which something else has changed.
+   *
+   * @param edited - Whether the selection stays while the number of lines does.
+   * @param detects - Whether to detect where there is an image and no lines,
+   *   which the kernel's refresh asks for.
+   */
+  sync(edited, detects = false) {
+    this.due = {
+      edited: edited && (this.due?.edited ?? true),
+      detects: detects || (this.due?.detects ?? false)
+    };
     if (!this.syncing) {
       void this.follow();
     }
@@ -1373,9 +1382,9 @@ var SessionLink = class {
     this.syncing = true;
     this.tell("status");
     while (this.due !== null) {
-      const edited = this.due;
+      const { edited, detects } = this.due;
       this.due = null;
-      await this.run(() => this.read(edited, false));
+      await this.run(() => this.read(edited, detects));
     }
     this.syncing = false;
     this.tell("status");
@@ -2027,6 +2036,14 @@ var LinesPart = class extends Part {
     this.arrows = wanted;
     void this.showArrows();
   }
+  bind(link) {
+    if (link !== this.link) {
+      this.drawn = "";
+      this.version = -1;
+      this.arrowsOf = "";
+    }
+    super.bind(link);
+  }
   dispose() {
     super.dispose();
     this.canvas.dispose();
@@ -2061,14 +2078,15 @@ var LinesPart = class extends Part {
     if (link === null) {
       return;
     }
-    const name = link.detected ? link.layer : "image";
-    const key = `${link.version}:${link.generation}:${name}`;
+    const wanted = () => `${link.version}:${link.generation}:${link.detected ? link.layer : "image"}`;
+    const key = wanted();
     if (this.drawn === key) {
       return;
     }
+    const name = link.detected ? link.layer : "image";
     try {
       const picture = await link.picture();
-      if (picture === null || this.link !== link) {
+      if (picture === null || this.link !== link || wanted() !== key) {
         return;
       }
       if (link.version !== this.version) {
@@ -2096,7 +2114,7 @@ var LinesPart = class extends Part {
     this.arrowsOf = key;
     try {
       const reply = await link.ask({ op: "arrows", ...ARROWS });
-      if (this.arrowsOf === key) {
+      if (this.link === link && this.arrowsOf === key) {
         this.canvas.setArrows(new Float32Array(reply.buffers[0]));
       }
     } catch (error) {
@@ -2607,7 +2625,7 @@ function renderPart({ model, el }) {
     const layer = () => link.show(String(model.get("layer")));
     const reload = (content) => {
       if (content.refresh === true) {
-        link.sync(false);
+        link.sync(false, true);
       } else if ("changed" in content && !transport.sent(content.changed)) {
         link.sync(content.edited === true);
       }

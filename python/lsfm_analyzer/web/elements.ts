@@ -363,7 +363,7 @@ export function renderPart({ model, el }: { model: Model; el: HTMLElement }): ()
     const layer = () => link.show(String(model.get("layer")));
     const reload = (content: Header) => {
       if (content.refresh === true) {
-        link.sync(false);
+        link.sync(false, true);
       } else if ("changed" in content && !transport.sent(content.changed)) {
         link.sync(content.edited === true);
       }
