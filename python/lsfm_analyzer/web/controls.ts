@@ -97,3 +97,13 @@ export const VALUES_STYLE = `
   .values { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; }
   .values input { width: 52px; }
 `;
+
+/** Save a text as a file. */
+export function save(name: string, text: string, type: string): void {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
+  // not in the page, so that no notebook takes the click for itself
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}

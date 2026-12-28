@@ -17,9 +17,10 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
-Single parts of the front end, the lines, the quality surface and the profile,
-can also be
-used [on their own](#views-on-their-own), in a page or a notebook.
+Single parts of the front end can also be used
+[on their own](#views-on-their-own), in a page or a notebook: the views of the
+lines, the quality surface and the profile, and the panels for the line table,
+the detector's settings, the tools and the evaluation.
 
 A script uses the [session](#usage) directly, and can let the page or a
 notebook follow it: the [live view](#live-view-of-a-script).
@@ -1347,7 +1348,8 @@ is specified in
 
 The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
 page itself there, the elements of the [views](#views-on-their-own) in
-`elements.ts`, and what both draw with in the other modules. The committed
+`elements.ts`, the panels in `panels.ts`, and what both show with in the other
+modules. The committed
 `static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
@@ -1470,10 +1472,15 @@ for this.
 
 ## Views on their own
 
-The lines, the quality surface and the profile can be put into an application's own page or
-into a notebook without the rest of [the page](#the-page). What they show and
-share is specified in
-[the views spec](../../openspec/specs/analyzer-views/spec.md).
+The parts of [the page](#the-page) can be put one by one into an application's
+own page or into a notebook. A view shows the lines, the quality surface or the
+profile; a panel is the line table, the detector's settings, the tools or the
+evaluation. What they show and share is specified in
+[the views spec](../../openspec/specs/analyzer-views/spec.md). The
+[example web app](../../examples/web_app/README.md) is a page made of them, and
+the
+[example notebook](../../examples/notebooks/demo_web_line_analyzer_parts.ipynb)
+uses them in cells of its own.
 
 ### In a page
 
@@ -1483,12 +1490,15 @@ share is specified in
   <lsfm-lines></lsfm-lines>
   <lsfm-surface></lsfm-surface>
   <lsfm-profile full></lsfm-profile>
+  <lsfm-tools tools="Optimize position"></lsfm-tools>
 </lsfm-session>
 ```
 
-The views inside one `lsfm-session` share its connection, so one session, and
-the selected line: what is clicked in `lsfm-lines` is what `lsfm-surface` and
-`lsfm-profile` show, and the profile's cross-section is marked in the lines.
+The parts inside one `lsfm-session` share its connection, so one session, and
+the selected line: what is clicked in `lsfm-lines` or `lsfm-table` is what
+`lsfm-surface` and `lsfm-profile` show and what a tool works on, and the
+profile's cross-section is marked in the lines. What `lsfm-evaluation` shows of
+the ground truth is drawn in `lsfm-lines`, and a truth line is picked there.
 They detect once between them, and on a [live view](#live-view-of-a-script) they
 follow a script without detecting on their own. The server has to be told the
 page's origin, as for the [HTML element](#html-element).
@@ -1499,6 +1509,20 @@ page's origin, as for the [HTML element](#html-element).
 | `lsfm-lines` | the image or a layer with the lines, which are selected and dragged; an image is dropped on it or chosen | `layer`, `arrows`, `data` |
 | `lsfm-surface` | the quality surface of the selected line, turned with the mouse | `data` |
 | `lsfm-profile` | [the profile](#the-profile-of-a-line) across the selected line and, in full, along it | `full`, `data` |
+| `lsfm-table` | the lines, their ends, length and angle; a row selects its line | `data` |
+| `lsfm-detector` | **Detect**, the preprocessing, the detector with its preset, [profile](#profiles) and parameters | |
+| `lsfm-tools` | the forms of the [tools](#tools), with **Undo** | `tools` |
+| `lsfm-evaluation` | the [ground truth](#ground-truth), the scores and the inspector | |
+
+`lsfm-tools` shows [what a tool shows](#what-a-tool-shows) under its form:
+tables, plots and pictures, and a tool that follows the selection runs again in
+the panel. Marks are drawn in `lsfm-lines`.
+
+A change in `lsfm-detector` detects again, and every part of the session shows
+the new lines. `tools` names the tools of `lsfm-tools`, separated by commas, in
+the order they are shown; without it, all of them are. A name the session has no
+tool of is reported in the panel. The panels change a session and so take no
+numbers.
 
 `lsfm-session` sends the events `lsfm-detect` and `lsfm-select` as the
 [HTML element](#html-element) does. `request` sends one of the
@@ -1511,6 +1535,7 @@ A view also shows numbers of yours and needs no server then. Set its `data`:
 view.data = { image: { pixels, width, height }, lines }; // lsfm-lines
 surface.data = { values, shift: 1, rotation: 1 };       // lsfm-surface
 profile.data = { offsets, mean, deviation };            // lsfm-profile
+table.data = { lines };                                 // lsfm-table
 ```
 
 `pixels` is a `Uint8Array` of gray values, `lines` six numbers per line (`x1,
@@ -1524,26 +1549,40 @@ increasing offsets, one mean and one deviation per offset, and takes values alon
 
 ```python
 import ipywidgets
-from lsfm_analyzer.views import LineView, ProfileView, SurfaceView
+from lsfm_analyzer.views import (
+    DetectorPanel, EvaluationView, LineTable, LineView, ProfileView,
+    SurfaceView, ToolPanel,
+)
 
 lines = LineView(widget.session)  # or any Session with an image
 surface = SurfaceView(widget.session, follow=lines)
 profile = ProfileView(widget.session, follow=lines, full=True)
 ipywidgets.VBox([ipywidgets.HBox([lines, surface]), profile])
 
+ToolPanel(widget.session, tools=["Optimize position"], follow=lines)  # one tool
+LineTable(widget.session, follow=lines)
+DetectorPanel(widget.session)
+EvaluationView(widget.session, follow=lines)  # drawn in the lines
+
 lines.selected = 3  # the surface shows line 3 as well
 LineView(image, segments)  # an image and lines of your own, without a session
 SurfaceView(session.quality_surface(3, shift=2), shift=2)
 mean, deviation = session.profile(3, offsets)
 ProfileView(mean, offsets=offsets, deviation=deviation)
+LineTable(segments)  # your own lines as a table
 ```
 
-A view of a session detects once where the session has an image and no lines,
+A part of a session detects once where the session has an image and no lines,
 and follows it as the [notebook widget](#notebook-widget) does. `follow` links
-the selected line, the shown layer and the mark of a cross-section with those of
-another view of the same session. A `LineView` takes `layer`, `arrows` and
-`height`, a `SurfaceView` `height`, and a `ProfileView` `full` and `height`; all
-have `selected`.
+the selected line, the shown layer, the mark of a cross-section and what an
+evaluation or a tool draws with those of another part of the same session. An
+`EvaluationView` and the marks of a `ToolPanel` reach the lines only where the
+lines follow that part or it follows them, and a truth line is chosen in its list; in a page it can also be clicked
+in the image. A `LineView` takes `layer`, `arrows` and `height`, a
+`ProfileView` `full` and `height`, a `ToolPanel` `tools` and `height`, and the
+others `height`; all have `selected`. A `ToolPanel` adds the
+[installed tools](#tools-of-installed-packages) to its session, and refuses a
+name that is no tool of it.
 
 ### A lost graphics context
 
@@ -1652,6 +1691,27 @@ split for the [views on their own](#views-on-their-own):
 | The same, tiled 4 x 4 | 13,359 | 36 / 39 ms | 44 / 41 ms |
 
 The differences are within what two runs differ by.
+
+From an action to its drawn result with the default detector, `LsdCC`, and the
+same conditions, on 2026-12-28: the full page before and after its source was
+split for the panels, and the
+[example web app](../../examples/web_app/README.md), which shows the same
+session in panels and views side by side. Each value is the median of three runs
+of ten.
+
+| Action | Lines | Full page before / after | Panels |
+| --- | --- | --- | --- |
+| A changed `edge_min_pixels`, detected again | 834 | 45 / 42 ms | 48 ms |
+| `Optimize position` on all lines | 834 | 78 / 77 ms | 77 ms |
+| **Evaluate** against 100 truth lines | 834 | 43 / 45 ms | 42 ms |
+| A changed `edge_min_pixels`, detected again | 13,359 | 100 / 94 ms | 110 ms |
+| `Optimize position` on all lines | 13,359 | 683 / 681 ms | 716 ms |
+| **Evaluate** against 100 truth lines | 13,359 | 101 / 103 ms | 99 ms |
+
+The images are `resources/windmill.jpg` and the same tiled 4 x 4; the changed
+parameter alternates between 10 and 30, which keeps about a twentieth of the
+lines. The script the server serves grew with the panels from 210 to 232 kB,
+51 to 56 kB compressed.
 
 ## Tests
 
