@@ -1016,6 +1016,11 @@ class Viewer {
         this.prepared = prepared;
         this.imageStale = false;
         this.drawn = "";
+        // the colors can differ where the gray values do not
+        this.colorsShown = -1;
+        if (!this.colored) {
+          this.canvas.setColors(null);
+        }
       }
       this.offer(layers.header.layers as Layer[]);
       this.showTools(tools.header.tools as ToolInfo[]);
@@ -2324,6 +2329,7 @@ class Viewer {
       if (name === "image") {
         if (this.imageStale) {
           await this.preparedImage();
+          void this.showColors(); // only now is it known whether it has any
         }
         image = this.prepared!;
       } else {
