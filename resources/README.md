@@ -12,6 +12,8 @@ resources/
 ├── office.png               # Office photo for demos and pipeline visualization
 ├── synthetic_simple.png     # Synthetic image with known line segments (6 GT segments)
 ├── synthetic_challenge.png  # More complex synthetic test image (31 GT segments)
+├── synthetic_simple_gt.csv  # The line segments of synthetic_simple.png
+├── synthetic_challenge_gt.csv  # Those of synthetic_challenge.png
 ├── presets/
 │   ├── lsd_presets.json     # Optimized detector parameter presets
 │   └── lsd_search_spaces.json  # Parameters and ranges a search tries
@@ -44,6 +46,12 @@ resources/
 | `office.png` | Office photo for demos and pipeline visualization | Defense slides, tutorials |
 | `synthetic_simple.png` | Synthetic image with known line geometry | Accuracy tests, tutorials |
 | `synthetic_challenge.png` | More complex synthetic test image | Challenge evaluations |
+
+`synthetic_simple_gt.csv` and `synthetic_challenge_gt.csv` hold the edges of the
+polygons those two images are drawn from, the shapes of
+`tools/scripts/generate_example_gt.py`. The web
+[Line Analyzer](../python/lsfm_analyzer/README.md) loads each with its image as the
+`easy` and `hard` example.
 
 ## Datasets
 
@@ -445,6 +453,7 @@ To add a new image dataset for evaluation:
 | `//resources:office` | Office photo |
 | `//resources:synthetic_simple` | Synthetic test image |
 | `//resources:synthetic_challenge` | Challenge test image |
+| `//resources:synthetic_simple_gt`, `:synthetic_challenge_gt` | Their line segments |
 | `//resources:presets` | Detector parameter presets JSON |
 | `//resources:search_spaces` | Parameters and ranges a parameter search tries |
 | `@bsds500//:all` | BSDS500 (auto-downloaded) |

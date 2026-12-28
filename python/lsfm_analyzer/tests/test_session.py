@@ -36,6 +36,7 @@ from lsfm_analyzer import (
     Tool,
     ToolView,
 )
+from lsfm_analyzer import examples
 
 
 def color_image() -> np.ndarray:
@@ -554,6 +555,93 @@ def values_of(session: Session) -> dict[str, object]:
 NO_LINES: dict[str, tuple[str, float | int]] = {
     name: ("edge_min_pixels", 1000) for name in DETECTORS
 } | {"LsdHoughP": ("edge_min_len", 1000.0), "LsdHough": ("hough_vote_th", 100000)}
+
+
+class TestScaling:
+    """A scaled image is resampled as chosen."""
+
+    def test_each_way_gives_its_own_image(self) -> None:
+        session = loaded(noise_image((30, 40)))
+        session.set_preprocessing(scale=1.5)
+        images = []
+        for name in ("nearest", "linear", "cubic", "area", "lanczos"):
+            session.set_preprocessing(interpolation=name)
+            assert session.preprocessing.interpolation == name
+            images.append(session.prepared_image)
+        assert images[0].shape == (45, 60)
+        for one in range(len(images)):
+            for other in range(one):
+                if {one, other} != {1, 3}:  # area enlarges as linear does
+                    assert not np.array_equal(images[one], images[other])
+
+    def test_it_changes_nothing_of_an_image_that_is_not_scaled(self) -> None:
+        session = loaded(square_image())
+        lines = session.detect()
+        session.set_preprocessing(interpolation="cubic")
+        np.testing.assert_array_equal(session.lines, lines)
+        assert session.preprocessing.interpolation == "cubic"
+
+    def test_the_script_names_it(self, tmp_path: Path) -> None:
+        path = tmp_path / "image.png"
+        path.write_bytes(encoded(square_image(), "PNG"))
+        session = loaded(path.read_bytes())
+        session.set_preprocessing(scale=2.0, interpolation="nearest")
+        lines = session.detect()
+        np.testing.assert_array_equal(run_script(session.script(), path).lines, lines)
+
+    def test_another_name_is_refused(self) -> None:
+        session = loaded(square_image())
+        with pytest.raises(AnalyzerError, match="interpolation is one of"):
+            session.set_preprocessing(interpolation="quadratic")
+        assert session.preprocessing == Preprocessing()
+
+
+class TestExamples:
+    """The example images load by name, two of them with ground truth."""
+
+    def test_every_one_loads(self) -> None:
+        names = [example.name for example in examples.available()]
+        assert names == ["easy", "hard", "windmill", "office", "circle", "step line"]
+        for name in names:
+            session = Session()
+            session.load_example(name)
+            assert session.image.size > 0
+
+    def test_the_easy_one_is_found_whole(self) -> None:
+        session = Session("LsdEL")
+        session.load_example("easy")
+        session.detect()
+        score = session.evaluate(threshold=3.0)
+        assert (score.precision, score.recall) == (1.0, 1.0)
+
+    def test_the_truth_stays_for_an_example_without_one(self) -> None:
+        session = Session()
+        session.load_example("hard")
+        session.load_example("windmill")
+        assert session.ground_truth_image == "synthetic_challenge.png"
+
+    def test_no_other_name_is_read(self) -> None:
+        with pytest.raises(AnalyzerError, match="no example"):
+            Session().load_example("resources/windmill.jpg")
+
+
+class TestParameterReset:
+    """The parameters go back to those of a new detector."""
+
+    def test_the_values_of_a_new_detector_return(self) -> None:
+        session = loaded(square_image())
+        fresh = session.parameters()
+        session.set_parameters({"edge_min_pixels": 30})
+        session.detect()
+        session.reset_parameters()
+        assert session.parameters() == fresh
+        assert session.lines is None
+
+    def test_nothing_changes_where_they_are_as_new(self) -> None:
+        session = loaded(square_image())
+        lines = session.detect()
+        session.reset_parameters()
+        np.testing.assert_array_equal(session.lines, lines)
 
 
 class TestParameters:

@@ -25,6 +25,7 @@ import le_geometry
 import le_imgproc
 import le_lsd
 
+from lsfm_analyzer import examples
 from lsfm_analyzer.export import comparison_latex, lines_csv
 from lsfm_analyzer.results import ToolResult
 from lsfm_analyzer.tools import (
@@ -273,6 +274,10 @@ def _same_lines(
     return np.array_equal(first, second, equal_nan=True)
 
 
+#: The ways a scaled image is resampled, in the order of OpenCV's numbers.
+SCALINGS = ("nearest", "linear", "cubic", "area", "lanczos")
+
+
 @dataclass(frozen=True)
 class Preprocessing:
     """What is applied to the loaded image, in the order of the fields.
@@ -280,11 +285,14 @@ class Preprocessing:
     :param scale: Factor on width and height, 0.01 to 10, 1 for none.
     :param noise: Sigma of added Gaussian noise in gray values, 0 to 200.
     :param blur: Sigma of a Gaussian blur in pixels, 0 to 10.
+    :param interpolation: How a scaled image is resampled, one of
+        :data:`SCALINGS`.
     """
 
     scale: float = 1.0
     noise: float = 0.0
     blur: float = 0.0
+    interpolation: str = "linear"
 
 
 @dataclass(frozen=True)
@@ -562,7 +570,9 @@ def _scaled_noisy(
             raise AnalyzerError(
                 f"scale {settings.scale:g} gives an image of {width} x {height} pixels"
             )
-        resize = le_imgproc.ResizeOperator(width, height)
+        resize = le_imgproc.ResizeOperator(
+            width, height, SCALINGS.index(settings.interpolation)
+        )
         image = np.asarray(resize.apply_copy(image), dtype=np.uint8)
     if settings.noise > 0:
         noise = le_imgproc.GaussianNoiseOperator(settings.noise)
@@ -993,6 +1003,25 @@ class Session:
             self._telling -= 1
 
     @_changing
+    def load_example(self, name: str) -> None:
+        """Load an example image, and with one that has it, its ground truth.
+
+        Without ground truth of its own, the ground truth there is stays, as it
+        does for another image.
+
+        :param name: One of the names of
+            ``lsfm_analyzer.examples.available()``; never a path.
+        :raises AnalyzerError: If there is no such example, or it cannot be
+            loaded.
+        """
+        if name not in [example.name for example in examples.available()]:
+            raise AnalyzerError(f"there is no example {name!r}")
+        image, truth = examples.read(name)
+        self.load_image(image)
+        if truth is not None:
+            self.load_ground_truth(truth)
+
+    @_changing
     def load_image(
         self, image: NDArray[np.generic] | bytes | bytearray | memoryview
     ) -> None:
@@ -1079,35 +1108,49 @@ class Session:
         scale: float | None = None,
         noise: float | None = None,
         blur: float | None = None,
+        interpolation: str | None = None,
     ) -> None:
         """Change preprocessing settings; a change drops the lines.
 
         The image is prepared from the loaded one anew. The noise is drawn anew
-        for a change of scale or noise and for another image, and cannot be
-        seeded. It stays while only the blur changes. A color image's colors
+        for a change of scale or noise, of the interpolation of a scaled image,
+        and for another image, and cannot be seeded. It stays while only the blur changes. A color image's colors
         get their own noise.
 
         :param scale: See :class:`Preprocessing`; ``None`` keeps the value.
         :param noise: As above.
         :param blur: As above.
-        :raises AnalyzerError: If a value is no number in its range, or the
-            scale does not fit the image; all settings then stay.
+        :param interpolation: As above.
+        :raises AnalyzerError: If a value is no number in its range or no
+            interpolation, or the scale does not fit the image; all settings
+            then stay.
         """
         old = self._preprocessing
-        given = {"scale": scale, "noise": noise, "blur": blur}
         new = replace(
             old,
-            **{
-                name: _checked(name, value)
-                for name, value in given.items()
-                if value is not None
-            },
+            scale=old.scale if scale is None else _checked("scale", scale),
+            noise=old.noise if noise is None else _checked("noise", noise),
+            blur=old.blur if blur is None else _checked("blur", blur),
         )
+        if interpolation is not None:
+            if interpolation not in SCALINGS:
+                raise AnalyzerError(
+                    f"interpolation is one of {', '.join(SCALINGS)}, "
+                    f"not {interpolation!r}"
+                )
+            new = replace(new, interpolation=interpolation)
         if new == old:
+            return
+        # an image that is not scaled is the same with every interpolation
+        resampled = new.scale != 1.0 and new.interpolation != old.interpolation
+        same = replace(new, interpolation=old.interpolation) == old
+        if same and not resampled:
+            self._preprocessing = new
+            self._touched.add("settings")
             return
         if self._image is not None:
             noisy = self._noisy
-            redrawn = (new.scale, new.noise) != (old.scale, old.noise)
+            redrawn = (new.scale, new.noise) != (old.scale, old.noise) or resampled
             if noisy is None or redrawn:
                 noisy = _scaled_noisy(self._image, new)
             self._prepared = _blurred(noisy, new.blur)
@@ -1364,6 +1407,24 @@ class Session:
             self._try_together(trial, current, changed)
         for name, new in changed.items():
             _set(detector, name, new)
+        self._drop_lines()
+        self._touched.add("settings")
+
+    @_changing
+    def reset_parameters(self) -> None:
+        """Set every parameter of the chosen detector to what a new one has.
+
+        A change drops the lines.
+        """
+        fresh = self._made(self._detector, self._factories[self._detector])
+        current = self._instances[self._detector].values()
+        # by their code, as a NaN does not equal itself
+        if all(
+            _literal(value.value) == _literal(current[name].value)
+            for name, value in fresh.values().items()
+        ):
+            return
+        self._instances[self._detector] = fresh
         self._drop_lines()
         self._touched.add("settings")
 

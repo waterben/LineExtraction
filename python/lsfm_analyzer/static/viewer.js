@@ -1300,6 +1300,7 @@ var PROPERTIES = {
   edge_density: "edge density",
   dynamic_range: "dynamic range"
 };
+var SCALINGS = ["nearest", "linear", "cubic", "area", "lanczos"];
 var PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 };
 function buildSliderRows(list, changed) {
   for (const name of SLIDER_NAMES) {
@@ -1421,6 +1422,31 @@ var Latest = class {
 
 // python/lsfm_analyzer/web/table.ts
 var ROW_HEIGHT = 20;
+var COLUMNS = {
+  ends: {
+    titles: ["x1", "y1", "x2", "y2", "length", "angle"],
+    cells: ([x1, y1, x2, y2]) => [
+      x1,
+      y1,
+      x2,
+      y2,
+      Math.hypot(x2 - x1, y2 - y1),
+      Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
+    ].map((value) => value.toFixed(1))
+  },
+  geometry: {
+    titles: ["distance", "nx", "ny", "cx", "cy", "length"],
+    // the distance of the line from the origin, along its normal
+    cells: ([x1, y1, x2, y2, nx, ny]) => [
+      (nx * x1 + ny * y1).toFixed(1),
+      nx.toFixed(3),
+      ny.toFixed(3),
+      ((x1 + x2) / 2).toFixed(1),
+      ((y1 + y2) / 2).toFixed(1),
+      Math.hypot(x2 - x1, y2 - y1).toFixed(1)
+    ]
+  }
+};
 var Table = class {
   constructor(element) {
     this.element = element;
@@ -1439,6 +1465,7 @@ var Table = class {
   element;
   lines = new Float64Array();
   selected = -1;
+  columns = "ends";
   rows = [];
   space;
   /** Called with the line of a clicked row. */
@@ -1449,6 +1476,14 @@ var Table = class {
     this.lines = lines;
     this.selected = -1;
     this.space.style.height = `${lines.length / 6 * ROW_HEIGHT}px`;
+    this.render();
+  }
+  /** State other columns, under the titles of `head`. */
+  setColumns(columns, head) {
+    this.columns = columns;
+    COLUMNS[columns].titles.forEach((title, at) => {
+      head.children[at + 1].textContent = title;
+    });
     this.render();
   }
   /** Mark a line's row, or none with -1. */
@@ -1486,21 +1521,15 @@ var Table = class {
     }
     this.rows.forEach((row, place2) => {
       const line = first + place2;
-      const [x1, y1, x2, y2] = this.lines.subarray(6 * line, 6 * line + 4);
-      const values = [
-        x1,
-        y1,
-        x2,
-        y2,
-        Math.hypot(x2 - x1, y2 - y1),
-        Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
-      ];
+      const values = COLUMNS[this.columns].cells(
+        this.lines.subarray(6 * line, 6 * line + 6)
+      );
       row.dataset.line = String(line);
       row.style.top = `${line * ROW_HEIGHT}px`;
       row.setAttribute("aria-selected", String(line === this.selected));
       row.children[0].textContent = String(line);
       values.forEach((value, index) => {
-        row.children[index + 1].textContent = value.toFixed(1);
+        row.children[index + 1].textContent = value;
       });
     });
   }
@@ -1591,7 +1620,7 @@ var Rows = class {
     });
   }
 };
-var TABLE_HEAD_HTML = `      <div class="head">
+var TABLE_HEAD_HTML = `      <div class="head" data-testid="table-head">
         <span>#</span><span>x1</span><span>y1</span><span>x2</span><span>y2</span>
         <span>length</span><span>angle</span>
       </div>
@@ -4657,6 +4686,52 @@ function renderPart({ model, el }) {
   return () => remove.reverse().forEach((step) => step());
 }
 
+// python/lsfm_analyzer/web/help.ts
+var HELP = [
+  [
+    "Image",
+    "Choose a file, drop one onto the page or load an example. The wheel zooms about the pointer, dragging pans."
+  ],
+  [
+    "Detect",
+    "The preprocessing of the image, the detector and its parameters. A preset or the profile's sliders set several at once; Reset parameters goes back to the detector's own values."
+  ],
+  [
+    "Display",
+    "What is drawn: the image in color or through a color map, the lines with their normals and marks, a grid. Fit image and Zoom to line move the view."
+  ],
+  ["Arrows", "Arrows of the image gradient, one per block of cell pixels."],
+  [
+    "Profile",
+    "The mean and deviation across the selected line, and in full the values along it and at one position."
+  ],
+  [
+    "Surface",
+    "The mean gradient of the selected line over shifts and rotations, with where it is and where Optimize position would move it."
+  ],
+  [
+    "Lines",
+    "Move the selected line by the sliders or in the image, keep or reset it, and run Optimize position, Join broken lines and Filter by significance."
+  ],
+  ["Tools", "The tools that are added to the session, each with its own values."],
+  [
+    "Evaluate",
+    "Ground truth from a file or an example, scores of the lines against it and the lines matching each truth line."
+  ]
+];
+var HELP_HTML = `    <details data-testid="help">
+      <summary data-testid="help-summary">Help</summary>
+      <dl class="help">${HELP.map(([term, text]) => `<dt>${term}</dt><dd>${text}</dd>`).join(
+  ""
+)}</dl>
+    </details>
+`;
+var HELP_STYLE = `
+  .help { margin: 0; padding: 0 8px 4px; color: #555; }
+  .help dt { font-weight: 600; color: #222; }
+  .help dd { margin: 0 0 4px; }
+`;
+
 // python/lsfm_analyzer/web/tools.ts
 function place(list, boxes) {
   if (boxes.length !== list.children.length || boxes.some((box, at) => box !== list.children[at])) {
@@ -4890,6 +4965,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
+${HELP_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
@@ -4923,6 +4999,9 @@ ${SURFACE_HTML}      </div>
   </div>
   <div class="controls">
     <input type="file" accept="image/*" aria-label="Image" data-testid="file">
+    <label data-testid="example-label" hidden>
+      example <select data-testid="example"></select>
+    </label>
     <div data-testid="status" data-busy="false" data-generation="0">
       Choose an image or drop one here.
     </div>
@@ -4957,7 +5036,7 @@ ${SURFACE_HTML}      </div>
         <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
       </div>
     </details>
-    <div class="pointer" data-testid="pointer"></div>
+${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
         aria-selected="true" data-testid="tab-detect">Detect</button>
@@ -4976,6 +5055,7 @@ ${SURFACE_HTML}      </div>
         <legend>Detector</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
+        <button type="button" data-testid="reset-parameters">Reset parameters</button>
         <details data-testid="tune">
           <summary data-testid="tune-summary">Profile</summary>
           <fieldset class="plain" data-testid="tune-controls">
@@ -4993,6 +5073,7 @@ ${SURFACE_HTML}      </div>
     </div>
     <div class="panel" role="tabpanel" id="panel-lines" aria-labelledby="tab-lines"
       data-testid="panel-lines" hidden>
+      <label>table columns <select data-testid="columns"></select></label>
       <p class="hint" data-testid="lines-hint">
         Select a line in the image or the table to change it.
       </p>
@@ -5142,6 +5223,33 @@ var Viewer = class {
       });
       input.step = String(step);
     }
+    const scaling = document.createElement("select");
+    scaling.dataset.testid = "interpolation";
+    scaling.append(...SCALINGS.map((name) => new Option(name)));
+    scaling.addEventListener("change", () => {
+      void this.setPreprocessing("interpolation", scaling.value);
+    });
+    const scalingLabel = document.createElement("label");
+    scalingLabel.append("scaling", scaling);
+    preprocessing.append(scalingLabel);
+    const example = this.find("example");
+    example.addEventListener("change", () => {
+      const name = example.value;
+      example.value = "";
+      if (name !== "") {
+        void this.loadExample(name);
+      }
+    });
+    this.find("reset-parameters").addEventListener("click", () => {
+      void this.resetParameters();
+    });
+    const columns = this.find("columns");
+    columns.append(
+      ...Object.keys(COLUMNS).map((name) => new Option(name))
+    );
+    columns.addEventListener("change", () => {
+      this.table.setColumns(columns.value, this.find("table-head"));
+    });
     const file = this.find("file");
     file.addEventListener("change", () => {
       const chosen = file.files?.[0];
@@ -5194,7 +5302,12 @@ var Viewer = class {
   pending = 0;
   generation = 0;
   parameters = [];
-  preprocessing = { scale: 1, noise: 0, blur: 0 };
+  preprocessing = {
+    scale: 1,
+    noise: 0,
+    blur: 0,
+    interpolation: "linear"
+  };
   /** The names the parameter controls were built for. */
   built = "";
   detector;
@@ -5269,7 +5382,7 @@ var Viewer = class {
   async read(how) {
     this.evaluation.outdate();
     const requests = async () => {
-      const [detector, preprocessing, parameters, layers, tools, picture, found] = await Promise.all([
+      const [detector, preprocessing, parameters, layers, tools, picture, found, examples] = await Promise.all([
         this.ask({ op: "detector" }),
         this.ask({ op: "preprocessing" }),
         this.ask({ op: "parameters" }),
@@ -5277,8 +5390,10 @@ var Viewer = class {
         this.ask({ op: "tools" }),
         // refused where no image is loaded, which is no error here
         this.transport.request({ op: "prepared_image" }),
-        this.ask({ op: "lines" })
+        this.ask({ op: "lines" }),
+        this.ask({ op: "examples" })
       ]);
+      this.offerExamples(examples.header.examples);
       if (picture.header.status === "ok") {
         this.hasImage = true;
         this.colored = picture.header.colored === true;
@@ -5420,6 +5535,7 @@ var Viewer = class {
     const held = this.switching > 0;
     this.preset.disabled = held || !this.presetOffered;
     this.find("parameters").disabled = held;
+    this.find("reset-parameters").disabled = held;
     this.find("tune-controls").disabled = held || !this.profileOffered;
   }
   /** Add the sliders of the detector's profile and wire its buttons. */
@@ -5514,6 +5630,14 @@ var Viewer = class {
       }
     });
   }
+  async resetParameters() {
+    this.dropMove();
+    this.preset.value = "";
+    await this.change(async () => {
+      const reply = await this.ask({ op: "reset_parameters" });
+      this.parameters = reply.header.parameters;
+    });
+  }
   async setParameter(name, value) {
     this.dropMove();
     this.preset.value = "";
@@ -5549,6 +5673,7 @@ var Viewer = class {
     for (const name of Object.keys(PREPROCESSING)) {
       show(this.find(name), this.preprocessing[name]);
     }
+    show(this.find("interpolation"), this.preprocessing.interpolation);
     this.built = showParameters(
       this.find("parameters"),
       this.parameters,
@@ -5592,12 +5717,36 @@ var Viewer = class {
     this.dropMove();
     await this.change(async () => {
       await this.ask({ op: "load_image" }, [await file.arrayBuffer()]);
-      this.hasImage = true;
-      this.canvas.loaded();
-      this.imageStale = true;
-      this.drawn = "";
-      this.imageChanged();
+      this.showLoaded();
     });
+  }
+  /** Load an example image, and the ground truth it comes with. */
+  async loadExample(name) {
+    this.dropMove();
+    await this.change(async () => {
+      await this.ask({ op: "load_example", name });
+      this.evaluation.outdate();
+      this.showLoaded();
+    });
+  }
+  /** Take over that the session holds another image. */
+  showLoaded() {
+    this.hasImage = true;
+    this.canvas.loaded();
+    this.imageStale = true;
+    this.drawn = "";
+    this.imageChanged();
+  }
+  /** Offer the examples there are, those with ground truth marked so. */
+  offerExamples(examples) {
+    const select = this.find("example");
+    select.replaceChildren(
+      new Option("choose an example", ""),
+      ...examples.map(
+        ({ name, truth }) => new Option(truth ? `${name} (with ground truth)` : name, name)
+      )
+    );
+    this.find("example-label").hidden = examples.length === 0;
   }
   /**
    * Change the session, then detect with what has become of it.

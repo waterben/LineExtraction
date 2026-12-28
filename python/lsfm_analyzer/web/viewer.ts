@@ -25,6 +25,7 @@ import { VALUES_STYLE, control, save, show } from "./controls";
 import {
   FIRST_SLIDERS,
   PREPROCESSING,
+  SCALINGS,
   type Parameter,
   type Preprocessing,
   type Sliders,
@@ -40,7 +41,8 @@ import { registerElements, renderPart } from "./elements";
 import { Latest, type Wanted } from "./latest";
 import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
-import { TABLE_HEAD_HTML, TABLE_STYLE, Table } from "./table";
+import { HELP_HTML, HELP_STYLE } from "./help";
+import { COLUMNS, TABLE_HEAD_HTML, TABLE_STYLE, Table, type Columns } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
 import {
   type ClosableTransport,
@@ -269,6 +271,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
+${HELP_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
@@ -302,6 +305,9 @@ ${SURFACE_HTML}      </div>
   </div>
   <div class="controls">
     <input type="file" accept="image/*" aria-label="Image" data-testid="file">
+    <label data-testid="example-label" hidden>
+      example <select data-testid="example"></select>
+    </label>
     <div data-testid="status" data-busy="false" data-generation="0">
       Choose an image or drop one here.
     </div>
@@ -336,7 +342,7 @@ ${SURFACE_HTML}      </div>
         <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
       </div>
     </details>
-    <div class="pointer" data-testid="pointer"></div>
+${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
         aria-selected="true" data-testid="tab-detect">Detect</button>
@@ -355,6 +361,7 @@ ${SURFACE_HTML}      </div>
         <legend>Detector</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
+        <button type="button" data-testid="reset-parameters">Reset parameters</button>
         <details data-testid="tune">
           <summary data-testid="tune-summary">Profile</summary>
           <fieldset class="plain" data-testid="tune-controls">
@@ -372,6 +379,7 @@ ${SURFACE_HTML}      </div>
     </div>
     <div class="panel" role="tabpanel" id="panel-lines" aria-labelledby="tab-lines"
       data-testid="panel-lines" hidden>
+      <label>table columns <select data-testid="columns"></select></label>
       <p class="hint" data-testid="lines-hint">
         Select a line in the image or the table to change it.
       </p>
@@ -459,7 +467,12 @@ class Viewer {
   private pending = 0;
   private generation = 0;
   private parameters: Parameter[] = [];
-  private preprocessing: Preprocessing = { scale: 1, noise: 0, blur: 0 };
+  private preprocessing: Preprocessing = {
+    scale: 1,
+    noise: 0,
+    blur: 0,
+    interpolation: "linear",
+  };
   /** The names the parameter controls were built for. */
   private built = "";
   private readonly detector: HTMLSelectElement;
@@ -622,6 +635,33 @@ class Viewer {
       });
       input.step = String(step);
     }
+    const scaling = document.createElement("select");
+    scaling.dataset.testid = "interpolation";
+    scaling.append(...SCALINGS.map((name) => new Option(name)));
+    scaling.addEventListener("change", () => {
+      void this.setPreprocessing("interpolation", scaling.value);
+    });
+    const scalingLabel = document.createElement("label");
+    scalingLabel.append("scaling", scaling);
+    preprocessing.append(scalingLabel);
+    const example = this.find<HTMLSelectElement>("example");
+    example.addEventListener("change", () => {
+      const name = example.value;
+      example.value = ""; // the same one can be chosen again
+      if (name !== "") {
+        void this.loadExample(name);
+      }
+    });
+    this.find("reset-parameters").addEventListener("click", () => {
+      void this.resetParameters();
+    });
+    const columns = this.find<HTMLSelectElement>("columns");
+    columns.append(
+      ...(Object.keys(COLUMNS) as Columns[]).map((name) => new Option(name)),
+    );
+    columns.addEventListener("change", () => {
+      this.table.setColumns(columns.value as Columns, this.find("table-head"));
+    });
 
     const file = this.find<HTMLInputElement>("file");
     file.addEventListener("change", () => {
@@ -655,7 +695,7 @@ class Viewer {
   private async read(how: "show" | "sync" | "edited"): Promise<void> {
     this.evaluation.outdate(); // another host of the session may have changed it
     const requests = async () => {
-      const [detector, preprocessing, parameters, layers, tools, picture, found] =
+      const [detector, preprocessing, parameters, layers, tools, picture, found, examples] =
         await Promise.all([
           this.ask({ op: "detector" }),
           this.ask({ op: "preprocessing" }),
@@ -665,7 +705,9 @@ class Viewer {
           // refused where no image is loaded, which is no error here
           this.transport.request({ op: "prepared_image" }),
           this.ask({ op: "lines" }),
+          this.ask({ op: "examples" }),
         ]);
+      this.offerExamples(examples.header.examples as { name: string; truth: boolean }[]);
       if (picture.header.status === "ok") {
         this.hasImage = true;
         this.colored = picture.header.colored === true;
@@ -826,6 +868,7 @@ class Viewer {
     const held = this.switching > 0;
     this.preset.disabled = held || !this.presetOffered;
     this.find<HTMLFieldSetElement>("parameters").disabled = held;
+    this.find<HTMLButtonElement>("reset-parameters").disabled = held;
     this.find<HTMLFieldSetElement>("tune-controls").disabled =
       held || !this.profileOffered;
   }
@@ -930,6 +973,15 @@ class Viewer {
     });
   }
 
+  private async resetParameters(): Promise<void> {
+    this.dropMove();
+    this.preset.value = "";
+    await this.change(async () => {
+      const reply = await this.ask({ op: "reset_parameters" });
+      this.parameters = reply.header.parameters as Parameter[];
+    });
+  }
+
   private async setParameter(name: string, value: unknown): Promise<void> {
     this.dropMove();
     this.preset.value = "";
@@ -968,6 +1020,7 @@ class Viewer {
     for (const name of Object.keys(PREPROCESSING) as (keyof Preprocessing)[]) {
       show(this.find(name), this.preprocessing[name]);
     }
+    show(this.find("interpolation"), this.preprocessing.interpolation);
     this.built = showParameters(
       this.find("parameters"),
       this.parameters,
@@ -1016,12 +1069,40 @@ class Viewer {
     this.dropMove();
     await this.change(async () => {
       await this.ask({ op: "load_image" }, [await file.arrayBuffer()]);
-      this.hasImage = true;
-      this.canvas.loaded();
-      this.imageStale = true;
-      this.drawn = "";
-      this.imageChanged();
+      this.showLoaded();
     });
+  }
+
+  /** Load an example image, and the ground truth it comes with. */
+  private async loadExample(name: string): Promise<void> {
+    this.dropMove();
+    await this.change(async () => {
+      await this.ask({ op: "load_example", name });
+      this.evaluation.outdate(); // an example can come with ground truth
+      this.showLoaded();
+    });
+  }
+
+  /** Take over that the session holds another image. */
+  private showLoaded(): void {
+    this.hasImage = true;
+    this.canvas.loaded();
+    this.imageStale = true;
+    this.drawn = "";
+    this.imageChanged();
+  }
+
+  /** Offer the examples there are, those with ground truth marked so. */
+  private offerExamples(examples: { name: string; truth: boolean }[]): void {
+    const select = this.find<HTMLSelectElement>("example");
+    select.replaceChildren(
+      new Option("choose an example", ""),
+      ...examples.map(
+        ({ name, truth }) =>
+          new Option(truth ? `${name} (with ground truth)` : name, name),
+      ),
+    );
+    this.find("example-label").hidden = examples.length === 0;
   }
 
   /**

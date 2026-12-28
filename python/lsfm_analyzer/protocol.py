@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from lsfm_analyzer import examples
 from lsfm_analyzer.export import comparison_latex
 from lsfm_analyzer.results import Marks, Picture, Plot, Table, ToolResult
 from lsfm_analyzer.session import AnalyzerError, Session
@@ -135,6 +136,26 @@ def _image_shape(description: object, size: int) -> tuple[int, ...]:
     return tuple(shape)
 
 
+def _examples(*_: object) -> _Result:
+    listed = [
+        {"name": each.name, "truth": each.truth is not None}
+        for each in examples.available()
+    ]
+    return {"examples": listed}, []
+
+
+def _load_example(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.load_example(header["name"])
+    return {}, []
+
+
+def _reset_parameters(session: Session, *_: object) -> _Result:
+    session.reset_parameters()
+    return _parameters(session)
+
+
 def _load_image(
     session: Session, header: dict[str, Any], buffers: list[memoryview]
 ) -> _Result:
@@ -171,6 +192,7 @@ def _set_preprocessing(
         scale=header.get("scale"),
         noise=header.get("noise"),
         blur=header.get("blur"),
+        interpolation=header.get("interpolation"),
     )
     return _preprocessing(session)
 
@@ -582,15 +604,18 @@ _OPERATIONS = {
     "detector": _Operation(_detector),
     "set_detector": _Operation(_set_detector, ("detector",)),
     "load_image": _Operation(_load_image, optional=("array",), buffers=1),
+    "examples": _Operation(_examples),
+    "load_example": _Operation(_load_example, ("name",)),
     "image": _Operation(_image),
     "prepared_image": _Operation(_prepared_image),
     "color_image": _Operation(_color_image),
     "preprocessing": _Operation(_preprocessing),
     "set_preprocessing": _Operation(
-        _set_preprocessing, optional=("scale", "noise", "blur")
+        _set_preprocessing, optional=("scale", "noise", "blur", "interpolation")
     ),
     "parameters": _Operation(_parameters),
     "set_parameters": _Operation(_set_parameters, ("values",)),
+    "reset_parameters": _Operation(_reset_parameters),
     "apply_preset": _Operation(_apply_preset, ("preset",)),
     "suggest_profile": _Operation(_suggest_profile),
     "apply_profile": _Operation(_apply_profile, optional=_PROFILE_VALUES),

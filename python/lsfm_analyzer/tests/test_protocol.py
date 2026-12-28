@@ -169,7 +169,14 @@ class TestRequests:
     def test_preprocessing_is_read_and_set(self) -> None:
         handler, session = loaded()
         reply, _ = ask(handler, {"op": "set_preprocessing", "blur": 1.5})
-        assert reply["preprocessing"] == {"scale": 1.0, "noise": 0.0, "blur": 1.5}
+        assert reply["preprocessing"] == {
+            "scale": 1.0,
+            "noise": 0.0,
+            "blur": 1.5,
+            "interpolation": "linear",
+        }
+        reply, _ = ask(handler, {"op": "set_preprocessing", "interpolation": "lanczos"})
+        assert reply["preprocessing"]["interpolation"] == "lanczos"
         reply, _ = ask(handler, {"op": "preprocessing"})
         assert reply["preprocessing"]["blur"] == 1.5
         _, arrays = ask(handler, {"op": "prepared_image"})
@@ -190,6 +197,25 @@ class TestRequests:
         assert reply["colored"] is True
         _, arrays = ask(handler, {"op": "color_image"})
         np.testing.assert_array_equal(arrays["color_image"], colors)
+
+    def test_an_example_is_listed_and_loaded(self) -> None:
+        handler = RequestHandler(Session())
+        reply, _ = ask(handler, {"op": "examples"})
+        assert {"name": "easy", "truth": True} in reply["examples"]
+        assert {"name": "windmill", "truth": False} in reply["examples"]
+        ask(handler, {"op": "load_example", "name": "easy"})
+        reply, _ = ask(handler, {"op": "ground_truth"})
+        assert reply["truth_count"] == 6
+        reply, _ = answer(handler, {"op": "load_example", "name": "../windmill.jpg"})
+        assert reply["status"] == "error"
+        assert "no example" in reply["error"]
+
+    def test_the_parameters_are_reset(self) -> None:
+        handler, session = loaded()
+        fresh, _ = ask(handler, {"op": "parameters"})
+        ask(handler, {"op": "set_parameters", "values": {"edge_min_pixels": 30}})
+        reply, _ = ask(handler, {"op": "reset_parameters"})
+        assert reply["parameters"] == fresh["parameters"]
 
     def test_the_detector_is_read_and_chosen(self) -> None:
         handler, session = loaded()

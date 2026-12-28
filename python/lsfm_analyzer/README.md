@@ -37,8 +37,9 @@ pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
 lsfm-analyzer   # starts the web server and opens its page
 ```
 
-The installed package has the parameter presets inside; JupyterLab for the widget
-is not among its requirements.
+The installed package has the parameter presets and the two
+[examples](#examples) with ground truth inside; JupyterLab for the widget is not
+among its requirements.
 
 ## Usage
 
@@ -68,7 +69,21 @@ lines = session.detect()  # (n, 6): x1, y1, x2, y2, normal_x, normal_y
 shown = session.layer_image("mag")  # 8 bit, shown.lowest to shown.highest
 value = session.layer_value("mag", 10, 20)  # the exact value at x, y
 mean, deviation = session.profile(0, [-2, 0, 2], layer="mag")
+session.reset_parameters()  # back to a new detector's values
 ```
+
+A scaled image is resampled as `interpolation` says: `linear`, the default,
+`nearest`, `cubic`, `area` or `lanczos`, set by
+`session.set_preprocessing(scale=2.0, interpolation="cubic")`.
+
+### Examples
+
+`session.load_example(name)` loads one of the example images,
+`lsfm_analyzer.examples.available()` lists them: `easy` and `hard`, two synthetic
+images that come with the ground truth of their lines, and in a checkout the
+photos and drawings of [`resources`](../../resources/README.md): `windmill`,
+`office`, `circle` and `step line`. Without ground truth of its own, the ground
+truth there is stays.
 
 The lines of a detection can be changed:
 
@@ -779,15 +794,18 @@ profiles can hold NaN.
 | `op` | Fields (optional in brackets) | Answer |
 | --- | --- | --- |
 | `load_image` | [`array`]; one buffer | |
+| `examples` | | `examples`: `name`, `truth` (whether it has ground truth) each |
+| `load_example` | `name` | |
 | `image` | | array `image` |
 | `prepared_image` | | `colored` (whether the image has colors), array `prepared_image` |
 | `color_image` | | array `color_image`, `(h, w, 3)` in RGB |
-| `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
-| `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
+| `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur`, `interpolation` |
+| `set_preprocessing` | [`scale`], [`noise`], [`blur`], [`interpolation`] | `preprocessing` |
 | `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
 | `set_detector` | `detector` | `detector`, `presets`, `profile`, `color` |
 | `parameters` | | `parameters`: `name`, `type`, `value`, `description` each |
 | `set_parameters` | `values`, a dict by name | `parameters` |
+| `reset_parameters` | | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
 | `suggest_profile` | | `contrast`, `noise_level`, `edge_density`, `dynamic_range`, `detail`, `gap_tolerance`, `min_length`, `precision`, `contrast_factor`, `noise_factor` |
 | `apply_profile` | [`detail`], [`gap_tolerance`], [`min_length`], [`precision`], [`contrast_factor`], [`noise_factor`] | `parameters` |
@@ -1045,12 +1063,17 @@ What the page shows and does is specified in
 
 The page at the server's address is one view on one session:
 
-- **Load** an image with the file button, or drop it onto the page. It is shown
-  fitted; the wheel zooms about the pointer and dragging pans.
+- **Load** an image with the file button, drop it onto the page, or choose one of
+  the [examples](#examples) under `example`; `easy` and `hard` bring their
+  ground truth for the tab `Evaluate`. It is shown fitted; the wheel zooms about
+  the pointer and dragging pans.
+- **Help**, a section that is closed at first, states what each part does.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
   preset and each of the detector's parameters, whose tooltips say what they do.
   `detector` offers every [detector](#detectors) of the session, the added ones
-  too. `preset` is disabled for a detector without presets, and `LsdEL RCMG`
+  too. **Reset parameters** goes back to the detector's own values. `scaling`
+  chooses how a scaled image is resampled. `preset` is disabled for a detector
+  without presets, and `LsdEL RCMG`
   reports that it needs a color image where the image has no colors. Every change
   detects again, as **Detect** does. One detection runs at a time: what is changed
   meanwhile is detected together, once, with the latest values. A value the core
@@ -1179,6 +1202,11 @@ asked for only while it is shown, one request at a time, as the profile is not
 while the surface is.
 
 ### Changing lines
+
+`table columns`, at the top of the tab `Lines`, states for each line of the
+table its `ends` (`x1`, `y1`, `x2`, `y2`, length and angle) or its `geometry`
+(the distance from the origin along the normal, the normal `nx`, `ny`, the center
+`cx`, `cy` and the length).
 
 The tab `Lines` changes the selected line by a shift along its normal, a
 rotation and a move of either end, as [a session does](#usage). Each has a

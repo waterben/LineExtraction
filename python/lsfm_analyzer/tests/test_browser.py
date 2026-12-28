@@ -1313,6 +1313,98 @@ class TestImageDisplay:
         assert sent == []
 
 
+class TestImages:
+    def test_an_example_is_loaded_with_its_ground_truth(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        example = _part(page, "example")
+        expect(example).to_be_visible()
+        expect(example.locator("option")).to_contain_text(["choose an example"])
+        session = Session()
+        session.load_example("easy")
+
+        example.select_option("easy")
+
+        expect(_part(page, "status")).to_have_attribute("data-count", "6")
+        _settled(page)
+        assert _asked(sent, "load_example") == 1
+        expect(example).to_have_value("")
+        _part(page, "tab-evaluate").click()
+        _part(page, "evaluate").click()
+        expect(_part(page, "panel-evaluate")).to_contain_text("1.000")
+
+    def test_an_example_without_ground_truth_is_loaded(self, page: Page) -> None:
+        _part(page, "example").select_option("windmill")
+
+        _wait_for(
+            page, lambda: _part(page, "status").get_attribute("data-count") != "0"
+        )
+        _settled(page)
+        _part(page, "tab-evaluate").click()
+        expect(_part(page, "evaluate")).to_be_disabled()
+
+    def test_another_scaling_detects_on_another_image(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        _set(page, "scale", "1.5")
+        _settled(page)
+        session.set_preprocessing(scale=1.5)
+        linear = len(session.detect())
+        session.set_preprocessing(interpolation="nearest")
+        nearest = len(session.detect())
+        _count(page, linear)
+        expect(_part(page, "interpolation")).to_have_value("linear")
+
+        _part(page, "interpolation").select_option("nearest")
+
+        _count(page, nearest)
+        assert _requests(sent, "set_preprocessing")[-1]["interpolation"] == "nearest"
+
+
+class TestParameterReset:
+    def test_the_parameters_go_back(self, page: Page) -> None:
+        _load(page)
+        parameter = _part(page, "param-edge_min_pixels")
+        first = parameter.input_value()
+        _set(page, "param-edge_min_pixels", "30")
+        _settled(page)
+
+        _part(page, "reset-parameters").click()
+
+        expect(parameter).to_have_value(first)
+
+
+class TestColumns:
+    def test_the_table_states_the_geometry_on_request(self, page: Page) -> None:
+        lines = _session().detect()
+        _edit(page)
+        head = _part(page, "table-head")
+        expect(head).to_contain_text("angle")
+
+        _part(page, "columns").select_option("geometry")
+
+        expect(head).to_contain_text("distance")
+        x1, y1, x2, y2, nx, ny = lines[0]
+        cells = _row(page, 0).locator("span")
+        expect(cells.nth(1)).to_have_text(f"{nx * x1 + ny * y1:.1f}")
+        expect(cells.nth(2)).to_have_text(f"{nx:.3f}")
+        expect(cells.nth(4)).to_have_text(f"{(x1 + x2) / 2:.1f}")
+
+        _part(page, "columns").select_option("ends")
+
+        expect(cells.nth(1)).to_have_text(f"{x1:.1f}")
+
+
+class TestHelp:
+    def test_it_is_closed_until_asked_for(self, page: Page) -> None:
+        text = page.get_by_text("The mean gradient of the selected line")
+        expect(text).to_be_hidden()
+
+        _part(page, "help-summary").click()
+
+        expect(text).to_be_visible()
+
+
 class TestInspect:
     def test_a_layer_is_shown_and_read_under_the_pointer(self, page: Page) -> None:
         pixels = _textured()
