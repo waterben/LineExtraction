@@ -16,7 +16,8 @@ Covers: Matched points support segment pairs; Matched points add candidates; Mat
 Depends: WP-001
 Covers: The benchmark scores matching with points
 
-- [ ] 2.1 Score matching with points from files and record the results
+- [x] 2.1 Score matching with points from files and record the results
   - Test: `evaluation/python/tests/test_line_graph_points.py` -- fails today because the benchmark reads no points
   - Change: `evaluation/python/tools/line_graph_benchmark.py`, `evaluation/python/tests/test_line_graph_points.py`, `evaluation/python/BUILD.bazel`, `evaluation/python/reports/line_graph_report.md`, `evaluation/python/README.md`
   - Validate: `bazel test //evaluation/python:test_line_graph_points`
+  - Outcome: `--write-photos` and `--points`; the report has the section "Points from a point matcher": AP 0.627 to 0.738 on HPatches and 0.480 to 0.630 on ETH3D with LoMa-B points. A review found a variant row that changed the neighbor count instead of the point count (now 0.580), untested scoring with points and a wrong `--points` folder passing in silence; all are fixed. `bazel test //evaluation/python:test_line_graph_points` passed
