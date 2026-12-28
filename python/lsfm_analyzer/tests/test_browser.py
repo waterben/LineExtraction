@@ -5685,6 +5685,40 @@ class TestPanels:
 
             expect(_panel(page, "evaluation", "scores")).to_be_hidden()
 
+    def test_a_late_score_stays_with_the_session_the_panel_has_left(
+        self, browser: Browser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        release = _hold(monkeypatch, "evaluate")
+        layout = (
+            _PANELS_PAGE + '<lsfm-session id="other" url="{address}"></lsfm-session>'
+        )
+        with _parts_page(browser, script, layout) as (page, sent):
+            _lines_view(page, len(lines))
+            _panel(page, "evaluation", "truth-file").set_input_files(
+                {
+                    "name": "truth.csv",
+                    "mimeType": "text/csv",
+                    "buffer": _truth_csv(_truth_rows()),
+                }
+            )
+            _panel(page, "evaluation", "evaluate").click()
+            _wait_for(page, lambda: _asked(sent, "evaluate") == 1)
+
+            page.evaluate("""() => document.getElementById("other")
+                    .append(document.querySelector("lsfm-evaluation"))""")
+            release.set()
+
+            # the panel is in its new place and both sessions have answered
+            expect(_panel(page, "evaluation", "evaluate")).to_be_enabled()
+            expect(page.locator("lsfm-evaluation")).to_have_attribute(
+                "data-busy", "false"
+            )
+            expect(_panel(page, "evaluation", "scores")).to_be_hidden()
+            canvas = page.locator('lsfm-lines [data-testid="canvas"]')
+            assert canvas.get_attribute("data-colors") is None
+
     def test_a_long_table_keeps_its_height_and_its_rows_in_view(
         self, page: Page
     ) -> None:
