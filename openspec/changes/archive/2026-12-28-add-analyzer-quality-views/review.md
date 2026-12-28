@@ -1,5 +1,41 @@
 # Review
 
+## 2026-12-28 -- openspec-verify -- b5e9742 -- 0 CRITICAL, 0 WARNING, 2 SUGGESTION
+
+Mode: first, because the branch was moved onto `main` and the commit of the
+earlier pass is no longer an ancestor. Recommended for verify: opus
+(claude-opus-5-5, effort medium); this turn ran claude-sonnet-5-6.
+
+### CRITICAL
+
+None.
+
+### WARNING
+
+None. The seven decisions are accepted.
+
+### SUGGESTION
+
+- `python/lsfm_analyzer/web/viewer.ts` (`showProfile`): it is not held to one
+  request at a time, so with `full` ticked a line dragged on the canvas sends
+  `profile` and `line_samples` per pointer move.
+- The backlog entry this change removed also named "the image as a 3D surface".
+  The proposal lists it as a non-goal, because the application has none, and
+  the pull request says so.
+
+### Checks
+
+- Tasks: all nine ticked, no `Deferred:` line. The seven requirements are on a
+  `Covers:` line; the scenario added since the first pass, "A very long line",
+  is proven by `test_a_very_long_line_is_sampled_at_ten_thousand_places`.
+- Decision log: well formed, nothing open. `openspec validate --strict` and
+  `task-format-check` pass.
+- Documents: the lister against `origin/main` shows the README files the change
+  made stale as changed; the unchanged ones stay accurate.
+- Reused: the checks run on this head for the pull request, no code changed
+  since.
+- Left to CI: `typecheck-cpp`, the other C++ tests and builds, the notebooks.
+
 ## 2026-12-27 -- openspec-verify -- 31721cf -- 0 CRITICAL, 8 WARNING, 2 SUGGESTION
 
 Mode: first. Diff base 8404382: the branch is stacked on two unmerged changes,
