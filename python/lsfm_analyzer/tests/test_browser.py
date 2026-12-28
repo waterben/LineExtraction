@@ -1215,6 +1215,34 @@ class TestImageDisplay:
         _load(page, _red_block())
         expect(_part(page, "show-colors")).to_be_enabled()
 
+    def test_a_color_image_loaded_under_a_layer_can_be_shown(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "layer").select_option("mag")
+        _settled(page)
+        _load(page, _red_block())
+
+        _part(page, "layer").select_option("image")
+
+        expect(_part(page, "show-colors")).to_be_enabled()
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+    def test_a_script_replaces_the_colors_of_the_same_grays(self, live: _Live) -> None:
+        green = _red_block()
+        green[(green == (220, 30, 30)).all(axis=-1)] = (30, 127, 30)
+        live.session.load_image(_png(_red_block()))
+        grays = live.session.prepared_image.copy()
+        page, _ = live.open()
+        _open_display(page)
+        _part(page, "show-colors").check()
+        _wait_for(page, lambda: _reds(_canvas(page)) > 1000)
+
+        live.session.load_image(_png(green))
+
+        assert np.array_equal(live.session.prepared_image, grays)
+        _wait_for(page, lambda: _reds(_canvas(page)) == 0)
+
     def test_a_color_map_draws_the_image_and_a_layer(self, page: Page) -> None:
         sent = _sent_frames(page)
         _load(page)
