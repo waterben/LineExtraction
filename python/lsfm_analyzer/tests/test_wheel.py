@@ -35,6 +35,7 @@ _PACKAGE = {
     "server.py",
     "session.py",
     "static/index.html",
+    "static/pair.html",
     "static/viewer.js",
     "tools.py",
     "views.py",

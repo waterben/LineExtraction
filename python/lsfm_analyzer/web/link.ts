@@ -7,7 +7,7 @@
 
 import { grayOf, sameGray, type Gray, type Overlay } from "./canvas";
 import { sameNumbers, sameRow } from "./geometry";
-import type { Header, Reply, Transport } from "./transport";
+import { ownNotice, type Header, type Reply, type Transport } from "./transport";
 import type { Marks } from "./results";
 
 /** What of the shared data or view state has changed. */
@@ -98,7 +98,12 @@ export class SessionLink {
    *   what `give` hands to it.
    */
   constructor(private readonly transport: Transport | null) {
-    transport?.follow?.((edited) => this.sync(edited));
+    transport?.follow?.((notice) => {
+      // a link that no view has read has nothing to bring up to date
+      if (ownNotice(notice) && (this.views.size > 0 || this.opened !== null)) {
+        this.sync(notice.edited === true);
+      }
+    });
   }
 
   /** Whether the views can change the session. */

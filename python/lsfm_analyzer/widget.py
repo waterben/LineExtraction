@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import functools
 import io
 import logging
 import os
@@ -39,6 +40,7 @@ import le_geometry
 import le_imgproc
 
 from lsfm_analyzer.installed import add_installed_tools
+from lsfm_analyzer.pair import Pair, PairChange
 from lsfm_analyzer.protocol import RequestHandler
 from lsfm_analyzer.session import AnalyzerError, Change, Session
 
@@ -96,16 +98,31 @@ class SessionWidget(anywidget.AnyWidget):
     #: number.
     selected = traitlets.Int(-1).tag(sync=True)
 
-    def _serve(self, session: Session) -> None:
+    def _serve(self, session: Session, pair: Pair | None = None) -> None:
         """Answer the views' requests with this session and follow its changes.
 
-        Call it once the traits are set up.
+        With a pair, whose left picture ``session`` is, the requests may name a
+        side and the changes of both pictures are told. Call it once the traits
+        are set up.
         """
         self._session = session
-        self._requests = RequestHandler(session)
+        self._requests = RequestHandler(session, pair)
         # in a thread that answers a request: the notices due after the answer
         self._asked = threading.local()
-        self._unsubscribe = session.subscribe(self._changed)
+        if pair is None:
+            ends = [session.subscribe(self._changed)]
+        else:
+            ends = [
+                pair.left.subscribe(functools.partial(self._changed, side="left")),
+                pair.right.subscribe(functools.partial(self._changed, side="right")),
+                pair.subscribe(self._pair_changed),
+            ]
+
+        def unsubscribe() -> None:
+            for end in ends:
+                end()
+
+        self._unsubscribe = unsubscribe
         self.on_msg(self._receive)
 
     def close(self) -> None:
@@ -136,19 +153,35 @@ class SessionWidget(anywidget.AnyWidget):
         self.selected = -1
         self.send({"refresh": True})
 
-    def _changed(self, change: Change) -> None:
-        """Tell the views of a change of the session.
+    def _changed(self, change: Change, side: str | None = None) -> None:
+        """Tell the views of a change of the session, or of one side of a pair.
 
         A view whose request made the change knows it by the request's id; the
         others read the session anew.
         """
         if not change.keeps_selection:
-            self.selected = -1
+            self._drop_selection(side)
         # what a listener changes during a request is news to the asking view too
         given = None if change.from_listener else getattr(self._asked, "id", None)
         notice: dict[str, object] = {"changed": given}
         if change.keeps_selection:
             notice["edited"] = True
+        if side is not None:
+            notice["side"] = side
+        self._notify(notice)
+
+    def _pair_changed(self, change: PairChange) -> None:
+        """Tell the views of a change between the two pictures of a pair."""
+        if change.parts <= {"left", "right"}:
+            return  # the session of the side tells of it
+        given = getattr(self._asked, "id", None)
+        self._notify({"changed": given, "pair": True})
+
+    def _drop_selection(self, side: str | None) -> None:
+        self.selected = -1
+
+    def _notify(self, notice: dict[str, object]) -> None:
+        """Send a notice, after the answer of a request that is being answered."""
         due = getattr(self._asked, "due", None)
         if due is None:
             self.send(notice)

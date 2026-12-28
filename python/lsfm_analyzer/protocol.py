@@ -5,14 +5,23 @@ a dict that JSON can write. A buffer is a bytes-like object; an array in it lies
 in C order, its numbers little-endian, and the header describes it. The
 package's README lists the operations and their fields.
 
+A handler that also has a :class:`~lsfm_analyzer.Pair` takes a ``side``,
+``"left"`` or ``"right"``, in every operation on one picture, and the
+operations on both pictures, such as ``match`` and ``reconstruct``.
+
 Usage::
 
-    from lsfm_analyzer import RequestHandler, Session
+    from lsfm_analyzer import Pair, RequestHandler, Session
 
     handler = RequestHandler(Session())
     handler.handle({"op": "load_image"}, [image_file_bytes])
     header, buffers = handler.handle({"op": "detect", "layers": ["mag"]})
     # header["arrays"][i] describes buffers[i]: name, dtype and shape
+
+    pair = Pair()
+    handler = RequestHandler(pair.left, pair)
+    handler.handle({"op": "load_image", "side": "right"}, [image_file_bytes])
+    header, buffers = handler.handle({"op": "matches"})
 """
 
 from __future__ import annotations
@@ -33,6 +42,7 @@ from numpy.typing import NDArray
 from lsfm_analyzer.comparison import Candidate, ComparisonEntry
 from lsfm_analyzer.export import comparison_latex
 from lsfm_analyzer.jobs import Job, Jobs
+from lsfm_analyzer.pair import Calibration, Pair
 from lsfm_analyzer.parameter_search import Range, SearchOutcome, Trial, search_space
 from lsfm_analyzer.results import Marks, Picture, Plot, Table, ToolResult
 from lsfm_analyzer.session import AnalyzerError, Session
@@ -41,6 +51,9 @@ _LOG = logging.getLogger(__name__)
 
 #: The largest id taken: every whole number up to it is exact in JavaScript.
 _MAX_ID = 2**53
+
+#: The pictures of a pair, as the ``side`` of a request names them.
+_SIDES = ("left", "right")
 
 
 @dataclass(frozen=True)
@@ -65,8 +78,9 @@ _Result = tuple[dict[str, Any], list[_Array]]
 class _Operation:
     """One operation a request can name.
 
-    :param run: Does it, given the session, the header's fields and buffers; an
-        operation on jobs is given the handler's jobs before them.
+    :param run: Does it, given the session (or, for an operation on a pair,
+        the pair), the header's fields and buffers; an operation on jobs is
+        given the handler's jobs before them.
     :param required: The fields a request has to have.
     :param optional: The fields it may have besides.
     :param buffers: How many buffers it takes.
@@ -755,6 +769,156 @@ def _cancel_job(jobs: Jobs, *_: object) -> _Result:
     return {}, []
 
 
+def _calibration_of(calibration: Calibration) -> dict[str, Any]:
+    """Describe the two cameras of a pair."""
+    left, right = calibration.left, calibration.right
+    return {
+        "rectified": calibration.is_rectified,
+        "focal": list(left.focal),
+        "center": list(left.offset),
+        "center_right": list(right.offset),
+        "baseline": float(np.linalg.norm(np.subtract(right.origin, left.origin))),
+        "width": calibration.width,
+        "height": calibration.height,
+        "origins": [list(left.origin), list(right.origin)],
+    }
+
+
+def _pair_state(pair: Pair, *_: object) -> _Result:
+    """Describe what lies between the two pictures, in one step."""
+    with pair.lock:
+        matches, lines3d = pair.matches, pair.lines3d
+        calibration = pair.calibration
+        matchers = pair.matchers()
+        try:
+            height, width = pair.left.image.shape
+            size = [width, height]
+        except AnalyzerError:  # no picture yet
+            size = None
+    fields: dict[str, Any] = {
+        # of the loaded picture, the pixels a calibration is about
+        "size": size,
+        "matcher": None if matches is None else matches.matcher,
+        "matches": None if matches is None else len(matches.pairs),
+        "lines3d": None if lines3d is None else len(lines3d.segments),
+        "skipped": [] if lines3d is None else list(lines3d.skipped.items()),
+        "calibration": None if calibration is None else _calibration_of(calibration),
+        "matchers": [asdict(matcher) for matcher in matchers],
+    }
+    arrays = []
+    if matches is not None:
+        arrays.append(_Array("pairs", matches.pairs))
+        arrays.append(_Array("distances", matches.distances))
+    if lines3d is not None:
+        arrays.append(_Array("segments", lines3d.segments))
+        arrays.append(_Array("segment_matches", lines3d.matches))
+    return fields, arrays
+
+
+def _match(pair: Pair, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    values = header.get("values", {})
+    if not isinstance(values, dict) or not all(
+        isinstance(name, str) and name != "matcher" for name in values
+    ):
+        raise AnalyzerError(f"values is a dict of a matcher's values, not {values!r}")
+    pair.match(header.get("matcher", "lbd"), **values)
+    return _pair_state(pair)
+
+
+def _one_of(header: dict[str, Any], names: tuple[str, ...]) -> str:
+    """Give the one field of ``names`` that a request has."""
+    given = [name for name in names if name in header]
+    if len(given) != 1:
+        raise AnalyzerError(f"{header['op']} takes one of {', '.join(names)}")
+    return given[0]
+
+
+def _row(value: object) -> int:
+    if type(value) is not int:
+        raise AnalyzerError(f"a line is a whole number, not {value!r}")
+    return value
+
+
+def _set_matches(pair: Pair, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    field_name = _one_of(header, ("pairs", "add", "remove"))
+    value = header[field_name]
+    if field_name == "remove":
+        pair.remove_match(_row(value))
+    elif field_name == "add":
+        if not isinstance(value, (list, tuple)) or len(value) != 2:
+            raise AnalyzerError(f"add is [left, right], not {value!r}")
+        pair.add_match(_row(value[0]), _row(value[1]))
+    else:
+        try:
+            pairs = np.asarray(value)
+        except (TypeError, ValueError) as error:
+            raise AnalyzerError(f"pairs is a list of [left, right]: {error}") from error
+        pair.set_matches(pairs)
+    return _pair_state(pair)
+
+
+#: The values of a rectified pair that a request has to have, and may have.
+_RECTIFIED = ("focal", "cx", "cy", "baseline")
+_RECTIFIED_MORE = ("cx_right", "fy", "width", "height")
+
+
+def _set_calibration(
+    pair: Pair, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    kind = _one_of(header, ("rectified", "middlebury", "clear"))
+    value = header[kind]
+    if kind == "clear":
+        pair.set_calibration(None)
+    elif kind == "middlebury":
+        if not isinstance(value, str):
+            raise AnalyzerError("middlebury is the text of a calib.txt")
+        pair.set_calibration(Calibration.middlebury(value))
+    else:
+        if not isinstance(value, dict) or not (
+            set(_RECTIFIED) <= set(value) <= {*_RECTIFIED, *_RECTIFIED_MORE}
+        ):
+            raise AnalyzerError(
+                f"rectified holds {', '.join(_RECTIFIED)} and may hold "
+                f"{', '.join(_RECTIFIED_MORE)}"
+            )
+        pair.set_calibration(Calibration.rectified(**value))
+    return _pair_state(pair)
+
+
+def _reconstruct(pair: Pair, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    values = {name: header[name] for name in ("min_angle",) if name in header}
+    pair.reconstruct(**values)
+    return _pair_state(pair)
+
+
+#: What ``export`` writes.
+_EXPORTS: dict[str, Callable[[Pair], str]] = {
+    "matches_csv": Pair.matches_csv,
+    "lines3d_csv": Pair.lines3d_csv,
+    "lines3d_obj": Pair.lines3d_obj,
+}
+
+
+def _export(pair: Pair, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    what = header["what"]
+    if not isinstance(what, str) or what not in _EXPORTS:
+        raise AnalyzerError(f"what is one of {', '.join(_EXPORTS)}, not {what!r}")
+    return {}, [_text(_EXPORTS[what](pair))]
+
+
+#: The operations on the two pictures of a pair; their ``run`` takes the pair.
+_PAIR_OPERATIONS = {
+    "matches": _Operation(_pair_state),
+    "match": _Operation(_match, optional=("matcher", "values")),
+    "set_matches": _Operation(_set_matches, optional=("pairs", "add", "remove")),
+    "set_calibration": _Operation(
+        _set_calibration, optional=("rectified", "middlebury", "clear")
+    ),
+    "reconstruct": _Operation(_reconstruct, optional=("min_angle",)),
+    "export": _Operation(_export, ("what",)),
+}
+
+
 _OPERATIONS = {
     "line_graph": _Operation(_line_graph),
     "search_space": _Operation(_search_space),
@@ -861,10 +1025,14 @@ def _parsed(
     if not isinstance(header, dict):
         raise AnalyzerError(f"a header is a dict, not {type(header).__name__}")
     name = header.get("op")
-    if not isinstance(name, str) or name not in _OPERATIONS:
-        offered = ", ".join(_OPERATIONS)
+    sided: tuple[str, ...]
+    if isinstance(name, str) and name in _OPERATIONS:
+        operation, sided = _OPERATIONS[name], ("side",)
+    elif isinstance(name, str) and name in _PAIR_OPERATIONS:
+        operation, sided = _PAIR_OPERATIONS[name], ()
+    else:
+        offered = ", ".join([*_OPERATIONS, *_PAIR_OPERATIONS])
         raise AnalyzerError(f"unknown op {name!r}, one of {offered}")
-    operation = _OPERATIONS[name]
     if "id" in header and not _id_of(header):
         # the value is not shown: Python refuses to write a huge number
         raise AnalyzerError(
@@ -874,10 +1042,12 @@ def _parsed(
     missing = [key for key in operation.required if key not in header]
     if missing:
         raise AnalyzerError(f"{name} needs the field {missing[0]}")
-    known = {"op", "id", *operation.required, *operation.optional}
+    known = {"op", "id", *sided, *operation.required, *operation.optional}
     unknown = [key for key in header if key not in known]
     if unknown:
         raise AnalyzerError(f"{name} has no field {unknown[0]!r}")
+    if "side" in header and header["side"] not in _SIDES:
+        raise AnalyzerError(f"side is left or right, not {header['side']!r}")
     if not isinstance(buffers, (list, tuple)) or len(buffers) != operation.buffers:
         raise AnalyzerError(f"{name} takes a list of {operation.buffers} buffers")
     if operation.check is not None:
@@ -906,15 +1076,17 @@ class _Turns:
         self._changed = threading.Condition()
         self._tickets = itertools.count()
         self._waiting: deque[int] = deque()
-        self._detections: set[int] = set()  # tickets of queued detections
+        # of each queued detection, its ticket and the picture it detects
+        self._detections: dict[int, str] = {}
 
     @contextmanager
-    def take(self, *, detection: bool) -> Iterator[bool]:
+    def take(self, *, detection: str | None) -> Iterator[bool]:
         """Wait for the turn of a request that arrives now.
 
-        :param detection: Whether the request is a detection.
-        :return: Yields True for a detection after which a newer one arrived
-            while it waited.
+        :param detection: For a detection the picture it detects, such as a
+            side of a pair, and None for another request.
+        :return: Yields True for a detection after which a newer one of the same
+            picture arrived while it waited.
         """
         ticket = -1
         try:
@@ -922,18 +1094,21 @@ class _Turns:
                 # numbered and queued in one step, so the order is the queue's
                 ticket = next(self._tickets)
                 self._waiting.append(ticket)
-                if detection:
-                    self._detections.add(ticket)
+                if detection is not None:
+                    self._detections[ticket] = detection
                 self._changed.wait_for(lambda: self._waiting[0] == ticket)
                 # a newer detection that gave up its place replaces nothing
-                superseded = detection and max(self._detections) > ticket
+                superseded = detection is not None and any(
+                    other > ticket and picture == detection
+                    for other, picture in self._detections.items()
+                )
             yield superseded
         finally:
             # an interrupted request leaves the queue too, wherever it was
             with self._changed:
                 if ticket in self._waiting:
                     self._waiting.remove(ticket)
-                self._detections.discard(ticket)
+                self._detections.pop(ticket, None)
                 self._changed.notify_all()
 
 
@@ -946,18 +1121,34 @@ class RequestHandler:
     another handler that shares the session changes nothing in between.
     """
 
-    def __init__(self, session: Session) -> None:
-        """Answer requests for a session.
+    def __init__(
+        self, session: Session, pair: Pair | Callable[[], Pair] | None = None
+    ) -> None:
+        """Answer requests for a session, and for a pair of pictures.
 
-        :param session: The session the requests act on.
+        :param session: The session the requests without a ``side`` act on.
+        :param pair: The pair the requests with a ``side`` and those on both
+            pictures act on, or what makes it at the first such request. Without
+            one, they are refused.
         """
         self._session = session
+        self._pair = pair if isinstance(pair, Pair) else None
+        self._make_pair = None if isinstance(pair, Pair) else pair
+        self._making = threading.Lock()
         self._turns = _Turns()
         self._jobs = Jobs()
 
     def close(self) -> None:
         """End the comparison or search that runs for this handler's front end."""
         self._jobs.cancel()
+
+    def _the_pair(self) -> Pair:
+        with self._making:
+            if self._pair is None:
+                if self._make_pair is None:
+                    raise AnalyzerError("this session has no pair of pictures")
+                self._pair = self._make_pair()
+            return self._pair
 
     def handle(
         self, header: object, buffers: object = ()
@@ -977,13 +1168,21 @@ class RequestHandler:
         answer = _id_of(header)
         try:
             operation, fields, views = _parsed(header, buffers)
-            detection = operation is _OPERATIONS["detect"]
+            side = fields.get("side")
+            paired = fields["op"] in _PAIR_OPERATIONS
+            pair = self._the_pair() if paired or side else None
+            detection = side or "" if fields["op"] == "detect" else None
             with self._turns.take(detection=detection) as superseded:
                 if superseded:
                     return {**answer, "status": "superseded", "arrays": []}, []
-                with self._session.lock:
-                    given = (self._jobs,) if operation.jobs else ()
-                    result, arrays = operation.run(*given, self._session, fields, views)
+                if paired:
+                    # the pair locks itself, and matches without its lock
+                    result, arrays = operation.run(pair, fields, views)
+                else:
+                    session = self._session if side is None else getattr(pair, side)
+                    with session.lock:
+                        given = (self._jobs,) if operation.jobs else ()
+                        result, arrays = operation.run(*given, session, fields, views)
             described = [
                 {
                     "name": array.name,

@@ -569,6 +569,13 @@ class Pair:
                     raise AnalyzerError(
                         "stereo matching needs a rectified pair; choose another matcher"
                     )
+            scales = {side.preprocessing.scale for side in (self._left, self._right)}
+            if matcher == "stereo" and len(scales) > 1:
+                # rows and disparities of the prepared pictures are compared
+                raise AnalyzerError(
+                    "stereo matching needs the same preprocessing scale in both "
+                    "pictures"
+                )
         pairs, distances = _match(matcher, values, sides[0], sides[1])
         with self._changing():
             if token != self._token:
