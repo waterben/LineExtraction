@@ -25,6 +25,35 @@ come; each one would have caught a bug that was fixed by hand instead.
   lines of `LsdEL` and `LsdEP`: measure them against the ground truth and
   search their presets again.
 
+## Evaluation reports
+
+Some improvements were measured, but their figures are not in this repository's
+documents, or not up to date. Each report says what was compared, on which data
+and with which command, and shows the values before and after.
+
+- **Results that stand in pull requests alone.** Copy them into reports under
+  `evaluation/python/reports/`: the line optimizer without dlib (#52, #53), the
+  pairwise matcher and the rotation filter (#117, #127), the color morphological
+  gradient (#124), and the scores of the former presets beside the current ones
+  (#120, #128, #130).
+- **The gain of the color gradient.** `ColorSobelDerivative` has tests but no
+  scores. Compare it with the gray gradient on York Urban and Wireframe, in
+  `results.md`.
+- **The GPU results on `main`.** The measurements and specs of the GPU code are on
+  the `cuda` branch alone. Until it is merged, link its
+  `evaluation/performance/README.md` from the main README.
+- **The LBD report is old.** `lbd_benchmark_report.md` is of March 2026. Run it
+  again with today's library, and look at its finding that 11 bands match better
+  than the default of 9.
+- **The 3D reconstruction benchmark.** Its one stored table,
+  `evaluation/evaluation/python/reports/recon_benchmark.csv`, lies in a misplaced
+  folder and covers one scene, with mean reprojection errors of hundreds of pixels
+  or more. Remove it, find out where the errors come from, and write a report on
+  several scenes.
+- **The tables of the thesis.** The programs in `evaluation/thesis` are here, but
+  not their results. Store the tables with the settings and images they were made
+  with, and note where they differ from the thesis.
+
 ## Line Analyzer as a web app
 
 The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the

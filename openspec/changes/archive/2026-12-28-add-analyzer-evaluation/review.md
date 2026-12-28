@@ -1,5 +1,36 @@
 # Review
 
+## 2026-12-28 -- openspec-verify -- b48ba64 -- 0 CRITICAL, 0 WARNING, 1 SUGGESTION
+
+Mode: first, because the branch was moved onto `main` and the commit of the
+earlier pass is no longer an ancestor. Recommended for verify: opus
+(claude-opus-5-5, effort medium); this turn ran claude-sonnet-5-6.
+
+### CRITICAL
+
+None.
+
+### WARNING
+
+None. The decisions are accepted.
+
+### SUGGESTION
+
+- D-007 is headed `3.3`; comparing two runs is task 3.4.
+
+### Checks
+
+- All tasks ticked, no `Deferred:` line, decision log well formed with nothing
+  open.
+- Since the earlier pass: two review findings of the pull request are fixed
+  (the highlight after Match then Evaluate, with a test; the parser limits are
+  no longer repeated in the library README), and the two stale sentences the
+  earlier pass named are corrected.
+- `check` passed (exit 0) on b48ba64 with those corrections: 3,283 Python
+  tests with 16 skipped, and the Bazel tests.
+- Left to CI: the CI run itself and the sanitizers, which this diff under
+  `libs/` calls for before the merge.
+
 ## 2026-12-28 -- openspec-verify -- adeb8a3 -- 0 CRITICAL, 7 WARNING, 4 SUGGESTION
 
 Mode `first`. Diff base `6d2c704`, this change's own work on a stacked branch.

@@ -38,6 +38,9 @@ is not among its requirements.
 
 ## Usage
 
+What a session does with its image, detector and lines is specified in
+[the analyzer core spec](../../openspec/specs/analyzer-core/spec.md).
+
 Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout without an
 installed wheel, build the bindings once and put `python/` on the path:
 
@@ -218,6 +221,9 @@ write.
 
 ## Ground truth
 
+What the evaluation against ground truth does is specified in
+[the analyzer evaluation spec](../../openspec/specs/analyzer-evaluation/spec.md).
+
 A session holds the ground truth lines of its image, to measure the detected
 lines against:
 
@@ -392,7 +398,7 @@ without a profile (`has_profile`).
 ## Tools
 
 What a tool may do, show and follow is specified in
-[the tools spec](../../openspec/specs/analyzer-tools/spec.md).
+[the analyzer tools spec](../../openspec/specs/analyzer-tools/spec.md).
 
 A tool is a Python class that reads the lines of a session and returns new ones,
 [something to show](#what-a-tool-shows), or both. The session makes new lines of
@@ -904,6 +910,9 @@ fit the framing closes the connection:
 
 ## The page
 
+What the page shows and does is specified in
+[the analyzer viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
+
 The page at the server's address is one view on one session:
 
 - **Load** an image with the file button, or drop it onto the page. It is shown
@@ -1057,8 +1066,8 @@ draws over the image is drawn while it is open. While it is closed, nothing is
 asked of the server for it.
 
 **Ground truth.** The file button takes a CSV or text file, whose content is
-sent; the server opens no path. A file over 32 MiB is refused unsent. A file the
-page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
+sent; the server opens no path. A file over 32 MiB, or over 10 MiB in a notebook
+widget, is refused unsent. A file the page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
 set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
 the file. A file of several images waits for one to be chosen under `image`.
 The lines of the chosen image are drawn over the image, under the detected
@@ -1085,7 +1094,8 @@ the image, marks it in a white rim, draws the lines that match it wider and
 lists them with their error value, angle difference, length difference and end
 distances; a click on such a row selects the line. `highlighted only` draws the
 chosen truth line and its lines alone, with the selected line, and a click hits
-nothing else. A truth line that was missed has an empty list.
+nothing else. A truth line that was missed has an empty list. While the colors
+show the scores, the wider line is the truth line's one partner in them.
 
 **Truth line and line.** With a truth line chosen and a line selected, matched
 or not, the values of [`compare_to_truth`](#matches) are stated, the distances

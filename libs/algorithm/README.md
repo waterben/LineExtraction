@@ -466,15 +466,18 @@ Refused are a missing or extra field, anything around a number (white space, a
 plus sign, quotes), a number that is not finite or out of range, a segment
 without length, a control character, and a name that is empty or not UTF-8.
 
-| Limit (`GroundTruthLimits`) | Default |
-|-----------------------------|---------|
-| `max_bytes` | 32 MiB |
-| `max_images` | 100,000 |
-| `max_segments` | 1,000,000 |
-| `max_segments_per_image` | 20,000 |
-| `max_line_bytes` | 1024 |
-| `max_name_bytes` | 255 |
-| `max_coordinate` | 1e7 |
+| Limit (`GroundTruthLimits`) | What it bounds |
+|-----------------------------|----------------|
+| `max_bytes` | size of the text |
+| `max_images` | number of image names |
+| `max_segments` | segments of all images together |
+| `max_segments_per_image` | segments of one image |
+| `max_line_bytes` | length of one line, without its end |
+| `max_name_bytes` | length of an image name |
+| `max_coordinate` | magnitude of a coordinate |
+
+The defaults are on the members in
+[`ground_truth.hpp`](include/algorithm/ground_truth.hpp).
 
 `parse(text, normalized, rows, limits)` reads normalized coordinates and maps
 them onto an image of `rows` rows, as the GT Inspector does:
@@ -484,9 +487,8 @@ x' = image_width * x / reduced_scale - offset / reduced_scale
 y' = rows - image_height * y / reduced_scale - offset / reduced_scale
 ```
 
-`NormalizedGroundTruth` defaults to an `image_width` and `image_height` of 16384,
-a `reduced_scale` of 16 and an `offset` of 0.5. The mapped coordinates have to
-keep the limit as well.
+The defaults of `NormalizedGroundTruth` are on its members in the same header.
+The mapped coordinates have to keep `max_coordinate` as well.
 
 ```cpp
 auto entries = lsfm::GroundTruthLoader::parse(text);
