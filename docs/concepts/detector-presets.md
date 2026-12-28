@@ -7,9 +7,11 @@ code:
   - libs/algorithm/include/algorithm/accuracy_measure.hpp
   - libs/algorithm/include/algorithm/param_search.hpp
   - evaluation/python/tools/optimize_presets.py
+  - python/lsfm_analyzer/parameter_search.py
 thesis: new
 reports:
   - detector-scores
+  - parameter-search
 ---
 # Detector presets and the coverage score
 
@@ -37,6 +39,10 @@ more near the best ones, and picks:
   400 lines,
 - **accurate:** the best recall that keeps three quarters of the precision of "balanced",
   with any number of lines.
+
+**A search of your own.** `search_parameters` of the
+[web Line Analyzer](../../python/lsfm_analyzer/README.md#parameter-search) runs the same
+kind of search on your photos with marked lines, and reports the best settings.
 
 **The profile.** `DetectorProfile` starts from "balanced" with its sliders for detail, gap
 tolerance, minimal length and precision at 50. `DetectorProfile::from_image` measures

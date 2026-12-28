@@ -129,6 +129,52 @@ new_local_repository(
 )
 
 # =============================================================================
+# esbuild - bundles the Line Analyzer's front end (python/lsfm_analyzer/web)
+# =============================================================================
+# The native program esbuild publishes to npm for each platform, pinned by
+# checksum, so that building the page needs no Node. //tools/bazel/esbuild
+# picks the host's. A version change replaces all four checksums.
+http_archive(
+    name = "esbuild_darwin_arm64",
+    build_file = "//tools/bazel/third_party:esbuild.BUILD",
+    sha256 = "1980cde09749094452b20d36ff267585ccb3f72749c7bc97291cd9996ccf5a2a",
+    strip_prefix = "package",
+    urls = [
+        "https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.28.2.tgz",
+    ],
+)
+
+http_archive(
+    name = "esbuild_darwin_x64",
+    build_file = "//tools/bazel/third_party:esbuild.BUILD",
+    sha256 = "abb6a7a895aaf2cc0df36fecc3bf0042479ffec51a643a056d54e9109f27db55",
+    strip_prefix = "package",
+    urls = [
+        "https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz",
+    ],
+)
+
+http_archive(
+    name = "esbuild_linux_arm64",
+    build_file = "//tools/bazel/third_party:esbuild.BUILD",
+    sha256 = "a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec931596",
+    strip_prefix = "package",
+    urls = [
+        "https://registry.npmjs.org/@esbuild/linux-arm64/-/linux-arm64-0.28.2.tgz",
+    ],
+)
+
+http_archive(
+    name = "esbuild_linux_x64",
+    build_file = "//tools/bazel/third_party:esbuild.BUILD",
+    sha256 = "9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6",
+    strip_prefix = "package",
+    urls = [
+        "https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.28.2.tgz",
+    ],
+)
+
+# =============================================================================
 # Datasets for evaluation and testing
 # =============================================================================
 
