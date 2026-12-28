@@ -18,6 +18,9 @@ Usage::
     session.undo()
     session.run_tool("Flip normals")  # a Tool, built in or added with add_tool
     print(session.script())  # Python that repeats the session
+    session.load_ground_truth(csv_file_bytes)  # to measure the lines against
+    scores = session.evaluate()  # precision, recall, and each line's partner
+    found = session.match_ground_truth()  # found.pairs and found.values
 
 A front end asks the same through :class:`RequestHandler`, a header and binary
 buffers in and out.
@@ -30,8 +33,10 @@ from lsfm_analyzer.session import (
     DETECTORS,
     PRESETS,
     AnalyzerError,
+    Evaluation,
     Layer,
     LayerImage,
+    Matches,
     Parameter,
     Preprocessing,
     ProfileSuggestion,
@@ -55,11 +60,13 @@ __all__ = [
     "PRESETS",
     "AnalyzerError",
     "Choice",
+    "Evaluation",
     "Flag",
     "Integer",
     "Layer",
     "LayerImage",
     "Lines",
+    "Matches",
     "Number",
     "Parameter",
     "Preprocessing",

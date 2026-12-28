@@ -31,26 +31,31 @@ Covers: Lines are matched with ground truth as the inspector matches them; Detec
 Depends: WP-001
 Covers: A session holds ground truth for its image; Detected lines are scored against ground truth; Ground truth files are read strictly and within bounds; Evaluation travels as arrays and keeps pace with the application
 
-- [ ] 2.1 Load, choose and clear ground truth in a session
+- [x] 2.1 Load, choose and clear ground truth in a session
   - Test: `python/lsfm_analyzer/tests/test_session.py` -- new tests fail today because the session has no ground truth
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:test_session`
-- [ ] 2.2 Score the lines and name each one's partner
+  - Outcome: The session has `load_ground_truth`, `ground_truth_images`, `ground_truth_image`, `select_ground_truth`, `ground_truth` and `clear_ground_truth`. A file without a line is refused. Normalized options are a mapping or the library's `NormalizedGroundTruth`; normalized coordinates use the prepared image's rows at load time.
+- [x] 2.2 Score the lines and name each one's partner
   - Test: `python/lsfm_analyzer/tests/test_session.py` -- new tests fail today because the session has no `evaluate`
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:test_session`
-- [ ] 2.3 Give the inspector's matches and compare a chosen pair
+  - Outcome: `evaluate` gives an `Evaluation`; `sap` is the one mean F1 at 5, 10 and 15 pixels, as the application shows. A detection that found no line is scored; no detection is refused.
+- [x] 2.3 Give the inspector's matches and compare a chosen pair
   - Test: `python/lsfm_analyzer/tests/test_session.py` -- new tests fail today because the session has no `match_ground_truth`; the bounds on pairs and matches have cases
   - Change: `python/lsfm_analyzer/session.py`, `python/lsfm_analyzer/__init__.py`, `python/lsfm_analyzer/tests/test_session.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:test_session`
-- [ ] 2.4 Answer the evaluation requests and keep widget views in step
+  - Outcome: `match_ground_truth` gives `Matches` (`pairs` and `values` arrays) and `compare_to_truth` five values by row numbers, the distances signed. Both bounds are checked with cases at the real limits.
+- [x] 2.4 Answer the evaluation requests and keep widget views in step
   - Test: `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_widget.py` -- new tests fail today because the operations do not exist; wrong types, missing buffers and a path in place of a file are refused
   - Change: `python/lsfm_analyzer/protocol.py`, `python/lsfm_analyzer/widget.py`, `python/lsfm_analyzer/tests/test_protocol.py`, `python/lsfm_analyzer/tests/test_widget.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel test //python/lsfm_analyzer:all`
-- [ ] 2.5 Time evaluation and matching against the bare library calls
+  - Outcome: The operations `load_ground_truth`, `ground_truth`, `select_ground_truth`, `clear_ground_truth`, `evaluate`, `match_ground_truth` and `compare_to_truth` answer with arrays. A widget marks a ground truth change as one that leaves the other views' selection.
+- [x] 2.5 Time evaluation and matching against the bare library calls
   - Test: none -- the benchmark reports times and judges none
   - Change: `python/lsfm_analyzer/benchmark.py`, `python/lsfm_analyzer/README.md`
   - Validate: `bazel run --config=release //python/lsfm_analyzer:benchmark`
+  - Outcome: For 10,000 lines against 1,000 truth lines on four cores, `evaluate` takes 313 ms against 319 ms bare (0.98) and `match_ground_truth` 24.1 ms against 23.8 ms (1.01). The benchmark's Bazel target now depends on `le_algorithm`, in `BUILD.bazel`.
 
 ## 3. WP-003 The page evaluates and inspects
 

@@ -313,6 +313,79 @@ def _script(session: Session, *_: object) -> _Result:
     return {"script": session.script()}, []
 
 
+def _ground_truth(session: Session, *_: object) -> _Result:
+    truth = session.ground_truth
+    fields = {
+        "images": session.ground_truth_images,
+        "image": session.ground_truth_image,
+        "truth_count": None if truth is None else len(truth),
+    }
+    return fields, [] if truth is None else [_Array("truth", truth)]
+
+
+def _load_ground_truth(
+    session: Session, header: dict[str, Any], buffers: list[memoryview]
+) -> _Result:
+    session.load_ground_truth(buffers[0], header.get("normalized"))
+    return _ground_truth(session)
+
+
+def _select_ground_truth(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    session.select_ground_truth(header["name"])
+    return _ground_truth(session)
+
+
+def _clear_ground_truth(session: Session, *_: object) -> _Result:
+    session.clear_ground_truth()
+    return _ground_truth(session)
+
+
+#: The scores of an evaluation that are fields of the answer.
+_SCORES = (
+    "precision",
+    "recall",
+    "f1",
+    "sap",
+    "true_positives",
+    "false_positives",
+    "false_negatives",
+    "truth_count",
+)
+
+
+def _evaluate(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
+    values = {name: header[name] for name in ("threshold",) if name in header}
+    result = session.evaluate(**values)
+    fields = {name: getattr(result, name) for name in _SCORES}
+    partners = [
+        _Array("line_truth", result.line_truth),
+        _Array("truth_line", result.truth_line),
+    ]
+    return fields, partners
+
+
+#: The fields of a request that hold the checks of a match with ground truth.
+_CHECK_FIELDS = ("distance", "angle", "error")
+
+
+def _match_ground_truth(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    checks = {name: header[name] for name in _CHECK_FIELDS if name in header}
+    found = session.match_ground_truth(**checks)
+    arrays = [_Array("pairs", found.pairs), _Array("values", found.values)]
+    return {"matches": len(found.pairs)}, arrays
+
+
+def _compare_to_truth(
+    session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    values = session.compare_to_truth(header["truth"], header["line"])
+    return {}, [_Array("values", values)]
+
+
 def _tools(session: Session, *_: object) -> _Result:
     return {"tools": [asdict(info) for info in session.tools()]}, []
 
@@ -419,6 +492,15 @@ _OPERATIONS = {
     "script": _Operation(_script),
     "tools": _Operation(_tools),
     "run_tool": _Operation(_run_tool, ("name",), ("values", "selected")),
+    "load_ground_truth": _Operation(
+        _load_ground_truth, optional=("normalized",), buffers=1
+    ),
+    "ground_truth": _Operation(_ground_truth),
+    "select_ground_truth": _Operation(_select_ground_truth, ("name",)),
+    "clear_ground_truth": _Operation(_clear_ground_truth),
+    "evaluate": _Operation(_evaluate, optional=("threshold",)),
+    "match_ground_truth": _Operation(_match_ground_truth, optional=_CHECK_FIELDS),
+    "compare_to_truth": _Operation(_compare_to_truth, ("truth", "line")),
 }
 
 
