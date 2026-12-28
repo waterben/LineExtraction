@@ -89,6 +89,7 @@ The tutorial series is the recommended way to learn the Python bindings. Work th
 |----------|-------------|---------|
 | [`intro_line_extraction_overview.ipynb`](../examples/notebooks/intro_line_extraction_overview.ipynb) | **API Reference Guide** — Compact tour of all Python binding modules with interactive visualizations, zero-copy NumPy integration, Python subclassing, and performance comparisons. | all |
 | [`demo_pytorch_esd.ipynb`](../examples/notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration Demo** — Combines PyTorch-based object segmentation (SAM / YOLO) with the ESD line extraction framework. Interactive click-to-segment, automatic instance segmentation, and contour-to-line-segment conversion. | `le_edge`, PyTorch |
+| [`demo_whats_new.ipynb`](../examples/notebooks/demo_whats_new.ipynb) | **What Is New** — Matching two views by the line graph, detector scores by shared length, the test of lines against chance, and the color gradient, each on an example with a known answer. | `le_lfd`, `le_lsd`, `le_algorithm`, `le_imgproc`, `le_geometry`, `lsfm.synthetic` |
 | [`demo_rerun_lsd.ipynb`](../examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with inline [Rerun.io](https://rerun.io/) viewer widget. | `le_lsd`, `le_lsd_contrib`, Rerun |
 | [`demo_line_features.ipynb`](../examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD/LR descriptors, brute-force matching, GlobalRotationFilter, interactive [Rerun.io](https://rerun.io/) visualization. | `le_lfd`, `le_lsd`, Rerun |
 | [`demo_stereo_reconstruction.ipynb`](../examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction Demo** — A rendered stereo pair (or a calibrated Middlebury one, if downloaded), LSD detection, LBD descriptors, stereo-filtered matching, triangulation, reprojection error analysis, and interactive [Rerun.io](https://rerun.io/) visualization. | `le_lsd`, `le_lfd`, `le_geometry`, `lsfm.synthetic`, Rerun |
@@ -196,7 +197,10 @@ jupyter lab --port 8889
 
 ## Creating New Notebooks
 
-Place new notebooks under `examples/notebooks/`. The import pattern for the bindings is:
+Place new notebooks under `examples/notebooks/`. A shorter first cell, which leaves the
+paths to `lsfm.notebook.setup_notebook()`, is in the
+[README of the `lsfm` package](../python/lsfm/README.md#lsfmnotebook). The import pattern for
+the bindings, written out, is:
 
 ```python
 import sys, pathlib

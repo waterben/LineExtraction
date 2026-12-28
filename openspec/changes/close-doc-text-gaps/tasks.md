@@ -54,19 +54,23 @@ Depends: none
 
 Depends: none
 
-- [ ] 4.1 le_imgproc computes the color Sobel gradient of a three-channel image
+- [x] 4.1 le_imgproc computes the color Sobel gradient of a three-channel image
   - Test: `libs/imgproc/python/tests/test_le_imgproc.py::test_color_sobel_finds_an_edge_of_equal_brightness` -- fails today because no binding exists
   - Change: `libs/imgproc/python/src/filter_binding.cpp`, `libs/imgproc/python/tests/test_le_imgproc.py`, `libs/imgproc/python/README.md`
   - Validate: `bazel test //libs/imgproc/python:all`
-- [ ] 4.2 A notebook matches the lines of two views by their line graphs
+  - Outcome: `bazel test //libs/imgproc/python:all` passed, 4 of 4; `bindings-env` built the extensions; `format-check-cpp`, `format-check-py`, `lint-py` and `typecheck-py` passed, and `python3 -m tools.cpp.clang_tidy --files` on the two changed `.cpp` files found nothing. The class is `ColorSobelGradient`, the color derivative in a `DerivativeGradient` as `SobelGradient` is, in all four type presets; the README snippet ran.
+- [x] 4.2 A notebook matches the lines of two views by their line graphs
   - Test: none -- the notebook run is its test
   - Change: `examples/notebooks/demo_whats_new.ipynb`
   - Validate: `uv run python -m tools.notebooks.execute examples/notebooks/demo_whats_new.ipynb`
-- [ ] 4.3 The notebook scores detectors by shared length, tests lines against chance and shows the color gradient
+  - Outcome: `uv run python -m tools.notebooks.execute examples/notebooks/demo_whats_new.ipynb` passed. On the office photo and a warp of it by a known homography, LBD alone gave 84 right of 108 matches, the line graph alone 98 of 129 and both together 108 of 134, with 14 matched junctions; the figure shows the matches.
+- [x] 4.3 The notebook scores detectors by shared length, tests lines against chance and shows the color gradient
   - Test: none -- the notebook run is its test
   - Change: `examples/notebooks/demo_whats_new.ipynb`, `examples/README.md`, `docs/JUPYTER.md`, `README.md`, `docs/since-the-thesis.md`
   - Validate: `uv run python -m tools.notebooks.execute examples/notebooks/demo_whats_new.ipynb`
-- [ ] 4.4 The seven finished items are gone from the backlog
+  - Outcome: The same notebook run passed, as did that of `tutorial_2_pipelines.ipynb`; `format-check-notebooks`, `lint-py`, `lint-spell` and `docs-pages-check` passed, and the relative links of the notebook and the added lines resolve. On the drawn image with noise, `LsdEL` has coverage F1 0.17 with 3949 lines and 0.97 with the 26 the orientation test keeps; on noise alone that test keeps none of six detectors' lines; the color Sobel magnitude is 215 and 186 on two shapes where the gray one is 0. The figures were looked at and show this.
+- [x] 4.4 The seven finished items are gone from the backlog
   - Test: none -- the backlog is a list of open work
   - Change: `docs/internal/backlog.md`
   - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+  - Outcome: `python3 -m tools.ci.targets run docs-pages-check` passed. The seven bullets are removed; the three other bullets under "Text" stay, and no other tracked document links to or counts the removed ones.

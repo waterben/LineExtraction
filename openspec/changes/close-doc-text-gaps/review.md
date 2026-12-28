@@ -1,3 +1,20 @@
+## 2026-12-28 -- fresh-context reviewer (task loop) -- 1e2537e.. -- WP-004 Show what is new in notebooks
+
+1. Medium, fix: the README says `ColorSobelGradient.process` releases the
+   interpreter lock and no test covered it. Fixed: added to the parameters of
+   `test_gradient_process_lets_other_threads_run`.
+2. Low, fix: the notebook stated the noise behavior of three detectors as general.
+   Fixed: "On this image".
+3. Low, fix: `libs/imgproc/python/README.md` called `magnitude()` int32. Fixed: float32.
+4. Low, fix: the same README listed `ndarray_converter.hpp`, which does not exist.
+   Fixed: line removed.
+5. To confirm in the output: the claims of the notebook about the other detectors.
+   Confirmed by running it, but `LsdFBW` loses F1 with the orientation test alone.
+   Fixed: the sentence names that test.
+6. Optional: the `SobelGradient` docstring listed kernel sizes 1 to 7. Fixed: odd, 3 to 31.
+7. Backlog: non-finite LBD values for segments without gradient, and two statements
+   of `docs/development/notebooks.md`. Added to `docs/internal/backlog.md`.
+
 ## 2026-12-28 -- fresh-context reviewer (task loop) -- 7e23171.. -- WP-003 Document the Python package lsfm
 
 Three `fix` findings in `python/lsfm/README.md` and no `decide` finding. All are
