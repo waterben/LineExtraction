@@ -46,7 +46,8 @@ To repeat a figure of the thesis exactly, use that release.
   pictures and the 3D lines
   ([36](https://github.com/waterben/LineExtraction/pull/36),
   [121](https://github.com/waterben/LineExtraction/pull/121),
-  [159](https://github.com/waterben/LineExtraction/pull/159)).
+  [159](https://github.com/waterben/LineExtraction/pull/159),
+  [165](https://github.com/waterben/LineExtraction/pull/165)).
 
 ## Different results
 
