@@ -1,0 +1,65 @@
+# Tasks
+
+## 1. WP-001 Correct what the documentation says wrongly
+
+Depends: none
+
+- [ ] 1.1 The LSD library README sends the reader to the measured detector scores instead of rating detectors itself
+  - Test: none -- prose; the link is checked by the documentation checks
+  - Change: `libs/lsd/README.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+- [ ] 1.2 LsdFGioi is named as the LSD of Grompone von Gioi, Jakubowicz, Morel and Randall everywhere
+  - Test: none -- names and comments only, no behavior
+  - Change: `libs/lsd/README.md`, `libs/lsd/include/lsd/lsd_fgioi.hpp`, `libs/lsd/python/README.md`, `libs/lsd/python/src/lsd_contrib_binding.cpp`, `libs/lsd/python/src/lsd_contrib_binding.hpp`, `examples/lsd/python/lsd_demo.py`, `examples/lsd/python/rerun_lsd_demo.py`, `examples/notebooks/tutorial_2_pipelines.ipynb`
+  - Validate: `bazel test //libs/lsd/python:all`
+- [ ] 1.3 The lfd configuration example calls options that exist, the edge README names MIT and the main README names Bazel alone
+  - Test: none -- prose and one README example, compiled once outside the tree
+  - Change: `libs/lfd/README.md`, `libs/edge/README.md`, `README.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+
+## 2. WP-002 Describe the classes and detectors that had no description
+
+Depends: WP-001
+
+- [ ] 2.1 LsdCC, LsdCP, LsdFBW, LsdEL and LsdEP each have a section with parameters and an example
+  - Test: none -- prose; each example is compiled and run once outside the tree
+  - Change: `libs/lsd/README.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+- [ ] 2.2 LineUncertainty, MultiviewStereo and fit_line_segments are described with an example
+  - Test: none -- prose; each example is compiled or run once outside the tree
+  - Change: `libs/lsd/README.md`, `libs/geometry/README.md`, `libs/lsd/python/README.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+- [ ] 2.3 LsdEDTA and LsdLdES have a description of how to use them
+  - Test: none -- prose; the LsdLdES example is compiled and run once outside the tree
+  - Change: `libs/lsd/README.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+
+## 3. WP-003 Document the Python package lsfm
+
+Depends: none
+
+- [ ] 3.1 python/lsfm has a README for its reconstruction, synthetic scenes, test data and notebook helpers
+  - Test: none -- prose; each example is run once outside the tree
+  - Change: `python/lsfm/README.md`, `README.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
+
+## 4. WP-004 Show what is new in notebooks
+
+Depends: none
+
+- [ ] 4.1 le_imgproc computes the color Sobel gradient of a three-channel image
+  - Test: `libs/imgproc/python/tests/test_le_imgproc.py::test_color_sobel_finds_an_edge_of_equal_brightness` -- fails today because no binding exists
+  - Change: `libs/imgproc/python/src/filter_binding.cpp`, `libs/imgproc/python/tests/test_le_imgproc.py`, `libs/imgproc/python/README.md`
+  - Validate: `bazel test //libs/imgproc/python:all`
+- [ ] 4.2 A notebook matches the lines of two views by their line graphs
+  - Test: none -- the notebook run is its test
+  - Change: `examples/notebooks/demo_whats_new.ipynb`
+  - Validate: `uv run python -m tools.notebooks.execute examples/notebooks/demo_whats_new.ipynb`
+- [ ] 4.3 The notebook scores detectors by shared length, tests lines against chance and shows the color gradient
+  - Test: none -- the notebook run is its test
+  - Change: `examples/notebooks/demo_whats_new.ipynb`, `examples/README.md`, `docs/JUPYTER.md`, `README.md`, `docs/since-the-thesis.md`
+  - Validate: `uv run python -m tools.notebooks.execute examples/notebooks/demo_whats_new.ipynb`
+- [ ] 4.4 The seven finished items are gone from the backlog
+  - Test: none -- the backlog is a list of open work
+  - Change: `docs/internal/backlog.md`
+  - Validate: `python3 -m tools.ci.targets run docs-pages-check`
