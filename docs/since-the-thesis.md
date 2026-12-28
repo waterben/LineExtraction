@@ -38,7 +38,7 @@ To repeat a figure of the thesis exactly, use that release.
   [direction of the gradient](concepts/direction-display.md) without computing it
   first, takes a notebook's images up to 128 MiB, says why a view cannot draw or
   a page cannot reach the server, and is tested in Chromium, Firefox and WebKit
-  (PR_LINK).
+  ([170](https://github.com/waterben/LineExtraction/pull/170)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),
