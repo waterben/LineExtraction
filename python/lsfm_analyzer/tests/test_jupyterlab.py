@@ -18,6 +18,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 import pytest
@@ -147,6 +148,21 @@ def page(lab: str) -> Iterator[Page]:
         browser.close()
 
 
+def _wait_for_the_kernel(page: Page) -> None:
+    """Wait until the notebook is connected to its kernel.
+
+    JupyterLab drops a run before that, and the indicator shows idle earlier.
+    """
+    deadline = time.monotonic() + _TIMEOUT / 1000
+    kernels = f"http://{urlsplit(page.url).netloc}/api/kernels"
+    while not any(
+        kernel["connections"] and kernel["execution_state"] == "idle"
+        for kernel in page.request.get(kernels).json()
+    ):
+        assert time.monotonic() < deadline, "the notebook got no kernel"
+        page.wait_for_timeout(100)
+
+
 def _run(page: Page, number: int, printed: str) -> Locator:
     """Run a cell as a person does, and wait for what it prints.
 
@@ -161,10 +177,8 @@ def _run(page: Page, number: int, printed: str) -> Locator:
 
 
 def test_the_widget_follows_python(page: Page) -> None:
-    # the kernel is ready once it states its idleness
-    expect(page.locator(".jp-Notebook-ExecutionIndicator")).to_have_attribute(
-        "data-status", "idle"
-    )
+    expect(page.locator(".jp-CodeCell").first).to_be_visible()
+    _wait_for_the_kernel(page)
     shown = int(_run(page, 0, "shown").inner_text().split()[1])
     view = page.locator('.jp-CodeCell [data-testid="status"]')
     expect(view).to_have_attribute("data-count", str(shown))
