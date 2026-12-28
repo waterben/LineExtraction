@@ -109,9 +109,16 @@ export function webSocketTransport(url) {
         };
     });
     opened.catch(() => { }); // each request reports it
+    let followed = () => { };
     socket.onmessage = (event) => {
         if (typeof event.data === "string") {
-            arriving = { header: JSON.parse(event.data), buffers: [] };
+            const header = JSON.parse(event.data);
+            // a server that shares its session tells of what others change
+            if (header.changed !== undefined && header.id === undefined) {
+                followed(header.edited === true);
+                return;
+            }
+            arriving = { header, buffers: [] };
         }
         else {
             arriving?.buffers.push(event.data);
@@ -128,6 +135,9 @@ export function webSocketTransport(url) {
     };
     return {
         close: () => socket.close(),
+        follow: (changed) => {
+            followed = changed;
+        },
         async request(header, buffers = []) {
             // requests wait here in the order of the calls, and are sent in it
             await opened;
@@ -2187,6 +2197,10 @@ class Viewer {
     /** Counts the prepared images, to tell what belongs to which. */
     version = 0;
     arrowValues = { ...ARROWS };
+    /** Whether a change told of is being read. */
+    syncing = false;
+    /** Whether such a read is due, and if so whether it keeps the selection. */
+    syncDue = null;
     /** The arrows that are drawn: their key and their values. */
     arrowsShown = null;
     arrows;
@@ -2367,7 +2381,26 @@ class Viewer {
         void this.read("show");
     }
     sync(edited) {
-        void this.read(edited ? "edited" : "sync");
+        // a selection is kept only where every change since the last read lets it
+        this.syncDue = edited && (this.syncDue ?? true);
+        if (!this.syncing) {
+            void this.follow();
+        }
+    }
+    /** Read the session until no change has been told of during the last read. */
+    async follow() {
+        this.syncing = true;
+        while (this.syncDue !== null) {
+            const edited = this.syncDue;
+            this.syncDue = null;
+            try {
+                await this.read(edited ? "edited" : "sync");
+            }
+            catch (error) {
+                this.report(error, false);
+            }
+        }
+        this.syncing = false;
     }
     /** Mark a line for the host, which is not told of it. */
     choose(line) {
@@ -2645,6 +2678,16 @@ class Viewer {
         this.error.textContent = error instanceof Error ? error.message : String(error);
         this.errorPasses = passes;
         this.previewFailed = false; // a preview's caller sets it again
+    }
+    /** Save the lines as the session writes them. */
+    async saveCsv() {
+        try {
+            const reply = await this.ask({ op: "csv" });
+            save("lines.csv", textOf(reply), "text/csv");
+        }
+        catch (error) {
+            this.report(error, false);
+        }
     }
     async load(file) {
         this.dropMove();
@@ -3173,7 +3216,7 @@ class Viewer {
             void this.edit({ op: "repeat_steps" });
         });
         this.find("show-before").addEventListener("change", () => void this.showBefore());
-        this.find("csv").addEventListener("click", () => saveCsv(this.lines));
+        this.find("csv").addEventListener("click", () => void this.saveCsv());
         this.find("script").addEventListener("click", () => void this.showScript());
         this.find("copy").addEventListener("click", () => void this.copyScript());
     }
@@ -4377,13 +4420,25 @@ class Evaluation {
             this.choose(truth);
             this.bench.select(line);
         });
-        find("save-latex").addEventListener("click", () => {
-            const { before, matches } = this;
-            if (before !== null && matches !== null) {
-                const text = latexOf(before, matches, this.gains(), this.truth.image ?? "");
-                save("analysis.txt", text, "text/plain");
-            }
-        });
+        find("save-latex").addEventListener("click", () => void this.saveLatex());
+    }
+    /** Save the two sets of matches as the session writes them. */
+    async saveLatex() {
+        const { before, matches } = this;
+        if (before === null || matches === null) {
+            return;
+        }
+        try {
+            const buffers = [before, matches].flatMap((set) => [
+                set.values.slice().buffer,
+                matchedLines(set).buffer,
+            ]);
+            const reply = await this.bench.ask({ op: "latex" }, buffers);
+            save("analysis.txt", textOf(reply), "text/plain");
+        }
+        catch (error) {
+            this.bench.report(error);
+        }
     }
     /**
      * How much each match's error has fallen in percent, row by row, or null
@@ -4837,77 +4892,18 @@ function save(name, text, type) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
-/** The characters that LaTeX does not print as they are, and what does. */
-const LATEX_ESCAPES = {
-    "\\": "\\textbackslash{}",
-    "{": "\\{",
-    "}": "\\}",
-    $: "\\$",
-    "&": "\\&",
-    "#": "\\#",
-    "%": "\\%",
-    _: "\\_",
-    "^": "\\textasciicircum{}",
-    "~": "\\textasciitilde{}",
-    "<": "\\textless{}",
-    ">": "\\textgreater{}",
-    "|": "\\textbar{}",
-};
-/** A text from a file, so that LaTeX prints it and reads nothing into it. */
-function latexText(text) {
-    return text.replace(/[\\{}$&#%_^~<>|]|[\u0000-\u001f\u007f]/g, (character) => LATEX_ESCAPES[character] ?? " ");
+/** The text that an answer holds as its array. */
+function textOf(reply) {
+    return new TextDecoder().decode(reply.buffers[0]);
 }
-/** A number of six digits for a table. */
-function latexNumber(value) {
-    return Number.isFinite(value) ? `$${Number(value.toPrecision(6))}$` : "--";
-}
-/** One table of a caption, a specification of columns, titles and rows. */
-function latexTable(caption, columns, titles, rows) {
-    const head = titles.map((title) => `\\textbf{${title}}`).join(" & ");
-    const body = rows.map((row) => `\t\t${row.join("\t&\t")}\t\\\\\n\t\t\\hline\n`);
-    return (`\\begin{table}\n\t\\caption{${caption}}\n\t\\begin{tabular}{${columns}}\n` +
-        `\t\\hline\n\t\t${head}\t\\\\\n\t\t\\hline\n\t\t\\hline\n` +
-        `${body.join("")}\t\\end{tabular}\n\\end{table}\n`);
-}
-/**
- * Two sets of matches as the application's Ground Truth Inspector writes them:
- * the lines of the earlier ones, those of the later ones and, where there are
- * any, the changes of the errors.
- */
-function latexOf(before, after, gains, image) {
-    const named = (caption) => image === "" ? caption : `${caption}: ${latexText(image)}`;
-    const lines = ({ pairs, values, lines }) => Array.from({ length: pairs.length / 2 }, (_, at) => {
+/** The line of each match, one row of six after another. */
+function matchedLines({ pairs, lines }) {
+    const matched = new Float64Array((pairs.length / 2) * 6);
+    for (let at = 0; at < pairs.length / 2; at += 1) {
         const from = 6 * pairs[2 * at + 1];
-        const [x1, y1, x2, y2, normalX, normalY] = lines.subarray(from, from + 6);
-        const angle = (Math.atan2(-normalX, normalY) * 180) / Math.PI;
-        const length = Math.hypot(x2 - x1, y2 - y1);
-        const numbers = [angle, length, x1, y1, x2, y2, values[5 * at]];
-        return [at + 1, ...numbers.map(latexNumber)];
-    });
-    const titles = ["Nr.", "angle", "length", "start\\_x", "start\\_y"];
-    titles.push("end\\_x", "end\\_y", "error");
-    const tables = [
-        ["Previous Line Information", before],
-        ["Optimized Line Information", after],
-    ].map(([caption, matches]) => latexTable(named(caption), "|c|c|c|c|c|c|c||c|", titles, lines(matches)));
-    if (gains !== null) {
-        const rows = gains.map((gain, at) => [
-            at + 1,
-            latexNumber(before.values[5 * at]),
-            latexNumber(after.values[5 * at]),
-            latexNumber(gain),
-        ]);
-        tables.push(latexTable(named("Percentage Variance"), "|c|c|c|c|", ["Nr.", "Error Prev.", "Error Opti.", "Percent"], rows));
+        matched.set(lines.subarray(from, from + 6), 6 * at);
     }
-    return tables.join("");
-}
-/** Save lines as a CSV file, each number with all of its digits. */
-function saveCsv(lines) {
-    const rows = ["x1,y1,x2,y2,normal_x,normal_y"];
-    for (let from = 0; from < lines.length; from += 6) {
-        rows.push(lines.subarray(from, from + 6).join(","));
-    }
-    save("lines.csv", `${rows.join("\n")}\n`, "text/csv");
+    return matched;
 }
 /** The gray image that an answer holds as one of its arrays. */
 function grayOf(reply, index) {
@@ -5015,6 +5011,7 @@ export function mount(element, transport, listener = {}) {
     catch (error) {
         root.querySelector('[data-testid="error"]').textContent = String(error);
     }
+    transport.follow?.((edited) => viewer?.sync(edited));
     return {
         reload: () => viewer?.reload(),
         sync: (edited = false) => viewer?.sync(edited),
@@ -5059,8 +5056,10 @@ function widgetTransport(model) {
                 const [what, method] = header.op === "load_ground_truth"
                     ? ["file", "load_ground_truth"]
                     : ["image", "load_image"];
-                return Promise.reject(new Error(`a notebook takes an upload up to 10 MiB; load a larger ${what} in ` +
-                    `Python with widget.session.${method}(), then widget.refresh()`));
+                const instead = header.op === "latex"
+                    ? "write the tables in Python with widget.session.latex()"
+                    : `load a larger ${what} in Python with widget.session.${method}()`;
+                return Promise.reject(new Error(`a notebook takes an upload up to 10 MiB; ${instead}`));
             }
             const id = `${own}:${++last}`;
             return new Promise((resolve) => {
