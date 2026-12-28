@@ -993,9 +993,37 @@ class Session:
                 else:
                     message = f"{self._detector} refuses {name} {new!r}: {reason}"
                 raise AnalyzerError(message) from error
+        if self.reads_color:
+            self._try_together(trial, current, changed)
         for name, new in changed.items():
             _set(detector, name, new)
         self._drop_lines()
+
+    def _try_together(
+        self,
+        trial: le_lsd.LsdBase_f64,
+        current: Mapping[str, Parameter],
+        changed: Mapping[str, float | int | bool | str],
+    ) -> None:
+        """Refuse values that a color detector rejects only when it detects.
+
+        How long ``LsdEL RCMG`` takes depends on its mask and its rejection
+        together, so it checks them when it detects.
+
+        :param trial: A detector that already holds the changed values.
+        :param current: The parameters of the chosen detector.
+        :param changed: The new values.
+        :raises AnalyzerError: If the detector refuses the values together.
+        """
+        try:
+            for name, parameter in current.items():
+                if name not in changed:
+                    _set(trial, name, parameter.value)
+            trial.detect(np.zeros((16, 16, 3), dtype=np.uint8))
+        except Exception as error:  # OpenCV's errors arrive as several types
+            raise AnalyzerError(
+                f"{self._detector} refuses these values together: {_reason(error)}"
+            ) from error
 
     def apply_preset(self, preset: str) -> None:
         """Set the parameters a preset of the chosen detector names.
