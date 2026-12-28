@@ -1359,7 +1359,7 @@ for Linux and macOS. From the repository root:
 python3 -m tools.ci.targets run setup-deps    # installs the pinned type checker
 python3 -m tools.ci.targets run web           # bundles into static/
 python3 -m tools.ci.targets run web-check     # checks types and that static/ is current
-python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
+python3 -m tools.ci.targets run test-browser  # drives the page in three browsers
 ```
 
 `static/index.html` is written by hand. `viewer.js` exports
@@ -1721,4 +1721,6 @@ python3 -m tools.ci.targets run test-browser   # page, widget and element in a r
 ```
 
 `test-browser` also runs the widget in a JupyterLab of its own
-(`tests/test_jupyterlab.py`). The browser tests run in Chromium alone.
+(`tests/test_jupyterlab.py`). Both run in Chromium, Firefox and WebKit, one
+after the other; `BROWSERS=chromium` before the target runs one alone. The
+tests of a page from a public address run in Chromium alone.

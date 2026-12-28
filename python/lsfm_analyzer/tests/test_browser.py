@@ -71,6 +71,12 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
+#: For what only Chromium has, as its switches to stand for a public address.
+_CHROMIUM_ONLY = pytest.mark.skipif(
+    os.environ.get("LSFM_BROWSER", "chromium") != "chromium",
+    reason="Chromium alone asks before a page reaches this computer",
+)
+
 _ROOT = Path(__file__).parents[3]
 _STATIC = Path(__file__).parents[1] / "static"
 
@@ -120,9 +126,10 @@ def driver() -> Iterator[Playwright]:
 
 
 @pytest.fixture(scope="module")
-def browser(driver: Playwright) -> Iterator[Browser]:
-    # WebGL in software, where the machine has no GPU
-    launched = driver.chromium.launch(args=["--enable-unsafe-swiftshader"])
+def browser(
+    driver: Playwright, launch: Callable[[Playwright], Browser]
+) -> Iterator[Browser]:
+    launched = launch(driver)
     yield launched
     launched.close()
 
@@ -1886,8 +1893,12 @@ class TestSteps:
         expect(_part(page, "csv")).to_be_enabled()
         np.testing.assert_array_equal(_csv(page)[2], _lines_of(session))
 
-    def test_the_script_is_shown_and_copied(self, page: Page) -> None:
-        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    def test_the_script_is_shown_and_copied(
+        self, page: Page, browser_name: str
+    ) -> None:
+        readable = browser_name == "chromium"  # the others grant no such thing
+        if readable:
+            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
         session = _edit(page)
         _part(page, "flip-normals").click()
         session.run_tool("Flip normals")
@@ -1900,7 +1911,8 @@ class TestSteps:
         expect(text).not_to_be_editable()
         _part(page, "copy").click()
         expect(_part(page, "copy")).to_have_text("Copied")
-        assert page.evaluate("navigator.clipboard.readText()") == session.script()
+        if readable:
+            assert page.evaluate("navigator.clipboard.readText()") == session.script()
 
         # a script of lines that are not these is not left standing
         _part(page, "undo").click()
@@ -3175,7 +3187,8 @@ class TestSurface:
         page.mouse.move(*middle)
         expect(surface).to_have_attribute("data-view", "5,50")
         page.mouse.down()
-        page.mouse.move(middle[0], middle[1] + 500, steps=2)
+        # within the window: outside it Firefox reports the pointer at its corner
+        page.mouse.move(middle[0], middle[1] + 100, steps=2)
         page.mouse.up()
         expect(surface).to_have_attribute("data-view", "5,90")
 
@@ -4946,7 +4959,13 @@ class TestEmbed:
 
                 page.goto(origin)
 
-                _wait_for(page, lambda: any("CORS" in text for text in refused))
+                # Chromium and Firefox speak of CORS, WebKit of access control
+                _wait_for(
+                    page,
+                    lambda: any(
+                        "CORS" in text or "Access-Control" in text for text in refused
+                    ),
+                )
                 assert page.evaluate("!customElements.get('lsfm-analyzer')")
                 outcome = page.evaluate(
                     """(url) => new Promise((resolve) => {
@@ -4959,6 +4978,7 @@ class TestEmbed:
                 assert outcome == "refused"
                 context.close()
 
+    @_CHROMIUM_ONLY
     @pytest.mark.parametrize(
         "secure, said",
         [
@@ -4978,6 +4998,7 @@ class TestEmbed:
                 with _public_page(driver, pages, origin, analyzer, secure) as page:
                     expect(_part(page, "error")).to_contain_text(re.compile(said))
 
+    @_CHROMIUM_ONLY
     def test_a_page_from_a_public_address_works_once_it_is_allowed(
         self, driver: Playwright
     ) -> None:

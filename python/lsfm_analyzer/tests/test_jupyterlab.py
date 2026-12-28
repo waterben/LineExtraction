@@ -16,8 +16,9 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
@@ -170,9 +171,9 @@ def lab(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 
 @pytest.fixture
-def page(lab: str) -> Iterator[Page]:
+def page(lab: str, launch: Callable[[Any], Any]) -> Iterator[Page]:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader"])
+        browser = launch(playwright)
         opened = browser.new_page(viewport={"width": 1400, "height": 1000})
         opened.set_default_timeout(_TIMEOUT)
         opened.goto(lab)
