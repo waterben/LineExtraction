@@ -721,6 +721,9 @@ Under Bazel, depend on `//python/lsfm_analyzer:server`.
 
 ### Live view of a script
 
+What a followed session, its server and its pages do is specified in
+[the live view spec](../../openspec/specs/analyzer-live-view/spec.md).
+
 The web app is a classic one by default: every tab has a session of its own, and
 nothing of a script can be reached. Hand the server a script's session, and the
 pages are a live view of it:
@@ -1057,6 +1060,9 @@ importing it registers the [element](#html-element). See
 for what `test-browser` installs.
 
 ## Notebook widget
+
+What the server, the widget, the HTML element and the wheel do is specified in
+[the hosts spec](../../openspec/specs/analyzer-hosts/spec.md).
 
 In Jupyter, `AnalyzerWidget` shows [the page](#the-page) in a cell's output,
 on a session in the kernel. It needs no server and no network port:
