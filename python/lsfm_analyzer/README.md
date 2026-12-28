@@ -37,6 +37,9 @@ is not among its requirements.
 
 ## Usage
 
+What a session does with its image, detector and lines is specified in
+[the analyzer core spec](../../openspec/specs/analyzer-core/spec.md).
+
 Under Bazel, depend on `//python/lsfm_analyzer`. In a checkout without an
 installed wheel, build the bindings once and put `python/` on the path:
 
@@ -171,6 +174,9 @@ that a detection which fails inside the detector leaves no lines. Every array th
 session hands out is a copy of its own.
 
 ## Ground truth
+
+What the evaluation against ground truth does is specified in
+[the analyzer evaluation spec](../../openspec/specs/analyzer-evaluation/spec.md).
 
 A session holds the ground truth lines of its image, to measure the detected
 lines against:
@@ -344,6 +350,9 @@ its filter, stays. A value outside its range is refused, and so is a detector
 without a profile (`has_profile`).
 
 ## Tools
+
+What a tool may do and how it is added is specified in
+[the analyzer tools spec](../../openspec/specs/analyzer-tools/spec.md).
 
 A tool is a Python class that reads the lines of a session and returns new ones.
 The session makes a run one step, which `undo` takes back. A tool returns data
@@ -722,6 +731,9 @@ fit the framing closes the connection:
 | 1001 | The server stops. Best effort: a client that is still sending or reading may see the connection drop without it. |
 
 ## The page
+
+What the page shows and does is specified in
+[the analyzer viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
 The page at the server's address is one view on one session:
 
