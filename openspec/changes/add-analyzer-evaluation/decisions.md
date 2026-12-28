@@ -3,9 +3,11 @@
 No person was available while the change was proposed and refined. Each entry
 is the most conservative option taken instead of asking.
 
-## D-001 -- 2026-12-28 -- proposal -- open
+## D-001 -- 2026-12-28 -- proposal -- accepted
 What: the moved matching compares orientations: the angle between two lines is at most 90 degrees, whatever their directions. The application's scores change with it where it refused such a pair.
 Why: the inspector's angle test counts two nearly equal lines as almost 180 degrees apart where their angles have different signs near 0, and refused horizontal truth lines that lay under detections. The other option was to move it as it is and put the fix on the backlog.
+
+Reviewed: 2026-12-28 -- fix it
 
 ## D-002 -- 2026-12-28 -- proposal -- open
 What: schema `lean`, although the change puts behavior under characterization, which the project's rule would plan on `strict`.
