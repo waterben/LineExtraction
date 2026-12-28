@@ -71,6 +71,8 @@ export class PairLink {
   /** Why a match has no 3D line, by the match. */
   skipped = new Map<number, string>();
   calibration: Calibration | null = null;
+  /** Width and height of the left picture as loaded, before any scaling. */
+  size: [number, number] | null = null;
   matchers: Matcher[] = [];
   error = "";
   private readonly partners: Record<Side, Map<number, number>> = {
@@ -249,6 +251,7 @@ export class PairLink {
     this.segmentMatches = new Int32Array(found("segment_matches") ?? new ArrayBuffer(0));
     this.skipped = new Map(header.skipped as [number, string][]);
     this.calibration = header.calibration as Calibration | null;
+    this.size = header.size as [number, number] | null;
     this.matchers = header.matchers as Matcher[];
     this.partners.left.clear();
     this.partners.right.clear();

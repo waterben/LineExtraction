@@ -5483,6 +5483,8 @@ var PairLink = class {
   /** Why a match has no 3D line, by the match. */
   skipped = /* @__PURE__ */ new Map();
   calibration = null;
+  /** Width and height of the left picture as loaded, before any scaling. */
+  size = null;
   matchers = [];
   error = "";
   partners = {
@@ -5624,6 +5626,7 @@ var PairLink = class {
     this.segmentMatches = new Int32Array(found("segment_matches") ?? new ArrayBuffer(0));
     this.skipped = new Map(header.skipped);
     this.calibration = header.calibration;
+    this.size = header.size;
     this.matchers = header.matchers;
     this.partners.left.clear();
     this.partners.right.clear();
@@ -6431,7 +6434,7 @@ var Lines3DPart = class extends PairPart {
   changed(what) {
     if (what === "status") {
       this.showStatus();
-    } else if (what === "state" || what === "image") {
+    } else if (what === "state") {
       this.fill();
     }
     this.showControls();
@@ -6440,12 +6443,15 @@ var Lines3DPart = class extends PairPart {
   field(name) {
     return this.find(name);
   }
-  /** Show the calibration in use, or else the middle of the left picture. */
+  /**
+   * Show the calibration in use, or else the middle of the left picture, both
+   * in the pixels of the loaded picture, whatever its preprocessing scale.
+   */
   fill() {
     const link = this.link;
     const calibration = link?.calibration ?? null;
-    const image = link?.left.image ?? null;
-    const key = JSON.stringify([calibration, image?.width, image?.height]);
+    const size = link?.size ?? null;
+    const key = JSON.stringify([calibration, size]);
     if (key === this.filled) {
       return;
     }
@@ -6460,9 +6466,9 @@ var Lines3DPart = class extends PairPart {
       set("cx-right", calibration.center_right[0]);
       set("baseline", calibration.baseline);
       this.sight = { ...FIRST_SIGHT2 };
-    } else if (image !== null && this.field("focal").value === "") {
-      set("cx", (image.width - 1) / 2);
-      set("cy", (image.height - 1) / 2);
+    } else if (size !== null && this.field("focal").value === "") {
+      set("cx", (size[0] - 1) / 2);
+      set("cy", (size[1] - 1) / 2);
     }
   }
   calibrate() {
@@ -6478,7 +6484,7 @@ var Lines3DPart = class extends PairPart {
       this.find("error").textContent = "the calibration needs a focal length, a center and a baseline";
       return;
     }
-    const image = this.link?.left.image;
+    const size = this.link?.size;
     void this.link?.calibrate({
       rectified: {
         focal,
@@ -6486,7 +6492,7 @@ var Lines3DPart = class extends PairPart {
         cy,
         baseline,
         ...right === null ? {} : { cx_right: right },
-        ...image ? { width: image.width, height: image.height } : {}
+        ...size ? { width: size[0], height: size[1] } : {}
       }
     });
   }

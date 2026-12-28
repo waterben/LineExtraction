@@ -1209,6 +1209,7 @@ class TestPairRequests:
             None,
         )
         assert header["calibration"] is None and arrays == {}
+        assert header["size"] == [320, 200]
         assert [m["name"] for m in header["matchers"]] == [
             m.name for m in pair.matchers()
         ]

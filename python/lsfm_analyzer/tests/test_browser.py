@@ -5225,6 +5225,31 @@ class TestPair:
             text = download.value.path().read_text(encoding="utf-8")
             assert text.startswith("v ")
 
+    def test_a_scaled_picture_is_calibrated_in_its_loaded_pixels(
+        self, browser: Browser, running: server.BackgroundServer
+    ) -> None:
+        with _pair_page(browser, running) as page:
+            left = page.locator('lsfm-detector[side="left"]')
+            field = left.locator('[data-testid="scale"]')
+            field.fill("2")
+            field.blur()
+            _pair_settled(page)
+            _part(page, "match").click()
+            space = page.locator("lsfm-lines3d")
+            count = space.locator('[data-testid="count"]')
+            _pair_settled(page)
+            space.locator("summary").click()
+            expect(_part(page, "cx")).to_have_value("159.5")
+            _part(page, "focal").fill("400")
+            _part(page, "baseline").fill("1")
+            _part(page, "calibrate").click()
+            space.locator("summary").click()
+
+            _part(page, "reconstruct").click()
+
+            expect(_part(page, "space")).not_to_have_attribute("data-lines", "0")
+            expect(count).not_to_contain_text("No calibration")
+
     def test_a_setting_of_one_picture_detects_it_anew(
         self, browser: Browser, running: server.BackgroundServer
     ) -> None:

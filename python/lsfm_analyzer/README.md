@@ -486,7 +486,7 @@ and `lsfm-lines3d`, and in a [notebook](#in-a-notebook) as `MatchesView` and
 | `lbd` (default) | LBD descriptors, each line the other's best, after a common rotation | `max_distance` 0.6, `ratio` 0.95, `rotation` |
 | `pairwise` | The largest group of candidates whose lines lie to each other alike ([`PairwiseLineMatcher`](../../libs/lfd/README.md)) | `neighbors` 2, `rotation` |
 | `graph` | LBD of each line and of its neighborhood (`LineGraphMatcher`) | none |
-| `stereo` | Rectified pairs only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
+| `stereo` | Rectified pairs at one preprocessing scale only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
 
 `pair.matchers()` lists them with their values, ranges and descriptions. Lines
 shorter than `min_length` pixels are not matched. Each line is in one match at
@@ -961,6 +961,8 @@ act on both pictures and take no `side`:
 
 `matches` answers with what lies between the pictures: `matcher`, its name or
 null; `matches`, their count or null; `lines3d`, the count of 3D lines or null;
+`size`, the `[width, height]` of the left picture as loaded, whatever its
+preprocessing scale, or null;
 `skipped`, a list of `[match, reason]`; `calibration`, null or `rectified`,
 `focal`, `center`, `center_right`, `baseline`, `width`, `height` and `origins`,
 where the two cameras stand; and `matchers`, each with its `name`,

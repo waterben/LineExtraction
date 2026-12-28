@@ -24,7 +24,8 @@ A pair SHALL match the lines of its sides with the matchers `lbd`, `pairwise`,
 `graph` and `stereo`, each with values that it declares with their ranges. No
 line SHALL be in two matches. A matcher or value it does not know, sets too
 large to match and lines that changed while it matched SHALL be refused. The
-`stereo` matcher SHALL refuse cameras that are not rectified.
+`stereo` matcher SHALL refuse cameras that are not rectified, and pictures that
+are prepared at different scales.
 
 #### Scenario: A picture and its shifted copy
 - **WHEN** a pair of a picture and its copy moved sideways is matched with any matcher

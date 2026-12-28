@@ -598,7 +598,14 @@ def _pair_state(pair: Pair, *_: object) -> _Result:
         matches, lines3d = pair.matches, pair.lines3d
         calibration = pair.calibration
         matchers = pair.matchers()
+        try:
+            height, width = pair.left.image.shape
+            size = [width, height]
+        except AnalyzerError:  # no picture yet
+            size = None
     fields: dict[str, Any] = {
+        # of the loaded picture, the pixels a calibration is about
+        "size": size,
         "matcher": None if matches is None else matches.matcher,
         "matches": None if matches is None else len(matches.pairs),
         "lines3d": None if lines3d is None else len(lines3d.segments),

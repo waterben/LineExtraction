@@ -889,7 +889,7 @@ export class Lines3DPart extends PairPart {
   protected changed(what: PairChanged): void {
     if (what === "status") {
       this.showStatus();
-    } else if (what === "state" || what === "image") {
+    } else if (what === "state") {
       this.fill();
     }
     this.showControls();
@@ -900,12 +900,15 @@ export class Lines3DPart extends PairPart {
     return this.find<HTMLInputElement>(name);
   }
 
-  /** Show the calibration in use, or else the middle of the left picture. */
+  /**
+   * Show the calibration in use, or else the middle of the left picture, both
+   * in the pixels of the loaded picture, whatever its preprocessing scale.
+   */
   private fill(): void {
     const link = this.link;
     const calibration = link?.calibration ?? null;
-    const image = link?.left.image ?? null;
-    const key = JSON.stringify([calibration, image?.width, image?.height]);
+    const size = link?.size ?? null;
+    const key = JSON.stringify([calibration, size]);
     if (key === this.filled) {
       return;
     }
@@ -921,9 +924,9 @@ export class Lines3DPart extends PairPart {
       set("baseline", calibration.baseline);
       // a new calibration shows the calibration's picture anew
       this.sight = { ...FIRST_SIGHT };
-    } else if (image !== null && this.field("focal").value === "") {
-      set("cx", (image.width - 1) / 2);
-      set("cy", (image.height - 1) / 2);
+    } else if (size !== null && this.field("focal").value === "") {
+      set("cx", (size[0] - 1) / 2);
+      set("cy", (size[1] - 1) / 2);
     }
   }
 
@@ -942,7 +945,7 @@ export class Lines3DPart extends PairPart {
         "the calibration needs a focal length, a center and a baseline";
       return;
     }
-    const image = this.link?.left.image;
+    const size = this.link?.size;
     void this.link?.calibrate({
       rectified: {
         focal,
@@ -950,7 +953,7 @@ export class Lines3DPart extends PairPart {
         cy,
         baseline,
         ...(right === null ? {} : { cx_right: right }),
-        ...(image ? { width: image.width, height: image.height } : {}),
+        ...(size ? { width: size[0], height: size[1] } : {}),
       },
     });
   }
