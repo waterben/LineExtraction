@@ -31,7 +31,7 @@ Advanced ground truth comparison tool with interactive visualization. Unlike the
 5. **Set matching thresholds** on the Test page:
    - *Distance Threshold* — maximum perpendicular distance (px) for a match.
    - *Angle Threshold* — maximum angle difference (°) for a match.
-   - *Error Threshold* — combined metric bound for endpoint distances, angles, and lengths.
+   - *Error Threshold* — upper bound of the error value, as the table below states it.
 6. **Click "Compute Correct Lines"** to run the matcher. The GT table fills with per-segment results; matched lines are drawn in green, unmatched GT lines in red, and false positive detections in orange.
 7. **Explore the results:**
    - Click a row in the **GT table** to see which detected lines matched that GT segment.

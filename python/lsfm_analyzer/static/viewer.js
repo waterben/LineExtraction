@@ -4120,7 +4120,7 @@ var Evaluation = class {
     if (this.chosen < 0) {
       return [];
     }
-    if (this.matches !== null) {
+    if (this.matches !== null && this.last === "matches") {
       const [from, to] = this.range(this.chosen);
       return Array.from(
         { length: to - from },
