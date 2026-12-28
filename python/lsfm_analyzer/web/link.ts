@@ -10,7 +10,7 @@ import { sameNumbers, sameRow } from "./geometry";
 import type { Header, Reply, Transport } from "./transport";
 
 /** What of the shared data or view state has changed. */
-export type Changed = "image" | "lines" | "selected" | "layer" | "position" | "status";
+export type Changed = "image" | "lines" | "selected" | "layer" | "position" | "mark" | "status";
 
 /** What the host of the views is told, as a page's events carry it. */
 export interface LinkListener {
@@ -42,6 +42,8 @@ export class SessionLink {
   layer = "image";
   /** Where the cross-section lies, as a share of the selected line's length. */
   position = 0.5;
+  /** Where the cross-section lies in the image, as the profile's view has it. */
+  mark: number[] | null = null;
   /** The message of the request that has failed, or "". */
   error = "";
   listener: LinkListener = {};
@@ -183,6 +185,14 @@ export class SessionLink {
     if (held !== this.position) {
       this.position = held;
       this.tell("position");
+    }
+  }
+
+  /** Mark where the cross-section lies, x1, y1, x2, y2, or nothing with null. */
+  setMark(mark: number[] | null): void {
+    if (mark?.join() !== this.mark?.join()) {
+      this.mark = mark;
+      this.tell("mark");
     }
   }
 

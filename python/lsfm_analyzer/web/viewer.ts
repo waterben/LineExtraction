@@ -19,10 +19,11 @@ import {
   grayOf,
   sameGray,
 } from "./canvas";
-import { VALUES_STYLE, choice, control, short, show } from "./controls";
+import { VALUES_STYLE, control, show } from "./controls";
 import { distanceSquared, nearestLine, sameNumbers, sameRow } from "./geometry";
 import { registerElements, renderPart } from "./elements";
 import { Latest, type Wanted } from "./latest";
+import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
 import { RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
 import {
@@ -159,17 +160,6 @@ const FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip directio
 /** The operations whose answer can hold other lines than those shown. */
 const REPLACING = ["run_tool", "undo", "repeat_steps"];
 
-/** How a line's profile is sampled, as the page starts with it. */
-const PROFILE = { range: 5, per: 1, step: 1, interpolation: "bilinear" };
-
-type ProfileValues = typeof PROFILE;
-
-/**
- * The least and the most of each number of the profile: the range and the
- * sample distance in pixels, and the offsets per pixel.
- */
-const PROFILE_BOUNDS = { range: [1, 50], per: [1, 40], step: [0.1, 1000] } as const;
-
 /** The least and the most of the normals' length. */
 const NORMAL_BOUNDS = [1, 99] as const;
 
@@ -284,9 +274,6 @@ class Table {
   }
 }
 
-/** The most positions the values along a line are asked for at. */
-const MAX_ALONG = 10_000;
-
 /**
  * A list of rows of numbers under a row of titles, which has elements only for
  * the rows in view.
@@ -380,164 +367,6 @@ class Rows {
   }
 }
 
-/** What the plots of a line's profile are drawn from. */
-interface Plot {
-  line: number;
-  offsets: number[];
-  mean: Float64Array;
-  deviation: Float64Array;
-  /** The values along the line, where the full profile is shown. */
-  along: { values: Float64Array; step: number; length: number } | null;
-}
-
-/** The values across a line at one position. */
-interface Cross {
-  line: number;
-  /** Pixels from the line's first end point. */
-  position: number;
-  /** One value per offset of the profile. */
-  values: Float64Array;
-}
-
-/**
- * Clear a plot's canvas and draw its frame, with the least and largest value.
- *
- * @param element - The canvas; a hidden one is left alone.
- * @param values - What the plot has to hold; NaN does not count.
- * @returns What to draw with, or null where there is nothing to draw.
- */
-function plotFrame(element: HTMLCanvasElement, values: Iterable<number>) {
-  const ratio = window.devicePixelRatio;
-  const width = element.clientWidth;
-  const height = element.clientHeight;
-  element.width = Math.round(width * ratio);
-  element.height = Math.round(height * ratio);
-  const context = element.getContext("2d")!;
-  context.scale(ratio, ratio);
-  let lowest = Infinity;
-  let highest = -Infinity;
-  for (const value of values) {
-    if (Number.isFinite(value)) {
-      lowest = Math.min(lowest, value);
-      highest = Math.max(highest, value);
-    }
-  }
-  if (lowest > highest || width === 0) {
-    return null;
-  }
-  const range = highest - lowest || 1;
-  const left = 48;
-  const right = width - 8;
-  const bottom = height - 18;
-  const y = (value: number) => bottom - ((value - lowest) * (bottom - 8)) / range;
-  context.strokeStyle = "#ccc";
-  context.strokeRect(left, 8, right - left, bottom - 8);
-  context.fillStyle = "#555";
-  context.font = "11px system-ui, sans-serif";
-  context.textAlign = "right";
-  context.fillText(short(highest), left - 4, 16);
-  context.fillText(short(lowest), left - 4, bottom);
-  context.textAlign = "center";
-  return { context, left, right, bottom, height, y };
-}
-
-/** Draw values as one curve; a value that is NaN leaves a gap. */
-function curve(
-  context: CanvasRenderingContext2D,
-  values: Float64Array,
-  x: (index: number) => number,
-  y: (value: number) => number,
-  color: string,
-): void {
-  context.strokeStyle = color;
-  context.lineWidth = 2;
-  context.beginPath();
-  let drawing = false;
-  values.forEach((value, index) => {
-    if (Number.isFinite(value)) {
-      context[drawing ? "lineTo" : "moveTo"](x(index), y(value));
-    }
-    drawing = Number.isFinite(value);
-  });
-  context.stroke();
-}
-
-/**
- * Draw the profile across a line: the mean over the offsets, around it the
- * deviation and, where given, the values at one position. An offset without a
- * value, which is NaN, leaves a gap.
- */
-function drawProfile(
-  element: HTMLCanvasElement,
-  plot: Plot | null,
-  cross: Float64Array | null,
-): void {
-  const { offsets, mean, deviation } = plot ?? {
-    offsets: [],
-    mean: new Float64Array(),
-    deviation: new Float64Array(),
-  };
-  const around = [-1, 1].flatMap((side) =>
-    Array.from(mean, (value, index) => value + side * deviation[index]),
-  );
-  const frame = plotFrame(element, [...around, ...(cross ?? [])]);
-  if (frame === null) {
-    return;
-  }
-  const { context, left, right, bottom, height, y } = frame;
-  const x = (index: number) => left + (index * (right - left)) / (mean.length - 1);
-  const middle = (mean.length - 1) / 2;
-  context.strokeStyle = "#ccc";
-  context.beginPath();
-  context.moveTo(x(middle), 8);
-  context.lineTo(x(middle), bottom);
-  context.stroke();
-  for (const index of [0, middle, mean.length - 1]) {
-    context.fillText(String(offsets[index]), x(index), height - 4);
-  }
-
-  context.fillStyle = "rgba(0, 102, 204, 0.18)";
-  for (let index = 0; index + 1 < mean.length; index++) {
-    if (!Number.isFinite(mean[index]) || !Number.isFinite(mean[index + 1])) {
-      continue;
-    }
-    context.beginPath();
-    context.moveTo(x(index), y(mean[index] + deviation[index]));
-    context.lineTo(x(index + 1), y(mean[index + 1] + deviation[index + 1]));
-    context.lineTo(x(index + 1), y(mean[index + 1] - deviation[index + 1]));
-    context.lineTo(x(index), y(mean[index] - deviation[index]));
-    context.fill();
-  }
-  curve(context, mean, x, y, "#0066cc");
-  if (cross !== null) {
-    curve(context, cross, x, y, "#d01c1c");
-  }
-}
-
-/** Draw the values along a line, with a share of its length marked. */
-function drawAlong(
-  element: HTMLCanvasElement,
-  along: Plot["along"],
-  share: number,
-): void {
-  const frame = plotFrame(element, along?.values ?? []);
-  if (frame === null || along === null) {
-    return;
-  }
-  const { context, left, right, bottom, height, y } = frame;
-  const { values, step, length } = along;
-  const at = (position: number) => left + (position / length) * (right - left);
-  context.fillText("0", left, height - 4);
-  context.textAlign = "right";
-  context.fillText(`${short(length)} px`, right, height - 4);
-  curve(context, values, (index) => at(index * step), y, "#0066cc");
-  context.strokeStyle = "#d01c1c";
-  context.lineWidth = 1;
-  context.beginPath();
-  context.moveTo(at(share * length), 8);
-  context.lineTo(at(share * length), bottom);
-  context.stroke();
-}
 
 type ArrowValues = typeof ARROWS;
 
@@ -599,10 +428,7 @@ const PAGE = `
     line-height: 20px;
     border-bottom: 1px solid #ddd;
   }
-${VALUES_STYLE}  .position { padding: 2px 8px 4px; }
-  .position input { flex: 1; min-width: 0; margin: 0; }
-  .position output { min-width: 17ch; font-variant-numeric: tabular-nums; }
-  .figure-head { display: flex; justify-content: space-between; align-items: end; }
+${VALUES_STYLE}${PROFILE_STYLE}  .figure-head { display: flex; justify-content: space-between; align-items: end; }
   .figure-head { padding: 0 8px; }
   .figure-head .tabs { border: 0; }
   .figure-head .tabs button { flex: none; padding: 1px 10px; }
@@ -733,16 +559,7 @@ ${SURFACE_STYLE}  .app.evaluating { grid-template-columns: minmax(0, 1fr) 420px;
       </div>
       <div class="shown-view" role="tabpanel" id="view-profile"
         aria-labelledby="show-profile">
-        <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
-        <div class="values" data-testid="profile-values" hidden></div>
-        <canvas data-testid="profile"></canvas>
-        <canvas data-testid="along" hidden></canvas>
-        <div class="position" data-testid="position-row" hidden>
-          <input type="range" min="0" max="1000" value="500" data-testid="position"
-            aria-label="Position along the line">
-          <output data-testid="value-at"></output>
-        </div>
-      </div>
+${PROFILE_HTML}      </div>
       <div class="shown-view" role="tabpanel" id="view-surface"
         aria-labelledby="show-surface" hidden>
 ${SURFACE_HTML}      </div>
@@ -967,15 +784,7 @@ class Viewer {
   private readonly layer: HTMLSelectElement;
   private readonly table: Table;
   private readonly pointer: HTMLElement;
-  private readonly profile: HTMLCanvasElement;
-  private readonly along: HTMLCanvasElement;
-  private readonly full: HTMLInputElement;
-  private profileValues: ProfileValues = { ...PROFILE };
-  /** The position of the cross-section, as a share of the line's length. */
-  private share = 0.5;
-  private plot: Plot | null = null;
-  private cross: Cross | null = null;
-  private readonly crossSection: Latest<Wanted & Omit<Cross, "values">>;
+  private readonly profile: ProfileView;
   private lines: Float64Array = new Float64Array();
   private selected = -1;
   /** Whether a person has selected a line among the lines that are shown. */
@@ -989,8 +798,6 @@ class Viewer {
   private prepared: Gray | null = null;
   private hover: { x: number; y: number } | null = null;
   private reading = false;
-  /** Counts the profiles asked for, so that a late answer is dropped. */
-  private profiles = 0;
   /** The move of the selected line that is not kept yet. */
   private move: Move | null = null;
   /**
@@ -1046,9 +853,6 @@ class Viewer {
     this.preset = this.find("preset");
     this.layer = this.find("layer");
     this.pointer = this.find("pointer");
-    this.profile = this.find("profile");
-    this.along = this.find("along");
-    this.full = this.find("full");
     this.table = new Table(this.find("table"));
     const style = document.createElement("style");
     style.textContent = RESULTS_STYLE;
@@ -1075,7 +879,6 @@ class Viewer {
     this.canvas.dragStarted = () => this.keep();
     this.canvas.dragged = (line, ends) => this.setLine(line, ends);
     this.arrows = this.followArrows();
-    this.crossSection = this.followCross();
     this.analysis = this.followAnalysis();
     this.surface = new SurfaceView((name) => this.find(name), {
       ask: (header) => this.ask(header),
@@ -1090,6 +893,24 @@ class Viewer {
       report: (error) => this.report(error, false),
       clearError: () => (this.error.textContent = ""),
       countFetching: (change) => this.countFetching(change),
+    });
+    this.profile = new ProfileView((name) => this.find(name), {
+      ask: (header) => this.ask(header),
+      selected: () => this.selected,
+      lines: () => this.lines,
+      ends: () => this.shownEnds(),
+      layer: () => this.drawn,
+      move: () =>
+        this.move !== null && this.move.line === this.selected ? this.move.values : null,
+      version: () => this.version,
+      generation: () => this.generation,
+      covered: () => this.surfaceOpen(),
+      busy: () => this.busy(),
+      moveRefused: () => this.moveRefused(),
+      report: (error) => this.report(error, true),
+      countFetching: (change) => this.countFetching(change),
+      mark: (ends) => this.canvas.setMark(ends),
+      resized: () => this.makeRoom(),
     });
     this.evaluation = new Evaluation({
       find: (name) => this.find(name),
@@ -1107,7 +928,6 @@ class Viewer {
     this.buildSliders();
     this.buildDisplay();
     this.buildArrows();
-    this.buildProfile();
     this.buildTabs();
     this.buildMove();
     this.buildActions();
@@ -1891,7 +1711,7 @@ class Viewer {
     }
     this.preview = ends;
     this.canvas.place(ends);
-    this.showMark();
+    this.profile.showMark();
     void this.edit({ op: "set_line", line, endpoints: ends });
   }
 
@@ -2042,7 +1862,7 @@ class Viewer {
         this.report(preview.reason, false);
         this.previewFailed = true;
       }
-      this.showMark();
+      this.profile.showMark();
     }
     this.previewing = false;
     this.showBusy();
@@ -2515,209 +2335,11 @@ class Viewer {
   private showViews(): Promise<void> {
     this.results.update();
     this.surface.show();
-    return this.showProfile();
+    return this.profile.show();
   }
 
   private surfaceOpen(): boolean {
     return !this.root.getElementById("view-surface")!.hidden;
-  }
-
-  /** Draw the profile of the selected line across what the canvas shows. */
-  private async showProfile(): Promise<void> {
-    const asked = ++this.profiles;
-    const line = this.selected;
-    const layer = this.drawn;
-    this.showMark();
-    if (this.surfaceOpen()) {
-      // nothing is asked for; another line's profile is not kept for later
-      if (this.plot !== null && this.plot.line !== line) {
-        this.clearProfile();
-      } else {
-        void this.crossSection.update();
-      }
-      return;
-    }
-    if (line < 0 || layer === "") {
-      this.clearProfile();
-      return;
-    }
-    const sampled = this.sampled();
-    const offsets = this.offsets();
-    const { step } = this.profileValues;
-    const full = this.full.checked;
-    const length = this.selectedLength();
-    // a request names each position, so a very long line gets fewer of them
-    const count = Math.floor(length / step + 1e-9) + 1;
-    const spaced = count > MAX_ALONG ? length / (MAX_ALONG - 1) : step;
-    this.countFetching(1);
-    try {
-      const [across, along] = await Promise.all([
-        this.ask({ op: "profile", ...sampled, offsets, step }),
-        full
-          ? this.ask({
-              op: "line_samples",
-              ...sampled,
-              positions: Array.from(
-                { length: Math.min(count, MAX_ALONG) },
-                (_, at) => at * spaced,
-              ),
-              offsets: [0],
-            })
-          : null,
-      ]);
-      if (asked !== this.profiles) {
-        return;
-      }
-      const mean = new Float64Array(across.buffers[0]);
-      const deviation = new Float64Array(across.buffers[1]);
-      const values = along && new Float64Array(along.buffers[0]);
-      this.plot = {
-        line,
-        offsets,
-        mean,
-        deviation,
-        along: values && { values, step: spaced, length },
-      };
-      this.find("caption").textContent = `Line ${line} across ${layer}: mean and deviation`;
-      Object.assign(this.profile.dataset, {
-        line,
-        layer,
-        offsets: offsets.join(),
-        mean: mean.join(),
-      });
-      if (values) {
-        Object.assign(this.along.dataset, { line, layer, values: values.join() });
-      } else {
-        for (const name of ["line", "layer", "values"]) {
-          delete this.along.dataset[name];
-        }
-      }
-      this.drawPlots();
-    } catch (error) {
-      if (asked !== this.profiles) {
-        return;
-      }
-      this.clearProfile(); // what is drawn belongs to another choice
-      // a change that is under way has dropped the lines in the session
-      if (!this.busy()) {
-        this.report(error, true);
-      }
-    } finally {
-      this.countFetching(-1);
-      void this.crossSection.update();
-    }
-  }
-
-  private clearProfile(): void {
-    this.plot = null;
-    this.find("caption").textContent = "Select a line to see its profile.";
-    for (const name of ["line", "layer", "offsets", "mean", "values"]) {
-      delete this.profile.dataset[name];
-      delete this.along.dataset[name];
-    }
-    this.drawPlots();
-    void this.crossSection.update();
-  }
-
-  /** Draw the plots and state the value at the position, from what is known. */
-  private drawPlots(): void {
-    const plot = this.plot;
-    // the cross-section of another line, or of other offsets, is not drawn
-    const cross =
-      plot !== null &&
-      this.cross?.line === plot.line &&
-      this.cross.values.length === plot.offsets.length
-        ? this.cross
-        : null;
-    drawProfile(this.profile, plot, cross?.values ?? null);
-    drawAlong(this.along, plot?.along ?? null, this.share);
-    const stated = this.find("value-at");
-    if (cross === null) {
-      stated.textContent = "";
-      delete this.profile.dataset.cross;
-      delete stated.dataset.value;
-      return;
-    }
-    const value = cross.values[(cross.values.length - 1) / 2];
-    stated.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
-    stated.dataset.value = String(value);
-    this.profile.dataset.cross = cross.values.join();
-  }
-
-  /** The offsets of the profile, the same number to either side. */
-  private offsets(): number[] {
-    const { range, per } = this.profileValues;
-    const side = Math.floor(range * per + 1e-9);
-    return Array.from({ length: 2 * side + 1 }, (_, at) => (at - side) / per);
-  }
-
-  /** The fields of a request that samples the selected line as it is shown. */
-  private sampled(): Header {
-    const { interpolation } = this.profileValues;
-    const header: Header = { line: this.selected, interpolation };
-    if (this.move !== null && this.move.line === this.selected) {
-      header.move = { ...this.move.values };
-    }
-    if (this.drawn !== "image") {
-      header.layer = this.drawn;
-    }
-    return header;
-  }
-
-  /** The length of the selected line, with its pending move. */
-  private selectedLength(): number {
-    const [x1, y1, x2, y2] = this.lines.subarray(6 * this.selected);
-    const length = Math.hypot(x2 - x1, y2 - y1);
-    // a move moves each end along the line, positive towards the second
-    return this.move !== null && this.move.line === this.selected
-      ? length + this.move.values.end - this.move.values.start
-      : length;
-  }
-
-  private followCross(): Latest<Wanted & Omit<Cross, "values">> {
-    return new Latest({
-      want: () => {
-        const line = this.selected;
-        const shown = this.full.checked && !this.surfaceOpen();
-        if (!shown || line < 0 || this.drawn === "") {
-          return null;
-        }
-        const position = this.share * this.selectedLength();
-        const header = {
-          op: "line_samples",
-          ...this.sampled(),
-          positions: [position],
-          offsets: this.offsets(),
-        };
-        const row = Array.from(this.lines.subarray(6 * line, 6 * line + 6));
-        const key = JSON.stringify([this.version, this.generation, row, header]);
-        // while the slider is dragged, an answer for a place it has left shows
-        const near = JSON.stringify([
-          this.version,
-          this.generation,
-          row,
-          { ...header, positions: [] },
-        ]);
-        return { header, key, near, line, position };
-      },
-      ask: (header) => this.ask(header),
-      show: (reply, { line, position }) => {
-        this.cross = { line, position, values: new Float64Array(reply.buffers[0]) };
-        this.drawPlots();
-      },
-      clear: () => {
-        this.cross = null;
-        this.drawPlots();
-      },
-      fail: (error) => {
-        this.cross = null;
-        this.drawPlots();
-        if (!this.busy() && !this.moveRefused()) {
-          this.report(error, true);
-        }
-      },
-      busy: (change) => this.countFetching(change),
-    });
   }
 
   /** Whether the pending move has been refused, which its preview reports. */
@@ -2725,70 +2347,10 @@ class Viewer {
     return this.previewFailed && this.move !== null;
   }
 
-  /** Mark in the image where the cross-section of the selected line lies. */
-  private showMark(): void {
-    const shown = this.full.checked && !this.surfaceOpen();
-    if (!shown || this.selected < 0 || this.drawn === "") {
-      this.canvas.setMark(null);
-      return;
-    }
-    const [x1, y1, x2, y2] = this.shownEnds();
-    const length = Math.hypot(x2 - x1, y2 - y1) || 1;
-    const x = x1 + this.share * (x2 - x1);
-    const y = y1 + this.share * (y2 - y1);
-    const reach = this.profileValues.range / length;
-    const [acrossX, acrossY] = [(y1 - y2) * reach, (x2 - x1) * reach];
-    this.canvas.setMark([x - acrossX, y - acrossY, x + acrossX, y + acrossY]);
-  }
-
   /** Give the surface and the full profile more of the page. */
   private makeRoom(): void {
-    const tall = this.full.checked || this.surfaceOpen();
+    const tall = this.profile.inFull || this.surfaceOpen();
     this.root.querySelector(".app")!.classList.toggle("tall", tall);
-  }
-
-  /** Add the controls of the full profile. */
-  private buildProfile(): void {
-    const box = this.find("profile-values");
-    const labels = { range: "range (px)", per: "per px", step: "every (px)" };
-    for (const name of ["range", "per", "step"] as const) {
-      const [least, most] = PROFILE_BOUNDS[name];
-      const input = control(box, `profile-${name}`, labels[name], "number", (value) => {
-        const held = Math.min(most, Math.max(least, Number(value)));
-        this.profileValues[name] = name === "per" ? Math.round(held) : held;
-        show(input, this.profileValues[name]);
-        void this.showViews();
-      });
-      input.min = String(least);
-      input.max = String(most);
-      show(input, this.profileValues[name]);
-    }
-    const interpolation = choice(box, "profile-interpolation", "interpolation");
-    interpolation.value = this.profileValues.interpolation;
-    interpolation.addEventListener("change", () => {
-      this.profileValues.interpolation = interpolation.value;
-      void this.showViews();
-    });
-
-    this.full.addEventListener("change", () => {
-      const full = this.full.checked;
-      box.hidden = !full;
-      this.along.hidden = !full;
-      this.find("position-row").hidden = !full;
-      this.makeRoom();
-      void this.showViews();
-    });
-    const position = this.find<HTMLInputElement>("position");
-    position.addEventListener("input", () => {
-      this.share = Number(position.value) / Number(position.max);
-      // the marks follow the pointer, the values as fast as they are answered
-      this.showMark();
-      this.drawPlots();
-      void this.crossSection.update();
-    });
-    const resized = new ResizeObserver(() => this.drawPlots());
-    resized.observe(this.profile);
-    resized.observe(this.along);
   }
 
   /**
