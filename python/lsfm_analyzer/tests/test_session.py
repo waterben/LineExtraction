@@ -782,6 +782,14 @@ assert values["edge_min_pixels"] == 42, values["edge_min_pixels"]
         assert values_of(session)["edge_min_pixels"] == 42
         assert values_of(session)["nms_th_low"] == 1.0
 
+    def test_a_switch_of_the_file_sets_a_whole_number(self, tmp_path: Path) -> None:
+        # as LsdEDLZ of lsfm-contrib takes its switch `validate` as 0 or 1
+        session = Session(preset_file=preset_file(tmp_path, {"edge_max_gap": True}))
+        session.apply_preset("fast")
+        assert values_of(session)["edge_max_gap"] == 1
+        with pytest.raises(AnalyzerError, match="edge_max_gap"):
+            session.set_parameters({"edge_max_gap": False})
+
     @pytest.mark.parametrize(
         "faulty",
         [

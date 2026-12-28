@@ -39,9 +39,11 @@ Why: 100000 scales did not return in a probe. It narrows what the library accept
 What: the display choices start as the page looks today (normals and marks off, although the application has both on), are not stored, and mark the start as well as the end. The grid lies over the image without axis labels. Color maps, hiding the image and interpolation are left out.
 Why: which of the application's display controls the request's five cover, and with which defaults.
 
-## D-010 -- 2026-12-27 -- proposal -- open
+## D-010 -- 2026-12-27 -- proposal -- accepted
 What: the edit of `third-party/contrib/README.md`, whose table of targets that reach third-party code would miss the SUSAN module, stays in the plan as the last task, 4.3, and stops the run for a person.
 Why: the project's `vendored-code` stop covers the file and no grant covers the stop. Leaving the edit out would leave the license boundary drawn wrongly.
+
+Reviewed: 2026-12-27 -- yes, edit that file
 
 ## D-011 -- 2026-12-27 -- 1.4 Bound the gradient mask -- open
 What: RCMG and RMG in `libs/imgproc` refuse a mask size above 15, and RCMG on color images refuses to process when the mask and the rejection together compare more than 2^17 pairs per window (more than 4 rejected pairs at 15, 8 at 13, 17 at 11; none up to 9).

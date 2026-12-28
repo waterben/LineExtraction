@@ -679,6 +679,7 @@ third-party code. The code is not MIT licensed, so it is not in `lsfm`:
 | `le_lsd_contrib` | `LsdFGioi` | AGPL-3.0 or later |
 | `le_lsd_contrib` | `LsdEDLZ` | BSD-style |
 | `le_imgproc_contrib` | `SusanGradient` | Crown Copyright: research purposes only, must not be sold |
+| `le_lsd_susan` | `LsdELSusan_f64` | Crown Copyright: research purposes only, must not be sold |
 
 ```bash
 bazel build --config=release //python:lsfm_wheel //python:lsfm_contrib_wheel
@@ -686,8 +687,16 @@ pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_contrib-*.whl
 ```
 
 Check each license before you use a module; the wheel carries their texts. `LsdFGioi` and
-`LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`. The
-wheel requires the `lsfm` wheel of the same version, whose base classes it uses.
+`LsdEDLZ` are one extension, so the AGPL applies to all of `le_lsd_contrib`.
+`le_lsd_susan`, `LsdEL` with the SUSAN gradient, is an extension of its own, which
+is not linked with the AGPL code. The wheel requires the `lsfm` wheel of the same
+version, whose base classes it uses.
+
+The wheel declares `LsdFGioi`, `LsdEDLZ` and `LsdEL SUSAN` as entry points of the
+group `lsfm_analyzer.detectors`, so the web
+[Line Analyzer](../python/lsfm_analyzer/README.md#detectors-of-installed-packages)
+offers them where the wheel is installed. `//python:test_contrib_wheel` holds the
+built wheels to this.
 
 ### The Line Analyzer Wheel
 

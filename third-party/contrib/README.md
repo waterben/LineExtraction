@@ -78,6 +78,8 @@ tools (`apps/line_analyzer`), evaluation, examples and tests depend on those:
 | `//libs/lsd/python:le_lsd_contrib` | Python `LsdFGioi`, `LsdEDLZ` | `lib_lsd_contrib` |
 | `//libs/imgproc:lib_imgproc_susan` | `imgproc/susan.hpp` | `imgproc_external:susan` |
 | `//libs/imgproc/python:le_imgproc_contrib` | Python `SusanGradient` | `lib_imgproc_susan` |
+| `//libs/lsd:lib_lsd_susan` | `lsd/lsd_el_susan.hpp` | `lib_imgproc_susan` |
+| `//libs/lsd/python:le_lsd_susan` | Python `LsdELSusan_f64` | `lib_lsd_susan` |
 
 `//python:lsfm_contrib_wheel` packages `le_lsd_contrib` and `le_imgproc_contrib`.
 

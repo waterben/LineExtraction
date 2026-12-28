@@ -16,7 +16,8 @@ added or removed.
   `third-party/contrib/` or `third-party/qplot/`, and the `libs/` wrappers
   around it are separate targets tagged `contrib`:
   `//libs/lsd:lib_lsd_contrib`, `//libs/imgproc:lib_imgproc_contrib`,
-  `//libs/imgproc:lib_imgproc_susan`, `//libs/lsd/python:le_lsd_contrib`,
+  `//libs/imgproc:lib_imgproc_susan`, `//libs/lsd:lib_lsd_susan`,
+  `//libs/lsd/python:le_lsd_contrib`, `//libs/lsd/python:le_lsd_susan`,
   `//libs/imgproc/python:le_imgproc_contrib`.
 - The `lsfm-contrib` wheel holds the contrib modules whose terms allow passing them
   on: LSD, EDLines and SUSAN. Each module keeps its own license, and
@@ -44,7 +45,7 @@ output or the GUI components.
 |------|----------|---------|----------|----------------|
 | `third-party/contrib/lsd_external/` `lsd_fgioi*` | LSD, Grompone von Gioi et al. | **AGPL-3.0** | File headers | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
 | `third-party/contrib/lsd_external/` `lsd_edlz*` | EDLines, Akinlar & Topal | BSD-style, citation requested | File headers. The code is Lilian Zhang's implementation as ported by M. Tamburrano and S. Fabri; its NFA functions are R. Grompone von Gioi's, who also released them under MIT (`binomial_nfa`) | `lib_lsd_contrib` and the `lsfm-contrib` wheel |
-| `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only, must not be sold** | File header; it may be passed on with the header intact | `lib_imgproc_susan`, `lib_imgproc_contrib` and the `lsfm-contrib` wheel |
+| `third-party/contrib/imgproc_external/susan_core.hpp` | SUSAN, S. Smith | **Crown Copyright, research use only, must not be sold** | File header; it may be passed on with the header intact | `lib_imgproc_susan`, `lib_imgproc_contrib`, `lib_lsd_susan` and the `lsfm-contrib` wheel |
 | `third-party/contrib/matlab_coder/` | MATLAB Coder output of P. Kovesi's phase congruency | Academic (MATLAB Coder) | Component README | `lib_imgproc_contrib` only |
 | `third-party/qplot/` | QCustomPlot, E. Eichhammer | **GPL-3.0** | Component README | `apps/line_analyzer` only |
 | `third-party/qplot3d/` `qwt3d_*` | QwtPlot3D 0.2.7, M. Bieber, altered | zlib | `COPYING` of that release (files carry no header) | `apps/line_analyzer` only |

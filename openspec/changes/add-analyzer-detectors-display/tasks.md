@@ -93,15 +93,18 @@ Covers: Every detector of the session can be chosen; A detector is tuned with pr
 Depends: WP-003
 Covers: The contrib wheel declares its detectors
 
-- [ ] 4.1 Offer the SUSAN detector in a contrib module of its own
+- [x] 4.1 Offer the SUSAN detector in a contrib module of its own
   - Test: `libs/lsd/python/tests/test_le_lsd_susan.py` -- fails today because there is no `le_lsd_susan`
   - Change: `libs/lsd/python/src/module_le_lsd_susan.cpp`, `libs/lsd/python/tests/test_le_lsd_susan.py`, `libs/lsd/python/BUILD.bazel`, `python/BUILD.bazel`, `python/CONTRIB_NOTICES.txt`, `tools/license_check.py`, `docs/LICENSES.md`, `docs/BAZEL.md`, `libs/lsd/python/README.md`
   - Validate: `bazel test //libs/lsd/python:all`, `bazel build //python:lsfm_contrib_wheel`, `python3 -m tools.ci.targets run license-check`, `python3 -m tools.ci.targets run core-build`
-- [ ] 4.2 Declare the three contrib detectors in the `lsfm-contrib` wheel
+  - Outcome: `detect` refuses anything but a non empty `uint8` gray array and reads a copy; a sweep of extreme parameter values and tiny images in a child process found no crash or hang. `license_check.py` forbids `lib_lsd_susan` to core targets, and `cquery` finds no path from `le_lsd_susan` to the AGPL code. `.ruff.toml` changed beside the listed files, to list the module as first-party.
+- [x] 4.2 Declare the three contrib detectors in the `lsfm-contrib` wheel
   - Test: `python/tests/test_contrib_wheel.py` -- fails today because the wheel has no entry points
   - Change: `python/tests/test_contrib_wheel.py`, `python/BUILD.bazel`, `docs/BAZEL.md`, `python/lsfm_analyzer/README.md`, `docs/internal/backlog.md`
   - Validate: `bazel test //python:all`, `python3 -m tools.ci.targets run license-check`
-- [ ] 4.3 Name the SUSAN detector's wrapper and module where the third-party code is described
+  - Outcome: the test unpacks the wheel, and a session runs each declared detector with every preset and the default profile. That failed for `LsdEDLZ`, whose switch `validate` is a whole number while presets and profiles give `true` or `false`; `session.py` and `test_session.py` changed beside the listed files, so that only presets and profiles turn such a switch into 0 or 1.
+- [x] 4.3 Name the SUSAN detector's wrapper and module where the third-party code is described
   - Test: none -- prose; the file lies under `third-party/`, where the project stops a run for a person
   - Change: `third-party/contrib/README.md`
   - Validate: `python3 -m tools.ci.targets run license-check`
+  - Outcome: the edit under `third-party/` was approved by the author of the request on a decision card, "Yes, edit that file": its table of targets that use third-party code also names the new SUSAN module. The approval covers that table alone, which gained the rows of `lib_lsd_susan` and `le_lsd_susan`; nothing else under `third-party/` changed, so the sentence below the table on what `lsfm_contrib_wheel` packages still names two modules.

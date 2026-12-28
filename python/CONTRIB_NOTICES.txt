@@ -10,12 +10,14 @@ license: check the license of each module before you use it.
   le_lsd_contrib      LsdEDLZ        BSD-style, below
   le_imgproc_contrib  SusanGradient  for research purposes only, must not be sold,
                                      below
+  le_lsd_susan        LsdELSusan_f64 for research purposes only, must not be sold,
+                                     SUSAN's terms below
 
 LsdFGioi and LsdEDLZ are one extension, so the GNU Affero General Public License,
 in the file LICENSE.AGPL-3.0 beside this one, applies to le_lsd_contrib as a
-whole. le_imgproc_contrib is a separate extension that is not linked with it.
-LineExtraction's own code in both is available under the MIT License, in the
-file LICENSE.MIT. The libraries linked into the modules, and the code adapted in
+whole. le_imgproc_contrib and le_lsd_susan are separate extensions that are not
+linked with it. LineExtraction's own code in all three is available under the MIT
+License, in the file LICENSE.MIT. The libraries linked into the modules, and the code adapted in
 LineExtraction's own libraries, are listed in THIRD_PARTY_NOTICES.txt.
 
 The complete source code of the release v<YYYY.MM.DD.N> is the tag of that name
@@ -77,8 +79,8 @@ and on any theory of liability, whether in contract, strict liability,
 or tort (including negligence or otherwise) arising in any way out of
 the use of this software, even if advised of the possibility of such damage.
 
-SUSAN, in SusanGradient (third-party/contrib/imgproc_external/include/susan_core.hpp)
--------------------------------------------------------------------------------------
+SUSAN, in SusanGradient and LsdELSusan_f64 (third-party/contrib/imgproc_external/include/susan_core.hpp)
+-------------------------------------------------------------------------------------------------------
 
 Benjamin Wassermann ported the code to C++ templates and OpenCV. Its header:
 
