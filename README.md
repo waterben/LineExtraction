@@ -416,8 +416,9 @@ If you need to use this project in proprietary/commercial software:
      wrappers around contrib code are separate targets that only comparison
      tools, evaluation and tests use: `//libs/lsd:lib_lsd_contrib`
      (`LsdFGioi`, `LsdEDLZ`), `//libs/imgproc:lib_imgproc_contrib`
-     (`SusanGradient`, `PCMatlab`) and the Python modules
-     `le_lsd_contrib` and `le_imgproc_contrib`. They carry the Bazel tag
+     (`SusanGradient`, `PCMatlab`), `//libs/lsd:lib_lsd_susan` (the SUSAN
+     variant of `LsdEL`) and the Python modules `le_lsd_contrib`,
+     `le_imgproc_contrib` and `le_lsd_susan`. They carry the Bazel tag
      `contrib`, so `bazel build //... --build_tag_filters=-contrib` skips them
    - Build custom visualization (avoid QCustomPlot/Line Analyzer)
 
