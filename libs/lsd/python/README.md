@@ -189,6 +189,10 @@ reading `"mag"` from `LsdEL`, `LsdEP` or `LsdHoughP` does not compute the
 gradient direction `"dir"`. `image_data()` computes every layer. An unknown
 name gives an empty array.
 
+`LsdEL` with a quadrature filter, such as `LsdELQfstOdd_f64` or
+`LsdELPclg_f64`, has the filter's responses as layers too: `"even"`, `"odd"`,
+`"energy"` and `"phase"`, the latter `atan2(even, odd)` in radians.
+
 ### Segment and Pattern Maps
 
 The edge linking and pattern detectors can say which pixel belongs to which

@@ -54,7 +54,9 @@ var DISPLAY = {
   marks: false,
   color: "#ffb000",
   length: 10,
-  grid: false
+  grid: false,
+  /** Whether the grid lies behind the image and reaches over the whole view. */
+  behind: false
 };
 var IMAGE_VERTEX = `#version 300 es
 uniform vec4 rect;
@@ -1019,37 +1021,34 @@ var Canvas = class {
     gl.useProgram(this.lineProgram);
   }
   /**
-   * Draw the grid at round image coordinates, over the image alone: lines 1, 2
-   * or 5 times a power of ten pixels apart, those in view.
+   * Draw the grid at round image coordinates: lines 1, 2 or 5 times a power of
+   * ten pixels apart, those in view. Over the image they end at its edges;
+   * behind it they reach over the whole view.
    */
   drawGrid(scale, left, top, ratio) {
     if (!this.display.grid) {
       delete this.element.dataset.grid;
       return;
     }
+    const behind = this.display.behind;
     const gl = this.gl;
     const step = gridStep(this.view.scale);
     this.element.dataset.grid = String(step);
     const ends = [];
     const across = (size, start, room, add) => {
-      const first = Math.max(0, Math.ceil((-start / scale - 0.5) / step));
-      const last = Math.min(size - 1, (room - start) / scale - 0.5);
-      for (let at = first * step; at <= last; at += step) {
+      const inView = Math.ceil((-start / scale - 0.5) / step);
+      const first = behind ? inView : Math.max(0, inView);
+      const last = (room - start) / scale - 0.5;
+      const end = behind ? last : Math.min(size - 1, last);
+      for (let at = first * step; at <= end; at += step) {
         add(at);
       }
     };
-    across(
-      this.width,
-      left,
-      this.element.width,
-      (x) => ends.push(x, -0.5, x, this.height - 0.5)
-    );
-    across(
-      this.height,
-      top,
-      this.element.height,
-      (y) => ends.push(-0.5, y, this.width - 0.5, y)
-    );
+    const span = (size, start, room) => behind ? [-start / scale - 0.5, (room - start) / scale - 0.5] : [-0.5, size - 0.5];
+    const [above, below] = span(this.height, top, this.element.height);
+    const [before, after] = span(this.width, left, this.element.width);
+    across(this.width, left, this.element.width, (x) => ends.push(x, above, x, below));
+    across(this.height, top, this.element.height, (y) => ends.push(before, y, after, y));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.grid);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ends), gl.STREAM_DRAW);
     const program = this.lineProgram;
@@ -1102,10 +1101,17 @@ var Canvas = class {
       uniform(this.imageProgram, "map"),
       colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map))
     );
+    if (this.display.behind) {
+      this.drawGrid(scale, left, top, ratio);
+      gl.useProgram(this.imageProgram);
+      gl.bindVertexArray(this.noLayout);
+    }
     if (this.display.image) {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this.drawGrid(scale, left, top, ratio);
+    if (!this.display.behind) {
+      this.drawGrid(scale, left, top, ratio);
+    }
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);
       gl.bindVertexArray(this.arrowLayout);
@@ -3495,7 +3501,14 @@ var SURFACE = {
   fast: false
 };
 var SOURCES = ["sobel", "mag"];
-var STYLES = ["filled mesh", "filled", "wireframe", "hidden line", "points"];
+var STYLES = [
+  "filled mesh",
+  "filled",
+  "wireframe",
+  "hidden line",
+  "points",
+  "no plot"
+];
 var FRAMES = ["frame", "box", "none"];
 var SIDES = {
   shift: { azimuth: 0, elevation: 0 },
@@ -3608,7 +3621,7 @@ function drawSurface(element, surface, azimuth, elevation, look) {
   context.lineWidth = samples > 61 ? 0.25 : 0.6;
   const mesh = "rgba(0, 0, 0, 0.45)";
   const { style } = look;
-  for (const { first, share } of cells) {
+  for (const { first, share } of style === "no plot" ? [] : cells) {
     path(
       [
         places[first],
@@ -6186,9 +6199,12 @@ var HELP = [
   ],
   [
     "Display",
-    "What is drawn: the image in color or through a color map, the lines with their normals and marks, a grid. Fit image and Zoom to line move the view."
+    "What is drawn: the image in color or through a color map, the lines with their normals and marks, a grid over or behind the image. Fit image and Zoom to line move the view."
   ],
-  ["Arrows", "Arrows of the image gradient, one per block of cell pixels."],
+  [
+    "Arrows",
+    "Arrows of the image gradient, or of the phase of a quadrature detector's filter, one per block of cell pixels."
+  ],
   [
     "Profile",
     "The mean and deviation across the selected line, and in full the values along it and at one position."
@@ -6231,7 +6247,8 @@ var SWITCHES = [
   "lines",
   "normals",
   "marks",
-  "grid"
+  "grid",
+  "behind"
 ];
 var MOVES = {
   shift: { label: "shift (px)", reach: 2 },
@@ -6240,6 +6257,11 @@ var MOVES = {
   end: { label: "end (px)", reach: 10 }
 };
 var MOVE_NAMES = Object.keys(MOVES);
+var ARROW_SOURCES = [
+  ["gradient", "gradient"],
+  ["phase", "phase"],
+  ["phase_direction", "phase + direction"]
+];
 var PAGE = `
 <style>
   :host { display: block; height: 100%; }
@@ -6430,6 +6452,9 @@ ${SURFACE_HTML}      </div>
         </label>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-behind"> grid behind
+        </label>
       </div>
       <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
@@ -6780,7 +6805,7 @@ var Viewer = class {
   results;
   /** Counts the prepared images, to tell what belongs to which. */
   version = 0;
-  arrowValues = { ...ARROWS };
+  arrowValues = { ...ARROWS, source: "gradient" };
   /** Whether a change told of is being read. */
   syncing = false;
   /** Whether such a read is due, and if so whether it keeps the selection. */
@@ -7896,6 +7921,14 @@ var Viewer = class {
       this.error.textContent = "";
       this.showArrows();
     };
+    const source = document.createElement("select");
+    source.dataset.testid = "arrow-source";
+    source.title = "Phase arrows need a detector with a quadrature filter.";
+    source.append(...ARROW_SOURCES.map(([name, label]) => new Option(label, name)));
+    source.addEventListener("change", () => entered("source")(source.value));
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("source", source);
+    box.append(sourceLabel);
     for (const name of ["cell", "threshold"]) {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
@@ -7940,7 +7973,11 @@ var Viewer = class {
         }
         const values = this.arrowValues;
         const header = { op: "arrows", ...values };
-        return { header, values, key: JSON.stringify([this.version, header]) };
+        const detection = values.source === "gradient" ? null : this.generation;
+        if (detection !== null && !this.detected) {
+          return null;
+        }
+        return { header, values, key: JSON.stringify([this.version, detection, header]) };
       },
       ask: (header) => this.ask(header),
       show: (reply, { key, values }) => {
@@ -7954,7 +7991,8 @@ var Viewer = class {
       fail: (error) => {
         this.report(error, false);
         const shown = this.arrowsShown;
-        if (shown === null) {
+        if (shown === null || shown.values.source !== "gradient") {
+          this.arrowsShown = null;
           this.canvas.setArrows(null);
           return;
         }

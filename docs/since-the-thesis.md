@@ -34,7 +34,9 @@ To repeat a figure of the thesis exactly, use that release.
   the detector's settings, the tools and the evaluation against ground truth are parts of
   their own too, with an
   [example web app](../examples/web_app/README.md)
-  ([164](https://github.com/waterben/LineExtraction/pull/164)).
+  ([164](https://github.com/waterben/LineExtraction/pull/164)). The
+  [Qt application](../apps/line_analyzer/README.md) stays beside it as a legacy
+  application, under its GPL terms.
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+import le_algorithm
 import le_geometry
 from lsfm_analyzer import (
     DETECTORS,
@@ -141,6 +142,11 @@ class TestBuiltIn:
                     "shift": 1.0,
                     "rotation": 1.0,
                     "interpolation": "bilinear",
+                    "search": (
+                        "bfgs"
+                        if le_algorithm.line_optimizer_has_cppoptlib
+                        else "l-bfgs-b"
+                    ),
                     "selected_only": False,
                     "source": "sobel",
                     "auto_rotation": False,
@@ -643,6 +649,25 @@ class TestOptimizePosition:
         session.run_tool(self.NAME, {"shift": 2.0})
         (line,) = lines_of(session)
         np.testing.assert_allclose(line, [120, 30, 40, 30, 0, 1], atol=0.1)
+
+    def test_the_search_methods_are_those_of_the_build(self) -> None:
+        (info,) = [one for one in Session().tools() if one.name == self.NAME]
+        (search,) = [one for one in info.parameters if one.name == "search"]
+        if le_algorithm.line_optimizer_has_cppoptlib:
+            assert list(search.choices or ()) == ["bfgs", "l-bfgs-b", "cg"]
+        else:
+            assert list(search.choices or ()) == ["l-bfgs-b"]
+        for method in search.choices or ():
+            session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+            session.run_tool(self.NAME, {"shift": 2.0, "search": method})
+            np.testing.assert_allclose(lines_of(session)[0, [1, 3]], 30, atol=0.1)
+
+    def test_a_search_the_build_has_not_is_refused(self) -> None:
+        if le_algorithm.line_optimizer_has_cppoptlib:
+            pytest.skip("this build has every search method")
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+        with pytest.raises(AnalyzerError, match="search is one of l-bfgs-b"):
+            session.run_tool(self.NAME, {"search": "cg"})
 
     def test_a_tilted_line_is_turned(self) -> None:
         slope = np.radians(1.0)

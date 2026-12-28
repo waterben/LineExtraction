@@ -14,7 +14,7 @@ This module exposes the image filter interface hierarchy to Python:
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
 - **Display mapping**: `to_display`, any single-channel array to 8 bit
-- **Gradient arrows**: `gradient_arrows`, one arrow per block of pixels
+- **Gradient arrows**: `gradient_arrows` and `angle_arrows`, one arrow per block of pixels
 
 Images are passed as NumPy arrays and automatically converted to/from `cv::Mat` via [cvnp](https://github.com/pthom/cvnp) — a Pybind11 type-caster that uses shared memory (zero-copy) for the conversion.
 
@@ -164,8 +164,25 @@ times `cell / 2`. The three arrays have one size and one channel of `int16`,
 `int32`, `float32` or `float64`; another type or size, or a cell below 1, raises
 a `ValueError`.
 
-`gradient_arrows` and `process` of the Sobel, Scharr and Prewitt gradients
-release the Python interpreter lock while they work, so other threads keep
+`angle_arrows(angle, weight, cell, threshold, scaled)` does the same for an
+angle of each pixel, such as the phase of a quadrature filter:
+
+```python
+quad = le_imgproc.QuadratureG2()
+quad.process(img)
+arrows = le_imgproc.angle_arrows(
+    quad.phase(), quad.energy(), cell=8, threshold=10, scaled=True
+)
+```
+
+A block's angle is that of the sum of its pixels' unit vectors, each weighted by
+its weight, so angles on both sides of a full turn do not cancel. The mean weight
+takes the place of the magnitude for the threshold and of the gradient's length
+for the arrow's. An angle of 0 points right, pi / 2 down. `angle` is `float32` or
+`float64`, `weight` at least 0.
+
+`gradient_arrows`, `angle_arrows` and `process` of the Sobel, Scharr and Prewitt
+gradients release the Python interpreter lock while they work, so other threads keep
 running. Do not change the arrays or use the same gradient object from another
 thread meanwhile.
 

@@ -516,6 +516,15 @@ def _magnitude(view: ToolView) -> NDArray[np.generic]:
     return np.asarray(_sobel(view).magnitude())
 
 
+#: The search methods of the position optimizer, in the order of
+#: ``le_algorithm.PrecisionSearchStrategy``, and those this build has: BFGS and
+#: conjugate gradient come with cppoptlib alone.
+_SEARCHES = ("bfgs", "l-bfgs-b", "cg")
+_BUILT_SEARCHES = (
+    _SEARCHES if le_algorithm.line_optimizer_has_cppoptlib else ("l-bfgs-b",)
+)
+
+
 class OptimizePosition(Tool):
     """Move and turn lines to the highest mean gradient magnitude near them."""
 
@@ -539,6 +548,13 @@ class OptimizePosition(Tool):
         _INTERPOLATIONS,
         "How the gradient magnitude is read between the pixels. With the two "
         "nearest ones it changes in jumps, which seldom moves a line.",
+    )
+    search = Choice(
+        _BUILT_SEARCHES[0],
+        _BUILT_SEARCHES,
+        "How the best position is searched: BFGS, box-constrained L-BFGS-B or "
+        "conjugate gradient. BFGS and CG need bindings built with "
+        "--//tools/bazel/features:cppoptlib=true; without it L-BFGS-B is the one.",
     )
     selected_only = Flag(False, "Optimize the selected line alone, not every line.")
     source = Choice(
@@ -603,6 +619,7 @@ class OptimizePosition(Tool):
             {
                 "search_range_d": self.shift,
                 "search_range_r": rotation,
+                "search_strategy": _SEARCHES.index(self.search),
                 "interpolation": _INTERPOLATIONS.index(self.interpolation),
                 "mean_param": float(self.points) if self.points else self.step,
                 "use_sampled": self.points > 0,

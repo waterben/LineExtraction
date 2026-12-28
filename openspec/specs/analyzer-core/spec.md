@@ -76,6 +76,10 @@ A session SHALL list the layers of the chosen detector and SHALL compute a layer
 - **WHEN** the value at a pixel is asked for
 - **THEN** it equals the layer's value there, and a pixel outside the image is an error
 
+#### Scenario: A quadrature detector
+- **WHEN** the layers of an `LsdEL` with a quadrature filter are listed
+- **THEN** they include the filter's even and odd response, energy and phase
+
 ### Requirement: The profile of a line is sampled
 A session SHALL return mean and standard deviation of the prepared image or of a
 layer along a line of the current result for a list of sideways offsets along
@@ -235,6 +239,22 @@ scaling is off. It SHALL need no detection.
 #### Scenario: A flat image
 - **WHEN** the arrows of an image of one gray value are asked for
 - **THEN** there is none
+
+### Requirement: Phase arrows are computed from a detection
+A session SHALL return, for square blocks, one arrow each at the mean phase of
+the last detection's quadrature filter, weighted by its energy, or at the sum of
+gradient direction and phase, for the blocks whose mean energy is above a
+threshold. It SHALL refuse a detector without a phase and a session without a
+detection.
+
+#### Scenario: A step edge
+- **WHEN** the phase arrows of a vertical step edge are asked for, with a block
+  that has the edge in its middle
+- **THEN** its arrow is horizontal
+
+#### Scenario: No phase
+- **WHEN** they are asked for with a detector without a quadrature filter
+- **THEN** the session says it has no layer `phase`
 
 ### Requirement: A line is sampled at points
 A session SHALL return the values of the prepared image or of a layer at the

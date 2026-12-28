@@ -310,6 +310,10 @@ lsfm::ElVariants<double>::SqfEven detector;
 detector.detect(image);
 ```
 
+A variant with a quadrature filter, one of the first three rows, also lists the
+filter's responses in `imageDataDescriptor()`: `even`, `odd`, `energy` and
+`phase`, the latter `atan2(even, odd)` in radians.
+
 The header defines `USE_PERIODIC_FFT`, so include it before any header of
 `imgproc` in the same translation unit.
 

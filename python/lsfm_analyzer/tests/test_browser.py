@@ -1103,6 +1103,27 @@ class TestGrid:
         assert _grid_colored(page, shown, x + aside, y)
         assert not _grid_colored(page, shown, x + aside, y + aside)
 
+    def test_the_grid_behind_reaches_past_the_image(self, page: Page) -> None:
+        _load(page)
+        _open_display(page)
+        _part(page, "show-grid").check()
+        canvas = _part(page, "canvas")
+        expect(canvas).to_have_attribute("data-grid", "50")
+        # a line of the grid left of the image, which a grid over it lacks
+        x, y = -20, 100
+        over = _canvas(page)
+        assert not _grid_colored(page, over, x, y)
+
+        _part(page, "show-behind").check()
+
+        _wait_for(page, lambda: (_canvas(page) != over).any())
+        shown = _canvas(page)
+        assert _grid_colored(page, shown, x, y)
+        # the image covers it: the gray pixel there stays gray
+        assert not _grid_colored(page, shown, 100, 75)
+        _part(page, "show-image").uncheck()
+        _wait_for(page, lambda: _grid_colored(page, _canvas(page), 100, 75))
+
     def test_the_lines_and_arrows_lie_over_the_grid(self, page: Page) -> None:
         lines = _session().detect()
         _load(page)
@@ -2950,6 +2971,46 @@ class TestArrows:
         assert _part(page, "canvas").get_attribute("data-arrows") is None
         _wait_for(page, lambda: _arrow_pixels(_canvas(page)) == 0)
 
+    def test_the_phase_of_a_quadrature_detector_is_drawn(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _session()
+        _load(page)
+        count = _choose(page, "LsdEL QFSt Odd", session)
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+
+        _part(page, "arrow-source").select_option("phase")
+
+        expected = len(session.phase_arrows(cell=_CELL))
+        canvas = _part(page, "canvas")
+        expect(canvas).to_have_attribute("data-arrows", str(expected))
+        assert _requests(sent, "arrows")[-1]["source"] == "phase"
+
+        _part(page, "arrow-source").select_option("phase_direction")
+
+        expected = len(session.phase_arrows(cell=_CELL, direction=True))
+        _wait_for(page, lambda: _asked(sent, "arrows") == 3)
+        _settled(page)
+        expect(canvas).to_have_attribute("data-arrows", str(expected))
+
+        # a detector without a phase: the arrows go, and it says why
+        _choose(page, "LsdCC", session)
+        assert count > 0
+        expect(_part(page, "error")).to_contain_text("no layer 'phase'")
+        assert canvas.get_attribute("data-arrows") is None
+
+    def test_a_phase_that_cannot_be_drawn_keeps_the_gradient(self, page: Page) -> None:
+        session = _session()
+        _load(page)
+        _part(page, "arrows").check()
+        _arrows_drawn(page, session)
+
+        _part(page, "arrow-source").select_option("phase")
+
+        expect(_part(page, "error")).to_contain_text("no layer 'phase'")
+        expect(_part(page, "arrow-source")).to_have_value("gradient")
+        _arrows_drawn(page, session)
+
     def test_each_value_is_asked_with(self, page: Page) -> None:
         sent = _sent_frames(page)
         session = _session(_textured())
@@ -3476,7 +3537,7 @@ class TestSurface:
         sent.clear()
         first = _shot(page, "surface")
 
-        for name in ("filled", "wireframe", "hidden line", "points"):
+        for name in ("filled", "wireframe", "hidden line", "points", "no plot"):
             _part(page, "surface-style").select_option(name)
             expect(surface).to_have_attribute("data-style", name)
             assert (_shot(page, "surface") != first).any()

@@ -1664,6 +1664,27 @@ class TestGradientArrows:
             with pytest.raises(ValueError, match="gradient_arrows"):
                 le_imgproc.gradient_arrows(gx, gy, mag, cell, 10, True)
 
+    def test_angle_arrows_run_along_the_weighted_angle(self) -> None:
+        angle = np.full((2, 4), np.pi / 2, np.float32)
+        weight = np.zeros((2, 4), np.float32)
+        weight[:, :2] = 6.0
+
+        arrows = le_imgproc.angle_arrows(angle, weight, 2, 1.0, True)
+
+        assert arrows.dtype == np.float32
+        assert arrows.shape == (1, 4)
+        assert arrows[0] == pytest.approx([0.5, -0.5, 0.5, 1.5], abs=1e-6)
+
+    def test_angle_arrows_refuse_images_that_do_not_fit(self) -> None:
+        a = np.zeros((4, 4), np.float32)
+        for angle, weight, cell in [
+            (a, a, 0),
+            (a, np.zeros((4, 5), np.float32), 1),
+            (np.zeros((4, 4), np.int16), a, 1),
+        ]:
+            with pytest.raises(ValueError, match="angle_arrows"):
+                le_imgproc.angle_arrows(angle, weight, cell, 10, True)
+
     def test_arrows_let_other_threads_run(self) -> None:
         gx = np.ones((3000, 4000), np.int16)
         mag = np.ones((3000, 4000), np.float32)

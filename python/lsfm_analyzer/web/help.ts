@@ -16,9 +16,14 @@ const HELP: [string, string][] = [
   [
     "Display",
     "What is drawn: the image in color or through a color map, the lines with " +
-      "their normals and marks, a grid. Fit image and Zoom to line move the view.",
+      "their normals and marks, a grid over or behind the image. Fit image and " +
+      "Zoom to line move the view.",
   ],
-  ["Arrows", "Arrows of the image gradient, one per block of cell pixels."],
+  [
+    "Arrows",
+    "Arrows of the image gradient, or of the phase of a quadrature detector's " +
+      "filter, one per block of cell pixels.",
+  ],
   [
     "Profile",
     "The mean and deviation across the selected line, and in full the values " +

@@ -59,7 +59,7 @@ PYBIND11_MODULE(le_imgproc, m) {
   // to_display, the mapping of a data layer to 8 bit.
   lsfm::python::bind_display(m);
 
-  // gradient_arrows, the gradient drawn as arrows.
+  // gradient_arrows and angle_arrows, a gradient or angle drawn as arrows.
   lsfm::python::bind_gradient_arrows(m);
 
   // Image operators (non-templated: blur, noise, resize, etc.).
