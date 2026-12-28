@@ -1,6 +1,6 @@
 # ADR 0101: The analyzer's front end is one script in a wheel of its own, with two hosts
 
-Status: Accepted
+Status: Accepted; superseded in part by [ADR 0105](0105-analyzer-front-end-bundle.md)
 Date: 2026-12-26
 
 ## Context

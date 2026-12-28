@@ -103,14 +103,15 @@ another branch cannot cancel a manual run on `main`.
 ## The front end's checks
 
 The front end of `lsfm_analyzer` is one TypeScript file,
-`python/lsfm_analyzer/web/viewer.ts`, and the module `tsc` makes of it is
-committed under `python/lsfm_analyzer/static/`. `make web` compiles it with the
-compiler `tools/typescript/package.json` pins, which `make setup-deps`
-installs.
+`python/lsfm_analyzer/web/viewer.ts`, and the module esbuild makes of it is
+committed under `python/lsfm_analyzer/static/`. `make web` builds it through
+Bazel (`//python/lsfm_analyzer:viewer_bundle`), with the esbuild `MODULE.bazel`
+pins for Linux and macOS, and copies it there.
 
-`make web-check`, in the gate's types step, compiles into a temporary directory
-and fails, naming the file, where a script under `static/` differs from the
-compiler's output, is missing there or has no source.
+`make web-check`, in the gate's types step, checks the types with the `tsc`
+`tools/typescript/package.json` pins, which `make setup-deps` installs, builds
+the module, and fails, naming the file, where a script under `static/` differs
+from the build's output, is missing there or has no source.
 
 `make test-browser`, in the gate's tests step, drives the page in a real
 browser against the real server

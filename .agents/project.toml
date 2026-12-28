@@ -220,19 +220,24 @@ rm -rf build/doxygen
 if command -v bazel >/dev/null; then bazel clean; fi
 '''
 
-# --- the Line Analyzer's front end. tsc, as tools/typescript pins it, writes
-# the committed module in static/ from the source in web/; web-check fails on a
-# file there that the compiler would not write.
-web = "tools/typescript/node_modules/.bin/tsc -p python/lsfm_analyzer/web"
+# --- the Line Analyzer's front end. //python/lsfm_analyzer:viewer_bundle makes
+# the module of the source in web/ with the pinned esbuild; web copies it to
+# static/, where it is committed, and web-check fails on a file there that the
+# build would not write. tsc, as tools/typescript pins it, only checks the types.
+web = '''set -e
+bazel build {BAZEL_FLAGS:} //python/lsfm_analyzer:viewer_bundle
+out="$(bazel info {BAZEL_FLAGS:} bazel-bin)/python/lsfm_analyzer/bundle/viewer.js"
+cat "$out" > python/lsfm_analyzer/static/viewer.js
+'''
 web-check = '''set -e
-out="$(mktemp -d)"
-trap 'rm -rf "$out"' EXIT
-tools/typescript/node_modules/.bin/tsc -p python/lsfm_analyzer/web --outDir "$out"
+tools/typescript/node_modules/.bin/tsc -p python/lsfm_analyzer/web
+bazel build {BAZEL_FLAGS:} //python/lsfm_analyzer:viewer_bundle
+out="$(bazel info {BAZEL_FLAGS:} bazel-bin)/python/lsfm_analyzer/bundle"
 static={STATIC:python/lsfm_analyzer/static}
 stale=0
 for name in $( (cd "$out" && ls; cd "$OLDPWD" && cd "$static" && ls -- *.js) | sort -u); do
   if ! cmp -s "$out/$name" "$static/$name"; then
-    echo "web-check: $static/$name is not what tsc makes of python/lsfm_analyzer/web; run: python3 -m tools.ci.targets run web" >&2
+    echo "web-check: $static/$name is not what esbuild makes of python/lsfm_analyzer/web; run: python3 -m tools.ci.targets run web" >&2
     stale=1
   fi
 done
