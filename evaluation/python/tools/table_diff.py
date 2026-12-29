@@ -48,7 +48,11 @@ def _number(text: str) -> float | None:
 
 
 def read(path: Path, keys: int = 1) -> Table:
-    """Read a ``;`` separated table, its first ``keys`` columns naming a row."""
+    """Read a ``;`` separated table, its first ``keys`` columns naming a row.
+
+    Raises ``ValueError`` for a cell of a named column that is neither empty nor
+    a number, so that a broken table is not compared as if it were complete.
+    """
     with path.open(newline="", encoding="utf-8-sig") as handle:
         rows = [row for row in csv.reader(handle, delimiter=";") if row]
     header = [name.strip() for name in rows[0]]
@@ -58,11 +62,18 @@ def read(path: Path, keys: int = 1) -> Table:
             str(number) if (number := _number(cell)) is not None else cell.strip()
             for cell in row[:keys]
         )
-        table[key] = {
-            name: value
-            for name, cell in zip(header[keys:], row[keys:])
-            if name and (value := _number(cell)) is not None
-        }
+        values: dict[str, float] = {}
+        for name, cell in zip(header[keys:], row[keys:]):
+            if not name or not cell.strip():
+                continue
+            value = _number(cell)
+            if value is None:
+                raise ValueError(
+                    f"{path}: row {' '.join(key)}, column {name}: "
+                    f"{cell.strip()!r} is not a number"
+                )
+            values[name] = value
+        table[key] = values
     return table
 
 

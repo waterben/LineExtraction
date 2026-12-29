@@ -20,5 +20,11 @@ def test_rows_are_matched_by_their_keys_and_values_by_column(tmp_path: Path) -> 
     assert (found.only_first, found.only_second) == (1, 0)
 
 
+def test_a_cell_that_is_no_number_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "a.csv").write_text("Method;Low;High\nSobel;broken;0.2\n")
+    with pytest.raises(ValueError, match="row Sobel, column Low"):
+        read(tmp_path / "a.csv")
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
