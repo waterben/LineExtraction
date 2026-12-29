@@ -176,7 +176,9 @@ cc_binary(
         "//resources:presets",
         "//resources:step_line",
         "//resources:synthetic_challenge",
+        "//resources:synthetic_challenge_gt",
         "//resources:synthetic_simple",
+        "//resources:synthetic_simple_gt",
         "//resources:windmill",
         "//resources/datasets:ground_truth",
     ] + glob([

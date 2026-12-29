@@ -1461,8 +1461,14 @@ var join_lines_default = "# Join broken lines\n\nDetectors often split one edge 
 // python/lsfm_analyzer/web/guides/line-profile.md
 var line_profile_default = "# Line profile\n\nThe profile shows the values across the selected line, by default -5 to 5 pixels\nfrom it. It shows how well the line sits on an edge.\n\n```\n  values\n    │        /\\\n    │       /  \\       a narrow peak at 0:\n    │  ____/    \\____  the line is on the edge\n    └─────────────────  offset across the line\n     -range   0   +range\n```\n\n- A sharp peak at 0 confirms a well placed edge.\n- A broad or shifted peak means the line is a little off. Try\n  [Optimize position](optimize-position.md).\n- A flat or ragged profile suggests a false or weak line.\n- Two peaks point to a neighboring edge.\n\nThe curve is the mean over the whole line, the band the deviation around it. The\nprofile reads the layer chosen under `shown`, the image at first.\n\n## The full profile\n\nTick `full` for more:\n\n| Value | Meaning |\n|-------|---------|\n| `range (px)` | half width across the line, in pixels |\n| `per px` | offsets per pixel |\n| `every (px)` | pixels between two samples along the line |\n| `interpolation` | how values between pixels are read |\n\nBelow the cross profile are the values along the line, at offset 0. The slider\npicks a position: its cross-section is drawn in red, and a red line in the image\nmarks the place. Where the red curve differs much from the mean, the edge changes\nalong the line, fading or crossing another one.\n\n`auto fit` scales the plot to what it draws. Untick it to compare lines on one\nscale, **Fit** scales anew.\n";
 
+// python/lsfm_analyzer/web/guides/lines-3d.md
+var lines_3d_default = "# 3D lines\n\n3D lines are computed from the matches, so [match](matching.md) the lines first.\n\n## Calibration\n\nUnder **Calibration**, enter the values of a rectified pair: the focal length\nand the center in pixels of the loaded pictures, and the baseline, the distance\nof the two cameras. `center x right` is for a right camera with another center.\nPress **Use for a rectified pair**, or choose a Middlebury `calib.txt` instead.\nThe baseline sets the unit of the 3D lines.\n\n## Reconstruct\n\nPress **Reconstruct**. A match gets no 3D line where the line runs nearly along\nthe epipolar line, a row of a rectified pair, as its depth is then open, or\nwhere it would lie behind a camera. The status counts both.\n\n## Look around\n\nA drag turns the lines, Shift-drag moves them and the wheel zooms. A click\nselects the match of a line, and **Front view** looks the way the left camera\ndoes. `color` shows the depth or the match's descriptor distance. **L** and\n**R** mark the two cameras.\n\n## Save\n\n**Save OBJ** and **Save CSV** write the 3D lines.\n";
+
 // python/lsfm_analyzer/web/guides/lines.md
 var lines_default = "# Editing lines\n\n## Select\n\nClick a line in the image or in the table. It is marked in both. `table columns`\nshows each line's end points, length and angle, or its geometry: distance from\nthe origin, normal and center.\n\n## Change the selected line\n\n| Control | Effect |\n|---------|--------|\n| `shift (px)` | moves the line along its normal |\n| `rotate (°)` | turns it about its center, clockwise on screen |\n| `start (px)`, `end (px)` | move an end point along the line |\n\nUse the sliders, or type a larger value into the number field. In the image, drag\nan end handle to move that end, or drag the line to move it as a whole.\n\nThe image, the profile and the surface show the moved line at once. **Keep** makes\nthe move a step, **Reset** drops it.\n\n## All lines\n\n**Flip normals** gives every line the opposite normal and swaps its end points,\n**Flip direction** swaps the end points alone. Below them are the tools\n[Optimize position](optimize-position.md), [Join broken lines](join-lines.md) and\n[Filter by significance](significance.md).\n\n## Steps\n\nEvery change is a step. **Undo** takes back the last one, and **Show before**\ndraws the lines of before it in cyan. A new detection discards the steps;\n**Repeat N steps** then runs the tool steps again on the new lines.\n\n## Save\n\n**Save CSV** writes `x1,y1,x2,y2,normal_x,normal_y` of the current lines.\n**Python script** shows code that repeats your detection and steps.\n";
+
+// python/lsfm_analyzer/web/guides/matching.md
+var matching_default = "# Matching two pictures\n\n## Load\n\nChoose or drop one picture in each half. Both zoom and pan as one: the wheel\nzooms, a drag pans and **Fit** shows both again. Each picture has its own\ndetector settings, beside the views on the page of two pictures.\n\n## Match\n\nPress **Match**. Each line is in one match at most, and matched lines share a\ncolor. `all links` shows or hides the links between them.\n\n| Matcher | How it matches |\n|---------|----------------|\n| `lbd` | the look of each line (LBD descriptor), each line the other's best |\n| `pairwise` | the largest group of look-alike lines that lie to each other alike |\n| `graph` | each line and its neighborhood of connected lines |\n| `stereo` | rectified pairs only: the same rows, further left in the right picture |\n\n**Values** holds what the chosen matcher takes; each value's tooltip says what\nit does. Lines shorter than `min_length` pixels are not matched.\n\n## Change matches\n\nClick a line to select it and its partner. **Remove match** ends the selected\nmatch. To join two lines, click one in each picture, with Shift if the second\nhas a match, and press **Join the two lines**.\n\n## Save\n\n**Save CSV** writes the matches. See also [3D lines](lines-3d.md).\n";
 
 // python/lsfm_analyzer/web/guides/optimize-position.md
 var optimize_position_default = "# Optimize position\n\nRefines lines to sub-pixel accuracy. It searches over two degrees of freedom, a\nshift along the normal and a rotation about the center, for the position with the\nhighest mean gradient magnitude along the line.\n\n```\n  detected line    o=================o\n  search           shift it and turn it\n  best position  o=================o\n                 (highest mean gradient)\n```\n\n## Steps\n\n1. Open the tool in the tab `Lines`.\n2. Set how far a line may move, `shift` and `rotation`. Tick `selected_only` to\n   optimize the selected line alone.\n3. Press **Run**. The run is a step: **Undo** takes it back.\n4. Check the line's [profile](line-profile.md): the peak should be sharper and at\n   0. The [surface](quality-surface.md) shows the position it went to.\n\nA larger range lets a line that sits far off reach the true edge, but also lets\nit jump to a neighboring one.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `shift` | 1 | how far a line may move, in pixels either way |\n| `rotation` | 1 | how far it may turn, in degrees either way |\n| `interpolation` | `bilinear` | how values between pixels are read; the nearest modes seldom move a line |\n| `selected_only` | off | the selected line alone |\n| `source` | `sobel` | the Sobel magnitude, or `mag`, the detector's layer |\n| `search` | `l-bfgs-b` | how the position is searched; `bfgs` and `cg` only in bindings built with cppoptlib, which the released ones are not |\n| `auto_rotation` | off | the rotation range follows the detector's gradient kernel size instead |\n| `step` | 1 | pixels between two samples along a line |\n| `points` | 0 | number of samples along a line, 0 to use `step` |\n| `fast` | off | read at whole pixels |\n| `stop` | `delta` | stop on a small change of the value, or of the `gradient` |\n| `stop_delta` | 1e-7 | how small |\n| `max_iterations` | 0 | upper bound, 0 for the library's own |\n";
@@ -1480,7 +1486,7 @@ var scores_default = "# Scores against ground truth\n\nThe scores measure the de
 var significance_default = "# Filter by significance\n\nRemoves lines that noise would give as well. Each line gets the number of false\nalarms (NFA): how many lines as good are expected in an image of pure noise. The\nvalue used is `-log10(NFA)`, so higher is more significant.\n\n| Value | Expected false alarms |\n|-------|-----------------------|\n| -1 | 10, very likely noise |\n| 0 | 1, borderline |\n| 1 | 0.1, significant |\n| 2 | 0.01, very significant |\n\n## What is measured\n\n- `contrast`: the smallest gradient magnitude along the line. A line with one\n  faint spot counts as faint.\n- `orientation`: how many pixels along it have a gradient square to the line,\n  within `tau` degrees.\n\nA line's value depends on all the lines there are.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `measure` | `contrast` | what a line is judged by |\n| `mode` | `threshold` | keep lines at or above the threshold, or the `best` ones |\n| `threshold` | 0 | with mode `threshold`: the least value kept |\n| `count` | 50 | with mode `best`: how many lines are kept |\n| `tau` | 22.5 | for `orientation`: how far a gradient may turn and still agree |\n| `p` | 0.125 | the chance of agreeing by accident, `tau` / 180 |\n\n## Steps\n\n1. Detect, then optionally run [Optimize position](optimize-position.md) and\n   [Join broken lines](join-lines.md).\n2. Open this tool in the tab `Lines` and press **Run**.\n3. Raise `threshold` to keep only the most significant lines, or choose `best`\n   with a `count`. **Undo** takes a run back.\n";
 
 // python/lsfm_analyzer/web/markdown.ts
-var INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([a-z-]+\.md\))/;
+var INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([a-z0-9-]+\.md\))/;
 var ITEM = /^(?:- |(\d+)\. )(.*)$/;
 function titleOf(source) {
   return source.slice(2, source.indexOf("\n"));
@@ -1593,7 +1599,9 @@ var GUIDES = {
   arrows: [arrows_default, "Arrows of the gradient or of the phase"],
   scores: [scores_default, "Ground truth, precision, recall and F1"],
   inspector: [inspector_default, "Which lines are wrong, and why"],
-  compare: [compare_default, "Detectors side by side, and a parameter search"]
+  compare: [compare_default, "Detectors side by side, and a parameter search"],
+  matching: [matching_default, "Matched lines of two pictures"],
+  "lines-3d": [lines_3d_default, "3D lines from the matches and a calibration"]
 };
 var TOOL_GUIDES = /* @__PURE__ */ new Map([
   ["Optimize position", "optimize-position"],
@@ -7366,8 +7374,9 @@ var PairPart = class {
   frame = 0;
   constructor(element, style, html) {
     this.root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
-    this.root.innerHTML = `<style>${PART_STYLE}${PAIR_STYLE}${style}</style>
+    this.root.innerHTML = `<style>${PART_STYLE}${GUIDE_STYLE}${PAIR_STYLE}${style}</style>
       <div class="part">${html}<div class="error" role="alert" data-testid="error"></div></div>`;
+    installGuides(this.root);
   }
   bind(link) {
     if (link === this.link) {
@@ -7384,6 +7393,7 @@ var PairPart = class {
     }
   }
   dispose() {
+    closeGuide(this.root);
     this.bind(null);
     cancelAnimationFrame(this.frame);
     this.frame = 0;
@@ -7522,6 +7532,7 @@ var MATCHES_HTML = `
     <button type="button" data-testid="fit">Fit</button>
     <label>left <input type="file" accept="image/*" data-testid="file-left"></label>
     <label>right <input type="file" accept="image/*" data-testid="file-right"></label>
+    ${guideButton("matching")}
   </div>
   <div class="stage" data-testid="stage">
     <canvas data-testid="pictures"></canvas>
@@ -7979,6 +7990,7 @@ var LINES3D_HTML = `
     <button type="button" data-testid="front">Front view</button>
     <button type="button" data-testid="obj">Save OBJ</button>
     <button type="button" data-testid="csv3d">Save CSV</button>
+    ${guideButton("lines-3d")}
   </div>
   <div class="stage"><canvas data-testid="space"></canvas></div>
   <div class="status" data-testid="count"></div>

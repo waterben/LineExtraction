@@ -99,8 +99,8 @@ Two bundled synthetic datasets are available for quick evaluation without extern
 
 Click **Easy** to load a clean, noise-free image ideal for verifying basic detector functionality.
 
-- **`example_lines.png`** — 320x320 grayscale, single hexagon, no noise
-- **`example_gt.csv`** — 6 ground truth segments
+- **`synthetic_simple.png`** — 320x320 grayscale, single hexagon, no noise
+- **`synthetic_simple_gt.csv`** — 6 ground truth segments
 
 ```
         V0 ──────────── V1          Single polygon (gray=180)
@@ -115,8 +115,8 @@ Click **Easy** to load a clean, noise-free image ideal for verifying basic detec
 
 Click **Hard** to load a scene with varying difficulty that exposes detector weaknesses.
 
-- **`example_challenge.png`** — 320x320 grayscale, 8 shapes, Gaussian noise (sigma=5)
-- **`example_challenge_gt.csv`** — 31 ground truth segments
+- **`synthetic_challenge.png`** — 320x320 grayscale, 8 shapes, Gaussian noise (sigma=5)
+- **`synthetic_challenge_gt.csv`** — 31 ground truth segments
 
 ```
   ┌──────────────────────────────────────┐

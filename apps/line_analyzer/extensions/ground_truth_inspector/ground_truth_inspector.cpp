@@ -101,10 +101,10 @@ void LineAnalyser2D::initUISetup() {
   ui->pb_load->setToolTip(tr("Parse the selected GT file and populate the tables."));
   ui->pb_load_easy->setToolTip(
       tr("Load the easy example: single hexagon, no noise, 6 GT segments "
-         "(example_gt.txt + synthetic_simple.png)."));
+         "(synthetic_simple_gt.csv + synthetic_simple.png)."));
   ui->pb_load_hard->setToolTip(
       tr("Load the challenge example: 8 shapes, varying contrast, noise, "
-         "31 GT segments (example_challenge_gt.txt + synthetic_challenge.png)."));
+         "31 GT segments (synthetic_challenge_gt.csv + synthetic_challenge.png)."));
 
   // -- Display row --
   ui->cb_uniform_data->setToolTip(
@@ -469,6 +469,10 @@ void LineAnalyser2D::loadGroundTruthDataFromFile(std::string file_path) {
   // uniform or calculated
   while (std::getline(txt_file, tempLine)) {
     tempList = QString::fromStdString(tempLine).split(",");
+    // a CSV of the Accuracy Measure names the image first and has a header line
+    if (tempList.size() == 5) tempList.removeFirst();
+    bool is_number = false;
+    if (tempList.size() < 4 || (tempList[0].toDouble(&is_number), !is_number)) continue;
     cv::Point2d p1(tempList[0].toDouble(nullptr), tempList[1].toDouble(nullptr));
     cv::Point2d p2(tempList[2].toDouble(nullptr), tempList[3].toDouble(nullptr));
 
@@ -488,16 +492,16 @@ void LineAnalyser2D::loadGroundTruthDataFromFile(std::string file_path) {
 // ---------------------------------------------------------------------------
 
 void LineAnalyser2D::loadEasyExample() {
-  loadBundledExample("datasets/ground_truth/example_gt.txt", "synthetic_simple.png", "Easy example");
+  loadBundledExample("synthetic_simple_gt.csv", "synthetic_simple.png", "Easy example");
 }
 
 void LineAnalyser2D::loadHardExample() {
-  loadBundledExample("datasets/ground_truth/example_challenge_gt.txt", "synthetic_challenge.png", "Challenge example");
+  loadBundledExample("synthetic_challenge_gt.csv", "synthetic_challenge.png", "Challenge example");
 }
 
 /**
  * @brief  Load a bundled ground truth / image pair from the resources directory.
- * @param  txt_relative   Path to the TXT file relative to ``resources/``.
+ * @param  txt_relative   Path to the ground truth file relative to ``resources/``.
  * @param  image_relative Path to the image relative to ``resources/``.
  * @param  label          Human-readable label used in status messages.
  */

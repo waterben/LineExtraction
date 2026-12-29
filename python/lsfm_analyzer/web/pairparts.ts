@@ -7,6 +7,7 @@
 import type { Gray } from "./canvas";
 import { save } from "./controls";
 import { nearestLine } from "./geometry";
+import { GUIDE_STYLE, closeGuide, guideButton, installGuides } from "./guides";
 import {
   PairLink,
   SIDES,
@@ -83,8 +84,9 @@ export abstract class PairPart {
     html: string,
   ) {
     this.root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
-    this.root.innerHTML = `<style>${PART_STYLE}${PAIR_STYLE}${style}</style>
+    this.root.innerHTML = `<style>${PART_STYLE}${GUIDE_STYLE}${PAIR_STYLE}${style}</style>
       <div class="part">${html}<div class="error" role="alert" data-testid="error"></div></div>`;
+    installGuides(this.root);
   }
 
   bind(link: PairLink | null): void {
@@ -102,6 +104,7 @@ export abstract class PairPart {
   }
 
   dispose(): void {
+    closeGuide(this.root);
     this.bind(null);
     cancelAnimationFrame(this.frame);
     this.frame = 0;
@@ -294,6 +297,7 @@ const MATCHES_HTML = `
     <button type="button" data-testid="fit">Fit</button>
     <label>left <input type="file" accept="image/*" data-testid="file-left"></label>
     <label>right <input type="file" accept="image/*" data-testid="file-right"></label>
+    ${guideButton("matching")}
   </div>
   <div class="stage" data-testid="stage">
     <canvas data-testid="pictures"></canvas>
@@ -793,6 +797,7 @@ const LINES3D_HTML = `
     <button type="button" data-testid="front">Front view</button>
     <button type="button" data-testid="obj">Save OBJ</button>
     <button type="button" data-testid="csv3d">Save CSV</button>
+    ${guideButton("lines-3d")}
   </div>
   <div class="stage"><canvas data-testid="space"></canvas></div>
   <div class="status" data-testid="count"></div>

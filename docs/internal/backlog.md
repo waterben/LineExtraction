@@ -103,27 +103,6 @@ included. These are the places where one is missing.
   their results. Store the tables with the settings and images they were made with,
   and note where they differ from the thesis.
 
-## Line Analyzer as a web app
-
-The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
-Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
-one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
-code, unlike `apps/line_analyzer`, and it detects, tunes, inspects, changes and
-evaluates lines, and runs tools. Each step below adds something the application
-does beyond that or closes a gap, and is one change and one pull request.
-
-It has to be at least as fast as the Qt application from the click to the drawn
-result. Both run the same detectors, so every step keeps the conversions around
-them small: arrays and buffers instead of one object per line, no copy into
-another number format, and no work for a layer or a table row nobody looks at.
-
-- **The example generator and the images disagree.**
-  `tools/scripts/generate_example_gt.py` writes `example_lines.png`,
-  `example_challenge.png` and their ground truth under `resources/datasets`,
-  while the repository holds `synthetic_simple.png` and
-  `synthetic_challenge.png`, and the Qt application's example buttons read the
-  generated files, not the committed images and their ground truth.
-
 ## Other
 
 - **Wrong matches in `reconstruct_lines_stereo`.** `StereoConfig.ratio_threshold` is

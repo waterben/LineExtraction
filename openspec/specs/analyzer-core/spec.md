@@ -14,11 +14,15 @@ The package SHALL import and run with `numpy`, `Pillow` and the `lsfm` bindings 
 - **THEN** it receives the lines, and no web framework and no contrib module has been imported
 
 ### Requirement: An image is loaded and prepared
-A session SHALL accept an image as an 8-bit array or as the bytes of an image file, SHALL turn a color image into gray values, keeping its colors for the detectors that read color, and SHALL apply scale, noise and Gaussian blur as set, always starting from the loaded image.
+A session SHALL accept an image as an 8-bit array or as the bytes of an image file, SHALL turn a color image into gray values, keeping its colors for the detectors that read color, and SHALL apply scale, noise and Gaussian blur as set, always starting from the loaded image. It SHALL turn and mirror an image file as its EXIF orientation says, and SHALL take a file whose orientation cannot be read as it is stored.
 
 #### Scenario: A color file is loaded
 - **WHEN** the bytes of a color PNG are loaded
 - **THEN** the session's image is its 8-bit gray version of the same size
+
+#### Scenario: A phone photo is loaded
+- **WHEN** a JPEG is loaded whose EXIF orientation says to turn it by a quarter
+- **THEN** the session's image is the turned one, with width and height swapped
 
 #### Scenario: Preprocessing is changed twice
 - **WHEN** blur is set and then set back to zero

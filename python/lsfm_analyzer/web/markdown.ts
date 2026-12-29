@@ -5,7 +5,7 @@
  */
 
 /** The marks inside a line of text. */
-const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([a-z-]+\.md\))/;
+const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([a-z0-9-]+\.md\))/;
 
 /** An item of a list, with the number of an ordered one. */
 const ITEM = /^(?:- |(\d+)\. )(.*)$/;

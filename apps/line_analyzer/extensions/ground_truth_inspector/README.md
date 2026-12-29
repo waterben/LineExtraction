@@ -78,15 +78,15 @@ data.  Click the toolbar buttons to load them:
 
 | Button | Dataset | Description |
 |--------|---------|-------------|
-| **Easy** | `synthetic_simple.png` / `example_gt.txt` | Single hexagon, 6 segments, no noise — trivially detectable |
-| **Hard** | `synthetic_challenge.png` / `example_challenge_gt.txt` | 8 shapes, 31 segments, varying contrast (13–88), Gaussian noise σ = 5 |
+| **Easy** | `synthetic_simple.png` / `synthetic_simple_gt.csv` | Single hexagon, 6 segments, no noise — trivially detectable |
+| **Hard** | `synthetic_challenge.png` / `synthetic_challenge_gt.csv` | 8 shapes, 31 segments, varying contrast (13–88), Gaussian noise σ = 5 |
 
 The buttons load both the ground truth file **and** the matching image into the
 main window, so detection can be run immediately afterward.
 
 The same images are also used by the [Accuracy Measure](../accuracy/README.md)
-panel (CSV format).  The TXT files used here contain plain `x1,y1,x2,y2` lines
-without a header.
+panel.  Besides such a CSV (`image_name,x1,y1,x2,y2` with a header), the panel
+reads plain `x1,y1,x2,y2` lines without one.
 
 ## How Matching Works
 

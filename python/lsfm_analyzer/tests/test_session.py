@@ -121,6 +121,34 @@ class TestImage:
         assert session.image.dtype == np.uint8
         np.testing.assert_array_equal(session.image, gray_of(color_image()))
 
+    @pytest.mark.parametrize("file_format", ["JPEG", "PNG", "TIFF", "WEBP"])
+    def test_a_photo_stands_as_its_orientation_says(self, file_format: str) -> None:
+        # stored lying on its side, to be turned a quarter clockwise
+        stored = np.zeros((40, 64), dtype=np.uint8)
+        stored[:20] = 255
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        buffer = io.BytesIO()
+        Image.fromarray(stored).save(buffer, format=file_format, exif=exif)
+        session = Session()
+
+        session.load_image(buffer.getvalue())
+
+        assert session.image.shape == (64, 40)
+        assert session.image[:, 30].mean() > 200  # the top has gone to the right
+        assert session.image[:, 10].mean() < 50
+
+    def test_a_broken_orientation_block_keeps_the_stored_pixels(self) -> None:
+        buffer = io.BytesIO()
+        Image.fromarray(np.zeros((40, 64), dtype=np.uint8)).save(
+            buffer, format="JPEG", exif=b"Exif\x00\x00no TIFF header"
+        )
+        session = Session()
+
+        session.load_image(buffer.getvalue())
+
+        assert session.image.shape == (40, 64)
+
     @pytest.mark.parametrize("kind", [bytearray, memoryview])
     def test_any_byte_buffer_is_decoded(self, kind: type) -> None:
         session = Session()

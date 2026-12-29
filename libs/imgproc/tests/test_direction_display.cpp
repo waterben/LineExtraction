@@ -9,6 +9,7 @@
 
 #include <imgproc/direction_display.hpp>
 #include <opencv2/core.hpp>
+#include <opencv2/core/utility.hpp>
 
 #include <gtest/gtest.h>
 
@@ -74,6 +75,18 @@ TEST(DirectionDisplayTest, RandomGradientsOfAnySizeAreMappedAsTheirDirection) {
       expect_the_mapped_direction(gx, gy);
     }
   }
+}
+
+TEST(DirectionDisplayTest, WithoutTheProcessorsExtensionsTheImageIsTheSame) {
+  cv::Mat gx(64, 67, CV_16S);
+  cv::Mat gy(gx.size(), CV_16S);
+  cv::RNG random(11);
+  random.fill(gx, cv::RNG::UNIFORM, -1020, 1021);
+  random.fill(gy, cv::RNG::UNIFORM, -1020, 1021);
+  const bool optimized = cv::useOptimized();
+  cv::setUseOptimized(false);
+  expect_the_mapped_direction(gx, gy);
+  cv::setUseOptimized(optimized);
 }
 
 TEST(DirectionDisplayTest, APartOfAnImageIsReadRowByRow) {

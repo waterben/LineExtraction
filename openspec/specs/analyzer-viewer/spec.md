@@ -392,3 +392,7 @@ default, and stay open while the part is used.
 - **WHEN** a person presses the guide button of a part
 - **THEN** its guide opens beside the part and leaves the controls usable
 - **AND** Escape, the guide's close button or the same button closes it
+
+#### Scenario: The views of two pictures
+- **WHEN** a person presses the guide button of the matches view or of the 3D lines view
+- **THEN** the guide of matching or of the 3D lines opens

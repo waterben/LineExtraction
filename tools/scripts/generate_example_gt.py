@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Generate synthetic example images with known ground truth line segments.
 
-Creates two example datasets for accuracy evaluation in the line analyzer:
+Writes the two example images the Line Analyzers load, and their ground truth:
 
 **Easy (single hexagon):**
 
-  - ``resources/example_lines.png`` — 320x320 single-polygon step-edge image
-  - ``resources/datasets/ground_truth/example_gt.csv`` — 6 ground truth segments
+  - ``resources/synthetic_simple.png`` — 320x320 single-polygon step-edge image
+  - ``resources/synthetic_simple_gt.csv`` — 6 ground truth segments
 
 **Challenge (multi-shape scene):**
 
-  - ``resources/example_challenge.png`` — 320x320 multi-polygon scene with noise
-  - ``resources/datasets/ground_truth/example_challenge_gt.csv`` — 31 ground truth
-    segments at varying contrast levels
+  - ``resources/synthetic_challenge.png`` — 320x320 multi-polygon scene with noise
+  - ``resources/synthetic_challenge_gt.csv`` — 31 ground truth segments at varying
+    contrast levels
+
+All four files are committed.
 
 Both images use the thesis approach (Chapter 6, Sub-Pixel Edge Precision): polygons
 are rasterized at ultra-high resolution (32000x32000), Gaussian-blurred, and
@@ -29,11 +31,6 @@ The challenge image additionally features:
 Usage::
 
     python tools/scripts/generate_example_gt.py
-
-It also writes ``resources/synthetic_simple_gt.csv`` and
-``resources/synthetic_challenge_gt.csv``, the committed ground truth of the
-committed images ``synthetic_simple.png`` and ``synthetic_challenge.png``, which
-show the same scenes.
 
 See also:
     ``evaluation/thesis/src/spe_precision.cpp`` — original C++ approach
@@ -92,23 +89,17 @@ class Shape(NamedTuple):
 class SceneConfig(NamedTuple):
     """Full configuration for a synthetic scene.
 
-    :param image_name: Output image filename (placed in ``resources/``).
-    :param csv_name: Output CSV filename (placed in ``resources/datasets/ground_truth/``).
-    :param txt_name: Output TXT filename for Line Analyser 2D (plain ``x1,y1,x2,y2``).
+    :param image_name: Output image filename (placed in ``resources/``); its
+        ground truth goes beside it as ``<stem>_gt.csv``.
     :param background: Canvas background intensity (0-255).
     :param noise_sigma: Standard deviation of additive Gaussian noise (0 = none).
     :param shapes: List of polygon shapes composing the scene.
-    :param committed_name: The committed image in ``resources/`` that shows
-        the scene.
     """
 
     image_name: str
-    csv_name: str
-    txt_name: str
     background: int
     noise_sigma: float
     shapes: List[Shape]
-    committed_name: str
 
 
 # ---------------------------------------------------------------------------
@@ -129,10 +120,7 @@ class SceneConfig(NamedTuple):
 #:   V4 ──────────── V3
 #:        V5
 EASY_SCENE = SceneConfig(
-    image_name="example_lines.png",
-    csv_name="example_gt.csv",
-    txt_name="example_gt.txt",
-    committed_name="synthetic_simple.png",
+    image_name="synthetic_simple.png",
     background=0,
     noise_sigma=0,
     shapes=[
@@ -185,10 +173,7 @@ EASY_SCENE = SceneConfig(
 #:   - LOW (33): diamond
 #:   - VERY LOW (13): tiny_triangle  (SNR ≈ 2.6 with noise sigma=5)
 CHALLENGE_SCENE = SceneConfig(
-    image_name="example_challenge.png",
-    csv_name="example_challenge_gt.csv",
-    txt_name="example_challenge_gt.txt",
-    committed_name="synthetic_challenge.png",
+    image_name="synthetic_challenge.png",
     background=128,
     noise_sigma=5,
     shapes=[
@@ -431,29 +416,8 @@ def write_ground_truth_csv(
             )
 
 
-def write_ground_truth_txt(
-    txt_path: Path,
-    segments: List[Tuple[float, float, float, float]],
-) -> None:
-    """Write polygon edge segments to a plain text file.
-
-    Format: ``x1,y1,x2,y2`` per line, no header.  This is the format
-    expected by the Line Analyser 2D extension.
-
-    :param txt_path: Output text file path.
-    :type txt_path: Path
-    :param segments: Line segments as (x1, y1, x2, y2) tuples.
-    :type segments: list of tuple[float, float, float, float]
-    """
-    txt_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(txt_path, "w") as f:
-        for x1, y1, x2, y2 in segments:
-            f.write(f"{x1:.2f},{y1:.2f},{x2:.2f},{y2:.2f}\n")
-
-
-def write_committed_ground_truth(scene: SceneConfig, directory: Path) -> Path:
-    """Write the ground truth of the committed image that shows a scene.
+def write_scene_ground_truth(scene: SceneConfig, directory: Path) -> Path:
+    """Write the ground truth of the image that shows a scene.
 
     :param scene: Scene configuration.
     :type scene: SceneConfig
@@ -462,8 +426,8 @@ def write_committed_ground_truth(scene: SceneConfig, directory: Path) -> Path:
     :return: The file written.
     :rtype: Path
     """
-    path = directory / f"{Path(scene.committed_name).stem}_gt.csv"
-    write_ground_truth_csv(path, scene.committed_name, scene_segments(scene))
+    path = directory / f"{Path(scene.image_name).stem}_gt.csv"
+    write_ground_truth_csv(path, scene.image_name, scene_segments(scene))
     return path
 
 
@@ -481,9 +445,6 @@ def generate_one(scene: SceneConfig, root: Path) -> None:
     :type root: Path
     """
     img_path = root / "resources" / scene.image_name
-    gt_dir = root / "resources" / "datasets" / "ground_truth"
-    csv_path = gt_dir / scene.csv_name
-    txt_path = gt_dir / scene.txt_name
 
     n_shapes = len(scene.shapes)
     total_edges = sum(len(s.vertices_hires) for s in scene.shapes)
@@ -501,12 +462,8 @@ def generate_one(scene: SceneConfig, root: Path) -> None:
         f"({img.shape[1]}x{img.shape[0]})"
     )
 
-    write_ground_truth_csv(csv_path, scene.image_name, segments)
+    csv_path = write_scene_ground_truth(scene, root / "resources")
     print(f"  -> GT CSV: {os.path.relpath(csv_path, root)}  ({len(segments)} segments)")
-
-    write_ground_truth_txt(txt_path, segments)
-    write_committed_ground_truth(scene, root / "resources")
-    print(f"  -> GT TXT: {os.path.relpath(txt_path, root)}  ({len(segments)} segments)")
 
     # Print segment details.
     print("\n  Ground truth segments (output coords):")
