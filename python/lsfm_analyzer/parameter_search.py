@@ -299,6 +299,52 @@ def search_parameters(
         out of range, the space does not fit the detector or a grid has more
         than 100,000 configurations.
     """
+    _, run = _prepare(
+        session,
+        space,
+        detector=detector,
+        images=images,
+        strategy=strategy,
+        samples=samples,
+        seed=seed,
+        metric=metric,
+        measure=measure,
+        threshold=threshold,
+    )
+    return run(progress, cancelled)
+
+
+#: What runs a prepared search, given ``progress`` and ``cancelled`` of
+#: :func:`search_parameters`.
+_Run = Callable[
+    [Callable[[int, int, float], None] | None, Callable[[], bool] | None],
+    SearchOutcome,
+]
+
+
+def _prepare(
+    session: Session,
+    space: Mapping[str, Range] | None = None,
+    *,
+    detector: str | None = None,
+    images: Sequence[tuple[_Image, NDArray[np.float64]]] | None = None,
+    strategy: str = "random",
+    samples: int = 100,
+    seed: int = 42,
+    metric: str = "f1",
+    measure: str = "endpoints",
+    threshold: float = 5.0,
+) -> tuple[int, _Run]:
+    """Check a search and fork the session for it, without running it.
+
+    A front end runs the search in a thread of its own: what this reads of the
+    session is read when the request arrives, and a faulty one is refused then.
+    The parameters are those of :func:`search_parameters`.
+
+    :return: The number of configurations, and what tries them; it may be
+        called once.
+    :raises AnalyzerError: As :func:`search_parameters`.
+    """
     name = session.detector if detector is None else detector
     for label, value, offered in (
         ("strategy", strategy, _STRATEGIES),
@@ -358,93 +404,100 @@ def search_parameters(
         for i, truth in enumerate(truths)
     ]
     indices = [(str(i), np.full((1, 1), i, np.int32)) for i in range(len(forks))]
-    stop = False
 
-    def stopped() -> bool:
-        nonlocal stop
-        stop = stop or (cancelled is not None and cancelled())
-        return stop
+    def run(
+        progress: Callable[[int, int, float], None] | None,
+        cancelled: Callable[[], bool] | None,
+    ) -> SearchOutcome:
+        stop = False
 
-    def score(values: Mapping[str, _Value]) -> tuple[Trial | None, str | None]:
-        """Run one configuration on every image, the library scoring it.
+        def stopped() -> bool:
+            nonlocal stop
+            stop = stop or (cancelled is not None and cancelled())
+            return stop
 
-        :return: The trial, ``None`` if it was cancelled or refused, and the
-            reason of a refusal.
-        """
-        refused: list[str] = []
+        def score(values: Mapping[str, _Value]) -> tuple[Trial | None, str | None]:
+            """Run one configuration on every image, the library scoring it.
 
-        def detect(
-            src: NDArray[np.int32], _: list[_Parameters]
-        ) -> list[le_geometry.LineSegment_f64]:
-            # the optimizer only hands an image on, so each one is its index
-            index = int(src[0, 0])
-            if refused or stopped():
-                return []
-            fork = forks[index]
-            try:
-                fork.set_parameters(values)
-                lines = fork.detect()
-                if len(lines) * len(truths[index]) > _MAX_PAIRS:
-                    raise AnalyzerError(
-                        f"{len(lines)} lines are too many to measure against "
-                        f"{len(truths[index])} truth lines"
-                    )
-            except AnalyzerError as error:
-                refused.append(str(error))
-                return []
-            return _segments(lines)
+            :return: The trial, ``None`` if it was cancelled or refused, and the
+                reason of a refusal.
+            """
+            refused: list[str] = []
 
-        # one configuration at a time, so that each result is known by its own
-        once = [le_algorithm.ParamRange.make_int(_ONCE, 0, 0, 1)]
-        entry = optimizer.optimize(
-            le_algorithm.GridSearchStrategy(), once, indices, entries, detect
-        ).all_results[0]
-        if stop or refused:
-            return None, None if stop else refused[0]
-        trial = Trial(
-            values=dict(values),
-            score=entry.score,
-            precision=entry.accuracy.precision,
-            recall=entry.accuracy.recall,
-            f1=entry.accuracy.f1,
-            lines=entry.mean_detections,
+            def detect(
+                src: NDArray[np.int32], _: list[_Parameters]
+            ) -> list[le_geometry.LineSegment_f64]:
+                # the optimizer only hands an image on, so each one is its index
+                index = int(src[0, 0])
+                if refused or stopped():
+                    return []
+                fork = forks[index]
+                try:
+                    fork.set_parameters(values)
+                    lines = fork.detect()
+                    if len(lines) * len(truths[index]) > _MAX_PAIRS:
+                        raise AnalyzerError(
+                            f"{len(lines)} lines are too many to measure against "
+                            f"{len(truths[index])} truth lines"
+                        )
+                except AnalyzerError as error:
+                    refused.append(str(error))
+                    return []
+                return _segments(lines)
+
+            # one configuration at a time, so that each result is known by its own
+            once = [le_algorithm.ParamRange.make_int(_ONCE, 0, 0, 1)]
+            entry = optimizer.optimize(
+                le_algorithm.GridSearchStrategy(), once, indices, entries, detect
+            ).all_results[0]
+            if stop or refused:
+                return None, None if stop else refused[0]
+            trial = Trial(
+                values=dict(values),
+                score=entry.score,
+                precision=entry.accuracy.precision,
+                recall=entry.accuracy.recall,
+                f1=entry.accuracy.f1,
+                lines=entry.mean_detections,
+            )
+            return trial, None
+
+        # before the search changes the values of the forks
+        baseline, _ = score({})
+        if baseline is not None:
+            # text cannot be searched, so no value of a searched parameter is one
+            current = {p.name: p.value for p in forks[0].parameters()}
+            searched = {key: current[key] for key in given}
+            baseline = replace(baseline, values=searched)  # type: ignore[arg-type]
+
+        trials: list[Trial] = []
+        failed = 0
+        first_error = None
+        best = 0.0
+        for done, config in enumerate(configs, start=1):
+            if stopped():
+                break
+            trial, error = score(_values(config))
+            if trial is not None:
+                trials.append(trial)
+                best = max(best, trial.score)
+            elif error is not None:
+                failed += 1
+                first_error = first_error or error
+            else:  # cancelled on the way
+                break
+            if progress is not None:
+                progress(done, len(configs), best)
+
+        trials.sort(key=lambda trial: trial.score, reverse=True)
+        return SearchOutcome(
+            detector=name,
+            baseline=baseline,
+            trials=tuple(trials),
+            total=len(configs),
+            failed=failed,
+            cancelled=len(trials) + failed < len(configs),
+            error=first_error,
         )
-        return trial, None
 
-    # before the search changes the values of the forks
-    baseline, _ = score({})
-    if baseline is not None:
-        # text cannot be searched, so no value of a searched parameter is one
-        current = {p.name: p.value for p in forks[0].parameters()}
-        searched = {key: current[key] for key in given}
-        baseline = replace(baseline, values=searched)  # type: ignore[arg-type]
-
-    trials: list[Trial] = []
-    failed = 0
-    first_error = None
-    best = 0.0
-    for done, config in enumerate(configs, start=1):
-        if stopped():
-            break
-        trial, error = score(_values(config))
-        if trial is not None:
-            trials.append(trial)
-            best = max(best, trial.score)
-        elif error is not None:
-            failed += 1
-            first_error = first_error or error
-        else:  # cancelled on the way
-            break
-        if progress is not None:
-            progress(done, len(configs), best)
-
-    trials.sort(key=lambda trial: trial.score, reverse=True)
-    return SearchOutcome(
-        detector=name,
-        baseline=baseline,
-        trials=tuple(trials),
-        total=len(configs),
-        failed=failed,
-        cancelled=len(trials) + failed < len(configs),
-        error=first_error,
-    )
+    return len(configs), run

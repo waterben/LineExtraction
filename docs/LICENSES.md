@@ -114,14 +114,15 @@ holds the repository's own code.
 
 | Package | Version | License | Pinned in | Used for |
 |---------|---------|---------|-----------|----------|
-| esbuild | 0.28.2 | MIT | `MODULE.bazel` (`esbuild_*`) | bundles `web/viewer.ts` into the committed `static/viewer.js` |
-| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | type-checks `web/viewer.ts` |
+| esbuild | 0.28.2 | MIT | `MODULE.bazel` (`esbuild_*`) | bundles `web/`, entered at `viewer.ts`, into the committed `static/viewer.js` |
+| typescript | 6.0.3 | Apache-2.0 | `tools/typescript/package.json` | type-checks `web/` |
 | playwright | 1.63.0 | Apache-2.0 | `pyproject.toml`, group `dev` | drives the page in the browser tests |
 | pyee, greenlet | as in `uv.lock` | MIT; MIT and PSF-2.0 | `uv.lock` | what `playwright` requires |
 
-The browser tests run the Chromium that `playwright install` downloads, which
-is BSD-3-Clause with parts under other licenses; it is fetched, not committed
-or shipped.
+The browser tests run the builds that `playwright install` downloads:
+Chromium (BSD-3-Clause with parts under other licenses), Firefox (MPL-2.0) and
+WebKit (LGPL-2.1 and BSD). They are fetched and run as programs, not committed,
+linked against or shipped.
 
 ## Datasets
 

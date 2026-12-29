@@ -52,6 +52,10 @@ void bind_core_types(py::module_& m);
 /// @param m The pybind11 module to add bindings to
 void bind_display(py::module_& m);
 
+/// @brief Bind direction_to_display, the gradient direction mapped to 8 bit.
+/// @param m The pybind11 module to add bindings to
+void bind_direction_to_display(py::module_& m);
+
 /// @brief Bind gradient_arrows, one arrow per block of a gradient image.
 /// @param m The pybind11 module to add bindings to
 void bind_gradient_arrows(py::module_& m);
@@ -85,7 +89,7 @@ void bind_gradient_interface(py::module_& m, const std::string& suffix);
 template <class IT, class LT>
 void bind_laplace_interface(py::module_& m, const std::string& suffix);
 
-/// @brief Bind DerivativeGradient concrete classes (Sobel, Scharr, Prewitt).
+/// @brief Bind DerivativeGradient concrete classes (Sobel, color Sobel, Scharr, Prewitt).
 /// @tparam IT Input image pixel type
 /// @tparam GT Gradient / derivative type
 /// @tparam MT Magnitude type

@@ -12,5 +12,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "files": ["viewer.ts"]
+  "files": ["viewer.ts", "markdown.d.ts"]
 }

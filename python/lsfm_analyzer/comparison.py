@@ -204,6 +204,46 @@ def compare(
     :raises AnalyzerError: If no image is loaded, a candidate names no detector
         of the session or another argument is out of range.
     """
+    _, run = _prepare(
+        session,
+        candidates,
+        repeats=repeats,
+        threshold=threshold,
+        max_distance=max_distance,
+        max_angle=max_angle,
+    )
+    return run(progress, cancelled)
+
+
+#: What runs a prepared comparison, given ``progress`` and ``cancelled`` of
+#: :func:`compare`.
+_Run = Callable[
+    [
+        Callable[[int, int, ComparisonEntry], None] | None,
+        Callable[[], bool] | None,
+    ],
+    list[ComparisonEntry],
+]
+
+
+def _prepare(
+    session: Session,
+    candidates: Iterable[str | Candidate] | None = None,
+    *,
+    repeats: int = 1,
+    threshold: float = 5.0,
+    max_distance: float = 2.0,
+    max_angle: float = 10.0,
+) -> tuple[int, _Run]:
+    """Check a comparison and fork the session for it, without running it.
+
+    A front end runs the comparison in a thread of its own: what this reads of
+    the session is read when the request arrives, and a faulty one is refused
+    then. The parameters are those of :func:`compare`.
+
+    :return: The number of candidates, and what runs them; it may be called once.
+    :raises AnalyzerError: As :func:`compare`.
+    """
     chosen = [
         Candidate(entry) if isinstance(entry, str) else entry
         for entry in (session.detectors if candidates is None else candidates)
@@ -228,31 +268,37 @@ def compare(
             except AnalyzerError as error:
                 forks.append(str(error))
 
-    stop = False
+    def run(
+        progress: Callable[[int, int, ComparisonEntry], None] | None,
+        cancelled: Callable[[], bool] | None,
+    ) -> list[ComparisonEntry]:
+        stop = False
 
-    def stopped() -> bool:
-        nonlocal stop
-        stop = stop or (cancelled is not None and cancelled())
-        return stop
+        def stopped() -> bool:
+            nonlocal stop
+            stop = stop or (cancelled is not None and cancelled())
+            return stop
 
-    entries: list[ComparisonEntry] = []
-    for candidate in chosen:
-        if stopped():
-            break
-        entry = _run(
-            forks.pop(0),  # let go of a fork once it has run
-            candidate,
-            truth,
-            repeats,
-            stopped,
-            threshold,
-            max_distance,
-            max_angle,
-        )
-        entries.append(entry)
-        if progress is not None:
-            progress(len(entries), len(chosen), entry)
-    return entries
+        entries: list[ComparisonEntry] = []
+        for candidate in chosen:
+            if stopped():
+                break
+            entry = _run(
+                forks.pop(0),  # let go of a fork once it has run
+                candidate,
+                truth,
+                repeats,
+                stopped,
+                threshold,
+                max_distance,
+                max_angle,
+            )
+            entries.append(entry)
+            if progress is not None:
+                progress(len(entries), len(chosen), entry)
+        return entries
+
+    return len(chosen), run
 
 
 def _run(

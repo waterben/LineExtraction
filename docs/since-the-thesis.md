@@ -10,6 +10,9 @@ To repeat a figure of the thesis exactly, use that release.
 
 ## New
 
+The line graph, the coverage score, the test against chance and the color gradient can be
+tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
+
 - **[Line graph](concepts/line-graph.md):** which segments meet and where, and matching
   by the segments around a segment, and by matched points
   ([71](https://github.com/waterben/LineExtraction/pull/71),
@@ -21,22 +24,41 @@ To repeat a figure of the thesis exactly, use that release.
   ([120](https://github.com/waterben/LineExtraction/pull/120),
   [128](https://github.com/waterben/LineExtraction/pull/128),
   [130](https://github.com/waterben/LineExtraction/pull/130)).
-- **[Color gradient](concepts/color-gradients.md):** `ColorSobelDerivative` finds edges between two colors of the same
-  brightness ([101](https://github.com/waterben/LineExtraction/pull/101)).
+- **[Color gradient](concepts/color-gradients.md):** `ColorSobelDerivative`, `ColorSobelGradient` in Python, finds edges
+  between two colors of the same brightness
+  ([101](https://github.com/waterben/LineExtraction/pull/101)).
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
-  its own, compares detectors and searches their settings on marked photos
+  its own, with a guide beside each part, compares detectors, searches their settings
+  on marked photos and draws which lines are connected
   ([its README](../python/lsfm_analyzer/README.md),
-  [147](https://github.com/waterben/LineExtraction/pull/147)).
+  [147](https://github.com/waterben/LineExtraction/pull/147),
+  [158](https://github.com/waterben/LineExtraction/pull/158),
+  [168](https://github.com/waterben/LineExtraction/pull/168)). Its lines and 3D quality
+  surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
+  in a page or a notebook
+  ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile
+  of a line ([160](https://github.com/waterben/LineExtraction/pull/160)). The line table,
+  the detector's settings, the tools and the evaluation against ground truth are parts of
+  their own too, with an
+  [example web app](../examples/web_app/README.md)
+  ([164](https://github.com/waterben/LineExtraction/pull/164)). It shows the
+  [direction of the gradient](concepts/direction-display.md) without computing it
+  first, takes a notebook's images up to 128 MiB, says why a view cannot draw or
+  a page cannot reach the server, and is tested in Chromium, Firefox and WebKit
+  ([170](https://github.com/waterben/LineExtraction/pull/170)).
 - **Significance and joining of lines:** how unlikely each line is by chance, and a
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),
   [141](https://github.com/waterben/LineExtraction/pull/141)).
 - **[Stereo reconstruction in Python](concepts/stereo-lines.md):**
   `reconstruct_lines_stereo` and the analyzer's `Pair` match and triangulate the lines
-  of a stereo pair
+  of a stereo pair, which the [Line Analyzer shows in the
+  browser](../python/lsfm_analyzer/README.md#in-the-browser): the matches in the two
+  pictures and the 3D lines
   ([36](https://github.com/waterben/LineExtraction/pull/36),
   [121](https://github.com/waterben/LineExtraction/pull/121),
-  [159](https://github.com/waterben/LineExtraction/pull/159)).
+  [159](https://github.com/waterben/LineExtraction/pull/159),
+  [165](https://github.com/waterben/LineExtraction/pull/165)).
 
 ## Different results
 

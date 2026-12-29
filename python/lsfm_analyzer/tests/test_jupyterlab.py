@@ -10,18 +10,22 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+import numpy as np
 import pytest
+from PIL import Image
 
 if os.environ.get("LSFM_BROWSER_TESTS") != "1":
     pytest.skip("LSFM_BROWSER_TESTS=1 runs the browser tests", allow_module_level=True)
@@ -51,6 +55,23 @@ print("changed", len(widget.session.detect()))""",
     """\
 widget.session.move_line(0, shift=3.0)
 print("moved", widget.session.lines[0, :2].round(1).tolist())""",
+    """\
+import ipywidgets
+from lsfm_analyzer.views import LineView, SurfaceView
+
+lines = LineView(widget.session, height=300)
+surface = SurfaceView(widget.session, follow=lines)
+print("parts", len(lines.lines))
+ipywidgets.HBox([lines, surface])""",
+    """\
+lines.selected = 1
+print("followed", surface.selected)""",
+    """\
+large = AnalyzerWidget()
+print("empty", large.lines)
+large""",
+    """\
+print("loaded", large.session.image.shape)""",
 )
 
 
@@ -150,9 +171,9 @@ def lab(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 
 @pytest.fixture
-def page(lab: str) -> Iterator[Page]:
+def page(lab: str, launch: Callable[[Any], Any]) -> Iterator[Page]:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader"])
+        browser = launch(playwright)
         opened = browser.new_page(viewport={"width": 1400, "height": 1000})
         opened.set_default_timeout(_TIMEOUT)
         opened.goto(lab)
@@ -208,6 +229,45 @@ def test_the_widget_follows_python(page: Page) -> None:
     row = page.locator('[data-testid="row"][data-line="0"] span')
     expect(row.nth(1)).to_have_text(f"{start[0]:.1f}")
     expect(row.nth(2)).to_have_text(f"{start[1]:.1f}")
+
+
+def test_views_on_their_own_follow_each_other(page: Page) -> None:
+    expect(page.locator(".jp-CodeCell").first).to_be_visible()
+    _wait_for_the_kernel(page)
+    _run(page, 0, "shown")
+    count = _run(page, 3, "parts").inner_text().split()[1]
+    cell = page.locator(".jp-CodeCell").nth(3)
+    canvas = cell.locator('[data-testid="canvas"]')
+    expect(canvas).to_have_attribute("data-count", count)
+
+    _run(page, 4, "followed")
+
+    expect(canvas).to_have_attribute("data-selected", "1")
+    surface = cell.locator('[data-testid="surface"]')
+    expect(surface).to_have_attribute("data-line", "1")
+
+
+def test_an_upload_over_10_mib_goes_through_the_notebook(
+    page: Page, tmp_path: Path
+) -> None:
+    # uncompressed, so that the file holds more than Jupyter takes in a message
+    large = np.zeros((3400, 3400), dtype=np.uint8)
+    large[100:2000, 100:3000] = 200
+    path = tmp_path / "large.bmp"
+    Image.fromarray(large).save(path)
+    assert path.stat().st_size > 10 * 1024 * 1024
+    expect(page.locator(".jp-CodeCell").first).to_be_visible()
+    _wait_for_the_kernel(page)
+    _run(page, 5, "empty")
+    cell = page.locator(".jp-CodeCell").nth(5)
+    status = cell.locator('[data-testid="status"]')
+    expect(status).to_have_attribute("data-busy", "false")
+
+    cell.locator('[data-testid="file"]').set_input_files(path)
+
+    expect(status).to_have_attribute("data-count", re.compile("^[1-9]"))
+    _run(page, 6, "loaded (3400, 3400)")
+    expect(cell.locator('[data-testid="error"]').first).to_have_text("")
 
 
 if __name__ == "__main__":

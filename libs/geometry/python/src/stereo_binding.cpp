@@ -332,7 +332,8 @@ void bind_multiview_stereo(py::module_& m, const std::string& suffix) {
           py::arg("observations"),
           "Triangulate a 3D line from N observations.\n\n"
           "Each observation is a (camera_index, Line) pair.\n"
-          "Returns Line3 (empty if degenerate).")
+          "Returns Line3, empty for fewer than two observations. A line in one plane "
+          "with all camera centers is not detected.")
       .def(
           "triangulate_lines",
           [](const MVT& s, const std::vector<std::vector<std::pair<size_t, L>>>& tracks) {
@@ -351,7 +352,8 @@ void bind_multiview_stereo(py::module_& m, const std::string& suffix) {
           py::arg("observations"),
           "Triangulate a 3D line segment from N observations.\n\n"
           "Each observation is a (camera_index, LineSegment) pair.\n"
-          "Returns LineSegment3 (empty if degenerate).")
+          "Returns LineSegment3, empty for fewer than two observations. A line in one plane "
+          "with all camera centers is not detected.")
       .def(
           "triangulate_segments",
           [](const MVT& s, const std::vector<std::vector<std::pair<size_t, LS>>>& tracks) {

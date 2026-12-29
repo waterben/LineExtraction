@@ -36,6 +36,7 @@ from lsfm_analyzer import (
     Tool,
     ToolView,
 )
+from lsfm_analyzer import examples
 
 
 def color_image() -> np.ndarray:
@@ -554,6 +555,93 @@ def values_of(session: Session) -> dict[str, object]:
 NO_LINES: dict[str, tuple[str, float | int]] = {
     name: ("edge_min_pixels", 1000) for name in DETECTORS
 } | {"LsdHoughP": ("edge_min_len", 1000.0), "LsdHough": ("hough_vote_th", 100000)}
+
+
+class TestScaling:
+    """A scaled image is resampled as chosen."""
+
+    def test_each_way_gives_its_own_image(self) -> None:
+        session = loaded(noise_image((30, 40)))
+        session.set_preprocessing(scale=1.5)
+        images = []
+        for name in ("nearest", "linear", "cubic", "area", "lanczos"):
+            session.set_preprocessing(interpolation=name)
+            assert session.preprocessing.interpolation == name
+            images.append(session.prepared_image)
+        assert images[0].shape == (45, 60)
+        for one in range(len(images)):
+            for other in range(one):
+                if {one, other} != {1, 3}:  # area enlarges as linear does
+                    assert not np.array_equal(images[one], images[other])
+
+    def test_it_changes_nothing_of_an_image_that_is_not_scaled(self) -> None:
+        session = loaded(square_image())
+        lines = session.detect()
+        session.set_preprocessing(interpolation="cubic")
+        np.testing.assert_array_equal(session.lines, lines)
+        assert session.preprocessing.interpolation == "cubic"
+
+    def test_the_script_names_it(self, tmp_path: Path) -> None:
+        path = tmp_path / "image.png"
+        path.write_bytes(encoded(square_image(), "PNG"))
+        session = loaded(path.read_bytes())
+        session.set_preprocessing(scale=2.0, interpolation="nearest")
+        lines = session.detect()
+        np.testing.assert_array_equal(run_script(session.script(), path).lines, lines)
+
+    def test_another_name_is_refused(self) -> None:
+        session = loaded(square_image())
+        with pytest.raises(AnalyzerError, match="interpolation is one of"):
+            session.set_preprocessing(interpolation="quadratic")
+        assert session.preprocessing == Preprocessing()
+
+
+class TestExamples:
+    """The example images load by name, two of them with ground truth."""
+
+    def test_every_one_loads(self) -> None:
+        names = [example.name for example in examples.available()]
+        assert names == ["easy", "hard", "windmill", "office", "circle", "step line"]
+        for name in names:
+            session = Session()
+            session.load_example(name)
+            assert session.image.size > 0
+
+    def test_the_easy_one_is_found_whole(self) -> None:
+        session = Session("LsdEL")
+        session.load_example("easy")
+        session.detect()
+        score = session.evaluate(threshold=3.0)
+        assert (score.precision, score.recall) == (1.0, 1.0)
+
+    def test_the_truth_stays_for_an_example_without_one(self) -> None:
+        session = Session()
+        session.load_example("hard")
+        session.load_example("windmill")
+        assert session.ground_truth_image == "synthetic_challenge.png"
+
+    def test_no_other_name_is_read(self) -> None:
+        with pytest.raises(AnalyzerError, match="no example"):
+            Session().load_example("resources/windmill.jpg")
+
+
+class TestParameterReset:
+    """The parameters go back to those of a new detector."""
+
+    def test_the_values_of_a_new_detector_return(self) -> None:
+        session = loaded(square_image())
+        fresh = session.parameters()
+        session.set_parameters({"edge_min_pixels": 30})
+        session.detect()
+        session.reset_parameters()
+        assert session.parameters() == fresh
+        assert session.lines is None
+
+    def test_nothing_changes_where_they_are_as_new(self) -> None:
+        session = loaded(square_image())
+        lines = session.detect()
+        session.reset_parameters()
+        np.testing.assert_array_equal(session.lines, lines)
 
 
 class TestParameters:
@@ -1077,6 +1165,24 @@ class TestColor:
         session.set_detector("LsdEL")
         assert session.detect().shape == (0, 6)
 
+    def test_the_colors_are_given_as_a_detector_reads_them(self) -> None:
+        session = loaded(isoluminant_image())
+        assert session.has_colors
+        np.testing.assert_array_equal(session.prepared_colors, isoluminant_image())
+        session.prepared_colors[:] = 0  # a copy
+        assert np.any(session.prepared_colors)
+        session.set_preprocessing(scale=0.5)
+        assert session.prepared_colors.shape == (90, 120, 3)
+
+    def test_a_gray_image_has_no_colors(self) -> None:
+        session = loaded(square_image())
+        assert not session.has_colors
+        with pytest.raises(AnalyzerError, match="has no colors"):
+            _ = session.prepared_colors
+        assert not Session().has_colors
+        with pytest.raises(AnalyzerError):
+            _ = Session().prepared_colors
+
     def test_an_alpha_channel_is_dropped(self) -> None:
         image = np.dstack([isoluminant_image(), np.full((180, 240), 7, np.uint8)])
         session = loaded(encoded(image, "PNG"), "LsdEL RCMG")
@@ -1346,6 +1452,14 @@ LAYERS = {
     "LsdHough": (*EDGE_LAYERS, "canny_map"),
 } | {name: EDGE_LAYERS for name in DETECTORS if name.startswith("LsdEL ")}
 
+#: The detectors that link edge pixels also offer their edge segments, last.
+LINKING = tuple(
+    name
+    for name in DETECTORS
+    if name.split()[0] in ("LsdEL", "LsdEP", "LsdED", "LsdES")
+)
+LAYERS |= {name: (*LAYERS[name], "edge_segments") for name in LINKING}
+
 
 def detected(image: np.ndarray, detector: str = "LsdCC") -> Session:
     """Open a session on an image and detect its lines.
@@ -1369,7 +1483,23 @@ def layer_of(detector: str, image: np.ndarray, name: str) -> np.ndarray:
     """
     instance = bare(detector)
     instance.detect(read_by(detector, image).copy())
+    if name == "edge_segments":
+        linking: Any = instance
+        return np.array(linking.segment_map())
     return np.array(instance.image_data_by_name(name))
+
+
+def shown_as(name: str, raw: np.ndarray) -> tuple[np.ndarray, float, float]:
+    """Map a layer to 8 bit the way a session shows it.
+
+    :return: The pixels and the values that 0 and 255 stand for.
+    """
+    if name == "edge_segments":
+        # six levels in turn, so that neighbors in the list differ
+        pixels = np.where(raw < 0, 0, 64 + 32 * (raw % 6)).astype(np.uint8)
+        return pixels, -1, raw.max()
+    pixels, _, _ = le_imgproc.to_display(raw)
+    return np.asarray(pixels), raw.min(), raw.max()
 
 
 class LayerStub:
@@ -1423,14 +1553,28 @@ class TestLayers:
             shown = session.layer_image(layer)
             assert shown.pixels.dtype == np.uint8
             assert shown.pixels.shape == raw.shape == (100, 120)
-            assert (shown.lowest, shown.highest) == (raw.min(), raw.max())
-            expected, _, _ = le_imgproc.to_display(raw)
+            expected, lowest, highest = shown_as(layer, raw)
+            assert (shown.lowest, shown.highest) == (lowest, highest)
             np.testing.assert_array_equal(shown.pixels, expected)
             row, column = np.unravel_index(raw.argmax(), raw.shape)
             for x, y in ((int(column), int(row)), (0, 0), (119, 99), (17, 40)):
                 value = session.layer_value(layer, x, y)
                 assert type(value) is (float if raw.dtype.kind == "f" else int)
                 assert value == raw[y, x]
+
+    @pytest.mark.parametrize("name", [n for n in DETECTORS if "dir" in LAYERS[n]])
+    def test_the_direction_of_noise_is_shown_as_its_values_are(self, name: str) -> None:
+        # noise has every direction, many of them next to a step of 8 bit
+        pixels = np.random.default_rng(5).integers(0, 256, (200, 240), np.uint8)
+        session = loaded(read_by(name, pixels), name)
+        session.detect()
+
+        shown = session.layer_image("dir")
+
+        raw = layer_of(name, session.prepared_image, "dir")
+        expected, lowest, highest = le_imgproc.to_display(raw)
+        np.testing.assert_array_equal(shown.pixels, expected)
+        assert (shown.lowest, shown.highest) == (lowest, highest)
 
     def test_0_and_255_stand_for_the_range(self) -> None:
         shown = detected(step_image()).layer_image("gx")
@@ -2393,6 +2537,26 @@ class TestQualitySurface:
         assert lines is not None
         np.testing.assert_allclose(lines[0], moved, atol=1e-6)
 
+    def test_it_reads_a_layer_on_request(self) -> None:
+        session = beside_the_edge()
+        sobel = session.quality_surface(0, shift=2.0, samples=5)
+        layer = session.quality_surface(0, shift=2.0, samples=5, layer="mag")
+        assert layer.values.shape == (5, 5)
+        assert not np.array_equal(layer.values, sobel.values)
+        with pytest.raises(AnalyzerError, match="no layer"):
+            session.quality_surface(0, layer="none")
+
+    @pytest.mark.parametrize(
+        "values", [{"step": 5.0}, {"points": 7}, {"fast": True, "points": 7}]
+    )
+    def test_the_samples_along_the_line_can_be_chosen(
+        self, values: dict[str, Any]
+    ) -> None:
+        session = beside_the_edge()
+        surface = session.quality_surface(0, shift=2.0, **values)
+        best = session.moved_line(0, shift=surface.best_shift)
+        assert 118.9 < best[0] < 120.1
+
     def test_it_changes_no_line(self) -> None:
         session = beside_the_edge()
         before = (session.lines, session.steps)
@@ -2440,6 +2604,12 @@ class TestQualitySurface:
         ("values", "message"),
         [
             ({"samples": 40}, "samples"),
+            ({"step": 0.0}, "step"),
+            ({"step": float("inf")}, "step"),
+            ({"points": -1}, "points"),
+            ({"points": 10_001}, "points"),
+            ({"points": 2.5}, "points"),
+            ({"fast": 1}, "fast"),
             ({"samples": 1}, "samples"),
             ({"samples": 103}, "samples"),
             ({"samples": 10**30 + 1}, "samples"),

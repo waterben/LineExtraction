@@ -1604,6 +1604,34 @@ class TestToDisplay:
             le_imgproc.to_display(array)
 
 
+class TestDirectionToDisplay:
+    """Test direction_to_display, the gradient direction mapped to 8 bit."""
+
+    def test_gives_what_to_display_gives_of_the_float64_direction(self) -> None:
+        random = np.random.default_rng(1)
+        gx = random.integers(-1020, 1021, (120, 160)).astype(np.int16)
+        gy = random.integers(-1020, 1021, (120, 160)).astype(np.int16)
+        expected = le_imgproc.to_display(np.arctan2(gy.astype(float), gx.astype(float)))
+
+        image, lowest, highest = le_imgproc.direction_to_display(gx, gy)
+
+        np.testing.assert_array_equal(image, expected[0])
+        assert (lowest, highest) == pytest.approx(expected[1:], abs=1e-12)
+
+    @pytest.mark.parametrize(
+        "gx, gy",
+        [
+            (np.zeros((3, 4), np.float32), np.zeros((3, 4), np.int16)),
+            (np.zeros((3, 4), np.int16), np.zeros((4, 3), np.int16)),
+            (np.zeros((0, 4), np.int16), np.zeros((0, 4), np.int16)),
+        ],
+        ids=["type", "size", "empty"],
+    )
+    def test_refused_arrays(self, gx: np.ndarray, gy: np.ndarray) -> None:
+        with pytest.raises(ValueError):
+            le_imgproc.direction_to_display(gx, gy)
+
+
 # ============================================================================
 # Gradient arrows and the interpreter lock
 # ============================================================================
@@ -1704,7 +1732,42 @@ def _ticks_during(call: Callable[[], object]) -> tuple[int, float]:
     return sum(begin < t < end for t in ticks), end - begin
 
 
-@pytest.mark.parametrize("name", ["SobelGradient", "ScharrGradient", "PrewittGradient"])
+@pytest.mark.parametrize(
+    ("suffix", "dtype"),
+    [("", np.uint8), ("_16u", np.uint16), ("_f32", np.float32), ("_f64", np.float64)],
+)
+def test_color_sobel_finds_an_edge_of_equal_brightness(
+    suffix: str, dtype: type[np.generic]
+) -> None:
+    # Two BGR colors of the same gray value on either side of a vertical edge.
+    color = np.empty((8, 8, 3), dtype)
+    color[:, :4] = (100, 100, 100)
+    color[:, 4:] = (100, 60, 178)
+    gray = np.rint(color @ np.array([0.114, 0.587, 0.299])).astype(dtype)
+
+    sobel = getattr(le_imgproc, "SobelGradient" + suffix)()
+    sobel.process(gray)
+    color_sobel = getattr(le_imgproc, "ColorSobelGradient" + suffix)()
+    color_sobel.process(color)
+
+    assert not sobel.gx().any()
+    # Green falls by 40, red rises by 78: the root mean square over three
+    # channels, times the operator's weight of 4, with the sign of red.
+    expected = 4 * np.sqrt((40**2 + 78**2) / 3)
+    assert color_sobel.gx()[4, 3:5] == pytest.approx([expected, expected], abs=0.5)
+    assert not color_sobel.gy().any()
+    assert color_sobel.magnitude()[4, 4] == pytest.approx(expected, abs=1.0)
+    assert color_sobel.name() == "derivative_color_sobel"
+
+    # On one channel it is the Sobel gradient.
+    color_sobel.process(color[:, :, 2].copy())
+    sobel.process(color[:, :, 2].copy())
+    np.testing.assert_array_equal(color_sobel.gx(), sobel.gx())
+
+
+@pytest.mark.parametrize(
+    "name", ["SobelGradient", "ScharrGradient", "PrewittGradient", "ColorSobelGradient"]
+)
 def test_gradient_process_lets_other_threads_run(name: str) -> None:
     grad = getattr(le_imgproc, name)()
     img = np.zeros((6000, 8000), np.uint8)

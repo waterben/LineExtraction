@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import functools
 import io
 import logging
 import os
@@ -39,8 +40,10 @@ import le_geometry
 import le_imgproc
 
 from lsfm_analyzer.installed import add_installed_tools
+from lsfm_analyzer.pair import Pair, PairChange
 from lsfm_analyzer.protocol import RequestHandler
 from lsfm_analyzer.session import AnalyzerError, Change, Session
+from lsfm_analyzer.uploads import Uploads
 
 _LOG = logging.getLogger(__name__)
 
@@ -51,7 +54,7 @@ _PICTURE_SIDE = 1024
 _INK = [255, 176, 0]
 
 
-def _picture(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str:
+def picture_of(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str:
     """Draw lines into an image, for where a widget cannot be rendered.
 
     :param image: Gray values.
@@ -81,12 +84,11 @@ def _picture(image: NDArray[np.uint8], lines: NDArray[np.float64] | None) -> str
     return base64.b64encode(stream.getvalue()).decode("ascii")
 
 
-class AnalyzerWidget(anywidget.AnyWidget):
-    """One analyzer in a notebook: a session in the kernel and views on it.
+class SessionWidget(anywidget.AnyWidget):
+    """A widget whose views work on a session in the kernel.
 
-    Every display of the widget is a view on the same :attr:`session`. What one
-    view or Python changes shows in the others at once, or as soon as the
-    running cell ends.
+    A view's requests travel over the notebook's messages, and what changes the
+    session is told to the views.
     """
 
     _esm = Path(__file__).with_name("static") / "viewer.js"
@@ -96,6 +98,165 @@ class AnalyzerWidget(anywidget.AnyWidget):
     #: a set, an undo, a tool run or a repeat of the steps that keeps their
     #: number.
     selected = traitlets.Int(-1).tag(sync=True)
+
+    def _serve(self, session: Session, pair: Pair | None = None) -> None:
+        """Answer the views' requests with this session and follow its changes.
+
+        With a pair, whose left picture ``session`` is, the requests may name a
+        side and the changes of both pictures are told. Call it once the traits
+        are set up.
+        """
+        self._session = session
+        self._requests = RequestHandler(session, pair)
+        self._uploads = Uploads()
+        # in a thread that answers a request: the notices due after the answer
+        self._asked = threading.local()
+        if pair is None:
+            ends = [session.subscribe(self._changed)]
+        else:
+            ends = [
+                pair.left.subscribe(functools.partial(self._changed, side="left")),
+                pair.right.subscribe(functools.partial(self._changed, side="right")),
+                pair.subscribe(self._pair_changed),
+            ]
+
+        def unsubscribe() -> None:
+            for end in ends:
+                end()
+
+        self._unsubscribe = unsubscribe
+        self.on_msg(self._receive)
+
+    def close(self) -> None:
+        """Close the widget and its views; the session stays as it is."""
+        # a widget whose constructor was refused is closed too, when collected
+        unsubscribe = getattr(self, "_unsubscribe", None)
+        if unsubscribe is not None:
+            unsubscribe()
+            self._requests.close()
+        super().close()
+
+    @property
+    def session(self) -> Session:
+        """The session the views show and change."""
+        return self._session
+
+    @property
+    def lines(self) -> NDArray[np.float64] | None:
+        """The session's lines, ``None`` if there are none."""
+        return self._session.lines
+
+    def refresh(self) -> None:
+        """Let the views read the session anew and drop the selection.
+
+        The views follow the session by themselves. After this they also detect
+        where it holds no lines, which following never does.
+        """
+        self.selected = -1
+        self.send({"refresh": True})
+
+    def _changed(self, change: Change, side: str | None = None) -> None:
+        """Tell the views of a change of the session, or of one side of a pair.
+
+        A view whose request made the change knows it by the request's id; the
+        others read the session anew.
+        """
+        if not change.keeps_selection:
+            self._drop_selection(side)
+        # what a listener changes during a request is news to the asking view too
+        given = None if change.from_listener else getattr(self._asked, "id", None)
+        notice: dict[str, object] = {"changed": given}
+        if change.keeps_selection:
+            notice["edited"] = True
+        if side is not None:
+            notice["side"] = side
+        self._notify(notice)
+
+    def _pair_changed(self, change: PairChange) -> None:
+        """Tell the views of a change between the two pictures of a pair."""
+        if change.parts <= {"left", "right"}:
+            return  # the session of the side tells of it
+        given = getattr(self._asked, "id", None)
+        self._notify({"changed": given, "pair": True})
+
+    def _drop_selection(self, side: str | None) -> None:
+        self.selected = -1
+
+    def _notify(self, notice: dict[str, object]) -> None:
+        """Send a notice, after the answer of a request that is being answered."""
+        due = getattr(self._asked, "due", None)
+        if due is None:
+            self.send(notice)
+        else:
+            due.append(notice)
+
+    def _receive(self, _: object, content: object, buffers: list[Any]) -> None:
+        """Answer the request of a view, in the order the requests arrive.
+
+        A large upload arrives in parts, and is answered with its last one.
+
+        :param content: The request's header.
+        :param buffers: The request's buffers.
+        """
+        due: list[dict[str, object]] = []
+        given = content.get("id") if isinstance(content, dict) else None
+        try:
+            whole = self._uploads.take(content, buffers or [])
+            if whole is None:
+                return
+            self._asked.id, self._asked.due = given, due
+            try:
+                header, answered = self._requests.handle(*whole)
+            finally:
+                self._asked.id, self._asked.due = None, None
+            self.send(header, answered)
+            for notice in due:
+                self.send(notice)
+        except Exception as error:  # a view waits for an answer, whatever
+            if isinstance(error, AnalyzerError):  # a part that does not fit
+                message = str(error)
+            else:
+                _LOG.exception("a request failed")
+                message = f"the request failed: {type(error).__name__}: {error}"
+            self.send(
+                {
+                    **({"id": given} if isinstance(given, str) else {}),
+                    "status": "error",
+                    "error": message,
+                    "arrays": [],
+                }
+            )
+
+    def _repr_mimebundle_(
+        self, **kwargs: Any
+    ) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """Add a still picture to what a display of the widget holds."""
+        bundle: tuple[dict[str, Any], dict[str, Any]] | None
+        bundle = super()._repr_mimebundle_(**kwargs)
+        if bundle is None:
+            return None
+        picture = self._still()
+        if picture is None:
+            return bundle
+        data, metadata = bundle
+        return {**data, "image/png": picture}, metadata
+
+    def _still(self) -> str | None:
+        """A picture of what the views show, for where none can be rendered."""
+        try:
+            image = self._session.prepared_image
+        except AnalyzerError:  # no image is loaded
+            return None
+        return picture_of(image, self._session.lines)
+
+
+class AnalyzerWidget(SessionWidget):
+    """One analyzer in a notebook: a session in the kernel and views on it.
+
+    Every display of the widget is a view on the same :attr:`session`. What one
+    view or Python changes shows in the others at once, or as soon as the
+    running cell ends.
+    """
 
     def __init__(
         self,
@@ -133,98 +294,4 @@ class AnalyzerWidget(anywidget.AnyWidget):
             with contextlib.suppress(AnalyzerError):  # a view says why
                 session.detect()
         super().__init__()
-        self._session = session
-        self._requests = RequestHandler(session)
-        # in a thread that answers a request: the notices due after the answer
-        self._asked = threading.local()
-        self._unsubscribe = session.subscribe(self._changed)
-        self.on_msg(self._receive)
-
-    def close(self) -> None:
-        """Close the widget and its views; the session stays as it is."""
-        # a widget whose constructor was refused is closed too, when collected
-        unsubscribe = getattr(self, "_unsubscribe", None)
-        if unsubscribe is not None:
-            unsubscribe()
-        super().close()
-
-    @property
-    def session(self) -> Session:
-        """The session the views show and change."""
-        return self._session
-
-    @property
-    def lines(self) -> NDArray[np.float64] | None:
-        """The session's lines, ``None`` if there are none."""
-        return self._session.lines
-
-    def refresh(self) -> None:
-        """Let the views read the session anew and drop the selection.
-
-        The views follow the session by themselves. After this they also detect
-        where it holds no lines, which following never does.
-        """
-        self.selected = -1
-        self.send({"refresh": True})
-
-    def _changed(self, change: Change) -> None:
-        """Tell the views of a change of the session.
-
-        A view whose request made the change knows it by the request's id; the
-        others read the session anew.
-        """
-        if not change.keeps_selection:
-            self.selected = -1
-        # what a listener changes during a request is news to the asking view too
-        given = None if change.from_listener else getattr(self._asked, "id", None)
-        notice: dict[str, object] = {"changed": given}
-        if change.keeps_selection:
-            notice["edited"] = True
-        due = getattr(self._asked, "due", None)
-        if due is None:
-            self.send(notice)
-        else:
-            due.append(notice)
-
-    def _receive(self, _: object, content: object, buffers: list[Any]) -> None:
-        """Answer the request of a view, in the order the requests arrive.
-
-        :param content: The request's header.
-        :param buffers: The request's buffers.
-        """
-        due: list[dict[str, object]] = []
-        given = content.get("id") if isinstance(content, dict) else None
-        try:
-            self._asked.id, self._asked.due = given, due
-            try:
-                header, answered = self._requests.handle(content, buffers or [])
-            finally:
-                self._asked.id, self._asked.due = None, None
-            self.send(header, answered)
-            for notice in due:
-                self.send(notice)
-        except Exception as error:  # a view waits for an answer, whatever
-            _LOG.exception("a request failed")
-            self.send(
-                {
-                    **({"id": given} if isinstance(given, str) else {}),
-                    "status": "error",
-                    "error": f"the request failed: {type(error).__name__}: {error}",
-                    "arrays": [],
-                }
-            )
-
-    def _repr_mimebundle_(
-        self, **kwargs: Any
-    ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-        """Add a still picture to what a display of the widget holds."""
-        bundle: tuple[dict[str, Any], dict[str, Any]] | None
-        bundle = super()._repr_mimebundle_(**kwargs)
-        if bundle is None:
-            return None
-        try:
-            image = self._session.prepared_image
-        except AnalyzerError:  # no image is loaded
-            return bundle
-        data, metadata = bundle
-        return {**data, "image/png": _picture(image, self._session.lines)}, metadata
+        self._serve(session)

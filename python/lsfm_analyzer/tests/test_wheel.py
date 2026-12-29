@@ -18,12 +18,19 @@ import pytest
 if "LSFM_ANALYZER_WHEEL" not in os.environ:
     pytest.skip("bazel test builds the wheel", allow_module_level=True)
 
-#: The package's files in the wheel: the modules, the front end and the presets.
+#: The package's files in the wheel: the modules, the front end, the presets and
+#: the examples with ground truth.
 _PACKAGE = {
     "__init__.py",
     "comparison.py",
+    "examples.py",
+    "examples/synthetic_challenge.png",
+    "examples/synthetic_challenge_gt.csv",
+    "examples/synthetic_simple.png",
+    "examples/synthetic_simple_gt.csv",
     "export.py",
     "installed.py",
+    "jobs.py",
     "pair.py",
     "parameter_search.py",
     "presets/lsd_presets.json",
@@ -34,8 +41,11 @@ _PACKAGE = {
     "server.py",
     "session.py",
     "static/index.html",
+    "static/pair.html",
     "static/viewer.js",
     "tools.py",
+    "uploads.py",
+    "views.py",
     "widget.py",
 }
 

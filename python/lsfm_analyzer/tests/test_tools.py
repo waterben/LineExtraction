@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import sys
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -142,6 +143,14 @@ class TestBuiltIn:
                     "rotation": 1.0,
                     "interpolation": "bilinear",
                     "selected_only": False,
+                    "source": "sobel",
+                    "auto_rotation": False,
+                    "step": 1.0,
+                    "points": 0,
+                    "fast": False,
+                    "stop": "delta",
+                    "stop_delta": 1e-7,
+                    "max_iterations": 0,
                 },
             ),
             (
@@ -613,6 +622,11 @@ def placed(
     return session
 
 
+def no_layer(name: str) -> NDArray[np.generic]:
+    """Fail a tool that reads a layer of the detector."""
+    raise AssertionError(name)
+
+
 class TestOptimizePosition:
     """Lines are moved to the highest gradient near them."""
 
@@ -689,12 +703,52 @@ class TestOptimizePosition:
         session.run_tool(self.NAME, {"shift": 3.0, "rotation": 0.0})
         np.testing.assert_allclose(lines_of(session)[0, [1, 3]], 33.5, atol=0.6)
 
-    def test_no_layer_of_the_detector_is_read(self) -> None:
-        def unused(name: str) -> NDArray[np.generic]:
-            raise AssertionError(name)
+    @pytest.mark.parametrize(
+        "values",
+        [
+            {"points": 20},
+            {"step": 3.0},
+            {"fast": True},
+            {"stop": "gradient", "stop_delta": 1e-9, "max_iterations": 50},
+        ],
+    )
+    def test_each_setting_still_finds_the_edge(self, values: dict[str, object]) -> None:
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]])
+        session.run_tool(self.NAME, {"shift": 2.0, **values})
+        np.testing.assert_allclose(lines_of(session)[0, [1, 3]], 30, atol=0.1)
 
+    def test_the_detectors_magnitude_is_read_on_request(self) -> None:
+        session = detected()
+        before = lines_of(session)
+        session.run_tool(self.NAME, {"source": "mag", "shift": 2.0})
+        assert lines_of(session).shape == before.shape
+
+    @pytest.mark.parametrize(("size", "reach"), [(3, 45.0), (5, 26.56505117707799)])
+    def test_the_rotation_follows_the_gradient_kernel(
+        self, size: int, reach: float
+    ) -> None:
+        slope = np.radians(30.0)
+        rows = Lines([[60, 30 - 20 * slope, 100, 30 + 20 * slope]]).lines
+        (tool,) = [t for t in Session()._tools.values() if t.name == self.NAME]
+        results = []
+        for values in ({"auto_rotation": True}, {"rotation": reach}):
+            run = copy.copy(tool)
+            vars(run).update(shift=2.0, **values)
+            kernel = {"grad_kernel_size": size}
+            view = ToolView(rows, edge_image(), None, no_layer, parameters=kernel)
+            result = run.run(view)
+            assert isinstance(result, Lines)
+            results.append(result.lines)
+        np.testing.assert_array_equal(results[0], results[1])
+
+    def test_the_rotation_needs_a_gradient_kernel(self) -> None:
+        session = placed(edge_image(), [[40, 31, 120, 31, 0, 1]], "LsdEL SQF Odd")
+        with pytest.raises(AnalyzerError, match="no gradient kernel size"):
+            session.run_tool(self.NAME, {"auto_rotation": True})
+
+    def test_no_layer_of_the_detector_is_read(self) -> None:
         rows = np.array([[40.0, 31, 120, 31, 0, 1]])
-        view = ToolView(rows, edge_image(), None, unused, ("mag",))
+        view = ToolView(rows, edge_image(), None, no_layer, ("mag",))
         (tool,) = [t for t in Session()._tools.values() if t.name == self.NAME]
         run = copy.copy(tool)
         vars(run)["shift"] = 2.0
@@ -894,6 +948,44 @@ class TestBuiltInRuns:
         scope: dict[str, Any] = {"image": square_image()}
         exec(compile(source, "script", "exec"), scope)
         np.testing.assert_array_equal(scope["session"].lines, session.lines)
+
+
+#: The guide of the page for each built-in tool that has values.
+_GUIDES = {
+    "Optimize position": "optimize-position",
+    "Join broken lines": "join-lines",
+    "Filter by significance": "significance",
+}
+
+
+def _stated(value: object) -> str:
+    """Write a default as the guides do."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if isinstance(value, str):
+        return f"`{value}`"
+    if value == 1e-7:
+        return "1e-7"
+    return f"{value:g}"
+
+
+class TestGuides:
+    @pytest.mark.parametrize(("name", "guide"), _GUIDES.items())
+    def test_it_states_every_value_and_its_default(self, name: str, guide: str) -> None:
+        path = Path(__file__).parents[1] / "web" / "guides" / f"{guide}.md"
+        text = path.read_text(encoding="utf-8")
+        tool = next(tool for tool in Session().tools() if tool.name == name)
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in text[text.index("## Values") :].splitlines()
+            if line.startswith("| `")
+        ]
+
+        stated = {row[0].strip("`"): row[1] for row in rows}
+
+        assert stated == {
+            value.name: _stated(value.default) for value in tool.parameters
+        }
 
 
 if __name__ == "__main__":

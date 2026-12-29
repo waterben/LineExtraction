@@ -17,6 +17,11 @@ ways to use it:
 - the [HTML element](#html-element), in another application's page, on a running
   server.
 
+Single parts of the front end can also be used
+[on their own](#views-on-their-own), in a page or a notebook: the views of the
+lines, the quality surface and the profile, and the panels for the line table,
+the detector's settings, the tools and the evaluation.
+
 A script uses the [session](#usage) directly, and can let the page or a
 notebook follow it: the [live view](#live-view-of-a-script).
 
@@ -33,8 +38,9 @@ pip install bazel-bin/python/lsfm-*.whl bazel-bin/python/lsfm_analyzer-*.whl
 lsfm-analyzer   # starts the web server and opens its page
 ```
 
-The installed package has the parameter presets inside; JupyterLab for the widget
-is not among its requirements.
+The installed package has the parameter presets and the two
+[examples](#examples) with ground truth inside; JupyterLab for the widget is not
+among its requirements.
 
 ## Usage
 
@@ -64,7 +70,21 @@ lines = session.detect()  # (n, 6): x1, y1, x2, y2, normal_x, normal_y
 shown = session.layer_image("mag")  # 8 bit, shown.lowest to shown.highest
 value = session.layer_value("mag", 10, 20)  # the exact value at x, y
 mean, deviation = session.profile(0, [-2, 0, 2], layer="mag")
+session.reset_parameters()  # back to a new detector's values
 ```
+
+A scaled image is resampled as `interpolation` says: `linear`, the default,
+`nearest`, `cubic`, `area` or `lanczos`, set by
+`session.set_preprocessing(scale=2.0, interpolation="cubic")`.
+
+### Examples
+
+`session.load_example(name)` loads one of the example images,
+`lsfm_analyzer.examples.available()` lists them: `easy` and `hard`, two synthetic
+images that come with the ground truth of their lines, and in a checkout the
+photos and drawings of [`resources`](../../resources/README.md): `windmill`,
+`office`, `circle` and `step line`. Without ground truth of its own, the ground
+truth there is stays.
 
 The lines of a detection can be changed:
 
@@ -93,9 +113,12 @@ Shift and rotation mean what they do for a move, and `move=` samples around
 where a move would put the line. `shift` is above 0 and at most 20 pixels,
 `rotation` above 0 and at most 45 degrees, `samples` an odd number from 3 to
 101, and `interpolation` one of `nearest`, `nearest_round`, `bilinear` (the
-default) and `bicubic`. The best position is the one `Optimize position` with
-the same values would move the line to; a value of the grid can be higher. No
-line changes.
+default) and `bicubic`. `layer` takes the values of a detector's layer, such as
+`mag`, in place of the linear Sobel magnitude. Along a line, one sample is read
+every `step` pixels, 1 by default, or `points` samples from end to end, and
+`fast` samples at whole pixels. The best position is the one `Optimize position`
+with the same values and its default stop settings would move the line to; a
+value of the grid can be higher. No line changes.
 
 The gradient of the prepared image can be had as arrows, without a detection:
 
@@ -366,6 +389,35 @@ without colors, a gray array or a file of gray values, it raises
 `AnalyzerError`. The colors get their own noise, drawn when such a detector
 first needs it and kept until the image, the scale or the noise changes.
 `prepared_image` is the gray image whatever the detector.
+`session.has_colors` tells whether the loaded image has colors, and
+`session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
+blur applied.
+
+## Edge segments and the line graph
+
+A detector that links edge pixels into segments before it fits lines, `LsdEL`,
+`LsdEP`, `LsdED` and `LsdES` among them, has the layer `edge_segments` besides
+its image layers: at each pixel the index of the segment it belongs to, -1
+outside every segment. As a picture, neighboring segments of the list get
+different colors.
+
+`session.line_graph()` says which lines are connected, with
+`le_lsd.LineGraphBuilder` and its default settings:
+
+```python
+graph = session.line_graph()
+graph.positions  # (n, 2), the image position of each node
+graph.types  # one name per node: "Endpoint", "Bend", "Corner", "L", "T", ...
+graph.links  # (k, 4), per line at a node: the node, then the line's point there
+```
+
+An `Endpoint` is where a line ends and meets no other, a `Bend` or `Corner`
+joins two pieces of one edge, and `L`, `T`, `Y`, `X` and `Multi` are junctions
+of different edges. After a detection the graph is built from the detector's own
+data; once steps have changed the lines, from the lines and the gradient of the
+prepared image. The library's [line graph
+report](../../docs/results/line-graph.md) says how good the
+junctions are.
 
 ## Comparing detectors
 
@@ -440,8 +492,39 @@ lines3d.skipped  # {match: "epipolar" or "behind"}
 pair.matches_csv(), pair.lines3d_csv(), pair.lines3d_obj()  # text
 ```
 
-There are no requests and no page views for a pair yet, so the web server and
-the widget show one picture only.
+### In the browser
+
+The [web server](#web-server) has a second page for a pair, `/pair`, which the
+two links at the top of each page switch to. Hand the server a script's pair and
+its page opens on it:
+
+```python
+from lsfm_analyzer.server import show
+
+show(pair=pair)  # look, match and edit in the browser; Ctrl+C to go on
+print(pair.matches)  # what was done on the page is here
+```
+
+The page shows the two pictures side by side with their matched lines, the 3D
+lines below, and the settings of each picture's detector:
+
+- **Pictures.** Choose or drop one picture per half. Both zoom and pan together.
+  A click selects a line and its partner, and the links of the matches can be
+  hidden.
+- **Matching.** **Match** runs the chosen matcher with the values under
+  **Values**. **Remove match** ends the selected one. To join two lines, click
+  one in each picture, with Shift if the second has a match, and press
+  **Join the two lines**.
+- **Calibration and 3D lines.** Under **Calibration**, enter the values of a
+  rectified pair or choose a Middlebury `calib.txt`, then **Reconstruct**. A
+  drag turns the 3D lines, Shift-drag moves them and the wheel zooms; a click
+  selects the match of a line. They are colored by depth or by the match's
+  descriptor distance. **L** and **R** mark the two cameras.
+- **Export.** The matches as CSV, the 3D lines as CSV or OBJ.
+
+The parts can be used on their own, in a [page](#in-a-page) as `lsfm-matches`
+and `lsfm-lines3d`, and in a [notebook](#in-a-notebook) as `MatchesView` and
+`Lines3DView`.
 
 ### Matchers
 
@@ -450,7 +533,7 @@ the widget show one picture only.
 | `lbd` (default) | LBD descriptors, each line the other's best, after a common rotation | `max_distance` 0.6, `ratio` 0.95, `rotation` |
 | `pairwise` | The largest group of candidates whose lines lie to each other alike ([`PairwiseLineMatcher`](../../libs/lfd/README.md)) | `neighbors` 2, `rotation` |
 | `graph` | LBD of each line and of its neighborhood (`LineGraphMatcher`) | none |
-| `stereo` | Rectified pairs only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
+| `stereo` | Rectified pairs at one preprocessing scale only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
 
 `pair.matchers()` lists them with their values, ranges and descriptions. Lines
 shorter than `min_length` pixels are not matched. Each line is in one match at
@@ -654,7 +737,8 @@ not stay for the next one.
 
 `run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
 `selected`, the row of the selected line or `None`; `layers`, the names of the
-detector's layers; and `layer(name)`. Every array is a copy. It returns `None`
+detector's layers; `layer(name)`; and `parameters`, the values of the detector's
+parameters by name. Every array is a copy. It returns `None`
 to change and show nothing, a [result to show](#what-a-tool-shows),
 `Lines(array)`, or a list of these with `Lines` once at most. `Lines` takes an
 array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
@@ -741,6 +825,10 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | `Optimize position` | `shift` (1), `rotation` (1) | how far a line may move, in pixels and degrees either way |
 | | `interpolation` (`bilinear`) | `nearest`, `nearest_round`, `bilinear` or `bicubic`; the nearest ones seldom move a line |
 | | `selected_only` (false) | the selected line alone; without one the run is refused |
+| | `source` (`sobel`) | the linear Sobel magnitude, or `mag`, the detector's layer |
+| | `auto_rotation` (false) | turn by at most `atan(1 / floor(k / 2))` degrees for the detector's `grad_kernel_size` `k`, in place of `rotation`; refused for a detector without one |
+| | `step` (1), `points` (0), `fast` (false) | pixels between two samples along a line, or `points` samples in its place; `fast` reads at whole pixels |
+| | `stop` (`delta`), `stop_delta` (1e-7), `max_iterations` (0) | stop where the value or the `gradient` changes less than `stop_delta`, after `max_iterations` at most, 0 for the library's limit |
 | `Join broken lines` | `max_dist` (20) | the largest distance between two ends, in pixels |
 | | `angle_error` (5), `distance_error` (3) | the largest angle in degrees, and distance beside each other in pixels |
 | | `parallel_error` (10) | the largest gap along the lines without the gradient, in pixels |
@@ -753,8 +841,9 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | | `tau` (22.5), `p` (0.125) | for `orientation`: the angle tolerance in degrees, and the chance of agreeing |
 
 `Optimize position` and a join read the linear Sobel magnitude of the prepared
-image, so that both mean the same with every detector: the layer `mag` of the
-detectors here holds the squared magnitude. The filter's `contrast` reads the
+image, so that both mean the same with every detector: the layer `mag` of most
+detectors here holds the squared magnitude. `Optimize position` reads that layer
+instead on request. The filter's `contrast` reads the
 detector's layer `qmag`, `nmag` or `mag`, the first it has, else that Sobel
 magnitude; it judges by the order of the values, which squaring keeps. The significance of a line depends on all the lines
 there are. `orientation` counts the better of a line's two sides, as the side a
@@ -852,14 +941,18 @@ profiles can hold NaN.
 | `op` | Fields (optional in brackets) | Answer |
 | --- | --- | --- |
 | `load_image` | [`array`]; one buffer | |
+| `examples` | | `examples`: `name`, `truth` (whether it has ground truth) each |
+| `load_example` | `name` | |
 | `image` | | array `image` |
-| `prepared_image` | | array `prepared_image` |
-| `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur` |
-| `set_preprocessing` | [`scale`], [`noise`], [`blur`] | `preprocessing` |
+| `prepared_image` | | `colored` (whether the image has colors), array `prepared_image` |
+| `color_image` | | array `color_image`, `(h, w, 3)` in RGB |
+| `preprocessing` | | `preprocessing`: `scale`, `noise`, `blur`, `interpolation` |
+| `set_preprocessing` | [`scale`], [`noise`], [`blur`], [`interpolation`] | `preprocessing` |
 | `detector` | | `detector`, `detectors`, `presets` (those it has), `profile` (whether it has one), `color` (whether it reads color) |
 | `set_detector` | `detector` | `detector`, `presets`, `profile`, `color` |
 | `parameters` | | `parameters`: `name`, `type`, `value`, `description` each |
 | `set_parameters` | `values`, a dict by name | `parameters` |
+| `reset_parameters` | | `parameters` |
 | `apply_preset` | `preset` | `parameters` |
 | `suggest_profile` | | `contrast`, `noise_level`, `edge_density`, `dynamic_range`, `detail`, `gap_tolerance`, `min_length`, `precision`, `contrast_factor`, `noise_factor` |
 | `apply_profile` | [`detail`], [`gap_tolerance`], [`min_length`], [`precision`], [`contrast_factor`], [`noise_factor`] | `parameters` |
@@ -872,7 +965,7 @@ profiles can hold NaN.
 | `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
 | `csv` | | array `text`, the CSV of the lines in UTF-8 |
 | `latex` | four buffers, `float64`: `before_values` (k, 5), `before_lines` (k, 6), `after_values`, `after_lines` | array `text`, the tables in UTF-8 |
-| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
+| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`], [`layer`], [`step`], [`points`], [`fast`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
 | `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
 | `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
@@ -892,6 +985,12 @@ profiles can hold NaN.
 | `evaluate` | [`threshold`] | `precision`, `recall`, `f1`, `sap`, `true_positives`, `false_positives`, `false_negatives`, `truth_count`; arrays `line_truth` of shape `(lines,)` and `truth_line` of shape `(truth_count,)`, `int32`, the partner's row or -1 |
 | `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, `values` of shape `(k, 5)` and `lines` of shape `(k, 6)`, `float64`: see [Matches](#matches) |
 | `compare_to_truth` | `truth`, `line`, both rows | array `values` of shape `(5,)`, `float64`, the distances signed |
+| `line_graph` | | `types`, one per node; arrays `positions` of shape `(n, 2)` and `links` of shape `(k, 4)`, `float64`: see [the line graph](#edge-segments-and-the-line-graph) |
+| `search_space` | | `detector`; `space`, `low`, `high` and `step` by parameter name, or null for a detector without a default space |
+| `start_comparison` | `candidates`, 1 to 200 dicts with `detector` and at will `preset` and `values`; [`repeats`], [`threshold`] | `job`, its number, and `total`: see [jobs](#jobs) |
+| `start_search` | [`space`], [`strategy`], [`samples`], [`seed`], [`metric`], [`measure`], [`threshold`], as [`search_parameters`](#parameter-search) takes them | `job` and `total` |
+| `job` | [`have`], how many entries of a comparison the lines are already held of | see [jobs](#jobs) |
+| `cancel_job` | | |
 
 `load_ground_truth` takes the content of a [ground truth](#ground-truth) file as
 its one buffer, never a path. `normalized` holds any of `image_width`,
@@ -905,6 +1004,62 @@ the steps before it have changed the lines: ask for `lines` again.
 the points or the surface are then sampled where that move would put the line. The `shift`
 of `surface` itself is the range of the shifts, not a move; see
 [Usage](#usage) for its values.
+
+#### Jobs
+
+A comparison and a search take far longer than a request may. `start_comparison`
+and `start_search` check what they are given, fork the session and return; the
+work then runs on a thread of its own, and requests keep being answered. Ask for
+its progress with `job` and end it with `cancel_job`, which takes effect after
+the detection that runs. A handler holds one job: starting another ends the one
+before, and `RequestHandler.close()`, which the web server calls when a
+connection ends and the widget when it is closed, ends the last one.
+
+`job` answers `job`, null when none was ever started, and otherwise `kind`
+(`comparison` or `search`), `state` (`running`, `done`, `cancelled` or
+`failed`), `done`, `total`, `failure` (why it failed) and `current_image`, which
+is false once the image or its preprocessing has changed since the start.
+
+- A comparison answers `entries`, one per finished candidate: `detector`,
+  `preset`, `parameters`, `count`, `length`, `seconds`, `evaluation`
+  (`precision`, `recall`, `f1`, `sap`, or null without ground truth), `coverage`
+  (`precision`, `recall`, `f1`, or null) and `error` or null. `first` is the
+  `have` of the request, and the lines of the entry `i`, from `first` on, are the
+  array `lines{i}` of shape `(n, 6)`, so that a front end asks for each entry's
+  lines once.
+- A search answers `best`, the best score so far, and `result`, null until it
+  has ended: `detector`, `failed`, `refused` (the first refusal or null),
+  `baseline` and the best 50 `trials`, each with `values`, `score`, `precision`,
+  `recall`, `f1` and `lines`.
+
+### Requests of a pair
+
+A handler made with a [pair](#two-pictures-matching-and-3d-lines),
+`RequestHandler(pair.left, pair)`, takes a `side`, `"left"` or `"right"`, in
+every operation above; without one, the operation acts on the handler's session.
+A newer `detect` replaces a waiting one of the same side only. These operations
+act on both pictures and take no `side`:
+
+| `op` | Fields (optional in brackets) | Answer |
+| --- | --- | --- |
+| `matches` | | see below |
+| `match` | [`matcher`], `lbd` by default; [`values`], a dict of the matcher's [values](#matchers) | as `matches` |
+| `set_matches` | one of `pairs`, a list of `[left, right]`; `add`, one `[left, right]`; `remove`, a left line | as `matches` |
+| `set_calibration` | one of `rectified`, a dict with `focal`, `cx`, `cy`, `baseline` and optionally `cx_right`, `fy`, `width`, `height`; `middlebury`, the text of a `calib.txt`; `clear` | as `matches` |
+| `reconstruct` | [`min_angle`] | as `matches` |
+| `export` | `what`: `matches_csv`, `lines3d_csv` or `lines3d_obj` | array `text`, the file in UTF-8 |
+
+`matches` answers with what lies between the pictures: `matcher`, its name or
+null; `matches`, their count or null; `lines3d`, the count of 3D lines or null;
+`size`, the `[width, height]` of the left picture as loaded, whatever its
+preprocessing scale, or null;
+`skipped`, a list of `[match, reason]`; `calibration`, null or `rectified`,
+`focal`, `center`, `center_right`, `baseline`, `width`, `height` and `origins`,
+where the two cameras stand; and `matchers`, each with its `name`,
+`description` and `parameters`. Where there are matches, the arrays `pairs`
+`(k, 2)`, `int32`, and `distances` `(k,)`, `float64`, come along, and where
+there are 3D lines, `segments` `(n, 6)`, `float64`, and `segment_matches`
+`(n,)`, `int32`, the match of each.
 
 #### Results in answers
 
@@ -941,7 +1096,8 @@ detection.
 
 A `RequestHandler` runs one request at a time, so `handle` may be called from
 several threads. A request holds the session's lock, so a script or another
-handler that shares the session changes nothing in between.
+handler that shares the session changes nothing in between. A
+[job](#jobs) works on forks of the session and does not hold it.
 
 - Requests run in the order of the `handle` calls.
 - A `detect` that is still waiting when a newer `detect` arrives is answered as
@@ -986,8 +1142,8 @@ cannot, needs the printed address instead.
 | `--allow-origin ORIGIN` | Let pages of this origin connect too, such as `http://localhost:8000`; may be repeated. |
 | `--no-browser` | Only print the address. |
 
-`/` and `/viewer.js` are the files of these names in `static/`, and 404 where
-there is none. Pages of an allowed origin may load `viewer.js`.
+`/`, `/pair` and `/viewer.js` are the files `index.html`, `pair.html` and
+`viewer.js` in `static/`, and 404 where there is none. Pages of an allowed origin may load `viewer.js`.
 
 From Python, such as a test or a notebook, the server runs in a thread of its
 own:
@@ -1049,6 +1205,11 @@ server.stop()
   detectors to the session under names it does not have.
 - Whoever has the token works on the script's session, and reads its image.
 
+A pair is followed the same way: `show(pair=pair)` or
+`BackgroundServer(pair=pair)`, whose `page_url` is that of the pair's page. A
+server takes a session or a pair, not both. With a pair, a request without a
+`side` acts on the left picture, so the page of one picture at `/` shows that.
+
 ### Who gets in
 
 - The server listens on `127.0.0.1` only.
@@ -1069,7 +1230,9 @@ Anyone who has the token can use the server until it stops.
 ### Requests over the socket
 
 Each connection has a `RequestHandler` of its own, and a session of its own or
-the one the server was [handed](#live-view-of-a-script).
+the one the server was [handed](#live-view-of-a-script). It has a pair of its
+own too once it sends a [request of a pair](#requests-of-a-pair), apart from that
+session, or the one the server was handed.
 
 A request is a text message
 
@@ -1098,7 +1261,9 @@ when something else has changed the session, between answers:
 
 It has no `id`. `changed` is the session's revision, and `edited` says that a
 selected line can be kept. The connection whose request made the change is not
-told.
+told. With a handed pair, the notice of a picture's change names its `side`, and
+one with `"pair": true` says that the matches, the calibration or the 3D lines
+have changed.
 
 A faulty header is answered with `"status": "error"`. A message that does not
 fit the framing closes the connection:
@@ -1115,14 +1280,30 @@ fit the framing closes the connection:
 What the page shows and does is specified in
 [the analyzer viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
+![The page: the windmill with its lines, the line table, the profile of the
+selected line and the detector's settings](docs/page.jpg)
+
 The page at the server's address is one view on one session:
 
-- **Load** an image with the file button, or drop it onto the page. It is shown
-  fitted; the wheel zooms about the pointer and dragging pans.
+- **Load** an image with the file button, drop it onto the page, or choose one of
+  the [examples](#examples) under `example`; `easy` and `hard` bring their
+  ground truth for the tab `Evaluate`. It is shown fitted; the wheel zooms about
+  the pointer and dragging pans.
+- **Guides.** A round `?` beside a part opens its guide: how to use it, step by
+  step, and what its values mean. It stands beside the part, so that the part can
+  be used while reading, and links lead from guide to guide. Escape, **Close** or
+  the same button closes it. **Help**, a section that is closed at first, lists
+  them all: getting started, the detector, the profile sliders, editing lines,
+  the three line tools, the line profile, the quality surface, the gradient
+  arrows, comparing and searching, the scores and the inspector. They are adapted from the guides of the Qt
+  [Line Analyzer](../../apps/line_analyzer/README.md), by the same authors, and
+  are MIT licensed like the rest of the package.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
   preset and each of the detector's parameters, whose tooltips say what they do.
   `detector` offers every [detector](#detectors) of the session, the added ones
-  too. `preset` is disabled for a detector without presets, and `LsdEL RCMG`
+  too. **Reset parameters** goes back to the detector's own values. `scaling`
+  chooses how a scaled image is resampled. `preset` is disabled for a detector
+  without presets, and `LsdEL RCMG`
   reports that it needs a color image where the image has no colors. Every change
   detects again, as **Detect** does. One detection runs at a time: what is changed
   meanwhile is detected together, once, with the latest values. A value the core
@@ -1140,23 +1321,17 @@ The page at the server's address is one view on one session:
   profile has the controls disabled.
 - **Look** at the image or at one of the detector's layers, chosen under
   `shown`; a layer is drawn in colors from blue, its lowest value, to red, its
-  highest. The pointer reads the pixel's position and value.
+  highest, unless [`colors`](#display) chooses another map. The pointer reads
+  the pixel's position and value.
 - **Arrows** of the gradient are drawn in green over the image and under the
   lines while `arrows` beside `shown` is ticked, with the values `cell`,
   `threshold` and `scaled` of [`gradient_arrows`](#usage). They are those of
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
-  with the image fitted, where a session's default is 1.
-- **Display**, a section that is closed at first, chooses how the lines are
-  drawn: `line color`, orange at first, for lines, normals and marks; `lines`,
-  which hides them, and a hidden line cannot be picked or dragged in the image;
-  `normals`, each from its line's middle, `normal length` image pixels long, 10
-  at first, from 1 to 99; and `marks`, a square at each line's start and an
-  arrowhead at its end. The selected line keeps its own color, and the lines of
-  `Show before` their cyan. `grid`, off at first, draws lines at round image
-  coordinates over the image and under the arrows and lines, 1, 2 or 5 times a
-  power of ten image pixels apart and at least 50 screen pixels, so that zooming
-  in makes them finer. The choices detect nothing and are not stored.
+  with the image fitted, where a session's default is 1. `color` draws them in
+  another color.
+- [**Display**](#display), a section that is closed at first, chooses how the
+  image and the lines are drawn.
 - **Inspect** a line: click it in the image or in the table below. It is marked
   in both, and its [profile](#the-profile-of-a-line) is drawn, the mean and
   deviation of the shown image or layer along the line shifted by -5 to 5
@@ -1165,15 +1340,53 @@ The page at the server's address is one view on one session:
   and filter the lines, and **run tools**, as described below.
 - **Evaluate** the lines against ground truth, in the tab `Evaluate`, as
   [described below](#evaluating-against-ground-truth).
+- **Compare** detectors and **search** for better parameters, in the tab
+  `Compare`, as [described below](#comparing-and-searching).
 
 The file button, the status line, errors, the shown layer, the arrows and the
 pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
 
 The status line counts the lines and states the time from sending the detection
-to drawing its lines. The page needs a browser with WebGL2. An image wider or
+to drawing its lines. The page needs a browser with WebGL2, and runs in
+Chromium, Firefox and WebKit. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
+
+### Display
+
+The choices of the section `Display` change what is drawn and nothing else:
+none of them detects, and none is stored. `line graph` asks the session which
+lines are connected.
+
+- **Image.** `image`, ticked at first, shows the image or the layer; without it
+  the lines, arrows and grid stand on the dark background. `in color` draws the
+  image of a color file or array in its colors, with the preprocessing applied;
+  it is disabled for an image without colors. A detector reads them or not as
+  before. `smooth` blends neighboring pixels where the image is zoomed in,
+  where else each pixel is a square of one value.
+- **Colors.** `colors` draws the image or the layer through a color map: `auto`,
+  the image gray and a layer in `jet`; `gray`; `jet`, blue to red; `hot`, black
+  over red and yellow to white; `cold`, black over blue and cyan to white; and
+  `hues`, round the circle of hues, for a layer of angles such as `dir`. An
+  image drawn `in color` keeps its colors.
+- **Lines.** `line color`, orange at first, for lines, normals and marks;
+  `lines`, which hides them, and a hidden line cannot be picked or dragged in
+  the image; `normals`, each from its line's middle, `normal length` image
+  pixels long, 10 at first, from 1 to 99; and `marks`, a square at each line's
+  start and an arrowhead at its end. The selected line keeps its own color, and
+  the lines of `Show before` their cyan.
+- **Grid.** `grid`, off at first, draws lines at round image coordinates over
+  the image and under the arrows and lines, 1, 2 or 5 times a power of ten
+  image pixels apart and at least 50 screen pixels, so that zooming in makes
+  them finer.
+- **Line graph.** `line graph`, off at first, draws [which lines are
+  connected](#edge-segments-and-the-line-graph): a white square where two pieces
+  of one edge meet, a magenta one where edges meet, and magenta strokes to the
+  lines that belong to it, with the counts of both below.
+- **View.** **Fit image** shows the whole image again, and **Zoom to line**
+  brings the selected line into the middle, as large as it fits with a margin
+  of 8 image pixels, at most 64 screen pixels per image pixel.
 
 ### The profile of a line
 
@@ -1185,6 +1398,9 @@ layer:
   samples along the line, 1, at least 0.1; and the interpolation, `bilinear`.
   They apply to the folded profile too, and a value outside its range is set to
   the nearest one inside.
+- **Plot.** `deviation`, ticked at first, draws it around the mean. `auto fit`,
+  ticked at first, scales the plot across the line to what it draws; unticked,
+  the axis stays as it was, to compare lines, until **Fit**.
 - **Across** the line: the mean over the offsets, the deviation around it, and
   in red the cross-section, the values at one position.
 - **Along** the line: its own values, at offset 0, with the position marked. A
@@ -1204,7 +1420,14 @@ grid of shifts and rotations, as filled and meshed cells colored from blue to
 red by their height.
 
 - **Values.** `shift (px)` and `rotation`, the range to either side, 1 and 1;
-  `samples` on each, 41; and the interpolation, `bilinear`.
+  `samples` on each, 41; `line step`, the pixels between two samples along the
+  line, 1, or with `step is a count` the number of them; `fast`; the
+  interpolation, `bilinear`; and the `source`, `sobel` or the detector's layer
+  `mag`.
+- **Drawing.** `plot` draws the surface as `filled mesh`, `filled`, `wireframe`,
+  `hidden line` or `points`, and `axes` as the `frame` of the floor with the
+  upright axis, a `box` or `none`. **Shift side** and **Rotation side** look at
+  it from the side, along the rotations and along the shifts.
 - **Marks.** A white dot is the line as it is, a magenta one the position
   `Optimize position` with the same values would move it to. Both are written
   below, with the least and the largest value of the grid.
@@ -1217,6 +1440,11 @@ asked for only while it is shown, one request at a time, as the profile is not
 while the surface is.
 
 ### Changing lines
+
+`table columns`, at the top of the tab `Lines`, states for each line of the
+table its `ends` (`x1`, `y1`, `x2`, `y2`, length and angle) or its `geometry`
+(the distance from the origin along the normal, the normal `nx`, `ny`, the center
+`cx`, `cy` and the length).
 
 The tab `Lines` changes the selected line by a shift along its normal, a
 rotation and a move of either end, as [a session does](#usage). Each has a
@@ -1280,8 +1508,7 @@ draws over the image is drawn while it is open. While it is closed, nothing is
 asked of the server for it.
 
 **Ground truth.** The file button takes a CSV or text file, whose content is
-sent; the server opens no path. A file over 32 MiB, or over 10 MiB in a notebook
-widget, is refused unsent. A file the page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
+sent; the server opens no path. A file over 32 MiB is refused unsent. A file the page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
 set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
 the file. A file of several images waits for one to be chosen under `image`.
 The lines of the chosen image are drawn over the image, under the detected
@@ -1335,13 +1562,43 @@ inspector: the lines of the matches before, those of the matches after and,
 where there are percentages, the errors with them. The captions name the image
 of the ground truth, escaped for LaTeX.
 
+### Comparing and searching
+
+The tab `Compare` widens the column beside the image.
+
+- **Detectors** to compare are ticked in a list, at first every detector that is
+  not a variant; `All` and `None` tick them. `preset` runs each with that preset
+  instead of the values the session holds for it, and `runs, the fastest counts`
+  repeats each detection. **Compare** starts, and each result appears when its
+  detector is done: lines, time, F1 of whole lines and of covered length, with
+  precision and recall in the row's tooltip. Ticking a row draws its lines over
+  the image in a color of its own, and **Use** chooses its detector and preset.
+- **Parameter search** lists the chosen detector's numbers and switches with
+  their default range, `low`, `high` and `step`; ticked ones are searched.
+  Ground truth has to be loaded in `Evaluate`. **Search** starts it, the status
+  states the best score so far, and the result lists the session's own values
+  and the best configurations; **Apply** sets one's values.
+
+**Cancel** ends either after the detection that runs. One of the two runs at a
+time, and the image can be tuned meanwhile; results of an image that has changed
+say so and their lines are no longer drawn. Ground truth, images and settings are
+those the session had when the job started.
+
 ### Working on the page
 
 What the page does, and that the shipped script is what the source builds to,
 is specified in
 [the viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
-The page's source is `web/viewer.ts`. The committed `static/viewer.js`, which
+The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
+page itself there, the elements of the [views](#views-on-their-own) in
+`elements.ts`, the panels in `panels.ts`, the tab `Compare` and the line graph
+in `compare.ts`, and what they show with in the other modules. The guides are
+the Markdown files in `web/guides/`, which the bundle holds as text;
+`markdown.ts` draws the part of Markdown they use, and `guides.ts` lists them.
+A test holds the values and defaults the tools' guides state to the tools. The
+committed
+`static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
 for Linux and macOS. From the repository root:
@@ -1350,7 +1607,7 @@ for Linux and macOS. From the repository root:
 python3 -m tools.ci.targets run setup-deps    # installs the pinned type checker
 python3 -m tools.ci.targets run web           # bundles into static/
 python3 -m tools.ci.targets run web-check     # checks types and that static/ is current
-python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
+python3 -m tools.ci.targets run test-browser  # drives the page in three browsers
 ```
 
 `static/index.html` is written by hand. `viewer.js` exports
@@ -1416,8 +1673,9 @@ JupyterLab, opening a saved notebook without the widget's model, shows its own
 error in place of the view instead. After a kernel restart, run the cell again
 to get a view that works.
 
-Jupyter takes 10 MiB in one message, so a view refuses a larger upload: load
-such an image in Python with `widget.session.load_image()`. A request is answered when the kernel gets to it, after a
+Jupyter takes 10 MiB in one message, so a view sends a larger upload in parts,
+up to 128 MiB, as the server takes; load a larger image in Python with
+`widget.session.load_image()`. A request is answered when the kernel gets to it, after a
 cell that is running.
 
 `widget.close()` closes the views; the session stays.
@@ -1452,14 +1710,232 @@ It tells the page by events, which bubble and leave a shadow root:
 | `lsfm-detect` | `{count}`, after each detection that succeeds. |
 | `lsfm-select` | `{index, line}` when a line is selected or the selected one is changed, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click, by a new detection or by a change of the number of lines. |
 
-### Chromium's local network access
+### A page from a public address
 
 A page served by this machine itself, on `127.0.0.1` or `localhost`, loads the
-script and connects without more ado. For a page from a public address,
-Chromium asks its user for permission to reach the loopback address, and blocks
-both the script and the socket until it is granted (seen in Chromium 159; the
-browser's permission is `local-network-access`). The server has nothing to send
-for this.
+script and connects without more ado. For a page from another address, such as a
+public web page, Chromium asks its user for permission to reach this computer
+(its "local network access"; the permission is `loopback-network`, formerly
+`local-network-access`), and blocks both the script and the socket until it is
+granted. The page has to be an `https` page: from a plain `http` one Chromium
+asks nothing and blocks. The server has nothing to send for this, but it has to
+allow the page's origin with `--allow-origin`.
+
+Where a socket does not open, the page says what holds it back: that the page is
+not `https`, that the browser has not been allowed to reach this computer or
+blocks it, or else that the server at that address did not let the page in,
+with the origin to allow. It never states the token. After the permission is
+given, reload the page.
+
+A script that the browser blocks cannot say anything, so a page that takes it
+from the server tells its user itself:
+
+```html
+<script type="module" src="http://127.0.0.1:8765/viewer.js"
+  onerror="document.body.append('Allow this page to reach this computer, and see that the analyzer runs.')"></script>
+```
+
+The tests stand in for a public page with Chromium's switches for that (seen in
+Chromium 159); it has not been tried from a real public address. Firefox and
+Safari were not tried from a public page either.
+
+## Look
+
+The page, the two-pictures page, the single parts, the element and the notebook
+widget share one theme, `web/theme.ts`: a neutral surface, one accent for the
+main action of a panel, and a dark stage behind images and 3D lines. It has a
+light and a dark set of colors, and the system's setting picks one, in a
+notebook too, whatever the notebook's own theme is.
+
+![The page in the dark theme](docs/page-dark.jpg)
+
+A page that embeds the analyzer chooses the theme and fits the controls to
+itself by setting these custom properties on any ancestor of an element:
+
+| Property | Sets |
+| --- | --- |
+| `--lsfm-color-scheme` | `light` or `dark`, instead of the system's setting |
+| `--lsfm-bg`, `--lsfm-panel`, `--lsfm-sunken` | the backgrounds of views, sidebars and tracks |
+| `--lsfm-control`, `--lsfm-hover` | the face of buttons, at rest and under the pointer |
+| `--lsfm-border`, `--lsfm-control-border` | separators and the edges of controls |
+| `--lsfm-text`, `--lsfm-muted`, `--lsfm-danger` | text, secondary text and errors |
+| `--lsfm-accent`, `--lsfm-accent-strong` | the main action, focus rings, checkboxes and sliders |
+| `--lsfm-selected` | the selected row of the line table |
+| `--lsfm-radius`, `--lsfm-font` | the corners of controls and the font |
+
+A color set this way holds in both themes; `light-dark(...)` gives one per
+theme. The canvases keep their own colors: the images, the lines and the plots
+do not follow these properties, and the plots' colors read on both themes. The
+theme needs a browser with the CSS function `light-dark()`: Chrome or Edge 123,
+Firefox 120, Safari 17.5, or newer.
+
+## Views on their own
+
+The parts of [the page](#the-page) can be put one by one into an application's
+own page or into a notebook. A view shows the lines, the quality surface or the
+profile; a panel is the line table, the detector's settings, the tools or the
+evaluation. Two views show a [pair](#two-pictures-matching-and-3d-lines) of
+pictures. What they show and share is specified in
+[the views spec](../../openspec/specs/analyzer-views/spec.md). The
+[example web app](../../examples/web_app/README.md) is a page made of them, and
+the
+[example notebook](../../examples/notebooks/demo_web_line_analyzer_parts.ipynb)
+uses them in cells of its own.
+
+![A page made of the parts: detector and optimizer, lines and table, surface,
+profile and ground truth](docs/parts.jpg)
+
+### In a page
+
+```html
+<script type="module" src="http://127.0.0.1:8765/viewer.js"></script>
+<lsfm-session url="ws://127.0.0.1:8765/ws?token=TOKEN">
+  <lsfm-lines></lsfm-lines>
+  <lsfm-surface></lsfm-surface>
+  <lsfm-profile full></lsfm-profile>
+  <lsfm-tools tools="Optimize position"></lsfm-tools>
+</lsfm-session>
+```
+
+The parts inside one `lsfm-session` share its connection, so one session, and
+the selected line: what is clicked in `lsfm-lines` or `lsfm-table` is what
+`lsfm-surface` and `lsfm-profile` show and what a tool works on, and the
+profile's cross-section is marked in the lines. What `lsfm-evaluation` shows of
+the ground truth is drawn in `lsfm-lines`, and a truth line is picked there.
+They detect once between them, and on a [live view](#live-view-of-a-script) they
+follow a script without detecting on their own. The server has to be told the
+page's origin, as for the [HTML element](#html-element).
+
+The detector, tools and evaluation panels and the profile and surface views carry
+the `?` buttons of their [guides](#the-page); the image view and the table have
+none. A page can style or hide them as `::part(guide)`:
+
+```css
+lsfm-detector::part(guide) { display: none; }
+```
+
+| Element | Shows | Attributes and properties |
+| --- | --- | --- |
+| `lsfm-session` | nothing of its own | `url`; `load(file)`, `detect()`, `request(header, buffers)`, `select(line)`, `selected`, `lines` |
+| `lsfm-lines` | the image or a layer with the lines, which are selected and dragged; an image is dropped on it or chosen | `layer`, `arrows`, `data` |
+| `lsfm-surface` | the quality surface of the selected line, turned with the mouse | `data` |
+| `lsfm-profile` | [the profile](#the-profile-of-a-line) across the selected line and, in full, along it | `full`, `data` |
+| `lsfm-table` | the lines, their ends, length and angle; a row selects its line | `data` |
+| `lsfm-detector` | **Detect**, the preprocessing, the detector with its preset, [profile](#profiles) and parameters | |
+| `lsfm-tools` | the forms of the [tools](#tools), with **Undo** | `tools` |
+| `lsfm-evaluation` | the [ground truth](#ground-truth), the scores and the inspector | |
+| `lsfm-matches` | the two pictures of the session's [pair](#in-the-browser) with their matched lines, with matching and editing | |
+| `lsfm-lines3d` | the 3D lines of the matches, with the calibration and the export | |
+
+In a `lsfm-session` with `lsfm-matches` or `lsfm-lines3d`, an element above takes
+`side="left"` or `side="right"` and then shows or changes that picture of the
+pair, sharing its selected line; `load(file, side)` loads a picture into a side.
+Without `side`, it works on the session's one picture, which is the pair's left
+one only where the server was [handed a pair](#live-view-of-a-script). The
+[pair's page](../../python/lsfm_analyzer/static/pair.html) is such a page:
+
+```html
+<lsfm-session url="ws://127.0.0.1:8765/ws?token=TOKEN">
+  <lsfm-matches></lsfm-matches>
+  <lsfm-lines3d></lsfm-lines3d>
+  <lsfm-detector side="left"></lsfm-detector>
+  <lsfm-detector side="right"></lsfm-detector>
+</lsfm-session>
+```
+
+`lsfm-tools` shows [what a tool shows](#what-a-tool-shows) under its form:
+tables, plots and pictures, and a tool that follows the selection runs again in
+the panel. Marks are drawn in `lsfm-lines`.
+
+A change in `lsfm-detector` detects again, and every part of the session shows
+the new lines. `tools` names the tools of `lsfm-tools`, separated by commas, in
+the order they are shown; without it, all of them are. A name the session has no
+tool of is reported in the panel. The panels change a session and so take no
+numbers.
+
+`lsfm-session` sends the events `lsfm-detect` and `lsfm-select` as the
+[HTML element](#html-element) does. `request` sends one of the
+[requests](#requests) and then reads what it has changed; a change that drops
+the lines, such as of the detector, is followed by `detect()`.
+
+A view also shows numbers of yours and needs no server then. Set its `data`:
+
+```js
+view.data = { image: { pixels, width, height }, lines }; // lsfm-lines
+surface.data = { values, shift: 1, rotation: 1 };       // lsfm-surface
+profile.data = { offsets, mean, deviation };            // lsfm-profile
+table.data = { lines };                                 // lsfm-table
+```
+
+`pixels` is a `Uint8Array` of gray values, `lines` six numbers per line (`x1,
+y1, x2, y2, normal_x, normal_y`) and `values` a square grid, rows of rotations
+and columns of shifts from minus to plus the ranges. `value`, `bestShift`,
+`bestRotation` and `bestValue` add the two marks to a surface. A profile has
+increasing offsets, one mean and one deviation per offset, and takes values along the line as
+`along: { values, step, length }`, `step` pixels apart.
+
+### In a notebook
+
+```python
+import ipywidgets
+from lsfm_analyzer.views import (
+    DetectorPanel, EvaluationView, LineTable, LineView, ProfileView,
+    SurfaceView, ToolPanel,
+)
+
+lines = LineView(widget.session)  # or any Session with an image
+surface = SurfaceView(widget.session, follow=lines)
+profile = ProfileView(widget.session, follow=lines, full=True)
+ipywidgets.VBox([ipywidgets.HBox([lines, surface]), profile])
+
+ToolPanel(widget.session, tools=["Optimize position"], follow=lines)  # one tool
+LineTable(widget.session, follow=lines)
+DetectorPanel(widget.session)
+EvaluationView(widget.session, follow=lines)  # drawn in the lines
+
+lines.selected = 3  # the surface shows line 3 as well
+LineView(image, segments)  # an image and lines of your own, without a session
+SurfaceView(session.quality_surface(3, shift=2), shift=2)
+mean, deviation = session.profile(3, offsets)
+ProfileView(mean, offsets=offsets, deviation=deviation)
+LineTable(segments)  # your own lines as a table
+```
+
+The views of a pair take a `Pair` instead of a session:
+
+```python
+from lsfm_analyzer.views import Lines3DView, MatchesView
+
+matches = MatchesView(pair)  # detects where a picture has no lines
+space = Lines3DView(pair, follow=matches)
+ipywidgets.VBox([matches, space])
+matches.selected, matches.selected_right  # the selected lines, -1 for none
+```
+
+`follow` links the selected lines of two views of the same pair. A view takes
+`height`, and what it does is in `pair` for the script to read.
+
+A part of a session detects once where the session has an image and no lines,
+and follows it as the [notebook widget](#notebook-widget) does. `follow` links
+the selected line, the shown layer, the mark of a cross-section and what an
+evaluation or a tool draws with those of another part of the same session. An
+`EvaluationView` and the marks of a `ToolPanel` reach the lines only where the
+lines follow that part or it follows them, and a truth line is chosen in its list; in a page it can also be clicked
+in the image. A `LineView` takes `layer`, `arrows` and `height`, a
+`ProfileView` `full` and `height`, a `ToolPanel` `tools` and `height`, and the
+others `height`; all have `selected`. A `ToolPanel` adds the
+[installed tools](#tools-of-installed-packages) to its session, and refuses a
+name that is no tool of it.
+
+### A lost graphics context
+
+A browser gives out only so many WebGL contexts, so a page or a notebook with
+many line views loses some, and a browser may take one back at any time. A view
+that lost its context takes a new one with what it showed once it is in sight or
+the pointer enters it. Without the pointer it does so at most every ten seconds,
+so that views do not take each other's context in a loop. While it has none, it
+says so over its image area instead of staying blank, and says so too where the
+browser gives it no context at all.
 
 ## Limits
 
@@ -1477,13 +1953,17 @@ for this.
   ten million blocks, from about 10 megapixels at a cell of 1.
 - `line_samples` gives at most ten million values. A profile takes at most ten
   million samples along its line and a hundred million over all offsets.
-- The server takes a message of up to 128 MiB, a widget's view an upload of up to
-  10 MiB; load a larger image [in Python](#notebook-widget).
+- The server takes a message of up to 128 MiB, and a widget's view an upload of
+  up to 128 MiB, in parts where it is over Jupyter's 10 MiB; load a larger image
+  [in Python](#notebook-widget).
 - The server is for one person on their own machine: it listens on the loopback
   address alone and has no logins.
 - A front end that lost its server does not connect again by itself.
-- The `dir` layer of `LsdEL`, `LsdEP` and `LsdHoughP` and `th_dir` of `LsdFBW`
-  cost tens of milliseconds at 2 megapixels, several times what `mag` costs.
+- `th_dir` of `LsdFBW` costs about 20 ms at 2 megapixels, several times what
+  `mag` costs.
+- The `dir` layer is computed by the display path only where a layer is shown; a
+  value read at a pixel and a profile of `dir` compute the whole float
+  direction once, about 40 ms at 2 megapixels.
 
 ## Speed
 
@@ -1496,8 +1976,11 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
 `mag` meets the target with every built-in detector; `LsdEL RCMG` gets the
-image with three equal channels. The `dir` layer of `LsdEL` and `LsdEP` does
-not. The bare detections of the benchmark's image take, on four cores, from
+image with three equal channels. The `dir` layer of `LsdEL`, `LsdEP` and
+`LsdHoughP` meets it on four cores, since its 8 bit image is made from the
+gradients without the float direction
+([report](../../docs/results/direction-display.md)); on one core it adds about
+a third to `LsdEL` and `LsdEP`. The bare detections of the benchmark's image take, on four cores, from
 about 50 ms (`LsdES`) to 1.4 s (`LsdEL PCSQ`): the variants with quadrature
 filters 0.2 to 0.6 s, those with phase congruency 0.7 to 1.4 s, and `LsdHough`
 about 1 s.
@@ -1524,6 +2007,25 @@ of, with the same target of at most a fifth more. On four cores:
 
 `evaluate` reads every pair of a line and a truth line five times: for the
 partners, the scores and the three thresholds of `sap`.
+
+A comparison and a search run beside the requests, so a `detect` takes as long
+while one runs as it takes alone. The benchmark's times of this, on the same
+image and four cores, with `LsdEL`:
+
+| What | Time |
+| --- | --- |
+| `detect`, alone | 67 ms |
+| `detect`, while a comparison runs | 69 ms |
+| `detect`, while a parameter search runs | 67 ms |
+| A comparison of the 10 detectors without variants | 4.2 s |
+| A search of 100 configurations | 2.5 s |
+| `layer_image` of `edge_segments` | 30 ms |
+| `line_graph`, about 80,000 nodes | 590 ms |
+
+The line graph's time is `le_lsd.LineGraphBuilder`'s own; on
+`resources/windmill.jpg`, 2,726 lines, it is about 30 ms. It holds the
+session's lock, so with `line graph` switched on a click on a large image with
+very many lines waits for it. The switch is off at first.
 
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
@@ -1552,6 +2054,44 @@ to the drawing, the median of three runs on the same kind of machine with
 With those 100,000 segments, panning stays at one frame in 17 ms and draws them
 anew, in about 0.2 s, once the view rests.
 
+From a click on a line in the table to its drawn plot, the median of 20 clicks
+under the same conditions, on 2026-12-28, before and after the page's source was
+split for the [views on their own](#views-on-their-own):
+
+| Image | Lines | Profile before / after | Surface before / after |
+| --- | --- | --- | --- |
+| `resources/windmill.jpg` | 834 | 18 / 17 ms | 25 / 22 ms |
+| The same, tiled 4 x 4 | 13,359 | 36 / 39 ms | 44 / 41 ms |
+
+The differences are within what two runs differ by.
+
+From an action to its drawn result with the default detector, `LsdCC`, and the
+same conditions, on 2026-12-28: the full page before and after its source was
+split for the panels, and the
+[example web app](../../examples/web_app/README.md), which shows the same
+session in panels and views side by side. Each value is the median of three runs
+of ten.
+
+| Action | Lines | Full page before / after | Panels |
+| --- | --- | --- | --- |
+| A changed `edge_min_pixels`, detected again | 834 | 45 / 42 ms | 48 ms |
+| `Optimize position` on all lines | 834 | 78 / 77 ms | 77 ms |
+| **Evaluate** against 100 truth lines | 834 | 43 / 45 ms | 42 ms |
+| A changed `edge_min_pixels`, detected again | 13,359 | 100 / 94 ms | 110 ms |
+| `Optimize position` on all lines | 13,359 | 683 / 681 ms | 716 ms |
+| **Evaluate** against 100 truth lines | 13,359 | 101 / 103 ms | 99 ms |
+
+The images are `resources/windmill.jpg` and the same tiled 4 x 4; the changed
+parameter alternates between 10 and 30, which keeps about a twentieth of the
+lines. The script the server serves grew with the panels from 210 to 232 kB,
+51 to 56 kB compressed.
+
+The [look](#look) is CSS alone. With `resources/windmill.jpg` and the default
+detector on 4 cores, **Detect** took 63 and 55 ms before it and 60 and 62 ms
+with it, and selecting a line 27 and 24 ms before and 24 and 24 ms with it: the
+medians of two runs each, from the click until the page is idle, within the
+noise of one run.
+
 ## Tests
 
 ```bash
@@ -1560,4 +2100,6 @@ python3 -m tools.ci.targets run test-browser   # page, widget and element in a r
 ```
 
 `test-browser` also runs the widget in a JupyterLab of its own
-(`tests/test_jupyterlab.py`). The browser tests run in Chromium alone.
+(`tests/test_jupyterlab.py`). Both run in Chromium, Firefox and WebKit, one
+after the other; `BROWSERS=chromium` before the target runs one alone. The
+tests of a page from a public address run in Chromium alone.
