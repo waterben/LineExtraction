@@ -98,9 +98,12 @@ Shift and rotation mean what they do for a move, and `move=` samples around
 where a move would put the line. `shift` is above 0 and at most 20 pixels,
 `rotation` above 0 and at most 45 degrees, `samples` an odd number from 3 to
 101, and `interpolation` one of `nearest`, `nearest_round`, `bilinear` (the
-default) and `bicubic`. The best position is the one `Optimize position` with
-the same values would move the line to; a value of the grid can be higher. No
-line changes.
+default) and `bicubic`. `layer` takes the values of a detector's layer, such as
+`mag`, in place of the linear Sobel magnitude. Along a line, one sample is read
+every `step` pixels, 1 by default, or `points` samples from end to end, and
+`fast` samples at whole pixels. The best position is the one `Optimize position`
+with the same values and its default stop settings would move the line to; a
+value of the grid can be higher. No line changes.
 
 The gradient of the prepared image can be had as arrows, without a detection:
 
@@ -719,7 +722,8 @@ not stay for the next one.
 
 `run` gets a `ToolView`: `lines`, `(n, 6)`; `image`, the prepared image;
 `selected`, the row of the selected line or `None`; `layers`, the names of the
-detector's layers; and `layer(name)`. Every array is a copy. It returns `None`
+detector's layers; `layer(name)`; and `parameters`, the values of the detector's
+parameters by name. Every array is a copy. It returns `None`
 to change and show nothing, a [result to show](#what-a-tool-shows),
 `Lines(array)`, or a list of these with `Lines` once at most. `Lines` takes an
 array of shape `(n, 6)`, whose normals are perpendicular to their lines and are
@@ -806,6 +810,10 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | `Optimize position` | `shift` (1), `rotation` (1) | how far a line may move, in pixels and degrees either way |
 | | `interpolation` (`bilinear`) | `nearest`, `nearest_round`, `bilinear` or `bicubic`; the nearest ones seldom move a line |
 | | `selected_only` (false) | the selected line alone; without one the run is refused |
+| | `source` (`sobel`) | the linear Sobel magnitude, or `mag`, the detector's layer |
+| | `auto_rotation` (false) | turn by at most `atan(1 / floor(k / 2))` degrees for the detector's `grad_kernel_size` `k`, in place of `rotation`; refused for a detector without one |
+| | `step` (1), `points` (0), `fast` (false) | pixels between two samples along a line, or `points` samples in its place; `fast` reads at whole pixels |
+| | `stop` (`delta`), `stop_delta` (1e-7), `max_iterations` (0) | stop where the value or the `gradient` changes less than `stop_delta`, after `max_iterations` at most, 0 for the library's limit |
 | `Join broken lines` | `max_dist` (20) | the largest distance between two ends, in pixels |
 | | `angle_error` (5), `distance_error` (3) | the largest angle in degrees, and distance beside each other in pixels |
 | | `parallel_error` (10) | the largest gap along the lines without the gradient, in pixels |
@@ -818,8 +826,9 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | | `tau` (22.5), `p` (0.125) | for `orientation`: the angle tolerance in degrees, and the chance of agreeing |
 
 `Optimize position` and a join read the linear Sobel magnitude of the prepared
-image, so that both mean the same with every detector: the layer `mag` of the
-detectors here holds the squared magnitude. The filter's `contrast` reads the
+image, so that both mean the same with every detector: the layer `mag` of most
+detectors here holds the squared magnitude. `Optimize position` reads that layer
+instead on request. The filter's `contrast` reads the
 detector's layer `qmag`, `nmag` or `mag`, the first it has, else that Sobel
 magnitude; it judges by the order of the values, which squaring keeps. The significance of a line depends on all the lines
 there are. `orientation` counts the better of a line's two sides, as the side a
@@ -938,7 +947,7 @@ profiles can hold NaN.
 | `line_samples` | `line`, `positions`, `offsets`, [`layer`], [`interpolation`], [`move`] | array `values` of shape `(offsets, positions)`, `float64` |
 | `csv` | | array `text`, the CSV of the lines in UTF-8 |
 | `latex` | four buffers, `float64`: `before_values` (k, 5), `before_lines` (k, 6), `after_values`, `after_lines` | array `text`, the tables in UTF-8 |
-| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
+| `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`], [`layer`], [`step`], [`points`], [`fast`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
 | `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
 | `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
@@ -1354,6 +1363,9 @@ layer:
   samples along the line, 1, at least 0.1; and the interpolation, `bilinear`.
   They apply to the folded profile too, and a value outside its range is set to
   the nearest one inside.
+- **Plot.** `deviation`, ticked at first, draws it around the mean. `auto fit`,
+  ticked at first, scales the plot across the line to what it draws; unticked,
+  the axis stays as it was, to compare lines, until **Fit**.
 - **Across** the line: the mean over the offsets, the deviation around it, and
   in red the cross-section, the values at one position.
 - **Along** the line: its own values, at offset 0, with the position marked. A
@@ -1373,7 +1385,14 @@ grid of shifts and rotations, as filled and meshed cells colored from blue to
 red by their height.
 
 - **Values.** `shift (px)` and `rotation`, the range to either side, 1 and 1;
-  `samples` on each, 41; and the interpolation, `bilinear`.
+  `samples` on each, 41; `line step`, the pixels between two samples along the
+  line, 1, or with `step is a count` the number of them; `fast`; the
+  interpolation, `bilinear`; and the `source`, `sobel` or the detector's layer
+  `mag`.
+- **Drawing.** `plot` draws the surface as `filled mesh`, `filled`, `wireframe`,
+  `hidden line` or `points`, and `axes` as the `frame` of the floor with the
+  upright axis, a `box` or `none`. **Shift side** and **Rotation side** look at
+  it from the side, along the rotations and along the shifts.
 - **Marks.** A white dot is the line as it is, a magenta one the position
   `Optimize position` with the same values would move it to. Both are written
   below, with the least and the largest value of the grid.

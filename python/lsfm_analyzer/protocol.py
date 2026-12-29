@@ -565,7 +565,17 @@ def _line_samples(
 
 
 #: The fields of a surface request besides the line.
-_SURFACE_FIELDS = ("shift", "rotation", "samples", "interpolation", "move")
+_SURFACE_FIELDS = (
+    "shift",
+    "rotation",
+    "samples",
+    "interpolation",
+    "move",
+    "layer",
+    "step",
+    "points",
+    "fast",
+)
 
 
 def _surface(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:

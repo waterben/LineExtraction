@@ -362,6 +362,11 @@ class TestRequests:
             arrays["values"], session.quality_surface(0).values
         )
         assert arrays["values"].shape == (41, 41)
+        values = {"samples": 5, "layer": "mag", "points": 9, "fast": True}
+        _, arrays = ask(handler, {"op": "surface", "line": 0, **values})
+        np.testing.assert_array_equal(
+            arrays["values"], session.quality_surface(0, **values).values
+        )
 
     def test_arrows_are_answered(self) -> None:
         handler, session = loaded()

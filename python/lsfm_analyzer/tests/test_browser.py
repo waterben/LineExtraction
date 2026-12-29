@@ -3055,6 +3055,45 @@ def _full(page: Page, line: int = 3) -> Session:
     return session
 
 
+def _bounds(page: _Holder) -> list[float]:
+    return _numbers(page, "profile", "data-bounds")
+
+
+class TestProfilePlot:
+    def test_the_deviation_is_hidden_on_request(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        _full(page)
+        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+        _settled(page)
+        sent.clear()
+        with_band = _shot(page, "profile")
+        wide = _bounds(page)
+
+        _part(page, "profile-deviation").uncheck()
+
+        expect(_part(page, "profile")).to_have_attribute("data-deviation", "false")
+        assert (_shot(page, "profile") != with_band).any()
+        narrow = _bounds(page)
+        assert narrow[1] - narrow[0] < wide[1] - wide[0]
+        assert sent == []
+
+    def test_the_axis_is_held_while_it_does_not_fit(self, page: Page) -> None:
+        _full(page)
+        expect(_part(page, "profile")).to_have_attribute("data-line", "3")
+        _settled(page)
+        fitted = _bounds(page)
+        expect(_part(page, "profile-fit")).to_be_disabled()
+
+        _part(page, "profile-autofit").uncheck()
+        _part(page, "profile-deviation").uncheck()
+
+        assert _bounds(page) == fitted
+        _part(page, "profile-fit").click()
+        assert _bounds(page) != fitted
+        _part(page, "profile-autofit").check()
+        expect(_part(page, "profile-fit")).to_be_disabled()
+
+
 class TestFullProfile:
     def test_a_very_long_line_is_sampled_at_ten_thousand_places(
         self, page: Page
@@ -3320,6 +3359,48 @@ class TestSurface:
         expect(_part(page, "surface-range")).to_contain_text("values ")
         _settled(page)
         assert _colors(_shot(page, "surface")) > 50
+
+    def test_the_source_and_the_samples_are_asked_with(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        expect(_part(page, "surface-source")).to_have_value("sobel")
+
+        _part(page, "surface-source").select_option("mag")
+        _surface_of(page, session, 3, layer="mag")
+        _part(page, "surface-count").check()
+        _set(page, "surface-step", "7")
+        _part(page, "surface-fast").check()
+
+        _surface_of(page, session, 3, layer="mag", points=7, fast=True)
+        asked = _requests(sent, "surface")[-1]
+        assert (asked["layer"], asked["points"], asked["fast"]) == ("mag", 7, True)
+        assert "step" not in asked
+
+    def test_another_style_is_drawn_without_asking(self, page: Page) -> None:
+        sent = _sent_frames(page)
+        session = _surface(page)
+        _surface_of(page, session, 3)
+        _settled(page)
+        surface = _part(page, "surface")
+        expect(surface).to_have_attribute("data-style", "filled mesh")
+        sent.clear()
+        first = _shot(page, "surface")
+
+        for name in ("filled", "wireframe", "hidden line", "points"):
+            _part(page, "surface-style").select_option(name)
+            expect(surface).to_have_attribute("data-style", name)
+            assert (_shot(page, "surface") != first).any()
+        _part(page, "surface-style").select_option("filled mesh")
+        for name in ("box", "none"):
+            _part(page, "surface-frame").select_option(name)
+            expect(surface).to_have_attribute("data-frame", name)
+            assert (_shot(page, "surface") != first).any()
+        for side, view in (("shift", "0,0"), ("rotation", "-90,0")):
+            _part(page, f"surface-side-{side}").click()
+            expect(surface).to_have_attribute("data-view", view)
+
+        assert sent == []
 
     def test_it_is_turned_and_reset(self, page: Page) -> None:
         sent = _sent_frames(page)

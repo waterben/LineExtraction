@@ -3665,7 +3665,7 @@ var SessionLink = class {
 var PROFILE = { range: 5, per: 1, step: 1, interpolation: "bilinear" };
 var PROFILE_BOUNDS = { range: [1, 50], per: [1, 40], step: [0.1, 1e3] };
 var MAX_ALONG = 1e4;
-function plotFrame(element, values) {
+function plotFrame(element, values, held = null) {
   const ratio = window.devicePixelRatio;
   const width = element.clientWidth;
   const height = element.clientHeight;
@@ -3680,6 +3680,9 @@ function plotFrame(element, values) {
       lowest = Math.min(lowest, value);
       highest = Math.max(highest, value);
     }
+  }
+  if (held !== null) {
+    [lowest, highest] = held;
   }
   if (lowest > highest || width === 0) {
     return null;
@@ -3697,7 +3700,7 @@ function plotFrame(element, values) {
   context.fillText(short(highest), left - 4, 16);
   context.fillText(short(lowest), left - 4, bottom);
   context.textAlign = "center";
-  return { context, left, right, bottom, height, y };
+  return { context, left, right, bottom, height, y, bounds: [lowest, highest] };
 }
 function curve(context, values, x, y, color) {
   context.strokeStyle = color;
@@ -3712,18 +3715,18 @@ function curve(context, values, x, y, color) {
   });
   context.stroke();
 }
-function drawProfile(element, plot, cross) {
+function drawProfile(element, plot, cross, shown, held) {
   const { offsets, mean, deviation } = plot ?? {
     offsets: [],
     mean: new Float64Array(),
     deviation: new Float64Array()
   };
-  const around = [-1, 1].flatMap(
+  const around = shown ? [-1, 1].flatMap(
     (side) => Array.from(mean, (value, index) => value + side * deviation[index])
-  );
-  const frame = plotFrame(element, [...around, ...cross ?? []]);
+  ) : Array.from(mean);
+  const frame = plotFrame(element, [...around, ...cross ?? []], held);
   if (frame === null) {
-    return;
+    return null;
   }
   const { context, left, right, bottom, height, y } = frame;
   const first = offsets[0];
@@ -3742,8 +3745,12 @@ function drawProfile(element, plot, cross) {
   for (const offset of ticks2) {
     context.fillText(String(offset), at(offset), height - 4);
   }
+  context.save();
+  context.beginPath();
+  context.rect(left, 8, right - left, bottom - 8);
+  context.clip();
   context.fillStyle = "rgba(0, 102, 204, 0.18)";
-  for (let index = 0; index + 1 < mean.length; index++) {
+  for (let index = 0; shown && index + 1 < mean.length; index++) {
     if (!Number.isFinite(mean[index]) || !Number.isFinite(mean[index + 1])) {
       continue;
     }
@@ -3758,6 +3765,8 @@ function drawProfile(element, plot, cross) {
   if (cross !== null) {
     curve(context, cross, x, y, "#d01c1c");
   }
+  context.restore();
+  return [...frame.bounds];
 }
 function drawAlong(element, along, share) {
   const frame = plotFrame(element, along?.values ?? []);
@@ -3812,6 +3821,10 @@ var ProfileView = class {
   along;
   full;
   values = { ...PROFILE };
+  /** How the plot across a line is drawn. */
+  look = { deviation: true, autofit: true };
+  /** The values the axis across a line spans, kept while it does not fit. */
+  bounds = null;
   /** The position of the cross-section, as a share of the line's length. */
   share = 0.5;
   plot = null;
@@ -3991,7 +4004,16 @@ var ProfileView = class {
   draw() {
     const plot = this.plot;
     const cross = plot !== null && this.cross?.line === plot.line && this.cross.values.length === plot.offsets.length ? this.cross : null;
-    drawProfile(this.canvas, plot, cross?.values ?? null);
+    const { deviation, autofit } = this.look;
+    const held = autofit ? null : this.bounds;
+    const drawn = drawProfile(this.canvas, plot, cross?.values ?? null, deviation, held);
+    this.bounds = drawn ?? this.bounds;
+    this.canvas.dataset.deviation = String(deviation);
+    if (drawn === null) {
+      delete this.canvas.dataset.bounds;
+    } else {
+      this.canvas.dataset.bounds = drawn.join();
+    }
     drawAlong(this.along, plot?.along ?? null, this.share);
     const stated3 = this.find("value-at");
     if (cross === null) {
@@ -4119,6 +4141,25 @@ var ProfileView = class {
       this.values.interpolation = interpolation.value;
       void this.show();
     });
+    const fit = document.createElement("button");
+    fit.type = "button";
+    fit.textContent = "Fit";
+    fit.dataset.testid = "profile-fit";
+    fit.disabled = true;
+    fit.addEventListener("click", () => {
+      this.bounds = null;
+      this.draw();
+    });
+    for (const name of ["deviation", "autofit"]) {
+      const label = name === "autofit" ? "auto fit" : name;
+      const input = control(box, `profile-${name}`, label, "checkbox", (value) => {
+        this.look = { ...this.look, [name]: value === true };
+        fit.disabled = this.look.autofit;
+        this.draw();
+      });
+      show(input, this.look[name]);
+    }
+    box.append(fit);
     this.full.addEventListener("change", () => this.setFull(this.full.checked));
     const position = this.find("position");
     position.addEventListener("input", () => {
@@ -4130,7 +4171,23 @@ var ProfileView = class {
 };
 
 // python/lsfm_analyzer/web/surface.ts
-var SURFACE = { shift: 1, rotation: 1, samples: 41, interpolation: "bilinear" };
+var SURFACE = {
+  shift: 1,
+  rotation: 1,
+  samples: 41,
+  interpolation: "bilinear",
+  source: "sobel",
+  step: 1,
+  count: false,
+  fast: false
+};
+var SOURCES = ["sobel", "mag"];
+var STYLES = ["filled mesh", "filled", "wireframe", "hidden line", "points"];
+var FRAMES = ["frame", "box", "none"];
+var SIDES = {
+  shift: { azimuth: 0, elevation: 0 },
+  rotation: { azimuth: -90, elevation: 0 }
+};
 var FIRST_SIGHT = { azimuth: -35, elevation: 30 };
 var TURN = 0.5;
 var SURFACE_HEIGHT = 1.2;
@@ -4140,7 +4197,7 @@ function colorOf(share) {
   );
   return `rgb(${red}, ${green}, ${blue})`;
 }
-function drawSurface(element, surface, azimuth, elevation) {
+function drawSurface(element, surface, azimuth, elevation, look) {
   const ratio = window.devicePixelRatio;
   const width = element.clientWidth;
   const height = element.clientHeight;
@@ -4195,11 +4252,23 @@ function drawSurface(element, surface, azimuth, elevation) {
     [1, 1],
     [-1, 1]
   ];
-  path(
-    corners.map(([x, y]) => project(x, y, floor)),
-    true
-  );
-  context.stroke();
+  const ring = (z) => {
+    path(
+      corners.map(([x, y]) => project(x, y, z)),
+      true
+    );
+    context.stroke();
+  };
+  if (look.frame !== "none") {
+    ring(floor);
+  }
+  if (look.frame === "box") {
+    ring(-floor);
+    for (const [x, y] of corners) {
+      path([project(x, y, floor), project(x, y, -floor)], false);
+      context.stroke();
+    }
+  }
   const places = [];
   const along = (index) => 2 * index / (samples - 1) - 1;
   values.forEach((value, index) => {
@@ -4224,7 +4293,8 @@ function drawSurface(element, surface, azimuth, elevation) {
   cells.sort((one, other) => one.near - other.near);
   context.lineJoin = "round";
   context.lineWidth = samples > 61 ? 0.25 : 0.6;
-  context.strokeStyle = "rgba(0, 0, 0, 0.45)";
+  const mesh = "rgba(0, 0, 0, 0.45)";
+  const { style } = look;
   for (const { first, share } of cells) {
     path(
       [
@@ -4235,15 +4305,32 @@ function drawSurface(element, surface, azimuth, elevation) {
       ],
       true
     );
-    context.fillStyle = colorOf(share);
-    context.fill();
+    if (style === "points") {
+      continue;
+    }
+    if (style !== "wireframe") {
+      context.fillStyle = style === "hidden line" ? "#fff" : colorOf(share);
+      context.fill();
+    }
+    context.strokeStyle = style === "filled mesh" ? mesh : style === "filled" || style === "wireframe" ? colorOf(share) : "#333";
     context.stroke();
+  }
+  if (style === "points") {
+    values.forEach((value, index) => {
+      const [x, y] = places[index];
+      context.fillStyle = colorOf((value - least) / range);
+      context.fillRect(x - 1.5, y - 1.5, 3, 3);
+    });
   }
   const front = cos >= 0 ? -1 : 1;
   const side = sin >= 0 ? -1 : 1;
   const [leftX, leftY] = corners.reduce(
     (one, other) => project(...other, floor)[0] < project(...one, floor)[0] ? other : one
   );
+  if (look.frame === "none") {
+    drawMarks();
+    return;
+  }
   context.lineWidth = 1;
   context.strokeStyle = "#555";
   context.fillStyle = "#333";
@@ -4273,7 +4360,8 @@ function drawSurface(element, surface, azimuth, elevation) {
   context.fillText(short(least), foot[0] - 4, foot[1] - 1);
   context.textBaseline = "middle";
   context.fillText(short(top), head2[0] - 4, head2[1]);
-  const mark = (x, y, value, color) => {
+  drawMarks();
+  function mark(x, y, value, color) {
     if (![x, y, value].every(Number.isFinite)) {
       return;
     }
@@ -4290,14 +4378,16 @@ function drawSurface(element, surface, azimuth, elevation) {
     context.lineWidth = 1.5;
     context.stroke();
     context.lineWidth = 1;
-  };
-  mark(0, 0, surface.value, "#fff");
-  mark(
-    surface.bestShift / shift,
-    surface.bestRotation / rotation,
-    surface.bestValue,
-    "#ff00ff"
-  );
+  }
+  function drawMarks() {
+    mark(0, 0, surface.value, "#fff");
+    mark(
+      surface.bestShift / shift,
+      surface.bestRotation / rotation,
+      surface.bestValue,
+      "#ff00ff"
+    );
+  }
 }
 var SURFACE_HTML = `
   <figcaption data-testid="surface-caption"></figcaption>
@@ -4307,6 +4397,10 @@ var SURFACE_HTML = `
     <span><span class="dot"></span><span data-testid="surface-current"></span></span>
     <span><span class="dot best"></span><span data-testid="surface-best"></span></span>
     <span data-testid="surface-range"></span>
+    <label>plot <select data-testid="surface-style"></select></label>
+    <label>axes <select data-testid="surface-frame"></select></label>
+    <button type="button" data-testid="surface-side-shift">Shift side</button>
+    <button type="button" data-testid="surface-side-rotation">Rotation side</button>
     <button type="button" data-testid="surface-reset">Reset view</button>
   </div>
 `;
@@ -4314,6 +4408,8 @@ var SURFACE_STYLE = `
   figure canvas.surface { cursor: grab; }
   .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
   .marks { padding: 2px 8px 4px; font-variant-numeric: tabular-nums; }
+  .marks label { display: flex; gap: 4px; align-items: center; }
+  .marks select { margin: 0; font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
   .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
   .dot.best { background: #ff00ff; }
@@ -4337,6 +4433,7 @@ var SurfaceView = class {
   drawn = null;
   surfaces;
   sight = { ...FIRST_SIGHT };
+  look = { style: "filled mesh", frame: "frame" };
   canvas;
   /** Whether the surface is to be drawn before the next frame. */
   turning = false;
@@ -4376,14 +4473,20 @@ var SurfaceView = class {
           return null;
         }
         const values = this.values;
-        const header = { op: "surface", line, ...values };
+        const { source, step, count, ...rest } = values;
+        const header = { op: "surface", line, ...rest };
+        header[count ? "points" : "step"] = step;
+        if (source !== "sobel") {
+          header.layer = source;
+        }
         const move = host.move();
         if (move !== null) {
           header.move = { ...move };
         }
         const row = Array.from(host.lines().subarray(6 * line, 6 * line + 6));
-        const key = JSON.stringify([host.version(), row, header]);
-        const basis = JSON.stringify([host.version(), line, row, header.move]);
+        const found = header.layer === void 0 ? 0 : host.generation();
+        const key = JSON.stringify([host.version(), found, row, header]);
+        const basis = JSON.stringify([host.version(), found, line, row, header.move]);
         return { header, key, basis, line, values };
       },
       ask: (header) => host.ask(header),
@@ -4461,7 +4564,8 @@ var SurfaceView = class {
     const { azimuth, elevation } = this.sight;
     this.canvas.dataset.view = `${azimuth},${elevation}`;
     const data = this.given ?? this.drawn?.data ?? null;
-    drawSurface(this.canvas, data, azimuth, elevation);
+    Object.assign(this.canvas.dataset, this.look);
+    drawSurface(this.canvas, data, azimuth, elevation, this.look);
   }
   showValues() {
     for (const [name, value] of Object.entries(this.values)) {
@@ -4471,16 +4575,57 @@ var SurfaceView = class {
   /** Add the controls of the values, and let the mouse turn the surface. */
   build() {
     const box = this.find("surface-values");
-    const labels = { shift: "shift (px)", rotation: "rotation (°)", samples: "samples" };
+    const labels = {
+      shift: "shift (px)",
+      rotation: "rotation (°)",
+      samples: "samples",
+      step: "line step",
+      count: "step is a count",
+      fast: "fast"
+    };
     const entered = (name, value) => {
       this.values = { ...this.values, [name]: value };
       this.showValues();
       this.host.clearError();
       this.show();
     };
-    for (const name of ["shift", "rotation", "samples"]) {
+    for (const name of ["shift", "rotation", "samples", "step"]) {
       control(box, `surface-${name}`, labels[name], "number", (value) => {
         entered(name, value);
+      });
+    }
+    for (const name of ["count", "fast"]) {
+      control(box, `surface-${name}`, labels[name], "checkbox", (value) => {
+        entered(name, value);
+      });
+    }
+    const select = (name, choices, chosen) => {
+      const element = this.find(name);
+      element.append(...choices.map((each) => new Option(each)));
+      element.value = chosen;
+      return element;
+    };
+    const source = document.createElement("select");
+    source.dataset.testid = "surface-source";
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("source", source);
+    box.append(sourceLabel);
+    select("surface-source", SOURCES, this.values.source);
+    source.addEventListener("change", () => entered("source", source.value));
+    for (const [name, choices] of [
+      ["style", STYLES],
+      ["frame", FRAMES]
+    ]) {
+      const element = select(`surface-${name}`, choices, this.look[name]);
+      element.addEventListener("change", () => {
+        this.look = { ...this.look, [name]: element.value };
+        this.draw();
+      });
+    }
+    for (const side of ["shift", "rotation"]) {
+      this.find(`surface-side-${side}`).addEventListener("click", () => {
+        this.sight = { ...SIDES[side] };
+        this.draw();
       });
     }
     const interpolation = choice(box, "surface-interpolation", "interpolation");
@@ -5463,6 +5608,7 @@ var SurfacePart = class extends Part {
       lines: () => this.link?.lines ?? new Float64Array(),
       move: () => null,
       version: () => this.link?.version ?? 0,
+      generation: () => this.link?.generation ?? 0,
       open: () => this.link?.live ?? false,
       busy: () => this.link?.busy() ?? false,
       moveRefused: () => false,
@@ -6248,7 +6394,7 @@ var EvaluationPart = class extends Part {
 };
 
 // python/lsfm_analyzer/web/pairlink.ts
-var SIDES = ["left", "right"];
+var SIDES2 = ["left", "right"];
 function otherSide(side) {
   return side === "left" ? "right" : "left";
 }
@@ -6268,7 +6414,7 @@ var PairLink = class {
     this.transport = transport;
     this.left = new SessionLink(transport && sideTransport(transport, "left"));
     this.right = new SessionLink(transport && sideTransport(transport, "right"));
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       this.side(side).subscribe((what) => this.sideChanged(what));
     }
     transport?.follow?.((notice) => {
@@ -6326,7 +6472,7 @@ var PairLink = class {
     if (this.error !== "") {
       return this.error;
     }
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const error = this.side(side).error;
       if (error !== "") {
         return `${side} picture: ${error}`;
@@ -6766,7 +6912,7 @@ var MatchesPart = class extends PairPart {
         save("matches.csv", text, "text/csv");
       }
     });
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       for (const name of [`file-${side}`, `drop-${side}`]) {
         const input = this.find(name);
         input.addEventListener("change", () => {
@@ -6869,7 +7015,7 @@ var MatchesPart = class extends PairPart {
     this.find("join").disabled = busy || left < 0 || right < 0 || matched;
     this.find("remove").disabled = busy || !matched;
     this.find("matches-csv").disabled = busy || link?.matcher === null || link === null;
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       this.find(`choose-${side}`).hidden = (link?.side(side).image ?? null) !== null || !(link?.live ?? false);
     }
     this.find("count").textContent = this.describe();
@@ -6879,7 +7025,7 @@ var MatchesPart = class extends PairPart {
     if (link === null) {
       return "";
     }
-    const lines = SIDES.map((side) => `${side} ${link.side(side).lines.length / 6} lines`);
+    const lines = SIDES2.map((side) => `${side} ${link.side(side).lines.length / 6} lines`);
     const matches = link.matcher === null ? "not matched" : `${link.pairs.length / 2} matches`;
     const left = link.left.selected;
     const right = link.right.selected;
@@ -6918,7 +7064,7 @@ var MatchesPart = class extends PairPart {
   /** The pane at a place of the canvas, and its side. */
   paneAt(x, y) {
     const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const pane = panes[side];
       if (pane !== null && x >= pane.left && x <= pane.left + pane.width && y >= 0) {
         return { side, pane };
@@ -6955,7 +7101,7 @@ var MatchesPart = class extends PairPart {
   }
   pan(dx, dy) {
     const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const pane = panes[side];
       const image = this.link?.side(side).image;
       if (pane !== null && image) {
@@ -7000,7 +7146,7 @@ var MatchesPart = class extends PairPart {
         found[side === "left" ? "right" : "left"].add(partner);
       }
     };
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       add(side, link.side(side).selected);
     }
     if (this.hover !== null) {
@@ -7014,7 +7160,7 @@ var MatchesPart = class extends PairPart {
     if (link === null) {
       return;
     }
-    const sizes = SIDES.map((side) => {
+    const sizes = SIDES2.map((side) => {
       const image = link.side(side).image;
       return image === null ? "" : `${image.width}x${image.height}`;
     }).join();
@@ -7025,7 +7171,7 @@ var MatchesPart = class extends PairPart {
     const panes = this.panes(width, height);
     const marked = this.highlighted();
     let drawn = 0;
-    for (const side of SIDES) {
+    for (const side of SIDES2) {
       const pane = panes[side];
       const image = link.side(side).image;
       if (pane === null || image === null) {
@@ -7496,7 +7642,7 @@ function told(element, side) {
 }
 function sideOf(element) {
   const named = element.getAttribute("side");
-  return SIDES.find((side) => side === named);
+  return SIDES2.find((side) => side === named);
 }
 function upgrade(element, name) {
   if (Object.prototype.hasOwnProperty.call(element, name)) {
@@ -7546,7 +7692,7 @@ function registerElements() {
     get pair() {
       if (this.both === null && this.transport !== null) {
         this.both = new PairLink(this.transport);
-        for (const side of SIDES) {
+        for (const side of SIDES2) {
           this.both.side(side).listener = told(this, side);
         }
       }
@@ -7912,7 +8058,7 @@ function renderPair(model, box, name) {
   const link = new PairLink(transport);
   const traits = { left: "selected", right: "selected_right" };
   const remove = [() => box.remove(), () => part.dispose()];
-  for (const side of SIDES) {
+  for (const side of SIDES2) {
     const trait = traits[side];
     link.side(side).listener = {
       selected: (line) => {
@@ -8444,6 +8590,7 @@ var Viewer = class {
       lines: () => this.lines,
       move: () => this.move !== null && this.move.line === this.selected ? this.move.values : null,
       version: () => this.version,
+      generation: () => this.generation,
       open: () => this.surfaceOpen(),
       busy: () => this.busy(),
       moveRefused: () => this.moveRefused(),

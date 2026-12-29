@@ -48,7 +48,11 @@ interface Cross {
  * @param values - What the plot has to hold; NaN does not count.
  * @returns What to draw with, or null where there is nothing to draw.
  */
-function plotFrame(element: HTMLCanvasElement, values: Iterable<number>) {
+function plotFrame(
+  element: HTMLCanvasElement,
+  values: Iterable<number>,
+  held: [number, number] | null = null,
+) {
   const ratio = window.devicePixelRatio;
   const width = element.clientWidth;
   const height = element.clientHeight;
@@ -63,6 +67,9 @@ function plotFrame(element: HTMLCanvasElement, values: Iterable<number>) {
       lowest = Math.min(lowest, value);
       highest = Math.max(highest, value);
     }
+  }
+  if (held !== null) {
+    [lowest, highest] = held;
   }
   if (lowest > highest || width === 0) {
     return null;
@@ -80,7 +87,7 @@ function plotFrame(element: HTMLCanvasElement, values: Iterable<number>) {
   context.fillText(short(highest), left - 4, 16);
   context.fillText(short(lowest), left - 4, bottom);
   context.textAlign = "center";
-  return { context, left, right, bottom, height, y };
+  return { context, left, right, bottom, height, y, bounds: [lowest, highest] as const };
 }
 
 /** Draw values as one curve; a value that is NaN leaves a gap. */
@@ -108,23 +115,31 @@ function curve(
  * Draw the profile across a line: the mean over the offsets, around it the
  * deviation and, where given, the values at one position. An offset without a
  * value, which is NaN, leaves a gap.
+ *
+ * @param deviation - Whether the deviation is drawn around the mean.
+ * @param held - The values the axis spans, or null to fit what is drawn.
+ * @returns The values the axis spans, or null where nothing is drawn.
  */
 function drawProfile(
   element: HTMLCanvasElement,
   plot: Plot | null,
   cross: Float64Array | null,
-): void {
+  shown: boolean,
+  held: [number, number] | null,
+): [number, number] | null {
   const { offsets, mean, deviation } = plot ?? {
     offsets: [],
     mean: new Float64Array(),
     deviation: new Float64Array(),
   };
-  const around = [-1, 1].flatMap((side) =>
-    Array.from(mean, (value, index) => value + side * deviation[index]),
-  );
-  const frame = plotFrame(element, [...around, ...(cross ?? [])]);
+  const around = shown
+    ? [-1, 1].flatMap((side) =>
+        Array.from(mean, (value, index) => value + side * deviation[index]),
+      )
+    : Array.from(mean);
+  const frame = plotFrame(element, [...around, ...(cross ?? [])], held);
   if (frame === null) {
-    return;
+    return null;
   }
   const { context, left, right, bottom, height, y } = frame;
   // the offsets increase; those handed over need not be evenly spaced
@@ -145,8 +160,13 @@ function drawProfile(
     context.fillText(String(offset), at(offset), height - 4);
   }
 
+  // what a held axis does not span stays outside the frame
+  context.save();
+  context.beginPath();
+  context.rect(left, 8, right - left, bottom - 8);
+  context.clip();
   context.fillStyle = "rgba(0, 102, 204, 0.18)";
-  for (let index = 0; index + 1 < mean.length; index++) {
+  for (let index = 0; shown && index + 1 < mean.length; index++) {
     if (!Number.isFinite(mean[index]) || !Number.isFinite(mean[index + 1])) {
       continue;
     }
@@ -161,6 +181,8 @@ function drawProfile(
   if (cross !== null) {
     curve(context, cross, x, y, "#d01c1c");
   }
+  context.restore();
+  return [...frame.bounds];
 }
 
 /** Draw the values along a line, with a share of its length marked. */
@@ -249,6 +271,10 @@ export class ProfileView {
   private readonly along: HTMLCanvasElement;
   private readonly full: HTMLInputElement;
   private values: ProfileValues = { ...PROFILE };
+  /** How the plot across a line is drawn. */
+  private look = { deviation: true, autofit: true };
+  /** The values the axis across a line spans, kept while it does not fit. */
+  private bounds: [number, number] | null = null;
   /** The position of the cross-section, as a share of the line's length. */
   private share = 0.5;
   private plot: Plot | null = null;
@@ -462,7 +488,16 @@ export class ProfileView {
       this.cross.values.length === plot.offsets.length
         ? this.cross
         : null;
-    drawProfile(this.canvas, plot, cross?.values ?? null);
+    const { deviation, autofit } = this.look;
+    const held = autofit ? null : this.bounds;
+    const drawn = drawProfile(this.canvas, plot, cross?.values ?? null, deviation, held);
+    this.bounds = drawn ?? this.bounds;
+    this.canvas.dataset.deviation = String(deviation);
+    if (drawn === null) {
+      delete this.canvas.dataset.bounds;
+    } else {
+      this.canvas.dataset.bounds = drawn.join();
+    }
     drawAlong(this.along, plot?.along ?? null, this.share);
     const stated = this.find("value-at");
     if (cross === null) {
@@ -600,6 +635,26 @@ export class ProfileView {
       this.values.interpolation = interpolation.value;
       void this.show();
     });
+
+    const fit = document.createElement("button");
+    fit.type = "button";
+    fit.textContent = "Fit";
+    fit.dataset.testid = "profile-fit";
+    fit.disabled = true;
+    fit.addEventListener("click", () => {
+      this.bounds = null;
+      this.draw();
+    });
+    for (const name of ["deviation", "autofit"] as const) {
+      const label = name === "autofit" ? "auto fit" : name;
+      const input = control(box, `profile-${name}`, label, "checkbox", (value) => {
+        this.look = { ...this.look, [name]: value === true };
+        fit.disabled = this.look.autofit;
+        this.draw();
+      });
+      show(input, this.look[name]);
+    }
+    box.append(fit);
 
     this.full.addEventListener("change", () => this.setFull(this.full.checked));
     const position = this.find<HTMLInputElement>("position");

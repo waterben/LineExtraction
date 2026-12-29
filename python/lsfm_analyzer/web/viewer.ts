@@ -578,6 +578,7 @@ class Viewer {
       move: () =>
         this.move !== null && this.move.line === this.selected ? this.move.values : null,
       version: () => this.version,
+      generation: () => this.generation,
       open: () => this.surfaceOpen(),
       busy: () => this.busy(),
       moveRefused: () => this.moveRefused(),
