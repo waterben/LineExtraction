@@ -962,7 +962,7 @@ export const EVALUATION_HTML = `      <fieldset>
       <fieldset>
         <legend>Scores</legend>
         <div data-testid="threshold-value"></div>
-        <button type="button" data-testid="evaluate">Evaluate</button>
+        <button type="button" class="primary" data-testid="evaluate">Evaluate</button>
         <dl class="properties" data-testid="scores" hidden></dl>
       </fieldset>
       <fieldset>
@@ -1014,7 +1014,7 @@ export const EVALUATION_STYLE = `
   }
   .list-head { display: grid; height: 18px; text-align: right; font-weight: 600; }
   .list-head { overflow: hidden; scrollbar-gutter: stable; }
-  .list-head { border-bottom: 1px solid #ddd; }
+  .list-head { color: var(--_muted); border-bottom: 1px solid var(--_line); }
   .check-value { display: flex; align-items: center; gap: 6px; }
   .check-value label { flex: 1; }
   .check-value > input { margin: 0; }

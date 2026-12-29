@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import sys
+from dataclasses import fields
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -64,6 +67,39 @@ def test_rotation_filter_keeps_matches_of_unrotated_pair() -> None:
     assert len(unfiltered) >= 10
     assert filtered <= unfiltered
     assert len(filtered) >= 0.9 * len(unfiltered)
+
+
+def test_a_match_names_its_line_after_a_line_without_a_partner() -> None:
+    """A shape only the left image shows has lines the stereo filter pairs with none."""
+    left = _image(0)
+    left[5:30, 200:400] = 255
+
+    result = reconstruct_lines_stereo(
+        left, _image(DISPARITY), _camera(0.0), _camera(1.0)
+    )
+
+    assert result.matches is not None and len(result.matches) >= 8
+    offsets = []
+    for i, j in result.matches:
+        first, second = result.segments_left[i], result.segments_right[j]
+        dx, dy = np.subtract(first.center_point(), second.center_point())
+        offsets.append(np.hypot(dx - DISPARITY, dy))
+    # a middle may slide along its line, so most and not all are to the pixel
+    assert np.mean(np.array(offsets) < 3) >= 0.8
+
+
+def test_the_readme_gives_the_defaults_of_stereo_config() -> None:
+    text = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    table = text.split("`StereoConfig` fields:\n\n")[1].split("\n\n")[0]
+    listed = {}
+    for row in table.splitlines()[2:]:
+        name, default = (cell.strip().strip("`") for cell in row.split("|")[1:3])
+        listed[name] = ast.literal_eval(default)
+
+    # the README says in words that ``ratio_threshold`` is not read
+    assert listed == {
+        f.name: f.default for f in fields(StereoConfig) if f.name != "ratio_threshold"
+    }
 
 
 if __name__ == "__main__":

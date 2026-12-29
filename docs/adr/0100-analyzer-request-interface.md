@@ -1,6 +1,6 @@
 # ADR 0100: Every front end of the analyzer talks to it in headers and buffers
 
-Status: Accepted; extended by [ADR 0104](0104-analyzer-live-view.md)
+Status: Accepted; extended by [ADR 0104](0104-analyzer-live-view.md) and [ADR 0109](0109-analyzer-jobs.md)
 Date: 2026-12-26
 
 ## Context

@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file lsd_fbw.hpp
-/// @brief Fast line segment detector using the FBW algorithm: "Fast Line Segment Detector
+/// @brief Fast line segment detector using region growing (FBW algorithm).
 
 #pragma once
 

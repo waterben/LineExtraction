@@ -26,12 +26,11 @@ Examples demonstrating various Line Segment Detection (LSD) algorithms and their
 | Variant | Approach |
 |---------|----------|
 | **LsdCC** | Connected component labeling on edge maps |
-| **LsdCP** | Control point-based line fitting |
+| **LsdCP** | Connected components, linked by short patterns of steps |
 | **LsdEL** | Edge linking — chain edge pixels into segments |
 | **LsdEP** | Edge pattern — pattern-based segment grouping |
 | **LsdBurns** | Burns' algorithm — hierarchical line fitting |
 | **LsdFGIOI** | Grompone's fast LSD with a contrario validation |
-| **LsdHCV** | Hierarchical chaining with validation |
 
 ## Building & Running
 

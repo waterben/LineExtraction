@@ -1,6 +1,6 @@
 # Line Segment Detector (LSD) Library
 
-Comprehensive collection of line segment detection algorithms with high precision and configurable parameters. Supports multiple detection methods from classical algorithms to modern statistical approaches.
+Comprehensive collection of line segment detection algorithms with configurable parameters. Supports multiple detection methods from classical algorithms to modern statistical approaches.
 
 ## Overview
 
@@ -9,9 +9,8 @@ How the detectors work, and which one to take: [line detectors](../../docs/conce
 
 The `lsd` library provides implementations of various line segment detection algorithms:
 
-- **LSD (LSD with NFA)** - Statistical line segment detector using Number of False Alarms principle
+- **LSD (LsdFGioi)** - The LSD of Grompone von Gioi, Jakubowicz, Morel and Randall, with NFA-based validation
 - **EDLines (LsdEDLZ)** - Edge Drawing Lines algorithm with anchor-based detection
-- **FGioi (LsdFGioi)** - Fusion of Global and Local Information with NFA-based validation
 - **Burns (LsdBurns)** - Classic gradient-based line extraction with directional partitioning
 
 > **License note:** `LsdEDLZ` (`lsd/lsd_edlz.hpp`) and `LsdFGioi`
@@ -38,17 +37,20 @@ All detectors follow a common pipeline, differing in how each stage is implement
 
 ### Algorithm Comparison
 
-| Algorithm | Edge Method | Grouping | Validation | Speed | Strengths |
-|-----------|-------------|----------|------------|-------|-----------|
-| **LsdCC** | NMS + Linking | Connected components | Length | ★★★★★ | Fast, good general-purpose |
-| **LsdCP** | NMS + Pattern | Pattern matching | Length + gap | ★★★★ | Handles fragmented edges |
-| **LsdEDLZ** | Anchor + Drawing | Edge drawing | Helmholtz | ★★★★ | Few parameters, robust |
-| **LsdFGioi** | Region growing | Directional regions | NFA (Helmholtz) | ★★★ | Statistically principled |
-| **LsdBurns** | Gradient partition | Directional buckets | Length | ★★★★ | Classic, well-understood |
-| **LsdFBW** | Fast Burns | Directional buckets | Length | ★★★★★ | Optimized Burns variant |
-| **LsdEL** | NMS + Linking | Edge linking | Length | ★★★★ | Simple, configurable |
-| **LsdEP** | NMS + Pattern | Edge patterns | Length | ★★★★ | Pattern-aware linking |
-| **LsdHoughP** | Sobel thresh | Probabilistic Hough | Votes | ★★ | OpenCV-based |
+| Algorithm | Edge Method | Grouping | Validation | Notes |
+|-----------|-------------|----------|------------|-------|
+| **LsdCC** | NMS + Linking | Connected components | Length | General-purpose |
+| **LsdCP** | NMS + Pattern | Pattern matching | Length + gap | Handles fragmented edges |
+| **LsdEDLZ** | Anchor + Drawing | Edge drawing | Helmholtz | Optional NFA validation |
+| **LsdFGioi** | Region growing | Directional regions | NFA (Helmholtz) | Statistically principled |
+| **LsdBurns** | Gradient partition | Directional buckets | Length | Classic, well-understood |
+| **LsdFBW** | Gradient threshold | Region growing | Length | Angle tolerance `angle_th` |
+| **LsdEL** | NMS + Linking | Edge linking | Length | Simple, configurable |
+| **LsdEP** | NMS + Pattern | Edge patterns | Length | Pattern-aware linking |
+| **LsdHoughP** | Sobel thresh | Probabilistic Hough | Votes | OpenCV-based |
+
+How well and how fast each of them finds the lines of photos is measured in
+[Detector Scores](../../docs/results/detector-scores.md).
 
 ## Architecture
 
@@ -58,7 +60,7 @@ The library uses a template-based class hierarchy:
 LdBase (abstract base)
   └─ LsdBase (line segment base)
        ├─ LsdEDLZ (EDLines algorithm)
-       ├─ LsdFGioi (FGioi/PLSD algorithm)
+       ├─ LsdFGioi (LSD of Grompone von Gioi et al.)
        ├─ LsdBurns (Burns algorithm)
        └─ LsdExt (also gives the points behind each segment)
             ├─ LsdCC, LsdCP (connected components)
@@ -160,7 +162,7 @@ const IndexVector& indexes() const;
 
 #### EDLines (LsdEDLZ)
 
-Edge Drawing Lines algorithm - high-precision edge-based detection. Needs
+Edge Drawing Lines algorithm - edge-based detection from anchor points. Needs
 `//libs/lsd:lib_lsd_contrib` (third-party code, see the license note above).
 
 ```cpp
@@ -206,16 +208,12 @@ for (size_t i = 0; i < imageData.size(); ++i) {
 - Parametrize via options: `detector.gradientThreshold(15.0f);`
 - Or use initializer list: `LsdEDLZ<float>({{"grad_th", 15}})`
 
-**When to use:**
+#### LSD (LsdFGioi)
 
-- High-precision line detection required
-- Weak edge handling needed
-- Fast processing important
-
-#### FGioi/PLSD (LsdFGioi)
-
-Probabilistic Line Segment Detector using global and local information. Needs
-`//libs/lsd:lib_lsd_contrib` (wraps AGPL-3.0 code, see the license note above).
+The LSD of Grompone von Gioi, Jakubowicz, Morel and Randall; the class is named
+after its first author. It validates each segment by its Number of False Alarms
+(NFA). Needs `//libs/lsd:lib_lsd_contrib` (wraps AGPL-3.0 code, see the license
+note above).
 
 ```cpp
 #include <lsd/lsd_fgioi.hpp>
@@ -236,20 +234,14 @@ detector.detect(image);
 const auto& segments = detector.lineSegments();
 
 // Access line-specific data (width, precision, NFA)
-// Note: Extended interface provides access to LineData
+const auto& data = detector.lineData();  // one entry per segment
 ```
 
 **Line Statistics:**
 
 - Width: Support region width
 - Precision: Confidence/precision measure
-- NFA: Number of False Alarms (statistical significance)
-
-**When to use:**
-
-- Statistical validation important
-- Noise robustness needed
-- Precision/confidence measures required
+- NFA: -log10 of the Number of False Alarms, so a larger value is more significant
 
 #### Burns Algorithm (LsdBurns)
 
@@ -273,8 +265,8 @@ detector.detect(image);
 // Access results
 const auto& segments = detector.lineSegments();
 
-// Configure gradient computation
-detector.gradientThreshold(0.01f);
+// Change the two thresholds of the gradient magnitude (normalized)
+detector.threshold(0.004f, 0.012f);
 ```
 
 **Configuration Options:**
@@ -285,11 +277,180 @@ detector.gradientThreshold(0.01f);
 - `edge_partitions`: Direction discretization
 - `line_flags`: Enable/disable NMS
 
-**When to use:**
+#### Common to LsdCC, LsdCP, LsdFBW, LsdEL and LsdEP
 
-- Fast processing needed
-- Standard edge-based detection sufficient
-- Legacy compatibility important
+[Line detectors](../../docs/concepts/line-detectors.md) says how these five work. The
+arguments in the examples below are the defaults. `nms_th_low` and `nms_th_high` are
+shares (0-1) of the largest gradient magnitude the image type allows. For photos, take a
+[preset](../../docs/concepts/detector-presets.md) instead.
+
+The flags `EL_USE_PRECISE_SPE`, `EP_USE_PRECISE_SPE` and `LD_USE_PRECISE_SPE` change
+nothing with the default estimator of the support points (`PixelEstimator`), which gives
+whole pixels. They need a `SubPixelEstimator` as the `SPE` template argument and
+floating-point support points.
+
+`detector.value("name", x)` changes a parameter and `detector.values()` lists all of
+them with value and description. All but `LsdFBW` can also be constructed from names
+and values: `lsfm::LsdCC<float> detector({{"edge_min_pixels", 20}});`. All but
+`LsdFBW` give the support points of the segments too: segment `i` was fitted to the
+`points()` in the range `lineSupportSegments()[i]`.
+
+#### LsdCC
+
+```cpp
+#include <lsd/lsd_cc.hpp>
+
+lsfm::LsdCC<float> detector(
+    0.004f,  // nms_th_low: lower gradient threshold
+    0.012f,  // nms_th_high: upper threshold, a chain starts at a pixel above it
+    10,      // edge_min_pixels: fewest support pixels of a segment
+    0,       // edge_max_gap: widest gap in pixels bridged while linking
+    2.0f,    // split_error_distance: a segment is split at pixels farther off
+    0        // line_flags: CC_FIND_NEAR_COMPLEX, CC_CORNER_RULE, CC_ADD_THICK_PIXELS
+);
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+
+detector.value("nms_th_low", 0.01f);
+detector.value("nms_th_high", 0.03f);
+detector.minPixels(20);
+```
+
+`imageData()` holds `gx`, `gy`, `mag`, `edge_map` and `segment_map`.
+
+#### LsdCP
+
+The parameters of `LsdCC`, and a pattern tolerance:
+
+```cpp
+#include <lsd/lsd_cp.hpp>
+
+lsfm::LsdCP<float> detector(
+    0.004f,  // nms_th_low
+    0.012f,  // nms_th_high
+    10,      // edge_min_pixels
+    0,       // edge_max_gap
+    2.0f,    // split_error_distance
+    2,       // edge_pattern_tolerance: how much a pattern may change before a new one starts
+    0        // line_flags: CP_FIND_NEAR_COMPLEX, CP_CORNER_RULE, CP_MERGE (merge instead of split)
+);
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+
+detector.value("edge_pattern_tolerance", 3);
+```
+
+`imageData()` holds the same layers as that of `LsdCC`.
+
+#### LsdFBW
+
+```cpp
+#include <lsd/lsd_fbw.hpp>
+
+lsfm::LsdFBW<float> detector(
+    0.004f,  // nms_th_low: a region grows over pixels above it
+    0.012f,  // nms_th_high: a region starts at a pixel above it
+    0,       // edge_min_pixels: fewest pixels of a region, 0 derives it from image size and angle_th
+    22.5f,   // angle_th: gradient angle tolerance in degrees
+    0        // line_flags: FBW_NMS, FBW_PATAN (faster, less exact atan2)
+);
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+
+detector.threshold(0.01f, 0.03f);
+detector.angleThreshold(15.0f);
+detector.flags(lsfm::FBW_NMS);
+```
+
+`imageData()` holds `gx`, `gy`, `mag` and `th_dir`: the direction of the edge in
+radians, perpendicular to the gradient, at the pixels that passed the threshold, and -5
+elsewhere.
+
+#### LsdEL
+
+```cpp
+#include <lsd/lsd_el.hpp>
+
+lsfm::LsdEL<float> detector(
+    0.004f,  // nms_th_low
+    0.012f,  // nms_th_high
+    10,      // edge_min_pixels
+    2.0f,    // split_error_distance
+    5,       // split_min_length: fewest pixels of a piece after splitting
+    0.0f,    // nfa_log_e: acceptance threshold of the NFA test, used with EL_USE_NFA
+    0        // line_flags: EL_USE_NFA, EL_USE_PRECISE_SPE (see above)
+);
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+
+detector.value("edge_max_gap", 1);  // default 3
+detector.flags(lsfm::EL_USE_NFA);
+```
+
+`imageData()` holds `gx`, `gy`, `dir`, `mag` and `edge_map`.
+
+#### LsdEP
+
+```cpp
+#include <lsd/lsd_ep.hpp>
+
+lsfm::LsdEP<float> detector(
+    0.004f,  // nms_th_low
+    0.012f,  // nms_th_high
+    10,      // edge_min_pixels
+    2.0f,    // split_error_distance
+    5,       // split_min_length
+    2,       // edge_pat_tol: pattern tolerance
+    3,       // edge_max_gap
+    3.0f,    // edge_mag_mul: a pixel this many times stronger than the current one is not linked
+    5.0f,    // edge_mag_th: an absolute value of the squared gradient magnitude
+    0        // line_flags: EP_USE_PRECISE_SPE
+);
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+
+detector.value("edge_pat_tol", 3);
+```
+
+`imageData()` holds the same layers as that of `LsdEL`.
+
+#### LsdHough and LsdLdES
+
+A line detector gives infinite lines. These two trace the edge pixels along them and
+return segments. `LdHough` (`lsd/lsd_hcv.hpp`) is such a line detector, OpenCV's
+standard Hough transform on an edge map of its own. `LsdHough<float>`, in the same
+header, traces that edge map. `LsdLdES` (`lsd/lsd_ld.hpp`) takes the line detector
+as template argument and traces the map of a second edge source, its template
+parameter `ESOURCE`, by default the Sobel gradient with non-maximum suppression.
+
+```cpp
+#include <lsd/lsd_hcv.hpp>  // LdHough; includes lsd_ld.hpp, which has LsdLdES
+
+lsfm::LsdLdES<lsfm::LdHough<float>> detector(
+    0.004f,  // nms_th_low
+    0.012f,  // nms_th_high
+    10,      // edge_min_pix: fewest pixels of a segment along a line
+    3,       // edge_max_gap: widest gap in pixels bridged along a line
+    0        // line_flags: LD_TRACER_DIRMAP (trace the direction map), LD_USE_PRECISE_SPE
+);
+detector.value("hough_vote_th", 100);  // default 150: a line with fewer votes is dropped
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+const auto& lines = detector.lineDetector().lines();  // the lines that were traced
+```
+
+Both edge sources know `nms_th_low`, `nms_th_high` and a few more. `value()` sets
+such a parameter in both and reads that of the traced one. To set only one of the
+two, go through `lineDetector()` or `edgeSource()`.
+
+#### LsdEDTA
+
+`LsdEDTA` (`lsd/lsd_edta.hpp`) is a wrapper for the first Edge Drawing library of its
+authors. It is deprecated: use [`LsdEDLZ`](#edlines-lsdedlz). That library is not
+part of this repository. The header only declares the function it calls,
+`LS* DetectLinesByED(unsigned char* srcImg, int width, int height, int* pNoLS)`, so a
+program that uses `LsdEDTA` links only with a library of yours that defines it.
+There are no parameters, and there is no example here because it would not run.
 
 ### LsdEL with other edge sources
 
@@ -393,6 +554,41 @@ Junctions with two segments of at least 50 px are far more often annotated (63.5
 % and 33.5 %), but there are only a few of them. See the [line graph
 report](../../docs/results/line-graph.md).
 
+### 4. Line Uncertainty
+
+A `LineUncertainty` (`lsd/line_uncertainty.hpp`) says how well a segment is known:
+`offset_variance`, of a shift across the line in square pixels, and `angle_variance`,
+of its angle in square radians, both at `anchor`, the centroid of the support along
+the line. `varianceAt(position)` gives the variance across the line elsewhere; it
+grows away from the anchor. `estimateLineUncertainty` takes the segment and the
+support points it was fitted to, and uses their scatter. For a detector that gives no
+support points, it takes the segment alone and goes by its length.
+
+```cpp
+#include <lsd/line_uncertainty.hpp>
+#include <lsd/lsd_cc.hpp>
+
+lsfm::LsdCC<double> detector;
+detector.detect(image);
+const auto& segments = detector.lineSegments();
+
+for (size_t i = 0; i < segments.size(); ++i) {
+    const auto& support = detector.lineSupportSegments()[i];
+    const auto uncertainty = lsfm::estimateLineUncertainty(
+        segments[i], detector.points().begin() + support.begin(), detector.points().begin() + support.end());
+    // variance across the line at its start point, in square pixels
+    const double at_start = uncertainty.varianceAt(segments[i].start());
+}
+
+// from the length alone
+const auto rough = lsfm::estimateLineUncertainty(segments.front());
+```
+
+A `LineUncertaintyOptions` as last argument sets the error model: `min_point_std`
+(0.29 px), the least standard deviation of a point across the line;
+`correlation_length` (3), the number of neighboring points that count as one
+measurement; and `common_std` (0.2 px), an error all points of a line share.
+
 ## Usage Examples
 
 ### Basic Line Detection
@@ -484,37 +680,37 @@ void analyze_gradients(const cv::Mat& image) {
 }
 ```
 
-### Parameter Optimization
+### Strong or Weak Edges
 
 ```cpp
-void optimize_for_speed(const cv::Mat& image) {
-    // Fast configuration
-    lsfm::LsdEDLZ<float> fast(
-        15.0f,  // Higher gradient threshold
-        1.0f,   // Lower anchor threshold
-        1,      // Fewer scan intervals
-        30,     // Longer minimum length
-        3.0f,   // Higher fit error tolerance
-        false   // No validation
+void strong_edges_only(const cv::Mat& image) {
+    lsfm::LsdEDLZ<float> detector(
+        15.0f,  // Gradient threshold: weaker gradients are no edge
+        5.0f,   // Anchor threshold: how far an anchor stands out from its neighbors
+        2,      // Scan interval: anchors are searched in every second row and column
+        30,     // Minimum line length
+        2.0f,   // Fit error
+        false   // No NFA validation
     );
 
-    fast.detect(image);
+    detector.detect(image);
 }
 
-void optimize_for_precision(const cv::Mat& image) {
-    // Precise configuration
-    lsfm::LsdEDLZ<float> precise(
+void weak_edges_too(const cv::Mat& image) {
+    lsfm::LsdEDLZ<float> detector(
         5.0f,   // Lower gradient threshold
-        5.0f,   // Higher anchor threshold
-        3,      // More scan intervals
+        1.0f,   // Lower anchor threshold: more anchors
+        1,      // Every row and column is searched for anchors
         10,     // Shorter minimum length
         1.0f,   // Tighter fit error
-        true    // Enable validation
+        true    // NFA validation
     );
 
-    precise.detect(image);
+    detector.detect(image);
 }
 ```
+
+For settings chosen by measurement, see the [detector presets](../../docs/concepts/detector-presets.md).
 
 ### Accepted Parameter Values
 
@@ -546,13 +742,11 @@ The two resolutions of the Hough transform also have to fit the image: `detect`
 throws if they are too coarse to tell its lines apart, or so fine that the votes
 would take more than 256 MB.
 
-## Performance Characteristics
+## Performance
 
-| Algorithm | Speed | Precision | Robustness | Memory |
-|-----------|-------|-----------|------------|--------|
-| EDLines   | Fast  | High      | Good       | Low    |
-| FGioi     | Medium| Very High | Excellent  | Medium |
-| Burns     | Very Fast | Medium | Fair      | Low    |
+[Detector Scores](../../docs/results/detector-scores.md) gives precision, recall,
+F1, lines per image and time per image of the nine detectors in the table above,
+measured on photos with their defaults and with the shipped presets.
 
 ## Dependencies
 
@@ -640,16 +834,6 @@ detector.minLength(50);                // Require longer lines
 detector.validate(true);               // Enable NFA validation
 ```
 
-### Memory Issues on Large Images
-
-```cpp
-// Use Burns algorithm (lowest memory)
-lsfm::LsdBurns<float> detector;
-
-// Or reduce auxiliary data generation
-// (EDLines always provides gradient data)
-```
-
 ## Code Examples Location
 
 Complete examples are available in:
@@ -663,8 +847,8 @@ Complete examples are available in:
 1. **EDLines Algorithm**
    - Akinlar, C., & Topal, C. (2013). "Edge Drawing: A Fast Edge Detection Algorithm"
 
-2. **FGioi/PLSD Algorithm**
-   - Grompone von Gioi, R., et al. (2010). "LSD: A Fast Line Segment Detector with a False Detection Control"
+2. **LSD (LsdFGioi)**
+   - Grompone von Gioi, R., Jakubowicz, J., Morel, J.-M., & Randall, G. (2010). "LSD: A Fast Line Segment Detector with a False Detection Control"
 
 3. **Burns Algorithm**
    - Burns, J. B., et al. (1986). "Extracting Straight Lines"

@@ -25,8 +25,8 @@ PYBIND11_MODULE(le_imgproc, m) {
   m.doc() =
       "LineExtraction image processing module.\n\n"
       "Provides Python bindings for image filter interfaces and concrete\n"
-      "implementations including gradient (Sobel, Scharr, Prewitt, RCMG) and\n"
-      "Laplacian filters. SusanGradient wraps third-party code and is in\n"
+      "implementations including gradient (Sobel, color Sobel, Scharr, Prewitt, RCMG)\n"
+      "and Laplacian filters. SusanGradient wraps third-party code and is in\n"
       "le_imgproc_contrib.\n\n"
       "Multiple pixel type presets are available:\n\n"
       "  - Default (uint8):  SobelGradient, ScharrGradient, ...\n"

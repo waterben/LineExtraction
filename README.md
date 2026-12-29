@@ -124,6 +124,9 @@ See the [apps documentation](apps/README.md) for details.
   widget or in an element of another page
 - Line tools such as optimizing and joining, a 3D quality surface, line profiles
   and evaluation against ground truth
+- Detector comparison, a search for a detector's best parameters against ground
+  truth and the graph of connected lines
+- Two pictures: their matched lines side by side and the 3D lines of the matches
 - MIT licensed, in the wheel `lsfm-analyzer`
   ([install](python/lsfm_analyzer/README.md#install)), which starts with the
   command `lsfm-analyzer`
@@ -163,6 +166,7 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | 7 | [`tutorial_7_3d_geometry`](examples/notebooks/tutorial_7_3d_geometry.ipynb) | **3D Geometry & Camera Models** — 3D lines, planes, poses, camera hierarchy, projection |
 | — | [`demo_pytorch_esd`](examples/notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration** — Object segmentation (SAM/YOLO) + ESD line extraction |
 | — | [`intro_line_extraction_overview`](examples/notebooks/intro_line_extraction_overview.ipynb) | **API Reference** — Compact tour of all Python modules |
+| — | [`demo_whats_new`](examples/notebooks/demo_whats_new.ipynb) | **What Is New** — Line graph matching, scores by shared length, the test of lines against chance and the color gradient |
 | — | [`demo_web_line_analyzer`](examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — Detect, tune and inspect lines in a notebook widget, with the result in Python, and its server and HTML element |
 | — | [`demo_line_features`](examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), runtime comparison, Rerun visualization |
 | — | [`demo_rerun_lsd`](examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with the inline Rerun viewer |
@@ -210,6 +214,10 @@ providing access to all major algorithms from Python with NumPy integration:
 | `le_lsd` | `libs/lsd` | [README](libs/lsd/python/README.md) | Line segment detection algorithms |
 | `le_lfd` | `libs/lfd` | [README](libs/lfd/python/README.md) | LBD/LR descriptors, matchers, filters |
 | `le_algorithm` | `libs/algorithm` | [README](libs/algorithm/python/README.md) | Post-processing, accuracy, parameter optimization |
+
+The Python package [`lsfm`](python/lsfm/README.md) in `python/lsfm/` re-exports
+these modules and adds stereo line reconstruction, synthetic scenes with ground
+truth, test image paths and notebook helpers.
 
 ```python
 import numpy as np
@@ -305,7 +313,7 @@ See [`docs/BAZEL.md`](docs/BAZEL.md#python-wheel-package) for details.
 
 ## Dependencies
 
-All dependencies are automatically managed by both build systems:
+Bazel manages the dependencies; Qt5 comes from the system installation:
 
 | Dependency | Version | Purpose |
 |------------|---------|---------|

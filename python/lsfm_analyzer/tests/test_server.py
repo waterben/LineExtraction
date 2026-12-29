@@ -26,6 +26,7 @@ from lsfm_analyzer import (
     DETECTORS,
     Change,
     Lines,
+    Pair,
     RequestHandler,
     Session,
     Tool,
@@ -1007,6 +1008,91 @@ class TestSharedSession:
         with server.BackgroundServer(port=0, session=session):
             assert session._listeners
         assert session._listeners == []
+
+
+class TestPair:
+    """The page of two pictures and what its connections work on."""
+
+    def test_its_page_is_served(
+        self, running: server.BackgroundServer, static_dir: Path
+    ) -> None:
+        static_dir.mkdir()
+        (static_dir / "pair.html").write_bytes(b"<p>pair</p>")
+
+        status, fields, body = get(running, "/pair")
+
+        assert (status, body) == (200, b"<p>pair</p>")
+        assert fields["content-type"].startswith("text/html")
+
+    def test_every_connection_has_a_pair_of_its_own(
+        self, running: server.BackgroundServer
+    ) -> None:
+        async def steps() -> None:
+            first = await connect(running)
+            second = await connect(running)
+            load = {"op": "load_image", "side": "left"}
+            await ask(first, load, (png_bytes(),))
+            header, _ = await ask(first, {"op": "detect", "side": "left"})
+            assert header["lines"] > 0
+            header, _ = await ask(first, {"op": "lines", "side": "right"})
+            assert header["lines"] is None
+            # the requests without a side are about a picture of their own
+            header, _ = await ask(first, {"op": "lines", "id": 1})
+            assert (header["id"], header["lines"]) == (1, None)
+            header, _ = await ask(second, {"op": "lines", "side": "left"})
+            assert header["lines"] is None
+            header, _ = await ask(second, {"op": "matches", "id": 2})
+            assert (header["id"], header["matches"]) == (2, None)
+
+        run(steps())
+
+    def test_a_served_pair_is_shared_and_its_changes_are_told(self) -> None:
+        pair = Pair("LsdCC")
+        for side in (pair.left, pair.right):
+            side.load_image(png_bytes())
+        pair.detect()
+
+        async def steps(serving: server.BackgroundServer) -> None:
+            first = await connect(serving)
+            second = await connect(serving)
+            await ask(second, {"op": "matches"})  # both are open
+
+            await asyncio.to_thread(pair.right.move_line, 0, shift=1.0)
+            for connection in (first, second):
+                notice, _ = await receive(connection)
+                assert notice == {
+                    "changed": pair.right.revision,
+                    "edited": True,
+                    "side": "right",
+                    "arrays": [],
+                }
+
+            header, _ = await ask(first, {"op": "match", "id": 1})
+            assert (header["id"], header["status"]) == (1, "ok")
+            # the one that asked has its answer, the other one the notice
+            notice, _ = await receive(second)
+            assert notice["pair"] is True and "side" not in notice
+            header, _ = await ask(second, {"op": "matches", "id": 2})
+            assert header["matcher"] == "lbd"
+
+            await asyncio.to_thread(pair.set_matches, [[0, 0]])
+            for connection in (first, second):
+                notice, _ = await receive(connection)
+                assert notice["pair"] is True
+
+        def listeners() -> list[int]:
+            sides = (pair.left, pair.right)
+            return [len(side._listeners) for side in sides] + [len(pair._listeners)]
+
+        before = listeners()
+        with server.BackgroundServer(port=0, pair=pair) as serving:
+            assert serving.page_url == f"{serving.url}pair#token={serving.token}"
+            run(steps(serving))
+        assert listeners() == before
+
+    def test_a_server_takes_a_session_or_a_pair(self) -> None:
+        with pytest.raises(ValueError, match="not both"):
+            server.BackgroundServer(port=0, session=Session(), pair=Pair())
 
 
 class TestShow:

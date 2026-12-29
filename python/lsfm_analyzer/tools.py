@@ -74,7 +74,22 @@ _MERGES = {
 }
 
 
-def segment_of(row: NDArray[np.float64]) -> tuple[le_geometry.LineSegment_f64, bool]:
+@overload
+def segment_of(
+    row: NDArray[np.float64],
+) -> tuple[le_geometry.LineSegment_f64, bool]: ...
+
+
+@overload
+def segment_of[S](
+    row: NDArray[np.float64], kind: Callable[..., S]
+) -> tuple[S, bool]: ...
+
+
+def segment_of(
+    row: NDArray[np.float64],
+    kind: Callable[..., Any] = le_geometry.LineSegment_f64,
+) -> tuple[Any, bool]:
     """Make the library's segment of one row of lines.
 
     The segment has the row's own normal, so the order of the end points does
@@ -83,6 +98,8 @@ def segment_of(row: NDArray[np.float64]) -> tuple[le_geometry.LineSegment_f64, b
     there, so the ends of a row that runs against it are swapped here.
 
     :param row: x1, y1, x2, y2, normal_x and normal_y.
+    :param kind: The segment class to make, ``le_geometry.LineSegment_f64`` or
+        the single precision ``le_geometry.LineSegment``.
     :return: The segment, and whether the row's second point comes first.
     """
     x1, y1, x2, y2, nx, ny = row.tolist()
@@ -91,7 +108,7 @@ def segment_of(row: NDArray[np.float64]) -> tuple[le_geometry.LineSegment_f64, b
     if backwards:
         beg, end = end, beg
     distance = nx * x1 + ny * y1
-    return le_geometry.LineSegment_f64(nx, ny, distance, beg, end), backwards
+    return kind(nx, ny, distance, beg, end), backwards
 
 
 def row_of(segment: le_geometry.LineSegment_f64, backwards: bool) -> list[float]:

@@ -240,7 +240,7 @@ the expected movement drops many wrong matches.
 2. **Matcher Interface**
    - Unified matching framework
    - Pluggable filters and constraints
-   - Configurable via ValueManager
+   - Configurable via OptionManager
 
 3. **Descriptor Framework**
    - Generic descriptor representation
@@ -249,20 +249,30 @@ the expected movement drops many wrong matches.
 
 ### Class Hierarchy
 
+The descriptor creators, and the matchers and filters for lines, as the headers define them.
+Most of them also derive from `OptionManager`.
+
 ```
-FeatureDescriptor (base)
-  ├─ FeatureDescriptorLBD (line-specific)
-  ├─ LRDescriptor (symmetric)
-  └─ GenericDescriptor (extensible)
+Fdc (descriptor creator for a set of lines)
+  ├─ FdcLBD (line band descriptor)
+  ├─ FdcGeneric (samples beside and along the line)
+  └─ FdcGenericLR (left and right side on their own)
 
-FeatureMatcher (base matching)
-  ├─ LineMatching (line-specific)
-  ├─ PairwiseLineMatcher (stereo/pairwise)
-  └─ StereoLineMatcher (epipolar-constrained)
+FdcObj
+  ├─ FdcMotion (motion)
+  └─ FdcOpenCVLBD (OpenCV's binary LBD)
 
-FeatureFilter (base filtering)
+Matchers, with no common base
+  ├─ FmBruteForce (by descriptor distance)
+  ├─ StereoLineMatcher (rectified stereo pairs)
+  ├─ MotionLineMatcher (consecutive frames)
+  ├─ PairwiseLineMatcher (pairwise geometric consistency)
+  └─ LineGraphMatcher (segments and junctions of two line graphs)
+
+FeatureFilter
   ├─ StereoLineFilter (stereo constraints)
-  └─ MotionLineFilter (motion constraints)
+  ├─ MotionLineFilter (motion constraints)
+  └─ GlobalRotationFilter (one rotation for the whole image)
 ```
 
 ## Usage Examples
@@ -442,34 +452,66 @@ matcher.match(lines_now, lines_before, avg_motion, matches);
 The library supports multiple template instantiations:
 
 ```cpp
+#include <lfd/FeatureDescriptorLBD.hpp>
+#include <lfd/StereoLineMatcher.hpp>
+
 // Single precision
-lsfm::FeatureDescriptorLBD<float> desc_f;
+lsfm::FdLBD<float> desc_f;  // one LBD descriptor
 lsfm::StereoLineMatcher<float> matcher_f;
 
 // Double precision
-lsfm::FeatureDescriptorLBD<double> desc_d;
+lsfm::FdLBD<double> desc_d;
 lsfm::StereoLineMatcher<double> matcher_d;
 
-// Custom types
-lsfm::GenericDescriptor<CustomType> custom_desc;
+// A descriptor creator also takes the segment type and what it samples
+using GradientDescriptor =
+    lsfm::FdcGeneric<float, lsfm::LineSegment<float>, lsfm::GchGradInterpolate<float>>;
 ```
 
 ## Configuration
 
-Most components support configuration via the ValueManager interface:
+`StereoLineMatcher`, `MotionLineMatcher`, their filters and `FmBruteForce` take
+options by name through the `OptionManager` interface
+(`utility/option_manager.hpp`): `setOption(name, value)` sets one, and
+`getOptions()` lists those an object has, with their values and descriptions. A
+name the object does not know and a value out of range are ignored. The filter
+and the brute-force matcher inside a line matcher are objects of their own, with
+options of their own. `LineGraphMatcher` takes a `LineGraphMatcherOptions` struct
+instead.
 
 ```cpp
-// Example configurations
-matcher.valueMinDistance(Value(0.5));  // Minimum match distance
-matcher.valueMaxRatio(Value(0.8));     // Distance ratio threshold
-filter.valueEpipolarThreshold(Value(1.0));  // Epipolar constraint tolerance
+#include <lfd/MotionLineMatcher.hpp>
+#include <lfd/StereoLineMatcher.hpp>
+#include <lsd/lsd_cc.hpp>
+
+using Lines = lsfm::LsdCC<float>::LineSegmentVector;
+
+void configure(lsfm::StereoLineMatcher<float, Lines>& stereo, lsfm::MotionLineMatcher<float, Lines>& motion) {
+    stereo.setOption("distTh", 4.5);  // largest descriptor distance of a match, 0 = no limit
+
+    // the filter decides which pairs are compared
+    stereo.getFilter().setOption("height", 480);       // image height in pixels
+    stereo.getFilter().setOption("maxDisPx", 100);     // largest disparity of the midpoints in pixels
+    stereo.getFilter().setOption("angleTh", 10);       // largest angle between the two lines in degrees
+    stereo.getFilter().setOption("minYOverlap", 0.6);  // part of a line's height both share, above 0 up to 1
+
+    stereo.getMatcher().setOption("k", 3);       // best candidates kept for each left line, 0 = all
+    stereo.getMatcher().setOption("radius", 8);  // largest descriptor distance of a candidate, 0 = no limit
+
+    motion.setOption("distTh", 20);  // pixels from the moved predecessor, 0 = no limit
+    motion.getMatcher().setOption("k", 3);
+}
 ```
+
+`motion.setOption("distTh", ...)` also sets `maxPixelDist` of its filter. The
+angle threshold and the image size of the motion matcher are constructor
+arguments only.
 
 ## Dependencies
 
 - **OpenCV**: cv::Mat, cv::Point, etc. for image data
 - **Geometry library**: Vec2, Vec3, Line, LineSegment types
-- **Utility library**: ValueManager for configuration
+- **Utility library**: OptionManager for configuration
 
 ## Performance Considerations
 
@@ -497,7 +539,7 @@ descriptors = creator.create_list(segs)
 
 ```bash
 bazel build //libs/lfd/python:le_lfd
-bazel test  //libs/lfd/python:test_le_lfd   # 65 tests
+bazel test  //libs/lfd/python:test_le_lfd
 ```
 
 ## See Also

@@ -6,6 +6,7 @@
 import { choice, control, short, show } from "./controls";
 import { Latest, type Wanted } from "./latest";
 import type { Header, Reply } from "./transport";
+import { PLOT } from "./theme";
 
 /**
  * The values of the quality surface, as the page starts with them: `source` is
@@ -77,7 +78,7 @@ export interface Surface {
 }
 
 /** The colors of the layers, from blue for 0 to red for 1. */
-function colorOf(share: number): string {
+export function colorOf(share: number): string {
   const [red, green, blue] = [3, 2, 1].map((at) =>
     Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * share - at)))),
   );
@@ -158,7 +159,7 @@ function drawSurface(
   };
 
   context.lineWidth = 1;
-  context.strokeStyle = "#bbb";
+  context.strokeStyle = PLOT.grid;
   const corners: [number, number][] = [
     [-1, -1],
     [1, -1],
@@ -224,9 +225,12 @@ function drawSurface(
       continue;
     }
     if (style !== "wireframe") {
-      // a hidden line's cells are filled with the background, to hide the far
-      context.fillStyle = style === "hidden line" ? "#fff" : colorOf(share);
+      // a hidden line's cells are cleared to the background, to hide the far
+      const hidden = style === "hidden line";
+      context.globalCompositeOperation = hidden ? "destination-out" : "source-over";
+      context.fillStyle = hidden ? "#000" : colorOf(share);
       context.fill();
+      context.globalCompositeOperation = "source-over";
     }
     // a filled cell is stroked in its own color, to close the seams
     context.strokeStyle =
@@ -234,7 +238,7 @@ function drawSurface(
         ? mesh
         : style === "filled" || style === "wireframe"
           ? colorOf(share)
-          : "#333";
+          : PLOT.text;
     context.stroke();
   }
   if (style === "points") {
@@ -257,8 +261,8 @@ function drawSurface(
     return;
   }
   context.lineWidth = 1;
-  context.strokeStyle = "#555";
-  context.fillStyle = "#333";
+  context.strokeStyle = PLOT.axis;
+  context.fillStyle = PLOT.text;
   context.font = "11px system-ui, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -360,7 +364,7 @@ export const SURFACE_STYLE = `
   .marks label { display: flex; gap: 4px; align-items: center; }
   .marks select { margin: 0; font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; }
-  .dot { border: 1.5px solid #222; border-radius: 50%; background: #fff; }
+  .dot { border: 1.5px solid var(--_text); border-radius: 50%; background: #fff; }
   .dot.best { background: #ff00ff; }
 `;
 

@@ -21,6 +21,7 @@ import {
   grayOf,
   sameGray,
 } from "./canvas";
+import { Compare } from "./compare";
 import { VALUES_STYLE, control, save, show } from "./controls";
 import {
   FIRST_SLIDERS,
@@ -43,6 +44,7 @@ import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
 import { MarksLayer, RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
 import { HELP_HTML, HELP_STYLE } from "./help";
+import { STAGE, THEME_STYLE } from "./theme";
 import { COLUMNS, TABLE_HEAD_HTML, TABLE_STYLE, Table, type Columns } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
 import {
@@ -51,6 +53,7 @@ import {
   type Model,
   type Reply,
   type Transport,
+  ownNotice,
   textOf,
   webSocketTransport,
   widgetTransport,
@@ -154,18 +157,18 @@ const ARROW_SOURCES = [
 
 const PAGE = `
 <style>
-  :host { display: block; height: 100%; }
+${THEME_STYLE}  :host { display: block; height: 100%; }
   .app {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 280px;
     grid-template-rows: minmax(0, 1fr) 232px;
     height: 100%;
     min-height: 480px;
-    font: 13px system-ui, sans-serif;
-    color: #1d1d1f;
-    background: #fff;
+    font: var(--_font);
+    color: var(--_text);
+    background: var(--_bg);
   }
-  .stage { position: relative; min-height: 240px; }
+  .stage { position: relative; min-height: 240px; background: ${STAGE}; }
   canvas {
     position: absolute;
     inset: 0;
@@ -177,14 +180,15 @@ const PAGE = `
   .controls {
     grid-area: 1 / 2 / span 2;
     overflow: auto;
-    padding: 8px 12px;
-    border-left: 1px solid #ddd;
+    padding: 10px 12px;
+    background: var(--_panel);
+    border-left: 1px solid var(--_line);
   }
   .results {
     display: grid;
     grid-template-columns: minmax(380px, 1fr) minmax(0, 340px);
     grid-template-rows: minmax(0, 1fr);
-    border-top: 1px solid #ddd;
+    border-top: 1px solid var(--_line);
   }
   .lines { display: flex; flex-direction: column; min-height: 0; }
   .table { flex: 1; overflow: auto; min-height: 0; }
@@ -192,12 +196,12 @@ ${TABLE_STYLE}  figure { display: flex; flex-direction: column; margin: 0; min-h
   figcaption {
     padding: 0 8px;
     line-height: 20px;
-    border-bottom: 1px solid #ddd;
+    color: var(--_muted);
+    border-bottom: 1px solid var(--_line);
   }
 ${VALUES_STYLE}${PROFILE_STYLE}  .figure-head { display: flex; justify-content: space-between; align-items: end; }
-  .figure-head { padding: 0 8px; }
-  .figure-head .tabs { border: 0; }
-  .figure-head .tabs button { flex: none; padding: 1px 10px; }
+  .figure-head { padding: 4px 8px 2px; }
+  .figure-head .tabs button { flex: none; padding: 1px 12px; }
   .figure-head label { display: flex; align-items: center; gap: 4px; }
   .figure-head input { margin: 0; }
   .shown-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -207,7 +211,6 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   figure canvas { position: static; flex: 1; min-height: 0; cursor: default; }
   .pointer { min-height: 1.4em; font-variant-numeric: tabular-nums; }
   .controls > * { margin: 0 0 8px; }
-  fieldset { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; }
   fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
   .controls label {
     display: flex;
@@ -220,24 +223,10 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls input[type="number"], .controls input[type="text"] { width: 90px; }
   .controls select { width: 160px; }
   input[type="file"] { display: block; max-width: 100%; }
-  .error { color: #b00020; overflow-wrap: anywhere; }
+  .error { color: var(--_danger); overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
-  .tabs { display: flex; gap: 2px; border-bottom: 1px solid #ddd; }
-  .tabs button {
-    flex: 1;
-    padding: 4px 0;
-    font: inherit;
-    color: inherit;
-    background: #f5f5f7;
-    border: 1px solid #ddd;
-    border-bottom: 0;
-    border-radius: 4px 4px 0 0;
-    cursor: pointer;
-  }
-  .tabs button[aria-selected="true"] { background: #fff; font-weight: 600; }
-  .tabs button:focus-visible { outline: 2px solid #0066cc; outline-offset: -2px; }
   .panel > * { margin: 0 0 8px; }
-  .hint { color: #555; }
+  .hint { color: var(--_muted); }
   .slider {
     display: grid;
     grid-template-columns: 13ch minmax(0, 1fr) 5ch;
@@ -251,7 +240,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .buttons.narrow button { padding-inline: 4px; }
   .properties { display: grid; grid-template-columns: auto 1fr; }
   .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
-  .properties dt { color: #555; }
+  .properties dt { color: var(--_muted); }
   .properties dd { margin: 0; }
   .move {
     display: grid;
@@ -271,10 +260,8 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
     white-space: pre;
     resize: vertical;
   }
-  .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
+  .description { margin: 2px 0 6px; white-space: pre-line; color: var(--_muted); }
   .tools fieldset { margin: 0 0 8px; min-width: 0; }
-  details { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; margin: 0 0 4px; }
-  summary { cursor: pointer; }
   .controls .tools input[type="checkbox"],
   .controls .line-tools input[type="checkbox"] { margin: 0; }
   .controls label.check { justify-content: flex-start; gap: 6px; }
@@ -285,6 +272,31 @@ ${HELP_STYLE}
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
   .controls .view select { flex: 1; min-width: 0; }
+  .pointer { color: var(--_muted); }
+  .panel > [data-testid="detect"] { width: 100%; padding: 6px; }
+  [data-testid="status"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-testid="status"]::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    background: #1a9d55;
+    border-radius: 50%;
+  }
+  [data-testid="status"][data-generation="0"]::before { background: var(--_edge); }
+  [data-testid="status"][data-busy="true"]::before {
+    background: #e8930c;
+    animation: busy 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes busy { to { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) {
+    [data-testid="status"]::before { animation: none !important; }
+  }
 </style>
 <div class="app">
   <div class="stage"><canvas data-testid="canvas"></canvas></div>
@@ -367,7 +379,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
     </div>
     <div class="panel" role="tabpanel" id="panel-detect" aria-labelledby="tab-detect"
       data-testid="panel-detect">
-      <button type="button" data-testid="detect">Detect</button>
+      <button type="button" class="primary" data-testid="detect">Detect</button>
       <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
       <fieldset>
         <legend>Detector</legend>
@@ -398,7 +410,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
       <fieldset data-testid="move">
         <legend data-testid="move-legend">Selected line</legend>
         <div class="buttons">
-          <button type="button" data-testid="keep">Keep</button>
+          <button type="button" class="primary" data-testid="keep">Keep</button>
           <button type="button" data-testid="reset">Reset</button>
         </div>
       </fieldset>
@@ -549,6 +561,7 @@ class Viewer {
   private arrowsShown: { key: string; values: ArrowValues } | null = null;
   private readonly arrows: Latest<Wanted & { values: ArrowValues }>;
   private readonly evaluation: Evaluation;
+  private readonly comparing: Compare;
   private readonly surface: SurfaceView;
 
   constructor(
@@ -641,6 +654,14 @@ class Viewer {
     this.buildSliders();
     this.buildDisplay();
     this.buildArrows();
+    this.comparing = new Compare({
+      root,
+      ask: (header) => this.ask(header),
+      apply: (requests) => this.applySettings(requests),
+      draw: (name, parts) => this.canvas.setExtra(name, parts),
+      // the graph is of the lines as the session holds them
+      settled: () => this.changeable() && this.editing === 0,
+    });
     this.buildTabs();
     this.buildMove();
     this.buildActions();
@@ -859,7 +880,27 @@ class Viewer {
 
   dispose(): void {
     this.listener = {};
+    this.comparing.dispose();
     this.canvas.dispose();
+  }
+
+  /** Change the settings as the tab `Compare` asks, then show them anew. */
+  private async applySettings(requests: Header[]): Promise<void> {
+    this.dropMove();
+    this.preset.value = "";
+    let failure: unknown;
+    try {
+      for (const request of requests) {
+        await this.ask(request);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    // reads the settings and detects where the change has dropped the lines
+    await this.read("show");
+    if (failure !== undefined) {
+      this.report(failure, false);
+    }
   }
 
   private async setDetector(): Promise<void> {
@@ -1072,6 +1113,8 @@ class Viewer {
       this.built,
       (name, value) => void this.setParameter(name, value),
     );
+    const detectors = [...this.detector.options].map((option) => option.value);
+    this.comparing.offer(detectors, this.detector.value, this.parameters);
   }
 
   private find<T extends HTMLElement>(name: string): T {
@@ -1201,6 +1244,7 @@ class Viewer {
     this.showProperties();
     this.evaluation.update();
     this.results.update();
+    this.comparing.update();
   }
 
   private busy(): boolean {
@@ -1282,6 +1326,9 @@ class Viewer {
     this.selected = -1;
     this.results.dropLines(this.detected);
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     this.showEditing();
     if (dropped) {
       this.listener.dropped?.(stale);
@@ -1322,6 +1369,9 @@ class Viewer {
       this.results.dropLines(true);
     }
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
       this.listener.moved?.(line, Array.from(values));
@@ -1369,6 +1419,7 @@ class Viewer {
       this.showBusy();
       this.evaluation.update();
       this.results.update();
+      this.comparing.update();
     }
   }
 
@@ -1493,6 +1544,7 @@ class Viewer {
           const evaluating = chosen.id === "tab-evaluate";
           this.root.querySelector(".app")!.classList.toggle("evaluating", evaluating);
           this.evaluation.open(evaluating);
+          this.comparing.open(chosen.id === "tab-compare");
         }
         if (chosen.id.startsWith("show-")) {
           this.find("full-switch").hidden = this.surfaceOpen();
@@ -1889,6 +1941,7 @@ class Viewer {
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+    this.comparing.imageChanged();
   }
 
   /**
@@ -2219,7 +2272,11 @@ export function mount(
   } catch (error) {
     root.querySelector('[data-testid="error"]')!.textContent = String(error);
   }
-  transport.follow?.((edited) => viewer?.sync(edited));
+  transport.follow?.((notice) => {
+    if (ownNotice(notice)) {
+      viewer?.sync(notice.edited === true);
+    }
+  });
   return {
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
@@ -2243,6 +2300,7 @@ function render({ model, el }: { model: Model; el: HTMLElement }): () => void {
   }
   const box = document.createElement("div");
   box.style.height = HEIGHT;
+  box.style.cssText += "border: 1px solid rgba(128, 138, 157, 0.35); border-radius: 8px; overflow: hidden";
   el.append(box);
   const transport = widgetTransport(model);
   const view: Mounted = mount(box, transport, {
