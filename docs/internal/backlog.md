@@ -171,3 +171,20 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
+
+## Commands for every figure
+
+A report's figures come out of a command in the repository, its "before" values
+included. These are the places where one is missing; each item is one change.
+
+- **The "before" of a change.** A report that compares with an older commit does not
+  build that commit: it was checked out and run by hand. A script that builds a given
+  commit in a worktree of its own and runs a benchmark on it, and the commit named in
+  each such report, would let the "before" values be repeated.
+- **The "before" of the [direction display](../results/direction-display.md)** comes from
+  overwriting a private name of `lsfm_analyzer` by hand. Give the benchmark an option
+  for it.
+- **What only a pull request states.** [Since the thesis](../since-the-thesis.md) links
+  pull requests for some changes, such as the line optimizer that replaced dlib and the
+  stereo and motion matchers. Where such a change claims a result, measure it with a
+  program in the repository on data anyone can get, and report it.
