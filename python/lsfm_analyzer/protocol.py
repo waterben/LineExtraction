@@ -39,8 +39,11 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from lsfm_analyzer.comparison import Candidate, ComparisonEntry
 from lsfm_analyzer.export import comparison_latex
+from lsfm_analyzer.jobs import Job, Jobs
 from lsfm_analyzer.pair import Calibration, Pair
+from lsfm_analyzer.parameter_search import Range, SearchOutcome, Trial, search_space
 from lsfm_analyzer.results import Marks, Picture, Plot, Table, ToolResult
 from lsfm_analyzer.session import AnalyzerError, Session
 
@@ -76,7 +79,8 @@ class _Operation:
     """One operation a request can name.
 
     :param run: Does it, given the session (or, for an operation on a pair,
-        the pair), the header's fields and buffers.
+        the pair), the header's fields and buffers; an operation on jobs is
+        given the handler's jobs before them.
     :param required: The fields a request has to have.
     :param optional: The fields it may have besides.
     :param buffers: How many buffers it takes.
@@ -84,11 +88,12 @@ class _Operation:
         place in the order: a detection refused there replaces no other.
     """
 
-    run: Callable[[Any, dict[str, Any], list[memoryview]], _Result]
+    run: Callable[..., _Result]
     required: tuple[str, ...] = ()
     optional: tuple[str, ...] = ()
     buffers: int = 0
     check: Callable[[dict[str, Any]], None] | None = None
+    jobs: bool = False
 
 
 def _number(value: object) -> object:
@@ -582,6 +587,188 @@ def _arrows(session: Session, header: dict[str, Any], _: list[memoryview]) -> _R
     return {}, [_Array("arrows", session.gradient_arrows(**values))]
 
 
+def _line_graph(session: Session, *_: object) -> _Result:
+    graph = session.line_graph()
+    arrays = [_Array("positions", graph.positions), _Array("links", graph.links)]
+    return {"types": list(graph.types)}, arrays
+
+
+#: The most candidates one comparison of a front end runs.
+_MAX_CANDIDATES = 200
+
+#: The most configurations of a search that an answer lists, the best first.
+_MAX_TRIALS = 50
+
+
+def _candidates(listed: object) -> list[Candidate]:
+    """Read the candidates of a request.
+
+    :raises AnalyzerError: If they are no list of detectors with their settings.
+    """
+    if not isinstance(listed, list) or not 0 < len(listed) <= _MAX_CANDIDATES:
+        raise AnalyzerError(f"candidates is a list of 1 to {_MAX_CANDIDATES}")
+    candidates = []
+    for entry in listed:
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("detector"), str)
+            and set(entry) <= {"detector", "preset", "values"}
+            and isinstance(entry.get("preset"), (str, type(None)))
+            and isinstance(entry.get("values", {}), dict)
+        ):
+            raise AnalyzerError(
+                f"a candidate has a detector and may have a preset and values, "
+                f"not {entry!r}"
+            )
+        candidates.append(Candidate(**entry))
+    return candidates
+
+
+def _space(given: object) -> dict[str, Range]:
+    """Read the search space of a request.
+
+    :raises AnalyzerError: If it is no dict of ranges by parameter name; what a
+        range holds is checked with the parameter it is for.
+    """
+    if not isinstance(given, dict) or not all(
+        isinstance(name, str)
+        and isinstance(entry, dict)
+        and set(entry) <= {"low", "high", "step"}
+        for name, entry in given.items()
+    ):
+        raise AnalyzerError("space holds low, high and step by parameter name")
+    return {name: Range(**entry) for name, entry in given.items()}
+
+
+def _search_space(session: Session, *_: object) -> _Result:
+    try:
+        ranges = search_space(session.detector)
+    except AnalyzerError:  # an added detector may have none
+        return {"detector": session.detector, "space": None}, []
+    return {
+        "detector": session.detector,
+        "space": {name: asdict(entry) for name, entry in ranges.items()},
+    }, []
+
+
+def _start_comparison(
+    jobs: Jobs, session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    values = {name: header[name] for name in ("repeats", "threshold") if name in header}
+    job = jobs.compare(session, _candidates(header["candidates"]), **values)
+    return {"job": job.id, "total": job.total}, []
+
+
+#: The fields of a request for a search.
+_SEARCH_FIELDS = ("strategy", "samples", "seed", "metric", "measure", "threshold")
+
+
+def _start_search(
+    jobs: Jobs, session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    values = {name: header[name] for name in _SEARCH_FIELDS if name in header}
+    space = _space(header["space"]) if "space" in header else None
+    job = jobs.search(session, space, **values)
+    return {"job": job.id, "total": job.total}, []
+
+
+def _entry(entry: ComparisonEntry) -> dict[str, Any]:
+    """Describe one entry of a comparison, without its lines."""
+    scores = entry.evaluation
+    covered = entry.coverage
+    return {
+        "detector": entry.candidate.detector,
+        "preset": entry.candidate.preset,
+        "parameters": {name: _number(v) for name, v in entry.parameters.items()},
+        "count": len(entry.lines),
+        "length": _number(entry.length),
+        "seconds": entry.seconds,
+        "evaluation": None
+        if scores is None
+        else {
+            name: _number(getattr(scores, name))
+            for name in ("precision", "recall", "f1", "sap")
+        },
+        "coverage": None
+        if covered is None
+        else {
+            name: _number(getattr(covered, name))
+            for name in ("precision", "recall", "f1")
+        },
+        "error": entry.error,
+    }
+
+
+def _trial(trial: Trial) -> dict[str, Any]:
+    return {
+        "values": {name: _number(v) for name, v in trial.values.items()},
+        **{
+            name: _number(getattr(trial, name))
+            for name in ("score", "precision", "recall", "f1", "lines")
+        },
+    }
+
+
+def _outcome(outcome: SearchOutcome) -> dict[str, Any]:
+    baseline = outcome.baseline
+    return {
+        "detector": outcome.detector,
+        "failed": outcome.failed,
+        "refused": outcome.error,
+        "baseline": None if baseline is None else _trial(baseline),
+        "trials": [_trial(trial) for trial in outcome.trials[:_MAX_TRIALS]],
+    }
+
+
+def _status(session: Session, job: Job | None, have: int) -> _Result:
+    """Describe a job: how far it has come and what it has found.
+
+    :param have: How many entries of a comparison the front end has the lines
+        of; only those of later ones are sent.
+    """
+    if job is None:
+        return {"job": None}, []
+    with job.lock:
+        described: dict[str, Any] = {
+            "job": job.id,
+            "kind": job.kind,
+            "state": job.state,
+            "done": job.done,
+            "total": job.total,
+            "failure": job.error,
+            "current_image": job.image is session._image_key(),
+        }
+        entries = list(job.entries)
+        outcome = job.outcome
+        best = job.best
+    if job.kind == "search":
+        described["best"] = _number(best)
+        described["result"] = None if outcome is None else _outcome(outcome)
+        return described, []
+    described["entries"] = [_entry(entry) for entry in entries]
+    described["first"] = have
+    arrays = [
+        _Array(f"lines{index}", entry.lines)
+        for index, entry in enumerate(entries)
+        if index >= have
+    ]
+    return described, arrays
+
+
+def _job(
+    jobs: Jobs, session: Session, header: dict[str, Any], _: list[memoryview]
+) -> _Result:
+    have = header.get("have", 0)
+    if type(have) is not int or have < 0:
+        raise AnalyzerError(f"have is a count, not {have!r}")
+    return _status(session, jobs.current, have)
+
+
+def _cancel_job(jobs: Jobs, *_: object) -> _Result:
+    jobs.cancel()
+    return {}, []
+
+
 def _calibration_of(calibration: Calibration) -> dict[str, Any]:
     """Describe the two cameras of a pair."""
     left, right = calibration.left, calibration.right
@@ -733,6 +920,19 @@ _PAIR_OPERATIONS = {
 
 
 _OPERATIONS = {
+    "line_graph": _Operation(_line_graph),
+    "search_space": _Operation(_search_space),
+    "start_comparison": _Operation(
+        _start_comparison,
+        ("candidates",),
+        ("repeats", "threshold"),
+        jobs=True,
+    ),
+    "start_search": _Operation(
+        _start_search, optional=("space", *_SEARCH_FIELDS), jobs=True
+    ),
+    "job": _Operation(_job, optional=("have",), jobs=True),
+    "cancel_job": _Operation(_cancel_job, jobs=True),
     "detector": _Operation(_detector),
     "set_detector": _Operation(_set_detector, ("detector",)),
     "load_image": _Operation(_load_image, optional=("array",), buffers=1),
@@ -936,6 +1136,11 @@ class RequestHandler:
         self._make_pair = None if isinstance(pair, Pair) else pair
         self._making = threading.Lock()
         self._turns = _Turns()
+        self._jobs = Jobs()
+
+    def close(self) -> None:
+        """End the comparison or search that runs for this handler's front end."""
+        self._jobs.cancel()
 
     def _the_pair(self) -> Pair:
         with self._making:
@@ -976,7 +1181,8 @@ class RequestHandler:
                 else:
                     session = self._session if side is None else getattr(pair, side)
                     with session.lock:
-                        result, arrays = operation.run(session, fields, views)
+                        given = (self._jobs,) if operation.jobs else ()
+                        result, arrays = operation.run(*given, session, fields, views)
             described = [
                 {
                     "name": array.name,

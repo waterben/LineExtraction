@@ -375,6 +375,32 @@ first needs it and kept until the image, the scale or the noise changes.
 `session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
 blur applied.
 
+## Edge segments and the line graph
+
+A detector that links edge pixels into segments before it fits lines, `LsdEL`,
+`LsdEP`, `LsdED` and `LsdES` among them, has the layer `edge_segments` besides
+its image layers: at each pixel the index of the segment it belongs to, -1
+outside every segment. As a picture, neighboring segments of the list get
+different colors.
+
+`session.line_graph()` says which lines are connected, with
+`le_lsd.LineGraphBuilder` and its default settings:
+
+```python
+graph = session.line_graph()
+graph.positions  # (n, 2), the image position of each node
+graph.types  # one name per node: "Endpoint", "Bend", "Corner", "L", "T", ...
+graph.links  # (k, 4), per line at a node: the node, then the line's point there
+```
+
+An `Endpoint` is where a line ends and meets no other, a `Bend` or `Corner`
+joins two pieces of one edge, and `L`, `T`, `Y`, `X` and `Multi` are junctions
+of different edges. After a detection the graph is built from the detector's own
+data; once steps have changed the lines, from the lines and the gradient of the
+prepared image. The library's [line graph
+report](../../docs/results/line-graph.md) says how good the
+junctions are.
+
 ## Comparing detectors
 
 `compare` runs several detectors on the prepared image of a session, each in a
@@ -932,6 +958,12 @@ profiles can hold NaN.
 | `evaluate` | [`threshold`] | `precision`, `recall`, `f1`, `sap`, `true_positives`, `false_positives`, `false_negatives`, `truth_count`; arrays `line_truth` of shape `(lines,)` and `truth_line` of shape `(truth_count,)`, `int32`, the partner's row or -1 |
 | `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, `values` of shape `(k, 5)` and `lines` of shape `(k, 6)`, `float64`: see [Matches](#matches) |
 | `compare_to_truth` | `truth`, `line`, both rows | array `values` of shape `(5,)`, `float64`, the distances signed |
+| `line_graph` | | `types`, one per node; arrays `positions` of shape `(n, 2)` and `links` of shape `(k, 4)`, `float64`: see [the line graph](#edge-segments-and-the-line-graph) |
+| `search_space` | | `detector`; `space`, `low`, `high` and `step` by parameter name, or null for a detector without a default space |
+| `start_comparison` | `candidates`, 1 to 200 dicts with `detector` and at will `preset` and `values`; [`repeats`], [`threshold`] | `job`, its number, and `total`: see [jobs](#jobs) |
+| `start_search` | [`space`], [`strategy`], [`samples`], [`seed`], [`metric`], [`measure`], [`threshold`], as [`search_parameters`](#parameter-search) takes them | `job` and `total` |
+| `job` | [`have`], how many entries of a comparison the lines are already held of | see [jobs](#jobs) |
+| `cancel_job` | | |
 
 `load_ground_truth` takes the content of a [ground truth](#ground-truth) file as
 its one buffer, never a path. `normalized` holds any of `image_width`,
@@ -945,6 +977,33 @@ the steps before it have changed the lines: ask for `lines` again.
 the points or the surface are then sampled where that move would put the line. The `shift`
 of `surface` itself is the range of the shifts, not a move; see
 [Usage](#usage) for its values.
+
+#### Jobs
+
+A comparison and a search take far longer than a request may. `start_comparison`
+and `start_search` check what they are given, fork the session and return; the
+work then runs on a thread of its own, and requests keep being answered. Ask for
+its progress with `job` and end it with `cancel_job`, which takes effect after
+the detection that runs. A handler holds one job: starting another ends the one
+before, and `RequestHandler.close()`, which the web server calls when a
+connection ends and the widget when it is closed, ends the last one.
+
+`job` answers `job`, null when none was ever started, and otherwise `kind`
+(`comparison` or `search`), `state` (`running`, `done`, `cancelled` or
+`failed`), `done`, `total`, `failure` (why it failed) and `current_image`, which
+is false once the image or its preprocessing has changed since the start.
+
+- A comparison answers `entries`, one per finished candidate: `detector`,
+  `preset`, `parameters`, `count`, `length`, `seconds`, `evaluation`
+  (`precision`, `recall`, `f1`, `sap`, or null without ground truth), `coverage`
+  (`precision`, `recall`, `f1`, or null) and `error` or null. `first` is the
+  `have` of the request, and the lines of the entry `i`, from `first` on, are the
+  array `lines{i}` of shape `(n, 6)`, so that a front end asks for each entry's
+  lines once.
+- A search answers `best`, the best score so far, and `result`, null until it
+  has ended: `detector`, `failed`, `refused` (the first refusal or null),
+  `baseline` and the best 50 `trials`, each with `values`, `score`, `precision`,
+  `recall`, `f1` and `lines`.
 
 ### Requests of a pair
 
@@ -1010,7 +1069,8 @@ detection.
 
 A `RequestHandler` runs one request at a time, so `handle` may be called from
 several threads. A request holds the session's lock, so a script or another
-handler that shares the session changes nothing in between.
+handler that shares the session changes nothing in between. A
+[job](#jobs) works on forks of the session and does not hold it.
 
 - Requests run in the order of the `handle` calls.
 - A `detect` that is still waiting when a newer `detect` arrives is answered as
@@ -1237,6 +1297,8 @@ The page at the server's address is one view on one session:
   and filter the lines, and **run tools**, as described below.
 - **Evaluate** the lines against ground truth, in the tab `Evaluate`, as
   [described below](#evaluating-against-ground-truth).
+- **Compare** detectors and **search** for better parameters, in the tab
+  `Compare`, as [described below](#comparing-and-searching).
 
 The file button, the status line, errors, the shown layer, the arrows and the
 pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
@@ -1250,7 +1312,8 @@ an upload too large for the server, the page says so and has to be reloaded.
 ### Display
 
 The choices of the section `Display` change what is drawn and nothing else:
-none of them detects, and none is stored.
+none of them detects, and none is stored. `line graph` asks the session which
+lines are connected.
 
 - **Image.** `image`, ticked at first, shows the image or the layer; without it
   the lines, arrows and grid stand on the dark background. `in color` draws the
@@ -1273,6 +1336,10 @@ none of them detects, and none is stored.
   the image and under the arrows and lines, 1, 2 or 5 times a power of ten
   image pixels apart and at least 50 screen pixels, so that zooming in makes
   them finer.
+- **Line graph.** `line graph`, off at first, draws [which lines are
+  connected](#edge-segments-and-the-line-graph): a white square where two pieces
+  of one edge meet, a magenta one where edges meet, and magenta strokes to the
+  lines that belong to it, with the counts of both below.
 - **View.** **Fit image** shows the whole image again, and **Zoom to line**
   brings the selected line into the middle, as large as it fits with a margin
   of 8 image pixels, at most 64 screen pixels per image pixel.
@@ -1437,6 +1504,28 @@ inspector: the lines of the matches before, those of the matches after and,
 where there are percentages, the errors with them. The captions name the image
 of the ground truth, escaped for LaTeX.
 
+### Comparing and searching
+
+The tab `Compare` widens the column beside the image.
+
+- **Detectors** to compare are ticked in a list, at first every detector that is
+  not a variant; `All` and `None` tick them. `preset` runs each with that preset
+  instead of the values the session holds for it, and `runs, the fastest counts`
+  repeats each detection. **Compare** starts, and each result appears when its
+  detector is done: lines, time, F1 of whole lines and of covered length, with
+  precision and recall in the row's tooltip. Ticking a row draws its lines over
+  the image in a color of its own, and **Use** chooses its detector and preset.
+- **Parameter search** lists the chosen detector's numbers and switches with
+  their default range, `low`, `high` and `step`; ticked ones are searched.
+  Ground truth has to be loaded in `Evaluate`. **Search** starts it, the status
+  states the best score so far, and the result lists the session's own values
+  and the best configurations; **Apply** sets one's values.
+
+**Cancel** ends either after the detection that runs. One of the two runs at a
+time, and the image can be tuned meanwhile; results of an image that has changed
+say so and their lines are no longer drawn. Ground truth, images and settings are
+those the session had when the job started.
+
 ### Working on the page
 
 What the page does, and that the shipped script is what the source builds to,
@@ -1445,8 +1534,8 @@ is specified in
 
 The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
 page itself there, the elements of the [views](#views-on-their-own) in
-`elements.ts`, the panels in `panels.ts`, and what both show with in the other
-modules. The committed
+`elements.ts`, the panels in `panels.ts`, the tab `Compare` and the line graph
+in `compare.ts`, and what they show with in the other modules. The committed
 `static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
@@ -1783,6 +1872,25 @@ of, with the same target of at most a fifth more. On four cores:
 
 `evaluate` reads every pair of a line and a truth line five times: for the
 partners, the scores and the three thresholds of `sap`.
+
+A comparison and a search run beside the requests, so a `detect` takes as long
+while one runs as it takes alone. The benchmark's times of this, on the same
+image and four cores, with `LsdEL`:
+
+| What | Time |
+| --- | --- |
+| `detect`, alone | 67 ms |
+| `detect`, while a comparison runs | 69 ms |
+| `detect`, while a parameter search runs | 67 ms |
+| A comparison of the 10 detectors without variants | 4.2 s |
+| A search of 100 configurations | 2.5 s |
+| `layer_image` of `edge_segments` | 30 ms |
+| `line_graph`, about 80,000 nodes | 590 ms |
+
+The line graph's time is `le_lsd.LineGraphBuilder`'s own; on
+`resources/windmill.jpg`, 2,726 lines, it is about 30 ms. It holds the
+session's lock, so with `line graph` switched on a click on a large image with
+very many lines waits for it. The switch is off at first.
 
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur

@@ -335,6 +335,7 @@ class _Socket(_Guarded, websocket.WebSocketHandler):
 
     def on_close(self) -> None:
         self.shared.sockets.discard(self)
+        self._requests.close()
 
     async def on_message(self, message: str | bytes) -> None:
         if self._broken:
