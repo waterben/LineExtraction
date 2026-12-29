@@ -63,6 +63,19 @@ included. These are the places where one is missing.
 
 ### Defects found while measuring
 
+- **OpenCV is built without its SIMD code and for size.** In
+  `tools/bazel/registry/modules/opencv`, `overlay/BUILD.bazel` reads
+  `config.get("dispatch", [])` where `overlay/opencv.bzl` names the list `dispatched`,
+  so the SSE4.1 and AVX2 code is compiled and never called, and `opencv.bzl` compiles
+  with `-Os`. Every build has this, the wheels too. Fix both, with the hashes in
+  `source.json`, run the tests, since results may differ in the last digits, and
+  measure the [run times](../results/thesis-runtime.md) again.
+- **Color edges add less than in the thesis.** The information gain of color over
+  gray edges is 0.3 to 2.1 points lower, and no change since the thesis release
+  explains it for Canny ([measured](../results/thesis-tables.md)).
+- **`eval_performance` names its rows by file name.** The Middlebury images are all
+  called `im0.png` and overwrite each other's values, so
+  `tools/scripts/prepare_mdb_benchmark.sh` renames the downloaded copies.
 - **`FdcGenericLR` with its default offset.** `pos` is -1, so the left and the right half
   read the same two rows. `createGenericLRFdc` passes 2.
 - **Gradient types in Python.** `FdcLBD` and `FdcGenericLR` take an array of another type
@@ -70,14 +83,6 @@ included. These are the places where one is missing.
 - **`LineConnect`.** It joins two lines that do not lie on one line, and returns the line
   between their far ends
   ([measured](../results/line-joining.md)).
-
-### New measurements
-
-- **Run times against the thesis.** Its tables are older than C++20, the removal of
-  `-ffast-math` and the fixes to the detectors. Repeat them on the machine it used.
-- **The tables of the thesis.** The programs in `evaluation/thesis` are here, but not
-  their results. Store the tables with the settings and images they were made with,
-  and note where they differ from the thesis.
 
 ## Other
 

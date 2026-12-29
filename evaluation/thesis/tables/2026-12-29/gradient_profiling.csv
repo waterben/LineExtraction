@@ -1,0 +1,13 @@
+Method;Time;
+Sobel (11x11);4.812ms;
+Sobel (13x13);5.611ms;
+Sobel (15x15);6.396ms;
+Gauss (11x11);4.647ms;
+Gauss (13x13);5.446ms;
+Gauss (15x15);6.281ms;
+QF_StG (11x11);32.438ms;
+QF_StG (13x13);35.339ms;
+QF_StG (15x15);38.305ms;
+SQF PO (11x11);22.427ms;
+SQF PO (13x13);23.588ms;
+SQF PO (15x15);24.416ms;

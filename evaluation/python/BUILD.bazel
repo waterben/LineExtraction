@@ -355,6 +355,40 @@ py_test(
     ],
 )
 
+# Averages of eval_performance's CSV files, for docs/results/thesis-runtime.md
+py_binary(
+    name = "runtime_summary",
+    srcs = ["tools/runtime_summary.py"],
+    main = "tools/runtime_summary.py",
+)
+
+py_test(
+    name = "test_runtime_summary",
+    srcs = [
+        "tests/test_runtime_summary.py",
+        "tools/runtime_summary.py",
+    ],
+    main = "tests/test_runtime_summary.py",
+    deps = ["@pip//pytest"],
+)
+
+# Differences between two tables of evaluation/thesis, for docs/results/thesis-tables.md
+py_binary(
+    name = "table_diff",
+    srcs = ["tools/table_diff.py"],
+    main = "tools/table_diff.py",
+)
+
+py_test(
+    name = "test_table_diff",
+    srcs = [
+        "tests/test_table_diff.py",
+        "tools/table_diff.py",
+    ],
+    main = "tests/test_table_diff.py",
+    deps = ["@pip//pytest"],
+)
+
 # 3D line reconstruction benchmark — stereo triangulation evaluation on MDB
 # Usage:
 #   bazel run //evaluation/python:reconstruction_benchmark

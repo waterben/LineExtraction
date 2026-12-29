@@ -25,13 +25,13 @@ constexpr float TH_HIGH = 0.012F;
 // =============================================================================
 
 /// @brief Generic edge segment detection performance task
-class Entry : public CVPerformanceTaskBase {
+class SegmentEntry : public CVPerformanceTaskBase {
   cv::Ptr<EsdBase<int>> edge_;
   Grad grad_{};
   Nms nms_{};
 
  public:
-  Entry(cv::Ptr<EsdBase<int>> edge, const std::string& n)
+  SegmentEntry(cv::Ptr<EsdBase<int>> edge, const std::string& n)
       : CVPerformanceTaskBase(n), edge_(std::move(edge)), grad_(), nms_() {}
 
  protected:
@@ -56,14 +56,14 @@ CVPerformanceTestPtr createSegmentPerformanceTest(const DataProviderList& provid
   Grad grad;
   float mag_th = static_cast<float>(grad.magnitudeThreshold(TH_LOW));
 
-  test->input_tasks.push_back(std::make_shared<Entry>(new EsdSimple<int>, "ESD Simple"));
-  test->input_tasks.push_back(std::make_shared<Entry>(new EsdDrawing<int>(10, 3, mag_th), "ESD Drawing"));
-  test->input_tasks.push_back(std::make_shared<Entry>(new EsdLinking<int>(10, 3, 3, mag_th), "ESD Linking"));
-  test->input_tasks.push_back(std::make_shared<Entry>(new EsdPattern<int>(10, 3, 3, mag_th), "ESD Pattern"));
+  test->input_tasks.push_back(std::make_shared<SegmentEntry>(new EsdSimple<int>, "ESD Simple"));
+  test->input_tasks.push_back(std::make_shared<SegmentEntry>(new EsdDrawing<int>(10, 3, mag_th), "ESD Drawing"));
+  test->input_tasks.push_back(std::make_shared<SegmentEntry>(new EsdLinking<int>(10, 3, 3, mag_th), "ESD Linking"));
+  test->input_tasks.push_back(std::make_shared<SegmentEntry>(new EsdPattern<int>(10, 3, 3, mag_th), "ESD Pattern"));
   test->input_tasks.push_back(
-      std::make_shared<Entry>(new EsdLinking<int, 8, true>(10, 3, 3, mag_th), "ESD Linking Corner"));
+      std::make_shared<SegmentEntry>(new EsdLinking<int, 8, true>(10, 3, 3, mag_th), "ESD Linking Corner"));
   test->input_tasks.push_back(
-      std::make_shared<Entry>(new EsdPattern<int, 8, true>(10, 3, 3, mag_th), "ESD Pattern Corner"));
+      std::make_shared<SegmentEntry>(new EsdPattern<int, 8, true>(10, 3, 3, mag_th), "ESD Pattern Corner"));
 
   return test;
 }
@@ -74,4 +74,4 @@ bool addSegment() {
   return true;
 }
 
-// bool segmentAdded = addSegment();
+bool segmentAdded = addSegment();

@@ -37,6 +37,11 @@ bazel run //evaluation/performance:eval_performance
 bazel run //evaluation/performance:eval_performance -- -r 50 -hp -ns
 ```
 
+Every benchmark is registered; `-f <name>` runs one of them, such as `-f LSD`.
+The run times on the machine of the thesis are compared with its tables in
+[Run Times Against the Thesis](../../docs/results/thesis-runtime.md) and stored in
+[`tables`](tables).
+
 ## Architecture
 
 The benchmark framework uses a registry pattern:
