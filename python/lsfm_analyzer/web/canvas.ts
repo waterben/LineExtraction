@@ -74,6 +74,8 @@ export const DISPLAY = {
   color: "#ffb000",
   length: 10,
   grid: false,
+  /** Whether the grid lies behind the image and reaches over the whole view. */
+  behind: false,
 };
 
 export type Display = typeof DISPLAY;
@@ -1249,14 +1251,16 @@ export class Canvas {
   }
 
   /**
-   * Draw the grid at round image coordinates, over the image alone: lines 1, 2
-   * or 5 times a power of ten pixels apart, those in view.
+   * Draw the grid at round image coordinates: lines 1, 2 or 5 times a power of
+   * ten pixels apart, those in view. Over the image they end at its edges;
+   * behind it they reach over the whole view.
    */
   private drawGrid(scale: number, left: number, top: number, ratio: number): void {
     if (!this.display.grid) {
       delete this.element.dataset.grid;
       return;
     }
+    const behind = this.display.behind;
     const gl = this.gl;
     const step = gridStep(this.view.scale);
     this.element.dataset.grid = String(step);
@@ -1269,18 +1273,21 @@ export class Canvas {
       room: number,
       add: (at: number) => void,
     ) => {
-      const first = Math.max(0, Math.ceil((-start / scale - 0.5) / step));
-      const last = Math.min(size - 1, (room - start) / scale - 0.5);
-      for (let at = first * step; at <= last; at += step) {
+      const inView = Math.ceil((-start / scale - 0.5) / step);
+      const first = behind ? inView : Math.max(0, inView);
+      const last = (room - start) / scale - 0.5;
+      const end = behind ? last : Math.min(size - 1, last);
+      for (let at = first * step; at <= end; at += step) {
         add(at);
       }
     };
-    across(this.width, left, this.element.width, (x) =>
-      ends.push(x, -0.5, x, this.height - 0.5),
-    );
-    across(this.height, top, this.element.height, (y) =>
-      ends.push(-0.5, y, this.width - 0.5, y),
-    );
+    // how far a line runs along the other axis, in image coordinates
+    const span = (size: number, start: number, room: number): [number, number] =>
+      behind ? [-start / scale - 0.5, (room - start) / scale - 0.5] : [-0.5, size - 0.5];
+    const [above, below] = span(this.height, top, this.element.height);
+    const [before, after] = span(this.width, left, this.element.width);
+    across(this.width, left, this.element.width, (x) => ends.push(x, above, x, below));
+    across(this.height, top, this.element.height, (y) => ends.push(before, y, after, y));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.grid);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ends), gl.STREAM_DRAW);
     const program = this.lineProgram;
@@ -1342,10 +1349,17 @@ export class Canvas {
       uniform(this.imageProgram, "map"),
       colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map)),
     );
+    if (this.display.behind) {
+      this.drawGrid(scale, left, top, ratio);
+      gl.useProgram(this.imageProgram);
+      gl.bindVertexArray(this.noLayout);
+    }
     if (this.display.image) {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this.drawGrid(scale, left, top, ratio);
+    if (!this.display.behind) {
+      this.drawGrid(scale, left, top, ratio);
+    }
 
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);

@@ -1437,6 +1437,7 @@ class TestProfiles:
 GRADIENT_LAYERS = ("gx", "gy", "mag")
 EDGE_LAYERS = ("gx", "gy", "dir", "mag", "edge_map")
 SEGMENT_LAYERS = ("gx", "gy", "mag", "edge_map", "segment_map")
+RESPONSE_LAYERS = (*EDGE_LAYERS, "even", "odd", "energy", "phase")
 
 #: The layers each detector offers, in its order.
 LAYERS = {
@@ -1450,7 +1451,12 @@ LAYERS = {
     "LsdED": EDGE_LAYERS,
     "LsdES": EDGE_LAYERS,
     "LsdHough": (*EDGE_LAYERS, "canny_map"),
-} | {name: EDGE_LAYERS for name in DETECTORS if name.startswith("LsdEL ")}
+} | {
+    # a quadrature filter gives its responses too, the other edge sources not
+    name: EDGE_LAYERS if name in ("LsdEL RMG", "LsdEL RCMG") else RESPONSE_LAYERS
+    for name in DETECTORS
+    if name.startswith("LsdEL ")
+}
 
 #: The detectors that link edge pixels also offer their edge segments, last.
 LINKING = tuple(
@@ -2743,6 +2749,76 @@ class TestGradientArrows:
     def test_no_arrows_without_an_image(self) -> None:
         with pytest.raises(AnalyzerError, match="no image"):
             Session().gradient_arrows()
+
+
+class TestPhaseArrows:
+    """Phase arrows are computed from a quadrature detector's layers."""
+
+    DETECTOR = "LsdEL QFSt Odd"
+
+    def detected(self) -> Session:
+        session = loaded(step_image())
+        session.set_detector(self.DETECTOR)
+        session.detect()
+        return session
+
+    def test_the_quadrature_detectors_list_the_responses(self) -> None:
+        names = [layer.name for layer in Session(self.DETECTOR).layers()]
+        assert names == list(LAYERS[self.DETECTOR])
+        assert {"even", "odd", "energy", "phase"} <= set(names)
+        assert "phase" not in [layer.name for layer in Session("LsdCC").layers()]
+
+    def test_they_are_those_of_the_library(self) -> None:
+        session = self.detected()
+        phase, energy, angle = (
+            np.asarray(session._layer(name), dtype=np.float64)
+            for name in ("phase", "energy", "dir")
+        )
+        np.testing.assert_array_equal(
+            session.phase_arrows(cell=4),
+            le_imgproc.angle_arrows(phase, energy, 4, 10.0, True),
+        )
+        np.testing.assert_array_equal(
+            session.phase_arrows(cell=4, direction=True),
+            le_imgproc.angle_arrows(phase + angle, energy, 4, 10.0, True),
+        )
+
+    def test_a_step_edge_has_the_phase_zero(self) -> None:
+        # blocks of 16 pixels: the one from column 112 has the edge in its middle,
+        # where the even responses of both sides cancel
+        arrows = self.detected().phase_arrows(cell=16, threshold=1)
+        x1, y1, x2, y2 = arrows.T
+        edge = (x1 + x2) / 2 == 119.5
+        assert edge.any()
+        assert (x2[edge] > x1[edge]).all()
+        assert np.abs(y2 - y1)[edge].max() < 0.01 * np.abs(x2 - x1)[edge].max()
+
+    def test_they_need_a_detection(self) -> None:
+        session = loaded(step_image())
+        session.set_detector(self.DETECTOR)
+        with pytest.raises(AnalyzerError, match="detect"):
+            session.phase_arrows()
+
+    def test_a_detector_without_a_phase_is_refused(self) -> None:
+        session = loaded(step_image())
+        session.detect()
+        with pytest.raises(AnalyzerError, match="no layer 'phase'"):
+            session.phase_arrows()
+
+    @pytest.mark.parametrize(
+        ("values", "message"),
+        [
+            ({"cell": 0}, "cell"),
+            ({"threshold": -1}, "threshold"),
+            ({"scaled": 1}, "scaled"),
+            ({"direction": "yes"}, "direction"),
+        ],
+    )
+    def test_a_faulty_value_is_refused(
+        self, values: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(AnalyzerError, match=message):
+            self.detected().phase_arrows(**values)
 
 
 def ramp_image() -> NDArray[np.uint8]:

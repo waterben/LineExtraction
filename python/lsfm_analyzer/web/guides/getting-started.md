@@ -19,8 +19,9 @@ change and inspect single lines and measure the result against ground truth.
 - The wheel zooms about the pointer, dragging pans.
 - `shown` draws the image or one of the detector's layers, such as the gradient
   magnitude. The pointer reads the position and value of a pixel.
-- `arrows` draws [the gradient](arrows.md).
-- `Display` chooses the colors, the line color, normals, marks and a grid.
+- `arrows` draws [the gradient or the phase](arrows.md).
+- `Display` chooses the colors, the line color, normals, marks and a grid, over
+  the image or behind it.
   **Fit image** and **Zoom to line** move the view. None of this detects again.
 
 ## Inspect and change a line

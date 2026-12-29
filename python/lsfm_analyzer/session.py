@@ -1927,6 +1927,64 @@ class Session:
         :raises AnalyzerError: If no image is loaded, a value is none of these,
             or the cell cuts the image into more than ten million blocks.
         """
+        size, least = self._arrow_blocks(cell, threshold, scaled)
+        gradient = self._sobel()
+        arrows = le_imgproc.gradient_arrows(
+            gradient.gx(),
+            gradient.gy(),
+            gradient.magnitude(),
+            size,
+            least,
+            bool(scaled),
+        )
+        return np.array(arrows, dtype=np.float32).reshape(-1, 4)
+
+    @_locked
+    def phase_arrows(
+        self,
+        *,
+        cell: int | np.integer[Any] = 1,
+        threshold: float = 10.0,
+        scaled: bool = True,
+        direction: bool = False,
+    ) -> NDArray[np.float32]:
+        """Compute arrows of the phase of a quadrature detector's responses.
+
+        One arrow per square block of pixels, at the mean of the phase of the
+        block's pixels, each weighted by its energy, as
+        ``le_imgproc.angle_arrows`` makes them. An arrow of phase 0, a step
+        edge, points right, one of a line, a phase of pi / 2 or -pi / 2, down or
+        up. It reads the layers ``phase`` and ``energy`` of the last detection,
+        and with ``direction`` the layer ``dir``.
+
+        :param cell: Width and height of a block in pixels, from 1 to 100.
+        :param threshold: A block has an arrow if its mean energy is above this,
+            at least 0.
+        :param scaled: Length by the block's mean energy, the longest as long as
+            a block is wide; without it every arrow is that long.
+        :param direction: Turn each arrow by the gradient direction of its
+            pixels, the sum of direction and phase.
+        :return: A new float32 array (n, 4): x1, y1, x2, y2 in pixels.
+        :raises AnalyzerError: As :meth:`layer_image`, such as for a detector
+            without these layers or without a detection, or if a value is none
+            of these, or the cell cuts the image into more than ten million
+            blocks.
+        """
+        size, least = self._arrow_blocks(cell, threshold, scaled)
+        if not isinstance(direction, (bool, np.bool_)):
+            raise AnalyzerError(f"direction is true or false, not {direction!r}")
+        angle = np.asarray(self._layer("phase"), dtype=np.float64)
+        if direction:
+            angle = angle + np.asarray(self._layer("dir"), dtype=np.float64)
+        arrows = le_imgproc.angle_arrows(
+            angle, self._layer("energy"), size, least, bool(scaled)
+        )
+        return np.array(arrows, dtype=np.float32).reshape(-1, 4)
+
+    def _arrow_blocks(
+        self, cell: int | np.integer[Any], threshold: float, scaled: bool
+    ) -> tuple[int, float]:
+        """Check the values of arrows and give the cell and the threshold."""
         if not (_inside(cell, _MAX_CELL + 1) and cell >= 1):
             raise AnalyzerError(
                 f"cell is a whole number from 1 to {_MAX_CELL}, not {cell!r}"
@@ -1944,16 +2002,7 @@ class Session:
                 f"cell {size} cuts the image into {blocks} blocks, more than "
                 f"{_MAX_ARROWS}: take a larger cell"
             )
-        gradient = self._sobel()
-        arrows = le_imgproc.gradient_arrows(
-            gradient.gx(),
-            gradient.gy(),
-            gradient.magnitude(),
-            size,
-            least,
-            bool(scaled),
-        )
-        return np.array(arrows, dtype=np.float32).reshape(-1, 4)
+        return size, least
 
     @_changing
     def load_ground_truth(

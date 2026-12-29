@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file test_gradient_arrows.cpp
-/// @brief Tests of gradient_arrows on gradient images with known means.
+/// @brief Tests of gradient_arrows and angle_arrows on images with known means.
 
 #include <imgproc/gradient_arrows.hpp>
 #include <opencv2/core.hpp>
@@ -137,6 +137,50 @@ TEST(GradientArrowsTest, RejectsImagesThatDoNotFit) {
   EXPECT_THROW(lsfm::gradient_arrows(a, a, cv::Mat::zeros(5, 4, CV_32F), 1, 10, true), std::invalid_argument);
   EXPECT_THROW(lsfm::gradient_arrows(cv::Mat::zeros(4, 4, CV_8U), a, a, 1, 10, true), std::invalid_argument);
   EXPECT_THROW(lsfm::gradient_arrows(a, cv::Mat::zeros(4, 4, CV_32FC3), a, 1, 10, true), std::invalid_argument);
+}
+
+TEST(AngleArrowsTest, AnArrowRunsAlongTheAngleScaledByTheLargestWeight) {
+  const float quarter = static_cast<float>(CV_PI / 2);
+  const cv::Mat angle = (cv::Mat_<float>(1, 3) << 0, quarter, 0);
+  const cv::Mat weight = (cv::Mat_<float>(1, 3) << 40, 20, 5);
+
+  const cv::Mat arrows = lsfm::angle_arrows(angle, weight, 1, 10, true);
+
+  ASSERT_EQ(arrows.rows, 2);
+  expect_arrow(arrows, 0, {-0.5F, 0.0F, 0.5F, 0.0F});
+  const cv::Vec4f down = arrow(arrows, 1);
+  EXPECT_NEAR(down[0], 1.0F, 1e-6F);
+  EXPECT_NEAR(down[1], -0.25F, 1e-6F);
+  EXPECT_NEAR(down[3], 0.25F, 1e-6F);
+}
+
+TEST(AngleArrowsTest, AnglesOnBothSidesOfAFullTurnDoNotCancel) {
+  const double near = CV_PI - 0.1;
+  const cv::Mat angle = (cv::Mat_<double>(1, 2) << near, -near);
+  const cv::Mat weight(1, 2, CV_32F, cv::Scalar(3));
+
+  const cv::Mat arrows = lsfm::angle_arrows(angle, weight, 2, 0, false);
+
+  ASSERT_EQ(arrows.rows, 1);
+  const cv::Vec4f left = arrow(arrows, 0);
+  EXPECT_NEAR(left[0], 1.5F, 1e-5F);
+  EXPECT_NEAR(left[2], -0.5F, 1e-5F);
+  EXPECT_NEAR(left[1], 0.0F, 1e-5F);
+}
+
+TEST(AngleArrowsTest, AnglesThatCancelAndWeightlessBlocksHaveNoArrow) {
+  const cv::Mat angle = (cv::Mat_<float>(1, 4) << 0, static_cast<float>(CV_PI), 1, 1);
+  const cv::Mat weight = (cv::Mat_<float>(1, 4) << 8, 8, 0, 0);
+
+  EXPECT_EQ(lsfm::angle_arrows(angle, weight, 2, -1, true).rows, 0);
+}
+
+TEST(AngleArrowsTest, RejectsImagesThatDoNotFit) {
+  const cv::Mat a = cv::Mat::zeros(4, 4, CV_32F);
+  EXPECT_THROW(lsfm::angle_arrows(a, a, 0, 10, true), std::invalid_argument);
+  EXPECT_THROW(lsfm::angle_arrows(a, cv::Mat::zeros(4, 5, CV_32F), 1, 10, true), std::invalid_argument);
+  EXPECT_THROW(lsfm::angle_arrows(cv::Mat::zeros(4, 4, CV_16S), a, 1, 10, true), std::invalid_argument);
+  EXPECT_THROW(lsfm::angle_arrows(a, cv::Mat::zeros(4, 4, CV_8U), 1, 10, true), std::invalid_argument);
 }
 
 }  // namespace

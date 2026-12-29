@@ -12,7 +12,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 
 #ifndef USE_PERIODIC_FFT
 #  error "the frequency domain filters of the variants use the periodic FFT"
@@ -70,4 +72,34 @@ TYPED_TEST(ElVariant, FindsTheSidesOfASquare) {
     EXPECT_TRUE(follows(segments, vertical, 31.5)) << (vertical ? "left" : "top");
     EXPECT_TRUE(follows(segments, vertical, 95.5)) << (vertical ? "right" : "bottom");
   }
+}
+
+TYPED_TEST(ElVariant, GivesTheResponsesOfAQuadratureFilterAsLayers) {
+  TypeParam detector;
+  const cv::Mat image = square(std::is_same_v<TypeParam, Variants::Rcmg> ? CV_8UC3 : CV_8U);
+  detector.detect(image);
+
+  const bool gradient = std::is_same_v<TypeParam, Variants::Rmg> || std::is_same_v<TypeParam, Variants::Rcmg>;
+  for (const std::string name : {"even", "odd", "energy", "phase"}) {
+    const auto& entries = detector.imageDataDescriptor();
+    const bool listed =
+        std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return entry.name == name; });
+    EXPECT_EQ(listed, !gradient) << name;
+    const cv::Mat layer = detector.imageData(name);
+    EXPECT_EQ(layer.empty(), gradient) << name;
+    if (!gradient) {
+      EXPECT_EQ(layer.size(), image.size()) << name;
+    }
+  }
+  ASSERT_EQ(detector.imageData().size(), detector.imageDataDescriptor().size());
+  if (gradient) return;
+
+  // the phase is that of the two responses
+  cv::Mat even, odd, phase;
+  detector.imageData("even").convertTo(even, CV_64F);
+  detector.imageData("odd").convertTo(odd, CV_64F);
+  detector.imageData("phase").convertTo(phase, CV_64F);
+  const int row = 48, column = 32;
+  EXPECT_NEAR(phase.at<double>(row, column), std::atan2(even.at<double>(row, column), odd.at<double>(row, column)),
+              1e-3);
 }

@@ -6,6 +6,11 @@ Interactive Qt-based GUI application for comprehensive line detection analysis, 
 [← Back to Apps](../README.md)
 <!-- help:end-ignore -->
 
+This is the legacy Line Analyzer. It stays, under [its license](#license), which
+is less permissive than the libraries': it uses QCustomPlot (GPL v3). The MIT
+licensed [web version](../../python/lsfm_analyzer/README.md) is the one to build
+on.
+
 ## Overview
 
 Line Analyzer is a sophisticated tool for:

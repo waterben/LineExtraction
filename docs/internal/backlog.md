@@ -91,10 +91,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Phase arrows and quadrature layers.** The application draws arrows at the
-  phase, and at phase and direction, and shows the responses of the quadrature
-  detectors, such as energy and phase. The bindings give none of them, so the
-  page draws gradient arrows and the layers of `le_lsd` alone.
 - **The example generator and the images disagree.**
   `tools/scripts/generate_example_gt.py` writes `example_lines.png`,
   `example_challenge.png` and their ground truth under `resources/datasets`,
@@ -118,7 +114,7 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth
-  fixing if the web version replaces it.
+  fixing: the application stays as a legacy app, beside the web version.
 - **The two York Urban scripts write different photos into one folder.** The
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with

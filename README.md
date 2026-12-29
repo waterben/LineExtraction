@@ -104,6 +104,8 @@ The project includes an interactive GUI application for line detection analysis:
 **Line Analyzer** ([`apps/line_analyzer/`](apps/line_analyzer/README.md)):
 
 - Qt-based interactive GUI for comprehensive line analysis
+- A legacy application under GPL v3 terms (QCustomPlot), which stays beside the
+  web version below
 - Real-time parameter tuning and algorithm comparison
 - Profile analysis and precision optimization
 - Support for multiple detection algorithms (LSD variants, Phase Congruency, SUSAN, etc.)

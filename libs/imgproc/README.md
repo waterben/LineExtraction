@@ -166,6 +166,12 @@ gx, gy and the magnitude have one size and one channel of `int16`, `int32`,
 `float32` or `float64`; another type or size, or a cell below 1, throws
 `std::invalid_argument`.
 
+`angle_arrows(angle, weight, cell, threshold, scaled)` draws an angle of each
+pixel in the same way, such as the phase of a quadrature filter with its energy
+as weight. A block's angle is that of the sum of its unit vectors, each weighted
+by its weight, and its mean weight takes the place of the magnitude and of the
+gradient's length. An angle of 0 points right, pi / 2 down.
+
 ### Interpolation
 
 Sub-pixel value interpolation with various methods.
@@ -377,7 +383,7 @@ cv::Mat_<float> g2 = lsfm::gaussianD2<float>(5, 3.0f);
 | `derivative_gradient.hpp` | Derivative-based gradient implementation |
 | `magnitude.hpp` | Magnitude operators (L1, L2, L2²) |
 | `direction.hpp` | Direction computation (precise, fast) |
-| `gradient_arrows.hpp` | One arrow per block along the mean gradient |
+| `gradient_arrows.hpp` | One arrow per block along the mean gradient or angle |
 | `laplace.hpp` | Laplacian operators |
 
 ### Interpolation

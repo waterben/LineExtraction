@@ -32,6 +32,7 @@ it jump to a neighboring one.
 | `interpolation` | `bilinear` | how values between pixels are read; the nearest modes seldom move a line |
 | `selected_only` | off | the selected line alone |
 | `source` | `sobel` | the Sobel magnitude, or `mag`, the detector's layer |
+| `search` | `l-bfgs-b` | how the position is searched; `bfgs` and `cg` only in bindings built with cppoptlib, which the released ones are not |
 | `auto_rotation` | off | the rotation range follows the detector's gradient kernel size instead |
 | `step` | 1 | pixels between two samples along a line |
 | `points` | 0 | number of samples along a line, 0 to use `step` |

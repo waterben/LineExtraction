@@ -152,7 +152,9 @@ surface while it is not shown.
 ### Requirement: Gradient arrows are drawn over the image
 The front end SHALL draw the gradient arrows over the image on request, with
 values for the block size, the threshold and the scaling, and SHALL keep them
-with the image through zoom, pan, a detection and a change of the image.
+with the image through zoom, pan, a detection and a change of the image. It
+SHALL let a person choose the phase of the last detection, or that phase turned
+by the gradient direction, in place of the gradient, where the detector has one.
 
 #### Scenario: Arrows are switched on and off
 - **WHEN** a person switches the arrows on, and then off
@@ -161,6 +163,14 @@ with the image through zoom, pan, a detection and a change of the image.
 #### Scenario: A blur is set
 - **WHEN** the arrows are on and the preprocessing changes
 - **THEN** they are those of the new prepared image
+
+#### Scenario: The phase of a quadrature detector
+- **WHEN** a person chooses the phase with a quadrature detector
+- **THEN** the arrows are those of its phase, and follow every new detection
+
+#### Scenario: A detector without a phase
+- **WHEN** a person chooses the phase with a detector that has none
+- **THEN** the page says so and the gradient arrows stay
 
 ### Requirement: The full profile of a selected line is shown
 The front end SHALL draw the mean and deviation across the selected line, the
@@ -221,11 +231,15 @@ The front end SHALL let a person choose the color of the lines, hide them, and s
 - **THEN** the lines are drawn in it
 
 ### Requirement: A grid can be drawn over the image
-The front end SHALL draw on request a grid at round image coordinates over the image and under the lines.
+The front end SHALL draw on request a grid at round image coordinates over the image and under the lines, or behind the image and over the whole view.
 
 #### Scenario: The grid follows the zoom
 - **WHEN** a person turns on the grid and zooms in
 - **THEN** the grid's lines stay at round image coordinates, with a finer step where there is room
+
+#### Scenario: The grid behind the image
+- **WHEN** a person puts the grid behind the image
+- **THEN** it shows around the image and where the image is hidden
 
 ### Requirement: What a tool shows is drawn
 The front end SHALL draw the tables, plots and pictures of a tool with the
