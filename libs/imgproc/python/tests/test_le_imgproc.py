@@ -836,6 +836,15 @@ class TestGeometricOperators:
         result = op.apply_copy(img)
         assert result.shape == (64, 64)
 
+    def test_rotate_turns_the_image(self) -> None:
+        # a quarter turn about the middle of a square moves a bright row to a column
+        op = le_imgproc.RotateOperator(angle=np.pi / 2, pivot_x=4, pivot_y=4)
+        img = np.zeros((9, 9), dtype=np.uint8)
+        img[1, :] = 255
+        result = op.apply_copy(img)
+        assert result[:, 1].mean() > 200
+        assert result[1, 4] < 50
+
     def test_rotate_f64(self) -> None:
         op = le_imgproc.RotateOperator_f64(angle=0.1)
         img = np.random.randint(0, 256, (64, 64), dtype=np.uint8)

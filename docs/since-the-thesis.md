@@ -123,6 +123,8 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
 - **Stereo and motion matchers:** the distance thresholds, which were ignored, apply,
   and angles around 0 degrees match
   ([104](https://github.com/waterben/LineExtraction/pull/104)).
+- **`RotateOperator`** turns its image. It left the image as it was, also in the
+  release ([tables of the thesis](results/thesis-tables.md)).
 - **Interpolation outside the image** takes the value of the border instead of
   extrapolating. Rounding to the nearest pixel, which LBD uses, always did
   ([104](https://github.com/waterben/LineExtraction/pull/104)).

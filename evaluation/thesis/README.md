@@ -43,6 +43,11 @@ from the thesis.
 Most programs run for minutes on their default images, and `eval_image_denoise` and `eval_gradient_orientation` write
 thousands of images. Start with one image to see what a program does.
 
+## Stored Tables
+
+[`tables`](tables) holds the tables of the last run and the thesis' values;
+[Tables of the Thesis](../../docs/results/thesis-tables.md) compares them.
+
 ## See Also
 
 - [Thesis examples](../../examples/thesis/README.md) — The figures of the thesis

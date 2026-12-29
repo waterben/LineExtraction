@@ -20,7 +20,7 @@ namespace fs = std::filesystem;
 
 /// @brief Generic threshold performance task wrapper
 template <class FT>
-class Entry : public CVPerformanceTaskBase {
+class ThresholdEntry : public CVPerformanceTaskBase {
   cv::Ptr<FilterI<uchar>> filter_;
   cv::Ptr<Threshold<FT>> threshold_;
   FilterResults filterRes_{};
@@ -28,9 +28,9 @@ class Entry : public CVPerformanceTaskBase {
   std::string resName_{};
 
  public:
-  Entry() : CVPerformanceTaskBase(""), filterRes_(), thresholdRes_(), resName_() {}
+  ThresholdEntry() : CVPerformanceTaskBase(""), filterRes_(), thresholdRes_(), resName_() {}
 
-  Entry(cv::Ptr<FilterI<uchar>> filter, cv::Ptr<Threshold<FT>> threshold, const std::string& n, int flags = 0)
+  ThresholdEntry(cv::Ptr<FilterI<uchar>> filter, cv::Ptr<Threshold<FT>> threshold, const std::string& n, int flags = 0)
       : CVPerformanceTaskBase(n, flags),
         filter_(std::move(filter)),
         threshold_(std::move(threshold)),
@@ -79,25 +79,25 @@ CVPerformanceTestPtr createThresholdPerformanceTest(const DataProviderList& prov
 
   using FT = float;
 
-  test->input_tasks.push_back(std::make_shared<Entry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
-                                                          new GlobalThreshold<FT, ThresholdOtsu<FT, 256>>(1141),
-                                                          "Otsu_G"));
+  test->input_tasks.push_back(
+      std::make_shared<ThresholdEntry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
+                                           new GlobalThreshold<FT, ThresholdOtsu<FT, 256>>(1141), "Otsu_G"));
+
+  test->input_tasks.push_back(std::make_shared<ThresholdEntry<FT>>(
+      new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
+      new LocalThresholdTiles<FT, ThresholdOtsu<FT, 256>>(3, 3, 1141), "Otsu_LTiles4"));
+
+  test->input_tasks.push_back(std::make_shared<ThresholdEntry<FT>>(
+      new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
+      new LocalThresholdTiles<FT, ThresholdOtsu<FT, 256>>(10, 10, 1141), "Otsu_LTiles10"));
+
+  test->input_tasks.push_back(std::make_shared<ThresholdEntry<FT>>(
+      new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
+      new LocalThreshold<FT, ThresholdOtsu<FT, 256>>(30, 30, true, 1141), "Otsu_LWindow"));
 
   test->input_tasks.push_back(
-      std::make_shared<Entry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
-                                  new LocalThresholdTiles<FT, ThresholdOtsu<FT, 256>>(3, 3, 1141), "Otsu_LTiles4"));
-
-  test->input_tasks.push_back(
-      std::make_shared<Entry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
-                                  new LocalThresholdTiles<FT, ThresholdOtsu<FT, 256>>(10, 10, 1141), "Otsu_LTiles10"));
-
-  test->input_tasks.push_back(
-      std::make_shared<Entry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
-                                  new LocalThreshold<FT, ThresholdOtsu<FT, 256>>(30, 30, true, 1141), "Otsu_LWindow"));
-
-  test->input_tasks.push_back(std::make_shared<Entry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
-                                                          new DynamicThreshold<FT, ThresholdOtsu<FT, 256>>(5, 1141),
-                                                          "Otsu_D"));
+      std::make_shared<ThresholdEntry<FT>>(new DerivativeGradient<uchar, short, FT, FT, SobelDerivative>,
+                                           new DynamicThreshold<FT, ThresholdOtsu<FT, 256>>(5, 1141), "Otsu_D"));
 
   return test;
 }
@@ -108,4 +108,4 @@ bool addThreshold() {
   return true;
 }
 
-// bool thresholdAdded = addThreshold();
+bool thresholdAdded = addThreshold();

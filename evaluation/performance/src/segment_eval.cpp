@@ -26,14 +26,14 @@ constexpr float TH_HIGH = 0.012F;
 
 /// @brief Generic segment evaluation (NFA) performance task
 template <class EVAL>
-class Entry : public CVPerformanceTaskBase {
+class SegEvalEntry : public CVPerformanceTaskBase {
   EVAL eval_;
   Grad grad_{};
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
 
  public:
-  Entry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
+  SegEvalEntry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
       : CVPerformanceTaskBase(n), eval_(list), grad_(), nms_(), edge_() {}
 
  protected:
@@ -63,9 +63,9 @@ CVPerformanceTestPtr createSegEvalPerformanceTest(const DataProviderList& provid
   auto test = std::make_shared<CVPerformanceTest>(provider, "SegEval");
 
   test->input_tasks.push_back(
-      std::make_shared<Entry<NfaContrast<int, float, index_type, std::map<int, float>>>>("NFA Contrast"));
-  test->input_tasks.push_back(std::make_shared<Entry<NfaBinom<short, float, index_type>>>("NFA Binom"));
-  test->input_tasks.push_back(std::make_shared<Entry<NfaBinom2<short, float, index_type>>>("NFA Binom2"));
+      std::make_shared<SegEvalEntry<NfaContrast<int, float, index_type, std::map<int, float>>>>("NFA Contrast"));
+  test->input_tasks.push_back(std::make_shared<SegEvalEntry<NfaBinom<short, float, index_type>>>("NFA Binom"));
+  test->input_tasks.push_back(std::make_shared<SegEvalEntry<NfaBinom2<short, float, index_type>>>("NFA Binom2"));
 
   return test;
 }
@@ -76,4 +76,4 @@ bool addSegEval() {
   return true;
 }
 
-// bool segEvalAdded = addSegEval();
+bool segEvalAdded = addSegEval();

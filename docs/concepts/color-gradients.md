@@ -8,6 +8,7 @@ thesis: changed
 reports:
   - color-gradient
   - color-morphological-gradient
+  - thesis-tables
 not_measured: The color morphological gradient is scored against marked lines only as a variant of LsdEL.
 ---
 # Color gradients
