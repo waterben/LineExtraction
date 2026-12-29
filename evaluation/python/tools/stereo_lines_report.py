@@ -338,9 +338,7 @@ def helper_table(scenes: list[Path], truth_root: Path) -> str:
                 np.array([segment.end_points() for segment in side]).reshape(-1, 4)
                 for side in (result.segments_left, result.segments_right)
             ]
-            disparity = _foreground(
-                read_pfm(truth_root / scene.name / "disp0GT.pfm")
-            )
+            disparity = _foreground(read_pfm(truth_root / scene.name / "disp0GT.pfm"))
             truth = truths(segments[0], disparity)
             matches += len(result.matches)
             correct += sum(

@@ -88,6 +88,38 @@ py_test(
     ],
 )
 
+# Joining lines and filtering them by NFA, the tables of docs/results/line-joining.md
+py_binary(
+    name = "line_joining_report",
+    srcs = ["tools/line_joining_report.py"],
+    data = [
+        "//resources/datasets:ground_truth",
+        "//resources/datasets:york_urban",
+    ],
+    main = "tools/line_joining_report.py",
+    deps = [
+        "//libs/algorithm/python:le_algorithm_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+    ],
+)
+
+# 3D lines of several views on the synthetic scene, the tables of docs/results/multiview-lines.md
+py_binary(
+    name = "multiview_report",
+    srcs = ["tools/multiview_report.py"],
+    main = "tools/multiview_report.py",
+    deps = [
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
+        "@pip//numpy",
+    ],
+)
+
 # LBD descriptor benchmark — accuracy + runtime across HPatches sequences
 # Usage:
 #   bazel run //evaluation/python:lbd_benchmark

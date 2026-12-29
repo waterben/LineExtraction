@@ -48,10 +48,13 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   ([170](https://github.com/waterben/LineExtraction/pull/170)). The
   [Qt application](../apps/line_analyzer/README.md) stays beside it as a legacy
   application, under its GPL terms.
-- **Significance and joining of lines:** how unlikely each line is by chance, and a
-  search that joins the pieces of a line
+- **[Significance and joining of lines](concepts/line-joining.md):** how unlikely each
+  line is by chance, and a search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),
   [141](https://github.com/waterben/LineExtraction/pull/141)).
+- **[3D lines from several views](concepts/multiview-lines.md):** `MultiviewStereo` builds
+  a line from its segments in two or more views with known cameras
+  ([36](https://github.com/waterben/LineExtraction/pull/36)).
 - **[Stereo reconstruction in Python](concepts/stereo-lines.md):**
   `reconstruct_lines_stereo` and the analyzer's `Pair` match and triangulate the lines
   of a stereo pair, which the [Line Analyzer shows in the
