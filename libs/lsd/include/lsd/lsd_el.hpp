@@ -100,6 +100,23 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
     imageData_.clear();
   }
 
+  static DataDescriptor describeData() {
+    DataDescriptor dsc{
+        {"gx", "Gradient in x direction"},
+        {"gy", "Gradient in y direction"},
+        {"dir", "Gradient direction"},
+        {"mag", "Gradient magnitude"},
+        {"edge_map", "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"},
+    };
+    if constexpr (requires(const ESOURCE& source) { source.responseFilter().phase(); }) {
+      dsc.push_back({"even", "Even response of the quadrature filter"});
+      dsc.push_back({"odd", "Magnitude of the odd response of the quadrature filter"});
+      dsc.push_back({"energy", "Local energy, from the even and the odd response"});
+      dsc.push_back({"phase", "Local phase in radians, atan2(even, odd)"});
+    }
+    return dsc;
+  }
+
   using LsdBase<FT, LPT>::endPoints_;
   using LsdBase<FT, LPT>::lineSegments_;
 
@@ -219,13 +236,7 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
   }
 
   virtual const DataDescriptor& imageDataDescriptor() const final {
-    static const DataDescriptor dsc{
-        {"gx", "Gradient in x direction"},
-        {"gy", "Gradient in y direction"},
-        {"dir", "Gradient direction"},
-        {"mag", "Gradient magnitude"},
-        {"edge_map", "Edge map, indicating if pixel is on edge or not (also giving direction 0-7)"},
-    };
+    static const DataDescriptor dsc = describeData();
     return dsc;
   }
 
@@ -239,6 +250,13 @@ class LsdEL : public LsdExt<FT, LPT, PT> {
     if (name == "dir") return esource_.direction();
     if (name == "mag") return esource_.magnitude();
     if (name == "edge_map") return esource_.directionMap();
+    // the responses of a quadrature filter
+    if constexpr (requires { esource_.responseFilter().phase(); }) {
+      if (name == "even") return esource_.responseFilter().even();
+      if (name == "odd") return esource_.responseFilter().odd();
+      if (name == "energy") return esource_.responseFilter().energy();
+      if (name == "phase") return esource_.responseFilter().phase();
+    }
     return cv::Mat();
   }
 

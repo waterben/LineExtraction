@@ -610,13 +610,24 @@ def _surface(session: Session, header: dict[str, Any], _: list[memoryview]) -> _
     return fields, [_Array("values", surface.values)]
 
 
-#: The fields of an arrows request.
+#: The fields of an arrows request that the methods take.
 _ARROW_FIELDS = ("cell", "threshold", "scaled")
+
+#: What the arrows of a request show, the gradient where it names none.
+_ARROW_SOURCES = ("gradient", "phase", "phase_direction")
 
 
 def _arrows(session: Session, header: dict[str, Any], _: list[memoryview]) -> _Result:
     values = {name: header[name] for name in _ARROW_FIELDS if name in header}
-    return {}, [_Array("arrows", session.gradient_arrows(**values))]
+    source = header.get("source", "gradient")
+    if source not in _ARROW_SOURCES:
+        offered = ", ".join(_ARROW_SOURCES)
+        raise AnalyzerError(f"source is one of {offered}, not {source!r}")
+    if source == "gradient":
+        arrows = session.gradient_arrows(**values)
+    else:
+        arrows = session.phase_arrows(**values, direction=source == "phase_direction")
+    return {}, [_Array("arrows", arrows)]
 
 
 def _line_graph(session: Session, *_: object) -> _Result:
@@ -993,7 +1004,7 @@ _OPERATIONS = {
         _line_samples, ("line", "positions", "offsets"), _SAMPLE_FIELDS
     ),
     "surface": _Operation(_surface, ("line",), _SURFACE_FIELDS),
-    "arrows": _Operation(_arrows, optional=_ARROW_FIELDS),
+    "arrows": _Operation(_arrows, optional=(*_ARROW_FIELDS, "source")),
     "preview_line": _Operation(_preview_line, ("line",), _MOVE_FIELDS),
     "move_line": _Operation(_move_line, ("line",), _MOVE_FIELDS),
     "set_line": _Operation(_set_line, ("line", "endpoints")),

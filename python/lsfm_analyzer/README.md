@@ -133,6 +133,33 @@ one arrow along its mean gradient, from the darker to the brighter side,
 centered on the block and at most as long as the block is wide. With
 `scaled=False` every arrow is that long.
 
+A detector with a quadrature filter, the `LsdEL` variants with `QFSt`, `SQ`,
+`SQF`, `SQLGF` or a phase congruency (`PC...`), gives the responses as layers
+too, `even`, `odd`, `energy` and `phase`, and their phase can be drawn as arrows:
+
+```python
+session.set_detector("LsdEL QFSt Odd")
+session.detect()
+arrows = session.phase_arrows(cell=8, threshold=10, direction=False)
+```
+
+A block's arrow is at the mean phase of its pixels, each weighted by its energy,
+as [`le_imgproc.angle_arrows`](../../libs/imgproc/python/README.md#gradient-arrows)
+makes them. It is kept if the block's mean energy is above `threshold`, in the
+filter's own units, so a value that suits one filter can be high or low for
+another. A step edge has the phase 0 and points right, a line has the phase
+pi / 2 or -pi / 2 and points down or up; `direction=True` turns each arrow by
+the gradient direction, so that a step edge points as its gradient does.
+
+The first read of the phase after a detection computes it and the energy. With
+`LsdEL QFSt Odd`, release bindings and `cell` 8, on four cores of a cloud
+machine (2026-12-28):
+
+| Image | Detection | Phase arrows, first | Again | Gradient arrows |
+| --- | --- | --- | --- | --- |
+| windmill | 42 ms | 5 ms | 2 ms | under 1 ms |
+| windmill scaled to 2.2 MP | 650 ms | 72 ms | 30 ms | 7 ms |
+
 The values at single points of a line, and a profile with another sampling:
 
 ```python
@@ -823,6 +850,7 @@ session.run_tool("Filter by significance", {"mode": "best", "count": 100})
 | Tool | Value (default) | Meaning |
 | --- | --- | --- |
 | `Optimize position` | `shift` (1), `rotation` (1) | how far a line may move, in pixels and degrees either way |
+| | `search` (`l-bfgs-b`) | `bfgs`, `l-bfgs-b` or `cg`; bindings built without `--//tools/bazel/features:cppoptlib=true`, as the released ones, have `l-bfgs-b` alone, and ones with it start at `bfgs` |
 | | `interpolation` (`bilinear`) | `nearest`, `nearest_round`, `bilinear` or `bicubic`; the nearest ones seldom move a line |
 | | `selected_only` (false) | the selected line alone; without one the run is refused |
 | | `source` (`sobel`) | the linear Sobel magnitude, or `mag`, the detector's layer |
@@ -966,7 +994,7 @@ profiles can hold NaN.
 | `csv` | | array `text`, the CSV of the lines in UTF-8 |
 | `latex` | four buffers, `float64`: `before_values` (k, 5), `before_lines` (k, 6), `after_values`, `after_lines` | array `text`, the tables in UTF-8 |
 | `surface` | `line`, [`shift`], [`rotation`], [`samples`], [`interpolation`], [`move`], [`layer`], [`step`], [`points`], [`fast`] | `value`, `best_shift`, `best_rotation` (degrees), `best_value`; array `values` of shape `(samples, samples)`, `float64`, rows rotations and columns shifts |
-| `arrows` | [`cell`], [`threshold`], [`scaled`] | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
+| `arrows` | [`cell`], [`threshold`], [`scaled`], [`source`]: `gradient`, `phase` or `phase_direction` | array `arrows` of shape `(n, 4)`, `float32`: `x1`, `y1`, `x2`, `y2` |
 | `preview_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | array `line` of shape `(6,)`; nothing changes |
 | `move_line` | `line`, [`shift`], [`rotate`], [`start`], [`end`] | as `lines` |
 | `set_line` | `line`, `endpoints`, a list `[x1, y1, x2, y2]` | as `lines` |
@@ -1331,7 +1359,10 @@ The page at the server's address is one view on one session:
   the prepared image: a new image or other preprocessing asks for them again, a
   detection does not. The page starts with `cell` 8, so that they can be read
   with the image fitted, where a session's default is 1. `color` draws them in
-  another color.
+  another color. `source` chooses what they show: `gradient`, or with a
+  [quadrature detector](#usage) `phase` or `phase + direction`, those of
+  [`phase_arrows`](#usage). These are of the last detection and follow every new
+  one; with a detector without a phase the page says so.
 - [**Display**](#display), a section that is closed at first, chooses how the
   image and the lines are drawn.
 - **Inspect** a line: click it in the image or in the table below. It is marked
@@ -1381,7 +1412,8 @@ lines are connected.
 - **Grid.** `grid`, off at first, draws lines at round image coordinates over
   the image and under the arrows and lines, 1, 2 or 5 times a power of ten
   image pixels apart and at least 50 screen pixels, so that zooming in makes
-  them finer.
+  them finer. `grid behind` puts it behind the image, where it reaches over the
+  whole view and shows around the image and where `image` is unticked.
 - **Line graph.** `line graph`, off at first, draws [which lines are
   connected](#edge-segments-and-the-line-graph): a white square where two pieces
   of one edge meet, a magenta one where edges meet, and magenta strokes to the
@@ -1427,7 +1459,8 @@ red by their height.
   interpolation, `bilinear`; and the `source`, `sobel` or the detector's layer
   `mag`.
 - **Drawing.** `plot` draws the surface as `filled mesh`, `filled`, `wireframe`,
-  `hidden line` or `points`, and `axes` as the `frame` of the floor with the
+  `hidden line` or `points`, or with `no plot` not at all, which leaves the
+  axes and the marks, and `axes` as the `frame` of the floor with the
   upright axis, a `box` or `none`. **Shift side** and **Rotation side** look at
   it from the side, along the rotations and along the shifts.
 - **Marks.** A white dot is the line as it is, a magenta one the position

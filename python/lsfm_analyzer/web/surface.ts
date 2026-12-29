@@ -29,7 +29,14 @@ const SURFACE = {
 const SOURCES = ["sobel", "mag"];
 
 /** How the surface is drawn, and what is drawn around it. */
-const STYLES = ["filled mesh", "filled", "wireframe", "hidden line", "points"] as const;
+const STYLES = [
+  "filled mesh",
+  "filled",
+  "wireframe",
+  "hidden line",
+  "points",
+  "no plot",
+] as const;
 const FRAMES = ["frame", "box", "none"] as const;
 
 interface Look {
@@ -204,7 +211,8 @@ function drawSurface(
   context.lineWidth = samples > 61 ? 0.25 : 0.6;
   const mesh = "rgba(0, 0, 0, 0.45)";
   const { style } = look;
-  for (const { first, share } of cells) {
+  // "no plot" leaves the frame, the axes and the marks
+  for (const { first, share } of style === "no plot" ? [] : cells) {
     path(
       [
         places[first],

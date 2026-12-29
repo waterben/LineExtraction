@@ -67,7 +67,8 @@ script SHALL be able to add them by a call. No request SHALL carry code to run.
 A built-in tool SHALL move lines to the highest mean gradient magnitude within
 a given shift and rotation, using the library's precision optimizer, for all
 lines or the selected one. The magnitude SHALL be the linear one, not its
-square.
+square. It SHALL offer the search methods the library was built with: L-BFGS-B,
+and BFGS and conjugate gradient where it was built with cppoptlib.
 
 #### Scenario: A line beside an edge
 - **WHEN** a line one pixel beside a step edge is optimized with a shift of 2

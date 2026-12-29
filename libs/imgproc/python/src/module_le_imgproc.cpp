@@ -60,7 +60,7 @@ PYBIND11_MODULE(le_imgproc, m) {
   lsfm::python::bind_display(m);
   lsfm::python::bind_direction_to_display(m);
 
-  // gradient_arrows, the gradient drawn as arrows.
+  // gradient_arrows and angle_arrows, a gradient or angle drawn as arrows.
   lsfm::python::bind_gradient_arrows(m);
 
   // Image operators (non-templated: blur, noise, resize, etc.).

@@ -77,25 +77,6 @@ Each page brings its report, or the reason why there is none yet.
   their results. Store the tables with the settings and images they were made with,
   and note where they differ from the thesis.
 
-## Line Analyzer as a web app
-
-The package [`lsfm_analyzer`](../../python/lsfm_analyzer/README.md) shows the
-Line Analyzer in Jupyter, in other web pages and on its own page: one front end,
-one Python core on the `lsfm` bindings, and an adapter per host. It holds no GPL
-code, unlike `apps/line_analyzer`, and it detects, tunes, inspects, changes and
-evaluates lines, and runs tools. Each step below adds something the application
-does beyond that or closes a gap, and is one change and one pull request.
-
-It has to be at least as fast as the Qt application from the click to the drawn
-result. Both run the same detectors, so every step keeps the conversions around
-them small: arrays and buffers instead of one object per line, no copy into
-another number format, and no work for a layer or a table row nobody looks at.
-
-- **Phase arrows and quadrature layers.** The application draws arrows at the
-  phase, and at phase and direction, and shows the responses of the quadrature
-  detectors, such as energy and phase. The bindings give none of them, so the
-  page draws gradient arrows and the layers of `le_lsd` alone.
-
 ## Other
 
 - **Wrong matches in `reconstruct_lines_stereo`.** `StereoConfig.ratio_threshold` is
@@ -112,7 +93,7 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **The Line Analyzer spends seconds on dense results.** At 40,000 lines the
   detection takes 50 ms and a run about 8 s: removing the old lines from the
   plot takes over 4 s, and filling the table and the plot over 2 s. Not worth
-  fixing if the web version replaces it.
+  fixing: the application stays as a legacy app, beside the web version.
 - **The two York Urban scripts write different photos into one folder.** The
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with

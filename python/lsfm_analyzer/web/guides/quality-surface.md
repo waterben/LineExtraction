@@ -30,6 +30,6 @@ shift and rotation of it, around where it is. It is what
 | `line step` | pixels between two samples along the line |
 | `source` | the Sobel magnitude, or the detector's layer `mag` |
 
-`plot` chooses mesh, faces or points, and `axes` the frame. Drag to turn and
+`plot` chooses mesh, faces, points or no plot, and `axes` the frame. Drag to turn and
 tilt. **Shift side** and **Rotation side** look from the side, **Reset view**
 goes back.

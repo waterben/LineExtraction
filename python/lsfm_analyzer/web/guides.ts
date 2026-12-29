@@ -35,7 +35,7 @@ const GUIDES = {
   significance: [significance, "Remove lines that noise would give"],
   "line-profile": [lineProfile, "The values across and along a line"],
   "quality-surface": [qualitySurface, "The gradient over shifts and rotations"],
-  arrows: [arrows, "Arrows of the image gradient"],
+  arrows: [arrows, "Arrows of the gradient or of the phase"],
   scores: [scores, "Ground truth, precision, recall and F1"],
   inspector: [inspector, "Which lines are wrong, and why"],
   compare: [compare, "Detectors side by side, and a parameter search"],

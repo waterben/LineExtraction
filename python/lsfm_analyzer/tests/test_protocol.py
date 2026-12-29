@@ -406,6 +406,24 @@ class TestRequests:
         _, arrays = ask(handler, {"op": "arrows", "threshold": 1e9})
         assert arrays["arrows"].shape == (0, 4)
 
+    def test_phase_arrows_are_answered(self) -> None:
+        handler, session = loaded()
+        ask(handler, {"op": "set_detector", "detector": "LsdEL QFSt Odd"})
+        ask(handler, {"op": "detect"})
+        _, arrays = ask(handler, {"op": "arrows", "source": "phase", "cell": 4})
+        np.testing.assert_array_equal(arrays["arrows"], session.phase_arrows(cell=4))
+        header = {"op": "arrows", "source": "phase_direction", "cell": 4}
+        _, arrays = ask(handler, header)
+        expected = session.phase_arrows(cell=4, direction=True)
+        np.testing.assert_array_equal(arrays["arrows"], expected)
+        _, arrays = ask(handler, {"op": "arrows", "source": "gradient"})
+        np.testing.assert_array_equal(arrays["arrows"], session.gradient_arrows())
+
+    def test_an_unknown_source_of_arrows_is_refused(self) -> None:
+        handler, _ = loaded()
+        reply, _ = handler.handle({"op": "arrows", "source": "energy"})
+        assert reply["status"] == "error" and "source is one of" in reply["error"]
+
     def test_the_points_of_a_line_are_answered(self) -> None:
         handler, session = loaded()
         ask(handler, {"op": "detect"})

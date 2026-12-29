@@ -219,7 +219,9 @@ var DISPLAY = {
   marks: false,
   color: "#ffb000",
   length: 10,
-  grid: false
+  grid: false,
+  /** Whether the grid lies behind the image and reaches over the whole view. */
+  behind: false
 };
 var IMAGE_VERTEX = `#version 300 es
 uniform vec4 rect;
@@ -1242,37 +1244,34 @@ var Canvas = class {
     gl.useProgram(this.lineProgram);
   }
   /**
-   * Draw the grid at round image coordinates, over the image alone: lines 1, 2
-   * or 5 times a power of ten pixels apart, those in view.
+   * Draw the grid at round image coordinates: lines 1, 2 or 5 times a power of
+   * ten pixels apart, those in view. Over the image they end at its edges;
+   * behind it they reach over the whole view.
    */
   drawGrid(scale, left, top, ratio) {
     if (!this.display.grid) {
       delete this.element.dataset.grid;
       return;
     }
+    const behind = this.display.behind;
     const gl = this.gl;
     const step = gridStep(this.view.scale);
     this.element.dataset.grid = String(step);
     const ends = [];
     const across = (size, start, room, add) => {
-      const first = Math.max(0, Math.ceil((-start / scale - 0.5) / step));
-      const last = Math.min(size - 1, (room - start) / scale - 0.5);
-      for (let at = first * step; at <= last; at += step) {
+      const inView = Math.ceil((-start / scale - 0.5) / step);
+      const first = behind ? inView : Math.max(0, inView);
+      const last = (room - start) / scale - 0.5;
+      const end = behind ? last : Math.min(size - 1, last);
+      for (let at = first * step; at <= end; at += step) {
         add(at);
       }
     };
-    across(
-      this.width,
-      left,
-      this.element.width,
-      (x) => ends.push(x, -0.5, x, this.height - 0.5)
-    );
-    across(
-      this.height,
-      top,
-      this.element.height,
-      (y) => ends.push(-0.5, y, this.width - 0.5, y)
-    );
+    const span = (size, start, room) => behind ? [-start / scale - 0.5, (room - start) / scale - 0.5] : [-0.5, size - 0.5];
+    const [above, below] = span(this.height, top, this.element.height);
+    const [before, after] = span(this.width, left, this.element.width);
+    across(this.width, left, this.element.width, (x) => ends.push(x, above, x, below));
+    across(this.height, top, this.element.height, (y) => ends.push(before, y, after, y));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.grid);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ends), gl.STREAM_DRAW);
     const program = this.lineProgram;
@@ -1325,10 +1324,17 @@ var Canvas = class {
       uniform(this.imageProgram, "map"),
       colored ? 0 : Math.max(1, COLOR_MAPS.indexOf(map))
     );
+    if (this.display.behind) {
+      this.drawGrid(scale, left, top, ratio);
+      gl.useProgram(this.imageProgram);
+      gl.bindVertexArray(this.noLayout);
+    }
     if (this.display.image) {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this.drawGrid(scale, left, top, ratio);
+    if (!this.display.behind) {
+      this.drawGrid(scale, left, top, ratio);
+    }
     if (this.arrowCount > 0) {
       gl.useProgram(this.arrowProgram);
       gl.bindVertexArray(this.arrowLayout);
@@ -1435,7 +1441,7 @@ function endsOf(lines) {
 }
 
 // python/lsfm_analyzer/web/guides/arrows.md
-var arrows_default = "# Gradient arrows\n\nThe arrows show the gradient of the prepared image: the direction in which it\nbrightens, and how strongly. An edge runs at right angles to them.\n\nThe image is cut into blocks, and each block with enough gradient has one arrow\nalong its mean gradient, from the darker to the brighter side.\n\n| Value | Meaning |\n|-------|---------|\n| `cell` | width of a block in pixels; larger gives fewer, coarser arrows |\n| `threshold` | mean Sobel magnitude a block needs to have an arrow |\n| `scaled` | arrow length follows the magnitude |\n\n`color` changes the drawing alone. Use a `cell` of 5 to 10 for an overview and 1\nto 3 for detail, and raise `threshold` to hide noise.\n";
+var arrows_default = "# Arrows\n\nThe arrows show the gradient of the prepared image: the direction in which it\nbrightens, and how strongly. An edge runs at right angles to them.\n\nThe image is cut into blocks, and each block with enough gradient has one arrow\nalong its mean gradient, from the darker to the brighter side.\n\n| Value | Meaning |\n|-------|---------|\n| `source` | what the arrows show, see below |\n| `cell` | width of a block in pixels; larger gives fewer, coarser arrows |\n| `threshold` | mean magnitude, or mean energy, a block needs to have an arrow |\n| `scaled` | arrow length follows that mean |\n\n`color` changes the drawing alone. Use a `cell` of 5 to 10 for an overview and 1\nto 3 for detail, and raise `threshold` to hide noise.\n\n## Phase arrows\n\nA detector with a quadrature filter, such as `LsdEL QFSt Odd`, also gives the\nphase of each pixel. Choose it as `source` and detect.\n\n- `phase`: the arrow points at the block's mean phase, weighted by the energy.\n  Right is a step edge, down or up is a line.\n- `phase + direction`: each pixel's phase is first turned by its gradient\n  direction.\n\nThe `threshold` is then an energy, whose scale differs from filter to filter.\n";
 
 // python/lsfm_analyzer/web/guides/compare.md
 var compare_default = "# Comparing and searching\n\nThe tab `Compare` runs several detectors on the same image, and tries values of\none detector's parameters. Load ground truth in `Evaluate` first, to have scores.\n\n## Compare detectors\n\n1. Tick the detectors. `All` and `None` tick all or none.\n2. Choose a `preset` for all of them, or `current values` to use what the session\n   holds. `runs, the fastest counts` repeats each detection for a steadier time.\n3. Press **Compare**. A row appears as each detector is done: lines, time, F1 of\n   whole lines and of the covered length. The row's tooltip has precision and\n   recall.\n4. Tick a row to draw its lines over the image in a color of its own. **Use**\n   chooses its detector and preset.\n\n`F1` counts whole lines, `cov. F1` the length they cover. A line found in pieces\ncounts for the second and hardly for the first.\n\n## Search parameters\n\n1. Choose the detector in the tab `Detect`.\n2. Tick the parameters to search and set `low`, `high` and `step`.\n3. Set how to search, and what counts as best.\n4. Press **Search**. The status states the best score so far. **Apply** sets the\n   values of a result.\n\n| Value | Meaning |\n|-------|---------|\n| `strategy` | `random` tries some configurations, `grid` every step of every range |\n| `configurations, at random` | how many a random search tries |\n| `seed, 0 for a new one` | the same seed gives the same random configurations |\n| `best by` | F1, precision or recall |\n| `measure` | pair whole lines by their end points, or count covered length |\n| `match threshold (px)` | largest end point distance of a pair |\n\nA search fits the settings to the images it scores on, here the one you see.\n\n**Cancel** stops either job after the detection that runs.\nSee also [the scores](scores.md) and [the detector](detector.md).\n";
@@ -1444,7 +1450,7 @@ var compare_default = "# Comparing and searching\n\nThe tab `Compare` runs sever
 var detector_default = "# Detector and parameters\n\nA line segment detector turns the edges of the prepared image into straight\nsegments.\n\n## Preprocessing\n\nIt is applied to the loaded image before the detector sees it.\n\n| Value | Meaning |\n|-------|---------|\n| `scale` | factor on width and height, 1 for none |\n| `noise` | sigma of added Gaussian noise, in gray values |\n| `blur` | sigma of a Gaussian blur, in pixels |\n| `scaling` | how a scaled image is resampled |\n\n## Detectors\n\n| Name | How it finds lines |\n|------|--------------------|\n| `LsdEL` | thins the Sobel edges, links them into chains and splits these into lines |\n| `LsdED` | as `LsdEL`, with the edges drawn from anchor points |\n| `LsdES` | as `LsdEL`, with a simpler edge drawing |\n| `LsdEP` | as `LsdEL`, following edge patterns |\n| `LsdCC` | connected components of the edge pixels; fast and good for general use |\n| `LsdCP` | follows patterns over the edge pixels; copes with broken edges |\n| `LsdBurns` | the algorithm of Burns et al., on buckets of gradient directions |\n| `LsdFBW` | a faster variant of Burns |\n| `LsdHough`, `LsdHoughP` | the standard and the probabilistic Hough transform on the edge map |\n\n`LsdEL` also runs on other edges than the Sobel gradient's:\n\n- `QFSt`, `SQ`, `SQF` and `SQLGF` are quadrature filters. `Odd` finds step edges,\n  `Even` finds thin lines at their zero crossings.\n- `PCLG`, `PCSQ`, `PCLSq` and `PCLSqf` use phase congruency.\n- `RMG` and `RCMG` use the color gradient. `RCMG` needs a color image.\n\nInstalled packages can add detectors.\n\n## Presets and parameters\n\nPresets were tuned on photos with every line marked:\n\n- `fast`: clean results, few false lines.\n- `balanced`: the best compromise of finding lines and not inventing them.\n- `accurate`: finds most lines, among them short and false ones.\n\nA preset is a starting point. Hover over a parameter to read what it does, and\nchange one at a time to see its effect. **Reset parameters** goes back to the\ndetector's own values.\n\nFor a coarser way to tune, open [Profile](profile-sliders.md). The layers under\n`shown` help to see why a line is found or missed.\n";
 
 // python/lsfm_analyzer/web/guides/getting-started.md
-var getting_started_default = "# Getting started\n\nThe Line Analyzer detects line segments in an image, lets you tune the detector,\nchange and inspect single lines and measure the result against ground truth.\n\n## Detect lines\n\n1. **Load an image.** Use the file button, drop a file onto the page or choose one\n   under `example`. `easy` and `hard` are synthetic images that come with the\n   ground truth of their lines.\n2. The lines are detected at once. The status line counts them and states the\n   time.\n3. **Choose a detector** in the tab `Detect`. See [the detector](detector.md).\n4. **Choose a preset**, `fast`, `balanced` or `accurate`, or change single\n   parameters. Every change detects again.\n\n## Look at the picture\n\n- The wheel zooms about the pointer, dragging pans.\n- `shown` draws the image or one of the detector's layers, such as the gradient\n  magnitude. The pointer reads the position and value of a pixel.\n- `arrows` draws [the gradient](arrows.md).\n- `Display` chooses the colors, the line color, normals, marks and a grid.\n  **Fit image** and **Zoom to line** move the view. None of this detects again.\n\n## Inspect and change a line\n\nClick a line in the image or in the table. Its [profile](line-profile.md) and\n[quality surface](quality-surface.md) are shown below, and the tab `Lines`\n[changes it](lines.md).\n\n## A full pass\n\n1. Load an image, detect, and try the presets.\n2. In `Evaluate`, load ground truth and read [the scores](scores.md).\n3. In `Lines`, run [Optimize position](optimize-position.md), then\n   [Join broken lines](join-lines.md) and, for noisy results,\n   [Filter by significance](significance.md).\n4. Evaluate again. The [inspector](inspector.md) compares line by line what has\n   changed.\n\nTo see several detectors side by side, or to search a detector's parameters,\nuse the tab [Compare](compare.md).\n";
+var getting_started_default = "# Getting started\n\nThe Line Analyzer detects line segments in an image, lets you tune the detector,\nchange and inspect single lines and measure the result against ground truth.\n\n## Detect lines\n\n1. **Load an image.** Use the file button, drop a file onto the page or choose one\n   under `example`. `easy` and `hard` are synthetic images that come with the\n   ground truth of their lines.\n2. The lines are detected at once. The status line counts them and states the\n   time.\n3. **Choose a detector** in the tab `Detect`. See [the detector](detector.md).\n4. **Choose a preset**, `fast`, `balanced` or `accurate`, or change single\n   parameters. Every change detects again.\n\n## Look at the picture\n\n- The wheel zooms about the pointer, dragging pans.\n- `shown` draws the image or one of the detector's layers, such as the gradient\n  magnitude. The pointer reads the position and value of a pixel.\n- `arrows` draws [the gradient or the phase](arrows.md).\n- `Display` chooses the colors, the line color, normals, marks and a grid, over\n  the image or behind it.\n  **Fit image** and **Zoom to line** move the view. None of this detects again.\n\n## Inspect and change a line\n\nClick a line in the image or in the table. Its [profile](line-profile.md) and\n[quality surface](quality-surface.md) are shown below, and the tab `Lines`\n[changes it](lines.md).\n\n## A full pass\n\n1. Load an image, detect, and try the presets.\n2. In `Evaluate`, load ground truth and read [the scores](scores.md).\n3. In `Lines`, run [Optimize position](optimize-position.md), then\n   [Join broken lines](join-lines.md) and, for noisy results,\n   [Filter by significance](significance.md).\n4. Evaluate again. The [inspector](inspector.md) compares line by line what has\n   changed.\n\nTo see several detectors side by side, or to search a detector's parameters,\nuse the tab [Compare](compare.md).\n";
 
 // python/lsfm_analyzer/web/guides/inspector.md
 var inspector_default = "# Ground truth inspector\n\nThe inspector shows which lines are wrong and why. Unlike [the scores](scores.md),\none truth line may have several matching lines, and one line may match several\ntruth lines.\n\n## Match\n\n1. Load ground truth and detect.\n2. Choose the checks and press **Match**. A line matches a truth line when it\n   passes every check that is ticked:\n\n| Check | Default | Passes when |\n|-------|---------|-------------|\n| `distance` | 1.5 px | both end points lie that close to the infinite truth line |\n| `angle` | 4 degrees | the orientations differ no more |\n| `error` | 1.0 | the error value is that small |\n\nThe error value is the mean distance of the line to the infinite truth line.\n\n3. Click a truth line in the list or in the image: its matching lines are drawn\n   wider and listed with their errors. A truth line with an empty list was missed.\n   `highlighted only` hides everything else.\n4. With a truth line chosen, select any line: the values of the pair are stated,\n   the distances signed.\n\n## Compare before and after\n\n1. Tick `compare with before a change`.\n2. Change the lines, for example with\n   [Optimize position](optimize-position.md).\n3. The matches of before and after stand one above the other. Where both have as\n   many matches, `gain %` states how much each error fell.\n\n**Save LaTeX** writes the tables to `analysis.txt`.\n";
@@ -1465,13 +1471,13 @@ var lines_default = "# Editing lines\n\n## Select\n\nClick a line in the image o
 var matching_default = "# Matching two pictures\n\n## Load\n\nChoose or drop one picture in each half. Both zoom and pan as one: the wheel\nzooms, a drag pans and **Fit** shows both again. Each picture has its own\ndetector settings, beside the views on the page of two pictures.\n\n## Match\n\nPress **Match**. Each line is in one match at most, and matched lines share a\ncolor. `all links` shows or hides the links between them.\n\n| Matcher | How it matches |\n|---------|----------------|\n| `lbd` | the look of each line (LBD descriptor), each line the other's best |\n| `pairwise` | the largest group of look-alike lines that lie to each other alike |\n| `graph` | each line and its neighborhood of connected lines |\n| `stereo` | rectified pairs only: the same rows, further left in the right picture |\n\n**Values** holds what the chosen matcher takes; each value's tooltip says what\nit does. Lines shorter than `min_length` pixels are not matched.\n\n## Change matches\n\nClick a line to select it and its partner. **Remove match** ends the selected\nmatch. To join two lines, click one in each picture, with Shift if the second\nhas a match, and press **Join the two lines**.\n\n## Save\n\n**Save CSV** writes the matches. See also [3D lines](lines-3d.md).\n";
 
 // python/lsfm_analyzer/web/guides/optimize-position.md
-var optimize_position_default = "# Optimize position\n\nRefines lines to sub-pixel accuracy. It searches over two degrees of freedom, a\nshift along the normal and a rotation about the center, for the position with the\nhighest mean gradient magnitude along the line.\n\n```\n  detected line    o=================o\n  search           shift it and turn it\n  best position  o=================o\n                 (highest mean gradient)\n```\n\n## Steps\n\n1. Open the tool in the tab `Lines`.\n2. Set how far a line may move, `shift` and `rotation`. Tick `selected_only` to\n   optimize the selected line alone.\n3. Press **Run**. The run is a step: **Undo** takes it back.\n4. Check the line's [profile](line-profile.md): the peak should be sharper and at\n   0. The [surface](quality-surface.md) shows the position it went to.\n\nA larger range lets a line that sits far off reach the true edge, but also lets\nit jump to a neighboring one.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `shift` | 1 | how far a line may move, in pixels either way |\n| `rotation` | 1 | how far it may turn, in degrees either way |\n| `interpolation` | `bilinear` | how values between pixels are read; the nearest modes seldom move a line |\n| `selected_only` | off | the selected line alone |\n| `source` | `sobel` | the Sobel magnitude, or `mag`, the detector's layer |\n| `auto_rotation` | off | the rotation range follows the detector's gradient kernel size instead |\n| `step` | 1 | pixels between two samples along a line |\n| `points` | 0 | number of samples along a line, 0 to use `step` |\n| `fast` | off | read at whole pixels |\n| `stop` | `delta` | stop on a small change of the value, or of the `gradient` |\n| `stop_delta` | 1e-7 | how small |\n| `max_iterations` | 0 | upper bound, 0 for the library's own |\n";
+var optimize_position_default = "# Optimize position\n\nRefines lines to sub-pixel accuracy. It searches over two degrees of freedom, a\nshift along the normal and a rotation about the center, for the position with the\nhighest mean gradient magnitude along the line.\n\n```\n  detected line    o=================o\n  search           shift it and turn it\n  best position  o=================o\n                 (highest mean gradient)\n```\n\n## Steps\n\n1. Open the tool in the tab `Lines`.\n2. Set how far a line may move, `shift` and `rotation`. Tick `selected_only` to\n   optimize the selected line alone.\n3. Press **Run**. The run is a step: **Undo** takes it back.\n4. Check the line's [profile](line-profile.md): the peak should be sharper and at\n   0. The [surface](quality-surface.md) shows the position it went to.\n\nA larger range lets a line that sits far off reach the true edge, but also lets\nit jump to a neighboring one.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `shift` | 1 | how far a line may move, in pixels either way |\n| `rotation` | 1 | how far it may turn, in degrees either way |\n| `interpolation` | `bilinear` | how values between pixels are read; the nearest modes seldom move a line |\n| `selected_only` | off | the selected line alone |\n| `source` | `sobel` | the Sobel magnitude, or `mag`, the detector's layer |\n| `search` | `l-bfgs-b` | how the position is searched; `bfgs` and `cg` only in bindings built with cppoptlib, which the released ones are not |\n| `auto_rotation` | off | the rotation range follows the detector's gradient kernel size instead |\n| `step` | 1 | pixels between two samples along a line |\n| `points` | 0 | number of samples along a line, 0 to use `step` |\n| `fast` | off | read at whole pixels |\n| `stop` | `delta` | stop on a small change of the value, or of the `gradient` |\n| `stop_delta` | 1e-7 | how small |\n| `max_iterations` | 0 | upper bound, 0 for the library's own |\n";
 
 // python/lsfm_analyzer/web/guides/profile-sliders.md
 var profile_sliders_default = "# Profile sliders\n\nA profile sets a detector's main parameters from four intuitive values and two\nfactors, without your knowing the parameters behind them.\n\n## Sliders\n\nAll four run from 0 to 100. At 50, a detector has its `balanced` preset.\n\n| Slider | Higher means |\n|--------|--------------|\n| `detail` | more segments, including fine features |\n| `gap tolerance` | wider gaps in edge chains are bridged |\n| `min length` | shorter segments are dropped |\n| `precision` | lines follow the edge pixels more closely |\n\n## Factors\n\n| Factor | Meaning |\n|--------|---------|\n| `contrast factor` | multiplies thresholds that depend on contrast; below 1 for a faint image |\n| `noise factor` | multiplies thresholds that depend on noise; above 1 for a noisy image |\n\n## Steps\n\n1. **Apply** sets the detector's parameters from the sliders and detects. Until\n   then no parameter changes.\n2. **Auto from image** sets sliders and factors to what suits the image. Press\n   **Apply** afterwards.\n3. Fine-tune: more `detail` if fine features are missing, more `gap tolerance` if\n   edges come apart, less `min length` if short lines are dropped.\n4. **Reset** puts the sliders back to 50 and the factors to 1.\n\n## The image's properties\n\nWhile the section is open, four properties of the image are stated, each from 0\nto 1.\n\n| Property | How it is measured |\n|----------|--------------------|\n| contrast | standard deviation of the gray values |\n| noise | median absolute deviation of the Laplacian |\n| edge density | share of pixels with a strong gradient |\n| dynamic range | spread from the 5th to the 95th percentile |\n\nAn image like most photos gets 50 on every slider and factors of 1. Only unusual\nproperties move them: noise lowers `detail` and raises `gap tolerance`,\n`min length` and the `noise factor`, and contrast moves the `contrast factor`.\n\nA detector without a profile has these controls disabled. See also\n[the detector](detector.md).\n";
 
 // python/lsfm_analyzer/web/guides/quality-surface.md
-var quality_surface_default = "# Quality surface\n\nThe surface draws the mean gradient magnitude along the selected line for every\nshift and rotation of it, around where it is. It is what\n[Optimize position](optimize-position.md) climbs.\n\n```\n  gradient\n    │        /\\        the peak is the\n    │       /  \\       best position\n    │  ____/    \\____\n    └─────────────────  shift, and rotation\n                        on the second axis\n```\n\n- The white dot is the line as it is, the magenta one where `Optimize position`\n  would move it with the same values.\n- **One sharp peak** near the white dot: the line is well placed.\n- **A flat surface:** a weak edge, nothing to follow.\n- **A ridge:** the position is well defined one way and vague the other.\n- **Several peaks:** nearby edges compete. Narrow the range.\n- **A peak at the border:** widen the range.\n\n## Values\n\n| Value | Meaning |\n|-------|---------|\n| `shift (px)`, `rotation (°)` | half width of each axis |\n| `samples` | points along each axis |\n| `line step` | pixels between two samples along the line |\n| `source` | the Sobel magnitude, or the detector's layer `mag` |\n\n`plot` chooses mesh, faces or points, and `axes` the frame. Drag to turn and\ntilt. **Shift side** and **Rotation side** look from the side, **Reset view**\ngoes back.\n";
+var quality_surface_default = "# Quality surface\n\nThe surface draws the mean gradient magnitude along the selected line for every\nshift and rotation of it, around where it is. It is what\n[Optimize position](optimize-position.md) climbs.\n\n```\n  gradient\n    │        /\\        the peak is the\n    │       /  \\       best position\n    │  ____/    \\____\n    └─────────────────  shift, and rotation\n                        on the second axis\n```\n\n- The white dot is the line as it is, the magenta one where `Optimize position`\n  would move it with the same values.\n- **One sharp peak** near the white dot: the line is well placed.\n- **A flat surface:** a weak edge, nothing to follow.\n- **A ridge:** the position is well defined one way and vague the other.\n- **Several peaks:** nearby edges compete. Narrow the range.\n- **A peak at the border:** widen the range.\n\n## Values\n\n| Value | Meaning |\n|-------|---------|\n| `shift (px)`, `rotation (°)` | half width of each axis |\n| `samples` | points along each axis |\n| `line step` | pixels between two samples along the line |\n| `source` | the Sobel magnitude, or the detector's layer `mag` |\n\n`plot` chooses mesh, faces, points or no plot, and `axes` the frame. Drag to turn and\ntilt. **Shift side** and **Rotation side** look from the side, **Reset view**\ngoes back.\n";
 
 // python/lsfm_analyzer/web/guides/scores.md
 var scores_default = "# Scores against ground truth\n\nThe scores measure the detected lines against ground truth, lines marked by hand\nor drawn with the image.\n\n## Steps\n\n1. Load the examples `easy` or `hard`, which bring their ground truth, or load your\n   own image and then a ground truth file.\n2. Detect.\n3. Press **Evaluate**. The lines are colored by whether they have a partner.\n4. Change the detector, a preset or run a tool, and evaluate again.\n\n## Ground truth files\n\nA CSV or text file with one line per segment, as `x1,y1,x2,y2`, or as\n`image_name,x1,y1,x2,y2` for several images. Coordinates are pixels of the\nprepared image. For normalized coordinates, tick the box before choosing the\nfile.\n\n## How lines are matched\n\nEach line is paired with at most one truth line, the nearest pair first, where\nthe mean distance of their end points is at most the `match threshold`.\n\n| Score | Meaning |\n|-------|---------|\n| precision | share of detected lines that have a partner |\n| recall | share of truth lines that were found |\n| F1 | the harmonic mean of the two |\n| sAP | the mean F1 at 5, 10 and 15 pixels, whatever the threshold |\n\nThe counts are true positives, false positives (lines without a partner) and\nfalse negatives (missed truth lines). For line by line errors use the\n[inspector](inspector.md).\n";
@@ -1590,7 +1596,7 @@ var GUIDES = {
   significance: [significance_default, "Remove lines that noise would give"],
   "line-profile": [line_profile_default, "The values across and along a line"],
   "quality-surface": [quality_surface_default, "The gradient over shifts and rotations"],
-  arrows: [arrows_default, "Arrows of the image gradient"],
+  arrows: [arrows_default, "Arrows of the gradient or of the phase"],
   scores: [scores_default, "Ground truth, precision, recall and F1"],
   inspector: [inspector_default, "Which lines are wrong, and why"],
   compare: [compare_default, "Detectors side by side, and a parameter search"],
@@ -4836,7 +4842,14 @@ var SURFACE = {
   fast: false
 };
 var SOURCES = ["sobel", "mag"];
-var STYLES = ["filled mesh", "filled", "wireframe", "hidden line", "points"];
+var STYLES = [
+  "filled mesh",
+  "filled",
+  "wireframe",
+  "hidden line",
+  "points",
+  "no plot"
+];
 var FRAMES = ["frame", "box", "none"];
 var SIDES = {
   shift: { azimuth: 0, elevation: 0 },
@@ -4949,7 +4962,7 @@ function drawSurface(element, surface, azimuth, elevation, look) {
   context.lineWidth = samples > 61 ? 0.25 : 0.6;
   const mesh = "rgba(0, 0, 0, 0.45)";
   const { style } = look;
-  for (const { first, share } of cells) {
+  for (const { first, share } of style === "no plot" ? [] : cells) {
     path(
       [
         places[first],
@@ -8924,7 +8937,8 @@ var SWITCHES = [
   "lines",
   "normals",
   "marks",
-  "grid"
+  "grid",
+  "behind"
 ];
 var MOVES = {
   shift: { label: "shift (px)", reach: 2 },
@@ -8933,6 +8947,11 @@ var MOVES = {
   end: { label: "end (px)", reach: 10 }
 };
 var MOVE_NAMES = Object.keys(MOVES);
+var ARROW_SOURCES = [
+  ["gradient", "gradient"],
+  ["phase", "phase"],
+  ["phase_direction", "phase + direction"]
+];
 var PAGE = `
 <style>
 ${THEME_STYLE}  :host { display: block; height: 100%; }
@@ -9133,6 +9152,9 @@ ${SURFACE_HTML}      </div>
         </label>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-behind"> grid behind
+        </label>
       </div>
       <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
@@ -9493,7 +9515,7 @@ var Viewer = class {
   results;
   /** Counts the prepared images, to tell what belongs to which. */
   version = 0;
-  arrowValues = { ...ARROWS };
+  arrowValues = { ...ARROWS, source: "gradient" };
   /** Whether a change told of is being read. */
   syncing = false;
   /** Whether such a read is due, and if so whether it keeps the selection. */
@@ -10640,6 +10662,14 @@ var Viewer = class {
       this.error.textContent = "";
       this.showArrows();
     };
+    const source = document.createElement("select");
+    source.dataset.testid = "arrow-source";
+    source.title = "Phase arrows need a detector with a quadrature filter.";
+    source.append(...ARROW_SOURCES.map(([name, label]) => new Option(label, name)));
+    source.addEventListener("change", () => entered("source")(source.value));
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("source", source);
+    box.append(sourceLabel);
     for (const name of ["cell", "threshold"]) {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
@@ -10684,7 +10714,11 @@ var Viewer = class {
         }
         const values = this.arrowValues;
         const header = { op: "arrows", ...values };
-        return { header, values, key: JSON.stringify([this.version, header]) };
+        const detection = values.source === "gradient" ? null : this.generation;
+        if (detection !== null && !this.detected) {
+          return null;
+        }
+        return { header, values, key: JSON.stringify([this.version, detection, header]) };
       },
       ask: (header) => this.ask(header),
       show: (reply, { key, values }) => {
@@ -10698,7 +10732,8 @@ var Viewer = class {
       fail: (error) => {
         this.report(error, false);
         const shown = this.arrowsShown;
-        if (shown === null) {
+        if (shown === null || shown.values.source !== "gradient") {
+          this.arrowsShown = null;
           this.canvas.setArrows(null);
           return;
         }

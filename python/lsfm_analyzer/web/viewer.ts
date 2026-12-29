@@ -129,6 +129,7 @@ const SWITCHES = [
   "normals",
   "marks",
   "grid",
+  "behind",
 ] as const;
 
 /** The values of a move, with what each slider reaches in either direction. */
@@ -151,7 +152,14 @@ interface Move {
   stale: boolean;
 }
 
-type ArrowValues = typeof ARROWS;
+type ArrowValues = typeof ARROWS & { source: string };
+
+/** What the arrows can show, by what a request names it. */
+const ARROW_SOURCES = [
+  ["gradient", "gradient"],
+  ["phase", "phase"],
+  ["phase_direction", "phase + direction"],
+] as const;
 
 const PAGE = `
 <style>
@@ -353,6 +361,9 @@ ${SURFACE_HTML}      </div>
         </label>
         <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
         <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
+        <label class="check">
+          <input type="checkbox" data-testid="show-behind"> grid behind
+        </label>
       </div>
       <label>colors <select data-testid="color-map"></select></label>
       <label>line color <input type="color" data-testid="line-color"></label>
@@ -550,7 +561,7 @@ class Viewer {
   private readonly results: ToolResults;
   /** Counts the prepared images, to tell what belongs to which. */
   private version = 0;
-  private arrowValues: ArrowValues = { ...ARROWS };
+  private arrowValues: ArrowValues = { ...ARROWS, source: "gradient" };
   /** Whether a change told of is being read. */
   private syncing = false;
   /** Whether such a read is due, and if so whether it keeps the selection. */
@@ -1979,6 +1990,14 @@ class Viewer {
       this.error.textContent = "";
       this.showArrows();
     };
+    const source = document.createElement("select");
+    source.dataset.testid = "arrow-source";
+    source.title = "Phase arrows need a detector with a quadrature filter.";
+    source.append(...ARROW_SOURCES.map(([name, label]) => new Option(label, name)));
+    source.addEventListener("change", () => entered("source")(source.value));
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("source", source);
+    box.append(sourceLabel);
     for (const name of ["cell", "threshold"] as const) {
       control(box, `arrow-${name}`, name, "number", entered(name));
     }
@@ -2027,7 +2046,12 @@ class Viewer {
         }
         const values = this.arrowValues;
         const header = { op: "arrows", ...values };
-        return { header, values, key: JSON.stringify([this.version, header]) };
+        // the gradient's are those of the image, the others of a detection
+        const detection = values.source === "gradient" ? null : this.generation;
+        if (detection !== null && !this.detected) {
+          return null;
+        }
+        return { header, values, key: JSON.stringify([this.version, detection, header]) };
       },
       ask: (header) => this.ask(header),
       show: (reply, { key, values }) => {
@@ -2041,7 +2065,9 @@ class Viewer {
       fail: (error) => {
         this.report(error, false);
         const shown = this.arrowsShown;
-        if (shown === null) {
+        // those of an earlier detection would pass for those of this one
+        if (shown === null || shown.values.source !== "gradient") {
+          this.arrowsShown = null;
           this.canvas.setArrows(null);
           return;
         }

@@ -396,6 +396,16 @@ void bind_gradient_arrows(py::module_& m) {
         "Returns a float32 array (n, 4) of x1, y1, x2, y2 in pixel coordinates, a\n"
         "pixel (x, y) being centered at (x, y). Another type or size, or a cell\n"
         "below 1, raises a ValueError.");
+  m.def("angle_arrows", &angle_arrows, py::arg("angle"), py::arg("weight"), py::arg("cell"), py::arg("threshold"),
+        py::arg("scaled"), py::call_guard<py::gil_scoped_release>(),
+        "One arrow per square block of pixels, along the block's mean angle.\n\n"
+        "angle (radians, float32 or float64) and weight (at least 0) are arrays of\n"
+        "one size with one channel. A block's angle is that of the sum of its unit\n"
+        "vectors, each weighted by its weight. The blocks, the arrows' places and\n"
+        "lengths are those of gradient_arrows, with the mean weight in place of the\n"
+        "magnitude and of the gradient's length. 0 points right, pi / 2 down.\n\n"
+        "Returns a float32 array (n, 4) of x1, y1, x2, y2 in pixel coordinates.\n"
+        "Another type or size, or a cell below 1, raises a ValueError.");
 }
 
 // ============================================================================
