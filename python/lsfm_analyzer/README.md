@@ -2035,12 +2035,12 @@ WebGL in software:
 
 ```bash
 python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
-uv run python -m evaluation.python.tools.page_timings
+PYTHONPATH=python uv run python -m evaluation.python.tools.page_timings
 ```
 
 The times below are of 2026-12-29 on 4 cores of an Intel Xeon at 2.6 GHz. They
-move by up to half between two runs, so smaller differences mean nothing. The
-images are `resources/windmill.jpg`, 300 x 448, and the same tiled 4 x 4,
+move by half and more between two runs, so only large differences mean
+something. The images are `resources/windmill.jpg`, 300 x 448, and the same tiled 4 x 4,
 2.2 MP.
 
 A click on **Detect**, with `LsdEL` and a blur of 0.6:

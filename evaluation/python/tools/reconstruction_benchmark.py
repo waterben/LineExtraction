@@ -24,7 +24,7 @@ Usage::
     # Depth of the 3D lines against Middlebury's disparity maps, which
     # MiddEval3-GT0-H.zip of https://vision.middlebury.edu/stereo/submit3/ holds
     bazel run -c opt //evaluation/python:reconstruction_benchmark -- \\
-        --ground-truth /path/to/MiddEval3/trainingH
+        --ground-truth $PWD/resources/datasets/MDB/MiddEval3-H
 
 The reprojection error is the distance between the centers of a matched left
 segment and of the 3D segment projected back into the left image.  The 3D

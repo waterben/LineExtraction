@@ -301,7 +301,7 @@ changes, tools, ground truth and two pictures. Its times are those of the
 
 ```bash
 python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
-uv run python -m evaluation.python.tools.page_timings \
+PYTHONPATH=python uv run python -m evaluation.python.tools.page_timings \
     --scenes $PWD/resources/datasets/MDB/MiddEval3-Q
 ```
 

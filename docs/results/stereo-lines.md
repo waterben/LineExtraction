@@ -136,6 +136,6 @@ from another tool:
 
 ```bash
 python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
-uv run python -m evaluation.python.tools.page_timings --only pair \
+PYTHONPATH=python uv run python -m evaluation.python.tools.page_timings --only pair \
     --scenes $PWD/resources/datasets/MDB/MiddEval3-Q
 ```

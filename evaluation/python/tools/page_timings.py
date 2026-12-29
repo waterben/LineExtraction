@@ -9,7 +9,7 @@ no round trips of Playwright.
 Usage, from the repository's root::
 
     python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
-    uv run python -m evaluation.python.tools.page_timings
+    PYTHONPATH=python uv run python -m evaluation.python.tools.page_timings
 
 ``--only`` picks parts: ``detect`` (the Detect button), ``click`` (a line of the
 table to its profile and its surface), ``actions`` (a changed parameter,
