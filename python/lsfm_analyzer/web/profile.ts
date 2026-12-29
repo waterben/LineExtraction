@@ -8,6 +8,7 @@ import { choice, control, short, show } from "./controls";
 import { guideButton } from "./guides";
 import { Latest, type Wanted } from "./latest";
 import type { Header, Reply } from "./transport";
+import { PLOT } from "./theme";
 
 /** How a line's profile is sampled, as the page starts with it. */
 const PROFILE = { range: 5, per: 1, step: 1, interpolation: "bilinear" };
@@ -80,9 +81,9 @@ function plotFrame(
   const right = width - 8;
   const bottom = height - 18;
   const y = (value: number) => bottom - ((value - lowest) * (bottom - 8)) / range;
-  context.strokeStyle = "#ccc";
+  context.strokeStyle = PLOT.grid;
   context.strokeRect(left, 8, right - left, bottom - 8);
-  context.fillStyle = "#555";
+  context.fillStyle = PLOT.text;
   context.font = "11px system-ui, sans-serif";
   context.textAlign = "right";
   context.fillText(short(highest), left - 4, 16);
@@ -151,7 +152,7 @@ function drawProfile(
   const ticks = new Set([first, offsets[offsets.length - 1]]);
   if (first <= 0 && offsets[offsets.length - 1] >= 0) {
     ticks.add(0);
-    context.strokeStyle = "#ccc";
+    context.strokeStyle = PLOT.grid;
     context.beginPath();
     context.moveTo(at(0), 8);
     context.lineTo(at(0), bottom);
@@ -166,7 +167,7 @@ function drawProfile(
   context.beginPath();
   context.rect(left, 8, right - left, bottom - 8);
   context.clip();
-  context.fillStyle = "rgba(0, 102, 204, 0.18)";
+  context.fillStyle = PLOT.band;
   for (let index = 0; shown && index + 1 < mean.length; index++) {
     if (!Number.isFinite(mean[index]) || !Number.isFinite(mean[index + 1])) {
       continue;
@@ -178,9 +179,9 @@ function drawProfile(
     context.lineTo(x(index), y(mean[index] - deviation[index]));
     context.fill();
   }
-  curve(context, mean, x, y, "#0066cc");
+  curve(context, mean, x, y, PLOT.curve);
   if (cross !== null) {
-    curve(context, cross, x, y, "#d01c1c");
+    curve(context, cross, x, y, PLOT.second);
   }
   context.restore();
   return [...frame.bounds];
@@ -202,8 +203,8 @@ function drawAlong(
   context.fillText("0", left, height - 4);
   context.textAlign = "right";
   context.fillText(`${short(length)} px`, right, height - 4);
-  curve(context, values, (index) => at(index * step), y, "#0066cc");
-  context.strokeStyle = "#d01c1c";
+  curve(context, values, (index) => at(index * step), y, PLOT.curve);
+  context.strokeStyle = PLOT.second;
   context.lineWidth = 1;
   context.beginPath();
   context.moveTo(at(share * length), 8);

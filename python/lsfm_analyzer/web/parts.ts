@@ -6,6 +6,7 @@
 
 import { ARROWS, Canvas, PICK_DISTANCE, type Gray } from "./canvas";
 import { VALUES_STYLE } from "./controls";
+import { STAGE, THEME_STYLE } from "./theme";
 import { distanceSquared, nearestLine } from "./geometry";
 import { GUIDE_STYLE, closeGuide, installGuides } from "./guides";
 import { SessionLink, type Changed } from "./link";
@@ -20,27 +21,32 @@ import { MarksLayer } from "./results";
 
 /** The styles of every view on its own. */
 export const PART_STYLE = `
-  :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+${THEME_STYLE}  :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .part {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    font: 13px system-ui, sans-serif;
-    color: #1d1d1f;
-    background: #fff;
+    font: var(--_font);
+    color: var(--_text);
+    background: var(--_bg);
   }
   [hidden] { display: none !important; }
-  .error { color: #b00020; padding: 0 8px; overflow-wrap: anywhere; }
+  .error { color: var(--_danger); padding: 0 8px; overflow-wrap: anywhere; }
   .error:empty { display: none; }
   figure { display: flex; flex: 1; flex-direction: column; margin: 0; min-height: 0; }
-  figcaption { padding: 0 8px; line-height: 20px; border-bottom: 1px solid #ddd; }
+  figcaption {
+    padding: 0 8px;
+    line-height: 20px;
+    color: var(--_muted);
+    border-bottom: 1px solid var(--_line);
+  }
   figure canvas { flex: 1; min-height: 0; }
 `;
 
 const LINES_STYLE = `
   :host { height: 480px; }
-  .stage { position: relative; flex: 1; min-height: 0; background: #222; }
+  .stage { position: relative; flex: 1; min-height: 0; background: ${STAGE}; }
   .stage canvas {
     position: absolute;
     inset: 0;

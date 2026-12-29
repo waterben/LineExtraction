@@ -1280,6 +1280,9 @@ fit the framing closes the connection:
 What the page shows and does is specified in
 [the analyzer viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
+![The page: the windmill with its lines, the line table, the profile of the
+selected line and the detector's settings](docs/page.jpg)
+
 The page at the server's address is one view on one session:
 
 - **Load** an image with the file button, drop it onto the page, or choose one of
@@ -1715,6 +1718,36 @@ both the script and the socket until it is granted (seen in Chromium 159; the
 browser's permission is `local-network-access`). The server has nothing to send
 for this.
 
+## Look
+
+The page, the two-pictures page, the single parts, the element and the notebook
+widget share one theme, `web/theme.ts`: a neutral surface, one accent for the
+main action of a panel, and a dark stage behind images and 3D lines. It has a
+light and a dark set of colors, and the system's setting picks one, in a
+notebook too, whatever the notebook's own theme is.
+
+![The page in the dark theme](docs/page-dark.jpg)
+
+A page that embeds the analyzer chooses the theme and fits the controls to
+itself by setting these custom properties on any ancestor of an element:
+
+| Property | Sets |
+| --- | --- |
+| `--lsfm-color-scheme` | `light` or `dark`, instead of the system's setting |
+| `--lsfm-bg`, `--lsfm-panel`, `--lsfm-sunken` | the backgrounds of views, sidebars and tracks |
+| `--lsfm-control`, `--lsfm-hover` | the face of buttons, at rest and under the pointer |
+| `--lsfm-border`, `--lsfm-control-border` | separators and the edges of controls |
+| `--lsfm-text`, `--lsfm-muted`, `--lsfm-danger` | text, secondary text and errors |
+| `--lsfm-accent`, `--lsfm-accent-strong` | the main action, focus rings, checkboxes and sliders |
+| `--lsfm-selected` | the selected row of the line table |
+| `--lsfm-radius`, `--lsfm-font` | the corners of controls and the font |
+
+A color set this way holds in both themes; `light-dark(...)` gives one per
+theme. The canvases keep their own colors: the images, the lines and the plots
+do not follow these properties, and the plots' colors read on both themes. The
+theme needs a browser with the CSS function `light-dark()`: Chrome or Edge 123,
+Firefox 120, Safari 17.5, or newer.
+
 ## Views on their own
 
 The parts of [the page](#the-page) can be put one by one into an application's
@@ -1727,6 +1760,9 @@ pictures. What they show and share is specified in
 the
 [example notebook](../../examples/notebooks/demo_web_line_analyzer_parts.ipynb)
 uses them in cells of its own.
+
+![A page made of the parts: detector and optimizer, lines and table, surface,
+profile and ground truth](docs/parts.jpg)
 
 ### In a page
 
@@ -2017,6 +2053,12 @@ The images are `resources/windmill.jpg` and the same tiled 4 x 4; the changed
 parameter alternates between 10 and 30, which keeps about a twentieth of the
 lines. The script the server serves grew with the panels from 210 to 232 kB,
 51 to 56 kB compressed.
+
+The [look](#look) is CSS alone. With `resources/windmill.jpg` and the default
+detector on 4 cores, **Detect** took 63 and 55 ms before it and 60 and 62 ms
+with it, and selecting a line 27 and 24 ms before and 24 and 24 ms with it: the
+medians of two runs each, from the click until the page is idle, within the
+noise of one run.
 
 ## Tests
 

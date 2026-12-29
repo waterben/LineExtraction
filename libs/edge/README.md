@@ -392,7 +392,7 @@ void processEdges(const cv::Mat& dir, const cv::Mat& mag, Detector& detector) {
 
 ## Author & License
 
-Implementation and enhancements by Benjamin Wassermann. Licensed under BSD license (see header comments in source files).
+Implementation and enhancements by Benjamin Wassermann. Licensed under the MIT License (see [LICENSE](../../LICENSE)).
 
 ---
 

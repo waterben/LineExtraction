@@ -76,9 +76,9 @@ DETECTORS: dict[str, dict[str, Any]] = {
         "class": "LsdFBW",
         "desc": "Fast region growing from gradient-aligned seeds",
     },
-    "FGioi (PLSD)": {
+    "FGioi (LSD)": {
         "class": "LsdFGioi",
-        "desc": "Probabilistic LSD using NFA validation",
+        "desc": "LSD of Grompone von Gioi et al. with NFA validation",
     },
     "EDLines": {
         "class": "LsdEDLZ",

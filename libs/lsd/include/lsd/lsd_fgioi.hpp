@@ -5,7 +5,7 @@
 // See the LICENSE file at the project root for more information.
 //*****************************************************************************************
 /// @file lsd_fgioi.hpp
-/// @brief Line Segment Detector using the FGioi (Fusion of Global and Local Information)
+/// @brief LSD, the line segment detector of Grompone von Gioi, Jakubowicz, Morel and Randall.
 
 #pragma once
 
@@ -18,8 +18,8 @@
 
 namespace lsfm {
 
-/// @brief Line Segment Detector using the FGioi (Fusion of Global and Local Information) algorithm.
-/// Also known as the Probabilistic Line Segment Detector (PLSD).
+/// @brief LSD, the line segment detector of Grompone von Gioi, Jakubowicz, Morel and Randall.
+/// The class is named after the first author.
 /// This detector uses the Number of False Alarms (NFA) principle for statistical validation.
 ///
 /// **Key Features:**
@@ -93,14 +93,14 @@ class LsdFGioi : public LsdBase<FT, LPT> {
     /// @brief Create a LineData structure.
     /// @param w Line width or support region property
     /// @param p Precision/confidence of the detection
-    /// @param n Number of False Alarms (NFA) value
+    /// @param n -log10 of the Number of False Alarms (NFA)
     LineData(double w = 0, double p = 0, double n = 0) : width(w), prec(p), nfa(n) {}
 
     /// @brief Width of line support region
     double width{};
     /// @brief Precision/confidence value
     double prec{};
-    /// @brief Number of False Alarms (statistical measure)
+    /// @brief -log10 of the Number of False Alarms; larger is more significant
     double nfa{};
   };
 
@@ -113,8 +113,8 @@ class LsdFGioi : public LsdBase<FT, LPT> {
 
  public:
   /// @brief Create a FGioi line detector with specified parameters.
-  /// This detector implements the Fusion of Global and Local Information algorithm,
-  /// which combines global NFA principles with local alignment validation.
+  /// The detector runs the LSD of Grompone von Gioi et al., which grows regions of pixels
+  /// with an aligned gradient and validates each by its Number of False Alarms (NFA).
   /// @param quant Quantization error bound relative to gradient norm (typically 0-5)
   /// @param ang_th Gradient angle tolerance in degrees for alignment (typically 10-45)
   /// @param log_eps NFA detection threshold: -log10(NFA) > log_eps (typically 0-5)

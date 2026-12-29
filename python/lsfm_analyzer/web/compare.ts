@@ -107,13 +107,13 @@ const STYLE = `
   .compare table { font-variant-numeric: tabular-nums; }
   .compare th, .compare td { padding: 1px 3px; text-align: right; }
   .compare th:first-child, .compare td:first-child { text-align: left; }
-  .compare th { border-bottom: 1px solid #ddd; }
+  .compare th { border-bottom: 1px solid var(--_line); }
   .compare td.text { text-align: left; overflow-wrap: anywhere; }
   .controls .compare table input[type="number"] { width: 56px; }
   .compare table button { font: inherit; }
   .compare .swatch { display: inline-block; width: 10px; margin: 0 3px; }
   .graph-legend i { display: inline-block; width: 8px; height: 8px; }
-  .graph-legend i { border: 1px solid #222; margin: 0 4px 0 8px; }
+  .graph-legend i { border: 1px solid var(--_muted); margin: 0 4px 0 8px; }
 </style>
 `;
 
@@ -137,7 +137,7 @@ const PANEL = `
     <input type="number" min="1" max="100" value="1" data-testid="compare-repeats">
   </label>
   <div class="buttons">
-    <button type="button" data-testid="compare-start">Compare</button>
+    <button type="button" class="primary" data-testid="compare-start">Compare</button>
     <button type="button" data-testid="compare-cancel" disabled>Cancel</button>
   </div>
 </fieldset>
@@ -187,7 +187,7 @@ const PANEL = `
       data-testid="search-threshold">
   </label>
   <div class="buttons">
-    <button type="button" data-testid="search-start">Search</button>
+    <button type="button" class="primary" data-testid="search-start">Search</button>
     <button type="button" data-testid="search-cancel" disabled>Cancel</button>
   </div>
 </fieldset>

@@ -6713,3 +6713,21 @@ class TestPanels:
         expect(_rows_of(page)).to_have_count(2)
         expect(_rows_of(page).first.locator("span").nth(5)).to_have_text("10.0")
         assert len(sent) == before
+
+
+def test_the_theme_follows_the_system_unless_the_page_chooses(
+    browser: Browser, running: server.BackgroundServer
+) -> None:
+    context = browser.new_context(color_scheme="dark")
+    opened = context.new_page()
+    opened.goto(running.page_url)
+    shown = opened.locator("#analyzer .app")
+    expect(shown).to_have_css("background-color", "rgb(27, 31, 39)")
+    opened.emulate_media(color_scheme="light")
+    expect(shown).to_have_css("background-color", "rgb(255, 255, 255)")
+    opened.emulate_media(color_scheme="dark")
+    opened.locator("#analyzer").evaluate(
+        "place => place.style.setProperty('--lsfm-color-scheme', 'light')"
+    )
+    expect(shown).to_have_css("background-color", "rgb(255, 255, 255)")
+    context.close()

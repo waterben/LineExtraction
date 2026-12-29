@@ -239,8 +239,18 @@ export const TABLE_STYLE = `
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .head { font-weight: 600; border-bottom: 1px solid #ddd; overflow: hidden; }
+  .head {
+    font-weight: 600;
+    color: var(--_muted);
+    background: var(--_panel);
+    border-bottom: 1px solid var(--_line);
+    overflow: hidden;
+  }
   .head, .table { scrollbar-gutter: stable; }
   .row { position: absolute; left: 0; right: 0; cursor: pointer; }
-  .row[aria-selected="true"] { background: #ffd6ff; }
+  .row:hover { background: var(--_panel); }
+  .row[aria-selected="true"] {
+    background: var(--_selected);
+    box-shadow: inset 3px 0 #ff00ff;
+  }
 `;

@@ -37,29 +37,20 @@ values before and after. Figures come from data anyone can get.
 
 ### Text
 
-- **Speed and quality ratings in `libs/lsd/README.md`.** The stars of its overview
-  table and the comparison under "Performance" are not measured, and contradict the
-  [detector scores](../results/detector-scores.md): `LsdFBW` has more stars for speed
-  than `LsdEL`, which is about three times as fast. Replace them with a link to the
-  scores.
-- **Where `LsdFGioi` comes from.** `libs/lsd/README.md` and `lsd/lsd_fgioi.hpp` read
-  it as "Fusion of Global and Local Information" and call it PLSD. It is the LSD of
-  Grompone von Gioi, Jakubowicz, Morel and Randall, named after its first author.
-- **Three smaller errors.** The configuration example of `libs/lfd/README.md` calls
-  `valueMinDistance`, `valueMaxRatio` and `valueEpipolarThreshold`, which do not
-  exist. `libs/edge/README.md` names the BSD license, while the library is MIT. The
-  main README speaks of "both build systems", and Bazel is the only one.
-- **Classes without any description.** `LineUncertainty` and `geometry/multiview.hpp`
-  are in no document, and `fit_line_segments` is in a notebook alone. `LsdEDTA` and
-  `LsdLdES` are named in [Line detectors](../concepts/line-detectors.md), but no README
-  says how to use them.
-- **Detectors with a table row alone.** `libs/lsd/README.md` has a section for
-  `LsdEDLZ`, `LsdFGioi` and `LsdBurns`. `LsdCC`, `LsdCP`, `LsdFBW`, `LsdEL` and
-  `LsdEP` need one too, with their parameters and an example.
-- **A README for the Python package `lsfm`,** with its reconstruction, its synthetic
-  scenes, its test data and its notebook helpers.
-- **Notebooks for what is new:** matching by the line graph, the coverage score, the
-  test of lines against chance, and the color gradient.
+- **The 3D part of `libs/geometry/python/README.md`** uses names the binding does not
+  have: the constructor and properties of `LineSegment3`, and methods of `Line3` and
+  `Plane`.
+- **The precise sub-pixel flags of `LsdEL`, `LsdEP` and `LsdLd`** (`*_USE_PRECISE_SPE`)
+  change nothing with their default estimator, `PixelEstimator`, though the header
+  comments and `libs/lsd/python/README.md` say they refine the points.
+
+- **`python/lsfm` says or does other than it should.** `ratio_threshold` of
+  `reconstruct_lines_stereo` is validated and not used; its line merge returns
+  single-precision segments among double-precision ones, which
+  `project_line_segments` rejects; `TestImages` looks for BSDS500 in runfiles under
+  a name Bazel does not give it, and in manifest-only mode knows no `_main/` path.
+  The docstrings of `evaluate_reconstruction` and `show_images` and the differing
+  defaults of `render_textured` and `render_all_textured_views` mislead.
 
 ### Concept pages
 
@@ -72,7 +63,8 @@ Each page brings its report, or the reason why there is none yet.
 - **Joining lines and testing them against chance:** `LineMerge`, `LineConnect`,
   `LineContinuityOptimizer` and the NFA filter.
 - **Color gradients:** the color morphological gradient and `ColorSobelDerivative`.
-- **3D line reconstruction.**
+- **3D line reconstruction from several views** (`MultiviewStereo`). Two pictures
+  have [their page](../concepts/stereo-lines.md).
 
 ### Results that stand in pull requests alone
 
@@ -183,6 +175,14 @@ another number format, and no work for a layer or a table row nobody looks at.
   photos of `setup_york_urban.sh` differ from those of
   `setup_york_urban_lines.sh`, so the [detector scores](../results/detector-scores.md) come out only with
   the latter's.
+- **LBD gives non-finite descriptor values** for a segment shorter than one pixel,
+  and by the same code for any segment whose support region has no gradient:
+  the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
+  without a guard, unlike the two before it.
+- **`docs/development/notebooks.md` says other than the notebooks do.** It says that
+  Ruff formats the code cells and that a notebook never edits `sys.path`. `.ruff.toml`
+  leaves notebooks out of formatting, and nearly every notebook adds the Bazel output
+  folders to `sys.path`. Decide which should hold.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
