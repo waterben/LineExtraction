@@ -1392,6 +1392,348 @@ function endsOf(lines) {
   return ends;
 }
 
+// python/lsfm_analyzer/web/guides/arrows.md
+var arrows_default = "# Arrows\n\nThe arrows show the gradient of the prepared image: the direction in which it\nbrightens, and how strongly. An edge runs at right angles to them.\n\nThe image is cut into blocks, and each block with enough gradient has one arrow\nalong its mean gradient, from the darker to the brighter side.\n\n| Value | Meaning |\n|-------|---------|\n| `source` | what the arrows show, see below |\n| `cell` | width of a block in pixels; larger gives fewer, coarser arrows |\n| `threshold` | mean magnitude, or mean energy, a block needs to have an arrow |\n| `scaled` | arrow length follows that mean |\n\n`color` changes the drawing alone. Use a `cell` of 5 to 10 for an overview and 1\nto 3 for detail, and raise `threshold` to hide noise.\n\n## Phase arrows\n\nA detector with a quadrature filter, such as `LsdEL QFSt Odd`, also gives the\nphase of each pixel. Choose it as `source` and detect.\n\n- `phase`: the arrow points at the block's mean phase, weighted by the energy.\n  Right is a step edge, down or up is a line.\n- `phase + direction`: each pixel's phase is first turned by its gradient\n  direction.\n\nThe `threshold` is then an energy, whose scale differs from filter to filter.\n";
+
+// python/lsfm_analyzer/web/guides/compare.md
+var compare_default = "# Comparing and searching\n\nThe tab `Compare` runs several detectors on the same image, and tries values of\none detector's parameters. Load ground truth in `Evaluate` first, to have scores.\n\n## Compare detectors\n\n1. Tick the detectors. `All` and `None` tick all or none.\n2. Choose a `preset` for all of them, or `current values` to use what the session\n   holds. `runs, the fastest counts` repeats each detection for a steadier time.\n3. Press **Compare**. A row appears as each detector is done: lines, time, F1 of\n   whole lines and of the covered length. The row's tooltip has precision and\n   recall.\n4. Tick a row to draw its lines over the image in a color of its own. **Use**\n   chooses its detector and preset.\n\n`F1` counts whole lines, `cov. F1` the length they cover. A line found in pieces\ncounts for the second and hardly for the first.\n\n## Search parameters\n\n1. Choose the detector in the tab `Detect`.\n2. Tick the parameters to search and set `low`, `high` and `step`.\n3. Set how to search, and what counts as best.\n4. Press **Search**. The status states the best score so far. **Apply** sets the\n   values of a result.\n\n| Value | Meaning |\n|-------|---------|\n| `strategy` | `random` tries some configurations, `grid` every step of every range |\n| `configurations, at random` | how many a random search tries |\n| `seed, 0 for a new one` | the same seed gives the same random configurations |\n| `best by` | F1, precision or recall |\n| `measure` | pair whole lines by their end points, or count covered length |\n| `match threshold (px)` | largest end point distance of a pair |\n\nA search fits the settings to the images it scores on, here the one you see.\n\n**Cancel** stops either job after the detection that runs.\nSee also [the scores](scores.md) and [the detector](detector.md).\n";
+
+// python/lsfm_analyzer/web/guides/detector.md
+var detector_default = "# Detector and parameters\n\nA line segment detector turns the edges of the prepared image into straight\nsegments.\n\n## Preprocessing\n\nIt is applied to the loaded image before the detector sees it.\n\n| Value | Meaning |\n|-------|---------|\n| `scale` | factor on width and height, 1 for none |\n| `noise` | sigma of added Gaussian noise, in gray values |\n| `blur` | sigma of a Gaussian blur, in pixels |\n| `scaling` | how a scaled image is resampled |\n\n## Detectors\n\n| Name | How it finds lines |\n|------|--------------------|\n| `LsdEL` | thins the Sobel edges, links them into chains and splits these into lines |\n| `LsdED` | as `LsdEL`, with the edges drawn from anchor points |\n| `LsdES` | as `LsdEL`, with a simpler edge drawing |\n| `LsdEP` | as `LsdEL`, following edge patterns |\n| `LsdCC` | connected components of the edge pixels; fast and good for general use |\n| `LsdCP` | follows patterns over the edge pixels; copes with broken edges |\n| `LsdBurns` | the algorithm of Burns et al., on buckets of gradient directions |\n| `LsdFBW` | a faster variant of Burns |\n| `LsdHough`, `LsdHoughP` | the standard and the probabilistic Hough transform on the edge map |\n\n`LsdEL` also runs on other edges than the Sobel gradient's:\n\n- `QFSt`, `SQ`, `SQF` and `SQLGF` are quadrature filters. `Odd` finds step edges,\n  `Even` finds thin lines at their zero crossings.\n- `PCLG`, `PCSQ`, `PCLSq` and `PCLSqf` use phase congruency.\n- `RMG` and `RCMG` use the color gradient. `RCMG` needs a color image.\n\nInstalled packages can add detectors.\n\n## Presets and parameters\n\nPresets were tuned on photos with every line marked:\n\n- `fast`: clean results, few false lines.\n- `balanced`: the best compromise of finding lines and not inventing them.\n- `accurate`: finds most lines, among them short and false ones.\n\nA preset is a starting point. Hover over a parameter to read what it does, and\nchange one at a time to see its effect. **Reset parameters** goes back to the\ndetector's own values.\n\nFor a coarser way to tune, open [Profile](profile-sliders.md). The layers under\n`shown` help to see why a line is found or missed.\n";
+
+// python/lsfm_analyzer/web/guides/getting-started.md
+var getting_started_default = "# Getting started\n\nThe Line Analyzer detects line segments in an image, lets you tune the detector,\nchange and inspect single lines and measure the result against ground truth.\n\n## Detect lines\n\n1. **Load an image.** Use the file button, drop a file onto the page or choose one\n   under `example`. `easy` and `hard` are synthetic images that come with the\n   ground truth of their lines.\n2. The lines are detected at once. The status line counts them and states the\n   time.\n3. **Choose a detector** in the tab `Detect`. See [the detector](detector.md).\n4. **Choose a preset**, `fast`, `balanced` or `accurate`, or change single\n   parameters. Every change detects again.\n\n## Look at the picture\n\n- The wheel zooms about the pointer, dragging pans.\n- `shown` draws the image or one of the detector's layers, such as the gradient\n  magnitude. The pointer reads the position and value of a pixel.\n- `arrows` draws [the gradient or the phase](arrows.md).\n- `Display` chooses the colors, the line color, normals, marks and a grid, over\n  the image or behind it.\n  **Fit image** and **Zoom to line** move the view. None of this detects again.\n\n## Inspect and change a line\n\nClick a line in the image or in the table. Its [profile](line-profile.md) and\n[quality surface](quality-surface.md) are shown below, and the tab `Lines`\n[changes it](lines.md).\n\n## A full pass\n\n1. Load an image, detect, and try the presets.\n2. In `Evaluate`, load ground truth and read [the scores](scores.md).\n3. In `Lines`, run [Optimize position](optimize-position.md), then\n   [Join broken lines](join-lines.md) and, for noisy results,\n   [Filter by significance](significance.md).\n4. Evaluate again. The [inspector](inspector.md) compares line by line what has\n   changed.\n\nTo see several detectors side by side, or to search a detector's parameters,\nuse the tab [Compare](compare.md).\n";
+
+// python/lsfm_analyzer/web/guides/inspector.md
+var inspector_default = "# Ground truth inspector\n\nThe inspector shows which lines are wrong and why. Unlike [the scores](scores.md),\none truth line may have several matching lines, and one line may match several\ntruth lines.\n\n## Match\n\n1. Load ground truth and detect.\n2. Choose the checks and press **Match**. A line matches a truth line when it\n   passes every check that is ticked:\n\n| Check | Default | Passes when |\n|-------|---------|-------------|\n| `distance` | 1.5 px | both end points lie that close to the infinite truth line |\n| `angle` | 4 degrees | the orientations differ no more |\n| `error` | 1.0 | the error value is that small |\n\nThe error value is the mean distance of the line to the infinite truth line.\n\n3. Click a truth line in the list or in the image: its matching lines are drawn\n   wider and listed with their errors. A truth line with an empty list was missed.\n   `highlighted only` hides everything else.\n4. With a truth line chosen, select any line: the values of the pair are stated,\n   the distances signed.\n\n## Compare before and after\n\n1. Tick `compare with before a change`.\n2. Change the lines, for example with\n   [Optimize position](optimize-position.md).\n3. The matches of before and after stand one above the other. Where both have as\n   many matches, `gain %` states how much each error fell.\n\n**Save LaTeX** writes the tables to `analysis.txt`.\n";
+
+// python/lsfm_analyzer/web/guides/join-lines.md
+var join_lines_default = "# Join broken lines\n\nDetectors often split one edge into several short pieces. This tool merges pieces\nthat lie nearly on one line.\n\n## When two lines are joined\n\nAll of these have to hold:\n\n```\nmax_dist: the nearest two ends\n    A =====●    ●===== B\n\nangle_error: the angle between A and B\n\ndistance_error: how far B's middle lies beside A\n    A ===================\n                  |\n            B =====\n\nparallel_error: the gap along A\n    A =====   gap   ===== B\n```\n\nWith `use_gradient`, a pair whose gap is larger than `parallel_error` is still\njoined if the gradient along the connection is strong enough. The angle, distance\nand end checks still apply.\n\nThe pairs are merged over and over until none is left.\n\n## Steps\n\n1. Open the tool in the tab `Lines` and press **Run**. The line count drops.\n2. Look at the result and use **Show before** to compare.\n3. For more joining, raise `parallel_error` and `max_dist`; for less, lower\n   `angle_error`. **Undo** and run again.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `max_dist` | 20 | largest distance between two ends, in pixels |\n| `angle_error` | 5 | largest angle between the lines, in degrees |\n| `distance_error` | 3 | largest distance beside each other, in pixels |\n| `parallel_error` | 10 | largest gap along the lines without the gradient |\n| `merge` | `endpoints` | connect the outermost ends, or `average` the two |\n| `use_gradient` | off | bridge larger gaps where the gradient is strong |\n| `accuracy` | 2 | pixels between two samples of the gradient |\n| `threshold` | 50 | least mean Sobel magnitude; a step of one gray value has 4 |\n\nRunning [Optimize position](optimize-position.md) first aligns the pieces and\nmakes joining more reliable.\n";
+
+// python/lsfm_analyzer/web/guides/line-profile.md
+var line_profile_default = "# Line profile\n\nThe profile shows the values across the selected line, by default -5 to 5 pixels\nfrom it. It shows how well the line sits on an edge.\n\n```\n  values\n    │        /\\\n    │       /  \\       a narrow peak at 0:\n    │  ____/    \\____  the line is on the edge\n    └─────────────────  offset across the line\n     -range   0   +range\n```\n\n- A sharp peak at 0 confirms a well placed edge.\n- A broad or shifted peak means the line is a little off. Try\n  [Optimize position](optimize-position.md).\n- A flat or ragged profile suggests a false or weak line.\n- Two peaks point to a neighboring edge.\n\nThe curve is the mean over the whole line, the band the deviation around it. The\nprofile reads the layer chosen under `shown`, the image at first.\n\n## The full profile\n\nTick `full` for more:\n\n| Value | Meaning |\n|-------|---------|\n| `range (px)` | half width across the line, in pixels |\n| `per px` | offsets per pixel |\n| `every (px)` | pixels between two samples along the line |\n| `interpolation` | how values between pixels are read |\n\nBelow the cross profile are the values along the line, at offset 0. The slider\npicks a position: its cross-section is drawn in red, and a red line in the image\nmarks the place. Where the red curve differs much from the mean, the edge changes\nalong the line, fading or crossing another one.\n\n`auto fit` scales the plot to what it draws. Untick it to compare lines on one\nscale, **Fit** scales anew.\n";
+
+// python/lsfm_analyzer/web/guides/lines.md
+var lines_default = "# Editing lines\n\n## Select\n\nClick a line in the image or in the table. It is marked in both. `table columns`\nshows each line's end points, length and angle, or its geometry: distance from\nthe origin, normal and center.\n\n## Change the selected line\n\n| Control | Effect |\n|---------|--------|\n| `shift (px)` | moves the line along its normal |\n| `rotate (°)` | turns it about its center, clockwise on screen |\n| `start (px)`, `end (px)` | move an end point along the line |\n\nUse the sliders, or type a larger value into the number field. In the image, drag\nan end handle to move that end, or drag the line to move it as a whole.\n\nThe image, the profile and the surface show the moved line at once. **Keep** makes\nthe move a step, **Reset** drops it.\n\n## All lines\n\n**Flip normals** gives every line the opposite normal and swaps its end points,\n**Flip direction** swaps the end points alone. Below them are the tools\n[Optimize position](optimize-position.md), [Join broken lines](join-lines.md) and\n[Filter by significance](significance.md).\n\n## Steps\n\nEvery change is a step. **Undo** takes back the last one, and **Show before**\ndraws the lines of before it in cyan. A new detection discards the steps;\n**Repeat N steps** then runs the tool steps again on the new lines.\n\n## Save\n\n**Save CSV** writes `x1,y1,x2,y2,normal_x,normal_y` of the current lines.\n**Python script** shows code that repeats your detection and steps.\n";
+
+// python/lsfm_analyzer/web/guides/optimize-position.md
+var optimize_position_default = "# Optimize position\n\nRefines lines to sub-pixel accuracy. It searches over two degrees of freedom, a\nshift along the normal and a rotation about the center, for the position with the\nhighest mean gradient magnitude along the line.\n\n```\n  detected line    o=================o\n  search           shift it and turn it\n  best position  o=================o\n                 (highest mean gradient)\n```\n\n## Steps\n\n1. Open the tool in the tab `Lines`.\n2. Set how far a line may move, `shift` and `rotation`. Tick `selected_only` to\n   optimize the selected line alone.\n3. Press **Run**. The run is a step: **Undo** takes it back.\n4. Check the line's [profile](line-profile.md): the peak should be sharper and at\n   0. The [surface](quality-surface.md) shows the position it went to.\n\nA larger range lets a line that sits far off reach the true edge, but also lets\nit jump to a neighboring one.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `shift` | 1 | how far a line may move, in pixels either way |\n| `rotation` | 1 | how far it may turn, in degrees either way |\n| `interpolation` | `bilinear` | how values between pixels are read; the nearest modes seldom move a line |\n| `selected_only` | off | the selected line alone |\n| `source` | `sobel` | the Sobel magnitude, or `mag`, the detector's layer |\n| `search` | `l-bfgs-b` | how the position is searched; `bfgs` and `cg` only in bindings built with cppoptlib, which the released ones are not |\n| `auto_rotation` | off | the rotation range follows the detector's gradient kernel size instead |\n| `step` | 1 | pixels between two samples along a line |\n| `points` | 0 | number of samples along a line, 0 to use `step` |\n| `fast` | off | read at whole pixels |\n| `stop` | `delta` | stop on a small change of the value, or of the `gradient` |\n| `stop_delta` | 1e-7 | how small |\n| `max_iterations` | 0 | upper bound, 0 for the library's own |\n";
+
+// python/lsfm_analyzer/web/guides/profile-sliders.md
+var profile_sliders_default = "# Profile sliders\n\nA profile sets a detector's main parameters from four intuitive values and two\nfactors, without your knowing the parameters behind them.\n\n## Sliders\n\nAll four run from 0 to 100. At 50, a detector has its `balanced` preset.\n\n| Slider | Higher means |\n|--------|--------------|\n| `detail` | more segments, including fine features |\n| `gap tolerance` | wider gaps in edge chains are bridged |\n| `min length` | shorter segments are dropped |\n| `precision` | lines follow the edge pixels more closely |\n\n## Factors\n\n| Factor | Meaning |\n|--------|---------|\n| `contrast factor` | multiplies thresholds that depend on contrast; below 1 for a faint image |\n| `noise factor` | multiplies thresholds that depend on noise; above 1 for a noisy image |\n\n## Steps\n\n1. **Apply** sets the detector's parameters from the sliders and detects. Until\n   then no parameter changes.\n2. **Auto from image** sets sliders and factors to what suits the image. Press\n   **Apply** afterwards.\n3. Fine-tune: more `detail` if fine features are missing, more `gap tolerance` if\n   edges come apart, less `min length` if short lines are dropped.\n4. **Reset** puts the sliders back to 50 and the factors to 1.\n\n## The image's properties\n\nWhile the section is open, four properties of the image are stated, each from 0\nto 1.\n\n| Property | How it is measured |\n|----------|--------------------|\n| contrast | standard deviation of the gray values |\n| noise | median absolute deviation of the Laplacian |\n| edge density | share of pixels with a strong gradient |\n| dynamic range | spread from the 5th to the 95th percentile |\n\nAn image like most photos gets 50 on every slider and factors of 1. Only unusual\nproperties move them: noise lowers `detail` and raises `gap tolerance`,\n`min length` and the `noise factor`, and contrast moves the `contrast factor`.\n\nA detector without a profile has these controls disabled. See also\n[the detector](detector.md).\n";
+
+// python/lsfm_analyzer/web/guides/quality-surface.md
+var quality_surface_default = "# Quality surface\n\nThe surface draws the mean gradient magnitude along the selected line for every\nshift and rotation of it, around where it is. It is what\n[Optimize position](optimize-position.md) climbs.\n\n```\n  gradient\n    │        /\\        the peak is the\n    │       /  \\       best position\n    │  ____/    \\____\n    └─────────────────  shift, and rotation\n                        on the second axis\n```\n\n- The white dot is the line as it is, the magenta one where `Optimize position`\n  would move it with the same values.\n- **One sharp peak** near the white dot: the line is well placed.\n- **A flat surface:** a weak edge, nothing to follow.\n- **A ridge:** the position is well defined one way and vague the other.\n- **Several peaks:** nearby edges compete. Narrow the range.\n- **A peak at the border:** widen the range.\n\n## Values\n\n| Value | Meaning |\n|-------|---------|\n| `shift (px)`, `rotation (°)` | half width of each axis |\n| `samples` | points along each axis |\n| `line step` | pixels between two samples along the line |\n| `source` | the Sobel magnitude, or the detector's layer `mag` |\n\n`plot` chooses mesh, faces, points or no plot, and `axes` the frame. Drag to turn and\ntilt. **Shift side** and **Rotation side** look from the side, **Reset view**\ngoes back.\n";
+
+// python/lsfm_analyzer/web/guides/scores.md
+var scores_default = "# Scores against ground truth\n\nThe scores measure the detected lines against ground truth, lines marked by hand\nor drawn with the image.\n\n## Steps\n\n1. Load the examples `easy` or `hard`, which bring their ground truth, or load your\n   own image and then a ground truth file.\n2. Detect.\n3. Press **Evaluate**. The lines are colored by whether they have a partner.\n4. Change the detector, a preset or run a tool, and evaluate again.\n\n## Ground truth files\n\nA CSV or text file with one line per segment, as `x1,y1,x2,y2`, or as\n`image_name,x1,y1,x2,y2` for several images. Coordinates are pixels of the\nprepared image. For normalized coordinates, tick the box before choosing the\nfile.\n\n## How lines are matched\n\nEach line is paired with at most one truth line, the nearest pair first, where\nthe mean distance of their end points is at most the `match threshold`.\n\n| Score | Meaning |\n|-------|---------|\n| precision | share of detected lines that have a partner |\n| recall | share of truth lines that were found |\n| F1 | the harmonic mean of the two |\n| sAP | the mean F1 at 5, 10 and 15 pixels, whatever the threshold |\n\nThe counts are true positives, false positives (lines without a partner) and\nfalse negatives (missed truth lines). For line by line errors use the\n[inspector](inspector.md).\n";
+
+// python/lsfm_analyzer/web/guides/significance.md
+var significance_default = "# Filter by significance\n\nRemoves lines that noise would give as well. Each line gets the number of false\nalarms (NFA): how many lines as good are expected in an image of pure noise. The\nvalue used is `-log10(NFA)`, so higher is more significant.\n\n| Value | Expected false alarms |\n|-------|-----------------------|\n| -1 | 10, very likely noise |\n| 0 | 1, borderline |\n| 1 | 0.1, significant |\n| 2 | 0.01, very significant |\n\n## What is measured\n\n- `contrast`: the smallest gradient magnitude along the line. A line with one\n  faint spot counts as faint.\n- `orientation`: how many pixels along it have a gradient square to the line,\n  within `tau` degrees.\n\nA line's value depends on all the lines there are.\n\n## Values\n\n| Value | Default | Meaning |\n|-------|---------|---------|\n| `measure` | `contrast` | what a line is judged by |\n| `mode` | `threshold` | keep lines at or above the threshold, or the `best` ones |\n| `threshold` | 0 | with mode `threshold`: the least value kept |\n| `count` | 50 | with mode `best`: how many lines are kept |\n| `tau` | 22.5 | for `orientation`: how far a gradient may turn and still agree |\n| `p` | 0.125 | the chance of agreeing by accident, `tau` / 180 |\n\n## Steps\n\n1. Detect, then optionally run [Optimize position](optimize-position.md) and\n   [Join broken lines](join-lines.md).\n2. Open this tool in the tab `Lines` and press **Run**.\n3. Raise `threshold` to keep only the most significant lines, or choose `best`\n   with a `count`. **Undo** takes a run back.\n";
+
+// python/lsfm_analyzer/web/markdown.ts
+var INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([a-z-]+\.md\))/;
+var ITEM = /^(?:- |(\d+)\. )(.*)$/;
+function titleOf(source) {
+  return source.slice(2, source.indexOf("\n"));
+}
+function renderGuide(source) {
+  const out = document.createDocumentFragment();
+  const lines = source.split("\n").slice(1);
+  let at = 0;
+  const taken = (test) => {
+    const found = [];
+    while (at < lines.length && test(lines[at])) {
+      found.push(lines[at++]);
+    }
+    return found;
+  };
+  while (at < lines.length) {
+    const line = lines[at];
+    if (line.trim() === "") {
+      at += 1;
+    } else if (line.startsWith("```")) {
+      at += 1;
+      const block = document.createElement("pre");
+      block.textContent = taken((text) => !text.startsWith("```")).join("\n");
+      out.append(block);
+      at += 1;
+    } else if (line.startsWith("## ")) {
+      out.append(withText("h3", line.slice(3)));
+      at += 1;
+    } else if (line.startsWith("|")) {
+      out.append(table(taken((text) => text.startsWith("|"))));
+    } else if (ITEM.test(line)) {
+      out.append(list(taken((text) => ITEM.test(text) || /^ +\S/.test(text))));
+    } else {
+      const text = taken((next) => next.trim() !== "" && !/^(```|## |\|)/.test(next));
+      out.append(withText("p", text.join(" ")));
+    }
+  }
+  return out;
+}
+function withText(tag, text) {
+  const element = document.createElement(tag);
+  element.append(
+    ...text.split(INLINE).map((piece, index) => {
+      if (index % 2 === 0) {
+        return piece;
+      }
+      if (piece.startsWith("`")) {
+        return withPlain("code", piece.slice(1, -1));
+      }
+      if (piece.startsWith("**")) {
+        return withPlain("strong", piece.slice(2, -2));
+      }
+      const [, label, name] = /^\[(.*)\]\((.*)\.md\)$/.exec(piece);
+      const link = withPlain("button", label);
+      link.setAttribute("type", "button");
+      link.className = "guide-link";
+      link.dataset.guide = name;
+      return link;
+    })
+  );
+  return element;
+}
+function withPlain(tag, text) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  return element;
+}
+function table(rows) {
+  const element = document.createElement("table");
+  rows.forEach((row, index) => {
+    if (index === 1) {
+      return;
+    }
+    const cells = row.slice(1, row.lastIndexOf("|")).split("|");
+    const tr = element.insertRow();
+    tr.append(...cells.map((cell2) => withText(index === 0 ? "th" : "td", cell2.trim())));
+  });
+  return element;
+}
+function list(lines) {
+  const first = ITEM.exec(lines[0]);
+  const element = document.createElement(first[1] === void 0 ? "ul" : "ol");
+  if (element instanceof HTMLOListElement) {
+    element.start = Number(first[1]);
+  }
+  const items = [];
+  for (const line of lines) {
+    const item = ITEM.exec(line);
+    if (item === null) {
+      items[items.length - 1] += ` ${line.trim()}`;
+    } else {
+      items.push(item[2]);
+    }
+  }
+  element.append(...items.map((item) => withText("li", item)));
+  return element;
+}
+
+// python/lsfm_analyzer/web/guides.ts
+var GUIDES = {
+  "getting-started": [getting_started_default, "Load, look, tune and measure"],
+  detector: [detector_default, "Preprocessing, the detector and its presets"],
+  "profile-sliders": [profile_sliders_default, "Tune with four sliders, or from the image"],
+  lines: [lines_default, "Select, move, undo and save lines"],
+  "optimize-position": [optimize_position_default, "Place lines on their edges"],
+  "join-lines": [join_lines_default, "Merge the pieces of broken lines"],
+  significance: [significance_default, "Remove lines that noise would give"],
+  "line-profile": [line_profile_default, "The values across and along a line"],
+  "quality-surface": [quality_surface_default, "The gradient over shifts and rotations"],
+  arrows: [arrows_default, "Arrows of the gradient or of the phase"],
+  scores: [scores_default, "Ground truth, precision, recall and F1"],
+  inspector: [inspector_default, "Which lines are wrong, and why"],
+  compare: [compare_default, "Detectors side by side, and a parameter search"]
+};
+var TOOL_GUIDES = /* @__PURE__ */ new Map([
+  ["Optimize position", "optimize-position"],
+  ["Join broken lines", "join-lines"],
+  ["Filter by significance", "significance"]
+]);
+function guideButton(name, corner = false) {
+  const title = titleOf(GUIDES[name][0]);
+  return `<button type="button" class="guide${corner ? " corner" : ""}" part="guide" data-guide="${name}" data-testid="guide-${name}" aria-label="Guide: ${title}" title="Guide: ${title}">?</button>`;
+}
+var HELP_HTML = `    <details data-testid="help">
+      <summary data-testid="help-summary">Help</summary>
+      <ul class="help">${Object.entries(GUIDES).map(
+  ([name, [source, about]]) => `<li><button type="button" class="guide-link" data-guide="${name}" data-testid="help-${name}">${titleOf(source)}</button>: ${about}</li>`
+).join("")}</ul>
+    </details>
+`;
+var GUIDE_STYLE = `
+  .help { margin: 4px 0; padding-left: 2ch; color: var(--_muted); }
+  .guide-row { margin: 4px 0; color: var(--_muted); }
+  figure, .shown-view { position: relative; }
+  button.guide {
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+    margin: 0 0 0 4px;
+    padding: 0;
+    border: 1px solid var(--_edge);
+    border-radius: 50%;
+    background: var(--_control);
+    color: var(--_muted);
+    font: 11px/1 system-ui, sans-serif;
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  button.guide.corner { position: absolute; top: 2px; right: 4px; z-index: 1; }
+  button.guide-link {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--_accent-strong);
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  button.guide-link:hover:not(:disabled) { background: none; }
+  .guide-panel {
+    position: fixed;
+    inset: 8px auto auto 8px;
+    box-sizing: border-box;
+    flex-direction: column;
+    width: 440px;
+    height: calc(100vh - 16px);
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius);
+    background: var(--_bg);
+    color: var(--_text);
+    box-shadow: 0 4px 24px rgb(0 0 0 / 30%);
+    font: var(--_font);
+    line-height: 1.45;
+    text-align: left;
+  }
+  .guide-panel:popover-open { display: flex; }
+  .guide-panel header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px 6px 12px;
+    border-bottom: 1px solid var(--_line);
+  }
+  .guide-panel h2 { margin: 0; font-size: 15px; }
+  .guide-panel h3 { margin: 14px 0 4px; font-size: 13px; }
+  .guide-panel p, .guide-panel ul, .guide-panel ol { margin: 0 0 8px; }
+  .guide-panel ul, .guide-panel ol { padding-left: 3ch; }
+  .guide-text { flex: 1; overflow: auto; padding: 8px 12px; }
+  .guide-panel table { border-collapse: collapse; margin: 0 0 8px; }
+  .guide-panel th, .guide-panel td {
+    border: 1px solid var(--_line);
+    padding: 2px 6px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .guide-panel code { font: 12px ui-monospace, monospace; background: var(--_sunken); }
+  .guide-panel pre {
+    overflow: auto;
+    margin: 0 0 8px;
+    padding: 6px 8px;
+    background: var(--_sunken);
+    font: 11px/1.3 ui-monospace, monospace;
+  }
+`;
+var installed = /* @__PURE__ */ new WeakSet();
+var closeOpen = null;
+var openPanel = null;
+function installGuides(root) {
+  if (installed.has(root)) {
+    return;
+  }
+  installed.add(root);
+  root.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-guide]");
+    if (button === null) {
+      return;
+    }
+    const name = button.dataset.guide;
+    const panel = button.closest(".guide-panel");
+    if (panel !== null) {
+      show(panel, name);
+    } else if (openPanel?.isConnected && openPanel.dataset.of === name) {
+      closeOpen();
+    } else {
+      open(root, button, name);
+    }
+  });
+}
+function closeGuide(root) {
+  if (openPanel !== null && openPanel.parentNode === root) {
+    closeOpen();
+  }
+}
+function show(panel, name) {
+  const [source] = GUIDES[name];
+  panel.dataset.of = name;
+  panel.setAttribute("aria-label", titleOf(source));
+  panel.querySelector("h2").textContent = titleOf(source);
+  const text = panel.querySelector(".guide-text");
+  text.replaceChildren(renderGuide(source));
+  text.scrollTop = 0;
+}
+function open(root, button, name) {
+  closeOpen?.();
+  const panel = document.createElement("aside");
+  panel.className = "guide-panel";
+  panel.setAttribute("popover", "manual");
+  panel.setAttribute("role", "dialog");
+  panel.dataset.testid = "guide-panel";
+  panel.innerHTML = '<header><h2></h2><button type="button" data-testid="guide-close">Close</button></header><div class="guide-text" tabindex="0"></div>';
+  show(panel, name);
+  root.append(panel);
+  panel.showPopover();
+  const part = button.closest(".controls, figure, .stage, .part") ?? button;
+  const place2 = () => beside(panel, part);
+  const resized = new ResizeObserver(place2);
+  resized.observe(part);
+  resized.observe(document.documentElement);
+  place2();
+  const close = () => {
+    resized.disconnect();
+    document.removeEventListener("keydown", escape);
+    const focused = root.activeElement;
+    const inside = focused !== null && panel.contains(focused);
+    panel.remove();
+    openPanel = null;
+    closeOpen = null;
+    if (inside && button.isConnected) {
+      button.focus();
+    }
+  };
+  const escape = (event) => {
+    if (event.key === "Escape") {
+      close();
+    }
+  };
+  document.addEventListener("keydown", escape);
+  panel.querySelector('[data-testid="guide-close"]').addEventListener("click", close);
+  closeOpen = close;
+  openPanel = panel;
+}
+function beside(panel, part) {
+  const box = part.getBoundingClientRect();
+  if (box.width === 0) {
+    return;
+  }
+  const window2 = document.documentElement.clientWidth;
+  const width = Math.min(440, window2 - 16);
+  let left = box.left - width - 8;
+  if (left < 8 && part.closest(".app") === null) {
+    left = box.right + 8 + width <= window2 - 8 ? box.right + 8 : window2 - width - 8;
+  }
+  panel.style.width = `${width}px`;
+  panel.style.left = `${Math.max(8, left)}px`;
+}
+
 // python/lsfm_analyzer/web/compare.ts
 var INKS = [
   [0, 0.85, 1],
@@ -1431,7 +1773,7 @@ var STYLE = `
 `;
 var PANEL = `
 <fieldset>
-  <legend>Detectors</legend>
+  <legend>Detectors ${guideButton("compare")}</legend>
   <div class="detectors" data-testid="compare-detectors"></div>
   <div class="buttons">
     <button type="button" data-testid="compare-all">All</button>
@@ -1464,7 +1806,7 @@ var PANEL = `
   which the Evaluate tab loads.
 </p>
 <fieldset>
-  <legend>Parameter search</legend>
+  <legend>Parameter search ${guideButton("compare")}</legend>
   <div>detector <b data-testid="search-detector"></b></div>
   <div class="scroll">
     <table data-testid="search-space"></table>
@@ -1524,8 +1866,8 @@ function cell(row, content) {
   made.append(content);
   return made;
 }
-function head(table, names) {
-  const row = table.createTHead().insertRow();
+function head(table2, names) {
+  const row = table2.createTHead().insertRow();
   for (const name of names) {
     const made = document.createElement("th");
     made.textContent = name;
@@ -1894,11 +2236,11 @@ var Compare = class {
     }
   }
   showEntries() {
-    const table = this.find("compare-results");
-    table.hidden = this.entries.length === 0;
-    table.replaceChildren();
-    head(table, ["detector", "lines", "ms", "F1", "cov. F1", ""]);
-    const body = table.createTBody();
+    const table2 = this.find("compare-results");
+    table2.hidden = this.entries.length === 0;
+    table2.replaceChildren();
+    head(table2, ["detector", "lines", "ms", "F1", "cov. F1", ""]);
+    const body = table2.createTBody();
     this.entries.forEach((entry, at) => {
       const row = body.insertRow();
       row.dataset.testid = `compare-entry-${at}`;
@@ -1961,11 +2303,11 @@ covered length: ${share(entry.coverage)}`;
     this.host.draw("comparison", parts.length === 0 ? null : parts);
   }
   showTrials(found) {
-    const table = this.find("search-results");
-    table.hidden = false;
-    table.replaceChildren();
-    head(table, ["values", "P", "R", "F1", "lines", ""]);
-    const body = table.createTBody();
+    const table2 = this.find("search-results");
+    table2.hidden = false;
+    table2.replaceChildren();
+    head(table2, ["values", "P", "R", "F1", "lines", ""]);
+    const body = table2.createTBody();
     const add = (trial, label, id) => {
       const row = body.insertRow();
       row.dataset.testid = id;
@@ -2001,8 +2343,8 @@ covered length: ${share(entry.coverage)}`;
       return;
     }
     this.spaceOf = detector;
-    const table = this.find("search-space");
-    table.replaceChildren();
+    const table2 = this.find("search-space");
+    table2.replaceChildren();
     this.ranged = [];
     let reply;
     let parameters;
@@ -2023,8 +2365,8 @@ covered length: ${share(entry.coverage)}`;
     }
     this.parameters = parameters.header.parameters;
     const space = reply.header.space ?? {};
-    head(table, ["parameter", "low", "high", "step"]);
-    const body = table.createTBody();
+    head(table2, ["parameter", "low", "high", "step"]);
+    const body = table2.createTBody();
     this.ranged = [];
     for (const parameter of this.parameters) {
       const { name, type, value, description } = parameter;
@@ -2100,7 +2442,7 @@ function control(parent, id, label, type, entered) {
   parent.append(wrapper);
   return input;
 }
-function show(input, value) {
+function show2(input, value) {
   const field = input;
   field.dataset.value = String(value);
   if (field.dataset.editing !== void 0) {
@@ -2159,7 +2501,7 @@ var PROPERTIES = {
 };
 var SCALINGS = ["nearest", "linear", "cubic", "area", "lanczos"];
 var PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 };
-function buildSliderRows(list, changed) {
+function buildSliderRows(list2, changed) {
   for (const name of SLIDER_NAMES) {
     const { label, least, most } = PROFILE_SLIDERS[name];
     const row = document.createElement("div");
@@ -2180,7 +2522,7 @@ function buildSliderRows(list, changed) {
       changed(name, Math.round(Number(slider.value) * fine) / fine);
     });
     row.append(text, slider, stated3);
-    list.append(row);
+    list2.append(row);
   }
 }
 function showSliderValues(find, sliders) {
@@ -2203,20 +2545,20 @@ function propertyItems(found) {
     return [term, value];
   });
 }
-function showParameters(list, parameters, built, set) {
+function showParameters(list2, parameters, built, set) {
   const names = JSON.stringify(parameters.map((p) => [p.name, p.type, p.description]));
   if (names !== built) {
-    list.replaceChildren();
+    list2.replaceChildren();
     for (const { name, type, description } of parameters) {
       const kind = type === "bool" ? "checkbox" : type === "str" ? "text" : "number";
-      const input = control(list, `param-${name}`, name, kind, (value) => set(name, value));
+      const input = control(list2, `param-${name}`, name, kind, (value) => set(name, value));
       input.step = type === "int" ? "1" : "any";
       input.title = description;
       input.parentElement.title = description;
     }
   }
   for (const { name, value } of parameters) {
-    show(list.querySelector(`[data-testid="param-${name}"]`), value);
+    show2(list2.querySelector(`[data-testid="param-${name}"]`), value);
   }
   return names;
 }
@@ -2884,13 +3226,13 @@ var Evaluation = class {
     const box = find("threshold-value");
     const input = control(box, "threshold", "match threshold (px)", "number", (value) => {
       this.threshold = Number(value);
-      show(input, this.threshold);
+      show2(input, this.threshold);
       if (this.scoresAsked) {
         this.evaluate();
       }
     });
     input.step = "any";
-    show(input, this.threshold);
+    show2(input, this.threshold);
     find("evaluate").addEventListener("click", () => this.evaluate());
     find("scores").replaceChildren(
       ...Object.entries({ ...SHARES, ...COUNTS }).flatMap(([name, label]) => {
@@ -2916,11 +3258,11 @@ var Evaluation = class {
       on.setAttribute("aria-label", `check the ${name}`);
       row.append(on);
       const value = control(row, `match-${name}`, label, "number", (entered) => {
-        show(value, entered);
+        show2(value, entered);
         this.matchAgain();
       });
       value.step = "any";
-      show(value, start);
+      show2(value, start);
       on.addEventListener("change", () => {
         value.disabled = !on.checked;
         this.matchAgain();
@@ -3279,10 +3621,10 @@ var Evaluation = class {
     for (const name of Object.keys(NORMALIZED)) {
       const input = control(values, `truth-${name}`, name, "number", (value) => {
         this.normalized[name] = Number(value);
-        show(input, this.normalized[name]);
+        show2(input, this.normalized[name]);
       });
       input.step = "any";
-      show(input, this.normalized[name]);
+      show2(input, this.normalized[name]);
     }
     const file = find("truth-file");
     file.addEventListener("change", () => {
@@ -3421,13 +3763,13 @@ var EVALUATION_HTML = `      <fieldset>
         </div>
       </div>
       <fieldset>
-        <legend>Scores</legend>
+        <legend>Scores ${guideButton("scores")}</legend>
         <div data-testid="threshold-value"></div>
         <button type="button" class="primary" data-testid="evaluate">Evaluate</button>
         <dl class="properties" data-testid="scores" hidden></dl>
       </fieldset>
       <fieldset>
-        <legend>Ground Truth Inspector</legend>
+        <legend>Ground Truth Inspector ${guideButton("inspector")}</legend>
         <div data-testid="checks"></div>
         <div class="buttons">
           <button type="button" data-testid="match">Match</button>
@@ -3969,7 +4311,8 @@ function drawAlong(element, along, share) {
   context.lineTo(at(share * length), bottom);
   context.stroke();
 }
-var PROFILE_HTML = `        <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
+var PROFILE_HTML = `        ${guideButton("line-profile", true)}
+        <figcaption data-testid="caption">Select a line to see its profile.</figcaption>
         <div class="values" data-testid="profile-values" hidden></div>
         <canvas data-testid="profile"></canvas>
         <canvas data-testid="along" hidden></canvas>
@@ -4310,12 +4653,12 @@ var ProfileView = class {
       const input = control(box, `profile-${name}`, labels[name], "number", (value) => {
         const held = Math.min(most, Math.max(least, Number(value)));
         this.values[name] = name === "per" ? Math.round(held) : held;
-        show(input, this.values[name]);
+        show2(input, this.values[name]);
         void this.show();
       });
       input.min = String(least);
       input.max = String(most);
-      show(input, this.values[name]);
+      show2(input, this.values[name]);
     }
     const interpolation = choice(box, "profile-interpolation", "interpolation");
     interpolation.value = this.values.interpolation;
@@ -4339,7 +4682,7 @@ var ProfileView = class {
         fit.disabled = this.look.autofit;
         this.draw();
       });
-      show(input, this.look[name]);
+      show2(input, this.look[name]);
     }
     box.append(fit);
     this.full.addEventListener("change", () => this.setFull(this.full.checked));
@@ -4582,6 +4925,7 @@ function drawSurface(element, surface, azimuth, elevation, look) {
   }
 }
 var SURFACE_HTML = `
+  ${guideButton("quality-surface", true)}
   <figcaption data-testid="surface-caption"></figcaption>
   <div class="values" data-testid="surface-values"></div>
   <canvas class="surface" data-testid="surface"></canvas>
@@ -4761,7 +5105,7 @@ var SurfaceView = class {
   }
   showValues() {
     for (const [name, value] of Object.entries(this.values)) {
-      show(this.find(`surface-${name}`), value);
+      show2(this.find(`surface-${name}`), value);
     }
   }
   /** Add the controls of the values, and let the mouse turn the surface. */
@@ -5546,7 +5890,8 @@ var Part = class {
   };
   constructor(element, style, html) {
     this.root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
-    this.root.innerHTML = `<style>${PART_STYLE}${style}</style>
+    installGuides(this.root);
+    this.root.innerHTML = `<style>${PART_STYLE}${GUIDE_STYLE}${style}</style>
       <div class="part">${html}<div class="error" role="alert" data-testid="error"></div></div>`;
   }
   /** Show what a link holds, or nothing with null. */
@@ -5581,6 +5926,7 @@ var Part = class {
   }
   /** Stop showing and give back what the browser holds for the view. */
   dispose() {
+    closeGuide(this.root);
     this.bind(null);
   }
   find(name) {
@@ -5956,9 +6302,9 @@ var ProfilePart = class extends Part {
 };
 
 // python/lsfm_analyzer/web/tools.ts
-function place(list, boxes) {
-  if (boxes.length !== list.children.length || boxes.some((box, at) => box !== list.children[at])) {
-    list.replaceChildren(...boxes);
+function place(list2, boxes) {
+  if (boxes.length !== list2.children.length || boxes.some((box, at) => box !== list2.children[at])) {
+    list2.replaceChildren(...boxes);
   }
 }
 function valueControl(value) {
@@ -6012,6 +6358,10 @@ function fillTool(box, tool, heading, run) {
   description.className = "description";
   description.textContent = tool.description;
   box.append(title, description);
+  const guide = TOOL_GUIDES.get(tool.name);
+  if (guide !== void 0) {
+    description.insertAdjacentHTML("beforeend", ` ${guideButton(guide)}`);
+  }
   const inputs = tool.parameters.map((value) => {
     const input = valueControl(value);
     const label = document.createElement("label");
@@ -6153,11 +6503,12 @@ var DETECTOR_HTML = `<div class="body">
   <button type="button" class="primary" data-testid="detect">Detect</button>
   <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
   <fieldset>
-    <legend>Detector</legend>
+    <legend>Detector ${guideButton("detector")}</legend>
     <label>detector <select data-testid="detector"></select></label>
     <label>preset <select data-testid="preset"></select></label>
     <details data-testid="tune">
       <summary data-testid="tune-summary">Profile</summary>
+      <div class="guide-row">How the sliders work ${guideButton("profile-sliders")}</div>
       <fieldset class="plain" data-testid="tune-controls">
         <div data-testid="tune-sliders"></div>
         <div class="buttons">
@@ -6249,7 +6600,7 @@ var DetectorPart = class extends Panel {
     this.find("tune").dataset.offered = String(detector.header.profile === true);
     const values = preprocessing.header.preprocessing;
     for (const name of Object.keys(PREPROCESSING)) {
-      show(this.find(name), values[name]);
+      show2(this.find(name), values[name]);
     }
     this.built = showParameters(
       this.find("parameters"),
@@ -6287,8 +6638,8 @@ var DetectorPart = class extends Panel {
   /** State the image's properties where the profile is open. */
   async analyze() {
     const link = this.link;
-    const open = this.find("tune").open;
-    if (!open || !link?.live || link.image === null || link.version === this.analyzed) {
+    const open2 = this.find("tune").open;
+    if (!open2 || !link?.live || link.image === null || link.version === this.analyzed) {
       return;
     }
     const version = link.version;
@@ -7171,15 +7522,15 @@ var MatchesPart = class extends PairPart {
   showValues() {
     const select = this.find("matcher");
     const matcher = this.link?.matchers.find((one) => one.name === select.value);
-    const list = this.find("values");
+    const list2 = this.find("values");
     if (matcher === void 0) {
-      list.replaceChildren();
+      list2.replaceChildren();
       return;
     }
     select.title = matcher.description;
     const chosen = this.chosen.get(matcher.name) ?? {};
     this.chosen.set(matcher.name, chosen);
-    list.replaceChildren(
+    list2.replaceChildren(
       ...matcher.parameters.map((value) => {
         const input = valueControl({
           ...value,
@@ -8436,55 +8787,6 @@ function renderPart({ model, el }) {
   return () => remove.reverse().forEach((step) => step());
 }
 
-// python/lsfm_analyzer/web/help.ts
-var HELP = [
-  [
-    "Image",
-    "Choose a file, drop one onto the page or load an example. The wheel zooms about the pointer, dragging pans."
-  ],
-  [
-    "Detect",
-    "The preprocessing of the image, the detector and its parameters. A preset or the profile's sliders set several at once; Reset parameters goes back to the detector's own values."
-  ],
-  [
-    "Display",
-    "What is drawn: the image in color or through a color map, the lines with their normals and marks, a grid over or behind the image. Fit image and Zoom to line move the view."
-  ],
-  [
-    "Arrows",
-    "Arrows of the image gradient, or of the phase of a quadrature detector's filter, one per block of cell pixels."
-  ],
-  [
-    "Profile",
-    "The mean and deviation across the selected line, and in full the values along it and at one position."
-  ],
-  [
-    "Surface",
-    "The mean gradient of the selected line over shifts and rotations, with where it is and where Optimize position would move it."
-  ],
-  [
-    "Lines",
-    "Move the selected line by the sliders or in the image, keep or reset it, and run Optimize position, Join broken lines and Filter by significance."
-  ],
-  ["Tools", "The tools that are added to the session, each with its own values."],
-  [
-    "Evaluate",
-    "Ground truth from a file or an example, scores of the lines against it and the lines matching each truth line."
-  ]
-];
-var HELP_HTML = `    <details data-testid="help">
-      <summary data-testid="help-summary">Help</summary>
-      <dl class="help">${HELP.map(([term, text]) => `<dt>${term}</dt><dd>${text}</dd>`).join(
-  ""
-)}</dl>
-    </details>
-`;
-var HELP_STYLE = `
-  .help { margin: 0; padding: 0 8px 4px; color: var(--_muted); }
-  .help dt { font-weight: 600; color: var(--_text); }
-  .help dd { margin: 0 0 4px; }
-`;
-
 // python/lsfm_analyzer/web/viewer.ts
 var FLIPS = { "flip-normals": "Flip normals", "flip-direction": "Flip direction" };
 var REPLACING = ["run_tool", "undo", "repeat_steps"];
@@ -8623,7 +8925,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
-${HELP_STYLE}
+${GUIDE_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
@@ -8692,6 +8994,7 @@ ${SURFACE_HTML}      </div>
     <div class="view">
       <label>shown <select data-testid="layer"></select></label>
       <label class="check"><input type="checkbox" data-testid="arrows"> arrows</label>
+      ${guideButton("arrows")}
     </div>
     <fieldset data-testid="arrow-values" hidden><legend>Arrows</legend></fieldset>
     <details data-testid="display">
@@ -8738,12 +9041,13 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
       <button type="button" class="primary" data-testid="detect">Detect</button>
       <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
       <fieldset>
-        <legend>Detector</legend>
+        <legend>Detector ${guideButton("detector")}</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
         <button type="button" data-testid="reset-parameters">Reset parameters</button>
         <details data-testid="tune">
           <summary data-testid="tune-summary">Profile</summary>
+          <div class="guide-row">How the sliders work ${guideButton("profile-sliders")}</div>
           <fieldset class="plain" data-testid="tune-controls">
             <div data-testid="tune-sliders"></div>
             <div class="buttons narrow">
@@ -8764,7 +9068,8 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
         Select a line in the image or the table to change it.
       </p>
       <fieldset data-testid="move">
-        <legend data-testid="move-legend">Selected line</legend>
+        <legend><span data-testid="move-legend">Selected line</span>
+          ${guideButton("lines")}</legend>
         <div class="buttons">
           <button type="button" class="primary" data-testid="keep">Keep</button>
           <button type="button" data-testid="reset">Reset</button>
@@ -9416,9 +9721,9 @@ var Viewer = class {
   /** Let the controls show the values the session last stated. */
   showValues() {
     for (const name of Object.keys(PREPROCESSING)) {
-      show(this.find(name), this.preprocessing[name]);
+      show2(this.find(name), this.preprocessing[name]);
     }
-    show(this.find("interpolation"), this.preprocessing.interpolation);
+    show2(this.find("interpolation"), this.preprocessing.interpolation);
     this.built = showParameters(
       this.find("parameters"),
       this.parameters,
@@ -9760,11 +10065,11 @@ var Viewer = class {
     const box = this.find("display-values");
     const length = control(box, "normal-length", "normal length", "number", (value) => {
       choose({ length: Math.min(most, Math.max(least, Number(value))) });
-      show(length, this.display.length);
+      show2(length, this.display.length);
     });
     length.min = String(least);
     length.max = String(most);
-    show(length, this.display.length);
+    show2(length, this.display.length);
   }
   /** Select what a click in the image hits. */
   pick(x, y, reach, grabbed) {
@@ -9801,9 +10106,9 @@ var Viewer = class {
   }
   /** Let each list of tabs show the panel of the one that is chosen. */
   buildTabs() {
-    for (const list of this.root.querySelectorAll('[role="tablist"]')) {
-      const tabs = [...list.querySelectorAll('[role="tab"]')];
-      const open = (chosen) => {
+    for (const list2 of this.root.querySelectorAll('[role="tablist"]')) {
+      const tabs = [...list2.querySelectorAll('[role="tab"]')];
+      const open2 = (chosen) => {
         for (const tab of tabs) {
           const selected = tab === chosen;
           tab.setAttribute("aria-selected", String(selected));
@@ -9824,7 +10129,7 @@ var Viewer = class {
         }
       };
       tabs.forEach((tab, at) => {
-        tab.addEventListener("click", () => open(tab));
+        tab.addEventListener("click", () => open2(tab));
         tab.addEventListener("keydown", (event) => {
           const to = {
             ArrowLeft: at + tabs.length - 1,
@@ -9838,7 +10143,7 @@ var Viewer = class {
           event.preventDefault();
           event.stopPropagation();
           const next = tabs[to % tabs.length];
-          open(next);
+          open2(next);
           next.focus();
         });
       });
@@ -10041,15 +10346,15 @@ var Viewer = class {
     const repeat = this.find("repeat");
     repeat.textContent = `Repeat ${count} ${count === 1 ? "step" : "steps"}`;
     repeat.title = this.repeatable.join(", ");
-    const list = this.find("steps");
-    list.replaceChildren(
+    const list2 = this.find("steps");
+    list2.replaceChildren(
       ...steps.map((name) => {
         const item = document.createElement("li");
         item.textContent = name;
         return item;
       })
     );
-    list.scrollTop = list.scrollHeight;
+    list2.scrollTop = list2.scrollHeight;
   }
   /**
    * Draw the lines as they were before the last step, while a person asks for
@@ -10250,7 +10555,7 @@ var Viewer = class {
   }
   showArrowValues() {
     for (const [name, value] of Object.entries(this.arrowValues)) {
-      show(this.find(`arrow-${name}`), value);
+      show2(this.find(`arrow-${name}`), value);
     }
   }
   /**
@@ -10467,6 +10772,7 @@ var Viewer = class {
 function mount(element, transport, listener = {}) {
   const root = element.attachShadow({ mode: "open" });
   root.innerHTML = PAGE;
+  installGuides(root);
   let viewer = null;
   try {
     viewer = new Viewer(root, transport, listener);
@@ -10482,7 +10788,10 @@ function mount(element, transport, listener = {}) {
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
     select: (line) => viewer?.choose(line),
-    dispose: () => viewer?.dispose()
+    dispose: () => {
+      closeGuide(root);
+      viewer?.dispose();
+    }
   };
 }
 var HEIGHT = "640px";

@@ -8,6 +8,7 @@ import { ARROWS, Canvas, PICK_DISTANCE, type Gray } from "./canvas";
 import { VALUES_STYLE } from "./controls";
 import { STAGE, THEME_STYLE } from "./theme";
 import { distanceSquared, nearestLine } from "./geometry";
+import { GUIDE_STYLE, closeGuide, installGuides } from "./guides";
 import { SessionLink, type Changed } from "./link";
 import {
   PROFILE_HTML,
@@ -109,7 +110,8 @@ export abstract class Part {
 
   constructor(element: HTMLElement, style: string, html: string) {
     this.root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
-    this.root.innerHTML = `<style>${PART_STYLE}${style}</style>
+    installGuides(this.root);
+    this.root.innerHTML = `<style>${PART_STYLE}${GUIDE_STYLE}${style}</style>
       <div class="part">${html}<div class="error" role="alert" data-testid="error"></div></div>`;
   }
 
@@ -146,6 +148,7 @@ export abstract class Part {
 
   /** Stop showing and give back what the browser holds for the view. */
   dispose(): void {
+    closeGuide(this.root);
     this.bind(null);
   }
 

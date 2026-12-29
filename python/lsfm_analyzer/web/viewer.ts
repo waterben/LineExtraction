@@ -43,7 +43,13 @@ import { Latest, type Wanted } from "./latest";
 import { PROFILE_HTML, PROFILE_STYLE, ProfileView } from "./profile";
 import { MarksLayer, RESULTS_STYLE, ToolResults } from "./results";
 import { SURFACE_HTML, SURFACE_STYLE, SurfaceView } from "./surface";
-import { HELP_HTML, HELP_STYLE } from "./help";
+import {
+  closeGuide,
+  GUIDE_STYLE,
+  guideButton,
+  HELP_HTML,
+  installGuides,
+} from "./guides";
 import { STAGE, THEME_STYLE } from "./theme";
 import { COLUMNS, TABLE_HEAD_HTML, TABLE_STYLE, Table, type Columns } from "./table";
 import { type ToolInfo, fillTool, place, takeOver } from "./tools";
@@ -267,7 +273,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .controls label.check { justify-content: flex-start; gap: 6px; }
   .controls label.check input { margin: 0; }
   .swatch { width: 14px; height: 3px; background: #00ccff; }
-${HELP_STYLE}
+${GUIDE_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
   .view { display: flex; align-items: center; gap: 12px; }
   .view > label:first-child { flex: 1; min-width: 0; }
@@ -336,6 +342,7 @@ ${SURFACE_HTML}      </div>
     <div class="view">
       <label>shown <select data-testid="layer"></select></label>
       <label class="check"><input type="checkbox" data-testid="arrows"> arrows</label>
+      ${guideButton("arrows")}
     </div>
     <fieldset data-testid="arrow-values" hidden><legend>Arrows</legend></fieldset>
     <details data-testid="display">
@@ -382,12 +389,13 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
       <button type="button" class="primary" data-testid="detect">Detect</button>
       <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
       <fieldset>
-        <legend>Detector</legend>
+        <legend>Detector ${guideButton("detector")}</legend>
         <label>detector <select data-testid="detector"></select></label>
         <label>preset <select data-testid="preset"></select></label>
         <button type="button" data-testid="reset-parameters">Reset parameters</button>
         <details data-testid="tune">
           <summary data-testid="tune-summary">Profile</summary>
+          <div class="guide-row">How the sliders work ${guideButton("profile-sliders")}</div>
           <fieldset class="plain" data-testid="tune-controls">
             <div data-testid="tune-sliders"></div>
             <div class="buttons narrow">
@@ -408,7 +416,8 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
         Select a line in the image or the table to change it.
       </p>
       <fieldset data-testid="move">
-        <legend data-testid="move-legend">Selected line</legend>
+        <legend><span data-testid="move-legend">Selected line</span>
+          ${guideButton("lines")}</legend>
         <div class="buttons">
           <button type="button" class="primary" data-testid="keep">Keep</button>
           <button type="button" data-testid="reset">Reset</button>
@@ -2266,6 +2275,7 @@ export function mount(
 ): Mounted {
   const root = element.attachShadow({ mode: "open" });
   root.innerHTML = PAGE;
+  installGuides(root);
   let viewer: Viewer | null = null;
   try {
     viewer = new Viewer(root, transport, listener);
@@ -2281,7 +2291,10 @@ export function mount(
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
     select: (line) => viewer?.choose(line),
-    dispose: () => viewer?.dispose(),
+    dispose: () => {
+      closeGuide(root);
+      viewer?.dispose();
+    },
   };
 }
 

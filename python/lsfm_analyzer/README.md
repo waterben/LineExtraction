@@ -1317,7 +1317,15 @@ The page at the server's address is one view on one session:
   the [examples](#examples) under `example`; `easy` and `hard` bring their
   ground truth for the tab `Evaluate`. It is shown fitted; the wheel zooms about
   the pointer and dragging pans.
-- **Help**, a section that is closed at first, states what each part does.
+- **Guides.** A round `?` beside a part opens its guide: how to use it, step by
+  step, and what its values mean. It stands beside the part, so that the part can
+  be used while reading, and links lead from guide to guide. Escape, **Close** or
+  the same button closes it. **Help**, a section that is closed at first, lists
+  them all: getting started, the detector, the profile sliders, editing lines,
+  the three line tools, the line profile, the quality surface, the gradient
+  arrows, comparing and searching, the scores and the inspector. They are adapted from the guides of the Qt
+  [Line Analyzer](../../apps/line_analyzer/README.md), by the same authors, and
+  are MIT licensed like the rest of the package.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
   preset and each of the detector's parameters, whose tooltips say what they do.
   `detector` offers every [detector](#detectors) of the session, the added ones
@@ -1618,7 +1626,11 @@ is specified in
 The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
 page itself there, the elements of the [views](#views-on-their-own) in
 `elements.ts`, the panels in `panels.ts`, the tab `Compare` and the line graph
-in `compare.ts`, and what they show with in the other modules. The committed
+in `compare.ts`, and what they show with in the other modules. The guides are
+the Markdown files in `web/guides/`, which the bundle holds as text;
+`markdown.ts` draws the part of Markdown they use, and `guides.ts` lists them.
+A test holds the values and defaults the tools' guides state to the tools. The
+committed
 `static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
@@ -1805,6 +1817,14 @@ the ground truth is drawn in `lsfm-lines`, and a truth line is picked there.
 They detect once between them, and on a [live view](#live-view-of-a-script) they
 follow a script without detecting on their own. The server has to be told the
 page's origin, as for the [HTML element](#html-element).
+
+The detector, tools and evaluation panels and the profile and surface views carry
+the `?` buttons of their [guides](#the-page); the image view and the table have
+none. A page can style or hide them as `::part(guide)`:
+
+```css
+lsfm-detector::part(guide) { display: none; }
+```
 
 | Element | Shows | Attributes and properties |
 | --- | --- | --- |

@@ -20,6 +20,7 @@ import {
 } from "./detector";
 import { EVALUATION_HTML, EVALUATION_STYLE, Evaluation } from "./evaluation";
 import { sameNumbers } from "./geometry";
+import { guideButton } from "./guides";
 import type { Changed, SessionLink } from "./link";
 import { Part } from "./parts";
 import { RESULTS_STYLE, ToolResults } from "./results";
@@ -158,11 +159,12 @@ const DETECTOR_HTML = `<div class="body">
   <button type="button" class="primary" data-testid="detect">Detect</button>
   <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
   <fieldset>
-    <legend>Detector</legend>
+    <legend>Detector ${guideButton("detector")}</legend>
     <label>detector <select data-testid="detector"></select></label>
     <label>preset <select data-testid="preset"></select></label>
     <details data-testid="tune">
       <summary data-testid="tune-summary">Profile</summary>
+      <div class="guide-row">How the sliders work ${guideButton("profile-sliders")}</div>
       <fieldset class="plain" data-testid="tune-controls">
         <div data-testid="tune-sliders"></div>
         <div class="buttons">
