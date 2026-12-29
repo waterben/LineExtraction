@@ -7,6 +7,7 @@ Performance benchmarking and precision evaluation suite for line detection and i
 | Directory | Description |
 |-----------|-------------|
 | [performance/](performance/) | Computational benchmarks: gradient, NMS, LSD, FFT, GPU, sub-pixel estimation |
+| [changes/](changes/) | What a change gained: line matching, the line optimizer, color gradients, edge pixels |
 | [thesis/](thesis/) | Precision evaluations: gradient accuracy, noise robustness, color processing, SPE |
 | [python/](python/) | Python tools: LBD descriptor benchmark, parameter sweep, 3D reconstruction benchmark, chart plotting, CSV tables |
 

@@ -1,7 +1,7 @@
 ---
 question: How well does each line detector find the lines of photos, with its defaults and with the shipped presets?
 answer: With the "balanced" preset LsdFGioi, LsdCC and LsdFBW lead with an F1 of 0.68 to 0.70 at about 370 lines per photo. Every detector gains over its defaults.
-measured: 2026-12-26
+measured: 2026-12-28
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
 data: York Urban with every line marked (51 test photos), Wireframe (50 and 462 photos)
 program: evaluation/python/tools/detector_statistics.py
@@ -41,8 +41,9 @@ The annotations are in the detectors' pixel coordinates, with the center of the
 first pixel at 0: `tools/scripts/convert_ground_truth.py` subtracts 0.7 px for this
 annotation and 0.5 px on Wireframe.
 
-All numbers come from one optimized build (`-c opt`) and one machine (4 cores of an
-Intel Xeon at 2.1 GHz, December 2026). The times were taken with one detector at a
+All numbers come from optimized builds (`-c opt`) on one kind of machine (4 cores of an
+Intel Xeon at 2.1 GHz): the tables of the present presets on 2026-12-26, the former
+presets on 2026-12-28. The times were taken with one detector at a
 time.
 
 A second run gives the same scores and detection counts. The times move by up to
@@ -183,6 +184,56 @@ variants reach these scores instead:
   "balanced".
 - "balanced" of `PCSQ` gives 426 lines per image here. The limit of 400 held on the
   photos of the search.
+
+### Former Presets
+
+The "balanced" presets before and after they were tuned again, scored with the present
+code and annotation, so that only the presets differ (York Urban, 51 test photos,
+measured 2026-12-28). Each cell gives precision / recall / F1 and the lines per photo.
+[120](https://github.com/waterben/LineExtraction/pull/120) corrected the pixel positions
+of the annotation and tuned all presets on York Urban's own annotation, which marks
+only lines of three directions.
+[130](https://github.com/waterben/LineExtraction/pull/130) tuned them again on photos
+with every line marked, with at most 400 lines per photo for "balanced".
+
+| Detector | Before 120 | After 120 | Now |
+|:---|---:|---:|---:|
+| LsdCC | 0.780 / 0.655 / 0.705, 465 | 0.900 / 0.393 / 0.537, 160 | 0.799 / 0.618 / 0.690, 375 |
+| LsdCP | 0.746 / 0.640 / 0.681, 518 | 0.920 / 0.386 / 0.532, 134 | 0.849 / 0.568 / 0.673, 366 |
+| LsdBurns | 0.736 / 0.561 / 0.626, 842 | 0.885 / 0.402 / 0.543, 142 | 0.787 / 0.602 / 0.675, 361 |
+| LsdFBW | 0.836 / 0.555 / 0.658, 630 | 0.909 / 0.389 / 0.533, 150 | 0.815 / 0.601 / 0.684, 365 |
+| LsdFGioi | 0.827 / 0.641 / 0.713, 528 | 0.894 / 0.415 / 0.553, 120 | 0.856 / 0.605 / 0.701, 356 |
+| LsdEDLZ | 0.839 / 0.466 / 0.588, 189 | 0.919 / 0.373 / 0.519, 167 | 0.832 / 0.567 / 0.667, 364 |
+| LsdEL | 0.583 / 0.755 / 0.651, 1698 | 0.804 / 0.351 / 0.480, 180 | 0.777 / 0.492 / 0.596, 389 |
+| LsdEP | 0.600 / 0.752 / 0.661, 1651 | 0.829 / 0.367 / 0.500, 217 | 0.780 / 0.508 / 0.608, 388 |
+| LsdHoughP | 0.574 / 0.143 / 0.224, 124 | 0.675 / 0.259 / 0.358, 195 | 0.584 / 0.350 / 0.414, 339 |
+
+The presets of 120 kept few lines: the search counted most real lines as wrong, and so
+chose thresholds that are too strict. The present ones recall more at a lower precision.
+The presets before 120 score a higher F1 than the present ones for five of the nine
+detectors, but with more lines, up to 1,698 for `LsdEL`.
+
+The variants of `LsdEL` got presets of their own with
+[128](https://github.com/waterben/LineExtraction/pull/128), which 130 tuned again. F1
+and lines per photo:
+
+| Variant | After 128 | Now |
+|:---|---:|---:|
+| QFSt Odd | 0.456, 111 | 0.621, 364 |
+| SQ Odd | 0.490, 187 | 0.595, 363 |
+| SQF Odd | 0.426, 137 | 0.576, 365 |
+| SQLGF Odd | 0.442, 165 | 0.557, 372 |
+| QFSt Even | 0.460, 128 | 0.594, 355 |
+| SQ Even | 0.382, 94 | 0.583, 356 |
+| SQF Even | 0.434, 142 | 0.552, 322 |
+| SQLGF Even | 0.438, 124 | 0.561, 356 |
+| PCLG | 0.441, 132 | 0.551, 375 |
+| PCSQ | 0.286, 62 | 0.392, 426 |
+| PCLSq | 0.304, 94 | 0.466, 363 |
+| PCLSqf | 0.292, 82 | 0.442, 361 |
+| SUSAN | 0.375, 150 | 0.448, 332 |
+| RMG | 0.292, 123 | 0.432, 380 |
+| RCMG | 0.276, 105 | 0.437, 368 |
 
 ### Image Property Analysis (102 images)
 

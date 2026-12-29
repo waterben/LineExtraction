@@ -186,6 +186,7 @@ See [`docs/JUPYTER.md`](docs/JUPYTER.md) for detailed setup and troubleshooting.
 The [`evaluation/`](evaluation/README.md) directory contains performance benchmarks and precision evaluations:
 
 - **[Performance Benchmarks](evaluation/performance/README.md)**: Computational efficiency of all core algorithms (gradient, NMS, LSD, GPU convolution/FFT). Uses a task registry with auto-discovery.
+- **[GPU Results](https://github.com/waterben/LineExtraction/blob/cuda/evaluation/performance/README.md#measured-results)**: The GPU code and what was measured with it are on the [`cuda` branch](https://github.com/waterben/LineExtraction/tree/cuda), which is not merged yet. On a GTX 1060 and an RTX A3000, large convolutions, the FFT and, at 1080p and 4K, the line chain detector are faster than the CPU on all cores. A 3x3 convolution and the gradient often are not, once the image has to be copied.
 - **[Thesis Evaluations](evaluation/thesis/)**: Precision and accuracy evaluations for gradient orientation, noise robustness, sub-pixel estimation, and color processing.
 - **[Python Tools](evaluation/python/README.md)**: LBD descriptor benchmark & parameter sweep, line graph junction and matching benchmarks, 3D reconstruction benchmark, chart plotting, CSV tables, and LaTeX utilities.
 

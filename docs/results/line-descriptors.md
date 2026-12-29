@@ -1,9 +1,9 @@
 ---
 question: Does the library's LBD descriptor match lines better than the one of OpenCV, and with which bands?
-answer: 79 % of its 30 best matches are right against 68 % with OpenCV's binary LBD, at 1.2 times the run time. In a sweep over 30 of the pairs, 11 bands of 7 px did best, 2 points above the default of 9.
-measured: 2026-03-04
-machine: not recorded
-data: HPatches, 50 pairs of ten sequences of buildings
+answer: 79 % of its 30 best matches are right against 68 % with OpenCV's binary LBD, at 1.05 times the run time. 11 bands did 2 points better than 9 in a sweep over 30 pairs, and no better on 245 other pairs.
+measured: 2026-12-28
+machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
+data: HPatches, 50 pairs of ten sequences of buildings, and 245 pairs of the 49 other viewpoint sequences
 program: evaluation/python/tools/lbd_benchmark.py
 ---
 # LBD Descriptor Benchmark
@@ -11,7 +11,9 @@ program: evaluation/python/tools/lbd_benchmark.py
 The data are ten sequences of buildings from HPatches, five pairs each from an easy
 to a hard change of the viewpoint, which makes 50 pairs.
 
-The figures were not measured again since March 2026.
+The benchmark was run again on 2026-12-28, after the fixes to the descriptor and to the
+sampling of the image. Every accuracy of March 2026 came out the same. The parameter
+sweep on the ten sequences is that of March.
 
 ## Configuration
 
@@ -75,15 +77,14 @@ grows at harder difficulty levels, peaking at **+16.5 pp** at idx=5.
 
 Average per-pair runtime (ms):
 
-| Stage                   | Our LBD   | OpenCV LBD | Ratio  |
-|-------------------------|----------:|-----------:|-------:|
-| Descriptor computation  |   663.2   |    183.3   |  3.6×  |
-| Matching (fwd+bwd+knn)  |  5160.4   |   4740.3   |  1.1×  |
-| **Total**               | **5823.6**| **4923.6** |  1.2×  |
+| Stage | Our LBD | OpenCV LBD | Ratio | Our LBD in March | OpenCV LBD in March |
+|---|---:|---:|---:|---:|---:|
+| Descriptor computation | 134.2 | 109.8 | 1.2x | 663.2 | 183.3 |
+| Matching (fwd+bwd+knn) | 2,573.6 | 2,474.6 | 1.0x | 5,160.4 | 4,740.3 |
+| **Total** | **2,707.8** | **2,584.4** | 1.05x | 5,823.6 | 4,923.6 |
 
-OpenCV's binary descriptor is ~3.6× faster at descriptor computation
-(binary vs float), but the matching stage (which dominates total time)
-is comparable. Overall, OpenCV LBD is ~1.2× faster.
+Matching takes most of the time. The machine and the build of March are not recorded, so
+the two dates cannot be compared.
 
 ### Parameter Sweep
 
@@ -112,6 +113,19 @@ over the default 9/7).
   compared to the best.
 - Runtime differences between configurations are negligible (~5%).
 
+### The Sweep on Other Sequences
+
+The bands were chosen on 30 of the pairs above. On the 49 other viewpoint sequences of
+HPatches, five pairs each (idx 2 to 6):
+
+| numBand | widthBand | Mean | Median |
+|---:|---:|---:|---:|
+| 9 | 7 | 73.3% | 86.7% |
+| 11 | 7 | 73.3% | 90.0% |
+| 13 | 7 | 72.8% | 86.7% |
+
+The mean does not gain from more bands, so the default of 9 stays.
+
 ## How to reproduce
 
 HPatches must be downloaded first:
@@ -135,6 +149,10 @@ bazel run //evaluation/python:lbd_param_sweep
 
 # Custom sweep
 bazel run //evaluation/python:lbd_param_sweep -- --params "11,7" "13,9" "9,5"
+
+# On the sequences the choice was not made on
+bazel run -c opt //evaluation/python:lbd_param_sweep -- --sequences other \
+    --idx-range 2 6 --params "9,7" "11,7" "13,7"
 ```
 
 Source of the data: <https://github.com/hpatches/hpatches-dataset>
