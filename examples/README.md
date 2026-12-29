@@ -97,7 +97,7 @@ Work through the tutorials in order for a structured introduction:
 | 0 | [`intro_cv_primer.ipynb`](notebooks/intro_cv_primer.ipynb) | **Computer Vision Primer** — CV basics with pure NumPy/Matplotlib (no library dependencies). Ideal prerequisite for newcomers. |
 | 1 | [`tutorial_1_fundamentals.ipynb`](notebooks/tutorial_1_fundamentals.ipynb) | **Library Fundamentals** — Gradient filters, geometry primitives, drawing, ValueManager, test images. |
 | 2 | [`tutorial_2_pipelines.ipynb`](notebooks/tutorial_2_pipelines.ipynb) | **Edge & Line Detection Pipelines** — Full pipeline: edge sources, NMS, ESD, all 9 LSD detectors, optimization, noise robustness. |
-| 3 | [`tutorial_3_evaluation.ipynb`](notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation** — Benchmarking framework: data providers, custom tasks, result analysis, full benchmarks. |
+| 3 | [`tutorial_3_evaluation.ipynb`](notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation** — Benchmarking framework: data providers, custom tasks, result analysis, full benchmarks, and precision and recall against ground truth with the web Line Analyzer's views. |
 
 ### Additional Notebooks
 
@@ -106,6 +106,7 @@ Work through the tutorials in order for a structured introduction:
 | [`intro_line_extraction_overview.ipynb`](notebooks/intro_line_extraction_overview.ipynb) | **API Reference Guide** — Compact tour of all Python modules with visualizations and performance comparisons. |
 | [`demo_pytorch_esd.ipynb`](notebooks/demo_pytorch_esd.ipynb) | **PyTorch Integration** — Object segmentation (SAM/YOLO) combined with ESD line extraction. |
 | [`demo_rerun_lsd.ipynb`](notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with inline [Rerun.io](https://rerun.io/) viewer widget. |
+| [`demo_stereo_reconstruction.ipynb`](notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — 3D lines from a stereo pair, step by step, and the same pair in the web Line Analyzer's matching and 3D views. |
 | [`demo_line_features.ipynb`](notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), cross-check & ratio test filtering, runtime comparison, interactive [Rerun.io](https://rerun.io/) visualization. |
 | [`demo_whats_new.ipynb`](notebooks/demo_whats_new.ipynb) | **What Is New** — matching two views by the line graph, scores by shared length, the test of lines against chance and the color gradient, each on an example with a known answer. |
 | [`demo_web_line_analyzer.ipynb`](notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — the [`lsfm_analyzer`](../python/lsfm_analyzer/README.md) widget to detect, tune and inspect lines in a cell, with the result in Python, and its server and HTML element. |
