@@ -6,6 +6,7 @@
 
 import type { ArrayInfo, Reply } from "./transport";
 import { distanceSquared } from "./geometry";
+import { DRAWING, Notice } from "./notice";
 import { STAGE } from "./theme";
 
 /** The stage's color as WebGL takes it. */
@@ -373,6 +374,8 @@ export class Canvas {
   ) => void = () => {};
 
   private disposed = false;
+  /** Says why nothing is drawn, while there is no context to draw with. */
+  private readonly notice = new Notice();
   /** When the last lost context was replaced by a new element. */
   private replaced = -Infinity;
   /** What is on the canvas besides what the fields above hold, to be drawn anew. */
@@ -388,7 +391,12 @@ export class Canvas {
   });
 
   constructor(private element: HTMLCanvasElement) {
-    this.initialize();
+    try {
+      this.initialize();
+    } catch (error) {
+      this.notice.show(element, DRAWING.unsupported);
+      throw error;
+    }
     this.watch();
   }
 
@@ -504,7 +512,14 @@ export class Canvas {
       event.preventDefault(); // the browser may give the context back
       this.scheduled = false;
       element.dataset.lost = "true";
-      setTimeout(() => this.recover(false), 500);
+      setTimeout(() => {
+        this.recover(false);
+        // the browser may have given it back, or a new element may be there,
+        // which says for itself why it has nothing
+        if (!this.disposed && element === this.element && this.gl.isContextLost()) {
+          this.notice.show(this.element, DRAWING.lost);
+        }
+      }, 500);
     });
     element.addEventListener("webglcontextrestored", () => {
       if (element === this.element && !this.disposed) {
@@ -536,14 +551,21 @@ export class Canvas {
     this.element.replaceWith(fresh);
     this.element = fresh;
     this.press = null;
-    this.initialize();
-    this.watch();
+    this.watch(); // first, so that a pointer asks again where this attempt fails
+    try {
+      this.initialize();
+    } catch {
+      this.element.dataset.lost = "true";
+      this.notice.show(this.element, DRAWING.refused);
+      return;
+    }
     this.restoreContent();
   }
 
   /** Hand a new context what was on the canvas. */
   private restoreContent(): void {
     delete this.element.dataset.lost;
+    this.notice.hide();
     const { image, lines, selected, moved } = this;
     const view = this.view;
     this.image = null;
@@ -700,6 +722,7 @@ export class Canvas {
   /** Give the graphics context back, of which a browser has only so many. */
   dispose(): void {
     this.disposed = true;
+    this.notice.hide();
     this.sizes.disconnect();
     this.sights.disconnect();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();

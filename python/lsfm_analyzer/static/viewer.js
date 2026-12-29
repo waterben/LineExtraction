@@ -171,6 +171,34 @@ var THEME_STYLE = `
   }
 `;
 
+// python/lsfm_analyzer/web/notice.ts
+var DRAWING = {
+  lost: "The browser has taken this view's drawing context away. Point at the view to draw it again.",
+  refused: "The browser gives this view no drawing context. Close other views or reload the page, then point at the view.",
+  unsupported: "This browser offers no WebGL2, which this view needs."
+};
+var Notice = class {
+  box = null;
+  /** Say `text` over `canvas`, in the element that holds it. */
+  show(canvas, text) {
+    const holder = canvas.parentElement;
+    if (holder === null) {
+      return;
+    }
+    if (this.box === null) {
+      this.box = document.createElement("div");
+      this.box.dataset.testid = "drawing-notice";
+      this.box.setAttribute("role", "status");
+      this.box.style.cssText = `position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; background: ${STAGE}; color: #e6e9ef; pointer-events: none;`;
+    }
+    this.box.textContent = text;
+    holder.append(this.box);
+  }
+  hide() {
+    this.box?.remove();
+  }
+};
+
 // python/lsfm_analyzer/web/canvas.ts
 function stageColor() {
   const channel = (at) => parseInt(STAGE.slice(at, at + 2), 16) / 255;
@@ -326,7 +354,12 @@ var ARROWS = { cell: 8, threshold: 10, scaled: true };
 var Canvas = class {
   constructor(element) {
     this.element = element;
-    this.initialize();
+    try {
+      this.initialize();
+    } catch (error) {
+      this.notice.show(element, DRAWING.unsupported);
+      throw error;
+    }
     this.watch();
   }
   element;
@@ -417,6 +450,8 @@ var Canvas = class {
   drawn = () => {
   };
   disposed = false;
+  /** Says why nothing is drawn, while there is no context to draw with. */
+  notice = new Notice();
   /** When the last lost context was replaced by a new element. */
   replaced = -Infinity;
   /** What is on the canvas besides what the fields above hold, to be drawn anew. */
@@ -538,7 +573,12 @@ var Canvas = class {
       event.preventDefault();
       this.scheduled = false;
       element.dataset.lost = "true";
-      setTimeout(() => this.recover(false), 500);
+      setTimeout(() => {
+        this.recover(false);
+        if (!this.disposed && element === this.element && this.gl.isContextLost()) {
+          this.notice.show(this.element, DRAWING.lost);
+        }
+      }, 500);
     });
     element.addEventListener("webglcontextrestored", () => {
       if (element === this.element && !this.disposed) {
@@ -569,13 +609,20 @@ var Canvas = class {
     this.element.replaceWith(fresh);
     this.element = fresh;
     this.press = null;
-    this.initialize();
     this.watch();
+    try {
+      this.initialize();
+    } catch {
+      this.element.dataset.lost = "true";
+      this.notice.show(this.element, DRAWING.refused);
+      return;
+    }
     this.restoreContent();
   }
   /** Hand a new context what was on the canvas. */
   restoreContent() {
     delete this.element.dataset.lost;
+    this.notice.hide();
     const { image, lines, selected, moved } = this;
     const view = this.view;
     this.image = null;
@@ -720,6 +767,7 @@ var Canvas = class {
   /** Give the graphics context back, of which a browser has only so many. */
   dispose() {
     this.disposed = true;
+    this.notice.hide();
     this.sizes.disconnect();
     this.sights.disconnect();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -2847,6 +2895,41 @@ var TABLE_STYLE = `
   }
 `;
 
+// python/lsfm_analyzer/web/access.ts
+var LOOPBACK = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
+var PERMISSIONS = ["loopback-network", "local-network-access"];
+async function permission() {
+  for (const name of PERMISSIONS) {
+    try {
+      const status = await navigator.permissions.query({
+        name
+      });
+      return status.state;
+    } catch {
+    }
+  }
+  return null;
+}
+async function refusal(url) {
+  const server = new URL(url, location.href);
+  if (server.host === location.host) {
+    return null;
+  }
+  if (LOOPBACK.has(server.hostname) && !LOOPBACK.has(location.hostname)) {
+    const state = await permission();
+    if (state !== null && !window.isSecureContext) {
+      return "the browser lets a page from another address reach the server on this computer only over https";
+    }
+    if (state === "denied") {
+      return "the browser blocks this page from reaching this computer; allow its access to this computer in the site's settings";
+    }
+    if (state === "prompt") {
+      return "this page has not been allowed to reach this computer; allow it when the browser asks";
+    }
+  }
+  return `the server at ${server.host} did not let this page in; see that it runs and allows the origin ${location.origin}`;
+}
+
 // python/lsfm_analyzer/web/transport.ts
 function webSocketTransport(url) {
   const socket = new WebSocket(url);
@@ -2856,17 +2939,30 @@ function webSocketTransport(url) {
   let arriving = null;
   let reason = "the connection to the server is closed";
   const closed = () => new Error(`${reason}; reload the page`);
+  let connected = false;
   const opened = new Promise((resolve, reject) => {
-    socket.onopen = () => resolve();
-    socket.onclose = (event) => {
-      if (event.code === 1009) {
-        reason = "the image is too large for the server";
-      }
+    socket.onopen = () => {
+      connected = true;
+      resolve();
+    };
+    const fail = () => {
       reject(closed());
       for (const entry of waiting.values()) {
         entry.reject(closed());
       }
       waiting.clear();
+    };
+    socket.onclose = (event) => {
+      if (event.code === 1009) {
+        reason = "the image is too large for the server";
+      }
+      if (connected) {
+        fail();
+        return;
+      }
+      void refusal(url).then((found) => {
+        reason = found ?? reason;
+      }).finally(fail);
     };
   });
   opened.catch(() => {
@@ -2926,6 +3022,27 @@ function bytesOf(buffer) {
   return view.slice().buffer;
 }
 var MAX_SENT = 10 * 1024 * 1024 - 64 * 1024;
+var MAX_UPLOAD = 128 * 1024 * 1024;
+function inParts(buffers, size, send) {
+  const total = buffers.reduce((sum, buffer2) => sum + buffer2.byteLength, 0);
+  const parts = Math.ceil(total / size);
+  let buffer = 0;
+  let at = 0;
+  for (let part = 0; part < parts; part++) {
+    const bytes = new Uint8Array(Math.min(size, total - part * size));
+    for (let filled = 0; filled < bytes.length; ) {
+      const share = Math.min(bytes.length - filled, buffers[buffer].byteLength - at);
+      bytes.set(new Uint8Array(buffers[buffer], at, share), filled);
+      filled += share;
+      at += share;
+      if (at === buffers[buffer].byteLength) {
+        buffer += 1;
+        at = 0;
+      }
+    }
+    send(bytes.buffer, part, parts);
+  }
+}
 function widgetTransport(model) {
   const own = Math.random().toString(36).slice(2);
   const waiting = /* @__PURE__ */ new Map();
@@ -2940,17 +3057,27 @@ function widgetTransport(model) {
   model.on("msg:custom", receive);
   return {
     request(header, buffers = []) {
-      if (buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0) > MAX_SENT) {
+      const size = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+      if (size > MAX_UPLOAD) {
         const [what, method] = header.op === "load_ground_truth" ? ["file", "load_ground_truth"] : ["image", "load_image"];
         const instead = header.op === "latex" ? "write the tables in Python with widget.session.latex()" : `load a larger ${what} in Python with widget.session.${method}()`;
         return Promise.reject(
-          new Error(`a notebook takes an upload up to 10 MiB; ${instead}`)
+          new Error(`a notebook takes an upload up to 128 MiB; ${instead}`)
         );
       }
       const id = `${own}:${++last}`;
       return new Promise((resolve) => {
         waiting.set(id, resolve);
-        model.send({ ...header, id }, void 0, [...buffers]);
+        if (size <= MAX_SENT) {
+          model.send({ ...header, id }, void 0, [...buffers]);
+          return;
+        }
+        const sizes = buffers.map((buffer) => buffer.byteLength);
+        inParts(buffers, MAX_SENT, (bytes, part, parts) => {
+          const upload = part === 0 ? { part, parts, sizes } : { part, parts };
+          const content = part === 0 ? { ...header, id, upload } : { id, upload };
+          model.send(content, void 0, [bytes]);
+        });
       });
     },
     sent: (id) => String(id).startsWith(`${own}:`),

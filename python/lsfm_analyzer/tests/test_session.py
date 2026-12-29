@@ -1562,6 +1562,20 @@ class TestLayers:
                 assert type(value) is (float if raw.dtype.kind == "f" else int)
                 assert value == raw[y, x]
 
+    @pytest.mark.parametrize("name", [n for n in DETECTORS if "dir" in LAYERS[n]])
+    def test_the_direction_of_noise_is_shown_as_its_values_are(self, name: str) -> None:
+        # noise has every direction, many of them next to a step of 8 bit
+        pixels = np.random.default_rng(5).integers(0, 256, (200, 240), np.uint8)
+        session = loaded(read_by(name, pixels), name)
+        session.detect()
+
+        shown = session.layer_image("dir")
+
+        raw = layer_of(name, session.prepared_image, "dir")
+        expected, lowest, highest = le_imgproc.to_display(raw)
+        np.testing.assert_array_equal(shown.pixels, expected)
+        assert (shown.lowest, shown.highest) == (lowest, highest)
+
     def test_0_and_255_stand_for_the_range(self) -> None:
         shown = detected(step_image()).layer_image("gx")
         assert shown.lowest < shown.highest

@@ -135,19 +135,6 @@ result. Both run the same detectors, so every step keeps the conversions around
 them small: arrays and buffers instead of one object per line, no copy into
 another number format, and no work for a layer or a table row nobody looks at.
 
-- **Slow direction layers.** At 2 megapixels the `dir` layer of `LsdEL` and
-  `LsdEP` takes about 40 ms to compute and 20 ms to show, about as long as the
-  detection. Lines and a layer should add at most a fifth to it, which `mag`
-  meets.
-- **A graphics context the browser takes away.** A browser can drop a WebGL
-  context, for example with many views in one notebook. The page does not handle
-  that, so its image area would stay blank without a message.
-- **Large images in a notebook.** A view of the widget refuses an upload over
-  10 MiB, Jupyter's limit for one message, so such an image is loaded from
-  Python. Sending it in parts would lift that.
-- **A page from a public address.** Chromium lets the HTML element reach the
-  server only after its user granted local network access, seen in Chromium 159
-  with the address space overridden, not yet from a real public page.
 - **Phase arrows and quadrature layers.** The application draws arrows at the
   phase, and at phase and direction, and shows the responses of the quadrature
   detectors, such as energy and phase. The bindings give none of them, so the
@@ -158,8 +145,6 @@ another number format, and no work for a layer or a table row nobody looks at.
   while the repository holds `synthetic_simple.png` and
   `synthetic_challenge.png`, and the Qt application's example buttons read the
   generated files, not the committed images and their ground truth.
-- **One browser in the tests.** The browser tests run Chromium alone; Firefox and
-  WebKit are untested.
 
 ## Other
 

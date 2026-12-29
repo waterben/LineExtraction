@@ -15,6 +15,7 @@
 
 #include <cvnp/cvnp.h>
 #include <imgproc/derivative_gradient.hpp>
+#include <imgproc/direction_display.hpp>
 #include <imgproc/filter.hpp>
 #include <imgproc/gradient.hpp>
 #include <imgproc/gradient_arrows.hpp>
@@ -359,6 +360,27 @@ void bind_display(py::module_& m) {
       "Returns (image, lowest, highest), a new uint8 array of the same size and the\n"
       "two values that 0 and 255 stand for. Another shape or type raises a\n"
       "ValueError.");
+}
+
+void bind_direction_to_display(py::module_& m) {
+  m.def(
+      "direction_to_display",
+      [](const cv::Mat& gx, const cv::Mat& gy) {
+        std::tuple<cv::Mat, double, double> mapped;
+        {
+          const py::gil_scoped_release release;
+          mapped = direction_to_display(gx, gy);
+        }
+        const auto& [image, lowest, highest] = mapped;
+        return py::make_tuple(image, lowest, highest);
+      },
+      py::arg("gx"), py::arg("gy"),
+      "Map the gradient direction atan2(gy, gx) to 8 bit for display.\n\n"
+      "The same pixels and range as to_display of the float64 direction in\n"
+      "radians, in a fraction of the time and without computing that array.\n\n"
+      "gx and gy are int16 arrays of one size with one channel. Returns (image,\n"
+      "lowest, highest) as to_display does. Another type or size, or an empty\n"
+      "array, raises a ValueError.");
 }
 
 void bind_gradient_arrows(py::module_& m) {

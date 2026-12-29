@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -23,6 +24,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import le_lsd
 import numpy as np
@@ -63,7 +65,20 @@ from lsfm_analyzer.views import (
     ToolPanel,
 )
 from lsfm_analyzer.widget import AnalyzerWidget, SessionWidget
-from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Locator,
+    Page,
+    Playwright,
+    expect,
+    sync_playwright,
+)
+
+#: For what only Chromium has, as its switches to stand for a public address.
+_CHROMIUM_ONLY = pytest.mark.skipif(
+    os.environ.get("LSFM_BROWSER", "chromium") != "chromium",
+    reason="Chromium alone asks before a page reaches this computer",
+)
 
 _ROOT = Path(__file__).parents[3]
 _STATIC = Path(__file__).parents[1] / "static"
@@ -108,12 +123,18 @@ def running() -> Iterator[server.BackgroundServer]:
 
 
 @pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
+def driver() -> Iterator[Playwright]:
     with sync_playwright() as playwright:
-        # WebGL in software, where the machine has no GPU
-        launched = playwright.chromium.launch(args=["--enable-unsafe-swiftshader"])
-        yield launched
-        launched.close()
+        yield playwright
+
+
+@pytest.fixture(scope="module")
+def browser(
+    driver: Playwright, launch: Callable[[Playwright], Browser]
+) -> Iterator[Browser]:
+    launched = launch(driver)
+    yield launched
+    launched.close()
 
 
 @pytest.fixture
@@ -970,7 +991,9 @@ class TestDisplay:
         way = end - start
         middle = (start + end) / 2
         normal_at = _at(page, *(middle + 7 * normal))
-        square_at = _offset(page, _at(page, *start), 2, 2.5, way)
+        # half a pixel off the place, its pixel is still clear of the line and
+        # inside the square of 3, wherever the canvas sits
+        square_at = _offset(page, _at(page, *start), 2, 2, way)
         head_at = _offset(page, _at(page, *end), -6, 2, way)
         places = (normal_at, square_at, head_at)
         _open_display(page)
@@ -2247,8 +2270,12 @@ class TestSteps:
         expect(_part(page, "csv")).to_be_enabled()
         np.testing.assert_array_equal(_csv(page)[2], _lines_of(session))
 
-    def test_the_script_is_shown_and_copied(self, page: Page) -> None:
-        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    def test_the_script_is_shown_and_copied(
+        self, page: Page, browser_name: str
+    ) -> None:
+        readable = browser_name == "chromium"  # the others grant no such thing
+        if readable:
+            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
         session = _edit(page)
         _part(page, "flip-normals").click()
         session.run_tool("Flip normals")
@@ -2261,7 +2288,8 @@ class TestSteps:
         expect(text).not_to_be_editable()
         _part(page, "copy").click()
         expect(_part(page, "copy")).to_have_text("Copied")
-        assert page.evaluate("navigator.clipboard.readText()") == session.script()
+        if readable:
+            assert page.evaluate("navigator.clipboard.readText()") == session.script()
 
         # a script of lines that are not these is not left standing
         _part(page, "undo").click()
@@ -3641,7 +3669,8 @@ class TestSurface:
         page.mouse.move(*middle)
         expect(surface).to_have_attribute("data-view", "5,50")
         page.mouse.down()
-        page.mouse.move(middle[0], middle[1] + 500, steps=2)
+        # within the window: outside it Firefox reports the pointer at its corner
+        page.mouse.move(middle[0], middle[1] + 100, steps=2)
         page.mouse.up()
         expect(surface).to_have_attribute("data-view", "5,90")
 
@@ -5069,17 +5098,45 @@ class TestWidget:
         values = {p.name: p.value for p in widget.session.parameters()}
         assert values["edge_min_pixels"] == 150
 
-    def test_an_upload_the_notebook_would_drop_is_refused(self, page: Page) -> None:
+    def test_an_upload_over_10_mib_reaches_the_kernel_in_parts(
+        self, page: Page
+    ) -> None:
+        widget = AnalyzerWidget(_pixels())
+        notebook = _Notebook(page, widget)
+        view = notebook.show()
+        # uncompressed, so that the file holds more than one message takes
+        large = np.zeros((3400, 3400), dtype=np.uint8)
+        large[100:2000, 100:3000] = 200
+        stream = io.BytesIO()
+        Image.fromarray(large).save(stream, format="BMP")
+        data = stream.getvalue()
+        assert len(data) > 10 * 1024 * 1024
+        before = len(notebook.ids)
+
+        _upload(view, data, "large.bmp")
+
+        _wait_for(page, lambda: widget.session.image.shape == large.shape)
+        np.testing.assert_array_equal(widget.session.image, large)
+        _settled(view)
+        expect(_part(view, "error")).to_have_text("")
+        # the load in two parts, under one id
+        assert len(notebook.ids) - before > len(set(notebook.ids[before:]))
+
+    def test_an_upload_the_widget_would_not_take_is_refused(
+        self, page: Page, tmp_path: Path
+    ) -> None:
         widget = AnalyzerWidget(_pixels())
         notebook = _Notebook(page, widget)
         view = notebook.show()
         lines = widget.lines
         sent = len(notebook.ids)
+        huge = tmp_path / "huge.png"
+        with huge.open("wb") as stream:
+            stream.truncate(128 * 1024 * 1024 + 1)
 
-        # Jupyter takes 10 MiB in one message and drops the kernel's connection
-        _upload(view, bytes(10 * 1024 * 1024))
+        _part(view, "file").set_input_files(huge)
 
-        expect(_part(view, "error")).to_contain_text("10 MiB")
+        expect(_part(view, "error")).to_contain_text("128 MiB")
         expect(_part(view, "error")).to_contain_text("load_image")
         _settled(view)
         assert len(notebook.ids) == sent
@@ -5133,7 +5190,8 @@ def _site() -> Iterator[tuple[str, dict[str, bytes]]]:
         def do_GET(self) -> None:
             content = pages.get(self.path)
             self.send_response(404 if content is None else 200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            kind = "javascript" if self.path.endswith(".js") else "html"
+            self.send_header("Content-Type", f"text/{kind}; charset=utf-8")
             self.end_headers()
             self.wfile.write(content or b"")
 
@@ -5148,6 +5206,53 @@ def _site() -> Iterator[tuple[str, dict[str, bytes]]]:
         finally:
             site.shutdown()
             thread.join()
+
+
+@contextmanager
+def _public_page(
+    driver: Playwright,
+    pages: dict[str, bytes],
+    origin: str,
+    analyzer: server.BackgroundServer,
+    secure: bool,
+    permissions: tuple[str, ...] = (),
+) -> Iterator[Page]:
+    """A page that Chromium takes to come from a public address.
+
+    The page is that of ``origin``, under a name that is not this machine's, and
+    brings its own copy of the script, as an application with a build of its own
+    would.
+    """
+    port = urlsplit(origin).port
+    public = f"http://analyzer.test:{port}"
+    pages["/viewer.js"] = (_STATIC / "viewer.js").read_bytes()
+    pages["/"] = (
+        '<!doctype html><link rel="icon" href="data:,">'
+        f'<lsfm-analyzer url="{_address(analyzer)}"></lsfm-analyzer>'
+        '<script type="module" src="/viewer.js"></script>'
+    ).encode()
+    arguments = [
+        "--enable-unsafe-swiftshader",
+        "--host-resolver-rules=MAP analyzer.test 127.0.0.1",
+        f"--ip-address-space-overrides=127.0.0.1:{port}=public",
+    ]
+    if secure:  # as an https page is
+        arguments.append(f"--unsafely-treat-insecure-origin-as-secure={public}")
+    # the whole Chromium, as the headless shell ignores the flag for a secure
+    # origin, and with a profile of its own, which it needs
+    with tempfile.TemporaryDirectory() as profile:
+        context = driver.chromium.launch_persistent_context(
+            profile, args=arguments, channel="chromium"
+        )
+        if permissions:
+            context.grant_permissions(list(permissions), origin=public)
+        page = context.new_page()
+        page.set_default_timeout(15_000)
+        try:
+            page.goto(public)
+            yield page
+        finally:
+            context.close()
 
 
 def _address(analyzer: server.BackgroundServer) -> str:
@@ -5336,7 +5441,13 @@ class TestEmbed:
 
                 page.goto(origin)
 
-                _wait_for(page, lambda: any("CORS" in text for text in refused))
+                # Chromium and Firefox speak of CORS, WebKit of access control
+                _wait_for(
+                    page,
+                    lambda: any(
+                        "CORS" in text or "Access-Control" in text for text in refused
+                    ),
+                )
                 assert page.evaluate("!customElements.get('lsfm-analyzer')")
                 outcome = page.evaluate(
                     """(url) => new Promise((resolve) => {
@@ -5348,6 +5459,66 @@ class TestEmbed:
                 )
                 assert outcome == "refused"
                 context.close()
+
+    @_CHROMIUM_ONLY
+    @pytest.mark.parametrize(
+        "secure, said",
+        [
+            # asked and not answered, or refused: a browser without a window
+            # refuses by itself
+            (True, "(not been allowed to reach|blocks this page from reaching) this"),
+            (False, "only over https"),
+        ],
+        ids=["not allowed", "no https"],
+    )
+    def test_a_page_from_a_public_address_says_what_holds_it_back(
+        self, driver: Playwright, secure: bool, said: str
+    ) -> None:
+        with _site() as (origin, pages):
+            public = f"http://analyzer.test:{urlsplit(origin).port}"
+            with server.BackgroundServer(port=0, allowed_origins=[public]) as analyzer:
+                with _public_page(driver, pages, origin, analyzer, secure) as page:
+                    expect(_part(page, "error")).to_contain_text(re.compile(said))
+
+    @_CHROMIUM_ONLY
+    def test_a_page_from_a_public_address_works_once_it_is_allowed(
+        self, driver: Playwright
+    ) -> None:
+        with _site() as (origin, pages):
+            public = f"http://analyzer.test:{urlsplit(origin).port}"
+            with server.BackgroundServer(port=0, allowed_origins=[public]) as analyzer:
+                with _public_page(
+                    driver,
+                    pages,
+                    origin,
+                    analyzer,
+                    True,
+                    ("local-network-access",),
+                ) as page:
+                    _load(page)
+                    _count(page, len(_session().detect()))
+
+    def test_a_refused_server_names_the_origin_to_allow(self, browser: Browser) -> None:
+        with _site() as (origin, pages), _site() as (allowed, _):
+            with server.BackgroundServer(port=0, allowed_origins=[allowed]) as analyzer:
+                with server.BackgroundServer(
+                    port=0, allowed_origins=[origin]
+                ) as scripts:
+                    pages["/"] = (
+                        '<!doctype html><link rel="icon" href="data:,">'
+                        f'<lsfm-analyzer url="{_address(analyzer)}"></lsfm-analyzer>'
+                        f'<script type="module" src="{scripts.url}viewer.js"></script>'
+                    ).encode()
+                    context = browser.new_context()
+                    page = context.new_page()
+
+                    page.goto(origin)
+
+                    error = _part(page, "error")
+                    expect(error).to_contain_text(f"allows the origin {origin}")
+                    expect(error).to_contain_text(f"127.0.0.1:{analyzer.port}")
+                    expect(error).not_to_contain_text(analyzer.token)
+                    context.close()
 
 
 class TestCompiled:
@@ -6151,6 +6322,66 @@ class TestParts:
             expect(view.locator('[data-testid="canvas"]')).to_have_attribute(
                 "data-count", str(len(lines))
             )
+
+    def test_a_context_the_browser_does_not_give_back_is_said(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, _):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) > 100)
+            shown = _line_pixels(_shot(view, "canvas"))
+            notice = view.locator('[data-testid="drawing-notice"]')
+            expect(notice).to_have_count(0)
+
+            # as a browser does that has no context left to give
+            view.locator('[data-testid="canvas"]').evaluate(
+                "canvas => {"
+                " const lose = canvas.getContext('webgl2')"
+                "   .getExtension('WEBGL_lose_context');"
+                " const get = HTMLCanvasElement.prototype.getContext;"
+                " window.giveContexts = () => {"
+                "   HTMLCanvasElement.prototype.getContext = get; };"
+                " HTMLCanvasElement.prototype.getContext = function (kind, ...more) {"
+                "   return kind === 'webgl2' ? null : get.call(this, kind, ...more); };"
+                " lose.loseContext(); }"
+            )
+
+            expect(notice).to_contain_text("gives this view no drawing context")
+            page.evaluate("() => window.giveContexts()")
+            view.hover()
+            expect(notice).to_have_count(0)
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
+
+    def test_a_context_lost_twice_in_a_row_says_how_to_get_it_back(
+        self, browser: Browser
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        with _parts_page(browser, script) as (page, _):
+            _lines_view(page, len(lines))
+            view = page.locator("lsfm-lines")
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) > 100)
+            shown = _line_pixels(_shot(view, "canvas"))
+            notice = view.locator('[data-testid="drawing-notice"]')
+            lose = (
+                "canvas => canvas.getContext('webgl2')"
+                ".getExtension('WEBGL_lose_context').loseContext()"
+            )
+            first = view.locator('[data-testid="canvas"]').element_handle()
+            first.evaluate(lose)
+            _wait_for(page, lambda: not first.evaluate("canvas => canvas.isConnected"))
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
+
+            # within ten seconds, so that nothing but a person asks for another
+            view.locator('[data-testid="canvas"]').evaluate(lose)
+
+            expect(notice).to_contain_text("taken this view's drawing context away")
+            view.hover()
+            expect(notice).to_have_count(0)
+            _wait_for(page, lambda: _line_pixels(_shot(view, "canvas")) == shown)
 
     def test_widget_views_show_the_kernels_session(self, page: Page) -> None:
         session = _session()

@@ -113,17 +113,22 @@ pins for Linux and macOS, and copies it there.
 the module, and fails, naming the file, where a script under `static/` differs
 from the build's output, is missing there or has no source.
 
-`make test-browser`, in the gate's tests step, drives the page in a real
-browser against the real server
+`make test-browser`, in the gate's tests step, drives the page in Chromium,
+Firefox and WebKit, one after the other, against the real server
 (`python/lsfm_analyzer/tests/test_browser.py`), and the notebook widget in a
 JupyterLab of its own (`python/lsfm_analyzer/tests/test_jupyterlab.py`). It
-builds the bindings and runs the tests with `LSFM_BROWSER_TESTS=1`. Before them it launches
-Playwright's Chromium once, and only where that fails, as on a fresh CI runner,
-installs it with the system packages it needs
-(`playwright install --with-deps chromium`, which runs `apt` and uses `sudo`
-where the user is not root). Where Chromium is usable already, nothing is
-installed. `make test-browser INSTALL_FLAGS=` downloads a missing Chromium
-without the system packages. In a plain `pytest` run, such as `make test-py`,
+builds the bindings and runs the tests with `LSFM_BROWSER_TESTS=1`, the browser
+named by `LSFM_BROWSER`. Before a browser's tests it launches Playwright's
+build of it once, and only where that fails, as on a fresh CI runner, installs
+it with the system packages it needs
+(`playwright install --with-deps <browser>`, which runs `apt` and uses `sudo`
+where the user is not root). Where a browser is usable already, nothing is
+installed. `make test-browser INSTALL_FLAGS=` downloads a missing browser
+without the system packages, and `make test-browser BROWSERS=chromium` runs one
+browser alone. A headless Firefox draws WebGL only with a display, so without
+one its tests run under `xvfb-run`, which the system packages include. The
+tests of a page from a public address run in Chromium alone, which has the
+switches to stand for one. In a plain `pytest` run, such as `make test-py`,
 the browser tests skip; with `LSFM_BROWSER_TESTS=1` a missing browser or
 binding fails them.
 

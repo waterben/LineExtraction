@@ -243,15 +243,20 @@ for name in $( (cd "$out" && ls; cd "$OLDPWD" && cd "$static" && ls -- *.js) | s
 done
 exit "$stale"
 '''
-# The page in a real browser, and the widget in a JupyterLab. Playwright's Chromium is installed only where it
+# The page in real browsers, and the widget in a JupyterLab. A browser is installed only where it
 # cannot be launched, with the system packages it needs, which takes sudo;
-# INSTALL_FLAGS= leaves the packages out.
+# INSTALL_FLAGS= leaves the packages out. BROWSERS=chromium runs one of the three.
+# A headless Firefox draws WebGL only with a display, which xvfb-run gives it.
 test-browser = '''set -e
 uv run python -m tools.bazel.python.bridge --bazel bazel {BAZEL_FLAGS:}
-if ! uv run python -c 'from playwright.sync_api import sync_playwright as s; p = s().start(); p.chromium.launch().close(); p.stop()' 2>/dev/null; then
-  uv run playwright install {INSTALL_FLAGS:--with-deps} chromium
-fi
-LSFM_BROWSER_TESTS=1 uv run pytest python/lsfm_analyzer/tests/test_browser.py python/lsfm_analyzer/tests/test_jupyterlab.py
+for browser in {BROWSERS:chromium firefox webkit}; do
+  if ! uv run python -c 'import sys; from playwright.sync_api import sync_playwright as s; p = s().start(); p[sys.argv[1]].launch().close(); p.stop()' "$browser" 2>/dev/null; then
+    uv run playwright install {INSTALL_FLAGS:--with-deps} "$browser"
+  fi
+  display=''
+  if [ "$browser" = firefox ] && [ -z "$DISPLAY" ]; then display='xvfb-run -a'; fi
+  LSFM_BROWSER="$browser" LSFM_BROWSER_TESTS=1 $display uv run pytest python/lsfm_analyzer/tests/test_browser.py python/lsfm_analyzer/tests/test_jupyterlab.py
+done
 '''
 
 # --- what a release of HEAD would ship, into dist/release
