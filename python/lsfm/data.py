@@ -198,6 +198,8 @@ class TestImages:
     def __init__(self, argv0: str | None = None) -> None:
         self._argv0: str = argv0 or ""
         self._search_paths: list[Path] = []
+        # The BSDS500 repository's image folders: its files lie in ``BSDS500/``
+        self._bsds500_paths: list[Path] = []
         self._detect_search_paths()
 
     # ------------------------------------------------------------------
@@ -608,8 +610,7 @@ class TestImages:
         :rtype: Path
         :raises FileNotFoundError: If the file cannot be found in any search path.
         """
-        for base in self._search_paths:
-            candidate = base / relative_path
+        for candidate in self._candidates(relative_path):
             if candidate.exists():
                 return candidate.resolve()
 
@@ -646,14 +647,19 @@ class TestImages:
     def _detect_search_paths(self) -> None:
         """Populate ``_search_paths`` from runfiles and filesystem probing."""
         self._search_paths.clear()
+        self._bsds500_paths.clear()
 
         # 1. Bazel runfiles
         if self.is_bazel_run():
             runfiles_dir = os.environ.get("RUNFILES_DIR", "")
             if runfiles_dir:
                 rd = Path(runfiles_dir)
-                # External BSDS500 repository images
-                self._add_if_exists(rd / "bsds500" / "BSDS500" / "data" / "images")
+                # The BSDS500 repository, whose directory name is the
+                # canonical one Bazel gives it
+                for repository in sorted(rd.iterdir()) if rd.is_dir() else []:
+                    images = (repository / "BSDS500" / "data" / "images").resolve()
+                    if images.is_dir():
+                        self._bsds500_paths.append(images)
                 # Try both the WORKSPACE repo name and the Bzlmod canonical
                 # name (_main) so this works with either.
                 for repo in ("line_extraction", "_main"):
@@ -693,11 +699,11 @@ class TestImages:
         The manifest is a plain-text file where each line maps a runfiles-
         relative path to an absolute filesystem path, separated by a space::
 
-            line_extraction/resources/windmill.jpg /abs/path/to/windmill.jpg
-            bsds500/BSDS500/data/images/test/100007.jpg /abs/...
+            _main/resources/windmill.jpg /abs/path/to/windmill.jpg
+            +_repo_rules+bsds500/BSDS500/data/images/test/100007.jpg /abs/...
 
-        We scan for known directory prefixes and add the corresponding
-        filesystem directories to :pyattr:`_search_paths`.
+        The directory of each known prefix is added to the search paths, that
+        of the BSDS500 images to those for names under ``BSDS500/``.
 
         :meta private:
         """
@@ -705,35 +711,28 @@ class TestImages:
         if not manifest or not Path(manifest).is_file():
             return
 
-        # Runfile prefixes we care about → number of segments to strip from
-        # the filesystem path to get the directory root.
-        _PREFIXES: list[tuple[str, int]] = [
-            ("bsds500/BSDS500/data/images/", 0),
-            ("line_extraction/resources/datasets/", 0),
-            ("line_extraction/resources/", 0),
-        ]
-
-        found: set[Path] = set()
         try:
             with open(manifest, encoding="utf-8") as fp:
                 for raw_line in fp:
-                    parts = raw_line.rstrip("\n").split(" ", 1)
-                    if len(parts) != 2:
+                    runpath, _, fspath = raw_line.rstrip("\n").partition(" ")
+                    repository, _, inside = runpath.partition("/")
+                    if not fspath:
                         continue
-                    runpath, fspath = parts
-                    for prefix, _ in _PREFIXES:
-                        if runpath.startswith(prefix):
-                            # Compute the filesystem directory that corresponds
-                            # to `prefix` by stripping the suffix from fspath.
-                            suffix = runpath[len(prefix) :]
-                            if suffix:
-                                base = Path(fspath[: -len(suffix)]).resolve()
-                            else:
-                                base = Path(fspath).resolve()
-                            if base.is_dir() and base not in found:
-                                found.add(base)
-                                self._search_paths.append(base)
-                            break  # first matching prefix wins
+                    if inside.startswith("BSDS500/data/images/"):
+                        prefix, found = "BSDS500/data/images/", self._bsds500_paths
+                    elif repository not in ("_main", "line_extraction"):
+                        continue
+                    elif inside.startswith("resources/datasets/"):
+                        prefix, found = "resources/datasets/", self._search_paths
+                    elif inside.startswith("resources/"):
+                        prefix, found = "resources/", self._search_paths
+                    else:
+                        continue
+                    # The directory of the prefix: fspath without what follows it
+                    suffix = inside[len(prefix) :]
+                    base = Path(fspath[: -len(suffix)] if suffix else fspath).resolve()
+                    if base.is_dir() and base not in found:
+                        found.append(base)
         except OSError:
             pass
 
@@ -747,6 +746,21 @@ class TestImages:
         if resolved.is_dir() and resolved not in self._search_paths:
             self._search_paths.append(resolved)
 
+    def _candidates(self, relative_path: str) -> Iterator[Path]:
+        """Yield the paths *relative_path* may have, in the order of the search.
+
+        :param relative_path: Path relative to a dataset root.
+        :type relative_path: str
+        :return: Candidates, which need not exist.
+        :rtype: Iterator[Path]
+        """
+        for base in self._search_paths:
+            yield base / relative_path
+        parts = Path(relative_path).parts
+        if parts[:1] == ("BSDS500",):
+            for images in self._bsds500_paths:
+                yield images.joinpath(*parts[1:])
+
     def _iter_images(self, subdir: str) -> Iterator[Path]:
         """Yield all image files under *subdir* in the first matching search path.
 
@@ -755,8 +769,7 @@ class TestImages:
         :return: Iterator of resolved image paths, sorted alphabetically.
         :rtype: Iterator[Path]
         """
-        for base in self._search_paths:
-            d = base / subdir
+        for d in self._candidates(subdir):
             if d.is_dir():
                 yield from sorted(
                     p for p in d.iterdir() if p.is_file() and _is_image(p)

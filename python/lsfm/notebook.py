@@ -114,7 +114,8 @@ def show_images(
 ) -> None:
     """Display multiple images side by side with matplotlib.
 
-    :param images: List of images (2-D grayscale or 3-D BGR/RGB).
+    :param images: List of images: 2-D grayscale or 3-D RGB. An image from
+        OpenCV is BGR and shows with red and blue swapped unless converted.
     :type images: Sequence[numpy.ndarray]
     :param titles: Per-image title strings.
     :type titles: Sequence[str]

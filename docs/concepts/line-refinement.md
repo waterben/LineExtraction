@@ -6,7 +6,7 @@ code:
 thesis: changed
 reports:
   - line-optimizer
-not_measured: The gain of the refinement on detected lines, where the true lines are known.
+  - line-refinement
 ---
 # Line refinement
 
@@ -25,6 +25,9 @@ within a box, for the largest mean magnitude, sampled between pixels.
 The default solver is the box-constrained L-BFGS-B of LBFGS++. A build with
 `--//tools/bazel/features:cppoptlib=true` uses cppoptlib, which also has BFGS and a
 conjugate gradient.
+
+The magnitude is read between the pixels with bilinear interpolation by default. Bicubic
+is more accurate ([measured](../results/line-refinement.md)).
 
 ## Limits
 

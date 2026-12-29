@@ -1,7 +1,7 @@
 ---
 question: Does the line graph find the junctions of a photo, and does it help to match lines between two views?
 answer: It finds about half of the annotated junctions. Matching by it raises the average precision over LBD alone from 0.37 to 0.63 on flat scenes and from 0.25 to 0.48 on scenes with depth, and there to 0.63 with matched points.
-measured: 2026-12-28
+measured: 2026-12-29
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
 data: Wireframe, York Urban, HPatches, ETH3D and a rendered church
 program: evaluation/python/tools/line_graph_benchmark.py
@@ -61,8 +61,8 @@ Precision (P) and recall (R) are in percent.
 
 | Dataset | Images | Found/img | Known/img | P 3 px | R 3 px | P 5 px | R 5 px | random P 3 | random R 3 | random P 5 | random R 5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Wireframe | 462 | 227.7 | 65.9 | 14.0 | 48.5 | 16.0 | 55.3 | 1.0 | 3.4 | 2.5 | 8.7 |
-| York Urban | 102 | 525.7 | 77.4 | 8.1 | 55.2 | 8.9 | 60.5 | 0.8 | 5.4 | 1.9 | 13.1 |
+| Wireframe | 462 | 229.4 | 65.9 | 13.9 | 48.5 | 15.9 | 55.2 | 1.0 | 3.5 | 2.5 | 8.7 |
+| York Urban | 102 | 524.3 | 77.4 | 8.1 | 55.0 | 8.9 | 60.4 | 0.8 | 5.3 | 1.9 | 13.0 |
 | Rendered church | 24 | 263.3 | 11.7 | 4.1 | 91.5 | 4.2 | 93.6 | 0.1 | 2.5 | 0.3 | 6.4 |
 
 For stricter use on photos, only the junctions whose second-longest segment has
@@ -70,17 +70,17 @@ at least a given length:
 
 | Dataset | Second-longest segment | Found/img | P 3 px | R 3 px | P 5 px | R 5 px |
 |---|---|---|---|---|---|---|
-| Wireframe | >= 0 px | 227.7 | 14.0 | 48.5 | 16.0 | 55.3 |
-| Wireframe | >= 20 px | 37.1 | 40.2 | 22.6 | 44.8 | 25.2 |
-| Wireframe | >= 50 px | 6.1 | 63.5 | 5.9 | 69.5 | 6.5 |
-| York Urban | >= 0 px | 525.7 | 8.1 | 55.2 | 8.9 | 60.5 |
-| York Urban | >= 20 px | 80.6 | 20.6 | 21.4 | 22.2 | 23.1 |
-| York Urban | >= 50 px | 10.4 | 33.5 | 4.5 | 35.7 | 4.8 |
+| Wireframe | >= 0 px | 229.4 | 13.9 | 48.5 | 15.9 | 55.2 |
+| Wireframe | >= 20 px | 37.4 | 40.0 | 22.7 | 44.5 | 25.2 |
+| Wireframe | >= 50 px | 6.2 | 63.2 | 5.9 | 69.1 | 6.5 |
+| York Urban | >= 0 px | 524.3 | 8.1 | 55.0 | 8.9 | 60.4 |
+| York Urban | >= 20 px | 80.5 | 20.5 | 21.4 | 22.2 | 23.1 |
+| York Urban | >= 50 px | 10.3 | 33.8 | 4.5 | 36.1 | 4.8 |
 
 ### Reading
 
 - **About half of the annotated junctions are found:** 48.5 % on Wireframe and
-  55.2 % on York Urban within 3 px. This is far above chance (3 % and 5 %). The
+  55.0 % on York Urban within 3 px. This is far above chance (3 % and 5 %). The
   other half is missed.
 - **Most found junctions are not annotated.** There are 3.5 to 7 times as many
   found as annotated junctions. Annotations mark only the lines people found
@@ -88,8 +88,8 @@ at least a given length:
   are real was not measured.
 - **Long branches are more precise.** Asking for two segments of at least 20 px
   raises the precision at 3 px from 14 % to 40 % on Wireframe and from 8 % to
-  21 % on York Urban. The price is recall, which falls from 48.5 % to 22.6 % and
-  from 55.2 % to 21.4 %. At 50 px only a few junctions per image are left.
+  21 % on York Urban. The price is recall, which falls from 48.5 % to 22.7 % and
+  from 55.0 % to 21.4 %. At 50 px only a few junctions per image are left.
 - **The rendered scene** shows that 91.5 % of its visible corners are found. Its
   precision says little: the textures of the walls and roofs draw many small
   corners of their own, which are not in the list. Precision on rendered
@@ -180,28 +180,28 @@ HPatches, by target image (a higher number is a larger change of view):
 
 | Method | AP | best F1 | top 30 | AP 2 | AP 3 | AP 4 | AP 5 | AP 6 |
 |---|---|---|---|---|---|---|---|---|
-| LBD | 0.373 | 0.475 | 0.876 | 0.549 | 0.368 | 0.363 | 0.293 | 0.289 |
-| LBD + surroundings | 0.495 | 0.590 | 0.909 | 0.712 | 0.498 | 0.511 | 0.388 | 0.364 |
-| Graph matching, LBD only | 0.599 | 0.686 | 0.964 | 0.780 | 0.626 | 0.620 | 0.510 | 0.459 |
-| Graph matching | 0.632 | 0.703 | 0.951 | 0.811 | 0.656 | 0.679 | 0.541 | 0.470 |
+| LBD | 0.368 | 0.468 | 0.873 | 0.545 | 0.357 | 0.361 | 0.287 | 0.289 |
+| LBD + surroundings | 0.488 | 0.582 | 0.915 | 0.708 | 0.487 | 0.507 | 0.384 | 0.356 |
+| Graph matching, LBD only | 0.593 | 0.679 | 0.968 | 0.776 | 0.617 | 0.611 | 0.502 | 0.458 |
+| Graph matching | 0.627 | 0.696 | 0.953 | 0.806 | 0.648 | 0.676 | 0.534 | 0.471 |
 
 ETH3D, by the largest angle between the views in degrees:
 
 | Method | AP | best F1 | top 30 | AP 10 | AP 20 | AP 30 |
 |---|---|---|---|---|---|---|
-| LBD | 0.251 | 0.370 | 0.605 | 0.375 | 0.204 | 0.172 |
-| LBD + surroundings | 0.350 | 0.471 | 0.694 | 0.507 | 0.307 | 0.230 |
-| Graph matching, LBD only | 0.478 | 0.585 | 0.760 | 0.646 | 0.441 | 0.339 |
-| Graph matching | 0.483 | 0.588 | 0.758 | 0.644 | 0.454 | 0.344 |
+| LBD | 0.250 | 0.369 | 0.605 | 0.372 | 0.204 | 0.169 |
+| LBD + surroundings | 0.349 | 0.468 | 0.694 | 0.511 | 0.305 | 0.224 |
+| Graph matching, LBD only | 0.477 | 0.584 | 0.758 | 0.653 | 0.435 | 0.336 |
+| Graph matching | 0.480 | 0.584 | 0.754 | 0.649 | 0.448 | 0.336 |
 
 ETH3D, average precision by scene:
 
 | Method | courtyard | delivery area | electro | facade | kicker | office | pipes | terrace |
 |---|---|---|---|---|---|---|---|---|
-| LBD | 0.182 | 0.369 | 0.188 | 0.219 | 0.282 | 0.295 | 0.266 | 0.205 |
-| LBD + surroundings | 0.288 | 0.448 | 0.278 | 0.308 | 0.397 | 0.389 | 0.379 | 0.305 |
-| Graph matching, LBD only | 0.408 | 0.634 | 0.361 | 0.393 | 0.543 | 0.625 | 0.501 | 0.340 |
-| Graph matching | 0.397 | 0.600 | 0.358 | 0.427 | 0.552 | 0.604 | 0.529 | 0.381 |
+| LBD | 0.180 | 0.367 | 0.183 | 0.219 | 0.284 | 0.285 | 0.264 | 0.208 |
+| LBD + surroundings | 0.286 | 0.447 | 0.282 | 0.309 | 0.407 | 0.372 | 0.379 | 0.300 |
+| Graph matching, LBD only | 0.408 | 0.623 | 0.351 | 0.392 | 0.544 | 0.637 | 0.504 | 0.341 |
+| Graph matching | 0.387 | 0.591 | 0.359 | 0.426 | 0.558 | 0.603 | 0.521 | 0.381 |
 
 Rendered views, by the angle between them in degrees:
 
@@ -214,8 +214,8 @@ Rendered views, by the angle between them in degrees:
 
 | Set | Segments of at least 15 px per image | With a counterpart |
 |---|---|---|
-| HPatches | 750 | 365 |
-| ETH3D | 479 | 176 |
+| HPatches | 788 | 391 |
+| ETH3D | 483 | 177 |
 | Rendered church | 13 | 8 |
 
 The rendered views have too few segments for a top 30.
@@ -229,21 +229,19 @@ four cores of an Intel Xeon at 2.1 GHz that runs nothing else:
 | 4 | 42 ms | 32 ms |
 
 An earlier version of the matcher took 272 and 255 ms. It gave the same 20,244
-matches with the same distances. The tables of the photos were made with that version
-and with the detection of that time; later corrections elsewhere in the library
-move the scores a little, on HPatches from 0.632 to 0.627 for graph matching and
-from 0.373 to 0.368 for LBD alone.
+matches with the same distances. The times are of 2026-12-28, the scores of the photos
+above of 2026-12-29.
 
 Adding the graph descriptor to graph matching changes the average precision like
 this:
 
 | Set | Mean change | Pairs it raises |
 |---|---|---|
-| HPatches | +0.033 | 41 of 50 |
-| ETH3D | +0.005 | 67 of 118 |
+| HPatches | +0.034 | 41 of 50 |
+| ETH3D | +0.003 | 66 of 118 |
 | Rendered church | -0.004 | 27 of 102 |
 
-Of 18.5 matched junctions per HPatches pair, 15.3 lie within 4 px of their true
+Of 18.8 matched junctions per HPatches pair, 15.8 lie within 4 px of their true
 place.
 
 ### Reading
@@ -260,18 +258,16 @@ place.
   quarter of the 30 best matches per ETH3D pair count as wrong, some of them only
   because of errors in the depth.
 - **The support of the neighbors is the larger part of the gain.** Without the
-  descriptor it reaches 0.60 on HPatches, 0.48 on ETH3D and 0.87 on the rendered
-  views; the descriptor without it 0.50, 0.35 and 0.76.
+  descriptor it reaches 0.59 on HPatches, 0.48 on ETH3D and 0.87 on the rendered
+  views; the descriptor without it 0.49, 0.35 and 0.76.
 - **On top of that support, the graph descriptor hardly matters for scenes with
-  depth.** It adds 0.03 on flat photos. On ETH3D it adds 0.005 and raises four
-  scenes of eight, so by the rule above it does not help. This is close: with
-  segments also left out where only one side has a depth, it adds 0.009 and raises
-  six scenes, while the gain of graph matching over LBD stays at 0.24. On the
-  rendered views it costs a little.
+  depth.** It adds 0.03 on flat photos. On ETH3D it adds 0.003 and raises five
+  scenes of eight, so by the rule above it helps, but only just. With the earlier
+  version of the detection it raised four. On the rendered views it costs a little.
 - **The descriptor stays on by default,** since it does not lower the average
   precision on photos. It does make the 30 best matches on HPatches slightly worse
-  (0.964 to 0.951). `context_weight = 0` turns it off.
-- **Matched junctions are few but mostly right** (83 %). They need two matched
+  (0.968 to 0.953). `context_weight = 0` turns it off.
+- **Matched junctions are few but mostly right** (84 %). They need two matched
   segments that meet in both images.
 
 ## Points from a point matcher
@@ -362,6 +358,3 @@ with a separate script that is not in this repository:
   cores (`bench_line_graph`). The time of the point matcher is not in this.
 - **Without points nothing changes:** the matches and their distances are the
   same as before.
-
-The rows without points differ slightly from those under [Matching](#matching),
-which were made with an earlier version of the detection and the matcher.

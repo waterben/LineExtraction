@@ -1,8 +1,8 @@
 ---
 question: How many 3D lines does the stereo reconstruction build, and how right is their depth?
-answer: On ten Middlebury scenes it keeps 5,861 lines, and 74 % of those whose true depth is known lie within 5 % of it. Before a fix of the pairing of the matches it kept 436, of which 19 % did.
-measured: 2026-12-28
-machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
+answer: On ten Middlebury scenes it keeps 4,747 lines, and 81 % of those whose true depth is known lie within 5 % of it. Before a fix of the pairing of the matches it kept 436, of which 19 % did.
+measured: 2026-12-29
+machine: 4 cores of an Intel Xeon at 2.6 GHz, built with -c opt
 data: Middlebury MiddEval3 training set, ten scenes at half size, with their disparity maps
 program: evaluation/python/tools/reconstruction_benchmark.py
 ---
@@ -37,7 +37,7 @@ values before are those of the old line. `evaluation/python/tools/diag_stereo.py
 
 ## Results
 
-All ten scenes. Lines are those kept with a reprojection error below 10 px. The error
+All ten scenes, without the [ratio test](#the-ratio-test). Lines are those kept with a reprojection error below 10 px. The error
 columns are over all matches, before that filter: the mean over the scenes of each
 scene's median.
 
@@ -68,13 +68,32 @@ Per scene, midpoint:
 A table stored earlier had a median error of 125 px for Adirondack. It was made with a
 version before the pairs that the rotation filter rejects were dropped, and was removed.
 
+## The ratio test
+
+The helper took a `ratio_threshold` it did not apply. It applies it now: a match is
+kept if its descriptor distance is at most this share of the second best one. The
+tables above were made without it, as `--ratio 1` does. The same ten scenes with the
+default of 0.75:
+
+| Triangulation | Lines, off | Lines, 0.75 | Depth within 5 %, off | 0.75 |
+|---|---:|---:|---:|---:|
+| midpoint | 5,861 | 4,747 | 73.5 % of 5,537 | 80.6 % of 4,484 |
+| plane | 5,843 | 4,733 | 73.6 % of 5,522 | 80.7 % of 4,473 |
+| opencv | 5,862 | 4,747 | 73.4 % of 5,538 | 80.6 % of 4,484 |
+
+Without the filter by the reprojection error (midpoint), 65.6 % of 7,575 lines had
+the right depth without the test and 74.6 % of 5,787 with it.
+
+The test drops right matches too: about 3,600 lines are at the right depth where
+about 4,100 were. `ratio_threshold=1` gives the old behavior.
+
 ## Reading
 
 - The large errors came from the pairing, not from the triangulation: the three
   methods agree before and after.
-- About a quarter of the kept lines are still more than 5 % off in depth. The
-  helper has no ratio test (`ratio_threshold` is not used), and its filter allows
-  any positive disparity, so wrong matches pass. A reprojection into the left image cannot
+- With the ratio test about a fifth of the kept lines are still more than 5 % off
+  in depth, without it about a quarter. The filter of the helper allows any positive
+  disparity, so wrong matches pass, and a reprojection into the left image cannot
   find them.
 - Lines that run along the rows of the images give no depth with two cameras side by
   side.
@@ -89,8 +108,10 @@ It fetches the pairs and the disparity maps of the training scenes. Then:
 
 ```bash
 bazel run -c opt //evaluation/python:reconstruction_benchmark -- \
+    --scenes Adirondack Jadeplant Motorcycle Piano Pipes Playroom Playtable Recycle Shelves Vintage \
     --methods midpoint plane opencv --ground-truth $PWD/resources/datasets/MDB/MiddEval3-H
 ```
 
-`--max-reproj 1e12` switches the filter off. The values before are those of the same
-program with the old line in `python/lsfm/reconstruction.py`.
+`--ratio 1` switches the ratio test off, `--max-reproj 1e12` the filter. The values
+before the fix of the pairing are those of the same program with the old line in
+`python/lsfm/reconstruction.py` and `--ratio 1`.

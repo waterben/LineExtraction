@@ -72,12 +72,14 @@ def test_the_tables_of_variations(
 
 def test_the_table_of_the_helper(scenes: list[Path]) -> None:
     """``reconstruct_lines_stereo`` is scored like the matchers."""
-    header, _, values = report.helper_table(scenes, scenes[0].parent).splitlines()
-    matches, correct, lines3d = (cell.strip() for cell in values.split("|")[1:-1])
-    assert header == "| Matches | Correct | 3D lines |"
-    assert int(matches) > 0
-    assert correct == "100 %"
-    assert int(lines3d) > 0
+    header, _, *rows = report.helper_table(scenes, scenes[0].parent).splitlines()
+    assert header == "| Ratio test | Matches | Correct | 3D lines |"
+    assert len(rows) == 2
+    off = [cell.strip() for cell in rows[0].split("|")[1:-1]]
+    assert off[0] == "off"
+    assert int(off[1]) > 0
+    assert off[2] == "100 %"
+    assert int(off[3]) > 0
 
 
 if __name__ == "__main__":

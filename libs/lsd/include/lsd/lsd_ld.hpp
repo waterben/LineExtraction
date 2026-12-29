@@ -27,6 +27,8 @@ static const int LD_NONE = 0;
 /// @brief Enable line tracer to use direction map instead of binary edge map.
 static const int LD_TRACER_DIRMAP = 1;
 /// @brief Use precise direction-based sub-pixel estimation for endpoints.
+/// It changes nothing with the default estimator of the support points (PixelEstimator), which gives whole pixels:
+/// the detector needs a SubPixelEstimator as SPE and floating-point support points.
 static const int LD_USE_PRECISE_SPE = 2;
 
 /// @brief Line detector to line segment detector adapter.

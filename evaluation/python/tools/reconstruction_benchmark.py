@@ -199,6 +199,7 @@ def benchmark_scene(
     method: str = "midpoint",
     min_length: float = 25.0,
     max_reproj: float = 10.0,
+    ratio: float = 0.75,
     disparity: np.ndarray | None = None,
     calib: dict[str, Any] | None = None,
 ) -> SceneResult:
@@ -222,6 +223,9 @@ def benchmark_scene(
     :type min_length: float
     :param max_reproj: Maximum reprojection error for filtering.
     :type max_reproj: float
+    :param ratio: Largest share the distance of a match may be of the second
+        best one; 1 keeps every match.
+    :type ratio: float
     :param disparity: Ground truth disparity of the left image, or ``None``.
     :type disparity: numpy.ndarray or None
     :param calib: Calibration of the scene, needed with ``disparity``.
@@ -236,6 +240,7 @@ def benchmark_scene(
         min_length=min_length,
         triangulation_method=method,
         max_reproj_error=max_reproj,
+        ratio_threshold=ratio,
         merge_enabled=False,
     )
     sr = reconstruct_lines_stereo(
@@ -435,6 +440,12 @@ def main() -> None:
         help="Maximum reprojection error for filtering (pixels).",
     )
     parser.add_argument(
+        "--ratio",
+        type=float,
+        default=0.75,
+        help="Ratio test of the matches; 1 switches it off.",
+    )
+    parser.add_argument(
         "--csv",
         type=str,
         default=None,
@@ -514,6 +525,7 @@ def main() -> None:
                 method=method,
                 min_length=args.min_length,
                 max_reproj=args.max_reproj,
+                ratio=args.ratio,
                 disparity=disparity,
                 calib=calib,
             )

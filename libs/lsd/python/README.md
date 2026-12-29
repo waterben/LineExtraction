@@ -418,6 +418,9 @@ le_lsd.EL_USE_PRECISE_SPE  # 2 — precise sub-pixel estimation (EL)
 le_lsd.EP_USE_PRECISE_SPE  # 2 — precise sub-pixel estimation (EP)
 ```
 
+The two `USE_PRECISE_SPE` flags change nothing in these bindings: their detectors
+estimate the support points with `PixelEstimator`, which gives whole pixels.
+
 ## Complete Pipeline Example
 
 ```python

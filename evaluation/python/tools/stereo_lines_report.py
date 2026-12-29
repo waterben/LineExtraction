@@ -30,7 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from lsfm.reconstruction import reconstruct_lines_stereo
+from lsfm.reconstruction import StereoConfig, reconstruct_lines_stereo
 from lsfm_analyzer import MATCHERS, AnalyzerError, Calibration, Pair
 
 #: Sample points along a left line.
@@ -314,37 +314,43 @@ def min_angle_table(scenes: list[Path], truth_root: Path, detector: str) -> str:
 
 
 def helper_table(scenes: list[Path], truth_root: Path) -> str:
-    """Measure ``reconstruct_lines_stereo`` of ``lsfm`` with its defaults."""
-    matches = correct = lines3d = 0
-    for scene in scenes:
-        calibration = Calibration.middlebury(
-            (scene / "calib.txt").read_text(encoding="utf-8")
+    """Measure ``reconstruct_lines_stereo`` of ``lsfm``, with and without its ratio test."""
+    rows = [
+        "| Ratio test | Matches | Correct | 3D lines |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    default = StereoConfig().ratio_threshold
+    for label, ratio in (("off", 1.0), (f"{default} (default)", default)):
+        config = StereoConfig(ratio_threshold=ratio)
+        matches = correct = lines3d = 0
+        for scene in scenes:
+            calibration = Calibration.middlebury(
+                (scene / "calib.txt").read_text(encoding="utf-8")
+            )
+            left, right = (
+                np.array(Image.open(scene / name).convert("L"))
+                for name in ("im0.png", "im1.png")
+            )
+            result = reconstruct_lines_stereo(
+                left, right, calibration.left, calibration.right, config
+            )
+            segments = [
+                np.array([segment.end_points() for segment in side]).reshape(-1, 4)
+                for side in (result.segments_left, result.segments_right)
+            ]
+            disparity = _foreground(read_pfm(truth_root / scene.name / "disp0GT.pfm"))
+            truth = truths(segments[0], disparity)
+            matches += len(result.matches)
+            correct += sum(
+                bool(partners(truth[a], segments[1])[b]) for a, b in result.matches
+            )
+            lines3d += result.n_lines_3d
+        rows.append(
+            f"| {label} | {matches / len(scenes):.0f} "
+            f"| {100 * correct / max(matches, 1):.0f} % "
+            f"| {lines3d / len(scenes):.0f} |"
         )
-        left, right = (
-            np.array(Image.open(scene / name).convert("L"))
-            for name in ("im0.png", "im1.png")
-        )
-        result = reconstruct_lines_stereo(
-            left, right, calibration.left, calibration.right
-        )
-        segments = [
-            np.array([segment.end_points() for segment in side]).reshape(-1, 4)
-            for side in (result.segments_left, result.segments_right)
-        ]
-        disparity = _foreground(read_pfm(truth_root / scene.name / "disp0GT.pfm"))
-        truth = truths(segments[0], disparity)
-        matches += len(result.matches)
-        correct += sum(
-            bool(partners(truth[a], segments[1])[b]) for a, b in result.matches
-        )
-        lines3d += result.n_lines_3d
-    return (
-        "| Matches | Correct | 3D lines |\n"
-        "| ---: | ---: | ---: |\n"
-        f"| {matches / len(scenes):.0f} "
-        f"| {100 * correct / max(matches, 1):.0f} % "
-        f"| {lines3d / len(scenes):.0f} |\n"
-    )
+    return "\n".join(rows) + "\n"
 
 
 def main() -> None:

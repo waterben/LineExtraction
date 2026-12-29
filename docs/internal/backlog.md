@@ -35,32 +35,6 @@ that are left, in the order to close them; each item is one change.
 A report says what was compared, on which data and with which command, and shows the
 values before and after. Figures come from data anyone can get.
 
-### Text
-
-- **The 3D part of `libs/geometry/python/README.md`** uses names the binding does not
-  have: the constructor and properties of `LineSegment3`, and methods of `Line3` and
-  `Plane`.
-- **The precise sub-pixel flags of `LsdEL`, `LsdEP` and `LsdLd`** (`*_USE_PRECISE_SPE`)
-  change nothing with their default estimator, `PixelEstimator`, though the header
-  comments and `libs/lsd/python/README.md` say they refine the points.
-
-- **`python/lsfm` says or does other than it should.** `ratio_threshold` of
-  `reconstruct_lines_stereo` is validated and not used; its line merge returns
-  single-precision segments among double-precision ones, which
-  `project_line_segments` rejects; `TestImages` looks for BSDS500 in runfiles under
-  a name Bazel does not give it, and in manifest-only mode knows no `_main/` path.
-  The docstrings of `evaluate_reconstruction` and `show_images` and the differing
-  defaults of `render_textured` and `render_all_textured_views` mislead.
-
-### Concept pages
-
-Each page brings its report, or the reason why there is none yet.
-
-- **Joining lines and testing them against chance:** `LineMerge`, `LineConnect`,
-  `LineContinuityOptimizer` and the NFA filter.
-- **3D line reconstruction from several views** (`MultiviewStereo`). Two pictures
-  have [their page](../concepts/stereo-lines.md).
-
 ### Commands for every figure
 
 A figure comes with the command in the repository that prints it, its "before" value
@@ -87,16 +61,18 @@ included. These are the places where one is missing.
 - **The BSDS500 folder.** The reports on line matching and on the color morphological
   gradient leave its path to the reader, though Bazel fetches the photos.
 
+### Defects found while measuring
+
+- **`FdcGenericLR` with its default offset.** `pos` is -1, so the left and the right half
+  read the same two rows. `createGenericLRFdc` passes 2.
+- **Gradient types in Python.** `FdcLBD` and `FdcGenericLR` take an array of another type
+  than their own and read it as theirs, without an error.
+- **`LineConnect`.** It joins two lines that do not lie on one line, and returns the line
+  between their far ends
+  ([measured](../results/line-joining.md)).
+
 ### New measurements
 
-- **`PrecisionOptimize` on detected lines.** Its optimizers are compared on random
-  starts alone. Measure the error of the end points before and after on scenes that
-  `lsfm.synthetic` renders, where the true lines are known.
-- **Joining lines and the NFA filter.** Only run times are known. Measure what each
-  does to precision, recall and the number of lines.
-- **The left-right and the generic descriptors** have tests, but no scores on photos.
-- **The photo tables of the [line graph report](../results/line-graph.md).** They were
-  made with an earlier version, as the report says.
 - **Run times against the thesis.** Its tables are older than C++20, the removal of
   `-ffast-math` and the fixes to the detectors. Repeat them on the machine it used.
 - **The tables of the thesis.** The programs in `evaluation/thesis` are here, but not
@@ -105,9 +81,9 @@ included. These are the places where one is missing.
 
 ## Other
 
-- **Wrong matches in `reconstruct_lines_stereo`.** `StereoConfig.ratio_threshold` is
-  not used, and the stereo filter allows any positive disparity, so wrong matches are
-  triangulated. About a quarter of the kept lines are more than 5 % off in depth
+- **Wrong matches in `reconstruct_lines_stereo`.** The stereo filter allows any
+  positive disparity, so wrong matches are triangulated. About a fifth of the kept
+  lines are more than 5 % off in depth
   ([report](../results/reconstruction-benchmark.md)).
 - **The rotation filter rejects fewer wrong pairs** than before it was written new,
   for example 36 % instead of 55 % at 45°

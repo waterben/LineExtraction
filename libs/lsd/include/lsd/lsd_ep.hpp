@@ -23,6 +23,8 @@ namespace lsfm {
 
 // TODO adapt nfa for patterns and add to lsdep
 /// @brief Flag: Use precise direction map for sub-pixel estimation.
+/// It changes nothing with the default estimator of the support points (PixelEstimator), which gives whole pixels:
+/// the detector needs a SubPixelEstimator as SPE and floating-point support points.
 static const int EP_USE_PRECISE_SPE = 2;
 
 /// @brief Line segment detector using edge patterns and sub-pixel estimation.
