@@ -36,8 +36,8 @@ since dlib is gone. PR 52 also gives dlib's L-BFGS with 77 µs and 0.113 px.
   [113](https://github.com/waterben/LineExtraction/pull/113), which keeps line sampling
   inside the image, and the time grew by about 30 %.
 - A real gradient image has more than one ridge. This test says what a solver does with
-  a clean one, not how much [refinement](../concepts/line-refinement.md) gains on
-  detected lines.
+  a clean one. The [refinement report](line-refinement.md) measures the gain on detected
+  lines.
 
 ## How to reproduce
 
