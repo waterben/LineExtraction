@@ -25,6 +25,7 @@ import le_geometry
 import le_imgproc
 import le_lsd
 
+from lsfm_analyzer import examples
 from lsfm_analyzer.export import comparison_latex, lines_csv
 from lsfm_analyzer.results import ToolResult
 from lsfm_analyzer.tools import (
@@ -140,6 +141,9 @@ _SURFACE_SAMPLES = 101
 
 #: The most pixels a quality surface reads, over all its positions of a line.
 _MAX_SURFACE_READS = 1_000_000_000
+
+#: The most samples along a line a quality surface takes by their number.
+_MAX_SURFACE_POINTS = 10_000
 
 #: The widest and highest block of gradient arrows, in pixels.
 _MAX_CELL = 100
@@ -293,6 +297,10 @@ def _same_lines(
     return np.array_equal(first, second, equal_nan=True)
 
 
+#: The ways a scaled image is resampled, in the order of OpenCV's numbers.
+SCALINGS = ("nearest", "linear", "cubic", "area", "lanczos")
+
+
 @dataclass(frozen=True)
 class Preprocessing:
     """What is applied to the loaded image, in the order of the fields.
@@ -300,11 +308,14 @@ class Preprocessing:
     :param scale: Factor on width and height, 0.01 to 10, 1 for none.
     :param noise: Sigma of added Gaussian noise in gray values, 0 to 200.
     :param blur: Sigma of a Gaussian blur in pixels, 0 to 10.
+    :param interpolation: How a scaled image is resampled, one of
+        :data:`SCALINGS`.
     """
 
     scale: float = 1.0
     noise: float = 0.0
     blur: float = 0.0
+    interpolation: str = "linear"
 
 
 @dataclass(frozen=True)
@@ -582,7 +593,9 @@ def _scaled_noisy(
             raise AnalyzerError(
                 f"scale {settings.scale:g} gives an image of {width} x {height} pixels"
             )
-        resize = le_imgproc.ResizeOperator(width, height)
+        resize = le_imgproc.ResizeOperator(
+            width, height, SCALINGS.index(settings.interpolation)
+        )
         image = np.asarray(resize.apply_copy(image), dtype=np.uint8)
     if settings.noise > 0:
         noise = le_imgproc.GaussianNoiseOperator(settings.noise)
@@ -681,6 +694,51 @@ def _finite(name: str, value: object) -> float:
         if math.isfinite(result):
             return result
     raise AnalyzerError(f"{name} is a finite number, not {value!r}")
+
+
+def _sampling(step: object, points: object, fast: object) -> dict[str, Any]:
+    """Check how a quality is sampled along a line.
+
+    :param step: Pixels between two samples.
+    :param points: The number of samples, 0 to take one every ``step`` pixels.
+    :param fast: Whether to sample at whole pixels.
+    :return: The values of ``le_algorithm.PrecisionOptimize``.
+    :raises AnalyzerError: If a value is none of these.
+    """
+    distance = _finite("step", step)
+    if not 0.1 <= distance <= 1000:
+        raise AnalyzerError(f"step is a number from 0.1 to 1000, not {step!r}")
+    if not (
+        isinstance(points, (int, np.integer))
+        and not isinstance(points, bool)
+        and 0 <= points <= _MAX_SURFACE_POINTS
+    ):
+        raise AnalyzerError(
+            f"points is a whole number from 0 to {_MAX_SURFACE_POINTS}, not {points!r}"
+        )
+    if not isinstance(fast, (bool, np.bool_)):
+        raise AnalyzerError(f"fast is true or false, not {fast!r}")
+    count = int(points)
+    return {
+        "mean_param": float(count) if count else distance,
+        "use_sampled": count > 0,
+        "use_fast": bool(fast),
+    }
+
+
+def _float32(layer: NDArray[np.generic], name: str) -> NDArray[np.generic]:
+    """Give a layer in a form the precision optimizer reads.
+
+    :param layer: The layer's values.
+    :param name: The layer's name.
+    :return: The values as int32 or float32.
+    :raises AnalyzerError: If the layer holds no magnitudes of these.
+    """
+    if layer.dtype == np.int32:
+        return layer
+    if layer.dtype in (np.float32, np.float64):
+        return layer.astype(np.float32)
+    raise AnalyzerError(f"layer {name} holds no gradient magnitude")
 
 
 def _range(name: str, value: object) -> float:
@@ -986,6 +1044,25 @@ class Session:
             self._telling -= 1
 
     @_changing
+    def load_example(self, name: str) -> None:
+        """Load an example image, and with one that has it, its ground truth.
+
+        Without ground truth of its own, the ground truth there is stays, as it
+        does for another image.
+
+        :param name: One of the names of
+            ``lsfm_analyzer.examples.available()``; never a path.
+        :raises AnalyzerError: If there is no such example, or it cannot be
+            loaded.
+        """
+        if name not in [example.name for example in examples.available()]:
+            raise AnalyzerError(f"there is no example {name!r}")
+        image, truth = examples.read(name)
+        self.load_image(image)
+        if truth is not None:
+            self.load_ground_truth(truth)
+
+    @_changing
     def load_image(
         self, image: NDArray[np.generic] | bytes | bytearray | memoryview
     ) -> None:
@@ -1081,35 +1158,49 @@ class Session:
         scale: float | None = None,
         noise: float | None = None,
         blur: float | None = None,
+        interpolation: str | None = None,
     ) -> None:
         """Change preprocessing settings; a change drops the lines.
 
         The image is prepared from the loaded one anew. The noise is drawn anew
-        for a change of scale or noise and for another image, and cannot be
-        seeded. It stays while only the blur changes. A color image's colors
+        for a change of scale or noise, of the interpolation of a scaled image,
+        and for another image, and cannot be seeded. It stays while only the blur changes. A color image's colors
         get their own noise.
 
         :param scale: See :class:`Preprocessing`; ``None`` keeps the value.
         :param noise: As above.
         :param blur: As above.
-        :raises AnalyzerError: If a value is no number in its range, or the
-            scale does not fit the image; all settings then stay.
+        :param interpolation: As above.
+        :raises AnalyzerError: If a value is no number in its range or no
+            interpolation, or the scale does not fit the image; all settings
+            then stay.
         """
         old = self._preprocessing
-        given = {"scale": scale, "noise": noise, "blur": blur}
         new = replace(
             old,
-            **{
-                name: _checked(name, value)
-                for name, value in given.items()
-                if value is not None
-            },
+            scale=old.scale if scale is None else _checked("scale", scale),
+            noise=old.noise if noise is None else _checked("noise", noise),
+            blur=old.blur if blur is None else _checked("blur", blur),
         )
+        if interpolation is not None:
+            if interpolation not in SCALINGS:
+                raise AnalyzerError(
+                    f"interpolation is one of {', '.join(SCALINGS)}, "
+                    f"not {interpolation!r}"
+                )
+            new = replace(new, interpolation=interpolation)
         if new == old:
+            return
+        # an image that is not scaled is the same with every interpolation
+        resampled = new.scale != 1.0 and new.interpolation != old.interpolation
+        same = replace(new, interpolation=old.interpolation) == old
+        if same and not resampled:
+            self._preprocessing = new
+            self._touched.add("settings")
             return
         if self._image is not None:
             noisy = self._noisy
-            redrawn = (new.scale, new.noise) != (old.scale, old.noise)
+            redrawn = (new.scale, new.noise) != (old.scale, old.noise) or resampled
             if noisy is None or redrawn:
                 noisy = _scaled_noisy(self._image, new)
             self._prepared = _blurred(noisy, new.blur)
@@ -1366,6 +1457,24 @@ class Session:
             self._try_together(trial, current, changed)
         for name, new in changed.items():
             _set(detector, name, new)
+        self._drop_lines()
+        self._touched.add("settings")
+
+    @_changing
+    def reset_parameters(self) -> None:
+        """Set every parameter of the chosen detector to what a new one has.
+
+        A change drops the lines.
+        """
+        fresh = self._made(self._detector, self._factories[self._detector])
+        current = self._instances[self._detector].values()
+        # by their code, as a NaN does not equal itself
+        if all(
+            _literal(value.value) == _literal(current[name].value)
+            for name, value in fresh.values().items()
+        ):
+            return
+        self._instances[self._detector] = fresh
         self._drop_lines()
         self._touched.add("settings")
 
@@ -1733,6 +1842,10 @@ class Session:
         samples: int | np.integer[Any] = 41,
         interpolation: str = "bilinear",
         move: Mapping[str, float] | None = None,
+        layer: str | None = None,
+        step: float = 1.0,
+        points: int | np.integer[Any] = 0,
+        fast: bool = False,
     ) -> QualitySurface:
         """Sample the quality of a line around it, and change nothing.
 
@@ -1749,9 +1862,20 @@ class Session:
             ``"bilinear"`` or ``"bicubic"``.
         :param move: Sample around where this move would put the line, as for
             :meth:`profile`.
+        :param layer: The name of one of :meth:`layers` whose values are the
+            quality, such as ``"mag"``, ``None`` for the linear Sobel magnitude
+            of the prepared image. A detector may hold its magnitude squared.
+        :param step: Pixels between two samples along the line, from 0.1 to
+            1000.
+        :param points: If above 0, take that many samples along each line, from
+            its first end to its second, instead of one every ``step`` pixels;
+            at most 10000.
+        :param fast: Sample at whole pixels along the line's longer axis, which
+            is faster and slightly different.
         :return: The surface, in arrays of its own.
         :raises AnalyzerError: If there are no lines, the line is none, a value
-            is out of its range, or as :meth:`moved_line` for the move.
+            is out of its range, as :meth:`moved_line` for the move, or as
+            :meth:`layer_image` for the layer.
         """
         row = self._placed(line, move)
         optimizer = le_algorithm.PrecisionOptimize(
@@ -1759,14 +1883,20 @@ class Session:
                 "search_range_d": _range("shift", shift),
                 "search_range_r": _range("rotation", rotation),
                 "interpolation": _INTERPOLATIONS.index(_interpolation(interpolation)),
+                **_sampling(step, points, fast),
             }
         )
         count = _samples(samples)
         segment, _ = segment_of(row)
-        magnitude = np.asarray(self._sobel().magnitude())
+        magnitude = (
+            np.asarray(self._sobel().magnitude())
+            if layer is None
+            else _float32(self._layer(layer), layer)
+        )
         # only the part of a line inside the image is read
         reach = min(segment.end - segment.start, math.hypot(*magnitude.shape))
-        if count * count * reach > _MAX_SURFACE_READS:
+        per_line = points if points else reach / step + 1
+        if count * count * per_line > _MAX_SURFACE_READS:
             raise AnalyzerError(
                 f"{count} samples read too much of a line this long: take fewer"
             )
@@ -2200,7 +2330,10 @@ class Session:
                 {key: given.get(key, value.default) for key, value in known.items()}
             )
             names = [layer.name for layer in self.layers()]
-            view = ToolView(lines, self._loaded(), chosen, self._layer, names)
+            parameters = {p.name: p.value for p in self.parameters()}
+            view = ToolView(
+                lines, self._loaded(), chosen, self._layer, names, parameters
+            )
             follows = type(tool).follows
             result, results = split(run.run(view))
             if result is not None and follows:

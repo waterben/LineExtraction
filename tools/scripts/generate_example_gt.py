@@ -30,6 +30,11 @@ Usage::
 
     python tools/scripts/generate_example_gt.py
 
+It also writes ``resources/synthetic_simple_gt.csv`` and
+``resources/synthetic_challenge_gt.csv``, the committed ground truth of the
+committed images ``synthetic_simple.png`` and ``synthetic_challenge.png``, which
+show the same scenes.
+
 See also:
     ``evaluation/thesis/src/spe_precision.cpp`` — original C++ approach
 """
@@ -93,6 +98,8 @@ class SceneConfig(NamedTuple):
     :param background: Canvas background intensity (0-255).
     :param noise_sigma: Standard deviation of additive Gaussian noise (0 = none).
     :param shapes: List of polygon shapes composing the scene.
+    :param committed_name: The committed image in ``resources/`` that shows
+        the scene.
     """
 
     image_name: str
@@ -101,6 +108,7 @@ class SceneConfig(NamedTuple):
     background: int
     noise_sigma: float
     shapes: List[Shape]
+    committed_name: str
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +132,7 @@ EASY_SCENE = SceneConfig(
     image_name="example_lines.png",
     csv_name="example_gt.csv",
     txt_name="example_gt.txt",
+    committed_name="synthetic_simple.png",
     background=0,
     noise_sigma=0,
     shapes=[
@@ -179,6 +188,7 @@ CHALLENGE_SCENE = SceneConfig(
     image_name="example_challenge.png",
     csv_name="example_challenge_gt.csv",
     txt_name="example_challenge_gt.txt",
+    committed_name="synthetic_challenge.png",
     background=128,
     noise_sigma=5,
     shapes=[
@@ -375,13 +385,22 @@ def generate_scene(
         noise = rng.normal(0.0, scene.noise_sigma, img.shape)
         img = np.clip(img.astype(np.float64) + noise, 0, 255).astype(np.uint8)
 
-    # Collect ground truth segments from all shapes.
+    return img, scene_segments(scene)
+
+
+def scene_segments(scene: SceneConfig) -> List[Tuple[float, float, float, float]]:
+    """Give the ground truth of a scene: the edges of its polygons.
+
+    :param scene: Scene configuration.
+    :type scene: SceneConfig
+    :return: Line segments as (x1, y1, x2, y2) tuples, in output coordinates.
+    :rtype: list of tuple[float, float, float, float]
+    """
     segments: List[Tuple[float, float, float, float]] = []
     for shape in scene.shapes:
         verts_scaled = _scale_vertices(shape.vertices_hires, SCALE)
         segments.extend(_polygon_edges(verts_scaled))
-
-    return img, segments
+    return segments
 
 
 def write_ground_truth_csv(
@@ -433,6 +452,21 @@ def write_ground_truth_txt(
             f.write(f"{x1:.2f},{y1:.2f},{x2:.2f},{y2:.2f}\n")
 
 
+def write_committed_ground_truth(scene: SceneConfig, directory: Path) -> Path:
+    """Write the ground truth of the committed image that shows a scene.
+
+    :param scene: Scene configuration.
+    :type scene: SceneConfig
+    :param directory: Where the file goes, ``resources/`` in the repository.
+    :type directory: Path
+    :return: The file written.
+    :rtype: Path
+    """
+    path = directory / f"{Path(scene.committed_name).stem}_gt.csv"
+    write_ground_truth_csv(path, scene.committed_name, scene_segments(scene))
+    return path
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -471,6 +505,7 @@ def generate_one(scene: SceneConfig, root: Path) -> None:
     print(f"  -> GT CSV: {os.path.relpath(csv_path, root)}  ({len(segments)} segments)")
 
     write_ground_truth_txt(txt_path, segments)
+    write_committed_ground_truth(scene, root / "resources")
     print(f"  -> GT TXT: {os.path.relpath(txt_path, root)}  ({len(segments)} segments)")
 
     # Print segment details.
