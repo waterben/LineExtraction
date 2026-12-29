@@ -1,0 +1,65 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("//tools/bazel:copts.bzl", "LE_COPTS_COMPAT")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_binary(
+    name = "line_matching_eval",
+    srcs = ["src/line_matching_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    data = [
+        "//resources/datasets:mdb_q",
+        "@bsds500//:val",
+    ],
+    deps = [
+        "//libs/geometry:lib_geometry",
+        "//libs/lfd:lib_lfd",
+        "//libs/lsd:lib_lsd",
+        "@opencv",
+    ],
+)
+
+cc_binary(
+    name = "line_optimizer_eval",
+    srcs = ["src/line_optimizer_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    local_defines = ["LSFM_LINE_OPTIMIZER_CPPOPTLIB"],
+    deps = [
+        "//libs/geometry:lib_geometry",
+        "//libs/imgproc:lib_imgproc",
+        "@cppoptlib",
+        "@opencv//:core",
+    ],
+)
+
+cc_binary(
+    name = "color_gradient_eval",
+    srcs = ["src/color_gradient_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/algorithm:lib_algorithm",
+        "//libs/lsd:lib_lsd",
+        "@opencv",
+    ],
+)
+
+cc_binary(
+    name = "edge_count_eval",
+    srcs = ["src/edge_count_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/edge:lib_edge",
+        "//libs/imgproc:lib_imgproc",
+        "@opencv",
+    ],
+)
+
+cc_binary(
+    name = "rcmg_eval",
+    srcs = ["src/rcmg_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/imgproc:lib_imgproc",
+        "@opencv",
+    ],
+)
