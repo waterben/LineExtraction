@@ -18,6 +18,9 @@ bazel test //libs/...
 
 # Build and run the line analyzer (requires Qt5)
 bazel run //apps/line_analyzer:app_line_analyzer
+
+# Build and run the web Line Analyzer, which opens in the browser (no Qt5)
+bazel run --config=release //python/lsfm_analyzer:app
 ```
 
 ## Prerequisites
@@ -363,6 +366,7 @@ The following opencv_contrib modules are available for use:
 | Target | Status | Notes |
 |--------|--------|-------|
 | `//apps/line_analyzer:app_line_analyzer` | ✅ | Requires Qt5, OpenGL |
+| `//python/lsfm_analyzer:app` | ✅ | The web Line Analyzer; run with `--config=release` |
 
 ### Tests
 
