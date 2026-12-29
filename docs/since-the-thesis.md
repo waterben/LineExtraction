@@ -24,7 +24,7 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   ([120](https://github.com/waterben/LineExtraction/pull/120),
   [128](https://github.com/waterben/LineExtraction/pull/128),
   [130](https://github.com/waterben/LineExtraction/pull/130)).
-- **Color gradient:** `ColorSobelDerivative`, `ColorSobelGradient` in Python, finds edges
+- **[Color gradient](concepts/color-gradients.md):** `ColorSobelDerivative`, `ColorSobelGradient` in Python, finds edges
   between two colors of the same brightness
   ([101](https://github.com/waterben/LineExtraction/pull/101)).
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of

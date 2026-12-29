@@ -110,6 +110,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Difficulty range (default: 2 4, for reasonable runtime).",
     )
     p.add_argument(
+        "--sequences",
+        choices=["curated", "other"],
+        default="curated",
+        help=(
+            "The curated sequences of buildings, or the other viewpoint "
+            "sequences, to check a choice on images it was not made on."
+        ),
+    )
+    p.add_argument(
         "--max-dim",
         type=int,
         default=800,
@@ -126,13 +135,24 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     """Run the LBD parameter sweep."""
-    from lsfm.data import HPATCHES_LINE_SEQUENCES, TestImages
+    from lsfm.data import (
+        HPATCHES_LINE_SEQUENCES,
+        HPATCHES_VIEWPOINT_SEQUENCES,
+        TestImages,
+    )
 
     _import_modules()
 
     args = _build_parser().parse_args()
     param_grid = args.params if args.params else DEFAULT_PARAMS
     idx_min, idx_max = args.idx_range
+    sequences = HPATCHES_LINE_SEQUENCES
+    if args.sequences == "other":
+        sequences = tuple(
+            name
+            for name in HPATCHES_VIEWPOINT_SEQUENCES
+            if name not in HPATCHES_LINE_SEQUENCES
+        )
 
     images = TestImages()
 
@@ -141,7 +161,7 @@ def main() -> None:
         len(param_grid),
         idx_min,
         idx_max,
-        len(HPATCHES_LINE_SEQUENCES),
+        len(sequences),
     )
 
     print(
@@ -156,7 +176,7 @@ def main() -> None:
     for nb, wb in param_grid:
         accs: list[float] = []
         t0 = time.perf_counter()
-        for seq_name in HPATCHES_LINE_SEQUENCES:
+        for seq_name in sequences:
             for idx in range(idx_min, idx_max + 1):
                 r = evaluate_pair(
                     images,

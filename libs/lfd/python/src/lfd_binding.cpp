@@ -588,7 +588,8 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               self.best(result);
               return result;
             },
-            "Get the single best match per query descriptor.")
+            "Get the best match of every query descriptor that has a candidate. Queries without one are left out, "
+            "so take the query index from query_idx and not from the position in the result.")
         // knn
         .def(
             "knn",
@@ -642,7 +643,8 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               self.best(result);
               return result;
             },
-            "Get the single best match per query descriptor.")
+            "Get the best match of every query descriptor that has a candidate. Queries without one are left out, "
+            "so take the query index from query_idx and not from the position in the result.")
         .def(
             "knn",
             [](BFMatcherLR<FT>& self, int k) {
@@ -688,7 +690,8 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               self.best(result);
               return result;
             },
-            "Get the single best match per query descriptor.")
+            "Get the best match of every query descriptor that has a candidate. Queries without one are left out, "
+            "so take the query index from query_idx and not from the position in the result.")
         .def(
             "knn",
             [](BFMatcherOCVLBD<FT>& self, int k) {
