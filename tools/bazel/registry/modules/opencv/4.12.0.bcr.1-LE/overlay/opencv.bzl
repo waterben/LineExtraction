@@ -20,8 +20,9 @@ OPENCV_CUDA_COPTS = [
 
 OPENCV_OPTIMIZATION_COPTS = select({
     "//:debug_build": [],
+    # As OpenCV's own release build; MSVC ignores it and keeps Bazel's /O2.
     "//conditions:default": [
-        "-Os",
+        "-O3",
     ]
 })
 
