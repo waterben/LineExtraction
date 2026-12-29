@@ -392,4 +392,4 @@ bool addNMS() {
   return true;
 }
 
-// bool NMSAdded = addNMS();
+bool NMSAdded = addNMS();
