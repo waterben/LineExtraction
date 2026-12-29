@@ -105,6 +105,23 @@ the same 15 scenes, per scene:
 
 The helper is fixed, and a test covers it.
 
+## In the browser
+
+The [page of a pair](../../python/lsfm_analyzer/README.md#in-the-browser),
+timed in Chromium on 4 cores with optimized bindings (`--config=release`), from
+a person's action until the page has drawn its answer: choosing both pictures
+(read, sent and detected with `LsdCC`), **Match** with `stereo` and
+**Reconstruct**. Each time is the median of three runs, with the server and the
+browser on one machine.
+
+| Scene | Lines, left and right | Matches | 3D lines | Load, s | Match, s | Reconstruct, s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Motorcycle | 2598 and 2585 | 628 | 505 | 0.18 | 0.22 | 0.14 |
+| Piano | 1637 and 1672 | 478 | 370 | 0.20 | 0.19 | 0.14 |
+| Adirondack | 1664 and 1579 | 407 | 353 | 0.18 | 0.20 | 0.14 |
+
+The script that drove the browser is not part of the repository.
+
 ## How to reproduce
 
 ```bash

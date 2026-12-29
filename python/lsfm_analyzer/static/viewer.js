@@ -254,6 +254,10 @@ var Canvas = class {
   partnerLayout;
   partnerCount = 0;
   alone = false;
+  /** What other parts of the view draw over the lines, by their names. */
+  extraParts = /* @__PURE__ */ new Map();
+  /** The same in the context's buffers. */
+  extras = /* @__PURE__ */ new Map();
   press = null;
   /**
    * Called with the image position of a click, the reach of a click and whether
@@ -447,6 +451,10 @@ var Canvas = class {
     this.setArrows(this.arrowEnds);
     this.setMark(this.markEnds);
     this.setOverlay(this.overlay);
+    this.extras.clear();
+    for (const [name, parts] of this.extraParts) {
+      this.setExtra(name, parts);
+    }
     this.moved = moved;
     this.selected = selected;
     this.view = view;
@@ -492,6 +500,36 @@ var Canvas = class {
       this.height = height;
       this.fit();
     }
+  }
+  /** Draw segments over the lines under a name, or with null take them away. */
+  setExtra(name, parts) {
+    const gl = this.gl;
+    for (const { layout, buffer } of this.extras.get(name) ?? []) {
+      gl.deleteVertexArray(layout);
+      gl.deleteBuffer(buffer);
+    }
+    const made = (parts ?? []).map(({ ends, ink, halfWidth }) => {
+      const layout = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(layout);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+      gl.vertexAttribDivisor(0, 1);
+      return { layout, buffer, count: ends.length / 4, ink, halfWidth };
+    });
+    const key = `extra${name[0].toUpperCase()}${name.slice(1)}`;
+    if (parts === null || parts.length === 0) {
+      this.extraParts.delete(name);
+      this.extras.delete(name);
+      delete this.element.dataset[key];
+    } else {
+      this.extraParts.set(name, parts);
+      this.extras.set(name, made);
+      this.element.dataset[key] = String(made.reduce((sum, { count }) => sum + count, 0));
+    }
+    this.redraw();
   }
   /**
    * Hand over the image in its colors, or with null none. It is drawn in the
@@ -1164,6 +1202,9 @@ var Canvas = class {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
       }
     }
+    for (const part of [...this.extras.values()].flat()) {
+      this.drawEnds(part.layout, part.count, part.ink, part.halfWidth);
+    }
     if (this.crossShown) {
       gl.bindVertexArray(this.crossLayout);
       gl.uniform1f(uniform(this.lineProgram, "halfWidth"), ratio);
@@ -1207,6 +1248,675 @@ function endsOf(lines) {
   }
   return ends;
 }
+
+// python/lsfm_analyzer/web/compare.ts
+var INKS = [
+  [0, 0.85, 1],
+  [1, 0.2, 0.9],
+  [0.2, 0.9, 0.3],
+  [0.65, 0.35, 1],
+  [0.35, 0.5, 1],
+  [1, 0.3, 0.3]
+];
+var CHAIN_INK = [1, 1, 1];
+var JUNCTION_INK = [1, 0.1, 0.9];
+var CHAIN_NODES = ["Bend", "Corner"];
+var POLL = 250;
+var STYLE = `
+<style>
+  .app.comparing { grid-template-columns: minmax(0, 1fr) 420px; }
+  .compare .detectors { max-height: 120px; overflow: auto; }
+  .compare .detectors { display: grid; grid-template-columns: 1fr 1fr; }
+  .controls .compare .detectors label, .controls .compare table label {
+    justify-content: flex-start; margin: 0;
+  }
+  .controls .compare input[type="checkbox"] { margin: 0; }
+  .compare progress { width: 100%; }
+  .compare .scroll { max-height: 220px; overflow: auto; }
+  .compare table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  .compare table { font-variant-numeric: tabular-nums; }
+  .compare th, .compare td { padding: 1px 3px; text-align: right; }
+  .compare th:first-child, .compare td:first-child { text-align: left; }
+  .compare th { border-bottom: 1px solid #ddd; }
+  .compare td.text { text-align: left; overflow-wrap: anywhere; }
+  .controls .compare table input[type="number"] { width: 56px; }
+  .compare table button { font: inherit; }
+  .compare .swatch { display: inline-block; width: 10px; margin: 0 3px; }
+  .graph-legend i { display: inline-block; width: 8px; height: 8px; }
+  .graph-legend i { border: 1px solid #222; margin: 0 4px 0 8px; }
+</style>
+`;
+var PANEL = `
+<fieldset>
+  <legend>Detectors</legend>
+  <div class="detectors" data-testid="compare-detectors"></div>
+  <div class="buttons">
+    <button type="button" data-testid="compare-all">All</button>
+    <button type="button" data-testid="compare-none">None</button>
+  </div>
+  <label>preset
+    <select data-testid="compare-preset">
+      <option value="">current values</option>
+      <option>fast</option>
+      <option>balanced</option>
+      <option>accurate</option>
+    </select>
+  </label>
+  <label>runs, the fastest counts
+    <input type="number" min="1" max="100" value="1" data-testid="compare-repeats">
+  </label>
+  <div class="buttons">
+    <button type="button" data-testid="compare-start">Compare</button>
+    <button type="button" data-testid="compare-cancel" disabled>Cancel</button>
+  </div>
+</fieldset>
+<progress data-testid="compare-progress" hidden></progress>
+<div data-testid="compare-status"></div>
+<div class="error" role="alert" data-testid="compare-error"></div>
+<div class="scroll">
+  <table data-testid="compare-results" hidden></table>
+</div>
+<p class="hint">
+  F1 counts whole lines, cov. F1 the length they cover. Both need ground truth,
+  which the Evaluate tab loads.
+</p>
+<fieldset>
+  <legend>Parameter search</legend>
+  <div>detector <b data-testid="search-detector"></b></div>
+  <div class="scroll">
+    <table data-testid="search-space"></table>
+  </div>
+  <label>strategy
+    <select data-testid="search-strategy">
+      <option>random</option>
+      <option>grid</option>
+    </select>
+  </label>
+  <label>configurations, at random
+    <input type="number" min="1" max="100000" value="100" data-testid="search-samples">
+  </label>
+  <label>seed, 0 for a new one
+    <input type="number" min="0" value="42" data-testid="search-seed">
+  </label>
+  <label>best by
+    <select data-testid="search-metric">
+      <option>f1</option>
+      <option>precision</option>
+      <option>recall</option>
+    </select>
+  </label>
+  <label>measure
+    <select data-testid="search-measure">
+      <option value="endpoints">end points of whole lines</option>
+      <option value="coverage">covered length</option>
+    </select>
+  </label>
+  <label>match threshold (px)
+    <input type="number" min="0.5" max="50" step="any" value="5"
+      data-testid="search-threshold">
+  </label>
+  <div class="buttons">
+    <button type="button" data-testid="search-start">Search</button>
+    <button type="button" data-testid="search-cancel" disabled>Cancel</button>
+  </div>
+</fieldset>
+<progress data-testid="search-progress" hidden></progress>
+<div data-testid="search-status"></div>
+<div class="error" role="alert" data-testid="search-error"></div>
+<div class="scroll">
+  <table data-testid="search-results" hidden></table>
+</div>
+`;
+function fixed(value, decimals) {
+  if (value === void 0) {
+    return "–";
+  }
+  return typeof value === "number" ? value.toFixed(decimals) : value;
+}
+function stated(value) {
+  return typeof value === "number" && !Number.isInteger(value) ? String(Number(value.toPrecision(4))) : String(value);
+}
+function cell(row, content) {
+  const made = row.insertCell();
+  made.append(content);
+  return made;
+}
+function head(table, names) {
+  const row = table.createTHead().insertRow();
+  for (const name of names) {
+    const made = document.createElement("th");
+    made.textContent = name;
+    row.append(made);
+  }
+}
+var Compare = class {
+  constructor(host) {
+    this.host = host;
+    const { root } = host;
+    root.append(document.createRange().createContextualFragment(STYLE));
+    const tabs = root.querySelector('[role="tablist"][aria-label="What to do"]');
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.id = "tab-compare";
+    tab.role = "tab";
+    tab.textContent = "Compare";
+    tab.dataset.testid = "tab-compare";
+    tab.setAttribute("aria-controls", "panel-compare");
+    tab.setAttribute("aria-selected", "false");
+    tab.tabIndex = -1;
+    tabs.append(tab);
+    this.panel = document.createElement("div");
+    this.panel.className = "panel compare";
+    this.panel.role = "tabpanel";
+    this.panel.id = "panel-compare";
+    this.panel.setAttribute("aria-labelledby", "tab-compare");
+    this.panel.dataset.testid = "panel-compare";
+    this.panel.hidden = true;
+    this.panel.innerHTML = PANEL;
+    root.querySelector(".controls").append(this.panel);
+    const display = root.querySelector('[data-testid="display"]');
+    const label = document.createElement("label");
+    label.className = "check";
+    this.graph = document.createElement("input");
+    this.graph.type = "checkbox";
+    this.graph.dataset.testid = "show-graph";
+    label.append(this.graph, " line graph");
+    display.querySelector(".switches").append(label);
+    this.legend = document.createElement("div");
+    this.legend.className = "graph-legend";
+    this.legend.dataset.testid = "graph-legend";
+    display.append(this.legend);
+    this.graph.addEventListener("change", () => {
+      this.graphed = -1;
+      this.update();
+    });
+    this.find("compare-all").addEventListener("click", () => this.tick(true));
+    this.find("compare-none").addEventListener("click", () => this.tick(false));
+    this.find("compare-start").addEventListener("click", () => void this.compare());
+    this.find("search-start").addEventListener("click", () => void this.search());
+    for (const name of ["compare-cancel", "search-cancel"]) {
+      this.find(name).addEventListener("click", () => void this.cancel());
+    }
+  }
+  host;
+  panel;
+  shown = false;
+  disposed = false;
+  detector = "";
+  parameters = [];
+  /** The detectors offered, as they were listed last. */
+  listed = "";
+  /** The detector the search space is of, "" while there is none. */
+  spaceOf = "";
+  ranged = [];
+  running = null;
+  entries = [];
+  lines = [];
+  /** The entries whose lines are drawn. */
+  drawn = /* @__PURE__ */ new Set();
+  /** Whether the comparison shown is of an image shown before. */
+  stale = false;
+  graph;
+  legend;
+  /** Counts the times the lines have become others. */
+  stamp = 0;
+  /** The stamp the graph is drawn or asked for, -1 for none. */
+  graphed = -1;
+  /** The tab is opened or closed. */
+  open(shown) {
+    this.shown = shown;
+    this.host.root.querySelector(".app").classList.toggle("comparing", shown);
+    if (shown) {
+      void this.showSpace();
+    }
+  }
+  /** The detectors of the session, the chosen one and its parameters. */
+  offer(detectors, chosen, parameters) {
+    const names = JSON.stringify(detectors);
+    if (names !== this.listed) {
+      this.listed = names;
+      this.find("compare-detectors").replaceChildren(
+        ...detectors.map((name) => {
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.value = name;
+          box.checked = !name.includes(" ");
+          const label = document.createElement("label");
+          label.className = "check";
+          label.append(box, name);
+          return label;
+        })
+      );
+    }
+    this.detector = chosen;
+    this.parameters = parameters;
+    this.find("search-detector").textContent = chosen;
+    if (this.shown) {
+      void this.showSpace();
+    }
+  }
+  /** The lines shown are other ones, or about to be. */
+  follow() {
+    this.stamp += 1;
+    this.host.draw("graph", null);
+    this.legend.textContent = "";
+  }
+  /** Nothing that changes the lines is unanswered: draw what waited for that. */
+  update() {
+    if (!this.graph.checked) {
+      this.graphed = -1;
+      this.host.draw("graph", null);
+      this.legend.textContent = "";
+    } else if (this.graphed !== this.stamp && this.host.settled()) {
+      this.graphed = this.stamp;
+      void this.showGraph(this.stamp);
+    }
+  }
+  /** The image shown is another one, which what was compared does not fit. */
+  imageChanged() {
+    this.follow();
+    if (this.entries.length > 0 || this.running !== null) {
+      this.outdate();
+    }
+  }
+  dispose() {
+    this.disposed = true;
+    if (this.running !== null && !this.running.ended) {
+      this.host.ask({ op: "cancel_job" }).catch(() => {
+      });
+    }
+  }
+  find(name) {
+    return this.host.root.querySelector(`[data-testid="${name}"]`);
+  }
+  report(kind, error) {
+    this.find(`${kind}-error`).textContent = error instanceof Error ? error.message : String(error);
+  }
+  async showGraph(stamp) {
+    let reply;
+    try {
+      reply = await this.host.ask({ op: "line_graph" });
+    } catch (error) {
+      if (stamp === this.stamp) {
+        this.legend.textContent = error instanceof Error ? error.message : String(error);
+      }
+      return;
+    }
+    if (stamp !== this.stamp || !this.graph.checked) {
+      return;
+    }
+    const types = reply.header.types;
+    const positions = new Float64Array(reply.buffers[0]);
+    const links = new Float64Array(reply.buffers[1]);
+    const chain = [];
+    const junctions = [];
+    types.forEach((type, node) => {
+      if (type !== "Endpoint") {
+        const [x, y] = [positions[2 * node], positions[2 * node + 1]];
+        (CHAIN_NODES.includes(type) ? chain : junctions).push(x, y, x, y);
+      }
+    });
+    this.host.draw("graph", [
+      { ends: new Float32Array(links), ink: JUNCTION_INK, halfWidth: 0.75 },
+      { ends: new Float32Array(chain), ink: CHAIN_INK, halfWidth: 3 },
+      { ends: new Float32Array(junctions), ink: JUNCTION_INK, halfWidth: 4 }
+    ]);
+    const swatch = (color, text) => {
+      const mark = document.createElement("i");
+      mark.style.background = color;
+      return [mark, text];
+    };
+    this.legend.replaceChildren(
+      ...swatch("#fff", `${chain.length / 4} on one edge`),
+      ...swatch("#ff1ae6", `${junctions.length / 4} between edges`)
+    );
+  }
+  tick(on) {
+    for (const box of this.find("compare-detectors").querySelectorAll("input")) {
+      box.checked = on;
+    }
+  }
+  async compare() {
+    const boxes = this.find("compare-detectors").querySelectorAll("input");
+    const preset = this.find("compare-preset").value;
+    const candidates = [...boxes].filter((box) => box.checked).map((box) => ({ detector: box.value, preset: preset === "" ? null : preset }));
+    const repeats = Number(this.find("compare-repeats").value);
+    this.find("compare-error").textContent = "";
+    if (candidates.length === 0) {
+      this.report("compare", "Choose at least one detector.");
+      return;
+    }
+    await this.start("comparison", { op: "start_comparison", candidates, repeats });
+  }
+  async search() {
+    this.find("search-error").textContent = "";
+    const space = {};
+    for (const { parameter, on, inputs } of this.ranged) {
+      if (on.checked) {
+        const range = {};
+        for (const [end, input] of Object.entries(inputs)) {
+          if (input.value !== "") {
+            range[end] = Number(input.value);
+          }
+        }
+        space[parameter.name] = range;
+      }
+    }
+    if (Object.keys(space).length === 0) {
+      this.report("search", "Choose at least one parameter to search.");
+      return;
+    }
+    const value = (name) => this.find(`search-${name}`).value;
+    await this.start("search", {
+      op: "start_search",
+      space,
+      strategy: value("strategy"),
+      samples: Number(value("samples")),
+      seed: Number(value("seed")),
+      metric: value("metric"),
+      measure: value("measure"),
+      threshold: Number(value("threshold"))
+    });
+  }
+  async start(kind, request) {
+    const short2 = kind === "search" ? "search" : "compare";
+    this.holdStarts(true);
+    let reply;
+    try {
+      reply = await this.host.ask(request);
+    } catch (error) {
+      this.holdStarts(false);
+      this.report(short2, error);
+      return;
+    }
+    const job = {
+      id: reply.header.job,
+      kind,
+      total: reply.header.total,
+      ended: false
+    };
+    this.running = job;
+    if (kind === "comparison") {
+      this.entries = [];
+      this.lines = [];
+      this.drawn.clear();
+      this.stale = false;
+      this.showEntries();
+    } else {
+      this.find("search-results").hidden = true;
+    }
+    this.find(`${short2}-cancel`).disabled = false;
+    const progress = this.find(`${short2}-progress`);
+    progress.max = job.total;
+    progress.value = 0;
+    progress.hidden = false;
+    this.find(`${short2}-status`).textContent = `0 of ${job.total}`;
+    await this.poll(job);
+  }
+  /** Ask for the progress of a job until it has ended. */
+  async poll(job) {
+    const short2 = job.kind === "search" ? "search" : "compare";
+    const status = this.find(`${short2}-status`);
+    try {
+      while (!job.ended && !this.disposed) {
+        const reply = await this.host.ask({ op: "job", have: this.lines.length });
+        if (this.disposed) {
+          return;
+        }
+        if (reply.header.job !== job.id) {
+          status.textContent = "Another view has started something else.";
+          break;
+        }
+        job.ended = reply.header.state !== "running";
+        this.take(job, reply);
+        if (!job.ended) {
+          await new Promise((resolve) => setTimeout(resolve, POLL));
+        }
+      }
+    } catch (error) {
+      this.report(short2, error);
+    }
+    job.ended = true;
+    this.find(`${short2}-cancel`).disabled = true;
+    this.find(`${short2}-progress`).hidden = true;
+    this.holdStarts(false);
+  }
+  /** Show what an answer about a job holds. */
+  take(job, reply) {
+    const header = reply.header;
+    const short2 = job.kind === "search" ? "search" : "compare";
+    const done = header.done;
+    const state = String(header.state);
+    this.find(`${short2}-progress`).value = done;
+    let text = `${done} of ${job.total}`;
+    if (state !== "running") {
+      text = state === "cancelled" ? `Cancelled after ${text}.` : `Ran ${text}.`;
+    }
+    if (header.current_image === false) {
+      this.outdate();
+      text += " Of an image shown before.";
+    }
+    if (state === "failed") {
+      this.report(short2, header.failure);
+    }
+    if (job.kind === "comparison") {
+      const entries = header.entries;
+      const first = header.first;
+      reply.buffers.forEach((buffer, at) => {
+        const rows = new Float64Array(buffer);
+        const ends = new Float32Array(rows.length / 6 * 4);
+        for (let line = 0; line < rows.length / 6; line += 1) {
+          ends.set(rows.subarray(6 * line, 6 * line + 4), 4 * line);
+        }
+        this.lines[first + at] = ends;
+      });
+      if (entries.length !== this.entries.length) {
+        this.entries = entries;
+        this.showEntries();
+      }
+    } else {
+      const found = header.result;
+      if (state === "running") {
+        text += `, best ${fixed(header.best, 3)}`;
+      }
+      if (found !== null) {
+        if (found.failed > 0) {
+          text += ` ${found.failed} refused: ${found.refused}`;
+        }
+        this.showTrials(found);
+      }
+    }
+    this.find(`${short2}-status`).textContent = text;
+  }
+  async cancel() {
+    try {
+      await this.host.ask({ op: "cancel_job" });
+    } catch (error) {
+      this.report(this.running?.kind === "search" ? "search" : "compare", error);
+    }
+  }
+  /** One job runs at a time, so none can be started beside it. */
+  holdStarts(held) {
+    this.find("compare-start").disabled = held;
+    this.find("search-start").disabled = held;
+  }
+  outdate() {
+    if (!this.stale) {
+      this.stale = true;
+      this.drawn.clear();
+      this.showEntries();
+      if (this.entries.length > 0) {
+        this.find("compare-status").textContent = "Of an image shown before.";
+      }
+    }
+  }
+  showEntries() {
+    const table = this.find("compare-results");
+    table.hidden = this.entries.length === 0;
+    table.replaceChildren();
+    head(table, ["detector", "lines", "ms", "F1", "cov. F1", ""]);
+    const body = table.createTBody();
+    this.entries.forEach((entry, at) => {
+      const row = body.insertRow();
+      row.dataset.testid = `compare-entry-${at}`;
+      const name = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.disabled = this.stale || entry.error !== null;
+      box.checked = this.drawn.has(at);
+      box.title = "draw its lines";
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          this.drawn.add(at);
+        } else {
+          this.drawn.delete(at);
+        }
+        this.drawEntries();
+      });
+      const swatch = document.createElement("span");
+      swatch.className = "swatch";
+      const [red, green, blue] = INKS[at % INKS.length].map((share2) => 255 * share2);
+      swatch.style.background = `rgb(${red}, ${green}, ${blue})`;
+      name.append(box, swatch, entry.detector);
+      cell(row, name);
+      if (entry.error !== null) {
+        const failed = cell(row, entry.error);
+        failed.colSpan = 5;
+        failed.className = "text error";
+        return;
+      }
+      const length = fixed(entry.length, 0);
+      const share = (scores) => scores === null ? "no ground truth" : `precision ${fixed(scores.precision, 3)}, recall ${fixed(scores.recall, 3)}`;
+      row.title = `length ${length} px
+whole lines: ${share(entry.evaluation)}
+covered length: ${share(entry.coverage)}`;
+      cell(row, String(entry.count));
+      cell(row, fixed(1e3 * entry.seconds, 1));
+      cell(row, fixed(entry.evaluation?.f1, 3));
+      cell(row, fixed(entry.coverage?.f1, 3));
+      const use = document.createElement("button");
+      use.type = "button";
+      use.textContent = "Use";
+      use.title = "choose this detector and preset";
+      use.addEventListener("click", () => {
+        const requests = [{ op: "set_detector", detector: entry.detector }];
+        if (entry.preset !== null) {
+          requests.push({ op: "apply_preset", preset: entry.preset });
+        }
+        void this.host.apply(requests);
+      });
+      cell(row, use);
+    });
+    this.drawEntries();
+  }
+  drawEntries() {
+    const parts = [...this.drawn].map((at) => ({
+      ends: this.lines[at],
+      ink: INKS[at % INKS.length],
+      halfWidth: 1
+    }));
+    this.host.draw("comparison", parts.length === 0 ? null : parts);
+  }
+  showTrials(found) {
+    const table = this.find("search-results");
+    table.hidden = false;
+    table.replaceChildren();
+    head(table, ["values", "P", "R", "F1", "lines", ""]);
+    const body = table.createTBody();
+    const add = (trial, label, id) => {
+      const row = body.insertRow();
+      row.dataset.testid = id;
+      const values = Object.entries(trial.values).map(([name, value]) => `${name} ${stated(value)}`).join(", ");
+      cell(row, label + values).className = "text";
+      cell(row, fixed(trial.precision, 3));
+      cell(row, fixed(trial.recall, 3));
+      cell(row, fixed(trial.f1, 3));
+      cell(row, fixed(trial.lines, 0));
+      return row;
+    };
+    if (found.baseline !== null) {
+      cell(add(found.baseline, "current: ", "search-baseline"), "");
+    }
+    found.trials.forEach((trial, at) => {
+      const row = add(trial, "", `search-trial-${at}`);
+      const apply = document.createElement("button");
+      apply.type = "button";
+      apply.textContent = "Apply";
+      apply.addEventListener("click", () => {
+        void this.host.apply([
+          { op: "set_detector", detector: found.detector },
+          { op: "set_parameters", values: trial.values }
+        ]);
+      });
+      cell(row, apply);
+    });
+  }
+  /** List the chosen detector's parameters with their default ranges. */
+  async showSpace() {
+    const detector = this.detector;
+    if (detector === "" || detector === this.spaceOf) {
+      return;
+    }
+    this.spaceOf = detector;
+    const table = this.find("search-space");
+    table.replaceChildren();
+    this.ranged = [];
+    let reply;
+    let parameters;
+    try {
+      [reply, parameters] = await Promise.all([
+        this.host.ask({ op: "search_space" }),
+        this.host.ask({ op: "parameters" })
+      ]);
+    } catch (error) {
+      this.spaceOf = "";
+      this.report("search", error);
+      return;
+    }
+    if (reply.header.detector !== this.detector) {
+      this.spaceOf = "";
+      void this.showSpace();
+      return;
+    }
+    this.parameters = parameters.header.parameters;
+    const space = reply.header.space ?? {};
+    head(table, ["parameter", "low", "high", "step"]);
+    const body = table.createTBody();
+    this.ranged = [];
+    for (const parameter of this.parameters) {
+      const { name, type, value, description } = parameter;
+      if (type === "str") {
+        continue;
+      }
+      const row = body.insertRow();
+      row.title = description;
+      const on = document.createElement("input");
+      on.type = "checkbox";
+      on.checked = name in space;
+      on.dataset.testid = `search-on-${name}`;
+      const label = document.createElement("label");
+      label.append(on, ` ${name}`);
+      cell(row, label);
+      const inputs = {};
+      for (const end of ["low", "high", "step"]) {
+        if (type === "bool") {
+          cell(row, "");
+          continue;
+        }
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = type === "int" ? "1" : "any";
+        input.dataset.testid = `search-${end}-${name}`;
+        input.setAttribute("aria-label", `${end} of ${name}`);
+        const given = space[name]?.[end] ?? (end === "step" ? null : value);
+        input.value = given === null ? "" : String(given);
+        inputs[end] = input;
+        cell(row, input);
+      }
+      this.ranged.push({ parameter, on, inputs });
+    }
+  }
+};
 
 // python/lsfm_analyzer/web/controls.ts
 var INTERPOLATIONS = ["nearest", "nearest_round", "bilinear", "bicubic"];
@@ -1320,13 +2030,13 @@ function buildSliderRows(list, changed) {
     slider.step = "any";
     slider.dataset.testid = `tune-${name}`;
     slider.setAttribute("aria-label", label);
-    const stated2 = document.createElement("output");
-    stated2.dataset.testid = `tune-${name}-value`;
+    const stated3 = document.createElement("output");
+    stated3.dataset.testid = `tune-${name}-value`;
     slider.addEventListener("input", () => {
       const fine = most > 10 ? 1 : 100;
       changed(name, Math.round(Number(slider.value) * fine) / fine);
     });
-    row.append(text, slider, stated2);
+    row.append(text, slider, stated3);
     list.append(row);
   }
 }
@@ -1483,10 +2193,10 @@ var Table = class {
     this.render();
   }
   /** State other columns, under the titles of `head`. */
-  setColumns(columns, head) {
+  setColumns(columns, head2) {
     this.columns = columns;
     COLUMNS[columns].titles.forEach((title, at) => {
-      head.children[at + 1].textContent = title;
+      head2.children[at + 1].textContent = title;
     });
     this.render();
   }
@@ -1517,7 +2227,7 @@ var Table = class {
       const row = document.createElement("div");
       row.className = "row";
       row.dataset.testid = "row";
-      for (let cell = 0; cell < 7; cell++) {
+      for (let cell2 = 0; cell2 < 7; cell2++) {
         row.append(document.createElement("span"));
       }
       this.rows.push(row);
@@ -1551,18 +2261,18 @@ var Rows = class {
     this.name = name;
     this.titles = titles;
     this.cells = cells;
-    const head = document.createElement("div");
-    head.className = "list-head";
+    const head2 = document.createElement("div");
+    head2.className = "list-head";
     for (const title of titles) {
-      const cell = document.createElement("span");
-      cell.textContent = title;
-      head.append(cell);
+      const cell2 = document.createElement("span");
+      cell2.textContent = title;
+      head2.append(cell2);
     }
     this.list.className = "list";
     this.space.className = "space";
     this.list.append(this.space);
     box.style.setProperty("--columns", String(titles.length));
-    box.append(head, this.list);
+    box.append(head2, this.list);
     this.list.addEventListener("scroll", () => this.render());
     this.list.addEventListener("click", (event) => {
       const row = event.target.closest("[data-row]");
@@ -1618,8 +2328,8 @@ var Rows = class {
       row.dataset.row = String(at);
       row.style.top = `${at * ROW_HEIGHT}px`;
       row.setAttribute("aria-selected", String(at === this.marked));
-      this.cells(at).forEach((text, cell) => {
-        row.children[cell].textContent = text;
+      this.cells(at).forEach((text, cell2) => {
+        row.children[cell2].textContent = text;
       });
     });
   }
@@ -1672,13 +2382,12 @@ function webSocketTransport(url) {
   });
   opened.catch(() => {
   });
-  let followed = () => {
-  };
+  const followers = [];
   socket.onmessage = (event) => {
     if (typeof event.data === "string") {
       const header = JSON.parse(event.data);
       if (header.changed !== void 0 && header.id === void 0) {
-        followed(header.edited === true);
+        followers.forEach((changed) => changed(header));
         return;
       }
       arriving = { header, buffers: [] };
@@ -1698,7 +2407,7 @@ function webSocketTransport(url) {
   return {
     close: () => socket.close(),
     follow: (changed) => {
-      followed = changed;
+      followers.push(changed);
     },
     async request(header, buffers = []) {
       await opened;
@@ -1716,6 +2425,9 @@ function webSocketTransport(url) {
       return answered;
     }
   };
+}
+function ownNotice(notice) {
+  return notice.pair !== true && notice.side !== "right";
 }
 function bytesOf(buffer) {
   if (!ArrayBuffer.isView(buffer)) {
@@ -2065,7 +2777,7 @@ var Evaluation = class {
     }
     find("match").addEventListener("click", () => this.match());
     find("alone").addEventListener("change", () => this.draw());
-    const fixed = (values, digits) => Array.from(values, (value) => value.toFixed(digits));
+    const fixed2 = (values, digits) => Array.from(values, (value) => value.toFixed(digits));
     this.truthList = new Rows(
       find("truth-list"),
       "truth-row",
@@ -2076,7 +2788,7 @@ var Evaluation = class {
         const [from, to] = this.range(at);
         const count = this.matches === null ? "–" : String(to - from);
         const length = Math.hypot(x2 - x1, y2 - y1);
-        return [String(at), ...fixed([x1, y1, x2, y2, length, angle], 1), count];
+        return [String(at), ...fixed2([x1, y1, x2, y2, length, angle], 1), count];
       },
       (at) => {
         this.choose(at);
@@ -2092,7 +2804,7 @@ var Evaluation = class {
         const match = this.range(this.chosen)[0] + at;
         const { pairs, values } = this.matches;
         const line = String(pairs[2 * match + 1]);
-        return [line, ...fixed(values.subarray(5 * match, 5 * match + 5), 2)];
+        return [line, ...fixed2(values.subarray(5 * match, 5 * match + 5), 2)];
       },
       (at) => {
         const match = this.range(this.chosen)[0] + at;
@@ -2144,8 +2856,8 @@ var Evaluation = class {
       [...titles, "gain %"],
       (at) => {
         const gain = this.gains()?.[at];
-        const stated2 = gain === void 0 ? "" : Number.isFinite(gain) ? gain.toFixed(1) : "–";
-        return [...cells(this.matches, at), stated2];
+        const stated3 = gain === void 0 ? "" : Number.isFinite(gain) ? gain.toFixed(1) : "–";
+        return [...cells(this.matches, at), stated3];
       },
       (at) => {
         const [truth, line] = this.matches.pairs.subarray(2 * at, 2 * at + 2);
@@ -2622,7 +3334,11 @@ var SessionLink = class {
    */
   constructor(transport) {
     this.transport = transport;
-    transport?.follow?.((edited) => this.sync(edited));
+    transport?.follow?.((notice) => {
+      if (ownNotice(notice) && (this.views.size > 0 || this.opened !== null)) {
+        this.sync(notice.edited === true);
+      }
+    });
   }
   transport;
   /** The lines, six numbers each. */
@@ -3328,16 +4044,16 @@ var ProfileView = class {
       this.canvas.dataset.bounds = drawn.join();
     }
     drawAlong(this.along, plot?.along ?? null, this.share);
-    const stated2 = this.find("value-at");
+    const stated3 = this.find("value-at");
     if (cross === null) {
-      stated2.textContent = "";
+      stated3.textContent = "";
       delete this.canvas.dataset.cross;
-      delete stated2.dataset.value;
+      delete stated3.dataset.value;
       return;
     }
     const value = cross.values[(cross.values.length - 1) / 2];
-    stated2.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
-    stated2.dataset.value = String(value);
+    stated3.textContent = `at ${cross.position.toFixed(1)} px: ${Number(value.toPrecision(5))}`;
+    stated3.dataset.value = String(value);
     this.canvas.dataset.cross = cross.values.join();
   }
   /** Mark in the image where the cross-section of the selected line lies. */
@@ -3665,14 +4381,14 @@ function drawSurface(element, surface, azimuth, elevation, look) {
   axis((along2) => project(along2, front, floor), shift, "shift (px)", 24);
   axis((along2) => project(side, along2, floor), rotation, "rotation (°)", 36);
   const foot = project(leftX, leftY, floor);
-  const head = project(leftX, leftY, upright(top));
-  path([foot, head], false);
+  const head2 = project(leftX, leftY, upright(top));
+  path([foot, head2], false);
   context.stroke();
   context.textAlign = "right";
   context.textBaseline = "bottom";
   context.fillText(short(least), foot[0] - 4, foot[1] - 1);
   context.textBaseline = "middle";
-  context.fillText(short(top), head[0] - 4, head[1]);
+  context.fillText(short(top), head2[0] - 4, head2[1]);
   drawMarks();
   function mark(x, y, value, color) {
     if (![x, y, value].every(Number.isFinite)) {
@@ -4087,7 +4803,7 @@ function parse(reply, listed) {
     };
   });
 }
-function stated(value) {
+function stated2(value) {
   return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(6)));
 }
 function make(tag, name = "", text = "") {
@@ -4110,17 +4826,17 @@ function tableOf({ columns }) {
     line.style.gridTemplateColumns = template;
     texts.forEach((text, place2) => {
       const column = columns[place2];
-      const cell = make("span", Array.isArray(column.values) ? "text" : "", text);
-      cell.title = text;
-      line.append(cell);
+      const cell2 = make("span", Array.isArray(column.values) ? "text" : "", text);
+      cell2.title = text;
+      line.append(cell2);
     });
     return line;
   };
-  const head = row(
+  const head2 = row(
     columns.map(({ name }) => name),
     "result-row result-head"
   );
-  head.style.width = width;
+  head2.style.width = width;
   const body = make("div", "result-body");
   body.style.height = `${count * ROW}px`;
   body.style.width = width;
@@ -4134,7 +4850,7 @@ function tableOf({ columns }) {
     const rows = [];
     for (let at = from; at < Math.min(count, from + ROWS_BUILT); at++) {
       const texts = columns.map(
-        ({ values }) => Array.isArray(values) ? values[at] : stated(values[at])
+        ({ values }) => Array.isArray(values) ? values[at] : stated2(values[at])
       );
       const line = row(texts, "result-row");
       line.style.top = `${at * ROW}px`;
@@ -4144,7 +4860,7 @@ function tableOf({ columns }) {
   };
   box.addEventListener("scroll", fill);
   fill();
-  box.append(head, body);
+  box.append(head2, body);
   return box;
 }
 function extent(arrays, start) {
@@ -4205,12 +4921,12 @@ function drawPlot(canvas, plot) {
     context.moveTo(left, py(value));
     context.lineTo(width - 6, py(value));
     context.stroke();
-    context.fillText(stated(value), left - 4, py(value));
+    context.fillText(stated2(value), left - 4, py(value));
   }
   context.textAlign = "center";
   context.textBaseline = "top";
   for (const value of ticks(low, high, 5)) {
-    context.fillText(stated(value), px(value), 6 + upward + 3);
+    context.fillText(stated2(value), px(value), 6 + upward + 3);
   }
   context.fillText(plot.xLabel, left + across / 2, height - 11);
   if (plot.yLabel !== "") {
@@ -5706,15 +6422,1256 @@ var EvaluationPart = class extends Part {
   }
 };
 
+// python/lsfm_analyzer/web/pairlink.ts
+var SIDES2 = ["left", "right"];
+function otherSide(side) {
+  return side === "left" ? "right" : "left";
+}
+function sideTransport(base, side) {
+  return {
+    request: (header, buffers) => base.request({ ...header, side }, buffers),
+    follow: (changed) => base.follow?.((notice) => {
+      if (notice.side === side) {
+        changed({ ...notice, side: void 0 });
+      }
+    })
+  };
+}
+var PairLink = class {
+  /** @param transport - Reaches the pair, or null for views without one. */
+  constructor(transport) {
+    this.transport = transport;
+    this.left = new SessionLink(transport && sideTransport(transport, "left"));
+    this.right = new SessionLink(transport && sideTransport(transport, "right"));
+    for (const side of SIDES2) {
+      this.side(side).subscribe((what) => this.sideChanged(what));
+    }
+    transport?.follow?.((notice) => {
+      if (notice.pair === true) {
+        this.readSoon();
+      }
+    });
+  }
+  transport;
+  left;
+  right;
+  /** The matches, a left and a right line each. */
+  pairs = new Int32Array();
+  /** The descriptor distance of each match, NaN for one set by hand. */
+  distances = new Float64Array();
+  /** The matcher that made the matches, or null where there are none. */
+  matcher = null;
+  /** The 3D lines, six numbers each. */
+  segments = new Float64Array();
+  /** The match each 3D line was made of. */
+  segmentMatches = new Int32Array();
+  /** Whether there are 3D lines, even none. */
+  reconstructed = false;
+  /** Why a match has no 3D line, by the match. */
+  skipped = /* @__PURE__ */ new Map();
+  calibration = null;
+  /** Width and height of the left picture as loaded, before any scaling. */
+  size = null;
+  matchers = [];
+  error = "";
+  partners = {
+    left: /* @__PURE__ */ new Map(),
+    right: /* @__PURE__ */ new Map()
+  };
+  views = /* @__PURE__ */ new Set();
+  pending = 0;
+  queue = Promise.resolve();
+  opened = null;
+  readDue = false;
+  get live() {
+    return this.transport !== null;
+  }
+  side(side) {
+    return side === "left" ? this.left : this.right;
+  }
+  subscribe(view) {
+    this.views.add(view);
+    return () => this.views.delete(view);
+  }
+  busy() {
+    return this.pending > 0 || this.readDue || this.left.busy() || this.right.busy();
+  }
+  /** What went wrong last, of the pair or of a picture. */
+  problem() {
+    if (this.error !== "") {
+      return this.error;
+    }
+    for (const side of SIDES2) {
+      const error = this.side(side).error;
+      if (error !== "") {
+        return `${side} picture: ${error}`;
+      }
+    }
+    return "";
+  }
+  /** Read both pictures for the first view, and detect where one lacks lines. */
+  open() {
+    this.opened ??= (async () => {
+      await Promise.all([this.left.open(), this.right.open()]);
+      await this.queued(() => this.read());
+    })();
+    return this.opened;
+  }
+  /** Read the two pictures and what lies between them anew. */
+  sync() {
+    this.left.sync(true, true);
+    this.right.sync(true, true);
+    this.readSoon();
+  }
+  load(side, data) {
+    return this.side(side).load(data);
+  }
+  match(matcher, values) {
+    return this.act({ op: "match", matcher, values });
+  }
+  join(left, right) {
+    return this.act({ op: "set_matches", add: [left, right] });
+  }
+  unjoin(left) {
+    return this.act({ op: "set_matches", remove: left });
+  }
+  calibrate(header) {
+    return this.act({ op: "set_calibration", ...header });
+  }
+  reconstruct() {
+    return this.act({ op: "reconstruct" });
+  }
+  /** The content of a file the session writes, or null where it refuses. */
+  async export(what) {
+    let text = null;
+    await this.queued(async () => {
+      text = textOf(await this.ask({ op: "export", what }));
+    });
+    return text;
+  }
+  /** The line of the other picture that `line` is matched with, or -1. */
+  partner(side, line) {
+    return this.partners[side].get(line) ?? -1;
+  }
+  /** The row of the match of a left line, or -1. */
+  matchRow(left) {
+    for (let row = 0; 2 * row < this.pairs.length; row++) {
+      if (this.pairs[2 * row] === left) {
+        return row;
+      }
+    }
+    return -1;
+  }
+  /**
+   * Take what a person has clicked in one picture: the line with its partner,
+   * or with `alone` the line only, which keeps the other picture's selection so
+   * that the two can be joined.
+   */
+  choose(side, line, alone = false) {
+    const link = this.side(side);
+    const other = this.side(otherSide(side));
+    link.select(line, true);
+    if (alone) {
+      return;
+    }
+    const partner = this.partner(side, line);
+    if (partner >= 0) {
+      other.select(partner, true);
+      return;
+    }
+    const kept = line >= 0 && other.selected >= 0 && this.partner(otherSide(side), other.selected) < 0;
+    if (!kept) {
+      other.select(-1, true);
+    }
+  }
+  async ask(header) {
+    if (this.transport === null) {
+      throw new Error("these views have no session");
+    }
+    const reply = await this.transport.request(header);
+    if (reply.header.status === "error") {
+      throw new Error(String(reply.header.error));
+    }
+    return reply;
+  }
+  act(header) {
+    return this.queued(async () => this.take(await this.ask(header)));
+  }
+  async read() {
+    this.take(await this.ask({ op: "matches" }));
+  }
+  take(reply) {
+    const { header, buffers } = reply;
+    const arrays = header.arrays;
+    const at = (name) => arrays.findIndex((one) => one.name === name);
+    const found = (name) => at(name) < 0 ? null : buffers[at(name)];
+    this.pairs = new Int32Array(found("pairs") ?? new ArrayBuffer(0));
+    this.distances = new Float64Array(found("distances") ?? new ArrayBuffer(0));
+    this.matcher = header.matcher;
+    this.reconstructed = found("segments") !== null;
+    this.segments = new Float64Array(found("segments") ?? new ArrayBuffer(0));
+    this.segmentMatches = new Int32Array(found("segment_matches") ?? new ArrayBuffer(0));
+    this.skipped = new Map(header.skipped);
+    this.calibration = header.calibration;
+    this.size = header.size;
+    this.matchers = header.matchers;
+    this.partners.left.clear();
+    this.partners.right.clear();
+    for (let at2 = 0; at2 < this.pairs.length; at2 += 2) {
+      this.partners.left.set(this.pairs[at2], this.pairs[at2 + 1]);
+      this.partners.right.set(this.pairs[at2 + 1], this.pairs[at2]);
+    }
+    this.tell("state");
+  }
+  sideChanged(what) {
+    if (what === "lines") {
+      this.tell("lines");
+      this.readSoon();
+    } else if (what === "image" || what === "selected" || what === "status") {
+      this.tell(what);
+    }
+  }
+  /** Read what lies between the pictures anew, once a view has read it. */
+  readSoon() {
+    if (this.readDue || this.opened === null || !this.live) {
+      return;
+    }
+    this.readDue = true;
+    void this.queued(() => {
+      this.readDue = false;
+      return this.read();
+    });
+  }
+  tell(what) {
+    for (const view of this.views) {
+      view(what);
+    }
+  }
+  /** Run `work` after the work before it, busy until then, and report. */
+  queued(work) {
+    this.pending += 1;
+    this.tell("status");
+    const done = this.queue.then(async () => {
+      this.error = "";
+      try {
+        await work();
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : String(error);
+      }
+    });
+    this.queue = done.then(() => {
+      this.pending -= 1;
+      this.tell("status");
+    });
+    return this.queue;
+  }
+};
+
+// python/lsfm_analyzer/web/pairparts.ts
+var REACH = 6;
+var CLICK = 4;
+var PAIR_STYLE = `
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid #ddd;
+  }
+  .toolbar label { display: flex; gap: 4px; align-items: center; }
+  .toolbar input[type="number"] { width: 72px; }
+  .toolbar input[type="checkbox"] { margin: 0; }
+  .toolbar input[type="file"] { max-width: 190px; font-size: 11px; }
+  details { position: relative; }
+  summary { cursor: pointer; }
+  .values {
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    left: 0;
+    display: grid;
+    gap: 3px;
+    min-width: 230px;
+    padding: 8px;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+  .values label { justify-content: space-between; }
+  .stage { position: relative; flex: 1; min-height: 0; background: #222; }
+  .stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .status { padding: 2px 8px; font-variant-numeric: tabular-nums; }
+  .hint { padding: 0 8px 4px; color: #666; font-size: 12px; }
+`;
+var PairPart = class {
+  root;
+  link = null;
+  stop = () => {
+  };
+  frame = 0;
+  constructor(element, style, html) {
+    this.root = element.shadowRoot ?? element.attachShadow({ mode: "open" });
+    this.root.innerHTML = `<style>${PART_STYLE}${PAIR_STYLE}${style}</style>
+      <div class="part">${html}<div class="error" role="alert" data-testid="error"></div></div>`;
+  }
+  bind(link) {
+    if (link === this.link) {
+      return;
+    }
+    this.stop();
+    this.link = link;
+    this.stop = link?.subscribe((what) => this.changed(what)) ?? (() => {
+    });
+    this.changed("state");
+    this.changed("status");
+    if (link?.live) {
+      void link.open();
+    }
+  }
+  dispose() {
+    this.bind(null);
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+  find(name) {
+    return this.root.querySelector(`[data-testid="${name}"]`);
+  }
+  showStatus() {
+    this.find("error").textContent = this.link?.problem() ?? "";
+    this.root.host.setAttribute("data-busy", String(this.link?.busy() ?? false));
+  }
+  /** Draw once, however many changes are told one after the other. */
+  redraw() {
+    if (this.frame === 0) {
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.draw();
+      });
+    }
+  }
+};
+function prepare(canvas) {
+  const ratio = window.devicePixelRatio;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  const context = canvas.getContext("2d");
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+  return { context, width, height };
+}
+function follow(canvas, handlers) {
+  let press = null;
+  const at = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const [x, y] = at(event);
+    press = { x, y, lastX: x, lastY: y, moved: false };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    const [x, y] = at(event);
+    if (press === null) {
+      handlers.move(x, y);
+      return;
+    }
+    press.moved ||= Math.hypot(x - press.x, y - press.y) > CLICK;
+    if (press.moved) {
+      handlers.drag(press.x, press.y, x - press.lastX, y - press.lastY, event);
+    }
+    press.lastX = x;
+    press.lastY = y;
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    if (press !== null && !press.moved) {
+      handlers.click(...at(event), event);
+    }
+    press = null;
+  });
+  canvas.addEventListener("pointercancel", () => press = null);
+  canvas.addEventListener("pointerleave", () => handlers.leave());
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      handlers.wheel(...at(event), Math.exp(-event.deltaY * 15e-4));
+    },
+    { passive: false }
+  );
+}
+function joined(link, left, right) {
+  return right >= 0 && link.partner("left", left) === right;
+}
+function written(value) {
+  return Math.abs(value) >= 100 ? value.toFixed(0) : value.toPrecision(3);
+}
+function matchColor(line, alpha = 1) {
+  return `hsla(${Math.round(line * 137.508 % 360)}, 90%, 60%, ${alpha})`;
+}
+var bitmaps = /* @__PURE__ */ new WeakMap();
+function bitmapOf(image) {
+  let bitmap = bitmaps.get(image);
+  if (bitmap === void 0) {
+    bitmap = document.createElement("canvas");
+    bitmap.width = image.width;
+    bitmap.height = image.height;
+    const context = bitmap.getContext("2d");
+    const data = context.createImageData(image.width, image.height);
+    const rgba = new Uint32Array(data.data.buffer);
+    for (let at = 0; at < rgba.length; at++) {
+      rgba[at] = 4278190080 | image.pixels[at] * 65793;
+    }
+    context.putImageData(data, 0, 0);
+    bitmaps.set(image, bitmap);
+  }
+  return bitmap;
+}
+var GAP = 12;
+var MATCHES_STYLE = `
+  :host { height: 520px; }
+  .choose {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: calc(50% - ${GAP / 2}px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    color: #eee;
+    text-align: center;
+  }
+  .choose.right { right: 0; }
+`;
+var MATCHES_HTML = `
+  <div class="toolbar">
+    <label>matcher <select data-testid="matcher"></select></label>
+    <details data-testid="matcher-values">
+      <summary>Values</summary>
+      <div class="values" data-testid="values"></div>
+    </details>
+    <button type="button" data-testid="match">Match</button>
+    <button type="button" data-testid="join">Join the two lines</button>
+    <button type="button" data-testid="remove">Remove match</button>
+    <label><input type="checkbox" data-testid="links" checked> all links</label>
+    <button type="button" data-testid="matches-csv">Save CSV</button>
+    <button type="button" data-testid="fit">Fit</button>
+    <label>left <input type="file" accept="image/*" data-testid="file-left"></label>
+    <label>right <input type="file" accept="image/*" data-testid="file-right"></label>
+  </div>
+  <div class="stage" data-testid="stage">
+    <canvas data-testid="pictures"></canvas>
+    <label class="choose left" data-testid="choose-left">
+      Choose the left picture or drop it here.
+      <input type="file" accept="image/*" aria-label="Left picture"
+        data-testid="drop-left">
+    </label>
+    <label class="choose right" data-testid="choose-right">
+      Choose the right picture or drop it here.
+      <input type="file" accept="image/*" aria-label="Right picture"
+        data-testid="drop-right">
+    </label>
+  </div>
+  <div class="status" data-testid="count"></div>
+  <div class="hint">
+    Click a line to select it and its partner. To join two lines, click one in each
+    picture, with Shift if the second has a match. Wheel zooms, drag pans.
+  </div>
+`;
+var MatchesPart = class extends PairPart {
+  canvas;
+  view = { zoom: 1, dx: 0, dy: 0 };
+  /** The sizes of the pictures the view was fitted to. */
+  sizes = "";
+  hover = null;
+  built = "";
+  /** The values a person has chosen for each matcher. */
+  chosen = /* @__PURE__ */ new Map();
+  constructor(element) {
+    super(element, MATCHES_STYLE, MATCHES_HTML);
+    this.canvas = this.find("pictures");
+    new ResizeObserver(() => this.redraw()).observe(this.canvas);
+    follow(this.canvas, {
+      drag: (_x, _y, dx, dy) => this.pan(dx, dy),
+      click: (x, y, event) => this.click(x, y, event.shiftKey),
+      move: (x, y) => this.point(this.hit(x, y)),
+      leave: () => this.point(null),
+      wheel: (x, y, factor) => this.zoom(x, y, factor)
+    });
+    this.find("matcher").addEventListener("change", () => this.showValues());
+    this.find("match").addEventListener("click", () => {
+      const matcher = this.find("matcher").value;
+      void this.link?.match(matcher, this.chosen.get(matcher) ?? {});
+    });
+    this.find("join").addEventListener("click", () => {
+      const link = this.link;
+      if (link !== null) {
+        void link.join(link.left.selected, link.right.selected);
+      }
+    });
+    this.find("remove").addEventListener("click", () => {
+      void this.link?.unjoin(this.link.left.selected);
+    });
+    this.find("links").addEventListener("change", () => this.redraw());
+    this.find("fit").addEventListener("click", () => {
+      this.view = { zoom: 1, dx: 0, dy: 0 };
+      this.redraw();
+    });
+    this.find("matches-csv").addEventListener("click", async () => {
+      const text = await this.link?.export("matches_csv");
+      if (typeof text === "string") {
+        save("matches.csv", text, "text/csv");
+      }
+    });
+    for (const side of SIDES2) {
+      for (const name of [`file-${side}`, `drop-${side}`]) {
+        const input = this.find(name);
+        input.addEventListener("change", () => {
+          const file = input.files?.[0];
+          input.value = "";
+          void this.load(side, file);
+        });
+      }
+    }
+    const stage = this.find("stage");
+    stage.addEventListener("dragover", (event) => event.preventDefault());
+    stage.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const box = stage.getBoundingClientRect();
+      const side = event.clientX - box.left < box.width / 2 ? "left" : "right";
+      void this.load(side, event.dataTransfer?.files[0]);
+    });
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.built = "";
+      this.sizes = "";
+      this.hover = null;
+    }
+    super.bind(link);
+  }
+  changed(what) {
+    if (what === "status") {
+      this.showStatus();
+    } else if (what === "state") {
+      this.showMatchers();
+    } else if (what === "lines") {
+      this.hover = null;
+    }
+    this.showControls();
+    this.redraw();
+  }
+  async load(side, file) {
+    if (file !== void 0 && this.link?.live) {
+      await this.link.load(side, await file.arrayBuffer());
+    }
+  }
+  /** Offer the matchers, once their names are known. */
+  showMatchers() {
+    const matchers = this.link?.matchers ?? [];
+    const key = matchers.map((one) => one.name).join();
+    if (key === this.built) {
+      return;
+    }
+    this.built = key;
+    const select = this.find("matcher");
+    const before = select.value;
+    select.replaceChildren(...matchers.map((one) => new Option(one.name)));
+    if (matchers.some((one) => one.name === before)) {
+      select.value = before;
+    }
+    this.showValues();
+  }
+  showValues() {
+    const select = this.find("matcher");
+    const matcher = this.link?.matchers.find((one) => one.name === select.value);
+    const list = this.find("values");
+    if (matcher === void 0) {
+      list.replaceChildren();
+      return;
+    }
+    select.title = matcher.description;
+    const chosen = this.chosen.get(matcher.name) ?? {};
+    this.chosen.set(matcher.name, chosen);
+    list.replaceChildren(
+      ...matcher.parameters.map((value) => {
+        const input = valueControl({
+          ...value,
+          default: chosen[value.name] ?? value.default
+        });
+        input.addEventListener("change", () => {
+          if (input instanceof HTMLInputElement && input.type === "checkbox") {
+            chosen[value.name] = input.checked;
+          } else if (input.value === "") {
+            delete chosen[value.name];
+          } else {
+            chosen[value.name] = Number(input.value);
+          }
+        });
+        const label = document.createElement("label");
+        label.title = value.description;
+        label.append(value.name.replaceAll("_", " "), input);
+        return label;
+      })
+    );
+  }
+  showControls() {
+    const link = this.link;
+    const busy = link?.busy() ?? true;
+    const lines = (side) => (link?.side(side).lines.length ?? 0) / 6;
+    const left = link?.left.selected ?? -1;
+    const right = link?.right.selected ?? -1;
+    const matched = link !== null && joined(link, left, right);
+    this.find("match").disabled = busy || !link?.live || lines("left") === 0 || lines("right") === 0;
+    this.find("join").disabled = busy || left < 0 || right < 0 || matched;
+    this.find("remove").disabled = busy || !matched;
+    this.find("matches-csv").disabled = busy || link?.matcher === null || link === null;
+    for (const side of SIDES2) {
+      this.find(`choose-${side}`).hidden = (link?.side(side).image ?? null) !== null || !(link?.live ?? false);
+    }
+    this.find("count").textContent = this.describe();
+  }
+  describe() {
+    const link = this.link;
+    if (link === null) {
+      return "";
+    }
+    const lines = SIDES2.map((side) => `${side} ${link.side(side).lines.length / 6} lines`);
+    const matches = link.matcher === null ? "not matched" : `${link.pairs.length / 2} matches`;
+    const left = link.left.selected;
+    const right = link.right.selected;
+    let chosen = "";
+    if (left >= 0 || right >= 0) {
+      const name = (line) => line < 0 ? "none" : String(line);
+      chosen = ` · selected left ${name(left)}, right ${name(right)}`;
+      const row = left < 0 ? -1 : link.matchRow(left);
+      if (row >= 0 && joined(link, left, right)) {
+        const distance = link.distances[row];
+        chosen += Number.isNaN(distance) ? ", matched by hand" : `, distance ${distance.toFixed(3)}`;
+      }
+    }
+    return `${matches} · ${lines.join(", ")}${chosen}`;
+  }
+  panes(width, height) {
+    const half = (width - GAP) / 2;
+    const pane = (side) => {
+      const image = this.link?.side(side).image ?? null;
+      if (image === null || half <= 0 || height <= 0) {
+        return null;
+      }
+      const s = Math.min(half / image.width, height / image.height) * this.view.zoom;
+      const left = side === "left" ? 0 : half + GAP;
+      return {
+        left,
+        width: half,
+        height,
+        s,
+        ox: left + half / 2 - (image.width / 2 + this.view.dx * image.width - 0.5) * s,
+        oy: height / 2 - (image.height / 2 + this.view.dy * image.height - 0.5) * s
+      };
+    };
+    return { left: pane("left"), right: pane("right") };
+  }
+  /** The pane at a place of the canvas, and its side. */
+  paneAt(x, y) {
+    const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
+    for (const side of SIDES2) {
+      const pane = panes[side];
+      if (pane !== null && x >= pane.left && x <= pane.left + pane.width && y >= 0) {
+        return { side, pane };
+      }
+    }
+    return null;
+  }
+  hit(x, y) {
+    const found = this.paneAt(x, y);
+    if (found === null || this.link === null) {
+      return null;
+    }
+    const { side, pane } = found;
+    const line = nearestLine(
+      this.link.side(side).lines,
+      (x - pane.ox) / pane.s,
+      (y - pane.oy) / pane.s,
+      REACH / pane.s
+    );
+    return { side, line };
+  }
+  point(hit) {
+    const next = hit !== null && hit.line >= 0 ? hit : null;
+    if (next?.side !== this.hover?.side || next?.line !== this.hover?.line) {
+      this.hover = next;
+      this.redraw();
+    }
+  }
+  click(x, y, shift) {
+    const hit = this.hit(x, y);
+    if (hit !== null && (hit.line >= 0 || !shift)) {
+      this.link.choose(hit.side, hit.line, shift);
+    }
+  }
+  pan(dx, dy) {
+    const panes = this.panes(this.canvas.clientWidth, this.canvas.clientHeight);
+    for (const side of SIDES2) {
+      const pane = panes[side];
+      const image = this.link?.side(side).image;
+      if (pane !== null && image) {
+        this.view.dx -= dx / (pane.s * image.width);
+        this.view.dy -= dy / (pane.s * image.height);
+        break;
+      }
+    }
+    this.redraw();
+  }
+  /** Zoom about the point under the pointer, in both pictures alike. */
+  zoom(x, y, factor) {
+    const found = this.paneAt(x, y);
+    const image = found && this.link?.side(found.side).image;
+    if (!found || !image) {
+      return;
+    }
+    const { pane } = found;
+    const zoom = Math.min(40, Math.max(0.5, this.view.zoom * factor));
+    const s = pane.s / this.view.zoom * zoom;
+    const across = x - pane.left - pane.width / 2;
+    const down = y - pane.height / 2;
+    this.view.dx += (across / pane.s - across / s) / image.width;
+    this.view.dy += (down / pane.s - down / s) / image.height;
+    this.view.zoom = zoom;
+    this.redraw();
+  }
+  /** The lines that are drawn over the others: the selected and hovered ones. */
+  highlighted() {
+    const found = { left: /* @__PURE__ */ new Set(), right: /* @__PURE__ */ new Set() };
+    const link = this.link;
+    if (link === null) {
+      return found;
+    }
+    const add = (side, line) => {
+      if (line < 0 || 6 * line >= link.side(side).lines.length) {
+        return;
+      }
+      found[side].add(line);
+      const partner = link.partner(side, line);
+      if (partner >= 0) {
+        found[side === "left" ? "right" : "left"].add(partner);
+      }
+    };
+    for (const side of SIDES2) {
+      add(side, link.side(side).selected);
+    }
+    if (this.hover !== null) {
+      add(this.hover.side, this.hover.line);
+    }
+    return found;
+  }
+  draw() {
+    const { context, width, height } = prepare(this.canvas);
+    const link = this.link;
+    if (link === null) {
+      return;
+    }
+    const sizes = SIDES2.map((side) => {
+      const image = link.side(side).image;
+      return image === null ? "" : `${image.width}x${image.height}`;
+    }).join();
+    if (sizes !== this.sizes) {
+      this.sizes = sizes;
+      this.view = { zoom: 1, dx: 0, dy: 0 };
+    }
+    const panes = this.panes(width, height);
+    const marked = this.highlighted();
+    let drawn = 0;
+    for (const side of SIDES2) {
+      const pane = panes[side];
+      const image = link.side(side).image;
+      if (pane === null || image === null) {
+        continue;
+      }
+      context.save();
+      context.beginPath();
+      context.rect(pane.left, 0, pane.width, pane.height);
+      context.clip();
+      context.imageSmoothingEnabled = pane.s < 4;
+      context.drawImage(
+        bitmapOf(image),
+        pane.ox - pane.s / 2,
+        pane.oy - pane.s / 2,
+        image.width * pane.s,
+        image.height * pane.s
+      );
+      drawn += this.drawLines(context, pane, side, marked[side]);
+      context.restore();
+    }
+    const links = this.drawLinks(context, panes, marked);
+    this.canvas.dataset.lines = String(drawn);
+    this.canvas.dataset.links = String(links);
+    this.canvas.dataset.selected = `${link.left.selected}:${link.right.selected}`;
+  }
+  drawLines(context, pane, side, marked) {
+    const link = this.link;
+    const lines = link.side(side).lines;
+    const stroke = (line, color, width) => {
+      const at = 6 * line;
+      context.strokeStyle = color;
+      context.lineWidth = width;
+      context.beginPath();
+      context.moveTo(pane.ox + pane.s * lines[at], pane.oy + pane.s * lines[at + 1]);
+      context.lineTo(pane.ox + pane.s * lines[at + 2], pane.oy + pane.s * lines[at + 3]);
+      context.stroke();
+    };
+    const colorFor = (line) => {
+      const left = side === "left" ? line : link.partner("right", line);
+      return link.partner(side, line) < 0 ? null : matchColor(left);
+    };
+    context.lineCap = "round";
+    const count = lines.length / 6;
+    for (let line = 0; line < count; line++) {
+      if (!marked.has(line)) {
+        const color = colorFor(line);
+        stroke(line, color ?? "rgba(190, 190, 190, 0.45)", color === null ? 0.8 : 1.8);
+      }
+    }
+    for (const line of marked) {
+      stroke(line, "#fff", 5);
+      stroke(line, colorFor(line) ?? "#ffb000", 2.5);
+    }
+    return count;
+  }
+  /** Join the middles of matched lines across the two pictures. */
+  drawLinks(context, panes, marked) {
+    const link = this.link;
+    const { left, right } = panes;
+    if (left === null || right === null) {
+      return 0;
+    }
+    const all = this.find("links").checked;
+    const middle = (pane, lines, line) => {
+      const at = 6 * line;
+      const x = pane.ox + pane.s * (lines[at] + lines[at + 2]) / 2;
+      const y = pane.oy + pane.s * (lines[at + 1] + lines[at + 3]) / 2;
+      const inside = x >= pane.left && x <= pane.left + pane.width && y >= 0 && y <= pane.height;
+      return inside ? [x, y] : null;
+    };
+    let drawn = 0;
+    const join = (one, other, width, alpha) => {
+      if (6 * one >= link.left.lines.length || 6 * other >= link.right.lines.length) {
+        return;
+      }
+      const from = middle(left, link.left.lines, one);
+      const to = middle(right, link.right.lines, other);
+      if (from !== null && to !== null) {
+        context.strokeStyle = matchColor(one, alpha);
+        context.lineWidth = width;
+        context.beginPath();
+        context.moveTo(...from);
+        context.lineTo(...to);
+        context.stroke();
+        drawn += 1;
+      }
+    };
+    const faint = Math.min(0.5, Math.max(0.16, 60 / (link.pairs.length / 2 || 1)));
+    const highlighted = [];
+    for (let at = 0; at < link.pairs.length; at += 2) {
+      const [one, other] = [link.pairs[at], link.pairs[at + 1]];
+      if (marked.left.has(one)) {
+        highlighted.push([one, other]);
+      } else if (all) {
+        join(one, other, 0.8, faint);
+      }
+    }
+    for (const [one, other] of highlighted) {
+      join(one, other, 2.5, 1);
+    }
+    return drawn;
+  }
+};
+var LINES3D_STYLE = `
+  :host { height: 480px; }
+  .stage canvas { cursor: grab; }
+`;
+var LINES3D_HTML = `
+  <div class="toolbar">
+    <details data-testid="calibration">
+      <summary>Calibration</summary>
+      <div class="values">
+        <label>focal length (px) <input type="number" data-testid="focal"></label>
+        <label>center x <input type="number" data-testid="cx"></label>
+        <label>center y <input type="number" data-testid="cy"></label>
+        <label>center x right <input type="number" data-testid="cx-right"></label>
+        <label>baseline <input type="number" data-testid="baseline"></label>
+        <button type="button" data-testid="calibrate">Use for a rectified pair</button>
+        <label>or a calib.txt <input type="file" accept=".txt" data-testid="calib"></label>
+        <button type="button" data-testid="forget">Remove calibration</button>
+      </div>
+    </details>
+    <button type="button" data-testid="reconstruct">Reconstruct</button>
+    <label>color
+      <select data-testid="color">
+        <option value="depth">depth</option>
+        <option value="distance">match distance</option>
+      </select>
+    </label>
+    <button type="button" data-testid="front">Front view</button>
+    <button type="button" data-testid="obj">Save OBJ</button>
+    <button type="button" data-testid="csv3d">Save CSV</button>
+  </div>
+  <div class="stage"><canvas data-testid="space"></canvas></div>
+  <div class="status" data-testid="count"></div>
+  <div class="hint">Drag turns, Shift-drag moves, wheel zooms; a click selects a line.</div>
+`;
+var FIRST_SIGHT2 = { azimuth: -25, elevation: 15, zoom: 1, x: 0, y: 0 };
+var Lines3DPart = class extends PairPart {
+  canvas;
+  sight = { ...FIRST_SIGHT2 };
+  /** The calibration the fields were last filled from. */
+  filled = "";
+  /** Each line's two ends on the canvas as last drawn. */
+  shown = [];
+  constructor(element) {
+    super(element, LINES3D_STYLE, LINES3D_HTML);
+    this.canvas = this.find("space");
+    new ResizeObserver(() => this.redraw()).observe(this.canvas);
+    follow(this.canvas, {
+      drag: (_x, _y, dx, dy, event) => {
+        if (event.shiftKey) {
+          this.sight.x += dx;
+          this.sight.y += dy;
+        } else {
+          this.sight.azimuth += dx * 0.4;
+          this.sight.elevation = Math.min(
+            89,
+            Math.max(-89, this.sight.elevation + dy * 0.4)
+          );
+        }
+        this.redraw();
+      },
+      click: (x, y) => this.click(x, y),
+      move: () => {
+      },
+      leave: () => {
+      },
+      wheel: (x, y, factor) => {
+        const zoom = Math.min(60, Math.max(0.2, this.sight.zoom * factor));
+        const grown = zoom / this.sight.zoom;
+        const across = x - this.canvas.clientWidth / 2 - this.sight.x;
+        const down = y - this.canvas.clientHeight / 2 - this.sight.y;
+        this.sight.x -= across * (grown - 1);
+        this.sight.y -= down * (grown - 1);
+        this.sight.zoom = zoom;
+        this.redraw();
+      }
+    });
+    this.find("front").addEventListener("click", () => {
+      this.sight = { ...FIRST_SIGHT2, azimuth: 0, elevation: 0 };
+      this.redraw();
+    });
+    this.find("color").addEventListener("change", () => this.redraw());
+    this.find("reconstruct").addEventListener("click", () => {
+      void this.link?.reconstruct();
+    });
+    this.find("calibrate").addEventListener("click", () => this.calibrate());
+    this.find("forget").addEventListener("click", () => {
+      void this.link?.calibrate({ clear: true });
+    });
+    const calib = this.find("calib");
+    calib.addEventListener("change", async () => {
+      const file = calib.files?.[0];
+      calib.value = "";
+      if (file !== void 0) {
+        await this.link?.calibrate({ middlebury: await file.text() });
+      }
+    });
+    for (const [name, what, file] of [
+      ["obj", "lines3d_obj", "lines3d.obj"],
+      ["csv3d", "lines3d_csv", "lines3d.csv"]
+    ]) {
+      this.find(name).addEventListener("click", async () => {
+        const text = await this.link?.export(what);
+        if (typeof text === "string") {
+          save(file, text, "text/plain");
+        }
+      });
+    }
+  }
+  bind(link) {
+    if (link !== this.link) {
+      this.filled = "";
+    }
+    super.bind(link);
+  }
+  changed(what) {
+    if (what === "status") {
+      this.showStatus();
+    } else if (what === "state") {
+      this.fill();
+    }
+    this.showControls();
+    this.redraw();
+  }
+  field(name) {
+    return this.find(name);
+  }
+  /**
+   * Show the calibration in use, or else the middle of the left picture, both
+   * in the pixels of the loaded picture, whatever its preprocessing scale.
+   */
+  fill() {
+    const link = this.link;
+    const calibration = link?.calibration ?? null;
+    const size = link?.size ?? null;
+    const key = JSON.stringify([calibration, size]);
+    if (key === this.filled) {
+      return;
+    }
+    this.filled = key;
+    const set = (name, value) => {
+      this.field(name).value = value === void 0 ? "" : String(value);
+    };
+    if (calibration !== null) {
+      set("focal", calibration.focal[0]);
+      set("cx", calibration.center[0]);
+      set("cy", calibration.center[1]);
+      set("cx-right", calibration.center_right[0]);
+      set("baseline", calibration.baseline);
+      this.sight = { ...FIRST_SIGHT2 };
+    } else if (size !== null && this.field("focal").value === "") {
+      set("cx", (size[0] - 1) / 2);
+      set("cy", (size[1] - 1) / 2);
+    }
+  }
+  calibrate() {
+    const value = (name) => this.field(name).value === "" ? null : Number(this.field(name).value);
+    const [focal, cx, cy, baseline, right] = [
+      "focal",
+      "cx",
+      "cy",
+      "baseline",
+      "cx-right"
+    ].map(value);
+    if (focal === null || cx === null || cy === null || baseline === null) {
+      this.find("error").textContent = "the calibration needs a focal length, a center and a baseline";
+      return;
+    }
+    const size = this.link?.size;
+    void this.link?.calibrate({
+      rectified: {
+        focal,
+        cx,
+        cy,
+        baseline,
+        ...right === null ? {} : { cx_right: right },
+        ...size ? { width: size[0], height: size[1] } : {}
+      }
+    });
+  }
+  showControls() {
+    const link = this.link;
+    const busy = link?.busy() ?? true;
+    const off = busy || !link?.live;
+    this.find("reconstruct").disabled = off || link?.matcher === null || link?.calibration === null;
+    for (const name of ["calibrate", "forget"]) {
+      this.find(name).disabled = off;
+    }
+    for (const name of ["obj", "csv3d"]) {
+      this.find(name).disabled = busy || !link?.reconstructed;
+    }
+    this.find("count").textContent = this.describe();
+  }
+  describe() {
+    const link = this.link;
+    if (link === null) {
+      return "";
+    }
+    if (link.calibration === null) {
+      return "No calibration: give one to compute 3D lines.";
+    }
+    if (!link.reconstructed) {
+      return link.matcher === null ? "No matches yet: match the lines first." : "Ready to reconstruct.";
+    }
+    const reasons = [...link.skipped.values()];
+    const count = (reason) => reasons.filter((one) => one === reason).length;
+    const without = reasons.length === 0 ? "" : `, ${reasons.length} without (${count("epipolar")} along the epipolar line, ${count("behind")} behind a camera)`;
+    const row = link.left.selected < 0 ? -1 : link.matchRow(link.left.selected);
+    const chosen = link.segmentMatches.indexOf(row);
+    let selected = "";
+    if (row >= 0 && chosen >= 0) {
+      const z = (end) => written(link.segments[6 * chosen + end]);
+      selected = ` · selected: depth ${z(2)} to ${z(5)}`;
+    } else if (row >= 0) {
+      const why = link.skipped.get(row);
+      selected = why === void 0 ? "" : ` · selected has no 3D line: ${why}`;
+    }
+    return `${link.segments.length / 6} 3D lines${without}${selected}`;
+  }
+  click(x, y) {
+    const link = this.link;
+    if (link === null) {
+      return;
+    }
+    let best = -1;
+    let nearest = REACH;
+    this.shown.forEach(([from, to], at) => {
+      const alongX = to[0] - from[0];
+      const alongY = to[1] - from[1];
+      const size = alongX * alongX + alongY * alongY;
+      const share = size > 0 ? Math.min(1, Math.max(0, ((x - from[0]) * alongX + (y - from[1]) * alongY) / size)) : 0;
+      const away = Math.hypot(from[0] + share * alongX - x, from[1] + share * alongY - y);
+      if (away <= nearest) {
+        best = at;
+        nearest = away;
+      }
+    });
+    if (best < 0) {
+      link.choose("left", -1);
+      return;
+    }
+    const row = link.segmentMatches[best];
+    link.choose("left", link.pairs[2 * row]);
+  }
+  draw() {
+    const { context, width, height } = prepare(this.canvas);
+    const link = this.link;
+    this.shown = [];
+    this.canvas.dataset.lines = String(link ? link.segments.length / 6 : 0);
+    if (link === null || link.segments.length === 0 || width === 0 || height === 0) {
+      return;
+    }
+    const segments = link.segments;
+    const count = segments.length / 6;
+    const middles = [0, 1, 2].map(
+      (axis) => Array.from(
+        { length: count },
+        (_, at) => (segments[6 * at + axis] + segments[6 * at + 3 + axis]) / 2
+      )
+    );
+    const sorted = (values) => [...values].sort((one, other) => one - other);
+    const quantile = (values, share) => values[Math.min(values.length - 1, Math.floor(share * values.length))];
+    const center = middles.map((values) => quantile(sorted(values), 0.5));
+    const away = sorted(
+      middles[0].map(
+        (_, at) => Math.hypot(...middles.map((values, axis) => values[at] - center[axis]))
+      )
+    );
+    const radius = quantile(away, 0.9) || away[away.length - 1] || 1;
+    const depths = sorted(middles[2]);
+    const [near, far] = [quantile(depths, 0.02), quantile(depths, 0.98)];
+    const turn = this.sight.azimuth * Math.PI / 180;
+    const tilt = this.sight.elevation * Math.PI / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const [flat, steep] = [Math.cos(tilt), Math.sin(tilt)];
+    const scale = Math.min(width, height) / 1.6 / radius * this.sight.zoom;
+    const project = (x, y, z) => {
+      const [dx, dy, dz] = [x - center[0], y - center[1], z - center[2]];
+      const across = dx * cos + dz * sin;
+      const deep = -dx * sin + dz * cos;
+      const down = dy * flat + deep * steep;
+      const forward = -dy * steep + deep * flat;
+      return [
+        width / 2 + this.sight.x + scale * across,
+        height / 2 + this.sight.y + scale * down,
+        forward
+      ];
+    };
+    const byDistance = this.find("color").value === "distance";
+    let worst = 0;
+    for (const distance of link.distances) {
+      worst = Math.max(worst, Number.isNaN(distance) ? 0 : distance);
+    }
+    const color = (at) => {
+      const row = link.segmentMatches[at];
+      if (byDistance) {
+        const distance = link.distances[row];
+        return Number.isNaN(distance) ? "#ddd" : colorOf(distance / (worst || 1));
+      }
+      const share = (middles[2][at] - near) / (far - near || 1);
+      return colorOf(1 - Math.min(1, Math.max(0, share)));
+    };
+    this.drawCameras(context, link, project);
+    const ends = [];
+    for (let at = 0; at < count; at++) {
+      const point = (end) => project(segments[end], segments[end + 1], segments[end + 2]);
+      ends.push([point(6 * at), point(6 * at + 3)]);
+    }
+    this.shown = ends;
+    const chosen = link.left.selected < 0 ? -1 : link.matchRow(link.left.selected);
+    const order = ends.map((_, at) => at).sort(
+      (one, other) => (
+        // the far ones first, the chosen one last
+        Number(link.segmentMatches[one] === chosen) - Number(link.segmentMatches[other] === chosen) || ends[other][0][2] + ends[other][1][2] - ends[one][0][2] - ends[one][1][2]
+      )
+    );
+    context.lineCap = "round";
+    const stroke = (at, ink, thick) => {
+      context.strokeStyle = ink;
+      context.lineWidth = thick;
+      context.beginPath();
+      context.moveTo(ends[at][0][0], ends[at][0][1]);
+      context.lineTo(ends[at][1][0], ends[at][1][1]);
+      context.stroke();
+    };
+    let selected = -1;
+    for (const at of order) {
+      if (link.segmentMatches[at] === chosen) {
+        stroke(at, "#fff", 6);
+        selected = at;
+      }
+      stroke(at, color(at), 2);
+    }
+    this.canvas.dataset.selected = String(selected);
+    context.fillStyle = "#ddd";
+    context.font = "11px system-ui, sans-serif";
+    const scaleText = byDistance ? `distance 0 (blue) to ${worst.toPrecision(2)} (red)` : `depth ${written(near)} (red) to ${written(far)} (blue)`;
+    context.fillText(scaleText, 8, height - 8);
+  }
+  /** Mark where the two cameras stand and the way they look. */
+  drawCameras(context, link, project) {
+    link.calibration?.origins.forEach(([x, y, z], index) => {
+      const at = project(x, y, z);
+      context.fillStyle = "#ddd";
+      context.strokeStyle = "#ddd";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(at[0], at[1], 4, 0, 2 * Math.PI);
+      context.fill();
+      context.font = "11px system-ui, sans-serif";
+      context.fillText(index === 0 ? "L" : "R", at[0] + 6, at[1] - 6);
+    });
+  }
+};
+
 // python/lsfm_analyzer/web/elements.ts
 function emit(from, name, detail) {
   from.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
 }
-function told(element) {
+function told(element, side) {
+  const named = side === void 0 ? {} : { side };
   return {
-    detected: (count) => emit(element, "lsfm-detect", { count }),
-    selected: (index, line) => emit(element, "lsfm-select", index < 0 ? { index } : { index, line })
+    detected: (count) => emit(element, "lsfm-detect", { count, ...named }),
+    selected: (index, line) => emit(element, "lsfm-select", index < 0 ? { index, ...named } : { index, line, ...named })
   };
+}
+function sideOf(element) {
+  const named = element.getAttribute("side");
+  return SIDES2.find((side) => side === named);
 }
 function upgrade(element, name) {
   if (Object.prototype.hasOwnProperty.call(element, name)) {
@@ -5732,7 +7689,9 @@ function registerElements() {
     #url = null;
     link = null;
     transport = null;
-    watchers = /* @__PURE__ */ new Set();
+    both = null;
+    watchers = /* @__PURE__ */ new Map();
+    pairWatchers = /* @__PURE__ */ new Set();
     constructor() {
       super();
       this.attachShadow({ mode: "open" }).innerHTML = "<style>:host { display: contents; }</style><slot></slot>";
@@ -5755,10 +7714,28 @@ function registerElements() {
     get lines() {
       return this.link?.lines.slice() ?? new Float64Array();
     }
-    /** Load an image file or its bytes, and detect. */
-    async load(data) {
+    /**
+     * The link of the session's pair of pictures, null without a url. It is
+     * made at the first call.
+     */
+    get pair() {
+      if (this.both === null && this.transport !== null) {
+        this.both = new PairLink(this.transport);
+        for (const side of SIDES2) {
+          this.both.side(side).listener = told(this, side);
+        }
+      }
+      return this.both;
+    }
+    /** Load an image file or its bytes, of a `side` of the pair, and detect. */
+    async load(data, side) {
       const bytes = data instanceof Blob ? await data.arrayBuffer() : data;
-      await this.bound().load(bytes);
+      if (side === void 0) {
+        await this.bound().load(bytes);
+      } else {
+        this.bound();
+        await this.pair.load(side, bytes);
+      }
     }
     detect() {
       return this.bound().detect();
@@ -5772,18 +7749,34 @@ function registerElements() {
       try {
         return await link.ask(header, buffers);
       } finally {
-        link.sync(false);
+        if (header.side === void 0 && this.both === null) {
+          link.sync(false);
+        } else {
+          this.pair.sync();
+        }
       }
     }
     /** Select a line, or none with -1. */
     select(line) {
       this.link?.select(line, false);
     }
-    /** Call `watcher` with the link now and whenever it is another one. */
-    watch(watcher) {
-      this.watchers.add(watcher);
-      watcher(this.link);
+    /**
+     * Call `watcher` with the link, of a `side` of the pair, now and whenever
+     * it is another one.
+     */
+    watch(watcher, side) {
+      this.watchers.set(watcher, side);
+      watcher(this.linkOf(side));
       return () => this.watchers.delete(watcher);
+    }
+    /** The same for the link of the pair. */
+    watchPair(watcher) {
+      this.pairWatchers.add(watcher);
+      watcher(this.pair);
+      return () => this.pairWatchers.delete(watcher);
+    }
+    linkOf(side) {
+      return side === void 0 ? this.link : this.pair?.side(side) ?? null;
     }
     connectedCallback() {
       upgrade(this, "url");
@@ -5811,6 +7804,7 @@ function registerElements() {
       this.transport?.close();
       this.transport = null;
       this.link = null;
+      this.both = null;
       if (url !== null) {
         try {
           this.transport = webSocketTransport(url);
@@ -5824,8 +7818,11 @@ function registerElements() {
         this.link = new SessionLink(this.transport);
         this.link.listener = told(this);
       }
-      for (const watcher of this.watchers) {
-        watcher(this.link);
+      for (const [watcher, side] of this.watchers) {
+        watcher(this.linkOf(side));
+      }
+      for (const watcher of this.pairWatchers) {
+        watcher(this.pair);
       }
     }
   }
@@ -5870,11 +7867,43 @@ function registerElements() {
       this.give(part, null);
       const session = this.closest("lsfm-session");
       if (session !== null) {
-        this.stop = session.watch((link) => this.bound(part, link));
+        this.stop = session.watch((link) => this.bound(part, link), sideOf(this));
       }
     }
     bound(part, link) {
       part.bind(link);
+    }
+  }
+  class PairElement extends HTMLElement {
+    view = null;
+    stop = () => {
+    };
+    connectedCallback() {
+      this.view ??= this.make();
+      this.stop();
+      const part = this.view;
+      const session = this.closest("lsfm-session");
+      this.stop = session?.watchPair((link) => part.bind(link)) ?? (() => {
+      });
+    }
+    disconnectedCallback() {
+      if (!this.isConnected) {
+        this.stop();
+        this.stop = () => {
+        };
+        this.view?.dispose();
+        this.view = null;
+      }
+    }
+  }
+  class MatchesElement extends PairElement {
+    make() {
+      return new MatchesPart(this);
+    }
+  }
+  class Lines3DElement extends PairElement {
+    make() {
+      return new Lines3DPart(this);
     }
   }
   class LinesElement extends ViewElement {
@@ -5986,6 +8015,8 @@ function registerElements() {
   customElements.define("lsfm-detector", DetectorElement);
   customElements.define("lsfm-tools", ToolsElement);
   customElements.define("lsfm-evaluation", EvaluationElement);
+  customElements.define("lsfm-matches", MatchesElement);
+  customElements.define("lsfm-lines3d", Lines3DElement);
 }
 function toolNames(text) {
   return text.split(",").map((name) => name.trim()).filter((name) => name !== "");
@@ -6050,10 +8081,56 @@ function linkFull(model, part) {
   full();
   return () => model.off("change:full", full);
 }
+function renderPair(model, box, name) {
+  const part = name === "matches" ? new MatchesPart(box) : new Lines3DPart(box);
+  const transport = widgetTransport(model);
+  const link = new PairLink(transport);
+  const traits = { left: "selected", right: "selected_right" };
+  const remove = [() => box.remove(), () => part.dispose()];
+  for (const side of SIDES2) {
+    const trait = traits[side];
+    link.side(side).listener = {
+      selected: (line) => {
+        model.set(trait, line);
+        model.save_changes();
+      }
+    };
+    const follow2 = () => link.side(side).select(Number(model.get(trait)), false);
+    model.on(`change:${trait}`, follow2);
+    remove.push(() => model.off(`change:${trait}`, follow2));
+    link.side(side).subscribe((what) => {
+      if (what === "lines") {
+        follow2();
+      }
+    });
+  }
+  const reload = (content) => {
+    if (content.refresh === true) {
+      link.sync();
+    } else if ("changed" in content && !transport.sent(content.changed)) {
+      if (content.pair === true) {
+        link.readSoon();
+      } else {
+        link.side(content.side).sync(content.edited === true);
+      }
+    }
+  };
+  model.on("msg:custom", reload);
+  remove.push(
+    () => model.off("msg:custom", reload),
+    () => transport.close()
+  );
+  part.bind(link);
+  return () => remove.reverse().forEach((step) => step());
+}
 function renderPart({ model, el }) {
   const box = document.createElement("div");
   box.style.height = `${Number(model.get("height"))}px`;
   el.append(box);
+  const name = model.get("_part");
+  if (name === "matches" || name === "lines3d") {
+    return renderPair(model, box, name);
+  }
   const kinds = {
     lines: LinesPart,
     surface: SurfacePart,
@@ -6095,16 +8172,16 @@ function renderPart({ model, el }) {
       model.set("selected", line);
       model.save_changes();
     };
-    const follow = () => current?.select(Number(model.get("selected")), false);
+    const follow2 = () => current?.select(Number(model.get("selected")), false);
     give();
     if (part instanceof ProfilePart) {
       remove.push(linkFull(model, part));
     }
     model.on("change:data", give);
-    model.on("change:selected", follow);
+    model.on("change:selected", follow2);
     remove.push(
       () => model.off("change:data", give),
-      () => model.off("change:selected", follow)
+      () => model.off("change:selected", follow2)
     );
   } else {
     const transport = widgetTransport(model);
@@ -6128,7 +8205,7 @@ function renderPart({ model, el }) {
       }
     });
     link.show(String(model.get("layer")));
-    const follow = () => link.select(Number(model.get("selected")), false);
+    const follow2 = () => link.select(Number(model.get("selected")), false);
     const layer = () => link.show(String(model.get("layer")));
     const reload = (content) => {
       if (content.refresh === true) {
@@ -6137,7 +8214,7 @@ function renderPart({ model, el }) {
         link.sync(content.edited === true);
       }
     };
-    model.on("change:selected", follow);
+    model.on("change:selected", follow2);
     model.on("change:layer", layer);
     model.on("msg:custom", reload);
     if (part instanceof ToolsPart) {
@@ -6182,7 +8259,7 @@ function renderPart({ model, el }) {
       remove.push(() => model.off("change:arrows", arrows));
     }
     remove.push(
-      () => model.off("change:selected", follow),
+      () => model.off("change:selected", follow2),
       () => model.off("change:layer", layer),
       () => model.off("msg:custom", reload),
       () => transport.close()
@@ -6635,6 +8712,14 @@ var Viewer = class {
     this.buildSliders();
     this.buildDisplay();
     this.buildArrows();
+    this.comparing = new Compare({
+      root,
+      ask: (header) => this.ask(header),
+      apply: (requests) => this.applySettings(requests),
+      draw: (name, parts) => this.canvas.setExtra(name, parts),
+      // the graph is of the lines as the session holds them
+      settled: () => this.changeable() && this.editing === 0
+    });
     this.buildTabs();
     this.buildMove();
     this.buildActions();
@@ -6806,6 +8891,7 @@ var Viewer = class {
   arrowsShown = null;
   arrows;
   evaluation;
+  comparing;
   surface;
   /**
    * Read what a session offers and what it is set to, and the image it holds if
@@ -6937,7 +9023,25 @@ var Viewer = class {
   }
   dispose() {
     this.listener = {};
+    this.comparing.dispose();
     this.canvas.dispose();
+  }
+  /** Change the settings as the tab `Compare` asks, then show them anew. */
+  async applySettings(requests) {
+    this.dropMove();
+    this.preset.value = "";
+    let failure;
+    try {
+      for (const request of requests) {
+        await this.ask(request);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    await this.read("show");
+    if (failure !== void 0) {
+      this.report(failure, false);
+    }
   }
   async setDetector() {
     this.dropMove();
@@ -7132,6 +9236,8 @@ var Viewer = class {
       this.built,
       (name, value) => void this.setParameter(name, value)
     );
+    const detectors = [...this.detector.options].map((option) => option.value);
+    this.comparing.offer(detectors, this.detector.value, this.parameters);
   }
   find(name) {
     return this.root.querySelector(`[data-testid="${name}"]`);
@@ -7247,6 +9353,7 @@ var Viewer = class {
     this.showProperties();
     this.evaluation.update();
     this.results.update();
+    this.comparing.update();
   }
   busy() {
     return this.detecting || this.pending > 0 || this.wanted;
@@ -7318,6 +9425,9 @@ var Viewer = class {
     this.selected = -1;
     this.results.dropLines(this.detected);
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     this.showEditing();
     if (dropped) {
       this.listener.dropped?.(stale);
@@ -7357,6 +9467,9 @@ var Viewer = class {
       this.results.dropLines(true);
     }
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
       this.listener.moved?.(line, Array.from(values));
@@ -7401,6 +9514,7 @@ var Viewer = class {
       this.showBusy();
       this.evaluation.update();
       this.results.update();
+      this.comparing.update();
     }
   }
   /** Read the lines again after a change that an error has cut short. */
@@ -7512,6 +9626,7 @@ var Viewer = class {
           const evaluating = chosen.id === "tab-evaluate";
           this.root.querySelector(".app").classList.toggle("evaluating", evaluating);
           this.evaluation.open(evaluating);
+          this.comparing.open(chosen.id === "tab-compare");
         }
         if (chosen.id.startsWith("show-")) {
           this.find("full-switch").hidden = this.surfaceOpen();
@@ -7876,6 +9991,7 @@ var Viewer = class {
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+    this.comparing.imageChanged();
   }
   /**
    * Bring the image's colors to the canvas where they are asked for. While a
@@ -8155,7 +10271,11 @@ function mount(element, transport, listener = {}) {
   } catch (error) {
     root.querySelector('[data-testid="error"]').textContent = String(error);
   }
-  transport.follow?.((edited) => viewer?.sync(edited));
+  transport.follow?.((notice) => {
+    if (ownNotice(notice)) {
+      viewer?.sync(notice.edited === true);
+    }
+  });
   return {
     reload: () => viewer?.reload(),
     sync: (edited = false) => viewer?.sync(edited),
@@ -8188,7 +10308,7 @@ function render({ model, el }) {
     model.set("selected", line);
     model.save_changes();
   };
-  const follow = () => view.select(Number(model.get("selected")));
+  const follow2 = () => view.select(Number(model.get("selected")));
   const reload = (content) => {
     if (content.refresh === true) {
       view.reload();
@@ -8196,10 +10316,10 @@ function render({ model, el }) {
       view.sync(content.edited === true);
     }
   };
-  model.on("change:selected", follow);
+  model.on("change:selected", follow2);
   model.on("msg:custom", reload);
   return () => {
-    model.off("change:selected", follow);
+    model.off("change:selected", follow2);
     model.off("msg:custom", reload);
     transport.close();
     view.dispose();

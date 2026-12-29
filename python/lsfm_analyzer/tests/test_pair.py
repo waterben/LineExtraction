@@ -115,6 +115,21 @@ def test_a_matcher_or_value_it_does_not_know_is_refused(
         pair.match(matcher, **settings)
 
 
+def test_stereo_matching_needs_one_preprocessing_scale() -> None:
+    pair = detected_pair()
+    pair.right.set_preprocessing(scale=2)
+    pair.right.detect()
+
+    with pytest.raises(AnalyzerError, match="same preprocessing scale"):
+        pair.match("stereo")
+
+    # the others compare no rows, and equal scales are fine
+    pair.match("lbd")
+    pair.left.set_preprocessing(scale=2)
+    pair.left.detect()
+    assert len(pair.match("stereo").pairs) >= 8
+
+
 def test_every_matcher_lists_its_values() -> None:
     listed = Pair().matchers()
 

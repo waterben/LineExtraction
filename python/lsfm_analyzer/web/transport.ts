@@ -16,10 +16,12 @@ export interface Reply {
 export interface Transport {
   request(header: Header, buffers?: readonly ArrayBuffer[]): Promise<Reply>;
   /**
-   * Call `changed` whenever something else has changed the session, where the
-   * transport hears of that; `edited` says that a selected line can be kept.
+   * Call `changed` whenever something else has changed the session or a pair,
+   * where the transport hears of that. The notice's `edited` says that a
+   * selected line can be kept, `side` names the picture of a pair and `pair`
+   * says that the change lies between the two.
    */
-  follow?(changed: (edited: boolean) => void): void;
+  follow?(changed: (notice: Header) => void): void;
 }
 
 /** A transport that holds something to give back. */
@@ -68,13 +70,13 @@ export function webSocketTransport(url: string): ClosableTransport {
   });
   opened.catch(() => {}); // each request reports it
 
-  let followed: (edited: boolean) => void = () => {};
+  const followers: ((notice: Header) => void)[] = [];
   socket.onmessage = (event: MessageEvent<string | ArrayBuffer>) => {
     if (typeof event.data === "string") {
       const header = JSON.parse(event.data) as Header;
       // a server that shares its session tells of what others change
       if (header.changed !== undefined && header.id === undefined) {
-        followed(header.edited === true);
+        followers.forEach((changed) => changed(header));
         return;
       }
       arriving = { header, buffers: [] };
@@ -95,7 +97,7 @@ export function webSocketTransport(url: string): ClosableTransport {
   return {
     close: () => socket.close(),
     follow: (changed) => {
-      followed = changed;
+      followers.push(changed);
     },
     async request(header, buffers = []) {
       // requests wait here in the order of the calls, and are sent in it
@@ -114,6 +116,11 @@ export function webSocketTransport(url: string): ClosableTransport {
       return answered;
     },
   };
+}
+
+/** Whether a notice is of the session that requests without a side act on. */
+export function ownNotice(notice: Header): boolean {
+  return notice.pair !== true && notice.side !== "right";
 }
 
 /** The model of a notebook widget, as anywidget hands it to `render`. */

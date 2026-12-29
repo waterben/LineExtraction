@@ -33,7 +33,7 @@ pull request description, not an ADR.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [0100](0100-analyzer-request-interface.md) | Every front end of the analyzer talks to it in headers and buffers | Accepted; extended by ADR 0104 |
+| [0100](0100-analyzer-request-interface.md) | Every front end of the analyzer talks to it in headers and buffers | Accepted; extended by ADR 0104 and ADR 0109 |
 | [0101](0101-analyzer-front-end.md) | The analyzer's front end is one script in a wheel of its own, with two hosts | Accepted; superseded in part by [ADR 0105](0105-analyzer-front-end-bundle.md) |
 | [0102](0102-analyzer-tools.md) | A tool of the analyzer returns data and never draws | Accepted; extended by ADR 0106 |
 | [0103](0103-analyzer-detectors.md) | Contrib detectors reach the analyzer by entry points, never by import | Accepted |
@@ -42,3 +42,5 @@ pull request description, not an ADR.
 | [0106](0106-analyzer-tool-results.md) | A tool of the analyzer shows results as data of fixed kinds | Accepted |
 | [0107](0107-analyzer-views.md) | The analyzer's parts are elements that share one link to a session | Accepted |
 | [0108](0108-analyzer-stereo-pair.md) | A pair of pictures is two sessions of the analyzer and what lies between them | Accepted |
+| [0109](0109-analyzer-jobs.md) | Long work of the analyzer runs as a job that front ends poll | Accepted |
+| [0110](0110-analyzer-pair-page.md) | The page reaches a pair through the session's connection, a side per request | Accepted |
