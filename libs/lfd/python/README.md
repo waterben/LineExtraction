@@ -8,7 +8,8 @@ This module provides a complete line feature matching pipeline:
 
 - **Descriptors** — LBD (Line Band Descriptor) and LR (Left-Right) descriptors
 - **Creators** — `FdcLBD` and `FdcGenericLR` for computing descriptors from gradient images
-- **Matchers** — `BruteForceLBD` and `BruteForceLR` with k-NN, radius, and best-match queries
+- **Matchers** — `BruteForceLBD` and `BruteForceLR` with k-NN, radius, and best-match queries,
+  and `PairwiseLineMatcher`, which keeps candidates whose lines are arranged alike
 - **Filters** — `GlobalRotationFilter` and `StereoLineFilter` for outlier rejection
 - **Line graphs** — `LineGraphDescriptor` and `LineGraphMatcher` describe and match
   segments by the segments around them
@@ -88,6 +89,7 @@ for m in sorted(matches, key=lambda m: m.distance)[:10]:
 |-------|----------------|----------|
 | `BruteForceLBD` | `FdLBD` | best, k-NN, radius, filter-based training |
 | `BruteForceLR` | `LRDescriptor` | best, k-NN, radius |
+| `PairwiseLineMatcher` | `FdLBD` | picks matches from candidate pairs by the lines' layout |
 
 ### Filters
 
@@ -210,6 +212,26 @@ slf = le_lfd.StereoLineFilter(height=480, angle_th=30.0, min_y_overlap=0.6)
 slf.train(segments_left, segments_right)
 matcher.train_filtered_stereo(query_desc, target_desc, slf)
 ```
+
+### Pairwise Matcher
+
+`PairwiseLineMatcher` is the graph matching of Zhang and Koch (2013). It takes
+candidate pairs, for example the k nearest of a brute-force matcher, and keeps
+the largest group whose lines lie to each other in both pictures alike:
+
+```python
+matcher = le_lfd.BruteForceLBD()
+matcher.train(query_desc, target_desc)
+candidates = matcher.knn(2)
+found = le_lfd.PairwiseLineMatcher().match(
+    segments_left, segments_right, query_desc, target_desc, candidates
+)
+```
+
+Candidates with a descriptor distance above 0.35 are dropped, each line is
+matched at most once, and a single candidate never becomes a match. Time and
+memory grow with the square of the number of candidates. A candidate that names
+a line that does not exist raises `IndexError`.
 
 ## Filtering
 

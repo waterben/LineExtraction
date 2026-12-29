@@ -39,5 +39,5 @@ Click a line in the image or in the table. Its [profile](line-profile.md) and
 4. Evaluate again. The [inspector](inspector.md) compares line by line what has
    changed.
 
-To compare two detectors, evaluate one, choose the other under `detector` and
-evaluate again: each choice detects anew.
+To see several detectors side by side, or to search a detector's parameters,
+use the tab [Compare](compare.md).

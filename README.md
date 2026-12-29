@@ -122,6 +122,9 @@ See the [apps documentation](apps/README.md) for details.
   widget or in an element of another page
 - Line tools such as optimizing and joining, a 3D quality surface, line profiles
   and evaluation against ground truth
+- Detector comparison, a search for a detector's best parameters against ground
+  truth and the graph of connected lines
+- Two pictures: their matched lines side by side and the 3D lines of the matches
 - MIT licensed, in the wheel `lsfm-analyzer`
   ([install](python/lsfm_analyzer/README.md#install)), which starts with the
   command `lsfm-analyzer`

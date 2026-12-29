@@ -23,6 +23,7 @@
 #include <lfd/GenericDescriptor.hpp>
 #include <lfd/GlobalRotationFilter.hpp>
 #include <lfd/LRDescriptor.hpp>
+#include <lfd/PairwiseLineMatcher.hpp>
 #include <lfd/StereoLineFilter.hpp>
 #include <lfd/StereoLineMatcher.hpp>
 #include <pybind11/numpy.h>
@@ -107,6 +108,10 @@ using BFMatcherOCVLBD = FmBruteForce<FT, OCVLBD<FT>>;
 /// @brief DescriptorMatch type alias.
 template <class FT>
 using DMatch = DescriptorMatch<FT>;
+
+/// @brief PairwiseLineMatcher for LBD descriptors.
+template <class FT>
+using PLMatcherLBD = PairwiseLineMatcher<FT, LBD<FT>>;
 
 /// @brief DescriptorMatch vector.
 template <class FT>
@@ -708,6 +713,32 @@ void bind_lfd_matchers(py::module_& m, const std::string& suffix) {
               return result;
             },
             py::arg("query"), py::arg("match"), "Find single best match per query (static, no graph stored).");
+  }
+
+  // --- PairwiseLineMatcher ---
+  {
+    const std::string cls = "PairwiseLineMatcher" + suffix;
+    py::class_<PLMatcherLBD<FT>>(m, cls.c_str(),
+                                 ("Matcher that keeps the candidates whose lines are arranged alike" + suffix +
+                                  ".\n\n"
+                                  "The graph matching of Zhang and Koch (2013). Candidates with a descriptor\n"
+                                  "distance above 0.35 are dropped, each line is matched at most once, and a\n"
+                                  "single candidate never becomes a match. Time and memory grow with the\n"
+                                  "square of the number of candidates.")
+                                     .c_str())
+        .def(py::init<>(), "Construct the matcher.")
+        .def(
+            "match",
+            [](const PLMatcherLBD<FT>& self, const LSVec<FT>& left, const LSVec<FT>& right, const LBDVec<FT>& dsc_left,
+               const LBDVec<FT>& dsc_right, DMatchVec<FT> candidates) {
+              DMatchVec<FT> result;
+              self.match1D(left, right, dsc_left, dsc_right, candidates, result);
+              return result;
+            },
+            py::arg("left"), py::arg("right"), py::arg("dsc_left"), py::arg("dsc_right"), py::arg("candidates"),
+            py::call_guard<py::gil_scoped_release>(),
+            "Choose matches from the candidate pairs, the most consistent one first.\n\n"
+            "Raises IndexError for a candidate that names a line or descriptor that does not exist.");
   }
 }
 

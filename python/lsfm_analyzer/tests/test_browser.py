@@ -45,17 +45,20 @@ from lsfm_analyzer import (
     Picture,
     Plot,
     Series,
+    Pair,
     Session,
     Table,
     Tool,
     ToolResult,
     ToolView,
+    compare,
     server,
 )
 from lsfm_analyzer.views import (
     EvaluationView,
     LineTable,
     LineView,
+    MatchesView,
     ProfileView,
     ToolPanel,
 )
@@ -1539,6 +1542,11 @@ class TestGuides:
         ):
             _line_tool(page, name).locator("summary").click()
             assert title(f"guide-{guide}") == name
+        _part(page, "tab-compare").click()
+        _part(page, "guide-compare").first.click()  # one in each of its two boxes
+        expect(_part(page, "guide-panel").locator("h2")).to_have_text(
+            "Comparing and searching"
+        )
         _part(page, "tab-evaluate").click()
         assert title("guide-scores") == "Scores against ground truth"
         assert title("guide-inspector") == "Ground truth inspector"
@@ -5535,6 +5543,359 @@ class TestLiveView:
         assert text == live.session.csv()
 
 
+def _compare_tab(page: _Holder) -> None:
+    _part(page, "tab-compare").click()
+    expect(_part(page, "panel-compare")).to_be_visible()
+
+
+def _choose_detectors(page: _Holder, names: tuple[str, ...]) -> None:
+    _part(page, "compare-none").click()
+    for name in names:
+        _part(page, "compare-detectors").get_by_label(name, exact=True).check()
+
+
+class TestCompare:
+    def test_detectors_are_compared_drawn_and_used(self, page: Page) -> None:
+        _with_truth(page)
+        _compare_tab(page)
+        _choose_detectors(page, ("LsdCC", "LsdEL"))
+        session = _session()
+        session.load_ground_truth(_truth_csv(_truth_rows()))
+        first, second = compare(session, ["LsdCC", "LsdEL"])
+
+        _part(page, "compare-start").click()
+
+        expect(_part(page, "compare-status")).to_have_text("Ran 2 of 2.")
+        row = _part(page, "compare-entry-1")
+        expect(row.locator("td").nth(1)).to_have_text(str(len(second.lines)))
+        assert first.evaluation is not None
+        expect(_part(page, "compare-entry-0").locator("td").nth(3)).to_have_text(
+            f"{first.evaluation.f1:.3f}"
+        )
+        canvas = _part(page, "canvas")
+        row.get_by_role("checkbox").check()
+        expect(canvas).to_have_attribute(
+            "data-extra-comparison", str(len(second.lines))
+        )
+        row.get_by_role("button", name="Use").click()
+        expect(_part(page, "detector")).to_have_value("LsdEL")
+        _count(page, len(second.lines))
+
+        # another image has nothing to do with what was compared
+        _load(page, _textured())
+        expect(canvas).not_to_have_attribute("data-extra-comparison", re.compile("."))
+        expect(row.get_by_role("checkbox")).to_be_disabled()
+        expect(_part(page, "compare-status")).to_have_text("Of an image shown before.")
+
+    def test_a_running_comparison_is_cancelled(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _load(page)
+        _compare_tab(page)
+        release = _hold(monkeypatch, "detect")
+        _part(page, "compare-start").click()
+        expect(_part(page, "compare-cancel")).to_be_enabled()
+        expect(_part(page, "search-start")).to_be_disabled()
+        _part(page, "compare-cancel").click()
+        page.wait_for_timeout(200)
+        release.set()
+        expect(_part(page, "compare-status")).to_contain_text("Cancelled")
+        expect(_part(page, "compare-start")).to_be_enabled()
+
+    def test_a_search_is_run_and_its_best_applied(self, page: Page) -> None:
+        _with_truth(page)
+        _compare_tab(page)
+        expect(_part(page, "search-detector")).to_have_text("LsdCC")
+        # the parameters arrive after the detector's name
+        expect(_part(page, "search-on-edge_min_pixels")).to_be_checked()
+        for box in _part(page, "search-space").get_by_role("checkbox").all():
+            box.uncheck()
+        _part(page, "search-on-edge_min_pixels").check()
+        _part(page, "search-low-edge_min_pixels").fill("5")
+        _part(page, "search-high-edge_min_pixels").fill("500")
+        _part(page, "search-step-edge_min_pixels").fill("495")
+        _part(page, "search-strategy").select_option("grid")
+
+        _part(page, "search-start").click()
+
+        expect(_part(page, "search-status")).to_have_text("Ran 2 of 2.")
+        expect(_part(page, "search-baseline")).to_contain_text("current: ")
+        best = _part(page, "search-trial-0")
+        expect(best).to_contain_text("edge_min_pixels 5")
+        best.get_by_role("button", name="Apply").click()
+        _part(page, "tab-detect").click()
+        expect(_part(page, "param-edge_min_pixels")).to_have_value("5")
+        _settled(page)
+
+    def test_the_line_graph_and_the_edge_segments_are_shown(self, page: Page) -> None:
+        _load(page)
+        canvas = _part(page, "canvas")
+        _part(page, "display-summary").click()
+        _part(page, "show-graph").check()
+        session = _session()
+        session.detect()
+        graph = session.line_graph()
+        nodes = sum(kind != "Endpoint" for kind in graph.types)
+        expect(canvas).to_have_attribute(
+            "data-extra-graph", str(len(graph.links) + nodes)
+        )
+        expect(_part(page, "graph-legend")).to_contain_text("between edges")
+        _part(page, "show-graph").uncheck()
+        expect(canvas).not_to_have_attribute("data-extra-graph", re.compile("."))
+
+        _part(page, "detector").select_option("LsdEL")
+        _settled(page)
+        _part(page, "layer").select_option("edge_segments")
+        expect(canvas).to_have_attribute("data-shown", "edge_segments")
+
+
+def _moved() -> NDArray[np.uint8]:
+    """The right picture to :func:`_pixels`, 8 pixels to the left of it."""
+    return np.roll(_pixels(), -8, axis=1)
+
+
+def _in_pair(page: _Holder, side: str, line: NDArray[np.float64]) -> None:
+    """Click the middle of a line in one of the two pictures of a pair."""
+    canvas = _part(page, "pictures")
+    box = canvas.bounding_box()
+    assert box is not None
+    half = (box["width"] - 12) / 2
+    scale = min(half / _WIDTH, box["height"] / _HEIGHT)
+    x = (line[0] + line[2]) / 2 + 0.5 - _WIDTH / 2
+    y = (line[1] + line[3]) / 2 + 0.5 - _HEIGHT / 2
+    left = half + 12 if side == "right" else 0
+    canvas.click(
+        position={"x": left + half / 2 + x * scale, "y": box["height"] / 2 + y * scale}
+    )
+
+
+def _pair_settled(page: _Holder) -> None:
+    for name in ("lsfm-matches", "lsfm-lines3d"):
+        expect(page.locator(name)).to_have_attribute("data-busy", "false")
+
+
+def _states_matches(view: _Holder, matches: int) -> None:
+    """Wait until the view of the two pictures states this many matches.
+
+    :param view: What holds that view alone, as ``lsfm-lines3d`` counts too.
+    """
+    expect(_part(view, "count")).to_contain_text(f"{matches} matches")
+
+
+@contextmanager
+def _pair_page(
+    browser: Browser, serving: server.BackgroundServer, *, load: bool = True
+) -> Iterator[Page]:
+    """The page of two pictures, which has to get through without an error."""
+    context = browser.new_context(viewport={"width": 1300, "height": 950})
+    page = context.new_page()
+    page.set_default_timeout(15_000)
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on(
+        "console",
+        lambda message: (
+            errors.append(message.text) if message.type == "error" else None
+        ),
+    )
+    page.goto(f"{serving.url}pair#token={serving.token}")
+    if load:
+        for side, pixels in (("left", _pixels()), ("right", _moved())):
+            _part(page, f"drop-{side}").set_input_files(
+                {"name": f"{side}.png", "mimeType": "image/png", "buffer": _png(pixels)}
+            )
+        expect(_part(page, "match")).to_be_enabled()
+    yield page
+    context.close()
+    assert errors == []
+
+
+def _served_pair() -> Pair:
+    pair = Pair()
+    pair.left.load_image(_pixels())
+    pair.right.load_image(_moved())
+    pair.detect()
+    return pair
+
+
+class TestPair:
+    """The page of two pictures: the matched lines and their 3D lines."""
+
+    def test_matches_are_selected_joined_and_removed(
+        self, browser: Browser, running: server.BackgroundServer
+    ) -> None:
+        with _pair_page(browser, running) as page:
+            pictures = _part(page, "pictures")
+            expect(pictures).to_have_attribute("data-lines", "24")
+            expect(_part(page, "choose-left")).to_be_hidden()
+            _part(page, "match").click()
+            _pair_settled(page)
+            _states_matches(page.locator("lsfm-matches"), 12)
+            expect(pictures).to_have_attribute("data-links", "12")
+            lines = _served_pair().left.lines
+            assert lines is not None
+
+            # a line is selected with its partner
+            _in_pair(page, "left", lines[4])
+            expect(pictures).to_have_attribute("data-selected", "4:4")
+            expect(_part(page, "join")).to_be_disabled()
+            _part(page, "remove").click()
+            _states_matches(page.locator("lsfm-matches"), 11)
+            _pair_settled(page)
+            expect(_part(page, "remove")).to_be_disabled()
+
+            # two lines without a partner are joined by hand
+            _in_pair(page, "left", lines[4])
+            expect(pictures).to_have_attribute("data-selected", "4:4")
+            _part(page, "join").click()
+            _states_matches(page.locator("lsfm-matches"), 12)
+            expect(
+                page.locator("lsfm-matches").locator('[data-testid="count"]')
+            ).to_contain_text("matched by hand")
+
+            with page.expect_download() as download:
+                _part(page, "matches-csv").click()
+            assert download.value.suggested_filename == "matches.csv"
+            rows = download.value.path().read_text(encoding="utf-8").splitlines()
+            assert len(rows) == 13
+
+    def test_a_line_without_a_match_offers_no_removal(self, browser: Browser) -> None:
+        pair = _served_pair()
+        pair.set_matches([[0, 0]])
+        with server.BackgroundServer(port=0, pair=pair) as serving:
+            with _pair_page(browser, serving, load=False) as page:
+                _states_matches(page.locator("lsfm-matches"), 1)
+                lines = pair.left.lines
+                assert lines is not None
+                _in_pair(page, "left", lines[4])
+                expect(_part(page, "pictures")).to_have_attribute(
+                    "data-selected", "4:-1"
+                )
+                expect(_part(page, "remove")).to_be_disabled()
+
+    def test_the_3d_lines_are_computed_and_selected(
+        self, browser: Browser, running: server.BackgroundServer
+    ) -> None:
+        with _pair_page(browser, running) as page:
+            space = page.locator("lsfm-lines3d")
+            count = space.locator('[data-testid="count"]')
+            expect(count).to_contain_text("No calibration")
+            _part(page, "match").click()
+            _states_matches(page.locator("lsfm-matches"), 12)
+            space.locator("summary").click()
+            expect(_part(page, "cx")).to_have_value("159.5")
+            _part(page, "focal").fill("400")
+            _part(page, "baseline").fill("1")
+            _part(page, "calibrate").click()
+            space.locator("summary").click()
+            expect(count).to_contain_text("Ready to reconstruct")
+
+            _part(page, "reconstruct").click()
+
+            # the six upright lines; the level ones are along the epipolar line
+            expect(count).to_contain_text("6 3D lines, 6 without (6 along the epipolar")
+            expect(_part(page, "space")).to_have_attribute("data-lines", "6")
+            lines = _served_pair().left.lines
+            assert lines is not None
+            _in_pair(page, "left", lines[4])
+            expect(count).to_contain_text("selected: depth 50.0 to 50.0")
+            _in_pair(page, "left", lines[1])
+            expect(count).to_contain_text("selected has no 3D line: epipolar")
+            _part(page, "front").click()
+            _part(page, "color").select_option("distance")
+            with page.expect_download() as download:
+                _part(page, "obj").click()
+            assert download.value.suggested_filename == "lines3d.obj"
+            text = download.value.path().read_text(encoding="utf-8")
+            assert text.startswith("v ")
+
+    def test_a_scaled_picture_is_calibrated_in_its_loaded_pixels(
+        self, browser: Browser, running: server.BackgroundServer
+    ) -> None:
+        with _pair_page(browser, running) as page:
+            left = page.locator('lsfm-detector[side="left"]')
+            field = left.locator('[data-testid="scale"]')
+            field.fill("2")
+            field.blur()
+            _pair_settled(page)
+            _part(page, "match").click()
+            space = page.locator("lsfm-lines3d")
+            count = space.locator('[data-testid="count"]')
+            _pair_settled(page)
+            space.locator("summary").click()
+            expect(_part(page, "cx")).to_have_value("159.5")
+            _part(page, "focal").fill("400")
+            _part(page, "baseline").fill("1")
+            _part(page, "calibrate").click()
+            space.locator("summary").click()
+
+            _part(page, "reconstruct").click()
+
+            expect(_part(page, "space")).not_to_have_attribute("data-lines", "0")
+            expect(count).not_to_contain_text("No calibration")
+
+    def test_a_setting_of_one_picture_detects_it_anew(
+        self, browser: Browser, running: server.BackgroundServer
+    ) -> None:
+        with _pair_page(browser, running) as page:
+            _part(page, "match").click()
+            _states_matches(page.locator("lsfm-matches"), 12)
+            left = page.locator('lsfm-detector[side="left"]')
+
+            field = left.locator('[data-testid="param-edge_min_pixels"]')
+            field.fill("100")
+            field.blur()
+
+            # the sides of the two smaller rectangles are shorter than that
+            expect(_part(page, "pictures")).to_have_attribute("data-lines", "16")
+            expect(
+                page.locator("lsfm-matches").locator('[data-testid="count"]')
+            ).to_contain_text("not matched · left 4 lines, right 12 lines")
+
+    def test_what_a_script_does_with_a_served_pair_is_shown(
+        self, browser: Browser
+    ) -> None:
+        pair = _served_pair()
+        with server.BackgroundServer(port=0, pair=pair) as serving:
+            with _pair_page(browser, serving, load=False) as page:
+                pictures = _part(page, "pictures")
+                expect(pictures).to_have_attribute("data-lines", "24")
+
+                pair.match()
+                _states_matches(page.locator("lsfm-matches"), 12)
+                pair.set_matches([[0, 0], [1, 1]])
+                _states_matches(page.locator("lsfm-matches"), 2)
+
+                _part(page, "match").click()
+                _states_matches(page.locator("lsfm-matches"), 12)
+                found = pair.matches
+                assert found is not None and len(found.pairs) == 12
+
+    def test_the_views_of_a_pair_work_in_a_notebook(self, page: Page) -> None:
+        pair = _served_pair()
+        view = MatchesView(pair)
+        notebook = _Notebook(page, view, more=("_part", "height", "selected_right"))
+        shown = notebook.show()
+        pictures = _part(shown, "pictures")
+        expect(pictures).to_have_attribute("data-lines", "24")
+
+        _part(shown, "match").click()
+        _wait_for(page, lambda: pair.matches is not None)
+        _states_matches(shown, 12)
+        lines = pair.left.lines
+        assert lines is not None
+        _in_pair(shown, "left", lines[4])
+        _wait_for(page, lambda: (view.selected, view.selected_right) == (4, 4))
+
+        view.selected, view.selected_right = 2, 2
+        notebook.flush()
+        expect(pictures).to_have_attribute("data-selected", "2:2")
+
+        pair.remove_match(2)
+        notebook.flush()
+        _states_matches(shown, 11)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
 
@@ -6202,6 +6563,40 @@ class TestPanels:
             script.move_line(0, shift=3.0)
 
             expect(_panel(page, "evaluation", "scores")).to_be_hidden()
+
+    def test_a_late_score_stays_with_the_session_the_panel_has_left(
+        self, browser: Browser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        script = _session()
+        lines = script.detect()
+        release = _hold(monkeypatch, "evaluate")
+        layout = (
+            _PANELS_PAGE + '<lsfm-session id="other" url="{address}"></lsfm-session>'
+        )
+        with _parts_page(browser, script, layout) as (page, sent):
+            _lines_view(page, len(lines))
+            _panel(page, "evaluation", "truth-file").set_input_files(
+                {
+                    "name": "truth.csv",
+                    "mimeType": "text/csv",
+                    "buffer": _truth_csv(_truth_rows()),
+                }
+            )
+            _panel(page, "evaluation", "evaluate").click()
+            _wait_for(page, lambda: _asked(sent, "evaluate") == 1)
+
+            page.evaluate("""() => document.getElementById("other")
+                    .append(document.querySelector("lsfm-evaluation"))""")
+            release.set()
+
+            # the panel is in its new place and both sessions have answered
+            expect(_panel(page, "evaluation", "evaluate")).to_be_enabled()
+            expect(page.locator("lsfm-evaluation")).to_have_attribute(
+                "data-busy", "false"
+            )
+            expect(_panel(page, "evaluation", "scores")).to_be_hidden()
+            canvas = page.locator('lsfm-lines [data-testid="canvas"]')
+            assert canvas.get_attribute("data-colors") is None
 
     def test_a_long_table_keeps_its_height_and_its_rows_in_view(
         self, page: Page

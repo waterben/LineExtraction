@@ -242,6 +242,22 @@ py_binary(
     ],
 )
 
+# Line matching and 3D lines of the line analyzer's stereo pair on Middlebury
+# Usage:
+#   bazel run -c opt //evaluation/python:stereo_lines_report -- \
+#       --data $PWD/resources/datasets/MDB/MiddEval3-Q --truth <disp0GT folder>
+py_binary(
+    name = "stereo_lines_report",
+    srcs = ["tools/stereo_lines_report.py"],
+    main = "tools/stereo_lines_report.py",
+    deps = [
+        "//python/lsfm",
+        "//python/lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
 # 3D line reconstruction benchmark — stereo triangulation evaluation on MDB
 # Usage:
 #   bazel run //evaluation/python:reconstruction_benchmark

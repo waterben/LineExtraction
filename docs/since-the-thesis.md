@@ -24,9 +24,12 @@ To repeat a figure of the thesis exactly, use that release.
 - **Color gradient:** `ColorSobelDerivative` finds edges between two colors of the same
   brightness ([101](https://github.com/waterben/LineExtraction/pull/101)).
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
-  its own, with a guide beside each part, compares detectors and searches their settings on marked photos
+  its own, with a guide beside each part, compares detectors, searches their settings
+  on marked photos and draws which lines are connected
   ([its README](../python/lsfm_analyzer/README.md),
-  [147](https://github.com/waterben/LineExtraction/pull/147)). Its lines and 3D quality
+  [147](https://github.com/waterben/LineExtraction/pull/147),
+  [158](https://github.com/waterben/LineExtraction/pull/158),
+  [168](https://github.com/waterben/LineExtraction/pull/168)). Its lines and 3D quality
   surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
   in a page or a notebook
   ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile
@@ -39,10 +42,15 @@ To repeat a figure of the thesis exactly, use that release.
   search that joins the pieces of a line
   ([library README](../libs/algorithm/README.md),
   [141](https://github.com/waterben/LineExtraction/pull/141)).
-- **Stereo reconstruction in Python:** `reconstruct_lines_stereo` matches and
-  triangulates the lines of a stereo pair
+- **[Stereo reconstruction in Python](concepts/stereo-lines.md):**
+  `reconstruct_lines_stereo` and the analyzer's `Pair` match and triangulate the lines
+  of a stereo pair, which the [Line Analyzer shows in the
+  browser](../python/lsfm_analyzer/README.md#in-the-browser): the matches in the two
+  pictures and the 3D lines
   ([36](https://github.com/waterben/LineExtraction/pull/36),
-  [121](https://github.com/waterben/LineExtraction/pull/121)).
+  [121](https://github.com/waterben/LineExtraction/pull/121),
+  [159](https://github.com/waterben/LineExtraction/pull/159),
+  [165](https://github.com/waterben/LineExtraction/pull/165)).
 
 ## Different results
 
@@ -105,3 +113,9 @@ To repeat a figure of the thesis exactly, use that release.
 - **Interpolation outside the image** takes the value of the border instead of
   extrapolating. Rounding to the nearest pixel, which LBD uses, always did
   ([104](https://github.com/waterben/LineExtraction/pull/104)).
+- **`reconstruct_lines_stereo`** takes a match's left line from the match. After the
+  first line without a candidate, every match named another one
+  ([159](https://github.com/waterben/LineExtraction/pull/159)).
+- **`StereoPlane`** gives segments for level image lines. It refused them also where the
+  cameras are one above the other, and their depth is seen
+  ([159](https://github.com/waterben/LineExtraction/pull/159)).

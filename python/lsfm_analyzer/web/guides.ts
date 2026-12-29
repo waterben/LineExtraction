@@ -5,6 +5,7 @@
  */
 
 import arrows from "./guides/arrows.md";
+import compare from "./guides/compare.md";
 import detector from "./guides/detector.md";
 import gettingStarted from "./guides/getting-started.md";
 import inspector from "./guides/inspector.md";
@@ -35,6 +36,7 @@ const GUIDES = {
   arrows: [arrows, "Arrows of the image gradient"],
   scores: [scores, "Ground truth, precision, recall and F1"],
   inspector: [inspector, "Which lines are wrong, and why"],
+  compare: [compare, "Detectors side by side, and a parameter search"],
 } as const;
 
 export type GuideName = keyof typeof GUIDES;
