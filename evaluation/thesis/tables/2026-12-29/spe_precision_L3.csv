@@ -1,0 +1,26 @@
+Method;Points;Outlier;Error;StdDev
+zc fast spe near;1053;0;0.272637;0.123052
+zc fast spe lin;1053;1;0.100575;0.0862908
+zc fast spe lin dir;1053;0;0.109144;0.0535187
+zc fast spe cub;1053;1;0.100575;0.0862908
+zc fast spe cub dir;1053;0;0.0965996;0.0420226
+zc prec lin spe near;1053;0;0.272637;0.123052
+zc prec lin dir spe near;1134;26;0.420205;0.236265
+zc prec lin spe lin;1053;1;0.100575;0.0862908
+zc prec lin spe lin dir;1053;0;0.109144;0.0535187
+zc prec lin dir spe lin dir;1134;0;0.0939152;0.0469627
+zc prec lin dir spe lin;1134;11;0.131535;0.10584
+zc prec lin spe cub;1053;1;0.100575;0.0862908
+zc prec lin spe cub dir;1053;0;0.0965996;0.0420226
+zc prec lin dir spe cub dir;1134;0;0.0938792;0.0441618
+zc prec lin dir spe cub;1134;11;0.131535;0.10584
+zc prec cub spe near;1053;0;0.272637;0.123052
+zc prec cub dir spe near;1143;29;0.418566;0.237195
+zc prec cub spe lin;1053;1;0.100575;0.0862908
+zc prec cub spe lin dir;1053;0;0.109144;0.0535187
+zc prec cub dir spe lin dir;1143;3;0.0936149;0.0471198
+zc prec cub dir spe lin;1143;11;0.131958;0.10646
+zc prec cub spe cub;1053;1;0.100575;0.0862908
+zc prec cub spe cub dir;1053;0;0.0965996;0.0420226
+zc prec cub dir spe cub dir;1143;0;0.0935046;0.0443138
+zc prec cub dir spe cub;1143;11;0.131958;0.10646

@@ -63,6 +63,15 @@ included. These are the places where one is missing.
 
 ### Defects found while measuring
 
+- **Slower than in the thesis.** The SQF filters of 3 to 7 taps take 3 times as long
+  and the least-squares splits 2 to 10 times
+  ([measured](../results/thesis-runtime.md)). The causes were not looked into.
+- **Color edges add less than in the thesis.** The information gain of color over
+  gray edges is 0.3 to 2.1 points lower
+  ([measured](../results/thesis-tables.md)).
+- **`eval_performance` names its rows by file name.** The Middlebury images are all
+  called `im0.png` and overwrite each other's values, so
+  `tools/scripts/prepare_mdb_benchmark.sh` renames the downloaded copies.
 - **`FdcGenericLR` with its default offset.** `pos` is -1, so the left and the right half
   read the same two rows. `createGenericLRFdc` passes 2.
 - **Gradient types in Python.** `FdcLBD` and `FdcGenericLR` take an array of another type
@@ -70,14 +79,6 @@ included. These are the places where one is missing.
 - **`LineConnect`.** It joins two lines that do not lie on one line, and returns the line
   between their far ends
   ([measured](../results/line-joining.md)).
-
-### New measurements
-
-- **Run times against the thesis.** Its tables are older than C++20, the removal of
-  `-ffast-math` and the fixes to the detectors. Repeat them on the machine it used.
-- **The tables of the thesis.** The programs in `evaluation/thesis` are here, but not
-  their results. Store the tables with the settings and images they were made with,
-  and note where they differ from the thesis.
 
 ## Other
 
