@@ -265,8 +265,6 @@ export interface ProfileHost {
   mark(ends: number[] | null): void;
   /** A person has moved the cross-section to this share of the line. */
   placed?(share: number): void;
-  /** The box of the full profile has changed what the view needs of room. */
-  resized?(): void;
 }
 
 export class ProfileView {
@@ -315,7 +313,6 @@ export class ProfileView {
       return; // handed over numbers are all there is to show
     }
     this.lay(full);
-    this.host.resized?.();
     void this.show();
   }
 

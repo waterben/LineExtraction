@@ -1006,7 +1006,7 @@ export const EVALUATION_STYLE = `
   .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0; }
   .legend i { display: inline-block; width: 14px; height: 3px; margin-right: 4px; }
   .legend i { vertical-align: middle; }
-  .list { max-height: 100px; overflow: auto; scrollbar-gutter: stable; }
+  .list { max-height: 119px; overflow: auto; scrollbar-gutter: stable; }
   .list .row, .list-head {
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     column-gap: 4px;
@@ -1014,7 +1014,7 @@ export const EVALUATION_STYLE = `
     font-size: 11px;
   }
   .list-head { display: grid; height: 18px; text-align: right; font-weight: 600; }
-  .list-head { overflow: hidden; scrollbar-gutter: stable; }
+  .list-head { position: sticky; top: 0; z-index: 1; background: var(--_bg); }
   .list-head { color: var(--_muted); border-bottom: 1px solid var(--_line); }
   .check-value { display: flex; align-items: center; gap: 6px; }
   .check-value label { flex: 1; }

@@ -94,9 +94,8 @@ const POLL = 250;
 
 const STYLE = `
 <style>
-  .app.comparing { grid-template-columns: minmax(0, 1fr) 420px; }
   .compare .detectors { max-height: 120px; overflow: auto; }
-  .compare .detectors { display: grid; grid-template-columns: 1fr 1fr; }
+  .compare .detectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .controls .compare .detectors label, .controls .compare table label {
     justify-content: flex-start; margin: 0;
   }
@@ -144,7 +143,7 @@ const PANEL = `
 <progress data-testid="compare-progress" hidden></progress>
 <div data-testid="compare-status"></div>
 <div class="error" role="alert" data-testid="compare-error"></div>
-<div class="scroll">
+<div class="scroll" tabindex="0" role="region" aria-label="Comparison results">
   <table data-testid="compare-results" hidden></table>
 </div>
 <p class="hint">
@@ -154,7 +153,7 @@ const PANEL = `
 <fieldset>
   <legend>Parameter search ${guideButton("compare")}</legend>
   <div>detector <b data-testid="search-detector"></b></div>
-  <div class="scroll">
+  <div class="scroll" tabindex="0" role="region" aria-label="Parameter search space">
     <table data-testid="search-space"></table>
   </div>
   <label>strategy
@@ -194,7 +193,7 @@ const PANEL = `
 <progress data-testid="search-progress" hidden></progress>
 <div data-testid="search-status"></div>
 <div class="error" role="alert" data-testid="search-error"></div>
-<div class="scroll">
+<div class="scroll" tabindex="0" role="region" aria-label="Search results">
   <table data-testid="search-results" hidden></table>
 </div>
 `;
@@ -281,6 +280,7 @@ export class Compare {
     this.panel = document.createElement("div");
     this.panel.className = "panel compare";
     this.panel.role = "tabpanel";
+    this.panel.tabIndex = 0;
     this.panel.id = "panel-compare";
     this.panel.setAttribute("aria-labelledby", "tab-compare");
     this.panel.dataset.testid = "panel-compare";
@@ -317,7 +317,6 @@ export class Compare {
   /** The tab is opened or closed. */
   open(shown: boolean): void {
     this.shown = shown;
-    this.host.root.querySelector(".app")!.classList.toggle("comparing", shown);
     if (shown) {
       void this.showSpace();
     }

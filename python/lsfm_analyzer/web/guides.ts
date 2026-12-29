@@ -231,7 +231,7 @@ function open(root: ShadowRoot, button: HTMLElement, name: GuideName): void {
   panel.showPopover();
   const part = button.closest(".controls, figure, .stage, .part") ?? button;
   const place = () => beside(panel, part);
-  // the tab `Evaluate` widens the controls, and the window can be resized
+  // The pane and the window can both be resized.
   const resized = new ResizeObserver(place);
   resized.observe(part);
   resized.observe(document.documentElement);

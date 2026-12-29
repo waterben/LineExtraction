@@ -55,6 +55,31 @@ the table SHALL create rows only for the part in view.
 - **THEN** the canvas shows it and the pointer reads the layer's value at the
   pixel under it
 
+### Requirement: The full single-image workspace has stable panes
+
+The full browser and notebook viewer SHALL size its image, controls and
+results panes from its container and the two splitter positions. The tab
+bars and shared controls SHALL keep their bounds when the selected tab,
+the full Profile setting, or the content of a pane changes. Overflowing
+controls, tables and plots SHALL remain reachable by scrolling within
+their pane, with the tab bars outside the scrolling content.
+
+#### Scenario: Tabs and results leave the workspace in place
+- **WHEN** a person switches a controls tab, switches Profile or Surface,
+  enables full Profile, or a result or error appears
+- **THEN** the canvas, panes and shared toolbar bounds stay the same
+
+#### Scenario: The workspace is resized
+- **WHEN** a person drags a splitter or adjusts it with the keyboard
+- **THEN** only that split changes, using the same limits for both inputs
+  and keeping usable space for the canvas and reachable controls
+- **AND** the current tab, form values and selected line are retained
+
+#### Scenario: The viewer's container becomes narrower or shorter
+- **WHEN** the browser viewport or notebook container changes size
+- **THEN** the splits fit the available space within the workspace's
+  minimum size and the pane contents reflow or scroll as needed
+
 ### Requirement: The shipped script is the compiled source
 The repository's JavaScript of the front end SHALL be what the pinned compiler
 produces from the TypeScript source, and a check SHALL fail when it is not.

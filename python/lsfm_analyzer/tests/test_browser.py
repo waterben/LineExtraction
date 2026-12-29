@@ -67,6 +67,7 @@ from lsfm_analyzer.views import (
 from lsfm_analyzer.widget import AnalyzerWidget, SessionWidget
 from playwright.sync_api import (
     Browser,
+    FloatRect,
     Locator,
     Page,
     Playwright,
@@ -1501,6 +1502,110 @@ def _box(page: _Holder, name: str) -> dict[str, float]:
     return box
 
 
+class TestWorkspace:
+    @staticmethod
+    def bounds(page: Page) -> list[FloatRect | None]:
+        return [
+            page.locator(selector).bounding_box()
+            for selector in (
+                ".stage",
+                ".controls",
+                ".controls-shared",
+                ".controls > .tabs",
+                ".view",
+                ".results",
+                ".figure-head",
+            )
+        ]
+
+    @pytest.mark.parametrize("width", [1200, 640])
+    def test_tabs_keep_workspace_bounds(self, page: Page, width: int) -> None:
+        page.set_viewport_size({"width": width, "height": 640})
+        _settled(page)
+        before = self.bounds(page)
+
+        for tab in ("lines", "tools", "evaluate", "compare", "detect"):
+            _part(page, f"tab-{tab}").click()
+            expect(_part(page, f"panel-{tab}")).to_be_visible()
+            assert self.bounds(page) == before
+
+        _part(page, "full").check()
+        assert self.bounds(page) == before
+        _part(page, "show-surface").click()
+        assert self.bounds(page) == before
+        _part(page, "show-profile").click()
+        expect(_part(page, "full")).to_be_checked()
+        assert self.bounds(page) == before
+
+    def test_splitters_use_the_same_limits_and_keep_state(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _offer(monkeypatch, Trim)
+        page.reload()
+        _load(page)
+        _row(page, 0).click()
+        _part(page, "tab-tools").click()
+        shift = _part(_tool(page, "Trim lines"), "value-shift")
+        shift.fill("2")
+        _part(page, "full").check()
+        _settled(page)
+
+        for name, axis, key in (
+            ("split-controls", "width", "ArrowLeft"),
+            ("split-results", "height", "ArrowUp"),
+        ):
+            handle = _part(page, name)
+            other = "height" if axis == "width" else "width"
+            handle.press("Home")
+            minimum = int(handle.get_attribute("aria-valuemin"))
+            expect(handle).to_have_attribute("aria-valuenow", str(minimum))
+            before = _box(page, "canvas")
+            handle.press(key)
+            expect(handle).to_have_attribute("aria-valuenow", str(minimum + 16))
+            assert _box(page, "canvas")[axis] == before[axis] - 16
+            assert _box(page, "canvas")[other] == before[other]
+
+            box = _box(page, name)
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(0 if axis == "width" else x, 0 if axis == "height" else y)
+            page.mouse.up()
+            maximum = handle.get_attribute("aria-valuemax")
+            expect(handle).to_have_attribute("aria-valuenow", maximum)
+            handle.press("Home")
+            handle.press("End")
+            expect(handle).to_have_attribute("aria-valuenow", maximum)
+            assert _box(page, "canvas")[other] == before[other]
+
+        _part(page, "split-controls").press("Home")
+        page.set_viewport_size({"width": 408, "height": 480})
+        expect(_part(page, "split-controls")).to_have_attribute("aria-valuemax", "224")
+        _part(page, "split-results").press("Home")
+        expect(_part(page, "tab-tools")).to_have_attribute("aria-selected", "true")
+        expect(shift).to_have_value("2")
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", "0")
+        expect(_row(page, 0)).to_have_attribute("aria-selected", "true")
+        canvas = _part(page, "canvas")
+        expect(canvas).to_have_js_property("width", 176)
+        along = _part(page, "along")
+        expect(along).to_have_attribute("data-line", "0")
+        _part(page, "position").focus()
+        expect(_part(page, "position")).to_be_in_viewport()
+        expect(_part(page, "show-profile")).to_be_in_viewport()
+
+        _part(page, "show-surface").click()
+        expect(_part(page, "surface")).to_have_attribute("data-line", "0")
+        _part(page, "surface-reset").focus()
+        expect(_part(page, "surface-reset")).to_be_in_viewport()
+        expect(_part(page, "show-surface")).to_be_in_viewport()
+
+        table = _part(page, "table")
+        table.evaluate("table => table.scrollLeft = table.scrollWidth")
+        assert table.evaluate("table => table.scrollLeft") > 0
+        assert _box(page, "table-head")["x"] == _row(page, 0).bounding_box()["x"]
+
+
 class TestGuides:
     def test_help_is_closed_until_asked_for(self, page: Page) -> None:
         entry = _part(page, "help-arrows")
@@ -1546,16 +1651,18 @@ class TestGuides:
 
         expect(panel).to_have_count(0)
 
-    def test_it_makes_way_for_controls_that_grow(self, page: Page) -> None:
+    def test_it_makes_way_for_controls_that_are_resized(self, page: Page) -> None:
         _part(page, "guide-detector").click()
 
-        _part(page, "tab-evaluate").click()
+        before = _box(page, "guide-panel")["x"]
+        _part(page, "split-controls").press("ArrowLeft")
 
         _wait_for(
             page,
             lambda: (
-                _box(page, "guide-panel")["x"] + _box(page, "guide-panel")["width"]
-                <= _box(page, "panel-evaluate")["x"]
+                _box(page, "guide-panel")["x"] < before
+                and _box(page, "guide-panel")["x"] + _box(page, "guide-panel")["width"]
+                <= _box(page, "panel-detect")["x"]
             ),
         )
 
@@ -1790,6 +1897,9 @@ class TestInspect:
         assert nearest >= 4
 
     def test_ten_thousand_lines_keep_the_table_small(self, page: Page) -> None:
+        page.set_viewport_size({"width": 640, "height": 520})
+        _part(page, "split-results").press("Home")
+        before = TestWorkspace.bounds(page)
         pixels = np.full((1100, 1200), 40, dtype=np.uint8)
         for y in range(4, 1100 - 22, 22):
             for x in range(4, 1200 - 22, 22):
@@ -1800,11 +1910,15 @@ class TestInspect:
         _load(page, pixels)
 
         _count(page, count)
+        assert TestWorkspace.bounds(page) == before
         rows = _part(page, "row")
         assert 0 < rows.count() < 100
         _part(page, "table").evaluate("table => table.scrollTo(0, table.scrollHeight)")
         expect(_row(page, count - 1)).to_be_in_viewport()
         assert rows.count() < 100
+        assert _box(page, "table-head")["y"] == _box(page, "table")["y"]
+        _row(page, count - 1).click()
+        expect(_part(page, "canvas")).to_have_attribute("data-selected", str(count - 1))
 
 
 def _lines_of(held: Session | AnalyzerWidget) -> NDArray[np.float64]:
@@ -2481,6 +2595,7 @@ class TestTools:
         lines = _lines_of(widget)
         _part(view, "tab-tools").click()
 
+        before = TestWorkspace.bounds(page)
         _part(_tool(view, "Trim lines"), "value-shift").fill("9")
         _part(_tool(view, "Trim lines"), "run").click()
 
@@ -2488,6 +2603,7 @@ class TestTools:
         _part(_tool(view, "Broken"), "run").click()
         expect(_part(view, "error")).to_contain_text("out of order")
         _settled(view)
+        assert TestWorkspace.bounds(page) == before
         _count(view, len(lines))
         np.testing.assert_array_equal(_lines_of(widget), lines)
         assert widget.session.steps == []

@@ -1314,6 +1314,17 @@ fit the framing closes the connection:
 
 ## The page
 
+The full single-image workspace keeps the image, right controls and bottom
+results panes in place as you switch tabs or enable full Profile. Drag the
+divider beside the controls to change their width, or drag the divider below
+the image to change the results height. With a divider focused, use Left and
+Right or Up and Down for its axis. Home minimizes the adjacent pane and End
+maximizes it. The sizes apply to the current view.
+
+The controls and plots scroll inside their panes, with the tab bars still
+available. At narrower widths the line table sits above the plots in the
+results pane.
+
 What the page shows and does is specified in
 [the analyzer viewer spec](../../openspec/specs/analyzer-viewer/spec.md).
 
@@ -1607,8 +1618,6 @@ where there are percentages, the errors with them. The captions name the image
 of the ground truth, escaped for LaTeX.
 
 ### Comparing and searching
-
-The tab `Compare` widens the column beside the image.
 
 - **Detectors** to compare are ticked in a list, at first every detector that is
   not a variant; `All` and `None` tick them. `preset` runs each with that preset
