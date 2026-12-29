@@ -2028,69 +2028,68 @@ session's lock, so with `line graph` switched on a click on a large image with
 very many lines waits for it. The switch is off at first.
 
 The page's status line states the time from sending a detection to drawing its
-lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
-of 0.6 and optimized bindings, in headless Chromium with WebGL in software on
-four cores:
+lines. What a person waits for is timed by
+[`page_timings.py`](../../evaluation/python/tools/page_timings.py), from the
+action to the painted answer, with optimized bindings in headless Chromium with
+WebGL in software:
 
-| Image | Lines | Page | Qt application |
+```bash
+python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
+uv run python -m evaluation.python.tools.page_timings
+```
+
+The times below are of 2026-12-29 on 4 cores of an Intel Xeon at 2.6 GHz. They
+move by up to half between two runs, so smaller differences mean nothing. The
+images are `resources/windmill.jpg`, 300 x 448, and the same tiled 4 x 4,
+2.2 MP.
+
+A click on **Detect**, with `LsdEL` and a blur of 0.6:
+
+| Image | Lines | Page |
+| --- | --- | --- |
+| `resources/windmill.jpg` | 2,529 | 49 ms |
+| The same, tiled 4 x 4 | 40,509 | 197 ms |
+
+On 2026-12-25, on another machine, the page took 29 and 142 ms here where the Qt
+application, built optimized, took about 160 and 7,900 ms. No program repeats the
+application's times.
+
+A click on a line of the table to its drawn plot, the median of 20 clicks:
+
+| Image | Lines | Profile | Surface |
 | --- | --- | --- | --- |
-| `resources/windmill.jpg`, 300 x 448 | 2,529 | 29 ms | about 160 ms |
-| The same, tiled 4 x 4, 2.2 MP | 40,509 | 142 ms | about 7,900 ms |
+| `resources/windmill.jpg` | 834 | 22 ms | 26 ms |
+| The same, tiled 4 x 4 | 13,359 | 45 ms | 48 ms |
 
-The application's times are from 2026-12-25, built optimized on the same kind of
-machine; the two were not run side by side.
+Actions with the default detector, `LsdCC`, on the full page and in the
+[example web app](../../examples/web_app/README.md), which shows the same
+session in panels and views side by side. Each value is the median of ten runs:
+
+| Action | Lines | Full page | Panels |
+| --- | --- | --- | --- |
+| A changed `edge_min_pixels`, detected again | 834 | 35 ms | 40 ms |
+| `Optimize position` on all lines | 834 | 87 ms | 98 ms |
+| **Evaluate** against 100 truth lines | 834 | 30 ms | 31 ms |
+| A changed `edge_min_pixels`, detected again | 13,359 | 106 ms | 119 ms |
+| `Optimize position` on all lines | 13,359 | 1,024 ms | 1,041 ms |
+| **Evaluate** against 100 truth lines | 13,359 | 115 ms | 116 ms |
+
+The changed parameter alternates between 30 and its default, which keeps about a
+twentieth of the lines.
 
 [What a tool shows](#what-a-tool-shows) at its largest, from a click on **Run**
-to the drawing, the median of three runs on the same kind of machine with
-`resources/windmill.jpg` (2026-12-28). The tool itself does next to nothing:
+to the drawing, the median of three runs with `resources/windmill.jpg`. The tool
+itself does next to nothing:
 
 | Result | Page |
 | --- | --- |
-| A table of 50,000 rows and 4 columns | 40 ms |
-| A plot of one line series of 100,000 points | 0.2 s |
-| A picture of 4096 x 4096 gray values | 0.4 s |
-| Marks of 100,000 segments | 0.3 s |
+| A table of 50,000 rows and 4 columns | 50 ms |
+| A plot of one line series of 100,000 points | 74 ms |
+| A picture of 4096 x 4096 gray values | 410 ms |
+| Marks of 100,000 segments | 267 ms |
 
 With those 100,000 segments, panning stays at one frame in 17 ms and draws them
 anew, in about 0.2 s, once the view rests.
-
-From a click on a line in the table to its drawn plot, the median of 20 clicks
-under the same conditions, on 2026-12-28, before and after the page's source was
-split for the [views on their own](#views-on-their-own):
-
-| Image | Lines | Profile before / after | Surface before / after |
-| --- | --- | --- | --- |
-| `resources/windmill.jpg` | 834 | 18 / 17 ms | 25 / 22 ms |
-| The same, tiled 4 x 4 | 13,359 | 36 / 39 ms | 44 / 41 ms |
-
-The differences are within what two runs differ by.
-
-From an action to its drawn result with the default detector, `LsdCC`, and the
-same conditions, on 2026-12-28: the full page before and after its source was
-split for the panels, and the
-[example web app](../../examples/web_app/README.md), which shows the same
-session in panels and views side by side. Each value is the median of three runs
-of ten.
-
-| Action | Lines | Full page before / after | Panels |
-| --- | --- | --- | --- |
-| A changed `edge_min_pixels`, detected again | 834 | 45 / 42 ms | 48 ms |
-| `Optimize position` on all lines | 834 | 78 / 77 ms | 77 ms |
-| **Evaluate** against 100 truth lines | 834 | 43 / 45 ms | 42 ms |
-| A changed `edge_min_pixels`, detected again | 13,359 | 100 / 94 ms | 110 ms |
-| `Optimize position` on all lines | 13,359 | 683 / 681 ms | 716 ms |
-| **Evaluate** against 100 truth lines | 13,359 | 101 / 103 ms | 99 ms |
-
-The images are `resources/windmill.jpg` and the same tiled 4 x 4; the changed
-parameter alternates between 10 and 30, which keeps about a twentieth of the
-lines. The script the server serves grew with the panels from 210 to 232 kB,
-51 to 56 kB compressed.
-
-The [look](#look) is CSS alone. With `resources/windmill.jpg` and the default
-detector on 4 cores, **Detect** took 63 and 55 ms before it and 60 and 62 ms
-with it, and selecting a line 27 and 24 ms before and 24 and 24 ms with it: the
-medians of two runs each, from the click until the page is idle, within the
-noise of one run.
 
 ## Tests
 

@@ -141,8 +141,9 @@ Multi-resolution stereo pairs for stereo evaluation.
 
 - **Source:** [Middlebury Stereo Evaluation](https://vision.middlebury.edu/stereo/)
 - **Resolutions:** Quarter (Q), Half (H), Full (F)
-- **Content:** 30 scenes with a left image, a right image and the calibration each
-- **Setup:** `./tools/scripts/setup_mdb_dataset.sh` (Q ~30 MB, H ~110 MB, F ~360 MB)
+- **Content:** 30 scenes with a left image, a right image and the calibration each,
+  and the ground truth disparity of the 15 training scenes
+- **Setup:** `./tools/scripts/setup_mdb_dataset.sh` (Q ~45 MB, H ~165 MB, F ~560 MB)
 
 ### HPatches (Homography Patches Benchmark)
 

@@ -11,10 +11,13 @@
 #   - im0.png  (left image)
 #   - im1.png  (right image)
 #   - calib.txt (calibration: cam0, cam1, doffs, baseline, width, height, ndisp)
+# and, for the 15 training scenes, the ground truth disparity:
+#   - disp0GT.pfm (disparity of the left image; unknown values are infinite)
 #
 # Layout: resources/datasets/MDB/MiddEval3-{Q|H|F}/{scene}/im0.png
 #                                                          /im1.png
 #                                                          /calib.txt
+#                                                          /disp0GT.pfm
 #
 # Source: https://vision.middlebury.edu/stereo/submit3/ (30 scenes)
 #
@@ -28,10 +31,10 @@
 #   ./tools/scripts/setup_mdb_dataset.sh [--resolution Q|H|F|all]
 #
 # Options:
-#   --resolution Q     Quarter resolution only (~30 MB)
-#   --resolution H     Half resolution only (~110 MB)
-#   --resolution F     Full resolution only (~360 MB)
-#   --resolution all   All resolutions (default, ~500 MB)
+#   --resolution Q     Quarter resolution only (~45 MB)
+#   --resolution H     Half resolution only (~165 MB)
+#   --resolution F     Full resolution only (~560 MB)
+#   --resolution all   All resolutions (default, ~770 MB)
 #   --clean            Remove existing MDB data before download
 #   --help             Show this help message
 #
@@ -66,7 +69,7 @@ log_error() {
 }
 
 show_help() {
-    head -30 "$0" | tail -25
+    sed -n '5,/^# ====/{/^# ====/!p}' "$0"
     exit 0
 }
 
@@ -123,7 +126,7 @@ download_resolution() {
 
     # Only a complete download leaves the marker
     if [[ -f "${output_dir}/.complete" ]]; then
-        log_info "  [SKIP] already exists (--clean downloads it again)"
+        log_info "  [SKIP] images already exist (--clean downloads them again)"
         return 0
     fi
 
@@ -151,6 +154,42 @@ download_resolution() {
     touch "${output_dir}/.complete"
 }
 
+# The ground truth of the training scenes is an archive of its own:
+#   MiddEval3/training{Q|H|F}/{scene}/disp0GT.pfm
+download_ground_truth() {
+    local res=$1
+    local output_dir="${MDB_DIR}/MiddEval3-${res}"
+    local url="${MDB_BASE_URL}/MiddEval3-GT0-${res}.zip"
+    local zip_file="${TMP_DIR}/MiddEval3-GT0-${res}.zip"
+    local extract_dir="${TMP_DIR}/${res}-truth"
+
+    if [[ -f "${output_dir}/.complete-truth" ]]; then
+        log_info "  [SKIP] ground truth already exists"
+        return 0
+    fi
+
+    if ! curl -fL --retry 3 --progress-bar -o "$zip_file" "$url"; then
+        log_error "  Could not download ${url}"
+        return 1
+    fi
+    if ! unzip -q -o "$zip_file" '*/disp0GT.pfm' -d "$extract_dir"; then
+        log_error "  Invalid archive ${url}"
+        return 1
+    fi
+    rm -f "$zip_file"
+
+    local scene_dir scene
+    for scene_dir in "${extract_dir}"/MiddEval3/training"${res}"/*/; do
+        scene="$(basename "$scene_dir")"
+        if ! cp "${scene_dir}disp0GT.pfm" "${output_dir}/${scene}/"; then
+            log_error "  Could not copy the ground truth of ${scene}"
+            return 1
+        fi
+    done
+    rm -rf "$extract_dir"
+    touch "${output_dir}/.complete-truth"
+}
+
 # Determine which resolutions to download
 res_list=()
 case $RESOLUTIONS in
@@ -170,7 +209,7 @@ failed=0
 
 for res in "${res_list[@]}"; do
     log_info "Processing MiddEval3-${res}..."
-    download_resolution "$res" || ((++failed))
+    { download_resolution "$res" && download_ground_truth "$res"; } || ((++failed))
     echo ""
 done
 
