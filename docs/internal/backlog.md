@@ -70,6 +70,16 @@ included. These are the places where one is missing.
 - **The BSDS500 folder.** The reports on line matching and on the color morphological
   gradient leave its path to the reader, though Bazel fetches the photos.
 
+### Defects found while measuring
+
+- **`FdcGenericLR` with its default offset.** `pos` is -1, so the left and the right half
+  read the same two rows. `createGenericLRFdc` passes 2.
+- **Gradient types in Python.** `FdcLBD` and `FdcGenericLR` take an array of another type
+  than their own and read it as theirs, without an error.
+- **`LineConnect`.** It joins two lines that do not lie on one line, and returns the line
+  between their far ends
+  ([measured](../results/line-joining.md)).
+
 ### New measurements
 
 - **`PrecisionOptimize` on detected lines.** Its optimizers are compared on random

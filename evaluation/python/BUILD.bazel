@@ -23,6 +23,18 @@ project_pybind_module(
     ],
 )
 
+# The generic and the left-right line descriptors, for descriptor_report
+project_pybind_module(
+    name = "line_descriptors",
+    srcs = ["src/module_line_descriptors.cpp"],
+    py_deps = ["//libs/geometry/python:le_geometry_py"],
+    stub_deps = ["//libs/geometry/python:le_geometry.so"],
+    deps = [
+        "//libs/lfd:lib_lfd",
+        "@cvnp",
+    ],
+)
+
 # Parameter preset optimization script
 # Usage:
 #   bazel run -c opt //evaluation/python:optimize_presets -- \
@@ -131,6 +143,27 @@ py_binary(
         "//libs/imgproc/python:le_imgproc_py",
         "//python/lsfm/synthetic",
         "//python/lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
+    ],
+)
+
+# The left-right and the generic descriptors on photos, a table of docs/results/line-descriptors.md
+py_binary(
+    name = "descriptor_report",
+    srcs = ["tools/descriptor_report.py"],
+    data = [
+        "//resources/datasets:hpatches",
+    ],
+    main = "tools/descriptor_report.py",
+    deps = [
+        ":line_descriptors_py",
+        "//libs/geometry/python:le_geometry_py",
+        "//libs/imgproc/python:le_imgproc_py",
+        "//libs/lfd/python:le_lfd_py",
+        "//libs/lsd/python:le_lsd_py",
+        "//python/lsfm",
+        "//python/lsfm/synthetic",
         "@pip//numpy",
         "@pip//pillow",
     ],

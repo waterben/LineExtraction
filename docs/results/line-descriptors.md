@@ -1,6 +1,6 @@
 ---
 question: Does the library's LBD descriptor match lines better than the one of OpenCV, and with which bands?
-answer: 79 % of its 30 best matches are right against 68 % with OpenCV's binary LBD, at 1.05 times the run time. 11 bands did 2 points better than 9 in a sweep over 30 pairs, and no better on 245 other pairs.
+answer: 79 % of its 30 best matches are right against 68 % with OpenCV's binary LBD, at 1.05 times the run time. 11 bands did 2 points better than 9 in a sweep over 30 pairs, and no better on 245 other pairs. The left-right and the generic descriptors find less than half as many lines as LBD.
 measured: 2026-12-28
 machine: 4 cores of an Intel Xeon at 2.1 GHz, built with -c opt
 data: HPatches, 50 pairs of ten sequences of buildings, and 245 pairs of the 49 other viewpoint sequences
@@ -126,6 +126,37 @@ HPatches, five pairs each (idx 2 to 6):
 
 The mean does not gain from more bands, so the default of 9 stays.
 
+### Left-right and Generic Descriptors
+
+`FdcGeneric` and `FdcGenericLR` with their three readers, beside `FdcLBD`, on the same
+50 pairs (measured 2026-12-29, any machine). `LsdCC` detects the segments, two segments
+that are each other's closest are a match, and a match is right if both show the same
+line under the true homography (within 4 px and 8°). This rule is stricter than the one
+of the tables above, and there is no ratio test, so the figures of LBD differ.
+
+| Descriptor | Matches | Right | Precision | 30 best right | Found of the findable |
+|---|---:|---:|---:|---:|---:|
+| LBD | 316 | 171 | 49.2 % | 78.0 % | 39.5 % |
+| Generic, image | 362 | 6 | 1.7 % | 1.5 % | 1.4 % |
+| Generic, gradient | 297 | 19 | 6.9 % | 5.0 % | 4.7 % |
+| Generic, gradient and image | 277 | 27 | 9.6 % | 5.2 % | 6.4 % |
+| Left-right, image | 362 | 6 | 1.7 % | 1.5 % | 1.4 % |
+| Left-right, gradient | 297 | 19 | 6.9 % | 5.0 % | 4.7 % |
+| Left-right, gradient and image | 277 | 27 | 9.6 % | 5.2 % | 6.4 % |
+| Left-right, image, pos 2 | 316 | 21 | 6.8 % | 5.1 % | 5.0 % |
+| Left-right, gradient, pos 2 | 253 | 73 | 27.0 % | 21.5 % | 17.1 % |
+| Left-right, gradient and image, pos 2 | 252 | 80 | 28.4 % | 18.1 % | 18.3 % |
+
+- LBD finds 39.5 % of the lines that can be found. The best of the others finds 18.3 %.
+- With the constructors' default offset `pos` of -1, a left-right descriptor reads the
+  same two rows of pixels for its left and its right half, and ranks the matches as the
+  generic one does. With `pos` 2 the halves lie on the two sides of the line.
+- The helper that reads the image alone tells few lines apart. With the gradient, a
+  left-right descriptor with `pos` 2 finds about four times as many as a generic one.
+
+The descriptors read three bands a few pixels wide, so they are no match for the 9 bands
+of 7 px of LBD. Their cost was not measured.
+
 ## How to reproduce
 
 HPatches must be downloaded first:
@@ -153,6 +184,9 @@ bazel run //evaluation/python:lbd_param_sweep -- --params "11,7" "13,9" "9,5"
 # On the sequences the choice was not made on
 bazel run -c opt //evaluation/python:lbd_param_sweep -- --sequences other \
     --idx-range 2 6 --params "9,7" "11,7" "13,7"
+
+# The left-right and the generic descriptors
+bazel run -c opt //evaluation/python:descriptor_report
 ```
 
 Source of the data: <https://github.com/hpatches/hpatches-dataset>

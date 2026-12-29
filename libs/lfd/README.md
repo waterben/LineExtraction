@@ -48,7 +48,8 @@ The `lfd` library provides a unified framework for:
 
 **LR Descriptor** (`LRDescriptor.hpp`):
 
-- Left-Right symmetric descriptor
+- Left-Right symmetric descriptor. Pass a `pos` of 2 to `FdcGenericLR`: with its
+  default of -1 both halves read the same rows
 - For line matching verification
 - Reduced computational cost
 - Good for stereo validation
