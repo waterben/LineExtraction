@@ -52,7 +52,7 @@ export const HELP_HTML = `    <details data-testid="help">
 `;
 
 export const HELP_STYLE = `
-  .help { margin: 0; padding: 0 8px 4px; color: #555; }
-  .help dt { font-weight: 600; color: #222; }
+  .help { margin: 0; padding: 0 8px 4px; color: var(--_muted); }
+  .help dt { font-weight: 600; color: var(--_text); }
   .help dd { margin: 0 0 4px; }
 `;

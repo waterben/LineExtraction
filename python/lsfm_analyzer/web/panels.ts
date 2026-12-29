@@ -32,7 +32,6 @@ const FORM_STYLE = `
   .part { overflow: auto; }
   .body { padding: 8px 12px; }
   .body > * { margin: 0 0 8px; }
-  fieldset { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; min-width: 0; }
   fieldset.plain { border: 0; padding: 0; margin: 0; }
   label {
     display: flex;
@@ -47,14 +46,12 @@ const FORM_STYLE = `
   input[type="number"], input[type="text"] { width: 90px; }
   select { width: 160px; }
   input[type="file"] { display: block; max-width: 100%; }
-  details { border: 1px solid #ddd; border-radius: 4px; padding: 4px 8px; margin: 0 0 4px; }
-  summary { cursor: pointer; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
-  .description { margin: 2px 0 6px; white-space: pre-line; color: #555; }
-  .hint { color: #555; }
+  .description { margin: 2px 0 6px; white-space: pre-line; color: var(--_muted); }
+  .hint { color: var(--_muted); }
   .properties { display: grid; grid-template-columns: auto 1fr; }
   .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
-  .properties dt { color: #555; }
+  .properties dt { color: var(--_muted); }
   .properties dd { margin: 0; }
   .slider {
     display: grid;
@@ -158,7 +155,7 @@ const DETECTOR_STYLE = `
 `;
 
 const DETECTOR_HTML = `<div class="body">
-  <button type="button" data-testid="detect">Detect</button>
+  <button type="button" class="primary" data-testid="detect">Detect</button>
   <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
   <fieldset>
     <legend>Detector</legend>
