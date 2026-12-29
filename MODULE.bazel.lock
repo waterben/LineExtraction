@@ -83,6 +83,7 @@
     "https://bcr.bazel.build/modules/jsoncpp/1.9.5/MODULE.bazel": "31271aedc59e815656f5736f282bb7509a97c7ecb43e927ac1a37966e0578075",
     "https://bcr.bazel.build/modules/jsoncpp/1.9.6/MODULE.bazel": "2f8d20d3b7d54143213c4dfc3d98225c42de7d666011528dc8fe91591e2e17b0",
     "https://bcr.bazel.build/modules/jsoncpp/1.9.6/source.json": "a04756d367a2126c3541682864ecec52f92cdee80a35735a3cb249ce015ca000",
+    "https://bcr.bazel.build/modules/libjpeg_turbo/3.1.2/MODULE.bazel": "a920392c2115a7c2b4b4e36560ef0cee4f8958f6e472447f8c83b25518e2f028",
     "https://bcr.bazel.build/modules/libjpeg_turbo/3.1.3.bcr.2/MODULE.bazel": "555d714f35c6b8d81d133fb284b559a0d67e463f991df777db05f20ab36337bb",
     "https://bcr.bazel.build/modules/libjpeg_turbo/3.1.3.bcr.2/source.json": "970ceed0a01bdc09a81dac2744b0b8cdfed9c62cf44ab0065b0e5627910d2de2",
     "https://bcr.bazel.build/modules/libjpeg_turbo/3.1.3/MODULE.bazel": "bbf851c521da6daf843734042b40f486256fe294ba244aadde19f0f716fc394d",

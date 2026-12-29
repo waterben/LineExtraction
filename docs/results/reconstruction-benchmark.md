@@ -32,7 +32,7 @@ Two scores judge the result:
 the position in the result for the number of the left segment, so behind the first
 segment without a candidate every match belonged to another line. It takes the number
 from the match now ([159](https://github.com/waterben/LineExtraction/pull/159)). The
-values before are those of the old line. `tools/diag_stereo.py` and the notebook
+values before are those of the old line. `evaluation/python/tools/diag_stereo.py` and the notebook
 `demo_stereo_reconstruction.ipynb` had the same error.
 
 ## Results

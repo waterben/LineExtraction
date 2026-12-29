@@ -73,8 +73,8 @@ tools (`apps/line_analyzer`), evaluation, examples and tests depend on those:
 
 | Wrapper target | Headers | Links |
 |----------------|---------|-------|
-| `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`) | `lsd/lsd_fgioi.hpp`, `lsd/lsd_edlz.hpp` | `lsd_external` |
-| `//libs/imgproc:lib_imgproc_contrib` (CMake `lib_imgproc_contrib`) | `imgproc/susan.hpp`, `imgproc/pc_matlab.hpp` | `imgproc_external`, `matlab_coder` |
+| `//libs/lsd:lib_lsd_contrib` | `lsd/lsd_fgioi.hpp`, `lsd/lsd_edlz.hpp` | `lsd_external` |
+| `//libs/imgproc:lib_imgproc_contrib` | `imgproc/susan.hpp`, `imgproc/pc_matlab.hpp` | `imgproc_external`, `matlab_coder` |
 | `//libs/lsd/python:le_lsd_contrib` | Python `LsdFGioi`, `LsdEDLZ` | `lib_lsd_contrib` |
 | `//libs/imgproc:lib_imgproc_susan` | `imgproc/susan.hpp` | `imgproc_external:susan` |
 | `//libs/imgproc/python:le_imgproc_contrib` | Python `SusanGradient` | `lib_imgproc_susan` |
@@ -93,14 +93,13 @@ tag `contrib`, so `bazel build //... --build_tag_filters=-contrib` and
 Each subdirectory contains:
 
 - `BUILD.bazel` - Bazel build configuration
-- `CMakeLists.txt` - CMake build configuration
 - `README.md` - Detailed licensing, authors, and usage information
 - `src/` - Implementation files
 - `include/` - Header files
 
 Libraries are built with relaxed compiler warnings (auto-generated/external code):
 
-```cmake
+```text
 -Wno-old-style-cast
 -Wno-conversion
 -Wno-sign-conversion
@@ -108,8 +107,6 @@ Libraries are built with relaxed compiler warnings (auto-generated/external code
 ```
 
 ## Build
-
-### Bazel (Primary)
 
 ```bash
 # Build all contrib libraries
@@ -120,17 +117,7 @@ bazel build //third-party/contrib/matlab_coder
 bazel build //third-party/contrib/lsd_external
 ```
 
-### CMake (Legacy)
-
-```bash
-cd build
-cmake --build . --target contrib_matlab_coder
-cmake --build . --target contrib_lsd_external
-```
-
 ## Usage in Code
-
-### Bazel
 
 ```python
 # In BUILD.bazel: depend on the wrapper target, not on contrib directly
@@ -138,16 +125,6 @@ deps = [
     "//libs/imgproc:lib_imgproc_contrib",
     "//libs/lsd:lib_lsd_contrib",
 ]
-```
-
-### CMake
-
-```cmake
-# In CMakeLists.txt
-target_link_libraries(my_target
-    lib_imgproc_contrib
-    lib_lsd_contrib
-)
 ```
 
 ## Commercial Use Warning
