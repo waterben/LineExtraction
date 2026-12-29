@@ -18,6 +18,10 @@ All tools are in [tools/](tools/).
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
 | [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |
 | [line_graph_benchmark.py](tools/line_graph_benchmark.py) | Compare matching line graphs with matching LBD descriptors alone on HPatches, ETH3D and rendered views |
+| [line_joining_report.py](tools/line_joining_report.py) | Score joining detected lines and filtering them by their NFA on York Urban ([report](../../docs/results/line-joining.md)) |
+| [multiview_report.py](tools/multiview_report.py) | Measure the 3D lines of several views on the synthetic scene ([report](../../docs/results/multiview-lines.md)) |
+| [refinement_report.py](tools/refinement_report.py) | Measure what `PrecisionOptimize` gains on detected lines ([report](../../docs/results/line-refinement.md)) |
+| [descriptor_report.py](tools/descriptor_report.py) | Score the left-right and the generic descriptors on HPatches ([report](../../docs/results/line-descriptors.md)) |
 | [chart_plot.py](tools/chart_plot.py) | Parse Excel chart XML files and render publication-quality charts using matplotlib |
 | [csv_table.py](tools/csv_table.py) | Convert CSV files into formatted PDF tables using ReportLab (simple and scientific styles) |
 | [replace_underscore.py](tools/replace_underscore.py) | Replace underscores with hyphens in LaTeX `\label{}` and `\ref{}` commands |

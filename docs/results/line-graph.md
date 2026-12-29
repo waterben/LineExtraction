@@ -61,8 +61,8 @@ Precision (P) and recall (R) are in percent.
 
 | Dataset | Images | Found/img | Known/img | P 3 px | R 3 px | P 5 px | R 5 px | random P 3 | random R 3 | random P 5 | random R 5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Wireframe | 462 | 227.7 | 65.9 | 14.0 | 48.5 | 16.0 | 55.3 | 1.0 | 3.4 | 2.5 | 8.7 |
-| York Urban | 102 | 525.7 | 77.4 | 8.1 | 55.2 | 8.9 | 60.5 | 0.8 | 5.4 | 1.9 | 13.1 |
+| Wireframe | 462 | 229.4 | 65.9 | 13.9 | 48.5 | 15.9 | 55.2 | 1.0 | 3.5 | 2.5 | 8.7 |
+| York Urban | 102 | 524.3 | 77.4 | 8.1 | 55.0 | 8.9 | 60.4 | 0.8 | 5.3 | 1.9 | 13.0 |
 | Rendered church | 24 | 263.3 | 11.7 | 4.1 | 91.5 | 4.2 | 93.6 | 0.1 | 2.5 | 0.3 | 6.4 |
 
 For stricter use on photos, only the junctions whose second-longest segment has
@@ -70,17 +70,17 @@ at least a given length:
 
 | Dataset | Second-longest segment | Found/img | P 3 px | R 3 px | P 5 px | R 5 px |
 |---|---|---|---|---|---|---|
-| Wireframe | >= 0 px | 227.7 | 14.0 | 48.5 | 16.0 | 55.3 |
-| Wireframe | >= 20 px | 37.1 | 40.2 | 22.6 | 44.8 | 25.2 |
-| Wireframe | >= 50 px | 6.1 | 63.5 | 5.9 | 69.5 | 6.5 |
-| York Urban | >= 0 px | 525.7 | 8.1 | 55.2 | 8.9 | 60.5 |
-| York Urban | >= 20 px | 80.6 | 20.6 | 21.4 | 22.2 | 23.1 |
-| York Urban | >= 50 px | 10.4 | 33.5 | 4.5 | 35.7 | 4.8 |
+| Wireframe | >= 0 px | 229.4 | 13.9 | 48.5 | 15.9 | 55.2 |
+| Wireframe | >= 20 px | 37.4 | 40.0 | 22.7 | 44.5 | 25.2 |
+| Wireframe | >= 50 px | 6.2 | 63.2 | 5.9 | 69.1 | 6.5 |
+| York Urban | >= 0 px | 524.3 | 8.1 | 55.0 | 8.9 | 60.4 |
+| York Urban | >= 20 px | 80.5 | 20.5 | 21.4 | 22.2 | 23.1 |
+| York Urban | >= 50 px | 10.3 | 33.8 | 4.5 | 36.1 | 4.8 |
 
 ### Reading
 
 - **About half of the annotated junctions are found:** 48.5 % on Wireframe and
-  55.2 % on York Urban within 3 px. This is far above chance (3 % and 5 %). The
+  55.0 % on York Urban within 3 px. This is far above chance (3 % and 5 %). The
   other half is missed.
 - **Most found junctions are not annotated.** There are 3.5 to 7 times as many
   found as annotated junctions. Annotations mark only the lines people found
@@ -88,8 +88,8 @@ at least a given length:
   are real was not measured.
 - **Long branches are more precise.** Asking for two segments of at least 20 px
   raises the precision at 3 px from 14 % to 40 % on Wireframe and from 8 % to
-  21 % on York Urban. The price is recall, which falls from 48.5 % to 22.6 % and
-  from 55.2 % to 21.4 %. At 50 px only a few junctions per image are left.
+  21 % on York Urban. The price is recall, which falls from 48.5 % to 22.7 % and
+  from 55.0 % to 21.4 %. At 50 px only a few junctions per image are left.
 - **The rendered scene** shows that 91.5 % of its visible corners are found. Its
   precision says little: the textures of the walls and roofs draw many small
   corners of their own, which are not in the list. Precision on rendered
