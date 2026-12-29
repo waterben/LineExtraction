@@ -5,8 +5,16 @@
 <link rel="icon" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; }
-  #analyzer { height: 100%; }
+  body { display: flex; flex-direction: column; font: 13px system-ui, sans-serif; }
+  nav { display: flex; gap: 16px; padding: 4px 12px; border-bottom: 1px solid #ddd; }
+  nav a { color: #0066cc; text-decoration: none; }
+  nav a[aria-current] { color: #1d1d1f; font-weight: 600; }
+  #analyzer { flex: 1; min-height: 0; }
 </style>
+<nav>
+  <a href="#" aria-current="page">One picture</a>
+  <a id="pair" href="pair">Two pictures</a>
+</nav>
 <div id="analyzer"></div>
 <script type="module">
   import { mount, webSocketTransport } from "./viewer.js";
@@ -14,5 +22,6 @@
   // the server's token travels in the fragment, which no request carries
   const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
   const address = `ws://${location.host}/ws?token=${encodeURIComponent(token)}`;
+  document.getElementById("pair").href = "pair#token=" + encodeURIComponent(token);
   mount(document.getElementById("analyzer"), webSocketTransport(address));
 </script>

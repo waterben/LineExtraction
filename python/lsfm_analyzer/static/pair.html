@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line Analyzer: two pictures</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; font: 13px system-ui, sans-serif; }
+  nav { display: flex; gap: 16px; padding: 4px 12px; border-bottom: 1px solid #ddd; }
+  nav a { color: #0066cc; text-decoration: none; }
+  nav a[aria-current] { color: #1d1d1f; font-weight: 600; }
+  lsfm-session { flex: 1; min-height: 0; }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: minmax(360px, 1fr) minmax(320px, 1fr);
+    height: 100%;
+    overflow: auto;
+  }
+  lsfm-matches { height: auto; min-height: 0; }
+  lsfm-lines3d { height: auto; min-height: 0; border-top: 1px solid #ddd; }
+  aside {
+    grid-area: 1 / 2 / span 2;
+    overflow: auto;
+    border-left: 1px solid #ddd;
+  }
+  summary { padding: 6px 12px; cursor: pointer; font-weight: 600; }
+  aside lsfm-detector { height: auto; }
+</style>
+<nav>
+  <a id="one" href="./">One picture</a>
+  <a href="#" aria-current="page">Two pictures</a>
+</nav>
+<lsfm-session id="session">
+  <main>
+    <lsfm-matches></lsfm-matches>
+    <lsfm-lines3d></lsfm-lines3d>
+    <aside>
+      <details open>
+        <summary>Left picture</summary>
+        <lsfm-detector side="left"></lsfm-detector>
+      </details>
+      <details>
+        <summary>Right picture</summary>
+        <lsfm-detector side="right"></lsfm-detector>
+      </details>
+    </aside>
+  </main>
+</lsfm-session>
+<script type="module" src="./viewer.js"></script>
+<script>
+  // the server's token travels in the fragment, which no request carries
+  const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
+  document.getElementById("one").href = "./#token=" + encodeURIComponent(token);
+  const session = document.getElementById("session");
+  session.setAttribute(
+    "url",
+    `ws://${location.host}/ws?token=${encodeURIComponent(token)}`,
+  );
+</script>

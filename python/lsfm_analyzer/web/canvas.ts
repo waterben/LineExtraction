@@ -240,6 +240,15 @@ export interface Overlay {
   alone: boolean;
 }
 
+/** Segments drawn over the lines, all in one ink. */
+export interface Part {
+  /** x1, y1, x2, y2 of each, in image pixels. */
+  ends: Float32Array;
+  ink: readonly [number, number, number];
+  /** Half the width in screen pixels; a segment without length is a square. */
+  halfWidth: number;
+}
+
 /**
  * The values of the gradient arrows, as the page starts with them. A session's
  * block is 1 pixel; the page's is wide enough to read the arrows with the image
@@ -310,6 +319,17 @@ export class Canvas {
   private partnerLayout!: WebGLVertexArrayObject;
   private partnerCount = 0;
   private alone = false;
+  /** What other parts of the view draw over the lines, by their names. */
+  private readonly extraParts = new Map<string, Part[]>();
+  /** The same in the context's buffers. */
+  private readonly extras = new Map<
+    string,
+    (Omit<Part, "ends"> & {
+      layout: WebGLVertexArrayObject;
+      buffer: WebGLBuffer;
+      count: number;
+    })[]
+  >();
   private press: {
     x: number;
     y: number;
@@ -529,6 +549,10 @@ export class Canvas {
     this.setArrows(this.arrowEnds);
     this.setMark(this.markEnds);
     this.setOverlay(this.overlay);
+    this.extras.clear();
+    for (const [name, parts] of this.extraParts) {
+      this.setExtra(name, parts);
+    }
     this.moved = moved;
     this.selected = selected;
     this.view = view;
@@ -576,6 +600,37 @@ export class Canvas {
       this.height = height;
       this.fit();
     }
+  }
+
+  /** Draw segments over the lines under a name, or with null take them away. */
+  setExtra(name: string, parts: Part[] | null): void {
+    const gl = this.gl;
+    for (const { layout, buffer } of this.extras.get(name) ?? []) {
+      gl.deleteVertexArray(layout);
+      gl.deleteBuffer(buffer);
+    }
+    const made = (parts ?? []).map(({ ends, ink, halfWidth }) => {
+      const layout = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(layout);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, ends, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+      gl.vertexAttribDivisor(0, 1);
+      return { layout, buffer, count: ends.length / 4, ink, halfWidth };
+    });
+    const key = `extra${name[0].toUpperCase()}${name.slice(1)}`;
+    if (parts === null || parts.length === 0) {
+      this.extraParts.delete(name);
+      this.extras.delete(name);
+      delete this.element.dataset[key];
+    } else {
+      this.extraParts.set(name, parts);
+      this.extras.set(name, made);
+      this.element.dataset[key] = String(made.reduce((sum, { count }) => sum + count, 0));
+    }
+    this.redraw();
   }
 
   /**
@@ -1324,6 +1379,9 @@ export class Canvas {
         gl.uniform4f(uniform(this.lineProgram, "ink"), 1, 1, 1, 1);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
       }
+    }
+    for (const part of [...this.extras.values()].flat()) {
+      this.drawEnds(part.layout, part.count, part.ink, part.halfWidth);
     }
     if (this.crossShown) {
       gl.bindVertexArray(this.crossLayout);

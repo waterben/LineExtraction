@@ -2,6 +2,7 @@
 summary: Match the lines of two pictures, and cut the planes through each camera and its image line to get 3D lines.
 code:
   - python/lsfm_analyzer/pair.py
+  - python/lsfm_analyzer/web/pairparts.ts
   - python/lsfm/reconstruction.py
   - libs/geometry/include/geometry/stereo.hpp
 thesis: changed
@@ -33,6 +34,10 @@ match gets no 3D line if in one picture the line lies within 5° of its epipolar
 line, where the depth is open, or if the line would be behind a camera. How to
 call it is in the
 [analyzer's README](../../python/lsfm_analyzer/README.md#two-pictures-matching-and-3d-lines).
+
+In a browser or a notebook, the two pictures lie side by side with their
+matches, which are removed and joined by hand, and the 3D lines can be turned;
+see [there](../../python/lsfm_analyzer/README.md#in-the-browser).
 
 ## Limits
 

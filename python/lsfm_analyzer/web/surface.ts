@@ -70,7 +70,7 @@ export interface Surface {
 }
 
 /** The colors of the layers, from blue for 0 to red for 1. */
-function colorOf(share: number): string {
+export function colorOf(share: number): string {
   const [red, green, blue] = [3, 2, 1].map((at) =>
     Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * share - at)))),
   );

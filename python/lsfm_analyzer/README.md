@@ -378,6 +378,32 @@ first needs it and kept until the image, the scale or the noise changes.
 `session.prepared_colors` gives them, `(h, w, 3)` in RGB, with scale, noise and
 blur applied.
 
+## Edge segments and the line graph
+
+A detector that links edge pixels into segments before it fits lines, `LsdEL`,
+`LsdEP`, `LsdED` and `LsdES` among them, has the layer `edge_segments` besides
+its image layers: at each pixel the index of the segment it belongs to, -1
+outside every segment. As a picture, neighboring segments of the list get
+different colors.
+
+`session.line_graph()` says which lines are connected, with
+`le_lsd.LineGraphBuilder` and its default settings:
+
+```python
+graph = session.line_graph()
+graph.positions  # (n, 2), the image position of each node
+graph.types  # one name per node: "Endpoint", "Bend", "Corner", "L", "T", ...
+graph.links  # (k, 4), per line at a node: the node, then the line's point there
+```
+
+An `Endpoint` is where a line ends and meets no other, a `Bend` or `Corner`
+joins two pieces of one edge, and `L`, `T`, `Y`, `X` and `Multi` are junctions
+of different edges. After a detection the graph is built from the detector's own
+data; once steps have changed the lines, from the lines and the gradient of the
+prepared image. The library's [line graph
+report](../../docs/results/line-graph.md) says how good the
+junctions are.
+
 ## Comparing detectors
 
 `compare` runs several detectors on the prepared image of a session, each in a
@@ -451,8 +477,39 @@ lines3d.skipped  # {match: "epipolar" or "behind"}
 pair.matches_csv(), pair.lines3d_csv(), pair.lines3d_obj()  # text
 ```
 
-There are no requests and no page views for a pair yet, so the web server and
-the widget show one picture only.
+### In the browser
+
+The [web server](#web-server) has a second page for a pair, `/pair`, which the
+two links at the top of each page switch to. Hand the server a script's pair and
+its page opens on it:
+
+```python
+from lsfm_analyzer.server import show
+
+show(pair=pair)  # look, match and edit in the browser; Ctrl+C to go on
+print(pair.matches)  # what was done on the page is here
+```
+
+The page shows the two pictures side by side with their matched lines, the 3D
+lines below, and the settings of each picture's detector:
+
+- **Pictures.** Choose or drop one picture per half. Both zoom and pan together.
+  A click selects a line and its partner, and the links of the matches can be
+  hidden.
+- **Matching.** **Match** runs the chosen matcher with the values under
+  **Values**. **Remove match** ends the selected one. To join two lines, click
+  one in each picture, with Shift if the second has a match, and press
+  **Join the two lines**.
+- **Calibration and 3D lines.** Under **Calibration**, enter the values of a
+  rectified pair or choose a Middlebury `calib.txt`, then **Reconstruct**. A
+  drag turns the 3D lines, Shift-drag moves them and the wheel zooms; a click
+  selects the match of a line. They are colored by depth or by the match's
+  descriptor distance. **L** and **R** mark the two cameras.
+- **Export.** The matches as CSV, the 3D lines as CSV or OBJ.
+
+The parts can be used on their own, in a [page](#in-a-page) as `lsfm-matches`
+and `lsfm-lines3d`, and in a [notebook](#in-a-notebook) as `MatchesView` and
+`Lines3DView`.
 
 ### Matchers
 
@@ -461,7 +518,7 @@ the widget show one picture only.
 | `lbd` (default) | LBD descriptors, each line the other's best, after a common rotation | `max_distance` 0.6, `ratio` 0.95, `rotation` |
 | `pairwise` | The largest group of candidates whose lines lie to each other alike ([`PairwiseLineMatcher`](../../libs/lfd/README.md)) | `neighbors` 2, `rotation` |
 | `graph` | LBD of each line and of its neighborhood (`LineGraphMatcher`) | none |
-| `stereo` | Rectified pairs only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
+| `stereo` | Rectified pairs at one preprocessing scale only: the same rows, further left in the right picture (`StereoLineFilter`) | `angle` 10°, `overlap` 0.5, `max_disparity` 0 (no limit), `max_distance` 0.6 |
 
 `pair.matchers()` lists them with their values, ranges and descriptions. Lines
 shorter than `min_length` pixels are not matched. Each line is in one match at
@@ -910,6 +967,12 @@ profiles can hold NaN.
 | `evaluate` | [`threshold`] | `precision`, `recall`, `f1`, `sap`, `true_positives`, `false_positives`, `false_negatives`, `truth_count`; arrays `line_truth` of shape `(lines,)` and `truth_line` of shape `(truth_count,)`, `int32`, the partner's row or -1 |
 | `match_ground_truth` | [`distance`], [`angle`], [`error`], null leaves a check out | `matches`, the count k; arrays `pairs` of shape `(k, 2)`, `int32`: truth row and line row, `values` of shape `(k, 5)` and `lines` of shape `(k, 6)`, `float64`: see [Matches](#matches) |
 | `compare_to_truth` | `truth`, `line`, both rows | array `values` of shape `(5,)`, `float64`, the distances signed |
+| `line_graph` | | `types`, one per node; arrays `positions` of shape `(n, 2)` and `links` of shape `(k, 4)`, `float64`: see [the line graph](#edge-segments-and-the-line-graph) |
+| `search_space` | | `detector`; `space`, `low`, `high` and `step` by parameter name, or null for a detector without a default space |
+| `start_comparison` | `candidates`, 1 to 200 dicts with `detector` and at will `preset` and `values`; [`repeats`], [`threshold`] | `job`, its number, and `total`: see [jobs](#jobs) |
+| `start_search` | [`space`], [`strategy`], [`samples`], [`seed`], [`metric`], [`measure`], [`threshold`], as [`search_parameters`](#parameter-search) takes them | `job` and `total` |
+| `job` | [`have`], how many entries of a comparison the lines are already held of | see [jobs](#jobs) |
+| `cancel_job` | | |
 
 `load_ground_truth` takes the content of a [ground truth](#ground-truth) file as
 its one buffer, never a path. `normalized` holds any of `image_width`,
@@ -923,6 +986,62 @@ the steps before it have changed the lines: ask for `lines` again.
 the points or the surface are then sampled where that move would put the line. The `shift`
 of `surface` itself is the range of the shifts, not a move; see
 [Usage](#usage) for its values.
+
+#### Jobs
+
+A comparison and a search take far longer than a request may. `start_comparison`
+and `start_search` check what they are given, fork the session and return; the
+work then runs on a thread of its own, and requests keep being answered. Ask for
+its progress with `job` and end it with `cancel_job`, which takes effect after
+the detection that runs. A handler holds one job: starting another ends the one
+before, and `RequestHandler.close()`, which the web server calls when a
+connection ends and the widget when it is closed, ends the last one.
+
+`job` answers `job`, null when none was ever started, and otherwise `kind`
+(`comparison` or `search`), `state` (`running`, `done`, `cancelled` or
+`failed`), `done`, `total`, `failure` (why it failed) and `current_image`, which
+is false once the image or its preprocessing has changed since the start.
+
+- A comparison answers `entries`, one per finished candidate: `detector`,
+  `preset`, `parameters`, `count`, `length`, `seconds`, `evaluation`
+  (`precision`, `recall`, `f1`, `sap`, or null without ground truth), `coverage`
+  (`precision`, `recall`, `f1`, or null) and `error` or null. `first` is the
+  `have` of the request, and the lines of the entry `i`, from `first` on, are the
+  array `lines{i}` of shape `(n, 6)`, so that a front end asks for each entry's
+  lines once.
+- A search answers `best`, the best score so far, and `result`, null until it
+  has ended: `detector`, `failed`, `refused` (the first refusal or null),
+  `baseline` and the best 50 `trials`, each with `values`, `score`, `precision`,
+  `recall`, `f1` and `lines`.
+
+### Requests of a pair
+
+A handler made with a [pair](#two-pictures-matching-and-3d-lines),
+`RequestHandler(pair.left, pair)`, takes a `side`, `"left"` or `"right"`, in
+every operation above; without one, the operation acts on the handler's session.
+A newer `detect` replaces a waiting one of the same side only. These operations
+act on both pictures and take no `side`:
+
+| `op` | Fields (optional in brackets) | Answer |
+| --- | --- | --- |
+| `matches` | | see below |
+| `match` | [`matcher`], `lbd` by default; [`values`], a dict of the matcher's [values](#matchers) | as `matches` |
+| `set_matches` | one of `pairs`, a list of `[left, right]`; `add`, one `[left, right]`; `remove`, a left line | as `matches` |
+| `set_calibration` | one of `rectified`, a dict with `focal`, `cx`, `cy`, `baseline` and optionally `cx_right`, `fy`, `width`, `height`; `middlebury`, the text of a `calib.txt`; `clear` | as `matches` |
+| `reconstruct` | [`min_angle`] | as `matches` |
+| `export` | `what`: `matches_csv`, `lines3d_csv` or `lines3d_obj` | array `text`, the file in UTF-8 |
+
+`matches` answers with what lies between the pictures: `matcher`, its name or
+null; `matches`, their count or null; `lines3d`, the count of 3D lines or null;
+`size`, the `[width, height]` of the left picture as loaded, whatever its
+preprocessing scale, or null;
+`skipped`, a list of `[match, reason]`; `calibration`, null or `rectified`,
+`focal`, `center`, `center_right`, `baseline`, `width`, `height` and `origins`,
+where the two cameras stand; and `matchers`, each with its `name`,
+`description` and `parameters`. Where there are matches, the arrays `pairs`
+`(k, 2)`, `int32`, and `distances` `(k,)`, `float64`, come along, and where
+there are 3D lines, `segments` `(n, 6)`, `float64`, and `segment_matches`
+`(n,)`, `int32`, the match of each.
 
 #### Results in answers
 
@@ -959,7 +1078,8 @@ detection.
 
 A `RequestHandler` runs one request at a time, so `handle` may be called from
 several threads. A request holds the session's lock, so a script or another
-handler that shares the session changes nothing in between.
+handler that shares the session changes nothing in between. A
+[job](#jobs) works on forks of the session and does not hold it.
 
 - Requests run in the order of the `handle` calls.
 - A `detect` that is still waiting when a newer `detect` arrives is answered as
@@ -1004,8 +1124,8 @@ cannot, needs the printed address instead.
 | `--allow-origin ORIGIN` | Let pages of this origin connect too, such as `http://localhost:8000`; may be repeated. |
 | `--no-browser` | Only print the address. |
 
-`/` and `/viewer.js` are the files of these names in `static/`, and 404 where
-there is none. Pages of an allowed origin may load `viewer.js`.
+`/`, `/pair` and `/viewer.js` are the files `index.html`, `pair.html` and
+`viewer.js` in `static/`, and 404 where there is none. Pages of an allowed origin may load `viewer.js`.
 
 From Python, such as a test or a notebook, the server runs in a thread of its
 own:
@@ -1067,6 +1187,11 @@ server.stop()
   detectors to the session under names it does not have.
 - Whoever has the token works on the script's session, and reads its image.
 
+A pair is followed the same way: `show(pair=pair)` or
+`BackgroundServer(pair=pair)`, whose `page_url` is that of the pair's page. A
+server takes a session or a pair, not both. With a pair, a request without a
+`side` acts on the left picture, so the page of one picture at `/` shows that.
+
 ### Who gets in
 
 - The server listens on `127.0.0.1` only.
@@ -1087,7 +1212,9 @@ Anyone who has the token can use the server until it stops.
 ### Requests over the socket
 
 Each connection has a `RequestHandler` of its own, and a session of its own or
-the one the server was [handed](#live-view-of-a-script).
+the one the server was [handed](#live-view-of-a-script). It has a pair of its
+own too once it sends a [request of a pair](#requests-of-a-pair), apart from that
+session, or the one the server was handed.
 
 A request is a text message
 
@@ -1116,7 +1243,9 @@ when something else has changed the session, between answers:
 
 It has no `id`. `changed` is the session's revision, and `edited` says that a
 selected line can be kept. The connection whose request made the change is not
-told.
+told. With a handed pair, the notice of a picture's change names its `side`, and
+one with `"pair": true` says that the matches, the calibration or the 3D lines
+have changed.
 
 A faulty header is answered with `"status": "error"`. A message that does not
 fit the framing closes the connection:
@@ -1177,6 +1306,8 @@ The page at the server's address is one view on one session:
   and filter the lines, and **run tools**, as described below.
 - **Evaluate** the lines against ground truth, in the tab `Evaluate`, as
   [described below](#evaluating-against-ground-truth).
+- **Compare** detectors and **search** for better parameters, in the tab
+  `Compare`, as [described below](#comparing-and-searching).
 
 The file button, the status line, errors, the shown layer, the arrows and the
 pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
@@ -1190,7 +1321,8 @@ an upload too large for the server, the page says so and has to be reloaded.
 ### Display
 
 The choices of the section `Display` change what is drawn and nothing else:
-none of them detects, and none is stored.
+none of them detects, and none is stored. `line graph` asks the session which
+lines are connected.
 
 - **Image.** `image`, ticked at first, shows the image or the layer; without it
   the lines, arrows and grid stand on the dark background. `in color` draws the
@@ -1213,6 +1345,10 @@ none of them detects, and none is stored.
   the image and under the arrows and lines, 1, 2 or 5 times a power of ten
   image pixels apart and at least 50 screen pixels, so that zooming in makes
   them finer.
+- **Line graph.** `line graph`, off at first, draws [which lines are
+  connected](#edge-segments-and-the-line-graph): a white square where two pieces
+  of one edge meet, a magenta one where edges meet, and magenta strokes to the
+  lines that belong to it, with the counts of both below.
 - **View.** **Fit image** shows the whole image again, and **Zoom to line**
   brings the selected line into the middle, as large as it fits with a margin
   of 8 image pixels, at most 64 screen pixels per image pixel.
@@ -1387,6 +1523,28 @@ inspector: the lines of the matches before, those of the matches after and,
 where there are percentages, the errors with them. The captions name the image
 of the ground truth, escaped for LaTeX.
 
+### Comparing and searching
+
+The tab `Compare` widens the column beside the image.
+
+- **Detectors** to compare are ticked in a list, at first every detector that is
+  not a variant; `All` and `None` tick them. `preset` runs each with that preset
+  instead of the values the session holds for it, and `runs, the fastest counts`
+  repeats each detection. **Compare** starts, and each result appears when its
+  detector is done: lines, time, F1 of whole lines and of covered length, with
+  precision and recall in the row's tooltip. Ticking a row draws its lines over
+  the image in a color of its own, and **Use** chooses its detector and preset.
+- **Parameter search** lists the chosen detector's numbers and switches with
+  their default range, `low`, `high` and `step`; ticked ones are searched.
+  Ground truth has to be loaded in `Evaluate`. **Search** starts it, the status
+  states the best score so far, and the result lists the session's own values
+  and the best configurations; **Apply** sets one's values.
+
+**Cancel** ends either after the detection that runs. One of the two runs at a
+time, and the image can be tuned meanwhile; results of an image that has changed
+say so and their lines are no longer drawn. Ground truth, images and settings are
+those the session had when the job started.
+
 ### Working on the page
 
 What the page does, and that the shipped script is what the source builds to,
@@ -1395,8 +1553,8 @@ is specified in
 
 The page's source is the TypeScript in `web/`, entered at `viewer.ts`: the
 page itself there, the elements of the [views](#views-on-their-own) in
-`elements.ts`, the panels in `panels.ts`, and what both show with in the other
-modules. The committed
+`elements.ts`, the panels in `panels.ts`, the tab `Compare` and the line graph
+in `compare.ts`, and what they show with in the other modules. The committed
 `static/viewer.js`, which
 the server serves, is what esbuild makes of it, so that neither the server nor a
 build of the wheel needs Node. Bazel fetches the esbuild `MODULE.bazel` pins,
@@ -1522,7 +1680,8 @@ for this.
 The parts of [the page](#the-page) can be put one by one into an application's
 own page or into a notebook. A view shows the lines, the quality surface or the
 profile; a panel is the line table, the detector's settings, the tools or the
-evaluation. What they show and share is specified in
+evaluation. Two views show a [pair](#two-pictures-matching-and-3d-lines) of
+pictures. What they show and share is specified in
 [the views spec](../../openspec/specs/analyzer-views/spec.md). The
 [example web app](../../examples/web_app/README.md) is a page made of them, and
 the
@@ -1560,6 +1719,24 @@ page's origin, as for the [HTML element](#html-element).
 | `lsfm-detector` | **Detect**, the preprocessing, the detector with its preset, [profile](#profiles) and parameters | |
 | `lsfm-tools` | the forms of the [tools](#tools), with **Undo** | `tools` |
 | `lsfm-evaluation` | the [ground truth](#ground-truth), the scores and the inspector | |
+| `lsfm-matches` | the two pictures of the session's [pair](#in-the-browser) with their matched lines, with matching and editing | |
+| `lsfm-lines3d` | the 3D lines of the matches, with the calibration and the export | |
+
+In a `lsfm-session` with `lsfm-matches` or `lsfm-lines3d`, an element above takes
+`side="left"` or `side="right"` and then shows or changes that picture of the
+pair, sharing its selected line; `load(file, side)` loads a picture into a side.
+Without `side`, it works on the session's one picture, which is the pair's left
+one only where the server was [handed a pair](#live-view-of-a-script). The
+[pair's page](../../python/lsfm_analyzer/static/pair.html) is such a page:
+
+```html
+<lsfm-session url="ws://127.0.0.1:8765/ws?token=TOKEN">
+  <lsfm-matches></lsfm-matches>
+  <lsfm-lines3d></lsfm-lines3d>
+  <lsfm-detector side="left"></lsfm-detector>
+  <lsfm-detector side="right"></lsfm-detector>
+</lsfm-session>
+```
 
 `lsfm-tools` shows [what a tool shows](#what-a-tool-shows) under its form:
 tables, plots and pictures, and a tool that follows the selection runs again in
@@ -1618,6 +1795,20 @@ mean, deviation = session.profile(3, offsets)
 ProfileView(mean, offsets=offsets, deviation=deviation)
 LineTable(segments)  # your own lines as a table
 ```
+
+The views of a pair take a `Pair` instead of a session:
+
+```python
+from lsfm_analyzer.views import Lines3DView, MatchesView
+
+matches = MatchesView(pair)  # detects where a picture has no lines
+space = Lines3DView(pair, follow=matches)
+ipywidgets.VBox([matches, space])
+matches.selected, matches.selected_right  # the selected lines, -1 for none
+```
+
+`follow` links the selected lines of two views of the same pair. A view takes
+`height`, and what it does is in `pair` for the script to read.
 
 A part of a session detects once where the session has an image and no lines,
 and follows it as the [notebook widget](#notebook-widget) does. `follow` links
@@ -1700,6 +1891,25 @@ of, with the same target of at most a fifth more. On four cores:
 
 `evaluate` reads every pair of a line and a truth line five times: for the
 partners, the scores and the three thresholds of `sap`.
+
+A comparison and a search run beside the requests, so a `detect` takes as long
+while one runs as it takes alone. The benchmark's times of this, on the same
+image and four cores, with `LsdEL`:
+
+| What | Time |
+| --- | --- |
+| `detect`, alone | 67 ms |
+| `detect`, while a comparison runs | 69 ms |
+| `detect`, while a parameter search runs | 67 ms |
+| A comparison of the 10 detectors without variants | 4.2 s |
+| A search of 100 configurations | 2.5 s |
+| `layer_image` of `edge_segments` | 30 ms |
+| `line_graph`, about 80,000 nodes | 590 ms |
+
+The line graph's time is `le_lsd.LineGraphBuilder`'s own; on
+`resources/windmill.jpg`, 2,726 lines, it is about 30 ms. It holds the
+session's lock, so with `line graph` switched on a click on a large image with
+very many lines waits for it. The switch is off at first.
 
 The page's status line states the time from sending a detection to drawing its
 lines. From a click on **Detect** to the finished drawing, with `LsdEL`, a blur
