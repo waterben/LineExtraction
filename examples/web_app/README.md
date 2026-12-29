@@ -6,7 +6,8 @@ wants them: the detector's settings, the optimizer alone, the lines, the line
 table, the quality surface, the profile and the evaluation against ground truth.
 They share one session, so what is selected in one is what the others show.
 [`app.py`](app.py) serves the page and the analyzer's server, on this machine
-only.
+only. The whole Line Analyzer, rather than a page of its parts, starts with
+`bazel run --config=release //python/lsfm_analyzer:app`.
 
 From the repository root:
 

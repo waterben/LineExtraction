@@ -131,6 +131,11 @@ See the [apps documentation](apps/README.md) for details.
   ([install](python/lsfm_analyzer/README.md#install)), which starts with the
   command `lsfm-analyzer`
 
+```bash
+# From a checkout: starts the server and opens the page in the browser
+bazel run --config=release //python/lsfm_analyzer:app
+```
+
 ## Examples
 
 The [`examples/`](examples/README.md) directory contains standalone programs demonstrating each library module:

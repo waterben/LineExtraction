@@ -11,7 +11,12 @@ Qt-based interactive GUI for comprehensive line detection analysis and visualiza
 It is a legacy application and stays as one: it uses QCustomPlot (GPL v3), so it
 is under [less permissive terms](line_analyzer/README.md#license) than the
 libraries. For new work there is the MIT licensed
-[web version](../python/lsfm_analyzer/README.md).
+[web version](../python/lsfm_analyzer/README.md), which starts from a checkout
+in the same way and opens in the browser:
+
+```bash
+bazel run --config=release //python/lsfm_analyzer:app
+```
 
 **Features:**
 

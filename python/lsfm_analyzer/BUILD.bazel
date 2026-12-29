@@ -60,6 +60,14 @@ py_library(
     ],
 )
 
+# The whole web Line Analyzer, to start with `bazel run`.
+py_binary(
+    name = "app",
+    srcs = ["server.py"],
+    main = "server.py",
+    deps = [":server"],
+)
+
 # The notebook widget, apart from the core, which needs no notebook.
 py_library(
     name = "widget",

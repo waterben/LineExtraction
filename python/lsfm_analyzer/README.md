@@ -1147,8 +1147,17 @@ of them race.
 ## Web server
 
 The server carries the requests over a WebSocket, for a browser or another
-client on the same machine. With the wheel installed, `lsfm-analyzer` starts it;
-in a checkout:
+client on the same machine. With the wheel installed, `lsfm-analyzer` starts it.
+In a checkout, one command builds the app with its bindings and starts it:
+
+```bash
+bazel run --config=release //python/lsfm_analyzer:app
+```
+
+The options below go after `--`, as in
+`bazel run --config=release //python/lsfm_analyzer:app -- --port 0 --no-browser`.
+Without `--config=release` the bindings are built unoptimized and every step is
+much slower. Without Bazel's run, on bindings built once:
 
 ```bash
 python3 -m tools.ci.targets run bindings-env
