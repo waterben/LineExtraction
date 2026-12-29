@@ -35,15 +35,6 @@ that are left, in the order to close them; each item is one change.
 A report says what was compared, on which data and with which command, and shows the
 values before and after. Figures come from data anyone can get.
 
-### Concept pages
-
-Each page brings its report, or the reason why there is none yet.
-
-- **Joining lines and testing them against chance:** `LineMerge`, `LineConnect`,
-  `LineContinuityOptimizer` and the NFA filter.
-- **3D line reconstruction from several views** (`MultiviewStereo`). Two pictures
-  have [their page](../concepts/stereo-lines.md).
-
 ### Commands for every figure
 
 A figure comes with the command in the repository that prints it, its "before" value
@@ -82,14 +73,6 @@ included. These are the places where one is missing.
 
 ### New measurements
 
-- **`PrecisionOptimize` on detected lines.** Its optimizers are compared on random
-  starts alone. Measure the error of the end points before and after on scenes that
-  `lsfm.synthetic` renders, where the true lines are known.
-- **Joining lines and the NFA filter.** Only run times are known. Measure what each
-  does to precision, recall and the number of lines.
-- **The left-right and the generic descriptors** have tests, but no scores on photos.
-- **The photo tables of the [line graph report](../results/line-graph.md).** They were
-  made with an earlier version, as the report says.
 - **Run times against the thesis.** Its tables are older than C++20, the removal of
   `-ffast-math` and the fixes to the detectors. Repeat them on the machine it used.
 - **The tables of the thesis.** The programs in `evaluation/thesis` are here, but not
