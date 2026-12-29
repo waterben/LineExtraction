@@ -990,7 +990,9 @@ class TestDisplay:
         way = end - start
         middle = (start + end) / 2
         normal_at = _at(page, *(middle + 7 * normal))
-        square_at = _offset(page, _at(page, *start), 2, 2.5, way)
+        # half a pixel off the place, its pixel is still clear of the line and
+        # inside the square of 3, wherever the canvas sits
+        square_at = _offset(page, _at(page, *start), 2, 2, way)
         head_at = _offset(page, _at(page, *end), -6, 2, way)
         places = (normal_at, square_at, head_at)
         _open_display(page)
