@@ -107,15 +107,14 @@ which it took a wrong rotation:
 
 ## How to reproduce
 
-The photos are BSDS500, which Bazel fetches. The Middlebury pairs come from
-`./tools/scripts/setup_mdb_dataset.sh`, their disparity maps (`MiddEval3-GT0-Q.zip`)
-from <https://vision.middlebury.edu/stereo/submit3/>.
+The photos are BSDS500, which Bazel fetches. The Middlebury pairs and their
+disparity maps come from `./tools/scripts/setup_mdb_dataset.sh`.
 
 ```bash
 bazel run -c opt //evaluation/changes:line_matching_eval -- \
     --photos /path/to/BSDS500/data/images/val \
     --middlebury $PWD/resources/datasets/MDB/MiddEval3-Q \
-    --disparity /path/to/MiddEval3/trainingQ
+    --disparity $PWD/resources/datasets/MDB/MiddEval3-Q
 ```
 
 The program uses the public classes alone. The values of the older versions are those

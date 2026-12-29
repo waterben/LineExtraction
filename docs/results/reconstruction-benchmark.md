@@ -85,12 +85,11 @@ version before the pairs that the rotation filter rejects were dropped, and was 
 ./tools/scripts/setup_mdb_dataset.sh
 ```
 
-The disparity maps are `MiddEval3-GT0-H.zip` of
-<https://vision.middlebury.edu/stereo/submit3/>. Then:
+It fetches the pairs and the disparity maps of the training scenes. Then:
 
 ```bash
 bazel run -c opt //evaluation/python:reconstruction_benchmark -- \
-    --methods midpoint plane opencv --ground-truth /path/to/MiddEval3/trainingH
+    --methods midpoint plane opencv --ground-truth $PWD/resources/datasets/MDB/MiddEval3-H
 ```
 
 `--max-reproj 1e12` switches the filter off. The values before are those of the same

@@ -7,6 +7,10 @@ image of 2 megapixels, and the medians are compared, for every built-in
 detector. The target is an answer that takes at most a fifth longer. A detector
 that reads color gets the image with three equal channels.
 
+The layer ``dir`` of the detectors that make it from their gradients is timed
+with that display path and without it, where the float64 direction is computed
+and mapped to 8 bit, and each of the two ways is timed alone too.
+
 The quality views and the image analysis have no target: an ``arrows`` request
 and a ``surface`` request with 41 and with 101 samples, of the longest line, are
 timed too, each for the first time, which computes the Sobel gradient, and with
@@ -33,14 +37,17 @@ import json
 import statistics
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 
 import le_algorithm
+import le_imgproc
 import le_lsd
+import lsfm_analyzer.session
 from lsfm_analyzer import (
     DETECTORS,
     Lines,
@@ -151,6 +158,44 @@ def measure(
         bare_times.append(_milliseconds(bare))
         request_times.append(_milliseconds(request))
     return count, statistics.median(bare_times), statistics.median(request_times)
+
+
+@contextmanager
+def _float_direction() -> Iterator[None]:
+    """Show the layer ``dir`` the way it was before its display path."""
+    fast = lsfm_analyzer.session._GRADIENT_DIRECTION
+    lsfm_analyzer.session._GRADIENT_DIRECTION = frozenset()
+    try:
+        yield
+    finally:
+        lsfm_analyzer.session._GRADIENT_DIRECTION = fast
+
+
+def measure_direction_steps(
+    image: NDArray[np.uint8], repeats: int
+) -> list[tuple[str, float]]:
+    """Time the two ways to an 8 bit image of the direction on their own.
+
+    :param image: The gray image.
+    :param repeats: How many times each step runs, each after a new detection.
+    :return: Per step its name and its median milliseconds.
+    """
+    detector = _bare("LsdEL")
+    computed, mapped, direct = [], [], []
+    for _ in range(repeats):
+        # a detection drops the direction the one before has computed
+        detector.detect(image)
+        gx, gy = (detector.image_data_by_name(name) for name in ("gx", "gy"))
+        start = time.perf_counter()
+        direction = detector.image_data_by_name("dir")
+        computed.append((time.perf_counter() - start) * 1000.0)
+        mapped.append(_milliseconds(lambda: le_imgproc.to_display(direction)))
+        direct.append(_milliseconds(lambda: le_imgproc.direction_to_display(gx, gy)))
+    return [
+        ("compute the float64 direction", statistics.median(computed)),
+        ("map it to 8 bit (to_display)", statistics.median(mapped)),
+        ("direction_to_display of gx and gy", statistics.median(direct)),
+    ]
 
 
 def _answered(handler: RequestHandler, header: dict[str, object]) -> int:
@@ -367,7 +412,7 @@ def measure_jobs(image: NDArray[np.uint8], repeats: int) -> list[tuple[str, floa
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Measure the detectors and the other requests and write four tables.
+    """Measure the detectors and the other requests and write their tables.
 
     :param argv: The command line without the program, ``None`` for the
         process's own.
@@ -391,14 +436,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{request / bare:>6.2f}\n"
         )
     sys.stdout.write(
-        f"\n{'detector, layer dir':<20} {'bare ms':>8} {'request ms':>10} "
-        f"{'ratio':>6}\n"
+        f"\n{'detector, layer dir':<20} {'bare ms':>8} {'before ms':>9} "
+        f"{'ratio':>6} {'now ms':>7} {'ratio':>6} {'mag ms':>7} {'ratio':>6}\n"
     )
     for name in DIRECTION_DETECTORS:
-        _, bare, request = measure(name, image, args.repeats, "dir")
+        with _float_direction():
+            _, bare_before, before = measure(name, image, args.repeats, "dir")
+        _, bare_now, now = measure(name, image, args.repeats, "dir")
+        _, bare_mag, mag = measure(name, image, args.repeats)
         sys.stdout.write(
-            f"{name:<20} {bare:>8.1f} {request:>10.1f} {request / bare:>6.2f}\n"
+            f"{name:<20} {bare_now:>8.1f} {before:>9.1f} "
+            f"{before / bare_before:>6.2f} {now:>7.1f} {now / bare_now:>6.2f} "
+            f"{mag:>7.1f} {mag / bare_mag:>6.2f}\n"
         )
+    sys.stdout.write(f"\n{'direction alone':<34} {'ms':>7}\n")
+    for name, took in measure_direction_steps(image, args.repeats):
+        sys.stdout.write(f"{name:<34} {took:>7.1f}\n")
     sys.stdout.write(
         f"\n{'request':<30} {'first ms':>8} {'median ms':>9} {'bytes':>9}\n"
     )

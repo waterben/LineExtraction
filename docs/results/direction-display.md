@@ -28,7 +28,9 @@ milliseconds. Each value is the mean of two runs, each the median of 21.
 | LsdEP | 1 | 90 | 176 (1.92) | 101 (1.12) | 105 (1.12) |
 | LsdHoughP | 1 | 771 | 832 (1.10) | 780 (1.01) | 804 (1.04) |
 
-The ratio to the bare detection of the same run is in parentheses.
+The ratio in parentheses is to the bare detection of the same run. The runs of the
+three columns follow one another, so their bare times differ a little, and "Bare"
+states that of "now".
 
 The layer alone:
 
@@ -56,9 +58,9 @@ The layer alone:
 bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
-It prints the `dir` rows under `detector, layer dir`. `OPENCV_FOR_THREADS_NUM=1` limits
-it to one core. The "before" column is the same request with the fast path switched off
-(`lsfm_analyzer.session._GRADIENT_DIRECTION = frozenset()`). `OPENCV_CPU_DISABLE=AVX2`
+It prints the table `detector, layer dir`, with the "before" column measured with the
+display path switched off, and the table `direction alone`.
+`OPENCV_FOR_THREADS_NUM=1` limits it to one core, and `OPENCV_CPU_DISABLE=AVX2`
 switches the AVX2 path off.
 
 The test of equal images is `bazel test //libs/imgproc:test_direction_display`.

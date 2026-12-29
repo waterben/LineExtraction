@@ -280,6 +280,31 @@ python evaluation/python/tools/csv_table.py results.csv --style scientific --out
 python evaluation/python/tools/replace_underscore.py document.tex
 ```
 
+## Stereo Lines Report
+
+`stereo_lines_report.py` measures the matchers of `lsfm_analyzer.Pair` and the 3D
+lines made of their matches on the Middlebury training scenes. The
+[report](../../docs/results/stereo-lines.md) says what each table means.
+
+```bash
+./tools/scripts/setup_mdb_dataset.sh --resolution Q
+bazel run -c opt //evaluation/python:stereo_lines_report -- \
+    --data $PWD/resources/datasets/MDB/MiddEval3-Q   # --table defaults, min-angle, helper
+```
+
+## Page Timings
+
+`page_timings.py` times the Line Analyzer's page in a headless Chromium, from a
+person's action to the drawn answer: detection, a click on a line, parameter
+changes, tools, ground truth and two pictures. Its times are those of the
+[analyzer's README](../../python/lsfm_analyzer/README.md#speed).
+
+```bash
+python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
+PYTHONPATH=python uv run python -m evaluation.python.tools.page_timings \
+    --scenes $PWD/resources/datasets/MDB/MiddEval3-Q
+```
+
 ## 3D Line Reconstruction Benchmark
 
 The `reconstruction_benchmark.py` script evaluates the full stereo line
