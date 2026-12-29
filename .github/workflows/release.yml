@@ -3,11 +3,9 @@ name: Release
 
 # Cuts a release of the default branch's head, by hand: a tag
 # `v<YYYY.MM.DD.N>`, a GitHub release with notes generated from the merged
-# pull requests' labels (.github/release.yml), the files
-# tools/release/build.sh builds, and the production images, pushed to the
-# GitHub Container Registry. Nothing is published until the gate, every
-# build and every scan has passed, and a release is never cut from another
-# branch.
+# pull requests' labels (.github/release.yml) and the files
+# tools/release/build.sh builds. Nothing is published until the gate and
+# every build has passed, and a release is never cut from another branch.
 #
 # The job runs in the `release` environment. Give it required reviewers in
 # the repository's settings and every release waits for one of them;

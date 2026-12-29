@@ -46,7 +46,7 @@ The job runs, in order:
 2. **The gate.** `make check`, on the commit being released, so a release
    never rests on a run that may have tested another tree.
 3. **The files.** `tools/release/build.sh`, described below.
-5. **The release.** The tag on the commit, and the GitHub release with the
+4. **The release.** The tag on the commit, and the GitHub release with the
    files attached.
 
 Nothing is published until every earlier step has passed. A step that fails
