@@ -1604,6 +1604,34 @@ class TestToDisplay:
             le_imgproc.to_display(array)
 
 
+class TestDirectionToDisplay:
+    """Test direction_to_display, the gradient direction mapped to 8 bit."""
+
+    def test_gives_what_to_display_gives_of_the_float64_direction(self) -> None:
+        random = np.random.default_rng(1)
+        gx = random.integers(-1020, 1021, (120, 160)).astype(np.int16)
+        gy = random.integers(-1020, 1021, (120, 160)).astype(np.int16)
+        expected = le_imgproc.to_display(np.arctan2(gy.astype(float), gx.astype(float)))
+
+        image, lowest, highest = le_imgproc.direction_to_display(gx, gy)
+
+        np.testing.assert_array_equal(image, expected[0])
+        assert (lowest, highest) == pytest.approx(expected[1:], abs=1e-12)
+
+    @pytest.mark.parametrize(
+        "gx, gy",
+        [
+            (np.zeros((3, 4), np.float32), np.zeros((3, 4), np.int16)),
+            (np.zeros((3, 4), np.int16), np.zeros((4, 3), np.int16)),
+            (np.zeros((0, 4), np.int16), np.zeros((0, 4), np.int16)),
+        ],
+        ids=["type", "size", "empty"],
+    )
+    def test_refused_arrays(self, gx: np.ndarray, gy: np.ndarray) -> None:
+        with pytest.raises(ValueError):
+            le_imgproc.direction_to_display(gx, gy)
+
+
 # ============================================================================
 # Gradient arrows and the interpreter lock
 # ============================================================================

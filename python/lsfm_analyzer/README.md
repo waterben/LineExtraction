@@ -1378,7 +1378,8 @@ The file button, the status line, errors, the shown layer, the arrows and the
 pointer's value stay above the tabs. The arrow keys, Home and End go from tab to tab.
 
 The status line counts the lines and states the time from sending the detection
-to drawing its lines. The page needs a browser with WebGL2. An image wider or
+to drawing its lines. The page needs a browser with WebGL2, and runs in
+Chromium, Firefox and WebKit. An image wider or
 higher than the graphics card's largest texture is drawn thinned out; its lines
 and values are those of the whole image. Once the connection is gone, as after
 an upload too large for the server, the page says so and has to be reloaded.
@@ -1540,8 +1541,7 @@ draws over the image is drawn while it is open. While it is closed, nothing is
 asked of the server for it.
 
 **Ground truth.** The file button takes a CSV or text file, whose content is
-sent; the server opens no path. A file over 32 MiB, or over 10 MiB in a notebook
-widget, is refused unsent. A file the page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
+sent; the server opens no path. A file over 32 MiB is refused unsent. A file the page or the library refuses is reported, and the ground truth there was stays. For **normalized coordinates**, tick the box and
 set `image_width`, `image_height`, `reduced_scale` and `offset` before choosing
 the file. A file of several images waits for one to be chosen under `image`.
 The lines of the chosen image are drawn over the image, under the detected
@@ -1640,7 +1640,7 @@ for Linux and macOS. From the repository root:
 python3 -m tools.ci.targets run setup-deps    # installs the pinned type checker
 python3 -m tools.ci.targets run web           # bundles into static/
 python3 -m tools.ci.targets run web-check     # checks types and that static/ is current
-python3 -m tools.ci.targets run test-browser  # drives the page in Chromium
+python3 -m tools.ci.targets run test-browser  # drives the page in three browsers
 ```
 
 `static/index.html` is written by hand. `viewer.js` exports
@@ -1706,8 +1706,9 @@ JupyterLab, opening a saved notebook without the widget's model, shows its own
 error in place of the view instead. After a kernel restart, run the cell again
 to get a view that works.
 
-Jupyter takes 10 MiB in one message, so a view refuses a larger upload: load
-such an image in Python with `widget.session.load_image()`. A request is answered when the kernel gets to it, after a
+Jupyter takes 10 MiB in one message, so a view sends a larger upload in parts,
+up to 128 MiB, as the server takes; load a larger image in Python with
+`widget.session.load_image()`. A request is answered when the kernel gets to it, after a
 cell that is running.
 
 `widget.close()` closes the views; the session stays.
@@ -1742,14 +1743,34 @@ It tells the page by events, which bubble and leave a shadow root:
 | `lsfm-detect` | `{count}`, after each detection that succeeds. |
 | `lsfm-select` | `{index, line}` when a line is selected or the selected one is changed, `line` being `[x1, y1, x2, y2, normal_x, normal_y]`; `{index: -1}` when none is any more, by a click, by a new detection or by a change of the number of lines. |
 
-### Chromium's local network access
+### A page from a public address
 
 A page served by this machine itself, on `127.0.0.1` or `localhost`, loads the
-script and connects without more ado. For a page from a public address,
-Chromium asks its user for permission to reach the loopback address, and blocks
-both the script and the socket until it is granted (seen in Chromium 159; the
-browser's permission is `local-network-access`). The server has nothing to send
-for this.
+script and connects without more ado. For a page from another address, such as a
+public web page, Chromium asks its user for permission to reach this computer
+(its "local network access"; the permission is `loopback-network`, formerly
+`local-network-access`), and blocks both the script and the socket until it is
+granted. The page has to be an `https` page: from a plain `http` one Chromium
+asks nothing and blocks. The server has nothing to send for this, but it has to
+allow the page's origin with `--allow-origin`.
+
+Where a socket does not open, the page says what holds it back: that the page is
+not `https`, that the browser has not been allowed to reach this computer or
+blocks it, or else that the server at that address did not let the page in,
+with the origin to allow. It never states the token. After the permission is
+given, reload the page.
+
+A script that the browser blocks cannot say anything, so a page that takes it
+from the server tells its user itself:
+
+```html
+<script type="module" src="http://127.0.0.1:8765/viewer.js"
+  onerror="document.body.append('Allow this page to reach this computer, and see that the analyzer runs.')"></script>
+```
+
+The tests stand in for a public page with Chromium's switches for that (seen in
+Chromium 159); it has not been tried from a real public address. Firefox and
+Safari were not tried from a public page either.
 
 ## Look
 
@@ -1942,8 +1963,12 @@ name that is no tool of it.
 ### A lost graphics context
 
 A browser gives out only so many WebGL contexts, so a page or a notebook with
-many line views loses some. A view that lost its context takes a new one with
-what it showed once it is in sight or the pointer enters it.
+many line views loses some, and a browser may take one back at any time. A view
+that lost its context takes a new one with what it showed once it is in sight or
+the pointer enters it. Without the pointer it does so at most every ten seconds,
+so that views do not take each other's context in a loop. While it has none, it
+says so over its image area instead of staying blank, and says so too where the
+browser gives it no context at all.
 
 ## Limits
 
@@ -1961,13 +1986,17 @@ what it showed once it is in sight or the pointer enters it.
   ten million blocks, from about 10 megapixels at a cell of 1.
 - `line_samples` gives at most ten million values. A profile takes at most ten
   million samples along its line and a hundred million over all offsets.
-- The server takes a message of up to 128 MiB, a widget's view an upload of up to
-  10 MiB; load a larger image [in Python](#notebook-widget).
+- The server takes a message of up to 128 MiB, and a widget's view an upload of
+  up to 128 MiB, in parts where it is over Jupyter's 10 MiB; load a larger image
+  [in Python](#notebook-widget).
 - The server is for one person on their own machine: it listens on the loopback
   address alone and has no logins.
 - A front end that lost its server does not connect again by itself.
-- The `dir` layer of `LsdEL`, `LsdEP` and `LsdHoughP` and `th_dir` of `LsdFBW`
-  cost tens of milliseconds at 2 megapixels, several times what `mag` costs.
+- `th_dir` of `LsdFBW` costs about 20 ms at 2 megapixels, several times what
+  `mag` costs.
+- The `dir` layer is computed by the display path only where a layer is shown; a
+  value read at a pixel and a profile of `dir` compute the whole float
+  direction once, about 40 ms at 2 megapixels.
 
 ## Speed
 
@@ -1980,8 +2009,11 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
 `mag` meets the target with every built-in detector; `LsdEL RCMG` gets the
-image with three equal channels. The `dir` layer of `LsdEL` and `LsdEP` does
-not. The bare detections of the benchmark's image take, on four cores, from
+image with three equal channels. The `dir` layer of `LsdEL`, `LsdEP` and
+`LsdHoughP` meets it on four cores, since its 8 bit image is made from the
+gradients without the float direction
+([report](../../docs/results/direction-display.md)); on one core it adds about
+a third to `LsdEL` and `LsdEP`. The bare detections of the benchmark's image take, on four cores, from
 about 50 ms (`LsdES`) to 1.4 s (`LsdEL PCSQ`): the variants with quadrature
 filters 0.2 to 0.6 s, those with phase congruency 0.7 to 1.4 s, and `LsdHough`
 about 1 s.
@@ -2101,4 +2133,6 @@ python3 -m tools.ci.targets run test-browser   # page, widget and element in a r
 ```
 
 `test-browser` also runs the widget in a JupyterLab of its own
-(`tests/test_jupyterlab.py`). The browser tests run in Chromium alone.
+(`tests/test_jupyterlab.py`). Both run in Chromium, Firefox and WebKit, one
+after the other; `BROWSERS=chromium` before the target runs one alone. The
+tests of a page from a public address run in Chromium alone.

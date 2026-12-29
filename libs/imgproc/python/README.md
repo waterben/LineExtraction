@@ -13,7 +13,8 @@ This module exposes the image filter interface hierarchy to Python:
 - **Extra gradients**: `RCMGradientColor` and `RCMGradient` (robust color morphological gradient), and `SusanGradient` in the separate module `le_imgproc_contrib`, because it wraps third-party code that is not MIT licensed
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
 - **Quadrature filters**: `QuadratureG2`, `QuadratureLGF`, `QuadratureS`, `QuadratureSF`
-- **Display mapping**: `to_display`, any single-channel array to 8 bit
+- **Display mapping**: `to_display`, any single-channel array to 8 bit, and
+  `direction_to_display`, the gradient direction to 8 bit
 - **Gradient arrows**: `gradient_arrows` and `angle_arrows`, one arrow per block of pixels
 
 Images are passed as NumPy arrays and automatically converted to/from `cv::Mat` via [cvnp](https://github.com/pthom/cvnp) — a Pybind11 type-caster that uses shared memory (zero-copy) for the conversion.
@@ -155,6 +156,22 @@ type or shape, or an empty array, raises a `ValueError`.
 - A constant array becomes all 0, and `lowest` equals `highest`.
 - NaN and infinity do not count for the range. NaN and `-inf` become 0, `+inf`
   becomes 255. An array without a finite value has the range `(0, 0)`.
+
+## Direction for Display
+
+`direction_to_display(gx, gy)` gives what `to_display` gives of the direction
+`atan2(gy, gx)` in radians, pixel for pixel and with the same range, without
+computing that `float64` array first
+([how](../../../docs/concepts/direction-display.md)):
+
+```python
+image, lowest, highest = le_imgproc.direction_to_display(grad.gx(), grad.gy())
+```
+
+`gx` and `gy` are `int16` arrays of one size with one channel, as the Sobel,
+Scharr and Prewitt gradients of 8 bit images give them; another type or size, or
+an empty array, raises a `ValueError`. It releases the interpreter lock and uses
+OpenCV's threads.
 
 ## Gradient Arrows
 

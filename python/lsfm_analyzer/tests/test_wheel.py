@@ -44,6 +44,7 @@ _PACKAGE = {
     "static/pair.html",
     "static/viewer.js",
     "tools.py",
+    "uploads.py",
     "views.py",
     "widget.py",
 }
