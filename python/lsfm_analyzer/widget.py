@@ -133,6 +133,7 @@ class SessionWidget(anywidget.AnyWidget):
         unsubscribe = getattr(self, "_unsubscribe", None)
         if unsubscribe is not None:
             unsubscribe()
+            self._requests.close()
         super().close()
 
     @property

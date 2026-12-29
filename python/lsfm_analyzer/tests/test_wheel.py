@@ -24,6 +24,7 @@ _PACKAGE = {
     "comparison.py",
     "export.py",
     "installed.py",
+    "jobs.py",
     "pair.py",
     "parameter_search.py",
     "presets/lsd_presets.json",

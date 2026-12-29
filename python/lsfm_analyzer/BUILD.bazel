@@ -11,6 +11,7 @@ py_library(
         "comparison.py",
         "export.py",
         "installed.py",
+        "jobs.py",
         "pair.py",
         "parameter_search.py",
         "protocol.py",
@@ -293,6 +294,18 @@ py_test(
         ":lsfm_analyzer",
         "//libs/lsd/python:le_lsd_py",
         "@pip//numpy",
+        "@pip//pytest",
+    ],
+)
+
+py_test(
+    name = "test_jobs",
+    srcs = ["tests/test_jobs.py"],
+    main = "tests/test_jobs.py",
+    deps = [
+        ":lsfm_analyzer",
+        "@pip//numpy",
+        "@pip//pillow",
         "@pip//pytest",
     ],
 )

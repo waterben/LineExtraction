@@ -1,4 +1,4 @@
-"""Time a detection, the quality views, the image analysis and the evaluation.
+"""Time a detection, the quality views, the analysis, the evaluation and the jobs.
 
 All are timed through the request interface. The bare time is ``detect`` of an
 ``le_lsd`` detector. The other is one ``detect`` request that answers with the
@@ -16,6 +16,12 @@ An ``evaluate`` and a ``match_ground_truth`` request of 10,000 lines against
 1,000 truth lines, their headers written as JSON, run in turns with the
 ``le_algorithm`` calls they are made of, on the same arrays. The target is a
 request that takes at most a fifth longer.
+
+A ``detect`` request is timed alone, while a comparison runs and while a
+parameter search runs, both started by the same handler: a front end stays usable
+while they do where the two later times stay near the first one. A ``line_graph``
+request, the layer ``edge_segments``, a whole comparison of the detectors without
+variants and a search of 100 configurations are timed too.
 
     bazel run --config=release //python/lsfm_analyzer:benchmark
 """
@@ -273,8 +279,95 @@ def measure_evaluation(
     return measured
 
 
+def _ask(handler: RequestHandler, header: dict[str, object]) -> dict[str, object]:
+    """Ask a request and give its answer's header.
+
+    :raises RuntimeError: If it is not answered with ``ok``.
+    """
+    reply, _ = handler.handle(header)
+    if reply["status"] != "ok":
+        raise RuntimeError(reply["error"])
+    return reply
+
+
+def _finished(handler: RequestHandler, header: dict[str, object]) -> float:
+    """Start a job and wait for its end.
+
+    :return: The milliseconds from the request to the end.
+    """
+    start = time.perf_counter()
+    _ask(handler, header)
+    while _ask(handler, {"op": "job", "have": 10_000})["state"] == "running":
+        time.sleep(0.005)
+    return (time.perf_counter() - start) * 1000.0
+
+
+def measure_jobs(image: NDArray[np.uint8], repeats: int) -> list[tuple[str, float]]:
+    """Time what the tab ``Compare`` of the front end asks for.
+
+    :param image: The gray image.
+    :param repeats: How many times a ``detect``, a ``line_graph`` and a layer run.
+    :return: Per measured thing its name and its median milliseconds; the
+        comparison and the search run once.
+    """
+    session = Session("LsdEL")
+    session.load_image(image)
+    lines = session.detect()
+    long = lines[np.hypot(*(lines[:, 2:4] - lines[:, :2]).T) >= 20, :4]
+    session.load_ground_truth(
+        "".join(",".join(map(repr, row)) + "\n" for row in long.tolist())
+    )
+    handler = RequestHandler(session)
+    names = [name for name in DETECTORS if " " not in name]
+    candidates = [{"detector": name} for name in names]
+    jobs: list[tuple[str, dict[str, object]]] = [
+        ("", {}),
+        (
+            "a comparison",
+            {"op": "start_comparison", "candidates": candidates, "repeats": 100},
+        ),
+        ("a search", {"op": "start_search", "samples": 100_000}),
+    ]
+
+    def median(header: dict[str, object]) -> float:
+        return statistics.median(
+            _milliseconds(lambda: _answered(handler, header)) for _ in range(repeats)
+        )
+
+    measured = []
+    for running, start in jobs:
+        if running:
+            _ask(handler, start)
+        took = median({"op": "detect"})
+        if running:
+            if _ask(handler, {"op": "job", "have": 10_000})["state"] != "running":
+                raise RuntimeError(f"{running} ended while detect was timed")
+            _ask(handler, {"op": "cancel_job"})
+            while _ask(handler, {"op": "job", "have": 10_000})["state"] == "running":
+                time.sleep(0.005)
+        label = f"detect, while {running} runs" if running else "detect, alone"
+        measured.append((label, took))
+    nodes = len(session.line_graph().types)
+    measured.append((f"line_graph, {nodes} nodes", median({"op": "line_graph"})))
+    layer: dict[str, object] = {"op": "layer_image", "layer": "edge_segments"}
+    measured.append(("layer_image of edge_segments", median(layer)))
+    measured.append(
+        (
+            f"comparison of {len(names)} detectors",
+            _finished(handler, {"op": "start_comparison", "candidates": candidates}),
+        )
+    )
+    measured.append(
+        (
+            "search of 100 configurations",
+            _finished(handler, {"op": "start_search", "samples": 100}),
+        )
+    )
+    return measured
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Measure the detectors and the other requests and write three tables.
+    """Measure the detectors and the other requests and write four tables.
 
     :param argv: The command line without the program, ``None`` for the
         process's own.
@@ -319,6 +412,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stdout.write(
             f"{name:<30} {bare:>8.1f} {request:>10.1f} {request / bare:>6.2f}\n"
         )
+    sys.stdout.write(f"\n{'comparison, search and graph':<42} {'ms':>9}\n")
+    for name, took in measure_jobs(image, args.repeats):
+        sys.stdout.write(f"{name:<42} {took:>9.1f}\n")
     return 0
 
 
