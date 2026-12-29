@@ -37,6 +37,17 @@ filegroup(
     srcs = ["synthetic_challenge.png"],
 )
 
+# The line segments the two synthetic images hold, as GroundTruthLoader reads
+filegroup(
+    name = "synthetic_simple_gt",
+    srcs = ["synthetic_simple_gt.csv"],
+)
+
+filegroup(
+    name = "synthetic_challenge_gt",
+    srcs = ["synthetic_challenge_gt.csv"],
+)
+
 # Optimized detector parameter presets (fast / balanced / accurate)
 filegroup(
     name = "presets",

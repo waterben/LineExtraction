@@ -3,10 +3,41 @@
 /** The height of a row of the line table, in CSS pixels, as the styles set it. */
 export const ROW_HEIGHT = 20;
 
+/** What the columns of the line table state about a line, after its number. */
+export const COLUMNS = {
+  ends: {
+    titles: ["x1", "y1", "x2", "y2", "length", "angle"],
+    cells: ([x1, y1, x2, y2]: Float64Array) =>
+      [
+        x1,
+        y1,
+        x2,
+        y2,
+        Math.hypot(x2 - x1, y2 - y1),
+        (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI,
+      ].map((value) => value.toFixed(1)),
+  },
+  geometry: {
+    titles: ["distance", "nx", "ny", "cx", "cy", "length"],
+    // the distance of the line from the origin, along its normal
+    cells: ([x1, y1, x2, y2, nx, ny]: Float64Array) => [
+      (nx * x1 + ny * y1).toFixed(1),
+      nx.toFixed(3),
+      ny.toFixed(3),
+      ((x1 + x2) / 2).toFixed(1),
+      ((y1 + y2) / 2).toFixed(1),
+      Math.hypot(x2 - x1, y2 - y1).toFixed(1),
+    ],
+  },
+};
+
+export type Columns = keyof typeof COLUMNS;
+
 /** The line table, which has elements only for the rows in view. */
 export class Table {
   private lines: Float64Array = new Float64Array();
   private selected = -1;
+  private columns: Columns = "ends";
   private readonly rows: HTMLElement[] = [];
   private readonly space: HTMLElement;
   /** Called with the line of a clicked row. */
@@ -31,6 +62,15 @@ export class Table {
     this.lines = lines;
     this.selected = -1;
     this.space.style.height = `${(lines.length / 6) * ROW_HEIGHT}px`;
+    this.render();
+  }
+
+  /** State other columns, under the titles of `head`. */
+  setColumns(columns: Columns, head: HTMLElement): void {
+    this.columns = columns;
+    COLUMNS[columns].titles.forEach((title, at) => {
+      head.children[at + 1].textContent = title;
+    });
     this.render();
   }
 
@@ -71,21 +111,15 @@ export class Table {
     }
     this.rows.forEach((row, place) => {
       const line = first + place;
-      const [x1, y1, x2, y2] = this.lines.subarray(6 * line, 6 * line + 4);
-      const values = [
-        x1,
-        y1,
-        x2,
-        y2,
-        Math.hypot(x2 - x1, y2 - y1),
-        (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI,
-      ];
+      const values = COLUMNS[this.columns].cells(
+        this.lines.subarray(6 * line, 6 * line + 6),
+      );
       row.dataset.line = String(line);
       row.style.top = `${line * ROW_HEIGHT}px`;
       row.setAttribute("aria-selected", String(line === this.selected));
       row.children[0].textContent = String(line);
       values.forEach((value, index) => {
-        row.children[index + 1].textContent = value.toFixed(1);
+        row.children[index + 1].textContent = value;
       });
     });
   }
@@ -185,7 +219,7 @@ export class Rows {
 }
 
 /** The titles of the line table. */
-export const TABLE_HEAD_HTML = `      <div class="head">
+export const TABLE_HEAD_HTML = `      <div class="head" data-testid="table-head">
         <span>#</span><span>x1</span><span>y1</span><span>x2</span><span>y2</span>
         <span>length</span><span>angle</span>
       </div>

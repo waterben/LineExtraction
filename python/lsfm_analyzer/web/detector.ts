@@ -48,7 +48,11 @@ export interface Preprocessing {
   scale: number;
   noise: number;
   blur: number;
+  interpolation: string;
 }
+
+/** The ways a scaled image is resampled. */
+export const SCALINGS = ["nearest", "linear", "cubic", "area", "lanczos"];
 
 /** The preprocessing values, and the step of each one's control. */
 export const PREPROCESSING = { scale: 0.1, noise: 1, blur: 0.5 } as const;
