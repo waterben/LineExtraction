@@ -139,12 +139,6 @@ another number format, and no work for a layer or a table row nobody looks at.
   phase, and at phase and direction, and shows the responses of the quadrature
   detectors, such as energy and phase. The bindings give none of them, so the
   page draws gradient arrows and the layers of `le_lsd` alone.
-- **The example generator and the images disagree.**
-  `tools/scripts/generate_example_gt.py` writes `example_lines.png`,
-  `example_challenge.png` and their ground truth under `resources/datasets`,
-  while the repository holds `synthetic_simple.png` and
-  `synthetic_challenge.png`, and the Qt application's example buttons read the
-  generated files, not the committed images and their ground truth.
 
 ## Other
 

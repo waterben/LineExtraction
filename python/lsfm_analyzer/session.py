@@ -18,7 +18,7 @@ from typing import Any, Concatenate
 
 import numpy as np
 from numpy.typing import NDArray
-from PIL import Image
+from PIL import Image, ImageOps
 
 import le_algorithm
 import le_geometry
@@ -535,7 +535,8 @@ def _set(
 def _decode(data: bytes) -> tuple[NDArray[np.uint8], NDArray[np.uint8] | None]:
     """Decode the bytes of an image file into gray values and colors.
 
-    Pillow's limit against decompression bombs applies.
+    Pillow's limit against decompression bombs applies. The image is turned and
+    mirrored as its EXIF orientation says.
 
     :param data: The content of an image file.
     :return: The gray values, and the RGB values of a color image, else
@@ -546,14 +547,33 @@ def _decode(data: bytes) -> tuple[NDArray[np.uint8], NDArray[np.uint8] | None]:
         with Image.open(io.BytesIO(data), formats=_FILE_FORMATS) as image:
             if image.mode.split(";")[0] in _WIDE_MODES:
                 raise AnalyzerError(f"the image has more than 8 bit ({image.mode})")
-            gray = np.array(image.convert("L"), dtype=np.uint8)
-            if image.mode in _GRAY_MODES:
+            upright = _upright(image)
+            gray = np.array(upright.convert("L"), dtype=np.uint8)
+            if upright.mode in _GRAY_MODES:
                 return gray, None
-            return gray, np.array(image.convert("RGB"), dtype=np.uint8)
+            return gray, np.array(upright.convert("RGB"), dtype=np.uint8)
     except AnalyzerError:
         raise
     except Exception as error:  # Pillow's decoders raise many unrelated types
         raise AnalyzerError(f"the image cannot be decoded: {error}") from error
+
+
+def _upright(image: Image.Image) -> Image.Image:
+    """Turn an image the way its EXIF orientation says it is seen.
+
+    A phone stores a photo as its sensor lies and says in the file how to turn it.
+
+    :param image: An open image.
+    :return: The turned image, or the image as stored where it says nothing or
+        what it says cannot be read.
+    """
+    # the pixels first: a TIFF is turned by Pillow as it loads, which the
+    # orientation then no longer asks for
+    image.load()
+    try:
+        return ImageOps.exif_transpose(image)
+    except Exception:  # a broken EXIF block fails in many ways
+        return image
 
 
 def _checked(name: str, value: object) -> float:
@@ -1069,8 +1089,8 @@ class Session:
         """Load an image, turn it into gray values and prepare it.
 
         The colors of a color image are kept for the detectors that read color.
-        A file's EXIF orientation is not applied, so a phone photo may appear
-        rotated.
+        A file is turned as its EXIF orientation says, so a phone photo stands
+        upright; an array is taken as it is.
 
         :param image: Gray values of shape (h, w) or RGB of shape (h, w, 3), 8
             bit, or the content of an image file.

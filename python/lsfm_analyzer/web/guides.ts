@@ -11,7 +11,9 @@ import gettingStarted from "./guides/getting-started.md";
 import inspector from "./guides/inspector.md";
 import joinLines from "./guides/join-lines.md";
 import lineProfile from "./guides/line-profile.md";
+import lines3d from "./guides/lines-3d.md";
 import lines from "./guides/lines.md";
+import matching from "./guides/matching.md";
 import optimizePosition from "./guides/optimize-position.md";
 import profileSliders from "./guides/profile-sliders.md";
 import qualitySurface from "./guides/quality-surface.md";
@@ -37,6 +39,8 @@ const GUIDES = {
   scores: [scores, "Ground truth, precision, recall and F1"],
   inspector: [inspector, "Which lines are wrong, and why"],
   compare: [compare, "Detectors side by side, and a parameter search"],
+  matching: [matching, "Matched lines of two pictures"],
+  "lines-3d": [lines3d, "3D lines from the matches and a calibration"],
 } as const;
 
 export type GuideName = keyof typeof GUIDES;

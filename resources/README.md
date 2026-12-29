@@ -22,11 +22,7 @@ resources/
     ├── ground_truth/        # CSV ground truth annotations
     │   ├── york_urban_gt.csv        # 12,122 segments from 102 images
     │   ├── york_urban_lines_gt.csv  # 69,021 segments, every line in the same images
-    │   ├── wireframe_gt.csv         # 34,287 segments from ~5,000 images
-    │   ├── example_gt.csv           # GT for synthetic_simple.png
-    │   ├── example_challenge_gt.csv # GT for synthetic_challenge.png
-    │   ├── example_gt.txt           # Legacy format (no header)
-    │   └── example_challenge_gt.txt # Legacy format (no header)
+    │   └── wireframe_gt.csv         # 34,287 segments from ~5,000 images
     ├── noise/               # Synthetic noise test images
     ├── BSDS500/             # Auto-downloaded by Bazel (~50 MB)
     ├── HPatches/            # HPatches benchmark (setup script)
@@ -49,9 +45,10 @@ resources/
 
 `synthetic_simple_gt.csv` and `synthetic_challenge_gt.csv` hold the edges of the
 polygons those two images are drawn from, the shapes of
-`tools/scripts/generate_example_gt.py`, which writes the two files; a test fails
-where a file and its shapes differ. The web
-[Line Analyzer](../python/lsfm_analyzer/README.md) loads each with its image as the
+`tools/scripts/generate_example_gt.py`, which writes the two images and the two
+files; a test fails where a file and its shapes differ. The web
+[Line Analyzer](../python/lsfm_analyzer/README.md) and the
+[Qt application](../apps/line_analyzer/README.md) load each with its image as the
 `easy` and `hard` example.
 
 ## Datasets

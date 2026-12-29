@@ -1287,7 +1287,8 @@ The page at the server's address is one view on one session:
 
 - **Load** an image with the file button, drop it onto the page, or choose one of
   the [examples](#examples) under `example`; `easy` and `hard` bring their
-  ground truth for the tab `Evaluate`. It is shown fitted; the wheel zooms about
+  ground truth for the tab `Evaluate`. A photo is turned as its EXIF
+  orientation says. It is shown fitted; the wheel zooms about
   the pointer and dragging pans.
 - **Guides.** A round `?` beside a part opens its guide: how to use it, step by
   step, and what its values mean. It stands beside the part, so that the part can
@@ -1295,7 +1296,8 @@ The page at the server's address is one view on one session:
   the same button closes it. **Help**, a section that is closed at first, lists
   them all: getting started, the detector, the profile sliders, editing lines,
   the three line tools, the line profile, the quality surface, the gradient
-  arrows, comparing and searching, the scores and the inspector. They are adapted from the guides of the Qt
+  arrows, comparing and searching, the scores, the inspector, matching two
+  pictures and the 3D lines. They are adapted from the guides of the Qt
   [Line Analyzer](../../apps/line_analyzer/README.md), by the same authors, and
   are MIT licensed like the rest of the package.
 - **Tune**, in the tab `Detect`, the preprocessing values, the detector, a
@@ -1806,9 +1808,9 @@ They detect once between them, and on a [live view](#live-view-of-a-script) they
 follow a script without detecting on their own. The server has to be told the
 page's origin, as for the [HTML element](#html-element).
 
-The detector, tools and evaluation panels and the profile and surface views carry
-the `?` buttons of their [guides](#the-page); the image view and the table have
-none. A page can style or hide them as `::part(guide)`:
+The detector, tools and evaluation panels and the profile, surface, matches and
+3D lines views carry the `?` buttons of their [guides](#the-page); the image view
+and the table have none. A page can style or hide them as `::part(guide)`:
 
 ```css
 lsfm-detector::part(guide) { display: none; }
@@ -1943,7 +1945,8 @@ browser gives it no context at all.
   raw pixels to none.
 - A parameter value the detector cannot work with is refused. A resolution of
   `LsdHoughP` may fit one image and not another, so its detection can fail.
-- A file's EXIF orientation is not applied.
+- An array is taken as it is; only an image file is turned as its EXIF
+  orientation says.
 - Added noise cannot be seeded.
 - The built-in detectors are those of `le_lsd`; the ones of `lsfm-contrib` come
   [with that wheel](#detectors-of-installed-packages).
@@ -1977,10 +1980,9 @@ bazel run --config=release //python/lsfm_analyzer:benchmark
 
 `mag` meets the target with every built-in detector; `LsdEL RCMG` gets the
 image with three equal channels. The `dir` layer of `LsdEL`, `LsdEP` and
-`LsdHoughP` meets it on four cores, since its 8 bit image is made from the
-gradients without the float direction
-([report](../../docs/results/direction-display.md)); on one core it adds about
-a third to `LsdEL` and `LsdEP`. The bare detections of the benchmark's image take, on four cores, from
+`LsdHoughP` meets it, on four cores and on one, since its 8 bit image is made
+from the gradients without the float direction
+([report](../../docs/results/direction-display.md)). The bare detections of the benchmark's image take, on four cores, from
 about 50 ms (`LsdES`) to 1.4 s (`LsdEL PCSQ`): the variants with quadrature
 filters 0.2 to 0.6 s, those with phase congruency 0.7 to 1.4 s, and `LsdHough`
 about 1 s.

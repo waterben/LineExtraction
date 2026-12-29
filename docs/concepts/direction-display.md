@@ -22,12 +22,14 @@ slow way gives.
 
 1. A polynomial gives an angle within 2e-6 radians of `atan2` for every gradient pair
    (Abramowitz and Stegun, formula 4.4.49, after reducing the pair to the first eighth
-   of the circle). OpenCV's universal intrinsics run it on four pixels at once.
+   of the circle). It runs on eight pixels at once on an x86 processor with AVX2, else on
+   four with OpenCV's universal intrinsics. Both give the same angles to the last bit.
 2. The image's lowest and highest angle stand for 0 and 255, as in any displayed layer.
    The pixels within 4e-6 radians of the polynomial's lowest and highest get `atan2`, so
    that the range is exact.
-3. Each pixel is mapped. Where its value lies within that margin of the step between two
-   8 bit values, `atan2` decides.
+3. Each pixel is mapped, 16 at a time in single precision. Where one of them lies within
+   the margin of the step between two 8 bit values, these 16 are mapped in double
+   precision, and `atan2` decides for the pixels next to a step.
 
 The rows are shared between the threads of `cv::parallel_for_`.
 

@@ -5930,6 +5930,21 @@ class TestPair:
             rows = download.value.path().read_text(encoding="utf-8").splitlines()
             assert len(rows) == 13
 
+    def test_each_view_of_the_pair_has_its_guide(
+        self, browser: Browser, running: server.BackgroundServer
+    ) -> None:
+        with _pair_page(browser, running, load=False) as page:
+            for view, guide, title in (
+                ("lsfm-matches", "matching", "Matching two pictures"),
+                ("lsfm-lines3d", "lines-3d", "3D lines"),
+            ):
+                part = page.locator(view)
+                part.locator(f'[data-testid="guide-{guide}"]').click()
+                panel = part.locator('[data-testid="guide-panel"]')
+                expect(panel.locator("h2")).to_have_text(title)
+                page.keyboard.press("Escape")
+                expect(panel).to_have_count(0)
+
     def test_a_line_without_a_match_offers_no_removal(self, browser: Browser) -> None:
         pair = _served_pair()
         pair.set_matches([[0, 0]])
