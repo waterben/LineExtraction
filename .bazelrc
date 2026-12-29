@@ -5,12 +5,12 @@
 common --enable_platform_specific_config
 
 # The local registry first, for a dependency the Bazel Central Registry lacks
-# or that needs a patch (see tools/bazel/registry/README.md); the central
-# registry for everything else. A Windows workspace path starts with a drive
-# letter, which needs the third slash of a file:/// URL; elsewhere the path's
-# own leading slash is it. So the local registry is set per platform, and the
-# central one with it: a platform's lines are applied after every plain
-# `common` line, so a plain central registry would come first.
+# or that needs a patch; the central registry for everything else. A Windows
+# workspace path starts with a drive letter, which needs the third slash of a
+# file:/// URL; elsewhere the path's own leading slash is it. So the local
+# registry is set per platform, and the central one with it: a platform's lines
+# are applied after every plain `common` line, so a plain central registry
+# would come first.
 common:linux --registry=file://%workspace%/tools/bazel/registry
 common:linux --registry=https://bcr.bazel.build
 common:macos --registry=file://%workspace%/tools/bazel/registry

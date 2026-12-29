@@ -160,29 +160,23 @@ Many components require **Qt5**, which has multiple licensing options:
 
 ### Auto-Detection
 
-Both Bazel and CMake automatically detect Qt5 availability:
+The build detects Qt5 through a script:
 
 ```bash
-# Bazel: detect features including Qt5
+# Detect features including Qt5
 ./tools/scripts/detect_bazel_features.sh
-
-# CMake: auto-detects during configuration
-cmake ..
 ```
 
 ### Selective Building
 
 ```bash
-# Bazel: build only MIT-licensed components
+# Build only MIT-licensed components
 bazel build //libs/...
-
-# CMake: disable Qt applications
-cmake -DBUILD_APPS=OFF ..
 ```
 
 ## References
 
-- **Main Project License:** [../../README.md#license](../../README.md#license)
+- **Main Project License:** [../README.md#license](../README.md#license)
 - **Contrib Libraries:** [contrib/README.md](contrib/README.md)
 - **QCustomPlot:** [qplot/README.md](qplot/README.md)
 - **GPL v3 License:** <https://www.gnu.org/licenses/gpl-3.0.html>

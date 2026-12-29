@@ -115,7 +115,7 @@ This is intentional to avoid modifying original algorithms.
 
 This library is used by:
 
-- `//libs/lsd:lib_lsd_contrib` (CMake `lib_lsd_contrib`): `lsd/lsd_fgioi.hpp`
+- `//libs/lsd:lib_lsd_contrib`: `lsd/lsd_fgioi.hpp`
   and `lsd/lsd_edlz.hpp`, and through it the `le_lsd_contrib` Python module.
   The core `lib_lsd` target and `le_lsd` module do not link this library.
 

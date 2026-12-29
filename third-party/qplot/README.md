@@ -58,7 +58,6 @@ QCustomPlot is used for:
 **Integration Points:**
 
 - `apps/line_analyzer/` - Main application using QCustomPlot widgets
-- `examples/qt/` - Qt plotting examples
 
 ## GPL v3 Implications
 

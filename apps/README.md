@@ -33,12 +33,6 @@ bazel run --config=release //python/lsfm_analyzer:app
 # Bazel (requires Qt5)
 ./tools/scripts/detect_bazel_features.sh  # One-time setup
 bazel run //apps/line_analyzer:app_line_analyzer
-
-# CMake (legacy)
-mkdir build && cd build
-cmake -DBUILD_APPS=ON ..
-make
-./bin/app_line_analyzer
 ```
 
 **Requirements:**

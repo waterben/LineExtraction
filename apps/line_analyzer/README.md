@@ -107,15 +107,6 @@ Each tool opens as a separate dockable window and connects to the main Analyzer 
 bazel run //apps/line_analyzer:app_line_analyzer
 ```
 
-### CMake (Legacy)
-
-```bash
-mkdir build && cd build
-cmake -DBUILD_APPS=ON ..
-cmake --build . -j$(nproc)
-./bin/app_line_analyzer
-```
-
 ## Usage
 
 ### Workflow 1 — First Detection (Getting Started)
@@ -327,7 +318,6 @@ Analyzer (main controller)
 ```
 apps/line_analyzer/
 ├── BUILD.bazel                 # Bazel build configuration
-├── CMakeLists.txt              # CMake build configuration (legacy)
 ├── README.md                   # This file
 ├── src/                        # Core application sources
 │   ├── main.cpp                # Entry point and detector registration
