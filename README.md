@@ -20,7 +20,11 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`ground_truth/`](resources/README.md#ground-truth-format) - CSV ground truth annotations
 
 - **`apps/`** - [Applications](apps/README.md):
-  - [`line_analyzer/`](apps/line_analyzer/README.md) - Qt-based interactive GUI for line analysis
+  - [`line_analyzer/`](apps/line_analyzer/README.md) - Qt-based interactive GUI for line analysis (legacy, GPL)
+
+- **`python/`** - Python packages on top of the bindings:
+  - [`lsfm/`](python/lsfm/README.md) - The bindings under one name, stereo reconstruction, synthetic scenes and notebook helpers
+  - [`lsfm_analyzer/`](python/lsfm_analyzer/README.md) - The web Line Analyzer
 
 - **`examples/`** - [Usage examples](examples/README.md) demonstrating library functionality:
   - [`edge/`](examples/edge/README.md) - Edge detection, NMS, zero-crossing, edge linking
@@ -30,10 +34,12 @@ A comprehensive C++ library for line detection and analysis in digital images, f
   - [`lsd/`](examples/lsd/README.md) - Line Segment Detection algorithm variants
   - [`thesis/`](examples/thesis/) - Thesis figure generation
   - [`other/`](examples/other/README.md) - Miscellaneous demos (Hough transform)
+  - [`web_app/`](examples/web_app/README.md) - A web app of your own from the Line Analyzer's parts
   - [`notebooks/`](examples/notebooks/) - **Jupyter tutorials** for Python onboarding (see [below](#jupyter-tutorials))
 
 - **`evaluation/`** - [Performance evaluation](evaluation/README.md) and thesis benchmarks:
   - [`performance/`](evaluation/performance/README.md) - Computational benchmarks (gradient, NMS, LSD, GPU)
+  - [`changes/`](evaluation/changes/README.md) - Programs behind the before and after values in the reports
   - [`thesis/`](evaluation/thesis/) - Precision evaluations (gradient accuracy, noise robustness, SPE)
   - [`python/`](evaluation/python/README.md) - Python tools for result analysis (charts, CSV tables)
 
@@ -173,6 +179,7 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | — | [`intro_line_extraction_overview`](examples/notebooks/intro_line_extraction_overview.ipynb) | **API Reference** — Compact tour of all Python modules |
 | — | [`demo_whats_new`](examples/notebooks/demo_whats_new.ipynb) | **What Is New** — Line graph matching, scores by shared length, the test of lines against chance and the color gradient |
 | — | [`demo_web_line_analyzer`](examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — Detect, tune and inspect lines in a notebook widget, with the result in Python, and its server and HTML element |
+| — | [`demo_web_line_analyzer_parts`](examples/notebooks/demo_web_line_analyzer_parts.ipynb) | **Web Line Analyzer Parts** — A workflow of your own from single views of one session |
 | — | [`demo_line_features`](examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), runtime comparison, Rerun visualization |
 | — | [`demo_rerun_lsd`](examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with the inline Rerun viewer |
 | — | [`demo_stereo_reconstruction`](examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — Matching and triangulating line segments from a calibrated stereo pair, also in the web Line Analyzer's views |
@@ -247,7 +254,8 @@ result = geo.draw_lines_random(vis, segments)
 # Build all Python bindings
 bazel build //libs/imgproc/python:le_imgproc //libs/edge/python:le_edge \
             //libs/geometry/python:le_geometry //libs/eval/python:le_eval \
-            //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd
+            //libs/lsd/python:le_lsd //libs/lfd/python:le_lfd \
+           //libs/algorithm/python:le_algorithm
 
 # Run all Python tests
 bazel test //libs/imgproc/python:test_le_imgproc \
@@ -255,7 +263,8 @@ bazel test //libs/imgproc/python:test_le_imgproc \
            //libs/geometry/python:test_le_geometry \
            //libs/eval/python:test_le_eval \
            //libs/lsd/python:test_le_lsd \
-           //libs/lfd/python:test_le_lfd
+           //libs/lfd/python:test_le_lfd \
+           //libs/algorithm/python:test_le_algorithm
 
 # Run Python example scripts
 bazel run //examples/lsd/python:lsd_demo
@@ -288,6 +297,20 @@ le_imgproc       le_geometry       le_eval
 ```
 
 ### Pip Package (Wheel)
+
+Each [release](https://github.com/waterben/LineExtraction/releases) has the
+wheels attached. Download the ones you need and install them into a Python 3.12
+virtualenv on Linux x86_64:
+
+```bash
+pip install lsfm-*.whl                      # the library, MIT
+pip install lsfm_analyzer-*.whl             # optional: the web Line Analyzer, MIT
+pip install lsfm_contrib-*.whl              # optional: third-party algorithms, their own licenses
+```
+
+`lsfm-analyzer` and `lsfm-contrib` need the `lsfm` wheel of the same release,
+so install them in the same command or after it. The checksums are in the
+release's `SHA256SUMS`.
 
 The Python bindings can be packaged as a pip-installable wheel — a single `.whl` file
 containing all 7 native modules:

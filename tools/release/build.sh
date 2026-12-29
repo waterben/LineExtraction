@@ -13,8 +13,7 @@
 #   <directory>  where the files go; created, and must be empty
 #
 # .github/workflows/release.yml runs it; run it locally to see what a release
-# would ship. The production images are not files: the workflow builds and
-# pushes them itself.
+# would ship.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then

@@ -112,6 +112,7 @@ class TestSessionViews:
         surface.close()
         lines.selected = 1
         assert surface.selected == -1
+        surface.close()  # ipywidgets closes a view again when it is collected
 
     def test_follow_takes_a_view_of_the_same_session(self) -> None:
         lines = LineView(_session())
@@ -321,6 +322,17 @@ class TestPairViews:
         pair.match()
 
         assert sent == []
+
+    def test_a_following_view_closes_twice(self) -> None:
+        pair = _pair()
+        first = MatchesView(pair)
+        second = Lines3DView(pair, follow=first)
+
+        second.close()
+        second.close()  # ipywidgets closes a view again when it is collected
+
+        first.selected = 1
+        assert second.selected == -1
 
     def test_they_take_a_pair_and_follow_only_views_of_it(self) -> None:
         with pytest.raises(ValueError, match="shows a Pair"):

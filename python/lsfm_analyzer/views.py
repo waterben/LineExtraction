@@ -127,7 +127,8 @@ class _View(SessionWidget):
 
     def close(self) -> None:
         """Close the view and its links; the session stays as it is."""
-        for link in getattr(self, "_links", []):
+        links, self._links = getattr(self, "_links", []), []
+        for link in links:
             link.unlink()
         super().close()
 
@@ -496,7 +497,8 @@ class _PairView(SessionWidget):
 
     def close(self) -> None:
         """Close the view and its links; the pair stays as it is."""
-        for link in getattr(self, "_links", []):
+        links, self._links = getattr(self, "_links", []), []
+        for link in links:
             link.unlink()
         super().close()
 
