@@ -33,6 +33,18 @@ TEST(ImageOperatorTest, GeometryOps) {
   EXPECT_NO_THROW((*per)(img));
 }
 
+TEST(ImageOperatorTest, RotationTurnsTheImage) {
+  cv::Mat img = cv::Mat::zeros(9, 9, CV_8U);
+  img.row(1).setTo(255);
+  auto rot = lsfm::RotateOperator<double>::create(CV_PI / 2, cv::Point2d(4, 4), cv::INTER_NEAREST);
+
+  (*rot)(img);
+
+  // a quarter turn about the middle moves the bright row to a column
+  EXPECT_EQ(cv::countNonZero(img.row(1)), 1);
+  EXPECT_TRUE(cv::countNonZero(img.col(1)) == 9 || cv::countNonZero(img.col(7)) == 9);
+}
+
 TEST(ImageOperatorTest, BlurAndNoise) {
   auto img = makeGray();
   auto nb = lsfm::NoOp::create();
