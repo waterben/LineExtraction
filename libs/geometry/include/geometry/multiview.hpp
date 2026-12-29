@@ -78,7 +78,8 @@ class MultiviewStereo {
   /// two observations from different cameras are required.
   ///
   /// @param observations Vector of (camera_index, 2D_line) pairs.
-  /// @return Triangulated 3D line (empty if degenerate).
+  /// @return Triangulated 3D line; empty for fewer than two observations or an unknown camera. A line in one
+  ///   plane with all camera centers is not detected and gives a meaningless result.
   Line3<FT> triangulate(const std::vector<std::pair<size_t, Line<FT>>>& observations) const {
     const size_t n = observations.size();
     if (n < 2) return Line3<FT>();
@@ -159,7 +160,8 @@ class MultiviewStereo {
   /// endpoints onto the 3D line to determine the segment extent.
   ///
   /// @param observations Vector of (camera_index, 2D_segment) pairs.
-  /// @return Triangulated 3D line segment (empty if degenerate).
+  /// @return Triangulated 3D line segment; empty for fewer than two observations, an unknown camera or no
+  ///   extent. A line in one plane with all camera centers is not detected and gives a meaningless result.
   LineSegment3<FT> triangulate(const std::vector<std::pair<size_t, LineSegment<FT>>>& observations) const {
     // Build Line observations for the supporting line.
     std::vector<std::pair<size_t, Line<FT>>> line_obs;

@@ -3,12 +3,11 @@
 ///
 /// Comprehensive comparison of Line Segment Detection algorithms:
 /// - LsdCC: Connected component-based LSD
-/// - LsdCP: Control point-based LSD
+/// - LsdCP: Connected component LSD that links by patterns
 /// - LsdEL: Edge linking LSD
 /// - LsdEP: Edge pattern LSD
 /// - LsdBurns: Burns' algorithm
 /// - LsdFGIOI: Grompone's fast LSD (a contrario)
-/// - LsdHCV: Hierarchical chaining validation
 ///
 /// Reports timing and detected line count for each algorithm.
 ///

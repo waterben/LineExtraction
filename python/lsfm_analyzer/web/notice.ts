@@ -3,6 +3,8 @@
  * blank without a word.
  */
 
+import { STAGE } from "./theme";
+
 /** Why a canvas has nothing to show. */
 export const DRAWING = {
   lost: "The browser has taken this view's drawing context away. Point at the view to draw it again.",
@@ -28,7 +30,7 @@ export class Notice {
       this.box.style.cssText =
         "position: absolute; inset: 0; display: flex; align-items: center; " +
         "justify-content: center; padding: 16px; text-align: center; " +
-        "background: #222; color: #eee; pointer-events: none;";
+        `background: ${STAGE}; color: #e6e9ef; pointer-events: none;`;
     }
     this.box.textContent = text;
     holder.append(this.box);

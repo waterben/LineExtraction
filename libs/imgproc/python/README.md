@@ -8,7 +8,7 @@ This module exposes the image filter interface hierarchy to Python:
 
 - **Core types**: `Range`, `Value`, `ValueManager`, `FilterData`
 - **Abstract interfaces**: `FilterI`, `GradientI`, `LaplaceI`
-- **Gradient filters**: `SobelGradient`, `ScharrGradient`, `PrewittGradient`
+- **Gradient filters**: `SobelGradient`, `ColorSobelGradient`, `ScharrGradient`, `PrewittGradient`
 - **Laplacian filters**: `LaplaceSimple`, `LoG`, `LaplaceCV`
 - **Extra gradients**: `RCMGradientColor` and `RCMGradient` (robust color morphological gradient), and `SusanGradient` in the separate module `le_imgproc_contrib`, because it wraps third-party code that is not MIT licensed
 - **Image operators**: `NoOp`, `GaussianBlurOperator`, `MedianBlurOperator`, `BlurOperator`, `BilateralOperator`, `FastNlMeansOperator`, `GaussianNoiseOperator`, `UniformNoiseOperator`, `ResizeOperator`, `RotateOperator`, `ScaleOperator`, `TranslateOperator`, `PipelineOperator`
@@ -65,7 +65,7 @@ grad = le_imgproc.SobelGradient()
 grad.process(img)
 
 # Access results
-magnitude = grad.magnitude()  # numpy array (int32)
+magnitude = grad.magnitude()  # numpy array (float32)
 direction = grad.direction()  # numpy array (float32)
 gx = grad.gx()  # X-gradient (int16)
 gy = grad.gy()  # Y-gradient (int16)
@@ -81,11 +81,25 @@ results = grad.results()  # {"gx": FilterData, "gy": ..., "mag": ..., "dir": ...
 | Class | Description | Parameters |
 |-------|-------------|------------|
 | `SobelGradient` | Sobel derivative gradient (3x3, 5x5, 7x7) | `grad_kernel_size` |
+| `ColorSobelGradient` | Sobel gradient of all channels of a color image combined | `grad_kernel_size` |
 | `ScharrGradient` | Scharr derivative gradient (3x3, more accurate) | — |
 | `PrewittGradient` | Prewitt derivative gradient (3x3) | — |
 | `le_imgproc_contrib.SusanGradient` | SUSAN edge/corner gradient | `grad_brightness_th`, `grad_small_kernel`, `grad_max_no` |
 | `RCMGradientColor` | Robust Color Morphological Gradient (3-channel) | `grad_mask_size`, `grad_rejection`, `grad_color_norm` |
 | `RCMGradient` | Robust Morphological Gradient (1-channel) | `grad_mask_size`, `grad_rejection`, `grad_norm_type` |
+
+`ColorSobelGradient` finds an edge between two colors of the same brightness,
+which the gray image does not show. It binds `lsfm::ColorSobelDerivative`, see
+[Color Gradient](../README.md#color-gradient):
+
+```python
+color = np.full((100, 100, 3), 100, np.uint8)
+color[:, 50:] = (100, 60, 178)  # BGR, about the gray value of the left half
+
+grad = le_imgproc.ColorSobelGradient()
+grad.process(color)  # (rows, cols, channels) in, one-channel gradient out
+magnitude = grad.magnitude()
+```
 
 ### Laplacian Operators
 
@@ -181,7 +195,7 @@ times `cell / 2`. The three arrays have one size and one channel of `int16`,
 `int32`, `float32` or `float64`; another type or size, or a cell below 1, raises
 a `ValueError`.
 
-`gradient_arrows` and `process` of the Sobel, Scharr and Prewitt gradients
+`gradient_arrows` and `process` of the Sobel, color Sobel, Scharr and Prewitt gradients
 release the Python interpreter lock while they work, so other threads keep
 running. Do not change the arrays or use the same gradient object from another
 thread meanwhile.
@@ -280,7 +294,6 @@ bazel test //libs/imgproc/python/...
 ```
 python/
 ├── src/
-│   ├── ndarray_converter.hpp        # cv::Mat <-> numpy type caster
 │   ├── filter_binding.hpp           # Binding function declarations
 │   ├── filter_binding.cpp           # Core types + gradient bindings
 │   ├── laplace_binding.cpp          # Laplacian filter bindings

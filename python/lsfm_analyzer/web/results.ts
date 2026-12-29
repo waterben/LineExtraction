@@ -5,6 +5,7 @@
  */
 
 import type { Header, Reply } from "./transport";
+import { PLOT } from "./theme";
 
 /** What the results need of the view they are part of. */
 export interface ResultsHost {
@@ -95,7 +96,7 @@ const MARK_COLOR = "#00e5ff";
 
 /** The colors of a plot's series, in turn. */
 const SERIES_COLORS = [
-  "#0066cc",
+  PLOT.curve,
   "#e8710a",
   "#188038",
   "#d93025",
@@ -152,7 +153,8 @@ export const RESULTS_STYLE = `
     overflow: auto;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    border: 1px solid #ddd;
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius);
   }
   .result-table .result-row { display: grid; height: ${ROW}px; line-height: ${ROW}px; }
   .result-table .result-row > span {
@@ -163,8 +165,8 @@ export const RESULTS_STYLE = `
     text-align: right;
   }
   .result-table .result-row > span.text { text-align: left; }
-  .result-head { position: sticky; top: 0; z-index: 1; background: #fff; }
-  .result-head { font-weight: 600; box-shadow: 0 1px #ddd; }
+  .result-head { position: sticky; top: 0; z-index: 1; background: var(--_bg); }
+  .result-head { font-weight: 600; box-shadow: 0 1px var(--_line); }
   .result-body { position: relative; }
   .result-body .result-row { position: absolute; left: 0; right: 0; }
   .result-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; }
@@ -353,8 +355,8 @@ function drawPlot(canvas: HTMLCanvasElement, plot: Plot): void {
   const px = (value: number) => left + ((value - low) / (high - low)) * across;
   const py = (value: number) => 6 + ((top - value) / (top - bottom)) * upward;
 
-  context.strokeStyle = "#ddd";
-  context.fillStyle = "#555";
+  context.strokeStyle = PLOT.grid;
+  context.fillStyle = PLOT.text;
   context.textAlign = "right";
   context.textBaseline = "middle";
   for (const value of ticks(bottom, top, 4)) {

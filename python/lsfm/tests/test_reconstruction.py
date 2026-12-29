@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import sys
+from dataclasses import fields
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -83,6 +86,20 @@ def test_a_match_names_its_line_after_a_line_without_a_partner() -> None:
         offsets.append(np.hypot(dx - DISPARITY, dy))
     # a middle may slide along its line, so most and not all are to the pixel
     assert np.mean(np.array(offsets) < 3) >= 0.8
+
+
+def test_the_readme_gives_the_defaults_of_stereo_config() -> None:
+    text = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    table = text.split("`StereoConfig` fields:\n\n")[1].split("\n\n")[0]
+    listed = {}
+    for row in table.splitlines()[2:]:
+        name, default = (cell.strip().strip("`") for cell in row.split("|")[1:3])
+        listed[name] = ast.literal_eval(default)
+
+    # the README says in words that ``ratio_threshold`` is not read
+    assert listed == {
+        f.name: f.default for f in fields(StereoConfig) if f.name != "ratio_threshold"
+    }
 
 
 if __name__ == "__main__":

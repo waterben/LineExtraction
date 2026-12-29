@@ -153,7 +153,7 @@ TEST_F(LSDTest, LsdFBW_Basic) {
 }
 
 TEST_F(LSDTest, LsdFGioi_Basic) {
-  // Test LsdFGioi (Fast Gioi)
+  // Test LsdFGioi, the LSD of Grompone von Gioi et al.
   LsdFGioi<float> lsd_fgioi(2, 22.5f, 0, 0.7f, 1024);
 
   EXPECT_NO_THROW(lsd_fgioi.detect(test_img));

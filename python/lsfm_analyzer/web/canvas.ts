@@ -7,6 +7,13 @@
 import type { ArrayInfo, Reply } from "./transport";
 import { distanceSquared } from "./geometry";
 import { DRAWING, Notice } from "./notice";
+import { STAGE } from "./theme";
+
+/** The stage's color as WebGL takes it. */
+function stageColor(): [number, number, number] {
+  const channel = (at: number) => parseInt(STAGE.slice(at, at + 2), 16) / 255;
+  return [channel(1), channel(3), channel(5)];
+}
 
 /** A gray image of 8 bit, one byte per pixel. */
 export interface Gray {
@@ -1303,7 +1310,8 @@ export class Canvas {
     const top = this.view.top * ratio;
     this.drawn(scale, left, top, width, height);
     gl.viewport(0, 0, width, height);
-    gl.clearColor(0.13, 0.13, 0.13, 1);
+    // the stage of theme.ts, which shows where no canvas is yet
+    gl.clearColor(...stageColor(), 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.width === 0) {
       return;

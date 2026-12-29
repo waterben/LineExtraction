@@ -89,7 +89,7 @@ void bind_gradient_interface(py::module_& m, const std::string& suffix);
 template <class IT, class LT>
 void bind_laplace_interface(py::module_& m, const std::string& suffix);
 
-/// @brief Bind DerivativeGradient concrete classes (Sobel, Scharr, Prewitt).
+/// @brief Bind DerivativeGradient concrete classes (Sobel, color Sobel, Scharr, Prewitt).
 /// @tparam IT Input image pixel type
 /// @tparam GT Gradient / derivative type
 /// @tparam MT Magnitude type

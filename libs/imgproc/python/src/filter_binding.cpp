@@ -462,6 +462,7 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
   using GI = GradientI<IT, GT, MT, DT>;
   using GradBase = Gradient<IT, GT, MT, DT>;
   using SobelGrad = DerivativeGradient<IT, GT, MT, DT, SobelDerivative, Magnitude, Direction>;
+  using ColorSobelGrad = DerivativeGradient<IT, GT, MT, DT, ColorSobelDerivative, Magnitude, Direction>;
   using ScharrGrad = DerivativeGradient<IT, GT, MT, DT, ScharrDerivative, Magnitude, Direction>;
   using PrewittGrad = DerivativeGradient<IT, GT, MT, DT, PrewittDerivative, Magnitude, Direction>;
 
@@ -479,7 +480,7 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
                                    ".\n\n"
                                    "Computes image gradients using 3x3 or larger Sobel kernels.\n"
                                    "Parameters (via set_value/set_int):\n"
-                                   "    'grad_kernel_size': Kernel size (1, 3, 5, 7). Default: 3.")
+                                   "    'grad_kernel_size': Kernel size, odd, 3 to 31. Default: 3.")
                                       .c_str())
       .def(py::init<IT, IT>(), py::arg("int_lower") = lo, py::arg("int_upper") = hi,
            "Construct with intensity range bounds.")
@@ -495,6 +496,31 @@ void bind_derivative_gradient(py::module_& m, const std::string& suffix) {
       .def("name", &SobelGrad::name)
       .def("results", &SobelGrad::results)
       .def("intensity_range", &SobelGrad::intensityRange);
+
+  // --- ColorSobelGradient ---
+  py::class_<ColorSobelGrad, GradBase>(m, ("ColorSobelGradient" + suffix).c_str(),
+                                       ("Sobel gradient of a color image, over all channels at once" + suffix +
+                                        ".\n\n"
+                                        "Finds edges between colors of the same brightness. The direction is that in\n"
+                                        "which the color changes most, the length the root mean square of the\n"
+                                        "channels' changes along it. On one channel it is the Sobel gradient.\n"
+                                        "Parameters (via set_value/set_int):\n"
+                                        "    'grad_kernel_size': Kernel size (3 to 31, odd). Default: 3.")
+                                           .c_str())
+      .def(py::init<IT, IT>(), py::arg("int_lower") = lo, py::arg("int_upper") = hi,
+           "Construct with intensity range bounds.")
+      .def("process", static_cast<void (ColorSobelGrad::*)(const cv::Mat&)>(&ColorSobelGrad::process), py::arg("img"),
+           "Process an image with any number of channels.", py::call_guard<py::gil_scoped_release>())
+      .def("magnitude", &ColorSobelGrad::magnitude)
+      .def("direction", &ColorSobelGrad::direction)
+      .def("gx", &ColorSobelGrad::gx)
+      .def("gy", &ColorSobelGrad::gy)
+      .def("magnitude_range", &ColorSobelGrad::magnitudeRange)
+      .def("direction_range", &ColorSobelGrad::directionRange)
+      .def("gradient_range", &ColorSobelGrad::gradientRange)
+      .def("name", &ColorSobelGrad::name)
+      .def("results", &ColorSobelGrad::results)
+      .def("intensity_range", &ColorSobelGrad::intensityRange);
 
   // --- ScharrGradient ---
   py::class_<ScharrGrad, GradBase>(m, ("ScharrGradient" + suffix).c_str(),
