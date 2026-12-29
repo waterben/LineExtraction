@@ -164,7 +164,7 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | 0 | [`intro_cv_primer`](examples/notebooks/intro_cv_primer.ipynb) | **Computer Vision Primer** — CV fundamentals with pure NumPy/Matplotlib (no library dependencies) |
 | 1 | [`tutorial_1_fundamentals`](examples/notebooks/tutorial_1_fundamentals.ipynb) | **Library Fundamentals** — Gradients, geometry primitives, drawing, ValueManager |
 | 2 | [`tutorial_2_pipelines`](examples/notebooks/tutorial_2_pipelines.ipynb) | **Edge & Line Detection Pipelines** — Full pipeline with all 9 LSD detectors |
-| 3 | [`tutorial_3_evaluation`](examples/notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation** — Benchmarking framework and result analysis |
+| 3 | [`tutorial_3_evaluation`](examples/notebooks/tutorial_3_evaluation.ipynb) | **Performance Evaluation** — Benchmarking framework, result analysis and accuracy against ground truth |
 | 4 | [`tutorial_4_algorithm`](examples/notebooks/tutorial_4_algorithm.ipynb) | **Algorithm Library** — Post-processing, accuracy evaluation, detector profiling, parameter optimization |
 | 5 | [`tutorial_5_advanced_filters`](examples/notebooks/tutorial_5_advanced_filters.ipynb) | **Advanced Filters** — SUSAN and RCMG gradients, quadrature filters |
 | 6 | [`tutorial_6_image_operators`](examples/notebooks/tutorial_6_image_operators.ipynb) | **Image Operators & Pipelines** — Blur, denoise, noise, geometric transforms, operator pipelines |
@@ -175,7 +175,7 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | — | [`demo_web_line_analyzer`](examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — Detect, tune and inspect lines in a notebook widget, with the result in Python, and its server and HTML element |
 | — | [`demo_line_features`](examples/notebooks/demo_line_features.ipynb) | **Line Feature Demo** — LBD descriptor matching (float + OpenCV binary), runtime comparison, Rerun visualization |
 | — | [`demo_rerun_lsd`](examples/notebooks/demo_rerun_lsd.ipynb) | **Rerun LSD Visualization** — Interactive line segment visualization with the inline Rerun viewer |
-| — | [`demo_stereo_reconstruction`](examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — Matching and triangulating line segments from a calibrated stereo pair |
+| — | [`demo_stereo_reconstruction`](examples/notebooks/demo_stereo_reconstruction.ipynb) | **Stereo Line Reconstruction** — Matching and triangulating line segments from a calibrated stereo pair, also in the web Line Analyzer's views |
 | — | [`demo_3d_recon_synthetic`](examples/notebooks/demo_3d_recon_synthetic.ipynb) | **Synthetic 3D Line Reconstruction** — Stereo and multi-view reconstruction with known ground truth |
 
 ```bash
