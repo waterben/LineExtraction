@@ -28,10 +28,12 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   between two colors of the same brightness
   ([101](https://github.com/waterben/LineExtraction/pull/101)).
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
-  its own, compares detectors, searches their settings on marked photos and draws which
-  lines are connected ([its README](../python/lsfm_analyzer/README.md),
+  its own, with a guide beside each part, compares detectors, searches their settings
+  on marked photos and draws which lines are connected
+  ([its README](../python/lsfm_analyzer/README.md),
   [147](https://github.com/waterben/LineExtraction/pull/147),
-  [158](https://github.com/waterben/LineExtraction/pull/158)). Its lines and 3D quality
+  [158](https://github.com/waterben/LineExtraction/pull/158),
+  [168](https://github.com/waterben/LineExtraction/pull/168)). Its lines and 3D quality
   surface also [work on their own](../python/lsfm_analyzer/README.md#views-on-their-own),
   in a page or a notebook
   ([157](https://github.com/waterben/LineExtraction/pull/157)), and so does the profile

@@ -4,6 +4,7 @@
  */
 
 import { choice, control, short, show } from "./controls";
+import { guideButton } from "./guides";
 import { Latest, type Wanted } from "./latest";
 import type { Header, Reply } from "./transport";
 import { PLOT } from "./theme";
@@ -333,6 +334,7 @@ interface SurfaceWanted extends Wanted {
 
 /** The markup of the view, for a shadow root or a panel of one. */
 export const SURFACE_HTML = `
+  ${guideButton("quality-surface", true)}
   <figcaption data-testid="surface-caption"></figcaption>
   <div class="values" data-testid="surface-values"></div>
   <canvas class="surface" data-testid="surface"></canvas>

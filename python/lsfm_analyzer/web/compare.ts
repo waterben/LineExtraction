@@ -8,6 +8,7 @@
  */
 
 import type { Part } from "./canvas";
+import { guideButton } from "./guides";
 import type { Header, Reply } from "./transport";
 
 /** What the tab needs of the view it is part of. */
@@ -118,7 +119,7 @@ const STYLE = `
 
 const PANEL = `
 <fieldset>
-  <legend>Detectors</legend>
+  <legend>Detectors ${guideButton("compare")}</legend>
   <div class="detectors" data-testid="compare-detectors"></div>
   <div class="buttons">
     <button type="button" data-testid="compare-all">All</button>
@@ -151,7 +152,7 @@ const PANEL = `
   which the Evaluate tab loads.
 </p>
 <fieldset>
-  <legend>Parameter search</legend>
+  <legend>Parameter search ${guideButton("compare")}</legend>
   <div>detector <b data-testid="search-detector"></b></div>
   <div class="scroll">
     <table data-testid="search-space"></table>
