@@ -167,6 +167,7 @@ print(evaluate_reconstruction(result.segments_3d, gt.gt_lines_3d))
 | Field | Default | Meaning |
 |-------|---------|---------|
 | `min_length` | 25.0 | Segments no longer than this, in pixels, are dropped |
+| `ratio_threshold` | 0.75 | Ratio test: a match is kept if its descriptor distance is at most this share of the second best one; 1.0 keeps all ([report](../../docs/results/reconstruction-benchmark.md#the-ratio-test)) |
 | `use_stereo_filter` | `True` | Restrict matching with `StereoLineFilter`, for a rectified pair; it rejects a negative disparity |
 | `stereo_max_distance` | 10000.0 | Filter: largest disparity of the segment midpoints in pixels |
 | `stereo_angle_threshold` | 30.0 | Filter: largest angle between the segments in degrees |
@@ -178,12 +179,9 @@ print(evaluate_reconstruction(result.segments_3d, gt.gt_lines_3d))
 | `merge_angle_threshold` | 5.0 | Largest angle in degrees for a merge |
 | `merge_distance_threshold` | 1.0 | Largest gap across the line for a merge, in the unit of the camera baseline |
 
-`ratio_threshold` is also a field, but the function does not read it.
-
 The merge distance depends on the scale: 1.0 is 1 mm with a Middlebury
 calibration and a large gap in the church scene, which is only a few units
-wide. A merged line is a single-precision `le_geometry.LineSegment3`, the
-others are `LineSegment3_f64`; switch the merge off where one type is needed.
+wide.
 
 The `StereoResult` holds:
 

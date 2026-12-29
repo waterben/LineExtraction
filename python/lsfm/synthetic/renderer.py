@@ -568,9 +568,9 @@ def render_all_textured_views(
     texture_seed: int = 42,
     show_ground: bool = True,
     ground_y: float = 0.0,
-    ground_size: float = 20.0,
+    ground_size: float = 50.0,
     light_dir: NDArray[np.float64] | None = None,
-    ambient: float = 0.7,
+    ambient: float = 0.8,
     draw_edges: bool = True,
 ) -> list[NDArray[np.uint8]]:
     """Render all views as textured RGB images.

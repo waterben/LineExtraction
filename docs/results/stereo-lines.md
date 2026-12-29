@@ -104,8 +104,17 @@ the same 15 scenes, per scene:
 | Before | 64 | 21 % | 22 |
 | With the line taken from the match | 239 | 76 % | 186 |
 
-The helper is fixed, and a test covers it. `--table helper` measures the second
-row; the first is the same command at the commit before the fix.
+The helper is fixed, and a test covers it. The first row is this measurement at the
+commit before the fix.
+
+The helper also took a `ratio_threshold` it did not apply. It applies it now, with its
+default of 0.75, which drops matches that hardly differ from the second best
+candidate. `--table helper` measures both rows:
+
+| Ratio test | Matches | Correct | 3D lines |
+| --- | ---: | ---: | ---: |
+| off, as before | 239 | 76 % | 186 |
+| 0.75 (default) | 195 | 85 % | 158 |
 
 ## In the browser
 

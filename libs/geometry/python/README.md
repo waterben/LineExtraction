@@ -65,13 +65,13 @@ where _n_ is a unit normal and _d_ is the signed distance to the origin.
 l = geo.Line()
 
 # From normal components and distance
-l = geo.Line(nx=0.0, ny=1.0, distance=10.0)
+l = geo.Line(normal_x=0.0, normal_y=1.0, distance=10.0)
 
 # From normal and a point on the line
-l = geo.Line(nx=0.0, ny=1.0, point_x=50.0, point_y=10.0)
+l = geo.Line(normal_x=0.0, normal_y=1.0, point_x=50.0, point_y=10.0)
 
 # From angle (angle of normal to x-axis) and distance
-l = geo.Line.from_angle(angle=1.5708, distance=10.0)
+l = geo.Line.from_angle(normal_angle=1.5708, distance=10.0)
 ```
 
 ### Properties
@@ -149,8 +149,8 @@ direction, defining a finite segment.
 seg = geo.LineSegment()
 
 # From normal, distance, and line extents
-seg = geo.LineSegment(nx=0.0, ny=1.0, distance=5.0,
-                      start=-10.0, end=10.0, octave=0)
+seg = geo.LineSegment(normal_x=0.0, normal_y=1.0, distance=5.0,
+                      line_beg=-10.0, line_end=10.0, octave=0)
 
 # From endpoint coordinates (most common)
 seg = geo.LineSegment.from_endpoints(x1=10.0, y1=20.0,
@@ -361,13 +361,13 @@ nms_map = np.zeros((100, 100), dtype=np.int8)
 color_img = geo.create_nms_color(nms_map)
 
 # Add border padding to an image
-bordered = geo.apply_border(img, border_size=10)
+bordered = geo.apply_border(img, border=10)
 
 # Save matrix as normalized grayscale PNG
-geo.save_normalized(matrix, "output.png")
+geo.save_normalized(matrix, "output")  # writes output.png
 
 # Save edge map as colored PNG
-geo.save_edge(edge_map, "edges.png")
+geo.save_edge(edge_map, "edges")  # writes edges.png
 
 # Generate a random BGR+A color
 r, g, b, a = geo.random_color()
@@ -377,63 +377,85 @@ r, g, b, a = geo.random_color()
 
 ### Line3
 
-An infinite 3D line represented by a point and direction vector.
+An infinite 3D line represented by a point and a unit direction vector.
 
 ```python
-# From point and direction
+# From a point and a direction, or through two points
 l = geo.Line3(px=0, py=0, pz=0, vx=1, vy=0, vz=0)
+l2 = geo.Line3.two_point(bx=0, by=1, bz=0, ex=0, ey=1, ez=2)
 
 # Properties
-l.point()       # -> (px, py, pz)
-l.direction3d() # -> (vx, vy, vz)
-l.length3d      # direction vector magnitude
-l.valid3d       # True if direction is nonzero
+l.origin        # -> (x, y, z)
+l.direction     # -> (vx, vy, vz), of unit length
+l.momentum      # -> Pluecker momentum (x, y, z)
+l.cayley        # -> (w, s0, s1, s2); geo.Line3.from_cayley builds the line again
+l.valid()       # True if the direction has unit length
+l.empty()       # True if the direction is zero
 
-# Operations
-d = l.distance3d(x, y, z)          # distance from point to line
-proj = l.project3d(x, y, z)        # project point onto line -> (x, y, z)
-l.flip()                           # flip direction in-place
-l2 = l.translated3d(dx, dy, dz)    # new translated line
-l3 = l.rotated3d(angle, ax, ay, az)  # new rotated line
+# Distances and points
+l.distance_to_point(x=1, y=2, z=3)  # shortest distance from the point
+l.distance_to_line(l2)              # shortest distance between the lines
+l.nearest_point(x=1, y=2, z=3)      # -> (x, y, z) on the line
+l.normal_distance(x=1, y=2, z=3)    # how far along the line that point lies
+l.distance_origin(2.0)              # -> (x, y, z) at this distance along the line
+l.angle_to(l2)                      # radians
+
+# Changes, all in place
+l.flip()
+l.translate(tx=0, ty=1, tz=0)
+l.rotate(rx=0, ry=0, rz=1.57)       # a Rodrigues vector, around the origin
 ```
 
 ### LineSegment3
 
-A finite 3D line segment extending `Line3` with start/end distances.
+A finite 3D line segment. It extends `Line3`, so it has its members too.
 
 ```python
-seg = geo.LineSegment3(px=0, py=0, pz=0, vx=1, vy=0, vz=0,
-                       start=0.0, end=10.0)
+seg = geo.LineSegment3.from_endpoints(x1=0, y1=0, z1=5, x2=10, y2=0, z2=5)
 
 # Endpoints
-seg.start_point3d()   # -> (x, y, z)
-seg.end_point3d()     # -> (x, y, z)
-seg.center_point3d()  # -> (x, y, z)
-seg.length3d          # segment length
+seg.start_point()   # -> (x, y, z)
+seg.end_point()     # -> (x, y, z)
+seg.center_point()  # -> (x, y, z)
+seg.length          # segment length
 
-# Transformations
+# Against another line
+seg.nearest_point_on_segment(l)  # -> (x, y, z), kept between the endpoints
+seg.error(l)                     # sum of the squared endpoint distances
+
+# Changes, in place
 seg.flip()
 seg.endpoint_swap()
 ```
 
 ### Plane
 
-A 3D plane represented by a point and normal vector.
+A 3D plane given by a point and a normal vector.
 
 ```python
 plane = geo.Plane(px=0, py=0, pz=0, nx=0, ny=0, nz=1)
+other = geo.Plane.from_three_points(
+    x1=0, y1=0, z1=0, x2=1, y2=0, z2=0, x3=0, y3=0, z3=1
+)
 
 # Properties
-plane.point()     # -> (px, py, pz)
-plane.normal3d()  # -> (nx, ny, nz)
-plane.valid       # True if normal is unit length
+plane.normal          # -> (nx, ny, nz), of unit length
+plane.dist_to_origin  # signed distance of the plane from the origin
+plane.valid()         # True if the normal has unit length
+plane.empty()         # True if the normal is zero
 
-# Operations
-d = plane.distance(x, y, z)       # signed distance to plane
-p = plane.project(x, y, z)        # project point onto plane -> (x, y, z)
-plane.flip()                       # flip normal in-place
-plane2 = plane.translated(dx, dy, dz)
-plane3 = plane.rotated(angle, ax, ay, az)
+# Points, lines and planes
+plane.distance(x=1, y=2, z=3)       # signed distance to the point
+plane.nearest_point(x=1, y=2, z=3)  # -> (x, y, z) on the plane
+plane.intersects_line(seg)          # False for a parallel line
+plane.intersection_with_line(seg)   # -> (x, y, z) or None
+plane.intersection_with_plane(other)  # -> Line3 or None
+plane.angle_to_plane(other)         # radians
+
+# Changes, in place
+plane.translate(tx=0, ty=0, tz=1)
+plane.translate_ortho(1.0)  # along the normal
+plane.flip()
 ```
 
 ### Pose
@@ -444,41 +466,49 @@ A 6-DOF rigid-body transformation (translation + rotation).
 pose = geo.Pose(tx=0, ty=0, tz=1, rx=0, ry=0, rz=0)
 
 # Properties
-pose.translation()   # -> (tx, ty, tz)
-pose.rotation()      # -> (rx, ry, rz) Rodrigues angles
+pose.origin       # -> (tx, ty, tz)
+pose.orientation  # -> (rx, ry, rz), a Rodrigues vector
 
-# Transform points
-p = pose.transform(x, y, z)          # world -> camera
-p = pose.inverse_transform(x, y, z)  # camera -> world
+# Matrices, as lists of rows
+pose.rot_matrix()     # 3x3 rotation
+pose.hom_matrix()     # 4x4 pose to world
+pose.base_h_matrix()  # 4x4 world to pose
+
+# Changes, in place
+pose.translate(tx=0, ty=0, tz=1)
+pose.rotate(rx=0, ry=0.1, rz=0)
+pose.concat(geo.Pose(tx=1))  # chains another pose
 ```
 
 ### Camera Classes
 
-Camera models extend `Pose` with intrinsic parameters.
+Camera models extend `Pose` with intrinsic parameters. A camera is built from
+its values, or from a `Camera`.
 
 ```python
-# Pinhole camera
-cam = geo.Camera(focal_x=500, focal_y=500, cx=320, cy=240)
+# Pinhole camera: intrinsics and pose alone
+cam = geo.Camera(focal_x=500, focal_y=500, offset_x=320, offset_y=240,
+                 width=640, height=480)
+cam.focal       # -> (fx, fy)
+cam.offset      # -> (cx, cy)
+cam.image_size  # -> (width, height)
 
-# Project 3D -> 2D
-u, v = cam.project(x, y, z)
+# The projecting classes take a 3D point
+u, v = geo.CameraHom(cam).project_point(1.0, 2.0, 10.0)
 
-# CameraHom: homogeneous projection matrix
-cam_h = geo.CameraHom(focal_x=500, focal_y=500, cx=320, cy=240)
-p_mat = cam_h.projection_matrix()  # 3x4 numpy array
-u, v = cam_h.project(x, y, z)
+# CameraPluecker, Camera2P and CameraCV project 3D lines too
+line3d = geo.Line3(px=0, py=1, pz=10, vx=1, vy=0, vz=0)
+segment3d = geo.LineSegment3.from_endpoints(x1=-1, y1=1, z1=10, x2=1, y2=1, z2=10)
 
-# CameraPluecker: project 3D lines to 2D
-cam_p = geo.CameraPluecker(focal_x=500, focal_y=500, cx=320, cy=240)
+cam_p = geo.CameraPluecker(cam)
 line2d = cam_p.project_line(line3d)
+segment2d = cam_p.project_line_segment(segment3d)
 
 # Camera2P: projects a 3D line through two of its points
-cam_2p = geo.Camera2P(focal_x=500, focal_y=500, cx=320, cy=240)
-line2d = cam_2p.project_line(line3d)
+line2d = geo.Camera2P(cam).project_line(line3d)
 
 # CameraCV: projection through OpenCV, no distortion
-cam_cv = geo.CameraCV(focal_x=500, focal_y=500, cx=320, cy=240)
-u, v = cam_cv.project(x, y, z)
+u, v = geo.CameraCV(cam).project_point(1.0, 2.0, 10.0)
 ```
 
 ### Rays of Pixels

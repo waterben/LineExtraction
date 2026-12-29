@@ -265,18 +265,13 @@ def reconstruct_lines_stereo(
     else:
         matcher.train(desc_l, desc_r)
 
-    best = matcher.best()
-
     rot_filter = None
     if config.use_rotation_filter:
         rot_filter = le_lfd.GlobalRotationFilter()
         rot_filter.train(segs_l, segs_r)
 
     pairs: list[tuple[int, int]] = []
-    # a left line without a candidate has no entry, so a match names its line
-    for m in best:
-        if np.isnan(m.distance):
-            continue
+    for m in _ratio_test(matcher.knn(2), config.ratio_threshold):
         if rot_filter is not None and rot_filter.filter(m.query_idx, m.match_idx):
             continue
         pairs.append((m.query_idx, m.match_idx))
@@ -354,6 +349,30 @@ def reconstruct_lines_stereo(
 # ---------------------------------------------------------------------------
 
 
+def _ratio_test(candidates: list, threshold: float) -> list:
+    """Keep the matches that stand out from the second best candidate.
+
+    :param candidates: Up to two ``DMatch`` objects per query line, in any
+        order.
+    :type candidates: list
+    :param threshold: Largest share the best distance may be of the second
+        best one. A line with a single candidate keeps it.
+    :type threshold: float
+    :return: The best match of each line that passes, by query index.
+    :rtype: list
+    """
+    found: dict[int, list] = {}
+    for match in candidates:
+        if np.isfinite(match.distance):
+            found.setdefault(match.query_idx, []).append(match)
+    kept = []
+    for query in sorted(found):
+        matches = sorted(found[query], key=lambda match: match.distance)
+        if len(matches) < 2 or matches[0].distance <= threshold * matches[1].distance:
+            kept.append(matches[0])
+    return kept
+
+
 def _segments_to_f64(segments: list) -> list:
     """Convert float-precision ``LineSegment`` to ``LineSegment_f64``.
 
@@ -390,8 +409,6 @@ def _merge_colinear_3d(
     :return: Merged list of ``LineSegment3`` objects.
     :rtype: list
     """
-    import le_geometry
-
     if len(segments) <= 1:
         return segments
 
@@ -462,7 +479,7 @@ def _merge_colinear_3d(
         p1 = all_pts[i_min]
         p2 = all_pts[i_max]
 
-        merged_seg = le_geometry.LineSegment3.from_endpoints(
+        merged_seg = type(segments[members[0]]).from_endpoints(
             float(p1[0]),
             float(p1[1]),
             float(p1[2]),

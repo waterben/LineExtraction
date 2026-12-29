@@ -35,23 +35,6 @@ that are left, in the order to close them; each item is one change.
 A report says what was compared, on which data and with which command, and shows the
 values before and after. Figures come from data anyone can get.
 
-### Text
-
-- **The 3D part of `libs/geometry/python/README.md`** uses names the binding does not
-  have: the constructor and properties of `LineSegment3`, and methods of `Line3` and
-  `Plane`.
-- **The precise sub-pixel flags of `LsdEL`, `LsdEP` and `LsdLd`** (`*_USE_PRECISE_SPE`)
-  change nothing with their default estimator, `PixelEstimator`, though the header
-  comments and `libs/lsd/python/README.md` say they refine the points.
-
-- **`python/lsfm` says or does other than it should.** `ratio_threshold` of
-  `reconstruct_lines_stereo` is validated and not used; its line merge returns
-  single-precision segments among double-precision ones, which
-  `project_line_segments` rejects; `TestImages` looks for BSDS500 in runfiles under
-  a name Bazel does not give it, and in manifest-only mode knows no `_main/` path.
-  The docstrings of `evaluate_reconstruction` and `show_images` and the differing
-  defaults of `render_textured` and `render_all_textured_views` mislead.
-
 ### Concept pages
 
 Each page brings its report, or the reason why there is none yet.
@@ -126,9 +109,9 @@ another number format, and no work for a layer or a table row nobody looks at.
 
 ## Other
 
-- **Wrong matches in `reconstruct_lines_stereo`.** `StereoConfig.ratio_threshold` is
-  not used, and the stereo filter allows any positive disparity, so wrong matches are
-  triangulated. About a quarter of the kept lines are more than 5 % off in depth
+- **Wrong matches in `reconstruct_lines_stereo`.** The stereo filter allows any
+  positive disparity, so wrong matches are triangulated. About a fifth of the kept
+  lines are more than 5 % off in depth
   ([report](../results/reconstruction-benchmark.md)).
 - **The rotation filter rejects fewer wrong pairs** than before it was written new,
   for example 36 % instead of 55 % at 45°

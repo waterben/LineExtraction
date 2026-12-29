@@ -26,6 +26,8 @@ namespace lsfm {
 static const int EL_USE_NFA = 1;
 
 /// @brief Flag to use precise sub-pixel estimation with direction map.
+/// It changes nothing with the default estimator of the support points (PixelEstimator), which gives whole pixels:
+/// the detector needs a SubPixelEstimator as SPE and floating-point support points.
 static const int EL_USE_PRECISE_SPE = 2;
 
 /// @brief Advanced line segment detector combining edge linking with NFA validation.
