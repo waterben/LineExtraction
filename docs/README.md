@@ -25,6 +25,9 @@ does today, and what was measured.
   [`concepts/template.md`](concepts/template.md) to a page of its own.
 - **A new measurement:** copy [`results/template.md`](results/template.md), and name
   the report in the `reports` of its concept.
+- **A figure comes with its program:** the program that prints it is in the
+  repository, and the page gives the command. A script that stayed on one machine
+  does not count.
 - **A result that changed:** measure again and update its report, with the new date.
 - **Something behaves differently from the thesis:** add a line to
   [Since the thesis](since-the-thesis.md).

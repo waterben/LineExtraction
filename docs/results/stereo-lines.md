@@ -1,7 +1,7 @@
 ---
 question: How well are the lines of a rectified pair matched, and how accurate are the 3D lines made of the matches?
 answer: The stereo matcher gets 91 % of its matches right and finds 77 % of the findable lines, with a median depth error of 0.60 %. The defaults were chosen on the same scenes.
-measured: 2026-12-28
+measured: 2026-12-29
 machine: 4 cores, built with -c opt
 data: The 15 training scenes of the Middlebury Stereo Evaluation v3 at quarter size
 program: evaluation/python/tools/stereo_lines_report.py
@@ -64,32 +64,33 @@ optimistic for other data. No held-out stereo set was measured.
 
 ### The defaults
 
-Varied one at a time with `LsdCC`, before the final defaults were set; correct
-and found:
+Matcher values changed one at a time, with `LsdCC` (`--table defaults`); `rotation`
+of `lbd` is on by default:
 
 | Matcher and value | Correct | Found |
 | --- | ---: | ---: |
 | `lbd`, `ratio` 1 | 82 % | 70 % |
-| `lbd`, `ratio` 0.95 (chosen) | 84 % | 69 % |
+| `lbd`, `ratio` 0.95 (default) | 84 % | 69 % |
 | `lbd`, `ratio` 0.85 | 89 % | 65 % |
-| `lbd`, without `rotation` | 81 % | 67 % |
-| `stereo`, `max_distance` 0.6 (chosen) | 91 % | 77 % |
+| `lbd`, without `rotation` | 84 % | 65 % |
+| `stereo`, `max_distance` 0.6 (default) | 91 % | 77 % |
 | `stereo`, `max_distance` 0.4 | 94 % | 73 % |
+| `pairwise`, `neighbors` 2 (default) | 89 % | 61 % |
+| `pairwise`, `neighbors` 5 | 88 % | 61 % |
 
-`pairwise` with 5 candidates per line was no better than with 2 and took twice
-as long, and with 20 it mostly went over the limit of 10,000 candidates.
+With 20 candidates per line, `pairwise` goes over its limit of 10,000 candidates on
+12 of the 15 scenes.
 
 The least angle to the epipolar line, `min_angle`, trades the number of 3D
-lines against their error (`stereo` matcher, measured before the final matcher
-defaults):
+lines against their error (`stereo` matcher, `--table min-angle`):
 
 | `min_angle` | 3D lines | Depth error, median | Within 2 % |
 | ---: | ---: | ---: | ---: |
-| 0.5° | 399 | 0.82 % | 70 % |
-| 2° | 376 | 0.74 % | 73 % |
-| 5° (chosen) | 329 | 0.61 % | 79 % |
-| 10° | 285 | 0.52 % | 83 % |
-| 20° | 232 | 0.45 % | 86 % |
+| 0.5° | 388 | 0.80 % | 71 % |
+| 2° | 366 | 0.72 % | 74 % |
+| 5° (default) | 320 | 0.60 % | 80 % |
+| 10° | 277 | 0.51 % | 85 % |
+| 20° | 224 | 0.43 % | 88 % |
 
 ### The stereo helper of `lsfm`
 
@@ -103,33 +104,38 @@ the same 15 scenes, per scene:
 | Before | 64 | 21 % | 22 |
 | With the line taken from the match | 239 | 76 % | 186 |
 
-The helper is fixed, and a test covers it.
+The helper is fixed, and a test covers it. `--table helper` measures the second
+row; the first is the same command at the commit before the fix.
 
 ## In the browser
 
 The [page of a pair](../../python/lsfm_analyzer/README.md#in-the-browser),
-timed in Chromium on 4 cores with optimized bindings (`--config=release`), from
+timed in Chromium with optimized bindings, from
 a person's action until the page has drawn its answer: choosing both pictures
 (read, sent and detected with `LsdCC`), **Match** with `stereo` and
 **Reconstruct**. Each time is the median of three runs, with the server and the
-browser on one machine.
+browser on one machine, 4 cores of an Intel Xeon at 2.6 GHz (2026-12-29).
 
-| Scene | Lines, left and right | Matches | 3D lines | Load, s | Match, s | Reconstruct, s |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Motorcycle | 2598 and 2585 | 628 | 505 | 0.18 | 0.22 | 0.14 |
-| Piano | 1637 and 1672 | 478 | 370 | 0.20 | 0.19 | 0.14 |
-| Adirondack | 1664 and 1579 | 407 | 353 | 0.18 | 0.20 | 0.14 |
-
-The script that drove the browser is not part of the repository.
+| Scene | Lines of both pictures | Matches | 3D lines | Load, s | Match, s | Reconstruct, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Motorcycle | 5183 | 628 | 505 | 0.21 | 0.14 | 0.06 |
+| Piano | 3309 | 478 | 370 | 0.18 | 0.10 | 0.06 |
+| Adirondack | 3243 | 407 | 353 | 0.17 | 0.09 | 0.05 |
 
 ## How to reproduce
 
 ```bash
 ./tools/scripts/setup_mdb_dataset.sh --resolution Q
-# and unpack MiddEval3-GT0-Q.zip from the same place to a folder of its own
 bazel run -c opt //evaluation/python:stereo_lines_report -- \
-    --data $PWD/resources/datasets/MDB/MiddEval3-Q \
-    --truth <that folder>/MiddEval3/trainingQ
+    --data $PWD/resources/datasets/MDB/MiddEval3-Q
 ```
 
-Add `--detector LsdEL` for the second table.
+Add `--detector LsdEL` for the second table, and `--table defaults`,
+`--table min-angle` or `--table helper` for the others. The times in the browser come
+from another tool:
+
+```bash
+python3 -m tools.ci.targets run "BAZEL_FLAGS=--compilation_mode=opt" bindings-env
+PYTHONPATH=python uv run python -m evaluation.python.tools.page_timings --only pair \
+    --scenes $PWD/resources/datasets/MDB/MiddEval3-Q
+```

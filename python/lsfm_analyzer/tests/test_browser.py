@@ -1448,8 +1448,16 @@ class TestImages:
 
         _part(page, "interpolation").select_option("nearest")
 
+        # Both scalings can find the same number of lines, so the count alone
+        # does not say that the request is out.
+        _wait_for(
+            page,
+            lambda: (
+                _requests(sent, "set_preprocessing")[-1].get("interpolation")
+                == "nearest"
+            ),
+        )
         _count(page, nearest)
-        assert _requests(sent, "set_preprocessing")[-1]["interpolation"] == "nearest"
 
 
 class TestParameterReset:

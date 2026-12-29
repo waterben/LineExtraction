@@ -61,6 +61,32 @@ Each page brings its report, or the reason why there is none yet.
 - **3D line reconstruction from several views** (`MultiviewStereo`). Two pictures
   have [their page](../concepts/stereo-lines.md).
 
+### Commands for every figure
+
+A figure comes with the command in the repository that prints it, its "before" value
+included. These are the places where one is missing.
+
+- **The "before" of a change.** A report that compares with an older commit does not
+  build that commit: it was checked out and run by hand. A script that builds a given
+  commit in a worktree of its own and runs a benchmark on it, and the commit named in
+  each such report, would let the "before" values be repeated.
+- **What only a pull request states.** [Since the thesis](../since-the-thesis.md)
+  links pull requests for some changes. Where such a change claims a result, measure
+  it with a program in the repository on data anyone can get, and report it.
+- **[Line graph report](../results/line-graph.md).** The other choices on ETH3D were
+  scored with a script that is not in the repository, the table of the matching time
+  names no program, and nothing writes the point files that `--points` reads.
+- **[Detector scores](../results/detector-scores.md).** No command gives the Wireframe
+  columns and tables, the variants of `LsdEL` with the preset of `LsdEL`, the former
+  presets or the image properties.
+- **The `lsfm_analyzer` README.** Panning with 100,000 segments, the times of the Qt
+  application, and the times of `th_dir` and of the line graph on
+  `resources/windmill.jpg` have no program.
+- **The junction test of `libs/lsd`.** The README states figures of three more sets of
+  rendered scenes, which no program prints.
+- **The BSDS500 folder.** The reports on line matching and on the color morphological
+  gradient leave its path to the reader, though Bazel fetches the photos.
+
 ### New measurements
 
 - **`PrecisionOptimize` on detected lines.** Its optimizers are compared on random
@@ -130,3 +156,7 @@ another number format, and no work for a layer or a table row nobody looks at.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
+- **The bindings cannot be built with `--config=release`.**
+  `BAZEL_FLAGS=--config=release` fails for `bindings-env`, since
+  `tools/bazel/python/bridge.py` passes the flags to `bazel query` too, which does
+  not know the config. The reports pass `--compilation_mode=opt` instead.

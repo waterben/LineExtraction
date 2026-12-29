@@ -1,8 +1,8 @@
 ---
 question: What does the direction layer add to a detection in the Line Analyzer, before and with the display path that skips the float direction?
-answer: On 4 cores it adds 11 to 12 % to LsdEL and LsdEP at 2 megapixels, down from about 100 %, the same as the magnitude layer. On 1 core it adds about a third.
-measured: 2026-12-28
-machine: 4 cores of an Intel Xeon at 2.3 GHz, built with --config=release
+answer: On 4 cores it adds 16 to 17 % to LsdEL and LsdEP at 2 megapixels, down from about 100 %, near the 12 to 15 % of the magnitude layer. On 1 core it adds about a third.
+measured: 2026-12-29
+machine: 4 cores of an Intel Xeon at 2.6 GHz, built with --config=release
 data: One drawn image of 1632 x 1224 px (300 quadrilaterals and noise, as `lsfm_analyzer.benchmark` draws it)
 program: python/lsfm_analyzer/benchmark.py
 ---
@@ -21,27 +21,29 @@ of 21 runs, in milliseconds.
 
 | Detector | Cores | Bare | With `dir`, before | With `dir`, now | With `mag` |
 | --- | --- | --- | --- | --- | --- |
-| LsdEL | 4 | 52 | 112 (2.13) | 58 (1.12) | 60 (1.14) |
-| LsdEP | 4 | 57 | 114 (2.01) | 68 (1.11) | 67 (1.12) |
-| LsdHoughP | 4 | 448 | 508 (1.13) | 474 (1.01) | 464 (1.02) |
-| LsdEL | 1 | 54 | 111 (2.06) | 70 (1.33) | 60 (1.13) |
-| LsdEP | 1 | 61 | 119 (1.97) | 78 (1.29) | 68 (1.13) |
-| LsdHoughP | 1 | 450 | 508 (1.13) | 457 (1.04) | 457 (1.01) |
+| LsdEL | 4 | 75 | 150 (2.02) | 88 (1.16) | 106 (1.15) |
+| LsdEP | 4 | 84 | 201 (1.96) | 98 (1.17) | 96 (1.12) |
+| LsdHoughP | 4 | 740 | 848 (1.09) | 761 (1.03) | 778 (0.97) |
+| LsdEL | 1 | 73 | 145 (1.99) | 97 (1.33) | 82 (1.14) |
+| LsdEP | 1 | 80 | 153 (1.91) | 104 (1.30) | 90 (1.13) |
+| LsdHoughP | 1 | 798 | 766 (1.10) | 799 (1.00) | 733 (1.04) |
 
-The ratio to the bare detection of the same run is in parentheses.
+The ratio in parentheses is to the bare detection of the same run. The runs of the
+three columns follow one another, so their bare times differ a little, and "Bare"
+states that of "now".
 
 The layer alone:
 
 | Step | 4 cores | 1 core |
 | --- | --- | --- |
-| Before: compute the float64 direction | 40 ms | 40 ms |
-| Before: map it to 8 bit (`to_display`) | 15 to 20 ms | 14 to 19 ms |
-| Now: `direction_to_display` of `gx` and `gy` | 4 ms | 14 to 16 ms |
+| Before: compute the float64 direction | 78 ms | 74 ms |
+| Before: map it to 8 bit (`to_display`) | 23 ms | 23 ms |
+| Now: `direction_to_display` of `gx` and `gy` | 8 ms | 32 ms |
 
 ## Reading
 
-- With four cores the direction costs what the magnitude costs. With one core it is half
-  of what it was and still over the target by about a tenth of a detection.
+- With four cores the direction costs about what the magnitude costs. With one core it
+  is a third of what it was and still over the target by about a tenth of a detection.
 - The image is the same as before: a test compares every gradient pair a 3x3 Sobel of
   8 bit images can give, and every built-in detector's direction of a noise image.
 - Only one image was measured. An image with more flat area asks `atan2` less often.
@@ -52,8 +54,8 @@ The layer alone:
 bazel run --config=release //python/lsfm_analyzer:benchmark
 ```
 
-It prints the `dir` rows under `detector, layer dir`. `OPENCV_FOR_THREADS_NUM=1` limits
-it to one core. The "before" column is the same request with the fast path switched off
-(`lsfm_analyzer.session._GRADIENT_DIRECTION = frozenset()`).
+It prints the table `detector, layer dir`, with the "before" column measured with the
+display path switched off, and the table `direction alone`.
+`OPENCV_FOR_THREADS_NUM=1` limits it to one core.
 
 The test of equal images is `bazel test //libs/imgproc:test_direction_display`.
