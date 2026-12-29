@@ -147,7 +147,7 @@ class RotateOperator : public ImageOperator {
     // rotate image
     cv::Matx<T, 2, 3> m(a, b, (_1 - a) * pivot_.x - b * pivot_.y, -b, a, b * pivot_.x + (_1 - a) * pivot_.y);
     cv::warpAffine(img, tmp, m, img.size(), interp_, cv::BORDER_REPLICATE);
-    tmp = img;
+    img = tmp;
   }
 
   using ImageOperator::apply;

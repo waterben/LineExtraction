@@ -21,6 +21,7 @@ tools/scripts/detect_bazel_features.sh
 tools/scripts/setup_eth3d.sh
 tools/scripts/setup_hpatches.sh
 tools/scripts/setup_hypersim.sh
+tools/scripts/prepare_mdb_benchmark.sh
 tools/scripts/setup_mdb_dataset.sh
 tools/scripts/setup_wireframe.sh
 tools/scripts/setup_york_urban.sh
