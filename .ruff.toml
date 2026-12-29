@@ -84,6 +84,7 @@ known-first-party = [
     "le_lsd",
     "le_lsd_contrib",
     "le_lsd_susan",
+    "line_descriptors",
     "lsfm",
     "lsfm_analyzer",
     "tools",
