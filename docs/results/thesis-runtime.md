@@ -1,6 +1,6 @@
 ---
-question: How long do the algorithms of the thesis take today, on the machine the thesis was measured on?
-answer: Most of the edge segment, split and line segment detector methods take about as long as then, within a third. The color morphological gradients are 4 to 13 times as fast, the SQF filters of 3 to 7 taps and the least-squares splits take 3 to 10 times as long.
+question: How long do the algorithms of the thesis take today, on the thesis' ZBook, and why are some slower?
+answer: Most methods take about as long as then. Where they take longer, fixes make them do work they skipped, -ffast-math is gone, or our build of OpenCV is defective, which slows the CPU convolution and the SQF filters.
 measured: 2026-12-29
 machine: HP ZBook Fury 15 G8, i7-11850H, 32 GB, RTX A3000 Laptop, Ubuntu 22.04, GCC 11.4, -c opt, OpenCV 4.12.0 without OpenCL, CUDA 12.9
 data: BSDS500 (500 images) and the left image of 27 Middlebury v3 scenes at quarter, half and full resolution
@@ -12,7 +12,9 @@ The tables of the thesis give the mean run time of one image for the gradient
 filters, the convolution and FFT on CPU and GPU, edge segment detection, the NFA
 tests, line fitting, the splitting of edge segments and the line segment
 detectors. Here the same programs, [`eval_performance`](../../evaluation/performance/README.md),
-ran again on the same machine. Since the thesis the library moved to C++20,
+ran again on the thesis' ZBook. The thesis measured its gradient filters on another
+machine, though, an i5-3220M laptop with Windows 10, Visual Studio 2015 and
+OpenCV 3, so the Gradient rows below compare two machines. Since the thesis the library moved to C++20,
 dropped `-ffast-math`, fixed defects in the detectors and wrote the color
 morphological gradients anew, and OpenCV is now built by Bazel.
 
@@ -91,12 +93,41 @@ does, and measured on the same machine
 | FFT Cuda | 0.579 → 0.487 | 0.895 → 0.890 | 2.847 → 3.027 | 12.974 → 25.842 |
 | FFT Cuda NT | 0.328 → 0.140 | 0.430 → 0.245 | 1.122 → 0.742 | 3.085 → 1.802 |
 
-## Reading
+## Why some are slower
 
-The causes of the differences were not looked into. OpenCV is another build than
-the thesis used, which may matter wherever the time is spent in OpenCV, such as the
-CPU convolution. The slower SQF filters of 3 to 7 taps and least-squares splits are
-in the [backlog](../internal/backlog.md).
+The causes were checked on a second machine with 4 cores and a few of the images,
+by putting one difference at a time back or taking it away.
+
+**Fixes: the methods now do work they skipped.**
+
+- **Least-squares splits** (`LSqr`, `ALSqr`, `PLSqr`, `PALSqr`). The thesis' code
+  computed the largest distance of a point from its line and dropped the result, so
+  it never split for that distance
+  ([133](https://github.com/waterben/LineExtraction/pull/133)). With those
+  statements put back, `LSqr` takes 0.11 ms instead of 0.81.
+- **NFA Binom** and **Binom2**. A condition that was always true tested only the
+  part behind a gap again, not the part in front
+  ([133](https://github.com/waterben/LineExtraction/pull/133)). With it put back,
+  `NFA Binom` takes 1.45 ms instead of 1.84.
+- **Lsd Hough** searched for edges along the wrong direction and found less of each
+  line ([83](https://github.com/waterben/LineExtraction/pull/83),
+  [89](https://github.com/waterben/LineExtraction/pull/89)). On a filled rectangle
+  the thesis release's detector, built with today's OpenCV, covers 501 of the 960
+  edge pixels, today's 957. On the images it takes two thirds of today's time.
+
+**A compiler flag that was dropped.** `RegressionFit` and `EigenFit` run 1.4 to 1.7
+times as fast with `-ffast-math`, which the library no longer uses, since it breaks
+checks for NaN and infinity.
+
+**A defect of our build of OpenCV, not fixed yet.** Bazel compiles OpenCV with `-Os`,
+and OpenCV never calls the SSE4.1 and AVX2 code that is compiled with it: the build
+writes `cv_cpu_config.h` without any dispatched instruction set. That slows what runs
+inside OpenCV, such as the CPU convolution and the SQF filters. With `-O3` and the
+dispatched code switched on, the SQF filters of 3 to 7 taps ran 8 to 10 times as
+fast as before and the convolution about 2 to 3 times. It is in the
+[backlog](../internal/backlog.md).
+
+**GPU FFT** plans its transform on every run on this branch, see above.
 
 The "Dir" methods of the non-maxima suppression, which the thesis' tables do not
 list, scatter a lot between runs on this machine; read their means with care.
@@ -119,3 +150,15 @@ bazel run //evaluation/python:runtime_summary -- compare \
 
 The GPU benchmarks, `-f "GPU Conv"` and `-f "GPU FFT"`, run in a build with
 [CUDA](../BAZEL.md#cuda), here with `-r 3`.
+
+To see the defect of the OpenCV build, count the AVX2 functions in the program, which
+gives 0, and build with OpenCV at `-O3`, which shows the part of `-Os`:
+
+```bash
+nm -C bazel-bin/evaluation/performance/eval_performance | grep -c opt_AVX2
+bazel build -c opt '--per_file_copt=external/opencv.*@-O3' //evaluation/performance:eval_performance
+```
+
+The other checks edit the code: the split and NFA statements as the tag
+`pre-release-0.1.0-submission-2025-08-05` has them, its headers for `LsdHough`, and
+`--per_file_copt='^(?!external/).*@-O3,-ffast-math'` for the line fits.

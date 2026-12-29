@@ -43,10 +43,14 @@ phase table has no program. The run times in `image_denoise.csv` and
 
 ## Reading
 
-The errors of the methods are those of the thesis. Why the color edges add less than
-then was not looked into; the edge detection was fixed in several places since
-([since the thesis](../since-the-thesis.md)). It is in the
-[backlog](../internal/backlog.md).
+The errors of the methods are those of the thesis. The lower gain of the color edges
+does not come from a change of the library since the release submitted with the
+thesis: that release's Canny program and headers, tag
+`pre-release-0.1.0-submission-2025-08-05`, built with today's OpenCV, give today's
+twelve values to the last digit. The train, test and validation parts of BSDS500,
+and train with validation, do not give the thesis' values either. The thesis' table
+was probably made with an older build, which was not reproduced. The RCMG program
+was not checked this way. It is in the [backlog](../internal/backlog.md).
 
 ## How to reproduce
 
