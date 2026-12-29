@@ -84,7 +84,7 @@ Extends `Line` with start/end distances along the line's direction vector.
 #include <geometry/line.hpp>
 
 // From two endpoints
-lsfm::LineSegment2d seg({10, 20}, {100, 80});
+lsfm::LineSegment2d seg(lsfm::Vec2d(10, 20), lsfm::Vec2d(100, 80));
 
 // Properties
 auto start  = seg.startPoint();
@@ -238,6 +238,55 @@ auto line3d = sp.triangulate(seg_left, seg_right);
 `StereoPlane` cuts the two viewing planes of a line, so it works for any two
 poses. It returns an empty segment only where the planes do not cut: which
 image lines leave the depth open depends on where the cameras are.
+
+### Multiview Line Triangulation
+
+`MultiviewStereo<FT>` (`geometry/multiview.hpp`) triangulates a line seen by two or
+more cameras. Each 2D line and its camera center span a plane, and the 3D line is the
+least-squares intersection of these planes.
+
+All cameras are given in one world frame. A `Camera` is a pinhole camera with x to
+the right, y down and z forward; its position is the camera center in the world and
+its rotation turns camera coordinates into world coordinates. From OpenCV's
+extrinsics `R`, `t` (`x_cam = R x_world + t`) that is the rotation `R^T` and the
+position `-R^T t`. There is no lens distortion, so undistort the lines first.
+
+```cpp
+#include <geometry/multiview.hpp>
+
+// focal length, principal point and image size, then position and rotation (Rodrigues vector)
+const lsfm::Vec2d focal(500, 500), center(320, 240), size(640, 480);
+const lsfm::Vec3d rotation(0, 0, 0);
+const std::vector<lsfm::Camerad> cameras{
+    lsfm::Camerad(focal, center, size, lsfm::Vec3d(0, 0, 0), rotation),
+    lsfm::Camerad(focal, center, size, lsfm::Vec3d(1, 0, 0), rotation),
+    lsfm::Camerad(focal, center, size, lsfm::Vec3d(0, 1, 0), rotation)};
+const lsfm::MultiviewStereod stereo(cameras);
+
+auto segment = [](double x1, double y1, double x2, double y2) {
+    return lsfm::LineSegment2d(lsfm::Vec2d(x1, y1), lsfm::Vec2d(x2, y2));
+};
+// one 3D segment as each camera sees it: (camera index, segment in pixels)
+const std::vector<std::pair<size_t, lsfm::LineSegment2d>> track{
+    {0, segment(220, 140, 420, 340)},
+    {1, segment(120, 140, 320, 340)},
+    {2, segment(220, 40, 420, 240)}};
+
+const auto segment3d = stereo.triangulate(track);  // ends at (-1, -1, 5) and (1, 1, 5)
+if (!segment3d.empty()) {
+    const auto start = segment3d.startPoint();
+    const auto end = segment3d.endPoint();
+}
+```
+
+A segment track gives a `LineSegment3` that covers the observed end points, projected
+onto the line. A track of `Line2d` gives the infinite `Line3`, and
+`triangulate(tracks, results)` takes many tracks at once. The result is empty for
+fewer than two observations or an unknown camera index. It is not tested how well the
+planes cross: for a line that lies in one plane with all camera centers, such as a
+line parallel to the baseline of two cameras, the result is not empty and means
+nothing. In Python the class is `le_geometry.MultiviewStereo` (`_f64`), with
+`triangulate_line` and `triangulate_segment`.
 
 ## Visualization
 

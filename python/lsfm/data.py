@@ -655,7 +655,7 @@ class TestImages:
                 # External BSDS500 repository images
                 self._add_if_exists(rd / "bsds500" / "BSDS500" / "data" / "images")
                 # Try both the WORKSPACE repo name and the Bzlmod canonical
-                # name (_main) so this works under both build systems.
+                # name (_main) so this works with either.
                 for repo in ("line_extraction", "_main"):
                     # Local resources (windmill.jpg, etc.)
                     self._add_if_exists(rd / repo / "resources")

@@ -10,6 +10,9 @@ To repeat a figure of the thesis exactly, use that release.
 
 ## New
 
+The line graph, the coverage score, the test against chance and the color gradient can be
+tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
+
 - **[Line graph](concepts/line-graph.md):** which segments meet and where, and matching
   by the segments around a segment, and by matched points
   ([71](https://github.com/waterben/LineExtraction/pull/71),
@@ -21,8 +24,9 @@ To repeat a figure of the thesis exactly, use that release.
   ([120](https://github.com/waterben/LineExtraction/pull/120),
   [128](https://github.com/waterben/LineExtraction/pull/128),
   [130](https://github.com/waterben/LineExtraction/pull/130)).
-- **Color gradient:** `ColorSobelDerivative` finds edges between two colors of the same
-  brightness ([101](https://github.com/waterben/LineExtraction/pull/101)).
+- **Color gradient:** `ColorSobelDerivative`, `ColorSobelGradient` in Python, finds edges
+  between two colors of the same brightness
+  ([101](https://github.com/waterben/LineExtraction/pull/101)).
 - **Line Analyzer in the browser:** `lsfm_analyzer` shows it in Jupyter and on a page of
   its own, compares detectors, searches their settings on marked photos and draws which
   lines are connected ([its README](../python/lsfm_analyzer/README.md),
