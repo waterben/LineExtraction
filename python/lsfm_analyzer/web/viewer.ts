@@ -21,6 +21,7 @@ import {
   grayOf,
   sameGray,
 } from "./canvas";
+import { Compare } from "./compare";
 import { VALUES_STYLE, control, save, show } from "./controls";
 import {
   FIRST_SLIDERS,
@@ -549,6 +550,7 @@ class Viewer {
   private arrowsShown: { key: string; values: ArrowValues } | null = null;
   private readonly arrows: Latest<Wanted & { values: ArrowValues }>;
   private readonly evaluation: Evaluation;
+  private readonly comparing: Compare;
   private readonly surface: SurfaceView;
 
   constructor(
@@ -641,6 +643,14 @@ class Viewer {
     this.buildSliders();
     this.buildDisplay();
     this.buildArrows();
+    this.comparing = new Compare({
+      root,
+      ask: (header) => this.ask(header),
+      apply: (requests) => this.applySettings(requests),
+      draw: (name, parts) => this.canvas.setExtra(name, parts),
+      // the graph is of the lines as the session holds them
+      settled: () => this.changeable() && this.editing === 0,
+    });
     this.buildTabs();
     this.buildMove();
     this.buildActions();
@@ -859,7 +869,27 @@ class Viewer {
 
   dispose(): void {
     this.listener = {};
+    this.comparing.dispose();
     this.canvas.dispose();
+  }
+
+  /** Change the settings as the tab `Compare` asks, then show them anew. */
+  private async applySettings(requests: Header[]): Promise<void> {
+    this.dropMove();
+    this.preset.value = "";
+    let failure: unknown;
+    try {
+      for (const request of requests) {
+        await this.ask(request);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    // reads the settings and detects where the change has dropped the lines
+    await this.read("show");
+    if (failure !== undefined) {
+      this.report(failure, false);
+    }
   }
 
   private async setDetector(): Promise<void> {
@@ -1072,6 +1102,8 @@ class Viewer {
       this.built,
       (name, value) => void this.setParameter(name, value),
     );
+    const detectors = [...this.detector.options].map((option) => option.value);
+    this.comparing.offer(detectors, this.detector.value, this.parameters);
   }
 
   private find<T extends HTMLElement>(name: string): T {
@@ -1201,6 +1233,7 @@ class Viewer {
     this.showProperties();
     this.evaluation.update();
     this.results.update();
+    this.comparing.update();
   }
 
   private busy(): boolean {
@@ -1282,6 +1315,9 @@ class Viewer {
     this.selected = -1;
     this.results.dropLines(this.detected);
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     this.showEditing();
     if (dropped) {
       this.listener.dropped?.(stale);
@@ -1322,6 +1358,9 @@ class Viewer {
       this.results.dropLines(true);
     }
     this.evaluation.follow(other);
+    if (other) {
+      this.comparing.follow();
+    }
     if (changed) {
       const values = lines.subarray(6 * line, 6 * line + 6);
       this.listener.moved?.(line, Array.from(values));
@@ -1369,6 +1408,7 @@ class Viewer {
       this.showBusy();
       this.evaluation.update();
       this.results.update();
+      this.comparing.update();
     }
   }
 
@@ -1493,6 +1533,7 @@ class Viewer {
           const evaluating = chosen.id === "tab-evaluate";
           this.root.querySelector(".app")!.classList.toggle("evaluating", evaluating);
           this.evaluation.open(evaluating);
+          this.comparing.open(chosen.id === "tab-compare");
         }
         if (chosen.id.startsWith("show-")) {
           this.find("full-switch").hidden = this.surfaceOpen();
@@ -1889,6 +1930,7 @@ class Viewer {
     this.showAnalysis(null);
     this.surface.forget();
     this.results.dropLines(false);
+    this.comparing.imageChanged();
   }
 
   /**

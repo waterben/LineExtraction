@@ -1452,6 +1452,14 @@ LAYERS = {
     "LsdHough": (*EDGE_LAYERS, "canny_map"),
 } | {name: EDGE_LAYERS for name in DETECTORS if name.startswith("LsdEL ")}
 
+#: The detectors that link edge pixels also offer their edge segments, last.
+LINKING = tuple(
+    name
+    for name in DETECTORS
+    if name.split()[0] in ("LsdEL", "LsdEP", "LsdED", "LsdES")
+)
+LAYERS |= {name: (*LAYERS[name], "edge_segments") for name in LINKING}
+
 
 def detected(image: np.ndarray, detector: str = "LsdCC") -> Session:
     """Open a session on an image and detect its lines.
@@ -1475,7 +1483,23 @@ def layer_of(detector: str, image: np.ndarray, name: str) -> np.ndarray:
     """
     instance = bare(detector)
     instance.detect(read_by(detector, image).copy())
+    if name == "edge_segments":
+        linking: Any = instance
+        return np.array(linking.segment_map())
     return np.array(instance.image_data_by_name(name))
+
+
+def shown_as(name: str, raw: np.ndarray) -> tuple[np.ndarray, float, float]:
+    """Map a layer to 8 bit the way a session shows it.
+
+    :return: The pixels and the values that 0 and 255 stand for.
+    """
+    if name == "edge_segments":
+        # six levels in turn, so that neighbors in the list differ
+        pixels = np.where(raw < 0, 0, 64 + 32 * (raw % 6)).astype(np.uint8)
+        return pixels, -1, raw.max()
+    pixels, _, _ = le_imgproc.to_display(raw)
+    return np.asarray(pixels), raw.min(), raw.max()
 
 
 class LayerStub:
@@ -1529,8 +1553,8 @@ class TestLayers:
             shown = session.layer_image(layer)
             assert shown.pixels.dtype == np.uint8
             assert shown.pixels.shape == raw.shape == (100, 120)
-            assert (shown.lowest, shown.highest) == (raw.min(), raw.max())
-            expected, _, _ = le_imgproc.to_display(raw)
+            expected, lowest, highest = shown_as(layer, raw)
+            assert (shown.lowest, shown.highest) == (lowest, highest)
             np.testing.assert_array_equal(shown.pixels, expected)
             row, column = np.unravel_index(raw.argmax(), raw.shape)
             for x, y in ((int(column), int(row)), (0, 0), (119, 99), (17, 40)):

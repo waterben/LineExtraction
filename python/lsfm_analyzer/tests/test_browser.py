@@ -51,6 +51,7 @@ from lsfm_analyzer import (
     Tool,
     ToolResult,
     ToolView,
+    compare,
     server,
 )
 from lsfm_analyzer.views import (
@@ -5416,6 +5417,112 @@ class TestLiveView:
         text = download.value.path().read_text(encoding="utf-8")
 
         assert text == live.session.csv()
+
+
+def _compare_tab(page: _Holder) -> None:
+    _part(page, "tab-compare").click()
+    expect(_part(page, "panel-compare")).to_be_visible()
+
+
+def _choose_detectors(page: _Holder, names: tuple[str, ...]) -> None:
+    _part(page, "compare-none").click()
+    for name in names:
+        _part(page, "compare-detectors").get_by_label(name, exact=True).check()
+
+
+class TestCompare:
+    def test_detectors_are_compared_drawn_and_used(self, page: Page) -> None:
+        _with_truth(page)
+        _compare_tab(page)
+        _choose_detectors(page, ("LsdCC", "LsdEL"))
+        session = _session()
+        session.load_ground_truth(_truth_csv(_truth_rows()))
+        first, second = compare(session, ["LsdCC", "LsdEL"])
+
+        _part(page, "compare-start").click()
+
+        expect(_part(page, "compare-status")).to_have_text("Ran 2 of 2.")
+        row = _part(page, "compare-entry-1")
+        expect(row.locator("td").nth(1)).to_have_text(str(len(second.lines)))
+        assert first.evaluation is not None
+        expect(_part(page, "compare-entry-0").locator("td").nth(3)).to_have_text(
+            f"{first.evaluation.f1:.3f}"
+        )
+        canvas = _part(page, "canvas")
+        row.get_by_role("checkbox").check()
+        expect(canvas).to_have_attribute(
+            "data-extra-comparison", str(len(second.lines))
+        )
+        row.get_by_role("button", name="Use").click()
+        expect(_part(page, "detector")).to_have_value("LsdEL")
+        _count(page, len(second.lines))
+
+        # another image has nothing to do with what was compared
+        _load(page, _textured())
+        expect(canvas).not_to_have_attribute("data-extra-comparison", re.compile("."))
+        expect(row.get_by_role("checkbox")).to_be_disabled()
+        expect(_part(page, "compare-status")).to_have_text("Of an image shown before.")
+
+    def test_a_running_comparison_is_cancelled(
+        self, page: Page, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _load(page)
+        _compare_tab(page)
+        release = _hold(monkeypatch, "detect")
+        _part(page, "compare-start").click()
+        expect(_part(page, "compare-cancel")).to_be_enabled()
+        expect(_part(page, "search-start")).to_be_disabled()
+        _part(page, "compare-cancel").click()
+        page.wait_for_timeout(200)
+        release.set()
+        expect(_part(page, "compare-status")).to_contain_text("Cancelled")
+        expect(_part(page, "compare-start")).to_be_enabled()
+
+    def test_a_search_is_run_and_its_best_applied(self, page: Page) -> None:
+        _with_truth(page)
+        _compare_tab(page)
+        expect(_part(page, "search-detector")).to_have_text("LsdCC")
+        # the parameters arrive after the detector's name
+        expect(_part(page, "search-on-edge_min_pixels")).to_be_checked()
+        for box in _part(page, "search-space").get_by_role("checkbox").all():
+            box.uncheck()
+        _part(page, "search-on-edge_min_pixels").check()
+        _part(page, "search-low-edge_min_pixels").fill("5")
+        _part(page, "search-high-edge_min_pixels").fill("500")
+        _part(page, "search-step-edge_min_pixels").fill("495")
+        _part(page, "search-strategy").select_option("grid")
+
+        _part(page, "search-start").click()
+
+        expect(_part(page, "search-status")).to_have_text("Ran 2 of 2.")
+        expect(_part(page, "search-baseline")).to_contain_text("current: ")
+        best = _part(page, "search-trial-0")
+        expect(best).to_contain_text("edge_min_pixels 5")
+        best.get_by_role("button", name="Apply").click()
+        _part(page, "tab-detect").click()
+        expect(_part(page, "param-edge_min_pixels")).to_have_value("5")
+        _settled(page)
+
+    def test_the_line_graph_and_the_edge_segments_are_shown(self, page: Page) -> None:
+        _load(page)
+        canvas = _part(page, "canvas")
+        _part(page, "display-summary").click()
+        _part(page, "show-graph").check()
+        session = _session()
+        session.detect()
+        graph = session.line_graph()
+        nodes = sum(kind != "Endpoint" for kind in graph.types)
+        expect(canvas).to_have_attribute(
+            "data-extra-graph", str(len(graph.links) + nodes)
+        )
+        expect(_part(page, "graph-legend")).to_contain_text("between edges")
+        _part(page, "show-graph").uncheck()
+        expect(canvas).not_to_have_attribute("data-extra-graph", re.compile("."))
+
+        _part(page, "detector").select_option("LsdEL")
+        _settled(page)
+        _part(page, "layer").select_option("edge_segments")
+        expect(canvas).to_have_attribute("data-shown", "edge_segments")
 
 
 def _moved() -> NDArray[np.uint8]:
