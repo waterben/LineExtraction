@@ -98,15 +98,9 @@ def render(seed: int, blur: float = 0.8) -> tuple[NDArray[np.float64], Edges]:
             ]
             cell -= share * rng.uniform(80, 150)
     if blur:
-        reach = int(np.ceil(3 * blur))
-        kernel = np.exp(-0.5 * (np.arange(-reach, reach + 1) / blur) ** 2)
-        kernel /= kernel.sum()
-        padded = np.pad(picture, reach, mode="edge")
-        for axis_index in (0, 1):
-            padded = np.apply_along_axis(
-                np.convolve, axis_index, padded, kernel, "valid"
-            )
-        picture = padded
+        # a float, since an int would be read as the kernel size
+        operator = le_imgproc.GaussianBlurOperator(float(blur))
+        picture = np.asarray(operator.apply_copy(picture), dtype=np.float64)
     return picture, np.array(edges)
 
 
