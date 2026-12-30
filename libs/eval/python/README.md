@@ -192,7 +192,7 @@ A simple container holding image name + data:
 ```python
 data = le_eval.CVData()
 data.name    # str — image filename/identifier
-data.image   # numpy array — the loaded image
+data.src     # numpy array — the loaded image
 ```
 
 ### FileDataProvider
@@ -211,8 +211,8 @@ provider = le_eval.FileDataProvider(
 Lower-level data providers for custom loading logic:
 
 ```python
-provider = le_eval.FileCVDataProvider()
-provider = le_eval.FileCVPerformanceDataProvider()
+provider = le_eval.FileCVDataProvider("/path/to/images", "test_set")
+provider = le_eval.FileCVPerformanceDataProvider("/path/to/images", "test_set")
 ```
 
 ## Task Framework
@@ -223,7 +223,7 @@ Abstract task interfaces:
 
 ```python
 # Task is the base class with name + verbose flag
-task = le_eval.Task()
+task = le_eval.Task("my_task", verbose=False)
 task.name     # str
 task.verbose  # bool
 ```

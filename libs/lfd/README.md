@@ -287,12 +287,17 @@ pairwise geometric consistency (see `examples/lfd/src/match_test.cpp`):
 #include <lfd/FeatureDescriptorLBD.hpp>
 #include <lfd/GlobalRotationFilter.hpp>
 #include <lfd/PairwiseLineMatcher.hpp>
+#include <lsd/lsd_cc.hpp>
+
+using namespace lsfm;  // for brevity
 
 using Seg = LsdCC<float>::LineSegment;
 using Interp = FastRoundNearestInterpolator<float, short>;
 
 FdcLBD<float, Seg, short, Interp> fdc1(gx1, gy1), fdc2(gx2, gy2);  // gradient images
 std::vector<FdLBD<float>> lbd1, lbd2;
+const std::vector<Seg>& lines1 = lsd1.lineSegments();  // lsd1, lsd2: detectors run on the images
+const std::vector<Seg>& lines2 = lsd2.lineSegments();
 fdc1.createList(lines1, lbd1);
 fdc2.createList(lines2, lbd2);
 

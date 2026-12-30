@@ -192,6 +192,6 @@ class ZcApp : public EvalApp {
 
 int main(int argc, char** argv) {
   TestImages::init(argv[0]);
-  ZcApp app("thesis_zero_crossing_examples");
+  ZcApp app("thesis_zc_examples");
   return app.run(argc, argv);
 }

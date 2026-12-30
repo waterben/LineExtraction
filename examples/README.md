@@ -12,7 +12,6 @@ Demonstration programs showcasing the capabilities of the LineExtraction library
 | [lfd/](lfd/) | `libs/lfd` | Line feature descriptor matching (stereo, video, motion) |
 | [lsd/](lsd/) | `libs/lsd` | Line Segment Detection algorithm variants |
 | [other/](other/) | — | Miscellaneous demos (Hough transform, **Rerun C++ demo**, Rerun Python demo) |
-| [qt/](qt/) | — | Qt-based visualization (currently empty) |
 | [thesis/](thesis/) | `libs/eval` | Figure generation for thesis chapters |
 | [web_app/](web_app/) | `python/lsfm_analyzer` | A web app of its own made of the Line Analyzer's parts |
 | [tests/](tests/) | — | Test that runs the examples |

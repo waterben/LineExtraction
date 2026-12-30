@@ -196,7 +196,7 @@ import numpy as np
 rr.init("my_notebook_demo")
 
 # Log data
-rr.set_time_sequence("frame", 0)
+rr.set_time("frame", sequence=0)
 rr.log("image", rr.Image(np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)))
 
 # Render the Rerun viewer inline in the notebook output cell

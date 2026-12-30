@@ -73,9 +73,9 @@ LdBase (abstract base)
 All detectors are template classes supporting flexible types:
 
 ```cpp
-// Template parameters
+// Template parameters, the shape of every detector
 template <class FT, template <class> class LPT>
-class LsdDetector : public LsdBase<FT, LPT> { };
+class LsdDetector : public lsfm::LsdBase<FT, LPT> { };
 
 // FT: Floating-point type (float, double, long double)
 // LPT: Line point template (Vec2, Vec3, etc.)
@@ -616,8 +616,8 @@ int main() {
 
     // Process each line
     for (const auto& line : lines) {
-        auto p1 = line.point1();
-        auto p2 = line.point2();
+        auto p1 = line.startPoint();
+        auto p2 = line.endPoint();
         std::cout << "Line from (" << p1.x() << ", " << p1.y() << ") to ("
                   << p2.x() << ", " << p2.y() << ")" << std::endl;
     }
@@ -770,9 +770,9 @@ detector.detect(image);
 
 const auto& segments = detector.lineSegments();
 for (const auto& seg : segments) {
-    // seg is already convertible to Line<float, Vec2<float>>
+    // A segment is a line with two ends; only the segment has a length
     lsfm::Line<float> line = seg;
-    auto length = line.length();
+    auto length = seg.length();
 }
 ```
 
@@ -789,7 +789,7 @@ using MyGradient = lsfm::DerivativeGradient<
     lsfm::ScharrDerivative,
     lsfm::QuadraticMagnitude>;
 
-lsfm::LsdBurns<float, Vec2, Vec2i, MyGradient> detector;
+lsfm::LsdBurns<float, lsfm::Vec2, lsfm::Vec2i, MyGradient> detector;
 ```
 
 ## Thread Safety

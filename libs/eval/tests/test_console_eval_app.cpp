@@ -47,6 +47,15 @@ TEST(ConsoleAppTest, HelpAndVersionExit) {
 }
 #endif
 
+#if GTEST_HAS_DEATH_TEST
+TEST(EvalAppTest, HelpNeedsNoRequiredInput) {
+  DummyEval app("eval");
+  const char* argv[] = {"eval", "--help"};
+  EXPECT_EXIT(static_cast<lsfm::ConsoleAppInterface&>(app).run(2, const_cast<char**>(argv)),
+              ::testing::ExitedWithCode(0), "");
+}
+#endif
+
 TEST(EvalAppTest, RequiresInputAndRuns) {
   DummyEval app("eval");
   // missing required input should exit with code 1 via ConsoleApp::parseArgs

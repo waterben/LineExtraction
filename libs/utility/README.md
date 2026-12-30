@@ -57,6 +57,8 @@ opts.add_string("output", 'o', "Output file", output, false, "out.txt");
 opts.add_switch("verbose", 'v', "Verbose output", verbose);
 
 auto remaining = opts.parse(argc, argv);
+
+std::cout << opts.help();  // one line per option, for --help
 ```
 
 ### TestImages
