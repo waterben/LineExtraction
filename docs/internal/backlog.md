@@ -3,17 +3,6 @@
 Open work that has no branch yet. An item becomes a change on the branch that
 executes it and is ticked off (removed) in that same change.
 
-## Continuous integration
-
-CI runs `make check` on every ready pull request (see
-[CI](../development/ci.md)), with the license check, the core-only build and
-the `py_test` exit-status check among its steps. These checks are still to
-come; each one would have caught a bug that was fixed by hand instead.
-
-- **`-ffast-math` removal.** Release builds no longer use `-ffast-math`. Run the
-  Google Benchmark targets (`//libs/lsd:bench_lsd` and others) before and after
-  to record the cost, on a fixed machine.
-
 ## Detectors
 
 - **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and

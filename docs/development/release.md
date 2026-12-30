@@ -63,7 +63,7 @@ job then pauses before its first step until one of them approves it.
 | File | From |
 | --- | --- |
 | `<package>-<version>-py3-none-any.whl`, `<package>-<version>.tar.gz` | the Python package, built by `uv build` from an export of the commit, with the version stamped into the export's `pyproject.toml` |
-| `<distribution>-<version>-<python>-<python>-linux_<cpu>.whl` | each wheel `project_pybind_wheel` defines, built by Bazel with optimization (`--config=release`) and `--define=PROJECT_VERSION=<version>`, the make variable the macro reads (`.bazelrc` sets it to `0.0.0`) |
+| `<distribution>-<version>-<python>-<python>-linux_<cpu>.whl` | each wheel `project_pybind_wheel` defines, built by Bazel for speed, with `-O3` and fast-math (`--config=release`, [Build Modes](../BAZEL.md#build-modes)), and `--define=PROJECT_VERSION=<version>`, the make variable the macro reads (`.bazelrc` sets it to `0.0.0`) |
 | `lsfm_contrib-<version>-...whl` | the same way: the third-party algorithms that are not MIT licensed ([The Contrib Wheel](../BAZEL.md#the-contrib-wheel)) |
 | `lsfm_analyzer-<version>-py3-none-any.whl` | the same way: the web Line Analyzer, pure Python ([The Line Analyzer Wheel](../BAZEL.md#the-line-analyzer-wheel)) |
 | `SHA256SUMS` | the checksum of every file `tools/release/build.sh` built |

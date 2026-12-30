@@ -8,6 +8,10 @@ Each entry links the pull request that says more.
 
 To repeat a figure of the thesis exactly, use that release.
 
+As in the thesis, a release build uses `-O3` with fast-math, now without giving up NaN and
+infinity. A [safe build](BAZEL.md#build-modes) with `-O2` and strict floating point stands
+beside it.
+
 ## New
 
 The line graph, the coverage score, the test against chance and the color gradient can be

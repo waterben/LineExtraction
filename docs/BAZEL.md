@@ -149,8 +149,14 @@ bazel build --config=clang //...
 ### Build Modes
 
 ```bash
-# Release (default): -O3, optimized
+# Default: no optimization, quick to compile
 bazel build //...
+
+# Release, the fastest: -O3 with fast-math, as the wheels ship it
+bazel build --config=release //...
+
+# Safe: -O2 with strict floating point
+bazel build --config=safe //...
 
 # Debug: -g, -O0, no optimization
 bazel build --config=debug //...
@@ -158,6 +164,17 @@ bazel build --config=debug //...
 # Extended debug features (gdb-friendly)
 bazel build --config=debugging_feature //...
 ```
+
+**Measure run times only with `--config=release`.** The default build is several
+times slower, and the thesis' tables were measured with `-O3 -ffast-math` too.
+
+`--config=release` lets the compiler reorder sums in this repository's own code
+(`-ffast-math`), so a result can differ from a safe build's in its last digits, and a
+value that lies on a threshold can fall on the other side. NaN and infinity keep
+working (`-fno-finite-math-only`), since the library marks missing values with them.
+Dependencies such as OpenCV are compiled without fast-math. Use `--config=safe` where a
+result must not depend on the compiler's order of a sum, such as when two builds are
+compared bit by bit. `eval_performance` says at its start which build it is.
 
 ### Sanitizers
 
@@ -598,7 +615,8 @@ bazel build --config=release //python:lsfm_wheel
 ```
 
 Without `--config=release` Bazel compiles without optimization, and the detectors
-run several times slower. A release passes it.
+run several times slower. A release passes it. For a wheel with strict floating point,
+build with `--config=safe` instead ([Build Modes](#build-modes)).
 
 The output file is at:
 

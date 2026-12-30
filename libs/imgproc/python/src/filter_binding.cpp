@@ -310,7 +310,8 @@ static std::tuple<cv::Mat, double, double> map_to_8bit(const cv::Mat& img) {
   constexpr int stripe = 16;
   // the range of two finite doubles can exceed a double, so both ends are halved
   const double half = std::isfinite(highest - lowest) ? 1.0 : 0.5;
-  const double factor = highest > lowest ? 255.0 / (highest * half - lowest * half) : 0.0;
+  // fma, since fast-math would turn the difference of the halves into half of the difference
+  const double factor = highest > lowest ? 255.0 / std::fma(highest, half, -(lowest * half)) : 0.0;
   cv::Mat out(img.size(), CV_8U);
   cv::Mat shifted;
   for (int row = 0; row < img.rows; row += stripe) {
