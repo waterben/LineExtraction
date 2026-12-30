@@ -32,7 +32,7 @@ is more accurate ([measured](../results/line-refinement.md)).
 ## Limits
 
 - The end points stay where the detector put them along the line.
-- It takes about 140 µs per line, which is more than the detection of the line itself.
+- It takes about 120 µs per line, which is more than the detection of the line itself.
 - A start farther than the box from the edge does not reach it.
 
 ## Since the thesis

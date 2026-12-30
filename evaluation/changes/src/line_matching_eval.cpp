@@ -11,10 +11,18 @@
 /// The program uses the public classes alone, so it builds against earlier versions of the library too, which
 /// gives the values before a change on the same data.
 ///
-///     line_matching_eval --photos <folder> --middlebury <MiddEval3-Q> --disparity <trainingQ>
+///     line_matching_eval --middlebury <MiddEval3-Q> --disparity <trainingQ> [--photos <folder>]
 ///
-/// `--limit <n>` takes the first n photos (100 by default, the validation set of BSDS500).
+/// The photos are the validation set of BSDS500, which Bazel fetches, unless `--photos` names another folder.
+/// `--limit <n>` takes the first n photos (100 by default).
+///
+///     line_matching_eval --motion-crops <folder>
+///
+/// measures the motion matcher alone on larger movements: two views are cut out of each photo of the folder,
+/// apart by a known movement, each with noise of its own. A photo on which the matcher throws counts as
+/// stopped.
 
+#include "bsds500.hpp"
 #include <lfd/FeatureDescriptorLBD.hpp>
 #include <lfd/FeatureMatcher.hpp>
 #include <lfd/GlobalRotationFilter.hpp>
@@ -32,6 +40,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -320,23 +329,83 @@ std::vector<fs::path> sorted(const fs::path& folder) {
   return files;
 }
 
+/// @brief The motion matcher on two views cut out of each photo, one movement apart.
+void motionCrops(const fs::path& folder) {
+  // the margin holds the largest movement
+  constexpr int mx = 100, my = 60;
+  constexpr double noise = 5;
+  // the movement the matcher is told, from the previous view to the new one
+  const std::vector<std::pair<std::string, std::vector<std::pair<int, int>>>> movements = {
+      {"20 px, four directions", {{20, 0}, {-20, 0}, {0, 20}, {0, -20}}},
+      {"(-100, -60) px", {{-100, -60}}},
+      {"(100, 60) px", {{100, 60}}},
+      {"(100, -60) px", {{100, -60}}},
+      {"(-100, 60) px", {{-100, 60}}},
+  };
+  std::printf("| Movement | Photos | Stopped | Matches | Right | Precision |\n");
+  std::printf("| --- | ---: | ---: | ---: | ---: | ---: |\n");
+  for (const auto& [name, moves] : movements) {
+    scores.clear();
+    std::size_t photos = 0, stopped = 0;
+    for (const auto& file : sorted(folder)) {
+      if (file.extension() != ".jpg" && file.extension() != ".png") continue;
+      const cv::Mat img = cv::imread(file.string(), cv::IMREAD_GRAYSCALE);
+      ++photos;
+      cv::RNG rng(photos);
+      const auto view = [&](int x, int y) {
+        cv::Mat crop;
+        img(cv::Rect(x, y, img.cols - 2 * mx, img.rows - 2 * my)).convertTo(crop, CV_32F);
+        cv::Mat grain(crop.size(), CV_32F);
+        rng.fill(grain, cv::RNG::NORMAL, 0, noise);
+        cv::Mat out;
+        cv::Mat(crop + grain).convertTo(out, CV_8U);
+        return detect(out);
+      };
+      bool failed = false;
+      for (const auto& [mvx, mvy] : moves) {
+        // the new view and the previous one, in which everything lies (dx, dy) farther
+        const int dx = -mvx, dy = -mvy;
+        const View a = view(mx, my), b = view(mx - dx, my - dy);
+        const cv::Matx33d h(1, 0, dx, 0, 1, dy, 0, 0, 1);
+        const auto right = groundTruth(a, b, &byHomography, &h);
+        try {
+          motion(name, a, b, right, {static_cast<FT>(mvx), static_cast<FT>(mvy)}, -1);
+        } catch (const std::exception&) {
+          failed = true;
+        }
+      }
+      stopped += failed ? 1 : 0;
+    }
+    const Score s = scores["motion"][name];
+    std::printf("| %s | %zu | %zu | %ld | %ld | %.3f |\n", name.c_str(), photos, stopped, s.matches, s.right,
+                s.matches ? static_cast<double>(s.right) / static_cast<double>(s.matches) : 0.0);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  fs::path photos, middlebury, disparity;
+  fs::path photos = bsds500_val(argv[0]), middlebury, disparity, crops;
   std::size_t limit = 100;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::strcmp(argv[i], "--photos") == 0) photos = argv[i + 1];
     if (std::strcmp(argv[i], "--middlebury") == 0) middlebury = argv[i + 1];
     if (std::strcmp(argv[i], "--disparity") == 0) disparity = argv[i + 1];
+    if (std::strcmp(argv[i], "--motion-crops") == 0) crops = argv[i + 1];
     if (std::strcmp(argv[i], "--limit") == 0) limit = static_cast<std::size_t>(std::atoi(argv[i + 1]));
   }
+  cv::setNumThreads(1);
+  if (!crops.empty()) {
+    motionCrops(crops);
+    return 0;
+  }
   if (photos.empty() || middlebury.empty() || disparity.empty()) {
-    std::fputs("usage: line_matching_eval --photos <folder> --middlebury <folder> --disparity <folder> [--limit n]\n",
-               stderr);
+    std::fputs(
+        "usage: line_matching_eval --middlebury <folder> --disparity <folder> [--photos <folder>] [--limit n]\n"
+        "       line_matching_eval --motion-crops <folder>\n",
+        stderr);
     return 2;
   }
-  cv::setNumThreads(1);
 
   const std::vector<Change> changes = {
       {"shift small", 0, 1, 4, 2, 0}, {"shift large", 0, 1, 40, 25, 0}, {"rotate 3", 3, 1, 0, 0, 0},
