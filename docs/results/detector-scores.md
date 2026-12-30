@@ -238,7 +238,10 @@ and lines per photo:
 ### Image Property Analysis (102 images)
 
 What `ImageAnalyzer` measures on all 102 photos, each value from 0 to 1. The adaptive
-profile starts from these.
+profile starts from these. The photos are those of `setup_york_urban_lines.sh`.
+`setup_york_urban.sh` holds the same scenes as other JPEG files, on which the
+mean noise level is 0.34 instead of 0.29. The other three means differ by 0.001 or
+less.
 
 | Property      |  Mean  |  Std   |  Min   |  Max   | Median |
 |:--------------|-------:|-------:|-------:|-------:|-------:|

@@ -232,9 +232,9 @@ four cores of an Intel Xeon at 2.1 GHz that runs nothing else:
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --timing
 ```
 
-The times are of 2026-12-30 and give 20,244 matched segments in all. Two runs
-differ by about 1 ms, and runs on different days by up to 11 ms. When the matcher
-was made faster
+The times are of 2026-12-30 and give 20,244 matched segments in all. They vary on
+this virtual machine: five runs of one build gave 141 to 167 ms per pair on one
+thread and 42 to 44 ms on four. When the matcher was made faster
 ([106](https://github.com/waterben/LineExtraction/pull/106)), the earlier version
 took 272 and 255 ms against 137 and 113 ms and gave the same matches with the same
 distances. The scores of the photos above are of 2026-12-29.
@@ -367,6 +367,12 @@ Other choices on ETH3D, each changing one or two things:
 | SIFT matches (OpenCV), a median of 108 for a pair | 0.518 |
 | No points, DISK descriptors from beside each segment added to LBD | 0.521 |
 | Those DISK descriptors and the points | 0.664 |
+
+The last four rows also depend on settings of their scripts. An epipolar
+threshold of 3 instead of 1 pixel gives 0.630. DISK descriptors read 3 or 8
+pixels beside a segment instead of 5 give 0.528 and 0.509, and 0.672 and 0.651
+with the points. Halving or doubling their weight beside LBD gives 0.505 and
+0.530, and 0.651 and 0.654 with the points.
 
 ### Reading
 
