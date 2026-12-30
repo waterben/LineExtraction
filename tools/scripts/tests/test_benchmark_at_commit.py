@@ -126,6 +126,53 @@ def test_keeps_the_worktree_for_a_second_run(checkout: Checkout) -> None:
     assert (worktree / "library.txt").read_text(encoding="utf-8") == "old\n"
 
 
+def test_a_second_run_starts_from_the_commit(checkout: Checkout) -> None:
+    first = checkout.run(
+        "--keep", "--overlay", "evaluation/changes/program.cpp:library.txt",
+        checkout.old, "//a:b",
+    )  # fmt: skip
+    assert first.returncode == 0, first.stderr
+    checkout.calls.write_text("", encoding="utf-8")
+
+    done = checkout.run("--keep", "--no-overlay", checkout.old, "//a:b")
+
+    assert done.returncode == 0, done.stderr
+    seen = checkout.calls.read_text(encoding="utf-8")
+    assert "./library.txt:old\n" in seen
+    assert "program.cpp" not in seen
+
+
+@pytest.mark.parametrize(
+    "destination",
+    ["resources/datasets/MDB/scene.txt", "resources/datasets/MDB/", "./."],
+)
+def test_never_removes_the_datasets_it_links(
+    checkout: Checkout, destination: str
+) -> None:
+    assert checkout.run("--keep", checkout.old, "//a:b").returncode == 0
+
+    checkout.run(
+        "--keep", "--overlay", f"library.txt:{destination}", checkout.old, "//a:b"
+    )
+
+    scene = checkout.root / "resources/datasets/MDB/scene.txt"
+    assert scene.read_text(encoding="utf-8") == "data\n"
+
+
+def test_refuses_an_overlay_through_a_link_of_the_commit(checkout: Checkout) -> None:
+    outside = checkout.tmp.parent / "outside"
+    outside.mkdir()
+    (outside / "file").write_text("mine", encoding="utf-8")
+    (checkout.root / "link").symlink_to(outside)
+    _git(checkout.root, "add", "link")
+    _git(checkout.root, "commit", "--quiet", "-m", "a link")
+
+    done = checkout.run("--overlay", "library.txt:link/file", "HEAD", "//a:b")
+
+    assert done.returncode != 0
+    assert (outside / "file").read_text(encoding="utf-8") == "mine"
+
+
 @pytest.mark.parametrize(
     "overlay", ["/etc", "../checkout", "library.txt:../x", "library.txt:", "gone"]
 )

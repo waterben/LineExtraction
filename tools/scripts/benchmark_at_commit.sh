@@ -17,7 +17,8 @@
 #                     to the same place or to <to>. May be given several times.
 #                     Default: evaluation/changes
 #   --no-overlay      Copy nothing: run the program as it was at the commit
-#   --keep            Keep the worktree and its Bazel output for a second run
+#   --keep            Keep the worktree and its Bazel output for a second run,
+#                     which sets the worktree back to the commit first
 #   --help            Show this help message
 #
 # The arguments go to the program. A path among them has to be absolute, since
@@ -124,15 +125,34 @@ cleanup() {
     fi
 }
 
+# A destination of an overlay has to stay in the worktree: removing or writing
+# through a link would reach the files it points to
+check_destination() {
+    local path="$worktree" part parts
+    IFS=/ read -ra parts <<<"$1"
+    for part in "${parts[@]}"; do
+        [[ -n "$part" && "$part" != . ]] || continue
+        path+="/$part"
+        [[ ! -L "$path" ]] || fail "--overlay: the destination goes through a link: $1"
+    done
+    [[ "$path" != "$worktree" ]] || fail "--overlay: the destination is the whole worktree: $1"
+}
+
 if [[ -e "$worktree" ]]; then
-    # one that --keep left
-    [[ "$(git -C "$worktree" rev-parse HEAD 2>/dev/null)" == "$sha" ]] || fail "$worktree exists already"
+    # one that --keep left, set back to the commit, without the earlier overlays
+    [[ "$(git -C "$worktree" rev-parse HEAD 2>/dev/null)" == "$sha" &&
+        "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)" == "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" &&
+        "$(git -C "$worktree" rev-parse --path-format=absolute --git-dir)" != "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)" ]] ||
+        fail "$worktree exists already"
+    git -C "$worktree" reset --quiet --hard
+    git -C "$worktree" clean --quiet -ffdx
 else
     git -C "$root" worktree add --quiet --detach "$worktree" "$sha"
 fi
 trap cleanup EXIT
 
 for overlay in ${overlays[@]+"${overlays[@]}"}; do
+    check_destination "${overlay#*:}"
     to="$worktree/${overlay#*:}"
     rm -rf "${to:?}"
     mkdir -p "$(dirname "$to")"
