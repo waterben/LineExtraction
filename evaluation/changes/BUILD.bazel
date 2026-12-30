@@ -63,3 +63,16 @@ cc_binary(
         "@opencv",
     ],
 )
+
+cc_binary(
+    name = "finite_math_eval",
+    srcs = ["src/finite_math_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/geometry:lib_geometry",
+        "//libs/imgproc:lib_imgproc",
+        "//libs/lfd:lib_lfd",
+        "//libs/lsd:lib_lsd",
+        "@opencv//:core",
+    ],
+)

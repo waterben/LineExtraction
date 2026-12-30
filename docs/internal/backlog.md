@@ -5,10 +5,11 @@ executes it and is ticked off (removed) in that same change.
 
 ## Detectors
 
-- **Largest-value loops may not be vectorized.** With `-fno-finite-math-only`,
-  GCC leaves a loop that takes the largest or smallest of many floating-point
-  values scalar ([Build Modes](../BAZEL.md#build-modes)). Find such loops in
-  `libs/` and time them.
+- **Math calls in loops are scalar in the release build.** With
+  `-fno-finite-math-only`, GCC does not use libmvec for `atan2`, `sin` and `cos`, which
+  costs `Polar` a factor of 5 to 18 ([report](../results/finite-math.md)). Declare the
+  vector forms for these loops, or compute the phase another way, and say how results
+  change.
 - **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and
   the edge linking and pattern detectors turn to one side of an edge, they mean to keep the pixel on the
   other side as a new start if it is stronger than the one straight ahead
