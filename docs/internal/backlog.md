@@ -127,10 +127,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   and by the same code for any segment whose support region has no gradient:
   the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
   without a guard, unlike the two before it.
-- **`docs/development/notebooks.md` says other than the notebooks do.** It says that
-  Ruff formats the code cells and that a notebook never edits `sys.path`. `.ruff.toml`
-  leaves notebooks out of formatting, and nearly every notebook adds the Bazel output
-  folders to `sys.path`. Decide which should hold.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.

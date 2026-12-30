@@ -253,32 +253,20 @@ One that lists files or scenes gives nothing.
 | `setup_notebook(start=None)` | Both, and returns the root |
 | `show_images(images, titles, cmap="gray", figsize=None)` | Shows images side by side with Matplotlib; give color images as RGB |
 
-`lsfm` cannot be imported before its directory is on the path, so a notebook in
-a checkout starts with these lines, after `bazel build //libs/...`:
+In a checkout, `python3 -m tools.ci.targets run bindings-env` makes `lsfm` and
+the extensions importable from the `.venv`, so a notebook on that kernel imports
+them by name. `setup_sys_path` and `setup_notebook` are for a kernel outside that
+environment, which has to have `python/` on its path already.
 
 ```python
-try:
-    import lsfm
-except ModuleNotFoundError:
-    import sys
-    from pathlib import Path
-
-    here = Path.cwd().resolve()
-    root = next(p for p in [here, *here.parents] if (p / "MODULE.bazel").exists())
-    sys.path.insert(0, str(root / "python"))
-
-from lsfm.notebook import setup_notebook, show_images
-
-setup_notebook()
-
 import numpy as np
 from PIL import Image
 
 from lsfm.data import TestImages
+from lsfm.notebook import show_images
 
 gray = np.array(Image.open(TestImages().windmill()).convert("L"))
 show_images([gray, 255 - gray], ["windmill", "inverted"])
 ```
 
-With the wheel installed, neither the `try` block nor `setup_notebook()` is
-needed. Setting up Jupyter is in [Jupyter Notebooks](../../docs/JUPYTER.md).
+With the wheel installed, `setup_notebook()` is not needed either. Setting up Jupyter is in [Jupyter Notebooks](../../docs/JUPYTER.md).

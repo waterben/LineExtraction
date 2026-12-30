@@ -115,8 +115,8 @@ Work through the tutorials in order for a structured introduction:
 ### Running Notebooks
 
 ```bash
-# Prerequisites: build the Python bindings
-bazel build //libs/...
+# Prerequisites: build the Python bindings and make them importable
+python3 -m tools.ci.targets run bindings-env
 
 # Option A: Open in VS Code (recommended)
 # Just open the .ipynb file and select the .venv kernel

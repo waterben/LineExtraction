@@ -597,7 +597,7 @@ bazel build //libs/imgproc/python:le_imgproc_pyi
 Generated stubs are not committed to the repository.
 `python3 -m tools.ci.targets run bindings-env` builds
 every extension, copies it and its stub into the gitignored `build/bindings/`, and
-names that directory in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
+names that directory, and `python/`, in the `.venv` (`tools/bazel/python/bridge.py`), so pytest,
 mypy, notebooks and an editor on the `.venv` import `le_*` modules with full
 types. The `test-py` and `typecheck-py` checks run it first. VS Code's
 `python.analysis.extraPaths` names `build/bindings` too.

@@ -4,7 +4,9 @@ Bazel builds each extension `project_pybind_module` defines, with its `.pyi`
 stub, against its own hermetic CPython. This copies both out of the build
 into `build/bindings/` and writes a `.pth` file into the `.venv` naming that
 directory, so pytest, mypy, a notebook kernel and an editor on the `.venv`
-import each extension by its module name:
+import each extension by its module name. The file names `python/` too, where
+the repository has one, so a notebook kernel imports those packages without
+editing `sys.path`:
 
     python3 -m tools.bazel.python.bridge [--bazel BIN] [--venv DIR] [--dest DIR] [BAZEL_FLAG...]
 
@@ -38,6 +40,8 @@ from tools.cpp import roots as cpp_roots
 
 TAG = "project_pybind_module"
 PTH = "bindings-bridge.pth"
+# The repository's own Python packages, imported from the source tree.
+PACKAGES = Path("python")
 # What a build puts in the destination; anything else there is left alone.
 COPIED = (".so", ".pyi")
 
@@ -76,13 +80,13 @@ def install(files: Iterable[Path], dest: Path) -> list[str]:
     return sorted(by_name)
 
 
-def write_pth(venv: Path, dest: Path) -> Path:
-    """Name `dest` in a `.pth` file in the environment's site-packages."""
+def write_pth(venv: Path, *directories: Path) -> Path:
+    """Name each directory in a `.pth` file in the environment's site-packages."""
     found = sorted((venv / "lib").glob("python3*/site-packages"))
     if len(found) != 1:
         raise SystemExit(f"expected one site-packages under {venv}, found {len(found)}")
     pth = found[0] / PTH
-    pth.write_text(f"{dest.resolve()}\n")
+    pth.write_text("".join(f"{path.resolve()}\n" for path in directories))
     return pth
 
 
@@ -114,7 +118,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         files = []
     names = install(files, args.dest)
-    pth = write_pth(args.venv, args.dest)
+    packages = [PACKAGES] if PACKAGES.is_dir() else []
+    pth = write_pth(args.venv, args.dest, *packages)
     print(f"{len(names)} file(s) in {args.dest}, named by {pth}")
     return 0
 
