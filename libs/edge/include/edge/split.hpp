@@ -835,6 +835,9 @@ inline FT distanceCheck(const Vec2<FT>& normal, const Vec2<FT>& line_point, cons
 
 /// @brief Check that every point lies within a distance, and stop at the first that does not.
 /// The ends of a window lie furthest from its line most often, so they are checked first.
+/// @tparam PT Point type
+/// @tparam FT Floating point type of a distance
+/// @tparam DIST Type of the distance function
 /// @param beg First point, before end
 /// @param end End of the points
 /// @param limit Largest distance allowed
