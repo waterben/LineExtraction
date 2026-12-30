@@ -5,7 +5,10 @@ package(default_visibility = ["//visibility:public"])
 
 cc_binary(
     name = "line_matching_eval",
-    srcs = ["src/line_matching_eval.cpp"],
+    srcs = [
+        "src/bsds500.hpp",
+        "src/line_matching_eval.cpp",
+    ],
     copts = LE_COPTS_COMPAT,
     data = [
         "//resources/datasets:mdb_q",
@@ -15,13 +18,17 @@ cc_binary(
         "//libs/geometry:lib_geometry",
         "//libs/lfd:lib_lfd",
         "//libs/lsd:lib_lsd",
+        "@bazel_tools//tools/cpp/runfiles",
         "@opencv",
     ],
 )
 
 cc_binary(
     name = "line_optimizer_eval",
-    srcs = ["src/line_optimizer_eval.cpp"],
+    srcs = [
+        "src/line_optimizer_eval.cpp",
+        "src/line_optimizer_scene.hpp",
+    ],
     copts = LE_COPTS_COMPAT,
     local_defines = ["LSFM_LINE_OPTIMIZER_CPPOPTLIB"],
     deps = [
@@ -56,10 +63,26 @@ cc_binary(
 
 cc_binary(
     name = "rcmg_eval",
-    srcs = ["src/rcmg_eval.cpp"],
+    srcs = [
+        "src/bsds500.hpp",
+        "src/rcmg_eval.cpp",
+    ],
     copts = LE_COPTS_COMPAT,
+    data = ["@bsds500//:val"],
     deps = [
         "//libs/imgproc:lib_imgproc",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@opencv",
+    ],
+)
+
+cc_binary(
+    name = "detector_length_eval",
+    srcs = ["src/detector_length_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/algorithm:lib_algorithm",
+        "//libs/lsd:lib_lsd",
         "@opencv",
     ],
 )

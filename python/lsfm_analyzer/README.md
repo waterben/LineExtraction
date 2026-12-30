@@ -2014,7 +2014,7 @@ browser gives it no context at all.
   address alone and has no logins.
 - A front end that lost its server does not connect again by itself.
 - `th_dir` of `LsdFBW` costs about 20 ms at 2 megapixels, several times what
-  `mag` costs.
+  `mag` costs. The [benchmark](#speed) prints both.
 - The `dir` layer is computed by the display path only where a layer is shown; a
   value read at a pixel and a profile of `dir` compute the whole float
   direction once, about 40 ms at 2 megapixels.
@@ -2076,7 +2076,7 @@ image and four cores, with `LsdEL`:
 | `line_graph`, about 80,000 nodes | 590 ms |
 
 The line graph's time is `le_lsd.LineGraphBuilder`'s own; on
-`resources/windmill.jpg`, 2,726 lines, it is about 30 ms. It holds the
+`resources/windmill.jpg`, 2,726 lines with `LsdEL`, it is about 30 ms. It holds the
 session's lock, so with `line graph` switched on a click on a large image with
 very many lines waits for it. The switch is off at first.
 
@@ -2102,10 +2102,6 @@ A click on **Detect**, with `LsdEL` and a blur of 0.6:
 | --- | --- | --- |
 | `resources/windmill.jpg` | 2,529 | 49 ms |
 | The same, tiled 4 x 4 | 40,509 | 197 ms |
-
-On 2026-12-25, on another machine, the page took 29 and 142 ms here where the Qt
-application, built optimized, took about 160 and 7,900 ms. No program repeats the
-application's times.
 
 A click on a line of the table to its drawn plot, the median of 20 clicks:
 
@@ -2142,7 +2138,8 @@ itself does next to nothing:
 | Marks of 100,000 segments | 267 ms |
 
 With those 100,000 segments, panning stays at one frame in 17 ms and draws them
-anew, in about 0.2 s, once the view rests.
+anew, in about 0.2 s, once the view rests. `page_timings --only tools` prints this
+table and the panning.
 
 ## Tests
 

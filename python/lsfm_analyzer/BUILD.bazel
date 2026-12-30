@@ -309,6 +309,7 @@ py_test(
 py_binary(
     name = "benchmark",
     srcs = ["benchmark.py"],
+    data = ["//resources:windmill"],
     main = "benchmark.py",
     deps = [
         ":lsfm_analyzer",
