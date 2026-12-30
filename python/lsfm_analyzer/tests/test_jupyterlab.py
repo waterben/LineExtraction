@@ -230,6 +230,20 @@ def test_the_widget_follows_python(page: Page) -> None:
     expect(row.nth(1)).to_have_text(f"{start[0]:.1f}")
     expect(row.nth(2)).to_have_text(f"{start[1]:.1f}")
 
+    canvas = page.locator('[data-testid="canvas"]')
+    before = canvas.bounding_box()
+    assert before is not None
+    canvas.evaluate("canvas => canvas.getRootNode().host.style.maxWidth = '640px'")
+    resized = canvas.bounding_box()
+    assert resized is not None and resized["width"] < before["width"]
+    page.locator('[data-testid="tab-evaluate"]').click()
+    page.locator('[data-testid="show-surface"]').click()
+    assert canvas.bounding_box() == resized
+    page.locator('[data-testid="split-controls"]').press("ArrowLeft")
+    adjusted = canvas.bounding_box()
+    assert adjusted is not None and adjusted["width"] == resized["width"] - 16
+    expect(view).to_have_attribute("data-count", str(changed))
+
 
 def test_views_on_their_own_follow_each_other(page: Page) -> None:
     expect(page.locator(".jp-CodeCell").first).to_be_visible()

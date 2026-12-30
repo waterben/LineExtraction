@@ -96,6 +96,11 @@ The tutorial series is the recommended way to learn the Python bindings. Work th
 | [`demo_web_line_analyzer.ipynb`](../examples/notebooks/demo_web_line_analyzer.ipynb) | **Web Line Analyzer** — The [`lsfm_analyzer`](../python/lsfm_analyzer/README.md) widget to detect, tune and inspect lines in a cell, with the result in Python, and its server and HTML element. | `lsfm_analyzer`, `le_lsd`, `le_imgproc`, `le_geometry`, `le_algorithm` |
 | [`demo_3d_recon_synthetic.ipynb`](../examples/notebooks/demo_3d_recon_synthetic.ipynb) | **Synthetic 3D Line Reconstruction** — Stereo and multi-view reconstruction on a synthetic scene with known ground truth, comparing ground-truth, GT-assisted, and descriptor-based matching. | `le_lsd`, `le_lfd`, `le_geometry`, `le_edge`, `lsfm.synthetic`, Rerun |
 
+The full Line Analyzer widget fits its workspace to the notebook output.
+Drag the dividers to resize the controls and results panes, or focus a divider
+and use the arrow keys, Home or End. The tab bars stay available while you
+scroll the controls or plots inside their panes.
+
 ## Module Import Path
 
 The Python bindings are native C++ shared libraries built by Bazel. The notebook automatically adds the Bazel output directories to `sys.path`:

@@ -161,21 +161,94 @@ const ARROW_SOURCES = [
   ["phase_direction", "phase + direction"],
 ] as const;
 
+const SPLIT = 8;
+const CANVAS_WIDTH = 176;
+const CANVAS_HEIGHT = 200;
+const CONTROLS_WIDTH = 224;
+const RESULTS_HEIGHT = 200;
+
+/** Let a splitter resize the pane after it, using the same limits as the grid. */
+function splitter(
+  app: HTMLElement,
+  handle: HTMLElement,
+  axis: "width" | "height",
+  minimum: number,
+  canvasMinimum: number,
+): () => void {
+  const horizontal = axis === "width";
+  const pane = app.querySelector<HTMLElement>(
+    horizontal ? "#workspace-controls" : "#workspace-results",
+  )!;
+  const property = horizontal ? "--controls-size" : "--results-size";
+  const size = () => horizontal ? pane.offsetWidth : pane.offsetHeight;
+  const maximum = () => (horizontal ? app.clientWidth : app.clientHeight) - canvasMinimum - SPLIT;
+  const update = () => {
+    handle.setAttribute("aria-valuemin", String(minimum));
+    handle.setAttribute("aria-valuemax", String(maximum()));
+    handle.setAttribute("aria-valuenow", String(size()));
+  };
+  const set = (pixels: number) => {
+    const next = Math.max(minimum, Math.min(maximum(), Math.round(pixels)));
+    app.style.setProperty(property, `${next}px`);
+    update();
+  };
+  const position = (event: PointerEvent) => horizontal ? event.clientX : event.clientY;
+  let drag: { id: number; position: number; size: number } | null = null;
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || drag !== null) {
+      return;
+    }
+    event.preventDefault();
+    handle.focus({ preventScroll: true });
+    handle.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, position: position(event), size: size() };
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (drag?.id === event.pointerId) {
+      set(drag.size + drag.position - position(event));
+    }
+  });
+  handle.addEventListener("lostpointercapture", (event) => {
+    if (drag?.id === event.pointerId) {
+      drag = null;
+    }
+  });
+  handle.addEventListener("keydown", (event) => {
+    const increase = horizontal ? "ArrowLeft" : "ArrowUp";
+    const decrease = horizontal ? "ArrowRight" : "ArrowDown";
+    const keys: Record<string, number> = {
+      [increase]: size() + 16,
+      [decrease]: size() - 16,
+      Home: minimum,
+      End: maximum(),
+    };
+    if (Object.hasOwn(keys, event.key)) {
+      event.preventDefault();
+      set(keys[event.key]);
+    }
+  });
+  update();
+  return update;
+}
+
 const PAGE = `
 <style>
 ${THEME_STYLE}  :host { display: block; height: 100%; }
   .app {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 280px;
-    grid-template-rows: minmax(0, 1fr) 232px;
+    grid-template-columns: minmax(0, 1fr) ${SPLIT}px
+      clamp(${CONTROLS_WIDTH}px, var(--controls-size, min(30%, 340px)), calc(100% - ${CANVAS_WIDTH + SPLIT}px));
+    grid-template-rows: minmax(0, 1fr) ${SPLIT}px
+      clamp(${RESULTS_HEIGHT}px, var(--results-size, 270px), calc(100% - ${CANVAS_HEIGHT + SPLIT}px));
     height: 100%;
+    min-width: ${CANVAS_WIDTH + SPLIT + CONTROLS_WIDTH}px;
     min-height: 480px;
     font: var(--_font);
     color: var(--_text);
     background: var(--_bg);
   }
-  .stage { position: relative; min-height: 240px; background: ${STAGE}; }
-  canvas {
+  .stage { grid-area: 1 / 1; position: relative; background: ${STAGE}; }
+  .stage canvas {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -183,40 +256,91 @@ ${THEME_STYLE}  :host { display: block; height: 100%; }
     touch-action: none;
     cursor: crosshair;
   }
-  .controls {
-    grid-area: 1 / 2 / span 2;
-    overflow: auto;
-    padding: 10px 12px;
-    background: var(--_panel);
-    border-left: 1px solid var(--_line);
-  }
-  .results {
+  .splitter {
     display: grid;
-    grid-template-columns: minmax(380px, 1fr) minmax(0, 340px);
-    grid-template-rows: minmax(0, 1fr);
-    border-top: 1px solid var(--_line);
+    place-items: center;
+    background: var(--_sunken);
+    touch-action: none;
+    user-select: none;
   }
-  .lines { display: flex; flex-direction: column; min-height: 0; }
-  .table { flex: 1; overflow: auto; min-height: 0; }
-${TABLE_STYLE}  figure { display: flex; flex-direction: column; margin: 0; min-height: 0; }
+  .splitter[aria-orientation="vertical"] { grid-area: 1 / 2 / span 3; cursor: ew-resize; }
+  .splitter[aria-orientation="horizontal"] { grid-area: 2 / 1; cursor: ns-resize; }
+  .splitter::after { content: ""; width: 36px; height: 2px; background: var(--_muted); }
+  .splitter[aria-orientation="vertical"]::after { width: 2px; height: 36px; }
+  .splitter:is(:hover, :active, :focus-visible) { background: var(--_edge); }
+  .splitter:focus-visible { outline: 2px solid var(--_accent); outline-offset: -2px; }
+  .controls {
+    grid-area: 1 / 3 / span 3;
+    display: grid;
+    grid-template-rows: auto clamp(156px, 30%, 204px) minmax(0, 1fr);
+    min-width: 0;
+    background: var(--_panel);
+  }
+  .controls > .tabs { margin: 6px 8px; flex-wrap: wrap; }
+  .controls > .tabs button { flex: 1 0 59px; min-width: 0; font-size: 12px; }
+  .controls-shared, .panel, .shown-view, .table {
+    overflow: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :is(.controls-shared, .panel, .shown-view, .table):focus-visible {
+    outline: 2px solid var(--_accent);
+    outline-offset: -2px;
+  }
+  .controls-shared, .panel { padding: 6px 12px; }
+  .controls-shared { border-bottom: 1px solid var(--_line); }
+  .results { grid-area: 3 / 1; container-type: inline-size; min-width: 0; }
+  .result-content {
+    display: grid;
+    grid-template-columns: minmax(380px, 5fr) minmax(0, 6fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+  }
+  @container (width < 620px) {
+    .result-content {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: min(30%, 100px) minmax(0, 1fr);
+    }
+  }
+  .table { min-height: 0; }
+${TABLE_STYLE}
+  .table :is(.head, .space) { box-sizing: border-box; min-width: 380px; }
+  .table .head { position: sticky; top: 0; z-index: 1; scrollbar-gutter: auto; }
+  figure { display: flex; flex-direction: column; margin: 0; min-height: 0; min-width: 0; }
   figcaption {
     padding: 0 8px;
     line-height: 20px;
     color: var(--_muted);
     border-bottom: 1px solid var(--_line);
   }
-${VALUES_STYLE}${PROFILE_STYLE}  .figure-head { display: flex; justify-content: space-between; align-items: end; }
-  .figure-head { padding: 4px 8px 2px; }
-  .figure-head .tabs button { flex: none; padding: 1px 12px; }
+${VALUES_STYLE}${PROFILE_STYLE}
+  .figure-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px 2px;
+  }
+  .figure-head .tabs button { min-width: 0; padding: 1px 2px; }
   .figure-head label { display: flex; align-items: center; gap: 4px; }
   .figure-head input { margin: 0; }
   .shown-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-${SURFACE_STYLE}  .app.evaluating { grid-template-columns: minmax(0, 1fr) 420px; }
-${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0, 420px); }
-  .app.tall .results { grid-template-columns: minmax(380px, 1fr) minmax(0, 560px); }
-  figure canvas { position: static; flex: 1; min-height: 0; cursor: default; }
+  .shown-view > :not(canvas) { flex-shrink: 0; }
+  .shown-view .position { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+  .shown-view .position input { min-width: 8ch; }
+${SURFACE_STYLE}${EVALUATION_STYLE}
+  .controls .list > * { min-width: calc(44px * var(--columns)); }
+  /* without a set minimum, a canvas is no lower than its drawn shape */
+  .shown-view canvas { width: 100%; flex: 1 0 100px; min-height: 100px; }
+  .shown-view canvas { cursor: default; }
+  .shown-view canvas.surface { cursor: grab; touch-action: none; }
   .pointer { min-height: 1.4em; font-variant-numeric: tabular-nums; }
-  .controls > * { margin: 0 0 8px; }
+  .controls-shared > * { margin: 0 0 8px; }
+  .notices { display: flex; flex-direction: column; height: 3.4em; }
+  .notices .error { overflow: auto; scrollbar-gutter: stable; }
+  .notices .error:empty { display: none; }
   fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
   .controls label {
     display: flex;
@@ -226,8 +350,14 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
     margin: 3px 0;
     overflow-wrap: anywhere;
   }
+  .controls :is(input[type="number"], input[type="text"], select) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
   .controls input[type="number"], .controls input[type="text"] { width: 90px; }
-  .controls select { width: 160px; }
+  .controls select { width: min(160px, 60%); flex-shrink: 0; }
+  .controls label > input[type="checkbox"] { flex: none; }
   input[type="file"] { display: block; max-width: 100%; }
   .error { color: var(--_danger); overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
@@ -244,7 +374,7 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .slider output { text-align: right; font-variant-numeric: tabular-nums; }
   .buttons.narrow { gap: 4px; }
   .buttons.narrow button { padding-inline: 4px; }
-  .properties { display: grid; grid-template-columns: auto 1fr; }
+  .properties { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .properties { gap: 0 8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
   .properties dt { color: var(--_muted); }
   .properties dd { margin: 0; }
@@ -275,8 +405,9 @@ ${EVALUATION_STYLE}  .app.tall { grid-template-rows: minmax(240px, 1fr) minmax(0
   .swatch { width: 14px; height: 3px; background: #00ccff; }
 ${GUIDE_STYLE}
   .switches { display: flex; flex-wrap: wrap; gap: 0 12px; }
-  .view { display: flex; align-items: center; gap: 12px; }
-  .view > label:first-child { flex: 1; min-width: 0; }
+  .view, .arrow-switch { display: flex; align-items: center; gap: 0 8px; }
+  .view { flex-wrap: wrap; }
+  .view > label:first-child { flex: 1 0 128px; }
   .controls .view select { flex: 1; min-width: 0; }
   .pointer { color: var(--_muted); }
   .panel > [data-testid="detect"] { width: 100%; padding: 6px; }
@@ -306,74 +437,36 @@ ${GUIDE_STYLE}
 </style>
 <div class="app">
   <div class="stage"><canvas data-testid="canvas"></canvas></div>
-  <div class="results">
-    <div class="lines">
-${TABLE_HEAD_HTML}      <div class="table" data-testid="table"></div>
-    </div>
-    <figure>
-      <div class="figure-head">
-        <div class="tabs" role="tablist" aria-label="Of the selected line">
-          <button type="button" role="tab" id="show-profile" aria-controls="view-profile"
-            aria-selected="true" data-testid="show-profile">Profile</button>
-          <button type="button" role="tab" id="show-surface" aria-controls="view-surface"
-            aria-selected="false" tabindex="-1" data-testid="show-surface">Surface</button>
+  <div class="splitter" role="separator" aria-orientation="horizontal" tabindex="0"
+    aria-label="Results height" aria-controls="workspace-results" data-testid="split-results"></div>
+  <div class="results" id="workspace-results">
+    <div class="result-content">
+      <div class="table" data-testid="table" tabindex="0" role="region" aria-label="Line table">
+${TABLE_HEAD_HTML}      </div>
+      <figure>
+        <div class="figure-head">
+          <div class="tabs" role="tablist" aria-label="Of the selected line">
+            <button type="button" role="tab" id="show-profile" aria-controls="view-profile"
+              aria-selected="true" data-testid="show-profile">Profile</button>
+            <button type="button" role="tab" id="show-surface" aria-controls="view-surface"
+              aria-selected="false" tabindex="-1" data-testid="show-surface">Surface</button>
+          </div>
+          <label data-testid="full-switch">
+            <input type="checkbox" data-testid="full"> full
+          </label>
         </div>
-        <label data-testid="full-switch">
-          <input type="checkbox" data-testid="full"> full
-        </label>
-      </div>
-      <div class="shown-view" role="tabpanel" id="view-profile"
-        aria-labelledby="show-profile">
-${PROFILE_HTML}      </div>
-      <div class="shown-view" role="tabpanel" id="view-surface"
-        aria-labelledby="show-surface" hidden>
-${SURFACE_HTML}      </div>
-    </figure>
+        <div class="shown-view" role="tabpanel" tabindex="0" id="view-profile"
+          aria-labelledby="show-profile">
+${PROFILE_HTML}        </div>
+        <div class="shown-view" role="tabpanel" tabindex="0" id="view-surface"
+          aria-labelledby="show-surface" hidden>
+${SURFACE_HTML}        </div>
+      </figure>
+    </div>
   </div>
-  <div class="controls">
-    <input type="file" accept="image/*" aria-label="Image" data-testid="file">
-    <label data-testid="example-label" hidden>
-      example <select data-testid="example"></select>
-    </label>
-    <div data-testid="status" data-busy="false" data-generation="0">
-      Choose an image or drop one here.
-    </div>
-    <div class="error" role="alert" data-testid="error"></div>
-    <div class="view">
-      <label>shown <select data-testid="layer"></select></label>
-      <label class="check"><input type="checkbox" data-testid="arrows"> arrows</label>
-      ${guideButton("arrows")}
-    </div>
-    <fieldset data-testid="arrow-values" hidden><legend>Arrows</legend></fieldset>
-    <details data-testid="display">
-      <summary data-testid="display-summary">Display</summary>
-      <div class="switches">
-        <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
-        <label class="check">
-          <input type="checkbox" data-testid="show-colors"> in color
-        </label>
-        <label class="check">
-          <input type="checkbox" data-testid="show-smooth"> smooth
-        </label>
-        <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
-        <label class="check">
-          <input type="checkbox" data-testid="show-normals"> normals
-        </label>
-        <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
-        <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
-        <label class="check">
-          <input type="checkbox" data-testid="show-behind"> grid behind
-        </label>
-      </div>
-      <label>colors <select data-testid="color-map"></select></label>
-      <label>line color <input type="color" data-testid="line-color"></label>
-      <div data-testid="display-values"></div>
-      <div class="buttons">
-        <button type="button" data-testid="fit-image">Fit image</button>
-        <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
-      </div>
-    </details>
-${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
+  <div class="splitter" role="separator" aria-orientation="vertical" tabindex="0"
+    aria-label="Controls width" aria-controls="workspace-controls" data-testid="split-controls"></div>
+  <div class="controls" id="workspace-controls">
     <div class="tabs" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="tab-detect" aria-controls="panel-detect"
         aria-selected="true" data-testid="tab-detect">Detect</button>
@@ -384,7 +477,56 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
       <button type="button" role="tab" id="tab-evaluate" aria-controls="panel-evaluate"
         aria-selected="false" tabindex="-1" data-testid="tab-evaluate">Evaluate</button>
     </div>
-    <div class="panel" role="tabpanel" id="panel-detect" aria-labelledby="tab-detect"
+    <div class="controls-shared" role="region" aria-label="Shared controls" tabindex="0">
+      <input type="file" accept="image/*" aria-label="Image" data-testid="file">
+      <label data-testid="example-label" hidden>
+        example <select data-testid="example"></select>
+      </label>
+      <div class="view">
+        <label>shown <select data-testid="layer"></select></label>
+        <div class="arrow-switch">
+          <label class="check"><input type="checkbox" data-testid="arrows"> arrows</label>
+          ${guideButton("arrows")}
+        </div>
+      </div>
+      <div class="notices">
+        <div data-testid="status" data-busy="false" data-generation="0">
+          Choose an image or drop one here.
+        </div>
+        <div class="error" role="alert" tabindex="0" data-testid="error"></div>
+      </div>
+      <fieldset data-testid="arrow-values" hidden><legend>Arrows</legend></fieldset>
+      <details data-testid="display">
+        <summary data-testid="display-summary">Display</summary>
+        <div class="switches">
+          <label class="check"><input type="checkbox" data-testid="show-image"> image</label>
+          <label class="check">
+            <input type="checkbox" data-testid="show-colors"> in color
+          </label>
+          <label class="check">
+            <input type="checkbox" data-testid="show-smooth"> smooth
+          </label>
+          <label class="check"><input type="checkbox" data-testid="show-lines"> lines</label>
+          <label class="check">
+            <input type="checkbox" data-testid="show-normals"> normals
+          </label>
+          <label class="check"><input type="checkbox" data-testid="show-marks"> marks</label>
+          <label class="check"><input type="checkbox" data-testid="show-grid"> grid</label>
+          <label class="check">
+            <input type="checkbox" data-testid="show-behind"> grid behind
+          </label>
+        </div>
+        <label>colors <select data-testid="color-map"></select></label>
+        <label>line color <input type="color" data-testid="line-color"></label>
+        <div data-testid="display-values"></div>
+        <div class="buttons">
+          <button type="button" data-testid="fit-image">Fit image</button>
+          <button type="button" data-testid="zoom-line" disabled>Zoom to line</button>
+        </div>
+      </details>
+${HELP_HTML}      <div class="pointer" data-testid="pointer"></div>
+    </div>
+    <div class="panel" role="tabpanel" tabindex="0" id="panel-detect" aria-labelledby="tab-detect"
       data-testid="panel-detect">
       <button type="button" class="primary" data-testid="detect">Detect</button>
       <fieldset data-testid="preprocessing"><legend>Preprocessing</legend></fieldset>
@@ -409,7 +551,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
         <fieldset class="plain" data-testid="parameters"></fieldset>
       </fieldset>
     </div>
-    <div class="panel" role="tabpanel" id="panel-lines" aria-labelledby="tab-lines"
+    <div class="panel" role="tabpanel" tabindex="0" id="panel-lines" aria-labelledby="tab-lines"
       data-testid="panel-lines" hidden>
       <label>table columns <select data-testid="columns"></select></label>
       <p class="hint" data-testid="lines-hint">
@@ -453,7 +595,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
         <button type="button" data-testid="copy">Copy</button>
       </div>
     </div>
-    <div class="panel" role="tabpanel" id="panel-tools" aria-labelledby="tab-tools"
+    <div class="panel" role="tabpanel" tabindex="0" id="panel-tools" aria-labelledby="tab-tools"
       data-testid="panel-tools" hidden>
       <p class="hint" data-testid="no-tools">
         No tool is added. In a notebook, <code>widget.session.add_tool(...)</code>
@@ -462,7 +604,7 @@ ${HELP_HTML}    <div class="pointer" data-testid="pointer"></div>
       </p>
       <div class="tools" data-testid="tools"></div>
     </div>
-    <div class="panel" role="tabpanel" id="panel-evaluate"
+    <div class="panel" role="tabpanel" tabindex="0" id="panel-evaluate"
       aria-labelledby="tab-evaluate" data-testid="panel-evaluate" hidden>
 ${EVALUATION_HTML}    </div>
   </div>
@@ -512,6 +654,7 @@ class Viewer {
   private readonly preset: HTMLSelectElement;
   private readonly layer: HTMLSelectElement;
   private readonly table: Table;
+  private readonly workspaceSize: ResizeObserver;
   private readonly pointer: HTMLElement;
   private readonly profile: ProfileView;
   private lines: Float64Array = new Float64Array();
@@ -586,7 +729,14 @@ class Viewer {
     this.preset = this.find("preset");
     this.layer = this.find("layer");
     this.pointer = this.find("pointer");
-    this.table = new Table(this.find("table"));
+    this.table = new Table(this.find("table"), this.find("table-head"));
+    const app = root.querySelector<HTMLElement>(".app")!;
+    const sizesChanged = [
+      splitter(app, this.find("split-controls"), "width", CONTROLS_WIDTH, CANVAS_WIDTH),
+      splitter(app, this.find("split-results"), "height", RESULTS_HEIGHT, CANVAS_HEIGHT),
+    ];
+    this.workspaceSize = new ResizeObserver(() => sizesChanged.forEach((update) => update()));
+    this.workspaceSize.observe(app);
     const style = document.createElement("style");
     style.textContent = RESULTS_STYLE;
     root.append(style);
@@ -645,7 +795,6 @@ class Viewer {
       report: (error) => this.report(error, true),
       countFetching: (change) => this.countFetching(change),
       mark: (ends) => this.canvas.setMark(ends),
-      resized: () => this.makeRoom(),
     });
     this.evaluation = new Evaluation({
       find: (name) => this.find(name),
@@ -729,7 +878,6 @@ class Viewer {
       }
       file.value = ""; // the same file can be chosen again
     });
-    const app = root.querySelector<HTMLElement>(".app")!;
     app.addEventListener("dragover", (event) => event.preventDefault());
     app.addEventListener("drop", (event) => {
       event.preventDefault();
@@ -889,6 +1037,7 @@ class Viewer {
 
   dispose(): void {
     this.listener = {};
+    this.workspaceSize.disconnect();
     this.comparing.dispose();
     this.canvas.dispose();
   }
@@ -1551,13 +1700,11 @@ class Viewer {
         }
         if (chosen.id.startsWith("tab-")) {
           const evaluating = chosen.id === "tab-evaluate";
-          this.root.querySelector(".app")!.classList.toggle("evaluating", evaluating);
           this.evaluation.open(evaluating);
           this.comparing.open(chosen.id === "tab-compare");
         }
         if (chosen.id.startsWith("show-")) {
           this.find("full-switch").hidden = this.surfaceOpen();
-          this.makeRoom();
           void this.showViews();
         }
       };
@@ -2204,12 +2351,6 @@ class Viewer {
   /** Whether the pending move has been refused, which its preview reports. */
   private moveRefused(): boolean {
     return this.previewFailed && this.move !== null;
-  }
-
-  /** Give the surface and the full profile more of the page. */
-  private makeRoom(): void {
-    const tall = this.profile.inFull || this.surfaceOpen();
-    this.root.querySelector(".app")!.classList.toggle("tall", tall);
   }
 
   /**

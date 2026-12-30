@@ -43,7 +43,10 @@ export class Table {
   /** Called with the line of a clicked row. */
   clicked: (line: number) => void = () => {};
 
-  constructor(private readonly element: HTMLElement) {
+  constructor(
+    private readonly element: HTMLElement,
+    private readonly stickyHead?: HTMLElement,
+  ) {
     this.space = document.createElement("div");
     this.space.className = "space";
     element.append(this.space);
@@ -83,7 +86,8 @@ export class Table {
   /** Scroll so that a line's row is in view. */
   reveal(line: number): void {
     const top = line * ROW_HEIGHT;
-    const { scrollTop, clientHeight } = this.element;
+    const { scrollTop } = this.element;
+    const clientHeight = this.element.clientHeight - (this.stickyHead?.offsetHeight ?? 0);
     if (top < scrollTop || top + ROW_HEIGHT > scrollTop + clientHeight) {
       this.element.scrollTop = top - (clientHeight - ROW_HEIGHT) / 2;
     }
@@ -91,7 +95,8 @@ export class Table {
   }
 
   private render(): void {
-    const { scrollTop, clientHeight } = this.element;
+    const { scrollTop } = this.element;
+    const clientHeight = this.element.clientHeight - (this.stickyHead?.offsetHeight ?? 0);
     const count = this.lines.length / 6;
     const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 2);
     const end = Math.min(count, Math.ceil((scrollTop + clientHeight) / ROW_HEIGHT) + 2);
@@ -134,6 +139,7 @@ export class Rows {
   private marked = -1;
   private readonly rows: HTMLElement[] = [];
   private readonly list = document.createElement("div");
+  private readonly head = document.createElement("div");
   private readonly space = document.createElement("div");
 
   /**
@@ -150,18 +156,18 @@ export class Rows {
     private readonly cells: (row: number) => string[],
     clicked: (row: number) => void = () => {},
   ) {
-    const head = document.createElement("div");
-    head.className = "list-head";
+    this.head.className = "list-head";
     for (const title of titles) {
       const cell = document.createElement("span");
       cell.textContent = title;
-      head.append(cell);
+      this.head.append(cell);
     }
     this.list.className = "list";
+    this.list.tabIndex = 0;
     this.space.className = "space";
-    this.list.append(this.space);
+    this.list.append(this.head, this.space);
     box.style.setProperty("--columns", String(titles.length));
-    box.append(head, this.list);
+    box.append(this.list);
     this.list.addEventListener("scroll", () => this.render());
     this.list.addEventListener("click", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>("[data-row]");
@@ -181,7 +187,8 @@ export class Rows {
     this.space.style.height = `${count * ROW_HEIGHT}px`;
     if (marked !== this.marked && marked >= 0) {
       const top = marked * ROW_HEIGHT;
-      const { scrollTop, clientHeight } = this.list;
+      const { scrollTop } = this.list;
+      const clientHeight = this.list.clientHeight - this.head.offsetHeight;
       if (top < scrollTop || top + ROW_HEIGHT > scrollTop + clientHeight) {
         this.list.scrollTop = top - (clientHeight - ROW_HEIGHT) / 2;
       }
@@ -191,7 +198,8 @@ export class Rows {
   }
 
   private render(): void {
-    const { scrollTop, clientHeight } = this.list;
+    const { scrollTop } = this.list;
+    const clientHeight = this.list.clientHeight - this.head.offsetHeight;
     const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 2);
     const inView = Math.ceil((scrollTop + clientHeight) / ROW_HEIGHT) + 2;
     const needed = Math.max(0, Math.min(this.count, inView) - first);
