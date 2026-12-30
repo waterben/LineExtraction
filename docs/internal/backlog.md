@@ -77,6 +77,37 @@ included. These are the places where one is missing.
   between their far ends
   ([measured](../results/line-joining.md)).
 
+## Line Analyzer migration
+
+After the web Line Analyzer release, adapt both apps during the transition so the
+web app can become the sole actively developed Line Analyzer.
+
+1. **Share settings, examples, and help.** Keep the existing detector preset source.
+   Give built-in tool, preprocessing, and display settings stable IDs and reuse their
+   types, units, defaults, ranges, choices, and availability rules across Qt and web.
+   Keep host-specific differences explicit. Share portable Markdown topics and
+   illustrations, generate setting tables from the definitions, and keep app-specific
+   instructions where workflows differ. Verify local images in Qt, the wheel, and an
+   offline notebook. Keep shared resources independent of optional contrib and Qt
+   plotting dependencies.
+2. **Track effective differences and close the agreed gaps.** Generate a CI comparison
+   of the controls Qt and web actually offer, including optional-feature conditions.
+   Require a reason and disposition for each intentional difference, and fail on new
+   differences or stale exceptions. Use the report to review defaults and identify
+   migration gaps. Cover detection, tuning, optimization, and ground-truth inspection,
+   and decide which dataset-picker, colormap, and tool options still need a web
+   equivalent. Check actual behavior on synthetic fixtures before aligning defaults
+   or retiring a control.
+3. **Deprecate Qt after the migration is verified.** Document the web replacement or
+   approved retirement for each required Qt workflow. Verify the agreed workflows
+   before announcing deprecation in the release and project documentation. Direct
+   new feature development to the web app. Decide on removing the legacy source and
+   build target separately.
+
+See the [Qt analyzer](../../apps/line_analyzer/README.md),
+[web analyzer](../../python/lsfm_analyzer/README.md), and
+[detector presets](../concepts/detector-presets.md).
+
 ## Other
 
 - **Wrong matches in `reconstruct_lines_stereo`.** The stereo filter allows any
