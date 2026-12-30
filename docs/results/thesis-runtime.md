@@ -1,6 +1,6 @@
 ---
 question: How long do the algorithms of the thesis take today, on the thesis' ZBook, and why are some slower?
-answer: Most methods take about as long as then or less. The splits, the line fits and the binomial NFA take longer, mostly because of fixes and since -ffast-math is gone. The CPU convolution of 3 taps and the CUDA FFT on large images are slower for an unknown reason.
+answer: Most methods take about as long as then or less. The splits and the NFA tests take longer, because two fixes make them do work they skipped. The line fits, the splits and the CUDA FFT looked slower than they are, because this measurement was built without the -O3 -ffast-math of the thesis, and its benchmarks also timed memory allocation. Release builds use these flags again.
 measured: 2026-12-30
 machine: HP ZBook Fury 15 G8, i7-11850H, 32 GB, RTX A3000 Laptop, Ubuntu 22.04, GCC 11.4, -c opt, OpenCV 4.12.0 without OpenCL, CUDA 12.9
 data: BSDS500 (500 images) and the left image of 27 Middlebury v3 scenes at quarter, half and full resolution
@@ -14,9 +14,14 @@ tests, line fitting, the splitting of edge segments and the line segment
 detectors. Here the same programs, [`eval_performance`](../../evaluation/performance/README.md),
 ran again on the thesis' ZBook. The thesis measured its gradient filters on another
 machine, though, an i5-3220M laptop with Windows 10, Visual Studio 2015 and
-OpenCV 3, so the Gradient rows below compare two machines. Since the thesis the library moved to C++20,
-dropped `-ffast-math`, fixed defects in the detectors and wrote the color
-morphological gradients anew, and OpenCV is now built by Bazel.
+OpenCV 3, so the Gradient rows below compare two machines. Since the thesis the library
+moved to C++20, fixed defects in the detectors and wrote the color morphological
+gradients anew, and OpenCV is now built by Bazel.
+
+The tables here were built with `-c opt`, which is `-O2` without fast-math, where the
+thesis used `-O3 -ffast-math`, and with benchmarks that timed more than the work. Both
+make today's code look slower than it is, by the amounts
+[below](#why-some-are-slower).
 
 A value is the mean of the images' means, in ms, and an image's mean is over 3
 runs. The thesis states no number of runs. All values are in
@@ -85,10 +90,8 @@ The methods whose ratio is below 0.75 or above 1.33, in ms, as thesis → now:
 | Split | PALSqr | 0.179 → 0.263 | 0.346 → 0.484 | 1.368 → 1.965 | 5.208 → 7.487 |
 | LSD | Lsd HoughP | 25.308 → 15.479 | 46.590 → 27.854 | 160.392 → 104.411 | 515.052 → 391.090 |
 
-`FFT Cuda` on this branch plans the transform again on every run. With the plan
-kept between the runs, as the benchmark on the
-[`cuda` branch](https://github.com/waterben/LineExtraction/blob/cuda/evaluation/performance/src/gpuFFT.cpp)
-does, and measured on the same machine
+In this measurement `FFT Cuda` planned the transform again on every run. The benchmark
+now keeps the plan. With the plan kept, on the same machine
 ([table](../../evaluation/performance/tables/zbook-2026-12-30/runtime-fft-plan-reuse.csv)):
 
 | Method | BSDS500 | MDB-Q | MDB-H | MDB-F |
@@ -98,44 +101,70 @@ does, and measured on the same machine
 
 ## Why some are slower
 
-The causes of the fixes and of the compiler flag were checked on a second machine
-with 4 cores and a few of the images, by putting one difference at a time back or
-taking it away.
+The thesis' release was built again on the ZBook as it was then, with CMake, g++ 10.5,
+`-O3 -ffast-math -DNDEBUG`, OpenCV 4.7.0 and CUDA 11.5. It gives the thesis' times again,
+so neither the machine nor its system is a cause. In ms, 10 runs, BSDS500 / MDB-Q:
 
-**Fixes: the methods now do work they skipped.**
+| Method | Thesis | `-O3 -ffast-math`, as released | `-O3` | `-O2` |
+|---|---:|---:|---:|---:|
+| LSqr | 0.064 / 0.148 | 0.068 / 0.146 | 0.086 / 0.179 | 0.093 / 0.191 |
+| ALSqr | 0.188 / 0.812 | 0.189 / 0.817 | 0.310 / 1.486 | 0.325 / 1.634 |
+| PLSqr | 0.123 / 0.236 | 0.125 / 0.232 | 0.173 / 0.282 | 0.168 / 0.301 |
+| PALSqr | 0.179 / 0.346 | 0.180 / 0.343 | 0.257 / 0.482 | 0.264 / 0.528 |
+| Ramer | 0.371 / 0.629 | 0.387 / 0.615 | 0.418 / 0.639 | 0.398 / 0.667 |
+| RegressionFit | 0.052 / 0.103 | 0.060 / 0.113 | 0.090 / 0.172 | 0.102 / 0.195 |
+| EigenFit | 0.055 / 0.107 | 0.061 / 0.117 | 0.091 / 0.181 | 0.105 / 0.194 |
+| NFA Binom | 0.951 / 1.407 | 0.881 / 1.348 | 0.991 / 1.446 | 1.011 / 1.499 |
 
-- **Least-squares splits** (`LSqr`, `ALSqr`, `PLSqr`, `PALSqr`). The thesis' code
-  computed the largest distance of a point from its line and dropped the result, so
-  it never split for that distance
-  ([133](https://github.com/waterben/LineExtraction/pull/133)). With those
-  statements put back and `-ffast-math`, `LSqr` takes a 7.5th of today's time,
-  0.19 ms against 1.46, where the ZBook's now / thesis is 11 on BSDS500. `ALSqr`
-  takes a 4th, against 5.4. The rest, up to 1.5 times, is not explained.
-- **NFA Binom** and **Binom2**. A condition that was always true tested only the
-  part behind a gap again, not the part in front
-  ([133](https://github.com/waterben/LineExtraction/pull/133)). With it put back,
-  `NFA Binom` takes 1.45 ms instead of 1.84.
+**Compiler flags.** Fast-math makes the line fits and the least-squares splits 1.2 to 1.8
+times as fast; `-O3` over `-O2` adds little. `--config=release` uses both
+again. It keeps checks for NaN and infinity working, which costs nothing measurable but
+for `ALSqr` (1.12 ms against 0.92 on 100 images of BSDS500 on another machine). `--config=safe` is the variant
+with `-O2` and strict floating point ([Build Modes](../BAZEL.md#build-modes)).
+
+**Fixes: the methods now do work they skipped.** Both are needed. The old and the new
+code ran side by side on 100 images of BSDS500, on a 4-core cloud machine with `-O2`. The
+splits are to keep every point within 1 px of its line:
+
+| Method | Old → new, ms | Segments with a point over 2 px off | Farthest point | Segments per image |
+|---|---:|---:|---:|---:|
+| LSqr | 0.14 → 0.81 | 39.8 % → 0.01 % | 5.3 → 2.1 px | 1287 → 444 |
+| ALSqr | 0.45 → 1.20 | 40.5 % → 0 % | 5.3 → 1.0 px | 1262 → 434 |
+| PLSqr | 0.24 → 0.36 | 27 % → 0.04 % | 8.0 → 5.8 px | 855 → 341 |
+| PALSqr | 0.26 → 0.37 | 27 % → 0.04 % | 8.0 → 5.8 px | 855 → 341 |
+
+- **Least-squares splits.** The thesis' code computed the largest distance of a point from
+  its line and dropped the result, so it never split for that distance
+  ([133](https://github.com/waterben/LineExtraction/pull/133)). Now a line is searched for
+  until it fits, which takes longer and gives fewer segments. The search now stops at the
+  first point that is too far off, with the same segments: `LSqr` took 0.93 ms before
+  that, `ALSqr` 1.31.
+- **NFA Binom** and **Binom2**. A condition that was always true tested only the part
+  behind a gap again, not the part in front
+  ([133](https://github.com/waterben/LineExtraction/pull/133)). The fix keeps 2.5 % more
+  segments and took 1.5 times as long. Parts too short to be accepted are now skipped,
+  with the same segments, which makes it as fast as the old code: 1.19 ms against 1.31.
 - **Lsd Hough** takes 60 ms against 52 on BSDS500, and finds more of each line: it
   searched for edges along the wrong direction before
   ([83](https://github.com/waterben/LineExtraction/pull/83),
   [89](https://github.com/waterben/LineExtraction/pull/89)). On a filled rectangle
   the thesis release's detector covers 501 of the 960 edge pixels, today's 957.
 
-**A compiler flag that was dropped.** `RegressionFit` and `EigenFit` run 1.4 to 1.7
-times as fast with `-ffast-math`, which the library no longer uses, since it breaks
-checks for NaN and infinity.
+**What the benchmarks timed.** The thesis' benchmarks of the splits, line fits, NFA tests
+and GPU transfers kept their output between the runs. Today's allocated it anew inside
+the timed part, until this was found here. On the full-resolution images that is the
+likely reason why `FFT Cuda` with its plan kept took 24 ms against 13: the transform
+itself is faster than then, 1.8 ms against 3.1.
 
-**Not explained.**
+**CUDA FFT.** The thesis' benchmark planned the transform on every run too, but with CUDA
+11.5 a plan takes 0.18 ms on BSDS500. With CUDA 12.9 a run that plans takes about 57 ms.
+Keep the plan, `cv::cuda::createDFT`, when a program transforms more than one image.
 
-- **`Conv CPU 3`** takes 0.048 ms against 0.025 on BSDS500 and 0.060 against 0.043
-  on the quarter-resolution Middlebury images; on the larger images and with 7 taps
-  it matches the thesis. Threads are not the cause: with one thread it takes
-  0.058 ms on BSDS500.
-- **`FFT Cuda`** with the plan kept takes 24 ms against 13 on the full-resolution
-  images. The transform itself is faster, 1.8 ms against 3.1 without the copies, so
-  the time goes into the copy between the GPU and the host.
+**Number of runs.** `Conv CPU 3` looks slower with few runs. The thesis' release takes
+0.026 ms on BSDS500 with 50 runs, which the thesis used for the GPU tables, and 0.045
+with 3, as here.
 
-**GPU FFT** plans its transform on every run on this branch, see above.
+**Images.** The thesis used 20 Middlebury scenes per size, this measurement all 27.
 
 The "Dir" methods of the non-maxima suppression, which the thesis' tables do not
 list, scatter a lot between runs on this machine; read their means with care.
@@ -168,7 +197,7 @@ segment detection and the line fits, did not change.
 ```bash
 ./tools/scripts/setup_mdb_dataset.sh
 ./tools/scripts/prepare_mdb_benchmark.sh
-bazel build -c opt //evaluation/performance:eval_performance
+bazel build --config=release //evaluation/performance:eval_performance
 # above 0, or OpenCV runs without its AVX2 code
 nm -C bazel-bin/evaluation/performance/eval_performance | grep -c opt_AVX2
 # one benchmark at a time on an idle machine; the CSV files land in results/performance
@@ -184,8 +213,9 @@ bazel run //evaluation/python:runtime_summary -- compare \
 The GPU benchmarks, `-f "GPU Conv"` and `-f "GPU FFT"`, run in a build with
 [CUDA](../BAZEL.md#cuda), here with `-r 3`.
 
-For the thread check of `Conv CPU 3`, `OPENCV_FOR_THREADS_NUM=1` in the
-environment limits OpenCV to one thread. The other checks edit the code: the split and NFA statements as the tag
-`pre-release-0.1.0-submission-2025-08-05` has them, its headers for `LsdHough`, and
-`--per_file_copt='^(?!external/).*@-O3,-ffast-math'` for the line fits and the
-splits.
+The tables above were built with `-c opt` in place of `--config=release`, at
+[181](https://github.com/waterben/LineExtraction/pull/181).
+
+The thesis' release is the tag `pre-release-0.1.0-submission-2025-08-05`, built by its
+own CMake files with the compiler and flags named above. For the old splits and NFA test
+in today's code, take their statements from that tag.
