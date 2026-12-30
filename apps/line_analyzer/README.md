@@ -311,9 +311,9 @@ Analyzer (main controller)
 
 **Extensions (`extensions/`):** See [Analysis Tools](#analysis-tools) above for the full list with links to individual READMEs.
 
-**Help:** The help window shows these READMEs. A line
-`<!-- help:include path -->` stands for a text of
-[resources/help](../../resources/help/), which the web Line Analyzer shows too.
+**Help:** The help window shows these READMEs. A `help:include` comment line in
+one stands for a text of [resources/help](../../resources/help/), which the web
+Line Analyzer shows too.
 What holds for both apps belongs there, and controls and workflows stay in the
 README.
 
