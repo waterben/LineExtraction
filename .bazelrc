@@ -116,11 +116,13 @@ build:debugging_feature --cxxopt=-ggdb3 --cxxopt=-fno-omit-frame-pointer
 
 # ── Release ────────────────────────────────────────────────────────────────
 # The fastest build, as the wheels ship it: -O3 everywhere, and -ffast-math for
-# this repository's own code. -fno-finite-math-only keeps NaN and infinity
-# working, which the library uses to mark missing values and to refuse bad
-# input. Sums may still be reordered, so results can differ in the last digits.
+# this repository's own code. Bazel matches the filter against a file's label
+# and its path, and only the label of an own file starts with //.
+# -fno-finite-math-only keeps NaN and infinity working, which the library uses
+# to mark missing values and to refuse bad input. Sums may still be reordered,
+# so results can differ in the last digits.
 build:release --compilation_mode=opt --cxxopt=-O3 --cxxopt=-DNDEBUG --strip=always
-build:release --per_file_copt=^(?!external/).*@-ffast-math,-fno-finite-math-only,-DLSFM_FAST_MATH
+build:release --per_file_copt=^//.*@-ffast-math,-fno-finite-math-only,-DLSFM_FAST_MATH
 # The safe build: -O2 and strict floating point, for results that do not depend
 # on how the compiler orders a sum.
 build:safe --compilation_mode=opt --strip=always
