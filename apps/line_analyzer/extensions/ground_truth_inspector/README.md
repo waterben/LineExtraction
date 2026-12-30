@@ -88,22 +88,15 @@ The same images are also used by the [Accuracy Measure](../accuracy/README.md)
 panel.  Besides such a CSV (`image_name,x1,y1,x2,y2` with a header), the panel
 reads plain `x1,y1,x2,y2` lines without one.
 
-## How Matching Works
+<!-- help:include ../../../../resources/help/inspector.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [inspector.md](../../../../resources/help/inspector.md).
+<!-- help:end-ignore -->
 
 The panel matches with `lsfm::match_ground_truth` of
 [libs/algorithm](../../../../libs/algorithm/README.md#matching-lines-with-ground-truth).
-A detected segment matches a ground truth segment when it passes every check that
-is switched on, so one detected segment can match several ground truth segments,
-and a ground truth segment several detected ones. At least one check stays on.
-
-| Check | Default | A detected segment passes when |
-|-------|---------|--------------------------------|
-| Distance | 1.5 px | both of its end points lie that close to the infinite ground truth line |
-| Angle | 4 degrees | its orientation differs that little from the ground truth line's, whichever way the two point |
-| Error | 1.0 | its error value is that small |
-
-Each match lists the error value, the angle and length differences and the two
-end point distances. A ground truth segment without a match was missed.
+At least one check stays on. Each match also lists the angle and length
+differences and the two end point distances.
 
 ## Use Case
 

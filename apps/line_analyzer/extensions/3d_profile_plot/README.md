@@ -4,37 +4,13 @@
 
 [← Back to Line Analyzer](../../README.md)
 
-## Overview
+<!-- help:include ../../../../resources/help/quality-surface.md -->
+<!-- help:start-ignore -->
+Shared with the web Line Analyzer: [quality-surface.md](../../../../resources/help/quality-surface.md).
+<!-- help:end-ignore -->
 
-Renders a 3D surface plot of the precision optimization objective function around the current line position. Shows how the mean gradient response changes as a function of profile offset and rotation angle — the same two parameters the [Precision Optimizer](../precision_optimizer/README.md) searches over.
-
-## How It Works
-
-The plot evaluates the mean gradient response on a 2D grid around the current line position:
-
-```
-  3D Surface Plot (response surface):
-
-  gradient
-  response
-  (Z-axis)
-      │     ╱╲
-      │    ╱  ╲
-      │   ╱    ╲         ← peak = optimal line position
-      │  ╱      ╲           (where optimizer converges)
-      │ ╱        ╲
-      │╱──────────╲────→  profile offset (X-axis, ±pixels)
-     ╱             ╲
-    ╱    .  .  .    ╲──→  rotation angle (Y-axis, ±degrees)
-
-  X-axis: orthogonal displacement from current line position
-  Y-axis: rotation around line center
-  Z-axis: mean gradient magnitude (objective function value)
-```
-
-- **Well-defined peak** → reliable optimization, unambiguous line position
-- **Flat surface** → weak edge, optimizer will not converge
-- **Multiple peaks** → ambiguous, optimizer may snap to wrong edge
+The plot's X axis is the shift and its Y axis the rotation, the two values the
+[Precision Optimizer](../precision_optimizer/README.md) searches over.
 
 ## Controls
 

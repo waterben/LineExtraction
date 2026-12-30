@@ -79,11 +79,10 @@ web app can become the sole actively developed Line Analyzer.
 1. **Share settings, examples, and help.** Keep the existing detector preset source.
    Give built-in tool, preprocessing, and display settings stable IDs and reuse their
    types, units, defaults, ranges, choices, and availability rules across Qt and web.
-   Keep host-specific differences explicit. Share portable Markdown topics and
-   illustrations, generate setting tables from the definitions, and keep app-specific
-   instructions where workflows differ. Verify local images in Qt, the wheel, and an
-   offline notebook. Keep shared resources independent of optional contrib and Qt
-   plotting dependencies.
+   Keep host-specific differences explicit. The help topics in `resources/help` are
+   shared; generate their setting tables from the definitions, and add illustrations,
+   verifying local images in Qt, the wheel, and an offline notebook. Keep shared
+   resources independent of optional contrib and Qt plotting dependencies.
 2. **Track effective differences and close the agreed gaps.** Generate a CI comparison
    of the controls Qt and web actually offer, including optional-feature conditions.
    Require a reason and disposition for each intentional difference, and fail on new

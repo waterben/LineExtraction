@@ -98,7 +98,10 @@ py_library(
 # the output those of the workspace, not of where Bazel's sandbox links to.
 genrule(
     name = "viewer_bundle",
-    srcs = ["web/tsconfig.json"] + glob([
+    srcs = [
+        "web/tsconfig.json",
+        "//resources:help",
+    ] + glob([
         "web/**/*.md",
         "web/**/*.ts",
     ]),
@@ -238,6 +241,21 @@ py_test(
         "@pip//numpy",
         "@pip//pytest",
     ],
+)
+
+py_test(
+    name = "test_shared_help",
+    srcs = ["tests/test_shared_help.py"],
+    data = [
+        "web/guides.ts",
+        "//apps/line_analyzer:help_pages",
+        "//resources:help",
+    ] + glob(["web/guides/*.md"]),
+    # As for test_wheel: no empty __init__.py, which would be written through
+    # another test's link into the source and empty it.
+    legacy_create_init = 0,
+    main = "tests/test_shared_help.py",
+    deps = ["@pip//pytest"],
 )
 
 py_test(

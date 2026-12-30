@@ -4,6 +4,17 @@
  * part and stays open while the part is used.
  */
 
+import sharedArrows from "../../../resources/help/arrows.md";
+import sharedImageProperties from "../../../resources/help/image-properties.md";
+import sharedInspector from "../../../resources/help/inspector.md";
+import sharedJoinLines from "../../../resources/help/join-lines.md";
+import sharedLineProfile from "../../../resources/help/line-profile.md";
+import sharedOptimizePosition from "../../../resources/help/optimize-position.md";
+import sharedPresets from "../../../resources/help/presets.md";
+import sharedProfileSliders from "../../../resources/help/profile-sliders.md";
+import sharedQualitySurface from "../../../resources/help/quality-surface.md";
+import sharedScores from "../../../resources/help/scores.md";
+import sharedSignificance from "../../../resources/help/significance.md";
 import arrows from "./guides/arrows.md";
 import compare from "./guides/compare.md";
 import detector from "./guides/detector.md";
@@ -21,26 +32,52 @@ import scores from "./guides/scores.md";
 import significance from "./guides/significance.md";
 import { renderGuide, titleOf } from "./markdown";
 
+/** The texts the guides share with the Qt Line Analyzer, by their file's name. */
+const SHARED: ReadonlyMap<string, string> = new Map([
+  ["arrows.md", sharedArrows],
+  ["image-properties.md", sharedImageProperties],
+  ["inspector.md", sharedInspector],
+  ["join-lines.md", sharedJoinLines],
+  ["line-profile.md", sharedLineProfile],
+  ["optimize-position.md", sharedOptimizePosition],
+  ["presets.md", sharedPresets],
+  ["profile-sliders.md", sharedProfileSliders],
+  ["quality-surface.md", sharedQualitySurface],
+  ["scores.md", sharedScores],
+  ["significance.md", sharedSignificance],
+]);
+
+/** A guide with the shared texts it includes in their places. */
+function withShared(source: string): string {
+  return source.replace(/^<!-- help:include (\S+) -->$/gm, (_, path: string) => {
+    const text = SHARED.get(path.slice(path.lastIndexOf("/") + 1));
+    if (text === undefined) {
+      throw new Error(`a guide includes ${path}, which is not a shared text`);
+    }
+    return text.trimEnd();
+  });
+}
+
 /**
  * The guides by the name of their file, in the order the help lists them, each
  * with what it is about.
  */
 const GUIDES = {
-  "getting-started": [gettingStarted, "Load, look, tune and measure"],
-  detector: [detector, "Preprocessing, the detector and its presets"],
-  "profile-sliders": [profileSliders, "Tune with four sliders, or from the image"],
-  lines: [lines, "Select, move, undo and save lines"],
-  "optimize-position": [optimizePosition, "Place lines on their edges"],
-  "join-lines": [joinLines, "Merge the pieces of broken lines"],
-  significance: [significance, "Remove lines that noise would give"],
-  "line-profile": [lineProfile, "The values across and along a line"],
-  "quality-surface": [qualitySurface, "The gradient over shifts and rotations"],
-  arrows: [arrows, "Arrows of the gradient or of the phase"],
-  scores: [scores, "Ground truth, precision, recall and F1"],
-  inspector: [inspector, "Which lines are wrong, and why"],
-  compare: [compare, "Detectors side by side, and a parameter search"],
-  matching: [matching, "Matched lines of two pictures"],
-  "lines-3d": [lines3d, "3D lines from the matches and a calibration"],
+  "getting-started": [withShared(gettingStarted), "Load, look, tune and measure"],
+  detector: [withShared(detector), "Preprocessing, the detector and its presets"],
+  "profile-sliders": [withShared(profileSliders), "Tune with four sliders, or from the image"],
+  lines: [withShared(lines), "Select, move, undo and save lines"],
+  "optimize-position": [withShared(optimizePosition), "Place lines on their edges"],
+  "join-lines": [withShared(joinLines), "Merge the pieces of broken lines"],
+  significance: [withShared(significance), "Remove lines that noise would give"],
+  "line-profile": [withShared(lineProfile), "The values across and along a line"],
+  "quality-surface": [withShared(qualitySurface), "The gradient over shifts and rotations"],
+  arrows: [withShared(arrows), "Arrows of the gradient or of the phase"],
+  scores: [withShared(scores), "Ground truth, precision, recall and F1"],
+  inspector: [withShared(inspector), "Which lines are wrong, and why"],
+  compare: [withShared(compare), "Detectors side by side, and a parameter search"],
+  matching: [withShared(matching), "Matched lines of two pictures"],
+  "lines-3d": [withShared(lines3d), "3D lines from the matches and a calibration"],
 } as const;
 
 export type GuideName = keyof typeof GUIDES;
