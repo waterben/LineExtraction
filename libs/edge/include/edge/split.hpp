@@ -833,8 +833,9 @@ inline FT distanceCheck(const Vec2<FT>& normal, const Vec2<FT>& line_point, cons
       normal, Vec2<FT>(static_cast<FT>(getX(point)) - line_point.x(), static_cast<FT>(getY(point)) - line_point.y()));
 }
 
-/// @brief Check that every point lies within a distance, and stop at the first that does not.
-/// The ends of a window lie furthest from its line most often, so they are checked first.
+/// @brief Check that every point lies within a distance, and stop soon after one that does not.
+/// The ends of a window lie furthest from its line most often, so they are checked first. The points between them
+/// are checked a block at a time: the compiler vectorizes such a block, but not a loop that can stop at every point.
 /// @tparam PT Point type
 /// @tparam FT Floating point type of a distance
 /// @tparam DIST Type of the distance function
@@ -846,8 +847,12 @@ inline FT distanceCheck(const Vec2<FT>& normal, const Vec2<FT>& line_point, cons
 template <class PT, class FT, class DIST>
 inline bool allWithin(const PT* beg, const PT* end, FT limit, const DIST& distance) {
   if (distance(*beg) > limit || distance(*(end - 1)) > limit) return false;
-  for (const PT* p = beg + 1; p < end - 1; ++p) {
-    if (distance(*p) > limit) return false;
+  constexpr std::ptrdiff_t BLOCK = 32;
+  for (const PT* p = beg + 1; p < end - 1;) {
+    const PT* stop = end - 1 - p > BLOCK ? p + BLOCK : end - 1;
+    int over = 0;
+    for (; p != stop; ++p) over += distance(*p) > limit ? 1 : 0;
+    if (over != 0) return false;
   }
   return true;
 }
