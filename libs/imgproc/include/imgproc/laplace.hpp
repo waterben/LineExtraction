@@ -56,7 +56,7 @@ class LaplaceI : public FilterI<IT> {
 template <class IT, class LT>
 class Laplace : public LaplaceI<IT, LT> {
  protected:
-  Range<IT> intRange_;  ///< Input intensity range
+  Range<IT> intRange_;  ///< @brief Input intensity range
 
  public:
   typedef IT img_type;               ///< Input image pixel type
@@ -92,9 +92,9 @@ class Laplace : public LaplaceI<IT, LT> {
 template <class IT, class LT>
 class LaplaceSimple : public Laplace<IT, LT> {
  protected:
-  cv::Mat laplace_;  ///< Cached Laplacian result
-  cv::Mat_<LT> k_;   ///< Convolution kernel
-  cv::Point anchor;  ///< Kernel anchor point
+  cv::Mat laplace_;  ///< @brief Cached Laplacian result
+  cv::Mat_<LT> k_;   ///< @brief Convolution kernel
+  cv::Point anchor;  ///< @brief Kernel anchor point
   using Laplace<IT, LT>::intRange_;
 
  public:
@@ -327,9 +327,9 @@ class LoG : public LaplaceSimple<IT, LT> {
 /// @tparam LT Laplacian output type
 template <class IT, class LT>
 class LaplaceCV : public Laplace<IT, LT> {
-  Range<LT> laplaceRange_;  ///< Computed Laplacian range
-  cv::Mat laplace_;         ///< Cached Laplacian result
-  int ksize_;               ///< Kernel size
+  Range<LT> laplaceRange_;  ///< @brief Computed Laplacian range
+  cv::Mat laplace_;         ///< @brief Cached Laplacian result
+  int ksize_;               ///< @brief Kernel size
 
   /// @brief Recalculate Laplacian range based on kernel size.
   void calc_range() {

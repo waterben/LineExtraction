@@ -231,7 +231,7 @@ class EdgeSourceZC : public EdgeSourceNMS_ZC<ERF, ZC> {
  protected:
   using EdgeSourceT<ERF, ZC>::erf_;
   using EdgeSourceT<ERF, ZC>::epe_;
-  mutable double magMax_;  ///< Cached maximum magnitude (-1 = not yet computed)
+  mutable double magMax_;  ///< @brief Cached maximum magnitude (-1 = not yet computed)
 
   EdgeSourceZC() : magMax_(-1) {}
   EdgeSourceZC(const ValueManager::NameValueVector& options) : EdgeSourceNMS_ZC<ERF, ZC>(options), magMax_(-1) {}
@@ -318,9 +318,9 @@ class EdgeSourceGRAD : public EdgeSourceNMS<GRAD, NMS> {
 
 /// @brief Direction options for edge sources supporting multiple direction modes.
 enum ESDirectionOptions {
-  ESDO_NONE = 0,  ///< No direction enrichment
-  ESDO_GXGY,      ///< Use gradient components (gx, gy) for direction
-  ESDO_DIR        ///< Use pre-computed direction map
+  ESDO_NONE = 0,  ///< @brief No direction enrichment
+  ESDO_GXGY,      ///< @brief Use gradient components (gx, gy) for direction
+  ESDO_DIR        ///< @brief Use pre-computed direction map
 };
 
 /// @brief Laplace-based edge source using zero-crossing for edgel extraction.
@@ -420,9 +420,9 @@ class EdgeSourceLAPLACE : public EdgeSourceZC<GRAD, ZC> {
 
 /// @brief Quadrature magnitude options for quadrature-based edge sources.
 enum ESQuadratureOptions {
-  ESQO_MAG = 0,  ///< Use odd response magnitude
-  ESQO_ENERGY,   ///< Use energy response
-  ESQO_PC,       ///< Use phase congruency
+  ESQO_MAG = 0,  ///< @brief Use odd response magnitude
+  ESQO_ENERGY,   ///< @brief Use energy response
+  ESQO_PC,       ///< @brief Use phase congruency
 };
 
 /// @brief Quadrature-based edge source using odd response and NMS.

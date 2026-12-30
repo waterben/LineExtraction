@@ -32,10 +32,10 @@ namespace lsfm {
 /// @tparam DM Descriptor match type (default: DescriptorMatch<FT>)
 template <class FT, class GV, unsigned int bins = 12, class DM = DescriptorMatch<FT> >
 class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
-  FT maxDisPx_;     ///< Maximum line endpoint distance in pixels
-  FT angleTh_;      ///< Maximum angle difference between matching lines
-  FT minYOverlap_;  ///< Minimum Y overlap ratio (0-1)
-  int height_;      ///< Image height for binning
+  FT maxDisPx_;     ///< @brief Maximum line endpoint distance in pixels
+  FT angleTh_;      ///< @brief Maximum angle difference between matching lines
+  FT minYOverlap_;  ///< @brief Minimum Y overlap ratio (0-1)
+  int height_;      ///< @brief Image height for binning
 
   /// @brief Pre-computed line data for efficient filtering.
   struct LineData {
@@ -47,21 +47,21 @@ class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
     LineData(const lsfm::Vec2<FT>& b = lsfm::Vec2<FT>(), const lsfm::Vec2<FT>& e = lsfm::Vec2<FT>(), FT a = 0, FT s = 0)
         : beg(b), end(e), angle(a), scale(s) {}
 
-    lsfm::Vec2<FT> beg;  ///< Start point
-    lsfm::Vec2<FT> end;  ///< End point
-    FT angle;            ///< Line angle in degrees
-    FT scale;            ///< Scale factor
+    lsfm::Vec2<FT> beg;  ///< @brief Start point
+    lsfm::Vec2<FT> end;  ///< @brief End point
+    FT angle;            ///< @brief Line angle in degrees
+    FT scale;            ///< @brief Scale factor
   };
 
-  std::vector<LineData> ldLeft_;   ///< Pre-computed data for left lines
-  std::vector<LineData> ldRight_;  ///< Pre-computed data for right lines
+  std::vector<LineData> ldLeft_;   ///< @brief Pre-computed data for left lines
+  std::vector<LineData> ldRight_;  ///< @brief Pre-computed data for right lines
 
   /// @brief Spatial bins for candidate lookup.
   /// First index: quadrant (4 angle regions), second: vertical bin.
   std::array<std::array<std::vector<int>, bins>, 4> bins_;
 
-  static constexpr FT H_LINE_TOL = static_cast<FT>(20);          ///< Horizontal line angle tolerance in degrees
-  static constexpr FT MIN_VERTICAL_LENGTH = static_cast<FT>(6);  ///< Minimum vertical projection length
+  static constexpr FT H_LINE_TOL = static_cast<FT>(20);          ///< @brief Horizontal line angle tolerance in degrees
+  static constexpr FT MIN_VERTICAL_LENGTH = static_cast<FT>(6);  ///< @brief Minimum vertical projection length
 
  public:
   typedef FT float_type;                   ///< Float type used

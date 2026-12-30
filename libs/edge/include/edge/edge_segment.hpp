@@ -18,9 +18,9 @@ namespace lsfm {
 
 /// @brief Flags for edge segment properties.
 enum {
-  ES_NONE = 0,     ///< No special flags
-  ES_REVERSE = 1,  ///< Segment points are in reverse order
-  ES_CLOSED = 2    ///< Segment forms a closed loop
+  ES_NONE = 0,     ///< @brief No special flags
+  ES_REVERSE = 1,  ///< @brief Segment points are in reverse order
+  ES_CLOSED = 2    ///< @brief Segment forms a closed loop
 };
 
 class EdgeSegment {

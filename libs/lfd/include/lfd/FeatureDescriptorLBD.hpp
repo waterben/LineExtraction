@@ -62,7 +62,7 @@ struct FdLBD {
   /// @param d The descriptor matrix
   FdLBD(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data;  ///< Descriptor data matrix
+  cv::Mat data;  ///< @brief Descriptor data matrix
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor

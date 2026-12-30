@@ -284,8 +284,8 @@ class FdcCombinedMat : public FdcMat<FT, GT> {
   using FdcMatI<FT, GT>::create;
 
  private:
-  std::vector<Ptr> creators_;  ///< Vector of descriptor creators
-  size_t size_;                ///< Total descriptor size
+  std::vector<Ptr> creators_;  ///< @brief Vector of descriptor creators
+  size_t size_;                ///< @brief Total descriptor size
 };
 
 /// @brief Feature descriptor wrapper for simple Mat-based descriptors.
@@ -300,7 +300,7 @@ struct FdMat {
   /// @param d The descriptor matrix
   FdMat(const cv::Mat& d) : data(d) {}
 
-  cv::Mat data;  ///< Descriptor data
+  cv::Mat data;  ///< @brief Descriptor data
 
   /// @brief Compute L2 distance to another descriptor.
   /// @param rhs The other descriptor
@@ -358,7 +358,7 @@ struct FdDynamic : public FdDynamicI<typename DT::float_type> {
 
   virtual ~FdDynamic() {}
 
-  DT data;  ///< The wrapped descriptor
+  DT data;  ///< @brief The wrapped descriptor
 
   /// @brief Compute distance to another dynamic descriptor.
   /// @param rhs The other descriptor (must be same type)

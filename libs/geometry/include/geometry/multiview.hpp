@@ -45,8 +45,8 @@ namespace lsfm {
 template <class FT>
 class MultiviewStereo {
  protected:
-  std::vector<Camera<FT>> cameras_;    ///< Registered cameras.
-  std::vector<Matx33<FT>> rotations_;  ///< Cached rotation matrices.
+  std::vector<Camera<FT>> cameras_;    ///< @brief Registered cameras.
+  std::vector<Matx33<FT>> rotations_;  ///< @brief Cached rotation matrices.
 
  public:
   typedef FT float_type;

@@ -25,10 +25,10 @@ class OptionManager {
  public:
   /// @brief Container for a single option's metadata and value.
   struct OptionEntry {
-    std::string name{};         ///< Option name (key).
-    double value{0.0};          ///< Option value (stored as double).
-    std::string type{};         ///< Type hint string (e.g., "int", "float").
-    std::string description{};  ///< Human-readable description.
+    std::string name{};         ///< @brief Option name (key).
+    double value{0.0};          ///< @brief Option value (stored as double).
+    std::string type{};         ///< @brief Type hint string (e.g., "int", "float").
+    std::string description{};  ///< @brief Human-readable description.
 
     OptionEntry() = default;
 
@@ -94,7 +94,7 @@ class OptionManager {
   /// @param opv Initial option vector.
   OptionManager(const OptionVector& opv = OptionVector()) : options_(opv) {}
 
-  OptionVector options_{};  ///< Storage for all options.
+  OptionVector options_{};  ///< @brief Storage for all options.
 
   /// @brief Override to handle option changes: called with the option's
   /// name and its new value.

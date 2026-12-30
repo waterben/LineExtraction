@@ -28,7 +28,7 @@ struct GenericInputData {
   explicit GenericInputData(const std::string& n) : name(n) {}
   virtual ~GenericInputData() = default;
 
-  std::string name{};  ///< Name of data source
+  std::string name{};  ///< @brief Name of data source
 };
 
 /// @brief Type-erased task interface for Python binding
@@ -103,9 +103,9 @@ struct Task : public ITask {
   /// @brief Run eval task and collect data in measures
   void run(std::size_t loops) override = 0;
 
-  /// Name of task
+  /// @brief Name of task
   std::string name{};
-  /// Verbose output
+  /// @brief Verbose output
   bool verbose{};
 };
 
@@ -116,11 +116,11 @@ class TaskRunner {
       : name(tr_name), verbose{tr_verbose}, visual_results{tr_visual_results} {}
   virtual ~TaskRunner() = default;
 
-  /// Name of task runner
+  /// @brief Name of task runner
   std::string name{};
-  /// Enable verbose output
+  /// @brief Enable verbose output
   bool verbose{};
-  /// Enable visual output
+  /// @brief Enable visual output
   bool visual_results{};
 
   /// @brief Run tasks

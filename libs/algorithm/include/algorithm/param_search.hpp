@@ -32,9 +32,9 @@ namespace lsfm {
 
 /// @brief Metric to optimize for.
 enum class OptimMetric : int {
-  F1 = 0,         ///< Optimize for F1 score.
-  PRECISION = 1,  ///< Optimize for precision.
-  RECALL = 2      ///< Optimize for recall.
+  F1 = 0,         ///< @brief Optimize for F1 score.
+  PRECISION = 1,  ///< @brief Optimize for precision.
+  RECALL = 2      ///< @brief Optimize for recall.
 };
 
 /// @brief How detected segments are compared with the ground truth.
@@ -45,20 +45,20 @@ enum class OptimMeasure : int {
 
 /// @brief Result of a single parameter evaluation.
 struct EvalResult {
-  ParamConfig params{};       ///< Parameter configuration used.
-  AccuracyResult accuracy{};  ///< Accuracy result for this configuration.
-  double score{0};            ///< The metric value being optimized.
+  ParamConfig params{};       ///< @brief Parameter configuration used.
+  AccuracyResult accuracy{};  ///< @brief Accuracy result for this configuration.
+  double score{0};            ///< @brief The metric value being optimized.
   double mean_detections{0};  ///< @brief Mean number of detected segments per image.
 };
 
 /// @brief Complete search result.
 struct SearchResult {
-  ParamConfig best_params{};              ///< Best parameter configuration found.
-  double best_score{0};                   ///< Best score achieved.
-  std::string strategy_name{};            ///< Name of the search strategy used.
-  std::string metric_name{};              ///< Name of the metric optimized.
-  int total_configs{0};                   ///< Total configurations evaluated.
-  std::vector<EvalResult> all_results{};  ///< All evaluation results.
+  ParamConfig best_params{};              ///< @brief Best parameter configuration found.
+  double best_score{0};                   ///< @brief Best score achieved.
+  std::string strategy_name{};            ///< @brief Name of the search strategy used.
+  std::string metric_name{};              ///< @brief Name of the metric optimized.
+  int total_configs{0};                   ///< @brief Total configurations evaluated.
+  std::vector<EvalResult> all_results{};  ///< @brief All evaluation results.
 
   /// @brief Sort results by score (descending).
   void sort_by_score() {
@@ -258,9 +258,9 @@ class ParamOptimizer {
   }
 
  private:
-  OptimMetric metric_;                             ///< Metric to optimize.
-  double match_threshold_;                         ///< Endpoint matching threshold.
-  bool verbose_;                                   ///< Verbose output flag.
+  OptimMetric metric_;                             ///< @brief Metric to optimize.
+  double match_threshold_;                         ///< @brief Endpoint matching threshold.
+  bool verbose_;                                   ///< @brief Verbose output flag.
   OptimMeasure measure_{OptimMeasure::ENDPOINTS};  ///< @brief Comparison with the ground truth.
 
   /// @brief Extract the target metric from an accuracy result.

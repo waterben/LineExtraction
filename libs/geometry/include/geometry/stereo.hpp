@@ -175,8 +175,8 @@ inline Plane<FT> planeFromLine(
 template <class FT>
 class Stereo {
  protected:
-  Camera<FT> camL_, camR_;  ///< Left and right cameras.
-  Matx33<FT> rotL_, rotR_;  ///< Cached rotation matrices.
+  Camera<FT> camL_, camR_;  ///< @brief Left and right cameras.
+  Matx33<FT> rotL_, rotR_;  ///< @brief Cached rotation matrices.
 
  public:
   typedef FT float_type;

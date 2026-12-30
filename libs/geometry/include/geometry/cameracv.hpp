@@ -29,8 +29,8 @@ namespace lsfm {
 template <class FT>
 class CameraCV : public CameraHom<FT> {
  protected:
-  cv::Matx33<FT> camM_;   ///< OpenCV camera matrix.
-  cv::Vec3<FT> transCV_;  ///< Translation in OpenCV convention.
+  cv::Matx33<FT> camM_;   ///< @brief OpenCV camera matrix.
+  cv::Vec3<FT> transCV_;  ///< @brief Translation in OpenCV convention.
   using CameraHom<FT>::trans_;
   using CameraHom<FT>::rot_;
   using CameraHom<FT>::focal_;

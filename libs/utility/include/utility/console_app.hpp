@@ -38,10 +38,10 @@ class ConsoleApp : public ConsoleAppInterface {
   /// @return Usage string.
   virtual std::string usage() const { return name() + " [options]"; }
 
-  utility::Options opts_{};    ///< Options parser instance.
-  bool help_ = false;          ///< Help flag was set.
-  bool version_flag_ = false;  ///< Version flag was set.
-  bool verbose_ = false;       ///< Verbose output enabled.
+  utility::Options opts_{};    ///< @brief Options parser instance.
+  bool help_ = false;          ///< @brief Help flag was set.
+  bool version_flag_ = false;  ///< @brief Version flag was set.
+  bool verbose_ = false;       ///< @brief Verbose output enabled.
 };
 
 }  // namespace lsfm

@@ -41,29 +41,29 @@ namespace lsfm {
 /// @see PCLgf Alternative Log-Gabor implementation
 template <class IT>
 class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, public PhaseCong {
-  double k_;              ///< Noise threshold multiplier.
-  double cutOff_;         ///< Frequency spread weighting cutoff.
-  double g_;              ///< Frequency spread weighting gain.
-  double deviationGain_;  ///< Frequency deviation penalty.
-  double noiseMethod_;    ///< Noise estimation method.
+  double k_;              ///< @brief Noise threshold multiplier.
+  double cutOff_;         ///< @brief Frequency spread weighting cutoff.
+  double g_;              ///< @brief Frequency spread weighting gain.
+  double deviationGain_;  ///< @brief Frequency deviation penalty.
+  double noiseMethod_;    ///< @brief Noise estimation method.
 
-  cv::Mat e_;       ///< Even filter response.
-  cv::Mat ox_;      ///< Odd X component.
-  cv::Mat oy_;      ///< Odd Y component.
-  cv::Mat pc_;      ///< Phase congruency result.
-  cv::Mat energy_;  ///< Local energy.
+  cv::Mat e_;       ///< @brief Even filter response.
+  cv::Mat ox_;      ///< @brief Odd X component.
+  cv::Mat oy_;      ///< @brief Odd Y component.
+  cv::Mat pc_;      ///< @brief Phase congruency result.
+  cv::Mat energy_;  ///< @brief Local energy.
 
-  mutable cv::Mat_<double> odd_;    ///< Cached odd magnitude.
-  mutable cv::Mat_<double> dir_;    ///< Cached direction.
-  mutable cv::Mat_<double> phase_;  ///< Cached phase.
+  mutable cv::Mat_<double> odd_;    ///< @brief Cached odd magnitude.
+  mutable cv::Mat_<double> dir_;    ///< @brief Cached direction.
+  mutable cv::Mat_<double> phase_;  ///< @brief Cached phase.
 
-  mutable bool dir_done_;    ///< Direction computed flag.
-  mutable bool phase_done_;  ///< Phase computed flag.
-  mutable bool odd_done_;    ///< Odd magnitude computed flag.
+  mutable bool dir_done_;    ///< @brief Direction computed flag.
+  mutable bool phase_done_;  ///< @brief Phase computed flag.
+  mutable bool odd_done_;    ///< @brief Odd magnitude computed flag.
 
-  Range<double> energyRange_;  ///< Valid energy range.
-  Range<double> oddRange_;     ///< Valid odd response range.
-  Range<double> evenRange_;    ///< Valid even response range.
+  Range<double> energyRange_;  ///< @brief Valid energy range.
+  Range<double> oddRange_;     ///< @brief Valid odd response range.
+  Range<double> evenRange_;    ///< @brief Valid even response range.
 
   /// @brief Calculate maximum response ranges for normalization.
   void max_response() {

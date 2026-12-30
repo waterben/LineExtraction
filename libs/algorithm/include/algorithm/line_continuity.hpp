@@ -30,8 +30,8 @@ namespace lsfm {
 /// Duplicated here for self-containment; identical to
 /// the definition in line_merge.hpp.
 enum class ContinuityMergeType : int {
-  STANDARD = 0,  ///< Merge using furthest endpoints of the pair.
-  AVG = 1        ///< Merge by averaging the endpoint positions.
+  STANDARD = 0,  ///< @brief Merge using furthest endpoints of the pair.
+  AVG = 1        ///< @brief Merge by averaging the endpoint positions.
 };
 
 /// @brief Unified line segment continuity optimizer.

@@ -26,11 +26,11 @@ namespace lsfm {
 
 /// @brief Defines a parameter range for search.
 struct ParamRange {
-  std::string name{};              ///< Parameter name (as registered in ValueManager).
-  Value::Type type{Value::FLOAT};  ///< Parameter type.
-  double min_val{0};               ///< Minimum value (inclusive).
-  double max_val{1};               ///< Maximum value (inclusive).
-  double step{0.1};                ///< Step size for grid search.
+  std::string name{};              ///< @brief Parameter name (as registered in ValueManager).
+  Value::Type type{Value::FLOAT};  ///< @brief Parameter type.
+  double min_val{0};               ///< @brief Minimum value (inclusive).
+  double max_val{1};               ///< @brief Maximum value (inclusive).
+  double step{0.1};                ///< @brief Step size for grid search.
 
   ParamRange() = default;
 
@@ -240,8 +240,8 @@ class RandomSearchStrategy : public SearchStrategy {
   void set_n_samples(int n) { n_samples_ = n; }
 
  private:
-  int n_samples_;      ///< Number of random configurations.
-  unsigned int seed_;  ///< Random seed.
+  int n_samples_;      ///< @brief Number of random configurations.
+  unsigned int seed_;  ///< @brief Random seed.
 };
 
 }  // namespace lsfm

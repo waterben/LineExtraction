@@ -31,7 +31,7 @@ namespace lsfm {
 /// can be applied in-place or with separate input/output images. Operators
 /// can be composed into pipelines using PipelineOperator.
 class ImageOperator {
-  std::string name_;                    ///< Operator name for identification.
+  std::string name_;                    ///< @brief Operator name for identification.
   ImageOperator(const ImageOperator&);  ///< Deleted copy constructor.
 
  public:
@@ -78,8 +78,8 @@ typedef std::vector<ImageOperatorPtr> ImageOperatorPtrVec;  ///< Vector of opera
 /// in order to an input image.
 class PipelineOperator : public ImageOperator {
  public:
-  std::vector<ImageOperatorPtr> pipePtr;  ///< Owned operator pointers.
-  std::vector<ImageOperator*> pipe;       ///< Raw pointers for execution.
+  std::vector<ImageOperatorPtr> pipePtr;  ///< @brief Owned operator pointers.
+  std::vector<ImageOperator*> pipe;       ///< @brief Raw pointers for execution.
 
   /// @brief Construct an empty pipeline.
   PipelineOperator() : ImageOperator("Pipeline"), pipePtr{}, pipe{} {}
@@ -128,9 +128,9 @@ class PipelineOperator : public ImageOperator {
 /// @tparam T Numeric type for angle and coordinates (e.g., float, double).
 template <class T>
 class RotateOperator : public ImageOperator {
-  T angle_;              ///< Rotation angle in radians.
-  cv::Point_<T> pivot_;  ///< Center of rotation.
-  int interp_;           ///< Interpolation method.
+  T angle_;              ///< @brief Rotation angle in radians.
+  cv::Point_<T> pivot_;  ///< @brief Center of rotation.
+  int interp_;           ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a rotation operator.
@@ -162,9 +162,9 @@ class RotateOperator : public ImageOperator {
 /// @tparam T Numeric type for scale factors and coordinates.
 template <class T>
 class ScaleOperator : public ImageOperator {
-  cv::Point_<T> scale_;  ///< Scale factors (x, y).
-  cv::Point_<T> pivot_;  ///< Center of scaling.
-  int interp_;           ///< Interpolation method.
+  cv::Point_<T> scale_;  ///< @brief Scale factors (x, y).
+  cv::Point_<T> pivot_;  ///< @brief Center of scaling.
+  int interp_;           ///< @brief Interpolation method.
 
  public:
   /// @brief Construct with separate X/Y scale factors.
@@ -208,8 +208,8 @@ class ScaleOperator : public ImageOperator {
 /// @tparam T Numeric type for translation coordinates.
 template <class T>
 class TranslateOperator : public ImageOperator {
-  cv::Point_<T> trans_;  ///< Translation offset (dx, dy).
-  int interp_;           ///< Interpolation method.
+  cv::Point_<T> trans_;  ///< @brief Translation offset (dx, dy).
+  int interp_;           ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a translation operator.
@@ -239,8 +239,8 @@ class TranslateOperator : public ImageOperator {
 /// @tparam T Numeric type for transformation matrix elements.
 template <class T>
 class AffineOperator : public ImageOperator {
-  cv::Matx<T, 2, 3> map_;  ///< 2x3 affine transformation matrix.
-  int interp_;             ///< Interpolation method.
+  cv::Matx<T, 2, 3> map_;  ///< @brief 2x3 affine transformation matrix.
+  int interp_;             ///< @brief Interpolation method.
 
  public:
   /// @brief Construct an affine transformation operator.
@@ -268,8 +268,8 @@ class AffineOperator : public ImageOperator {
 /// @tparam T Numeric type for transformation matrix elements.
 template <class T>
 class PerspectiveOperator : public ImageOperator {
-  cv::Matx<T, 3, 3> map_;  ///< 3x3 perspective transformation matrix.
-  int interp_;             ///< Interpolation method.
+  cv::Matx<T, 3, 3> map_;  ///< @brief 3x3 perspective transformation matrix.
+  int interp_;             ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a perspective transformation operator.
@@ -315,9 +315,9 @@ class NoOp : public ImageOperator {
 
 /// @brief Resize an image to specified dimensions.
 class ResizeOperator : public ImageOperator {
-  int width_;   ///< Target width.
-  int height_;  ///< Target height.
-  int interp_;  ///< Interpolation method.
+  int width_;   ///< @brief Target width.
+  int height_;  ///< @brief Target height.
+  int interp_;  ///< @brief Interpolation method.
 
  public:
   /// @brief Construct a resize operator.
@@ -344,7 +344,7 @@ class ResizeOperator : public ImageOperator {
 
 /// @brief Apply box blur (uniform averaging) filter.
 class BlurOperator : public ImageOperator {
-  int blur_;  ///< Kernel size for blur.
+  int blur_;  ///< @brief Kernel size for blur.
 
  public:
   /// @brief Construct a blur operator.
@@ -365,8 +365,8 @@ class BlurOperator : public ImageOperator {
 
 /// @brief Apply Gaussian blur filter.
 class GaussianBlurOperator : public ImageOperator {
-  double sigma_;    ///< Gaussian sigma (standard deviation).
-  cv::Size ksize_;  ///< Kernel size (computed from sigma if zero).
+  double sigma_;    ///< @brief Gaussian sigma (standard deviation).
+  cv::Size ksize_;  ///< @brief Kernel size (computed from sigma if zero).
 
  public:
   /// @brief Construct with sigma and optional kernel size.
@@ -399,7 +399,7 @@ class GaussianBlurOperator : public ImageOperator {
 /// Median filtering is effective for salt-and-pepper noise removal
 /// while preserving edges.
 class MedianBlurOperator : public ImageOperator {
-  int ksize_;  ///< Kernel size (must be odd).
+  int ksize_;  ///< @brief Kernel size (must be odd).
 
  public:
   /// @brief Construct a median blur operator.
@@ -423,9 +423,9 @@ class MedianBlurOperator : public ImageOperator {
 /// Bilateral filtering smooths images while keeping edges sharp by considering
 /// both spatial distance and color similarity.
 class BilateralOperator : public ImageOperator {
-  double sCol_;    ///< Filter sigma in color space.
-  double sSpace_;  ///< Filter sigma in coordinate space.
-  int d_;          ///< Diameter of pixel neighborhood.
+  double sCol_;    ///< @brief Filter sigma in color space.
+  double sSpace_;  ///< @brief Filter sigma in coordinate space.
+  int d_;          ///< @brief Diameter of pixel neighborhood.
 
  public:
   /// @brief Construct a bilateral filter operator.
@@ -459,9 +459,9 @@ class BilateralOperator : public ImageOperator {
 /// texture and detail.
 /// @note Requires OpenCV photo module (opencv_photo).
 class FastNlMeansOperator : public ImageOperator {
-  float h_;            ///< Filter strength (higher h removes more noise).
-  int tmpWinSize_;     ///< Template window size (should be odd).
-  int searchWinSize_;  ///< Search window size (should be odd).
+  float h_;            ///< @brief Filter strength (higher h removes more noise).
+  int tmpWinSize_;     ///< @brief Template window size (should be odd).
+  int searchWinSize_;  ///< @brief Search window size (should be odd).
 
  public:
   /// @brief Construct a Fast NL Means denoising operator.
@@ -493,8 +493,8 @@ class FastNlMeansOperator : public ImageOperator {
 ///
 /// Adds noise sampled from a uniform distribution U[lower, upper] to each pixel.
 class UniformNoiseOperator : public ImageOperator {
-  double lower_;  ///< Lower bound of uniform distribution.
-  double upper_;  ///< Upper bound of uniform distribution.
+  double lower_;  ///< @brief Lower bound of uniform distribution.
+  double upper_;  ///< @brief Upper bound of uniform distribution.
 
  public:
   /// @brief Construct a uniform noise operator.

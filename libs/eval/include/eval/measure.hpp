@@ -32,13 +32,13 @@ using MetadataMap = std::map<std::string, std::any>;
 struct Measure {
   virtual ~Measure() = default;
 
-  /// Name of source (image/file/dataset)
+  /// @brief Name of source (image/file/dataset)
   std::string source_name{};
 
-  /// Name of task that produced this measure
+  /// @brief Name of task that produced this measure
   std::string task_name{};
 
-  /// Component-based metadata container
+  /// @brief Component-based metadata container
   /// Use this to add domain-specific data:
   /// - CV: "width", "height" as double
   /// - Network: "host", "port"

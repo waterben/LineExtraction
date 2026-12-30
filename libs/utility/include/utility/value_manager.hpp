@@ -31,8 +31,8 @@ class ValueManager {
 
   /// @brief Internal entry storing a parameter's functor and description.
   struct ValueEntry {
-    std::string description{};  ///< Human-readable parameter description.
-    Functor func{};             ///< Functor for get (NAV input) or set operations.
+    std::string description{};  ///< @brief Human-readable parameter description.
+    Functor func{};             ///< @brief Functor for get (NAV input) or set operations.
 
     ValueEntry() = default;
 
@@ -43,7 +43,7 @@ class ValueManager {
   };
 
   typedef std::map<std::string, ValueEntry> ValueMap;
-  ValueMap values_{};  ///< Map of registered parameter names to entries.
+  ValueMap values_{};  ///< @brief Map of registered parameter names to entries.
 
   /// @brief Default constructor.
   ValueManager() {}
@@ -103,9 +103,9 @@ class ValueManager {
 
   /// @brief Container for parameter name, value, and description.
   struct NameValuePair {
-    std::string name{};         ///< Parameter name.
-    std::string description{};  ///< Parameter description.
-    Value value{};              ///< Current parameter value.
+    std::string name{};         ///< @brief Parameter name.
+    std::string description{};  ///< @brief Parameter description.
+    Value value{};              ///< @brief Current parameter value.
 
     NameValuePair() = default;
 

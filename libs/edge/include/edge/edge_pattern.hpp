@@ -31,36 +31,36 @@ namespace lsfm {
 /// @tparam USE_CORNER_RULE Whether to apply corner detection rule for pattern matching
 template <class MT, int NUM_DIR = 8, bool USE_CORNER_RULE = false>
 class EsdPattern : public EsdBasePattern<MT, index_type> {
-  cv::Mat dir_;          ///< Encoded direction map for each edge pixel
-  char* pdir_{nullptr};  ///< Pointer to direction data for faster access
+  cv::Mat dir_;          ///< @brief Encoded direction map for each edge pixel
+  char* pdir_{nullptr};  ///< @brief Pointer to direction data for faster access
 
 #ifdef DRAW_MODE
   cv::Mat draw;   ///< Debug visualization of pattern matching and linking
   cv::Vec3b col;  ///< Current pattern color for debug visualization
 #endif
 
-  int dmapStore_[20];          ///< Direction offset lookup table with wraparound space
-  char abs_diffmapStore_[15];  ///< Precomputed absolute difference for direction angles
+  int dmapStore_[20];          ///< @brief Direction offset lookup table with wraparound space
+  char abs_diffmapStore_[15];  ///< @brief Precomputed absolute difference for direction angles
 
-  const int* dmap{nullptr};    ///< Pointer to direction offset map (centered at index 8)
-  const int* pdmap{nullptr};   ///< Current direction map pointer (rvdmap or fwdmap)
-  const int* rvdmap{nullptr};  ///< Reverse direction map for backward traversal
-  const int* fwdmap{nullptr};  ///< Forward direction map for forward traversal
-  const MT* pmag_{nullptr};    ///< Pointer to gradient magnitude data
+  const int* dmap{nullptr};    ///< @brief Pointer to direction offset map (centered at index 8)
+  const int* pdmap{nullptr};   ///< @brief Current direction map pointer (rvdmap or fwdmap)
+  const int* rvdmap{nullptr};  ///< @brief Reverse direction map for backward traversal
+  const int* fwdmap{nullptr};  ///< @brief Forward direction map for forward traversal
+  const MT* pmag_{nullptr};    ///< @brief Pointer to gradient magnitude data
 
-  int minPixels_,  ///< Minimum segment length filter
-      maxGap_,     ///< Maximum allowed gap when linking patterns
-      patTol_;     ///< Pattern tolerance for matching primitive sequences
-  float magMul_,   ///< Magnitude multiplier for gap penalty calculation
-      magTh_;      ///< Magnitude threshold for edge acceptance
+  int minPixels_,  ///< @brief Minimum segment length filter
+      maxGap_,     ///< @brief Maximum allowed gap when linking patterns
+      patTol_;     ///< @brief Pattern tolerance for matching primitive sequences
+  float magMul_,   ///< @brief Magnitude multiplier for gap penalty calculation
+      magTh_;      ///< @brief Magnitude threshold for edge acceptance
 #ifndef NO_ADDED_SEEDS
-  IndexVector addedSeeds_;  ///< Cache of seed points for deferred processing
+  IndexVector addedSeeds_;  ///< @brief Cache of seed points for deferred processing
 #endif
 
   using EsdBase<MT, index_type>::points_;
   using EsdBase<MT, index_type>::segments_;
-  EdgeSegmentVector patterns_;         ///< Extracted primitive patterns from edges
-  EdgeSegmentVector patternSegments_;  ///< Segments composed of linked patterns
+  EdgeSegmentVector patterns_;         ///< @brief Extracted primitive patterns from edges
+  EdgeSegmentVector patternSegments_;  ///< @brief Segments composed of linked patterns
 
  public:
   /// @brief Primitive pattern element representing a sequence of pixels with consistent direction.
@@ -291,8 +291,8 @@ class EsdPattern : public EsdBasePattern<MT, index_type> {
     /// @param e Ending index in patterns_ vector
     Pattern(size_t b = 0, size_t e = 0) : prim(), seg(b, e) {}
 
-    Primitive prim;   ///< Primitive pattern descriptor
-    EdgeSegment seg;  ///< Segment range referencing pixels in this pattern
+    Primitive prim;   ///< @brief Primitive pattern descriptor
+    EdgeSegment seg;  ///< @brief Segment range referencing pixels in this pattern
   };
 
   /// @brief Check if an adjacent pixel is valid and unvisited in specified direction.

@@ -19,7 +19,7 @@ namespace lsfm {
 
 /// @brief Filter state enumeration for feature matches
 enum {
-  FS_NONE = 0,  ///< No filter applied
+  FS_NONE = 0,  ///< @brief No filter applied
   FS_MASKED
 };  ///< Match has been filtered out (masked)
 
@@ -33,9 +33,9 @@ struct FeatureMatch {
   /// @param fs Filter state enumeration (default: FS_NONE)
   FeatureMatch(int qi = -1, int mi = -1, int fs = FS_NONE) : queryIdx(qi), matchIdx(mi), filterState(fs) {}
 
-  int queryIdx;     ///< Query descriptor index
-  int matchIdx;     ///< Matched descriptor index
-  int filterState;  ///< Filter state (FS_NONE or FS_MASKED)
+  int queryIdx;     ///< @brief Query descriptor index
+  int matchIdx;     ///< @brief Matched descriptor index
+  int filterState;  ///< @brief Filter state (FS_NONE or FS_MASKED)
 };
 
 /// @brief Descriptor match structure with distance metric.
@@ -56,7 +56,7 @@ struct DescriptorMatch : public FeatureMatch<FT> {
   /// @param dst Distance between descriptors
   DescriptorMatch(int qi, int mi, FT dst) : FeatureMatch<FT>(qi, mi, FS_NONE), distance(dst) {}
 
-  FT distance;  ///< Distance between query descriptor and matched descriptor
+  FT distance;  ///< @brief Distance between query descriptor and matched descriptor
 
   /// @brief Compare two descriptor matches by distance (ascending order).
   /// @param m The other descriptor match

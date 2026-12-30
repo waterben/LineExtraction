@@ -55,7 +55,7 @@ class PhaseCongruency : public PhaseCongruencyI<ET>, public QuadratureI<IT, GT, 
   PhaseCongruency(const PhaseCongruency&);
 
  protected:
-  Range<IT> intRange_;  ///< Input intensity range
+  Range<IT> intRange_;  ///< @brief Input intensity range
 
   /// @brief Construct with intensity range.
   /// @param int_lower Lower bound of input intensity
@@ -158,7 +158,7 @@ class PhaseCongruencyLaplace : public PhaseCongruencyLaplaceI<ET>, public Quadra
   PhaseCongruencyLaplace(const PhaseCongruencyLaplace&);
 
  protected:
-  Range<IT> intRange_;  ///< Input intensity range
+  Range<IT> intRange_;  ///< @brief Input intensity range
 
   /// @brief Construct with intensity range.
   /// @param int_lower Lower bound of input intensity

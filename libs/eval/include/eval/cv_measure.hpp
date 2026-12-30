@@ -43,7 +43,7 @@ inline const CVTimingStrategy& cvTimingStrategy() {
 /// For backward compatibility, this is aliased as PerformanceMeasure
 /// since the original PerformanceMeasure always included CV fields.
 struct CVPerformanceMeasure : public PerformanceMeasureBase {
-  /// Default constructor
+  /// @brief Default constructor
   CVPerformanceMeasure() = default;
 
   /// @brief Constructor with names only (for accumulation)
@@ -57,7 +57,7 @@ struct CVPerformanceMeasure : public PerformanceMeasureBase {
   CVPerformanceMeasure(const std::string& sn, const std::string& tn, int w, int h)
       : PerformanceMeasureBase(sn, tn), width(static_cast<double>(w)), height(static_cast<double>(h)) {}
 
-  /// Image dimensions (for mega pixel calculation)
+  /// @brief Image dimensions (for mega pixel calculation)
   double width{0.0};
   double height{0.0};
 

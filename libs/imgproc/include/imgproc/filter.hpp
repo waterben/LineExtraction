@@ -37,8 +37,8 @@ struct FilterData {
   FilterData(const cv::Mat& d, const Range<FT>& r)
       : data(d), range(static_cast<double>(r.lower), static_cast<double>(r.upper)) {}
 
-  cv::Mat data;         ///< The filter output matrix
-  Range<double> range;  ///< The expected value range for data
+  cv::Mat data;         ///< @brief The filter output matrix
+  Range<double> range;  ///< @brief The expected value range for data
 };
 
 /// @brief Map of named filter results.

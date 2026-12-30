@@ -169,8 +169,8 @@ template <class FT, class MT, class RT = FT>
 struct NearestInterpolator {
   typedef FT float_type;                 ///< Coordinate type
   typedef MT mat_type;                   ///< Matrix element type
-  static constexpr int BorderStart = 0;  ///< Extra border needed at start
-  static constexpr int BorderEnd = 0;    ///< Extra border needed at end
+  static constexpr int BorderStart = 0;  ///< @brief Extra border needed at start
+  static constexpr int BorderEnd = 0;    ///< @brief Extra border needed at end
   ////////// 1D interpolation
 
   /// @brief Get 1D interpolation at position fx (no boundary check).
@@ -381,8 +381,8 @@ struct RoundNearestInterpolator {
   typedef FT float_type;  ///< Coordinate type
   typedef MT mat_type;    ///< Matrix element type
 
-  static constexpr int BorderStart = 0;  ///< Extra border needed at start
-  static constexpr int BorderEnd = 0;    ///< Extra border needed at end
+  static constexpr int BorderStart = 0;  ///< @brief Extra border needed at start
+  static constexpr int BorderEnd = 0;    ///< @brief Extra border needed at end
 
   /// @brief 1D interpolation along X without bounds checking.
   /// @param src Pointer to row data.
@@ -595,8 +595,8 @@ struct FastRoundNearestInterpolator {
   typedef FT float_type;  ///< Coordinate type
   typedef MT mat_type;    ///< Matrix element type
 
-  static constexpr int BorderStart = 0;  ///< Extra border needed at start
-  static constexpr int BorderEnd = 0;    ///< Extra border needed at end
+  static constexpr int BorderStart = 0;  ///< @brief Extra border needed at start
+  static constexpr int BorderEnd = 0;    ///< @brief Extra border needed at end
 
   /// @brief 1D interpolation along X without bounds checking.
   /// @param src Pointer to row data.
@@ -845,8 +845,8 @@ struct LinearInterpolator {
   typedef FT float_type;  ///< Coordinate type
   typedef MT mat_type;    ///< Matrix element type
 
-  static constexpr int BorderStart = 0;  ///< Extra border needed at start
-  static constexpr int BorderEnd = 1;    ///< Extra border needed at end
+  static constexpr int BorderStart = 0;  ///< @brief Extra border needed at start
+  static constexpr int BorderEnd = 1;    ///< @brief Extra border needed at end
 
   /// @brief Linearly interpolate along x without bounds checking.
   /// @param src Pointer to row data
@@ -1239,8 +1239,8 @@ struct CubicInterpolator {
   typedef FT float_type;  ///< Coordinate type
   typedef MT mat_type;    ///< Matrix element type
 
-  static constexpr int BorderStart = 1;  ///< Extra border needed at start (1 pixel)
-  static constexpr int BorderEnd = 2;    ///< Extra border needed at end (2 pixels)
+  static constexpr int BorderStart = 1;  ///< @brief Extra border needed at start (1 pixel)
+  static constexpr int BorderEnd = 2;    ///< @brief Extra border needed at end (2 pixels)
 
   /// @brief Cubic interpolate along x without bounds checking.
   /// @param src Pointer to row data (needs access to [-1..+2] around position)

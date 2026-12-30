@@ -167,7 +167,7 @@ class Quadrature : public QuadratureI<IT, GT, MT, ET, DT> {
   Quadrature(const Quadrature&);
 
  protected:
-  Range<IT> intRange_;  ///< Input intensity range
+  Range<IT> intRange_;  ///< @brief Input intensity range
 
   /// @brief Construct with intensity range.
   /// @param int_lower Lower bound of input intensity
@@ -226,14 +226,14 @@ class QuadratureSimple : public Quadrature<IT, GT, FT, FT, FT> {
   QuadratureSimple();
   QuadratureSimple(const QuadratureSimple&);
 
-  GRAD grad_;        ///< Gradient operator (odd filter)
-  LAPLACE laplace_;  ///< Laplacian operator (even filter)
+  GRAD grad_;        ///< @brief Gradient operator (odd filter)
+  LAPLACE laplace_;  ///< @brief Laplacian operator (even filter)
 
-  mutable bool phase_done_, energy_done_;  ///< Lazy computation flags
+  mutable bool phase_done_, energy_done_;  ///< @brief Lazy computation flags
 
-  mutable cv::Mat_<FT> energy_, phase_;  ///< Cached results
+  mutable cv::Mat_<FT> energy_, phase_;  ///< @brief Cached results
 
-  Range<FT> energyRange_;  ///< Energy value range
+  Range<FT> energyRange_;  ///< @brief Energy value range
 
   /// @brief Compute maximum possible energy response.
   void max_response() {

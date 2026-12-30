@@ -30,8 +30,8 @@ struct DataDescriptorEntry {
   DataDescriptorEntry(const std::string& n = std::string(), const std::string& d = std::string())
       : name(n), description(d) {}
 
-  std::string name{};         ///< Name of the data layer
-  std::string description{};  ///< Description of the data layer
+  std::string name{};         ///< @brief Name of the data layer
+  std::string description{};  ///< @brief Description of the data layer
 };
 
 /// @brief Collection of image data layer descriptors.
@@ -130,7 +130,7 @@ class LdBase : public ValueManager {
   /// @brief Protected constructor for derived classes.
   LdBase() {}
 
-  mutable LineVector lines_{};  ///< Storage for detected lines
+  mutable LineVector lines_{};  ///< @brief Storage for detected lines
 
   /// @brief Clear all internal detection data.
   /// Called before each detection to reset state. Derived classes should override

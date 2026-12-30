@@ -35,9 +35,9 @@ struct DerivativeMax {
   /// @param mt Maximum for secondary direction when primary is at max
   DerivativeMax(grad_type mf = 0, grad_type ms = 0, grad_type mt = 0) : max_1st(mf), max_2nd(ms), max_3rd(mt) {}
 
-  grad_type max_1st;  ///< Max value for primary direction only
-  grad_type max_2nd;  ///< Max value when both directions equal
-  grad_type max_3rd;  ///< Max for secondary when primary is max
+  grad_type max_1st;  ///< @brief Max value for primary direction only
+  grad_type max_2nd;  ///< @brief Max value when both directions equal
+  grad_type max_3rd;  ///< @brief Max for secondary when primary is max
 };
 
 /// @brief Abstract base class for derivative operators.

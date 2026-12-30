@@ -83,10 +83,10 @@ class PerformanceTest : public MeasureTaskRunner<PerformanceTaskT> {
   using Base::name;
   using Base::run;
 
-  bool show_total{false};       ///< Show total time in result table
-  bool show_mean{true};         ///< Show mean time in result table
-  bool show_std_dev{true};      ///< Show standard deviation in result table
-  bool show_mega_pixel{false};  ///< Show mega-pixel count alongside source name
+  bool show_total{false};       ///< @brief Show total time in result table
+  bool show_mean{true};         ///< @brief Show mean time in result table
+  bool show_std_dev{true};      ///< @brief Show standard deviation in result table
+  bool show_mega_pixel{false};  ///< @brief Show mega-pixel count alongside source name
 
   /// @brief Generate result table from collected measures
   StringTable resultTable(bool /*fullReport*/ = false) override {

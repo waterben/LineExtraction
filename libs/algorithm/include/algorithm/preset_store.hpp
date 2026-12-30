@@ -169,8 +169,8 @@ class PresetStore {
  private:
   /// @brief A single preset entry: parameters + optimization score.
   struct PresetEntry {
-    ParamConfig params{};  ///< Optimized parameter values.
-    double score = 0.0;    ///< Optimization score (0–1).
+    ParamConfig params{};  ///< @brief Optimized parameter values.
+    double score = 0.0;    ///< @brief Optimization score (0–1).
   };
 
   /// @brief Parse JSON content into the internal store.

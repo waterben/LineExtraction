@@ -282,7 +282,7 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
 
   /// @name Named coordinate accessors
   /// @{
-  inline FT& x() { return this->m_storage.data()[0]; }              ///< Access first element (x coordinate).
+  inline FT& x() { return this->m_storage.data()[0]; }              ///< @brief Access first element (x coordinate).
   inline const FT& x() const { return this->m_storage.data()[0]; }  ///< Access first element (const).
 
   inline FT& y() { return this->m_storage.data()[1]; }              ///< Access second element (y coordinate).
@@ -299,7 +299,7 @@ class Matx : public Eigen::Matrix<FT, _rows, _cols, Major<_rows, _cols>::type> {
 /// @name Matrix type aliases
 /// @{
 template <class FT>
-using Matx22 = Matx<FT, 2, 2>;  ///< 2x2 matrix alias.
+using Matx22 = Matx<FT, 2, 2>;  ///< @brief 2x2 matrix alias.
 
 template <class FT>
 using Matx23 = Matx<FT, 2, 3>;  ///< 2x3 matrix alias.
@@ -345,7 +345,7 @@ typedef Matx44<double> Matx44d;  ///< 4x4 double matrix.
 /// @name Vector type aliases
 /// @{
 template <class FT, int rows>
-using Vec = Matx<FT, rows, 1>;  ///< Column vector alias.
+using Vec = Matx<FT, rows, 1>;  ///< @brief Column vector alias.
 
 template <class FT>
 using Vec2 = Vec<FT, 2>;  ///< 2D column vector alias.
@@ -370,7 +370,7 @@ typedef Vec4<int> Vec4i;     ///< 4D integer vector.
 /// @name Row vector type aliases
 /// @{
 template <class FT, int cols>
-using RowVec = Matx<FT, 1, cols>;  ///< Row vector alias.
+using RowVec = Matx<FT, 1, cols>;  ///< @brief Row vector alias.
 
 template <class FT>
 using RowVec2 = RowVec<FT, 2>;  ///< 2D row vector alias.
@@ -587,10 +587,10 @@ struct traits<lsfm::Matx<Scalar_, Rows_, Cols_> > {
   typedef MatrixXpr XprKind;        ///< Expression kind.
   /// @brief The properties Eigen reads at compile time.
   enum {
-    RowsAtCompileTime = Rows_,       ///< Compile-time rows.
-    ColsAtCompileTime = Cols_,       ///< Compile-time columns.
-    MaxRowsAtCompileTime = Dynamic,  ///< Maximum rows (dynamic).
-    MaxColsAtCompileTime = Dynamic,  ///< Maximum columns (dynamic).
+    RowsAtCompileTime = Rows_,       ///< @brief Compile-time rows.
+    ColsAtCompileTime = Cols_,       ///< @brief Compile-time columns.
+    MaxRowsAtCompileTime = Dynamic,  ///< @brief Maximum rows (dynamic).
+    MaxColsAtCompileTime = Dynamic,  ///< @brief Maximum columns (dynamic).
     Flags = compute_matrix_flags<Scalar_, Rows_, Cols_, lsfm::Major<Rows_, Cols_>::type, Dynamic, Dynamic>::ret,
     CoeffReadCost = NumTraits<Scalar>::ReadCost,
     Options = lsfm::Major<Rows_, Cols_>::type,

@@ -95,10 +95,10 @@ class InputTaskRunner : public TaskRunner {
   using TaskRunner::verbose;
   using TaskRunner::visual_results;
 
-  DataProviderPtrList data_provider{};  ///< Data providers for this runner
-  InputTaskPtrList input_tasks{};       ///< Typed tasks to execute
+  DataProviderPtrList data_provider{};  ///< @brief Data providers for this runner
+  InputTaskPtrList input_tasks{};       ///< @brief Typed tasks to execute
 
-  std::string target_path{};  ///< Output path for visual results
+  std::string target_path{};  ///< @brief Output path for visual results
 
   /// @brief Run all tasks over all data providers.
   /// @param loops Number of timed iterations per data item

@@ -27,12 +27,12 @@ namespace lsfm {
 
 /// @brief Result of accuracy evaluation.
 struct AccuracyResult {
-  double precision{0};     ///< True positives / (true positives + false positives).
-  double recall{0};        ///< True positives / (true positives + false negatives).
-  double f1{0};            ///< Harmonic mean of precision and recall.
-  int true_positives{0};   ///< Number of detected segments matching ground truth.
-  int false_positives{0};  ///< Number of detected segments without match.
-  int false_negatives{0};  ///< Number of ground truth segments without match.
+  double precision{0};     ///< @brief True positives / (true positives + false positives).
+  double recall{0};        ///< @brief True positives / (true positives + false negatives).
+  double f1{0};            ///< @brief Harmonic mean of precision and recall.
+  int true_positives{0};   ///< @brief Number of detected segments matching ground truth.
+  int false_positives{0};  ///< @brief Number of detected segments without match.
+  int false_negatives{0};  ///< @brief Number of ground truth segments without match.
 
   /// @brief Compute F1 from current precision and recall values.
   void compute_f1() {
@@ -155,7 +155,7 @@ class AccuracyMeasure {
   }
 
  private:
-  double threshold_;  ///< Maximum average endpoint distance for match.
+  double threshold_;  ///< @brief Maximum average endpoint distance for match.
 
   /// @brief Compute distance between two line segments.
   ///

@@ -42,7 +42,7 @@ namespace lsfm {
 template <class FT, template <class> class PT = Vec2>
 class Line {
  protected:
-  FT nx_, ny_, d_;  ///< Normal components and signed distance to origin.
+  FT nx_, ny_, d_;  ///< @brief Normal components and signed distance to origin.
 
  public:
   typedef FT float_type;      ///< Scalar type.

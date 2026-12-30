@@ -22,9 +22,9 @@ namespace lsfm {
 
 /// @brief Performance results in milliseconds.
 struct PerformanceResult {
-  double total{};   ///< Total time across all iterations
-  double mean{};    ///< Mean time per iteration
-  double stddev{};  ///< Standard deviation of iteration times
+  double total{};   ///< @brief Total time across all iterations
+  double mean{};    ///< @brief Mean time per iteration
+  double stddev{};  ///< @brief Standard deviation of iteration times
 };
 
 /// @brief Timing strategy interface for dependency injection.
@@ -74,7 +74,7 @@ struct ChronoTimingStrategy : public TimingStrategy {
 struct PerformanceMeasureBase : public Measure {
   using Result = PerformanceResult;
 
-  /// Default constructor
+  /// @brief Default constructor
   PerformanceMeasureBase() = default;
 
   /// @brief Constructor with names only (for accumulation)
@@ -83,7 +83,7 @@ struct PerformanceMeasureBase : public Measure {
     task_name = tn;
   }
 
-  /// Measurements in ticks (strategy-specific units)
+  /// @brief Measurements in ticks (strategy-specific units)
   /// @note Legacy code uses 'measures' - now renamed to 'durations' for clarity
   std::vector<std::uint64_t> durations{};
 

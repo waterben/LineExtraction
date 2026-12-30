@@ -79,32 +79,32 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
   }
 
  protected:
-  int rows_;      ///< Original image rows.
-  int cols_;      ///< Original image columns.
-  int rows_ext_;  ///< Extended rows for optimal DFT size.
-  int cols_ext_;  ///< Extended columns for optimal DFT size.
-  FT waveL_;      ///< Filter wavelength.
-  FT sigmaOnf_;   ///< Bandwidth parameter.
+  int rows_;      ///< @brief Original image rows.
+  int cols_;      ///< @brief Original image columns.
+  int rows_ext_;  ///< @brief Extended rows for optimal DFT size.
+  int cols_ext_;  ///< @brief Extended columns for optimal DFT size.
+  FT waveL_;      ///< @brief Filter wavelength.
+  FT sigmaOnf_;   ///< @brief Bandwidth parameter.
 
-  mutable cv::Mat_<FT> dir_;     ///< Cached direction image.
-  mutable cv::Mat_<FT> phase_;   ///< Cached phase image.
-  mutable cv::Mat_<FT> energy_;  ///< Cached energy image.
-  mutable cv::Mat_<FT> o_;       ///< Cached odd magnitude image.
-  mutable cv::Mat_<FT> ox_;      ///< Cached odd X component.
-  mutable cv::Mat_<FT> oy_;      ///< Cached odd Y component.
-  mutable cv::Mat_<FT> e_;       ///< Cached even response.
+  mutable cv::Mat_<FT> dir_;     ///< @brief Cached direction image.
+  mutable cv::Mat_<FT> phase_;   ///< @brief Cached phase image.
+  mutable cv::Mat_<FT> energy_;  ///< @brief Cached energy image.
+  mutable cv::Mat_<FT> o_;       ///< @brief Cached odd magnitude image.
+  mutable cv::Mat_<FT> ox_;      ///< @brief Cached odd X component.
+  mutable cv::Mat_<FT> oy_;      ///< @brief Cached odd Y component.
+  mutable cv::Mat_<FT> e_;       ///< @brief Cached even response.
 
-  mutable bool dir_done_;     ///< Flag: direction computed.
-  mutable bool phase_done_;   ///< Flag: phase computed.
-  mutable bool odd_done_;     ///< Flag: odd magnitude computed.
-  mutable bool energy_done_;  ///< Flag: energy computed.
+  mutable bool dir_done_;     ///< @brief Flag: direction computed.
+  mutable bool phase_done_;   ///< @brief Flag: phase computed.
+  mutable bool odd_done_;     ///< @brief Flag: odd magnitude computed.
+  mutable bool energy_done_;  ///< @brief Flag: energy computed.
 
-  Range<FT> energyRange_;  ///< Range of energy values.
-  Range<FT> oddRange_;     ///< Range of odd filter values.
-  Range<FT> evenRange_;    ///< Range of even filter values.
+  Range<FT> energyRange_;  ///< @brief Range of energy values.
+  Range<FT> oddRange_;     ///< @brief Range of odd filter values.
+  Range<FT> evenRange_;    ///< @brief Range of even filter values.
 
-  cv::Mat_<std::complex<FT>> H_;  ///< Hilbert transform filter (odd).
-  cv::Mat_<FT> lgf_;              ///< Log-Gabor filter (even).
+  cv::Mat_<std::complex<FT>> H_;  ///< @brief Hilbert transform filter (odd).
+  cv::Mat_<FT> lgf_;              ///< @brief Log-Gabor filter (even).
 
   /// @brief Compute maximum filter response ranges.
   ///

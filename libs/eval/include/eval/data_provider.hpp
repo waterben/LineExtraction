@@ -40,7 +40,7 @@ struct DataProvider {
   /// @brief Clear all data.
   virtual void clear() = 0;
 
-  const std::string name{};  ///< Name of this data provider
+  const std::string name{};  ///< @brief Name of this data provider
 
   using Ptr = std::shared_ptr<DataProvider>;  ///< Smart pointer type
   using PtrList = std::vector<Ptr>;           ///< Vector of smart pointers

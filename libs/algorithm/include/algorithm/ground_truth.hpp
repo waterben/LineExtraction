@@ -32,8 +32,8 @@ namespace lsfm {
 
 /// @brief Ground truth entry for a single image.
 struct GroundTruthEntry {
-  std::string image_name{};                     ///< Image filename.
-  std::vector<LineSegment<double>> segments{};  ///< Ground truth line segments.
+  std::string image_name{};                     ///< @brief Image filename.
+  std::vector<LineSegment<double>> segments{};  ///< @brief Ground truth line segments.
 };
 
 /// @brief Bounds on the text GroundTruthLoader::parse reads.

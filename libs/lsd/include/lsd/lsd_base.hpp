@@ -149,8 +149,8 @@ class LsdBase : public LdBase<FT, LPT> {
   LsdBase() {}
 
   using LdBase<FT, LPT>::lines_;
-  mutable LineSegmentVector lineSegments_{};  ///< Storage for line segments
-  mutable EndPointVector endPoints_{};        ///< Storage for endpoint vectors (lazy computed)
+  mutable LineSegmentVector lineSegments_{};  ///< @brief Storage for line segments
+  mutable EndPointVector endPoints_{};        ///< @brief Storage for endpoint vectors (lazy computed)
 
   /// @brief Clear all internal detection data.
   virtual void clearData() override {

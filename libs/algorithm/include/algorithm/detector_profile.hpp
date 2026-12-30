@@ -38,7 +38,7 @@ enum class DetectorId : int {
   LSD_EL,
   LSD_EP,
   LSD_HOUGHP,
-  COUNT  ///< Sentinel: number of detector types.
+  COUNT  ///< @brief Sentinel: number of detector types.
 };
 
 /// @brief Convert DetectorId to human-readable name string.
@@ -180,12 +180,12 @@ class DetectorProfile {
   static std::vector<std::string> supported_detectors();
 
  private:
-  double detail_ = 50;            ///< Detail knob [0, 100].
-  double gap_tolerance_ = 50;     ///< Gap tolerance knob [0, 100].
-  double min_length_ = 50;        ///< Minimum length knob [0, 100].
-  double precision_ = 50;         ///< Precision knob [0, 100].
-  double contrast_factor_ = 1.0;  ///< Adaptive contrast factor [0.1, 2.0].
-  double noise_factor_ = 1.0;     ///< Adaptive noise factor [0.5, 2.0].
+  double detail_ = 50;            ///< @brief Detail knob [0, 100].
+  double gap_tolerance_ = 50;     ///< @brief Gap tolerance knob [0, 100].
+  double min_length_ = 50;        ///< @brief Minimum length knob [0, 100].
+  double precision_ = 50;         ///< @brief Precision knob [0, 100].
+  double contrast_factor_ = 1.0;  ///< @brief Adaptive contrast factor [0.1, 2.0].
+  double noise_factor_ = 1.0;     ///< @brief Adaptive noise factor [0.5, 2.0].
 
   // ----- Per-detector mapping functions -----
 

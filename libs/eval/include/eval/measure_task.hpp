@@ -50,7 +50,7 @@ class MeasureTask : public InputTask<InputDataT> {
   const MeasuresMap& measures() const { return measures_; }
 
  protected:
-  /// Task measures from run by source name
+  /// @brief Task measures from run by source name
   MeasuresMap measures_{};
 };
 
@@ -146,9 +146,9 @@ class MeasureTaskRunner : public InputTaskRunner<MeasureTaskT> {
  protected:
   /// @brief Internal structure holding a single measurement result.
   struct DataProviderTaskMeasure {
-    std::string provider{};  ///< Data provider source name
-    std::string task{};      ///< Task name that produced the measure
-    Measures measures{};     ///< Collected measurement data
+    std::string provider{};  ///< @brief Data provider source name
+    std::string task{};      ///< @brief Task name that produced the measure
+    Measures measures{};     ///< @brief Collected measurement data
   };
   /// @brief Accumulated measurement results.
   std::vector<DataProviderTaskMeasure> results_;

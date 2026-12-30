@@ -30,9 +30,9 @@ using std::tan;
 using std::tanh;
 
 /// @brief Image normalization mode constants.
-constexpr int IMG_NORM_FALSE = 0;  ///< No normalization.
-constexpr int IMG_NORM_TRUE = 1;   ///< Force normalization.
-constexpr int IMG_NORM_AUTO = 2;   ///< Auto-detect normalization.
+constexpr int IMG_NORM_FALSE = 0;  ///< @brief No normalization.
+constexpr int IMG_NORM_TRUE = 1;   ///< @brief Force normalization.
+constexpr int IMG_NORM_AUTO = 2;   ///< @brief Auto-detect normalization.
 
 /// @brief Normalize matrix values to [0, 1] range.
 /// @param in Input matrix.

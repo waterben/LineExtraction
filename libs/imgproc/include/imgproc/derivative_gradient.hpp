@@ -40,15 +40,15 @@ template <class IT = uchar,
           template <class, class> class MO = Magnitude,
           template <class, class> class DO = Direction>
 class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
-  GO<IT, GT> derivative_;  ///< Derivative operator instance.
+  GO<IT, GT> derivative_;  ///< @brief Derivative operator instance.
 
-  mutable cv::Mat_<GT> gx_;   ///< Cached X-gradient.
-  mutable cv::Mat_<GT> gy_;   ///< Cached Y-gradient.
-  mutable cv::Mat_<MT> mag_;  ///< Cached magnitude (lazy).
-  mutable cv::Mat_<DT> dir_;  ///< Cached direction (lazy).
+  mutable cv::Mat_<GT> gx_;   ///< @brief Cached X-gradient.
+  mutable cv::Mat_<GT> gy_;   ///< @brief Cached Y-gradient.
+  mutable cv::Mat_<MT> mag_;  ///< @brief Cached magnitude (lazy).
+  mutable cv::Mat_<DT> dir_;  ///< @brief Cached direction (lazy).
 
-  mutable bool mag_done_;  ///< True if magnitude has been computed.
-  mutable bool dir_done_;  ///< True if direction has been computed.
+  mutable bool mag_done_;  ///< @brief True if magnitude has been computed.
+  mutable bool dir_done_;  ///< @brief True if direction has been computed.
 
  public:
   typedef IT img_type;               ///< Input image pixel type.

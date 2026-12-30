@@ -58,9 +58,9 @@ class ConsoleAppInterface {
   virtual int run() = 0;
 
  private:
-  std::string name_{};            ///< Application name.
-  std::string description_{};     ///< Application description.
-  std::string version_{"1.0.0"};  ///< Application version.
+  std::string name_{};            ///< @brief Application name.
+  std::string description_{};     ///< @brief Application description.
+  std::string version_{"1.0.0"};  ///< @brief Application version.
 };
 
 }  // namespace lsfm
