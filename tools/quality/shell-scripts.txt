@@ -26,3 +26,4 @@ tools/scripts/setup_mdb_dataset.sh
 tools/scripts/setup_wireframe.sh
 tools/scripts/setup_york_urban.sh
 tools/scripts/setup_york_urban_lines.sh
+tools/scripts/find_finite_math_loops.sh

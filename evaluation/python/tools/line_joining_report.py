@@ -100,8 +100,8 @@ JOINING: tuple[tuple[str, Step], ...] = (
     ("with distance_error 1", _continuity_close),
     ("with the gradient, threshold 10", _continuity_gradient(10)),
     ("with the gradient, threshold 50", _continuity_gradient(50)),
-    ("LineConnect", _connect(2)),
-    ("LineConnect, max_distance 1", _connect(1)),
+    ("LineConnect", _connect(1)),
+    ("LineConnect, max_distance 2", _connect(2)),
     ("LineConnect, max_distance 3", _connect(3)),
 )
 

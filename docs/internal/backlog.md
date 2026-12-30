@@ -59,17 +59,6 @@ included. These are the places where one is missing.
 - **Color edges add less than in the thesis.** The information gain of color over
   gray edges is 0.3 to 2.1 points lower, and no change since the thesis release
   explains it for Canny ([measured](../results/thesis-tables.md)).
-- **`eval_performance` names its rows by file name.** The Middlebury images are all
-  called `im0.png` and overwrite each other's values, so
-  `tools/scripts/prepare_mdb_benchmark.sh` renames the downloaded copies.
-- **`FdcGenericLR` with its default offset.** `pos` is -1, so the left and the right half
-  read the same two rows. `createGenericLRFdc` passes 2.
-- **Gradient types in Python.** `FdcLBD` and `FdcGenericLR` take an array of another type
-  than their own and read it as theirs, without an error.
-- **`LineConnect`.** It joins two lines that do not lie on one line, and returns the line
-  between their far ends
-  ([measured](../results/line-joining.md)).
-
 ## Line Analyzer migration
 
 After the web Line Analyzer release, adapt both apps during the transition so the

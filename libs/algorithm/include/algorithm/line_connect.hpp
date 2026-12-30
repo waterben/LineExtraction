@@ -37,7 +37,7 @@ class LineConnect : public ValueManager {
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.
-  LineConnect() : ValueManager(), max_radius_(15), accuracy_(2), threshold_(10), max_angle_(0), max_distance_(2) {
+  LineConnect() : ValueManager(), max_radius_(15), accuracy_(2), threshold_(10), max_angle_(0), max_distance_(1) {
     init();
   }
 
@@ -48,7 +48,7 @@ class LineConnect : public ValueManager {
   /// @param max_angle Maximum angle difference in degrees between two segments
   ///        to consider connection. 0 disables the check (default).
   /// @param max_distance Largest distance of an endpoint from the joined line.
-  LineConnect(FT max_radius, FT accuracy, FT threshold, FT max_angle = 0, FT max_distance = 2)
+  LineConnect(FT max_radius, FT accuracy, FT threshold, FT max_angle = 0, FT max_distance = 1)
       : ValueManager(),
         max_radius_(max_radius),
         accuracy_(accuracy),
@@ -273,7 +273,9 @@ class LineConnect : public ValueManager {
   /// @param q Second point.
   /// @return Euclidean distance.
   static FT distance(const typename LineSegmentType::point_type& p, const typename LineSegmentType::point_type& q) {
-    return std::hypot(getX(q) - getX(p), getY(q) - getY(p));
+    // not std::hypot, which is slow and here needs no guard against overflow
+    const FT dx = getX(q) - getX(p), dy = getY(q) - getY(p);
+    return std::sqrt(dx * dx + dy * dy);
   }
 
   /// @brief Sample gradient magnitude along a straight path between two points.

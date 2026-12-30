@@ -41,8 +41,10 @@ it also joins across a longer gap where the mean magnitude along it reaches `thr
 A grid over the end points keeps it from comparing lines that are far apart.
 
 `LineMerge` is the older class with the same four tests and no grid. `LineConnect` is
-another one: it joins the two segments whose ends are within `max_radius` of each other
-with the strongest mean gradient between them.
+another one. It takes two segments for one line if all four end points are within
+`max_distance` (1 px) of the line between the two farthest ones. Of those whose nearest
+ends are within `max_radius` (15 px), it joins the two with the strongest mean gradient
+between these ends.
 
 ### The test against chance
 
@@ -63,9 +65,6 @@ The Line Analyzer has both as the tools "Join broken lines" and "Filter by signi
   frames of two windows.
 - `distance_error` 3 px also joins the two sides of a narrow bar into one slanted line.
   On photos, 1 px keeps the lines closer to the edges.
-- `LineConnect` does not test whether its two segments lie on one line. It joins them at
-  a corner too and returns the straight line between their far ends. `max_angle` lets
-  through parallel lines that lie beside each other.
 - `line_nfa_orientation` counts the gradient's side: a segment whose normal points against
   the gradient gets a low value. Pass it flipped as well and take the larger value.
 - A value depends on all the segments of the call, so values of two calls do not compare.

@@ -232,7 +232,7 @@ gap is strong enough.
 | `accuracy` | 2 | Sampling step along the connecting path (pixels) |
 | `threshold` | 10 | Minimum average gradient magnitude |
 | `max_angle` | 0 | Maximum angle difference in degrees (0 = disabled) |
-| `max_distance` | 2 | Maximum distance of an endpoint from the joined line (pixels) |
+| `max_distance` | 1 | Maximum distance of an endpoint from the joined line (pixels) |
 
 Two segments qualify if their nearest endpoints are at most `max_radius` apart and
 all four endpoints lie within `max_distance` of the line through the two that are
