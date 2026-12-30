@@ -1,9 +1,9 @@
 ---
 question: How long do the algorithms of the thesis take today, on the thesis' ZBook, and why are some slower?
-answer: Most methods take about as long as then or less. The splits and the NFA tests take longer, because two fixes make them do work they skipped. The line fits, the splits and the CUDA FFT looked slower than they are, because this measurement was built without the -O3 -ffast-math of the thesis, and its benchmarks also timed memory allocation. Release builds use these flags again.
+answer: Built with the compiler flags of the thesis, nearly every method takes about as long as then or less. Only the least-squares splits take clearly longer, up to 6 times, because a fix makes them keep to their error limit. The machine, the compiler version and Bazel instead of CMake make no difference.
 measured: 2026-12-30
-machine: HP ZBook Fury 15 G8, i7-11850H, 32 GB, RTX A3000 Laptop, Ubuntu 22.04, GCC 11.4, -c opt, OpenCV 4.12.0 without OpenCL, CUDA 12.9
-data: BSDS500 (500 images) and the left image of 27 Middlebury v3 scenes at quarter, half and full resolution
+machine: HP ZBook Fury 15 G8, i7-11850H, 32 GB, RTX A3000 Laptop, Ubuntu 22.04, GCC 11.4, OpenCV 4.12.0 without OpenCL, CUDA 12.9
+data: BSDS500 (500 images) and the left images of Middlebury v3 at quarter, half and full resolution
 program: evaluation/performance/src/main.cpp
 ---
 # Run Times Against the Thesis
@@ -18,15 +18,17 @@ OpenCV 3, so the Gradient rows below compare two machines. Since the thesis the 
 moved to C++20, fixed defects in the detectors and wrote the color morphological
 gradients anew, and OpenCV is now built by Bazel.
 
-The tables here were built with `-c opt`, which is `-O2` without fast-math, where the
-thesis used `-O3 -ffast-math`, and with benchmarks that timed more than the work. Both
-make today's code look slower than it is, by the amounts
-[below](#why-some-are-slower).
+The benchmarks ran in two rounds, since the first was built without the fast-math of the
+thesis and timed more than the work ([why](#why-some-are-slower)):
 
-A value is the mean of the images' means, in ms, and an image's mean is over 3
-runs. The thesis states no number of runs. All values are in
-[`runtime-per-dataset.csv`](../../evaluation/performance/tables/zbook-2026-12-30/runtime-per-dataset.csv),
-those of the thesis in
+| Benchmarks | Build | Runs | Middlebury scenes | Values |
+|---|---|---:|---:|---|
+| Split, Line fit, SegEval | `--config=release` | 10 | the thesis' 20 | [table](../../evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-dataset.csv) |
+| GPU Conv, GPU FFT | `--config=release` | 50 | the thesis' 20 | same table |
+| Gradient, Segment, LSD | `-c opt`: `-O2`, no fast-math | 3 | all 27 | [table](../../evaluation/performance/tables/zbook-2026-12-30/runtime-per-dataset.csv) |
+
+A value is the mean of the images' means, in ms. The thesis states 50 runs for its GPU
+tables and no number for the others. Its values are in
 [`thesis-runtime.csv`](../../evaluation/performance/tables/thesis-runtime.csv).
 
 ## Results
@@ -37,12 +39,12 @@ two times, itself the median over the four data sets. Above 1 is slower today.
 | Benchmark | Methods | Median now / thesis | Least | Most |
 |---|---:|---:|---:|---:|
 | Gradient | 28 | 0.52 | 0.09 | 1.19 |
-| GPU Conv | 12 | 1.06 | 0.80 | 1.33 |
-| GPU FFT | 3 | 50.93 | 0.94 | 115.20 |
+| GPU Conv | 12 | 1.02 | 0.67 | 1.24 |
+| GPU FFT | 3 | 0.90 | 0.60 | 0.97 |
 | Segment | 6 | 0.95 | 0.91 | 1.01 |
-| SegEval | 3 | 1.50 | 0.84 | 1.52 |
-| Line fit | 4 | 1.47 | 0.58 | 1.92 |
-| Split | 16 | 1.24 | 1.15 | 7.50 |
+| SegEval | 3 | 0.91 | 0.81 | 1.06 |
+| Line fit | 4 | 1.02 | 0.50 | 1.10 |
+| Split | 16 | 1.03 | 0.97 | 4.14 |
 | LSD | 19 | 0.99 | 0.63 | 1.18 |
 
 The thesis' rows with OpenCL have no value, since this OpenCV is built without it,
@@ -77,33 +79,19 @@ The methods whose ratio is below 0.75 or above 1.33, in ms, as thesis → now:
 | Gradient | RMG (3x3) | 62.640 → 11.931 | 120.940 → 25.573 | 471.932 → 100.862 | 1764.982 → 380.903 |
 | Gradient | RMG (5x5) | 527.752 → 41.789 | 1025.122 → 90.528 | 4006.871 → 366.143 | 15195.238 → 1411.340 |
 | Gradient | RCMG (3x3) | 105.740 → 23.893 | 219.280 → 54.200 | 866.868 → 217.718 | 3350.292 → 851.800 |
-| GPU FFT | FFT Cuda | 0.579 → 57.260 | 0.895 → 43.613 | 2.847 → 151.284 | 12.974 → 151.683 |
-| GPU FFT | FFT Cuda NT | 0.328 → 56.300 | 0.430 → 42.265 | 1.122 → 148.228 | 3.085 → 138.544 |
-| SegEval | NFA Binom | 0.951 → 1.435 | 1.407 → 2.097 | 5.346 → 8.298 | 20.092 → 27.028 |
-| SegEval | NFA Binom2 | 1.024 → 1.493 | 1.444 → 2.232 | 5.214 → 8.995 | 20.088 → 30.057 |
-| Line fit | RegressionFit | 0.052 → 0.113 | 0.103 → 0.200 | 0.406 → 0.773 | 1.378 → 2.519 |
-| Line fit | EigenFit | 0.055 → 0.111 | 0.107 → 0.189 | 0.419 → 0.799 | 1.438 → 2.750 |
-| Line fit | EigenCVFit | 0.969 → 0.533 | 1.638 → 0.944 | 6.021 → 3.512 | 19.751 → 11.444 |
-| Split | LSqr | 0.064 → 0.706 | 0.148 → 1.074 | 0.622 → 4.132 | 2.146 → 16.615 |
-| Split | ALSqr | 0.188 → 1.010 | 0.812 → 3.158 | 3.223 → 12.578 | 10.786 → 44.840 |
-| Split | PLSqr | 0.123 → 0.250 | 0.236 → 0.405 | 0.929 → 1.688 | 3.412 → 6.420 |
-| Split | PALSqr | 0.179 → 0.263 | 0.346 → 0.484 | 1.368 → 1.965 | 5.208 → 7.487 |
+| GPU Conv | Conv CPU 7 | 0.098 → 0.059 | 0.148 → 0.097 | 0.382 → 0.264 | 0.824 → 0.888 |
+| GPU FFT | FFT Cuda NT | 0.328 → 0.150 | 0.430 → 0.257 | 1.122 → 0.736 | 3.085 → 1.830 |
+| Line fit | EigenCVFit | 0.969 → 0.487 | 1.638 → 0.819 | 6.021 → 3.001 | 19.751 → 9.745 |
+| Split | LSqr | 0.064 → 0.374 | 0.148 → 0.564 | 0.622 → 2.418 | 2.146 → 9.407 |
+| Split | ALSqr | 0.188 → 0.580 | 0.812 → 1.919 | 3.223 → 7.640 | 10.786 → 25.914 |
+| Split | PLSqr | 0.123 → 0.178 | 0.236 → 0.300 | 0.929 → 1.250 | 3.412 → 4.623 |
 | LSD | Lsd HoughP | 25.308 → 15.479 | 46.590 → 27.854 | 160.392 → 104.411 | 515.052 → 391.090 |
-
-In this measurement `FFT Cuda` planned the transform again on every run. The benchmark
-now keeps the plan. With the plan kept, on the same machine
-([table](../../evaluation/performance/tables/zbook-2026-12-30/runtime-fft-plan-reuse.csv)):
-
-| Method | BSDS500 | MDB-Q | MDB-H | MDB-F |
-|---|---:|---:|---:|---:|
-| FFT Cuda | 0.579 → 0.506 | 0.895 → 0.951 | 2.847 → 3.075 | 12.974 → 24.149 |
-| FFT Cuda NT | 0.328 → 0.140 | 0.430 → 0.245 | 1.122 → 0.736 | 3.085 → 1.808 |
 
 ## Why some are slower
 
 The thesis' release was built again on the ZBook as it was then, with CMake, g++ 10.5,
 `-O3 -ffast-math -DNDEBUG`, OpenCV 4.7.0 and CUDA 11.5. It gives the thesis' times again,
-so neither the machine nor its system is a cause. In ms, 10 runs, BSDS500 / MDB-Q:
+so neither the machine nor its system is a cause. All in ms, 10 runs, BSDS500 / MDB-Q:
 
 | Method | Thesis | `-O3 -ffast-math`, as released | `-O3` | `-O2` |
 |---|---:|---:|---:|---:|
@@ -116,10 +104,29 @@ so neither the machine nor its system is a cause. In ms, 10 runs, BSDS500 / MDB-
 | EigenFit | 0.055 / 0.107 | 0.061 / 0.117 | 0.091 / 0.181 | 0.105 / 0.194 |
 | NFA Binom | 0.951 / 1.407 | 0.881 / 1.348 | 0.991 / 1.446 | 1.011 / 1.499 |
 
+**Build tool and compiler: no difference.** The same thesis code, built by CMake and by
+Bazel with the same compiler, flags and OpenCV, takes the same time. So does today's code
+with g++ 10 and 11. The least-squares splits differ because of their fix, which
+*with the fix* puts into the thesis' code:
+
+| Method | Thesis code, CMake | Thesis code, Bazel | Thesis code with the fix | Today, release | Today, safe |
+|---|---:|---:|---:|---:|---:|
+| LSqr | 0.071 / 0.147 | 0.073 / 0.157 | 0.391 / 0.581 | 0.374 / 0.569 | 0.525 / 0.794 |
+| ALSqr | 0.181 / 0.815 | 0.184 / 0.819 | 0.519 / 1.496 | 0.582 / 1.956 | 0.833 / 2.850 |
+| PLSqr | 0.122 / 0.229 | 0.124 / 0.234 | 0.178 / 0.301 | 0.179 / 0.289 | 0.250 / 0.396 |
+| PALSqr | 0.174 / 0.344 | 0.173 / 0.346 | 0.186 / 0.336 | 0.190 / 0.358 | 0.264 / 0.477 |
+| Ramer | 0.390 / 0.626 | 0.386 / 0.618 | 0.381 / 0.615 | 0.381 / 0.637 | 0.442 / 0.763 |
+| RegressionFit | 0.059 / 0.119 | 0.056 / 0.106 | has none | 0.057 / 0.102 | 0.105 / 0.196 |
+| EigenFit | 0.060 / 0.112 | 0.059 / 0.117 | has none | 0.059 / 0.116 | 0.108 / 0.198 |
+| NFA Binom | 0.889 / 1.317 | 0.877 / 1.294 | 1.280 / 1.760 | 0.912 / 1.322 | 0.908 / 1.315 |
+
+These are means of two or three runs of the program, the other methods are in
+[this table](../../evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-build.csv).
+
 **Compiler flags.** Fast-math makes the line fits and the least-squares splits 1.2 to 1.8
 times as fast; `-O3` over `-O2` adds little. `--config=release` uses both
-again. It keeps checks for NaN and infinity working, which costs nothing measurable but
-for `ALSqr` (1.12 ms against 0.92 on 100 images of BSDS500 on another machine). `--config=safe` is the variant
+again. It keeps checks for NaN and infinity working, which costs nothing measurable on
+the ZBook. `--config=safe` is the variant
 with `-O2` and strict floating point ([Build Modes](../BAZEL.md#build-modes)).
 
 **Fixes: the methods now do work they skipped.** Both are needed. The old and the new
@@ -150,21 +157,25 @@ splits are to keep every point within 1 px of its line:
   [89](https://github.com/waterben/LineExtraction/pull/89)). On a filled rectangle
   the thesis release's detector covers 501 of the 960 edge pixels, today's 957.
 
+**Not explained: `ALSqr`.** Today's code takes 12 % longer on BSDS500 and 31 % on MDB-Q
+than the thesis' code with the same fix. It does 1 to 2 % more fits, on segments that are
+slightly longer. The compiler version, the loop that checks the distances and the
+computation of a line's direction are not the cause.
+
 **What the benchmarks timed.** The thesis' benchmarks of the splits, line fits, NFA tests
-and GPU transfers kept their output between the runs. Today's allocated it anew inside
-the timed part, until this was found here. On the full-resolution images that is the
-likely reason why `FFT Cuda` with its plan kept took 24 ms against 13: the transform
-itself is faster than then, 1.8 ms against 3.1.
+and GPU transfers kept their output between the runs. Later ones allocated it anew inside
+the timed part, until [184](https://github.com/waterben/LineExtraction/pull/184). On the
+full-resolution images `FFT Cuda` took 24 ms with the allocation
+([table](../../evaluation/performance/tables/zbook-2026-12-30/runtime-fft-plan-reuse.csv))
+and takes 12 without.
 
 **CUDA FFT.** The thesis' benchmark planned the transform on every run too, but with CUDA
-11.5 a plan takes 0.18 ms on BSDS500. With CUDA 12.9 a run that plans takes about 57 ms.
-Keep the plan, `cv::cuda::createDFT`, when a program transforms more than one image.
+11.5 a plan takes 0.18 ms on BSDS500. With CUDA 12.9 a run that plans takes 44 to 146 ms.
+The benchmark now keeps the plan. Do the same, with `cv::cuda::createDFT`, in a program
+that transforms more than one image.
 
 **Number of runs.** `Conv CPU 3` looks slower with few runs. The thesis' release takes
-0.026 ms on BSDS500 with 50 runs, which the thesis used for the GPU tables, and 0.045
-with 3, as here.
-
-**Images.** The thesis used 20 Middlebury scenes per size, this measurement all 27.
+0.026 ms on BSDS500 with 50 runs and 0.045 with 3.
 
 The "Dir" methods of the non-maxima suppression, which the thesis' tables do not
 list, scatter a lot between runs on this machine; read their means with care.
@@ -189,6 +200,9 @@ build of the library had this. The same ZBook measured both, before the fix
 | LSD | Lsd HoughP | 27.751 → 15.479 | 48.617 → 27.854 | 174.960 → 104.411 | 600.500 → 391.090 |
 | LSD | Lsd Hough | 79.745 → 59.868 | 155.479 → 118.197 | 571.416 → 432.395 | 2106.485 → 1671.930 |
 
+Both were built with `-c opt` and ran 3 times or more, so they compare with each other and not
+with the release build above.
+
 The methods that spend their time outside OpenCV, such as the splits, the edge
 segment detection and the line fits, did not change.
 
@@ -211,11 +225,25 @@ bazel run //evaluation/python:runtime_summary -- compare \
 ```
 
 The GPU benchmarks, `-f "GPU Conv"` and `-f "GPU FFT"`, run in a build with
-[CUDA](../BAZEL.md#cuda), here with `-r 3`.
-
-The tables above were built with `-c opt` in place of `--config=release`, at
+[CUDA](../BAZEL.md#cuda), with `-r 50`. Split, Line fit and SegEval ran with `-r 10`, and
+the first round with `-c opt` in place of `--config=release`, at
 [181](https://github.com/waterben/LineExtraction/pull/181).
 
-The thesis' release is the tag `pre-release-0.1.0-submission-2025-08-05`, built by its
-own CMake files with the compiler and flags named above. For the old splits and NFA test
-in today's code, take their statements from that tag.
+The thesis' 20 scenes are Adirondack, Australia, Bicycle2, Classroom2, Crusade, Djembe,
+Hoops, Jadeplant, Livingroom, Motorcycle, Newkuba, Piano, Pipes, Plants, Playroom,
+Playtable, Recycle, Shelves, Staircase and Vintage.
+
+The other builds of today's code:
+
+```bash
+bazel build --config=safe //evaluation/performance:eval_performance
+bazel build --config=release --repo_env=CC=/usr/bin/gcc-10 --repo_env=CXX=/usr/bin/g++-10 \
+  //evaluation/performance:eval_performance
+```
+
+The thesis' release is the tag `pre-release-0.1.0-submission-2025-08-05`, built by its own
+CMake files with the compiler, flags and libraries named above. Its line fit, SegEval and
+GPU tests have to be registered again. For Bazel, it was compiled with
+`-fPIC -Wno-write-strings -O3 -ffast-math -DNDEBUG -std=gnu++17`. The fixes put into it are
+the changes of [133](https://github.com/waterben/LineExtraction/pull/133) to `split.hpp`
+and `nfa.hpp`.
