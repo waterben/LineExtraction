@@ -149,8 +149,8 @@ class FileCVPerformanceDataProvider : public CVPerformanceDataProvider {
  private:
   /// @brief A discovered image and the name its data goes by.
   struct File {
-    std::filesystem::path path;  ///< Path of the image file
-    std::string name;            ///< Name of its data
+    std::filesystem::path path;  ///< @brief Path of the image file
+    std::string name;            ///< @brief Name of its data
   };
 
   /// @brief Name an image found below a parsed folder.
