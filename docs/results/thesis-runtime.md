@@ -177,6 +177,11 @@ that transforms more than one image.
 **Number of runs.** `Conv CPU 3` looks slower with few runs. The thesis' release takes
 0.026 ms on BSDS500 with 50 runs and 0.045 with 3.
 
+**Small differences.** `Lsd Burns`, `Lsd Burns NMS` and `Lsd Hough` take 1.1 to 1.2 times as
+long, measured without fast-math, whose share is not known. `Conv Cuda` with 3, 7 and 15
+taps takes 1.1 to 1.2 times as long in the median, and less on BSDS500. The cause is not
+known; its times also shift with what ran on the GPU before.
+
 The "Dir" methods of the non-maxima suppression, which the thesis' tables do not
 list, scatter a lot between runs on this machine; read their means with care.
 
