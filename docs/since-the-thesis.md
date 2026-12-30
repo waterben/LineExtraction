@@ -99,10 +99,12 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
 - **`LsdHough` and `LsdLd`** search for edges across a line instead of along it, and find
   more of its length. **`LsdLdES`** had the same defect, and did not
   compile with the Hough transform ([83](https://github.com/waterben/LineExtraction/pull/83),
-  [89](https://github.com/waterben/LineExtraction/pull/89)). `LsdHoughP` no longer loses
+  [89](https://github.com/waterben/LineExtraction/pull/89),
+  [measured](results/detector-fixes.md)). `LsdHoughP` no longer loses
   parts of edges ([83](https://github.com/waterben/LineExtraction/pull/83)).
 - **`LsdEL` with its test against chance** keeps more lines: at a break, it dropped the
-  part in front ([133](https://github.com/waterben/LineExtraction/pull/133)).
+  part in front ([133](https://github.com/waterben/LineExtraction/pull/133),
+  [measured](results/detector-fixes.md)).
 - **`LsdFBW`** uses an angle tolerance that is set after its construction
   ([135](https://github.com/waterben/LineExtraction/pull/135)).
 - **`LsdEP`** returns every line with its bright side on the same side as the other

@@ -75,3 +75,14 @@ cc_binary(
         "@opencv",
     ],
 )
+
+cc_binary(
+    name = "detector_length_eval",
+    srcs = ["src/detector_length_eval.cpp"],
+    copts = LE_COPTS_COMPAT,
+    deps = [
+        "//libs/algorithm:lib_algorithm",
+        "//libs/lsd:lib_lsd",
+        "@opencv",
+    ],
+)
