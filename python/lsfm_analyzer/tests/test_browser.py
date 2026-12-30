@@ -1537,6 +1537,17 @@ class TestWorkspace:
         expect(_part(page, "full")).to_be_checked()
         assert self.bounds(page) == before
 
+    @pytest.mark.parametrize("width", [1200, 1400])
+    def test_the_plot_fits_its_pane(self, page: Page, width: int) -> None:
+        page.set_viewport_size({"width": width, "height": 900})
+        _load(page)
+        _row(page, 0).click()
+        expect(_part(page, "profile")).to_have_attribute("data-line", "0")
+        _settled(page)
+
+        pane = page.locator("#view-profile")
+        assert pane.evaluate("pane => pane.scrollHeight - pane.clientHeight") == 0
+
     def test_splitters_use_the_same_limits_and_keep_state(
         self, page: Page, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -3853,9 +3864,11 @@ class TestSurface:
         # neither a press without the button nor a turn past the top does more
         page.mouse.move(*middle)
         expect(surface).to_have_attribute("data-view", "5,50")
+        # within the window: outside it Firefox reports the pointer at its corner,
+        # so the drag starts at the top of the plot, which is low in the page
+        page.mouse.move(middle[0], box["y"] + 5)
         page.mouse.down()
-        # within the window: outside it Firefox reports the pointer at its corner
-        page.mouse.move(middle[0], middle[1] + 100, steps=2)
+        page.mouse.move(middle[0], box["y"] + 95, steps=2)
         page.mouse.up()
         expect(surface).to_have_attribute("data-view", "5,90")
 

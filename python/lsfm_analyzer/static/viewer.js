@@ -9119,7 +9119,9 @@ ${VALUES_STYLE}${PROFILE_STYLE}
   .shown-view .position input { min-width: 8ch; }
 ${SURFACE_STYLE}${EVALUATION_STYLE}
   .controls .list > * { min-width: calc(44px * var(--columns)); }
-  .shown-view canvas { width: 100%; flex: 1 0 100px; cursor: default; }
+  /* without a set minimum, a canvas is no lower than its drawn shape */
+  .shown-view canvas { width: 100%; flex: 1 0 100px; min-height: 100px; }
+  .shown-view canvas { cursor: default; }
   .shown-view canvas.surface { cursor: grab; touch-action: none; }
   .pointer { min-height: 1.4em; font-variant-numeric: tabular-nums; }
   .controls-shared > * { margin: 0 0 8px; }
