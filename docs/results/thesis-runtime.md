@@ -1,6 +1,6 @@
 ---
 question: How long do the algorithms of the thesis take today, on the thesis' ZBook, and why are some slower?
-answer: Built with the compiler flags of the thesis, nearly every method takes about as long as then or less. Only the least-squares splits take clearly longer, up to 6 times, because a fix makes them keep to their error limit. The machine, the compiler version and Bazel instead of CMake make no difference.
+answer: Built with fast-math, as the thesis was, nearly every method takes about as long as then or less. Only the least-squares splits take clearly longer, up to 6 times, because a fix makes them keep to their error limit. The machine, the compiler version and Bazel instead of CMake make no difference.
 measured: 2026-12-30
 machine: HP ZBook Fury 15 G8, i7-11850H, 32 GB, RTX A3000 Laptop, Ubuntu 22.04, GCC 11.4, OpenCV 4.12.0 without OpenCL, CUDA 12.9
 data: BSDS500 (500 images) and the left images of Middlebury v3 at quarter, half and full resolution
@@ -20,7 +20,7 @@ gradients anew, and OpenCV is now built by Bazel.
 
 Every benchmark is built with `--config=release`, which has the fast-math of the thesis, and
 uses the thesis' 20 Middlebury scenes. Splits, line fits and NFA tests ran 10 times, the GPU
-benchmarks 50 times, and Gradient, Segment, LSD, NMS, Threshold and SPE 3 times. All values
+benchmarks 50 times, and Gradient, Segment, LSD, NMS, Threshold and SPE 3 times, built without CUDA. All values
 are in [this table](../../evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-dataset.csv).
 A value is the mean of the images' means, in ms. The thesis states 50 runs for its GPU
 tables and no number for the others. Its values are in
@@ -39,7 +39,7 @@ two times, itself the median over the four data sets. Above 1 is slower today.
 | Segment | 6 | 0.87 | 0.84 | 0.93 |
 | SegEval | 3 | 0.91 | 0.81 | 1.06 |
 | Line fit | 4 | 1.02 | 0.50 | 1.10 |
-| Split | 16 | 1.03 | 0.97 | 4.14 |
+| Split | 16 | 1.03 | 0.97 | 3.99 |
 | LSD | 19 | 0.92 | 0.62 | 1.30 |
 
 The thesis' rows with OpenCL have no value, since this OpenCV is built without it,
@@ -76,9 +76,8 @@ The methods whose ratio is below 0.75 or above 1.33, in ms, as thesis → now:
 | GPU Conv | Conv CPU 7 | 0.098 → 0.059 | 0.148 → 0.097 | 0.382 → 0.264 | 0.824 → 0.888 |
 | GPU FFT | FFT Cuda NT | 0.328 → 0.150 | 0.430 → 0.257 | 1.122 → 0.736 | 3.085 → 1.830 |
 | Line fit | EigenCVFit | 0.969 → 0.487 | 1.638 → 0.819 | 6.021 → 3.001 | 19.751 → 9.745 |
-| Split | LSqr | 0.064 → 0.374 | 0.148 → 0.564 | 0.622 → 2.418 | 2.146 → 9.407 |
-| Split | ALSqr | 0.188 → 0.580 | 0.812 → 1.919 | 3.223 → 7.640 | 10.786 → 25.914 |
-| Split | PLSqr | 0.123 → 0.178 | 0.236 → 0.300 | 0.929 → 1.250 | 3.412 → 4.623 |
+| Split | LSqr | 0.064 → 0.354 | 0.148 → 0.537 | 0.622 → 2.344 | 2.146 → 9.023 |
+| Split | ALSqr | 0.188 → 0.521 | 0.812 → 1.588 | 3.223 → 6.095 | 10.786 → 20.855 |
 | LSD | Lsd HoughP | 25.308 → 15.543 | 46.590 → 26.420 | 160.392 → 99.794 | 515.052 → 373.078 |
 
 ## Why some are slower
@@ -119,8 +118,8 @@ These are means of two or three runs of the program, the other methods are in
 
 **Compiler flags.** Fast-math makes the line fits and the least-squares splits 1.2 to 1.8
 times as fast; `-O3` over `-O2` adds little. `--config=release` uses both
-again. It keeps checks for NaN and infinity working, which costs nothing measurable on
-the ZBook. `--config=safe` is the variant
+again. It keeps checks for NaN and infinity working. That costs nothing measurable,
+except where a loop takes the largest of many values, as [`ALSqr`](#alsqr) did. `--config=safe` is the variant
 with `-O2` and strict floating point ([Build Modes](../BAZEL.md#build-modes)).
 
 **Fixes: the methods now do work they skipped.** Both are needed. The old and the new
@@ -137,8 +136,8 @@ splits are to keep every point within 1 px of its line:
 - **Least-squares splits.** The thesis' code computed the largest distance of a point from
   its line and dropped the result, so it never split for that distance
   ([133](https://github.com/waterben/LineExtraction/pull/133)). Now a line is searched for
-  until it fits, which takes longer and gives fewer segments. The search now stops at the
-  first point that is too far off, with the same segments: `LSqr` took 0.93 ms before
+  until it fits, which takes longer and gives fewer segments. The search now stops soon
+  after the first point that is too far off, with the same segments: `LSqr` took 0.93 ms before
   that, `ALSqr` 1.31.
 - **NFA Binom** and **Binom2**. A condition that was always true tested only the part
   behind a gap again, not the part in front
@@ -151,10 +150,32 @@ splits are to keep every point within 1 px of its line:
   [89](https://github.com/waterben/LineExtraction/pull/89)). On a filled rectangle
   the thesis release's detector covers 501 of the 960 edge pixels, today's 957.
 
-**Not explained: `ALSqr`.** Today's code takes 12 % longer on BSDS500 and 31 % on MDB-Q
-than the thesis' code with the same fix. It does 1 to 2 % more fits, on segments that are
-slightly longer. The compiler version, the loop that checks the distances and the
-computation of a line's direction are not the cause.
+### ALSqr
+
+**A check that was not vectorized.** With the same fix, the thesis' code took less
+time than today's `ALSqr`: 0.519 ms against 0.582 on BSDS500 and 1.496 against 1.956 on MDB-Q.
+The cause is `-fno-finite-math-only`, which the thesis did not have. The thesis' code takes the
+largest distance of a window, and GCC vectorizes that loop only with finite math: in a test
+program outside the repository, this flag alone made it take about 1.4 times as long. Today's
+code stopped at the first far point, which GCC never vectorizes. It now checks 32 points at a
+time, which GCC does vectorize. The line's direction is also computed without a call to
+`hypot`, which mostly helps `LSqr`. The segments are the same. On the ZBook, in ms, BSDS500 /
+MDB-Q, each version built from the same commit and run twice with 3 runs:
+
+| Method | Before | After |
+|---|---:|---:|
+| LSqr | 0.364 / 0.553 | 0.354 / 0.537 |
+| ALSqr | 0.582 / 1.966 | 0.521 / 1.588 |
+| PLSqr | 0.184 / 0.281 | 0.183 / 0.280 |
+| PALSqr | 0.191 / 0.343 | 0.192 / 0.318 |
+| Ramer | 0.383 / 0.644 | 0.373 / 0.638 |
+
+`Ramer` uses neither and shows the scatter between runs. The rows of `LSqr`, `ALSqr`, `PLSqr`
+and `PALSqr` under [Results](#results) are the ones after the change
+([table](../../evaluation/performance/tables/zbook-2026-12-30-release/runtime-split-speedups.csv));
+the other tables of this section are from before it.
+
+### Other causes
 
 **What the benchmarks timed.** The thesis' benchmarks of the splits, line fits, NFA tests
 and GPU transfers kept their output between the runs. Later ones allocated it anew inside

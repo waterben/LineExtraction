@@ -135,18 +135,18 @@ Split,ExtRamer,0.410,0.668,2.655,9.835
 Split,ExtRamer +m,0.435,0.701,2.737,10.198
 Split,ExtRamer +es,0.461,0.772,3.105,12.606
 Split,ExtRamer +m+es,0.524,0.904,3.559,14.439
-Split,LSqr,0.374,0.564,2.418,9.407
+Split,LSqr,0.354,0.537,2.344,9.023
 Split,LSqr +p,0.340,0.521,2.158,8.709
-Split,ALSqr,0.580,1.919,7.640,25.914
+Split,ALSqr,0.521,1.588,6.095,20.855
 Split,PRamer,0.149,0.236,1.102,4.151
 Split,PRamer +m,0.155,0.237,1.104,4.204
 Split,PExtRamer,0.154,0.253,1.091,4.215
 Split,PExtRamer +m,0.152,0.244,1.129,4.149
 Split,PExtRamer +es,0.239,0.381,1.664,7.408
 Split,PExtRamer +m+es,0.238,0.376,1.702,7.604
-Split,PLSqr,0.178,0.300,1.250,4.623
+Split,PLSqr,0.183,0.280,1.219,4.447
 Split,PLSqr +p,0.170,0.278,1.182,4.282
-Split,PALSqr,0.188,0.345,1.421,5.169
+Split,PALSqr,0.192,0.318,1.387,4.999
 Threshold,Otsu_G,0.382,1.078,3.719,13.102
 Threshold,Otsu_LTiles4,0.231,0.390,1.142,4.359
 Threshold,Otsu_LTiles10,0.189,0.339,0.820,3.002
