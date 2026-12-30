@@ -41,13 +41,17 @@ namespace python {
 // ============================================================================
 
 /// @brief Trampoline enabling Python subclassing of FilterI<IT>.
+///
+/// Every override looks up the name the method has in Python, not its C++ name.
 /// @tparam IT Input image pixel type
 template <class IT>
 class PyFilterI : public FilterI<IT> {
  public:
-  using FilterI<IT>::FilterI;
+  PyFilterI() = default;
 
-  Range<IT> intensityRange() const override { PYBIND11_OVERRIDE_PURE(Range<IT>, FilterI<IT>, intensityRange); }
+  Range<IT> intensityRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<IT>, FilterI<IT>, "intensity_range", intensityRange);
+  }
 
   void process(const cv::Mat& img) override { PYBIND11_OVERRIDE_PURE(void, FilterI<IT>, process, img); }
 
@@ -60,11 +64,14 @@ class PyFilterI : public FilterI<IT> {
 template <class IT, class GT, class MT, class DT>
 class PyGradientI : public GradientI<IT, GT, MT, DT> {
   using Base = GradientI<IT, GT, MT, DT>;
+  using GradientRange = typename Base::GradientRange;
 
  public:
-  using Base::Base;
+  PyGradientI() = default;
 
-  Range<IT> intensityRange() const override { PYBIND11_OVERRIDE_PURE(Range<IT>, Base, intensityRange); }
+  Range<IT> intensityRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<IT>, Base, "intensity_range", intensityRange);
+  }
 
   void process(const cv::Mat& img) override { PYBIND11_OVERRIDE_PURE(void, Base, process, img); }
 
@@ -74,11 +81,27 @@ class PyGradientI : public GradientI<IT, GT, MT, DT> {
 
   cv::Mat magnitude() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, Base, magnitude); }
 
-  Range<MT> magnitudeRange() const override { PYBIND11_OVERRIDE_PURE(Range<MT>, Base, magnitudeRange); }
+  Range<MT> magnitudeRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<MT>, Base, "magnitude_range", magnitudeRange);
+  }
+
+  MT magnitudeThreshold(double val) const override {
+    PYBIND11_OVERRIDE_NAME(MT, Base, "magnitude_threshold", magnitudeThreshold, val);
+  }
 
   cv::Mat direction() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, Base, direction); }
 
-  Range<DT> directionRange() const override { PYBIND11_OVERRIDE_PURE(Range<DT>, Base, directionRange); }
+  Range<DT> directionRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<DT>, Base, "direction_range", directionRange);
+  }
+
+  cv::Mat gx() const override { PYBIND11_OVERRIDE(cv::Mat, Base, gx); }
+
+  cv::Mat gy() const override { PYBIND11_OVERRIDE(cv::Mat, Base, gy); }
+
+  GradientRange gradientRange() const override {
+    PYBIND11_OVERRIDE_NAME(GradientRange, Base, "gradient_range", gradientRange);
+  }
 };
 
 /// @brief Trampoline enabling Python subclassing of LaplaceI<IT,LT>.
@@ -87,9 +110,11 @@ class PyLaplaceI : public LaplaceI<IT, LT> {
   using Base = LaplaceI<IT, LT>;
 
  public:
-  using Base::Base;
+  PyLaplaceI() = default;
 
-  Range<IT> intensityRange() const override { PYBIND11_OVERRIDE_PURE(Range<IT>, Base, intensityRange); }
+  Range<IT> intensityRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<IT>, Base, "intensity_range", intensityRange);
+  }
 
   void process(const cv::Mat& img) override { PYBIND11_OVERRIDE_PURE(void, Base, process, img); }
 
@@ -99,7 +124,13 @@ class PyLaplaceI : public LaplaceI<IT, LT> {
 
   cv::Mat laplace() const override { PYBIND11_OVERRIDE_PURE(cv::Mat, Base, laplace); }
 
-  Range<LT> laplaceRange() const override { PYBIND11_OVERRIDE_PURE(Range<LT>, Base, laplaceRange); }
+  Range<LT> laplaceRange() const override {
+    PYBIND11_OVERRIDE_PURE_NAME(Range<LT>, Base, "laplace_range", laplaceRange);
+  }
+
+  LT laplaceThreshold(double val) const override {
+    PYBIND11_OVERRIDE_NAME(LT, Base, "laplace_threshold", laplaceThreshold, val);
+  }
 };
 
 // ============================================================================
@@ -423,6 +454,7 @@ void bind_filter_interface(py::module_& m, const std::string& suffix) {
                                                ".\n\n"
                                                "Subclass from Python or use concrete implementations.")
                                                   .c_str())
+      .def(py::init<>())
       .def("intensity_range", &FI::intensityRange, "Get the expected input image intensity range.")
       .def("process", &FI::process, py::arg("img"), "Process the input image through the filter.")
       .def("results", &FI::results, "Get all filter outputs as a dict of {name: FilterData}.")
@@ -440,6 +472,7 @@ void bind_gradient_interface(py::module_& m, const std::string& suffix) {
                                                    ".\n\n"
                                                    "Provides magnitude, direction, and derivative access.")
                                                       .c_str())
+      .def(py::init<>())
       .def("magnitude", &GI::magnitude, "Get the gradient magnitude image as numpy array.")
       .def("magnitude_range", &GI::magnitudeRange, "Get the expected magnitude value range.")
       .def("magnitude_threshold", &GI::magnitudeThreshold, py::arg("val"),
@@ -458,6 +491,7 @@ void bind_laplace_interface(py::module_& m, const std::string& suffix) {
   const std::string cls = "LaplaceI" + suffix;
 
   py::class_<LI, FI, PyLaplaceI<IT, LT>>(m, cls.c_str(), ("Abstract Laplacian filter interface" + suffix + ".").c_str())
+      .def(py::init<>())
       .def("laplace", &LI::laplace, "Get the Laplacian response image as numpy array.")
       .def("laplace_range", &LI::laplaceRange, "Get the expected Laplacian value range.")
       .def("laplace_threshold", &LI::laplaceThreshold, py::arg("val"),

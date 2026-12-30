@@ -6,7 +6,7 @@
 /// - NFA-validated vs unvalidated segments
 /// - Color-coded segment visualization
 ///
-/// @usage ./edge_seg [options]
+/// @usage bazel run //examples/thesis:thesis_edge_segment_examples -- [options]
 /// @see EvalApp for command-line options
 
 #include <edge/draw.hpp>

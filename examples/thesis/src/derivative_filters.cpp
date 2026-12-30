@@ -6,7 +6,7 @@
 /// - Laplacian response visualization
 /// - Writes results to ./results/chapter_02/
 ///
-/// @usage ./derivative_filters [image_path]
+/// @usage bazel run //examples/thesis:derivative -- [image_path]
 /// @param image_path Optional path to input image (default: windmill.jpg)
 /// @author Benjamin Wassermann
 

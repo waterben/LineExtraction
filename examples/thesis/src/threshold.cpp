@@ -9,7 +9,7 @@
 ///
 /// Generates comparison visualizations for thesis.
 ///
-/// @usage ./threshold [options]
+/// @usage bazel run -c opt //examples/thesis:thesis_imgproc_threshold_examples -- [options]
 /// @see EvalApp for command-line options
 
 #include <edge/nms.hpp>

@@ -333,7 +333,7 @@ python/
 
 - **`project_pybind_library`** (`imgproc_python_pybind`): Reusable C++ binding code linked by other modules
 - **`project_pybind_module`** (`le_imgproc`): The actual Python extension (`.so`)
-- **Trampoline classes**: Enable Python subclassing of `FilterI`, `GradientI`, `LaplaceI`
+- **Trampoline classes**: Enable Python subclassing of `FilterI`, `GradientI`, `LaplaceI`. Call `super().__init__()` and override methods under their Python names, such as `magnitude_range`
 - **Zero-copy conversion**: Uses `cvnp` for bidirectional `cv::Mat` ↔ numpy conversion
 - **Preset templates**: Each concrete class is instantiated for multiple type combinations
 

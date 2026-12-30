@@ -6,7 +6,7 @@
 /// - DoG = difference between consecutive blur levels
 /// - Writes results to ./results/chapter_02/
 ///
-/// @usage ./pyramid [image_path]
+/// @usage bazel run //examples/thesis:pyramid -- [image_path]
 /// @param image_path Optional path to input image (default: windmill.jpg)
 /// @author Benjamin Wassermann
 
