@@ -74,3 +74,16 @@ TEST(RayleighMode, TakesTheLastBin) {
 TEST(RayleighMode, IsZeroWithoutAPixelAboveZero) {
   EXPECT_EQ(lsfm::rayleighMode<float>(cv::Mat_<float>(8, 8, 0.0F)), 0.0F);
 }
+
+TEST(MatlabMath, SinCosAndAtan2TakeEveryPixel) {
+  const cv::Mat x = (cv::Mat_<float>(1, 3) << 0.0f, 1.0f, -2.0f), y = (cv::Mat_<float>(1, 3) << 1.0f, -1.0f, 0.5f);
+  cv::Mat s, c, a;
+  lsfm::sin<float>(x, s);
+  lsfm::cos<float>(x, c);
+  lsfm::atan2<float>(y, x, a);
+  for (int i = 0; i != 3; ++i) {
+    EXPECT_FLOAT_EQ(s.at<float>(i), std::sin(x.at<float>(i)));
+    EXPECT_FLOAT_EQ(c.at<float>(i), std::cos(x.at<float>(i)));
+    EXPECT_FLOAT_EQ(a.at<float>(i), std::atan2(y.at<float>(i), x.at<float>(i)));
+  }
+}

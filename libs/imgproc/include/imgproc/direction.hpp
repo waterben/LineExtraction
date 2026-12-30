@@ -12,6 +12,7 @@
 #include <imgproc/polar.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <utility/range.hpp>
+#include <utility/vector_math.hpp>
 
 #include <string>
 
@@ -34,7 +35,7 @@ struct Direction {
   /// @param gx X-direction gradient
   /// @param gy Y-direction gradient
   /// @return Direction angle in radians [-PI, PI]
-  inline static DT process(GT gx, GT gy) { return std::atan2(static_cast<DT>(gy), static_cast<DT>(gx)); }
+  inline static DT process(GT gx, GT gy) { return vmath::atan2(static_cast<DT>(gy), static_cast<DT>(gx)); }
 
   /// @brief Compute direction for arrays.
   /// @param gx Pointer to X-gradient array

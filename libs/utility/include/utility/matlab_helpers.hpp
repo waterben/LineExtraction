@@ -10,6 +10,7 @@
 #pragma once
 
 #include <opencv2/core/core.hpp>
+#include <utility/vector_math.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -894,7 +895,7 @@ void sin(const cv::Mat& src, cv::Mat& dst) {
     const T* psrc = src.ptr<T>(i);
     T* pdst = dst.ptr<T>(i);
     for (int j = 0; j < s.width; ++j) {
-      pdst[j] = sin(psrc[j]);
+      pdst[j] = vmath::sin(psrc[j]);
     }
   }
 }
@@ -945,7 +946,7 @@ void cos(const cv::Mat& src, cv::Mat& dst) {
     const T* psrc = src.ptr<T>(i);
     T* pdst = dst.ptr<T>(i);
     for (int j = 0; j < s.width; ++j) {
-      pdst[j] = cos(psrc[j]);
+      pdst[j] = vmath::cos(psrc[j]);
     }
   }
 }
@@ -1098,7 +1099,7 @@ void acos(const cv::Mat& src, cv::Mat& dst) {
     const T* psrc = src.ptr<T>(i);
     T* pdst = dst.ptr<T>(i);
     for (int j = 0; j < s.width; ++j) {
-      pdst[j] = acos(psrc[j]);
+      pdst[j] = vmath::acos(psrc[j]);
     }
   }
 }
@@ -1202,7 +1203,7 @@ void atan2(const cv::Mat& Y, const cv::Mat& X, cv::Mat& dst) {
     const T* pX = X.ptr<T>(i);
     T* pdst = dst.ptr<T>(i);
     for (int j = 0; j < s.width; ++j) {
-      pdst[j] = atan2(pY[j], pX[j]);
+      pdst[j] = vmath::atan2(pY[j], pX[j]);
     }
   }
 }

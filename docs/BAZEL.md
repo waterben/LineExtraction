@@ -173,9 +173,11 @@ times slower, and the thesis' tables were measured with `-O3 -ffast-math` too.
 value that lies on a threshold can fall on the other side. NaN and infinity keep
 working (`-fno-finite-math-only`), since the library marks missing values with them.
 With them, GCC does not vectorize some loops that take the largest or smallest of many
-floating-point values, and none that call functions such as `atan2` or `cos`
-([measured](results/finite-math.md)). Where a min or max loop matters, check blocks of
-values against a limit instead, as the least-squares splits do.
+floating-point values ([measured](results/finite-math.md)). Where such a loop matters,
+check blocks of values against a limit instead, as the least-squares splits do. It also
+keeps calls such as `atan2` or `cos` scalar, unless a loop uses
+`lsfm::vmath` (`utility/vector_math.hpp`), which the release build vectorizes with GCC on
+x86-64 and glibc 2.35 or newer.
 Dependencies such as OpenCV are compiled without fast-math. Use `--config=safe` where a
 result must not depend on the compiler's order of a sum, such as when two builds are
 compared bit by bit. `eval_performance` says at its start which build it is.

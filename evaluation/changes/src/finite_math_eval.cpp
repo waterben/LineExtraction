@@ -7,25 +7,35 @@
 /// @file finite_math_eval.cpp
 /// @brief Run time of loops GCC vectorizes only with finite math.
 ///
-/// Usage: finite_math_eval
+/// Usage: finite_math_eval [--segments] [image...]
 ///
 /// Times, on one thread, lsfm::Polar on 1024 x 1024 random gradients, which calls atan2,
 /// sin and cos on every pixel, and the line graph matcher on 1000 random segments, which
-/// takes the largest value over the segments around each one. It prints the fastest of the
-/// runs. Build the program once with --config=release and once with
-/// '--per_file_copt=^//.*@-ffinite-math-only' added, and compare. tools/scripts/find_finite_math_loops.sh
-/// lists the loops that differ.
+/// takes the largest value over the segments around each one. With images it also times the
+/// two phase congruency Laplacian detectors on them, which call atan2 on every pixel, and
+/// counts their segments; with --segments it prints every segment instead of the times, to
+/// compare two builds. It prints the fastest of the runs.
+///
+/// Build the program with --config=release, and compare with a second build that has
+/// '--per_file_copt=^//.*@-DLSFM_NO_VECTOR_MATH' (the standard math calls) or
+/// '--per_file_copt=^//.*@-ffinite-math-only' added. tools/scripts/find_finite_math_loops.sh
+/// lists the loops GCC vectorizes only with finite math.
 
 #include <geometry/line.hpp>
 #include <imgproc/polar.hpp>
 #include <lfd/LineGraphMatcher.hpp>
 #include <lsd/line_graph.hpp>
+#include <lsd/lsd_el_variants.hpp>
 #include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <limits>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -57,10 +67,54 @@ void report(const char* name, Run run, int repeats = kRepeats) {
   std::printf("%-28s %7.2f ms\n", name, best);
 }
 
+std::vector<cv::Mat> readGray(const std::vector<std::string>& paths) {
+  std::vector<cv::Mat> images;
+  for (const auto& path : paths) {
+    images.push_back(cv::imread(path, cv::IMREAD_GRAYSCALE));
+    if (images.back().empty()) throw std::runtime_error("cannot read " + path);
+  }
+  return images;
+}
+
+/// @brief The time of one detector over all images and its segments, or the segments alone.
+template <class Detector>
+void detect(const char* name, const std::vector<cv::Mat>& images, bool print_segments) {
+  Detector detector;
+  std::size_t count = 0;
+  const auto all = [&] {
+    count = 0;
+    for (const auto& image : images) {
+      detector.detect(image);
+      count += detector.lineSegments().size();
+    }
+  };
+  if (!print_segments) {
+    report(name, all, 5);
+    std::printf("%-28s %7zu segments\n", name, count);
+    return;
+  }
+  for (std::size_t i = 0; i != images.size(); ++i) {
+    detector.detect(images[i]);
+    for (const auto& segment : detector.lineSegments()) {
+      const auto p = segment.startPoint(), q = segment.endPoint();
+      std::printf("%s %zu %.3f %.3f %.3f %.3f\n", name, i, static_cast<double>(p.x()), static_cast<double>(p.y()),
+                  static_cast<double>(q.x()), static_cast<double>(q.y()));
+    }
+  }
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) try {
   cv::setNumThreads(1);
+  const bool print_segments = argc > 1 && std::strcmp(argv[1], "--segments") == 0;
+  const auto images = readGray({argv + (print_segments ? 2 : 1), argv + argc});
+  using Variants = lsfm::ElVariants<double>;
+  if (print_segments) {
+    detect<Variants::Pclsq>("Pclsq", images, true);
+    detect<Variants::Pclsqf>("Pclsqf", images, true);
+    return 0;
+  }
   cv::RNG rng(1);
   cv::Mat dx(kSize, kSize, CV_32F), dy(kSize, kSize, CV_32F), phase, mag, x, y;
   rng.fill(dx, cv::RNG::UNIFORM, -255, 255);
@@ -85,5 +139,12 @@ int main() {
 
   // keeps the results in use
   std::printf("check: %.3f, %zu matches\n", cv::sum(x)[0] - cv::sum(dx)[0], matches);
+  if (!images.empty()) {
+    detect<Variants::Pclsq>("LsdEL Pclsq", images, false);
+    detect<Variants::Pclsqf>("LsdEL Pclsqf", images, false);
+  }
   return 0;
+} catch (const std::exception& error) {
+  std::fprintf(stderr, "%s\n", error.what());
+  return 1;
 }
