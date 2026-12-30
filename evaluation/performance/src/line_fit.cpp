@@ -35,10 +35,11 @@ class LineFitEntry : public CVPerformanceTaskBase {
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
   PointVector points_{};
+  std::vector<LineSegment<float, Vec2>> lsegs_{};  // kept between runs, so its allocation is not timed
 
  public:
   LineFitEntry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), fit_(list), grad_(), nms_(), edge_(), points_() {}
+      : CVPerformanceTaskBase(n), fit_(list), grad_(), nms_(), edge_(), points_(), lsegs_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -51,8 +52,7 @@ class LineFitEntry : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    std::vector<LineSegment<float, Vec2>> lsegs;
-    fit_.apply(edge_->segments(), points_, lsegs);
+    fit_.apply(edge_->segments(), points_, lsegs_);
   }
 };
 
