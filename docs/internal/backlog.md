@@ -58,8 +58,9 @@ included. These are the places where one is missing.
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
-  gray edges is 0.3 to 2.1 points lower, and no change since the thesis release
-  explains it for Canny ([measured](../results/thesis-tables.md)).
+  gray edges is 0.3 to 2.1 points lower. Neither gradient as it was in the thesis release
+  gives the thesis' values, so it takes the build or the images the thesis used to tell
+  why ([measured](../results/thesis-tables.md)).
 ## Line Analyzer migration
 
 After the web Line Analyzer release, adapt both apps during the transition so the
