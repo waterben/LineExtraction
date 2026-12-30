@@ -151,8 +151,10 @@ class MeanSamplesTest : public ::testing::Test {
     const FT mean = values.empty() ? 0 : sum / static_cast<FT>(values.size());
     const FT given = M::process(image, l, param);
     const FT with_variance = M::process(variance, image, l, param);
-    ASSERT_EQ(given, mean);
-    ASSERT_EQ(with_variance, mean);
+    // fast-math sums in another order, which moves the last digits
+    const FT tolerance = 16 * std::numeric_limits<FT>::epsilon() * std::abs(mean);
+    ASSERT_NEAR(given, mean, tolerance);
+    ASSERT_NEAR(with_variance, mean, tolerance);
     ASSERT_GE(variance, 0);
   }
 

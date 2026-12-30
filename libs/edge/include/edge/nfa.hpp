@@ -344,6 +344,8 @@ class NfaBinom : public ValueManager {
   void eval(const EdgeSegment& seg, const std::vector<FT>& dirVec, EdgeSegmentVector& v, std::vector<FT>& n) const {
     int l = static_cast<int>(seg.size() - 1);
     if (l < 1) return;
+    // too short to be accepted even with every step aligned, and so is each part of it
+    if (!(log_nfaNT(l, l, p_, logNT_) > log_e_)) return;
     int k;
     size_t pos;
 
@@ -901,6 +903,8 @@ class NfaBinom2 : public ValueManager {
   void eval(const EdgeSegment& seg, const std::vector<FT>& dirVec, EdgeSegmentVector& v, std::vector<FT>& n) const {
     int l = static_cast<int>(seg.size() - 1);
     if (l < 1) return;
+    // too short to be accepted even with every step aligned, and so is each part of it
+    if (!(log_nfa(l, l, p_, N_) > log_e_)) return;
     int k;
     size_t pos;
 

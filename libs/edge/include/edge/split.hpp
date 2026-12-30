@@ -833,6 +833,25 @@ inline FT distanceCheck(const Vec2<FT>& normal, const Vec2<FT>& line_point, cons
       normal, Vec2<FT>(static_cast<FT>(getX(point)) - line_point.x(), static_cast<FT>(getY(point)) - line_point.y()));
 }
 
+/// @brief Check that every point lies within a distance, and stop at the first that does not.
+/// The ends of a window lie furthest from its line most often, so they are checked first.
+/// @tparam PT Point type
+/// @tparam FT Floating point type of a distance
+/// @tparam DIST Type of the distance function
+/// @param beg First point, before end
+/// @param end End of the points
+/// @param limit Largest distance allowed
+/// @param distance Function that returns the distance of a point
+/// @return True if no distance is above the limit
+template <class PT, class FT, class DIST>
+inline bool allWithin(const PT* beg, const PT* end, FT limit, const DIST& distance) {
+  if (distance(*beg) > limit || distance(*(end - 1)) > limit) return false;
+  for (const PT* p = beg + 1; p < end - 1; ++p) {
+    if (distance(*p) > limit) return false;
+  }
+  return true;
+}
+
 template <class FT, class PT = Vec2i, bool LINE_MODE = true, class FIT = EigenFit<FT, PT>>
 class LeastSquareSplit : public ValueManager {
   FT dist_;
@@ -994,9 +1013,7 @@ class LeastSquareSplit : public ValueManager {
       pend = pbeg + min_len_;
 
       FIT::fit(pbeg, pend, line);
-      FT max_dist = 0;
-      for (; pbeg != pend; ++pbeg) max_dist = std::max(max_dist, distanceCheck(line, *pbeg));
-      if (max_dist <= dist_) break;
+      if (allWithin(pbeg, pend, dist_, [&](const PT& p) { return distanceCheck(line, p); })) break;
     }
 
     // nothing found
@@ -1024,17 +1041,14 @@ class LeastSquareSplit : public ValueManager {
 
     Vec2<FT> normal = Vec2<FT>::Zero();
     Vec2<FT> centroid = Vec2<FT>::Zero();
-    FT max_dist = 0;
     FT dist_norm = 0;
     for (; beg <= last; ++beg) {
       pbeg = pPoints + beg;
       pend = pbeg + min_len_;
 
       FIT::fit_unorm(pbeg, pend, getX(centroid), getY(centroid), getX(normal), getY(normal));
-      max_dist = 0;
       dist_norm = dist_ * l2_norm<FT>(normal);
-      for (; pbeg != pend; ++pbeg) max_dist = std::max(max_dist, distanceCheck(normal, centroid, *pbeg));
-      if (max_dist <= dist_norm) break;
+      if (allWithin(pbeg, pend, dist_norm, [&](const PT& p) { return distanceCheck(normal, centroid, p); })) break;
     }
 
     // nothing found
@@ -1277,15 +1291,12 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     const size_t last = end - static_cast<size_t>(min_len_);
 
     Line<FT> line;
-    FT max_dist = 0;
     for (; beg <= last; ++beg) {
       pbeg = pPoints + beg;
       pend = pbeg + min_len_;
 
       FIT::fit(pbeg, pend, line);
-      max_dist = 0;
-      for (; pbeg != pend; ++pbeg) max_dist = std::max(max_dist, distanceCheck(line, *pbeg));
-      if (max_dist <= dist_) break;
+      if (allWithin(pbeg, pend, dist_, [&](const PT& p) { return distanceCheck(line, p); })) break;
     }
 
     // nothing found
@@ -1304,9 +1315,7 @@ class AdaptiveLeastSquareSplit : public ValueManager {
       FIT::fit(pbeg, pend, line);
 
       // test if all points still fit
-      max_dist = 0;
-      for (const PT* ubeg = pbeg; ubeg != pend; ++ubeg) max_dist = std::max(max_dist, distanceCheck(line, *ubeg));
-      if (max_dist > dist_) break;
+      if (!allWithin(pbeg, pend, dist_, [&](const PT& p) { return distanceCheck(line, p); })) break;
     }
 
     out.push_back(EdgeSegment(beg, end2, seg.flags() & ES_REVERSE, id));

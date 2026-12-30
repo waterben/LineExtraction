@@ -28,14 +28,18 @@ All source files live in [src/](src/). The main entry point is [main.cpp](src/ma
 
 ```bash
 # Build
-bazel build //evaluation/performance:eval_performance
+bazel build --config=release //evaluation/performance:eval_performance
 
 # Run all benchmarks
-bazel run //evaluation/performance:eval_performance
+bazel run --config=release //evaluation/performance:eval_performance
 
 # Run with options (e.g., 50 repetitions, high priority, no show)
-bazel run //evaluation/performance:eval_performance -- -r 50 -hp -ns
+bazel run --config=release //evaluation/performance:eval_performance -- -r 50 -hp -ns
 ```
+
+Without `--config=release` the times say little: the default build is not optimized. The
+program prints which build it is, and warns when it is not the fastest one
+([Build Modes](../../docs/BAZEL.md#build-modes)).
 
 Every benchmark is registered; `-f <name>` runs one of them, such as `-f LSD`.
 The run times on the machine of the thesis are compared with its tables in
@@ -72,7 +76,7 @@ CUDA toolkit and an NVIDIA GPU ([CUDA](../../docs/BAZEL.md#cuda)):
 bazel test --//tools/bazel/features:cuda=true //evaluation/performance:test_cuda
 
 # The GPU benchmarks alone, printed to the console
-bazel run -c opt --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f GPU
+bazel run --config=release --//tools/bazel/features:cuda=true //evaluation/performance:eval_performance -- -lp -co -f GPU
 ```
 
 `./tools/scripts/detect_bazel_features.sh` turns the flag on for good on a

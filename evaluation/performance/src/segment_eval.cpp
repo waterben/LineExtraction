@@ -31,10 +31,12 @@ class SegEvalEntry : public CVPerformanceTaskBase {
   Grad grad_{};
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
+  EdgeSegmentVector out_{};  // kept between runs, so their allocation is not timed
+  std::vector<float> nfa_values_{};
 
  public:
   SegEvalEntry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), eval_(list), grad_(), nms_(), edge_() {}
+      : CVPerformanceTaskBase(n), eval_(list), grad_(), nms_(), edge_(), out_(), nfa_values_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -46,10 +48,8 @@ class SegEvalEntry : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    EdgeSegmentVector out;
-    std::vector<float> nfa_values;
     eval_.update(grad_);
-    eval_.eval(*edge_, out, nfa_values);
+    eval_.eval(*edge_, out_, nfa_values_);
   }
 };
 

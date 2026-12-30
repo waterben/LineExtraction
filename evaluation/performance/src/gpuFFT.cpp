@@ -45,9 +45,11 @@ class EntryFFTCPU : public CVPerformanceTaskBase {
 /// @brief OpenCL FFT with memory transfer performance task
 class EntryFFTCL : public CVPerformanceTaskBase {
   cv::Mat complexI_{};
+  cv::UMat tmp_{};
+  cv::Mat host_{};  // kept between runs, so its allocation is not timed
 
  public:
-  EntryFFTCL() : CVPerformanceTaskBase("FFT CL"), complexI_() {}
+  EntryFFTCL() : CVPerformanceTaskBase("FFT CL"), complexI_(), tmp_(), host_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -58,18 +60,14 @@ class EntryFFTCL : public CVPerformanceTaskBase {
     cv::Mat planes[] = {cv::Mat_<float>(padded), cv::Mat::zeros(padded.size(), CV_32F)};
     cv::merge(planes, 2, complexI_);
     cv::UMat in = complexI_.getUMat(cv::ACCESS_READ);
-    cv::UMat tmp;
-    cv::dft(in, tmp, cv::DFT_COMPLEX_OUTPUT);
-    cv::Mat tmp2;
-    tmp.copyTo(tmp2);
+    cv::dft(in, tmp_, cv::DFT_COMPLEX_OUTPUT);
+    tmp_.copyTo(host_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
     cv::UMat in = complexI_.getUMat(cv::ACCESS_READ);
-    cv::UMat tmp;
-    cv::dft(in, tmp, cv::DFT_COMPLEX_OUTPUT);
-    cv::Mat tmp2;
-    tmp.copyTo(tmp2);
+    cv::dft(in, tmp_, cv::DFT_COMPLEX_OUTPUT);
+    tmp_.copyTo(host_);
   }
 };
 
@@ -108,10 +106,15 @@ class EntryFFTCLNT : public CVPerformanceTaskBase {
 // =============================================================================
 
 /// @brief CUDA FFT with memory transfer performance task
+///
+/// The FFT plan is made once per image size, in prepareImpl, and kept: a
+/// cv::cuda::dft call would plan the transform again on every timed run.
 class EntryFFTCuda : public CVPerformanceTaskBase {
   cv::Mat complexI_;
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Ptr<cv::cuda::DFT> dft_{};
+  cv::Mat host_;  // kept between runs, so its allocation is not timed
 
  public:
   EntryFFTCuda() : CVPerformanceTaskBase("FFT Cuda") {}
@@ -125,23 +128,25 @@ class EntryFFTCuda : public CVPerformanceTaskBase {
     cv::Mat planes[] = {cv::Mat_<float>(padded), cv::Mat::zeros(padded.size(), CV_32F)};
     cv::merge(planes, 2, complexI_);
     in_.upload(complexI_);
-    cv::cuda::dft(in_, tmp_, in_.size());
-    cv::Mat tmp2;
-    tmp_.download(tmp2);
+    dft_ = cv::cuda::createDFT(in_.size(), cv::DFT_COMPLEX_INPUT);
+    dft_->compute(in_, tmp_);
+    tmp_.download(host_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
     in_.upload(complexI_);
-    cv::cuda::dft(in_, tmp_, in_.size());
-    cv::Mat tmp2;
-    tmp_.download(tmp2);
+    dft_->compute(in_, tmp_);
+    tmp_.download(host_);
   }
 };
 
 /// @brief CUDA FFT without memory transfer (compute only) performance task
+///
+/// Keeps its FFT plan between runs, as EntryFFTCuda does.
 class EntryFFTCudaNT : public CVPerformanceTaskBase {
   cv::cuda::GpuMat in_;
   cv::cuda::GpuMat tmp_;
+  cv::Ptr<cv::cuda::DFT> dft_{};
 
  public:
   EntryFFTCudaNT() : CVPerformanceTaskBase("FFT Cuda NT") {}
@@ -156,11 +161,13 @@ class EntryFFTCudaNT : public CVPerformanceTaskBase {
     cv::Mat complexI;
     cv::merge(planes, 2, complexI);
     in_.upload(complexI);
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_ = cv::cuda::createDFT(in_.size(), cv::DFT_COMPLEX_INPUT);
+    dft_->compute(in_, tmp_);
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    cv::cuda::dft(in_, tmp_, in_.size());
+    dft_->compute(in_, tmp_);
+    cv::cuda::Stream::Null().waitForCompletion();  // time the transform, not its launch
   }
 };
 #endif

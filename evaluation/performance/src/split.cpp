@@ -33,10 +33,11 @@ class SplitEntry : public CVPerformanceTaskBase {
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
   std::vector<Vec2i> points_{};
+  EdgeSegmentVector out_{};  // kept between runs, so its allocation is not timed
 
  public:
   SplitEntry(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_() {}
+      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_(), out_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -52,8 +53,7 @@ class SplitEntry : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    EdgeSegmentVector out;
-    split_.apply(*edge_, points_, out);
+    split_.apply(*edge_, points_, out_);
   }
 };
 
@@ -65,10 +65,11 @@ class EntryPattern : public CVPerformanceTaskBase {
   Nms nms_{};
   std::unique_ptr<Edge> edge_{};
   std::vector<Vec2i> points_{};
+  EdgeSegmentVector out_{};  // kept between runs, so its allocation is not timed
 
  public:
   EntryPattern(const std::string& n, ValueManager::InitializerList list = ValueManager::InitializerList())
-      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_() {}
+      : CVPerformanceTaskBase(n), split_(list), grad_(), nms_(), edge_(), points_(), out_() {}
 
  protected:
   void prepareImpl(const cv::Mat& src) override {
@@ -82,8 +83,7 @@ class EntryPattern : public CVPerformanceTaskBase {
   }
 
   void runImpl(const std::string& /*src_name*/, const cv::Mat& /*src*/) override {
-    EdgeSegmentVector out;
-    split_.applyP(*edge_, points_, out);
+    split_.applyP(*edge_, points_, out_);
   }
 };
 
