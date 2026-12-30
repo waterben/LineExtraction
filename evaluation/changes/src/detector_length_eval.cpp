@@ -41,8 +41,7 @@ std::vector<Detector> detectors() {
     all.push_back({name, std::move(lsd)});
   };
   add("LsdHough", std::make_unique<lsfm::LsdHough<double>>());
-  add("LsdHough, direction map",
-      std::make_unique<lsfm::LsdHough<double>>(0.004, 0.012, 10, 3, lsfm::LD_TRACER_DIRMAP));
+  add("LsdHough, direction map", std::make_unique<lsfm::LsdHough<double>>(0.004, 0.012, 10, 3, lsfm::LD_TRACER_DIRMAP));
   add("LsdHoughP", std::make_unique<lsfm::LsdHoughP<double>>());
   add("LsdEL", std::make_unique<lsfm::LsdEL<double>>());
   add("LsdEL with the test against chance",
@@ -82,8 +81,8 @@ int main(int argc, char** argv) {
       const std::string path = argv[i];
       for (auto& d : detectors()) {
         const Segments found = detect(*d.lsd, path);
-        std::printf("| %s | %s | %zu | %.0f |\n", path.substr(path.find_last_of('/') + 1).c_str(), d.name,
-                    found.size(), length(found));
+        std::printf("| %s | %s | %zu | %.0f |\n", path.substr(path.find_last_of('/') + 1).c_str(), d.name, found.size(),
+                    length(found));
       }
     }
     return 0;
