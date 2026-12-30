@@ -1,0 +1,95 @@
+build,benchmark,method,BSDS500,MDB-Q
+today safe,SegEval,NFA Contrast,12.819,23.234
+today safe,SegEval,NFA Binom,0.908,1.315
+today safe,SegEval,NFA Binom2,1.137,1.581
+today safe,Line fit,RegressionFit,0.105,0.196
+today safe,Line fit,EigenFit,0.108,0.198
+today safe,Line fit,EigenCVFit,0.519,0.870
+today safe,Line fit,MEstimatorFit,0.441,0.787
+today safe,Split,Ramer,0.442,0.763
+today safe,Split,Ramer +m,0.434,0.704
+today safe,Split,ExtRamer,0.461,0.795
+today safe,Split,ExtRamer +m,0.495,0.853
+today safe,Split,ExtRamer +es,0.523,0.900
+today safe,Split,ExtRamer +m+es,0.622,1.036
+today safe,Split,LSqr,0.525,0.794
+today safe,Split,LSqr +p,0.485,0.727
+today safe,Split,ALSqr,0.833,2.850
+today safe,Split,PRamer,0.193,0.293
+today safe,Split,PRamer +m,0.162,0.251
+today safe,Split,PExtRamer,0.176,0.270
+today safe,Split,PExtRamer +m,0.177,0.261
+today safe,Split,PExtRamer +es,0.273,0.428
+today safe,Split,PExtRamer +m+es,0.270,0.410
+today safe,Split,PLSqr,0.250,0.396
+today safe,Split,PLSqr +p,0.231,0.369
+today safe,Split,PALSqr,0.264,0.477
+today release,SegEval,NFA Contrast,12.34,22.50
+today release,SegEval,NFA Binom,0.912,1.322
+today release,SegEval,NFA Binom2,1.093,1.547
+today release,Line fit,RegressionFit,0.057,0.102
+today release,Line fit,EigenFit,0.059,0.116
+today release,Line fit,EigenCVFit,0.487,0.830
+today release,Line fit,MEstimatorFit,0.439,0.788
+today release,Split,Ramer,0.381,0.637
+today release,Split,LSqr,0.374,0.569
+today release,Split,ALSqr,0.582,1.956
+today release,Split,PLSqr,0.179,0.289
+today release,Split,PALSqr,0.190,0.358
+today release g++ 10,SegEval,NFA Contrast,12.14,22.35
+today release g++ 10,SegEval,NFA Binom,0.889,1.308
+today release g++ 10,SegEval,NFA Binom2,1.058,1.481
+today release g++ 10,Line fit,RegressionFit,0.058,0.103
+today release g++ 10,Line fit,EigenFit,0.060,0.115
+today release g++ 10,Line fit,EigenCVFit,0.501,0.822
+today release g++ 10,Line fit,MEstimatorFit,0.431,0.733
+today release g++ 10,Split,Ramer,0.398,0.675
+today release g++ 10,Split,LSqr,0.378,0.598
+today release g++ 10,Split,ALSqr,0.591,1.946
+today release g++ 10,Split,PLSqr,0.181,0.300
+today release g++ 10,Split,PALSqr,0.196,0.347
+thesis CMake,SegEval,NFA Contrast,12.21,22.45
+thesis CMake,SegEval,NFA Binom,0.889,1.317
+thesis CMake,SegEval,NFA Binom2,0.957,1.319
+thesis CMake,Line fit,RegressionFit,0.059,0.119
+thesis CMake,Line fit,EigenFit,0.060,0.112
+thesis CMake,Line fit,EigenCVFit,0.807,1.339
+thesis CMake,Line fit,MEstimatorFit,0.388,0.655
+thesis CMake,Split,Ramer,0.390,0.626
+thesis CMake,Split,LSqr,0.071,0.147
+thesis CMake,Split,ALSqr,0.181,0.815
+thesis CMake,Split,PLSqr,0.122,0.229
+thesis CMake,Split,PALSqr,0.174,0.344
+thesis Bazel,SegEval,NFA Contrast,12.26,22.03
+thesis Bazel,SegEval,NFA Binom,0.877,1.294
+thesis Bazel,SegEval,NFA Binom2,0.982,1.332
+thesis Bazel,Line fit,RegressionFit,0.056,0.106
+thesis Bazel,Line fit,EigenFit,0.059,0.117
+thesis Bazel,Line fit,EigenCVFit,0.795,1.352
+thesis Bazel,Line fit,MEstimatorFit,0.391,0.693
+thesis Bazel,Split,Ramer,0.386,0.618
+thesis Bazel,Split,LSqr,0.073,0.157
+thesis Bazel,Split,ALSqr,0.184,0.819
+thesis Bazel,Split,PLSqr,0.124,0.234
+thesis Bazel,Split,PALSqr,0.173,0.346
+thesis with fixes,SegEval,NFA Contrast,12.221,22.601
+thesis with fixes,SegEval,NFA Binom,1.280,1.760
+thesis with fixes,SegEval,NFA Binom2,1.480,1.805
+thesis with fixes,Split,Ramer,0.381,0.615
+thesis with fixes,Split,Ramer +m,0.404,0.661
+thesis with fixes,Split,ExtRamer,0.412,0.667
+thesis with fixes,Split,ExtRamer +m,0.420,0.698
+thesis with fixes,Split,ExtRamer +es,0.465,0.798
+thesis with fixes,Split,ExtRamer +m+es,0.546,0.896
+thesis with fixes,Split,LSqr,0.391,0.581
+thesis with fixes,Split,LSqr +p,0.350,0.512
+thesis with fixes,Split,ALSqr,0.519,1.496
+thesis with fixes,Split,PRamer,0.171,0.263
+thesis with fixes,Split,PRamer +m,0.145,0.243
+thesis with fixes,Split,PExtRamer,0.149,0.247
+thesis with fixes,Split,PExtRamer +m,0.153,0.247
+thesis with fixes,Split,PExtRamer +es,0.241,0.380
+thesis with fixes,Split,PExtRamer +m+es,0.238,0.385
+thesis with fixes,Split,PLSqr,0.178,0.301
+thesis with fixes,Split,PLSqr +p,0.167,0.285
+thesis with fixes,Split,PALSqr,0.186,0.336

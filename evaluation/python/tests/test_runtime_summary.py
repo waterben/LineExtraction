@@ -6,7 +6,17 @@ import sys
 from pathlib import Path
 
 import pytest
-from evaluation.python.tools.runtime_summary import main, read, report, summarize
+from evaluation.python.tools.runtime_summary import (
+    builds,
+    main,
+    read,
+    report,
+    summarize,
+)
+
+ROOT = Path(__file__).parents[3]
+TABLES = ROOT / "evaluation" / "performance" / "tables"
+REPORT = ROOT / "docs" / "results" / "thesis-runtime.md"
 
 CSV = (
     "Method;total:a.jpg;mean:a.jpg (0.2 MP);mean:MDB-Q_x.png (0.4 MP);mean:TOTAL\n"
@@ -46,6 +56,16 @@ def test_the_report_lists_only_what_differs() -> None:
     assert "| LSD | 2 | 2.05 | 1.10 | 3.00 |" in text
     assert "| LSD | b | 1.000 → 3.000 |" in text
     assert "| LSD | a |" not in text
+
+
+def test_the_report_holds_the_measured_tables() -> None:
+    text = REPORT.read_text(encoding="utf-8")
+    now = read(TABLES / "zbook-2026-12-30" / "runtime-per-dataset.csv") | read(
+        TABLES / "zbook-2026-12-30-release" / "runtime-per-dataset.csv"
+    )
+    for table in report(read(TABLES / "thesis-runtime.csv"), now).split("\n\n"):
+        assert table in text
+    assert builds(TABLES / "zbook-2026-12-30-release" / "runtime-per-build.csv") in text
 
 
 if __name__ == "__main__":

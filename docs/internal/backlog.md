@@ -5,6 +5,11 @@ executes it and is ticked off (removed) in that same change.
 
 ## Detectors
 
+- **`ALSqr` is slower than its fix explains.** On the thesis' ZBook today's
+  `ALSqr` takes 12 % longer on BSDS500 and 31 % on MDB-Q than the thesis' code with
+  the same fix ([report](../results/thesis-runtime.md)). Profile both on the same
+  segments. `Gradient`, `Segment` and `LSD` in that report also still come from a
+  build without fast-math; time them with `--config=release`.
 - **Edge drawing forgets a second strong neighbor.** When `EsdDrawing` and
   the edge linking and pattern detectors turn to one side of an edge, they mean to keep the pixel on the
   other side as a new start if it is stronger than the one straight ahead
