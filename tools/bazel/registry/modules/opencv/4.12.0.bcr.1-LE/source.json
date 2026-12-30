@@ -3,9 +3,9 @@
   "strip_prefix": "opencv-4.12.0",
   "url": "https://github.com/opencv/opencv/archive/refs/tags/4.12.0.tar.gz",
   "overlay": {
-    "BUILD.bazel": "sha256-DSjYYNV1Tn1glGufCVX7W8yYU2aVVZf6UnJolEAsSFg=",
+    "BUILD.bazel": "sha256-HGaXMyupwTHlOxeUZg93dfECVteKJ4QaboQSlAEuKVs=",
     "MODULE.bazel": "sha256-Tc706FvZ7PvTm4kyu+1m/sLKj/7u/zn+Rbr9LUa9P+w=",
-    "opencv.bzl": "sha256-uAK8N0usVNIwZmZfYM66+LKFIumzuML6T/pq2+OzDiQ=",
+    "opencv.bzl": "sha256-uhWi2QoNqJ6etXdJhoQXxoCDHcR/iE5uJ92Zm4r4Je8=",
     "test/BUILD.bazel": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
     "test/MODULE.bazel": "sha256-MpKCsTrYF6SnO2L8NvCNzUXnH/pH1wyV/dKe6Cgk34s=",
     "test/ubuntu-gtk-deps.BUILD.bazel": "sha256-coCXi1DH9iVC6q8qwiI3qndFVmUkNjtRhpIsSIXC9P0="

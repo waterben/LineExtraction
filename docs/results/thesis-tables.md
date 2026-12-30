@@ -76,3 +76,10 @@ bazel run //evaluation/python:table_diff -- --keys 4 --within 0.5 \
 The programs write to `results/` in the folder they are started from. The color,
 noise, phase, disk and sub-pixel tables came out the same on the ZBook and on a
 second machine; the box table is from the second.
+
+The tables above were made while Bazel built OpenCV without its SIMD code. With
+that [fixed](thesis-runtime.md#what-the-fix-of-the-opencv-build-changed), the color,
+orientation, sub-pixel and denoising errors came out the same on the second machine,
+and the phase errors moved by up to 0.002
+([table](../../evaluation/thesis/tables/2026-12-30/phase_error.csv)), still within
+0.002 of the thesis.

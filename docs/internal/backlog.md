@@ -63,13 +63,6 @@ included. These are the places where one is missing.
 
 ### Defects found while measuring
 
-- **OpenCV is built without its SIMD code and for size.** In
-  `tools/bazel/registry/modules/opencv`, `overlay/BUILD.bazel` reads
-  `config.get("dispatch", [])` where `overlay/opencv.bzl` names the list `dispatched`,
-  so the SSE4.1 and AVX2 code is compiled and never called, and `opencv.bzl` compiles
-  with `-Os`. Every build has this, the wheels too. Fix both, with the hashes in
-  `source.json`, run the tests, since results may differ in the last digits, and
-  measure the [run times](../results/thesis-runtime.md) again.
 - **Color edges add less than in the thesis.** The information gain of color over
   gray edges is 0.3 to 2.1 points lower, and no change since the thesis release
   explains it for Canny ([measured](../results/thesis-tables.md)).

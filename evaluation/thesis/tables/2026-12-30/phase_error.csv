@@ -1,0 +1,16 @@
+Method;Error;
+SQF Po (3x3);0.157;
+SQF Po (5x5);0.123;
+SQF Po (7x7);0.104;
+SQF Po (9x9);0.092;
+SQF Po (11x11);0.084;
+SQF Po (13x13);0.078;
+SQF Po (15x15);0.073;
+SQF Po (17x17);0.070;
+SQF Po (19x19);0.068;
+SQF Po (31x31);0.060;
+SQF Po (63x63);0.058;
+SQF Po (127x127);0.060;
+SQF Po (255x255);0.064;
+SQF Po (511x511);0.069;
+SQF Po (749x749);0.071;
