@@ -86,8 +86,9 @@ tried in [one notebook](../examples/notebooks/demo_whats_new.ipynb).
   are given. They reset them to 0 on every image
   ([128](https://github.com/waterben/LineExtraction/pull/128)).
 - **RCMG,** the color morphological gradient, is written new from its paper. For gray
-  images the magnitudes are the same, in color at least 98 % of them
-  ([124](https://github.com/waterben/LineExtraction/pull/124)).
+  images the magnitudes are the same, in color at least 99.7 % of them
+  ([124](https://github.com/waterben/LineExtraction/pull/124),
+  [measured](results/color-morphological-gradient.md)).
 - **Edge linking** crosses a gap straight ahead, where it could turn away
   ([91](https://github.com/waterben/LineExtraction/pull/91)).
 - **Otsu's threshold** is the largest value of the lower class, so compare with

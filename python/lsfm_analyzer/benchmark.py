@@ -27,6 +27,10 @@ while they do where the two later times stay near the first one. A ``line_graph`
 request, the layer ``edge_segments``, a whole comparison of the detectors without
 variants and a search of 100 configurations are timed too.
 
+The layers ``th_dir`` and ``mag`` of ``LsdFBW`` are timed, each read after a new
+detection, and the ``line_graph`` request on ``resources/windmill.jpg`` of a
+checkout.
+
     bazel run --config=release //python/lsfm_analyzer:benchmark
 """
 
@@ -39,6 +43,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
@@ -56,6 +61,9 @@ from lsfm_analyzer import (
     Tool,
     ToolView,
 )
+
+#: The photo of a checkout on which the line graph is timed.
+WINDMILL = Path(__file__).resolve().parents[2] / "resources" / "windmill.jpg"
 
 #: Width and height of the measured image, 2 megapixels.
 SIZE = (1632, 1224)
@@ -347,6 +355,45 @@ def _finished(handler: RequestHandler, header: dict[str, object]) -> float:
     return (time.perf_counter() - start) * 1000.0
 
 
+def measure_layers(image: NDArray[np.uint8], repeats: int) -> list[tuple[str, float]]:
+    """Time the layers of ``LsdFBW`` that the README compares.
+
+    :param image: The gray image.
+    :param repeats: How many times each layer is read, each after a new detection.
+    :return: Per layer its name and its median milliseconds.
+    """
+    session = Session("LsdFBW")
+    session.load_image(image)
+    measured = []
+    for layer in ("th_dir", "mag"):
+        times = []
+        for _ in range(repeats):
+            # a detection drops the layers the one before has made
+            session.detect()
+            times.append(_milliseconds(lambda: session.layer_image(layer)))
+        measured.append((f"LsdFBW, layer {layer}", statistics.median(times)))
+    return measured
+
+
+def measure_graph(path: Path, repeats: int) -> tuple[int, float]:
+    """Time the ``line_graph`` request on a photo, with ``LsdEL``.
+
+    :param path: The photo.
+    :param repeats: How many times the request runs.
+    :return: The number of lines and the median milliseconds.
+    """
+    session = Session("LsdEL")
+    session.load_image(path.read_bytes())
+    lines = session.detect()
+    handler = RequestHandler(session)
+    times = []
+    for _ in range(repeats):
+        # a detection drops the graph
+        session.detect()
+        times.append(_milliseconds(lambda: _answered(handler, {"op": "line_graph"})))
+    return len(lines), statistics.median(times)
+
+
 def measure_jobs(image: NDArray[np.uint8], repeats: int) -> list[tuple[str, float]]:
     """Time what the tab ``Compare`` of the front end asks for.
 
@@ -468,6 +515,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     sys.stdout.write(f"\n{'comparison, search and graph':<42} {'ms':>9}\n")
     for name, took in measure_jobs(image, args.repeats):
         sys.stdout.write(f"{name:<42} {took:>9.1f}\n")
+    sys.stdout.write(f"\n{'layer and photo':<42} {'ms':>9}\n")
+    for name, took in measure_layers(image, args.repeats):
+        sys.stdout.write(f"{name:<42} {took:>9.1f}\n")
+    count, took = measure_graph(WINDMILL, args.repeats)
+    sys.stdout.write(
+        f"{f'line_graph of {WINDMILL.name}, {count} lines':<42} {took:>9.1f}\n"
+    )
     return 0
 
 
