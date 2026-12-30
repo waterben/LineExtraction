@@ -93,6 +93,15 @@ class TestLineConnect:
         result = connector.connect_lines([], mag)
         assert len(result) == 0
 
+    def test_joins_one_line_but_not_a_corner(self) -> None:
+        connector = le_algorithm.LineConnect()
+        mag = np.full((100, 100), 100, dtype=np.float32)
+        first = _make_segment(10, 10, 30, 10)
+        on_the_line = _make_segment(36, 10, 50, 10)
+        corner = _make_segment(32, 12, 32, 40)
+        assert len(connector.connect_lines([first, on_the_line], mag)) == 1
+        assert len(connector.connect_lines([first, corner], mag)) == 2
+
 
 class TestAccuracyMeasure:
     """Tests for AccuracyMeasure and AccuracyResult bindings."""

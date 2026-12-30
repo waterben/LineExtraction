@@ -40,17 +40,18 @@ MAX_SIZE, MIN_LENGTH = 800, 15.0
 #: How many of the closest matches the last score counts.
 BEST = 30
 
-#: Name, left-right, what is read, offset of the first band.
+#: What a helper reads, as the table names it.
+READ = (("img", "image"), ("grad", "gradient"), ("gradimg", "gradient and image"))
+
+#: Name, left-right, what is read, offset of the first band. The default offset is
+#: -1 for the generic descriptors and 2 for the left-right ones, which was -1 before.
 DESCRIPTORS = (
-    ("Generic, image", False, "img", -1.0),
-    ("Generic, gradient", False, "grad", -1.0),
-    ("Generic, gradient and image", False, "gradimg", -1.0),
-    ("Left-right, image", True, "img", -1.0),
-    ("Left-right, gradient", True, "grad", -1.0),
-    ("Left-right, gradient and image", True, "gradimg", -1.0),
-    ("Left-right, image, pos 2", True, "img", 2.0),
-    ("Left-right, gradient, pos 2", True, "grad", 2.0),
-    ("Left-right, gradient and image, pos 2", True, "gradimg", 2.0),
+    *((f"Generic, {name}", False, read, -1.0) for read, name in READ),
+    *(
+        (f"Left-right, {name}, pos {pos:g}", True, read, pos)
+        for pos in (-1.0, 1.0, 2.0, 3.0)
+        for read, name in READ
+    ),
 )
 
 
@@ -97,12 +98,11 @@ def describe(path: str) -> tuple[Picture, float]:
 
 def lbd_distances(first: Picture, second: Picture) -> NDArray[np.float64]:
     """The distance of every pair of segments by ``FdcLBD`` with its defaults."""
-    # The binding reads the gradients as its own type and does not check it.
     matcher = le_lfd.BruteForceLBD_f64()
     described = [
-        le_lfd.FdcLBD_f64(
-            picture.data["gx"].astype(np.float64), picture.data["gy"].astype(np.float64)
-        ).create_list(picture.lines)
+        le_lfd.FdcLBD_f64(picture.data["gx"], picture.data["gy"]).create_list(
+            picture.lines
+        )
         for picture in (first, second)
     ]
     matcher.train(described[0], described[1])

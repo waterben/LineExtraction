@@ -7,6 +7,7 @@
 /// @file test_data_provider.cpp
 /// @brief Unit tests for evaluation data providers.
 #include <eval/cv_data_provider.hpp>
+#include <eval/cv_performance_task.hpp>
 #include <eval/data_provider.hpp>
 #include <eval/task.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -162,4 +163,23 @@ TEST(FileCVDataProviderTest, SkipsAFileThatIsNoImage) {
     names.insert(data.name);
   }
   EXPECT_EQ(names, (std::set<std::string>{"a.png", "c.png"}));
+}
+
+TEST(FileCVPerformanceDataProviderTest, ImagesOfOneNameInSubfoldersKeepNamesOfTheirOwn) {
+  const std::filesystem::path root = std::filesystem::path(::testing::TempDir()) / "same_file_names";
+  std::filesystem::remove_all(root);
+  const cv::Mat image = cv::Mat::zeros(4, 4, CV_8UC1);
+  for (const char* scene : {"Adirondack", "Piano"}) {
+    std::filesystem::create_directories(root / scene);
+    ASSERT_TRUE(cv::imwrite((root / scene / "im0.png").string(), image));
+  }
+  ASSERT_TRUE(cv::imwrite((root / "top.png").string(), image));
+
+  lsfm::FileCVPerformanceDataProvider provider(root, "MDB-Q");
+  std::set<std::string> names;
+  lsfm::CVPerformanceData data;
+  while (provider.get(data)) names.insert(data.name);
+
+  EXPECT_EQ(names, (std::set<std::string>{"MDB-Q_Adirondack_im0.png", "MDB-Q_Piano_im0.png", "top.png"}));
+  std::filesystem::remove_all(root);
 }

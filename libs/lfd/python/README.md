@@ -103,6 +103,10 @@ All types are available in double precision with a `_f64` suffix (e.g.,
 
 ## Descriptor Creation
 
+The creators read arrays of their own type, `float32` (`_f64`: `float64`). An array of
+another type, such as the `int16` gradients of `SobelGradient` or a `uint8` image, is
+converted with its values kept. An array with more than one channel raises `ValueError`.
+
 ### LBD Descriptors
 
 LBD computes SIFT-like band descriptors along each line segment using
@@ -140,7 +144,7 @@ sides of a line segment:
 img_f = img.astype(np.float32) / 255.0
 data = {"gx": gx, "gy": gy, "img": img_f}
 
-creator = le_lfd.FdcGenericLR(data, pos=-1.0, step_dir=1.0, lstep=1.0)
+creator = le_lfd.FdcGenericLR(data, pos=2.0, step_dir=1.0, lstep=1.0)
 
 desc_list = creator.create_list(segments)   # list[LRDescriptor]
 desc_mat  = creator.create_mat(segments)    # np.ndarray (N, D)

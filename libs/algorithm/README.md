@@ -223,8 +223,8 @@ merger.merge_lines(input_segments, output);
 
 ### LineConnect (legacy)
 
-Joins nearby segment endpoints when the gradient magnitude along the
-connecting path is strong enough.
+Joins two segments of one line across a gap when the gradient magnitude in the
+gap is strong enough.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
@@ -232,10 +232,13 @@ connecting path is strong enough.
 | `accuracy` | 2 | Sampling step along the connecting path (pixels) |
 | `threshold` | 10 | Minimum average gradient magnitude |
 | `max_angle` | 0 | Maximum angle difference in degrees (0 = disabled) |
+| `max_distance` | 2 | Maximum distance of an endpoint from the joined line (pixels) |
 
-The algorithm evaluates all four endpoint pairings (start–start,
-start–end, end–start, end–end) and picks the one with the highest
-gradient response above the threshold.
+Two segments qualify if their nearest endpoints are at most `max_radius` apart and
+all four endpoints lie within `max_distance` of the line through the two that are
+farthest apart. Of those, the pair with the highest gradient response between the
+nearest endpoints above the threshold is joined. The new segment spans the two
+farthest endpoints and runs the way of the longer segment.
 
 #### Connection Process Illustrated
 
@@ -249,7 +252,7 @@ gradient response above the threshold.
   avg(samples) ≥ threshold  → connect!
 
   Before:  A ●════●         ●════● B
-  After:   A ●════════════════════● B   (endpoints extended)
+  After:   A ●════════════════════● B   (one segment)
 ```
 
 > **GUI:** The [Continuity Optimizer](../../apps/line_analyzer/extensions/continuity_optimizer/README.md) panel in the Line Analyzer app provides an interactive UI for this algorithm.

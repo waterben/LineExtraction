@@ -80,9 +80,9 @@ def _continuity_gradient(threshold: float) -> Step:
     return step
 
 
-def _connect(max_angle: float) -> Step:
+def _connect(max_distance: float) -> Step:
     def step(photo: Photo) -> Segments:
-        connector = le_algorithm.LineConnect(15, 2, 10, max_angle)
+        connector = le_algorithm.LineConnect(15, 2, 10, 0, max_distance)
         return connector.connect_lines(photo.lines, photo.magnitude)
 
     return step
@@ -100,8 +100,9 @@ JOINING: tuple[tuple[str, Step], ...] = (
     ("with distance_error 1", _continuity_close),
     ("with the gradient, threshold 10", _continuity_gradient(10)),
     ("with the gradient, threshold 50", _continuity_gradient(50)),
-    ("LineConnect", _connect(0)),
-    ("LineConnect, max_angle 5", _connect(5)),
+    ("LineConnect", _connect(2)),
+    ("LineConnect, max_distance 1", _connect(1)),
+    ("LineConnect, max_distance 3", _connect(3)),
 )
 
 
