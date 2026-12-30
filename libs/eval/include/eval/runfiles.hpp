@@ -48,6 +48,8 @@ class Runfiles {
   virtual std::string Rlocation(const std::string& path) const = 0;
 
   /// @brief Check if running under Bazel (with runfiles support)
+  ///
+  /// @return True for the implementation backed by the Bazel runfiles library
   virtual bool isBazelRun() const = 0;
 
   /// @brief Create a Runfiles instance.
@@ -67,6 +69,9 @@ class Runfiles {
 /// @brief Bazel Runfiles implementation using the official runfiles library.
 class BazelRunfiles : public Runfiles {
  public:
+  /// @brief Wrap a runfiles object of the Bazel library.
+  ///
+  /// @param runfiles Library object to take ownership of
   explicit BazelRunfiles(std::unique_ptr<bazel::tools::cpp::runfiles::Runfiles> runfiles)
       : runfiles_(std::move(runfiles)) {}
 
@@ -83,6 +88,10 @@ class BazelRunfiles : public Runfiles {
 /// @brief Fallback implementation for non-Bazel builds using relative paths.
 class FallbackRunfiles : public Runfiles {
  public:
+  /// @brief Resolve runfile paths against a directory.
+  ///
+  /// A leading "line_extraction/" of a runfile path is removed first.
+  /// @param base_path Directory that runfile paths are appended to
   explicit FallbackRunfiles(std::filesystem::path base_path) : base_path_(std::move(base_path)) {}
 
   std::string Rlocation(const std::string& path) const override {
@@ -101,6 +110,14 @@ class FallbackRunfiles : public Runfiles {
   std::filesystem::path base_path_;
 };
 
+/// @brief Create a Runfiles instance.
+///
+/// Uses the Bazel runfiles library where it is available and initializes. Otherwise the fallback resolves paths
+/// against @p fallback_base, or if that is empty against the directory of @p argv0 if it names an existing one,
+/// else against the current directory.
+/// @param argv0 The argv[0] from main()
+/// @param fallback_base Base path of the fallback, may be empty
+/// @return A Runfiles instance
 inline std::unique_ptr<Runfiles> Runfiles::Create(const std::string& argv0,
                                                   const std::filesystem::path& fallback_base) {
 #if LSFM_HAS_BAZEL_RUNFILES
@@ -126,6 +143,12 @@ inline std::unique_ptr<Runfiles> Runfiles::Create(const std::string& argv0,
   return std::make_unique<FallbackRunfiles>(base);
 }
 
+/// @brief Create a Runfiles instance for tests (without argv[0]).
+///
+/// Uses the Bazel runfiles library where it is available and initializes. Otherwise the fallback resolves paths
+/// against @p fallback_base, or if that is empty against $TEST_SRCDIR if set, else against the current directory.
+/// @param fallback_base Base path of the fallback, may be empty
+/// @return A Runfiles instance
 inline std::unique_ptr<Runfiles> Runfiles::CreateForTest(const std::filesystem::path& fallback_base) {
 #if LSFM_HAS_BAZEL_RUNFILES
   std::string error;

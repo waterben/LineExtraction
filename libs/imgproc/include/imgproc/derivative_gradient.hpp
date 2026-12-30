@@ -51,14 +51,22 @@ class DerivativeGradient : public Gradient<IT, GT, MT, DT> {
   mutable bool dir_done_;  ///< @brief True if direction has been computed.
 
  public:
-  typedef IT img_type;               ///< Input image pixel type.
-  typedef GT grad_type;              ///< Gradient component type.
-  typedef MT mag_type;               ///< Magnitude type.
-  typedef DT dir_type;               ///< Direction type.
-  typedef Range<IT> IntensityRange;  ///< Intensity value range type.
-  typedef Range<GT> GradientRange;   ///< Gradient value range type.
-  typedef Range<MT> MagnitudeRange;  ///< Magnitude value range type.
-  typedef Range<DT> DirectionRange;  ///< Direction value range type.
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient component type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
+  /// @brief Intensity value range type.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range type.
+  typedef Range<GT> GradientRange;
+  /// @brief Magnitude value range type.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Direction value range type.
+  typedef Range<DT> DirectionRange;
 
   /// @brief Construct with default derivative parameters.
   /// @param[in] int_lower Lower bound of input intensity range.

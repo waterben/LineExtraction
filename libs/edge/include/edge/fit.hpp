@@ -25,15 +25,15 @@
 
 namespace lsfm {
 
-/// @brief Compute covariance matrix and centroid from point sequence.
-/// Calculates second-moment statistics (covariance) and center of mass for a set of points.
+/// @brief Compute the centroid and the second-moment sums of a point sequence.
+/// The sums are not divided by the number of points, and the mixed sum is negated.
 /// @tparam FT Floating-point type for calculations
 /// @tparam PT Point type with getX() and getY() accessors
 /// @param beg Beginning iterator of points
-/// @param end Ending iterator of points
-/// @param sx Output X variance (Sxx)
-/// @param sy Output Y variance (Syy)
-/// @param sxy Output covariance (Sxy)
+/// @param end Ending iterator of points; the range must not be empty
+/// @param sx Output sum of squared x deviations
+/// @param sy Output sum of squared y deviations
+/// @param sxy Output negated sum of the products of x and y deviations
 /// @param cx Output X centroid coordinate
 /// @param cy Output Y centroid coordinate
 template <class FT, class PT>
@@ -63,16 +63,17 @@ inline void covariance(const PT* beg, const PT* end, FT& sx, FT& sy, FT& sxy, FT
   });
 }
 
-/// @brief Compute weighted covariance matrix and centroid from point sequence.
-/// Calculates weighted second-moment statistics using point magnitudes as weights.
+/// @brief Compute the weighted centroid and second-moment sums of a point sequence.
+/// Each point is weighted with the value of data at its pixel. The sums are not divided by the total weight,
+/// and the mixed sum is negated.
 /// @tparam FT Floating-point type for calculations
 /// @tparam PT Point type with getX() and getY() accessors
 /// @tparam DT Data element type in weight matrix
 /// @param beg Beginning iterator of points
 /// @param end Ending iterator of points
-/// @param sx Output X variance (weighted Sxx)
-/// @param sy Output Y variance (weighted Syy)
-/// @param sxy Output covariance (weighted Sxy)
+/// @param sx Output weighted sum of squared x deviations
+/// @param sy Output weighted sum of squared y deviations
+/// @param sxy Output negated weighted sum of the products of x and y deviations
 /// @param cx Output X centroid coordinate (weighted)
 /// @param cy Output Y centroid coordinate (weighted)
 /// @param data Optional weight map; if empty, unweighted statistics computed
@@ -153,22 +154,19 @@ inline void normalizeFit(FT& nx, FT& ny) {
 }
 
 /// @brief Line fitting using regression method.
-/// Fits a line to points using least-squares regression on covariance matrix.
+/// Fits a line to points by least-squares regression along the axis in which they spread less.
 /// @tparam FT Floating-point type for calculations
 /// @tparam PT Point type
 /// @tparam DT Data element type for weighting (default: FT)
 template <class FT, class PT, class DT = FT>
 class RegressionFit {
  public:
-  /// @typedef float_type
   /// @brief Floating-point type used in calculations
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef PT point_type;
 
-  /// @typedef data_type
   /// @brief Data/weight element type
   typedef DT data_type;
 
@@ -176,13 +174,13 @@ class RegressionFit {
   /// @return String "Regression"
   static const std::string name() { return "Regression"; }
 
-  /// @brief Fit normalized line normal vector from covariance components.
-  /// Solves the eigenvalue problem to get the dominant direction.
-  /// @param sx X variance (Sxx)
-  /// @param sy Y variance (Syy)
-  /// @param sxy Covariance (Sxy)
-  /// @param nx Output X component of unit normal vector
-  /// @param ny Output Y component of unit normal vector
+  /// @brief Line normal of any length from the sums of a point set, by regression.
+  /// Regresses y on x where the points spread more in x than in y, and x on y otherwise.
+  /// @param sx Sum of squared x deviations
+  /// @param sy Sum of squared y deviations
+  /// @param sxy Negated sum of the products of x and y deviations, as covariance() returns it
+  /// @param nx Output x component of the normal
+  /// @param ny Output y component of the normal
   static inline void fit_unorm(FT sx, FT sy, FT sxy, FT& nx, FT& ny) {
     if (sx > sy) {
       nx = sxy;
@@ -193,11 +191,26 @@ class RegressionFit {
     }
   }
 
+  /// @brief Unit line normal from the sums of a point set, by regression.
+  ///
+  /// @param sx Sum of squared x deviations
+  /// @param sy Sum of squared y deviations
+  /// @param sxy Negated sum of the products of x and y deviations, as covariance() returns it
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit(FT sx, FT sy, FT sxy, FT& nx, FT& ny) {
     fit_unorm(sx, sy, sxy, nx, ny);
     normalizeFit(nx, ny);
   }
 
+  /// @brief Regression line of a set of points, with a normal of any length.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the normal
+  /// @param ny Output y component of the normal
   static inline void fit_unorm(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
     FT sx, sy, sxy;
 
@@ -205,6 +218,14 @@ class RegressionFit {
     fit_unorm(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Regression line of a set of points.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
     FT sx, sy, sxy;
 
@@ -212,6 +233,15 @@ class RegressionFit {
     fit(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Weighted regression line of a set of points.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
+  /// @param data Weights per pixel, of type DT; empty for equal weights
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) {
     FT sx, sy, sxy;
 
@@ -219,6 +249,12 @@ class RegressionFit {
     fit(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Regression line of a set of points, as a Line.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   static inline void fit(const PT* beg, const PT* end, Line<FT, LPT>& l) {
     FT cx, cy, nx, ny;
@@ -227,6 +263,13 @@ class RegressionFit {
     l = Line<FT, LPT>(nx, ny, cx, cy);
   }
 
+  /// @brief Weighted regression line of a set of points, as a Line.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, of type DT; empty for equal weights
   template <template <class> class LPT>
   static inline void fit(const PT* beg, const PT* end, Line<FT, LPT>& l, const cv::Mat& data) {
     FT cx, cy, nx, ny;
@@ -246,18 +289,16 @@ class RegressionFit {
 template <class FT, class PT, class DT = FT>
 class EigenFit {
  public:
-  /// @typedef float_type
   /// @brief Floating-point type used in calculations
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef PT point_type;
 
-  /// @typedef data_type
   /// @brief Data/weight element type
   typedef DT data_type;
 
+  /// @brief Construct the fit; it has no state.
   EigenFit() {}
 
   /// @brief Get the name of this fit method.
@@ -277,7 +318,17 @@ class EigenFit {
     e2 = p - lambda;
   }
 
-  // gives the direction of the smallest eigenvalue, the direction for largest is eigenvalue is dy,-dx
+  /// @brief Eigenvalues and the eigenvector of the smaller one.
+  ///
+  /// The eigenvector is the line's unit normal; (dy, -dx) belongs to the larger eigenvalue.
+  ///
+  /// @param sx Sum of squared x deviations
+  /// @param sy Sum of squared y deviations
+  /// @param sxy Negated sum of the products of x and y deviations, as covariance() returns it
+  /// @param e1 Output larger eigenvalue
+  /// @param e2 Output smaller eigenvalue
+  /// @param dx Output x component of the eigenvector of e2
+  /// @param dy Output y component of the eigenvector of e2
   static inline void eigen(FT sx, FT sy, FT sxy, FT& e1, FT& e2, FT& dx, FT& dy) {
     eigen(sx, sy, sxy, e1, e2);
     fit(sx, sy, sxy, dx, dy);
@@ -314,6 +365,14 @@ class EigenFit {
     normalizeFit(nx, ny);
   }
 
+  /// @brief Total least squares line of a set of points.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
     FT sx, sy, sxy;
 
@@ -321,6 +380,14 @@ class EigenFit {
     fit(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Total least squares line of a set of points, with a normal of any length.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the normal
+  /// @param ny Output y component of the normal
   static inline void fit_unorm(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
     FT sx, sy, sxy;
 
@@ -328,6 +395,15 @@ class EigenFit {
     fit_unorm(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Weighted total least squares line of a set of points.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
+  /// @param data Weights per pixel, of type DT; empty for equal weights
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) {
     FT sx, sy, sxy;
 
@@ -335,6 +411,12 @@ class EigenFit {
     fit(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Total least squares line of a set of points, as a Line.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   static inline void fit(const PT* beg, const PT* end, Line<FT, LPT>& l) {
     FT cx, cy, nx, ny;
@@ -343,6 +425,13 @@ class EigenFit {
     l = Line<FT, LPT>(nx, ny, cx, cy);
   }
 
+  /// @brief Weighted total least squares line of a set of points, as a Line.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, of type DT; empty for equal weights
   template <template <class> class LPT>
   static inline void fit(const PT* beg, const PT* end, Line<FT, LPT>& l, const cv::Mat& data) {
     FT cx, cy, nx, ny;
@@ -360,18 +449,16 @@ class EigenFit {
 template <class FT, class PT, class DT = FT>
 class EigenCVFit {
  public:
-  /// @typedef float_type
   /// @brief Floating-point type
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef PT point_type;
 
-  /// @typedef data_type
   /// @brief Data/weight element type
   typedef DT data_type;
 
+  /// @brief Construct the fit; it has no state.
   EigenCVFit() {}
 
   /// @brief Get the name of this fit method.
@@ -393,7 +480,17 @@ class EigenCVFit {
     e2 = E.at<FT>(1, 0);
   }
 
-  // gives the direction of the smallest eigenvalue, the direction for largest is eigenvalue is dy,-dx
+  /// @brief Eigenvalues and the eigenvector of the smaller one, computed with cv::eigen().
+  ///
+  /// The eigenvector is the line's unit normal.
+  ///
+  /// @param sx Sum of squared x deviations
+  /// @param sy Sum of squared y deviations
+  /// @param sxy Negated sum of the products of x and y deviations, as covariance() returns it
+  /// @param e1 Output larger eigenvalue
+  /// @param e2 Output smaller eigenvalue
+  /// @param dx Output x component of the eigenvector of e2
+  /// @param dy Output y component of the eigenvector of e2
   static inline void eigen(FT sx, FT sy, FT sxy, FT& e1, FT& e2, FT& dx, FT& dy) {
     cv::Matx<FT, 2, 2> M(sx, sxy, sxy, sy);
 
@@ -405,6 +502,13 @@ class EigenCVFit {
     dy = V.at<FT>(1, 1);
   }
 
+  /// @brief Unit line normal from the sums of a point set, computed with cv::eigen().
+  ///
+  /// @param sx Sum of squared x deviations
+  /// @param sy Sum of squared y deviations
+  /// @param sxy Negated sum of the products of x and y deviations, as covariance() returns it
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit(FT sx, FT sy, FT sxy, FT& nx, FT& ny) {
     cv::Matx<FT, 2, 2> M(sx, sxy, sxy, sy);
 
@@ -414,10 +518,23 @@ class EigenCVFit {
     ny = V.at<FT>(1, 1);
   }
 
-  /// @brief Fit unnormalized line normal from covariance components.
-  /// Since OpenCV eigen returns normalized vectors, this is equivalent to fit().
+  /// @brief Same as fit(): OpenCV's eigenvectors have unit length already.
+  ///
+  /// @param sx Sum of squared x deviations
+  /// @param sy Sum of squared y deviations
+  /// @param sxy Negated sum of the products of x and y deviations, as covariance() returns it
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit_unorm(FT sx, FT sy, FT sxy, FT& nx, FT& ny) { fit(sx, sy, sxy, nx, ny); }
 
+  /// @brief Total least squares line of a set of points.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
     FT sx, sy, sxy;
 
@@ -425,10 +542,27 @@ class EigenCVFit {
     fit(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Same as fit(): the normal has unit length.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   static inline void fit_unorm(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) {
     fit(beg, end, cx, cy, nx, ny);
   }
 
+  /// @brief Weighted total least squares line of a set of points.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
+  /// @param data Weights per pixel, of type DT; empty for equal weights
   static inline void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) {
     FT sx, sy, sxy;
 
@@ -436,6 +570,12 @@ class EigenCVFit {
     fit(sx, sy, sxy, nx, ny);
   }
 
+  /// @brief Total least squares line of a set of points, as a Line.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   static inline void fit(const PT* beg, const PT* end, Line<FT, LPT>& l) {
     FT cx, cy, nx, ny;
@@ -444,6 +584,13 @@ class EigenCVFit {
     l = Line<FT, LPT>(nx, ny, cx, cy);
   }
 
+  /// @brief Weighted total least squares line of a set of points, as a Line.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, of type DT; empty for equal weights
   template <template <class> class LPT>
   static inline void fit(const PT* beg, const PT* end, Line<FT, LPT>& l, const cv::Mat& data) {
     FT cx, cy, nx, ny;
@@ -465,24 +612,35 @@ class FitLine : public ValueManager {
   FIT fit_;
 
  public:
-  /// @typedef fit_type
   /// @brief Underlying fit type
   typedef FIT fit_type;
 
-  /// @typedef float_type
   /// @brief Floating-point type
   typedef typename fit_type::float_type float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef typename fit_type::point_type point_type;
 
+  /// @brief Construct with a default constructed fit.
   FitLine() : fit_() {}
 
+  /// @brief Construct with a default constructed fit; the options are ignored.
+  ///
+  /// @param options Ignored
   FitLine(const ValueManager::NameValueVector& options) { static_cast<void>(options); }
 
+  /// @brief Construct with a default constructed fit; the options are ignored.
+  ///
+  /// @param options Ignored
   FitLine(ValueManager::InitializerList options) : fit_() { static_cast<void>(options); }
 
+  /// @brief Fit a line to a range of points, which are copied into a contiguous buffer first.
+  ///
+  /// @tparam ITER Iterator whose values convert to point_type
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <class ITER, template <class> class LPT>
   inline void apply(ITER beg, ITER end, Line<float_type, LPT>& l) const {
     // type of ITER must have a conversion operator to Point
@@ -490,6 +648,14 @@ class FitLine : public ValueManager {
     fit_.fit(&tmp.front(), &tmp.back() + 1, l);
   }
 
+  /// @brief Fit a weighted line to a range of points, which are copied into a contiguous buffer first.
+  ///
+  /// @tparam ITER Iterator whose values convert to point_type
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, handed to the fit
   template <class ITER, template <class> class LPT>
   inline void apply(ITER beg, ITER end, Line<float_type, LPT>& l, const cv::Mat& data) const {
     // type of ITER must have a conversion operator to Point
@@ -497,16 +663,36 @@ class FitLine : public ValueManager {
     fit_.fit(&tmp.front(), &tmp.back() + 1, l, data);
   }
 
+  /// @brief Fit a line to an array of points.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   inline void apply(const point_type* beg, const point_type* end, Line<float_type, LPT>& l) const {
     fit_.fit(beg, end, l);
   }
 
+  /// @brief Fit a weighted line to an array of points.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, handed to the fit
   template <template <class> class LPT>
   inline void apply(const point_type* beg, const point_type* end, Line<float_type, LPT>& l, const cv::Mat& data) const {
     fit_.fit(beg, end, l, data);
   }
 
+  /// @brief Fit a weighted line to the pixels of a range of linear indices.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First index
+  /// @param end One past the last index
+  /// @param l Output line
+  /// @param data Weights per pixel; its column count converts the indices to points
   template <template <class> class LPT>
   inline void apply(typename std::vector<index_type>::const_iterator beg,
                     typename std::vector<index_type>::const_iterator end,
@@ -518,6 +704,12 @@ class FitLine : public ValueManager {
     fit_.fit(&tmp.front(), &tmp.back() + 1, l, data);
   }
 
+  /// @brief Fit a line to a range of a point vector.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   inline void apply(typename std::vector<point_type>::const_iterator beg,
                     typename std::vector<point_type>::const_iterator end,
@@ -525,6 +717,13 @@ class FitLine : public ValueManager {
     fit_.fit(&(*beg), &(*(end - 1)) + 1, l);
   }
 
+  /// @brief Fit a weighted line to a range of a point vector.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, handed to the fit
   template <template <class> class LPT>
   inline void apply(typename std::vector<point_type>::const_iterator beg,
                     typename std::vector<point_type>::const_iterator end,
@@ -534,16 +733,35 @@ class FitLine : public ValueManager {
   }
 
 
+  /// @brief Fit a line to all points of a container.
+  ///
+  /// @tparam VEC Contiguous container of points with size()
+  /// @tparam LPT Point template of the line
+  /// @param p Points; must not be empty
+  /// @param l Output line
   template <class VEC, template <class> class LPT>
   inline void apply(const VEC& p, Line<float_type, LPT>& l) const {
     apply(&p[0], &p[0] + p.size(), l);
   }
 
+  /// @brief Fit a weighted line to all points of a container.
+  ///
+  /// @tparam VEC Contiguous container of points with size()
+  /// @tparam LPT Point template of the line
+  /// @param p Points; must not be empty
+  /// @param l Output line
+  /// @param data Weights per pixel, handed to the fit
   template <class VEC, template <class> class LPT>
   inline void apply(const VEC& p, Line<float_type, LPT>& l, const cv::Mat& data) const {
     apply(&p[0], &p[0] + p.size(), l, data);
   }
 
+  /// @brief Fit one line to the points of each edge segment.
+  ///
+  /// @tparam LPT Point template of the lines
+  /// @param segments Edge segments, as ranges of points
+  /// @param points The points the segments refer to
+  /// @param lines Output, one line per segment; earlier content is removed
   template <template <class> class LPT>
   inline void apply(const EdgeSegmentVector& segments,
                     const std::vector<point_type>& points,
@@ -557,6 +775,14 @@ class FitLine : public ValueManager {
     });
   }
 
+  /// @brief Fit one line segment to the points of each edge segment.
+  ///
+  /// The first and last point of an edge segment, in its direction, give the ends of the line segment.
+  ///
+  /// @tparam LPT Point template of the line segments
+  /// @param segments Edge segments, as ranges of points
+  /// @param points The points the segments refer to
+  /// @param lines Output, one line segment per edge segment; earlier content is removed
   template <template <class> class LPT>
   inline void apply(const EdgeSegmentVector& segments,
                     const std::vector<point_type>& points,
@@ -584,24 +810,39 @@ class FitLine : public ValueManager {
 template <class FT, class PT>
 class MEstimatorFit {
  public:
-  /// @typedef float_type
   /// @brief Floating-point type
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef PT point_type;
 
+  /// @brief Distance type of cv::fitLine(), a cv::DistanceTypes value.
   int dist;
+  /// @brief The distance's parameter (0 for an optimal value) and the accuracies of cv::fitLine() for radius and angle.
   double param, reps, aeps;
 
   /// @brief Get the name of this fit method.
   /// @return "M-Estimator"
   static std::string name() { return "M-Estimator"; }
 
+  /// @brief Construct with the settings of cv::fitLine().
+  ///
+  /// @param d Distance type, a cv::DistanceTypes value
+  /// @param p Parameter of the distance, 0 for an optimal value
+  /// @param r Accuracy of the radius
+  /// @param a Accuracy of the angle
   MEstimatorFit(int d = cv::DIST_L2, double p = 0, double r = 0.001, double a = 0.001)
       : dist(d), param(p), reps(r), aeps(a) {}
 
+  /// @brief Robust line fit to a set of points with cv::fitLine().
+  ///
+  /// The points are converted to cv::Point first, which holds integer coordinates.
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny) const {
     cv::Vec<float, 4> res;
     std::vector<cv::Point> tmp;
@@ -614,11 +855,27 @@ class MEstimatorFit {
     cy = res[3];
   }
 
+  /// @brief Same as the unweighted fit(); weights are not supported.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
+  /// @param data Ignored
   void fit(const PT* beg, const PT* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) const {
     static_cast<void>(data);
     fit(beg, end, cx, cy, nx, ny);
   }
 
+  /// @brief Robust line fit to a set of points, as a Line.
+  ///
+  /// The points are converted to cv::Point first, which holds integer coordinates.
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   void fit(const PT* beg, const PT* end, Line<FT, LPT>& l) const {
     cv::Vec<float, 4> res;
@@ -629,6 +886,13 @@ class MEstimatorFit {
     l = Line<FT, LPT>(-res[1], res[0], res[2], res[3]);
   }
 
+  /// @brief Same as the unweighted fit(); weights are not supported.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Ignored
   template <template <class> class LPT>
   void fit(const PT* beg, const PT* end, Line<FT, LPT>& l, const cv::Mat& data) const {
     static_cast<void>(data);
@@ -642,22 +906,40 @@ class MEstimatorFit {
 template <class FT>
 class MEstimatorFit<FT, cv::Point> {
  public:
+  /// @brief Distance type of cv::fitLine(), a cv::DistanceTypes value.
   int dist;
+  /// @brief The distance's parameter (0 for an optimal value) and the accuracies of cv::fitLine() for radius and angle.
   double param, reps, aeps;
 
-  /// @typedef float_type
   /// @brief Floating-point type
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type (cv::Point)
   typedef cv::Point point_type;
 
+  /// @brief Construct with the settings of cv::fitLine().
+  ///
+  /// @param d Distance type, a cv::DistanceTypes value
+  /// @param p Parameter of the distance, 0 for an optimal value
+  /// @param r Accuracy of the radius
+  /// @param a Accuracy of the angle
   MEstimatorFit(int d = cv::DIST_L2, double p = 0, double r = 0.001, double a = 0.001)
       : dist(d), param(p), reps(r), aeps(a) {}
 
+  /// @brief Get the name of this fit method.
+  ///
+  /// @return "M-Estimator"
   static std::string name() { return "M-Estimator"; }
 
+  /// @brief Robust line fit to a set of points with cv::fitLine().
+  ///
+  /// The points are handed to OpenCV without a copy.
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
   void fit(const cv::Point* beg, const cv::Point* end, FT& cx, FT& cy, FT& nx, FT& ny) const {
     cv::Vec<float, 4> res;
     cv::Mat tmp(static_cast<int>(end - beg), 2, CV_32SC1, const_cast<cv::Point*>(beg));
@@ -668,11 +950,27 @@ class MEstimatorFit<FT, cv::Point> {
     cy = res[3];
   }
 
+  /// @brief Same as the unweighted fit(); weights are not supported.
+  ///
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param cx Output x coordinate of the centroid
+  /// @param cy Output y coordinate of the centroid
+  /// @param nx Output x component of the unit normal
+  /// @param ny Output y component of the unit normal
+  /// @param data Ignored
   void fit(const cv::Point* beg, const cv::Point* end, FT& cx, FT& cy, FT& nx, FT& ny, const cv::Mat& data) const {
     static_cast<void>(data);
     fit(beg, end, cx, cy, nx, ny);
   }
 
+  /// @brief Robust line fit to a set of points, as a Line.
+  ///
+  /// The points are handed to OpenCV without a copy.
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
   template <template <class> class LPT>
   void fit(const cv::Point* beg, const cv::Point* end, Line<FT, LPT>& l) const {
     cv::Vec<float, 4> res;
@@ -681,6 +979,13 @@ class MEstimatorFit<FT, cv::Point> {
     l = Line<FT, LPT>(-res[1], res[0], res[2], res[3]);
   }
 
+  /// @brief Same as the unweighted fit(); weights are not supported.
+  ///
+  /// @tparam LPT Point template of the line
+  /// @param beg First point
+  /// @param end One past the last point; the range must not be empty
+  /// @param l Output line
+  /// @param data Ignored
   template <template <class> class LPT>
   void fit(const cv::Point* beg, const cv::Point* end, Line<FT, LPT>& l, const cv::Mat& data) const {
     static_cast<void>(data);
@@ -718,6 +1023,13 @@ class MEstimatorFitLine : public FitLine<MEstimatorFit<FT, PT>> {
  public:
   using FitLine<MEstimatorFit<FT, PT>>::apply;
 
+  /// @brief Construct with the settings of cv::fitLine().
+  ///
+  /// @param d Distance type, a cv::DistanceTypes value
+  /// @param p Parameter of the distance, 0 for an optimal value
+  /// @param r Accuracy of the radius
+  /// @param a Accuracy of the angle
+  /// @throws cv::Exception If d is not from 1 to 7, p is negative, or r or a is not positive.
   MEstimatorFitLine(int d = cv::DIST_L2, double p = 0, double r = 0.001, double a = 0.001) {
     init();
 
@@ -729,54 +1041,100 @@ class MEstimatorFitLine : public FitLine<MEstimatorFit<FT, PT>> {
     fit_.aeps = a;
   }
 
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   MEstimatorFitLine(const ValueManager::NameValueVector& options) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   MEstimatorFitLine(ValueManager::InitializerList options) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the distance type via value interface.
+  ///
+  /// @param d Value object with the new value; Value::NAV() only reads
+  /// @return The distance type, after the change if one was made
   Value valueDist(const Value& d = Value::NAV()) {
     if (d.type()) distance(d.getInt());
     return fit_.dist;
   }
 
+  /// @brief Get the distance type.
+  ///
+  /// @return A cv::DistanceTypes value
   int distance() const { return fit_.dist; }
 
+  /// @brief Set the distance type.
+  ///
+  /// @param d A cv::DistanceTypes value from 1 to 7; others are ignored
   void distance(int d) {
     if (d > 0 && d < 8) fit_.dist = d;
   }
 
+  /// @brief Get or set the distance parameter via value interface.
+  ///
+  /// @param p Value object with the new value; Value::NAV() only reads
+  /// @return The parameter, after the change if one was made
   Value valueParam(const Value& p = Value::NAV()) {
     if (p.type()) param(p.getDouble());
     return fit_.param;
   }
 
+  /// @brief Get the distance parameter.
+  ///
+  /// @return The parameter, 0 for an optimal value
   double param() const { return fit_.param; }
 
+  /// @brief Set the distance parameter.
+  ///
+  /// @param p Parameter, 0 for an optimal value; not checked
   void param(double p) { fit_.param = p; }
 
+  /// @brief Get or set the radius accuracy via value interface.
+  ///
+  /// @param reps Value object with the new value; Value::NAV() only reads
+  /// @return The radius accuracy, after the change if one was made
   Value valueREps(const Value& reps = Value::NAV()) {
     if (reps.type()) rEps(reps.getDouble());
     return fit_.reps;
   }
 
+  /// @brief Get the radius accuracy.
+  ///
+  /// @return Accuracy of the distance between the line and the origin
   double rEps() const { return fit_.reps; }
 
+  /// @brief Set the radius accuracy.
+  ///
+  /// @param reps Positive accuracy; others are ignored
   void rEps(double reps) {
     if (reps > 0) fit_.reps = reps;
   }
 
+  /// @brief Get or set the angle accuracy via value interface.
+  ///
+  /// @param aeps Value object with the new value; Value::NAV() only reads
+  /// @return The angle accuracy, after the change if one was made
   Value valueAEps(const Value& aeps = Value::NAV()) {
     if (aeps.type()) aEps(aeps.getDouble());
     return fit_.aeps;
   }
 
+  /// @brief Get the angle accuracy.
+  ///
+  /// @return Accuracy of the line's angle
   double aEps() const { return fit_.aeps; }
 
+  /// @brief Set the angle accuracy.
+  ///
+  /// @param aeps Positive accuracy; others are ignored
   void aEps(double aeps) {
     if (aeps > 0) fit_.aeps = aeps;
   }

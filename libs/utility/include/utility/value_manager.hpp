@@ -50,6 +50,7 @@ class ValueManager {
 
   /// @brief Copy constructor.
   /// @param om ValueManager to copy parameters from.
+  /// @note The functors are copied as they are, so they still act on the object they were registered for.
   ValueManager(const ValueManager& om) : values_(om.values_) {}
 
   /// @brief Move constructor.
@@ -110,13 +111,19 @@ class ValueManager {
     NameValuePair() = default;
 
     /// @brief Construct with name, value, and optional description.
+    ///
+    /// @param n Parameter name.
+    /// @param v Parameter value.
+    /// @param d Parameter description.
     NameValuePair(std::string n, const Value& v, std::string d = std::string())
         : name(std::move(n)), description(std::move(d)), value(v) {}
   };
 
 
-  typedef std::vector<NameValuePair> NameValueVector;            ///< Vector of name-value pairs.
-  typedef std::initializer_list<NameValuePair> InitializerList;  ///< Initializer list type.
+  /// @brief Vector of name-value pairs.
+  typedef std::vector<NameValuePair> NameValueVector;
+  /// @brief Initializer list type.
+  typedef std::initializer_list<NameValuePair> InitializerList;
 
   /// @brief Get all registered parameters.
   /// @return Vector of all name-value pairs.
@@ -207,12 +214,18 @@ class ValueManager {
 };
 
 /// @brief Specialization to merge all parameters from another ValueManager.
+///
+/// A parameter of @p vm replaces one of the same name. Its functor is copied as it is, so it still acts on the
+/// object it was registered for, which has to outlive the use of the parameter here.
+/// @param vm Manager whose parameters to add.
 template <>
 inline void ValueManager::addManager<ValueManager>(const ValueManager& vm) {
   for_each(vm.values_.begin(), vm.values_.end(),
            [this](const std::pair<std::string, ValueEntry>& e) { this->values_[e.first] = e.second; });
 }
 
-typedef ValueManager::NameValuePair NV;    ///< Shorthand for NameValuePair.
-typedef ValueManager::InitializerList IL;  ///< Shorthand for InitializerList.
+/// @brief Shorthand for NameValuePair.
+typedef ValueManager::NameValuePair NV;
+/// @brief Shorthand for InitializerList.
+typedef ValueManager::InitializerList IL;
 }  // namespace lsfm

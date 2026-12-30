@@ -12,10 +12,10 @@
 /// p is a point on the line, and d is the signed distance to the origin.
 /// @note The normal has the direction of the corresponding gradient.
 ///
-/// The gradient direction is always from dark to bright, so the normal angle
-/// is -PI/2 from the line angle (90° counterclockwise to line direction).
-/// Since the positive y-axis for images is top-to-bottom, positive rotation
-/// is clockwise.
+/// The gradient direction is always from dark to bright, and the normal angle
+/// is the line angle + PI/2. Since the positive y-axis for images is
+/// top-to-bottom, positive rotation is clockwise on screen, so the normal is
+/// 90° clockwise from the line direction there.
 
 #pragma once
 
@@ -45,13 +45,19 @@ class Line {
   FT nx_, ny_, d_;  ///< @brief Normal components and signed distance to origin.
 
  public:
-  typedef FT float_type;      ///< Scalar type.
-  typedef PT<FT> point_type;  ///< Point type.
+  /// @brief Scalar type of the coordinates.
+  typedef FT float_type;
+  /// @brief Point type.
+  typedef PT<FT> point_type;
 
   /// @brief Default constructor (zero line).
   Line() : nx_(0), ny_(0), d_(0) {}
 
   /// @brief Copy constructor with type conversion.
+  ///
+  /// @tparam AFT Scalar type of the source line.
+  /// @tparam APT Point template of the source line.
+  /// @param l Line to copy.
   template <class AFT, template <class> class APT>
   Line(const Line<AFT, APT>& l) : nx_(l.normalX()), ny_(l.normalY()), d_(l.originDist()) {}
 
@@ -190,7 +196,7 @@ class Line {
     return cv::fastAtan2(static_cast<const float>(getScalar(-nx_)), static_cast<const float>(getScalar(ny_)));
   }
 
-  /// @brief Get precise line angle to x-axis (radians [-PI,PI)).
+  /// @brief Get precise line angle to x-axis (radians [-PI,PI]).
   inline FT angle() const { return detail::atan2(-nx_, ny_); }
 
   /// @brief Compute angle between this line and another.
@@ -201,15 +207,15 @@ class Line {
     return cv::fastAtan2(static_cast<const float>(getScalar(ny_)), static_cast<const float>(getScalar(nx_)));
   }
 
-  /// @brief Get precise normal angle to x-axis (radians [-PI,PI)).
+  /// @brief Get precise normal angle to x-axis (radians [-PI,PI]).
   inline FT normalAngle() const { return detail::atan2(ny_, nx_); }
 
-  /// @brief Get fast gradient angle (degrees, ~0.3° precision).
+  /// @brief Get fast angle of the negated normal (degrees, ~0.3° precision).
   inline FT gradientAnglef() const {
     return cv::fastAtan2(static_cast<const float>(-getScalar(ny_)), static_cast<const float>(-getScalar(nx_)));
   }
 
-  /// @brief Get precise gradient angle (radians [-PI,PI)).
+  /// @brief Get precise angle of the negated normal (radians [-PI,PI]).
   inline FT gradientAngle() const { return detail::atan2(-ny_, -nx_); }
   /// @}
 
@@ -367,7 +373,7 @@ class Line {
   inline void translate(const point_type& dist) { this->translateImpl(dist); }
 
 
-  /// @brief Rotate line about its origin point.
+  /// @brief Rotate line about the coordinate origin; the signed distance stays the same.
   /// @param angle Rotation angle in radians.
   inline void rotate(FT angle) {
     FT sa = static_cast<FT>(sin(angle)), ca = static_cast<FT>(cos(angle));
@@ -540,8 +546,10 @@ class LineSegment : public Line<FT, PT> {
   int octave_;    ///< Octave level where segment was detected.
 
  public:
-  typedef FT float_type;      ///< Scalar type.
-  typedef PT<FT> point_type;  ///< Point type.
+  /// @brief Scalar type of the coordinates.
+  typedef FT float_type;
+  /// @brief Point type.
+  typedef PT<FT> point_type;
 
   /// @brief Default constructor (zero segment).
   LineSegment() : Line<FT, PT>(), beg_(0), end_(0), octave_(0) {}

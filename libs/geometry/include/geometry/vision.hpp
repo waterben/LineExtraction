@@ -20,13 +20,13 @@ namespace lsfm {
 
 /// @brief Decompose camera projection matrix into intrinsics and extrinsics.
 ///
-/// Extracts camera matrix (intrinsics), rotation matrix, and translation
+/// Extracts camera matrix (intrinsics), camera orientation, and camera position
 /// from a 3x4 projection matrix using OpenCV's decomposeProjectionMatrix.
 /// @tparam FT Floating-point type.
 /// @param proj 3x4 projection matrix P = K[R|t].
-/// @param cam Output 3x3 camera intrinsic matrix K.
-/// @param trans Output translation vector (camera position in world).
-/// @param rot Output 3x3 rotation matrix R.
+/// @param[out] cam 3x3 camera intrinsic matrix K, as OpenCV returns it (not normalized to cam(2, 2) = 1).
+/// @param[out] trans Camera position in world coordinates.
+/// @param[out] rot 3x3 camera-to-world rotation matrix, the transpose of the R in K[R|t].
 template <class FT>
 inline void decomposeProjectionMatrix(const Matx34<FT>& proj, Matx33<FT>& cam, Vec3<FT>& trans, Matx33<FT>& rot) {
   cv::Vec<FT, 4> tmp;

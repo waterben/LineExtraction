@@ -63,8 +63,10 @@ class FilterI : public ValueManager {
   FilterI() {}
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Range type for intensity values.
+  typedef Range<IT> IntensityRange;
 
   virtual ~FilterI() {}
 

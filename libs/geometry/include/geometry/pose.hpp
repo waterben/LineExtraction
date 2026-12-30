@@ -40,6 +40,7 @@ class Pose {
   virtual void updateInternals() {}
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from individual components.

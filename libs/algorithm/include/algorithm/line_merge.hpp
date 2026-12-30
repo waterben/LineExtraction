@@ -37,7 +37,9 @@ enum class MergeType : int {
 template <class FT>
 class LineMerge : public ValueManager {
  public:
+  /// @brief Line segment type merged by this class.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.

@@ -18,7 +18,6 @@
 /// Lens distortion is not modeled.
 /// The cameras support:
 /// - Forward projection (world to image)
-/// - Inverse projection (image to ray)
 /// - Transformation of points, lines, and line segments
 /// - Field of view calculations
 
@@ -59,21 +58,23 @@ class Camera : public Pose<FT> {
   }
 
  public:
+  /// @brief Scalar type of the camera.
   typedef FT float_type;
 
   /// @brief Construct camera from individual parameters.
+  ///
   /// @param focal_x Focal length in x (pixels).
   /// @param focal_y Focal length in y (pixels).
   /// @param offset_x Principal point x (pixels).
   /// @param offset_y Principal point y (pixels).
-  /// @param width Image width (0 = auto from offset).
-  /// @param height Image height (0 = auto from offset).
-  /// @param trans_x Camera position x.
-  /// @param trans_y Camera position y.
-  /// @param trans_z Camera position z.
-  /// @param rot_x Rotation angle x (radians).
-  /// @param rot_y Rotation angle y (radians).
-  /// @param rot_z Rotation angle z (radians).
+  /// @param width Image width (pixels); 0 or less means twice the absolute value of offset_x.
+  /// @param height Image height (pixels); 0 or less means twice the absolute value of offset_y.
+  /// @param trans_x Camera position x (world coordinates).
+  /// @param trans_y Camera position y (world coordinates).
+  /// @param trans_z Camera position z (world coordinates).
+  /// @param rot_x x component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_y y component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_z z component of the Rodrigues rotation vector of the camera (radians).
   Camera(FT focal_x = FT(0),
          FT focal_y = FT(0),
          FT offset_x = FT(0),
@@ -96,10 +97,10 @@ class Camera : public Pose<FT> {
   /// @brief Construct camera from field of view and image size.
   ///
   /// Creates a camera with the principal point at the image center.
-  /// @param fov Horizontal field of view (radians).
-  /// @param imageSize Image dimensions (width, height).
+  /// @param fov Horizontal field of view (radians), which sets both focal lengths.
+  /// @param imageSize Image dimensions (width, height); the principal point is their center.
   /// @param trans Camera position (world coordinates).
-  /// @param rot Camera rotation (Rodrigues vector).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   Camera(FT fov,
          const Vec2<FT>& imageSize,
          const Vec3<FT>& trans = Vec3<FT>(FT(0), FT(0), FT(0)),
@@ -110,11 +111,12 @@ class Camera : public Pose<FT> {
         imageSize_(imageSize) {}
 
   /// @brief Construct camera from intrinsic and extrinsic vectors.
-  /// @param focal Focal length (fx, fy).
-  /// @param offset Principal point (cx, cy).
-  /// @param imageSize Image dimensions (width, height).
-  /// @param trans Camera position.
-  /// @param rot Camera rotation (Rodrigues vector).
+  ///
+  /// @param focal Focal lengths (fx, fy) in pixels.
+  /// @param offset Principal point (cx, cy) in pixels.
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   Camera(const Vec2<FT>& focal,
          const Vec2<FT>& offset,
          const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)),
@@ -125,11 +127,12 @@ class Camera : public Pose<FT> {
   }
 
   /// @brief Construct camera from intrinsic vectors and rotation matrix.
-  /// @param focal Focal length (fx, fy).
-  /// @param offset Principal point (cx, cy).
-  /// @param imageSize Image dimensions (width, height).
-  /// @param trans Camera position.
-  /// @param rot Camera rotation matrix.
+  ///
+  /// @param focal Focal lengths (fx, fy) in pixels.
+  /// @param offset Principal point (cx, cy) in pixels.
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   Camera(const Vec2<FT>& focal,
          const Vec2<FT>& offset,
          const Vec2<FT>& imageSize,
@@ -140,10 +143,12 @@ class Camera : public Pose<FT> {
   }
 
   /// @brief Construct camera from camera matrix and pose.
-  /// @param cam 3x3 intrinsic camera matrix.
-  /// @param trans Camera position.
-  /// @param rot Camera rotation (Rodrigues vector).
-  /// @param imageSize Image dimensions.
+  ///
+  /// Focal lengths and principal point are read from cam divided by cam(2, 2); skew is dropped.
+  /// @param cam 3x3 intrinsic camera matrix K.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
   Camera(const Matx33<FT>& cam,
          const Vec3<FT>& trans,
          const Vec3<FT>& rot = Vec3<FT>(FT(0), FT(0), FT(0)),
@@ -154,10 +159,12 @@ class Camera : public Pose<FT> {
   }
 
   /// @brief Construct camera from camera matrix and rotation matrix.
-  /// @param cam 3x3 intrinsic camera matrix.
-  /// @param trans Camera position.
-  /// @param rot Camera rotation matrix.
-  /// @param imageSize Image dimensions.
+  ///
+  /// Focal lengths and principal point are read from cam divided by cam(2, 2); skew is dropped.
+  /// @param cam 3x3 intrinsic camera matrix K.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
   Camera(const Matx33<FT>& cam,
          const Vec3<FT>& trans,
          const Matx33<FT>& rot,
@@ -169,10 +176,10 @@ class Camera : public Pose<FT> {
 
   /// @brief Construct camera from 3x4 projection matrix.
   ///
-  /// Decomposes P = K[R|t] to extract intrinsics and extrinsics.
+  /// Decomposes P = K[R|t] to extract intrinsics, camera position and camera orientation.
   /// @param proj 3x4 projection matrix.
-  /// @param imageSize Image dimensions.
-  /// @note Be careful with imageSize - initSize() just multiplies origin by two.
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
+  /// @note The image size cannot be read from proj. The default assumes a principal point at the image center.
   Camera(const Matx34<FT>& proj, const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0))) : imageSize_(imageSize) {
     decomposeProjectionMatrix(proj, focal_, offset_, trans_, rot_);
     initSize();
@@ -204,42 +211,54 @@ class Camera : public Pose<FT> {
   virtual bool empty() const { return (focal_.x() == 0 && focal_.y() == 0); }
 
   /// @brief Get focal length vector (fx, fy).
+  /// @return Focal lengths in pixels.
   inline const Vec2<FT>& focal() const { return focal_; }
 
   /// @brief Get principal point (cx, cy).
+  /// @return Principal point in pixels.
   inline const Vec2<FT>& offset() const { return offset_; }
 
-  /// @brief Get composed focal length (sqrt(fx*fy)).
+  /// @brief Get the focal length as one number.
+  /// @return The focal length in y (fy), in pixels.
   virtual const FT focalLength() const { return composeFocalLength(focal_); }
 
-  /// @brief Get field of view in radians.
+  /// @brief Get the field of view.
+  /// @return Field of view (x, y) in radians, computed as by focal2Fov(focal, offset).
   virtual Vec2<FT> fov() const { return focal2Fov(focal_, offset_); }
 
   /// @brief Get image width.
+  /// @return Width in pixels.
   virtual FT width() const { return imageSize_.x(); }
 
   /// @brief Get image height.
+  /// @return Height in pixels.
   virtual FT height() const { return imageSize_.y(); }
 
-  /// @brief Get image dimensions (width, height).
+  /// @brief Get image dimensions.
+  /// @return Image size (width, height) in pixels.
   inline Vec2<FT> imageSize() const { return imageSize_; }
 
-  /// @brief Get image aspect ratio (width/height).
+  /// @brief Get image aspect ratio.
+  /// @return Width divided by height of the image.
   virtual FT aspectRatio() const { return composeAspectRatio(imageSize_); }
 
   /// @brief Get 3x3 camera intrinsic matrix K.
+  /// @return Matrix [fx 0 cx; 0 fy cy; 0 0 1].
   virtual Matx33<FT> camM() const { return composeCameraMatrix(focal_, offset_); }
 
-  /// @brief Get camera matrix cofactor (inverse transpose without scaling).
+  /// @brief Get the cofactor matrix of K (its inverse transpose scaled by the determinant).
+  /// @return 3x3 cofactor matrix, which maps the moment of a line in camera coordinates to the image line.
   virtual Matx33<FT> camMCOF() const { return composeCameraMatrixCOF(focal_, offset_); }
 
   /// @brief Get 3x4 projection matrix P = K[R|t].
+  /// @return Matrix mapping homogeneous world points to homogeneous image points.
   virtual Matx34<FT> projM() const { return composeProjectionMatrix(focal_, offset_, trans_, rot_); }
 
   /// @brief Get 4x4 homogeneous projection matrix.
+  /// @return Projection matrix P with the row (0, 0, 0, 1) appended.
   virtual Matx44<FT> projMH() const { return composeProjectionMatrixH(focal_, offset_, trans_, rot_); }
 
-  /// @brief Set image size.
+  /// @brief Set image size; focal lengths and principal point stay as they are.
   /// @param width Image width.
   /// @param height Image height.
   void imageSize(const int width, const int height) {
@@ -263,7 +282,7 @@ class Camera : public Pose<FT> {
 
   /// @brief Compose focal vector from focal length and pixel size.
   /// @param focalLength Focal length in world units.
-  /// @param pixelSize Pixel size (width, height) in world units.
+  /// @param pixelSize Scale (x, y) in pixels per world unit, multiplied with the focal length.
   /// @return Focal vector (fx, fy).
   static inline Vec2<FT> composeFocal(FT focalLength, const Vec2<FT>& pixelSize) {
     return Vec2<FT>(focalLength * pixelSize.x(), focalLength * pixelSize.y());
@@ -276,7 +295,7 @@ class Camera : public Pose<FT> {
 
   /// @brief Extract focal length considering pixel size.
   /// @param focal Focal vector (fx, fy).
-  /// @param pixelSize Pixel size.
+  /// @param pixelSize Scale (x, y) in pixels per world unit; only x is used.
   /// @return Focal length in world units.
   static inline FT composeFocalLength(const Vec2<FT>& focal, const Vec2<FT>& pixelSize) {
     return focal.x() / pixelSize.x();
@@ -302,12 +321,17 @@ class Camera : public Pose<FT> {
   }
 
   /// @brief Convert focal length to field of view.
-  /// @param focal Focal length.
-  /// @param offset Principal point offset.
+  ///
+  /// Computes 2 * atan(offset / (2 * focal)), the inverse of fov2Focal(FT, FT). Unlike the vector overload, it
+  /// therefore expects the full image dimension, not the principal point coordinate.
+  /// @param focal Focal length (pixels).
+  /// @param offset Image dimension (width or height) in pixels.
   /// @return Field of view (radians).
   static inline FT focal2Fov(FT focal, FT offset) { return 2 * detail::atan(offset / (2 * focal)); }
 
   /// @brief Convert focal vector to field of view vector.
+  ///
+  /// Computes 2 * atan(|offset| / focal) per axis, which assumes a principal point at the image center.
   /// @param focal Focal vector (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @return Field of view (x, y) in radians.
@@ -344,8 +368,8 @@ class Camera : public Pose<FT> {
   /// @brief Compose 3x4 projection matrix from intrinsics and Rodrigues rotation.
   /// @param focal Focal vector.
   /// @param offset Principal point.
-  /// @param trans Translation.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @return 3x4 projection matrix.
   static inline Matx34<FT> composeProjectionMatrix(const Vec2<FT>& focal,
                                                    const Vec2<FT>& offset,
@@ -357,8 +381,8 @@ class Camera : public Pose<FT> {
   /// @brief Compose 3x4 projection matrix from intrinsics and rotation matrix.
   /// @param focal Focal vector.
   /// @param offset Principal point.
-  /// @param trans Translation.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @return 3x4 projection matrix.
   static inline Matx34<FT> composeProjectionMatrix(const Vec2<FT>& focal,
                                                    const Vec2<FT>& offset,
@@ -369,8 +393,8 @@ class Camera : public Pose<FT> {
 
   /// @brief Compose 3x4 projection matrix from camera matrix and Rodrigues rotation.
   /// @param cam Camera intrinsic matrix.
-  /// @param trans Translation.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @return 3x4 projection matrix.
   static inline Matx34<FT> composeProjectionMatrix(const Matx33<FT>& cam, const Vec3<FT>& trans, const Vec3<FT>& rot) {
     return composeProjectionMatrix(cam, trans, rodrigues(rot));
@@ -378,8 +402,8 @@ class Camera : public Pose<FT> {
 
   /// @brief Compose 3x4 projection matrix from camera matrix and rotation matrix.
   /// @param cam Camera intrinsic matrix.
-  /// @param trans Translation.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @return 3x4 projection matrix P = K[R|t].
   static inline Matx34<FT> composeProjectionMatrix(const Matx33<FT>& cam,
                                                    const Vec3<FT>& trans,
@@ -394,8 +418,8 @@ class Camera : public Pose<FT> {
   /// @brief Compose 4x4 homogeneous projection matrix.
   /// @param focal Focal vector.
   /// @param offset Principal point.
-  /// @param trans Translation.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @return 4x4 homogeneous projection matrix.
   static inline Matx44<FT> composeProjectionMatrixH(const Vec2<FT>& focal,
                                                     const Vec2<FT>& offset,
@@ -407,8 +431,8 @@ class Camera : public Pose<FT> {
   /// @brief Compose 4x4 homogeneous projection matrix.
   /// @param focal Focal vector.
   /// @param offset Principal point.
-  /// @param trans Translation.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @return 4x4 homogeneous projection matrix.
   static inline Matx44<FT> composeProjectionMatrixH(const Vec2<FT>& focal,
                                                     const Vec2<FT>& offset,
@@ -419,17 +443,19 @@ class Camera : public Pose<FT> {
 
   /// @brief Compose 4x4 homogeneous projection matrix.
   /// @param cam Camera intrinsic matrix.
-  /// @param trans Translation.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @return 4x4 homogeneous projection matrix.
   static inline Matx44<FT> composeProjectionMatrixH(const Matx33<FT>& cam, const Vec3<FT>& trans, const Vec3<FT>& rot) {
     return composeProjectionMatrixH(cam, trans, rodrigues(rot));
   }
 
   /// @brief Compose 4x4 homogeneous projection matrix.
+  ///
+  /// Computes [K 0; 0 1] * [R|t; 0 1] with R the transpose of rot and t = -R * trans.
   /// @param cam Camera intrinsic matrix.
-  /// @param trans Translation.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @return 4x4 homogeneous projection matrix.
   static inline Matx44<FT> composeProjectionMatrixH(const Matx33<FT>& cam,
                                                     const Vec3<FT>& trans,
@@ -444,6 +470,8 @@ class Camera : public Pose<FT> {
   }
 
   /// @brief Decompose camera matrix to focal and offset.
+  ///
+  /// Both are divided by cam(2, 2); skew is ignored.
   /// @param cam 3x3 camera matrix.
   /// @param[out] focal Focal vector.
   /// @param[out] offset Principal point.
@@ -455,9 +483,9 @@ class Camera : public Pose<FT> {
 
   /// @brief Decompose projection matrix to camera matrix and pose.
   /// @param proj 3x4 projection matrix.
-  /// @param[out] cam 3x3 camera matrix.
-  /// @param[out] trans Translation.
-  /// @param[out] rot Rotation matrix.
+  /// @param[out] cam 3x3 camera matrix, not normalized to cam(2, 2) = 1.
+  /// @param[out] trans Camera position (world coordinates).
+  /// @param[out] rot Rotation matrix of the camera (camera to world).
   static inline void decomposeProjectionMatrix(const Matx34<FT>& proj,
                                                Matx33<FT>& cam,
                                                Vec3<FT>& trans,
@@ -467,9 +495,9 @@ class Camera : public Pose<FT> {
 
   /// @brief Decompose projection matrix to camera matrix and Rodrigues rotation.
   /// @param proj 3x4 projection matrix.
-  /// @param[out] cam 3x3 camera matrix.
-  /// @param[out] trans Translation.
-  /// @param[out] rot Rodrigues rotation vector.
+  /// @param[out] cam 3x3 camera matrix, not normalized to cam(2, 2) = 1.
+  /// @param[out] trans Camera position (world coordinates).
+  /// @param[out] rot Rodrigues rotation vector of the camera (camera to world).
   static inline void decomposeProjectionMatrix(const Matx34<FT>& proj,
                                                Matx33<FT>& cam,
                                                Vec3<FT>& trans,
@@ -483,8 +511,8 @@ class Camera : public Pose<FT> {
   /// @param proj 3x4 projection matrix.
   /// @param[out] focal Focal vector.
   /// @param[out] offset Principal point.
-  /// @param[out] trans Translation.
-  /// @param[out] rot Rotation matrix.
+  /// @param[out] trans Camera position (world coordinates).
+  /// @param[out] rot Rotation matrix of the camera (camera to world).
   static inline void decomposeProjectionMatrix(
       const Matx34<FT>& proj, Vec2<FT>& focal, Vec2<FT>& offset, Vec3<FT>& trans, Matx33<FT>& rot) {
     Matx33<FT> tmp;
@@ -496,8 +524,8 @@ class Camera : public Pose<FT> {
   /// @param proj 3x4 projection matrix.
   /// @param[out] focal Focal vector.
   /// @param[out] offset Principal point.
-  /// @param[out] trans Translation.
-  /// @param[out] rot Rodrigues rotation vector.
+  /// @param[out] trans Camera position (world coordinates).
+  /// @param[out] rot Rodrigues rotation vector of the camera (camera to world).
   static inline void decomposeProjectionMatrix(
       const Matx34<FT>& proj, Vec2<FT>& focal, Vec2<FT>& offset, Vec3<FT>& trans, Vec3<FT>& rot) {
     Matx33<FT> tmp;
@@ -509,7 +537,8 @@ class Camera : public Pose<FT> {
   /// @param projM 3x4 projection matrix.
   /// @param h 3D point.
   /// @param[out] ret 2D projected point.
-  /// @return True if projection successful (point not at infinity).
+  /// @return False, with ret set to (0, 0), if the homogeneous coordinate of the result is below tau. Points behind
+  ///   the camera are not rejected.
   static inline bool project(const Matx34<FT>& projM, const Vec3<FT>& h, Vec2<FT>& ret) {
     Vec3<FT> tmp = projM * h.homogeneous();
     // Vec2<FT> tmp2 = Vec2<FT>(tmp[0]/tmp[2],tmp[1]/tmp[2]);
@@ -566,9 +595,23 @@ class CameraHom : public Camera<FT> {
   }
 
  public:
+  /// @brief Scalar type of the camera.
   typedef FT float_type;
 
-  /// @brief Default/parameter constructor.
+  /// @brief Construct from individual parameters.
+  ///
+  /// @param focal_x Focal length in x (pixels).
+  /// @param focal_y Focal length in y (pixels).
+  /// @param offset_x Principal point x (pixels).
+  /// @param offset_y Principal point y (pixels).
+  /// @param width Image width (pixels); 0 or less means twice the absolute value of offset_x.
+  /// @param height Image height (pixels); 0 or less means twice the absolute value of offset_y.
+  /// @param trans_x Camera position x (world coordinates).
+  /// @param trans_y Camera position y (world coordinates).
+  /// @param trans_z Camera position z (world coordinates).
+  /// @param rot_x x component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_y y component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_z z component of the Rodrigues rotation vector of the camera (radians).
   CameraHom(FT focal_x = 0,
             FT focal_y = 0,
             FT offset_x = 0,
@@ -587,7 +630,12 @@ class CameraHom : public Camera<FT> {
                                                   Vec3<FT>(trans_x, trans_y, trans_z),
                                                   Vec3<FT>(rot_x, rot_y, rot_z))) {}
 
-  /// @brief Construct from FOV and image size.
+  /// @brief Construct from field of view and image size.
+  ///
+  /// @param fov Horizontal field of view (radians), which sets both focal lengths.
+  /// @param imageSize Image dimensions (width, height); the principal point is their center.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   CameraHom(FT fov,
             const Vec2<FT>& imageSize,
             const Vec3<FT>& trans = Vec3<FT>(0, 0, 0),
@@ -596,6 +644,12 @@ class CameraHom : public Camera<FT> {
         proj_(Camera<FT>::composeProjectionMatrix(focal_, offset_, trans_, rot_)) {}
 
   /// @brief Construct from intrinsics and Rodrigues rotation.
+  ///
+  /// @param focal Focal lengths (fx, fy) in pixels.
+  /// @param offset Principal point (cx, cy) in pixels.
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   CameraHom(const Vec2<FT>& focal,
             const Vec2<FT>& offset,
             const Vec2<FT>& imageSize = Vec2<FT>(0, 0),
@@ -605,6 +659,12 @@ class CameraHom : public Camera<FT> {
         proj_(Camera<FT>::composeProjectionMatrix(focal_, offset_, trans_, rot_)) {}
 
   /// @brief Construct from intrinsics and rotation matrix.
+  ///
+  /// @param focal Focal lengths (fx, fy) in pixels.
+  /// @param offset Principal point (cx, cy) in pixels.
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   CameraHom(const Vec2<FT>& focal,
             const Vec2<FT>& offset,
             const Vec2<FT>& imageSize,
@@ -614,6 +674,13 @@ class CameraHom : public Camera<FT> {
         proj_(Camera<FT>::composeProjectionMatrix(focal_, offset_, trans_, rot)) {}
 
   /// @brief Construct from camera matrix and Rodrigues rotation.
+  ///
+  /// The cached projection matrix uses cam as given. After a pose change it is rebuilt from the focal lengths and
+  /// the principal point alone.
+  /// @param cam 3x3 intrinsic camera matrix K.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
   CameraHom(const Matx33<FT>& cam,
             const Vec3<FT>& trans,
             const Vec3<FT>& rot = Vec3<FT>(0, 0, 0),
@@ -621,22 +688,35 @@ class CameraHom : public Camera<FT> {
       : Camera<FT>(cam, trans, rot, imageSize), proj_(Camera<FT>::composeProjectionMatrix(cam, trans, rot)) {}
 
   /// @brief Construct from camera matrix and rotation matrix.
+  ///
+  /// The cached projection matrix uses cam as given. After a pose change it is rebuilt from the focal lengths and
+  /// the principal point alone.
+  /// @param cam 3x3 intrinsic camera matrix K.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
   CameraHom(const Matx33<FT>& cam,
             const Vec3<FT>& trans,
             const Matx33<FT>& rot,
             const Vec2<FT>& imageSize = Vec2<FT>(0, 0))
       : Camera<FT>(cam, trans, rot, imageSize), proj_(Camera<FT>::composeProjectionMatrix(cam, trans, rot)) {}
 
-  /// @brief Construct from projection matrix directly.
+  /// @brief Construct from projection matrix.
+  ///
+  /// proj itself is cached, until a pose change rebuilds it from the decomposed parameters.
+  /// @param proj 3x4 projection matrix.
+  /// @param imageSize Image dimensions (width, height); a component of 0 or less becomes 2 * |cx| or 2 * |cy|.
   CameraHom(const Matx34<FT>& proj, const Vec2<FT>& imageSize = Vec2<FT>(0, 0))
       : Camera<FT>(proj, imageSize), proj_(proj) {}
 
   /// @brief Construct from base Camera.
+  /// @param cam Source camera.
   CameraHom(const Camera<FT>& cam)
       : Camera<FT>(cam),
         proj_(Camera<FT>::composeProjectionMatrix(cam.focal(), cam.offset(), cam.origin(), cam.orientation())) {}
 
   /// @brief Get cached projection matrix.
+  /// @return 3x4 projection matrix.
   virtual Matx34<FT> projM() const { return proj_; }
 
   /// @name Projection Methods
@@ -664,6 +744,8 @@ class CameraHom : public Camera<FT> {
   }
 
   /// @brief Project homogeneous points (row matrix, mapped).
+  ///
+  /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as rows (Nx4).
   /// @param res Results as rows (Nx3).
   inline void projectHRowMap(const Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 4>> points,
@@ -672,6 +754,8 @@ class CameraHom : public Camera<FT> {
   }
 
   /// @brief Project homogeneous points (column matrix, mapped).
+  ///
+  /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as columns (4xN).
   /// @param res Results as columns (3xN).
   inline void projectHColMap(const Eigen::Map<const Eigen::Matrix<FT, 4, Eigen::Dynamic>> points,
@@ -714,6 +798,8 @@ class CameraHom : public Camera<FT> {
   }
 
   /// @brief Project 3D points (row matrix, mapped) to normalized 2D.
+  ///
+  /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as rows (Nx3).
   /// @param res Results as rows (Nx2).
   inline void projectRowMap(const Eigen::Map<const Eigen::Matrix<FT, Eigen::Dynamic, 3>> points,
@@ -722,6 +808,8 @@ class CameraHom : public Camera<FT> {
   }
 
   /// @brief Project 3D points (column matrix, mapped) to normalized 2D.
+  ///
+  /// The maps view memory the caller owns, in column-major order, and res must already have the right size.
   /// @param points Points as columns (3xN).
   /// @param res Results as columns (2xN).
   inline void projectColMap(const Eigen::Map<const Eigen::Matrix<FT, 3, Eigen::Dynamic>> points,
@@ -741,7 +829,9 @@ class CameraHom : public Camera<FT> {
 
   /// @brief Project vector of 3D points to 2D.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam V2 Output container type.
+  /// @tparam V2Args Further template arguments of the output container.
   /// @param vh Input 3D point vector.
   /// @param[out] ret Output 2D point vector.
   template <template <class, class...> class V1, class... V1Args, template <class, class...> class V2, class... V2Args>
@@ -802,9 +892,23 @@ class CameraPluecker : public CameraHom<FT> {
   }
 
  public:
+  /// @brief Scalar type of the camera.
   typedef FT float_type;
 
-  /// @brief Default/parameter constructor.
+  /// @brief Construct from individual parameters.
+  ///
+  /// @param focal_x Focal length in x (pixels).
+  /// @param focal_y Focal length in y (pixels).
+  /// @param offset_x Principal point x (pixels).
+  /// @param offset_y Principal point y (pixels).
+  /// @param width Image width (pixels); 0 or less means twice the absolute value of offset_x.
+  /// @param height Image height (pixels); 0 or less means twice the absolute value of offset_y.
+  /// @param trans_x Camera position x (world coordinates).
+  /// @param trans_y Camera position y (world coordinates).
+  /// @param trans_z Camera position z (world coordinates).
+  /// @param rot_x x component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_y y component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_z z component of the Rodrigues rotation vector of the camera (radians).
   CameraPluecker(FT focal_x = FT(0),
                  FT focal_y = FT(0),
                  FT offset_x = FT(0),
@@ -822,7 +926,12 @@ class CameraPluecker : public CameraHom<FT> {
         rotMt_(rodrigues(Vec3<FT>(-Vec3<FT>(rot_x, rot_y, rot_z)))),
         camMCOF_(Camera<FT>::composeCameraMatrixCOF(Vec2<FT>(focal_x, focal_y), Vec2<FT>(offset_x, offset_y))) {}
 
-  /// @brief Construct from FOV and image size.
+  /// @brief Construct from field of view and image size.
+  ///
+  /// @param fov Horizontal field of view (radians), which sets both focal lengths.
+  /// @param imageSize Image dimensions (width, height); the principal point is their center.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   CameraPluecker(FT fov,
                  const Vec2<FT>& imageSize,
                  const Vec3<FT>& trans = Vec3<FT>(FT(0), FT(0), FT(0)),
@@ -835,8 +944,8 @@ class CameraPluecker : public CameraHom<FT> {
   /// @param focal Focal lengths (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @param imageSize Image dimensions.
-  /// @param trans Translation vector.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   CameraPluecker(const Vec2<FT>& focal,
                  const Vec2<FT>& offset,
                  const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)),
@@ -850,8 +959,8 @@ class CameraPluecker : public CameraHom<FT> {
   /// @param focal Focal lengths (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @param imageSize Image dimensions.
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   CameraPluecker(const Vec2<FT>& focal,
                  const Vec2<FT>& offset,
                  const Vec2<FT>& imageSize,
@@ -862,9 +971,9 @@ class CameraPluecker : public CameraHom<FT> {
         camMCOF_(Camera<FT>::composeCameraMatrixCOF(focal_, offset_)) {}
 
   /// @brief Construct from camera matrix and extrinsics.
-  /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rodrigues rotation vector.
+  /// @param cam Camera intrinsic matrix (3x3) with cam(2, 2) = 1.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @param imageSize Image dimensions.
   CameraPluecker(const Matx33<FT>& cam,
                  const Vec3<FT>& trans,
@@ -875,9 +984,9 @@ class CameraPluecker : public CameraHom<FT> {
         camMCOF_(Camera<FT>::composeCameraMatrixCOF(cam)) {}
 
   /// @brief Construct from camera and rotation matrices.
-  /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param cam Camera intrinsic matrix (3x3) with cam(2, 2) = 1.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param imageSize Image dimensions.
   CameraPluecker(const Matx33<FT>& cam,
                  const Vec3<FT>& trans,
@@ -911,7 +1020,7 @@ class CameraPluecker : public CameraHom<FT> {
 
   /// @brief Project 3D line to 2D using Plücker coordinates.
   /// @param line 3D line to project.
-  /// @return 2D projected line (empty if degenerate).
+  /// @return 2D projected line; empty if the line passes through the camera center or has no finite image.
   inline Line<FT> project(const Line3<FT>& line) const {
     Vec3<FT> tmp = (line.origin() - trans_).cross(line.direction());
     tmp = camMCOF_ * rotMt_ * tmp;
@@ -925,6 +1034,7 @@ class CameraPluecker : public CameraHom<FT> {
 
   /// @brief Project vector of 3D lines to 2D.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam LV Output container type.
   /// @param vl3 Input 3D line vector.
   /// @param[out] ret Output 2D line vector.
@@ -957,6 +1067,7 @@ class CameraPluecker : public CameraHom<FT> {
 
   /// @brief Project vector of 3D line segments to 2D.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam LV Output container type.
   /// @param vl3 Input 3D line segment vector.
   /// @param[out] ret Output 2D line segment vector.
@@ -1006,8 +1117,8 @@ class CameraPluecker : public CameraHom<FT> {
   /// Projects a 3D line using Plücker coordinates where the line is
   /// defined by a point and direction vector.
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param p Point on the line.
   /// @param l Normalized direction vector.
   /// @return 2D projected line.
@@ -1020,8 +1131,8 @@ class CameraPluecker : public CameraHom<FT> {
   ///
   /// Projects a 3D line using Plücker coordinates (momentum m, direction l).
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param m Plücker momentum vector.
   /// @param l Normalized direction vector.
   /// @return 2D projected line.
@@ -1035,8 +1146,8 @@ class CameraPluecker : public CameraHom<FT> {
   /// Projects a 3D line using pre-computed camera matrix cofactors
   /// for efficiency when projecting multiple lines.
   /// @param camCOF Camera matrix cofactors.
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param m Plücker momentum vector.
   /// @param l Normalized direction vector.
   /// @return 2D projected line (empty if degenerate).
@@ -1065,8 +1176,8 @@ class CameraPluecker : public CameraHom<FT> {
 
   /// @brief Project Cayley line representation.
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param cayley Cayley line representation (4D vector).
   /// @return 2D projected line.
   static inline Line<FT> projectCayley(const Matx33<FT>& cam,
@@ -1078,8 +1189,8 @@ class CameraPluecker : public CameraHom<FT> {
 
   /// @brief Project Cayley line using camera cofactor matrix.
   /// @param camCOF Camera matrix cofactors.
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param cayley Cayley line representation (4D vector).
   /// @return 2D projected line.
   static inline Line<FT> projectCayleyCof(const Matx33<FT>& camCOF,
@@ -1118,9 +1229,23 @@ class Camera2P : public CameraHom<FT> {
   virtual void updateInternals() { CameraHom<FT>::updateInternals(); }
 
  public:
+  /// @brief Scalar type of the camera.
   typedef FT float_type;
 
-  /// @brief Default/parameter constructor.
+  /// @brief Construct from individual parameters.
+  ///
+  /// @param focal_x Focal length in x (pixels).
+  /// @param focal_y Focal length in y (pixels).
+  /// @param offset_x Principal point x (pixels).
+  /// @param offset_y Principal point y (pixels).
+  /// @param width Image width (pixels); 0 or less means twice the absolute value of offset_x.
+  /// @param height Image height (pixels); 0 or less means twice the absolute value of offset_y.
+  /// @param trans_x Camera position x (world coordinates).
+  /// @param trans_y Camera position y (world coordinates).
+  /// @param trans_z Camera position z (world coordinates).
+  /// @param rot_x x component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_y y component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_z z component of the Rodrigues rotation vector of the camera (radians).
   Camera2P(FT focal_x = FT(0),
            FT focal_y = FT(0),
            FT offset_x = FT(0),
@@ -1136,7 +1261,12 @@ class Camera2P : public CameraHom<FT> {
       : CameraHom<FT>(
             focal_x, focal_y, offset_x, offset_y, width, height, trans_x, trans_y, trans_z, rot_x, rot_y, rot_z) {}
 
-  /// @brief Construct from FOV and image size.
+  /// @brief Construct from field of view and image size.
+  ///
+  /// @param fov Horizontal field of view (radians), which sets both focal lengths.
+  /// @param imageSize Image dimensions (width, height); the principal point is their center.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   Camera2P(FT fov,
            const Vec2<FT>& imageSize,
            const Vec3<FT>& trans = Vec3<FT>(FT(0), FT(0), FT(0)),
@@ -1147,8 +1277,8 @@ class Camera2P : public CameraHom<FT> {
   /// @param focal Focal lengths (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @param imageSize Image dimensions.
-  /// @param trans Translation vector.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   Camera2P(const Vec2<FT>& focal,
            const Vec2<FT>& offset,
            const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)),
@@ -1160,8 +1290,8 @@ class Camera2P : public CameraHom<FT> {
   /// @param focal Focal lengths (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @param imageSize Image dimensions.
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   Camera2P(const Vec2<FT>& focal,
            const Vec2<FT>& offset,
            const Vec2<FT>& imageSize,
@@ -1171,8 +1301,8 @@ class Camera2P : public CameraHom<FT> {
 
   /// @brief Construct from camera matrix and extrinsics.
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @param imageSize Image dimensions.
   Camera2P(const Matx33<FT>& cam,
            const Vec3<FT>& trans,
@@ -1182,8 +1312,8 @@ class Camera2P : public CameraHom<FT> {
 
   /// @brief Construct from camera and rotation matrices.
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param imageSize Image dimensions.
   Camera2P(const Matx33<FT>& cam,
            const Vec3<FT>& trans,
@@ -1208,8 +1338,8 @@ class Camera2P : public CameraHom<FT> {
 
   /// @brief Project 3D line to 2D via two-point projection.
   ///
-  /// Projects two points on the line (origin and a distant point)
-  /// and constructs a 2D line through their projections.
+  /// Projects two points on the line, its origin and the point 1000 units further along its direction,
+  /// and constructs a 2D line through their projections. A point at zero depth is not detected.
   /// @param line 3D line to project.
   /// @return 2D projected line.
   inline Line<FT> project(const Line3<FT>& line) const {
@@ -1218,6 +1348,7 @@ class Camera2P : public CameraHom<FT> {
 
   /// @brief Project vector of 3D lines to 2D.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam LV Output container type.
   /// @param vl3 Input 3D line vector.
   /// @param[out] ret Output 2D line vector.
@@ -1248,6 +1379,7 @@ class Camera2P : public CameraHom<FT> {
 
   /// @brief Project vector of 3D line segments to 2D.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam LV Output container type.
   /// @param vl3 Input 3D line segment vector.
   /// @param[out] ret Output 2D line segment vector.

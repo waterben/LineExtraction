@@ -26,11 +26,16 @@ class LaplaceI : public FilterI<IT> {
   LaplaceI(const LaplaceI&);
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
-  typedef LT laplace_type;           ///< Laplacian output type
-  typedef Range<LT> LaplaceRange;    ///< Range type for Laplacian values
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Range type for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Laplacian output type.
+  typedef LT laplace_type;
+  /// @brief Range type for Laplacian values.
+  typedef Range<LT> LaplaceRange;
 
+  /// @brief Construct the interface; it holds no state of its own.
   LaplaceI() {}
   virtual ~LaplaceI() {}
 
@@ -59,10 +64,14 @@ class Laplace : public LaplaceI<IT, LT> {
   Range<IT> intRange_;  ///< @brief Input intensity range
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
-  typedef LT laplace_type;           ///< Laplacian output type
-  typedef Range<LT> LaplaceRange;    ///< Range type for Laplacian values
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Range type for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Laplacian output type.
+  typedef LT laplace_type;
+  /// @brief Range type for Laplacian values.
+  typedef Range<LT> LaplaceRange;
 
   /// @brief Construct with intensity range.
   /// @param int_lower Lower bound of input intensity (default: type minimum)
@@ -98,10 +107,14 @@ class LaplaceSimple : public Laplace<IT, LT> {
   using Laplace<IT, LT>::intRange_;
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
-  typedef LT laplace_type;           ///< Laplacian output type
-  typedef Range<LT> LaplaceRange;    ///< Range type for Laplacian values
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Range type for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Laplacian output type.
+  typedef LT laplace_type;
+  /// @brief Range type for Laplacian values.
+  typedef Range<LT> LaplaceRange;
 
   /// @brief Construct simple Laplacian filter.
   /// @param int_lower Lower bound of input intensity (default: type minimum)
@@ -197,10 +210,14 @@ class LoG : public LaplaceSimple<IT, LT> {
 
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
-  typedef LT laplace_type;           ///< Laplacian output type
-  typedef Range<LT> LaplaceRange;    ///< Range type for Laplacian values
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Range type for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Laplacian output type.
+  typedef LT laplace_type;
+  /// @brief Range type for Laplacian values.
+  typedef Range<LT> LaplaceRange;
 
   /// @brief Construct Laplacian of Gaussian filter.
   /// @param kernel_size Kernel size (default: 5)
@@ -339,10 +356,14 @@ class LaplaceCV : public Laplace<IT, LT> {
   }
 
  public:
-  typedef IT img_type;               ///< Input image pixel type
-  typedef Range<IT> IntensityRange;  ///< Range type for intensity values
-  typedef LT laplace_type;           ///< Laplacian output type
-  typedef Range<LT> LaplaceRange;    ///< Range type for Laplacian values
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Range type for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Laplacian output type.
+  typedef LT laplace_type;
+  /// @brief Range type for Laplacian values.
+  typedef Range<LT> LaplaceRange;
 
   /// @brief Construct OpenCV Laplacian filter.
   /// @param ksize Kernel size (default: 5)

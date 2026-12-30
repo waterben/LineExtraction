@@ -49,6 +49,7 @@ class MultiviewStereo {
   std::vector<Matx33<FT>> rotations_;  ///< @brief Cached rotation matrices.
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from a vector of cameras.

@@ -19,18 +19,26 @@ namespace lsfm {
 
 /// @brief Task that collects measurements during execution
 ///
-/// Template parameters:
-/// - InputDataT: Type of input data (must inherit from GenericInputData)
-/// - MeasuresT: Type of measure to collect (must inherit from Measure)
+/// @tparam InputDataT Type of input data (must inherit from GenericInputData)
+/// @tparam MeasuresT Type of measure to collect (must inherit from Measure and declare a Result type)
 template <typename InputDataT, typename MeasuresT>
 class MeasureTask : public InputTask<InputDataT> {
  public:
+  /// @brief Type of the input data
   using InputData = InputDataT;
+  /// @brief Type of the collected measures
   using Measures = MeasuresT;
+  /// @brief Result type of a measure
   using Result = typename Measures::Result;
+  /// @brief Input task base class
   using Base = InputTask<InputDataT>;
+  /// @brief Measures by source name
   using MeasuresMap = std::map<std::string, Measures>;
 
+  /// @brief Construct a measure task.
+  ///
+  /// @param mt_name Name of the task
+  /// @param mt_verbose Enable verbose output
   MeasureTask(const std::string& mt_name, bool mt_verbose = false) : Base(mt_name, mt_verbose) {}
   ~MeasureTask() override = default;
 
@@ -47,6 +55,8 @@ class MeasureTask : public InputTask<InputDataT> {
   virtual void measure() = 0;
 
   /// @brief Access measures
+  ///
+  /// @return Measures recorded since the last reset(), by source name
   const MeasuresMap& measures() const { return measures_; }
 
  protected:
@@ -61,17 +71,23 @@ class MeasureTask : public InputTask<InputDataT> {
 template <typename MeasureTaskT>
 class MeasureTaskRunner : public InputTaskRunner<MeasureTaskT> {
  public:
+  /// @brief Type of the tasks run
   using MeasureTaskType = MeasureTaskT;
+  /// @brief Input data type of the tasks
   using InputData = typename MeasureTaskType::InputData;
+  /// @brief Type of the collected measures
   using Measures = typename MeasureTaskType::Measures;
+  /// @brief Result type of a measure
   using Result = typename MeasureTaskType::Result;
+  /// @brief Input task runner base class
   using Base = InputTaskRunner<MeasureTaskType>;
+  /// @brief List of data providers
   using DataProviderPtrList = typename Base::DataProviderPtrList;
 
   /// @brief Construct a measure task runner.
   /// @param tr_data_provider List of data providers
   /// @param tr_name Name of this task runner
-  /// @param tr_target_path Output path for visual results
+  /// @param tr_target_path Output path for visual results; stored in target_path, run() does not use it
   /// @param tr_verbose Enable verbose output
   /// @param tr_visual_results Enable saving visual results
   MeasureTaskRunner(DataProviderPtrList tr_data_provider,
@@ -91,6 +107,11 @@ class MeasureTaskRunner : public InputTaskRunner<MeasureTaskT> {
   using Base::visual_results;
 
   /// @brief Run tasks - overridden to call measure() after each task run
+  ///
+  /// The tasks are collected once, after all data has been processed. Results of an earlier run stay until
+  /// clear() is called.
+  /// @param loops Number of timed iterations per data item
+  /// @throws std::runtime_error if a data provider pointer is null
   void run(std::size_t loops) override {
     std::cout << "Starting task sequence: " << this->name << std::endl;
     int64 start = cv::getTickCount();

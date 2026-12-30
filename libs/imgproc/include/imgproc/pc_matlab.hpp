@@ -105,19 +105,31 @@ class PCMatlab : public PhaseCongruency<IT, double, double, double, double>, pub
   }
 
  public:
-  typedef IT img_type;         ///< Input image type.
-  typedef double grad_type;    ///< Gradient type (always double).
-  typedef double mag_type;     ///< Magnitude type.
-  typedef double energy_type;  ///< Energy type.
-  typedef double dir_type;     ///< Direction type.
-  typedef double phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type (always double).
+  typedef double grad_type;
+  /// @brief Magnitude type.
+  typedef double mag_type;
+  /// @brief Energy type.
+  typedef double energy_type;
+  /// @brief Direction type.
+  typedef double dir_type;
+  /// @brief Phase type.
+  typedef double phase_type;
 
-  typedef Range<IT> IntensityRange;      ///< Intensity value range.
-  typedef Range<double> GradientRange;   ///< Gradient value range.
-  typedef Range<double> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<double> EnergyRange;     ///< Energy value range.
-  typedef Range<double> DirectionRange;  ///< Direction value range.
-  typedef Range<double> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<double> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<double> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<double> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<double> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<double> PhaseRange;
 
   /// @brief Construct MATLAB-compatible Phase Congruency detector.
   /// @param nscale Number of filter scales (default: 4).

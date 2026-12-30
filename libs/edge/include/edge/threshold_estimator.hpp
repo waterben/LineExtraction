@@ -30,7 +30,6 @@ class ThresholdUser {
   IT max_{std::numeric_limits<IT>::max()};
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 
@@ -70,7 +69,6 @@ class ThresholdOtsu {
   FT scale_;
 
  public:
-  /// @typedef img_type
   /// @brief Image element type
   typedef IT img_type;
 

@@ -39,21 +39,21 @@ class RamerSplit : public ValueManager {
   }
 
  public:
-  /// @typedef float_type
-  /// @brief Floating-point type for calculations
+  /// @brief Floating-point type of the distance calculations.
   typedef FT float_type;
 
-  /// @typedef point_type
-  /// @brief Point type
+  /// @brief Point type.
   typedef PT point_type;
 
-  /// @typedef PointVector
-  /// @brief Vector of points
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
   /// @brief Construct a Ramer-Douglas-Peucker splitter.
-  /// @param dist Error distance threshold for splitting
-  /// @param minp Minimum segment length (number of pixels)
+  ///
+  /// @param dist Largest distance in pixels a point may have from the chord of its segment before it is split, 0 or
+  /// more
+  /// @param minp Minimum segment length in points; shorter segments and pieces are dropped
+  /// @throws cv::Exception If @p dist is negative or not a number.
   RamerSplit(FT dist = 2, int minp = 2) : dist_(checkAtLeast("split_error_distance", dist, FT(0))), min_len_(minp) {
     init();
   }
@@ -72,6 +72,10 @@ class RamerSplit : public ValueManager {
     this->value(options);
   }
 
+  /// @brief Get or set the error distance as a Value, the accessor behind the option "split_error_distance".
+  ///
+  /// @param d New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueDistance(const Value& d = Value::NAV()) {
     if (d.type()) distance(d.get<FT>());
     return dist_;
@@ -86,23 +90,52 @@ class RamerSplit : public ValueManager {
   /// @throws cv::Exception If the value is negative or not a number.
   void distance(FT d) { dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
+  /// @brief Get or set the minimum length as a Value, the accessor behind the option "split_min_length".
+  ///
+  /// @param p New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());
     return min_len_;
   }
 
+  /// @brief Get the minimum segment length.
+  ///
+  /// @return Number of points
   int minLength() const { return min_len_; }
 
+  /// @brief Set the minimum segment length.
+  ///
+  /// The value is not checked.
+  ///
+  /// @param p Number of points
   void minLength(int p) { min_len_ = p; }
 
+  /// @brief Do nothing; this splitter needs no image data.
+  ///
+  /// The method exists so that all splitters can be set up the same way.
+  ///
+  /// @tparam GRAD Gradient type
+  /// @tparam NMS Non-maximum suppression type
+  /// @param grad Gradient result, ignored
+  /// @param nms Non-maximum suppression result, ignored
   template <class GRAD, class NMS>
   void setup(const GRAD& grad, const NMS& nms) {
     static_cast<void>(grad);
     static_cast<void>(nms);
   }
 
+  /// @brief Do nothing; this splitter needs no image data.
   void setup(const EdgeSourceI&) {}
 
+  /// @brief Split edge segments at the points that lie furthest from their chords.
+  ///
+  /// With MERGE, neighboring pieces of one input segment are joined again where the point between them lies within the
+  /// error distance of the joint chord. An output segment normally has the index of its input segment in @p in as id.
+  ///
+  /// @param in Segments to split, ranges into @p points
+  /// @param points Edge points the segments refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in, const PointVector& points, EdgeSegmentVector& out) const {
     out.clear();
     out.reserve(in.size() * 3);
@@ -119,16 +152,34 @@ class RamerSplit : public ValueManager {
       for_each(in.begin(), in.end(), [&](const EdgeSegment& seg) { applyD(seg, points, out, id++); });
   }
 
+  /// @brief Split the segments of an edge segment detector.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its segments() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void apply(const EsdBase<DT, PT>& in, EdgeSegmentVector& out) const {
     apply(in.segments(), in.points(), out);
   }
 
+  /// @brief Split the segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; only its segments() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void apply(const EsdBase<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.segments(), points, out);
   }
 
+  /// @brief Split a single edge segment, with the merge step if MERGE is set.
+  ///
+  /// @param seg Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& seg, const PointVector& points, EdgeSegmentVector& out, int id = 0) const {
     out.clear();
     if (MERGE) {
@@ -140,6 +191,17 @@ class RamerSplit : public ValueManager {
       applyD(seg, points, out, id);
   }
 
+  /// @brief Split a segment recursively and append the pieces, without the merge step.
+  ///
+  /// A segment with fewer points than minLength() is dropped. One with fewer points than twice distance() is appended
+  /// unchanged, with its own flags and id, so such a piece of a split segment has id 0 instead of @p id. Otherwise the
+  /// segment is split where a point lies further than distance() from the chord between its end points. Of the flags
+  /// only ES_REVERSE is kept.
+  ///
+  /// @param seg Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, appended to
+  /// @param id Id for the output segments
   void applyD(const EdgeSegment& seg, const PointVector& points, EdgeSegmentVector& out, int id) const {
     size_t beg = seg.begin(), end = seg.end(), s = end - beg;
     if (s < static_cast<size_t>(min_len_)) return;
@@ -214,6 +276,14 @@ class RamerSplit : public ValueManager {
       out.push_back(EdgeSegment(seg.begin(), seg.end(), seg.flags() & ES_REVERSE, id));
   }
 
+  /// @brief Split segments that consist of units, only at unit boundaries.
+  ///
+  /// No merge step runs. The output segments of the n-th input segment have id n, counted from 1.
+  ///
+  /// @param in Segments to split, ranges into @p units
+  /// @param units Parts of the segments, for example patterns, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -224,6 +294,13 @@ class RamerSplit : public ValueManager {
     for_each(in.begin(), in.end(), [&](const EdgeSegment& seg) { applyD(seg, units, points, out, ++id); });
   }
 
+  /// @brief Split a single segment that consists of units.
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& seg,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -233,16 +310,39 @@ class RamerSplit : public ValueManager {
     applyD(seg, units, points, out, id);
   }
 
+  /// @brief Split the pattern segments of a pattern detector, only at pattern boundaries.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its patternSegments(), patterns() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void applyP(const EsdBasePattern<DT, PT>& in, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), in.points(), out);
   }
 
+  /// @brief Split the pattern segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; its patternSegments() and patterns() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void applyP(const EsdBasePattern<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), points, out);
   }
 
+  /// @brief Split a segment of units recursively and append the pieces.
+  ///
+  /// A segment of one unit is kept if that unit has at least minLength() points. Longer segments are split at a unit
+  /// boundary while a unit end point lies further than distance() from the chord; their pieces are not checked against
+  /// minLength().
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points, appended to
+  /// @param id Id for the output segments
   void applyD(const EdgeSegment& seg,
               const EdgeSegmentVector& units,
               const PointVector& points,
@@ -340,11 +440,28 @@ class RamerSplit : public ValueManager {
 /// @tparam PT Point type
 template <class FT, class PT = Vec2i>
 struct SimpleSplitCheck {
+  /// @brief Floating-point type of the distances.
   typedef FT float_type;
+  /// @brief Point type.
   typedef PT point_type;
+  /// @brief Type of the largest magnitude; unused by this check.
   typedef int mat_type;
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Test a distance against the lower threshold alone.
+  ///
+  /// @param max_h Largest distance of a point to the chord, multiplied by @p norm
+  /// @param norm Length of the chord's normal vector
+  /// @param dist_low Distance threshold in pixels
+  /// @param max_point Point with the largest distance, ignored
+  /// @param first First point of the chord, ignored
+  /// @param last Last point of the chord, ignored
+  /// @param max_len Ignored
+  /// @param dist_high Ignored
+  /// @param mag_max Ignored
+  /// @param data Ignored
+  /// @return True if the segment should be split
   static inline bool check(FT max_h,
                            FT norm,
                            FT dist_low,
@@ -374,11 +491,33 @@ struct SimpleSplitCheck {
 /// @tparam PT Point type
 template <class FT, class MT, class PT = Vec2i>
 struct ExtSplitCheck {
+  /// @brief Floating-point type of the distances.
   typedef FT float_type;
+  /// @brief Point type.
   typedef PT point_type;
+  /// @brief Element type of the magnitude image.
   typedef MT mat_type;
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Test a distance against a threshold that grows where the edge is weak.
+  ///
+  /// A distance up to @p dist_low never splits. Above it, f1 is one minus the sum of the 3x3 magnitudes around
+  /// @p max_point divided by @p mag_max, and f2 and f3 are the distances from @p max_point to the chord ends divided by
+  /// @p max_len, each at most 1. The segment is split if the sum reaches @p mag_max, if @p dist_high is not above
+  /// @p dist_low, or if the distance exceeds dist_low + (dist_high - dist_low) * cbrt(f1 * f2 * f3).
+  ///
+  /// @param max_h Largest distance of a point to the chord, multiplied by @p norm
+  /// @param norm Length of the chord's normal vector
+  /// @param dist_low Lower distance threshold in pixels
+  /// @param max_point Point with the largest distance; must not lie on the image border
+  /// @param first First point of the chord
+  /// @param last Last point of the chord
+  /// @param max_len Length from which a part of the chord gets the full relaxation
+  /// @param dist_high Upper distance threshold in pixels
+  /// @param mag_max Value the sum of the 3x3 magnitudes is divided by
+  /// @param data Magnitude image with element type MT, stored continuously
+  /// @return True if the segment should be split
   static inline bool check(FT max_h,
                            FT norm,
                            FT dist_low,
@@ -418,12 +557,27 @@ struct ExtSplitCheck {
 /// @tparam ST Split check type
 template <class ST>
 struct NoMerge {
+  /// @brief Split check of the policy.
   typedef ST SplitCheck;
+  /// @brief Floating-point type of the distances.
   typedef typename SplitCheck::float_type float_type;
+  /// @brief Point type.
   typedef typename SplitCheck::point_type point_type;
+  /// @brief Type of the largest magnitude.
   typedef typename SplitCheck::mat_type mat_type;
+  /// @brief Vector of points.
   typedef typename SplitCheck::PointVector PointVector;
 
+  /// @brief Append all pieces unchanged.
+  ///
+  /// @param in Pieces of one split segment
+  /// @param points Ignored
+  /// @param out Output segments, appended to
+  /// @param max_len Ignored
+  /// @param dist_low Ignored
+  /// @param dist_high Ignored
+  /// @param mag_max Ignored
+  /// @param data Ignored
   static inline void apply(const EdgeSegmentVector& in,
                            const PointVector& points,
                            EdgeSegmentVector& out,
@@ -447,12 +601,31 @@ struct NoMerge {
 /// @tparam ST Split check type
 template <class ST>
 struct SimpleMerge {
+  /// @brief Split check of the policy.
   typedef ST SplitCheck;
+  /// @brief Floating-point type of the distances.
   typedef typename SplitCheck::float_type float_type;
+  /// @brief Point type.
   typedef typename SplitCheck::point_type point_type;
+  /// @brief Type of the largest magnitude.
   typedef typename SplitCheck::mat_type mat_type;
+  /// @brief Vector of points.
   typedef typename SplitCheck::PointVector PointVector;
 
+  /// @brief Append the pieces and join neighbors that the split check does not separate.
+  ///
+  /// Two neighboring pieces are joined if both have at least @p dist_low points, their facing end points are at most
+  /// one pixel apart in x and in y, and the split check rejects a split of the joint chord at those points. A joined
+  /// segment takes the id and the ES_REVERSE flag of the first piece and is not joined again.
+  ///
+  /// @param in Pieces of one split segment, in order
+  /// @param points Edge points the pieces refer to
+  /// @param out Output segments, appended to
+  /// @param max_len Passed to the split check
+  /// @param dist_low Lower distance threshold in pixels, passed to the split check
+  /// @param dist_high Passed to the split check
+  /// @param mag_max Passed to the split check
+  /// @param data Magnitude image, passed to the split check
   static void apply(const EdgeSegmentVector& in,
                     const PointVector& points,
                     EdgeSegmentVector& out,
@@ -523,11 +696,17 @@ struct SimpleMerge {
 template <class MT>
 class ExtRamerSplit : public ValueManager {
  public:
+  /// @brief Merge policy.
   typedef MT Merge;
+  /// @brief Split check of the merge policy.
   typedef typename Merge::SplitCheck SplitCheck;
+  /// @brief Floating-point type of the distances.
   typedef typename SplitCheck::float_type float_type;
+  /// @brief Point type.
   typedef typename SplitCheck::point_type point_type;
+  /// @brief Type of the largest magnitude.
   typedef typename SplitCheck::mat_type mat_type;
+  /// @brief Vector of points.
   typedef typename SplitCheck::PointVector PointVector;
 
  private:
@@ -546,6 +725,12 @@ class ExtRamerSplit : public ValueManager {
   }
 
  public:
+  /// @brief Construct an extended Ramer-Douglas-Peucker splitter.
+  ///
+  /// @param dist_low Lower distance threshold in pixels, 0 or more
+  /// @param minp Minimum segment length in points; shorter segments and pieces are dropped
+  /// @param dist_high Upper distance threshold in pixels that ExtSplitCheck relaxes up to; not checked
+  /// @throws cv::Exception If @p dist_low is negative or not a number.
   ExtRamerSplit(float_type dist_low = 2, int minp = 2, float_type dist_high = 6)
       : dist_low_(checkAtLeast("split_error_distance", dist_low, float_type(0))),
         dist_high_(dist_high),
@@ -556,18 +741,30 @@ class ExtRamerSplit : public ValueManager {
     init();
   }
 
+  /// @brief Construct from option name-value pairs.
+  ///
+  /// @param options Values for "split_error_distance", "split_min_length" and "split_high_error_distance"; the others
+  /// keep their defaults
   ExtRamerSplit(const ValueManager::NameValueVector& options)
       : dist_low_(2), dist_high_(6), max_len_(0), min_len_(2), mag_max_(0), mag_() {
     init();
     this->value(options);
   }
 
+  /// @brief Construct from an option initializer list.
+  ///
+  /// @param options Values for "split_error_distance", "split_min_length" and "split_high_error_distance"; the others
+  /// keep their defaults
   ExtRamerSplit(ValueManager::InitializerList options)
       : dist_low_(2), dist_high_(6), max_len_(0), min_len_(2), mag_max_(0), mag_() {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the lower error distance as a Value, the accessor behind the option "split_error_distance".
+  ///
+  /// @param d New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueDistanceLow(const Value& d = Value::NAV()) {
     if (d.type()) distanceLow(d.get<float_type>());
     return dist_low_;
@@ -582,13 +779,25 @@ class ExtRamerSplit : public ValueManager {
   /// @throws cv::Exception If the value is negative or not a number.
   void distanceLow(float_type d) { dist_low_ = checkAtLeast("split_error_distance", d, float_type(0)); }
 
+  /// @brief Get or set the upper error distance as a Value, the accessor behind the option "split_high_error_distance".
+  ///
+  /// @param d New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueDistanceHigh(const Value& d = Value::NAV()) {
     if (d.type()) distanceHigh(d.get<float_type>());
     return dist_high_;
   }
 
+  /// @brief Get the upper distance of a point to its line.
+  ///
+  /// @return Distance in pixels
   float_type distanceHigh() const { return dist_high_; }
 
+  /// @brief Set the upper distance of a point to its line.
+  ///
+  /// The value is not checked.
+  ///
+  /// @param d Distance in pixels
   void distanceHigh(float_type d) { dist_high_ = d; }
 
   /// @brief Set both distances of a point to its line.
@@ -600,15 +809,37 @@ class ExtRamerSplit : public ValueManager {
     dist_high_ = high;
   }
 
+  /// @brief Get or set the minimum length as a Value, the accessor behind the option "split_min_length".
+  ///
+  /// @param p New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());
     return min_len_;
   }
 
+  /// @brief Get the minimum segment length.
+  ///
+  /// @return Number of points
   int minLength() const { return min_len_; }
 
+  /// @brief Set the minimum segment length.
+  ///
+  /// The value is not checked.
+  ///
+  /// @param p Number of points
   void minLength(int p) { min_len_ = p; }
 
+  /// @brief Take the magnitude data the split check needs from a gradient and an NMS result.
+  ///
+  /// Call it before apply() when the split check reads magnitudes. The magnitude image is shared, not copied. The
+  /// magnitude maximum is set to 7 times nms.magMax(), converted to mat_type, and the relaxation length to a third of
+  /// the image diagonal.
+  ///
+  /// @tparam GRAD Gradient type with magnitude()
+  /// @tparam NMS Non-maximum suppression type with magMax()
+  /// @param grad Gradient result
+  /// @param nms Non-maximum suppression result
   template <class GRAD, class NMS>
   void setup(const GRAD& grad, const NMS& nms) {
     mag_ = grad.magnitude();
@@ -616,12 +847,24 @@ class ExtRamerSplit : public ValueManager {
     max_len_ = l2_norm<float_type>(point_type(mag_.cols, mag_.rows)) / 3;
   }
 
+  /// @brief Take the magnitude data the split check needs from an edge source.
+  ///
+  /// As the other overload, with esource.magnitude() and esource.magnitudeMax().
+  ///
+  /// @param esource Edge source that has processed an image
   void setup(const EdgeSourceI& esource) {
     mag_ = esource.magnitude();
     mag_max_ = static_cast<mat_type>(esource.magnitudeMax() * 7);  // * 0.75 * 9; //*9 normalize sum
     max_len_ = l2_norm<float_type>(point_type(mag_.cols, mag_.rows)) / 3;
   }
 
+  /// @brief Split edge segments and run the merge policy on the pieces of each one.
+  ///
+  /// An output segment normally has the index of its input segment in @p in as id.
+  ///
+  /// @param in Segments to split, ranges into @p points
+  /// @param points Edge points the segments refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in, const PointVector& points, EdgeSegmentVector& out) const {
     out.clear();
     out.reserve(in.size() * 3);
@@ -634,16 +877,34 @@ class ExtRamerSplit : public ValueManager {
     });
   }
 
+  /// @brief Split the segments of an edge segment detector.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its segments() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void apply(const EsdBase<DT, point_type>& in, EdgeSegmentVector& out) const {
     apply(in.segments(), in.points(), out);
   }
 
+  /// @brief Split the segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; only its segments() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void apply(const EsdBase<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.segments(), points, out);
   }
 
+  /// @brief Split a single edge segment and run the merge policy on the pieces.
+  ///
+  /// @param in Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& in, const PointVector& points, EdgeSegmentVector& out, int id = 0) const {
     out.clear();
     EdgeSegmentVector tmp;
@@ -652,6 +913,17 @@ class ExtRamerSplit : public ValueManager {
     Merge::apply(tmp, points, out, max_len_, dist_low_, dist_high_, mag_max_, mag_);
   }
 
+  /// @brief Split a segment recursively and append the pieces, without the merge policy.
+  ///
+  /// A segment with fewer points than minLength() is dropped. One with fewer points than twice distanceLow() is
+  /// appended unchanged, with its own flags and id, so such a piece of a split segment has id 0 instead of @p id.
+  /// Otherwise the split check decides at the point furthest from the chord between the end points. Of the flags only
+  /// ES_REVERSE is kept.
+  ///
+  /// @param seg Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, appended to
+  /// @param id Id for the output segments
   inline void applyD(const EdgeSegment& seg, const PointVector& points, EdgeSegmentVector& out, int id) const {
     size_t beg = seg.begin(), end = seg.end(), s = end - beg;
     if (s < static_cast<size_t>(min_len_)) return;
@@ -727,6 +999,14 @@ class ExtRamerSplit : public ValueManager {
       out.push_back(EdgeSegment(seg.begin(), seg.end(), seg.flags() & ES_REVERSE, id));
   }
 
+  /// @brief Split segments that consist of units, only at unit boundaries.
+  ///
+  /// The merge policy does not run. The output segments of the n-th input segment have id n, counted from 0.
+  ///
+  /// @param in Segments to split, ranges into @p units
+  /// @param units Parts of the segments, for example patterns, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -737,6 +1017,13 @@ class ExtRamerSplit : public ValueManager {
     for_each(in.begin(), in.end(), [&](const EdgeSegment& seg) { applyD(seg, units, points, out, id++); });
   }
 
+  /// @brief Split a single segment that consists of units.
+  ///
+  /// @param in Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& in,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -746,16 +1033,39 @@ class ExtRamerSplit : public ValueManager {
     applyD(in, units, points, out, id);
   }
 
+  /// @brief Split the pattern segments of a pattern detector, only at pattern boundaries.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its patternSegments(), patterns() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void applyP(const EsdBasePattern<DT, point_type>& in, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), in.points(), out);
   }
 
+  /// @brief Split the pattern segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; its patternSegments() and patterns() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void applyP(const EsdBasePattern<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), points, out);
   }
 
+  /// @brief Split a segment of units recursively and append the pieces.
+  ///
+  /// A segment of one unit is kept if that unit has at least minLength() points. For longer segments the split check
+  /// decides at the unit end point furthest from the chord, and the split is at a unit boundary; their pieces are not
+  /// checked against minLength().
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points, appended to
+  /// @param id Id for the output segments
   void applyD(const EdgeSegment& seg,
               const EdgeSegmentVector& units,
               const PointVector& points,
@@ -812,21 +1122,49 @@ class ExtRamerSplit : public ValueManager {
   }
 };
 
+/// @brief Perpendicular distance of a point to a line.
+///
+/// @tparam FT Floating-point type
+/// @tparam PT Point type
+/// @param line Line
+/// @param point Point
+/// @return Unsigned distance
 template <class FT, class PT>
 inline FT distanceCheck(const Line<FT>& line, const PT& point) {
   return std::abs(line.distance(static_cast<FT>(getX(point)), static_cast<FT>(getY(point))));
 }
 
+/// @brief Distance of a point to a line through the origin, scaled by the length of the normal.
+///
+/// @tparam FT Floating-point type
+/// @tparam PT Point type
+/// @param normal Normal of the line, of any length
+/// @param point Point
+/// @return Absolute dot product of @p normal and @p point
 template <class FT, class PT>
 inline FT distanceCheck(const Vec2<FT>& normal, const PT& point) {
   return std::abs(getX(normal) * static_cast<FT>(getX(point)) + getY(normal) * static_cast<FT>(getY(point)));
 }
 
+/// @brief Distance of a vector to a line through the origin, scaled by the length of the normal.
+///
+/// @tparam FT Floating-point type
+/// @param normal Normal of the line, of any length
+/// @param point Point
+/// @return Absolute dot product of @p normal and @p point
 template <class FT>
 inline FT distanceCheck(const Vec2<FT>& normal, const Vec2<FT>& point) {
   return std::abs(getX(normal) * getX(point) + getY(normal) * getY(point));
 }
 
+/// @brief Distance of a point to a line given by a normal and a point, scaled by the length of the normal.
+///
+/// @tparam FT Floating-point type
+/// @tparam PT Point type
+/// @param normal Normal of the line, of any length
+/// @param line_point Point on the line
+/// @param point Point
+/// @return Absolute dot product of @p normal and the offset of @p point from @p line_point
 template <class FT, class PT>
 inline FT distanceCheck(const Vec2<FT>& normal, const Vec2<FT>& line_point, const PT& point) {
   return distanceCheck(
@@ -857,6 +1195,17 @@ inline bool allWithin(const PT* beg, const PT* end, FT limit, const DIST& distan
   return true;
 }
 
+/// @brief Line segment splitter that fits a line to a first window of points and extends it with that fit.
+///
+/// A window of minLength() points slides along a segment until all of them lie within distance() of their fitted line.
+/// The following points are added while they stay within distance() of the same line, which is not fitted again, and
+/// the rest of the segment is processed in the same way.
+///
+/// @tparam FT Floating-point type of the distance calculations
+/// @tparam PT Point type
+/// @tparam LINE_MODE True to fit a Line with a unit normal, false to fit a normal of any length and a centroid and to
+/// scale the threshold instead
+/// @tparam FIT Line fit with fit() and fit_unorm()
 template <class FT, class PT = Vec2i, bool LINE_MODE = true, class FIT = EigenFit<FT, PT>>
 class LeastSquareSplit : public ValueManager {
   FT dist_;
@@ -872,25 +1221,43 @@ class LeastSquareSplit : public ValueManager {
   }
 
  public:
+  /// @brief Floating-point type of the distance calculations.
   typedef FT float_type;
+  /// @brief Point type.
   typedef PT point_type;
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Construct a splitter.
+  ///
+  /// @param dist Largest distance in pixels a point may have from the fitted line, 0 or more
+  /// @param minp Number of points of the window a line is first fitted to, which is also the minimum segment length
+  /// @throws cv::Exception If @p dist is negative or not a number.
   LeastSquareSplit(FT dist = 1, int minp = 15)
       : dist_(checkAtLeast("split_error_distance", dist, FT(0))), min_len_(minp), mode_(0) {
     init();
   }
 
+  /// @brief Construct from option name-value pairs.
+  ///
+  /// @param options Values for "split_error_distance" and "split_min_length"; the others keep their defaults
   LeastSquareSplit(const ValueManager::NameValueVector& options) : dist_(1), min_len_(15), mode_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct from an option initializer list.
+  ///
+  /// @param options Values for "split_error_distance" and "split_min_length"; the others keep their defaults
   LeastSquareSplit(ValueManager::InitializerList options) : dist_(1), min_len_(15), mode_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the error distance as a Value, the accessor behind the option "split_error_distance".
+  ///
+  /// @param d New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueDistance(const Value& d = Value::NAV()) {
     if (d.type()) distance(d.get<FT>());
     return dist_;
@@ -905,26 +1272,58 @@ class LeastSquareSplit : public ValueManager {
   /// @throws cv::Exception If the value is negative or not a number.
   void distance(FT d) { dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
+  /// @brief Get or set the minimum length as a Value, the accessor behind the option "split_min_length".
+  ///
+  /// @param p New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());
     return min_len_;
   }
 
+  /// @brief Get the minimum segment length.
+  ///
+  /// @return Number of points
   int minLength() const { return min_len_; }
 
+  /// @brief Set the minimum segment length.
+  ///
+  /// The value is not checked.
+  ///
+  /// @param p Number of points
   void minLength(int p) { min_len_ = p; }
 
+  /// @brief Get the LINE_MODE template argument.
+  ///
+  /// @return True if a Line is fitted
   static bool line_mode() { return LINE_MODE; }
 
 
+  /// @brief Do nothing; this splitter needs no image data.
+  ///
+  /// The method exists so that all splitters can be set up the same way.
+  ///
+  /// @tparam GRAD Gradient type
+  /// @tparam NMS Non-maximum suppression type
+  /// @param grad Gradient result, ignored
+  /// @param nms Non-maximum suppression result, ignored
   template <class GRAD, class NMS>
   void setup(const GRAD& grad, const NMS& nms) {
     static_cast<void>(grad);
     static_cast<void>(nms);
   }
 
+  /// @brief Do nothing; this splitter needs no image data.
   void setup(const EdgeSourceI&) {}
 
+  /// @brief Split edge segments into runs that stay close to a fitted line.
+  ///
+  /// An output segment has the index of its input segment in @p in as id. Points that fit no run are left out, so the
+  /// output may not cover the input.
+  ///
+  /// @param in Segments to split, ranges into @p points
+  /// @param points Edge points the segments refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in, const PointVector& points, EdgeSegmentVector& out) const {
     out.clear();
     out.reserve(in.size() * 3);
@@ -936,21 +1335,45 @@ class LeastSquareSplit : public ValueManager {
     }
   }
 
+  /// @brief Split a single edge segment.
+  ///
+  /// @param in Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& in, const PointVector& points, EdgeSegmentVector& out, int id = 0) const {
     out.clear();
     applyD(in, points, out, id);
   }
 
+  /// @brief Split the segments of an edge segment detector.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its segments() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void apply(const EsdBase<DT, PT>& in, EdgeSegmentVector& out) const {
     apply(in.segments(), in.points(), out);
   }
 
+  /// @brief Split the segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; only its segments() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void apply(const EsdBase<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.segments(), points, out);
   }
 
+  /// @brief Split a segment and append the pieces.
+  ///
+  /// @param seg Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, appended to
+  /// @param id Id for the output segments
   inline void applyD(const EdgeSegment& seg, const PointVector& points, EdgeSegmentVector& out, int id) const {
     if (LINE_MODE)
       applyM1(seg, points, out, id);
@@ -958,6 +1381,14 @@ class LeastSquareSplit : public ValueManager {
       applyM2(seg, points, out, id);
   }
 
+  /// @brief Split segments that consist of units, only at unit boundaries.
+  ///
+  /// The output segments of the n-th input segment have id n, counted from 0.
+  ///
+  /// @param in Segments to split, ranges into @p units
+  /// @param units Parts of the segments, for example patterns, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -972,6 +1403,13 @@ class LeastSquareSplit : public ValueManager {
     }
   }
 
+  /// @brief Split a single segment that consists of units.
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& seg,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -981,16 +1419,39 @@ class LeastSquareSplit : public ValueManager {
     applyD(seg, units, points, out, id);
   }
 
+  /// @brief Split the pattern segments of a pattern detector, only at pattern boundaries.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its patternSegments(), patterns() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void applyP(const EsdBasePattern<DT, PT>& in, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), in.points(), out);
   }
 
+  /// @brief Split the pattern segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; its patternSegments() and patterns() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void applyP(const EsdBasePattern<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), points, out);
   }
 
+  /// @brief Split a segment of units and append the pieces.
+  ///
+  /// Units are collected until they hold minLength() points and are accepted if the first point and the unit end points
+  /// lie within distance() of the fitted line; a single unit is taken as it is. Further units are added while their end
+  /// point stays within distance().
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points, appended to
+  /// @param id Id for the output segments
   inline void applyD(const EdgeSegment& seg,
                      const EdgeSegmentVector& units,
                      const PointVector& points,
@@ -1199,6 +1660,15 @@ class LeastSquareSplit : public ValueManager {
   }
 };
 
+/// @brief Line segment splitter that fits the line again after every added point.
+///
+/// A window of minLength() points slides along a segment until all of them lie within distance() of their fitted line.
+/// A following point is added if it lies within distance() of the line, the line is fitted again, and the run ends
+/// when any of its points then lies further away. The rest of the segment is processed in the same way.
+///
+/// @tparam FT Floating-point type of the distance calculations
+/// @tparam PT Point type
+/// @tparam FIT Line fit with fit()
 template <class FT, class PT = Vec2i, class FIT = EigenFit<FT, PT>>
 class AdaptiveLeastSquareSplit : public ValueManager {
   FT dist_;
@@ -1214,25 +1684,43 @@ class AdaptiveLeastSquareSplit : public ValueManager {
   }
 
  public:
+  /// @brief Floating-point type of the distance calculations.
   typedef FT float_type;
+  /// @brief Point type.
   typedef PT point_type;
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Construct a splitter.
+  ///
+  /// @param dist Largest distance in pixels a point may have from the fitted line, 0 or more
+  /// @param minp Number of points of the window a line is first fitted to, which is also the minimum segment length
+  /// @throws cv::Exception If @p dist is negative or not a number.
   AdaptiveLeastSquareSplit(FT dist = 1, int minp = 15)
       : dist_(checkAtLeast("split_error_distance", dist, FT(0))), min_len_(minp), mode_(0) {
     init();
   }
 
+  /// @brief Construct from option name-value pairs.
+  ///
+  /// @param options Values for "split_error_distance" and "split_min_length"; the others keep their defaults
   AdaptiveLeastSquareSplit(const ValueManager::NameValueVector& options) : dist_(1), min_len_(15), mode_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct from an option initializer list.
+  ///
+  /// @param options Values for "split_error_distance" and "split_min_length"; the others keep their defaults
   AdaptiveLeastSquareSplit(ValueManager::InitializerList options) : dist_(1), min_len_(15), mode_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the error distance as a Value, the accessor behind the option "split_error_distance".
+  ///
+  /// @param d New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueDistance(const Value& d = Value::NAV()) {
     if (d.type()) distance(d.get<FT>());
     return dist_;
@@ -1247,23 +1735,52 @@ class AdaptiveLeastSquareSplit : public ValueManager {
   /// @throws cv::Exception If the value is negative or not a number.
   void distance(FT d) { dist_ = checkAtLeast("split_error_distance", d, FT(0)); }
 
+  /// @brief Get or set the minimum length as a Value, the accessor behind the option "split_min_length".
+  ///
+  /// @param p New value, or Value::NAV() to only read
+  /// @return The value after the call
   Value valueMinLength(const Value& p = Value::NAV()) {
     if (p.type()) minLength(p.getInt());
     return min_len_;
   }
 
+  /// @brief Get the minimum segment length.
+  ///
+  /// @return Number of points
   int minLength() const { return min_len_; }
 
+  /// @brief Set the minimum segment length.
+  ///
+  /// The value is not checked.
+  ///
+  /// @param p Number of points
   void minLength(int p) { min_len_ = p; }
 
+  /// @brief Do nothing; this splitter needs no image data.
+  ///
+  /// The method exists so that all splitters can be set up the same way.
+  ///
+  /// @tparam GRAD Gradient type
+  /// @tparam NMS Non-maximum suppression type
+  /// @param grad Gradient result, ignored
+  /// @param nms Non-maximum suppression result, ignored
   template <class GRAD, class NMS>
   void setup(const GRAD& grad, const NMS& nms) {
     static_cast<void>(grad);
     static_cast<void>(nms);
   }
 
+  /// @brief Do nothing; this splitter needs no image data.
   void setup(const EdgeSourceI&) {}
 
+  /// @brief Split edge segments into runs that stay close to a fitted line.
+  ///
+  /// An output segment has the index of its input segment in @p in as id. Points that fit no run are left out, so the
+  /// output may not cover the input.
+  ///
+  /// @param in Segments to split, ranges into @p points
+  /// @param points Edge points the segments refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in, const PointVector& points, EdgeSegmentVector& out) const {
     out.clear();
     out.reserve(in.size() * 3);
@@ -1271,21 +1788,45 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     for_each(in.begin(), in.end(), [&](const EdgeSegment& seg) { applyD(seg, points, out, id++); });
   }
 
+  /// @brief Split a single edge segment.
+  ///
+  /// @param in Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& in, const PointVector& points, EdgeSegmentVector& out, int id = 0) const {
     out.clear();
     applyD(in, points, out, id);
   }
 
+  /// @brief Split the segments of an edge segment detector.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its segments() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void apply(const EsdBase<DT, PT>& in, EdgeSegmentVector& out) const {
     apply(in.segments(), in.points(), out);
   }
 
+  /// @brief Split the segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; only its segments() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void apply(const EsdBase<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.segments(), points, out);
   }
 
+  /// @brief Split a segment and append the pieces.
+  ///
+  /// @param seg Segment to split, a range into @p points
+  /// @param points Edge points the segment refers to
+  /// @param out Output segments, appended to
+  /// @param id Id for the output segments
   inline void applyD(const EdgeSegment& seg, const PointVector& points, EdgeSegmentVector& out, int id) const {
     const PT* pPoints = points.data();
     const PT* pbeg;
@@ -1327,6 +1868,14 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     if (end2 != end) applyD(EdgeSegment(end2, end, seg.flags() & ES_REVERSE), points, out, id);
   }
 
+  /// @brief Split segments that consist of units, only at unit boundaries.
+  ///
+  /// The output segments of the n-th input segment have id n, counted from 0.
+  ///
+  /// @param in Segments to split, ranges into @p units
+  /// @param units Parts of the segments, for example patterns, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
   inline void apply(const EdgeSegmentVector& in,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -1337,6 +1886,13 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     for_each(in.begin(), in.end(), [&](const EdgeSegment& seg) { applyD(seg, units, points, out, id++); });
   }
 
+  /// @brief Split a single segment that consists of units.
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points; cleared first
+  /// @param id Id for the output segments
   inline void apply(const EdgeSegment& seg,
                     const EdgeSegmentVector& units,
                     const PointVector& points,
@@ -1346,16 +1902,39 @@ class AdaptiveLeastSquareSplit : public ValueManager {
     applyD(seg, units, points, out, id);
   }
 
+  /// @brief Split the pattern segments of a pattern detector, only at pattern boundaries.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector that has already run; its patternSegments(), patterns() and points() are read
+  /// @param out Output segments, ranges into in.points(); cleared first
   template <class DT>
   inline void applyP(const EsdBasePattern<DT, PT>& in, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), in.points(), out);
   }
 
+  /// @brief Split the pattern segments of a detector whose point type differs from the splitter's.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @tparam NPT Point type of the detector
+  /// @param in Detector that has already run; its patternSegments() and patterns() are read
+  /// @param points Coordinates of the detector's points, in the same order as in.points()
+  /// @param out Output segments, ranges into @p points; cleared first
   template <class DT, class NPT>
   inline void applyP(const EsdBasePattern<DT, NPT>& in, const PointVector& points, EdgeSegmentVector& out) const {
     apply(in.patternSegments(), in.patterns(), points, out);
   }
 
+  /// @brief Split a segment of units and append the pieces.
+  ///
+  /// Units are collected until they hold minLength() points and are accepted if the first point and the unit end points
+  /// lie within distance() of the fitted line; a single unit is taken as it is. The line is fitted again with every
+  /// further unit, and the run ends before the unit that no longer fits.
+  ///
+  /// @param seg Segment to split, a range into @p units
+  /// @param units Parts of the segment, each a range into @p points
+  /// @param points Edge points the units refer to
+  /// @param out Output segments, ranges into @p points, appended to
+  /// @param id Id for the output segments
   inline void applyD(const EdgeSegment& seg,
                      const EdgeSegmentVector& units,
                      const PointVector& points,

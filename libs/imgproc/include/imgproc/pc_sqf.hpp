@@ -143,19 +143,31 @@ class PCSqf : public PhaseCongruencyI<FT>, public QuadratureSF<IT, FT, P> {
 
 
  public:
-  typedef IT img_type;     ///< Input image type.
-  typedef FT grad_type;    ///< Gradient type.
-  typedef FT mag_type;     ///< Magnitude type.
-  typedef FT energy_type;  ///< Energy type.
-  typedef FT dir_type;     ///< Direction type.
-  typedef FT phase_type;   ///< Phase type.
+  /// @brief Input image type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef FT grad_type;
+  /// @brief Magnitude type.
+  typedef FT mag_type;
+  /// @brief Energy type.
+  typedef FT energy_type;
+  /// @brief Direction type.
+  typedef FT dir_type;
+  /// @brief Phase type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range.
-  typedef Range<FT> GradientRange;   ///< Gradient value range.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range.
-  typedef Range<FT> EnergyRange;     ///< Energy value range.
-  typedef Range<FT> DirectionRange;  ///< Direction value range.
-  typedef Range<FT> PhaseRange;      ///< Phase value range.
+  /// @brief Intensity value range.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct Phase Congruency detector with SQF.
   /// @param scale Base filter scale (default: 1).

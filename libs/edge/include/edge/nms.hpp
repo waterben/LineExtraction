@@ -88,6 +88,9 @@ inline void addSeed(IndexVector& seeds, int idx) { seeds.push_back(static_cast<I
 /// @tparam DT Floating-point data type (float, double)
 template <class DT>
 struct EMap8 {
+  /// @brief Number of directions reported for this encoder.
+  ///
+  /// Declared as 4, although map() returns one of 8 directions.
   static constexpr int NUM_DIR = 4;
 
   /// @brief Map normalized gradient components to direction index.
@@ -120,7 +123,7 @@ struct EMap8 {
 /// @tparam DT Floating-point data type (float, double)
 template <class DT>
 struct EMap4 {
-  static constexpr int NUM_DIR = 4;
+  static constexpr int NUM_DIR = 4;  ///< @brief Number of directions map() returns.
 
   /// @brief Map normalized gradient components to 4-direction index.
   /// @param dmap Output direction map value (0-3, cardinal directions)
@@ -143,11 +146,13 @@ struct EMap4 {
   static inline char type() { return '4'; };
 };
 
+/// @{
+
 /// @brief Set border region of a cv::Mat to a given value.
 /// @tparam MT Matrix element data type
 /// @param mat The input/output matrix to modify
-/// @param borderStart Number of rows to set at the top
-/// @param borderEnd Number of rows to set at the bottom
+/// @param borderStart Number of rows to set at the top and of columns to set at the left
+/// @param borderEnd Number of rows to set at the bottom and of columns to set at the right
 /// @param val The value to set in border regions
 template <class MT>
 inline void setBorder(cv::Mat& mat, int borderStart, int borderEnd, MT val) {
@@ -169,6 +174,7 @@ inline void setBorder(cv::Mat& mat, int border, MT val) {
   mat.colRange(0, border).setTo(val);
   mat.colRange(mat.cols - border, mat.cols).setTo(val);
 }
+/// @}
 
 namespace detail {
 
@@ -286,7 +292,7 @@ template <class GT,
           template <class, class> class Interpolate = LinearInterpolator,
           template <class, class> class P = Polar>
 struct PreciseNMS {
-  static constexpr int NUM_DIR = EM<DT>::NUM_DIR;
+  static constexpr int NUM_DIR = EM<DT>::NUM_DIR;  ///< @brief NUM_DIR of the direction encoder EM.
 
   /// @brief Apply NMS using gradient component maps and magnitude.
   /// @param gx Gradient in x direction
@@ -407,7 +413,20 @@ struct PreciseNMS {
     return processf(gxf, gyf, mag, low, high, seeds, dmap, border);
   }
 
-  // compute non maxima suppression by given direction map and magnitude map
+  /// @brief Apply NMS using a direction map and per-pixel thresholds.
+  ///
+  /// The angles are scaled to radians if the range is not 2 pi wide, so only the width of the range matters.
+  ///
+  /// @param dir Direction angle of the gradient per pixel
+  /// @param mag Edge magnitude map
+  /// @param low Per-pixel lower threshold map
+  /// @param high Per-pixel upper threshold map
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @param seeds Output vector of edgel indices above the upper threshold
+  /// @param dmap Output direction map (CV_8S)
+  /// @param border Border width to exclude from processing
+  /// @return Maximum magnitude value found
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     const cv::Mat& low,
@@ -497,6 +516,20 @@ struct PreciseNMS {
     return mag_max;
   }
 
+  /// @brief Suppress non-maxima with normalized gradients and per-pixel thresholds.
+  ///
+  /// Unlike the overload with scalar thresholds, which skips the larger of the interpolator's border and border, this
+  /// one skips the sum of the two, and it does not swap the thresholds.
+  ///
+  /// @param gx Normalized gradient in x direction, type DT
+  /// @param gy Normalized gradient in y direction, type DT
+  /// @param mag Edge magnitude map
+  /// @param low Per-pixel lower threshold map
+  /// @param high Per-pixel upper threshold map
+  /// @param seeds Output vector of edgel indices above the upper threshold
+  /// @param dmap Output direction map (CV_8S)
+  /// @param border Border width to exclude from processing
+  /// @return Maximum magnitude value found
   static MT processf(const cv::Mat& gx,
                      const cv::Mat& gy,
                      const cv::Mat& mag,
@@ -561,9 +594,24 @@ struct PreciseNMS {
 /// map at -1, with no seeds and a maximum of 0.
 template <class GT, class MT, class DT = float>
 struct FastNMS8 {
-  static constexpr int NUM_DIR = 8;
-  /// @brief Compute non-maximum suppression from gradient and magnitude maps.
-  // compute non maxima suppression by given derivative maps and magnitude map
+  static constexpr int NUM_DIR = 8;  ///< @brief Number of directions in the direction map.
+  /// @brief Suppress non-maxima, with the gradient given by its x and y components.
+  ///
+  /// The gradient of each pixel above the lower threshold picks the two neighbors it is compared with: in its row, in
+  /// its column or on a diagonal. A maximum gets a direction from 0 to 7 in dmap, every other pixel -1, and a maximum
+  /// above the upper threshold becomes a seed. Scalar thresholds are swapped if low is the larger one; per-pixel
+  /// thresholds are used as they are.
+  ///
+  /// @param gx Gradient in x direction, continuous, type GT
+  /// @param gy Gradient in y direction, continuous, type GT
+  /// @param mag Magnitude map, continuous, type MT
+  /// @param low Lower threshold, one value or a map of type MT
+  /// @param high Upper threshold, one value or a map of type MT
+  /// @param seeds Output indices of the maxima above the upper threshold
+  /// @param dmap Output direction map (CV_8S)
+  /// @param border Width of the border that is skipped
+  /// @return Largest magnitude inside the border, 0 if the border covers the image
+  /// @{
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -629,7 +677,6 @@ struct FastNMS8 {
     return mag_max;
   }
 
-  // compute non maxima suppression by given derivative maps and magnitude map
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -695,8 +742,26 @@ struct FastNMS8 {
     }
     return mag_max;
   }
+  /// @}
 
-  // compute non maxima suppression by given direction map and magnitude map
+  /// @brief Suppress non-maxima, with the gradient given by its direction angle.
+  ///
+  /// The angle picks the two neighbors a pixel is compared with, in steps of an eighth of the range. A negative r_low
+  /// reads the angles as centered on 0, such as [-pi, pi]; otherwise they count from 0, such as [0, 2 pi] or
+  /// [0, 360]. A pixel on a diagonal has to exceed both neighbors. A maximum gets a direction from 0 to 7 in dmap,
+  /// every other pixel -1. Scalar thresholds are swapped if low is the larger one.
+  ///
+  /// @param dir Direction angle of the gradient per pixel, continuous, type DT
+  /// @param mag Magnitude map, continuous, type MT
+  /// @param low Lower threshold, one value or a map of type MT
+  /// @param high Upper threshold, one value or a map of type MT
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @param seeds Output indices of the maxima above the upper threshold
+  /// @param dmap Output direction map (CV_8S)
+  /// @param border Width of the border that is skipped
+  /// @return Largest magnitude inside the border, 0 if the border covers the image
+  /// @{
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     MT low,
@@ -723,7 +788,6 @@ struct FastNMS8 {
       return processRotFull(dir, mag, low, high, r_size, dmap.template ptr<char>(), seeds, border);
   }
 
-  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     const cv::Mat& low,
@@ -747,7 +811,11 @@ struct FastNMS8 {
     else
       return processRotFull(dir, mag, low, high, r_size, dmap.template ptr<char>(), seeds, border);
   }
+  /// @}
 
+  /// @brief Get the name of this implementation.
+  ///
+  /// @return "FastNMS8"
   static inline const char* name() { return "FastNMS8"; }
 
  private:
@@ -1016,9 +1084,24 @@ struct FastNMS8 {
 /// map at -1, with no seeds and a maximum of 0.
 template <class GT, class MT, class DT = float>
 struct FastNMS4 {
-  static constexpr int NUM_DIR = 4;
-  /// @brief Compute non-maximum suppression from gradient and magnitude maps.
-  // compute non maxima suppression by given derivative maps and magnitude map
+  static constexpr int NUM_DIR = 4;  ///< @brief Number of directions in the direction map.
+  /// @brief Suppress non-maxima, with the gradient given by its x and y components.
+  ///
+  /// The gradient of each pixel above the lower threshold picks the two neighbors it is compared with: in its row, in
+  /// its column or on a diagonal. A maximum gets a direction from 0 to 3 in dmap, every other pixel -1, and a maximum
+  /// above the upper threshold becomes a seed. Scalar thresholds are swapped if low is the larger one; per-pixel
+  /// thresholds are used as they are.
+  ///
+  /// @param gx Gradient in x direction, continuous, type GT
+  /// @param gy Gradient in y direction, continuous, type GT
+  /// @param mag Magnitude map, continuous, type MT
+  /// @param low Lower threshold, one value or a map of type MT
+  /// @param high Upper threshold, one value or a map of type MT
+  /// @param seeds Output indices of the maxima above the upper threshold
+  /// @param dmap Output direction map (CV_8S)
+  /// @param border Width of the border that is skipped
+  /// @return Largest magnitude inside the border, 0 if the border covers the image
+  /// @{
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -1084,7 +1167,6 @@ struct FastNMS4 {
     return mag_max;
   }
 
-  // compute non maxima suppression by given derivative maps and magnitude map
   static MT process(const cv::Mat& gx,
                     const cv::Mat& gy,
                     const cv::Mat& mag,
@@ -1150,8 +1232,26 @@ struct FastNMS4 {
     }
     return mag_max;
   }
+  /// @}
 
-  // compute non maxima suppression by given direction map and magnitude map
+  /// @brief Suppress non-maxima, with the gradient given by its direction angle.
+  ///
+  /// The angle picks the two neighbors a pixel is compared with, in steps of an eighth of the range. A negative r_low
+  /// reads the angles as centered on 0, such as [-pi, pi]; otherwise they count from 0, such as [0, 2 pi] or
+  /// [0, 360]. A pixel on a diagonal has to exceed both neighbors. A maximum gets a direction from 0 to 3 in dmap,
+  /// every other pixel -1. Scalar thresholds are swapped if low is the larger one.
+  ///
+  /// @param dir Direction angle of the gradient per pixel, continuous, type DT
+  /// @param mag Magnitude map, continuous, type MT
+  /// @param low Lower threshold, one value or a map of type MT
+  /// @param high Upper threshold, one value or a map of type MT
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @param seeds Output indices of the maxima above the upper threshold
+  /// @param dmap Output direction map (CV_8S)
+  /// @param border Width of the border that is skipped
+  /// @return Largest magnitude inside the border, 0 if the border covers the image
+  /// @{
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     MT low,
@@ -1178,7 +1278,6 @@ struct FastNMS4 {
       return processRotFull(dir, mag, low, high, r_size, dmap.template ptr<char>(), seeds, border);
   }
 
-  // compute non maxima suppression by given direction map and magnitude map
   static MT process(const cv::Mat& dir,
                     const cv::Mat& mag,
                     const cv::Mat& low,
@@ -1202,7 +1301,11 @@ struct FastNMS4 {
     else
       return processRotFull(dir, mag, low, high, r_size, dmap.template ptr<char>(), seeds, border);
   }
+  /// @}
 
+  /// @brief Get the name of this implementation.
+  ///
+  /// @return "FastNMS4"
   static inline const char* name() { return "FastNMS4"; }
 
  private:
@@ -1447,11 +1550,20 @@ class NonMaximaSuppression : public ValueManager {
   int border_;
 
  public:
+  /// @brief Gradient element type.
   typedef GT grad_type;
+  /// @brief Magnitude element type.
   typedef MT mag_type;
+  /// @brief Direction angle type.
   typedef DT dir_type;
+  /// @brief NUM_DIR of the NMS implementation.
   static constexpr int NUM_DIR = NMS::NUM_DIR;
 
+  /// @brief Construct the detector and register its parameters.
+  ///
+  /// @param low Lower threshold, a fraction of the magnitude range of the source passed to process()
+  /// @param high Upper threshold, on the same scale
+  /// @param border Width of the border that is skipped
   NonMaximaSuppression(double low = 0.004, double high = 0.012, int border = 1)
       : dmap_(), seeds_(), th_low_(low), th_high_(high), mag_max_(0), border_(border) {
     this->add("nms_th_low",
@@ -1464,45 +1576,96 @@ class NonMaximaSuppression : public ValueManager {
               "Border that is skipped for NMS.");
   }
 
+  /// @brief Get or set the lower threshold via value interface.
+  ///
+  /// @param t Value object with the new threshold; Value::NAV() only reads
+  /// @return The lower threshold, after the change if one was made
   Value valueThresholdLow(const Value& t = Value::NAV()) {
     if (t.type()) thresholdLow(t.getDouble());
     return th_low_;
   }
 
+  /// @brief Get the lower threshold.
+  ///
+  /// @return Fraction of the magnitude range
   double thresholdLow() const { return th_low_; }
 
+  /// @brief Set the lower threshold.
+  ///
+  /// @param t Fraction of the magnitude range
   void thresholdLow(double t) { th_low_ = t; }
 
+  /// @brief Get or set the upper threshold via value interface.
+  ///
+  /// @param t Value object with the new threshold; Value::NAV() only reads
+  /// @return The upper threshold, after the change if one was made
   Value valueThresholdHigh(const Value& t = Value::NAV()) {
     if (t.type()) thresholdHigh(t.getDouble());
     return th_high_;
   }
 
+  /// @brief Get the upper threshold.
+  ///
+  /// @return Fraction of the magnitude range
   double thresholdHigh() const { return th_high_; }
 
+  /// @brief Set the upper threshold.
+  ///
+  /// @param t Fraction of the magnitude range
   void thresholdHigh(double t) { th_high_ = t; }
 
+  /// @brief Set both thresholds.
+  ///
+  /// @param low Lower threshold, a fraction of the magnitude range
+  /// @param high Upper threshold, on the same scale
   void threshold(double low, double high) {
     th_low_ = low;
     th_high_ = high;
   }
 
+  /// @brief Get or set the border width via value interface.
+  ///
+  /// @param b Value object with the new width; Value::NAV() only reads
+  /// @return The border width, after the change if one was made
   Value valueBorder(const Value& b = Value::NAV()) {
     if (b.type()) border(b.getInt());
     return border_;
   }
 
+  /// @brief Get the border width.
+  ///
+  /// @return Width of the border that is skipped
   int border() const { return border_; }
 
+  /// @brief Set the border width.
+  ///
+  /// @param b Width of the border that is skipped; the NMS implementation raises it to its minimum
   void border(int b) { border_ = b; }
 
+  /// @brief Get the largest magnitude of the last run.
+  ///
+  /// @return Largest magnitude inside the border
   MT magMax() const { return mag_max_; }
 
 
+  /// @brief Get the direction map of the last run.
+  ///
+  /// @return Direction map (CV_8S), -1 where there is no edge
   inline const cv::Mat& directionMap() const { return dmap_; }
 
+  /// @brief Get the seeds of the last run.
+  ///
+  /// @return Linear indices of the maxima above the upper threshold
   inline const IndexVector& seeds() const { return seeds_; }
 
+  /// @brief Compute a gradient from an image and suppress its non-maxima.
+  ///
+  /// @tparam GRAD Gradient filter, default constructed
+  /// @param img Input image
+  /// @param force_dir Whether to use the direction map instead of the x and y components
+  /// @return Largest magnitude inside the border
+  /// @note Instantiating this overload does not compile: it passes four arguments to a process() that does not
+  /// exist.
   template <class GRAD>
   inline MT process(const cv::Mat& img, bool force_dir) {
     GRAD grad;
@@ -1510,6 +1673,12 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad, th_low_, th_high_, force_dir);
   }
 
+  /// @brief Suppress the non-maxima of a computed gradient, choosing how its direction is read.
+  ///
+  /// @tparam GRAD Gradient type with magnitude, component and direction accessors
+  /// @param grad Processed gradient
+  /// @param force_dir Whether to use the direction map instead of the x and y components
+  /// @return Largest magnitude inside the border
   template <class GRAD>
   inline MT process(GRAD& grad, bool force_dir) {
     MT low = grad.magnitudeThreshold(th_low_);
@@ -1527,6 +1696,11 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.gx(), grad.gy(), grad.magnitude(), low, high);
   }
 
+  /// @brief Compute a gradient from an image and suppress its non-maxima.
+  ///
+  /// @tparam GRAD Gradient filter, default constructed
+  /// @param img Input image
+  /// @return Largest magnitude inside the border
   template <class GRAD>
   inline MT process(const cv::Mat& img) {
     GRAD grad;
@@ -1534,6 +1708,11 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad, th_low_, th_high_);
   }
 
+  /// @brief Suppress the non-maxima of a computed gradient, using its x and y components.
+  ///
+  /// @tparam GRAD Gradient type
+  /// @param grad Processed gradient
+  /// @return Largest magnitude inside the border
   template <class GRAD>
   inline MT process(GRAD& grad) {
     MT low = grad.magnitudeThreshold(th_low_);
@@ -1547,6 +1726,13 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.gx(), grad.gy(), grad.magnitude(), low, high);
   }
 
+  /// @brief Suppress the non-maxima of a computed gradient with thresholds for this call only.
+  ///
+  /// @tparam GRAD Gradient type
+  /// @param grad Processed gradient
+  /// @param th_low Lower threshold, a fraction of the magnitude range
+  /// @param th_high Upper threshold, on the same scale
+  /// @return Largest magnitude inside the border
   template <class GRAD>
   inline MT process(GRAD& grad, double th_low, double th_high) {
     MT low = grad.magnitudeThreshold(th_low);
@@ -1560,6 +1746,13 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.gx(), grad.gy(), grad.magnitude(), low, high);
   }
 
+  /// @brief Suppress the non-maxima of a quadrature filter's even response, along the gradient of its odd responses.
+  ///
+  /// @tparam QUAD Quadrature filter type
+  /// @param grad Processed quadrature filter
+  /// @param th_low Lower threshold, a fraction of the even response range
+  /// @param th_high Upper threshold, on the same scale
+  /// @return Largest even response inside the border
   template <class QUAD>
   inline MT processQ(QUAD& grad, double th_low, double th_high) {
     MT low = grad.evenThreshold(th_low);
@@ -1573,6 +1766,11 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.oddx(), grad.oddy(), grad.even(), low, high);
   }
 
+  /// @brief Suppress the non-maxima of a filter's local energy, along the gradient of its odd responses.
+  ///
+  /// @tparam ENERGY Filter type with energy and odd response accessors
+  /// @param grad Processed filter
+  /// @return Largest energy inside the border
   template <class ENERGY>
   inline MT processE(ENERGY& grad) {
     MT low = grad.energyThreshold(th_low_);
@@ -1586,6 +1784,13 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.oddx(), grad.oddy(), grad.energy(), low, high);
   }
 
+  /// @brief Suppress the non-maxima of a phase congruency response, along the gradient of its odd responses.
+  ///
+  /// The stored thresholds are used as they are, converted to MT, not scaled by a response range.
+  ///
+  /// @tparam PC Phase congruency type
+  /// @param grad Processed phase congruency
+  /// @return Largest phase congruency value inside the border
   template <class PC>
   inline MT processPC(PC& grad) {
     MT low = th_low_;
@@ -1600,6 +1805,12 @@ class NonMaximaSuppression : public ValueManager {
   }
 
 
+  /// @brief Compute a gradient from an image and suppress its non-maxima.
+  ///
+  /// @tparam GRAD Gradient filter, default constructed
+  /// @param img Input image
+  /// @return Largest magnitude inside the border
+  /// @note Unlike processD() with a computed gradient, this uses the x and y components, not the direction map.
   template <class GRAD>
   inline MT processD(const cv::Mat& img) {
     GRAD grad;
@@ -1607,6 +1818,11 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad, th_low_, th_high_);
   }
 
+  /// @brief Suppress the non-maxima of a computed gradient, using its direction map.
+  ///
+  /// @tparam GRAD Gradient type with direction() and directionRange()
+  /// @param grad Processed gradient
+  /// @return Largest magnitude inside the border
   template <class GRAD>
   inline MT processD(GRAD& grad) {
     MT low = grad.magnitudeThreshold(th_low_);
@@ -1621,21 +1837,49 @@ class NonMaximaSuppression : public ValueManager {
     return process(grad.direction(), grad.magnitude(), low, high, dr.lower, dr.upper);
   }
 
-  // compute non maxima suppression by given derivative maps and magnitude map
+  /// @brief Suppress non-maxima, with the gradient given by its components and thresholds in magnitude units.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param gx Gradient in x direction
+  /// @param gy Gradient in y direction
+  /// @param mag Magnitude map
+  /// @param low Lower threshold
+  /// @param high Upper threshold
+  /// @return Largest magnitude inside the border
   inline MT process(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& mag, MT low, MT high) {
     mag_max_ = NMS::process(gx.isContinuous() ? gx : gx.clone(), gy.isContinuous() ? gy : gy.clone(),
                             mag.isContinuous() ? mag : mag.clone(), low, high, seeds_, dmap_, border_);
     return mag_max_;
   }
 
-  // compute non maxima suppression by given direction map and magnitude map
+  /// @brief Suppress non-maxima, with the gradient given by its direction and thresholds in magnitude units.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param dir Direction angle per pixel
+  /// @param mag Magnitude map
+  /// @param low Lower threshold
+  /// @param high Upper threshold
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @return Largest magnitude inside the border
   inline MT process(const cv::Mat& dir, const cv::Mat& mag, MT low, MT high, DT r_low, DT r_high) {
     mag_max_ = NMS::process(dir.isContinuous() ? dir : dir.clone(), mag.isContinuous() ? mag : mag.clone(), low, high,
                             r_low, r_high, seeds_, dmap_, border_);
     return mag_max_;
   }
 
-  // compute non maxima suppression by given derivative maps and magnitude map
+  /// @brief Suppress non-maxima, with the gradient given by its components and a pair of thresholds per pixel.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param gx Gradient in x direction
+  /// @param gy Gradient in y direction
+  /// @param mag Magnitude map
+  /// @param low Lower threshold per pixel
+  /// @param high Upper threshold per pixel
+  /// @return Largest magnitude inside the border
   inline MT process(const cv::Mat& gx, const cv::Mat& gy, const cv::Mat& mag, const cv::Mat& low, const cv::Mat& high) {
     mag_max_ = NMS::process(gx.isContinuous() ? gx : gx.clone(), gy.isContinuous() ? gy : gy.clone(),
                             mag.isContinuous() ? mag : mag.clone(), low.isContinuous() ? low : low.clone(),
@@ -1643,7 +1887,17 @@ class NonMaximaSuppression : public ValueManager {
     return mag_max_;
   }
 
-  // compute non maxima suppression by given direction map and magnitude map
+  /// @brief Suppress non-maxima, with the gradient given by its direction and a pair of thresholds per pixel.
+  ///
+  /// Inputs that are not continuous are copied first.
+  ///
+  /// @param dir Direction angle per pixel
+  /// @param mag Magnitude map
+  /// @param low Lower threshold per pixel
+  /// @param high Upper threshold per pixel
+  /// @param r_low Lower end of the direction range
+  /// @param r_high Upper end of the direction range
+  /// @return Largest magnitude inside the border
   inline MT process(
       const cv::Mat& dir, const cv::Mat& mag, const cv::Mat& low, const cv::Mat& high, DT r_low, DT r_high) {
     mag_max_ = NMS::process(dir.isContinuous() ? dir : dir.clone(), mag.isContinuous() ? mag : mag.clone(),

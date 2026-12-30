@@ -119,7 +119,8 @@ class GroundTruthLoader {
 
   /// @brief Load ground truth from a CSV file.
   /// @param csv_path Path to the CSV file.
-  /// @return Vector of ground truth entries, one per image.
+  /// @return One entry per run of consecutive lines with the same image name; rows without a name are dropped.
+  /// @note The first line is taken for a header, and skipped, if it contains "image" or "x1" anywhere.
   /// @throws std::runtime_error if file cannot be opened.
   static std::vector<GroundTruthEntry> load_csv(const std::string& csv_path) {
     std::ifstream file(csv_path);
@@ -341,6 +342,12 @@ class GroundTruthLoader {
   }
 
   /// @brief Parse a single CSV line.
+  ///
+  /// An empty line and a line whose coordinates cannot be read are skipped.
+  /// @param line The line, `image_name,x1,y1,x2,y2`.
+  /// @param current_image Name of the image of the previous line, updated.
+  /// @param current_entry Entry being collected, receives the segment.
+  /// @param result Receives current_entry when the image name changes.
   static void parse_line(const std::string& line,
                          std::string& current_image,
                          GroundTruthEntry& current_entry,

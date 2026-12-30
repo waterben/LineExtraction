@@ -95,50 +95,99 @@ class NfaContrast : public ValueManager {
   }
 
  public:
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Construct a validator without a contrast map.
+  ///
+  /// @param log_e Significance threshold, -log10 of epsilon
   NfaContrast(FT log_e = 0) : E_(), Nl_(0), h_(), log_e_(log_e) { init(); }
 
+  /// @brief Construct with a threshold of 0, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   NfaContrast(const ValueManager::NameValueVector& options) : E_(), Nl_(0), h_(), log_e_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct with a threshold of 0, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   NfaContrast(ValueManager::InitializerList options) : E_(), Nl_(0), h_(), log_e_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct a validator for a contrast map, leaving its statistics to the first evaluation.
+  ///
+  /// @param E Contrast (gradient magnitude) map of type MT; the data is shared, not copied
+  /// @param log_e Significance threshold, -log10 of epsilon
   NfaContrast(const cv::Mat& E, FT log_e) : E_(E), Nl_(0), h_(), log_e_(log_e) { init(); }
 
+  /// @brief Construct a validator and compute the statistics of a contrast map and a set of segments.
+  ///
+  /// @param E Contrast (gradient magnitude) map of type MT; the data is shared, not copied
+  /// @param segs Segments whose pieces make up the number of tests
+  /// @param log_e Significance threshold, -log10 of epsilon
   NfaContrast(const cv::Mat& E, const EdgeSegmentVector& segs, FT log_e)
       : E_(E), Nl_(getNl(segs)), h_(), log_e_(log_e) {
     init();
     getH(E, h_);
   }
 
+  /// @brief Get or set the significance threshold via value interface.
+  ///
+  /// @param e Value object with the new value; Value::NAV() only reads
+  /// @return The threshold, -log10 of epsilon, after the change if one was made
   Value valueLogEps(const Value& e = Value::NAV()) {
     if (e.type()) log_eps(e.get<FT>());
     return log_e_;
   }
 
+  /// @brief Get the significance threshold.
+  ///
+  /// @return -log10 of epsilon; a segment has to exceed it to be accepted
   FT log_eps() const { return log_e_; }
 
+  /// @brief Set the significance threshold.
+  ///
+  /// @param log_e -log10 of epsilon
   void log_eps(FT log_e) { log_e_ = log_e; }
 
+  /// @brief Get epsilon, the number of false alarms a segment has to stay below.
+  ///
+  /// @return 10 to the power of -log_eps()
   FT epsilon() const { return std::pow(static_cast<FT>(10), -log_e_); }
 
+  /// @brief Set epsilon.
+  ///
+  /// @param e Number of false alarms a segment has to stay below, more than 0
   void epsilon(FT e) { log_e_ = -std::log10(e); }
 
+  /// @brief Replace the contrast map; the statistics stay as they are.
+  ///
+  /// @param E Contrast map of type MT; the data is shared, not copied
   void update(const cv::Mat& E) { E_ = E; }
 
+  /// @brief Take the contrast map from a gradient; the statistics stay as they are.
+  ///
+  /// @tparam GRAD Gradient type with magnitude()
+  /// @param grad Processed gradient
   template <class GRAD>
   void update(const GRAD& grad) {
     E_ = grad.magnitude();
   }
 
+  /// @brief Take the contrast map from an edge source; the statistics stay as they are.
+  ///
+  /// @param esource Processed edge source
   void update(const EdgeSourceI& esource) { E_ = esource.magnitude(); }
 
+  /// @brief Replace the contrast map and compute its statistics for a set of segments.
+  ///
+  /// @param E Contrast map of type MT; the data is shared, not copied
+  /// @param segs Segments whose pieces make up the number of tests
   void update(const cv::Mat& E, const EdgeSegmentVector& segs) {
     E_ = E;
     Nl_ = getNl(segs);
@@ -146,18 +195,39 @@ class NfaContrast : public ValueManager {
   }
 
 
+  /// @brief Significance of one segment, from its lowest contrast, with the current statistics.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points) const {
     return log_nfa(seg.size(), h_[min_value(seg, points)], Nl_);
   }
 
+  /// @brief Same as eval() without a direction: contrast does not depend on it.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points, FT) const {
     return log_nfa(seg.size(), h_[min_value(seg, points)], Nl_);
   }
 
+  /// @brief Same as eval() without a line: contrast does not depend on it.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points, const Line<FT>&) const {
     return log_nfa(seg.size(), h_[min_value(seg, points)], Nl_);
   }
 
+  /// @brief Significance of each segment.
+  ///
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   void eval(const EdgeSegmentVector& in, const PointVector& points, std::vector<FT>& n, bool update = true) const {
     if (update) {
       Nl_ = getNl(in);
@@ -171,11 +241,23 @@ class NfaContrast : public ValueManager {
              [&n, &points, this](const EdgeSegment& seg) { n.push_back(this->eval(seg, points)); });
   }
 
+  /// @brief Significance of each segment of a detector.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   template <class DT>
   inline void eval(const EsdBase<DT, PT>& in, std::vector<FT>& n, bool update = true) const {
     eval(in.segments(), in.points(), n, update);
   }
 
+  /// @brief Significance of each segment; takes reference directions for the sake of the interface of NfaBinom.
+  ///
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   inline void eval(const EdgeSegmentVector& in,
                    const PointVector& points,
                    std::vector<FT>&,
@@ -184,17 +266,40 @@ class NfaContrast : public ValueManager {
     eval(in, points, n, update);
   }
 
+  /// @brief Significance of each segment of a detector; the reference directions are ignored.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   template <class DT>
   inline void eval(const EsdBase<DT, PT>& in, std::vector<FT>&, std::vector<FT>& n, bool update = true) const {
     eval(in.segments(), in.points(), n, update);
   }
 
+  /// @brief Significance of each segment; takes lines for the sake of the interface of NfaBinom.
+  ///
+  /// @tparam LV Vector of lines
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   template <class LV>
   inline void evalLV(
       const EdgeSegmentVector& in, const PointVector& points, const LV&, std::vector<FT>& n, bool update = true) const {
     eval(in, points, n, update);
   }
 
+  /// @brief Keep the significant parts of segments.
+  ///
+  /// A segment that is not significant is cut at the pixels with its lowest contrast, and the parts are rated again.
+  /// Parts keep only the reverse flag.
+  ///
+  /// @param in Segments to validate
+  /// @param points Points the segments refer to
+  /// @param[out] out Significant segments, as ranges of points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   void eval(const EdgeSegmentVector& in,
             const PointVector& points,
             EdgeSegmentVector& out,
@@ -214,11 +319,22 @@ class NfaContrast : public ValueManager {
              [&out, &n, &points, this](const EdgeSegment& seg) { this->eval(seg, points, out, n); });
   }
 
+  /// @brief Keep the significant parts of a detector's segments.
+  ///
+  /// @tparam DT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] out Significant segments, as ranges of the detector's points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
+  /// @param update Whether to compute the statistics for these segments first; otherwise the current ones are used
   template <class DT>
   inline void eval(const EsdBase<DT, PT>& in, EdgeSegmentVector& out, std::vector<FT>& n, bool update = true) const {
     eval(in.segments(), in.points(), out, n, update);
   }
 
+  /// @brief Number of tests: the sum of size * (size - 1) / 2 over the segments.
+  ///
+  /// @param segs Segments
+  /// @return Number of pieces that could be tested
   static inline int getNl(const EdgeSegmentVector& segs) {
     int ret = 0;
     for_each(segs.begin(), segs.end(),
@@ -226,6 +342,10 @@ class NfaContrast : public ValueManager {
     return ret;
   }
 
+  /// @brief Count the non-zero pixels of a contrast map.
+  ///
+  /// @param E Contrast map of type MT, continuous
+  /// @return Number of non-zero pixels
   static inline int getC(const cv::Mat& E) {
     int C = 0;
     const MT* p = E.ptr<MT>();
@@ -236,6 +356,12 @@ class NfaContrast : public ValueManager {
     return C;
   }
 
+  /// @brief Number of pixels with at least a given contrast, divided by a given count.
+  ///
+  /// @param E Contrast map of type MT, continuous
+  /// @param C Divisor, the number of non-zero pixels
+  /// @param u Contrast
+  /// @return Share of the pixels
   static inline FT getH(const cv::Mat& E, int C, MT u) {
     int cE = 0;
     const MT* p = E.ptr<MT>();
@@ -247,6 +373,11 @@ class NfaContrast : public ValueManager {
   }
 
 
+  /// @brief Share of the non-zero pixels with at least a given contrast.
+  ///
+  /// @param E Contrast map of type MT, continuous
+  /// @param u Contrast
+  /// @return Share of the pixels
   static inline FT getH(const cv::Mat& E, MT u) {
     int C = 0, cE = 0;
     const MT* p = E.ptr<MT>();
@@ -258,7 +389,11 @@ class NfaContrast : public ValueManager {
     return static_cast<FT>(cE) / C;
   }
 
-  // this will hold the results for all u up to max -> non sparse
+  /// @brief Table of getH() for every contrast from 0 to a maximum.
+  ///
+  /// @param E Contrast map of a non-negative integral type, continuous
+  /// @param max Largest contrast in E
+  /// @param[out] ret Entry u is the number of pixels with at least u, divided by the number of non-zero pixels
   static inline void getH(const cv::Mat& E, MT max, std::vector<FT>& ret) {
     ret.clear();
     ret.resize(static_cast<size_t>(max) + 1, 0);
@@ -283,14 +418,20 @@ class NfaContrast : public ValueManager {
     for_each(ret.begin(), ret.end(), [&n](FT& v) { v *= n; });
   }
 
-  // this will hold the results for all u up to max -> non sparse
+  /// @brief Table of getH() for every contrast from 0 to the largest one in the map.
+  ///
+  /// @param E Contrast map of a non-negative integral type, continuous
+  /// @param[out] ret Table indexed by contrast
   static inline void getH(const cv::Mat& E, std::vector<FT>& ret) {
     double vmin, vmax;
     cv::minMaxIdx(E, &vmin, &vmax);
     getH(E, static_cast<MT>(vmax), ret);
   }
 
-  // this will hold the results for all u (sparse)
+  /// @brief Table of getH() for the contrasts that occur in the map.
+  ///
+  /// @param E Contrast map of type MT, continuous
+  /// @param[out] ret Share of the non-zero pixels with at least the contrast, per contrast
   static inline void getH(const cv::Mat& E, std::map<MT, FT>& ret) {
     ret.clear();
 
@@ -322,8 +463,20 @@ class NfaContrast : public ValueManager {
   }
 
 
+  /// @brief Number of false alarms of a segment: Nl * Hu^l.
+  ///
+  /// @param l Length of the segment
+  /// @param Hu Share of the pixels with at least the segment's lowest contrast
+  /// @param Nl Number of tests
+  /// @return Number of false alarms
   static inline FT nfa(size_t l, FT Hu, int Nl) { return static_cast<FT>(Nl * std::pow(Hu, l)); }
 
+  /// @brief Significance of a segment, -log10 of nfa().
+  ///
+  /// @param l Length of the segment
+  /// @param Hu Share of the pixels with at least the segment's lowest contrast
+  /// @param Nl Number of tests
+  /// @return Significance
   static inline FT log_nfa(size_t l, FT Hu, int Nl) { return -std::log10(nfa(l, Hu, Nl)); }
 };
 
@@ -395,28 +548,30 @@ class NfaBinom : public ValueManager {
   }
 
  private:
-  /** Computes the natural logarithm of the absolute value of
-  the gamma function of x using the Lanczos approximation.
-  See http://www.rskey.org/gamma.htm
-  The formula used is
-  @f[
-  \Gamma(x) = \frac{ \sum_{n=0}^{N} q_n x^n }{ \Pi_{n=0}^{N} (x+n) }
-  (x+5.5)^{x+0.5} e^{-(x+5.5)}
-  @f]
-  so
-  @f[
-  \log\Gamma(x) = \log\left( \sum_{n=0}^{N} q_n x^n \right)
-  + (x+0.5) \log(x+5.5) - (x+5.5) - \sum_{n=0}^{N} \log(x+n)
-  @f]
-  and
-  q0 = 75122.6331530,
-  q1 = 80916.6278952,
-  q2 = 36308.2951477,
-  q3 = 8687.24529705,
-  q4 = 1168.92649479,
-  q5 = 83.8676043424,
-  q6 = 2.50662827511.
-  */
+  /// @brief Natural logarithm of the absolute value of the gamma function, by the Lanczos approximation.
+  ///
+  /// See http://www.rskey.org/gamma.htm
+  /// The formula used is
+  /// @f[
+  /// \Gamma(x) = \frac{ \sum_{n=0}^{N} q_n x^n }{ \Pi_{n=0}^{N} (x+n) }
+  /// (x+5.5)^{x+0.5} e^{-(x+5.5)}
+  /// @f]
+  /// so
+  /// @f[
+  /// \log\Gamma(x) = \log\left( \sum_{n=0}^{N} q_n x^n \right)
+  /// + (x+0.5) \log(x+5.5) - (x+5.5) - \sum_{n=0}^{N} \log(x+n)
+  /// @f]
+  /// and
+  /// q0 = 75122.6331530,
+  /// q1 = 80916.6278952,
+  /// q2 = 36308.2951477,
+  /// q3 = 8687.24529705,
+  /// q4 = 1168.92649479,
+  /// q5 = 83.8676043424,
+  /// q6 = 2.50662827511.
+  ///
+  /// @param x Argument
+  /// @return Approximation of log of gamma(x)
   static FT log_gamma_lanczos(FT x) {
     static FT q[7] = {static_cast<FT>(75122.6331530), static_cast<FT>(80916.6278952), static_cast<FT>(36308.2951477),
                       static_cast<FT>(8687.24529705), static_cast<FT>(1168.92649479), static_cast<FT>(83.8676043424),
@@ -432,21 +587,23 @@ class NfaBinom : public ValueManager {
   }
 
 
-  /** Computes the natural logarithm of the absolute value of
-  the gamma function of x using Windschitl method.
-  See http://www.rskey.org/gamma.htm
-  The formula used is
-  @f[
-  \Gamma(x) = \sqrt{\frac{2\pi}{x}} \left( \frac{x}{e}
-  \sqrt{ x\sinh(1/x) + \frac{1}{810x^6} } \right)^x
-  @f]
-  so
-  @f[
-  \log\Gamma(x) = 0.5\log(2\pi) + (x-0.5)\log(x) - x
-  + 0.5x\log\left( x\sinh(1/x) + \frac{1}{810x^6} \right).
-  @f]
-  This formula is a good approximation when x > 15.
-  */
+  /// @brief Natural logarithm of the absolute value of the gamma function, by Windschitl's method.
+  ///
+  /// See http://www.rskey.org/gamma.htm
+  /// The formula used is
+  /// @f[
+  /// \Gamma(x) = \sqrt{\frac{2\pi}{x}} \left( \frac{x}{e}
+  /// \sqrt{ x\sinh(1/x) + \frac{1}{810x^6} } \right)^x
+  /// @f]
+  /// so
+  /// @f[
+  /// \log\Gamma(x) = 0.5\log(2\pi) + (x-0.5)\log(x) - x
+  /// + 0.5x\log\left( x\sinh(1/x) + \frac{1}{810x^6} \right).
+  /// @f]
+  /// This formula is a good approximation when x > 15.
+  ///
+  /// @param x Argument
+  /// @return Approximation of log of gamma(x)
   static inline FT log_gamma_windschitl(FT x) {
     return static_cast<FT>(0.918938533204673f) + (x - static_cast<FT>(0.5)) * std::log(x) - x +
            static_cast<FT>(0.5) * x *
@@ -463,64 +620,120 @@ class NfaBinom : public ValueManager {
 
 
  public:
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Construct a validator without direction data.
+  ///
+  /// @param log_e Significance threshold, -log10 of epsilon
+  /// @param p Share of the angle range within which two directions count as aligned
   NfaBinom(FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(), maty_(), range_(0), logNT_(0), log_e_(log_e), th_(0), p_(p) {
     init();
   }
 
+  /// @brief Construct with the default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   NfaBinom(const ValueManager::NameValueVector& options)
       : matx_(), maty_(), range_(0), logNT_(0), log_e_(0), th_(0), p_(static_cast<FT>(1.0 / 8)) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct with the default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   NfaBinom(ValueManager::InitializerList options)
       : matx_(), maty_(), range_(0), logNT_(0), log_e_(0), th_(0), p_(static_cast<FT>(1.0 / 8)) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct a validator for a direction map.
+  ///
+  /// @param dir Direction angle per pixel, type FT; the data is shared, not copied
+  /// @param r Full circle in the units of dir, such as 360
+  /// @param log_e Significance threshold, -log10 of epsilon
+  /// @param p Share of the angle range within which two directions count as aligned
   NfaBinom(const cv::Mat& dir, FT r, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(dir), maty_(), range_(r), logNT_(0), log_e_(log_e), th_(0), p_(p) {
     init();
     update(dir, r);
   }
 
+  /// @brief Construct a validator for a gradient; directions are computed from it in degrees.
+  ///
+  /// @param gx Gradient in x direction, type GT; the data is shared, not copied
+  /// @param gy Gradient in y direction, type GT; the data is shared, not copied
+  /// @param log_e Significance threshold, -log10 of epsilon
+  /// @param p Share of the angle range within which two directions count as aligned
   NfaBinom(const cv::Mat& gx, const cv::Mat& gy, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(gx), maty_(gy), range_(0), logNT_(0), log_e_(log_e), th_(0), p_(p) {
     init();
     update(gx, gy);
   }
 
+  /// @brief Get or set the significance threshold via value interface.
+  ///
+  /// @param e Value object with the new value; Value::NAV() only reads
+  /// @return The threshold, -log10 of epsilon, after the change if one was made
   Value valueLogEps(const Value& e = Value::NAV()) {
     if (e.type()) log_eps(e.get<FT>());
     return log_e_;
   }
 
+  /// @brief Get the significance threshold.
+  ///
+  /// @return -log10 of epsilon; a segment has to exceed it to be accepted
   FT log_eps() const { return log_e_; }
 
+  /// @brief Set the significance threshold.
+  ///
+  /// @param log_e -log10 of epsilon
   void log_eps(FT log_e) { log_e_ = log_e; }
 
+  /// @brief Get epsilon, the number of false alarms a segment has to stay below.
+  ///
+  /// @return 10 to the power of -log_eps()
   FT epsilon() const { return std::pow(static_cast<FT>(10), -log_e_); }
 
+  /// @brief Set epsilon.
+  ///
+  /// @param e Number of false alarms a segment has to stay below, more than 0
   void epsilon(FT e) { log_e_ = -std::log10(e); }
 
+  /// @brief Get or set the precision via value interface.
+  ///
+  /// @param p Value object with the new value; Value::NAV() only reads
+  /// @return The precision, after the change if one was made
   Value valuePrecision(const Value& p = Value::NAV()) {
     if (p.type()) precision(p.get<FT>());
     return p_;
   }
 
+  /// @brief Get the precision.
+  ///
+  /// @return Share of the angle range within which two directions count as aligned
   FT precision() const { return p_; }
 
+  /// @brief Set the precision and the angle threshold that follows from it.
+  ///
+  /// @param p Share of the angle range, more than 0 and less than 1
   void precision(FT p) {
     p_ = p;
     th_ = range_ > 0 ? range_ * p : 360 * p;
   }
 
+  /// @brief Get the angle threshold.
+  ///
+  /// @return precision() times the full circle, in the units of the direction data
   FT threshold() const { return th_; }
 
+  /// @brief Take a new direction map and compute the number of tests from its size.
+  ///
+  /// @param dir Direction angle per pixel, type FT; the data is shared, not copied
+  /// @param range Full circle in the units of dir
   void update(const cv::Mat& dir, FT range) {
     matx_ = dir;
     range_ = range;
@@ -528,6 +741,10 @@ class NfaBinom : public ValueManager {
     th_ = range * p_;
   }
 
+  /// @brief Take a new gradient and compute the number of tests from its size.
+  ///
+  /// @param gx Gradient in x direction, type GT; the data is shared, not copied
+  /// @param gy Gradient in y direction, type GT; the data is shared, not copied
   void update(const cv::Mat& gx, const cv::Mat& gy) {
     matx_ = gx;
     maty_ = gy;
@@ -536,26 +753,50 @@ class NfaBinom : public ValueManager {
     th_ = 360 * p_;
   }
 
+  /// @brief Take the x and y gradient of a gradient filter.
+  ///
+  /// @tparam GRAD Gradient type with gx() and gy()
+  /// @param grad Processed gradient
   template <class GRAD>
   void update(const GRAD& grad) {
     update(grad.gx(), grad.gy());
   }
 
+  /// @brief Take the x and y gradient of an edge source.
+  ///
+  /// @param esource Processed edge source
   void update(EdgeSourceI& esource) { update(esource.gx(), esource.gy()); }
 
 
+  /// @brief Significance of a segment, from the alignment of each pixel's direction with the previous one.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points) const {
     return range_ > 0
                ? log_nfaNT(static_cast<int>(seg.size()) - 1, aligned(matx_, seg, points, th_, range_), p_, logNT_)
                : log_nfaNT(static_cast<int>(seg.size()) - 1, aligned(matx_, maty_, seg, points, th_), p_, logNT_);
   }
 
+  /// @brief Significance of a segment, from the alignment of its pixels with a reference direction.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @param dir Reference direction, in the units of the direction data (degrees for a gradient)
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points, FT dir) const {
     return range_ > 0
                ? log_nfaNT(static_cast<int>(seg.size()), aligned(matx_, seg, points, dir, th_, range_), p_, logNT_)
                : log_nfaNT(static_cast<int>(seg.size()), aligned(matx_, maty_, seg, points, dir, th_), p_, logNT_);
   }
 
+  /// @brief Significance of a segment, from the alignment of its pixels with the gradient direction of a line.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @param line Line whose gradient angle is the reference
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points, const Line<FT>& line) const {
     return range_ > 0
                ? log_nfaNT(static_cast<int>(seg.size()),
@@ -564,6 +805,11 @@ class NfaBinom : public ValueManager {
                            p_, logNT_);
   }
 
+  /// @brief Significance of each segment, from the alignment of neighboring pixels.
+  ///
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in, const PointVector& points, std::vector<FT>& n) const {
     n.clear();
     n.reserve(in.size());
@@ -572,11 +818,22 @@ class NfaBinom : public ValueManager {
              [&points, &n, this](const EdgeSegment& seg) { n.push_back(this->eval(seg, points)); });
   }
 
+  /// @brief Significance of each segment of a detector, from the alignment of neighboring pixels.
+  ///
+  /// @tparam MT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   template <class MT>
   inline void eval(const EsdBase<MT, PT>& in, std::vector<FT>& n) const {
     eval(in.segments(), in.points(), n);
   }
 
+  /// @brief Significance of each segment, against one reference direction per segment.
+  ///
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param dir Reference direction of each segment, in the units of the direction data
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in,
             const PointVector& points,
             const std::vector<FT>& dir,
@@ -590,11 +847,24 @@ class NfaBinom : public ValueManager {
     }
   }
 
+  /// @brief Significance of each segment of a detector, against one reference direction per segment.
+  ///
+  /// @tparam MT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param dir Reference direction of each segment, in the units of the direction data
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   template <class MT>
   inline void eval(const EsdBase<MT, PT>& in, const std::vector<FT>& dir, std::vector<FT>& n) const {
     eval(in.segments(), in.points(), dir, n);
   }
 
+  /// @brief Significance of each segment, against the gradient direction of its line.
+  ///
+  /// @tparam LV Vector of lines
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param line One line per segment
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   template <class LV>
   void evalLV(const EdgeSegmentVector& in, const PointVector& points, const LV& line, std::vector<FT>& n) const {
     size_t s = in.size();
@@ -613,17 +883,41 @@ class NfaBinom : public ValueManager {
     }
   }
 
+  /// @brief Keep the significant parts of segments.
+  ///
+  /// A segment that is not significant is cut at its largest change of direction, and the parts are rated again.
+  /// Parts keep only the reverse flag.
+  ///
+  /// @param in Segments to validate
+  /// @param points Points the segments refer to
+  /// @param[out] out Significant segments, as ranges of points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in, const PointVector& points, EdgeSegmentVector& out, std::vector<FT>& n) const {
     std::vector<FT> dirVec;
     createDirVec(points, dirVec);
     eval(in, dirVec, out, n);
   }
 
+  /// @brief Keep the significant parts of a detector's segments.
+  ///
+  /// @tparam MT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] out Significant segments, as ranges of the detector's points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
   template <class MT>
   inline void eval(const EsdBase<MT, PT>& in, EdgeSegmentVector& out, std::vector<FT>& n) const {
     eval(in.segments(), in.points(), out, n);
   }
 
+  /// @brief Keep the significant parts of segments, with the point directions already looked up.
+  ///
+  /// A segment that is not significant is cut at its largest change of direction, and the parts are rated again.
+  /// Parts keep only the reverse flag.
+  ///
+  /// @param in Segments to validate
+  /// @param dirVec Direction of every point, as createDirVec() returns it
+  /// @param[out] out Significant segments, as ranges of the points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in,
             const std::vector<FT>& dirVec,
             EdgeSegmentVector& out,
@@ -636,6 +930,10 @@ class NfaBinom : public ValueManager {
     for_each(in.begin(), in.end(), [&, this](const EdgeSegment& seg) { this->eval(seg, dirVec, out, n); });
   }
 
+  /// @brief Look up the direction of every point.
+  ///
+  /// @param points Points in the image
+  /// @param[out] dirVec Direction of each point, from the direction map or computed from the gradient
   void createDirVec(const PointVector& points, std::vector<FT>& dirVec) const {
     dirVec.clear();
     if (points.empty()) return;
@@ -651,6 +949,11 @@ class NfaBinom : public ValueManager {
     }
   }
 
+  /// @brief Smaller angle between two directions given in radians.
+  ///
+  /// @param a First angle
+  /// @param b Second angle
+  /// @return Difference in [0, pi]
   inline static FT angleDiff(FT a, FT b) {
     static constexpr FT pi = static_cast<FT>(CV_PI);
     static constexpr FT pi2 = static_cast<FT>(CV_PI * 2);
@@ -659,18 +962,37 @@ class NfaBinom : public ValueManager {
     return d > pi ? pi2 - d : d;
   }
 
+  /// @brief Smaller angle between two directions given in degrees.
+  ///
+  /// @param a First angle
+  /// @param b Second angle
+  /// @return Difference in [0, 180]
   inline static FT angleDiffD(FT a, FT b) {
     FT d = std::abs(a - b);
     if (d > 360) d -= static_cast<FT>(360) * static_cast<FT>(static_cast<int>(d / 360));
     return d > 180 ? 360 - d : d;
   }
 
+  /// @brief Smaller angle between two directions given in units of which r make a full circle.
+  ///
+  /// @param a First angle
+  /// @param b Second angle
+  /// @param r Full circle
+  /// @return Difference in [0, r / 2]
   inline static FT angleDiff(FT a, FT b, FT r) {
     FT d = std::abs(a - b);
     if (d > r) d -= r * static_cast<FT>(static_cast<int>(d / r));
     return d > r / 2 ? r - d : d;
   }
 
+  /// @brief Count the neighboring pixels of a segment that are aligned, with a direction map.
+  ///
+  /// @param dir Direction map of type FT
+  /// @param seg Segment
+  /// @param points Points the segment refers to
+  /// @param th Angle threshold
+  /// @param r Full circle
+  /// @return Number of pixels whose direction differs by less than th from that of the pixel before
   inline static int aligned(const cv::Mat& dir, const EdgeSegment& seg, const PointVector& points, FT th, FT r) {
     int k = 0;
     size_t e = seg.end();
@@ -683,6 +1005,13 @@ class NfaBinom : public ValueManager {
     return k;
   }
 
+  /// @brief Count the neighboring pixels of a segment that are aligned, with the directions of the points.
+  ///
+  /// @param dirVec Direction of every point
+  /// @param seg Segment
+  /// @param th Angle threshold
+  /// @param r Full circle
+  /// @return Number of pixels whose direction differs by less than th from that of the pixel before
   inline static int aligned(const std::vector<FT>& dirVec, const EdgeSegment& seg, FT th, FT r) {
     int k = 0;
     size_t e = seg.end();
@@ -695,6 +1024,14 @@ class NfaBinom : public ValueManager {
     return k;
   }
 
+  /// @brief Count the neighboring pixels of a segment that are aligned, with a gradient; angles are in degrees.
+  ///
+  /// @param gx Gradient in x direction, type GT
+  /// @param gy Gradient in y direction, type GT
+  /// @param seg Segment
+  /// @param points Points the segment refers to
+  /// @param th Angle threshold in degrees
+  /// @return Number of pixels whose direction differs by less than th from that of the pixel before
   inline static int aligned(
       const cv::Mat& gx, const cv::Mat& gy, const EdgeSegment& seg, const PointVector& points, FT th) {
     int k = 0;
@@ -709,6 +1046,15 @@ class NfaBinom : public ValueManager {
     return k;
   }
 
+  /// @brief Count the pixels of a segment aligned with a reference direction, with a direction map.
+  ///
+  /// @param dMap Direction map of type FT
+  /// @param seg Segment
+  /// @param points Points the segment refers to
+  /// @param dir Reference direction
+  /// @param th Angle threshold
+  /// @param r Full circle
+  /// @return Number of pixels whose direction differs by less than th from dir
   inline static int aligned(
       const cv::Mat& dMap, const EdgeSegment& seg, const PointVector& points, FT dir, FT th, FT r) {
     int k = 0;
@@ -719,6 +1065,14 @@ class NfaBinom : public ValueManager {
     return k;
   }
 
+  /// @brief Count the pixels of a segment aligned with a reference direction, with the directions of the points.
+  ///
+  /// @param dirVec Direction of every point
+  /// @param seg Segment
+  /// @param dir Reference direction
+  /// @param th Angle threshold
+  /// @param r Full circle
+  /// @return Number of pixels whose direction differs by less than th from dir
   inline static int aligned(const std::vector<FT>& dirVec, EdgeSegment& seg, FT dir, FT th, FT r) {
     int k = 0;
     size_t e = seg.end();
@@ -728,6 +1082,15 @@ class NfaBinom : public ValueManager {
     return k;
   }
 
+  /// @brief Count the pixels of a segment aligned with a reference direction, with a gradient; angles are in degrees.
+  ///
+  /// @param gx Gradient in x direction, type GT
+  /// @param gy Gradient in y direction, type GT
+  /// @param seg Segment
+  /// @param points Points the segment refers to
+  /// @param dir Reference direction in degrees
+  /// @param th Angle threshold in degrees
+  /// @return Number of pixels whose direction differs by less than th from dir
   inline static int aligned(
       const cv::Mat& gx, const cv::Mat& gy, const EdgeSegment& seg, const PointVector& points, FT dir, FT th) {
     int k = 0;
@@ -739,15 +1102,19 @@ class NfaBinom : public ValueManager {
     return k;
   }
 
-  /** Compare float by relative error.
-  The resulting rounding error after floating point computations
-  depend on the specific operations done. The same number computed by
-  different algorithms could present different rounding errors. For a
-  useful comparison, an estimation of the relative rounding error
-  should be considered and compared to a factor times EPS. The factor
-  should be related to the accumulated rounding error in the chain of
-  computation. Here, as a simplification, a fixed factor is used.
-  */
+  /// @brief Compare floats by relative error.
+  ///
+  /// The resulting rounding error after floating point computations
+  /// depend on the specific operations done. The same number computed by
+  /// different algorithms could present different rounding errors. For a
+  /// useful comparison, an estimation of the relative rounding error
+  /// should be considered and compared to a factor times EPS. The factor
+  /// should be related to the accumulated rounding error in the chain of
+  /// computation. Here, as a simplification, a fixed factor is used.
+  ///
+  /// @param a First value
+  /// @param b Second value
+  /// @return Non-zero if the values are equal within 100 times the machine epsilon, relative to the larger one
   static int equal(FT a, FT b) {
     FT abs_diff, aa, bb, abs_max;
     /* trivial case */
@@ -766,42 +1133,46 @@ class NfaBinom : public ValueManager {
     return (abs_diff / abs_max) <= (RELATIVE_ERROR_FACTOR_NFA * std::numeric_limits<FT>::epsilon());
   }
 
-  /** Computes -log10(NFA).
-  NFA stands for Number of False Alarms:
-  @f[
-  \mathrm{NFA} = NT \cdot B(n,k,p)
-  @f]
-  - NT       - number of tests
-  - B(n,k,p) - tail of binomial distribution with parameters n,k and p:
-  @f[
-  B(n,k,p) = \sum_{j=k}^n
-  \left(\begin{array}{c}n\\j\end{array}\right)
-  p^{j} (1-p)^{n-j}
-  @f]
-  The value -log10(NFA) is equivalent but more intuitive than NFA:
-  - -1 corresponds to 10 mean false alarms
-  -  0 corresponds to 1 mean false alarm
-  -  1 corresponds to 0.1 mean false alarms
-  -  2 corresponds to 0.01 mean false alarms
-  -  ...
-  Used this way, the bigger the value, better the detection,
-  and a logarithmic scale is used.
-  @param n Number of trials of the binomial distribution.
-  @param k Number of successes.
-  @param p Probability of a success.
-  @param logNT logarithm of Number of Tests
-  The computation is based in the gamma function by the following
-  relation:
-  @f[
-  \left(\begin{array}{c}n\\k\end{array}\right)
-  = \frac{ \Gamma(n+1) }{ \Gamma(k+1) \cdot \Gamma(n-k+1) }.
-  @f]
-  We use efficient algorithms to compute the logarithm of
-  the gamma function.
-  To make the computation faster, not all the sum is computed, part
-  of the terms are neglected based on a bound to the error obtained
-  (an error of 10% in the result is accepted).
-  */
+  /// @brief Computes -log10(NFA).
+  ///
+  /// NFA stands for Number of False Alarms:
+  /// @f[
+  /// \mathrm{NFA} = NT \cdot B(n,k,p)
+  /// @f]
+  /// - NT       - number of tests
+  /// - B(n,k,p) - tail of binomial distribution with parameters n,k and p:
+  /// @f[
+  /// B(n,k,p) = \sum_{j=k}^n
+  /// \left(\begin{array}{c}n\\j\end{array}\right)
+  /// p^{j} (1-p)^{n-j}
+  /// @f]
+  /// The value -log10(NFA) is equivalent but more intuitive than NFA:
+  /// - -1 corresponds to 10 mean false alarms
+  /// -  0 corresponds to 1 mean false alarm
+  /// -  1 corresponds to 0.1 mean false alarms
+  /// -  2 corresponds to 0.01 mean false alarms
+  /// -  ...
+  /// Used this way, the bigger the value, better the detection,
+  /// and a logarithmic scale is used.
+  ///
+  /// The computation is based in the gamma function by the following
+  /// relation:
+  /// @f[
+  /// \left(\begin{array}{c}n\\k\end{array}\right)
+  /// = \frac{ \Gamma(n+1) }{ \Gamma(k+1) \cdot \Gamma(n-k+1) }.
+  /// @f]
+  /// We use efficient algorithms to compute the logarithm of
+  /// the gamma function.
+  /// To make the computation faster, not all the sum is computed, part
+  /// of the terms are neglected based on a bound to the error obtained
+  /// (an error of 10% in the result is accepted).
+  ///
+  /// @param n Number of trials of the binomial distribution.
+  /// @param k Number of successes.
+  /// @param p Probability of a success.
+  /// @param logNT logarithm of Number of Tests
+  /// @return -log10 of the number of false alarms
+  /// @throws cv::Exception If n or k is negative, k exceeds n, or p is not between 0 and 1.
   static FT log_nfaNT(int n, int k, FT p, FT logNT) {
     FT tolerance = static_cast<FT>(0.1); /* an error of 10% in the result is accepted */
     FT log1term, term, bin_term, mult_term, bin_tail, err, p_term;
@@ -875,14 +1246,28 @@ class NfaBinom : public ValueManager {
     return -std::log10(bin_tail) - logNT;
   }
 
+  /// @brief Same as log_nfaNT(), with the number of tests itself.
+  ///
+  /// @param n Number of trials
+  /// @param k Number of successes
+  /// @param p Probability of a success
+  /// @param N Number of tests
+  /// @return -log10 of the number of false alarms
   static inline FT log_nfa(int n, int k, FT p, int N) { return log_nfaNT(n, k, p, std::log10(static_cast<FT>(N))); }
 
+  /// @brief Number of false alarms, 10 to the power of -log_nfa().
+  ///
+  /// @param n Number of trials
+  /// @param k Number of successes
+  /// @param p Probability of a success
+  /// @param N Number of tests
+  /// @return Number of false alarms
   static inline FT nfa(int n, int k, FT p, int N) { return std::pow(static_cast<FT>(10), -log_nfa(n, k, p, N)); }
 };
 
-/// @brief Alternative NFA validation using binomial test with different
-/// segment counting.
-/// Like NfaBinom but uses a different normalization for the number of tests.
+/// @brief NFA validation using a binomial test whose tail is summed in full.
+/// Like NfaBinom, with the same number of tests, the square of the number of pixels, but it computes every term of
+/// the binomial tail in double precision instead of approximating and truncating it.
 /// @tparam GT Gradient element type
 /// @tparam FT Floating-point type
 /// @tparam PT Point type
@@ -955,64 +1340,120 @@ class NfaBinom2 : public ValueManager {
 
 
  public:
+  /// @brief Vector of points.
   typedef std::vector<PT> PointVector;
 
+  /// @brief Construct a validator without direction data.
+  ///
+  /// @param log_e Significance threshold, -log10 of epsilon
+  /// @param p Share of the angle range within which two directions count as aligned
   NfaBinom2(FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(), maty_(), range_(0), log_e_(log_e), th_(0), p_(p), N_(0) {
     init();
   }
 
+  /// @brief Construct with the default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   NfaBinom2(const ValueManager::NameValueVector& options)
       : matx_(), maty_(), range_(0), log_e_(0), th_(0), p_(static_cast<FT>(1.0 / 8)), N_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct with the default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   NfaBinom2(ValueManager::InitializerList options)
       : matx_(), maty_(), range_(0), log_e_(0), th_(0), p_(static_cast<FT>(1.0 / 8)), N_(0) {
     init();
     this->value(options);
   }
 
+  /// @brief Construct a validator for a direction map.
+  ///
+  /// @param dir Direction angle per pixel, type FT; the data is shared, not copied
+  /// @param r Full circle in the units of dir, such as 360
+  /// @param log_e Significance threshold, -log10 of epsilon
+  /// @param p Share of the angle range within which two directions count as aligned
   NfaBinom2(const cv::Mat& dir, FT r, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(dir), maty_(), range_(r), log_e_(log_e), th_(0), p_(p), N_(0) {
     init();
     update(dir, r);
   }
 
+  /// @brief Construct a validator for a gradient; directions are computed from it in degrees.
+  ///
+  /// @param gx Gradient in x direction, type GT; the data is shared, not copied
+  /// @param gy Gradient in y direction, type GT; the data is shared, not copied
+  /// @param log_e Significance threshold, -log10 of epsilon
+  /// @param p Share of the angle range within which two directions count as aligned
   NfaBinom2(const cv::Mat& gx, const cv::Mat& gy, FT log_e = 0, FT p = static_cast<FT>(1.0 / 8))
       : matx_(gx), maty_(gy), range_(0), log_e_(log_e), th_(0), p_(p), N_(0) {
     init();
     update(gx, gy);
   }
 
+  /// @brief Get or set the significance threshold via value interface.
+  ///
+  /// @param e Value object with the new value; Value::NAV() only reads
+  /// @return The threshold, -log10 of epsilon, after the change if one was made
   Value valueLogEps(const Value& e = Value::NAV()) {
     if (e.type()) log_eps(e.get<FT>());
     return log_e_;
   }
 
+  /// @brief Get the significance threshold.
+  ///
+  /// @return -log10 of epsilon; a segment has to exceed it to be accepted
   FT log_eps() const { return log_e_; }
 
+  /// @brief Set the significance threshold.
+  ///
+  /// @param log_e -log10 of epsilon
   void log_eps(FT log_e) { log_e_ = log_e; }
 
+  /// @brief Get epsilon, the number of false alarms a segment has to stay below.
+  ///
+  /// @return 10 to the power of -log_eps()
   FT epsilon() const { return std::pow(static_cast<FT>(10), -log_e_); }
 
+  /// @brief Set epsilon.
+  ///
+  /// @param e Number of false alarms a segment has to stay below, more than 0
   void epsilon(FT e) { log_e_ = -std::log10(e); }
 
+  /// @brief Get or set the precision via value interface.
+  ///
+  /// @param p Value object with the new value; Value::NAV() only reads
+  /// @return The precision, after the change if one was made
   Value valuePrecision(const Value& p = Value::NAV()) {
     if (p.type()) precision(p.get<FT>());
     return p_;
   }
 
+  /// @brief Get the precision.
+  ///
+  /// @return Share of the angle range within which two directions count as aligned
   FT precision() const { return p_; }
 
+  /// @brief Set the precision and the angle threshold that follows from it.
+  ///
+  /// @param p Share of the angle range, more than 0 and less than 1
   void precision(FT p) {
     p_ = p;
     th_ = range_ > 0 ? range_ * p : 360 * p;
   }
 
+  /// @brief Get the angle threshold.
+  ///
+  /// @return precision() times the full circle, in the units of the direction data
   FT threshold() const { return th_; }
 
+  /// @brief Take a new direction map and compute the number of tests from its size.
+  ///
+  /// @param dir Direction angle per pixel, type FT; the data is shared, not copied
+  /// @param range Full circle in the units of dir
   void update(const cv::Mat& dir, FT range) {
     matx_ = dir;
     range_ = range;
@@ -1020,6 +1461,10 @@ class NfaBinom2 : public ValueManager {
     th_ = range * p_;
   }
 
+  /// @brief Take a new gradient and compute the number of tests from its size.
+  ///
+  /// @param gx Gradient in x direction, type GT; the data is shared, not copied
+  /// @param gy Gradient in y direction, type GT; the data is shared, not copied
   void update(const cv::Mat& gx, const cv::Mat& gy) {
     matx_ = gx;
     maty_ = gy;
@@ -1028,14 +1473,26 @@ class NfaBinom2 : public ValueManager {
     th_ = 360 * p_;
   }
 
+  /// @brief Take the x and y gradient of a gradient filter.
+  ///
+  /// @tparam GRAD Gradient type with gx() and gy()
+  /// @param grad Processed gradient
   template <class GRAD>
   void update(const GRAD& grad) {
     update(grad.gx(), grad.gy());
   }
 
+  /// @brief Take the x and y gradient of an edge source.
+  ///
+  /// @param esource Processed edge source
   void update(EdgeSourceI& esource) { update(esource.gx(), esource.gy()); }
 
 
+  /// @brief Significance of a segment, from the alignment of each pixel's direction with the previous one.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points) const {
     return range_ > 0 ? log_nfa(static_cast<int>(seg.size()) - 1,
                                 NfaBinom<GT, FT, PT>::aligned(matx_, seg, points, th_, range_), p_, N_)
@@ -1043,6 +1500,12 @@ class NfaBinom2 : public ValueManager {
                                 NfaBinom<GT, FT, PT>::aligned(matx_, maty_, seg, points, th_), p_, N_);
   }
 
+  /// @brief Significance of a segment, from the alignment of its pixels with a reference direction.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @param dir Reference direction, in the units of the direction data (degrees for a gradient)
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points, FT dir) const {
     return range_ > 0 ? log_nfa(static_cast<int>(seg.size()),
                                 NfaBinom<GT, FT, PT>::aligned(matx_, seg, points, dir, th_, range_), p_, N_)
@@ -1050,6 +1513,12 @@ class NfaBinom2 : public ValueManager {
                                 NfaBinom<GT, FT, PT>::aligned(matx_, maty_, seg, points, dir, th_), p_, N_);
   }
 
+  /// @brief Significance of a segment, from the alignment of its pixels with the gradient direction of a line.
+  ///
+  /// @param seg Segment to rate
+  /// @param points Points the segment refers to
+  /// @param line Line whose gradient angle is the reference
+  /// @return -log10 of the number of false alarms
   inline FT eval(const EdgeSegment& seg, const PointVector& points, const Line<FT>& line) const {
     return range_ > 0
                ? log_nfa(static_cast<int>(seg.size()),
@@ -1060,6 +1529,11 @@ class NfaBinom2 : public ValueManager {
                          NfaBinom<GT, FT, PT>::aligned(matx_, maty_, seg, points, line.gradientAnglef(), th_), p_, N_);
   }
 
+  /// @brief Significance of each segment, from the alignment of neighboring pixels.
+  ///
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in, const PointVector& points, std::vector<FT>& n) const {
     n.clear();
     n.reserve(in.size());
@@ -1068,11 +1542,22 @@ class NfaBinom2 : public ValueManager {
              [&points, &n, this](const EdgeSegment& seg) { n.push_back(this->eval(seg, points)); });
   }
 
+  /// @brief Significance of each segment of a detector, from the alignment of neighboring pixels.
+  ///
+  /// @tparam MT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   template <class MT>
   inline void eval(const EsdBase<MT, PT>& in, std::vector<FT>& n) const {
     eval(in.segments(), in.points(), n);
   }
 
+  /// @brief Significance of each segment, against one reference direction per segment.
+  ///
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param dir Reference direction of each segment, in the units of the direction data
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in,
             const PointVector& points,
             const std::vector<FT>& dir,
@@ -1086,11 +1571,24 @@ class NfaBinom2 : public ValueManager {
     }
   }
 
+  /// @brief Significance of each segment of a detector, against one reference direction per segment.
+  ///
+  /// @tparam MT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param dir Reference direction of each segment, in the units of the direction data
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   template <class MT>
   inline void eval(const EsdBase<MT, PT>& in, const std::vector<FT>& dir, std::vector<FT>& n) const {
     eval(in.segments(), in.points(), dir, n);
   }
 
+  /// @brief Significance of each segment, against the gradient direction of its line.
+  ///
+  /// @tparam LV Vector of lines
+  /// @param in Segments to rate
+  /// @param points Points the segments refer to
+  /// @param line One line per segment
+  /// @param[out] n One value per segment, -log10 of the number of false alarms
   template <class LV>
   void evalLV(const EdgeSegmentVector& in, const PointVector& points, const LV& line, std::vector<FT>& n) const {
     size_t s = in.size();
@@ -1109,17 +1607,41 @@ class NfaBinom2 : public ValueManager {
     }
   }
 
+  /// @brief Keep the significant parts of segments.
+  ///
+  /// A segment that is not significant is cut at its largest change of direction, and the parts are rated again.
+  /// Parts keep only the reverse flag.
+  ///
+  /// @param in Segments to validate
+  /// @param points Points the segments refer to
+  /// @param[out] out Significant segments, as ranges of points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in, const PointVector& points, EdgeSegmentVector& out, std::vector<FT>& n) const {
     std::vector<FT> dirVec;
     createDirVec(points, dirVec);
     eval(in, dirVec, out, n);
   }
 
+  /// @brief Keep the significant parts of a detector's segments.
+  ///
+  /// @tparam MT Magnitude type of the detector
+  /// @param in Detector with its segments and points
+  /// @param[out] out Significant segments, as ranges of the detector's points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
   template <class MT>
   inline void eval(const EsdBase<MT, PT>& in, EdgeSegmentVector& out, std::vector<FT>& n) const {
     eval(in.segments(), in.points(), out, n);
   }
 
+  /// @brief Keep the significant parts of segments, with the point directions already looked up.
+  ///
+  /// A segment that is not significant is cut at its largest change of direction, and the parts are rated again.
+  /// Parts keep only the reverse flag.
+  ///
+  /// @param in Segments to validate
+  /// @param dirVec Direction of every point, as createDirVec() returns it
+  /// @param[out] out Significant segments, as ranges of the points
+  /// @param[out] n One value per segment of out, -log10 of the number of false alarms
   void eval(const EdgeSegmentVector& in,
             const std::vector<FT>& dirVec,
             EdgeSegmentVector& out,
@@ -1132,6 +1654,10 @@ class NfaBinom2 : public ValueManager {
     for_each(in.begin(), in.end(), [&, this](const EdgeSegment& seg) { this->eval(seg, dirVec, out, n); });
   }
 
+  /// @brief Look up the direction of every point.
+  ///
+  /// @param points Points in the image
+  /// @param[out] dirVec Direction of each point, from the direction map or computed from the gradient
   void createDirVec(const PointVector& points, std::vector<FT>& dirVec) const {
     dirVec.clear();
     if (points.empty()) return;

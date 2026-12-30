@@ -44,9 +44,23 @@ class CameraCV : public CameraHom<FT> {
   }
 
  public:
+  /// @brief Scalar type of the camera.
   typedef FT float_type;
 
-  /// @brief Default/parameter constructor.
+  /// @brief Construct from individual parameters.
+  ///
+  /// @param focal_x Focal length in x (pixels).
+  /// @param focal_y Focal length in y (pixels).
+  /// @param offset_x Principal point x (pixels).
+  /// @param offset_y Principal point y (pixels).
+  /// @param width Image width (pixels); 0 or less means twice the absolute value of offset_x.
+  /// @param height Image height (pixels); 0 or less means twice the absolute value of offset_y.
+  /// @param trans_x Camera position x (world coordinates).
+  /// @param trans_y Camera position y (world coordinates).
+  /// @param trans_z Camera position z (world coordinates).
+  /// @param rot_x x component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_y y component of the Rodrigues rotation vector of the camera (radians).
+  /// @param rot_z z component of the Rodrigues rotation vector of the camera (radians).
   CameraCV(FT focal_x = FT(0),
            FT focal_y = FT(0),
            FT offset_x = FT(0),
@@ -65,7 +79,12 @@ class CameraCV : public CameraHom<FT> {
     transCV_ = cv::Vec3<FT>(Vec3<FT>(-rodrigues(rot_).transpose() * trans_).data());
   }
 
-  /// @brief Construct from FOV and image size.
+  /// @brief Construct from field of view and image size.
+  ///
+  /// @param fov Horizontal field of view (radians), which sets both focal lengths.
+  /// @param imageSize Image dimensions (width, height); the principal point is their center.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   CameraCV(FT fov,
            const Vec2<FT>& imageSize,
            const Vec3<FT>& trans = Vec3<FT>(FT(0), FT(0), FT(0)),
@@ -78,8 +97,8 @@ class CameraCV : public CameraHom<FT> {
   /// @param focal Focal lengths (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @param imageSize Image dimensions.
-  /// @param trans Translation vector.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   CameraCV(const Vec2<FT>& focal,
            const Vec2<FT>& offset,
            const Vec2<FT>& imageSize = Vec2<FT>(FT(0), FT(0)),
@@ -94,8 +113,8 @@ class CameraCV : public CameraHom<FT> {
   /// @param focal Focal lengths (fx, fy).
   /// @param offset Principal point (cx, cy).
   /// @param imageSize Image dimensions.
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   CameraCV(const Vec2<FT>& focal,
            const Vec2<FT>& offset,
            const Vec2<FT>& imageSize,
@@ -108,8 +127,8 @@ class CameraCV : public CameraHom<FT> {
 
   /// @brief Construct from camera matrix and extrinsics.
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rodrigues rotation vector.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rodrigues rotation vector of the camera (camera to world).
   /// @param imageSize Image dimensions.
   CameraCV(const Matx33<FT>& cam,
            const Vec3<FT>& trans,
@@ -119,8 +138,8 @@ class CameraCV : public CameraHom<FT> {
 
   /// @brief Construct from camera and rotation matrices.
   /// @param cam Camera intrinsic matrix (3x3).
-  /// @param trans Translation vector.
-  /// @param rot Rotation matrix.
+  /// @param trans Camera position (world coordinates).
+  /// @param rot Rotation matrix of the camera (camera to world).
   /// @param imageSize Image dimensions.
   CameraCV(const Matx33<FT>& cam,
            const Vec3<FT>& trans,
@@ -153,7 +172,7 @@ class CameraCV : public CameraHom<FT> {
 
   /// @brief Project vector of 3D points using OpenCV.
   /// @param vh Input 3D point vector.
-  /// @param ret Output 2D point vector.
+  /// @param[out] ret Output 2D point vector.
   inline void project(const std::vector<Vec3<FT>>& vh, std::vector<Vec2<FT>>& ret) const {
     Vec3<FT> r = -rot_;
     ret.resize(vh.size());
@@ -182,6 +201,9 @@ class CameraCV : public CameraHom<FT> {
   }
 
   /// @brief Project 3D line to 2D via two-point projection using OpenCV.
+  ///
+  /// The two points are the line's origin and the point one unit further along its direction. Points at zero
+  /// depth or behind the camera are not detected.
   /// @param line 3D line.
   /// @return 2D projected line.
   inline Line<FT> project(const Line3<FT>& line) const {
@@ -196,9 +218,10 @@ class CameraCV : public CameraHom<FT> {
 
   /// @brief Project vector of 3D lines to 2D using OpenCV.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam LV Output container type.
   /// @param vl3 Input 3D line vector.
-  /// @param ret Output 2D line vector.
+  /// @param[out] ret Output 2D line vector.
   template <template <class, class...> class V1, class... V1Args, class LV>
   inline void project(const V1<Line3<FT>, V1Args...>& vl3, LV& ret) const {
     std::vector<Vec3<FT>> endpoints3;
@@ -219,7 +242,7 @@ class CameraCV : public CameraHom<FT> {
   /// @brief Project generic 3D line vector to 2D using OpenCV.
   /// @tparam LV Input container type (must contain Line3-compatible objects).
   /// @param vl3 Input 3D line vector.
-  /// @param ret Output 2D line vector.
+  /// @param[out] ret Output 2D line vector.
   template <class LV>
   inline void projectV(const LV& vl3, std::vector<Line<FT>>& ret) const {
     std::vector<Vec3<FT>> endpoints3;
@@ -252,9 +275,10 @@ class CameraCV : public CameraHom<FT> {
 
   /// @brief Project vector of 3D line segments to 2D using OpenCV.
   /// @tparam V1 Input container type.
+  /// @tparam V1Args Further template arguments of the input container.
   /// @tparam LV Output container type.
   /// @param vl3 Input 3D line segment vector.
-  /// @param ret Output 2D line segment vector.
+  /// @param[out] ret Output 2D line segment vector.
   template <template <class, class...> class V1, class... V1Args, class LV>
   inline void project(const V1<LineSegment3<FT>, V1Args...>& vl3, LV& ret) const {
     std::vector<Vec3<FT>> endpoints3;
@@ -275,7 +299,7 @@ class CameraCV : public CameraHom<FT> {
   /// @brief Project generic 3D line segment vector to 2D using OpenCV.
   /// @tparam LV Input container type (must contain LineSegment3-compatible objects).
   /// @param vl3 Input 3D line segment vector.
-  /// @param ret Output 2D line segment vector.
+  /// @param[out] ret Output 2D line segment vector.
   template <class LV>
   inline void projectV(const LV& vl3, std::vector<LineSegment<FT>>& ret) const {
     std::vector<Vec3<FT>> endpoints3;

@@ -22,8 +22,9 @@ namespace lsfm {
 
 /// @brief Edge Segment Detector using edge linking with continuity optimization.
 /// Links edgels (edge pixels) into connected segments by tracing along edge directions
-/// while maintaining continuity and enforcing magnitude constraints. Supports both
-/// continuous linking and pattern-based linking strategies.
+/// while maintaining continuity and enforcing magnitude constraints. Where the direction
+/// map has no pixel to continue with, the trace can follow the gradient magnitude for a
+/// limited number of pixels.
 /// @tparam MT Magnitude data type (typically float or uchar)
 /// @tparam NUM_DIR Number of directions to consider (4 or 8)
 /// @tparam USE_CORNER_RULE Whether to apply corner rule for linking
@@ -59,10 +60,12 @@ class EsdLinking : public EsdBase<MT, index_type> {
 
  public:
   /// @brief Construct an edge linking detector with continuity optimization.
-  /// @param minPix Minimum number of pixels for a valid segment (default: 10)
-  /// @param maxGap Maximum allowed gap in pixels when connecting edges (default: 3)
-  /// @param magMul Magnitude multiplier for gap penalty (default: 3.0)
-  /// @param magTh Magnitude threshold for edge acceptance (default: 5.0)
+  /// @param minPix A segment is kept only if it has more than this many pixels (default: 10)
+  /// @param maxGap Maximum number of successive pixels without a direction that a trace may cross (default: 3)
+  /// @param magMul A pixel followed by magnitude alone may have at most this multiple of the current pixel's
+  /// magnitude (default: 3.0)
+  /// @param magTh Lowest magnitude of a pixel followed by magnitude alone (default: 5.0)
+  /// @throws cv::Exception If maxGap is negative.
   EsdLinking(int minPix = 10, int maxGap = 3, float magMul = 3, float magTh = 5)
       : EsdBase<MT, index_type>(),
         dir_(),
@@ -133,23 +136,45 @@ class EsdLinking : public EsdBase<MT, index_type> {
     return magMul_;
   }
 
-  /// @brief Get magnitude multiplier for gap penalty.
-  /// @return Magnitude multiplier value
+  /// @brief Get the limit of the magnitude increase for pixels followed by magnitude.
+  /// @return Factor on the magnitude of the current pixel
   float magMul() const { return magMul_; }
 
+  /// @brief Set the limit of the magnitude increase for pixels followed by magnitude.
+  ///
+  /// @param mm Factor on the magnitude of the current pixel; a candidate with a larger magnitude is not followed
   void magMul(float mm) { magMul_ = mm; }
 
+  /// @brief Get or set the magnitude threshold via value interface.
+  ///
+  /// @param mt Value object with the new threshold; Value::NAV() only reads
+  /// @return Magnitude threshold, after the change if one was made
   Value valueMagThreshold(const Value& mt = Value::NAV()) {
     if (mt.type()) magThresold(mt.getFloat());
     return magTh_;
   }
 
+  /// @brief Get the magnitude threshold.
+  ///
+  /// @return Lowest magnitude a pixel followed by magnitude alone may have
   float magThresold() const { return magTh_; }
 
+  /// @brief Set the magnitude threshold.
+  ///
+  /// @param mt Lowest magnitude a pixel followed by magnitude alone may have
   void magThresold(float mt) { magTh_ = mt; }
 
   using EsdBase<MT, index_type>::detect;
 
+  /// @brief Link the edge pixels of a direction map into edge segments.
+  ///
+  /// The seeds are processed in order, each traced in both directions; a seed already taken by an earlier segment is
+  /// skipped. Pixels found beside a chain may be queued as further seeds. The results of an earlier call are
+  /// replaced. The border pixels are never used; the direction map is copied, so the input is not modified.
+  ///
+  /// @param dir Direction map (CV_8S, continuous), negative where there is no edge pixel
+  /// @param mag Magnitude map (continuous) with elements of type MT, same size as dir
+  /// @param seeds Linear indices of the pixels to start tracing at
   void detect(const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
     pmag_ = mag.ptr<MT>();
     points_.clear();
@@ -199,6 +224,9 @@ class EsdLinking : public EsdBase<MT, index_type> {
     // std::cout << "link - added seeds: " << addedSeeds_.size() << std::endl;
   }
 
+  /// @brief Get the name of this detector.
+  ///
+  /// @return "link"
   std::string name() const { return "link"; }
 
  private:

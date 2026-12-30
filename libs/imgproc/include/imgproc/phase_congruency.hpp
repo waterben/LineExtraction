@@ -27,8 +27,10 @@ class PhaseCongruencyI {
   PhaseCongruencyI() {}
 
  public:
-  typedef ET energy_type;         ///< Energy/phase congruency value type
-  typedef Range<ET> EnergyRange;  ///< Range for energy values
+  /// @brief Energy/phase congruency value type.
+  typedef ET energy_type;
+  /// @brief Range for energy values.
+  typedef Range<ET> EnergyRange;
 
   virtual ~PhaseCongruencyI() {}
 
@@ -65,19 +67,31 @@ class PhaseCongruency : public PhaseCongruencyI<ET>, public QuadratureI<IT, GT, 
   }
 
  public:
-  typedef IT img_type;     ///< Input image pixel type
-  typedef GT grad_type;    ///< Gradient type
-  typedef MT mag_type;     ///< Magnitude type
-  typedef ET energy_type;  ///< Energy type
-  typedef DT dir_type;     ///< Direction type
-  typedef DT phase_type;   ///< Phase type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Energy type.
+  typedef ET energy_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
+  /// @brief Phase type.
+  typedef DT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Range for intensity values
-  typedef Range<GT> GradientRange;   ///< Range for gradient values
-  typedef Range<MT> MagnitudeRange;  ///< Range for magnitude values
-  typedef Range<ET> EnergyRange;     ///< Range for energy values
-  typedef Range<DT> DirectionRange;  ///< Range for direction values
-  typedef Range<DT> PhaseRange;      ///< Range for phase values
+  /// @brief Range for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Range for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range for energy values.
+  typedef Range<ET> EnergyRange;
+  /// @brief Range for direction values.
+  typedef Range<DT> DirectionRange;
+  /// @brief Range for phase values.
+  typedef Range<DT> PhaseRange;
 
   /// @brief Get the expected input image intensity range.
   /// @return The intensity range for single-channel input images
@@ -113,8 +127,10 @@ class PhaseCongruencyLaplaceI {
   PhaseCongruencyLaplaceI() {}
 
  public:
-  typedef ET energy_type;         ///< Energy value type
-  typedef Range<ET> EnergyRange;  ///< Range for energy values
+  /// @brief Energy value type.
+  typedef ET energy_type;
+  /// @brief Range for energy values.
+  typedef Range<ET> EnergyRange;
 
   virtual ~PhaseCongruencyLaplaceI() {}
 
@@ -168,19 +184,31 @@ class PhaseCongruencyLaplace : public PhaseCongruencyLaplaceI<ET>, public Quadra
   }
 
  public:
-  typedef IT img_type;     ///< Input image pixel type
-  typedef GT grad_type;    ///< Gradient type
-  typedef MT mag_type;     ///< Magnitude type
-  typedef ET energy_type;  ///< Energy type
-  typedef DT dir_type;     ///< Direction type
-  typedef DT phase_type;   ///< Phase type
+  /// @brief Input image pixel type.
+  typedef IT img_type;
+  /// @brief Gradient type.
+  typedef GT grad_type;
+  /// @brief Magnitude type.
+  typedef MT mag_type;
+  /// @brief Energy type.
+  typedef ET energy_type;
+  /// @brief Direction type.
+  typedef DT dir_type;
+  /// @brief Phase type.
+  typedef DT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Range for intensity values
-  typedef Range<GT> GradientRange;   ///< Range for gradient values
-  typedef Range<MT> MagnitudeRange;  ///< Range for magnitude values
-  typedef Range<ET> EnergyRange;     ///< Range for energy values
-  typedef Range<DT> DirectionRange;  ///< Range for direction values
-  typedef Range<DT> PhaseRange;      ///< Range for phase values
+  /// @brief Range for intensity values.
+  typedef Range<IT> IntensityRange;
+  /// @brief Range for gradient values.
+  typedef Range<GT> GradientRange;
+  /// @brief Range for magnitude values.
+  typedef Range<MT> MagnitudeRange;
+  /// @brief Range for energy values.
+  typedef Range<ET> EnergyRange;
+  /// @brief Range for direction values.
+  typedef Range<DT> DirectionRange;
+  /// @brief Range for phase values.
+  typedef Range<DT> PhaseRange;
 
   /// @brief Get the expected input image intensity range.
   /// @return The intensity range for single-channel input images

@@ -57,6 +57,7 @@ namespace lsfm {
 /// @tparam FT Float type for descriptor elements
 template <class FT>
 struct FdLBD {
+  /// @brief Construct with an empty descriptor.
   FdLBD() : data() {}
   /// @brief Construct from descriptor matrix.
   /// @param d The descriptor matrix

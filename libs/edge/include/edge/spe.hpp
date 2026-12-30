@@ -25,11 +25,9 @@ namespace lsfm {
 /// @tparam MT Magnitude/data element type
 template <class FT, class MT>
 struct LinearEstimate {
-  /// @typedef mag_type
   /// @brief Magnitude element type
   typedef MT mag_type;
 
-  /// @typedef float_type
   /// @brief Floating-point output type
   typedef FT float_type;
 
@@ -50,16 +48,16 @@ struct LinearEstimate {
 /// @tparam MT Magnitude/data element type
 template <class FT, class MT>
 struct QuadraticEstimate {
-  /// @typedef mag_type
   /// @brief Magnitude element type
   typedef MT mag_type;
 
-  /// @typedef float_type
   /// @brief Floating-point output type
   typedef FT float_type;
 
   /// @brief Estimate sub-pixel displacement using parabolic fitting.
   /// Fits a parabola to three neighboring magnitude values.
+  /// @note The quotient is computed in the type that MT arithmetic promotes to, so for an integral MT the
+  /// offset is truncated to a whole number.
   /// @param p Central pixel magnitude
   /// @param p_m Magnitude of pixel in negative direction
   /// @param p_p Magnitude of pixel in positive direction
@@ -73,11 +71,9 @@ struct QuadraticEstimate {
 /// @tparam MT Magnitude/data element type
 template <class FT, class MT>
 struct CoGEstimate {
-  /// @typedef mag_type
   /// @brief Magnitude element type
   typedef MT mag_type;
 
-  /// @typedef float_type
   /// @brief Floating-point output type
   typedef FT float_type;
 
@@ -98,16 +94,16 @@ struct CoGEstimate {
 /// @tparam MT Magnitude/data element type
 template <class FT, class MT>
 struct SobelEstimate {
-  /// @typedef mag_type
   /// @brief Magnitude element type
   typedef MT mag_type;
 
-  /// @typedef float_type
   /// @brief Floating-point output type
   typedef FT float_type;
 
   /// @brief Estimate sub-pixel displacement using Sobel-like method.
   /// Uses symmetric difference divided by central magnitude.
+  /// @note The quotient is computed in the type that MT arithmetic promotes to, so for an integral MT the
+  /// offset is truncated to a whole number.
   /// @param p Central pixel magnitude
   /// @param p_m Magnitude of pixel in negative direction
   /// @param p_p Magnitude of pixel in positive direction
@@ -121,11 +117,9 @@ struct SobelEstimate {
 /// @tparam LT Laplacian/data element type
 template <class FT, class LT>
 struct SobelZCEstimate {
-  /// @typedef laplace_type
   /// @brief Laplacian element type
   typedef LT laplace_type;
 
-  /// @typedef float_type
   /// @brief Floating-point output type
   typedef FT float_type;
 
@@ -155,35 +149,27 @@ template <class FT,
           template <class, class> class Estimator = QuadraticEstimate,
           template <class, class> class Interpolator = LinearInterpolator>
 struct SubPixelEstimator {
-  /// @typedef mag_type
   /// @brief Magnitude element type
   typedef MT mag_type;
 
-  /// @typedef float_type
   /// @brief Floating-point output type
   typedef FT float_type;
 
-  /// @typedef point_type_int
   /// @brief Integer point type
   typedef PT<int> point_type_int;
 
-  /// @typedef point_type_float
   /// @brief Floating-point point type
   typedef PT<FT> point_type_float;
 
-  /// @typedef Pointi
   /// @brief Alias for integer point
   typedef PT<int> Pointi;
 
-  /// @typedef Pointf
   /// @brief Alias for floating-point point
   typedef PT<FT> Pointf;
 
-  /// @typedef estimator_type
   /// @brief The underlying estimation method
   typedef Estimator<FT, MT> estimator_type;
 
-  /// @typedef interpolator_type
   /// @brief The interpolation method for sub-pixel magnitude access
   typedef Interpolator<FT, MT> interpolator_type;
 
@@ -317,6 +303,9 @@ struct SubPixelEstimator {
   }
 
   /// @brief Estimate sub-pixel position from index and quantized direction.
+  ///
+  /// dir is the direction along the edge, as a direction map stores it; the neighbors are taken at right
+  /// angles to it.
   /// @param p Index of central point
   /// @param dir Quantized direction (0-7 for 8 orientations)
   /// @param mag Magnitude map
@@ -332,6 +321,9 @@ struct SubPixelEstimator {
   }
 
   /// @brief Estimate sub-pixel position from integer point and quantized direction.
+  ///
+  /// dir is the direction along the edge, as a direction map stores it; the neighbors are taken at right
+  /// angles to it.
   /// @param p Integer point coordinates
   /// @param dir Quantized direction (0-7)
   /// @param mag Magnitude map
@@ -345,6 +337,9 @@ struct SubPixelEstimator {
   }
 
   /// @brief Estimate sub-pixel position from float point and quantized direction.
+  ///
+  /// dir is the direction along the edge, as a direction map stores it; the neighbors are taken at right
+  /// angles to it.
   /// @param p Float point coordinates
   /// @param dir Quantized direction (0-7)
   /// @param mag Magnitude map
@@ -384,6 +379,16 @@ struct SubPixelEstimator {
     }
   }
 
+  /// @brief Refine a container of integer points, using a quantized direction map.
+  ///
+  /// An empty input leaves res unchanged.
+  ///
+  /// @tparam IVT Contiguous container of integer points
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param pts The points to convert
+  /// @param res Output, resized to the number of points
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dmap Quantized direction map (CV_8S)
   template <class IVT, class VT>
   static inline void convertP(const IVT& pts, VT& res, const cv::Mat& mag, const cv::Mat& dmap) {
     if (pts.empty()) return;
@@ -391,6 +396,14 @@ struct SubPixelEstimator {
     convertP(&pts[0], &pts[0] + pts.size(), &res[0], mag, dmap);
   }
 
+  /// @brief Refine a container of integer points and return them, using a quantized direction map.
+  ///
+  /// @tparam IVT Contiguous container of integer points
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param pts The points to convert
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dmap Quantized direction map (CV_8S)
+  /// @return One refined point per input point
   template <class IVT, class VT>
   static inline VT convertP(const IVT& pts, const cv::Mat& mag, const cv::Mat& dmap) {
     VT res;
@@ -398,6 +411,13 @@ struct SubPixelEstimator {
     return res;
   }
 
+  /// @brief Refine an array of integer points, using a map of angles.
+  ///
+  /// @param beg First point of the range
+  /// @param end One past the last point of the range
+  /// @param data Output array with room for one point per point
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dir Sampling direction per pixel, an angle in radians of type FT
   static inline void convertPDir(
       const Pointi* beg, const Pointi* end, Pointf* data, const cv::Mat& mag, const cv::Mat& dir) {
     FT d;
@@ -407,6 +427,16 @@ struct SubPixelEstimator {
     }
   }
 
+  /// @brief Refine a container of integer points, using a map of angles.
+  ///
+  /// An empty input leaves res unchanged.
+  ///
+  /// @tparam IVT Contiguous container of integer points
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param pts The points to convert
+  /// @param res Output, resized to the number of points
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dir Angle map in radians, type FT
   template <class IVT, class VT>
   static inline void convertPDir(const IVT& pts, VT& res, const cv::Mat& mag, const cv::Mat& dir) {
     if (pts.empty()) return;
@@ -414,6 +444,14 @@ struct SubPixelEstimator {
     convertPDir(&pts[0], &pts[0] + pts.size(), &res[0], mag, dir);
   }
 
+  /// @brief Refine a container of integer points and return them, using a map of angles.
+  ///
+  /// @tparam IVT Contiguous container of integer points
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param pts The points to convert
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dir Angle map in radians, type FT
+  /// @return One refined point per input point
   template <class IVT, class VT>
   static inline VT convertPDir(const IVT& pts, const cv::Mat& mag, const cv::Mat& dir) {
     VT res;
@@ -421,6 +459,15 @@ struct SubPixelEstimator {
     return res;
   }
 
+  /// @brief Convert edge pixel indices to sub-pixel points, using a quantized direction map.
+  ///
+  /// An index whose direction is negative gives the point (0, 0).
+  ///
+  /// @param beg First index of the range
+  /// @param end One past the last index of the range
+  /// @param data Output array with room for one point per index
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dmap Quantized direction map (CV_8S)
   static inline void convert(
       const index_type* beg, const index_type* end, Pointf* data, const cv::Mat& mag, const cv::Mat& dmap) {
     char dir;
@@ -434,6 +481,16 @@ struct SubPixelEstimator {
     }
   }
 
+  /// @brief Convert a container of pixel indices to sub-pixel points, using a quantized direction map.
+  ///
+  /// An empty input leaves res unchanged.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param res Output, resized to the number of indices
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dmap Quantized direction map (CV_8S)
   template <class IVT, class VT>
   static inline void convert(const IVT& idxs, VT& res, const cv::Mat& mag, const cv::Mat& dmap) {
     if (idxs.empty()) return;
@@ -441,6 +498,14 @@ struct SubPixelEstimator {
     convert(&idxs[0], &idxs[0] + idxs.size(), &res[0], mag, dmap);
   }
 
+  /// @brief Convert pixel indices to sub-pixel points and return them, using a quantized direction map.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dmap Quantized direction map (CV_8S)
+  /// @return One refined point per index
   template <class IVT, class VT>
   static inline VT convert(const IVT& idxs, const cv::Mat& mag, const cv::Mat& dmap) {
     VT res;
@@ -448,6 +513,13 @@ struct SubPixelEstimator {
     return res;
   }
 
+  /// @brief Convert edge pixel indices to sub-pixel points, using a map of angles.
+  ///
+  /// @param beg First index of the range
+  /// @param end One past the last index of the range
+  /// @param data Output array with room for one point per index
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dir Sampling direction per pixel, an angle in radians of type FT
   static inline void convertDir(
       const index_type* beg, const index_type* end, Pointf* data, const cv::Mat& mag, const cv::Mat& dir) {
     FT d;
@@ -457,6 +529,16 @@ struct SubPixelEstimator {
     }
   }
 
+  /// @brief Convert a container of pixel indices to sub-pixel points, using a map of angles.
+  ///
+  /// An empty input leaves res unchanged.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param res Output, resized to the number of indices
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dir Angle map in radians, type FT
   template <class IVT, class VT>
   static inline void convertDir(const IVT& idxs, VT& res, const cv::Mat& mag, const cv::Mat& dir) {
     if (idxs.empty()) return;
@@ -464,6 +546,14 @@ struct SubPixelEstimator {
     convertDir(&idxs[0], &idxs[0] + idxs.size(), &res[0], mag, dir);
   }
 
+  /// @brief Convert pixel indices to sub-pixel points and return them, using a map of angles.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param mag Magnitude map with elements of type MT
+  /// @param dir Angle map in radians, type FT
+  /// @return One refined point per index
   template <class IVT, class VT>
   static inline VT convertDir(const IVT& idxs, const cv::Mat& mag, const cv::Mat& dir) {
     VT res;
@@ -476,26 +566,40 @@ struct SubPixelEstimator {
 /// Simply converts indices to points without any sub-pixel adjustment.
 /// @tparam FT Floating-point type (unused but kept for interface compatibility)
 /// @tparam PT Point type (default: Vec2i)
-/// @tparam C Index-to-point converter type
+/// @tparam C Index-to-point converter type (default: IndexConvert<PT>)
 template <class FT, class PT = Vec2i, class C = IndexConvert<PT>>
 struct PixelEstimator {
-  /// @typedef float_type
   /// @brief Floating-point type
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef PT point_type;
 
-  /// @typedef converter_type
   /// @brief Index-to-point converter
   typedef C converter_type;
 
+  /// @brief Convert edge pixel indices to points.
+  ///
+  /// @param beg First index of the range
+  /// @param end One past the last index of the range
+  /// @param data Output array with room for one point per index
+  /// @param mag Magnitude map; the converter uses its column count
+  /// @param dmap Direction map, handed to the converter
   static inline void convert(
       const index_type* beg, const index_type* end, point_type* data, const cv::Mat& mag, const cv::Mat& dmap) {
     converter_type::convert(beg, end, data, mag, dmap);
   }
 
+  /// @brief Convert a container of pixel indices to points.
+  ///
+  /// An empty input leaves res unchanged.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param res Output, resized to the number of indices
+  /// @param mag Magnitude map; the converter uses its column count
+  /// @param dmap Direction map, handed to the converter
   template <class IVT, class VT>
   static inline void convert(const IVT& idxs, VT& res, const cv::Mat& mag, const cv::Mat& dmap) {
     if (idxs.empty()) return;
@@ -503,6 +607,14 @@ struct PixelEstimator {
     convert(&idxs[0], &idxs[0] + idxs.size(), &res[0], mag, dmap);
   }
 
+  /// @brief Convert pixel indices to points and return them.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param mag Magnitude map; the converter uses its column count
+  /// @param dmap Direction map, handed to the converter
+  /// @return One point per index
   template <class IVT, class VT>
   static inline VT convert(const IVT& idxs, const cv::Mat& mag, const cv::Mat& dmap) {
     VT res;
@@ -510,11 +622,28 @@ struct PixelEstimator {
     return res;
   }
 
+  /// @brief Same as convert(), for callers that pass a map of angles.
+  ///
+  /// @param beg First index of the range
+  /// @param end One past the last index of the range
+  /// @param data Output array with room for one point per index
+  /// @param mag Magnitude map; the converter uses its column count
+  /// @param dir Angle map, handed to the converter
   static inline void convertDir(
       const index_type* beg, const index_type* end, point_type* data, const cv::Mat& mag, const cv::Mat& dir) {
     converter_type::convertDir(beg, end, data, mag, dir);
   }
 
+  /// @brief Convert a container of pixel indices to points, for callers that pass a map of angles.
+  ///
+  /// An empty input leaves res unchanged.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param res Output, resized to the number of indices
+  /// @param mag Magnitude map; the converter uses its column count
+  /// @param dir Angle map, handed to the converter
   template <class IVT, class VT>
   static inline void convertDir(const IVT& idxs, VT& res, const cv::Mat& mag, const cv::Mat& dir) {
     if (idxs.empty()) return;
@@ -522,6 +651,14 @@ struct PixelEstimator {
     convertDir(&idxs[0], &idxs[0] + idxs.size(), &res[0], mag, dir);
   }
 
+  /// @brief Convert pixel indices to points and return them, for callers that pass a map of angles.
+  ///
+  /// @tparam IVT Contiguous container of indices
+  /// @tparam VT Contiguous, resizable container of points
+  /// @param idxs The indices to convert
+  /// @param mag Magnitude map; the converter uses its column count
+  /// @param dir Angle map, handed to the converter
+  /// @return One point per index
   template <class IVT, class VT>
   static inline VT convertDir(const IVT& idxs, const cv::Mat& mag, const cv::Mat& dir) {
     VT res;

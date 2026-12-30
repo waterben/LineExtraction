@@ -21,6 +21,7 @@ namespace lsfm {
 /// @tparam cn Number of channels per side (total size = cn * 2)
 template <class FT, int cn>
 struct LRDescritpor {
+  /// @brief Construct with all descriptor values 0.
   LRDescritpor() {}
 
   /// @brief Construct from raw data pointer.

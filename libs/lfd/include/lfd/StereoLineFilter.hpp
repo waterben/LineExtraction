@@ -64,9 +64,12 @@ class StereoLineFilter : public FeatureFilter<FT>, public OptionManager {
   static constexpr FT MIN_VERTICAL_LENGTH = static_cast<FT>(6);  ///< @brief Minimum vertical projection length
 
  public:
-  typedef FT float_type;                   ///< Float type used
-  typedef GV geometric_vector;             ///< Geometric vector type
-  typedef LineSegment<FT> geometric_type;  ///< Geometric element type
+  /// @brief Float type used
+  typedef FT float_type;
+  /// @brief Geometric vector type
+  typedef GV geometric_vector;
+  /// @brief Geometric element type
+  typedef LineSegment<FT> geometric_type;
 
 
   /// @brief Construct a stereo line filter.

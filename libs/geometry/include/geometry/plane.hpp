@@ -39,7 +39,8 @@ class Plane {
   FT d_;        ///< @brief Signed distance from origin to plane.
 
  public:
-  typedef FT value_type;  ///< Value type alias.
+  /// @brief Scalar type of the coordinates.
+  typedef FT value_type;
 
   /// @brief Virtual destructor for proper inheritance.
   virtual ~Plane() = default;

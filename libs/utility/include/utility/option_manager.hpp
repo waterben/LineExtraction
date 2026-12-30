@@ -57,7 +57,8 @@ class OptionManager {
     }
   };
 
-  typedef std::vector<OptionEntry> OptionVector;  ///< Vector of option entries.
+  /// @brief Vector of option entries.
+  typedef std::vector<OptionEntry> OptionVector;
 
   /// @brief Get all registered options.
   /// @return Const reference to option vector.

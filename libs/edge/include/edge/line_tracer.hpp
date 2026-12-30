@@ -6,8 +6,7 @@
 //*****************************************************************************************
 /// @file line_tracer.hpp
 /// @brief Line-oriented edge segment tracing and extraction.
-/// Provides methods to trace edges with a preference for line-like structures,
-/// breaking curves and emphasizing straight-line segments.
+/// Collects the edge pixels that support given lines or line segments and groups them into edge segments.
 
 #pragma once
 
@@ -21,9 +20,9 @@
 
 namespace lsfm {
 
-/// @brief Line-oriented edge tracer for extracting straight edge segments.
-/// Traces edges with a preference for line-like structures, breaking at curves
-/// and emphasizing straight-line segments from binary or magnitude edge maps.
+/// @brief Line-oriented edge tracer: collects the edge pixels along given lines.
+/// Follows each line or line segment one pixel at a time through a binary edge map or a direction map,
+/// searches a few pixels to either side, and starts a new edge segment after too long a gap.
 /// @tparam FT Floating-point type
 /// @tparam LPT Line point template (default: Vec2)
 /// @tparam PT Point type (default: Vec2i)
@@ -31,15 +30,12 @@ namespace lsfm {
 template <class FT, template <class> class LPT = Vec2, class PT = Vec2i, int DM = 8>
 class LineTracer : public ValueManager {
  public:
-  /// @typedef float_type
   /// @brief Floating-point type
   typedef FT float_type;
 
-  /// @typedef point_type
   /// @brief Point type
   typedef PT point_type;
 
-  /// @typedef PointVector
   /// @brief Vector of points
   typedef std::vector<PT> PointVector;
 
@@ -68,46 +64,90 @@ class LineTracer : public ValueManager {
   }
 
  public:
+  /// @brief Construct a line tracer.
+  ///
+  /// @param minPix Fewest pixels a segment must have to be kept
+  /// @param maxGap Most successive positions without a pixel that a segment may bridge
+  /// @param searchSteps How many pixels to either side of a line are searched; not checked against its range here
   LineTracer(int minPix = 10, int maxGap = 3, int searchSteps = 2)
       : minPix_(minPix), maxGap_(maxGap), searchSteps_(searchSteps), indexes_(), points_(), segments_(), edgeMap_() {
     init();
   }
 
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   LineTracer(const ValueManager::NameValueVector& options)
       : minPix_(10), maxGap_(3), searchSteps_(2), indexes_(), points_(), segments_(), edgeMap_() {
     init();
     this->value(options);
   }
 
+  /// @brief Construct with default settings, then apply named parameter values.
+  ///
+  /// @param options Parameter names and values to set
   LineTracer(ValueManager::InitializerList options)
       : minPix_(10), maxGap_(3), searchSteps_(2), indexes_(), points_(), segments_(), edgeMap_() {
     init();
     this->value(options);
   }
 
+  /// @brief Get or set the maximum gap (edge_max_gap).
+  ///
+  /// @param v Value object with the new value; Value::NAV() only reads
+  /// @return The maximum gap, after the change if one was made
   Value valueMaxGap(const Value& v = Value::NAV()) {
     if (v.type()) maxGap_ = v.getInt();
     return maxGap_;
   }
 
+  /// @brief Get or set the fewest pixels of a segment (edge_min_pix).
+  ///
+  /// @param v Value object with the new value; Value::NAV() only reads
+  /// @return The minimum, after the change if one was made
   Value valueMinPix(const Value& v = Value::NAV()) {
     if (v.type()) minPix_ = v.getInt();
     return minPix_;
   }
 
+  /// @brief Get or set the number of search steps to either side of a line.
+  ///
+  /// Values outside of 0 to 10 are ignored.
+  ///
+  /// @param v Value object with the new value; Value::NAV() only reads
+  /// @return The number of search steps, after the change if one was made
   Value valueSearchSteps(const Value& v = Value::NAV()) {
     if (v.type() && v.getInt() >= 0 && v.getInt() < 11) searchSteps_ = v.getInt();
     return searchSteps_;
   }
 
+  /// @brief Get the edge segments of the last trace of a whole list of lines.
+  ///
+  /// @return Segments as ranges of points() and indexes(), with the position of their line in the list as id
   inline const EdgeSegmentVector& segments() const { return segments_; }
 
+  /// @brief Get the linear indices of the supporting pixels of the last trace of a whole list of lines.
+  ///
+  /// @return Indices in the order the pixels were taken
   inline const IndexVector& indexes() const { return indexes_; }
 
+  /// @brief Get the supporting pixels of the last trace of a whole list of lines.
+  ///
+  /// @return Points in the order they were taken
   inline const PointVector& points() const { return points_; }
 
+  /// @brief Get the working copy of the map of the last trace of a whole list of lines.
+  ///
+  /// @return The map with the taken pixels cleared; the data is shared, not copied
   inline cv::Mat edgeMap() const { return edgeMap_; }
 
+  /// @brief Collect the supporting pixels of a list of lines from a binary edge map.
+  ///
+  /// Every edge pixel found along a line is taken for that line only.
+  /// The results replace those of the previous call.
+  ///
+  /// @param lines Infinite lines, traced in this order
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge; not modified
   inline void traceBinary(const Line2Vector<FT, LPT>& lines, const cv::Mat& edgeMap) {
     clear();
     edgeMap_ = edgeMap.clone();
@@ -120,6 +160,14 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a list of lines from a direction map.
+  ///
+  /// A pixel counts only if its direction fits the line. Where the nearest edge pixel does not fit, the
+  /// position counts as empty.
+  /// The results replace those of the previous call.
+  ///
+  /// @param lines Infinite lines, traced in this order
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge; not modified
   inline void traceDirmap(const Line2Vector<FT, LPT>& lines, const cv::Mat& edgeMap) {
     clear();
     edgeMap_ = edgeMap.clone();
@@ -132,6 +180,14 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a list of lines from a binary edge map and a direction map.
+  ///
+  /// Edge pixels come from edgeMap, and one counts only if its direction in dirMap fits the line.
+  /// The results replace those of the previous call.
+  ///
+  /// @param lines Infinite lines, traced in this order
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge; not modified
+  /// @param dirMap Direction map (CV_8S) of the same size
   inline void traceDirmap(const Line2Vector<FT, LPT>& lines, const cv::Mat& edgeMap, const cv::Mat& dirMap) {
     clear();
     edgeMap_ = edgeMap.clone();
@@ -144,6 +200,13 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a list of segments from a binary edge map.
+  ///
+  /// Every edge pixel found along a line is taken for that line only.
+  /// The results replace those of the previous call.
+  ///
+  /// @param lines Line segments, traced in this order
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge; not modified
   inline void traceBinary(const LineSegment2Vector<FT, LPT>& lines, const cv::Mat& edgeMap) {
     clear();
     edgeMap_ = edgeMap.clone();
@@ -156,6 +219,14 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a list of segments from a direction map.
+  ///
+  /// A pixel counts only if its direction fits the line. Where the nearest edge pixel does not fit, the
+  /// position counts as empty.
+  /// The results replace those of the previous call.
+  ///
+  /// @param lines Line segments, traced in this order
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge; not modified
   inline void traceDirmap(const LineSegment2Vector<FT, LPT>& lines, const cv::Mat& edgeMap) {
     clear();
     edgeMap_ = edgeMap.clone();
@@ -168,6 +239,14 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a list of segments from a binary edge map and a direction map.
+  ///
+  /// Edge pixels come from edgeMap, and one counts only if its direction in dirMap fits the line.
+  /// The results replace those of the previous call.
+  ///
+  /// @param lines Line segments, traced in this order
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge; not modified
+  /// @param dirMap Direction map (CV_8S) of the same size
   inline void traceDirmap(const LineSegment2Vector<FT, LPT>& lines, const cv::Mat& edgeMap, const cv::Mat& dirMap) {
     clear();
     edgeMap_ = edgeMap.clone();
@@ -180,6 +259,18 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of an infinite line from a binary edge map.
+  ///
+  /// The results are appended to the output vectors.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Line, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceBinary(const Line<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -189,6 +280,18 @@ class LineTracer : public ValueManager {
     traceBinaryTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of an infinite line from a direction map.
+  ///
+  /// The results are appended to the output vectors. A pixel counts only if its direction fits the line.
+  ///
+  /// The pixels taken are set to -1 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Line, traced where it passes the image
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceDirmap(const Line<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -198,6 +301,20 @@ class LineTracer : public ValueManager {
     traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of an infinite line from a binary edge map and a direction map.
+  ///
+  /// The results are appended to the output vectors. An edge pixel counts only if its direction in dirMap fits
+  /// the line.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Line, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param dirMap Direction map (CV_8S) of the same size; only read
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceDirmap(const Line<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
@@ -208,6 +325,17 @@ class LineTracer : public ValueManager {
     traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, dirMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of an infinite line from a binary edge map.
+  ///
+  /// The results are appended to the output vectors.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Line, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceBinary(const Line<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -216,6 +344,17 @@ class LineTracer : public ValueManager {
     traceBinaryTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of an infinite line from a direction map.
+  ///
+  /// The results are appended to the output vectors. A pixel counts only if its direction fits the line.
+  ///
+  /// The pixels taken are set to -1 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Line, traced where it passes the image
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceDirmap(const Line<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -224,6 +363,19 @@ class LineTracer : public ValueManager {
     traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, outSupportPoints, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of an infinite line from a binary edge map and a direction map.
+  ///
+  /// The results are appended to the output vectors. An edge pixel counts only if its direction in dirMap fits
+  /// the line.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Line, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param dirMap Direction map (CV_8S) of the same size; only read
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceDirmap(const Line<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
@@ -233,6 +385,18 @@ class LineTracer : public ValueManager {
     traceDirmapTrimmed(trimLine(line, edgeMap), edgeMap, dirMap, outSupportPoints, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of a line segment from a binary edge map.
+  ///
+  /// The results are appended to the output vectors.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceBinary(const LineSegment<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -244,6 +408,18 @@ class LineTracer : public ValueManager {
       traceBinaryTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of a line segment from a direction map.
+  ///
+  /// The results are appended to the output vectors. A pixel counts only if its direction fits the line.
+  ///
+  /// The pixels taken are set to -1 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment, traced where it passes the image
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -255,6 +431,20 @@ class LineTracer : public ValueManager {
       traceDirmapTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of a line segment from a binary edge map and a direction map.
+  ///
+  /// The results are appended to the output vectors. An edge pixel counts only if its direction in dirMap fits
+  /// the line.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param dirMap Direction map (CV_8S) of the same size; only read
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
@@ -267,6 +457,17 @@ class LineTracer : public ValueManager {
       traceDirmapTrimmed(lineTrimmed, edgeMap, dirMap, outSupportPoints, outSupportIndexes, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of a line segment from a binary edge map.
+  ///
+  /// The results are appended to the output vectors.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceBinary(const LineSegment<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -276,6 +477,17 @@ class LineTracer : public ValueManager {
     if (trimSegment(lineTrimmed, edgeMap)) traceBinaryTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of a line segment from a direction map.
+  ///
+  /// The results are appended to the output vectors. A pixel counts only if its direction fits the line.
+  ///
+  /// The pixels taken are set to -1 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment, traced where it passes the image
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           PointVector& outSupportPoints,
@@ -285,6 +497,19 @@ class LineTracer : public ValueManager {
     if (trimSegment(lineTrimmed, edgeMap)) traceDirmapTrimmed(lineTrimmed, edgeMap, outSupportPoints, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of a line segment from a binary edge map and a direction map.
+  ///
+  /// The results are appended to the output vectors. An edge pixel counts only if its direction in dirMap fits
+  /// the line.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment, traced where it passes the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param dirMap Direction map (CV_8S) of the same size; only read
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceDirmap(const LineSegment<FT, LPT>& line,
                           const cv::Mat& edgeMap,
                           const cv::Mat& dirMap,
@@ -296,6 +521,18 @@ class LineTracer : public ValueManager {
       traceDirmapTrimmed(lineTrimmed, edgeMap, dirMap, outSupportPoints, outSegments, id);
   }
 
+  /// @brief Collect the supporting pixels of an already trimmed line segment from a binary edge map.
+  ///
+  /// The results are appended to the output vectors.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment that lies within the search reach of the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceBinaryTrimmed(const LineSegment<FT, LPT>& line,
                                  cv::Mat edgeMap,
                                  PointVector& outSupportPoints,
@@ -307,6 +544,18 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of an already trimmed line segment from a direction map.
+  ///
+  /// The results are appended to the output vectors. A pixel counts only if its direction fits the line.
+  ///
+  /// The pixels taken are set to -1 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment that lies within the search reach of the image
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
                                  cv::Mat edgeMap,
                                  PointVector& outSupportPoints,
@@ -319,6 +568,20 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a trimmed line segment from a binary edge map and a direction map.
+  ///
+  /// The results are appended to the output vectors. An edge pixel counts only if its direction in dirMap fits
+  /// the line.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment that lies within the search reach of the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param dirMap Direction map (CV_8S) of the same size; only read
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSupportIndexes Receives their linear indices
+  /// @param[out] outSegments Receives the segments as ranges of outSupportIndexes
+  /// @param id Number given to the segments
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
                                  cv::Mat edgeMap,
                                  const cv::Mat& dirMap,
@@ -332,6 +595,17 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of an already trimmed line segment from a binary edge map.
+  ///
+  /// The results are appended to the output vectors.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment that lies within the search reach of the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceBinaryTrimmed(const LineSegment<FT, LPT>& line,
                                  cv::Mat edgeMap,
                                  PointVector& outSupportPoints,
@@ -342,6 +616,17 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of an already trimmed line segment from a direction map.
+  ///
+  /// The results are appended to the output vectors. A pixel counts only if its direction fits the line.
+  ///
+  /// The pixels taken are set to -1 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment that lies within the search reach of the image
+  /// @param edgeMap Direction map (CV_8S), -1 where there is no edge
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
                                  cv::Mat edgeMap,
                                  PointVector& outSupportPoints,
@@ -353,6 +638,19 @@ class LineTracer : public ValueManager {
     });
   }
 
+  /// @brief Collect the supporting pixels of a trimmed line segment from a binary edge map and a direction map.
+  ///
+  /// The results are appended to the output vectors. An edge pixel counts only if its direction in dirMap fits
+  /// the line.
+  ///
+  /// The pixels taken are set to 0 in edgeMap. The data is shared with the caller, so the caller's map changes.
+  ///
+  /// @param line Segment that lies within the search reach of the image
+  /// @param edgeMap Binary edge map (CV_8U), non-zero on an edge
+  /// @param dirMap Direction map (CV_8S) of the same size; only read
+  /// @param[out] outSupportPoints Receives the pixels taken
+  /// @param[out] outSegments Receives the segments as ranges of outSupportPoints
+  /// @param id Number given to the segments
   inline void traceDirmapTrimmed(const LineSegment<FT, LPT>& line,
                                  cv::Mat edgeMap,
                                  const cv::Mat& dirMap,

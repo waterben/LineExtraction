@@ -33,7 +33,9 @@ namespace lsfm {
 template <class FT>
 class LineConnect : public ValueManager {
  public:
+  /// @brief Line segment type connected by this class.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with default parameters.
@@ -127,7 +129,8 @@ class LineConnect : public ValueManager {
   /// @param input Input line segments.
   /// @param output Output connected line segments.
   /// @param src Source grayscale image.
-  /// @param magnitude Output gradient magnitude image.
+  /// @param magnitude Gradient magnitude image. Used as it is if not empty; else it is computed from @p src with
+  ///        Sobel gradients and returned as CV_64F.
   void connect_lines(const LineSegmentVector& input,
                      LineSegmentVector& output,
                      const cv::Mat& src,

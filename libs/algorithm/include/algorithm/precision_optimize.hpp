@@ -67,8 +67,11 @@ enum class InterpolationMode : int {
 /// @endcode
 class PrecisionOptimize : public ValueManager {
  public:
+  /// @brief Line segment type that is optimized.
   using LineSegmentType = LineSegment<double>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
+  /// @brief Function that computes the mean magnitude along a line.
   using MeanFunc = MeanHelper<double, Vec2>::func_type;
 
   /// @brief The mean magnitude of a line over a grid of shifts and rotations, see surface().

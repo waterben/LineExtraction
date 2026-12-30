@@ -27,9 +27,12 @@ namespace lsfm {
 /// @tparam DT Direction output type (float or double)
 template <class GT = short, class DT = float>
 struct Direction {
-  typedef GT grad_type;              ///< Gradient input type
-  typedef DT dir_type;               ///< Direction output type
-  typedef Range<DT> DirectionRange;  ///< Direction range type
+  /// @brief Gradient input type.
+  typedef GT grad_type;
+  /// @brief Direction output type.
+  typedef DT dir_type;
+  /// @brief Direction range type.
+  typedef Range<DT> DirectionRange;
 
   /// @brief Compute direction from gradient components.
   /// @param gx X-direction gradient

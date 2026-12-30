@@ -47,7 +47,7 @@ class EsdSimple : public EsdBase<MT, index_type> {
 
  public:
   /// @brief Construct a simple edge segment detector.
-  /// @param minPix Minimum number of pixels required for a segment to be kept (default: 10)
+  /// @param minPix A segment is kept only if it has more than this many pixels (default: 10)
   EsdSimple(int minPix = 10) : EsdBase<MT, index_type>(), min_pix_(minPix) {
     dmap = &dmapStore_[8];
 
@@ -81,8 +81,9 @@ class EsdSimple : public EsdBase<MT, index_type> {
 
   /// @brief Detect edge segments from edge pixels and direction map.
   /// Traces connected edges starting from seed points, building segments of linked edgels.
-  /// @param dir Direction map indicating edge direction at each pixel (8 directions)
-  /// @param mag Magnitude map with edge strength values
+  /// @param dir Direction map (CV_8S, continuous), negative where there is no edge pixel. The border pixels
+  /// must be negative, as this detector does not check for the image border
+  /// @param mag Magnitude map with elements of type MT
   /// @param seeds Vector of edgel indices (indices into flattened image) to start tracing from
   void detect(const cv::Mat& dir, const cv::Mat& mag, const IndexVector& seeds) {
     points_.clear();
@@ -165,6 +166,9 @@ class EsdSimple : public EsdBase<MT, index_type> {
     });
   }
 
+  /// @brief Get the name of this detector.
+  ///
+  /// @return "simple"
   std::string name() const { return "simple"; }
 
  private:

@@ -54,7 +54,9 @@ struct AccuracyResult {
 template <class FT>
 class AccuracyMeasure {
  public:
+  /// @brief Line segment type compared by this measure.
   using LineSegmentType = LineSegment<FT>;
+  /// @brief List of line segments.
   using LineSegmentVector = std::vector<LineSegmentType>;
 
   /// @brief Construct with matching threshold.
@@ -173,7 +175,11 @@ class AccuracyMeasure {
   }
 
   /// @brief Euclidean distance between two points.
+  ///
   /// @tparam PT Point type supporting getX/getY accessors.
+  /// @param a First point.
+  /// @param b Second point.
+  /// @return Distance in the units of the coordinates.
   template <class PT>
   static double endpoint_dist(const PT& a, const PT& b) {
     double dx = static_cast<double>(getX(a)) - static_cast<double>(getX(b));

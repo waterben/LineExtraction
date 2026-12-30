@@ -36,10 +36,15 @@ struct PerformanceResult {
 struct TimingStrategy {
   virtual ~TimingStrategy() = default;
 
-  /// @brief Get current timestamp in nanoseconds
+  /// @brief Get current timestamp in ticks of this strategy
+  ///
+  /// @return Timestamp; the length of a tick depends on the strategy
   virtual std::uint64_t now() const = 0;
 
   /// @brief Convert ticks to milliseconds
+  ///
+  /// @param ticks Duration in ticks of this strategy
+  /// @return Duration in milliseconds
   virtual double to_milliseconds(std::uint64_t ticks) const = 0;
 };
 
@@ -47,7 +52,7 @@ struct TimingStrategy {
 /// Uses std::chrono::high_resolution_clock for portable nanosecond resolution.
 struct ChronoTimingStrategy : public TimingStrategy {
   /// @brief Get current timestamp in nanoseconds.
-  /// @return Nanoseconds since epoch
+  /// @return Nanoseconds since the epoch of std::chrono::high_resolution_clock
   std::uint64_t now() const override {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                           std::chrono::high_resolution_clock::now().time_since_epoch())
@@ -72,12 +77,16 @@ struct ChronoTimingStrategy : public TimingStrategy {
 /// @note For backward compatibility, use PerformanceMeasure (alias to CVPerformanceMeasure)
 ///       when CV-specific features (width/height) are needed.
 struct PerformanceMeasureBase : public Measure {
+  /// @brief Type of the computed result
   using Result = PerformanceResult;
 
   /// @brief Default constructor
   PerformanceMeasureBase() = default;
 
   /// @brief Constructor with names only (for accumulation)
+  ///
+  /// @param sn Source name
+  /// @param tn Task name
   PerformanceMeasureBase(const std::string& sn, const std::string& tn) {
     source_name = sn;
     task_name = tn;
@@ -88,9 +97,17 @@ struct PerformanceMeasureBase : public Measure {
   std::vector<std::uint64_t> durations{};
 
   /// @brief Compute result using given timing strategy
+  ///
+  /// @param strategy Converts the stored ticks to milliseconds
+  /// @return Total, mean and standard deviation of the stored durations in milliseconds
   PerformanceResult computeResult(const TimingStrategy& strategy) const { return computeResult(durations, strategy); }
 
   /// @brief Compute result from duration vector using given strategy
+  ///
+  /// The standard deviation is the one of the population (division by the number of durations).
+  /// @param data Durations in ticks of @p strategy
+  /// @param strategy Converts the ticks to milliseconds
+  /// @return Total, mean and standard deviation in milliseconds, all zero if @p data is empty
   static PerformanceResult computeResult(const std::vector<std::uint64_t>& data, const TimingStrategy& strategy) {
     PerformanceResult ret{};
     if (data.empty()) return ret;
@@ -112,17 +129,28 @@ struct PerformanceMeasureBase : public Measure {
   }
 
   /// @brief Append a single duration
+  ///
+  /// @param duration Duration in timing strategy ticks
   void append(std::uint64_t duration) { durations.push_back(duration); }
 
   /// @brief Append durations from another measure
+  ///
+  /// @param other Measure whose durations are appended; its names and metadata are ignored
   void append(const PerformanceMeasureBase& other) {
     durations.insert(durations.end(), other.durations.begin(), other.durations.end());
   }
 };
 
+/// @brief List of generic performance measures.
 using PerformanceMeasureBaseVector = std::vector<PerformanceMeasureBase>;
 
 /// @brief Accumulate multiple performance measures into one
+///
+/// The durations of all measures are concatenated; their names and metadata are not copied.
+/// @param measures Measures to combine
+/// @param source_name Source name of the result
+/// @param task_name Task name of the result
+/// @return The combined measure
 inline PerformanceMeasureBase accumulateBaseMeasures(const PerformanceMeasureBaseVector& measures,
                                                      const std::string& source_name = std::string(),
                                                      const std::string& task_name = std::string()) {
@@ -136,6 +164,8 @@ inline PerformanceMeasureBase accumulateBaseMeasures(const PerformanceMeasureBas
 }
 
 /// @brief Default timing strategy (chrono-based)
+///
+/// @return Reference to a function-local static that lives until program exit
 inline const ChronoTimingStrategy& defaultTimingStrategy() {
   static ChronoTimingStrategy strategy;
   return strategy;

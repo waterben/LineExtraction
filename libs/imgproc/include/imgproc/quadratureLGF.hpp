@@ -155,19 +155,31 @@ class QuadratureLGF : public Quadrature<IT, FT, FT, FT, FT> {
 
 
  public:
-  typedef IT img_type;     ///< Input image element type.
-  typedef FT grad_type;    ///< Gradient element type.
-  typedef FT mag_type;     ///< Magnitude element type.
-  typedef FT energy_type;  ///< Energy element type.
-  typedef FT dir_type;     ///< Direction element type.
-  typedef FT phase_type;   ///< Phase element type.
+  /// @brief Input image element type.
+  typedef IT img_type;
+  /// @brief Gradient element type.
+  typedef FT grad_type;
+  /// @brief Magnitude element type.
+  typedef FT mag_type;
+  /// @brief Energy element type.
+  typedef FT energy_type;
+  /// @brief Direction element type.
+  typedef FT dir_type;
+  /// @brief Phase element type.
+  typedef FT phase_type;
 
-  typedef Range<IT> IntensityRange;  ///< Intensity value range type.
-  typedef Range<FT> GradientRange;   ///< Gradient value range type.
-  typedef Range<FT> MagnitudeRange;  ///< Magnitude value range type.
-  typedef Range<FT> EnergyRange;     ///< Energy value range type.
-  typedef Range<FT> DirectionRange;  ///< Direction value range type.
-  typedef Range<FT> PhaseRange;      ///< Phase value range type.
+  /// @brief Intensity value range type.
+  typedef Range<IT> IntensityRange;
+  /// @brief Gradient value range type.
+  typedef Range<FT> GradientRange;
+  /// @brief Magnitude value range type.
+  typedef Range<FT> MagnitudeRange;
+  /// @brief Energy value range type.
+  typedef Range<FT> EnergyRange;
+  /// @brief Direction value range type.
+  typedef Range<FT> DirectionRange;
+  /// @brief Phase value range type.
+  typedef Range<FT> PhaseRange;
 
   /// @brief Construct a Log-Gabor quadrature filter.
   /// @param waveLength Filter wavelength (default: 5).

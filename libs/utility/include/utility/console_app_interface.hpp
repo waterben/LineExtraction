@@ -36,12 +36,18 @@ class ConsoleAppInterface {
   int run(int argc, char** argv);
 
   /// @brief Get application name.
+  ///
+  /// @return Reference to the name held by this object.
   const std::string& name() const { return name_; }
 
   /// @brief Get application description.
+  ///
+  /// @return Reference to the description held by this object.
   const std::string& description() const { return description_; }
 
   /// @brief Get application version.
+  ///
+  /// @return Reference to the version string held by this object.
   const std::string& version() const { return version_; }
 
  protected:

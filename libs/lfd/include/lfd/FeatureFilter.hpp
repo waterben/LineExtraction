@@ -77,7 +77,8 @@ struct DescriptorMatch : public FeatureMatch<FT> {
 template <class FT>
 class FeatureFilter {
  public:
-  typedef FT float_type;  ///< Float type alias
+  /// @brief Float type alias
+  typedef FT float_type;
 
   virtual ~FeatureFilter() {}
 
@@ -174,6 +175,9 @@ class FeatureFilter {
  private:
   /// @brief Helper for creating match set with forward iterators.
   /// @tparam FMV Feature match vector type
+  /// @param lSize Size of left feature set
+  /// @param rSize Size of right feature set
+  /// @param matches Output container, cleared first
   template <class FMV>
   inline void createDetail(size_t lSize, size_t rSize, FMV& matches, std::forward_iterator_tag*) const {
     matches.clear();
@@ -187,6 +191,9 @@ class FeatureFilter {
   /// @brief Helper for creating match set with random access iterators.
   /// Reserves space to improve performance.
   /// @tparam FMV Feature match vector type
+  /// @param lSize Size of left feature set
+  /// @param rSize Size of right feature set
+  /// @param matches Output container, cleared first
   template <class FMV>
   inline void createDetail(size_t lSize, size_t rSize, FMV& matches, std::random_access_iterator_tag*) const {
     matches.clear();
@@ -202,6 +209,11 @@ class FeatureFilter {
   /// @brief Helper for creating match set with masks and forward iterators.
   /// @tparam FMV Feature match vector type
   /// @tparam MV Mask vector type
+  /// @param lSize Size of left feature set
+  /// @param rSize Size of right feature set
+  /// @param matches Output container, cleared first
+  /// @param lm Left mask, resized to @p lSize; counts the matches of each left feature
+  /// @param rm Right mask, resized to @p rSize; counts the matches of each right feature
   template <class FMV, class MV>
   inline void createDetail(size_t lSize, size_t rSize, FMV& matches, MV& lm, MV& rm, std::forward_iterator_tag*) const {
     lm.resize(lSize, 0);
@@ -224,6 +236,11 @@ class FeatureFilter {
   /// Reserves space to improve performance.
   /// @tparam FMV Feature match vector type
   /// @tparam MV Mask vector type
+  /// @param lSize Size of left feature set
+  /// @param rSize Size of right feature set
+  /// @param matches Output container, cleared first
+  /// @param lm Left mask, resized to @p lSize; counts the matches of each left feature
+  /// @param rm Right mask, resized to @p rSize; counts the matches of each right feature
   template <class FMV, class MV>
   inline void createDetail(
       size_t lSize, size_t rSize, FMV& matches, MV& lm, MV& rm, std::random_access_iterator_tag*) const {

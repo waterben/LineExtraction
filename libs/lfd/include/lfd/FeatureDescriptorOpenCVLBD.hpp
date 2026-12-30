@@ -31,6 +31,7 @@ namespace lsfm {
 /// @tparam FT Float type for distance return values
 template <class FT>
 struct FdOpenCVLBD {
+  /// @brief Construct with an empty descriptor.
   FdOpenCVLBD() {}
 
   /// @brief Construct from a descriptor matrix row.

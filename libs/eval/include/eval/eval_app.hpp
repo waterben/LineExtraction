@@ -24,6 +24,9 @@ class EvalApp : public ConsoleApp {
   void defineArgs() override;
 
   /// @brief Run application
+  ///
+  /// Calls initEval(), raises the process priority if requested, then calls runEval() and terminateEval().
+  /// @return Always 0
   int run() final;
 
   /// @brief Initialize evaluation

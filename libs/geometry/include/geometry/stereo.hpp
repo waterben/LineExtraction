@@ -179,6 +179,7 @@ class Stereo {
   Matx33<FT> rotL_, rotR_;  ///< @brief Cached rotation matrices.
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.
@@ -379,6 +380,7 @@ class StereoPlane : public Stereo<FT> {
   using Stereo<FT>::rotR_;
 
  public:
+  /// @brief Scalar type of the coordinates.
   typedef FT float_type;
 
   /// @brief Construct from projection matrices.

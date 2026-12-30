@@ -126,9 +126,13 @@ class ParamOptimizer {
       : metric_(metric), match_threshold_(match_threshold), verbose_(verbose) {}
 
   /// @brief Get the optimization metric.
+  ///
+  /// @return The metric.
   OptimMetric metric() const { return metric_; }
 
   /// @brief Set the optimization metric.
+  ///
+  /// @param m The metric.
   void set_metric(OptimMetric m) { metric_ = m; }
 
   /// @brief Get how detections are compared with the ground truth.
@@ -144,15 +148,23 @@ class ParamOptimizer {
   void set_measure(OptimMeasure m) { measure_ = m; }
 
   /// @brief Get the matching threshold.
+  ///
+  /// @return Endpoint matching threshold in pixels.
   double match_threshold() const { return match_threshold_; }
 
   /// @brief Set the matching threshold.
+  ///
+  /// @param t Endpoint matching threshold in pixels.
   void set_match_threshold(double t) { match_threshold_ = t; }
 
   /// @brief Get verbose flag.
+  ///
+  /// @return True if optimize() prints a line per configuration.
   bool verbose() const { return verbose_; }
 
   /// @brief Set verbose flag.
+  ///
+  /// @param v True to print a line per configuration.
   void set_verbose(bool v) { verbose_ = v; }
 
   /// @brief Run parameter optimization.
@@ -264,6 +276,9 @@ class ParamOptimizer {
   OptimMeasure measure_{OptimMeasure::ENDPOINTS};  ///< @brief Comparison with the ground truth.
 
   /// @brief Extract the target metric from an accuracy result.
+  ///
+  /// @param acc Accuracy result.
+  /// @return Its precision, recall or F1 score, as selected by the metric.
   double extract_metric(const AccuracyResult& acc) const {
     switch (metric_) {
       case OptimMetric::PRECISION:
@@ -277,6 +292,8 @@ class ParamOptimizer {
   }
 
   /// @brief Get metric name string.
+  ///
+  /// @return "precision", "recall" or "f1".
   std::string metric_string() const {
     switch (metric_) {
       case OptimMetric::PRECISION:
@@ -290,6 +307,8 @@ class ParamOptimizer {
   }
 
   /// @brief Get metric name string (alias for metric_string).
+  ///
+  /// @return "precision", "recall" or "f1".
   std::string metric_name() const { return metric_string(); }
 };
 

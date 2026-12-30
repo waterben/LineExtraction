@@ -41,7 +41,8 @@ class Line3 {
   Vec3<FT> v_;  ///< @brief Normalized direction vector.
 
  public:
-  typedef FT float_type;  ///< Floating-point type alias.
+  /// @brief Scalar type of the coordinates.
+  typedef FT float_type;
 
   /// @brief Virtual destructor for proper inheritance.
   virtual ~Line3() = default;
@@ -519,7 +520,8 @@ class LineSegment3 : public Line3<FT> {
   }
 
  public:
-  typedef FT float_type;  ///< Floating-point type alias.
+  /// @brief Scalar type of the coordinates.
+  typedef FT float_type;
 
   /// @brief Default constructor creating an empty segment.
   LineSegment3() : Line3<FT>(), beg_(0), end_(0) {}
