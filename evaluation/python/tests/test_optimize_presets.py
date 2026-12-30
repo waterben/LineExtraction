@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -195,6 +196,7 @@ def test_presets_score_as_in_their_search(tmp_path: Path, name: str) -> None:
         min_precision_share=0.75,
         refine=False,
         score=str(tmp_path / "presets.json"),
+        preset_of=None,
     )
     results = op.run_optimization(args)
     Path(args.score).write_text(json.dumps(results))
@@ -203,6 +205,48 @@ def test_presets_score_as_in_their_search(tmp_path: Path, name: str) -> None:
         assert scored.f1 > 0
         assert scored.f1 == pytest.approx(wanted["f1"], abs=1e-3)
         assert scored.lines == pytest.approx(wanted["lines_per_image"])
+
+
+def test_a_detector_is_scored_with_the_presets_of_another(tmp_path: Path) -> None:
+    """``--preset-of`` takes another detector's parameters, if they are all there."""
+    _, csv_path = rectangles(tmp_path)
+    presets = json.loads(
+        (Path(__file__).parents[3] / "resources/presets/lsd_presets.json").read_text()
+    )["detectors"]
+    args = argparse.Namespace(
+        ground_truth=[str(csv_path)],
+        image_dir=[str(tmp_path)],
+        detectors=["LsdEP"],
+        jobs=1,
+        seed=1,
+        max_images=0,
+        measure="coverage",
+        match_threshold=5.0,
+        refine=False,
+        score=str(tmp_path / "presets.json"),
+        preset_of="LsdEL",
+    )
+    path = Path(args.score)
+    path.write_text(json.dumps({"detectors": presets}))
+    borrowed = op.score_presets(args)["LsdEP"]
+
+    presets["LsdEP"] = presets["LsdEL"]
+    path.write_text(json.dumps({"detectors": presets}))
+    args.preset_of = None
+    assert op.score_presets(args)["LsdEP"] == borrowed
+
+    args.detectors = None
+    args.preset_of = "LsdEL"
+    two = {name: presets[name] for name in ("LsdEL", "LsdEP", "LsdEL SQ Odd")}
+    path.write_text(json.dumps({"detectors": two}))
+    with mock.patch.object(op, "score_groups", return_value=[borrowed["fast"]]):
+        assert list(op.score_presets(args)) == ["LsdEL SQ Odd"]
+
+    path.write_text(json.dumps({"detectors": presets}))
+    args.detectors = ["LsdEP"]
+    args.preset_of = "LsdHoughP"
+    with pytest.raises(ValueError, match="do not set"):
+        op.score_presets(args)
 
 
 if __name__ == "__main__":

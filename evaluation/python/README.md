@@ -18,6 +18,8 @@ All tools are in [tools/](tools/).
 | [lbd_param_sweep.py](tools/lbd_param_sweep.py) | Parameter sweep for LBD `numBand` / `widthBand` configuration |
 | [junction_benchmark.py](tools/junction_benchmark.py) | Score the junctions of `LineGraph` on Wireframe, York Urban and a rendered scene |
 | [line_graph_benchmark.py](tools/line_graph_benchmark.py) | Compare matching line graphs with matching LBD descriptors alone on HPatches, ETH3D and rendered views |
+| [point_matches.py](tools/point_matches.py) | Match the photos of the line graph benchmark with LoMa or SIFT, for its `--points` |
+| [disk_descriptors.py](tools/disk_descriptors.py) | Describe the segments of the line graph benchmark with DISK, for its `--descriptors` |
 | [line_joining_report.py](tools/line_joining_report.py) | Score joining detected lines and filtering them by their NFA on York Urban ([report](../../docs/results/line-joining.md)) |
 | [multiview_report.py](tools/multiview_report.py) | Measure the 3D lines of several views on the synthetic scene ([report](../../docs/results/multiview-lines.md)) |
 | [refinement_report.py](tools/refinement_report.py) | Measure what `PrecisionOptimize` gains on detected lines ([report](../../docs/results/line-refinement.md)) |
@@ -237,8 +239,8 @@ The `line_graph_benchmark.py` script matches the same `LsdEL` segments by LBD
 alone, with the graph descriptor added, and with `LineGraphMatcher`. It scores
 the ranked matches on ten HPatches sequences of buildings, on photos of eight ETH3D
 scenes with depth and on rendered views of a 3D scene, by average precision, best F1 and the precision of the 30 best.
-With matched points of the two photos, from a point matcher of your choice, it
-also scores `LineGraphMatcher` with those points.
+With matched points of the two photos, from a point matcher, it also scores
+`LineGraphMatcher` with those points.
 
 > **Latest results:** See [Line Graph Report](../../docs/results/line-graph.md#matching).
 
@@ -266,12 +268,21 @@ bazel run -c opt //evaluation/python:line_graph_benchmark -- --sequences v_londo
 
 # With matched points: write the photos, match them, pass the matches back
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --write-photos /tmp/photos
+uv run --script evaluation/python/tools/point_matches.py /tmp/photos /tmp/points
 bazel run -c opt //evaluation/python:line_graph_benchmark -- --points /tmp/points --jobs 4
+
+# Only time the matching of the HPatches graphs, on 1 and 4 threads
+bazel run -c opt //evaluation/python:line_graph_benchmark -- --timing
 ```
 
-`--write-photos` writes `<pair>_a.png` and `<pair>_b.png`. `--points` reads one
-`<pair>.npy` per pair, an array (N, 4) of `x_a, y_a, x_b, y_b` with the center
-of the first pixel at 0. The row with points shows where every pair has a file.
+`--write-photos` writes `<pair>_a.png`, `<pair>_b.png` and the segments of both.
+`--points` reads one `<pair>.npy` per pair, an array (N, 4) of
+`x_a, y_a, x_b, y_b` with the center of the first pixel at 0, from
+`point_matches.py` or a point matcher of your own. The row with points shows where
+every pair has a file. `--variants` adds other settings of the matcher with these
+points, and `--descriptors DIR` the descriptors that `disk_descriptors.py` writes.
+The [report](../../docs/results/line-graph.md#points-from-a-point-matcher) has the
+commands of its tables.
 
 ## Other Tools
 

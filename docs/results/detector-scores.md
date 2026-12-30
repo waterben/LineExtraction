@@ -90,7 +90,7 @@ that is found, and the number of lines.
 | LsdFGioi   | accurate | 0.658 | 0.769 | 0.705 |   913 | 0.784 |   505 |
 | LsdEDLZ    | fast     | 0.941 | 0.272 | 0.409 |    98 | 0.394 |    58 |
 | LsdEDLZ    | balanced | 0.832 | 0.567 | 0.667 |   364 | 0.632 |   196 |
-| LsdEDLZ    | accurate | 0.674 | 0.698 | 0.679 |  1144 | 0.715 |   660 |
+| LsdEDLZ    | accurate | 0.674 | 0.698 | 0.679 |  1142 | 0.715 |   659 |
 | LsdEL      | fast     | 0.868 | 0.224 | 0.345 |   167 | 0.331 |   109 |
 | LsdEL      | balanced | 0.777 | 0.492 | 0.596 |   389 | 0.565 |   190 |
 | LsdEL      | accurate | 0.594 | 0.745 | 0.655 |  1518 | 0.752 |   853 |
@@ -237,12 +237,15 @@ and lines per photo:
 
 ### Image Property Analysis (102 images)
 
+What `ImageAnalyzer` measures on all 102 photos, each value from 0 to 1. The adaptive
+profile starts from these.
+
 | Property      |  Mean  |  Std   |  Min   |  Max   | Median |
 |:--------------|-------:|-------:|-------:|-------:|-------:|
-| contrast      | 0.4752 | 0.0811 | 0.2251 | 0.7356 | 0.4742 |
-| noise_level   | 0.3396 | 0.1447 | 0.1483 | 0.8401 | 0.2965 |
-| edge_density  | 0.3817 | 0.0653 | 0.2005 | 0.5390 | 0.3794 |
-| dynamic_range | 0.7668 | 0.1095 | 0.3843 | 0.9765 | 0.7843 |
+| contrast      | 0.4750 | 0.0811 | 0.2249 | 0.7355 | 0.4740 |
+| noise_level   | 0.2926 | 0.1726 | 0.0494 | 0.8401 | 0.2471 |
+| edge_density  | 0.3817 | 0.0645 | 0.2042 | 0.5363 | 0.3801 |
+| dynamic_range | 0.7661 | 0.1089 | 0.3843 | 0.9765 | 0.7824 |
 
 ### Aggregate Results
 
@@ -311,7 +314,7 @@ detectors find more, but with four to twenty times as many lines.
 | LsdBurns   | 0.794 | 4715.2 | 0.659 |  216.1 | 0.653 |  202.6 |
 | LsdFBW     | 0.772 | 1011.9 | 0.665 |  216.4 | 0.659 |  204.4 |
 | LsdFGioi   | 0.658 |  426.3 | 0.666 |  226.2 | 0.659 |  213.8 |
-| LsdEDLZ    | 0.677 |  372.8 | 0.618 |  211.4 | 0.613 |  202.3 |
+| LsdEDLZ    | 0.677 |  372.6 | 0.618 |  211.4 | 0.613 |  202.3 |
 | LsdEL      | 0.787 | 2367.9 | 0.541 |  189.5 | 0.536 |  181.8 |
 | LsdEP      | 0.776 | 2254.3 | 0.563 |  190.0 | 0.556 |  181.2 |
 | LsdHoughP  | 0.338 | 1355.0 | 0.440 |  169.9 | 0.440 |  164.7 |
@@ -350,26 +353,58 @@ second test:
 ```bash
 ./tools/scripts/setup_york_urban_lines.sh
 ./tools/scripts/setup_wireframe.sh
+D=$PWD/resources/datasets
+YORK="--ground-truth $D/ground_truth/york_urban_lines_test_gt.csv \
+    --image-dir $D/YorkUrban/images --measure coverage"
+WIREFRAME="--ground-truth $D/ground_truth/wireframe_gt.csv \
+    --image-dir $D/Wireframe/images --measure coverage"
+PRESETS=$PWD/resources/presets/lsd_presets.json
 ```
 
-The three strategies, scored and timed:
+The three strategies, scored and timed, and the recall on 50 Wireframe photos:
 
 ```bash
-bazel run -c opt //evaluation/python:detector_statistics -- --measure coverage \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
-    --image-dir $PWD/resources/datasets/YorkUrban/images
+bazel run -c opt //evaluation/python:detector_statistics -- $YORK
+bazel run -c opt //evaluation/python:detector_statistics -- $WIREFRAME --max-images 50
 ```
 
-The search of the presets and the York Urban columns of their tables:
+The image properties:
+
+```bash
+bazel run -c opt //evaluation/python:detector_statistics -- \
+    --ground-truth $D/ground_truth/york_urban_lines_gt.csv \
+    --image-dir $D/YorkUrban/images --properties-only
+```
+
+The search of the presets:
 
 ```bash
 bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_train_gt.csv \
-    --image-dir $PWD/resources/datasets/YorkUrban/images \
+    --ground-truth $D/ground_truth/york_urban_lines_train_gt.csv \
+    --image-dir $D/YorkUrban/images \
     --measure coverage --max-lines 400 \
-    --samples 500 --jobs 4 --output $PWD/resources/presets/lsd_presets.json
-bazel run -c opt //evaluation/python:optimize_presets -- \
-    --ground-truth $PWD/resources/datasets/ground_truth/york_urban_lines_test_gt.csv \
-    --image-dir $PWD/resources/datasets/YorkUrban/images \
-    --measure coverage --jobs 4 --score $PWD/resources/presets/lsd_presets.json
+    --samples 500 --jobs 4 --output $PRESETS
+```
+
+The tables of the presets and of the `LsdEL` variants: the York Urban columns, the
+Wireframe columns, and the variants with the preset of `LsdEL`:
+
+```bash
+bazel run -c opt //evaluation/python:optimize_presets -- $YORK --jobs 4 --score $PRESETS
+bazel run -c opt //evaluation/python:optimize_presets -- $WIREFRAME --jobs 4 --score $PRESETS
+bazel run -c opt //evaluation/python:optimize_presets -- $YORK --jobs 4 --score $PRESETS \
+    --preset-of LsdEL
+```
+
+The former presets are those of earlier commits, scored with the present code. "Before
+120" and "After 120" are the nine detectors, "After 128" the variants:
+
+```bash
+git show 90111da1^:resources/presets/lsd_presets.json > /tmp/before_120.json
+git show 90111da1:resources/presets/lsd_presets.json > /tmp/after_120.json
+git show 3c966eea:resources/presets/lsd_presets.json > /tmp/after_128.json
+for file in before_120 after_120 after_128; do
+  bazel run -c opt //evaluation/python:optimize_presets -- $YORK --jobs 4 \
+      --score /tmp/$file.json
+done
 ```

@@ -68,7 +68,10 @@ py_test(
         "tests/test_optimize_presets.py",
         "tools/optimize_presets.py",
     ],
-    data = ["//resources:search_spaces"],
+    data = [
+        "//resources:presets",
+        "//resources:search_spaces",
+    ],
     main = "tests/test_optimize_presets.py",
     deps = [
         "//libs/algorithm/python:le_algorithm_py",

@@ -41,12 +41,6 @@ included. These are the places where one is missing.
 - **What only a pull request states.** [Since the thesis](../since-the-thesis.md)
   links pull requests for some changes. Where such a change claims a result, measure
   it with a program in the repository on data anyone can get, and report it.
-- **[Line graph report](../results/line-graph.md).** The other choices on ETH3D were
-  scored with a script that is not in the repository, the table of the matching time
-  names no program, and nothing writes the point files that `--points` reads.
-- **[Detector scores](../results/detector-scores.md).** No command gives the Wireframe
-  columns and tables, the variants of `LsdEL` with the preset of `LsdEL`, the former
-  presets or the image properties.
 - **The `lsfm_analyzer` README.** Panning with 100,000 segments, the times of the Qt
   application, and the times of `th_dir` and of the line graph on
   `resources/windmill.jpg` have no program.

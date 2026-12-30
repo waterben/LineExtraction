@@ -840,10 +840,15 @@ def fixed(detector: DetectorDef, params: dict[str, Any]) -> DetectorDef:
 def score_presets(args: argparse.Namespace) -> dict[str, dict[str, Sample]]:
     """Score the presets of a file without a search and print them as a table.
 
+    With ``args.preset_of`` every detector runs with the presets of that one, which
+    must set the same parameters. Without ``args.detectors`` these are then its
+    variants, such as "LsdEL SQ Odd" for "LsdEL".
+
     :param args: Parsed command-line arguments.
     :type args: argparse.Namespace
     :return: Scores per detector and preset.
     :rtype: dict[str, dict[str, Sample]]
+    :raises ValueError: When ``args.preset_of`` lacks a parameter of a detector.
     """
     _import_modules()
     with open(args.score, encoding="utf-8") as f:
@@ -853,12 +858,15 @@ def score_presets(args: argparse.Namespace) -> dict[str, dict[str, Sample]]:
     }
     image_dirs = [Path(d) for d in args.image_dir]
     scores: dict[str, dict[str, Sample]] = {}
+    selected = args.detectors or presets
+    if args.preset_of and not args.detectors:
+        selected = [name for name in presets if name.startswith(f"{args.preset_of} ")]
     print(f"| {'Detector':<16} | {'Preset':<8} |     P |     R |    F1 | lines/img |")
     print(f"|:{'-' * 16}-|:{'-' * 8}-|------:|------:|------:|----------:|")
     groups: dict[bool, list[Any]] = {}
     with multiprocessing.Pool(args.jobs) as pool:
         for detector in DETECTOR_DEFS:
-            if detector.name not in (args.detectors or presets):
+            if detector.name not in selected:
                 continue
             if detector.color not in groups:
                 images = load_images(
@@ -867,10 +875,18 @@ def score_presets(args: argparse.Namespace) -> dict[str, dict[str, Sample]]:
                 jobs = min(args.jobs, len(images))
                 groups[detector.color] = [images[i::jobs] for i in range(jobs)]
             scores[detector.name] = {}
+            owner = args.preset_of or detector.name
             for preset in PRESET_PROFILES:
+                params = presets[owner][preset]["params"]
+                missing = [name for name, *_ in detector.params if name not in params]
+                if missing:
+                    raise ValueError(
+                        f"the presets of {owner} do not set {', '.join(missing)}"
+                        f" of {detector.name}"
+                    )
                 (sample,) = score_groups(
                     pool,
-                    fixed(detector, presets[detector.name][preset]["params"]),
+                    fixed(detector, params),
                     1,
                     groups[detector.color],
                     args,
@@ -1132,6 +1148,13 @@ def main() -> None:
         help="Do not search, but score the presets of this JSON file and print them",
     )
     parser.add_argument(
+        "--preset-of",
+        type=str,
+        metavar="NAME",
+        help="With --score, run every detector with the presets of this one; without "
+        "--detectors its variants, such as those of LsdEL",
+    )
+    parser.add_argument(
         "--refine",
         action="store_true",
         help="Apply precision refinement (PrecisionOptimize) to detected "
@@ -1153,6 +1176,8 @@ def main() -> None:
         parser.error("--min-precision-share must be between 0 and 1")
     if args.max_lines < 0:
         parser.error("--max-lines must be 0 or more")
+    if args.preset_of and not args.score:
+        parser.error("--preset-of needs --score")
 
     if args.verbose:
         log.setLevel(logging.DEBUG)
