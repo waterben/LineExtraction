@@ -210,13 +210,13 @@ segment detection and the line fits, did not change.
 
 ```bash
 ./tools/scripts/setup_mdb_dataset.sh
-./tools/scripts/prepare_mdb_benchmark.sh
+./tools/scripts/prepare_mdb_benchmark.sh --thesis-scenes
 bazel build --config=release //evaluation/performance:eval_performance
 # above 0, or OpenCV runs without its AVX2 code
 nm -C bazel-bin/evaluation/performance/eval_performance | grep -c opt_AVX2
 # one benchmark at a time on an idle machine; the CSV files land in results/performance
 for name in Threshold NMS SPE "Line fit" Split Segment SegEval LSD Gradient; do
-  echo q | bazel-bin/evaluation/performance/eval_performance -lp -r 3 -f "$name"
+  echo q | bazel-bin/evaluation/performance/eval_performance -lp -r 10 -f "$name"
 done
 bazel run //evaluation/python:runtime_summary -- \
   summarize results/performance --out results/runtime-per-dataset.csv
@@ -224,14 +224,24 @@ bazel run //evaluation/python:runtime_summary -- compare \
   evaluation/performance/tables/thesis-runtime.csv results/runtime-per-dataset.csv
 ```
 
-The GPU benchmarks, `-f "GPU Conv"` and `-f "GPU FFT"`, run in a build with
-[CUDA](../BAZEL.md#cuda), with `-r 50`. Split, Line fit and SegEval ran with `-r 10`, and
-the first round with `-c opt` in place of `--config=release`, at
-[181](https://github.com/waterben/LineExtraction/pull/181).
+The tables of this page come from the stored values:
 
-The thesis' 20 scenes are Adirondack, Australia, Bicycle2, Classroom2, Crusade, Djembe,
-Hoops, Jadeplant, Livingroom, Motorcycle, Newkuba, Piano, Pipes, Plants, Playroom,
-Playtable, Recycle, Shelves, Staircase and Vintage.
+```bash
+bazel run //evaluation/python:runtime_summary -- compare \
+  evaluation/performance/tables/thesis-runtime.csv \
+  evaluation/performance/tables/zbook-2026-12-30/runtime-per-dataset.csv \
+  evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-dataset.csv
+bazel run //evaluation/python:runtime_summary -- builds \
+  evaluation/performance/tables/zbook-2026-12-30-release/runtime-per-build.csv
+```
+
+The GPU benchmarks, `-f "GPU Conv"` and `-f "GPU FFT"`, run in a build with
+[CUDA](../BAZEL.md#cuda), with `-r 50`. The rows of
+Gradient, Segment and LSD ran with `-r 3` on the 27 scenes that
+`prepare_mdb_benchmark.sh` keeps without its option, built with `-c opt` in place of
+`--config=release`, at [181](https://github.com/waterben/LineExtraction/pull/181).
+
+`--thesis-scenes` keeps the thesis' 20 scenes.
 
 The other builds of today's code:
 

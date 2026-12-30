@@ -58,3 +58,10 @@ cc_test(
         "@opencv_contrib//:cudafilters",
     ]),
 )
+
+# The measured run times, for the report's test
+filegroup(
+    name = "tables",
+    srcs = glob(["tables/**/*.csv"]),
+    visibility = ["//evaluation/python:__pkg__"],
+)

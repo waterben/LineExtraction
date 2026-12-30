@@ -3,8 +3,10 @@
 
 ``eval_performance`` writes one CSV file per benchmark, with a row per method and
 the mean time of every image. ``summarize`` averages those means per data set.
-``compare`` sets two such tables beside each other and prints what differs, for
-``docs/results/thesis-runtime.md``.
+``compare`` sets such tables beside an earlier one and prints what differs, and
+``builds`` prints the times of several builds side by side, both for
+``docs/results/thesis-runtime.md``. ``test_runtime_summary.py`` holds the report to
+the tables these print.
 
 Usage::
 
@@ -12,6 +14,7 @@ Usage::
         summarize results/performance --out runtime-per-dataset.csv
     bazel run //evaluation/python:runtime_summary -- \\
         compare thesis-runtime.csv runtime-per-dataset.csv
+    bazel run //evaluation/python:runtime_summary -- builds runtime-per-build.csv
 """
 
 from __future__ import annotations
@@ -31,6 +34,27 @@ SETS = ("BSDS500", "MDB-Q", "MDB-H", "MDB-F")
 
 #: A ratio of the two times outside these bounds is listed by ``compare``.
 SAME = (0.75, 1.33)
+
+#: The columns ``builds`` prints: a build of the CSV file and its title.
+BUILDS = {
+    "thesis CMake": "Thesis code, CMake",
+    "thesis Bazel": "Thesis code, Bazel",
+    "thesis with fixes": "Thesis code with the fix",
+    "today release": "Today, release",
+    "today safe": "Today, safe",
+}
+
+#: The methods ``builds`` prints.
+BUILD_METHODS = (
+    "LSqr",
+    "ALSqr",
+    "PLSqr",
+    "PALSqr",
+    "Ramer",
+    "RegressionFit",
+    "EigenFit",
+    "NFA Binom",
+)
 
 #: (benchmark, method) to the mean time in ms of each data set.
 Table = dict[tuple[str, str], dict[str, float]]
@@ -139,6 +163,27 @@ def report(before: Table, after: Table) -> str:
     return "\n".join(lines)
 
 
+def builds(path: Path) -> str:
+    """The Markdown table of the builds in a CSV file, as BSDS500 / MDB-Q."""
+    with path.open(newline="") as handle:
+        cells = {
+            (row["build"], row["method"]): f"{float(row['BSDS500']):.3f}"
+            f" / {float(row['MDB-Q']):.3f}"
+            for row in csv.DictReader(handle)
+        }
+    lines = [
+        "| Method | " + " | ".join(BUILDS.values()) + " |",
+        "|---|" + "---:|" * len(BUILDS),
+    ]
+    lines += [
+        f"| {method} | "
+        + " | ".join(cells.get((build, method), "has none") for build in BUILDS)
+        + " |"
+        for method in BUILD_METHODS
+    ]
+    return "\n".join(lines)
+
+
 def _skip(text: str) -> tuple[str, str, str]:
     parts = text.split(":")
     if len(parts) != 3:
@@ -147,7 +192,7 @@ def _skip(text: str) -> tuple[str, str, str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run one of the two commands."""
+    """Run one of the commands."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("summarize", help="average per data set")
@@ -160,17 +205,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=[],
         help="benchmark:method:image of a single value to leave out",
     )
-    two = commands.add_parser("compare", help="set two tables beside each other")
+    two = commands.add_parser("compare", help="set tables beside an earlier one")
     two.add_argument("before", type=Path)
-    two.add_argument("after", type=Path)
+    two.add_argument(
+        "after", type=Path, nargs="+", help="a method in several counts from the last"
+    )
+    three = commands.add_parser("builds", help="set several builds side by side")
+    three.add_argument("table", type=Path, help="a CSV file with a build column")
     args = parser.parse_args(argv)
 
     # bazel run starts in the runfiles; relative paths are the caller's
     base = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     if args.command == "summarize":
         write(summarize(base / args.folder, frozenset(args.skip)), base / args.out)
+    elif args.command == "compare":
+        after: Table = {}
+        for path in args.after:
+            after |= read(base / path)
+        print(report(read(base / args.before), after))
     else:
-        print(report(read(base / args.before), read(base / args.after)))
+        print(builds(base / args.table))
     return 0
 
 

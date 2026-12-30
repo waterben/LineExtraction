@@ -368,6 +368,10 @@ py_test(
         "tests/test_runtime_summary.py",
         "tools/runtime_summary.py",
     ],
+    data = [
+        "//:docs/results/thesis-runtime.md",
+        "//evaluation/performance:tables",
+    ],
     main = "tests/test_runtime_summary.py",
     deps = ["@pip//pytest"],
 )

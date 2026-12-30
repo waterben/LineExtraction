@@ -22,7 +22,7 @@ All tools are in [tools/](tools/).
 | [multiview_report.py](tools/multiview_report.py) | Measure the 3D lines of several views on the synthetic scene ([report](../../docs/results/multiview-lines.md)) |
 | [refinement_report.py](tools/refinement_report.py) | Measure what `PrecisionOptimize` gains on detected lines ([report](../../docs/results/line-refinement.md)) |
 | [descriptor_report.py](tools/descriptor_report.py) | Score the left-right and the generic descriptors on HPatches ([report](../../docs/results/line-descriptors.md)) |
-| [runtime_summary.py](tools/runtime_summary.py) | Average the run times of `eval_performance` per data set and compare two tables of them ([report](../../docs/results/thesis-runtime.md)) |
+| [runtime_summary.py](tools/runtime_summary.py) | Average the run times of `eval_performance` per data set and print the tables of the report ([report](../../docs/results/thesis-runtime.md)) |
 | [table_diff.py](tools/table_diff.py) | Say how far two tables of the thesis programs are apart ([report](../../docs/results/thesis-tables.md)) |
 | [chart_plot.py](tools/chart_plot.py) | Parse Excel chart XML files and render publication-quality charts using matplotlib |
 | [csv_table.py](tools/csv_table.py) | Convert CSV files into formatted PDF tables using ReportLab (simple and scientific styles) |
