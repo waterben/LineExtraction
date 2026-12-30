@@ -29,7 +29,8 @@ installed.
   adding it to the lock: `uv run --with jupyterlab jupyter lab examples/notebooks/`.
 
 Because the kernel is the project's environment, the packages under
-`python/` and the `le_*` bindings (after `make bindings-env`) import by name, exactly as their tests import them. A notebook
+`python/` and the `le_*` bindings import by name, exactly as their tests import
+them, after `make bindings-env` has named both in the `.venv`. A notebook
 never edits `sys.path` to reach them.
 
 ## Committed without outputs

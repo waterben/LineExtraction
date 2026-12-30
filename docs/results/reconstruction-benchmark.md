@@ -113,5 +113,14 @@ bazel run -c opt //evaluation/python:reconstruction_benchmark -- \
 ```
 
 `--ratio 1` switches the ratio test off, `--max-reproj 1e12` the filter. The values
-before the fix of the pairing are those of the same program with the old line in
-`python/lsfm/reconstruction.py` and `--ratio 1`.
+before the fix of the pairing are those of the same program against the library at the
+commit before it, `24264d30`:
+
+```bash
+./tools/scripts/benchmark_at_commit.sh \
+    --overlay evaluation/python/tools/reconstruction_benchmark.py \
+    24264d30 //evaluation/python:reconstruction_benchmark -- \
+    --scenes Adirondack Jadeplant Motorcycle Piano Pipes Playroom Playtable Recycle Shelves Vintage \
+    --methods midpoint plane opencv --ratio 1 \
+    --ground-truth $PWD/resources/datasets/MDB/MiddEval3-H
+```

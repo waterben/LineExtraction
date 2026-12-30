@@ -186,8 +186,8 @@ The [`examples/notebooks/`](examples/notebooks/) directory contains interactive 
 | — | [`demo_3d_recon_synthetic`](examples/notebooks/demo_3d_recon_synthetic.ipynb) | **Synthetic 3D Line Reconstruction** — Stereo and multi-view reconstruction with known ground truth |
 
 ```bash
-# Prerequisites: build the Python bindings
-bazel build //libs/...
+# Prerequisites: build the Python bindings and make them importable
+python3 -m tools.ci.targets run bindings-env
 
 # Open in VS Code (recommended) or start JupyterLab
 source .venv/bin/activate && jupyter lab examples/notebooks/

@@ -29,26 +29,6 @@ that are left, in the order to close them; each item is one change.
 A report says what was compared, on which data and with which command, and shows the
 values before and after. Figures come from data anyone can get.
 
-### Commands for every figure
-
-A figure comes with the command in the repository that prints it, its "before" value
-included. These are the places where one is missing.
-
-- **The "before" of a change.** A report that compares with an older commit does not
-  build that commit: it was checked out and run by hand. A script that builds a given
-  commit in a worktree of its own and runs a benchmark on it, and the commit named in
-  each such report, would let the "before" values be repeated.
-- **What only a pull request states.** [Since the thesis](../since-the-thesis.md)
-  links pull requests for some changes. Where such a change claims a result, measure
-  it with a program in the repository on data anyone can get, and report it.
-- **The `lsfm_analyzer` README.** Panning with 100,000 segments, the times of the Qt
-  application, and the times of `th_dir` and of the line graph on
-  `resources/windmill.jpg` have no program.
-- **The junction test of `libs/lsd`.** The README states figures of three more sets of
-  rendered scenes, which no program prints.
-- **The BSDS500 folder.** The reports on line matching and on the color morphological
-  gradient leave its path to the reader, though Bazel fetches the photos.
-
 ### Defects found while measuring
 
 - **Color edges add less than in the thesis.** The information gain of color over
@@ -121,10 +101,6 @@ See the [Qt analyzer](../../apps/line_analyzer/README.md),
   and by the same code for any segment whose support region has no gradient:
   the last normalization in `lfd/FeatureDescriptorLBD.hpp` divides by the norm
   without a guard, unlike the two before it.
-- **`docs/development/notebooks.md` says other than the notebooks do.** It says that
-  Ruff formats the code cells and that a notebook never edits `sys.path`. `.ruff.toml`
-  leaves notebooks out of formatting, and nearly every notebook adds the Bazel output
-  folders to `sys.path`. Decide which should hold.
 - **Doc comments the check does not accept yet.** About 1,700 findings in
   `tools/cpp/doc-comments-baseline.txt`, mostly comments without `@brief`
   and parameters without `@param`. Fix a header's, then rewrite the list.
